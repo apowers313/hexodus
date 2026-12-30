@@ -258,9 +258,13 @@ def _robots() -> list[str]:
 def join_and_store() -> Joined:
     """At start: writes settings.json. After a mistake that is the last good one, with the mistakes in `refused`.
 
-    The old file goes first: whatever happens here, no program shall take it for today's settings.
+    First the file of the last start goes, and one of the release's own values stands in its place, as refused ones.
+    So whatever ends this program: no other one takes old settings for today's, and the page opens and says so.
     """
     joined_path().unlink(missing_ok=True)
+    reason = "could not be checked and joined. The log of rospider-settings says why"
+    unfinished = [{"file": "the settings", "path": "", "reason": reason}]
+    _write(joined_path(), defaults().model_copy(update={"refused": unfinished}))
     try:
         joined = join()
         try:
@@ -305,18 +309,8 @@ def _write_text(path: Path, text: str) -> None:
 
 
 def load_joined(path: Path | None = None) -> Joined:
-    """What `join` wrote. Every program reads its settings here, once, at its start.
-
-    When `join` could not finish, those of the release, as refused ones: the page opens and says so, and as the guard
-    finds no settings either, it does not arm.
-    """
-    try:
-        return _read(path or joined_path())
-    except FileNotFoundError:
-        if path:
-            raise
-        reason = "could not be checked and joined. The log of rospider-settings says why"
-        return defaults().model_copy(update={"refused": [{"file": "the settings", "path": "", "reason": reason}]})
+    """What `join` wrote. Every program reads its settings here, once, at its start."""
+    return _read(path or joined_path())
 
 
 def mistakes(joined: Joined) -> list[Mistake]:

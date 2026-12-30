@@ -5,7 +5,7 @@ After=rospider-setup.service
 
 [Service]
 Type=oneshot
-# The programs start also when this fails: then without settings, and the guard does not arm.
+# The programs start also when this fails: then with the values of the release, and the guard does not arm.
 ExecStart=-/opt/rospider/venv/bin/python -m rospider_os.settings join
 ExecStart=/opt/rospider/bin/show-robot
 User=rospider-settings

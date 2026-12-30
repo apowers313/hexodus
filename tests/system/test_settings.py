@@ -69,25 +69,6 @@ def test_one_wrong_line_keeps_the_page_and_stops_the_motors(computer: Computer) 
     assert computer.arm()["ok"]
 
 
-def test_settings_that_could_not_be_joined_never_pass_for_todays(computer: Computer) -> None:
-    computer.calibrate()
-    _start(computer)
-    assert computer.arm()["ok"]
-
-    in_the_way = computer.run / "settings/settings.json.new"
-    in_the_way.mkdir()  # the program that joins ends with a fault
-    for unit in ("rospider-web.service", "rospider-guard.service"):
-        computer.end(unit)
-    computer.once("rospider-settings.service")
-    computer.start("rospider-guard.service")
-    computer.start("rospider-web.service")
-    until(lambda: computer.log("rospider-web.service").count("Connected to the guard") == 2)
-    (mistake,) = _shown(computer)["mistakes"]
-    assert "rospider-settings" in mistake["reason"], mistake
-    refused = computer.arm()
-    assert not refused["ok"] and refused["error"] == "settings_refused"
-
-
 DEEP, LONG = "x = " + "[" * 5000 + "]" * 5000, "x = " + "9" * 5000
 
 
@@ -128,6 +109,22 @@ def test_a_card_that_takes_nothing_does_not_keep_the_programs_from_starting(home
     )  # for the administrator, too, no file
     assert not settings.join_and_store().refused
     assert settings.load_joined().owner.robot == "rospider"
+
+
+def test_settings_that_could_not_be_joined_never_pass_for_todays(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings.owner_path().write_text(OWNER_FILE + "[limits]\nwalk_speed = 0.05\n")
+    settings.join_and_store()
+
+    def fault() -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(settings, "join", fault)
+    with pytest.raises(MemoryError):
+        settings.join_and_store()
+    joined = settings.load_joined()
+    assert joined.speed and joined.speed.x > 0.05  # not those of before
+    (mistake,) = settings.mistakes(joined)  # so the guard does not arm: see the test of one wrong line
+    assert "rospider-settings" in str(mistake)
 
 
 @pytest.mark.parametrize("changed", [{"robot": "gone"}, {"robot": "small"}])

@@ -1713,7 +1713,7 @@ keep_gib = 4
 `walk_speed` caps forward and sideways speed alike; there is also `turn_speed`. A limit that leaves no room for a stored motion, such as standing up, is a mistake too.
 
 **What the programs read** is one file, `/run/rospider/settings/settings.json`, written by `python -m rospider_os.settings join`: `owner` (the settings above with their defaults), `speed` (x, y, turn in force), `joint` (for each joint `limits` in force, `zero`, `offset`, `calibrated`), `tilt`, `origins` (which file set what), and `refused`, the list of mistakes. With a mistake the other fields hold the last good settings,
-kept in `/var/lib/rospider/settings/settings-good.json`, and the guard does not arm while `refused` is not empty. The old file is removed before the new one is made: when `join` itself fails there is none, the programs start with the values of the release, page and log say why, and the guard does not arm. While a release is on trial the file `/run/rospider/on-trial` exists, and the guard does not arm either.
+kept in `/var/lib/rospider/settings/settings-good.json`, and the guard does not arm while `refused` is not empty. `join` begins by putting the values of the release in the place of the old file, with one entry in `refused`: when it cannot finish, those hold, the page says so, and the guard does not arm. While a release is on trial the file `/run/rospider/on-trial` exists, and the guard does not arm either.
 
 ```toml
 # /var/lib/rospider/web/calibration.toml
