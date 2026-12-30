@@ -1,6 +1,7 @@
 """The program as systemd and the simulator start it, HTTPS, the display, and small readers of the system."""
 
 import asyncio
+import contextlib
 import ctypes
 import errno
 import json
@@ -11,15 +12,17 @@ import ssl
 import struct
 import subprocess
 import sys
+from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
+from tests.system.weak import weak_network
 from tests.web.fakes import KEY, PASSWORD, Guard, hear, say, until
 from websockets.asyncio.client import connect
 
-from rospider_os import paths, settings
+from rospider_os import clock, paths, settings
 from rospider_os.messages.update import SetupResult
 from rospider_os.web import check, computer, display, door
 from rospider_os.web.__main__ import make_server, read_setup
@@ -114,13 +117,12 @@ def _certificate(folder: Path, days: int) -> Path:
     return path
 
 
-async def test_https(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(door, "MOST", MOST)
+@contextlib.asynccontextmanager
+async def _open_to_the_network(secrets: Path) -> AsyncGenerator[tuple[Web, int, ssl.SSLContext]]:
     certificate = _certificate(secrets, 825)
     guard = Guard(list(settings.join_and_store().joint))
     await guard.start()
-    setup = SetupResult(format=1, page=True, ok=True)
-    web = Web(settings.load_joined(), setup)
+    web = Web(settings.load_joined(), SetupResult(format=1, page=True, ok=True))
     assert web.certificate == certificate
     server, port = make_server(web, certificate), _free_port()
     tasks = [
@@ -128,7 +130,23 @@ async def test_https(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         asyncio.create_task(web.shared.run()),
     ]
     await server.open.wait()
-    trusted, origin = ssl.create_default_context(cafile=certificate), f"https://localhost:{port}"
+    try:
+        yield web, port, ssl.create_default_context(cafile=certificate)
+    finally:
+        server.should_exit = True
+        await tasks[0]
+        tasks[1].cancel()
+        await guard.close()
+
+
+async def test_https(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(door, "MOST", MOST)
+    async with _open_to_the_network(secrets) as (web, port, trusted):
+        await _use(web, port, trusted)
+
+
+async def _use(web: Web, port: int, trusted: ssl.SSLContext) -> None:
+    origin = f"https://localhost:{port}"
     async with httpx.AsyncClient(base_url=f"{origin}/api/v1/", verify=trusted, headers={"Origin": origin}) as client:
         answer = await client.post("login", json={"password": PASSWORD, "name": "Desktop"})
         assert answer.status_code == 204 and "secure" in answer.headers["set-cookie"].lower()
@@ -148,10 +166,30 @@ async def test_https(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(httpx.HTTPError):  # nothing readable on this port
         async with httpx.AsyncClient() as plain:
             await plain.get(f"http://localhost:{port}/api/v1/session")
-    server.should_exit = True
-    await tasks[0]
-    tasks[1].cancel()
-    await guard.close()
+
+
+@pytest.mark.parametrize("secure", [False, True])
+async def test_what_a_slow_viewer_sees_is_never_old(secrets: Path, secure: bool) -> None:
+    async with _open_to_the_network(secrets) as (web, port, trusted):
+        plain, plain_port = make_server(web), _free_port()
+        task = asyncio.create_task(plain.serve([network_listener("127.0.0.1", plain_port, web.door)]))
+        await plain.open.wait()
+        await until(lambda: web.shared.round)
+        async with weak_network(port if secure else plain_port, 20_000) as weak:  # 30 states a second need 50,000
+            slow = socket.socket()
+            slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2048)
+            slow.connect(("127.0.0.1", weak))
+            address = f"{'wss' if secure else 'ws'}://localhost:{weak}/api/v1/live"
+            key = {"Authorization": f"Bearer {KEY}"}
+            async with connect(
+                address, sock=slow, ssl=trusted if secure else None, additional_headers=key, max_queue=1,
+                close_timeout=0.2,
+            ) as live:  # fmt: skip
+                await say(live, "hello", rate=30)
+                ages = [clock.now() - (await hear(live, "state"))["now"] for _ in range(50)]
+        plain.should_exit = True
+        await task
+    assert max(ages) < 0.6, ages  # Q24: no queue older than 0.5 s, and the relay holds a little
 
 
 @pytest.mark.parametrize(("days", "ok"), [(825, True), (30, False)])

@@ -13,6 +13,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import h11
 from uvicorn.protocols.http.h11_impl import H11Protocol
 
 from rospider_os import clock
@@ -23,7 +24,8 @@ MOST = 200  # open connections at all listeners together. systemd allows a progr
 PAGE = 2
 RANKS: dict[Speaker, int] = {"assistant": 1, "program": 1, "page": PAGE}
 TCP_NOTSENT_LOWAT = 25  # linux/tcp.h; Python has no name for it
-UNSENT = 32 * 1024  # bytes: more would be old before a slow viewer gets it
+UNWANTED = 64 * 1024  # bytes of a request that may follow its answer
+UNSENT = 4096  # bytes that the kernel keeps back: more would be old before a slow viewer gets it
 
 
 class Guest(socket.socket):
@@ -87,9 +89,25 @@ class Protocol(H11Protocol):
     def __init__(self, door: Door, **more: Any) -> None:
         super().__init__(**more)
         self._door = door
+        self._unwanted = 0
+
+    def data_received(self, data: bytes) -> None:
+        """Reads the rest of a body that nobody wanted, but not without end: that would hold up everybody else."""
+        answered = self.conn.our_state is h11.DONE and self.conn.their_state is h11.SEND_BODY
+        self._unwanted = self._unwanted + len(data) if answered else 0
+        if self._unwanted > UNWANTED:
+            self.transport.close()
+        else:
+            super().data_received(data)
 
     def connection_made(self, transport: asyncio.Transport) -> None:  # type: ignore[override]
         super().connection_made(transport)
+        # Beside UNSENT nothing waits, so that the next state is chosen when this one has gone. With HTTPS a second
+        # transport lies below the first, and asyncio has no public name for it.
+        below: asyncio.Transport | None = getattr(getattr(transport, "_ssl_protocol", None), "_transport", None)
+        for each in (transport, below):
+            if each:
+                each.set_write_buffer_limits(1)
         guest = self._door.guests[transport.get_extra_info("socket").fileno()]
 
         def signed_in(kind: Speaker) -> None:
