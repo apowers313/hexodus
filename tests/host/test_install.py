@@ -20,6 +20,7 @@ SERVICES = [unit for unit in UNITS if unit.suffix == ".service"]
 HOST_UNITS = sorted((TREE / "host/files/etc/systemd/system").iterdir())
 SYSUSERS = (TREE / "host/files/usr/lib/sysusers.d/rospider.conf").read_text()
 FAMILIES = {
+    "rospider-camera.service": {"AF_UNIX", "AF_NETLINK"},
     "rospider-web.service": {"AF_UNIX", "AF_INET", "AF_INET6"},
     "rospider-ros-bridge.service": {"AF_UNIX", "AF_INET", "AF_INET6", "AF_NETLINK"},
     "rospider-ros@.service": {"AF_UNIX", "AF_INET", "AF_INET6", "AF_NETLINK"},

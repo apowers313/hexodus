@@ -27,4 +27,5 @@ NoNewPrivileges=yes
 WatchdogSec=30
 Nice=5
 CapabilityBoundingSet=
-RestrictAddressFamilies=AF_UNIX
+# NETLINK: the USB library learns from the kernel which devices are there. Without it no camera is found.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
