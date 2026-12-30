@@ -11,7 +11,15 @@ case $(uname -m) in
   *) echo "tools/sandbox/setup: this computer's processor type is not supported" >&2; exit 1 ;;
 esac
 ros_sum=e70bc980395f4a3b366b9c5e7f8f9b4d63a4064fb115f6ff3bc52f7faa02ef69
-if [ -e "$place/root/.ready" ]; then echo "The sandbox is there already."; exit 0; fi
+install='
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -q
+  fakeroot-sysv apt-get install -y -q --no-install-recommends $(cat /src/tools/sandbox/packages.txt)
+  cp /src/tools/sandbox/packages.txt /.ready'
+if [ -e "$place/root/.ready" ]; then
+  if cmp -s "$here/packages.txt" "$place/root/.ready"; then echo "The sandbox is there already."; exit 0; fi
+  exec "$here/enter" sh -eu -c "$install" # the list has grown
+fi
 mkdir -p "$place/root"
 fetch() { # address, file, checksum
   [ -e "$2" ] || curl -fsSL -o "$2" "$1"
@@ -32,8 +40,6 @@ echo 'APT::Sandbox::User "root";' > "$place/root/etc/apt/apt.conf.d/99sandbox"
   ldconfig
   install="fakeroot-sysv apt-get install -y -q --no-install-recommends"
   $install fakeroot ca-certificates
-  $install /tmp/ros2-apt-source.deb
-  apt-get update -q
-  $install $(cat /src/tools/sandbox/packages.txt)
-  touch /.ready'
+  $install /tmp/ros2-apt-source.deb'
+"$here/enter" sh -eu -c "$install"
 echo "Ready: tools/sandbox/enter bash"
