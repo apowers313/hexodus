@@ -194,14 +194,7 @@ def _at_once(control: Control) -> None:
     "close",
     [
         _slowly,
-        pytest.param(
-            _at_once,
-            marks=pytest.mark.xfail(
-                raises=Stopped,
-                reason="Closing at full speed runs 0.3 rad ahead of the held jaws, then squeeze leaves 0.07 rad: "
-                "about 0.11 rad on average over a step cycle, and blocked_at is 0.087",
-            ),
-        ),
+        _at_once,
     ],
 )
 def test_it_carries_a_block(close: Callable[[Control], None]) -> None:

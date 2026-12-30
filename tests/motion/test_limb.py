@@ -94,11 +94,20 @@ def test_the_gripper_holds_what_it_closes_on_and_opens_again() -> None:
     assert (servos.commanded[GRIPPER] - thing) * CLOSING == pytest.approx(GRIP.squeeze)
     # The target never ran far ahead: the guard would call the joint blocked.
     ahead = max((plan.first[GRIPPER] - thing) * CLOSING for plan in servos.plans)
-    assert ahead < 0.35
+    assert ahead < 0.17
     plan = servos.go(wish({GRIPPER: OPEN}), 60)
     assert plan.done
     assert not plan.gripped
     assert servos.commanded[GRIPPER] == pytest.approx(OPEN)
+
+
+def test_the_gripper_closes_slower_than_it_opens() -> None:
+    servos = Servos()
+    servos.go(wish({GRIPPER: CLOSED}), 5)
+    assert abs(servos.commanded[GRIPPER] - OPEN) <= 5 * 1.0 * DT + 1e-9
+    servos.go(wish({GRIPPER: CLOSED}), 60)
+    servos.go(wish({GRIPPER: OPEN}), 5)
+    assert abs(servos.commanded[GRIPPER] - CLOSED) > 5 * 1.5 * DT
 
 
 def test_the_gripper_closes_on_nothing() -> None:

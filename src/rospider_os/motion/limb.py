@@ -11,7 +11,10 @@ BELOW_TOP_SPEED = 0.98  # so that rounding never makes a step too fast
 SAME = 1e-4  # radians: what rounding on the way to the guard may change
 STILL = 0.015  # radians: about the dead zone of a bus servo. Less than that between two readings is standing still
 STILL_FOR = 0.12  # seconds: longer than a servo needs before it starts to move
-LEAD = 0.3  # radians a closing gripper may be ahead of its last reading
+LEAD = 0.15  # radians a closing gripper may be ahead of its last reading
+CLOSING_SPEED = (
+    1.0  # rad/s at most. Faster, a gripper halted by a thing is so far behind that the guard calls it blocked
+)
 
 
 class Limb:
@@ -46,11 +49,13 @@ class Limb:
             if name in wish.joints and self._robot.joints[name].group != "legs":
                 target[i] = wish.joints[name]
         target = np.clip(target, self._low, self._high)
-        farthest = target.copy()
+        farthest, speed = target.copy(), self._speed.copy()
         for i, grip in self._grips.items():
             target[i], farthest[i] = grip.target(target[i], start[i], now.measured[i], now.taken[i])
-        first = self._toward(start, target, farthest, self._due - now.t)
-        second = self._toward(first, target, farthest, self._due - now.t - dt)
+            if grip.closes(start[i], target[i]):
+                speed[i] = min(speed[i], CLOSING_SPEED)
+        first = self._toward(start, target, farthest, speed, self._due - now.t)
+        second = self._toward(first, target, farthest, speed, self._due - now.t - dt)
         return Plan(
             first=first,
             second=second,
@@ -60,12 +65,14 @@ class Limb:
             gripped=any(grip.holds for grip in self._grips.values()),
         )
 
-    def _toward(self, start: JointVector, target: JointVector, farthest: JointVector, left: float) -> JointVector:
+    def _toward(
+        self, start: JointVector, target: JointVector, farthest: JointVector, speed: JointVector, left: float
+    ) -> JointVector:
         """One round further on the straight line that arrives after `left` seconds, or as soon as the joints can."""
         dt, reached = self._robot.round_seconds, start.copy()
         for group in self._groups:
             way = target[group] - start[group]
-            seconds = max(left, float((np.abs(way) / self._speed[group]).max()))
+            seconds = max(left, float((np.abs(way) / speed[group]).max()))
             reached[group] = start[group] + way * (dt / seconds) if seconds > dt else target[group]
         for i, grip in self._grips.items():
             reached[i] = grip.not_past(farthest[i], reached[i], start[i])
@@ -101,6 +108,9 @@ class _Grip:
         if self._hold is not None:
             return self._hold, self._hold
         return asked, measured + self._closing * LEAD if known else asked
+
+    def closes(self, start: float, target: float) -> bool:
+        return (target - start) * self._closing > 0
 
     def _look(self, behind: float, measured: float, taken: float) -> None:
         """A new reading. Its distance to the target counts only on the closing side."""

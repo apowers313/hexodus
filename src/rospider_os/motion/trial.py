@@ -298,7 +298,8 @@ def limb_wishes(body: type[Body], robot: RobotDescription, own: MotionSettings, 
         for goal in (joint.limits[0], joint.limits[1], float(standing[i])):
             way = abs(goal - trial.commanded[i])
             wish = Wish(still.velocity, still.pose, {**still.joints, name: goal}, 0.5)
-            rounds = math.ceil(max(0.5, 1.25 * way / joint.speed) / robot.round_seconds) + 4
+            slower = 2 if joint.opening else 1  # a gripper may close with care
+            rounds = math.ceil(max(0.5, 1.25 * slower * way / joint.speed) / robot.round_seconds) + 4
             plan = trial.go(wish, rounds)
             if abs(trial.commanded[i] - goal) > 1e-4 or not plan.done:
                 raise GaitFailed(f"The wish {name} = {goal:.2f} is not reached after {rounds} rounds")
