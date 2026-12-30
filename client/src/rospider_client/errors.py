@@ -78,7 +78,10 @@ def from_answer(answer: Mapping[str, Any]) -> RobotError:
     """The exception for a refusal: a `result` or sensor line (`error`), or the error of an HTTP answer (`code`)."""
     code = str(answer.get("error") or answer.get("code") or "internal")
     kind = CLASSES.get(code, Refused)
-    ended = {Stopped: "The robot was stopped.", ControlLost: "Control has ended."}  # an event brings no text
+    ended: dict[type[RobotError], str] = {
+        Stopped: "The robot was stopped.",
+        ControlLost: "Control has ended.",
+    }  # an event brings no text
     message = str(answer.get("message") or ended.get(kind) or f"The robot refused: {code}")
     if kind is OutOfLimits:
         low, high = answer.get("allowed") or (float("nan"), float("nan"))
