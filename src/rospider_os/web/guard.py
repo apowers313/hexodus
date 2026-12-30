@@ -104,6 +104,10 @@ class Shared:
     def round(self) -> int:
         return self._state.round if self._state else 0
 
+    @property
+    def status(self) -> str:
+        return self._state.status if self._state else "not_known"
+
     async def run(self) -> None:
         """For ever: connects, reads, and connects again after the guard has ended."""
         reached = True

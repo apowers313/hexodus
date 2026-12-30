@@ -87,6 +87,17 @@ async def test_commands_reach_the_guard_as_they_are(robot: Robot) -> None:
     assert robot.guard.of("take") == [{"t": "take", "v": 1, "id": 1, "seen": 5}]
 
 
+async def test_it_says_with_what_the_robot_is_busy(robot: Robot) -> None:
+    robot.guard.answers = {"take": {"ok": False, "error": "busy"}}
+    async with robot.connect(key=KEY) as socket:
+        await _hello(socket)
+        for number, (status, words) in enumerate([("watching", "busy with something"), ("lying_down", "lying down")]):
+            robot.guard.fields = {"status": status}
+            await until(lambda status=status: robot.web.shared.status == status)
+            await say(socket, "take", id=number, seen=5)
+            assert words in (await hear(socket, "result", id=number))["message"]
+
+
 async def test_a_message_that_is_wrong(robot: Robot) -> None:
     async with robot.connect(key=KEY) as socket:
         await _hello(socket)

@@ -103,7 +103,7 @@ async def test_state(tools: Client, fake: FakeRobot) -> None:
     await asyncio.sleep(0.2)  # the next state
     text = await call(tools, "get_state")
     assert "by the page on Laptop. Stop was pressed on a page. It is still stopped" in text
-    assert "stand (stopped)" in text
+    assert "Not possible now: to stand up. The robot is stopped." in text
 
 
 async def test_picture(tools: Client) -> None:
@@ -166,8 +166,17 @@ async def test_with_permission(tools: Client, fake: FakeRobot) -> None:
 @pytest.mark.parametrize("seconds", [0, -1, 10.1, 1e9])
 async def test_a_move_is_short(tools: Client, fake: FakeRobot, seconds: float) -> None:
     await call(tools, "request_control", reason="walk")
-    await refused(tools, "move", forward=0.1, seconds=seconds)
+    assert "at most 10 seconds" in await refused(tools, "move", forward=0.1, seconds=seconds)
     assert not fake.commands("wish")
+
+
+async def test_a_move_says_when_it_was_slowed_down(tools: Client) -> None:
+    await call(tools, "request_control", reason="walk")
+    await call(tools, "posture", to="stand")
+    assert "too fast" not in await call(tools, "move", forward=0.1, seconds=0.2)
+    assert "slowed down to 0.15 m/s forward" in await call(tools, "move", forward=5, seconds=0.2)
+    text = await call(tools, "move", turn=20, seconds=0.5)
+    assert "turned 1" in text and "too fast" not in text, "asked and answered in degrees"
 
 
 async def test_stop_works_during_a_move(tools: Client, fake: FakeRobot) -> None:

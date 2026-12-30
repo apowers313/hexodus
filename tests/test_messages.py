@@ -77,6 +77,13 @@ def test_a_stop_is_obeyed_with_what_can_be_read_of_it(channel: str) -> None:
         parse(channel, json.dumps({"t": "stop"} | said), exact=True)
 
 
+def test_a_wrong_name_is_explained_in_words() -> None:
+    for name in ("", "x" * 41, "a\nb"):
+        with pytest.raises(Refusal) as refused:
+            parse("live.in", json.dumps({"t": "take", "v": 1, "seen": 1, "name": name}))
+        assert refused.value.text == "take.name: A name has 1 to 40 printable characters, without line breaks"
+
+
 def test_every_message_has_an_example() -> None:
     seen: set[tuple[str, str]] = set()
     refused: set[str] = set()

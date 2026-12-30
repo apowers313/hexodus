@@ -45,8 +45,9 @@ ClientNumber = Annotated[int, Field(ge=1, le=_BIG)]
 Lease = Annotated[str, Field(pattern=r"^[0-9a-f]{6,32}$")]
 Code = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
 JointName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
-Name = Annotated[str, Field(pattern=f"^{_PRINTABLE}{{1,40}}$")]
-Reason = Annotated[str, Field(pattern=f"^{_PRINTABLE}{{0,200}}$")]
+_NAME, _REASON = f"^{_PRINTABLE}{{1,40}}$", f"^{_PRINTABLE}{{0,200}}$"
+Name = Annotated[str, Field(pattern=_NAME)]
+Reason = Annotated[str, Field(pattern=_REASON)]
 Text = Annotated[str, Field(max_length=1000)]
 Version = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$")]
 Seconds = Annotated[float, Field(ge=0)]
@@ -101,8 +102,15 @@ def as_reason(text: str) -> str:
     return _UNPRINTABLE.sub(" ", text)[:200]
 
 
+_IN_WORDS = {
+    _NAME: "A name has 1 to 40 printable characters, without line breaks",
+    _REASON: "A reason has at most 200 printable characters, without line breaks",
+}
+
+
 def explain(error: ValidationError) -> str:
     """The first mistake in one line, without the value: it may be long or secret."""
-    first = error.errors(include_url=False, include_context=False, include_input=False)[0]
-    where = ".".join(str(part) for part in first["loc"])
-    return f"{where}: {first['msg']}" if where else first["msg"]
+    first = error.errors(include_url=False, include_input=False)[0]
+    where = ".".join(str(part) for part in first["loc"] if part != "constrained-str")
+    text = _IN_WORDS.get(first.get("ctx", {}).get("pattern", ""), first["msg"])
+    return f"{where}: {text}" if where else text

@@ -31,6 +31,11 @@ QUESTION_SECONDS = 60.0
 # Without a visible page the assistant's permission ends. A page that has said nothing for so long counts as gone: it
 # may have vanished without closing.
 UNSEEN_SECONDS = 3.0
+# With what the robot is busy, where its state says it.
+BUSY = {
+    "lying_down": "The robot is lying down. Try again when it lies.",
+    "settling": "The robot is still coming to rest. Try again in a moment.",
+}
 
 log = logging.getLogger(__name__)
 
@@ -249,7 +254,22 @@ class Live:
                 if event.what == "control_given" and self._question and self._question.asker is client:
                     self._end_question("allowed")
             elif kind == "result":
-                client.outbox.add(_with_sentence(line))
+                client.outbox.add(self._with_sentence(line))
+
+    def _with_sentence(self, line: bytes) -> str:
+        """The guard sends codes; people get words."""
+        result: Result = parse("live.out", line)
+        if result.ok or not result.error or result.message:
+            return line.decode()
+        text = sentence(result.error)
+        if result.error == "busy":
+            text = BUSY.get(self._shared.status, text)
+        if result.holder:
+            name = {"page": result.holder.name, "assistant": "The assistant"}.get(
+                result.holder.kind, f"Program {result.holder.name}"
+            )
+            text = f"{name} is in control."
+        return result.model_copy(update={"message": text}).model_dump_json()
 
     # ------------------------------------------------------------ the assistant's question
 
@@ -319,17 +339,3 @@ def _done(number: int) -> str:
 def _confirm(client: Client, number: int | None) -> None:
     if number is not None:
         client.outbox.add(_done(number))
-
-
-def _with_sentence(line: bytes) -> str:
-    """The guard sends codes; people get words."""
-    result: Result = parse("live.out", line)
-    if result.ok or not result.error or result.message:
-        return line.decode()
-    text = sentence(result.error)
-    if result.holder:
-        name = {"page": result.holder.name, "assistant": "The assistant"}.get(
-            result.holder.kind, f"Program {result.holder.name}"
-        )
-        text = f"{name} is in control."
-    return result.model_copy(update={"message": text}).model_dump_json()

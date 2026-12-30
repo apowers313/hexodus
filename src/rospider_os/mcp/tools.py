@@ -27,9 +27,11 @@ from rospider_client import (
 )
 from rospider_client.robot import AssistantRobot
 from rospider_os import __version__
-from rospider_os.errors import REASONS, WARNINGS
+from rospider_os.errors import ERRORS, REASONS, WARNINGS
 
 LONGEST = 10.0  # seconds of walking in one call; the guard ends it then as well
+ACTIONS = {"walk": "to walk", "stand": "to stand up", "lie_down": "to lie down"}  # what the assistant has a tool for
+SAME_SPEED = 0.001  # m/s or rad/s: less is rounding
 DIRECTIONS = (
     ("ahead", 0),
     ("ahead left", 45),
@@ -53,6 +55,8 @@ READS = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 MOVES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 
 Speed = Annotated[float, Field(allow_inf_nan=False)]
+# Told to the assistant, but checked by us: the answer to a wrong one is then a sentence, not that of the checker.
+Duration = Annotated[float, Field(allow_inf_nan=False, json_schema_extra={"exclusiveMinimum": 0, "maximum": LONGEST})]
 
 
 class Assistant:
@@ -135,11 +139,22 @@ class Assistant:
         return "The owner allowed it, for 10 minutes. The robot is armed. " + _describe(self.robot().state())
 
     def move(self, forward: float, left: float, turn: float, seconds: float) -> str:
-        way = self.control().walk(forward, left, turn, seconds=seconds).estimated
-        return (
+        """turn: degrees a second."""
+        if not 0 < seconds <= LONGEST:
+            raise ToolError(f"A move lasts more than 0 and at most {LONGEST:g} seconds, not {seconds:g}.")
+        control, asked = self.control(), (forward, left, math.radians(turn))
+        moved = control.walk(*asked, seconds=seconds)
+        way, speed = moved.estimated, moved.speed
+        text = (
             f"Walked for {seconds:g} s and stands still. Estimated, not measured: {way[0]:.2f} m forward, "
             f"{way[1]:.2f} m to the left, turned {math.degrees(way[2]):.0f} degrees to the left."
         )
+        if math.dist(asked, speed) > SAME_SPEED:
+            text += (
+                f" That was too fast for this robot, so it was slowed down to {speed.forward:.2f} m/s forward, "
+                f"{speed.left:.2f} m/s to the left and {math.degrees(speed.turn):.0f} degrees a second."
+            )
+        return text
 
     def posture(self, to: Literal["stand", "lie_down"]) -> str:
         control = self.control()
@@ -190,10 +205,12 @@ def _describe(state: State) -> str:
         f"Motors: {state.force.replace('_', ' ')}.",
         f"In control: {_who(state.holder)}.",
         "Battery: not known." if volts is None else f"Battery: {volts:.1f} V.",
-        *(f"Warning: {WARNINGS.get(code, code)}" for code in dict.fromkeys(state.warnings)),
+        *(f"Warning{f' about {w.part}' if w.part else ''}: {WARNINGS.get(w.code, w.code)}" for w in state.warnings),
     ]
-    if state.cannot:
-        lines.append("Not possible now: " + ", ".join(f"{a} ({code})" for a, code in state.cannot.items()) + ".")
+    for code in dict.fromkeys(state.cannot.values()):
+        names = [ACTIONS[action] for action, why in state.cannot.items() if why == code and action in ACTIONS]
+        if names:
+            lines.append(f"Not possible now: {', '.join(names)}. {ERRORS[code].text if code in ERRORS else code}")
     if state.last_stop:
         lines.append(_last_stop(state.last_stop, state.taken, state.status == "stopped"))
     return "\n".join(lines)
@@ -278,12 +295,12 @@ def make_server() -> MCPServer[None]:
         forward: Speed = 0,
         left: Speed = 0,
         turn: Speed = 0,
-        seconds: Annotated[float, Field(gt=0, le=LONGEST)] = 2,
+        seconds: Duration = 2,
     ) -> str:
         """Walks for at most 10 seconds, after a sound, and returns when the robot stands still. It must stand first.
 
         forward, left: meters a second; backward and right are negative. 0.1 is usual; what is too fast is reduced.
-        turn: radians a second, to the left. The distance in the answer is an estimate."""
+        turn: degrees a second, to the left; 15 is usual. The distance in the answer is an estimate."""
         return await or_else(lambda: session.move(forward, left, turn, seconds), session.release_control)
 
     @server.tool(annotations=MOVES)
