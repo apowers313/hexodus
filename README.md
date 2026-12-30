@@ -1,15 +1,21 @@
 # ROSpider OS
 
-Open software for small walking robots, first for the ROSpider with a Jetson Nano: a safety program in C++, a gait,
-a web page, Python programs, ROS 2, camera and lidar, updates that can go back, and a simulator for all of it.
+Free software that walks a small six-legged robot, shows what its camera and lidar see, and lets your own programs drive it.
+It has a web page, a Python package, ROS 2, tools for an AI assistant, and a simulator, so that you can try all of it without a robot.
 
-It is young, and nobody has yet walked a real robot with it. Read [ARCHITECTURE.md](ARCHITECTURE.md) for how it works
-and why.
+![The page while the simulated robot walks: camera picture, lidar map and the drive keys](docs/images/drive.png)
 
-## Try it without a robot
+*The page, with the simulated robot walking.*
 
-On Linux, x86 or arm64, with a C++20 compiler and Node.js 22 or newer from your system. There is no package to download
-yet, so make it from this folder; then install it as any other, for Python 3.12, 3.13 or 3.14:
+**This is an unofficial project. It is not made, checked or supported by Hiwonder.** ROSpider is the name of a robot that Hiwonder
+makes and sells. This software replaces the software that comes with it.
+
+**It is young. No real robot has walked with it yet, and it has not moved a single servo.** Everything about walking was tried in
+the simulator only. Read [SAFETY.md](SAFETY.md) before you let it near a robot.
+
+## Start in five minutes, without a robot
+
+You need Linux with git, Python 3.12, 3.13 or 3.14, a C++20 compiler and Node.js 22 or newer. In this folder:
 
 ```sh
 tools/setup
@@ -19,28 +25,34 @@ python3 -m venv ~/rospider
 ~/rospider/bin/python -m rospider_os.sim
 ```
 
-It prints the address of the page with its password, and two lines that begin with `export`. Open the page, sign in, and
-let the robot stand up and walk. To drive it from Python, paste the two lines into a second terminal and run
+The first two lines fetch the tools into this folder and make the packages, because there are none to download yet.
+The last line starts the robot and prints the address of the page and its password. Open the page, sign in, choose **Drive**, hold
+**Hold to stand up**, then hold the key W.
 
-```sh
-~/rospider/bin/python client/examples/first_ten_lines.py
-```
+[First walk in the simulator](docs/tutorials/simulator.md) goes on from here.
 
-[The simulator](src/rospider_os/sim/README.md) has more: faults, own gaits, other robots. [The client](client/README.md)
-tells what a program can do, and [client/examples](client/examples) holds complete programs, up to an own gait.
+## With a robot
 
-## Working on it
+| Computer in the robot | State |
+|---|---|
+| [NVIDIA Jetson Nano](boards/jetson-nano/README.md), 4 GB | Runs in a real robot: page, camera, lidar, graphics processor. **Nothing has moved a servo yet** |
+| [NVIDIA Jetson Orin Nano](boards/jetson-orin/README.md) | Never tried |
+| [Raspberry Pi 5](boards/raspberry-pi/README.md) | Never tried |
+| [Laptop](boards/laptop/README.md), for the simulator | Used for every test, on x86-64. On 64-bit ARM it is not tested |
 
-On Linux, x86 or arm64, without root:
+The way: [put it on a Jetson Nano](docs/how-to/jetson-nano.md), then [first start and calibration](docs/how-to/first-start.md).
+The robot's old software stays on its old memory card.
 
-```sh
-tools/setup                # fetches Python 3.14, compilers' helpers and packages into this folder
-tools/setup --sandbox      # the same, and Ubuntu 26.04 with ROS 2 Lyrical for the ROS parts (about 3 GB)
-tools/check                # the usual tests; or some: tools/check python cpp page contracts docs ros
-tools/check all            # also the slow ones, the page in three browsers and the packages on every Python
-tools/dev COMMAND          # runs a command with these tools
-```
+## Where to read on
 
-A C++20 compiler and, for the page, Node.js 22 or newer come from your system.
+| You want to | Read |
+|---|---|
+| learn it step by step, or look something up | [the documentation](docs/README.md) |
+| know how it works, and why | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| know what can go wrong with a real robot | [SAFETY.md](SAFETY.md) |
+| report a security problem | [SECURITY.md](SECURITY.md) |
+| change something | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| see what is new | [CHANGELOG.md](CHANGELOG.md) |
 
-License: [Apache 2.0](LICENSE). Two headers from others are in [third_party](third_party/README.md).
+License: [Apache 2.0](LICENSE). Two headers from others are in [third_party](third_party/README.md), and the kernel patches for the
+Nano are under the [GPL, version 2](boards/jetson-nano/kernel/COPYING).

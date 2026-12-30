@@ -1,0 +1,76 @@
+# Safety
+
+Read this before you switch on a real robot with this software. It is for the ROSpider: six legs and 24 servos strong enough to pinch.
+
+**Nothing here is certified, and no real robot has walked with this software yet.** Everything below was tried with a simulated robot. The
+software is given without any warranty ([license](LICENSE)). This is not a page of Hiwonder. Read the maker's own safety notes too, above all those on battery and charger.
+
+## What stays unsafe, whatever the software does
+
+- **Nobody can stop the robot when its computer loses power or hangs.** The servos then keep holding their last position until they get too hot or the
+  battery is empty. Then the robot drops. The control board has no time limit of its own. Some computers restart themselves after a hang (hardware watchdog); that has not been tried on the robot.
+- **Stop is not an emergency stop.** The button on the page, the Esc key and button K1 on the board all ask a program to act. The only stop in hardware is the
+  power switch, and it lets the robot fall.
+- **The control board itself can hang.** Then only its reset button or the power switch brings it back.
+- **After a Stop the servos hold with force.** A trapped finger stays trapped until somebody turns the motors off. On the page: **Show details**, then **Turn off motors**.
+  Support the body first, because it drops.
+- **The robot does not see table edges, stairs, low things, or anything behind it.** It does not avoid obstacles by itself.
+- **The robot may fall over.** The gait is tested not to, on a level floor in the simulator. Nobody checks the balance while it walks.
+- **A damaged command can pass.** Commands to the servos carry a short checksum. About 1 in 256 damaged ones passes it, and is corrected about a thirtieth of a second later.
+- **Shutting down the computer does not switch the robot off.** Only the power switch does.
+
+## Before the first movement
+
+1. Put the body on a stand, with all feet in the air.
+2. Know where the power switch is, and keep a hand near it.
+3. Know button **K1** on the control board: it stops. Holding **K2** for 2 seconds clears a stop.
+4. Clear the floor around it. Never let it walk on a table.
+5. Keep fingers, hair and cables away from the joints. Take care of children and animals.
+6. Check the [calibration](docs/how-to/first-start.md) before it carries its own weight.
+7. Stay with the robot whenever its motors are on.
+
+## Stop, lie down, turn off motors
+
+| | What it does | Use it |
+|---|---|---|
+| **Stop** | The feet come down, then everything holds. The body is almost at rest after 0.2 s, in the simulator. It stays stopped until a person clears it | whenever something is not right |
+| **Lie down** | The belly goes to the floor in a few seconds, then the motors let go | to end, and when servos are hot |
+| **Turn off motors** | Everything lets go at once, and the robot drops. Only possible after a Stop | when something is caught |
+
+A stop from button K1 can be cleared only at the robot, because the person who pressed it may have a hand under it.
+
+## What the robot does by itself
+
+These rules cannot be switched off. The names are those that programs and logs use; [all codes](docs/reference/codes.md).
+
+| When | It |
+|---|---|
+| nobody has been in control for 10 seconds (`nobody`) | lies down, after a sound |
+| the program or page in control sends nothing for half a second (`silent`) | sets its feet down and stands; then the rule above |
+| a joint does not go where it should (`joint_blocked`) | stops |
+| a servo does not answer (`joint_silent`) | stops |
+| the body tilts by more than 35 degrees (`tilted`) | stops, and does nothing else until it is level |
+| the walking program fails (`walking_silent`) | brings the feet down and stops |
+| the safety program finds a mistake of its own (`own_fault`) | stops |
+| the control board falls silent (`board_silent`) | says that its state is not known. It cannot do more |
+| the computer has restarted while the servos held (`restarted`) | stays stopped until a person looks |
+| a leg servo reaches 70 C, one at the end of the limb 55 C (`servo_warm`) | does not start to walk |
+| a leg servo reaches 80 C, one at the end of the limb 65 C (`hot`) | lies down, and waits until it has cooled |
+| no temperature is known for 30 seconds (`no_temperature`) | lies down |
+| the battery is under 10.0 V (`battery_low`) | does not start to walk |
+| the battery is under 9.6 V (`battery`) | lies down, and waits for 11.1 V |
+| the tilt sensor is silent (`no_tilt`) | does not start to walk |
+| the settings hold a mistake (`settings_refused`) | does not move |
+| its software is told to end (`shutting_down`) | lies down first |
+
+Two known gaps:
+
+- A joint that is held while it swings by only a few degrees is not noticed.
+- When every answer of the control board is lost, the robot moves on for a little more than a second before that is noticed.
+
+Limits of joints and speeds are checked by the safety program for every command, whoever sends it: page, Python, ROS, assistant or an own gait. A settings file can
+make them tighter, never looser. How this works: [section 10 of the architecture](ARCHITECTURE.md#10-control-ownership-and-safety).
+
+## Tell us
+
+If a robot did something this page does not say, please report it with the log: [CONTRIBUTING.md](CONTRIBUTING.md#report-a-fault).

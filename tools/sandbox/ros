@@ -1,0 +1,10 @@
+#!/bin/sh
+# tools/sandbox/ros COMMAND...: runs a command in the sandbox with ROS 2 and the packages of ros/ set up, for example
+# ros2 topic list. `tools/check ros` builds them. With ROSPIDER_RUN from the simulator the bridge finds that robot.
+exec "$(dirname "$0")/enter" env ROSPIDER_RUN="${ROSPIDER_RUN:-/run/rospider}" bash -c '
+  cd /src
+  [ -f build/ros/install/setup.bash ] || { echo "tools/sandbox/ros: run tools/check ros first" >&2; exit 1; }
+  . /opt/ros/lyrical/setup.bash
+  . build/ros/install/setup.bash
+  export PYTHONPATH="/src/src:/src/client/src:$PYTHONPATH" ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+  exec "$@"' sh "$@"

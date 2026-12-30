@@ -1,0 +1,101 @@
+# Start your own program with the robot
+
+Your program then runs on the robot itself, without your laptop. Write and try it with the [simulator](../tutorials/python.md) first.
+
+A program that ends is not started again. That is on purpose: a program that crashes and comes back would walk again by itself.
+
+**What was tried:** the unit files below are checked by a test with systemd's own tool. Nobody has run them on a robot yet.
+
+## A Python program
+
+On the robot, as administrator. The example has the name `my-program`.
+
+1. A folder with its own Python and the package of the robot. `tools/wheels` makes that package on your computer; copy it over.
+
+   ```console
+   $ sudo apt install python3-venv
+   $ sudo python3 -m venv /srv/my-program/venv
+   $ sudo /srv/my-program/venv/bin/pip install rospider_client-*.whl
+   $ sudo cp program.py /srv/my-program/
+   ```
+
+2. The program key, from the page under **Settings**, **Program key**, in a file that only the administrator reads:
+
+   ```console
+   $ sudo install -m 600 /dev/null /srv/my-program/key
+   $ sudo nano /srv/my-program/key
+   ```
+
+3. The file `/etc/systemd/system/my-program.service`:
+
+```ini my-program.service
+[Unit]
+Description=My robot program
+After=rospider-web.service
+
+[Service]
+ExecStart=/bin/sh -c 'ROSPIDER_KEY=$$(cat %d/key) exec /srv/my-program/venv/bin/python /srv/my-program/program.py'
+LoadCredential=key:/srv/my-program/key
+DynamicUser=yes
+Restart=no
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target
+```
+
+4. Try it: `sudo systemctl start my-program`. What it prints: `journalctl -u my-program`. To start it with the robot from now on:
+   `sudo systemctl enable my-program`.
+
+In the program, `Robot()` without an address finds the robot. Right after a start the robot may not be ready; catch `ConnectionLost`
+and try again.
+
+## A ROS program
+
+Put an executable file into `/etc/rospider/ros/`, for example `follow`, and start it:
+
+```console
+$ sudo systemctl start rospider-ros@follow
+```
+
+It runs inside the release with ROS 2, beside the bridge, on a network that no other computer can reach. It may use 300 MB.
+
+To start it with the robot, give it a unit that starts this one, `/etc/systemd/system/my-follow.service`, and enable that with
+`sudo systemctl enable my-follow`:
+
+```ini my-follow.service
+[Unit]
+Description=Starts the ROS program follow
+After=rospider-setup.service rospider-ros-bridge.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl start --no-block rospider-ros@follow.service
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Two hints:
+
+- Positions of the limb in `/tf` can be 0.4 s late while the robot walks. Wait up to 0.5 s for them.
+- When the robot learns the time of day after a start, its clock jumps. Restart ROS programs that keep old positions.
+
+## A changed file of ours
+
+To try a change in one of the robot's own Python programs without building a release, lay your folder over the one in the release. For the
+walking program, with a copy of this repository in `/srv/rospider-os`, `sudo systemctl edit rospider-motion` and write:
+
+```ini override.conf
+[Service]
+BindReadOnlyPaths=/srv/rospider-os/src/rospider_os/motion:/opt/rospider/venv/lib/python3.14/site-packages/rospider_os/motion
+```
+
+Then press **Restart programs** on the page. Your copy must be of the same version as the release. `sudo systemctl revert rospider-motion`
+takes it away again.
+
+For the web program, use `rospider-web` and `web` in place of `motion`, and add the line `Environment=ROSPIDER_OWN_BUILD=1`. Page and log
+then say "own build".
+
+Do not do this with the safety program; build a [release](own-release.md). For a changed gait there is
+[an easier way](../tutorials/own-gait.md#on-a-real-robot).

@@ -2,6 +2,8 @@
 
 import math
 import os
+import subprocess
+import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,7 +22,7 @@ from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from conftest import Launched, Program, wait_until
-from rospider_os import settings
+from rospider_os import paths, settings
 
 pytestmark = pytest.mark.skipif("ROSPIDER_SIMULATED" not in os.environ, reason="needs ros/simulated.py")
 
@@ -149,6 +151,23 @@ def test_navigation(states: list[ControlState], program: Program, tmp_path: Path
     finally:
         launched.close()
         print(launched.log)
+
+
+def test_the_program_of_the_tutorial(states: list[ControlState], program: Program, tmp_path: Path) -> None:
+    trigger(program, "lie_down")
+    wait_until(lambda: states[-1].posture == "lying" and not states[-1].in_control, 20)
+    odom = program.listen("odom", Odometry)
+    page = (paths.TREE / "docs/tutorials/ros.md").read_text(encoding="utf-8")
+    file = tmp_path / "curve.py"
+    file.write_text(page.partition("```python curve.py\n")[2].partition("```")[0])
+    done = subprocess.run([sys.executable, str(file)], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert states[-1].posture == "lying"
+    walked = odom[-1].pose.pose.position, odom[0].pose.pose.position
+    assert math.dist((walked[0].x, walked[0].y), (walked[1].x, walked[1].y)) > 0.2
+    for service, kind in (("take_control", TakeControl), ("arm", Trigger), ("stand", Trigger)):
+        program.call(kind, service)
+    wait_until(lambda: states[-1].posture == "standing" and states[-1].status == "ready", 20)
 
 
 def test_the_way_down(states: list[ControlState], program: Program) -> None:

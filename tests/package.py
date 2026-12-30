@@ -19,7 +19,7 @@ PYTHONS = ("3.12", "3.13", "3.14")
 
 def run(*command: str | Path, **env: str) -> str:
     done = subprocess.run(
-        command, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=os.environ | env, timeout=300, check=False
+        command, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=os.environ | env, timeout=300
     )
     if done.returncode:
         raise SystemExit(f"{' '.join(map(str, command))}\n{done.stdout}{done.stderr}")

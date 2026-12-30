@@ -16,8 +16,18 @@ The first release on a robot is started at once. Every later one is tried: it mu
 
 **Which release starts** stands in `/var/lib/rospider-host/release`, one line each for `good` and `previous`. Only the administrator can change this file. To start another release that lies in `/var/lib/rospider-host/releases/`, name it in the line `good` and restart the computer.
 
+## A release that needs a newer host
+
+The programs outside the release, such as the setup service, are then too old. In a newer copy of this repository on the robot, with
+the names of your computer board, robot and power:
+
+```sh
+sudo host/install --board jetson-nano --robot rospider --power lipo-3s
+```
+
+Then start the computer again. Settings and keys stay. On a Jetson Nano a
+[newer system](../../boards/jetson-nano/README.md#a-newer-system-on-the-running-robot) brings the newer host with it.
+
+## A release without a signature
+
 A release without the signature of the project is accepted here, because you are the administrator, and never from the page.
-
-# Start a ROS program of your own on the robot
-
-Put an executable file into `/etc/rospider/ros/`, for example `follow`, and start it with `sudo systemctl start rospider-ros@follow`. It runs inside the release with ROS 2, beside the bridge, on a network that no other computer can reach. It may use 300 MB, and is not started again when it ends.

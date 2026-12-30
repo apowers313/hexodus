@@ -252,6 +252,22 @@ def test_systemd_finds_nothing_wrong(shown: Path) -> None:
     assert "rospider" not in done.stderr, done.stderr
 
 
+def test_systemd_understands_the_units_that_a_page_shows(shown: Path) -> None:
+    page = (TREE / "docs/how-to/own-program.md").read_text(encoding="utf-8")
+    found = dict(re.findall(r"^```ini (\S+)\n(.*?)^```", page, re.MULTILINE | re.DOTALL))
+    changed = found.pop("override.conf")
+    ours = (TREE / "deploy/units/rospider-motion.service").read_text()
+    (shown / "rospider-motion.service").write_text(re.sub(r"^(ExecStart=)/\S+", r"\1/bin/true", ours, flags=re.M))
+    (shown / "rospider-motion.service.d").mkdir()
+    (shown / "rospider-motion.service.d/override.conf").write_text(changed)
+    for name, text in found.items():
+        (shown / name).write_text(text)
+    assert len(found) == 2
+    names = (f"/src/{shown.relative_to(TREE)}/{name}" for name in ("rospider-motion.service", *found))
+    done = sandbox(f"systemd-analyze verify --man=no {' '.join(names)}")
+    assert done.returncode == 0 and str(shown.name) not in done.stderr, done.stderr
+
+
 def test_accounts_device_rules_and_firewall_are_understood(root: Path, shown: Path) -> None:
     assert install(root, "--power", "lipo-3s").returncode == 0
     shutil.copytree(root / "etc", shown / "etc", symlinks=True)

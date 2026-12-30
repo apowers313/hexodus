@@ -1,0 +1,63 @@
+# Use another robot
+
+A robot is described by two files, not by code: `robot.toml` (joints, limits, how it stands up and lies down, sensors) and `robot.urdf`
+(its shape, in the format that ROS uses too). This is enough when its control board speaks the protocol of the ROSpider's.
+
+**No second real robot has been tried.** The project tests this with a made-up one,
+[tests/robots/small](../../tests/robots/small/robot.toml): four legs with two joints each, and nothing else.
+
+## 1. Begin with a robot that works
+
+```console
+$ cp -r tests/robots/small tmp/my-robot
+$ ~/rospider/bin/python -m rospider_os.sim --robot tmp/my-robot/robot.toml
+```
+
+Open the page. This robot stands up and lies down. It cannot walk, because its file names no gait.
+
+## 2. Make it yours, one part at a time
+
+After each change:
+
+```console
+$ ~/rospider/bin/python -m rospider_os.robotfile check tmp/my-robot/robot.toml
+tmp/my-robot/robot.toml, line 20: joint[1].spead is not a known name
+```
+
+It says nothing when all is well. Take the parts in this order:
+
+1. **Joints**: `[[joint]]` with the number of the servo, its direction, and limits in radians. Begin with narrow limits.
+2. **The drawing**: `robot.urdf` with the same names of joints.
+3. **`pose_list.stand` and `pose_list.lie_down`**: poses one after the other. The safety program plays them itself, so the robot can
+   lie down without a gait.
+4. **`[power]`**: at which voltages it refuses to walk and lies down. This protects the battery. Take the numbers from its data sheet.
+5. **Sensors**, if it has any: [a new sensor](new-sensor.md).
+
+[robots/rospider/robot.toml](../../robots/rospider/robot.toml) shows every entry in use, and
+[section 11.2 of the architecture](../../ARCHITECTURE.md#112-robot-description) explains them.
+
+## 3. Put it into the project
+
+Move the folder to `robots/`, and write the file for the safety program, which reads JSON:
+
+```sh
+tools/dev python -m rospider_os.robotfile compile robots/my-robot/robot.toml
+```
+
+## 4. Let it walk
+
+With three joints a leg, describe each leg with `[[leg]]`, add the limits of the body, and write `motion = "legged"`. Our gait was written for six
+legs. Any other robot needs [its own gait](../tutorials/own-gait.md). In both cases ask whether it may walk:
+
+```console
+$ tools/dev python -m rospider_os.motion.check legged --robot my-robot
+```
+
+## 5. The real one
+
+[Build a release](own-release.md) and run `host/install` with `--robot my-robot`. Then begin [on a stand](first-start.md).
+
+## Another control board
+
+It needs a driver in C++ beside [guard/drivers/rospider_board](../../guard/drivers). That is part of the safety program: it must know
+when a command arrived, and stop at once. [Section 11.1](../../ARCHITECTURE.md#111-device-driver-between-limiter-and-control-board) says what it must do.

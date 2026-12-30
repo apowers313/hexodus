@@ -1,0 +1,82 @@
+# First walk in the simulator
+
+In this tutorial a robot stands up on your screen, walks, is stopped, and gets into trouble that you cause. It takes 15 minutes.
+
+The simulator runs the same programs as a real robot. Only the hardware is made up: control board, servos, floor, camera and lidar.
+
+## 1. Start it
+
+Install it as the [README](../../README.md#start-in-five-minutes-without-a-robot) says, then:
+
+```console
+$ ~/rospider/bin/python -m rospider_os.sim
+export ROSPIDER_ADDRESS=http://127.0.0.1:9412
+export ROSPIDER_KEY=...
+export ROSPIDER_RUN=/dev/shm/rospider-a4b5c6
+Page: http://127.0.0.1:9412  password: ...
+Assistant tools: ...
+Logs: /tmp/rospider-x1y2z3/logs
+Ready. Ctrl-C ends it; --help lists commands and faults.
+```
+
+Keep this terminal open. Address, key and password are new at every start. The `export` lines are for the next tutorial.
+
+## 2. Stand up and walk
+
+1. Open the address behind `Page:` in a browser on this computer, and type the password.
+2. The page asks for a name for this computer. Press **Continue**.
+3. Hold the button **Hold to stand up** until it is full. The robot stands up. Its motors were off before, and it lay on its belly.
+4. Choose **Drive** at the side. Hold the key W: the robot walks for as long as you hold it. A and D go sideways, Q and E turn, S goes back.
+
+Let go, and the robot puts its feet down and stands. Leave the page alone for a while: the page says that the robot lies down soon. It does so
+whenever nobody is in control for 10 seconds. **Keep standing** prevents that.
+
+## 3. Stop it
+
+While it walks, press **STOP** at the top left, or the Esc key. The robot stops and holds itself with stiff legs. Now it refuses to walk. That is
+what a stop means here: it stays until a person clears it. Press **Clear stop**. Nothing moves until you ask for it.
+
+A real robot also has a stop button of its own. Walk again, and meanwhile type this into the terminal of the simulator:
+
+```text
+k1
+```
+
+The page says "Stopped at the robot" and has no button to clear it, because somebody may have a hand under the robot. It is
+cleared where it was pressed, with the second button:
+
+```text
+k2
+```
+
+## 4. Cause trouble
+
+Walk again, and type:
+
+```text
+fault servo-silent lf_hip
+```
+
+The servo of the left front hip no longer answers, as if its cable had come off. The robot stops within a moment, and the page names the joint. **Faults** at the
+side tells what to look at. Repair it:
+
+```text
+clear servo-silent lf_hip
+```
+
+Then go back to **Drive** and press **Clear stop**. The robot stands there as if nothing had happened.
+
+Now empty the battery:
+
+```text
+fault battery-low
+```
+
+After about ten seconds the robot lies down by itself and says that it wants to be charged. `--help` lists all faults, and
+[SAFETY.md](../../SAFETY.md) says what the robot does about each kind.
+
+## 5. End
+
+Press Ctrl-C in the terminal. The robot lies down first. Then everything is gone; nothing was installed outside the folder `~/rospider`.
+
+Next: [first program in Python](python.md).

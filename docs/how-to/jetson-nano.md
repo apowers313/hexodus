@@ -1,0 +1,86 @@
+# Put it on a Jetson Nano
+
+At the end the robot starts this software from a new memory card and answers over SSH. The robot's old software stays on its old card: change
+the cards back, and you have it again.
+
+**What is known to work.** The system of this page runs in the project's own ROSpider: page, camera, lidar and graphics processor. It was put there
+through a second partition, not with a card made from nothing. **Nobody has yet made a complete new card as below**, nor moved a servo. Both steps with `sudo` below were run on that robot,
+except the last one, `make-image`.
+
+## You need
+
+- the Jetson Nano Developer Kit with 4 GB, revision B01, whose built-in memory holds the boot loader of JetPack 4. A ROSpider comes that way;
+- a new memory card of 32 GB or more, and a reader for it. **Keep the old card as it is**;
+- a computer with Linux, for about an hour;
+- a computer with 64-bit ARM and Ubuntu 26.04, as administrator, for the second part. Until the Nano itself runs this system, that can be a rented one.
+
+There is nothing ready to download, because the system needs files of NVIDIA that we may not pass on. For the same reason do not give your card image to others.
+
+## 1. Build the parts
+
+On the Linux computer, in this folder:
+
+```sh
+boards/jetson-nano/kernel/build-kernel
+boards/jetson-nano/kernel/build-gpu-driver
+boards/jetson-nano/gpu/get-parts
+```
+
+They name tools that are missing. With the third line you accept NVIDIA's license terms.
+
+## 2. Build system and card image
+
+Copy this folder, with `build/jetson-nano/` in it, to the ARM computer. There:
+
+```sh
+deploy/build-release --board jetson-nano
+sudo boards/jetson-nano/card/build-system --power lipo-3s --release build/release/rospider-os-jetson-nano.list
+sudo boards/jetson-nano/card/make-image
+```
+
+`lipo-3s` is the battery of the robot. When a power supply feeds the servos, write `bench-supply`.
+
+## 3. Write the card
+
+1. Write `build/jetson-nano/card.img` to the new card, with Raspberry Pi Imager or a similar program.
+2. Take the card out and put it in again. Open its partition `ROBOT-SETUP`, on any computer.
+3. Fill in `setup.toml`: your network, your SSH key, and the password of the page. [The setup file](setup-file.md) explains each line.
+4. Put the body of the robot on a stand. Put the card into the robot, and switch it on.
+
+After about a minute the display on the robot shows its name, such as `robot-7f3a`. If something in `setup.toml` was wrong, the display names the line.
+
+```console
+$ ssh ubuntu@robot-7f3a.local
+```
+
+## 4. Add the camera
+
+The library of the depth camera belongs to its maker, so you download it yourself.
+[camera/sources/aurora930](../../camera/sources/aurora930/README.md) says from where, and has the one command that builds the connection to it. Until then everything but the camera works.
+
+## 5. Use the graphics processor
+
+Once, on the robot:
+
+```sh
+sudo boards/jetson-nano/gpu/build-compute
+```
+
+Until then the ordinary processor does the work. It gives the same results, more slowly.
+
+## 6. Check it
+
+On the robot, in a copy of this folder:
+
+```sh
+sudo python3 tests/board/check.py
+```
+
+It changes nothing, moves nothing, and prints a line for every point.
+
+Next: [first start and calibration](first-start.md). More about this board, with measurements: [boards/jetson-nano](../../boards/jetson-nano/README.md).
+
+## When it does not start
+
+- Wait two minutes, then switch the robot off and on. A new system is tried once; a second start takes the one before, if there is one.
+- Put the old card back. Nothing on the robot was changed.

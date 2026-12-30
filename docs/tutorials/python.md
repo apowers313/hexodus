@@ -1,0 +1,78 @@
+# First program in Python
+
+You will write a program that lets the robot stand up, walk, take a picture and lie down; then one that reacts to what the lidar sees.
+You need the simulator from the [first tutorial](simulator.md), running in a terminal.
+
+## 1. Tell your programs where the robot is
+
+Open a second terminal and paste the three lines that begin with `export`. They hold the address and a key for programs. On a real
+robot the key comes from the page, under **Settings**.
+
+## 2. Walk
+
+Save this as `walk.py`:
+
+```python walk.py
+from rospider_client import Robot
+
+with Robot() as robot, robot.control("my first program") as c:
+    c.arm()
+    c.stand()
+    moved = c.walk(forward=0.10, seconds=5)
+    print(f"walked {moved.estimated[0]:.2f} m")
+    robot.camera.frame().save("view.jpg")
+    c.lie_down()
+```
+
+and run it:
+
+```console
+$ ~/rospider/bin/python walk.py
+walked 0.49 m
+```
+
+What happened:
+
+- `robot.control(...)` takes control. Only one program or page can have it, and the page shows the name you gave.
+- `arm()` allows motion. Nothing moves yet.
+- `stand()` and `walk()` return when the movement is done. The speed is in meters a second.
+- `estimated` is worked out from the steps, not measured. A real robot slips.
+- At the end of the block control is given back.
+
+Start it again and press **STOP** on the page while it walks. The program ends with `rospider_client.errors.Stopped`. It cannot clear the stop: only a person can.
+
+## 3. React
+
+Now the robot walks toward whatever is ahead and stops half a meter before it. Save this as `approach.py`:
+
+```python approach.py
+from rospider_client import Robot
+
+with Robot() as robot, robot.control("approach") as c:
+    c.arm()
+    c.stand()
+    c.move_joints(robot.description.poses["carry"], seconds=3)  # the limb may lie in front of the lidar
+    for scan in robot.lidar.scans(timeout=1):
+        free = scan.nearest(-0.4, 0.4)  # meters to the nearest thing ahead, 0.4 radians to each side
+        print("free ahead:", free)
+        if free is None or free < 0.5:
+            break
+        c.drive(forward=0.10)
+    c.walk(seconds=0)  # until it is at rest
+    c.lie_down()
+```
+
+`drive()` is a wish that holds for half a second. The loop repeats it with every turn of the lidar, about ten times a second. If your program crashes or hangs, the
+wishes end, and the robot stands still by itself.
+
+The limb comes first for a reason. When the robot lies down, its motors let go, and the limb may sink forward in front of the lidar.
+Standing up does not move it. Then `nearest()` says `None`, "not known", and this program does not walk.
+
+The lidar sees one flat slice of the room. It does not see stairs, table edges or low things.
+
+## Go on
+
+- [client/README.md](../../client/README.md): the three ways to move the robot, and how a program finds a real one.
+- [client/examples](../../client/examples): complete programs, from streaming the limb to recording pictures.
+- [Every call](../interfaces/rospider_client/__init__.pyi) with its arguments.
+- [Start your own program with the robot](../how-to/own-program.md).

@@ -30,7 +30,10 @@ package() { # the Python packages, as a newcomer installs them, on every Python 
 
 contracts() { $dev python -m pytest tests/test_messages.py tests/test_robotfile.py tests/test_settings.py tests/test_public.py; }
 
-docs() { $dev python tools/check_docs.py; }
+docs() {
+  $dev python tools/check_docs.py
+  $dev python tools/reference.py --check # the pages made from the code are current
+}
 
 compile() { # folder, further arguments for cmake
   local folder=$1
