@@ -195,17 +195,25 @@ Reader = Annotated[Who, Depends(_reader)]
 # ---------------------------------------------------------------- bodies
 
 
-async def _body[M: Message](request: Request, model: type[M]) -> M:
-    """Read only after the sign-in has been checked, and never more than fits. Raises Refused."""
+async def _read(request: Request) -> bytes:
+    """Called only after the sign-in has been checked, and never more than fits. Raises Refused."""
     data = bytearray()
     async for piece in request.stream():
         data += piece
         if len(data) > MAX_BODY:
             raise Refused("bad_message", "The request is too long.")
+    return bytes(data)
+
+
+def _parse[M: Message](data: bytes, model: type[M]) -> M:
     try:
-        return model.model_validate_json(bytes(data))
+        return model.model_validate_json(data)
     except ValidationError as error:
         raise Refused("bad_message", explain(error)) from None
+
+
+async def _body[M: Message](request: Request, model: type[M]) -> M:
+    return _parse(await _read(request), model)
 
 
 def _takes(model: type[Message], required: bool = True) -> dict[str, Any]:
@@ -346,9 +354,9 @@ def _robot_routes(app: FastAPI, web: Web) -> None:
     async def stop(who: Reader, request: Request) -> None:
         """Stop. Answered when the stop is latched, which is before the robot is at rest."""
         reason = ""
-        if request.headers.get("content-length", "") != "0":
+        if data := await _read(request):
             try:
-                reason = (await _body(request, bodies.StopRequest)).reason
+                reason = _parse(data, bodies.StopRequest).reason
             except Refused as refused:
                 log.info("Stop with a body that is wrong, obeyed all the same: %s", refused.text)
         await web.shared.stop(who.party, reason)
@@ -471,19 +479,23 @@ async def _serve(
 def _page_files(app: FastAPI) -> None:
     @app.get("/{path:path}", include_in_schema=False)
     async def page(path: str) -> Response:
-        if path.startswith("api/"):
+        found = None if path.startswith("api/") else await asyncio.to_thread(_page_file, path)
+        if found is None:
             raise HTTPException(404)
-        folder = paths.page_dir().resolve()
-        file = (folder / path).resolve()
-        if not file.is_relative_to(folder):
-            raise HTTPException(404)
-        if file.is_file():
-            kept = "public, max-age=31536000, immutable" if path.startswith("assets/") else "no-cache"
-            return FileResponse(file, headers={"Cache-Control": kept})
-        start = folder / "index.html"
-        if "." in path.rpartition("/")[2] or not start.is_file():
-            raise HTTPException(404)
-        return FileResponse(start, headers={"Cache-Control": "no-cache"})  # a screen of the page
+        file, kept = found
+        return FileResponse(file, headers={"Cache-Control": kept})
+
+
+def _page_file(path: str) -> tuple[Path, str] | None:
+    """A file of the built page and how long a browser may keep it. Every screen of the page is index.html."""
+    folder = paths.page_dir().resolve()
+    file = (folder / path).resolve()
+    if not file.is_relative_to(folder):
+        return None
+    if file.is_file():
+        return file, "public, max-age=31536000, immutable" if path.startswith("assets/") else "no-cache"
+    start = folder / "index.html"
+    return None if "." in path.rpartition("/")[2] or not start.is_file() else (start, "no-cache")
 
 
 type _Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]

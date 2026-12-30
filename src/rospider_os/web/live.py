@@ -37,11 +37,18 @@ class Outbox:
     def __init__(self) -> None:
         self._must: deque[str] = deque()
         self._newest: dict[str, str] = {}
-        self._wake = asyncio.Event()
+        self._wake, self._full = asyncio.Event(), asyncio.Event()
 
     def add(self, line: str) -> None:
         self._must.append(line)
         self._wake.set()
+        if len(self._must) > MOST_WAITING:
+            self._full.set()
+
+    async def overrun(self) -> None:
+        """Raises Refused when the client has stopped reading."""
+        await self._full.wait()
+        raise Refused("busy", f"The connection is too slow: {MOST_WAITING} events are waiting.")
 
     def renew(self, kind: str, line: str) -> None:
         self._newest[kind] = line
@@ -51,8 +58,6 @@ class Outbox:
         while True:
             await self._wake.wait()
             self._wake.clear()
-            if len(self._must) > MOST_WAITING:
-                raise Refused("busy", "The connection is too slow: 100 events are waiting.")
             await self.flush(socket)
             for kind in list(self._newest):
                 await socket.send_text(self._newest.pop(kind))
@@ -127,6 +132,7 @@ class Live:
                 self._from_client(socket, client, lines, answer.round_seconds),
                 self._from_guard(client, lines),
                 client.outbox.run(socket),
+                client.outbox.overrun(),
             )
         except ConnectionError:
             raise Refused("guard_silent") from None

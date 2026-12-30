@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from contextlib import suppress
 from typing import Any
 
 import httpx
@@ -256,6 +257,18 @@ def test_an_outbox_keeps_only_the_newest_state() -> None:
 
     asyncio.run(run())
     assert sent == [*(f"event {i}" for i in range(5)), "state 4", "round 4"]
+
+
+async def test_a_client_that_stops_reading_is_let_go(robot: Robot) -> None:
+    async with robot.connect(key=KEY, max_queue=1) as socket:
+        number = (await _hello(socket))["client"]
+        socket.transport.pause_reading()
+        async with asyncio.timeout(20):
+            with suppress(ConnectionError):  # the end of its connection
+                while number in robot.guard.open:
+                    await robot.guard.tell(number, t="event", round=1, what="warning", reason="x" * 200)
+                    await asyncio.sleep(0)
+        await until(lambda: number not in robot.guard.open)
 
 
 # ---------------------------------------------------------------- the assistant's question

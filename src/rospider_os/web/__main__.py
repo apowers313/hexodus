@@ -30,6 +30,7 @@ TIDY_SECONDS = 60.0
 DISPLAY_SECONDS = 3.0
 FIRST_CHECK_SECONDS = 20.0  # after the start: by then every program should run
 FLAT_AGAIN_SECONDS = 60.0
+TCP_NOTSENT_LOWAT = 25  # linux/tcp.h; Python has no name for it
 UNSENT = 32 * 1024  # bytes: more would be old before a slow viewer gets it
 
 log = logging.getLogger(__name__)
@@ -78,14 +79,14 @@ def local_listener(path: Path) -> socket.socket:
     return listener
 
 
-def _network(address: str, port: int) -> socket.socket:
+def network_listener(address: str, port: int) -> socket.socket:
     family = socket.AF_INET6 if ":" in address else socket.AF_INET
     listener = socket.socket(family, socket.SOCK_STREAM)
     try:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         if family == socket.AF_INET6:
             listener.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-        listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NOTSENT_LOWAT, UNSENT)
+        listener.setsockopt(socket.IPPROTO_TCP, TCP_NOTSENT_LOWAT, UNSENT)
         listener.bind((address, port))
     except OSError:
         listener.close()
@@ -94,9 +95,9 @@ def _network(address: str, port: int) -> socket.socket:
 
 
 def _secure_listeners() -> list[socket.socket]:
-    found = [_network("0.0.0.0", display.PORT)]
+    found = [network_listener("0.0.0.0", display.PORT)]
     try:
-        found.append(_network("::", display.PORT))
+        found.append(network_listener("::", display.PORT))
     except OSError as error:
         log.info("No IPv6: %s", error)
     return found
@@ -167,7 +168,7 @@ async def serve(loopback: int | None = None) -> None:
     """Until SIGTERM or SIGINT."""
     web = Web(settings.load_joined(), read_setup())
     local = paths.run_dir() / "api.sock"
-    listeners = [local_listener(local)] + ([_network("127.0.0.1", loopback)] if loopback is not None else [])
+    listeners = [local_listener(local)] + ([network_listener("127.0.0.1", loopback)] if loopback is not None else [])
     servers = [(make_server(web), listeners)]
     if certificate := web.certificate:
         try:
