@@ -120,7 +120,7 @@ during all of them.
 | Access | A fresh robot answers only SSH. A setup file on the card, filled in when the card is written, gives Wi-Fi and SSH keys, switches the page on and sets the password; the robot erases the passwords from it. The page is then one HTTPS port with a certificate the robot made; the browser warns until the owner installs it. Plain HTTP is not offered. One password, no user names, no roles. A browser stays signed in for 90 days after its last use. Changing the password signs out all others; forgotten, it is set again with the setup file | Sections 9.12 to 9.14 |
 | Settings | One file that the owner edits, read at start. A file with a mistake is refused, the last good settings stay in use, the robot does not move until it is corrected, and the page names the line. Limits can only be made tighter than the robot's own file, and no limit is changed by a web request | Limits are shown read-only, with where they are set; a mistake in the file is a Caution with its line |
 | System check, logs, updates | The robot checks itself at every start and when the page asks. The page can fetch the logs, install a newer signed release, go back to the one before, restart the robot's programs, and shut the computer down; the last four only while every motor is off, or the servo supply is off | Sections 9.2 and 9.12 |
-| Joint ranges | Until a guided calibration on the page has measured them (robot on a stand, stopped, motors off, joints turned by hand), motion is allowed only after the owner confirms that the robot is on a stand | Sections 9.13 and 11.7 |
+| Joint ranges | Built into the release. A guided calibration on the page (robot on a stand, stopped, motors off, joints turned by hand) can make them tighter, for repairs. The robot moves without it | The page never calls it a missing step |
 | The robot's own devices | Buzzer: sound before motion that no page commanded. Display: state and address | The address the owner types; section 3.2 asks for more |
 | Lidar | Blind from 120 to 240 degrees, behind the robot. The robot does not see table edges, stairs or low things | The lidar picture shows the blind spot and says what it can't see |
 | Servo supply | A board fed from USB alone is reported as "servo supply off", not as an empty battery | "Servo power off", a state of its own |
@@ -430,7 +430,7 @@ value and no mark.
 | Servo | 24 | Motor off | limb and gripper only: Move by a step within limits |
 | Camera | 1 | Live, Paused, No video | choose the pictures to show (color, depth, and what else the camera offers), Take picture, Restart camera |
 | Lidar | 1 | Live, Paused, No data | none |
-| Tilt sensor | 1 | Not calibrated | Calibrate (guided) |
+| Tilt sensor | 1 | none | Calibrate (guided) |
 | Battery | 1 | Low, Empty | none; its alarm levels are limits |
 | Computer | 1 | Hot, Storage almost full, Updating | Check system, Download logs, Update (guided), Go back |
 | Network | 1 | Strong, Weak | none; it is set with the setup file or over SSH |
@@ -457,7 +457,7 @@ data it uses, how it is calculated, and how old it is.
 | Servo | number; joint; temperature, its limit and its age; voltage; position, labeled commanded or measured; joint limits; motor on or off |
 | Camera | frames per second, measured; live picture; which pictures it offers; age of the last picture; where it points |
 | Lidar | nearest object, distance and direction; turns per second, measured; what it cannot see |
-| Tilt sensor | tilt forward and sideways; heading; turn rate; calibration |
+| Tilt sensor | tilt forward and sideways; heading; turn rate |
 | Battery | voltage as the safety program judges it (over 10 s); the two levels it is judged against; charger plugged in or not. No percentage until one has been measured |
 | Computer | temperature; processor load; memory; free storage, also as hours of recording; board model |
 | Network | signal; network name; address |
@@ -713,11 +713,11 @@ On for 1 h 12 min                            | Nothing in control 10 s    Lies d
 [Shut down...]                               | Leg servo at 80 C          Lies down
                                              | No temperature for 5 s     No walking
  Battery    11.4 V                         > | Tilted past 35 deg         Stops
- Computer   61 C                           > |   (diamond) Not active: tilt sensor not
- Network    Strong                         > |   calibrated  [Calibrate]
- Programs   9 running                      > | A joint is blocked         Stops
- Buzzer                                      | A servo doesn't respond    Stops
- Light                                       | Walking program fails      Stops
+ Computer   61 C                           > | A joint is blocked         Stops
+ Network    Strong                         > | A servo doesn't respond    Stops
+ Programs   9 running                      > | Walking program fails      Stops
+ Buzzer                                      |
+ Light                                       |
  Display                                     |
                                              | LIMITS
  Software                                  > | Top walking speed   0.10 m/s             >
@@ -1117,11 +1117,8 @@ comes; and how to compare the fingerprint before going on without installing.
 > the legs unless the page says "Motors off". The robot has a small stop button too. Don't reach for it
 > while the robot moves.
 
-"Press STOP now to try it" offers a practice press; it is not required. "Continue" opens Home, where
-"Finish setup" stands as long as the tilt sensor or the joint ranges are not calibrated.
+"Press STOP now to try it" offers a practice press; it is not required. "Continue" opens Home.
 
-- Until the joint ranges are calibrated, standing up first asks "Is the robot on a stand?" with
-  "Cancel" and "On a stand".
 - A servo supply that is off is named with the act that cures it, from the robot's description, for
   example "Switch on the battery switch at the rear" (the example is made up).
 
@@ -1397,14 +1394,13 @@ events are shown in the computer's own time.
 | Servo hot, a leg | "Left front knee overheated". "The robot lay down to protect it. You can stand up again in about 6 minutes." With a progress bar, "71 C, ready at 65 C". If a stop is also in force: "The robot is also stopped." [Clear stop] |
 | Servo hot, the end of the limb | "Wrist motor overheated (66 C). The limb is resting." |
 | The same fault a third time in an hour | in its details: "Third time in an hour. Turn off the robot and check the leg." |
-| A safety rule cannot work | "Tilt sensor isn't calibrated. The robot won't stop if it tips." [Calibrate] |
+| Another servo than the one calibrated | "Left front knee has another servo". "The robot moves all the same. Calibrate again for exact angles." [Calibrate] |
 | The assistant asks | "Assistant wants to move the robot". "It can stand up, walk and lie down. Its reason: 'walk to the kitchen door'" [Not now] [Allow for 10 minutes] |
 | Command refused | short note: "The limb can't reach 31 cm. Its limit is 28 cm." |
 | A dimmed control, clicked | short note: "Set the speed to Slow to walk backward" |
 | A press that was too short | short note: "Press and hold to move"; on a "Hold to" button: "Press and hold" |
 | Shut down | dialog: "Shut down the robot's computer?" "To start it again, use the power switch." [Cancel] [Shut down]. Afterward: "Computer is off. Now use the power switch." |
 | The robot's clock is not set | "Time not set"; ages stand in place of times |
-| Joint ranges not calibrated | dialog: "Is the robot on a stand?" "Until its joints are calibrated, it may move only on a stand." [Cancel] [On a stand] |
 | A recording ended by itself | "Recording ended. The robot's storage is almost full." |
 
 ### 11.8 Rules for all wording

@@ -24,7 +24,6 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `board_not_known` | 503 | The control board does not answer. The state of the robot is not known. |
 | `busy` | 409 | The robot is busy with something else. Try again in a moment. |
 | `not_supported` | 422 | This robot cannot do that. |
-| `not_calibrated` | 409 | The joints are not calibrated. Calibrate them, or put the robot on a stand. |
 | `settings_refused` | 409 | The settings hold a mistake. Correct it to move the robot. |
 | `tilted` | 409 | The robot is tilted. Set it on level ground first. |
 | `part_missing` | 409 | A sensor or part the robot needs for that sends nothing. The warnings name it. |
@@ -95,7 +94,7 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `battery_flat` | The battery is almost flat. The computer shuts down. |
 | `supply_off` | The servos have no power. |
 | `no_tilt` | The tilt sensor sends nothing. The robot does not walk. |
-| `not_calibrated` | Not calibrated. The robot moves only on a stand. |
+| `servo_exchanged` | This servo is not the one that was calibrated. Calibrate its joint again. |
 | `settings_refused` | The settings hold a mistake. The last good ones are in use, and the robot does not move. |
 | `limits_disagree` | The settings are looser than this robot allows. The robot does not move. |
 | `motion_missing` | The walking program is not running. |

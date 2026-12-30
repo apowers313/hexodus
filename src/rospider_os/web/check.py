@@ -81,12 +81,12 @@ def guard_items(state: State, robot: RobotFile, joined: Joined) -> Iterator[Chec
 
 
 def _calibration(joined: Joined, robot: RobotFile, state: State | None) -> CheckItem:
-    other = {w.part for w in state.warnings if w.code == "not_calibrated"} if state else set[str | None]()
-    wrong = [j.title for j in robot.joint if not joined.joint[j.name].calibrated or j.name in other]
-    parts = [f"{len(wrong)} joints ({', '.join(wrong[:3])}{', ...' if len(wrong) > 3 else ''})"] if wrong else []
-    parts += [] if joined.tilt else ["the tilt sensor"]
-    text = f"Not calibrated: {' and '.join(parts)}." if parts else None
-    return _item("calibration", "Calibration", text, "Complete.", "Calibrate them on the page.")
+    other = {w.part for w in state.warnings if w.code == "servo_exchanged"} if state else set[str | None]()
+    wrong = ", ".join(j.title for j in robot.joint if j.name in other)
+    text = f"Another servo than the one calibrated: {wrong}." if wrong else None
+    used = joined.tilt or any(j.calibrated for j in joined.joint.values())
+    good = "In use." if used else "None. The robot does not need one."
+    return _item("calibration", "Calibration", text, good, "Calibrate again on the page.")
 
 
 def _settings(joined: Joined) -> CheckItem:

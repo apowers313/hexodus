@@ -26,7 +26,6 @@ from websockets.sync.client import ClientConnection, unix_connect
 
 from rospider_os import paths, robotfile, settings
 from rospider_os.paths import TREE
-from rospider_os.sim.body import stored_offset
 from rospider_os.sim.hardware import Hardware
 from rospider_os.web.access import hash_password
 
@@ -168,13 +167,6 @@ class Computer:
         (self.run / "setup.json").write_text(json.dumps(told))
         if password:
             (self.secrets / "password").write_text(hash_password(password) + "\n")
-
-    def calibrate(self) -> None:
-        """Full ranges, and the zero points that the simulated servos have."""
-        lines = ["format = 1"]
-        for i, joint in enumerate(robotfile.load_robot("rospider").joint):
-            lines += [f"[joint.{joint.name}]", f"range = {list(joint.limits)}", f"offset = {stored_offset(i)}"]
-        (self.var / "web/calibration.toml").write_text("\n".join(lines) + "\n")
 
     def board(self) -> Hardware:
         """The simulated control board on /dev/rospider/board."""

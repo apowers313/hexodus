@@ -35,13 +35,13 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `t` | Fields; ? may be left out | |
 |---|---|---|
 | `allow_assistant` | `seen`, `client` | |
-| `arm` | `lease`, `seen`, `on_stand`? | |
+| `arm` | `lease`, `seen` | |
 | `ask` | `reason` | Assistant only. Answered after allow_assistant, not_now or 60 s. |
 | `clear_stop` | `seen` | |
 | `hello` | `name`?, `rate`? | First message of the client. Pages and the assistant have the name the robot knows them by. |
 | `keep` | `lease`, `seen` | |
-| `lie_down` | `seen`, `lease`?, `on_stand`? | |
-| `motors_off` | `seen`, `joints`?, `on_stand`?, `code`? | Page only. Without `code` the result says what will happen and gives the code. |
+| `lie_down` | `seen`, `lease`? | |
+| `motors_off` | `seen`, `joints`?, `code`? | Page only. Without `code` the result says what will happen and gives the code. |
 | `not_now` | `client` | Page only: the answer to the event `asked`. |
 | `release` | `lease` | |
 | `stand` | `lease`, `seen` | |
@@ -58,7 +58,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `hello` | `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints`, `offsets`, `kind`, `name`, `interface` | |
 | `result` | `ok`, `lease`?, `velocity`?, `code`?, `joints`?, `drops`?, `error`?, `message`?, `part`?, `allowed`?, `holder`?, `reason`?, `by`? | |
 | `round` | `round` | Once a round to every connection that gets no `state`. |
-| `state` | `round`, `status`, `force`, `posture`, `supply`, `tilt`?, `playing`?, `holder`?, `last_end`?, `permission`?, `last_stop`?, `warnings`, `cannot`, `lie_down_in`?, `on_stand`?, `battery`, `imu`, `wish`?, `moved`, `gripped`, `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`, `gamepad`?, `counters` | |
+| `state` | `round`, `status`, `force`, `posture`, `supply`, `tilt`?, `playing`?, `holder`?, `last_end`?, `permission`?, `last_stop`?, `warnings`, `cannot`, `lie_down_in`?, `battery`, `imu`, `wish`?, `moved`, `gripped`, `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`, `gamepad`?, `counters` | |
 
 Every message to the robot also carries `t`, `v` (now 1) and, if you want an answer to it, `id`. Every message from the robot carries `t` and `now`.
 

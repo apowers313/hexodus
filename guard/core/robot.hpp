@@ -24,8 +24,7 @@ struct Joint {
   double keep_within = 0, blocked_at = 0;
   std::optional<double> warn, lie_down;  // Celsius
   double zero = 0;                       // subtracted from what the servo shows
-  bool calibrated = false;
-  std::optional<int> offset;  // stored in the servo when it was calibrated
+  std::optional<int> offset;             // stored in the servo when it was calibrated
 };
 struct PairLimit {  // a * q[first] + b * q[second] <= max
   JointIndex first = 0, second = 0;

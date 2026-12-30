@@ -61,7 +61,7 @@ TEST_CASE("fuzz: message reader") {
       R"({"t":"wish","v":1,"id":812,"lease":"7f3a91","seen":88213,"velocity":[0.10,0.0,0.0],"pose":{"height":0.09,"roll":0.0},"joints":{"hand":0.3},"within":0.1})",
       R"({"t":"plan","v":1,"for":3,"lease":"7f3a91","q1":[0.12],"q2":[0.13],"ending":[{"s":0.10,"q":[0.14]},{"s":0.35,"q":[0.10]}],"velocity_estimate":[0.09,0.0,0.0],"done":false})",
       R"({"t":"stop","v":1,"reason":"caf\u00e9 \ud83d\ude00","by":{"kind":"page","name":"x"}})",
-      R"({"t":"motors_off","v":1,"seen":3,"joints":["hand"],"code":"0123abcd","on_stand":true})"};
+      R"({"t":"motors_off","v":1,"seen":3,"joints":["hand"],"code":"0123abcd"})"};
   int read = 0;
   for (int i = 0; i < times(100'000); ++i) {
     std::string text = good[index(random, 4)];

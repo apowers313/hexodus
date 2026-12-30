@@ -516,33 +516,27 @@ TEST_CASE("a servo that lets go by itself: stop, and it gets no target until it 
   CHECK(warns(world.page, "motor_off", "leg_b"));
 }
 
-TEST_CASE("not calibrated: arming is refused, unless a page says that the robot is on a stand") {
+TEST_CASE("without a calibration the robot stands up and lies down, and nothing is said about it") {
   json settings = test_settings();
-  bool all = false;
-  SUBCASE("one joint") { settings["joint"]["leg_b"]["calibrated"] = false; }
-  SUBCASE("another servo was fitted") { settings["joint"]["leg_b"]["offset"] = -9; }
-  SUBCASE("no joint") {
-    all = true;
-    for (auto& joint : settings["joint"]) joint["calibrated"] = false;
-  }
+  for (auto& joint : settings["joint"]) joint.erase("offset");
+  Walking world(test_robot(), settings);
+  CHECK(world.page.state()["warnings"] == json::array());
+  world.page.tell({{"t", "lie_down"}});
+  CHECK(world.until([&] { return world.page.state()["force"] == "limp"; }));
+}
+
+TEST_CASE("another servo than the one calibrated is named, and forbids nothing") {
+  json settings = test_settings();
+  settings["joint"]["leg_b"]["offset"] = -9;
   World world(test_robot(), settings);
   world.start();
   TestClient page = world.new_page();
-  TestClient ros = world.join(Door::ros);
   world.run(5);
-  CHECK(warns(page, "not_calibrated", all ? "" : "leg_b"));
+  CHECK(warns(page, "servo_exchanged", "leg_b"));
+  CHECK_FALSE(warns(page, "servo_exchanged", "leg_a"));
   page.take();
-  json refused = page.ask({{"t", "arm"}});
-  CHECK(refused["error"] == "not_calibrated");
-  CHECK(refused.contains("part") == !all);
-  page.arm(true);
+  page.arm();
   CHECK(page.state()["status"] == "ready");
-  world.run(0.1);
-  CHECK(page.state()["on_stand"].get<double>() == doctest::Approx(3600).epsilon(0.01));
-  page.tell({{"t", "release"}});
-  world.run(0.1);
-  ros.take();
-  CHECK(ros.ask({{"t", "arm"}, {"on_stand", true}})["error"] == "not_allowed");
 }
 
 TEST_CASE("settings with a mistake, looser settings and a release on trial forbid arming") {

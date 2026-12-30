@@ -308,8 +308,6 @@ Command read(Door door, Type type, Fields& fields) {
       command.lease = fields.text("lease", is_lease);
       break;
     case Type::arm:
-      command.on_stand = fields.yes("on_stand", false);
-      [[fallthrough]];
     case Type::keep:
     case Type::stand:
       command.lease = fields.text("lease", is_lease);
@@ -323,12 +321,10 @@ Command read(Door door, Type type, Fields& fields) {
     case Type::lie_down:
       command.seen = fields.whole("seen", 0, kBig);
       command.lease = fields.maybe("lease", is_lease);
-      command.on_stand = fields.yes("on_stand", false);
       break;
     case Type::motors_off:
       command.seen = fields.whole("seen", 0, kBig);
       read_joints(fields, command);
-      command.on_stand = fields.yes("on_stand", false);
       command.code = fields.maybe("code", [](std::string_view text) { return is_hex(text, 8, 8); });
       break;
     case Type::clear_stop:

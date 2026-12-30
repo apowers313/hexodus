@@ -47,7 +47,7 @@ test('a robot that is slow to answer at first gets one connection from one page'
 });
 test('calibrates from the first step to the restart', async ({ page, open, server }) => {
   const { robot } = server;
-  await open('/calibration', 'setup');
+  await open('/calibration', 'lying');
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByText('0 of 24 measured')).toBeVisible();
   expect(robot.status).toBe('stopped');
@@ -72,12 +72,11 @@ test('calibrates from the first step to the restart', async ({ page, open, serve
   expect(server.calibrated[1]).toMatchObject({
     tilt: { acceleration: [expect.closeTo(0.1), expect.closeTo(-0.05), expect.closeTo(9.81)] },
   });
-  const anew = page.waitForEvent('load'); // the robot is another one now: calibrated
+  const anew = page.waitForEvent('load'); // the joints have other zero points now
   await page.getByRole('button', { name: 'Restart programs' }).click();
   await anew;
   await expect(page.locator('.toast')).toHaveText('Reconnected');
   await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
-  await expect(page.getByText('not calibrated')).toHaveCount(0);
 });
 test('offers lying down when the legs are not where standing up begins', async ({ page, open, server }) => {
   await open('/', 'lying');

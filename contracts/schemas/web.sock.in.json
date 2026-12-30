@@ -75,11 +75,6 @@
      "minimum": 0,
      "title": "Seen",
      "type": "integer"
-    },
-    "on_stand": {
-     "default": false,
-     "title": "On Stand",
-     "type": "boolean"
     }
    },
    "required": [
@@ -225,11 +220,6 @@
      "pattern": "^[0-9a-f]{6,32}$",
      "title": "Lease",
      "type": "string"
-    },
-    "on_stand": {
-     "default": false,
-     "title": "On Stand",
-     "type": "boolean"
     }
    },
    "required": [
@@ -276,11 +266,6 @@
      "minItems": 1,
      "title": "Joints",
      "type": "array"
-    },
-    "on_stand": {
-     "default": false,
-     "title": "On Stand",
-     "type": "boolean"
     },
     "code": {
      "pattern": "^[0-9a-f]{8}$",

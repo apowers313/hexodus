@@ -517,10 +517,6 @@
      "title": "Words",
      "type": "array"
     },
-    "calibrated": {
-     "title": "Calibrated",
-     "type": "boolean"
-    },
     "zero": {
      "title": "Zero",
      "type": "number"
@@ -533,7 +529,6 @@
     "speed",
     "group",
     "direct",
-    "calibrated",
     "zero"
    ],
    "title": "JointInfo",
@@ -888,10 +883,6 @@
      "title": "Max Tilt",
      "type": "number"
     },
-    "tilt_calibrated": {
-     "title": "Tilt Calibrated",
-     "type": "boolean"
-    },
     "battery": {
      "$ref": "#/$defs/BatteryLimits",
      "title": "Battery"
@@ -1028,7 +1019,6 @@
     "board",
     "round_seconds",
     "max_tilt",
-    "tilt_calibrated",
     "joints",
     "legs",
     "actions",
@@ -1314,12 +1304,6 @@
     "lie_down_in": {
      "minimum": 0,
      "title": "Lie Down In",
-     "type": "number"
-    },
-    "on_stand": {
-     "default": 0,
-     "minimum": 0,
-     "title": "On Stand",
      "type": "number"
     },
     "battery": {

@@ -354,12 +354,6 @@ test('of two pages that press Keep standing together one gets control, the other
   expect(server.robot.last_end).toBeUndefined(); // control was not taken away again
   await context.close();
 });
-test('asks about the stand before a robot without calibration stands up', async ({ page, open, server }) => {
-  await open('/', 'setup');
-  await hold(page, 'Hold to stand up');
-  await expect(page.getByRole('dialog')).toContainText('stand');
-  expect(server.robot.playing).toBeUndefined();
-});
 test('the connection is lost and comes back', async ({ page, open, server }) => {
   await open('/', 'standing');
   await keepStanding(page);

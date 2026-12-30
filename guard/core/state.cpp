@@ -112,7 +112,6 @@ json Core::state(Time now) {
                 {"force", text(health_.supply() == Supply::off ? Force::limp : health_.force())},
                 {"posture", text(posture())},
                 {"supply", text(health_.supply())},
-                {"on_stand", r3(std::max(0.0, on_stand_until_ - now))},
                 {"imu", samples(imu_state_)},
                 {"moved", numbers(moved_)},
                 {"gripped", gripped_ && health_.force() != Force::limp}};
@@ -293,12 +292,9 @@ void Core::warn(Time now) {
       add(warning::battery_low, {}, volts);
     if (flat_) add(warning::battery_flat, {}, volts);
   }
-  std::size_t not_calibrated = 0;
-  for (JointIndex j = 0; j < robot_.joints.size(); ++j) not_calibrated += health_.calibrated(j) ? 0U : 1U;
-  if (not_calibrated == robot_.joints.size()) add(warning::not_calibrated);
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const JointHealth& joint = health_.joint(j);
-    if (!health_.calibrated(j) && not_calibrated < robot_.joints.size()) add(warning::not_calibrated, j);
+    if (health_.offset_differs(j)) add(warning::servo_exchanged, j);
     if (!board_heard_ || !started_ || health_.supply() == Supply::off) continue;
     if (!joint.answered || joint.failures >= 3) {
       add(warning::part_missing, j);

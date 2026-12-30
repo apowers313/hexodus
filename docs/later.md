@@ -4,7 +4,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## Before the robot walks on the floor
 
-- Make calibration optional: built-in ranges, the corrections stored in the servos, and level only for a better tilt reading. The page keeps it for repairs.
 - A check that the robot does by itself on the floor, one leg at a time while five carry it, in place of turning joints by hand on a stand.
 - Find out why the servo that turns the limb at its base warms up while it only holds, and end that.
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).

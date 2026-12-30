@@ -211,23 +211,23 @@ export class Live {
     if (!result.ok) return this.refused(result);
     return this.hold(result, era) ? this.armIfStanding() : VOID;
   }
-  async stand(onStand = false): Promise<Result> {
+  async stand(): Promise<Result> {
     const { era } = this;
     if (!this.lease) {
       const taken = await this.command({ t: 'take', seen: this.seen() });
       if (!taken.ok) return this.refused(taken);
       if (!this.hold(taken, era)) return VOID;
     }
-    const armed = await this.command({ t: 'arm', lease: this.lease, seen: this.seen(), on_stand: onStand });
+    const armed = await this.command({ t: 'arm', lease: this.lease, seen: this.seen() });
     if (era !== this.era) return VOID;
     if (!armed.ok) return this.refused(armed);
     const result = await this.command({ t: 'stand', lease: this.lease, seen: this.seen() });
     return result.ok ? result : this.refused(result);
   }
-  async lieDown(onStand = false): Promise<Result> {
+  async lieDown(): Promise<Result> {
     this.endMotion(false);
     const lease = this.lease ? { lease: this.lease } : {};
-    const result = await this.command({ t: 'lie_down', seen: this.seen(), ...lease, on_stand: onStand });
+    const result = await this.command({ t: 'lie_down', seen: this.seen(), ...lease });
     return result.ok ? result : this.refused(result);
   }
   /** Moves nothing, and gives this page control in the same step. */
@@ -314,8 +314,7 @@ export class Live {
   }
   private refused(result: Result): Result {
     if (result.error === 'no_lease') this.loseControl();
-    // the page asks about the stand and sends the command again
-    if (result.error !== 'not_calibrated' && !this.view.stop) {
+    if (!this.view.stop) {
       this.note(result.error ? this.outside.sentence(result) : "The robot didn't answer. Try again.");
       this.outside.onRefusal?.(result);
     }

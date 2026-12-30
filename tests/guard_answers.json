@@ -26,7 +26,6 @@
     { "ask": { "t": "motors_off", "joints": ["gripper"], "code": "last" }, "answer": { "ok": true, "joints": ["gripper"] }, "then": { "force": "mixed", "posture": "standing" } },
     { "ask": { "t": "motors_off", "joints": ["gripper"], "code": "last" }, "answer": { "ok": false, "error": "too_old", "part": "code" } },
     { "ask": { "t": "motors_off" }, "answer": { "ok": true, "code": "*", "joints": "*", "drops": true } },
-    { "ask": { "t": "motors_off", "on_stand": true }, "answer": { "ok": true, "code": "*", "joints": "*", "drops": false } },
     { "ask": { "t": "motors_off", "code": "last" }, "answer": { "ok": true, "joints": "*" }, "then": { "force": "limp", "status": "stopped" } },
     { "ask": { "t": "clear_stop" }, "answer": { "ok": true, "lease": "*" } },
     { "ask": { "t": "motors_off" }, "answer": { "ok": false, "error": "not_stopped" } },

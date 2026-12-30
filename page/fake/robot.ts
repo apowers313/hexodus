@@ -50,7 +50,6 @@ class No extends Error {
     this.more = more;
   }
 }
-const HOUR = 3600;
 const LIMP_AT = 0.5; // seconds of silence after which control ends
 const NOBODY = 10;
 const near = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -72,7 +71,6 @@ export class FakeRobot {
   last_end: ControlEnd | undefined;
   holder: (Holder & { lease: string; heard: number }) | undefined;
   permission: Permission | undefined;
-  onStand = 0;
   volts = 11.4;
   tilt: [number, number] = [0.01, 0.03];
   moved: [number, number, number] = [0, 0, 0];
@@ -88,7 +86,6 @@ export class FakeRobot {
   /** servos that do not answer or have let go by themselves */
   silent = new Set<string>();
   failed = new Set<string>();
-  uncalibrated = new Set<string>();
   mistakes: { file: string; line?: number; path?: string; reason: string; allowed?: string }[] = [];
   /** sensors that have stopped sending, with the time of their last item; `null` for one that is not connected */
   stalled = new Map<string, number | null>();
@@ -135,13 +132,13 @@ export class FakeRobot {
     this.info = {
       name: 'robot-7f3a', title: file.title, release: '0.4.1', interface: '1.0', board: 'Jetson Nano', round_seconds: this.dt,
       ...(top && { max_speed: [top.x, top.y, top.turn] as [number, number, number] }),
-      max_tilt: body.max_tilt, tilt_calibrated: true,
+      max_tilt: body.max_tilt,
       ...(power.battery && { battery: { caution: power.caution, refuse_walk: power.refuse_walk ?? 0, lie_down: power.lie_down ?? 0, unlock: power.unlock ?? 0 } }),
       joints: file.joint.map((j) => ({
         name: j.name, title: j.title, servo: j.number, limits: j.limits, speed: j.speed, group: j.group, direct: j.direct,
         ...(j.gripper && { opening: [j.gripper.closed, j.gripper.open] as [number, number] }),
         ...(j.temperature && { temperature: [j.temperature.warn, j.temperature.lie_down] as [number, number] }),
-        ...(j.words && { words: j.words }), calibrated: true, zero: 0,
+        ...(j.words && { words: j.words }), zero: 0,
       })),
       legs: file.leg.map(({ name, title, joints, hip_at }) => ({ name, title, joints, hip_at })),
       actions: ['stand', 'lie_down', ...(walks ? (['walk'] as const) : []), ...(body.pose ? (['pose'] as const) : []), ...(file.joint.some((j) => j.direct) ? (['joints'] as const) : []), ...(file.joint.some((j) => j.gripper) ? (['gripper'] as const) : [])],
@@ -460,13 +457,11 @@ export class FakeRobot {
     if (supply === 'off') return 'supply_off';
     if (tilted) return 'tilted';
     if (this.onTrial) return 'on_trial';
-    const bare = this.uncalibrated.size > 0 && this.onStand < this.now;
-    if (action === 'lie_down') return bare ? 'not_calibrated' : undefined;
+    if (action === 'lie_down') return undefined;
     if (status === 'stopped') return 'stopped';
     if (this.mistakes.length) return 'settings_refused';
     if (this.hotLock) return 'locked_hot';
     if (this.emptyLock) return 'locked_battery';
-    if (bare) return 'not_calibrated';
     if (action === 'stand' && this.posture === 'other') return 'wrong_posture';
     if (action === 'joints') return this.isUp() ? undefined : 'wrong_posture';
     if (action === 'walk' || action === 'pose') {
@@ -514,7 +509,6 @@ export class FakeRobot {
         this.endControl('released');
         return {};
       case 'arm':
-        if (message.on_stand) this.onStand = this.now + HOUR;
         this.must('arm');
         this.commanded = this.commanded.map((v, i) => (this.holding[i] ? (v ?? this.measured[i] ?? null) : null));
         this.armed = true;
@@ -543,14 +537,12 @@ export class FakeRobot {
         return {};
       }
       case 'lie_down':
-        if (message.on_stand) this.onStand = this.now + HOUR;
         this.must('lie_down');
         if (this.holder && this.holder.client !== client.id)
           throw new No('held_by_other', { holder: this.shownHolder() });
         this.beginLieDown(party);
         return {};
       case 'motors_off': {
-        if (message.on_stand) this.onStand = this.now + HOUR;
         this.must('motors_off');
         const joints = message.joints ?? this.info.joints.map((j) => j.name);
         const unknown = joints.find((j) => this.index(j) < 0);
@@ -562,7 +554,7 @@ export class FakeRobot {
           return {
             code: this.off.code,
             joints,
-            drops: carries && this.posture !== 'lying' && this.onStand <= this.now,
+            drops: carries && this.posture !== 'lying',
           };
         }
         if (message.code !== this.off?.code || about !== this.off.about || this.now > this.off.until)
@@ -676,7 +668,6 @@ export class FakeRobot {
         else if (heat >= j.temperature[0]) list.push({ code: 'servo_warm', part: j.name, value: heat });
       }
       if (this.failed.has(j.name)) list.push({ code: 'motor_off', part: j.name });
-      if (this.uncalibrated.has(j.name)) list.push({ code: 'not_calibrated', part: j.name });
     });
     const { battery } = info;
     if (battery && this.emptyLock) list.push({ code: 'battery_empty', value: this.volts });
@@ -709,7 +700,6 @@ export class FakeRobot {
       ...(this.permission && { permission: this.permission }), ...(this.last_stop && { last_stop: this.last_stop }),
       warnings: this.warnings(), cannot,
       ...(alone && waited > 1 && { lie_down_in: Math.max(0, NOBODY - waited) }),
-      on_stand: Math.max(0, this.onStand - now),
       battery: this.info.battery ? { voltage: this.volts, judged: this.volts, taken: now - 0.3 } : {},
       imu: Array.from({ length: 5 }, (_, i) => [now - i * 0.02, 0.01, -0.02, 0, 0.1, -0.05, 9.81] as [number, number, number, number, number, number, number]),
       ...(this.wish && this.status === 'moving' && { wish: { velocity: this.wish.velocity, pose: this.wish.pose, joints: this.wish.joints, within: 0.5 } }),

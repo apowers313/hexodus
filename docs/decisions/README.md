@@ -22,3 +22,4 @@ Each file states one decision, what was rejected, and when to look at it again. 
 - [18. We read the lidar ourselves](0018-own-lidar-reader.md)
 - [19. One wish for the whole robot, and whoever sends a path steps through it](0019-one-wish-for-the-whole-robot.md)
 - [20. The Nano's whole system is described by files and replaced as a whole](0020-the-card-described-by-files.md)
+- [21. A calibration is optional](0021-calibration-is-optional.md)

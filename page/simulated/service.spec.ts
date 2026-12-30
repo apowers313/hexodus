@@ -27,7 +27,7 @@ test('calibrates, and the programs restart with the new calibration', async ({ p
   await stand(page);
   await lie(page);
   await page.goto(`${PAGE_ADDRESS}/settings/check`);
-  await expect(button(page, 'Calibration Complete')).toBeVisible();
+  await expect(button(page, 'Calibration In use')).toBeVisible();
 });
 
 test('asks the update service, and says what came of it', async ({ page }) => {

@@ -20,7 +20,6 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'other', 'Laptop is driving'],
   ['/', 'program', 'gait-test'],
   ['/', 'assistant', 'Assistant is in control until'],
-  ['/', 'setup', 'Continue setup'],
   ['/', 'stopped', 'Clear stop'],
   [
     '/',
@@ -87,9 +86,9 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/settings/computer', 'lying', 'Appearance'],
   ['/settings/logs', 'lying', 'One file with the last 7 days'],
   ['/settings/stop', 'lying', 'It is not an emergency stop.'],
-  ['/calibration', 'setup', 'Put the robot on a stand'],
+  ['/calibration', 'lying', 'Put the robot on a stand'],
   ['/calibration', 'standing', 'Hold to lie down', keepStanding],
-  ['/calibration', 'setup', '0 of 24 measured', click('Start')],
+  ['/calibration', 'lying', '0 of 24 measured', click('Start')],
 ];
 VIEWS.forEach(([path, state, text, first], i) => {
   test(`${i + 1}. ${path}, ${state}, says "${String(text)}"`, async ({ page, open }) => {

@@ -90,7 +90,6 @@ class Arm(Command):
     t: Literal["arm"]
     lease: Lease
     seen: Round
-    on_stand: bool = False  # page only
 
 
 class Wish(Command):
@@ -115,7 +114,6 @@ class LieDown(Command):
     t: Literal["lie_down"]
     seen: Round
     lease: Maybe[Lease] = None  # left out by a page when nobody is in control
-    on_stand: bool = False  # page only
 
 
 class MotorsOff(Command):
@@ -124,7 +122,6 @@ class MotorsOff(Command):
     t: Literal["motors_off"]
     seen: Round
     joints: Maybe[Annotated[list[JointName], Field(min_length=1, max_length=64)]] = None  # left out: all
-    on_stand: bool = False
     code: Maybe[Annotated[str, Field(pattern=r"^[0-9a-f]{8}$")]] = None
 
 
@@ -278,7 +275,6 @@ class State(GuardMessage):
     warnings: list[Warn]
     cannot: dict[Code, Code]  # action -> error, for a client that held the lease and had armed
     lie_down_in: Maybe[Seconds] = None  # seconds until the robot lies down by itself
-    on_stand: Seconds = 0  # seconds for which that confirmation still counts
     battery: Battery
     imu: Annotated[list[ImuSample], Field(max_length=64)]
     wish: Maybe[WishInForce] = None

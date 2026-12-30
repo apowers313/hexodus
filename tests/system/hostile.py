@@ -84,9 +84,9 @@ class Hostile:
             {"t": "allow_assistant", "client": pick.randrange(1, 40)}, {"t": "end_permission"}, {"t": "lie_down"},
             {"t": "motors_off"}, {"t": "lock"}, {"t": "show", "text": "x" * pick.randrange(30)}, {"t": "hello"},
             {"t": "round", "round": 1},
-            {"t": "motors_off", "joints": ["lf_hip"], "on_stand": True, "code": "0123abcd"}, self.plan(),
+            {"t": "motors_off", "joints": ["lf_hip"], "code": "0123abcd"}, self.plan(),
         ]  # fmt: skip
-        often = [{"t": "take"}, {"t": "arm"}, {"t": "arm", "on_stand": True}, {"t": "stand"}, {"t": "clear_stop"}]
+        often = [{"t": "take"}, {"t": "arm"}, {"t": "stand"}, {"t": "clear_stop"}]
         return pick.choice(rare) if pick.random() < 0.003 else pick.choice([*often, {"t": "keep"}])
 
     def plan(self) -> dict[str, Any]:

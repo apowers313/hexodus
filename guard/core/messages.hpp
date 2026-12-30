@@ -42,7 +42,7 @@ struct Command {
   std::optional<std::int64_t> id;
   std::optional<std::string> lease;
   RoundNumber seen = -1;
-  bool on_stand = false, from_other = false, state = true;
+  bool from_other = false, state = true;
   std::optional<std::string> kind, name, code;
   std::optional<std::array<double, 3>> velocity;
   std::array<std::optional<double>, 3> pose;            // height, roll, pitch

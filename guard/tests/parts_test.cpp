@@ -137,6 +137,15 @@ TEST_CASE("tilt: gravity corrected by the calibration, turn rates in between, sh
   CHECK(tilt.roll_pitch()[0] == doctest::Approx(0.5).epsilon(0.2));
 }
 
+TEST_CASE("tilt without a calibration: what the sensor of a real robot reads at rest is far from the limit") {
+  Tilt tilt(make_robot(test_robot(), test_settings()));
+  constexpr double kDegree = 0.0174533;
+  // Medians of a robot on a box, 2026-12-30. The filter adds about half a second of the turn rate at rest.
+  for (int i = 0; i < 500; ++i)
+    tilt.add({i * 0.01, {3.59 * kDegree, 4.77 * kDegree, -0.37 * kDegree}, {0.43, 0.096, 9.84}});
+  CHECK(tilt.angle() < 6 * kDegree);
+}
+
 TEST_CASE("the battery is judged from ten seconds") {
   Battery battery;
   for (int i = 0; i < 9; ++i) battery.add(12, i);

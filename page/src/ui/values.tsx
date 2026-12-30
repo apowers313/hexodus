@@ -327,9 +327,7 @@ function useAbout(topic: Topic): About {
       return [
         'Tilt',
         state?.tilt ? leaning(state.tilt) : NONE,
-        info.tilt_calibrated
-          ? `How far the body leans. The robot stops past ${deg(info.max_tilt)} deg.`
-          : "How far the body leans. The tilt sensor isn't calibrated, so the robot won't stop if it tips.",
+        `How far the body leans. The robot stops past ${deg(info.max_tilt)} deg.`,
         ago(0.1),
         ...CHECK,
       ];

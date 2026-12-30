@@ -39,7 +39,6 @@ def robot_info(joined: Joined, robot: RobotFile) -> RobotInfo:
         round_seconds=robot.round_seconds,
         max_speed=(joined.speed.x, joined.speed.y, joined.speed.turn) if joined.speed else None,
         max_tilt=body.max_tilt,
-        tilt_calibrated=joined.tilt is not None,
         battery=battery,
         joints=[
             JointInfo(
@@ -53,7 +52,6 @@ def robot_info(joined: Joined, robot: RobotFile) -> RobotInfo:
                 opening=(joint.gripper.closed, joint.gripper.open) if joint.gripper else None,
                 temperature=(joint.temperature.warn, joint.temperature.lie_down) if joint.temperature else None,
                 words=joint.words,
-                calibrated=joined.joint[joint.name].calibrated,
                 zero=joined.joint[joint.name].zero,
             )
             for joint in robot.joint

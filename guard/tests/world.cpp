@@ -46,7 +46,7 @@ json test_settings() {
                    {"speed", {{"x", 0.2}, {"y", 0.1}, {"turn", 0.5}}},
                    {"refused", json::array()}};
   for (const char* name : {"leg_a", "leg_b", "leg_c", "hand"})
-    settings["joint"][name] = {{"limits", {-1.0, 1.0}}, {"zero", 0.0}, {"calibrated", true}, {"offset", 3}};
+    settings["joint"][name] = {{"limits", {-1.0, 1.0}}, {"zero", 0.0}, {"offset", 3}};
   return settings;
 }
 
@@ -220,11 +220,9 @@ std::string TestClient::take(bool from_other) {
   return lease;
 }
 
-void TestClient::arm(bool on_stand) {
-  json command = {{"t", "arm"}};
-  if (on_stand) command["on_stand"] = true;
+void TestClient::arm() {
   const std::int64_t id = next_id;
-  ask(command);
+  ask({{"t", "arm"}});
   REQUIRE(world->until([&] { return !result(id).is_null(); }));
   REQUIRE_MESSAGE(result(id)["ok"] == true, result(id).dump());
 }

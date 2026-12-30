@@ -33,6 +33,8 @@ class Wrong extends Error {
 const known = errors.errors as Record<string, { http: number; text: string }>;
 const textOf = (code: string) => known[code]?.text ?? code;
 
+type Joints = Record<string, { range: [number, number]; zero: number } | undefined>;
+
 export class FakeServer {
   readonly robot: FakeRobot;
   readonly http: Server;
@@ -56,7 +58,7 @@ export class FakeServer {
   /** what a check of the system finds wrong, by the name of the item */
   wrong: Record<string, [text: string, fix: string]> = {};
   stopsReceived = 0;
-  calibrated: unknown[] = [];
+  calibrated: { joints?: Joints }[] = [];
 
   private readonly names = new Map<string, string>();
   private readonly sockets = new WebSocketServer({ noServer: true });
@@ -384,14 +386,14 @@ export class FakeServer {
   }
   private restart() {
     const { robot } = this;
-    if (this.calibrated.length) {
-      robot.uncalibrated.clear();
-      robot.info = {
-        ...robot.info,
-        tilt_calibrated: true,
-        joints: robot.info.joints.map((j) => ({ ...j, calibrated: true })),
-      };
-    }
+    const measured: Joints = Object.fromEntries(this.calibrated.flatMap((b) => Object.entries(b.joints ?? {})));
+    robot.info = {
+      ...robot.info,
+      joints: robot.info.joints.map((j) => {
+        const own = measured[j.name];
+        return own ? { ...j, limits: own.range, zero: own.zero } : j;
+      }),
+    };
     robot.mistakes = [];
     robot.status = 'watching';
     this.cut();
@@ -417,11 +419,11 @@ export class FakeServer {
       this.cut();
     }, 2800);
   }
-  private calibrate(body: Record<string, unknown>) {
+  private calibrate(body: { joints?: Joints }) {
     const { robot } = this;
     if (robot.status !== 'stopped') throw new Wrong('not_stopped');
     if (robot.state().force !== 'limp') throw new Wrong('motors_on');
-    const joints = (body.joints ?? {}) as Record<string, { range: [number, number]; zero: number }>;
+    const joints = body.joints ?? {};
     for (const joint of robot.info.joints) {
       const found = joints[joint.name];
       if (!found) continue;
@@ -466,7 +468,7 @@ export class FakeServer {
       ['guard', 'Safety program', 'Answers.'], ['board', 'Control board', 'Answers.'], ['supply', 'Servo power', 'On.'],
       ['joints', 'Servos', `All ${this.robot.info.joints.length} answer.`], ['tilt', 'Tilt sensor', 'Sends its values.'], ['motion', 'Walking program', 'Runs.'],
       ...(this.robot.info.battery ? [['battery', 'Battery', `${this.robot.volts.toFixed(1)} V.`] as [string, string, string]] : []),
-      ['settings', 'Settings', 'Without mistakes.'], ['calibration', 'Calibration', 'Complete.'],
+      ['settings', 'Settings', 'Without mistakes.'], ['calibration', 'Calibration', 'None. The robot does not need one.'],
       ...this.robot.info.sensors.map((s): [string, string, string] => [`sensor_${s.name}`, s.title, 'Sends. The last item is 0.1 s old.']),
       ['storage', 'Memory card', '18.2 GB free.'], ['clock', 'Clock', 'Set.'], ['release', 'Release', 'Younger than 6 months.'],
     ]; // prettier-ignore

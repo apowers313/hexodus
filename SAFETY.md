@@ -22,13 +22,13 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 
 ## Before the first movement
 
-1. Put the body on a stand, with all feet in the air.
+1. Put the body on a stand, with all feet in the air. The software does not ask for it.
 2. Know where the power switch is, and keep a hand near it.
 3. Know **STOP** on the page. That is the normal stop. Button **K1** on the control board stops too, with a short press, but it is small and sits inside the body:
    never reach for it while the robot moves. Nobody has tried a long press of it.
 4. Clear the floor around it. Never let it walk on a table.
 5. Keep fingers, hair and cables away from the joints. The limb moves too when the robot stands up or lies down. Take care of children and animals.
-6. Check the [calibration](docs/how-to/first-start.md) before it carries its own weight.
+6. Let it stand up on the stand before it carries its own weight, and look whether all legs stand alike ([first start](docs/how-to/first-start.md)). Nothing in the software asks for this or notices a servo that sits wrongly on its axis.
 7. Stay with the robot whenever its motors are on.
 
 ## Stop, lie down, turn off motors
@@ -65,9 +65,11 @@ These rules cannot be switched off. The names are those that programs and logs u
 | the settings hold a mistake (`settings_refused`) | does not move |
 | its software is told to end (`shutting_down`) | lies down first |
 
-Two known gaps:
+Known gaps:
 
 - A joint that is held while it swings by only a few degrees is not noticed.
+- Where each joint of the legs really ends has not been measured. The built-in ranges come from the maker's drawings, from calculation and from one robot.
+- Without a calibration the 35 degrees are counted from what the tilt sensor reads, as it comes. On the robot we tried it read 2 degrees at rest on a box.
 - When every answer of the control board is lost, the robot moves on for a little more than a second before that is noticed.
 
 Limits of joints and speeds are checked by the safety program for every command, whoever sends it: page, Python, ROS, assistant or an own gait. A settings file can

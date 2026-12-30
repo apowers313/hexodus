@@ -172,7 +172,6 @@ void join(Robot& robot, const json& file, const json& settings) {
       disagree("zero point of " + joint.name);
       joint.zero = 0;
     }
-    joint.calibrated = own.contains("calibrated") && own.at("calibrated").get<bool>();
     if (own.contains("offset")) joint.offset = own.at("offset").get<int>();
   }
   if (robot.walks) {
