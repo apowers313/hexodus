@@ -27,12 +27,33 @@ build() { # folder, further arguments for cmake
   $dev ctest --test-dir "$folder" --output-on-failure -j $jobs
 }
 
+cuda() { # the part of compute/ that needs nvcc: for the Nano it is only compiled, for a graphics processor here also run
+  if ! command -v nvcc >/dev/null; then
+    echo "== NOT CHECKED: compute/cuda, because there is no nvcc here"
+    return
+  fi
+  if nvcc --list-gpu-arch | grep -qx compute_53; then
+    ARCH=53 compute/cuda/build build/cuda-53
+  else
+    echo "== NOT CHECKED: compute/cuda for the Nano, because this CUDA no longer supports it"
+  fi
+  local here
+  if here=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -n 1 | tr -d .) && [ -n "$here" ]; then
+    ARCH=$here compute/cuda/build build/dev/compute
+    build/dev/compute/rospider-compute-check --cuda compute/pictures
+  else
+    echo "== NOT CHECKED: that CUDA gives the same results, because there is no graphics processor here"
+  fi
+}
+
 cpp() {
   local files
   mapfile -t files < <(git ls-files --cached --others --exclude-standard \
     '*.cpp' '*.hpp' '*.h' '*.cc' '*.cu' '*.cuh' ':!third_party' ':!contracts' ':!ros')
   $dev clang-format --dry-run --Werror "${files[@]}"
   build build/dev
+  cuda
+  $dev python -m pytest -q tests/compute # once more, now with the CUDA part beside the library
   build build/sanitize -DROSPIDER_SANITIZE=ON
   # Only what the build compiles; clang-tidy cannot guess the options of the rest.
   $dev python -c 'import json; print(*{e["file"] for e in json.load(open("build/dev/compile_commands.json"))
@@ -63,6 +84,11 @@ ros() {
     unshare --net sh -c "ip link set lo up; exec \"\$@\"" sh \
       colcon $log test --base-paths ros --build-base build/ros/build --install-base build/ros/install \
         --event-handlers console_direct+ --return-code-on-test-failure'
+  if [ -x build/dev/guard/rospider-guard ]; then
+    $dev python ros/simulated.py -q
+  else
+    echo "Not tested: ROS with the simulated robot. The guard is not built; tools/check cpp builds it."
+  fi
 }
 
 present() { # a part that is not in this tree is said to be missing, not passed over in silence
@@ -91,7 +117,7 @@ for check in "$@"; do
     continue
   fi
   echo "== $check"
-  bash -c "$(declare -f python slow contracts docs build cpp page ros); dev=$PWD/tools/dev jobs=$jobs; set -euo pipefail; $check"
+  bash -c "$(declare -f python slow contracts docs build cuda cpp page ros); dev=$PWD/tools/dev jobs=$jobs; set -euo pipefail; $check"
   passed="$passed $check"
 done
 echo "== passed:${passed:- nothing}"

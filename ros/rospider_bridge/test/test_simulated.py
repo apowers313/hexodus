@@ -120,6 +120,29 @@ def test_the_sensors(states: list[ControlState], program: Program) -> None:
     assert lens[-1].k[0] > 100 and (lens[-1].width, lens[-1].height) == (color[-1].width, color[-1].height)
 
 
+def test_navigation(states: list[ControlState], program: Program, tmp_path: Path) -> None:
+    """Nav2 and slam_toolbox with a robot that slips, on the real steps of its legs."""
+    nav2 = pytest.importorskip("nav2_msgs.action", reason="the programs of the examples are not installed")
+    odom = program.listen("odom", Odometry)
+    launched = Launched(tmp_path / "log", "navigation.launch.py")
+    try:
+        wait_until(lambda: launched.log.count("Managed nodes are active") == 2, 60)
+        start = odom[-1].pose.pose.position
+        goal = nav2.NavigateToPose.Goal(pose=PoseStamped())
+        goal.pose.header.frame_id = "base_link"
+        goal.pose.header.stamp = program.now(ago=0.3)
+        goal.pose.pose.position.x, goal.pose.pose.position.y, goal.pose.pose.orientation.w = 0.4, 0.4, 1.0
+        handle = program.send_goal(nav2.NavigateToPose, "navigate_to_pose", goal)
+        assert handle.accepted
+        assert program.wait(handle.get_result_async(), 60).status == GoalStatus.STATUS_SUCCEEDED
+        end = odom[-1].pose.pose.position
+        assert 0.4 < math.hypot(end.x - start.x, end.y - start.y) < 0.75
+        wait_until(lambda: states[-1].status == "ready")
+    finally:
+        launched.close()
+        print(launched.log)
+
+
 def test_the_way_down(states: list[ControlState], program: Program) -> None:
     trigger(program, "lie_down")
     wait_until(lambda: states[-1].posture == "lying" and not states[-1].in_control, 20)
