@@ -26,6 +26,8 @@ def _data(kind: str, name: str) -> Path:
     if not name or name.startswith(".") or "/" in name:
         raise FileNotFoundError(f"{name!r} is not the name of a folder in {kind}/")
     candidates = [PACKAGE / kind / name, TREE / kind / name, TREE / "tests" / kind / name]
+    if kind == "robots" and (own := os.environ.get("ROSPIDER_ROBOTS")):  # a robot file that is being written
+        candidates.insert(0, Path(own) / name)
     for folder in candidates:
         if folder.is_dir():
             return folder

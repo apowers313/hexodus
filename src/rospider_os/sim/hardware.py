@@ -132,9 +132,10 @@ class Hardware:
 
     def close(self) -> None:
         self._end.set()
-        self._thread.join()
-        if self.camera:
-            self.camera.close()
+        if self._thread.is_alive():
+            self._thread.join()
+            if self.camera:
+                self.camera.close()
         for port in (self._board_port, self._lidar_port):
             if port:
                 port.close()
@@ -191,7 +192,8 @@ class Hardware:
     def clear(self, name: str, joint: str = "") -> None:
         self._change(name, joint, False)
 
-    def _change(self, name: str, joint: str, on: bool) -> None:
+    def check(self, name: str, joint: str = "") -> int:
+        """The joint's place in the robot file; the first one when none is named. Raises ValueError."""
         names = self.body.servos.names
         if name not in FAULTS:
             raise ValueError(f"There is no fault {name!r}. There are: {', '.join(FAULTS)}")
@@ -199,7 +201,10 @@ class Hardware:
             raise ValueError(f"The fault {name} takes no joint")
         if joint and joint not in names:
             raise ValueError(f"{joint!r} is not a joint of this robot. There are: {', '.join(names)}")
-        i = names.index(joint) if joint else 0
+        return names.index(joint) if joint else 0
+
+    def _change(self, name: str, joint: str, on: bool) -> None:
+        i = self.check(name, joint)
         with self.lock:
             self._apply(name, i, on)
 

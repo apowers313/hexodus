@@ -434,7 +434,7 @@ RestartSec=200ms
 | `rospider-camera --source aurora930, recorded or simulated --robot FILE --settings FILE --run FOLDER` | the camera program; for `recorded` also `--path FOLDER`. `FILE`s as for the guard. It serves the `[[sensor]]` that has the kind `color` |
 | `python -m rospider_os.sim` | a whole simulated robot on a laptop |
 
-Four variables move the folders, for simulator and tests: `ROSPIDER_RUN` (`/run/rospider`), `ROSPIDER_ETC` (`/etc/rospider`), `ROSPIDER_VAR` (`/var/lib/rospider`), and `ROSPIDER_GUARD`, the path of the guard's program. Every program ends in good order at SIGTERM.
+Five variables move the folders, for simulator and tests: `ROSPIDER_RUN` (`/run/rospider`), `ROSPIDER_ETC` (`/etc/rospider`), `ROSPIDER_VAR` (`/var/lib/rospider`), `ROSPIDER_ROBOTS`, a folder with robot files that is looked in before `robots/`, and `ROSPIDER_GUARD`, the path of the guard's program. Every program ends in good order at SIGTERM.
 What the settings switch off (`ros.enabled`, `camera.mode`) stays off like this: the bridge ends at once with success, and the camera program answers every request with `switched_off`. The number of the release is that of `pyproject.toml`: `rospider_os.__version__`, and `ROSPIDER_VERSION` in C++.
 
 ---

@@ -34,6 +34,11 @@ COOLED = 1.0  # degrees C below its limit at which a servo that let go from heat
 OHM = 0.02  # volts lost at full load of one servo
 
 
+def stored_offset(i: int) -> int:
+    """Counts that joint number i has stored in its servo as delivered: different ones, as in a real robot."""
+    return (7 * i) % 11 - 5
+
+
 class Servos:
     def __init__(self, robot: RobotFile, zero: Sequence[float] | None = None) -> None:
         joints = robot.joint
@@ -60,7 +65,7 @@ class Servos:
         self.temperature = np.full(n, ROOM + 5)
         self.heated_to = np.full(n, np.nan)  # a fault: this temperature is reached soon, whatever the load
         # Stored in the servo.
-        self.offset = [(7 * i) % 11 - 5 for i in range(n)]
+        self.offset = [stored_offset(i) for i in range(n)]
         self.switch_off = np.array([j.temperature.lie_down + 5 if j.temperature else 85.0 for j in joints])
         self._waiting: deque[tuple[float, Callable[[float], None]]] = deque()
 

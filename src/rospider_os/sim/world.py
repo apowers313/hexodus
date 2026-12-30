@@ -11,7 +11,7 @@ from rospider_os.robotfile import RobotFile
 from rospider_os.sim.body import GRAVITY, STEP, Body, Floats
 from rospider_os.sim.engine import mujoco
 
-ROBOT, ROOM = 1, 0  # groups of shapes
+ROOM, ROBOT, HULL = 0, 1, 2  # groups of shapes
 
 # The servos of the body. Not measured; chosen so that a standing robot sags by a few counts.
 STIFF = 40.0  # Nm/rad
@@ -59,7 +59,7 @@ class World(Body):
             self.data.qpos[self.model.jnt_qposadr[follower]] = offset + factor * source
         mujoco.mj_forward(self.model, self.data)
         floor = self.model.geom("floor").id
-        ours = [g for g in range(self.model.ngeom) if self.model.geom_group[g] == ROBOT]
+        ours = [g for g in range(self.model.ngeom) if self.model.geom_group[g] != ROOM]
         nearest = min(mujoco.mj_geomDistance(self.model, self.data, floor, g, 10.0, None) for g in ours)
         self.data.joint("root").qpos[2] += 0.001 - nearest
         mujoco.mj_forward(self.model, self.data)
@@ -100,10 +100,11 @@ class World(Body):
         body = self.model.body(link).id
         turn = self.data.xmat[body].reshape(3, 3)
         rays = (directions @ turn.T).reshape(-1)
+        seen = [group != HULL for group in range(mujoco.mjNGROUP)]
         found = np.empty(len(directions))
         shapes: NDArray[np.int32] = np.empty(len(directions), dtype=np.int32)
         mujoco.mj_multiRay(
-            self.model, self.data, self.data.xpos[body], rays, None, 1, body, shapes, found, None, len(directions), 30.0
+            self.model, self.data, self.data.xpos[body], rays, seen, 1, body, shapes, found, None, len(directions), 30.0
         )
         return found
 
@@ -119,8 +120,9 @@ def _build(robot: RobotFile, urdf: str, joints: Sequence[str]) -> Any:
     spec.option.impratio = 10  # feet do not creep
     root = spec.worldbody.first_body()
     root.add_freejoint(name="root")
+    hull = root.name
     for geom in spec.geoms:
-        geom.group = ROBOT
+        geom.group = HULL if geom.parent.name == hull else ROBOT
         geom.contype, geom.conaffinity = 1, 0  # meets the room, never itself
         geom.rgba = [0.25, 0.27, 0.30, 1]
         geom.friction = [1.0, 0.01, 0.001]

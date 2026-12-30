@@ -4,6 +4,69 @@
 recorder and camera program, and in place of the hardware a simulated control board, lidar, camera and body.
 Everything lives in a folder of its own and listens on loopback only.
 
+```console
+$ python -m rospider_os.sim
+export ROSPIDER_ADDRESS=http://127.0.0.1:9412
+export ROSPIDER_KEY=...
+Page: http://127.0.0.1:9412  password: ...
+Logs: /tmp/rospider-x1y2z3/logs
+Ready. Ctrl-C ends it; --help lists commands and faults.
+```
+
+Paste the first two lines into another terminal, and programs with `rospider_client` find the robot. Address, key and
+password are new at every start. The robot is delivered calibrated.
+
+| Option | Does |
+|---|---|
+| `--gait DIR` | walks with an own gait: a folder whose `__init__.py` has a class `Body` |
+| `--robot FILE` | another robot: a `robot.toml` with its `robot.urdf` beside it |
+| `--no-physics` | the servos alone, without weight, lidar and camera. Needs no MuJoCo |
+| `--fault NAME[:JOINT][@SECONDS]` | begins a fault that many seconds after the start; may be given several times |
+| `--folder DIR` | keeps settings, calibration, recordings and logs in `DIR`. Otherwise they are deleted when all went well |
+
+While it runs, type `k1` or `k2` (the buttons of the board), `fault NAME [JOINT]`, `clear NAME [JOINT]` or `quit`.
+`--help` lists the faults. Ctrl-C lets the robot lie down first; a second one ends it at once.
+The restart, update and power-off of the page are the work of the host's update service, which the simulator does not have.
+
+## In tests
+
+```python
+from rospider_os.sim import Simulation
+
+with Simulation(physics=False) as robot:  # ready when the block begins
+    robot.env  # for programs under test: ROSPIDER_ADDRESS, ROSPIDER_KEY, ROSPIDER_RUN and the others
+    robot.hardware.fault("servo-silent", "lf_hip")
+    robot.hardware.press(1)
+    robot.witness.state, robot.witness.events  # what the guard says on watch.sock
+    robot.kill("motion")  # it is started again after 0.2 s, as systemd does
+```
+
+**The block fails when the guard broke a rule**, whatever the test is about: a target outside the limits in force, a pair of
+joints beyond its shared limit, a step larger than the joint's speed allows, a target for a limp servo whose position nobody
+had asked for or while the guard says that the robot is limp, and packets that must never be sent, such as one that changes
+a servo's number. `robot.hardware.late` is the longest time by which this computer was late; repeat a run in which it is
+more than a round.
+
+## The parts
+
+| File | Holds |
+|---|---|
+| `packets.py` | the bytes of board and lidar |
+| `board.py` | the control board: wire timing, answers, reports, buttons, gamepad. Time is passed in |
+| `body.py` | the servos: 25 ms before anything moves, 30 ms lag, 3.3 rad/s, a dead zone of 3 counts, load, heat |
+| `world.py` | the body with weight, in MuJoCo, built from `robot.urdf`; floor, walls, some furniture, a block for the gripper |
+| `lidar.py`, `camera.py` | what they see of it |
+| `judge.py` | the rules above |
+| `hardware.py` | all of it in real time on pseudo terminals; the faults |
+| `run.py` | the programs, their files and keys |
+| `pictures.py` | stands in for `rospider-camera` where that is not compiled, as in the package from pip. It computes no tables |
+
+A pseudo terminal has no DTR and RTS lines: `TIOCMSET` and `TIOCMBIC` fail there with `ENOTTY` or `EINVAL`, and the guard
+must accept that.
+
+**Not compared with a real robot yet.** The answers of the board follow published measurements. Heat, the force of the
+servos, their stiffness and the friction of gears and feet are starting values that nobody has measured.
+
 ## The simulated camera: format for `rospider-camera --source simulated`
 
 The simulator listens on the Unix stream socket **`camera-sim.sock` in the folder given with `--run`**. It plays the part of
