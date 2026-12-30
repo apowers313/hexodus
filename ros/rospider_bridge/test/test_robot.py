@@ -361,6 +361,11 @@ def test_pose(ready: g.State, robot: FakeRobot, program: Program, bridge: Launch
     message.header.stamp, message.pose.position.z = program.now(), 0.5
     publisher.publish(message)
     wait_until(lambda: "outside_limits" in bridge.log and "height" in bridge.log)
+    robot.do(robot.guard.wishes.clear)
+    message.header.stamp, message.pose.position.z = program.now(), 0.0
+    publisher.publish(message)
+    wish = wait_until(lambda: next((w for w in robot.guard.wishes if w.pose), None))
+    assert wish.pose.height is None and wish.pose.roll == pytest.approx(0.1), "tilt alone keeps the height"
 
 
 # ---------------------------------------------------------------- actions

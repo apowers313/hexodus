@@ -14,7 +14,7 @@ from rospider_bridge import convert
 from sensor_msgs_py import point_cloud2
 
 from rospider_os.messages import parse
-from rospider_os.messages.guard import State
+from rospider_os.messages.guard import Pose, State
 from rospider_os.messages.sensors import Column, Lens, Part
 from rospider_os.paths import TREE
 
@@ -68,6 +68,7 @@ def test_control_state_with_and_without_a_robot() -> None:
     assert full.last_stop.sec == 5800
     assert list(full.warnings) == ["servo_warm", "battery_low"] and list(full.warning_joints) == ["lf_upper", ""]
     assert dict(zip(full.cannot, full.cannot_why, strict=True))["walk"] == "locked_hot"
+    assert "motors_off" not in full.cannot, "ROS has no service for it"
     assert full.lie_down_in == 7.5
     bare = convert.control_state(state(BARE), 3, wall)
     assert bare.holder_kind == "" and bare.last_stop.sec == 0 and math.isnan(bare.lie_down_in)
@@ -114,6 +115,20 @@ def test_tilt_of_an_orientation(roll: float, pitch: float, yaw: float) -> None:
         w=cr * cp * cy + sr * sp * sy,
     )
     assert convert.roll_pitch(q) == pytest.approx((roll, pitch))
+
+
+def test_a_pose_there_and_back() -> None:
+    message = convert.commanded_pose(Pose(height=0.09, roll=0.1, pitch=-0.2))
+    pose = convert.body_pose(message)
+    assert pose and (pose.height, pose.roll, pose.pitch) == pytest.approx((0.09, 0.1, -0.2))
+    for height in (0.0, math.nan):  # not filled in, or the one that commanded_pose gives before anybody asked
+        message.pose.position.z = height
+        pose = convert.body_pose(message)
+        assert pose and pose.height is None and pose.roll == pytest.approx(0.1)
+    message.pose.position.z = math.inf
+    assert convert.body_pose(message) is None
+    level = convert.commanded_pose(None)
+    assert math.isnan(level.pose.position.z) and level.pose.orientation.w == 1.0
 
 
 def test_no_orientation() -> None:

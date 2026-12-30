@@ -8,7 +8,7 @@ from itertools import pairwise
 import numpy as np
 from builtin_interfaces.msg import Duration, Time
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
-from geometry_msgs.msg import Quaternion, TransformStamped
+from geometry_msgs.msg import PoseStamped, Quaternion, TransformStamped
 from nav_msgs.msg import Odometry
 from rospider_msgs.msg import ControlState
 from sensor_msgs.msg import (
@@ -24,8 +24,9 @@ from sensor_msgs.msg import (
     PointField,
 )
 
+from rospider_client.model import NOT_FOR_PROGRAMS
 from rospider_os import errors
-from rospider_os.messages.guard import State
+from rospider_os.messages.guard import Pose, State
 from rospider_os.messages.sensors import Lens, Part
 
 # How wrong the estimate of the walked distance may be, as a part of the distance. Walking slips. # not measured
@@ -74,6 +75,25 @@ def roll_pitch(q: Quaternion) -> tuple[float, float] | None:
     x, y, z, w = q.x / norm, q.y / norm, q.z / norm, q.w / norm
     pitch = math.asin(max(-1.0, min(1.0, 2 * (w * y - z * x))))
     return math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)), pitch
+
+
+def body_pose(message: PoseStamped) -> Pose | None:
+    """What cmd_pose asks for. A height that is 0, as when nobody filled it in, or not a number is left out: the body
+    keeps the one it has. None when the message holds no orientation."""
+    tilt, height = roll_pitch(message.pose.orientation), message.pose.position.z
+    if tilt is None or math.isinf(height):
+        return None
+    return Pose(height=None if not height or math.isnan(height) else height, roll=tilt[0], pitch=tilt[1])
+
+
+def commanded_pose(pose: Pose | None) -> PoseStamped:
+    """The pose in force. The height is not a number while nobody has asked for one since arming."""
+    message = PoseStamped()
+    roll, pitch = (pose.roll or 0.0, pose.pitch or 0.0) if pose else (0.0, 0.0)
+    (cr, sr), (cp, sp) = ((math.cos(a / 2), math.sin(a / 2)) for a in (roll, pitch))
+    message.pose.orientation = Quaternion(x=sr * cp, y=cr * sp, z=-sr * sp, w=cr * cp)
+    message.pose.position.z = math.nan if pose is None or pose.height is None else pose.height
+    return message
 
 
 def _nan(values: Sequence[float | None]) -> list[float]:
@@ -224,6 +244,7 @@ def control_state(state: State | None, client: int | None, wall: Callable[[float
     )
     if state is None:
         return nothing
+    cannot = {action: code for action, code in state.cannot.items() if action not in NOT_FOR_PROGRAMS}
     message = ControlState(
         status=state.status,
         force=state.force,
@@ -231,8 +252,8 @@ def control_state(state: State | None, client: int | None, wall: Callable[[float
         supply=state.supply,
         warnings=[w.code for w in state.warnings],
         warning_joints=[w.part or "" for w in state.warnings],
-        cannot=list(state.cannot),
-        cannot_why=list(state.cannot.values()),
+        cannot=list(cannot),
+        cannot_why=list(cannot.values()),
         gripped=state.gripped,
         lie_down_in=math.nan if state.lie_down_in is None else state.lie_down_in,
     )

@@ -72,10 +72,18 @@ def test_a_walk(states: list[ControlState], program: Program) -> None:
     pose = PoseStamped()
     pose.header.stamp, pose.header.frame_id = program.now(), "base_link"
     pose.pose.position.z, pose.pose.orientation.w = 0.110, 1.0
+    told = program.listen("commanded_pose", PoseStamped, kept=True)
+    wait_until(lambda: told)
+    assert math.isnan(told[-1].pose.position.z), "nobody has asked for a height"
     knee = [p for m in joints[-5:] for n, p in zip(m.name, m.position, strict=True) if n == "lm_upper"][-1]
     lift.publish(pose)
     wait_until(lambda: any(abs(p - knee) > 0.1 for m in joints[-5:] for n, p in zip(m.name, m.position, strict=True)
                            if n == "lm_upper"))  # fmt: skip
+    pose.header.stamp, pose.pose.position.z = program.now(), 0.0
+    pose.pose.orientation.x, pose.pose.orientation.w = math.sin(0.03), math.cos(0.03)
+    lift.publish(pose)
+    wait_until(lambda: told[-1].pose.orientation.x > 0.02)
+    assert told[-1].pose.position.z == pytest.approx(0.110), "tilt alone keeps the height"
 
 
 def test_the_limb_and_the_gripper(states: list[ControlState], program: Program) -> None:

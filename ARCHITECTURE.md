@@ -261,7 +261,7 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 - *Lease and limits together.* Two programs could disagree about who drives.
 
 **The recorder** writes state and scans only while a servo holds and for one minute afterward, events always. It keeps at most 5 set-aside faults and stops below 2 GB of free space. A fault is a stop, or a lie-down from heat, battery or a missing temperature, that the guard decided by itself.
-The recordings are MCAP files of one minute in `/var/lib/rospider/recordings/`, each with the guard's `hello` at its start, so that it can be read alone; messages are JSON with a schema that common viewers read. The number at the start of a name gives the order, whatever the clock says. `faults/<number>-<time>-<reason>/` holds
+The recordings are MCAP files of one minute in `/var/lib/rospider/recordings/`, each with the guard's `hello` at its start, so that it can be read alone; messages are JSON with a schema that common viewers read. `contracts/recording.json` holds the format number and every field; [a how-to](docs/how-to/recordings.md) says how to copy and read them. The number at the start of a name gives the order, whatever the clock says. `faults/<number>-<time>-<reason>/` holds
 the files of the last 10 minutes before a fault. Every 2 s the data is brought to the card, and a file without a proper end is repaired at the next start, so a power cut costs about the last 2 s. A damaged place inside such a file costs that portion of 2 s, unless it is the first one, which names the topics, or the length of a portion.
 A fault is set aside only when it was itself recorded, so faults on a full card do not push out older ones. Pictures are recorded by a program, not by the
 recorder; `client/examples/record_pictures.py` is a short one that saves sets in the format `camera/sources/recorded` reads.
@@ -1431,10 +1431,11 @@ the Zenoh transport lacks them.
 | Name | Kind | Type | Rate | QoS | Owner |
 |---|---|---|---|---|---|
 | `cmd_vel` | topic, in | `geometry_msgs/TwistStamped` | 10 to 30/s | reliable 1 | ros-bridge |
-| `cmd_pose` | topic, in | `geometry_msgs/PoseStamped`: body height and tilt | on change | reliable 1 | ros-bridge |
+| `cmd_pose` | topic, in | `geometry_msgs/PoseStamped`: body height above the floor and tilt. A `position.z` of 0 or not a number keeps the height | on change | reliable 1 | ros-bridge |
 | `control_state` | topic | `rospider_msgs/ControlState`: state, force, holder, last stop, warnings | 2/s and on change | reliable 1, kept | ros-bridge |
 | `joint_states` | topic | `sensor_msgs/JointState`, **measured** positions only: the joints read in this round, stamped with the time of that reading [S11] | once a round | reliable 5 | ros-bridge |
 | `commanded_joint_states` | topic | `sensor_msgs/JointState` | once a round | reliable 5 | ros-bridge |
+| `commanded_pose` | topic | `geometry_msgs/PoseStamped`: height and tilt in force. The height is not a number until one was asked for after arming | on change | reliable 1, kept | ros-bridge |
 | `imu/data_raw` | topic | `sensor_msgs/Imu`, no orientation | about 114/s | reliable 10 | ros-bridge |
 | `battery_state` | topic | `sensor_msgs/BatteryState`; what is not measured is "not a number" | 1/s | reliable 1, kept | ros-bridge |
 | `odom` | topic | `nav_msgs/Odometry`, an estimate from `moved`; the uncertainty grows with the distance | once a round | reliable 5 | ros-bridge |
@@ -1457,7 +1458,7 @@ the Zenoh transport lacks them.
 - **The bridge plays `follow_joint_trajectory` and `gripper_cmd`** by stepping through the path, and merges them with `cmd_pose` and a fresh `cmd_vel` into one wish. When `cmd_vel` goes silent, velocity is left out. A path that is too fast for a joint is refused before it starts.
   ROS does not tell the bridge that the program behind an action has died; such a path runs to its end unless it is canceled or the robot is stopped. When the lease ends, for any reason, the bridge ends both actions with an error and drops their paths; it accepts a new one only while it holds the lease. `gripper_cmd` reports `gripped` as `stalled`. The two actions exist only when the robot has a limb or a gripper.
 - **All ROS programs together are one client.** `cmd_vel` is obeyed after `take_control`. When two programs send `cmd_vel` within one second, the bridge refuses both and says why. A program that only announces the topic does not count.
-- A `cmd_vel` with a time stamp older than 0.3 s, a `cmd_pose` older than 0.5 s, or one in the future, is dropped, with a hint about clocks. The bridge adds the round number it received to this and to services without fields, so the rules of freshness and silence hold as for everybody, and it sends `keep`. It works out its own offset between the robot's clock and wall-clock time, on the robot and on a laptop.
+- A `cmd_vel` with a time stamp older than 0.3 s, a `cmd_pose` older than 0.5 s, or one in the future, is dropped, with a hint about clocks. Why a wish was refused, with the range allowed, stands in the log and for 5 s in `diagnostics`. The bridge adds the round number it received to this and to services without fields, so the rules of freshness and silence hold as for everybody, and it sends `keep`. It works out its own offset between the robot's clock and wall-clock time, on the robot and on a laptop.
 - **There is no service to clear a stop, none to turn off the motors, and no topic for raw joints.** ROS does not say who calls, so these stay with the page.
 - Publishing on `joint_states` or `control_state` from another program does nothing to the robot; nothing that moves it listens there.
 - **Nav2** needs `cmd_vel`, `odom`, `/tf` and `scan`. **MoveIt 2** needs `joint_states`, `robot_description` and the two actions. The limb action's result reports "stopped" or "refused, outside limits" in the
@@ -1846,6 +1847,7 @@ refuses everything else, unknown fields included:
 | Release | `1.4.2`, semantic versioning | Major: something public was removed. Minor: added. Patch: repaired. Versions start at 0.1.0; before 1.0 a minor release may change a public interface |
 | ROS names and types, web `/api/v1` with the JSON Schemas of `live` and `sensors`, Python package, tool names, setting names, error codes; experimental until 1.0: `Body`, `Observation`, `Wish` and `Plan`, compute interface | stored contract files: `contracts/`, `docs/interfaces/`, `docs/reference/settings.md`, `ros/rospider_msgs/`, `compute/rospider_compute.h` | The build stops when code and stored files differ. `tests/test_public.py` compares the stored files with those of the last release: each name that is new, changed or gone must be named in `CHANGELOG.md`, and from 1.0 on what goes must have been marked "to be removed" in the release before |
 | Settings, robot and board files | `format = 1` | Old formats are read for one major version |
+| Recordings | `format` in the metadata `rospider` of each file; stored in `contracts/recording.json` | New fields come without a new number. A new number is a change that a reader of the old files cannot read |
 | Local sockets, plan message | `"v":1` | Internal; both ends are in one release. `update.sock` and `service.sock` belong to the host and are covered by its number (15.1). The exception is the bridge on a laptop: it must be the robot's version, and says so |
 
 **Clients and robots of different versions understand each other.** This must hold from the first published client on, because installed clients cannot be repaired.

@@ -56,7 +56,6 @@ from rospider_os.messages.guard import (
     Event,
     GuardHello,
     LieDown,
-    Pose,
     Release,
     Result,
     Stand,
@@ -128,6 +127,7 @@ class Bridge:
         self._control_state = make(ControlState, "control_state", reliable(1, kept=True))
         self._joints = make(JointState, "joint_states", reliable(5))
         self._commanded = make(JointState, "commanded_joint_states", reliable(5))
+        self._commanded_pose = make(PoseStamped, "commanded_pose", reliable(1, kept=True))
         self._imu = make(Imu, "imu/data_raw", reliable(10))
         self._battery_state = make(BatteryState, "battery_state", reliable(1, kept=True))
         self._odom = make(Odometry, "odom", reliable(5))
@@ -292,6 +292,9 @@ class Bridge:
         if fresh := convert.fresh_joints(self._names, state, before):
             self._send(self._joints, *fresh, "")
         self._send(self._commanded, convert.commanded_joints(self._names, state), state.now, "")
+        pose = state.wish.pose if state.wish else None
+        if before is None or pose != (before.wish.pose if before.wish else None):
+            self._send(self._commanded_pose, convert.commanded_pose(pose), state.now, "")
         for sample in state.imu:
             self._send(self._imu, convert.imu(sample), sample[0], self._imu_frame)
         self._walked.add(state)
@@ -486,11 +489,11 @@ class Bridge:
     def _on_pose(self, message: PoseStamped) -> None:
         if self._age("cmd_pose", message, TOO_OLD) is None:
             return
-        tilt, height = convert.roll_pitch(message.pose.orientation), message.pose.position.z
-        if tilt is None or not math.isfinite(height):
+        pose = convert.body_pose(message)
+        if pose is None:
             self._hint("cmd_pose was dropped, because its orientation or height is none.")
             return
-        self._driver.pose(Pose(height=height, roll=tilt[0], pitch=tilt[1]))
+        self._driver.pose(pose)
 
     # ------------------------------------------------------------ actions
 
