@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { floorInView, lookDown, measured, steer, toPose, walk, type Speed, type Walk } from '../robot/moves.ts';
 import { ready, slow, useApp, useFeed } from '../ui/app.ts';
 import { LieButton, NextStep } from '../ui/banner.tsx';
+import { BodyDrawing } from '../ui/body.tsx';
 import { Button, Move, Seg, Switch } from '../ui/buttons.tsx';
 import { AroundPicture, cameraOf, CameraPicture, healthOf, nearestTo, scannerOf } from '../ui/pictures.tsx';
 import { pictureEvery } from '../ui/app.ts';
@@ -109,7 +110,7 @@ export function Drive() {
           : 'No data';
   const next = go ? null : <NextStep drive />;
   return (
-    <div className="drive">
+    <div className={`drive ${camera ? '' : 'nocam'}`}>
       {camera && (
         <section className="pane">
           <h2>{camera.title}</h2>
@@ -137,7 +138,7 @@ export function Drive() {
             }
           />
         ) : (
-          <div />
+          <BodyDrawing info={info} />
         )}
         <div className="facts">
           {scanner && (
