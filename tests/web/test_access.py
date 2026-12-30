@@ -167,7 +167,8 @@ async def test_a_clock_that_jumps_by_years_signs_nobody_out(secrets: Path, monke
     await access.tidy(set())
     assert access.identify(_browser(cookie))
     await access.tidy(set())
-    for now in (2.2e9, 1.0e9):  # somebody sets it wrong while the robot runs
+    for wrong in (2.2e9, 1.0e9):  # somebody sets it so while the robot runs
+        now = wrong
         assert access.identify(_browser(cookie))
         await access.tidy(set())
     passed += 91 * 86400  # from the moment the clock was right, the 90 days count
