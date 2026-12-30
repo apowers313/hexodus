@@ -14,6 +14,7 @@ import {
 } from '../robot/words.ts';
 import { type App, ready, useApp } from './app.ts';
 import { Button, Hold, Open } from './buttons.tsx';
+import { Where } from './body.tsx';
 import { Sign } from './signs.tsx';
 
 // ---------------------------------------------------------------- actions
@@ -119,7 +120,7 @@ const COOLER = 15;
 export function bannerNow(app: App): Banner | null {
   const { view, state, info, faultList, history } = app;
   const button = info.texts.stop_button;
-  const where = button ? <p><b>Where it is:</b> {button}</p> : null; // prettier-ignore
+  const where = button ? <><p><b>Where it is:</b> {button}</p><Where info={info} button="stop_button" /></> : null; // prettier-ignore
   if (view.stop === 'fail')
     return {
       key: 'fail', icon: 'warning', look: 'red', title: 'Robot may still be moving', fixed: true,
@@ -191,7 +192,7 @@ export function bannerNow(app: App): Banner | null {
       body: (
         <>
           <p>{stop.body}</p>
-          {stop.place && <p><b>Where it is:</b> {stop.place}</p>}
+          {stop.place && <><p><b>Where it is:</b> {stop.place}</p><Where info={app.info} button="clear_button" /></>}
           {failed}
         </>
       ),

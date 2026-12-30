@@ -2,6 +2,7 @@
 import { type SubmitEvent, useState } from 'react';
 import { api, Refused } from '../robot/api.ts';
 import { useApp } from '../ui/app.ts';
+import { Where } from '../ui/body.tsx';
 import { Button } from '../ui/buttons.tsx';
 
 /** What the others see until the owner gives this computer a name. */
@@ -97,6 +98,7 @@ export function AboutStop() {
           Keep hands away from the legs unless the page says "Motors off". Turning off the power switch makes the robot
           drop.
         </p>
+        <Where info={info} button="stop_button" />
       </div>
     </div>
   );

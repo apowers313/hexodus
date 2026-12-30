@@ -1767,6 +1767,25 @@
       },
       "type": "object",
       "title": "Texts"
+     },
+     "places": {
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,39}$": {
+        "prefixItems": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "type": "array",
+        "maxItems": 2,
+        "minItems": 2
+       }
+      },
+      "type": "object",
+      "title": "Places"
      }
     },
     "type": "object",

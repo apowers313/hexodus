@@ -157,6 +157,7 @@ class RobotFile(FileModel):
     sensor: list[Sensor] = Field(default_factory=list[Sensor])
     power: dict[Annotated[str, Field(pattern=r"^[a-z0-9-]{1,40}$")], Power]
     texts: dict[Id, str] = Field(default_factory=dict[Id, str])  # where to find buttons and switches, for people
+    places: dict[Id, Range] = Field(default_factory=dict[Id, Range])  # the same from above, meters, for drawings
 
     @model_validator(mode="after")
     def _fits_together(self) -> Self:

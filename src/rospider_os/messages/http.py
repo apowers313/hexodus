@@ -165,6 +165,7 @@ class RobotInfo(Message):
     sensors: list[SensorInfo]
     outline: list[Range]  # corners of the body from above, meters, for the drawing
     texts: dict[Code, str]  # stop_button, clear_button, supply_switch: where they are, in words
+    places: Maybe[dict[Code, Range]] = None  # the same from above, meters: ahead and left of the body's middle
 
 
 class StopEntry(Message):

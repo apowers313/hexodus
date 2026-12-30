@@ -31,7 +31,7 @@ interface RobotFile {
   limb_pose: Record<string, Record<string, number>>;
   sensor: { name: string; title: string; kinds: string[]; frame: string; rate: number; blind: [number, number][] }[];
   power: Record<string, { battery: boolean; caution?: number; refuse_walk?: number; lie_down?: number; unlock?: number }>;
-  texts: Record<string, string>;
+  texts: Record<string, string>; places?: RobotInfo['places'];
 } // prettier-ignore
 
 export interface Client {
@@ -146,7 +146,7 @@ export class FakeRobot {
       actions: ['stand', 'lie_down', ...(walks ? (['walk'] as const) : []), ...(body.pose ? (['pose'] as const) : []), ...(file.joint.some((j) => j.direct) ? (['joints'] as const) : []), ...(file.joint.some((j) => j.gripper) ? (['gripper'] as const) : [])],
       pose_limits: body.pose ?? {}, poses: file.limb_pose,
       sensors: file.sensor.map(({ name, title, kinds, frame, rate, blind }) => ({ name, title, kinds, frame, rate, ...(blind.length && { blind }) })),
-      outline: body.outline, texts: file.texts,
+      outline: body.outline, texts: file.texts, places: file.places,
     }; // prettier-ignore
     const all = file.joint;
     const lying = this.endOf('lie_down');

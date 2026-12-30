@@ -161,3 +161,14 @@ test.describe('a robot with eight servos and nothing else', () => {
     await expect(page.getByText('This robot does not walk')).toBeVisible();
   });
 });
+test('shows on a picture where the Stop button of the robot is', async ({ page, open, server }) => {
+  await open('/settings/stop', 'lying');
+  const { outline, places } = server.robot.info;
+  expect(places?.stop_button).toBeDefined();
+  const body = await page.locator('.where .deck').boundingBox();
+  const mark = await page.locator('.where .here').boundingBox();
+  if (!body || !mark || !places?.stop_button) throw new Error();
+  const wide = Math.max(...outline.map(([, y]) => y)) * 2;
+  const right = (mark.x + mark.width / 2 - body.x) / body.width;
+  expect(right).toBeCloseTo(0.5 - places.stop_button[1] / wide, 1);
+});

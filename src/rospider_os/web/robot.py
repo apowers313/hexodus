@@ -68,4 +68,5 @@ def robot_info(joined: Joined, robot: RobotFile) -> RobotInfo:
         ],
         outline=body.outline,
         texts=robot.texts,
+        places=robot.places or None,
     )

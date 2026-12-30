@@ -998,6 +998,26 @@
      "title": "Texts",
      "type": "object",
      "additionalProperties": false
+    },
+    "places": {
+     "patternProperties": {
+      "^[a-z][a-z0-9_]{0,39}$": {
+       "maxItems": 2,
+       "minItems": 2,
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array"
+      }
+     },
+     "title": "Places",
+     "type": "object",
+     "additionalProperties": false
     }
    },
    "required": [

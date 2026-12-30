@@ -63,7 +63,14 @@ export interface Marks {
   selected?: string;
   lit?: string;
 }
-export function BodyDrawing({ info, bad, on, selected, lit = '' }: { info: RobotInfo } & Marks) {
+export function BodyDrawing({
+  info,
+  bad,
+  on,
+  selected,
+  lit = '',
+  here,
+}: { info: RobotInfo; here?: [number, number] } & Marks) {
   const legs = legsOf(info);
   const limb = info.joints.filter((j) => j.direct);
   const scanner = info.sensors.some((s) => s.kinds.includes('scan'));
@@ -74,7 +81,7 @@ export function BodyDrawing({ info, bad, on, selected, lit = '' }: { info: Robot
       : `${on?.(joint) ? 'on' : ''} ${bad?.has(joint) ? `bad ${bad.get(joint) ?? ''}` : ''} ${selected === joint ? 'sel' : ''}`;
   const isLit = (part: string) => (lit === part || (lit === 'legs' && part.includes('-')) ? 'lit' : '');
   return (
-    <svg className="body" viewBox={BOX.join(' ')} aria-hidden="true">
+    <svg className="body" viewBox={here ? '-108 -118 216 236' : BOX.join(' ')} aria-hidden="true">
       {legs.map((leg) => (
         <g
           key={leg.slot}
@@ -139,7 +146,19 @@ export function BodyDrawing({ info, bad, on, selected, lit = '' }: { info: Robot
           <circle className="lens" cx={20} cy={59.5} r={5} />
         </g>
       )}
+      {here && <circle className="here" cx={-here[1] * scaleOf(info)} cy={-here[0] * scaleOf(info)} r={15} />}
     </svg>
+  );
+}
+/** Where a button of the robot is: in words, and on the robot from above when its place is known. */
+export function Where({ info, button }: { info: RobotInfo; button: 'stop_button' | 'clear_button' }) {
+  const here = info.places?.[button];
+  if (!here) return null;
+  return (
+    <figure className="where">
+      <BodyDrawing info={info} here={here} />
+      <figcaption>Front is up</figcaption>
+    </figure>
   );
 }
 

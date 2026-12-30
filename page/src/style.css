@@ -2271,3 +2271,16 @@ td.act {
   stroke-width: 3.4;
   stroke-linecap: round;
 }
+.where {
+  width: 170px;
+  font-size: 14px;
+  text-align: center;
+}
+.where svg {
+  height: 150px;
+}
+.here {
+  fill: var(--red);
+  stroke: var(--panel);
+  stroke-width: 4;
+}

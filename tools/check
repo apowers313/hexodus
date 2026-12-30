@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# All checks, or those named:  tools/check [python] [cpp] [page] [contracts] [ros] [docs] [slow]
-# Without a name: all but slow. "tools/check all" runs every one. Each stops at its first failure.
+# All checks, or those named:  tools/check [python] [cpp] [page] [contracts] [ros] [docs] [slow] [browsers]
+# Without a name: all but slow and browsers. "tools/check all" runs every one. Each stops at its first failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dev=tools/dev
@@ -67,6 +67,14 @@ page() {
   npm run check # tsc, eslint, prettier, vitest and the build
 }
 
+browsers() { # the page in Chromium, Firefox and WebKit: once on a made-up robot, once on the simulated one
+  cd page
+  [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
+  npx playwright install
+  npm run browsers # builds the page first
+  npm run simulated
+}
+
 ros() {
   $dev ruff check ros/*
   $dev ruff format --check ros/*
@@ -94,7 +102,7 @@ ros() {
 
 present() { # a part that is not in this tree is said to be missing, not passed over in silence
   case $1 in
-    page) [ -f page/package.json ] ;;
+    page | browsers) [ -f page/package.json ] ;;
     ros) [ -d ros ] ;;
     *) true ;;
   esac
@@ -102,12 +110,12 @@ present() { # a part that is not in this tree is said to be missing, not passed 
 
 case "${*:-default}" in
   default) set -- python contracts cpp page docs ros ;;
-  all) set -- python slow contracts cpp page docs ros ;;
+  all) set -- python slow contracts cpp page docs ros browsers ;;
 esac
 passed=
 for check in "$@"; do
   case $check in
-    python | slow | contracts | cpp | page | docs | ros) ;;
+    python | slow | contracts | cpp | page | docs | ros | browsers) ;;
     *)
       echo "Unknown check: $check" >&2
       exit 2
@@ -118,7 +126,7 @@ for check in "$@"; do
     continue
   fi
   echo "== $check"
-  bash -c "$(declare -f python slow contracts docs build cuda cpp page ros); dev=$PWD/tools/dev jobs=$jobs; set -euo pipefail; $check"
+  bash -c "$(declare -f python slow contracts docs build cuda cpp page browsers ros); dev=$PWD/tools/dev jobs=$jobs; set -euo pipefail; $check"
   passed="$passed $check"
 done
 echo "== passed:${passed:- nothing}"

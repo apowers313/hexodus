@@ -249,6 +249,13 @@ export interface RobotInfo {
      */
     [k: string]: string;
   };
+  places?: {
+    /**
+     * This interface was referenced by `RobotInfo`'s JSON-Schema definition
+     * via the `patternProperty` "^[a-z][a-z0-9_]{0,39}$".
+     */
+    [k: string]: [number, number];
+  };
 }
 export interface SensorInfo {
   name: string;
