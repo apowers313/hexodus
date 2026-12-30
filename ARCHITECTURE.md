@@ -260,7 +260,9 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 - *Camera apart from everything.* Its library is closed and brings private copies of common libraries.
 - *Lease and limits together.* Two programs could disagree about who drives.
 
-**The recorder** writes state and scans only while a servo holds and for one minute afterward, events always. It keeps at most 5 set-aside faults and stops below 2 GB of free space. Pictures are recorded by a program, not by the
+**The recorder** writes state and scans only while a servo holds and for one minute afterward, events always. It keeps at most 5 set-aside faults and stops below 2 GB of free space. A fault is a stop, or a lie-down from heat, battery or a missing temperature, that the guard decided by itself.
+The recordings are MCAP files of one minute in `/var/lib/rospider/recordings/`, each with the guard's `hello` at its start, so that it can be read alone; messages are JSON with a schema that common viewers read. The number at the start of a name gives the order, whatever the clock says. `faults/<number>-<time>-<reason>/` holds
+the files of the last 10 minutes before a fault. Every 2 s the data is brought to the card, and a file without a proper end is repaired at the next start, so a power cut costs about the last 2 s. Pictures are recorded by a program, not by the
 recorder; `client/examples/` holds a short one that saves sets in the format `camera/sources/recorded` reads.
 
 **Inside the guard** there is one thread and one loop. The parts are C++ files, not programs:

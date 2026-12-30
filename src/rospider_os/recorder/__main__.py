@@ -1,0 +1,158 @@
+"""The recorder: python -m rospider_os.recorder
+
+State and scans are kept while a servo holds and for one minute afterward, events always.
+"""
+
+import asyncio
+import contextlib
+import logging
+import signal
+import sys
+import time
+
+from rospider_os import clock, paths, settings
+from rospider_os.messages import Refusal, parse
+from rospider_os.messages.guard import Event, GuardHello, Hello, State
+from rospider_os.messages.sensors import SensorRequest
+from rospider_os.recorder import viewer
+from rospider_os.recorder.store import Item, Store
+from rospider_os.robotfile import load_robot
+from rospider_os.transport import Lines, LineTooLong, SensorReader, notify
+
+TAIL = 60.0  # seconds after the last servo has let go
+FLUSH = 2.0  # seconds between two writes: what a power cut can cost
+AGAIN = 1.0  # seconds until a program that is not there is looked for again
+WAITING = 8_000_000  # bytes that may wait for a slow card. Beyond it state and scans are dropped, events are not
+OWN_ACTIONS = {"hot", "battery", "no_temperature"}  # reasons for lying down that are faults; "nobody" is none
+
+log = logging.getLogger("recorder")
+
+
+class Recorder:
+    def __init__(self, store: Store) -> None:
+        self._store = store
+        self._items: list[Item] = []
+        self._size = 0
+        self._head: Item | None = None
+        self._faults: list[str] = []
+        self._until = float("-inf")
+        self._active = asyncio.Event()
+
+    def line(self, line: bytes) -> None:
+        """One line of the guard."""
+        try:
+            message = parse("watch.sock.out", line)
+        except Refusal as refusal:
+            log.warning("A line of the guard was not understood: %s", refusal.text)
+            return
+        match message:
+            case GuardHello():
+                self._head = Item("/hello", message.now, line)
+            case State():
+                if message.force in ("holding", "mixed"):
+                    self._until = message.now + TAIL
+                if message.now < self._until:
+                    self._active.set()
+                    self._add(Item("/state", message.now, line))
+                else:
+                    self._active.clear()
+            case Event():
+                self._items.append(Item("/event", message.now, line))
+                by_itself = message.by is not None and message.by.kind == "guard"
+                if (message.what == "stopped" and by_itself) or (
+                    message.what == "lying_down" and message.reason in OWN_ACTIONS
+                ):
+                    self._faults.append(message.reason or message.what)
+            case _:
+                pass
+
+    def _add(self, item: Item) -> None:
+        if self._size < WAITING:
+            self._items.append(item)
+            self._size += len(item.data)
+
+    async def watch(self) -> None:
+        """Reads what the guard says, as long as this program runs."""
+        while True:
+            with contextlib.suppress(OSError, LineTooLong):
+                lines = await Lines.connect(paths.run_dir() / "watch.sock")
+                try:
+                    await lines.send(Hello(t="hello", v=1, name="recorder").to_line())
+                    while (line := await lines.read()) is not None:
+                        self.line(line)
+                finally:
+                    await lines.close()
+            self._active.clear()
+            await asyncio.sleep(AGAIN)
+
+    async def scans(self, name: str, socket: str) -> None:
+        """Asks for every scan while state is recorded. A sensor that is missing leaves a gap."""
+        while True:
+            await self._active.wait()
+            with contextlib.suppress(OSError, Refusal):
+                reader = await SensorReader.connect(paths.run_dir() / socket)
+                number = None
+                try:
+                    while self._active.is_set():
+                        answer = await reader.ask(SensorRequest(want={"scan": "raw"}, after=number, wait_ms=1000))
+                        number = answer.item.number
+                        self._add(Item(f"/{name}", answer.item.taken, viewer.scan(answer, time.time() - clock.now())))
+                finally:
+                    await reader.close()
+            await asyncio.sleep(AGAIN)
+
+    async def keep(self) -> None:
+        """Brings to the card what has come, every two seconds and once more at the end."""
+        await asyncio.to_thread(self._store.start)
+        work: asyncio.Future[None] | None = None
+        try:
+            while True:
+                await asyncio.sleep(FLUSH)
+                work = asyncio.ensure_future(asyncio.to_thread(self._write, *self._take()))
+                await asyncio.shield(work)
+        finally:
+            if work:
+                await asyncio.wait([work])
+            self._write(*self._take())
+            self._store.close()
+
+    def _take(self) -> tuple[Item | None, list[Item], list[str]]:
+        taken = self._head, self._items, self._faults
+        self._head, self._items, self._faults, self._size = None, [], [], 0
+        return taken
+
+    def _write(self, head: Item | None, items: list[Item], faults: list[str]) -> None:
+        """In a thread: a card can take a second."""
+        if head:
+            self._store.head(head)
+        self._store.write(items, clock.now())
+        for reason in faults:  # after the event itself is written
+            self._store.set_aside(reason, clock.now())
+
+
+async def run() -> None:
+    owner = settings.load_joined().owner
+    sensors = [s for s in load_robot(owner.robot).sensor if "scan" in s.kinds]
+    store = Store(
+        paths.var_dir() / "recordings", int(owner.recorder.keep_gib * 2**30), viewer.schemas([s.name for s in sensors])
+    )
+    recorder = Recorder(store)
+    notify("READY=1")
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(recorder.keep())
+        tasks.create_task(recorder.watch())
+        for sensor in sensors:
+            tasks.create_task(recorder.scans(sensor.name, sensor.socket))
+
+
+async def _main() -> None:
+    task = asyncio.ensure_future(run())
+    for number in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(number, task.cancel)
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s", stream=sys.stderr)
+    asyncio.run(_main())

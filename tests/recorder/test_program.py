@@ -1,0 +1,217 @@
+"""The recorder as it is started, between a made-up guard and a made-up lidar; and what viewers can read."""
+
+import asyncio
+import contextlib
+import json
+import signal
+import sys
+import time
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+from mcap.reader import make_reader
+
+from rospider_os import clock, settings
+from rospider_os.messages import parse
+from rospider_os.messages.sensors import Part
+from rospider_os.paths import TREE
+from rospider_os.recorder import viewer
+from rospider_os.recorder.__main__ import TAIL, Recorder
+from rospider_os.recorder.store import Item, Store
+from rospider_os.transport import Lines, LineServer, SensorServer
+
+EXAMPLES: dict[str, dict[str, Any]] = {
+    e["name"]: e["message"]
+    for e in json.loads((TREE / "contracts/examples/guard.out.json").read_text())["examples"]
+    if e["error"] is None
+}
+HELLO, STATE = EXAMPLES["hello"], EXAMPLES["state with everything"]
+BLOCKED = {"t": "event", "round": 9, "what": "stopped", "by": {"kind": "guard", "name": "guard"}}
+
+
+def line(message: dict[str, Any], **more: Any) -> bytes:
+    return json.dumps(message | {"now": clock.now()} | more).encode() + b"\n"
+
+
+@pytest.fixture
+def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for name in ("RUN", "ETC", "VAR"):
+        (tmp_path / name).mkdir()
+        monkeypatch.setenv(f"ROSPIDER_{name}", str(tmp_path / name))
+    settings.join_and_store()
+    return tmp_path
+
+
+@contextlib.asynccontextmanager
+async def guard(path: Path, say: Callable[[Lines], Awaitable[None]]) -> AsyncGenerator[None]:
+    async def handle(lines: Lines) -> None:
+        hello = await lines.read()
+        assert hello
+        assert parse("watch.sock.in", hello).name == "recorder"
+        await lines.send(line(HELLO))
+        await say(lines)
+
+    server = LineServer(path, handle, 4096)
+    await server.start()
+    try:
+        yield
+    finally:
+        await server.close()
+
+
+@contextlib.asynccontextmanager
+async def lidar(path: Path) -> AsyncGenerator[None]:
+    values = np.array([[1.25, np.nan, 2.0], [200, np.nan, 7]], "<f4").tobytes()
+    part = {"kind": "scan", "as": "raw", "bytes": 24, "count": 3, "first_angle": 3.0, "step": -0.5, "seconds": 0.1}
+    server = SensorServer[bytes](path, "lidar_link", {"scan": ("raw",)}, lambda v, _k, _f: (Part(**part), v))  # pyright: ignore[reportArgumentType]
+    await server.start()
+
+    async def turn() -> None:
+        while True:
+            server.publish(values, clock.now())
+            await asyncio.sleep(0.1)
+
+    task = asyncio.create_task(turn())
+    try:
+        yield
+    finally:
+        task.cancel()
+        await server.close()
+
+
+async def record(seconds: float) -> None:
+    """Starts the recorder, ends it in good order."""
+    process = await asyncio.create_subprocess_exec(sys.executable, "-m", "rospider_os.recorder")
+    try:
+        await asyncio.sleep(seconds)
+        process.send_signal(signal.SIGTERM)
+        assert await asyncio.wait_for(process.wait(), 10) == 0
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+
+
+def read(folder: Path) -> dict[str, list[dict[str, Any]]]:
+    found: dict[str, list[dict[str, Any]]] = {}
+    for path in sorted(folder.glob("*.mcap")):
+        with path.open("rb") as file:
+            for _, channel, message in make_reader(file).iter_messages():
+                about = {"log_time": message.log_time / 1e9}
+                found.setdefault(channel.topic, []).append(json.loads(message.data) | about)
+    return found
+
+
+async def test_a_fault_while_standing(folder: Path) -> None:
+    async def say(lines: Lines) -> None:
+        for n in range(1000):
+            await lines.send(line(STATE, round=n))
+            if n == 60:
+                await lines.send(line(BLOCKED, reason="joint_blocked", part="lf_hip"))
+            await asyncio.sleep(0.03)
+
+    async with guard(folder / "RUN/watch.sock", say), lidar(folder / "RUN/lidar.sock"):
+        await record(6)
+    found = read(folder / "VAR/recordings")
+    rounds = [m["round"] for m in found["/state"]]
+    assert rounds == list(range(len(rounds)))
+    assert len(rounds) > 80
+    assert found["/state"][0]["measured"] == STATE["measured"]
+    assert found["/hello"][0]["joints"] == HELLO["joints"]
+    assert found["/event"][0]["part"] == "lf_hip"
+    assert abs(found["/state"][-1]["log_time"] - time.time()) < 30
+    scans = found["/scan"]
+    assert len(scans) > 15
+    assert scans[0]["ranges"] == [1.25, None, 2.0]
+    assert scans[0]["intensities"] == [200, None, 7]
+    assert (scans[0]["start_angle"], scans[0]["end_angle"]) == (3.0, 2.0)
+    assert scans[0]["timestamp"]["sec"] == pytest.approx(scans[0]["log_time"], abs=1.1)
+    [fault] = (folder / "VAR/recordings/faults").iterdir()
+    assert fault.name.endswith("-joint_blocked")
+    assert read(fault)["/event"][0]["reason"] == "joint_blocked"
+
+
+async def test_events_alone_while_every_servo_is_limp(folder: Path) -> None:
+    async def say(lines: Lines) -> None:
+        await lines.send(b"something else\n")
+        for n in range(1000):
+            await lines.send(line(STATE, round=n, force="limp"))
+            if n == 9:
+                await lines.send(line(EXAMPLES["event control_ended"]))
+            await asyncio.sleep(0.03)
+
+    async with guard(folder / "RUN/watch.sock", say), lidar(folder / "RUN/lidar.sock"):
+        await record(4)
+    found = read(folder / "VAR/recordings")
+    assert set(found) == {"/hello", "/event"}
+    assert not list((folder / "VAR/recordings/faults").iterdir())
+
+
+async def test_the_guard_starts_again(folder: Path) -> None:
+    async def say(lines: Lines) -> None:
+        await lines.send(line(EXAMPLES["event stopped"]))
+
+    async with guard(folder / "RUN/watch.sock", say):
+        await record(4)
+    found = read(folder / "VAR/recordings")
+    assert len(found["/event"]) >= 2
+    assert not list((folder / "VAR/recordings/faults").iterdir())  # a person's Stop is no fault
+
+
+class _Kept(Store):
+    """Remembers instead of writing."""
+
+    def __init__(self) -> None:
+        self.items: list[Item] = []
+        self.faults: list[str] = []
+
+
+def test_one_minute_more_after_the_last_servo_let_go() -> None:
+    recorder = Recorder(_Kept())
+    for now, force in ((100, "holding"), (101, "limp"), (100 + TAIL - 1, "not_known"), (100 + TAIL + 1, "limp")):
+        recorder.line(line(STATE, now=now, force=force))
+    kept = [json.loads(item.data)["now"] for item in recorder._items]  # pyright: ignore[reportPrivateUsage]
+    assert kept == [100, 101, 159]
+
+
+@pytest.mark.parametrize(
+    ("event", "fault"),
+    [
+        ({"what": "stopped", "by": {"kind": "guard", "name": "guard"}, "reason": "tilted"}, True),
+        ({"what": "stopped", "by": {"kind": "page", "name": "Laptop"}, "reason": "stop_button"}, False),
+        ({"what": "stopped", "by": {"kind": "button", "name": "K1"}, "reason": "button_k1"}, False),
+        ({"what": "lying_down", "by": {"kind": "guard", "name": "guard"}, "reason": "hot"}, True),
+        ({"what": "lying_down", "by": {"kind": "guard", "name": "guard"}, "reason": "nobody"}, False),
+        ({"what": "something_new"}, False),
+    ],
+)
+def test_what_a_fault_is(event: dict[str, Any], fault: bool) -> None:
+    recorder = Recorder(_Kept())
+    recorder.line(line({"t": "event", "round": 1} | event))
+    assert bool(recorder._faults) is fault  # pyright: ignore[reportPrivateUsage]
+
+
+def test_schemas_use_only_what_viewers_understand() -> None:
+    def check(schema: dict[str, Any], *, in_list: bool = False) -> None:
+        assert set(schema) <= {"type", "properties", "items", "minimum"}
+        match schema["type"]:
+            case "object":
+                for field in schema["properties"].values():
+                    check(field)
+            case "array":
+                assert not in_list
+                check(schema["items"], in_list=True)
+            case other:
+                assert other in ("string", "number", "integer", "boolean")
+
+    found = viewer.schemas(["scan"])
+    assert set(found) == {"/scan", "/hello", "/state", "/event"}
+    for _, text in found.values():
+        check(json.loads(text))
+    assert found["/scan"][0] == "foxglove.LaserScan"
+    state = json.loads(found["/state"][1])["properties"]
+    assert {"status", "measured", "battery", "warnings", "moved", "last_stop", "wish"} <= set(state)
+    assert "imu" not in state  # a list of lists: kept in the file, shown as raw data
