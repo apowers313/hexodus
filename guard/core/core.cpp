@@ -389,6 +389,11 @@ void Core::board_silent(Time now) {
   hold_everything();
   health_.ask_again();
   letting_go_.reset();
+  // The last targets may not have arrived: no joint is judged by them, and the next movement begins where the
+  // joints are found. The robot stands as it stood.
+  const bool stood_up = stood_up_;
+  forget(all());
+  stood_up_ = stood_up;
   status_ = Status::not_known;
 }
 

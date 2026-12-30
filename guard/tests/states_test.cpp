@@ -100,6 +100,34 @@ TEST_CASE("arming keeps the last target of a joint that sagged a little") {
   CHECK(world.page.state()["commanded"][2].get<double>() == doctest::Approx(-0.05));
 }
 
+TEST_CASE("after the board was silent in mid-step the robot lies down from where its joints are") {
+  Walking world;
+  world.walk(0.7);
+  world.board.silent = true;  // the servos do not get the last targets
+  world.walk(0.2);
+  world.run(0.5);
+  CHECK(world.status() == "not_known");
+  double off = 0;
+  SUBCASE("a little off") { off = 0.06; }
+  SUBCASE("far off") { off = 0.15; }
+  for (TestBoard::Servo& servo : world.board.servos) servo.goal = servo.angle += off;
+  world.board.silent = false;
+  REQUIRE(world.until([&] { return world.status() == "stopped"; }));
+  world.run(2);  // everything has been read again
+  CHECK(world.page.state()["last_stop"]["reason"] == "board_silent");
+  CHECK(world.page.state()["posture"] == "standing");
+  world.page.ask({{"t", "clear_stop"}});
+  REQUIRE(world.until([&] { return world.status() == "watching"; }));
+  const auto before = world.board.servos;
+  world.board.moves.clear();
+  world.page.ask({{"t", "lie_down"}});
+  REQUIRE(world.until([&] { return !world.board.moves.empty(); }));
+  for (const TestBoard::Move& move : world.board.moves)
+    CHECK(std::abs(move.angle - before[move.joint].angle) < 0.05);  // of one round
+  REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }));
+  CHECK(world.page.state()["posture"] == "lying");
+}
+
 TEST_CASE("arming names the joint that does not answer") {
   World world;
   world.start();

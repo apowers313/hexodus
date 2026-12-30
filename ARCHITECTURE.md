@@ -844,10 +844,10 @@ After such a halt the 10 s without anybody in control begin again, so the robot 
 | The driver reports that the servo supply is off | "Servo supply off"; arming refused |
 | No tilt data for 0.5 s while the servo supply is on | Refuse new walking; name it |
 | A joint far from its target. Each reading is compared with the target valid when it was read, summed over one step cycle or 1 s, whichever is longer | Stop; name the joint; set its target to where it is; offer to turn off this joint's motor |
-| A servo silent 3 times in a row | Stop; name it |
+| A servo silent 3 times in a row | Stop; name it. The board itself says that a servo is silent. An answer that is lost or late, as on a busy computer, counts only when nothing has come from that servo for 1 s |
 | A plan missing: one round / two rounds / three rounds | Second target of the last plan / its ending begins / stop latched, "walking program silent". This counts only while the robot moves by plans, not while the guard plays a stored list. While it stands without motion connected, nothing is latched and walking is refused |
 | Body tilted more than 35 degrees | Stop. Until the body has been level for 2 s, requests to clear the stop, lie down or turn off the motors are refused: on an edge the robot would fall. Clearing then checks first that every servo answers |
-| Board silent for 0.25 s | State "not known", never "stopped". Port present but silent: reopen once. Port gone: look for it every 2 s and open it when it appears |
+| Board silent for 0.25 s | State "not known", never "stopped". Port present but silent: reopen once. Port gone: look for it every 2 s and open it when it appears. The last targets may not have arrived: they are forgotten, and the next movement begins where the joints are found |
 | Servos hold, nobody in control for 10 s, no person's stop, not tilted | Sound for 2 s, lie down |
 | Guard restarted while walking | Section 9.6 |
 | The guard is told to end, by a shutdown or a restart of its service | If servos hold: end the lease, play the ending, sound 2 s (5 s after a person's Stop), lie down from the stored list, let go, exit. If all are limp, the supply is off or the board is silent: exit at once. Just after a start it first finds out which of these holds |
