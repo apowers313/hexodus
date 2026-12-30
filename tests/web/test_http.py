@@ -98,7 +98,7 @@ async def test_state_and_robot(robot: Robot) -> None:
     info = http.RobotInfo.model_validate_json((await program.get("robot")).content)
     assert info.round_seconds == pytest.approx(1 / 30) and info.battery and info.battery.lie_down == 9.6
     assert [j.name for j in info.joints] == robot.guard.joints and "walk" in info.actions
-    assert {s.name for s in info.sensors} == {"scan", "camera"} and not info.tilt_calibrated
+    assert {s.name for s in info.sensors} == {"scan", "camera"}
     urdf = await program.get("robot/urdf")
     assert urdf.text.startswith("<") and "xml" in urdf.headers["content-type"]
     computer = http.ComputerInfo.model_validate_json((await program.get("computer")).content)
@@ -393,7 +393,7 @@ async def test_the_check_names_what_is_wrong(robot: Robot) -> None:
     items = {i.name: i for i in http.CheckReport.model_validate_json((await page.get("check")).content).items}
     wrong = {name for name, item in items.items() if item.ok is False}
     assert wrong - {"clock", "storage"} == {
-        "joints", "tilt", "motion", "battery", "calibration", "sensor_scan", "host",
+        "joints", "tilt", "motion", "battery", "sensor_scan", "host",
     }  # fmt: skip
     assert "Left front hip" in items["joints"].text and items["sensor_camera"].ok
     assert all(items[name].fix for name in wrong)

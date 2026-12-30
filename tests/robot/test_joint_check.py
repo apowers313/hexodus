@@ -164,12 +164,12 @@ def test_a_joint_outside_its_limits_is_brought_inside_and_said(
     begin: Callable[..., Person], hardware: Hardware
 ) -> None:
     person = begin()
-    high = next(j for j in ROBOT.joint if j.name == "lm_upper").limits[1]
-    person.turn("lm_upper", high + 0.12)  # farther than one step: so the legs of the real robot lie
+    low = next(j for j in ROBOT.joint if j.name == "lm_upper").limits[0]
+    person.turn("lm_upper", low - 0.12)  # farther than one step
     skip(person, 3)
     person.go()
-    person.until("Left middle upper leg was found at 115.7 degrees, outside its limits of -34.4 to 108.9.")
-    person.until("It is brought to 108.9 and NOT back.")
+    person.until("Left middle upper leg was found at -41.3 degrees, outside its limits of -34.4 to 116.9.")
+    person.until("It is brought to -34.4 and NOT back.")
     person.until("All legs stand in the air and hold.")
     stand = {name: angle for step in ROBOT.pose_list.stand for name, angle in step.joints.items()}
     assert hardware.angle("lm_upper") == pytest.approx(stand["lm_upper"], abs=0.05)

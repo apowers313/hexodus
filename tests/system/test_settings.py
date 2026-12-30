@@ -44,7 +44,6 @@ def _shown(computer: Computer) -> dict[str, Any]:
 
 
 def test_one_wrong_line_keeps_the_page_and_stops_the_motors(computer: Computer) -> None:
-    computer.calibrate()
     good = OWNER_FILE + "[limits]\nwalk_speed = 0.05\n"
     (computer.etc / "robot.toml").write_text(good)
     _start(computer)

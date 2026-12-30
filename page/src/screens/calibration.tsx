@@ -284,6 +284,7 @@ export function CalibrationScreen() {
     <div className="calib">
       <section className="job">
         <h1>Calibration</h1>
+        <p>For repairs, for example after a servo was replaced. The robot works without it.</p>
         <ol className="steps">
           {STEPS.map(([id, title], i) => (
             <li

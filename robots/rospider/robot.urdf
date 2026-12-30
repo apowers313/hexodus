@@ -95,7 +95,7 @@
     <parent link="lf_hip_link" />
     <child link="lf_upper_link" />
     <axis xyz="0 -1 0" />
-    <limit lower="-0.6" upper="1.9" effort="1.5" velocity="3.3" />
+    <limit lower="-0.6" upper="2.04" effort="1.5" velocity="3.3" />
   </joint>
   <link name="lf_lower_link">
     <inertial>
@@ -201,7 +201,7 @@
     <parent link="lm_hip_link" />
     <child link="lm_upper_link" />
     <axis xyz="0 -1 0" />
-    <limit lower="-0.6" upper="1.9" effort="1.5" velocity="3.3" />
+    <limit lower="-0.6" upper="2.04" effort="1.5" velocity="3.3" />
   </joint>
   <link name="lm_lower_link">
     <inertial>
@@ -307,7 +307,7 @@
     <parent link="lr_hip_link" />
     <child link="lr_upper_link" />
     <axis xyz="0 -1 0" />
-    <limit lower="-0.6" upper="1.9" effort="1.5" velocity="3.3" />
+    <limit lower="-0.6" upper="2.04" effort="1.5" velocity="3.3" />
   </joint>
   <link name="lr_lower_link">
     <inertial>
@@ -413,7 +413,7 @@
     <parent link="rf_hip_link" />
     <child link="rf_upper_link" />
     <axis xyz="0 -1 0" />
-    <limit lower="-0.6" upper="1.9" effort="1.5" velocity="3.3" />
+    <limit lower="-0.6" upper="2.04" effort="1.5" velocity="3.3" />
   </joint>
   <link name="rf_lower_link">
     <inertial>
@@ -519,7 +519,7 @@
     <parent link="rm_hip_link" />
     <child link="rm_upper_link" />
     <axis xyz="0 -1 0" />
-    <limit lower="-0.6" upper="1.9" effort="1.5" velocity="3.3" />
+    <limit lower="-0.6" upper="2.04" effort="1.5" velocity="3.3" />
   </joint>
   <link name="rm_lower_link">
     <inertial>
@@ -625,7 +625,7 @@
     <parent link="rr_hip_link" />
     <child link="rr_upper_link" />
     <axis xyz="0 -1 0" />
-    <limit lower="-0.6" upper="1.9" effort="1.5" velocity="3.3" />
+    <limit lower="-0.6" upper="2.04" effort="1.5" velocity="3.3" />
   </joint>
   <link name="rr_lower_link">
     <inertial>

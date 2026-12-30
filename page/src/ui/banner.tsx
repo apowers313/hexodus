@@ -19,28 +19,19 @@ import { Sign } from './signs.tsx';
 
 // ---------------------------------------------------------------- actions
 
-/** Runs a command that the robot allows only on a stand while its joints are not calibrated. */
-export function askStand(app: App, act: (onStand: boolean) => Promise<{ error?: string }>) {
-  const first = (app.state?.on_stand ?? 0) > 0;
-  void act(first).then(({ error }) => {
-    if (error === 'not_calibrated')
-      app.confirm(null, { title: 'Is the robot on a stand?', text: 'Until its joints are calibrated, it may move only on a stand.', yes: 'On a stand' }, () => void act(true)); // prettier-ignore
-  });
-}
-export function StandButton({ look = 'main' }: { look?: string }) {
+export function StandButton() {
   const app = useApp();
   return (
-    <Hold look={look} ask="Stand up" act={() => askStand(app, (s) => app.live.stand(s))}>
+    <Hold look="main" ask="Stand up" act={() => void app.live.stand()}>
       Hold to stand up
     </Hold>
   );
 }
 export function LieButton({ look }: { look?: string }) {
   const app = useApp();
-  const why = refusal(app.state, 'lie_down');
-  if (why !== undefined && why !== 'not_calibrated') return null;
+  if (refusal(app.state, 'lie_down') !== undefined) return null;
   return (
-    <Hold look={look} ask="Lie down" act={() => askStand(app, (s) => app.live.lieDown(s))}>
+    <Hold look={look} ask="Lie down" act={() => void app.live.lieDown()}>
       Hold to lie down
     </Hold>
   );
@@ -369,7 +360,6 @@ function Next({ drive }: { drive: boolean }) {
       />
     );
   if (isDown(state)) {
-    const left = Number(info.joints.some((j) => !j.calibrated)) + Number(!info.tilt_calibrated);
     const why = refusal(state, 'stand');
     if (why === 'settings_refused') return <Card><Open to="/settings/check">Open system check</Open></Card>; // prettier-ignore
     const failed = faultList.find((f) => f.key.startsWith('motor_off'));
@@ -377,17 +367,7 @@ function Next({ drive }: { drive: boolean }) {
     // somebody moved the legs, or standing up was stopped halfway: it can only lie down properly first
     if (why === 'wrong_posture')
       return <Card text="The legs are out of place. Lie down first, then stand up."><LieButton look="main" /></Card>; // prettier-ignore
-    const stand = why === undefined || why === 'not_calibrated' ? <StandButton look={left ? '' : 'main'} /> : null;
-    if (left)
-      return (
-        <Card title="Finish setup" text={`${left} ${left === 1 ? 'step' : 'steps'} left`}>
-          <Open to="/calibration" look="main">
-            Continue setup
-          </Open>
-          {stand}
-        </Card>
-      );
-    if (stand) return <Card>{stand}</Card>;
+    if (why === undefined) return <Card><StandButton /></Card>; // prettier-ignore
     return <Card text={sentence({ error: why }, info)} />;
   }
   if (state.posture !== 'standing') return <Card><LieButton look="main" /></Card>; // prettier-ignore

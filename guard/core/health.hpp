@@ -103,8 +103,8 @@ class Health {
   void clear_errors(JointIndex joint) { errors_[joint].clear(); }
   Time last_answer() const { return last_answer_; }          // of any servo
   double temperature_age(JointIndex joint, Time now) const;  // since the last reading, or since one is possible
+  // Another servo than the one that was calibrated.
   bool offset_differs(JointIndex joint) const;
-  bool calibrated(JointIndex joint) const { return robot_.joints[joint].calibrated && !offset_differs(joint); }
   double warn_at(JointIndex joint) const;      // endless for a joint without the rule
   double lie_down_at(JointIndex joint) const;  // the same
 

@@ -26,6 +26,12 @@ port = "header-serial"
 # ---------------------------------------------------------------- legs
 # The leg servos themselves accept the full range, so these limits are the only ones. In the maker's drawings parts
 # first touch at hip +-0.9, upper -2.1 and 2.1, lower -1.6 and 1.9 rad, each joint alone and without cables.
+# Seen on one robot, on a stand, in rad:
+#   turned by the motors, nothing held back: hip +-0.25 from where it stands, upper 0.77 to 1.82, lower -1.17 to -0.33.
+#   lying limp: upper up to 2.01, so the limit is 2.04.
+# Where each joint really ends is not measured. The other limits are wider than what was seen, because the gait uses
+# more at full speed and in the outermost poses (calculated): hip +-0.58, upper down to -0.30, lower -1.40 to 0.30.
+# The rest, down to upper -0.6 and up to lower 1.2, is for legs that somebody moved by hand, and for own gaits.
 # Stored switch-off temperature of servos 1 to 20: 85 C (measured).
 
 [[joint]]
@@ -46,7 +52,7 @@ title = "Left front upper leg"
 number = 3
 kind = "position"
 wire = { servo = 3, zero_count = 500, direction = -1 }
-limits = [-0.6, 1.9]                 # not measured
+limits = [-0.6, 2.04]                # lower end not measured
 speed = 3.3                          # not measured
 group = "legs"
 temperature = { warn = 70.0, lie_down = 80.0 }
@@ -82,7 +88,7 @@ title = "Left middle upper leg"
 number = 9
 kind = "position"
 wire = { servo = 9, zero_count = 500, direction = -1 }
-limits = [-0.6, 1.9]                 # not measured
+limits = [-0.6, 2.04]                # lower end not measured
 speed = 3.3                          # not measured
 group = "legs"
 temperature = { warn = 70.0, lie_down = 80.0 }
@@ -118,7 +124,7 @@ title = "Left rear upper leg"
 number = 15
 kind = "position"
 wire = { servo = 15, zero_count = 500, direction = -1 }
-limits = [-0.6, 1.9]                 # not measured
+limits = [-0.6, 2.04]                # lower end not measured
 speed = 3.3                          # not measured
 group = "legs"
 temperature = { warn = 70.0, lie_down = 80.0 }
@@ -154,7 +160,7 @@ title = "Right front upper leg"
 number = 4
 kind = "position"
 wire = { servo = 4, zero_count = 500, direction = 1 }
-limits = [-0.6, 1.9]                 # not measured
+limits = [-0.6, 2.04]                # lower end not measured
 speed = 3.3                          # not measured
 group = "legs"
 temperature = { warn = 70.0, lie_down = 80.0 }
@@ -190,7 +196,7 @@ title = "Right middle upper leg"
 number = 10
 kind = "position"
 wire = { servo = 10, zero_count = 500, direction = 1 }
-limits = [-0.6, 1.9]                 # not measured
+limits = [-0.6, 2.04]                # lower end not measured
 speed = 3.3                          # not measured
 group = "legs"
 temperature = { warn = 70.0, lie_down = 80.0 }
@@ -226,7 +232,7 @@ title = "Right rear upper leg"
 number = 16
 kind = "position"
 wire = { servo = 16, zero_count = 500, direction = 1 }
-limits = [-0.6, 1.9]                 # not measured
+limits = [-0.6, 2.04]                # lower end not measured
 speed = 3.3                          # not measured
 group = "legs"
 temperature = { warn = 70.0, lie_down = 80.0 }

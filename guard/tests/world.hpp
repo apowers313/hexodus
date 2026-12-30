@@ -24,7 +24,7 @@ class HandClock final : public Clock {
 };
 
 json test_robot();     // leg_a, leg_b, leg_c and hand; 20 rounds a second
-json test_settings();  // calibrated, with the battery "pack"
+json test_settings();  // with a calibration for each servo, and with the battery "pack"
 
 // The scripted board: it stands in for driver and hardware together. Packets have their own tests.
 class TestBoard final : public BoardDriver {
@@ -103,7 +103,7 @@ struct TestClient {
   std::vector<json> events(const std::string& what = "") const;
   bool closed() const;
   std::string take(bool from_other = false);
-  void arm(bool on_stand = false);
+  void arm();
 };
 
 class World : public Outbox {

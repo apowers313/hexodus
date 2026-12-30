@@ -140,7 +140,6 @@ export interface JointInfo {
   opening?: [number, number];
   temperature?: [number, number];
   words?: [string, string];
-  calibrated: boolean;
   zero: number;
 }
 export interface LastAction {
@@ -217,7 +216,6 @@ export interface RobotInfo {
   round_seconds: number;
   max_speed?: [number, number, number];
   max_tilt: number;
-  tilt_calibrated: boolean;
   battery?: BatteryLimits;
   joints: JointInfo[];
   legs: LegInfo[];
@@ -317,10 +315,6 @@ export interface State {
     [k: string]: string;
   };
   lie_down_in?: number;
-  /**
-   * @default 0
-   */
-  on_stand?: number;
   battery: Battery;
   imu: [number, number, number, number, number, number, number][];
   wish?: WishInForce;

@@ -91,6 +91,19 @@ def test_the_guard_answers_a_fault(fault: str, joint: str, what: str, reason: st
 
 
 @pytest.mark.slow
+def test_a_robot_that_nobody_calibrated_does_the_same(tmp_path: Path) -> None:
+    (tmp_path / "var/web").mkdir(parents=True)
+    (tmp_path / "var/web/calibration.toml").write_text("format = 1\n")  # else the simulator delivers one
+    with Simulation(folder=tmp_path) as robot, Robot(robot.address, robot.key) as client:
+        with client.control("test") as control:
+            control.arm()
+            control.stand()
+            control.walk(forward=0.05, seconds=3)
+            control.lie_down()
+        assert not _happened(robot, "warning") and not _happened(robot, "stopped")
+
+
+@pytest.mark.slow
 def test_a_blocked_joint_and_an_exchanged_servo() -> None:
     with Simulation() as robot, Robot(robot.address, robot.key) as client, client.control("test") as control:
         control.arm()
@@ -101,7 +114,7 @@ def test_a_blocked_joint_and_an_exchanged_servo() -> None:
         robot.hardware.clear("joint-blocked", "lf_upper")
         robot.hardware.fault("servo-exchanged", "gripper")
         robot.kill("guard")
-        _until(lambda: _happened(robot, "warning", "not_calibrated"), 5)
+        _until(lambda: _happened(robot, "warning", "servo_exchanged"), 5)
 
 
 @pytest.mark.slow

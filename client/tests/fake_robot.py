@@ -443,7 +443,6 @@ class FakeRobot:
                 "group": j.group,
                 "direct": j.direct,
                 "opening": (j.gripper.closed, j.gripper.open) if j.gripper else None,
-                "calibrated": True,
                 "zero": 0.0,
             }
             for j in self.file.joint
@@ -458,7 +457,6 @@ class FakeRobot:
             "round_seconds": ROUND,
             "max_tilt": 0.6,
             "max_speed": (self.max_speed, 0.1, 0.5),
-            "tilt_calibrated": True,
             "joints": [_given(j) for j in joints],
             "legs": [],
             "actions": actions,

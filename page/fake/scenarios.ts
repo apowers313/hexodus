@@ -54,14 +54,6 @@ export const SCENARIOS: Record<string, (server: FakeServer) => void> = {
   other: (server) => driven(server, 'page', 'Laptop', true),
   program: (server) => driven(server, 'program', 'gait-test', true),
   assistant: (server) => driven(server, 'assistant', 'assistant', false),
-  setup: ({ robot }) => {
-    robot.info = {
-      ...robot.info,
-      tilt_calibrated: false,
-      joints: robot.info.joints.map((j) => ({ ...j, calibrated: false })),
-    };
-    for (const j of robot.info.joints) robot.uncalibrated.add(j.name);
-  },
   stopped: ({ robot }) => {
     robot.standNow();
     robot.latch(by('This laptop'), 'stop_button');

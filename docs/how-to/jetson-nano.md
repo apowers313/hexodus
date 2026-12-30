@@ -80,7 +80,7 @@ sudo python3 tests/board/check.py
 
 It changes nothing, moves nothing, and prints a line for every point.
 
-Next: [first start and calibration](first-start.md). More about this board, with measurements: [boards/jetson-nano](../../boards/jetson-nano/README.md).
+Next: [first start](first-start.md). More about this board, with measurements: [boards/jetson-nano](../../boards/jetson-nano/README.md).
 
 ## When it does not start
 

@@ -43,7 +43,7 @@ button **Hold to stand up** until the robot stands. Then choose **Drive** and ho
 | [Raspberry Pi 5](boards/raspberry-pi/README.md) | Never tried |
 | [Laptop](boards/laptop/README.md), for the simulator | Used for every test, on x86-64. On 64-bit ARM it is not tested |
 
-The way: [put it on a Jetson Nano](docs/how-to/jetson-nano.md), then [first start and calibration](docs/how-to/first-start.md).
+The way: [put it on a Jetson Nano](docs/how-to/jetson-nano.md), then [first start](docs/how-to/first-start.md).
 The robot's old software stays on its old memory card.
 
 ## Where to read on

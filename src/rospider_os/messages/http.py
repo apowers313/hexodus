@@ -114,7 +114,6 @@ class JointInfo(Message):
     opening: Maybe[Range] = None  # gripper: angle when closed, angle when open
     temperature: Maybe[Range] = None  # warn, lie down
     words: Maybe[tuple[str, str]] = None  # toward smaller and toward larger angles
-    calibrated: bool
     zero: float  # in force, radians. A new calibration adds it to `measured` to get the uncorrected angle
 
 
@@ -155,7 +154,6 @@ class RobotInfo(Message):
     round_seconds: float
     max_speed: Maybe[Vector] = None
     max_tilt: float  # radians
-    tilt_calibrated: bool
     battery: Maybe[BatteryLimits] = None
     joints: list[JointInfo]
     legs: list[LegInfo]

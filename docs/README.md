@@ -14,7 +14,7 @@ New here? Begin with the first tutorial. None of the four needs a robot.
 | With the robot | |
 |---|---|
 | [Put it on a Jetson Nano](how-to/jetson-nano.md) | from an empty memory card to a page that answers |
-| [First start and calibration](how-to/first-start.md) | on a stand, before it carries itself |
+| [First start](how-to/first-start.md) | on a stand, before it carries itself |
 | [The setup file](how-to/setup-file.md) | network, page, certificate, a forgotten password, a lost laptop |
 | [Connect an assistant](how-to/assistant.md) | an AI that sees, and may move the robot when you allow it |
 | [Start your own program with the robot](how-to/own-program.md) | Python or ROS 2, also a changed file of ours |

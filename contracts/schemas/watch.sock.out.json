@@ -631,12 +631,6 @@
      "title": "Lie Down In",
      "type": "number"
     },
-    "on_stand": {
-     "default": 0,
-     "minimum": 0,
-     "title": "On Stand",
-     "type": "number"
-    },
     "battery": {
      "$ref": "#/$defs/Battery"
     },

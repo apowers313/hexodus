@@ -14,7 +14,6 @@ using nlohmann::json;
 
 namespace {
 
-constexpr double kOnStand = 3600;
 constexpr double kCode = 60;           // s in which "turn off the motors" must be confirmed
 constexpr double kAssistantSound = 1;  // before its first movement from rest
 constexpr double kProgramSound = 0.5;  // before a program stands the robot up
@@ -75,16 +74,6 @@ Core::Refusal Core::refuse_holding() const {
   if (on_trial_) return {error::on_trial, {}, {}, {}};
   if (counts_as_tilted(rounds_.started())) return {error::tilted, {}, {}, {}};
   if (health_.supply() == Supply::off) return {error::supply_off, {}, {}, {}};
-  if (rounds_.started() >= on_stand_until_) {
-    std::size_t count = 0;
-    std::string first;
-    for (JointIndex j = 0; j < robot_.joints.size(); ++j)
-      if (!health_.calibrated(j)) {
-        if (count++ == 0) first = robot_.joints[j].name;
-      }
-    if (count == robot_.joints.size()) first.clear();  // the whole robot, not a joint
-    if (count > 0) return {error::not_calibrated, first, {}, {}};
-  }
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
     if (!health_.joint(j).answered) return {error::part_missing, robot_.joints[j].name, {}, {}};
   if (health_.supply() == Supply::not_known) return {error::part_missing, {}, {}, {}};
@@ -165,7 +154,6 @@ Core::Refusal Core::check_kind(const Client& client, const Command& command) con
   const auto field = [](const char* name) { return Refusal{error::not_allowed, name, {}, {}}; };
   if (client.door == Door::web && !client.speaks)
     return command.type == Type::show || command.type == Type::end_permission ? Refusal{} : no;
-  if (command.on_stand && !page) return field("on_stand");
   switch (command.type) {
     case Type::show:
       return no;
@@ -252,7 +240,6 @@ void Core::command(Client& client, const Command& command, Time now) {
       done(client, command, now);
       return;
     case Type::arm: {
-      if (command.on_stand) on_stand_until_ = now + kOnStand;
       if (armed_) {
         done(client, command, now);
         return;
@@ -507,7 +494,6 @@ void Core::stand(Client& client, const Command& command, Time now) {
 }
 
 void Core::lie_down(Client& client, const Command& command, Time now) {
-  if (command.on_stand) on_stand_until_ = now + kOnStand;
   if (const auto why = refuse(Action::lie_down)) {
     refused(client.number, command.id, why, now);
     return;
@@ -536,7 +522,6 @@ void Core::lie_down(Client& client, const Command& command, Time now) {
 }
 
 void Core::motors_off(Client& client, const Command& command, Time now) {
-  if (command.on_stand) on_stand_until_ = now + kOnStand;
   if (const auto why = refuse(Action::motors_off)) {
     refused(client.number, command.id, why, now);
     return;
@@ -558,7 +543,7 @@ void Core::motors_off(Client& client, const Command& command, Time now) {
   const RoundNumber stop = last_stop_ ? last_stop_->round : 0;
   if (!command.code) {
     const OffCode& off = off_code_.emplace(OffCode{random_hex(8), joints, now, stop, posture});
-    const bool drops = (joints & robot_.carrying).any() && posture != Posture::lying && now >= on_stand_until_;
+    const bool drops = (joints & robot_.carrying).any() && posture != Posture::lying;
     answer(client.number, command.id, {{"code", off.code}, {"joints", names}, {"drops", drops}}, now);
     return;
   }

@@ -183,12 +183,10 @@ function Rules() {
     .flatMap((j) => (j.temperature && j.direct ? [j.temperature] : []))
     .sort((a, b) => a[1] - b[1])[0];
   const b = info.battery;
-  const rule = (when: string, does: string, off = '') => (
+  const rule = (when: string, does: string) => (
     <div className="line" key={when}>
       <span>{when}</span>
-      {off && <Mark level="caution" />}
       <span>{does}</span>
-      {off && <span className="hint">{off}</span>}
     </div>
   );
   const speed = info.max_speed;
@@ -204,11 +202,7 @@ function Rules() {
         {heat && rule(`A leg servo at ${heat[0]} C`, 'No walking')}
         {heat && rule(`A leg servo at ${heat[1]} C`, 'Lies down')}
         {armHeat && rule(`A limb servo at ${armHeat[1]} C`, 'Rests the limb, then lies down')}
-        {rule(
-          `Tilted past ${deg(info.max_tilt)} deg`,
-          'Stops',
-          info.tilt_calibrated ? '' : "Not active: the tilt sensor isn't calibrated.",
-        )}
+        {rule(`Tilted past ${deg(info.max_tilt)} deg`, 'Stops')}
         {rule('A joint is blocked', 'Stops')}
         {rule("A servo doesn't respond", 'Stops')}
         {info.actions.includes('walk') && rule('The walking program fails', 'Stops')}

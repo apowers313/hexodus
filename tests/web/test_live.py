@@ -66,7 +66,7 @@ async def test_commands_reach_the_guard_as_they_are(robot: Robot) -> None:
     robot.guard.answers = {
         "take": {"lease": LEASE},
         "wish": {"velocity": [0.1, 0, 0]},
-        "arm": {"ok": False, "error": "not_calibrated"},
+        "arm": {"ok": False, "error": "part_missing"},
         "stand": {"ok": False, "error": "held_by_other", "holder": {
             "kind": "page", "name": "Desktop", "client": 9, "since": 1.0}},
     }  # fmt: skip
@@ -79,7 +79,7 @@ async def test_commands_reach_the_guard_as_they_are(robot: Robot) -> None:
         assert (await hear(socket, "result", id=2))["velocity"] == [0.1, 0, 0]
         await say(socket, "arm", id=3, lease=LEASE, seen=5)
         refused = await hear(socket, "result", id=3)
-        assert refused["error"] == "not_calibrated" and "not calibrated" in refused["message"]
+        assert refused["error"] == "part_missing" and "sends nothing" in refused["message"]
         await say(socket, "stand", id=4, lease=LEASE, seen=5)
         assert (await hear(socket, "result", id=4))["message"] == "Desktop is in control."
     assert [kind for kind, _ in robot.guard.got] == ["program"] * 4

@@ -252,7 +252,6 @@ class Core final : public EventSink {
   bool nobody_sounded_ = false;
 
   Time sound_until_ = 0;  // before a movement that needs one: stand-up of a program, ending after a restart
-  Time on_stand_until_ = 0;
   std::optional<Time> assistant_waits_;  // its first wish is passed on then
   std::optional<Time> assistant_moves_;  // since
   std::optional<WishInForce> assistant_wish_;

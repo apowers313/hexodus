@@ -97,7 +97,7 @@ function Servo({ joint, i }: { joint: JointInfo; i: number }) {
       </div>
       {!dead && joint.temperature && <Chart joint={joint} app={app} />}
       <p className="soft">
-        Moves between {deg(joint.limits[0])} and {deg(joint.limits[1])} deg.{joint.calibrated ? '' : ' Not calibrated.'}
+        Moves between {deg(joint.limits[0])} and {deg(joint.limits[1])} deg.
       </p>
       {leg && !dead && state.status === 'stopped' && !isDown(state) && (
         <div>

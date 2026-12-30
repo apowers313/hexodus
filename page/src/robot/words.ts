@@ -231,10 +231,9 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         });
         break;
       }
-      case 'not_calibrated':
-        add(code, 'caution', several ? `${count(list.length, 'joint is', 'joints are')} not calibrated`
-          : first?.part === undefined ? 'The joints are not calibrated' : `${title} is not calibrated`,
-          'The robot moves only on a stand until then.', { link: '/calibration', view: 'Calibrate' }); // prettier-ignore
+      case 'servo_exchanged':
+        add(code, 'caution', several ? `${list.length} servos are not those that were calibrated` : `${title} has another servo`,
+          'The robot moves all the same. Calibrate again for exact angles.', { link: '/calibration', view: 'Calibrate' }); // prettier-ignore
         break;
       case 'motor_off': {
         const leg = legOf(info, first?.part);
@@ -288,12 +287,6 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       parts: ['battery'],
       facts: [['Voltage', `${judged.toFixed(1)} V`], ['Limit', `${info.battery.caution} V`]],
     }); // prettier-ignore
-  if (!info.tilt_calibrated)
-    add('tilt_not_calibrated', 'caution', "Tilt sensor isn't calibrated", "The robot won't stop if it tips.", {
-      parts: ['tilt'],
-      link: '/calibration',
-      view: 'Calibrate',
-    });
   const scanner = info.sensors.find((s) => s.kinds.includes('scan'));
   if (scanner && around.scanAge !== undefined && around.scanAge > 2)
     add('scan_old', 'caution', `${scanner.title} isn't sending data`, 'Check its cable.', {

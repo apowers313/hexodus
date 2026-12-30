@@ -826,8 +826,7 @@ stateDiagram-v2
 6. **A latched stop survives a restart of the guard**; it is kept in memory in `/run/rospider/guard`, where only the guard can write. After a restart of the computer, section 9.5 applies.
 7. **A servo that let go from heat** comes back by itself when cooler (read). Until a person arms again, its target is kept equal to its measured position, so it does not jump.
 8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed or a pose is refused with
-   `wrong_posture` unless the posture is `standing`. Limb and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, `not_calibrated` and the lock of the update service included; a page can send
-   `on_stand` with it.
+   `wrong_posture` unless the posture is `standing`. Limb and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, the lock of the update service included.
 9. **A joint found outside its limits**, as when other software left it there or a calibration is narrower, comes inside only by lying down, whether asked for or not. It starts where it is and takes the whole time of the first stored pose, never faster than its own speed. A Stop holds it on the way.
 10. **A stand-up asked for by a program or ROS begins with a short sound.** Arming stays silent, because it moves nothing.
 11. **Before the body sinks, every foot is where the first pose of `lie_down` has it.** A walk leaves feet up to 6 cm away. Dragged there under load, two opposite feet could catch, carry the whole robot
@@ -886,15 +885,20 @@ A plain rule such as "5 degrees off for 1 s" would never report a blocked leg at
 A plan that fails one check is refused whole and counts as missing. One that is good in itself but came too late to be used is only missing (11.4). If the *limiter* has to change something, that is a fault of ours: it is logged and motion ends.
 The commands that write a servo's number, offset or stored limits do not exist in the driver (record [0016](docs/decisions/0016-no-servo-settings-written.md)).
 
-**Limits are guesses until measured.** All 18 leg servos store the full range as their own limit (measured), so the software limits are the only ones. Until
-the guided calibration has recorded the true ranges, arming is refused with `not_calibrated`, unless a page has confirmed that the robot is on a stand (`on_stand` with `arm`). That confirmation is valid for one hour, or until the guard restarts; the page shows the time left.
+**The ranges are built in.** All 18 leg servos store the full range as their own limit (measured), so the limits in the robot file are the only ones. That file says which numbers were seen on a robot and which come from drawings or calculation. Zero points are those that the
+corrections stored in the servos give. So a robot stands and walks without a calibration (record [0021](docs/decisions/0021-calibration-is-optional.md)).
+
+**The rule for a tilted body works without a calibration.** The reading of the sensor is then used as it comes. On the one robot tried it read 2.3 degrees at rest on a box, turn rates included, and nobody knows how level the box was. So on that robot the stop at 35 degrees (10.4) comes at 33 to 37 degrees if the box was level.
+What another robot's sensor reads is not known. The limit stays the same: the outermost pose of the body is 12 degrees from level, which leaves room for an error of 20 degrees before a stop comes for nothing. A stop that comes late by a few degrees is accepted.
+
+**A calibration is for repairs**, for example after a servo was replaced, and for a more exact tilt reading. It can only make the ranges tighter. A damaged file is refused like any other mistake in the settings, and the robot does not move (13.2).
 
 **Calibration moves nothing by itself.** It runs on the page with a stop latched and the motors off, so no program can arm meanwhile. The robot is on a stand; the owner turns each joint by hand to both ends and into the
 drawn zero pose, and the page records the measured positions from the ordinary state messages. A calibration may cover single joints; the others stay. The rest values of the tilt sensor are taken on level ground with motors off.
 `web` writes `calibration.toml`; it counts from the next start. Ranges outside the robot file are refused, and so is a zero point further from the robot file than the tolerance named there (0.02 rad), because a wrong zero point would
 move the real limits. Rest values of the tilt sensor that are more than 10 degrees from level are refused too: measured on a slope, they would move the 35 degrees of 10.4 by as much.
 
-The file also holds, for each joint, the offset stored in its servo. At start the guard compares the offsets; a joint whose offset differs counts as not calibrated and is named. This catches most exchanged servos.
+The file also holds, for each joint, the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most and the range only inward. This catches most exchanged servos. Without a calibration nothing is compared.
 
 ### 10.6 What stays unsafe
 
@@ -1161,10 +1165,10 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `hello` | `name`?, `state`? (true: send the state; default true). On `web.sock` also `kind`? (`page`, `program`, `assistant`). Without a kind the connection speaks for nobody and may send only `stop`, `end_permission` and `show` |
 | `take` | `seen`, `from_other`? (page), `name`? (a new name for this connection; not for page and assistant). The result carries `lease`, after settling if somebody else had it |
 | `release`; `keep`, `stand` | `lease`; `lease`, `seen` |
-| `arm` | `lease`, `seen`, `on_stand`? (page) |
+| `arm` | `lease`, `seen` |
 | `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`? |
-| `lie_down` | `seen`, `lease`? (a page may leave it out when nobody is in control), `on_stand`? |
-| `motors_off` | `seen`, `joints`?, `on_stand`?, `code`?. Without `code` the result gives `code`, `joints` and `drops` (whether the body will fall), and nothing happens |
+| `lie_down` | `seen`, `lease`? (a page may leave it out when nobody is in control) |
+| `motors_off` | `seen`, `joints`?, `code`?. Without `code` the result gives `code`, `joints` and `drops` (whether the body will fall), and nothing happens |
 | `clear_stop` | `seen`. The result carries a new `lease` |
 | `allow_assistant`; `end_permission`; `lock` | `seen`, `client`; nothing; nothing |
 | `stop` | `reason`?; on `web.sock` also `by`?, for a Stop that came over HTTP |
@@ -1223,15 +1227,14 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 - `status` (`watching`, `ready`, `moving`, `settling`, `stopped`, `lying_down`, `not_known`), `force`, `posture`, `supply`; `tilt`, roll and pitch as the guard judges them; `playing` while a stored motion runs; `holder`; `last_end` (why the holder before lost control); `permission`; `last_stop`; `warnings` with code, joint and value; `battery`; the new IMU samples; the `wish` in force; the `gamepad`.
 - `lie_down_in`: seconds until the robot lies down by itself.
 - Values per joint, as arrays in the order that `hello` gives: `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`. Limits and targets use angles corrected by the calibration, everywhere outside the driver.
-- `gripped`: the gripper holds something, as motion last reported it; false when it is limp. `on_stand`: seconds for which that confirmation still counts.
+- `gripped`: the gripper holds something, as motion last reported it; false when it is limp.
 - `moved`: `[x, y, turn]` since the guard started, summed from `velocity_estimate`.
 - `cannot`: a map from an action refused now to its error code, for example `{"stand":"locked_hot"}`, filled by the same function that refuses the command. The actions are `arm`, `walk`, `pose`, `joints`, `stand`, `lie_down`, `motors_off`, `clear_stop` and `lock`. It is answered as for a client that is in control and has armed, so `no_lease`, `held_by_other` and `not_armed` never stand here; the holder says that. Python package, ROS and the assistant's tools leave out `motors_off`, `clear_stop` and `lock`, because they may not ask for these at any time.
 - `counters`: rounds late, longest round, plans missed, plans refused, readings failed, bad checksums, messages skipped.
 
 **The other messages.**
 
-- `arm` and `lie_down` take `on_stand: true`, accepted from a page only (10.5).
-- `motors_off` may name joints; without names it means all. The same confirmation holds for both.
+- `motors_off` may name joints; without names it means all.
 - `hello` and an event `offsets` carry the offset read from each servo; `web` stores it with a calibration.
 - A refused plan (failed check, joint) and an ending that is being played are events, so a recording can explain a fall. Accepted plans are not recorded.
 - `round` on `motion.sock` carries round, `now`, the `lease` that goes back in the plan (the last one also while the robot settles after its end), the arrays `commanded`, `measured` and `taken`, the new IMU samples, the wish completed with what a client left out, `end_by`, and `last_plan`: first, second, ending or refused; the failed check; the joint.
@@ -1594,7 +1597,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `POST password` | changes the password, given the current one; signs out all other browsers | page |
 | `POST program-key` | makes a new program key, shown once; it replaces the old one | page |
 | `GET state`, `GET stops` | state; last stops with reasons | page or key |
-| `GET robot` | name, `round_seconds`, joints (limits and zero point in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, battery thresholds, largest tilt, whether the tilt sensor is calibrated, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named limb poses, sensors with their kinds, release and interface version | page or key |
+| `GET robot` | name, `round_seconds`, joints (limits and zero point in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, battery thresholds, largest tilt, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named limb poses, sensors with their kinds, release and interface version | page or key |
 | `GET robot/urdf` | the drawing | page or key |
 | `GET computer` | the board: temperature, load, memory, storage, time since its start, whether the clock is set, network | page or key |
 | `POST stop` | Stop | page or key |
@@ -1626,7 +1629,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 {"error":{"code":"held_by_other","message":"The desktop is in control since 14:02.","holder":{"kind":"page","name":"Desktop"}}}
 ```
 
-Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `not_calibrated`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `part_missing`, `motion_missing`, `motors_on`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
+Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `part_missing`, `motion_missing`, `motors_on`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
 (for example `silent`; `idle`: 5 minutes without a command; `taken_over`, `lay_down`, `new_key`, `permission_ended`, `robot_restarted`) and `by`. A test compares these codes with those the Python package knows.
 
 **The page** follows its design, [`docs/page-design.md`](docs/page-design.md). Home is built around the robot's body. It works in current Chrome, Edge, Firefox and Safari on a computer, in a window at
@@ -2093,7 +2096,7 @@ second ROS transport, gamepad, settings and recordings in the page, hosts nobody
 | 9 | Setup file: a card filled in on Windows, macOS and Linux, power cut at each step; then the page in each of the four browsers with the installed certificate, secure WebSocket and robot name | First setup, web access |
 | 10 | Hardware watchdog set to 16 s, under each kernel: from hang to the guard's first temperature reading | Q7 |
 | 11 | Both ROS transports with loopback only | ROS network |
-| 12 | Real range and zero point of every joint, by hand, motors off; writes `calibration.toml` | Limits, walking on the floor |
+| 12 | Real range and zero point of every joint, by hand, motors off; writes `calibration.toml` | Narrower limits |
 | 13 | On battery near 10.2 V, stand up and walk on the stand under full processor and GPU load, input voltage of the computer logged | Only if it dips near 4.5 V does the guard need to hear about it |
 
 ### 20.3 Measured on the Nano with the chosen base
@@ -2130,7 +2133,7 @@ Every step runs in simulation first and leaves something that works. The first t
 | 0 | **Trials 1, 2, 3 and 12 on the robot, on a stand**, with one short script that writes every packet and its time to a file. It stays in `tests/robot/` and is a step of the [first start](docs/how-to/first-start.md) of a real robot | The files, which are the first test data of the simulated board |
 | 1 | Simulated board with servo model and faults; settings model; robot file | A script moves a simulated servo with real packets; the recordings pass |
 | 2 | Guard: driver, limiter, health, rules, pose lists, and the lease and sockets with take, keep, arm, stand, lie_down, clear_stop and stop. Stands up and lies down. No walking | Fault tests; killing the guard |
-| 3 | The calibration file from trial 12 is in place. The guard on the robot, on a stand; trials 1 to 3 repeated with it | Same recordings pass in simulation |
+| 3 | The guard on the robot, on a stand; trials 1 to 3 repeated with it | Same recordings pass in simulation |
 | 4 | Motion with one gait and endings; wishes; a bare Python client straight through a minimal `web` | Simulated robot walks, and stops on silence, on Stop, and with motion killed; the made-up robot stands up |
 | 5 | Trial 13, then trial 4 in simulation, on the stand and on soft floor | The robot takes its first steps |
 | 6 | Release, systemd units, host scripts, Nano folder with its board test, setup service. Trials 6, 7, 10. The automatic build also starts the release under systemd on an ordinary arm64 Ubuntu 24.04 machine with the simulated board | Port scan; power cut while the setup file is applied |

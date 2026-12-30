@@ -67,10 +67,6 @@ export interface Arm {
   t: 'arm';
   lease: string;
   seen: number;
-  /**
-   * @default false
-   */
-  on_stand?: boolean;
 }
 /**
  * One wish for the whole robot, valid for half a second.
@@ -116,10 +112,6 @@ export interface LieDown {
   t: 'lie_down';
   seen: number;
   lease?: string;
-  /**
-   * @default false
-   */
-  on_stand?: boolean;
 }
 /**
  * Page only. Without `code` the result says what will happen and gives the code.
@@ -130,10 +122,6 @@ export interface MotorsOff {
   t: 'motors_off';
   seen: number;
   joints?: string[];
-  /**
-   * @default false
-   */
-  on_stand?: boolean;
   code?: string;
 }
 export interface ClearStop {

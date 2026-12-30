@@ -49,10 +49,6 @@ export interface State {
     [k: string]: string;
   };
   lie_down_in?: number;
-  /**
-   * @default 0
-   */
-  on_stand?: number;
   battery: Battery;
   imu: [number, number, number, number, number, number, number][];
   wish?: WishInForce;

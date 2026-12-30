@@ -556,7 +556,6 @@ def test_no_secret_in_logs_and_recordings(computer: Computer) -> None:
 @pytest.mark.slow
 def test_twenty_starts_on_usb_power_alone(computer: Computer) -> None:
     computer.set_up()
-    computer.calibrate()
     computer.board().fault("supply-off")
     computer.once("rospider-settings.service")
     computer.start(WEB)
