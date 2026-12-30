@@ -1,5 +1,6 @@
 """Types and rules shared by all messages (sections 11.4 and 12.3)."""
 
+import re
 from typing import Annotated, Any, Literal, TypeVar
 
 from pydantic import (
@@ -23,6 +24,8 @@ MAX_UPDATE_REQUEST = 200
 _BIG = 2**53 - 1
 # No control characters, no line breaks, nothing that turns the direction of writing.
 _PRINTABLE = r"[^\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]"
+
+_UNPRINTABLE = re.compile(r"[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\ud800-\udfff]")
 
 T = TypeVar("T")
 
@@ -91,6 +94,11 @@ class Refusal(Exception):
         super().__init__(f"{code}: {text}" if text else code)
         self.code = code
         self.text = text
+
+
+def as_reason(text: str) -> str:
+    """Words of others made to fit Reason."""
+    return _UNPRINTABLE.sub(" ", text)[:200]
 
 
 def explain(error: ValidationError) -> str:

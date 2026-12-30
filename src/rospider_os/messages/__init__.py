@@ -6,6 +6,8 @@ Writing a line:   Stop(t="stop", v=1).to_line()
 `python -m rospider_os.messages` writes the JSON Schemas to contracts/schemas/.
 """
 
+import contextlib
+import json
 from functools import cache
 from typing import Any, get_args
 
@@ -21,6 +23,7 @@ from rospider_os.messages.common import (
     Party,
     Refusal,
     Request,
+    as_reason,
     explain,
 )
 
@@ -69,14 +72,36 @@ def _known_commands() -> frozenset[str]:
     return frozenset(t for channel in guarded for t in message_types(channel))
 
 
+def stop_in(channel: str, line: bytes | str) -> Any:
+    """The Stop in a line, without what is wrong in it and with a reason made to fit. None: it holds no Stop."""
+    try:
+        found: Any = json.loads(line, strict=False)
+        if found["t"] != "stop" or "stop" not in message_types(channel):
+            return None
+    except (ValueError, RecursionError, TypeError, KeyError):
+        return None
+    reason = found.get("reason")
+    stop = {"t": "stop", "v": 1, "reason": as_reason(reason) if isinstance(reason, str) else ""}
+    for field in ("id", "by"):
+        with contextlib.suppress(ValidationError):
+            if field in found:
+                adapter(channel).validate_json(json.dumps(stop | {field: found[field]}))
+                stop[field] = found[field]
+    return adapter(channel).validate_json(json.dumps(stop))
+
+
 def parse(channel: str, line: bytes | str, *, exact: bool = False) -> Any:
     """One message. A command that exists but not on this channel is `not_allowed`; anything else wrong `bad_message`.
+
+    A Stop is obeyed whatever else is wrong in its message.
 
     exact: also refuse unknown fields where readers normally ignore them; for tests of a writer.
     """
     try:
         return adapter(channel).validate_json(line, extra="forbid" if exact else None)
     except ValidationError as error:
+        if not exact and (stop := stop_in(channel, line)):
+            return stop
         first = error.errors(include_url=False, include_input=False)[0]
         tag = first.get("ctx", {}).get("tag")
         if first["type"] == "union_tag_invalid" and tag in _known_commands():
@@ -99,4 +124,5 @@ __all__ = [
     "explain",
     "message_types",
     "parse",
+    "stop_in",
 ]

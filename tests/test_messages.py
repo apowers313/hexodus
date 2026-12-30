@@ -56,10 +56,24 @@ def test_example(channel: str, example: dict[str, Any]) -> None:
 def test_schema_agrees(channel: str, example: dict[str, Any]) -> None:
     """The schemas say the same as the models, but for what JSON Schema cannot say."""
     schema = json.loads((CONTRACTS / "schemas" / f"{channel}.json").read_text(encoding="ascii"))
-    if "message" not in example or example["name"] in BEYOND_SCHEMA:
+    if (
+        "message" not in example
+        or example["name"] in BEYOND_SCHEMA
+        or example["name"].startswith("obeyed all the same")
+    ):
         return
     checker: Any = Draft202012Validator(schema)
     assert checker.is_valid(example["message"]) == (example["error"] is None)
+
+
+@pytest.mark.parametrize("channel", ["live.in", "web.sock.in", "ros.sock.in", "watch.sock.in"])
+def test_a_stop_is_obeyed_with_what_can_be_read_of_it(channel: str) -> None:
+    said = {"reason": "a\nb" + "x" * 300, "id": 7, "why": "newer", "by": {"kind": "king"}}
+    stop = parse(channel, json.dumps({"t": "stop"} | said))
+    assert (stop.t, stop.id, stop.reason) == ("stop", 7, "a b" + "x" * 197)
+    assert not getattr(stop, "by", None)
+    with pytest.raises(Refusal, match="bad_message"):
+        parse(channel, json.dumps({"t": "stop"} | said), exact=True)
 
 
 def test_every_message_has_an_example() -> None:
@@ -69,7 +83,7 @@ def test_every_message_has_an_example() -> None:
         channel, example = param.values
         if example["error"]:
             refused.add(channel)
-        else:
+        elif "message" in example:
             seen.add((channel, example["message"].get("t", "")))
     assert {(channel, t) for channel in CHANNELS for t in message_types(channel)} <= seen
     assert refused == set(CHANNELS)

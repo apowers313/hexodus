@@ -15,6 +15,7 @@ using nlohmann::json;
 
 namespace {
 
+constexpr std::size_t kLongestReason = 200;           // characters
 constexpr std::int64_t kBig = 9'007'199'254'740'991;  // 2^53 - 1
 
 struct Wrong final : std::exception {  // thrown inside this file only
@@ -174,10 +175,6 @@ class Fields {
 };
 
 bool is_lease(std::string_view text) { return is_hex(text, 6, 32); }
-bool is_reason(std::string_view text) {
-  const int length = printable(text);
-  return length >= 0 && length <= 200;
-}
 
 Angles angles(const json& value, const char* name) {
   if (!value.is_array() || value.empty() || value.size() > kMaxJoints) throw Wrong(name);
@@ -251,6 +248,40 @@ void read_by(Fields& fields, Command& command) {
   command.by = Party{kind, party.text("name", is_name)};
 }
 
+std::optional<std::int64_t> number_of(const json& message) {
+  try {
+    if (const auto id = message.find("id"); id != message.end()) return Fields::whole(*id, "id", 0, kBig);
+  } catch (const Wrong&) {  // whoever reads the command says so
+  }
+  return std::nullopt;
+}
+
+// A Stop is obeyed whatever else is wrong in its message. What cannot be read is left out, and a reason is made to fit.
+Command read_stop(Door door, const json& message) {
+  Command command;
+  command.type = Type::stop;
+  command.id = number_of(message);
+  if (const auto reason = message.find("reason"); reason != message.end() && reason->is_string()) {
+    const auto& text = reason->get_ref<const std::string&>();
+    for (std::size_t at = 0, count = 0; at < text.size() && count < kLongestReason; ++count) {
+      std::size_t end = at + 1;
+      while (end < text.size() && (static_cast<unsigned char>(text[end]) & 0xC0U) == 0x80U) ++end;
+      const std::string letter = text.substr(at, end - at);
+      command.reason += printable(letter) == 1 ? letter : " ";
+      at = end;
+    }
+  }
+  if (door == Door::web) {
+    try {
+      Fields fields(message);
+      read_by(fields, command);
+    } catch (const Wrong&) {
+      command.by.reset();
+    }
+  }
+  return command;
+}
+
 Command read(Door door, Type type, Fields& fields) {
   Command command;
   command.type = type;
@@ -306,10 +337,6 @@ Command read(Door door, Type type, Fields& fields) {
       command.seen = fields.whole("seen", 0, kBig);
       command.client = fields.whole("client", 1, kBig);
       break;
-    case Type::stop:
-      command.reason = fields.maybe("reason", is_reason).value_or("");
-      if (door == Door::web) read_by(fields, command);
-      break;
     case Type::show:
       command.text = fields.text("text", [](std::string_view text) {
         return text.size() <= 18 && std::ranges::all_of(text, [](char c) { return c >= ' ' && c <= '~'; });
@@ -321,6 +348,7 @@ Command read(Door door, Type type, Fields& fields) {
       break;
     case Type::end_permission:
     case Type::lock:
+    case Type::stop:  // read_stop
       break;
   }
   fields.done();
@@ -339,9 +367,8 @@ Parsed parse(Door door, std::string_view line) {
   result.error = error::bad_message;
   const json message = json::parse(line, nullptr, false);
   if (!message.is_object()) return result;
+  result.id = number_of(message);
   try {
-    if (const auto id = message.find("id"); id != message.end() && id->is_number_integer())
-      result.id = Fields::whole(*id, "id", 0, kBig);
     Fields fields(message);
     const std::string& name = fields.text("t");
     const auto type = std::ranges::find(kTypes, name, &std::pair<std::string_view, Type>::first);
@@ -350,7 +377,7 @@ Parsed parse(Door door, std::string_view line) {
         result.error = error::not_allowed;
       return result;
     }
-    result.command = read(door, type->second, fields);
+    result.command = type->second == Type::stop ? read_stop(door, message) : read(door, type->second, fields);
   } catch (const Wrong& wrong) {
     result.part = wrong.part;
   }

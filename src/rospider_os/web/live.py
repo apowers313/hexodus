@@ -11,7 +11,7 @@ from pathlib import Path
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from rospider_os import clock
-from rospider_os.messages import MAX_TO_GUARD, Refusal, parse
+from rospider_os.messages import MAX_TO_GUARD, Refusal, parse, stop_in
 from rospider_os.messages.guard import Command, Event, GuardHello, Result, State, Stop, WebHello
 from rospider_os.messages.live import Ask, LiveHello, LiveHelloAnswer, NotNow, Visible
 from rospider_os.transport import Lines, Rate
@@ -294,7 +294,7 @@ async def _receive(socket: WebSocket) -> str:
     text = message.get("text")
     if text is None:
         raise Refused("bad_message", "Messages are text.")
-    if len(text.encode()) > MAX_TO_GUARD:
+    if len(text.encode()) > MAX_TO_GUARD and not stop_in("live.in", text):  # a Stop is passed on without its excess
         raise Refused("bad_message", "The message is too long.")
     return text
 

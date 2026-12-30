@@ -228,6 +228,19 @@ async def test_a_bundle_after_a_gap_is_passed_on_slowly(robot: Robot) -> None:
         assert robot.guard.round - start >= 4
 
 
+@pytest.mark.parametrize(
+    "said", [{"reason": "x" * 201}, {"reason": "a\nb"}, {"reason": None}, {"why": 1}, {"reason": "x" * 5000}]
+)
+async def test_a_stop_is_obeyed_whatever_its_message_holds(robot: Robot, said: dict[str, Any]) -> None:
+    async with robot.connect(key=KEY) as socket:
+        await say(socket, "stop", id=1, **said)
+        assert (await hear(socket, "result", id=1))["ok"], "before hello"
+        await _hello(socket)
+        await say(socket, "stop", id=2, **said)
+        assert (await hear(socket, "result", id=2))["ok"]
+    assert len(robot.guard.of("stop")) == 2
+
+
 async def test_a_stop_overtakes_a_bundle(robot: Robot) -> None:
     async with robot.connect(key=KEY) as socket:
         await _hello(socket)

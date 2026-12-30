@@ -65,7 +65,7 @@ TEST_CASE("strict reading") {
   CHECK(bad(Door::web, R"({"t":"plan","v":1})") == Answer("not_allowed", ""));
   CHECK(bad(Door::ros, R"({"t":"motors_off","v":1,"seen":1})") == Answer("not_allowed", ""));
   CHECK(bad(Door::ros, R"({"t":"dance","v":1})") == Answer("bad_message", ""));
-  CHECK(bad(Door::web, "{\"t\":\"stop\",\"v\":1,\"reason\":\"a\\u202eb\"}") == Answer("bad_message", "reason"));
+  CHECK(bad(Door::web, "{\"t\":\"take\",\"v\":1,\"seen\":1,\"name\":\"a\\u202eb\"}") == Answer("bad_message", "name"));
   CHECK(bad(Door::web, "{\"t\":\"stop\",\"v\":1,\"reason\":\"\xff\"}") == Answer("bad_message", ""));
   CHECK(parse(Door::web, R"({"t":"take","v":1,"seen":"1","id":7})").id == 7);
   CHECK(is_name("caf\xc3\xa9"));
@@ -74,4 +74,19 @@ TEST_CASE("strict reading") {
   std::string wide;
   for (int i = 0; i < 40; ++i) wide += "\xc3\xa9";
   CHECK(is_name(wide));  // counted in characters
+}
+
+TEST_CASE("a stop is obeyed with what can be read of it") {
+  for (const Door door : {Door::web, Door::ros, Door::watch}) {
+    const Parsed parsed = parse(
+        door,
+        json{{"t", "stop"}, {"id", 7}, {"why", "newer"}, {"by", 3}, {"reason", "\xc3\xa9\n" + std::string(300, 'x')}}
+            .dump());
+    REQUIRE(parsed.command);
+    CHECK(parsed.command->id == 7);
+    CHECK(parsed.command->reason == "\xc3\xa9 " + std::string(198, 'x'));
+    CHECK_FALSE(parsed.command->by);
+  }
+  CHECK(parse(Door::watch, R"({"t":"stop","id":-1,"reason":null})").command);
+  CHECK(parse(Door::motion, R"({"t":"stop"})").error == "not_allowed");
 }
