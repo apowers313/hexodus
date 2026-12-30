@@ -79,6 +79,15 @@ def test_never_faster_than_a_joint_and_never_outside_its_limits() -> None:
     assert ((rows >= low - 1e-9) & (rows <= high + 1e-9)).all()
 
 
+def test_a_gripper_that_nobody_looks_after_only_squeezes() -> None:
+    """The ending goes back to the last reading and the squeeze, for the thing may be touched already."""
+    servos = Servos(OPEN + 0.4 * (CLOSED - OPEN))
+    for _ in range(60):
+        plan = servos.go(wish({GRIPPER: CLOSED}), 1)
+        ahead = (plan.ending[-1].joints[GRIPPER] - servos.measured()[GRIPPER]) * CLOSING
+        assert ahead < GRIP.squeeze + 0.011
+
+
 def test_a_plan_ends_at_its_second_target() -> None:
     plan = Servos().go(wish({LIMB[0]: STANDING[LIMB[0]] + 0.5}), 1)
     assert [point.seconds for point in plan.ending] == [0.1, 0.4]
@@ -99,6 +108,18 @@ def test_the_gripper_holds_what_it_closes_on_and_opens_again() -> None:
     assert plan.done
     assert not plan.gripped
     assert servos.commanded[GRIPPER] == pytest.approx(OPEN)
+
+
+def test_the_gripper_closes_on_when_the_thing_is_gone() -> None:
+    servos = Servos(OPEN + 0.4 * (CLOSED - OPEN))
+    assert servos.go(wish({GRIPPER: CLOSED}), 60).gripped
+    servos.thing = OPEN + 0.42 * (CLOSED - OPEN)  # a soft thing gives way: held further in
+    assert servos.go(wish({GRIPPER: CLOSED}), 60).gripped
+    servos.thing = CLOSED
+    plan = servos.go(wish({GRIPPER: CLOSED}), 60)
+    assert plan.done
+    assert not plan.gripped
+    assert servos.commanded[GRIPPER] == pytest.approx(CLOSED)
 
 
 def test_the_gripper_closes_slower_than_it_opens() -> None:

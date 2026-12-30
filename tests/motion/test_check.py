@@ -3,6 +3,7 @@
 import ast
 import dataclasses
 import inspect
+import math
 import subprocess
 import sys
 from collections.abc import Callable
@@ -14,8 +15,9 @@ import pytest
 
 from rospider_os import motion, paths
 from rospider_os.motion import Observation, Plan, WayPoint, Wish, check, gaits, legged
-from rospider_os.motion.trial import GaitFailed
+from rospider_os.motion.trial import GaitFailed, Trial, robot_for
 
+NAMES = list(robot_for("rospider")[0].joints)
 PUBLISHED = paths.TREE / "docs/interfaces/rospider_motion/__init__.pyi"
 
 
@@ -26,9 +28,18 @@ def test_ours_passes() -> None:
 def changed(change: Callable[[Plan, Observation, Wish], Plan]) -> type[motion.Body]:
     class Body(legged.Body):
         def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan:
-            return change(super().plan(now, wish, end_by), now, wish)
+            plan = super().plan(now, wish, end_by)
+            return change(plan, now, wish) if end_by is None else plan
 
     return Body
+
+
+def _estimates(*factors: float) -> Callable[[Plan, Observation, Wish], Plan]:
+    def change(plan: Plan, now: Observation, wish: Wish) -> Plan:
+        x, y, turn = (part * factor for part, factor in zip(plan.velocity_estimate, factors, strict=True))
+        return replace(plan, velocity_estimate=(x, y, turn))
+
+    return change
 
 
 def _too_fast(plan: Plan, now: Observation, wish: Wish) -> Plan:
@@ -52,6 +63,27 @@ def _no_limb(plan: Plan, now: Observation, wish: Wish) -> Plan:
     return replace(plan, first=legs_only(plan.first), second=legs_only(plan.second), ending=ending)
 
 
+def _left_feet_lifted_in_the_ending(plan: Plan, now: Observation, wish: Wish) -> Plan:
+    if not any(plan.velocity_estimate):
+        return plan
+    *before, last = plan.ending
+    lifted = last.joints.copy()
+    lifted[[joint for joint, name in enumerate(NAMES) if name in ("lf_upper", "lm_upper", "lr_upper")]] += 0.45
+    return replace(
+        plan,
+        ending=[*before, WayPoint(last.seconds + 0.2, lifted), WayPoint(last.seconds + 0.4, last.joints)],
+    )
+
+
+def _one_foot_lifted_in_the_ending(plan: Plan, now: Observation, wish: Wish) -> Plan:
+    if any(plan.velocity_estimate):
+        return plan
+    *_, last = plan.ending
+    lifted = last.joints.copy()
+    lifted[NAMES.index("rf_upper")] += 0.2
+    return replace(plan, ending=[WayPoint(0.2, lifted), WayPoint(0.4, last.joints)], done=False)
+
+
 def _not_a_number(plan: Plan, now: Observation, wish: Wish) -> Plan:
     return replace(plan, first=plan.first * np.nan) if any(plan.velocity_estimate) else plan
 
@@ -64,11 +96,53 @@ def _not_a_number(plan: Plan, now: Observation, wish: Wish) -> Plan:
         (_done_too_early, "says done"),
         (_no_limb, "is not reached"),
         (_not_a_number, "malformed"),
+        (_left_feet_lifted_in_the_ending, "in the ending of plan"),
+        (_estimates(2, 1, 1), "velocity_estimate is wrong"),
+        (_estimates(1, 10, 1), "velocity_estimate is wrong"),
+        (_estimates(1, 1, -1), "velocity_estimate is wrong"),
     ],
 )
 def test_a_wrong_gait_is_found(change: Callable[[Plan, Observation, Wish], Plan], what: str) -> None:
     with pytest.raises(GaitFailed, match=what):
         check(changed(change), "rospider")
+
+
+def test_an_ending_that_was_never_played_is_looked_at_too() -> None:
+    robot, own, standing = robot_for("rospider")
+    trial = Trial(changed(_one_foot_lifted_in_the_ending), robot, own, standing, seed=0)
+    trial.go(trial.still(), 3)
+    with pytest.raises(GaitFailed, match="in the ending of plan 0 a foot on the floor moves"):
+        trial.look()
+
+
+def _only_ahead(wish: Wish) -> Wish:
+    return replace(wish, velocity=(wish.velocity[0], 0.0, 0.0))
+
+
+def _sides_swapped(wish: Wish) -> Wish:
+    x, y, turn = wish.velocity
+    return replace(wish, velocity=(x, -y, turn))
+
+
+def _no_pose(wish: Wish) -> Wish:
+    return replace(wish, pose=(math.nan, math.nan, math.nan))
+
+
+@pytest.mark.parametrize(
+    ("change", "what"),
+    [
+        (_only_ahead, "does not walk that way"),
+        (_sides_swapped, "does not walk that way"),
+        (_no_pose, "is not reached"),
+    ],
+)
+def test_a_gait_that_does_something_else_is_found(change: Callable[[Wish], Wish], what: str) -> None:
+    class Body(legged.Body):
+        def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan:
+            return super().plan(now, change(wish), end_by)
+
+    with pytest.raises(GaitFailed, match=what):
+        check(Body, "rospider")
 
 
 def test_a_gait_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -100,6 +174,11 @@ def test_the_command(tmp_path: Path) -> None:
     assert "does not walk" in done.stderr
     assert "Traceback" not in done.stderr
     assert run("--robot", "nobody").returncode == 2
+    done = run("--robot", "small")
+    assert (done.returncode, done.stderr) == (
+        1,
+        "The gait `legged` needs three legs with three joints on each side\n",
+    )
 
 
 def test_the_published_interface_is_the_real_one() -> None:

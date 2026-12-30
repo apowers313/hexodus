@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -201,3 +201,65 @@ def test_it_walks_and_stops_on_the_simulated_robot() -> None:
             time.sleep(0.02)
         counters = robot.witness.state["counters"]
         assert counters["plans_refused"] == 0
+
+
+def _stopped(client: Robot, seconds: float, moves: Callable[[], object], robot: Simulation) -> None:
+    threading.Timer(seconds, client.stop).start()
+    with pytest.raises(Stopped):
+        moves()
+    until = time.monotonic() + 3
+    while robot.witness.state["status"] != "stopped":
+        assert time.monotonic() < until
+        time.sleep(0.02)
+    assert robot.witness.state["counters"]["plans_refused"] == 0
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
+@pytest.mark.parametrize("what", ["limb", "pose", "gripper"])
+def test_a_stop_while_it_stands_and_moves(what: str) -> None:
+    with Simulation() as robot, Robot(robot.address, robot.key) as client, client.control("test") as control:
+        control.arm()
+        control.stand()
+        control.gripper(1.0)
+        moves: dict[str, Callable[[], object]] = {
+            "limb": lambda: control.move_joints({"limb_yaw": 0.8}, seconds=3),
+            "pose": lambda: control.pose(0.06, 0.1, 0.1),
+            "gripper": lambda: control.gripper(0.0),
+        }
+        _stopped(client, 0.4, moves[what], robot)
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
+@pytest.mark.parametrize("stop", [True, False])
+def test_the_gripper_and_a_block(stop: bool) -> None:
+    """A Stop when it has just touched the block; and a block that is taken away while it is held."""
+    gripper = NAMES.index("gripper")
+    with Simulation() as robot, Robot(robot.address, robot.key) as client, client.control("test") as control:
+        world = robot.hardware.body
+        assert isinstance(world, World)
+        control.arm()
+        control.stand()
+        control.move_joints({"limb_shoulder": 0.4, "limb_elbow": -0.4, "limb_wrist": 0.0, "gripper": 0.6}, seconds=2)
+        time.sleep(0.5)
+        with robot.hardware.lock:
+            block = world.data.joint("block")
+            block.qpos[:7] = [*world.data.body("gripper_tip").xpos, *world.data.body("gripper_tip").xquat]
+            block.qvel[:] = 0
+        if stop:
+            _stopped(client, 0.85, lambda: control.gripper(0.0), robot)
+            held = robot.witness.state["commanded"][gripper]
+            assert abs(held - robot.witness.state["measured"][gripper]) < 0.087
+            time.sleep(3)  # as long as the guard needs to call a joint blocked
+            assert robot.witness.state["commanded"][gripper] == held
+            return
+        assert control.gripper(0.0)
+        with robot.hardware.lock:
+            world.data.joint("block").qpos[:3] = [2, 2, 0.1]
+        assert not control.gripper(0.0)
+        until = time.monotonic() + 3
+        while robot.witness.state["commanded"][gripper] > ROBOT.joints["gripper"].limits[0] + 0.01:
+            assert time.monotonic() < until
+            time.sleep(0.02)
+        assert not robot.witness.state["gripped"]

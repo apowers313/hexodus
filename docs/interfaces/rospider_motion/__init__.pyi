@@ -83,12 +83,13 @@ class Body(Protocol):
     """No clock, no files, no sockets. After reset(), the same sequence of calls gives the same sequence of plans."""
     def __init__(self, robot: RobotDescription, settings: MotionSettings) -> None: ...
     def reset(self, now: Observation) -> None: ...   # at every arming and after every stand-up; take the present pose from now.commanded
-    def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan: ...   # end_by: round in which the ending must be over
+    def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan: ...   # end_by: round in which the ending must be over. The wish then has no speed, and its joints are where the ending leaves them
 
 class Limb:                                          # limb and gripper planning, used by our gait and free for others
     def __init__(self, robot: RobotDescription) -> None: ...
     def plan(self, now: Observation, wish: Wish, ending: Sequence[float]) -> Plan: ...
     # way points at exactly these seconds; leg joints: held where they are. The gait chooses the times, within end_by, and fills in the legs
+    # They stay at the second target, but for a closing gripper: that goes back to its last reading and the squeeze
 
 def check(body: type[Body], robot: str | None = None) -> None: ...   # robot: the one of the settings, or this name
-# The test our own gait must pass: limits, endings with all feet down, limb wishes
+# The test our own gait must pass: limits; every round of every ending; every direction and pose; velocity_estimate; limb wishes

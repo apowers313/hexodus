@@ -129,7 +129,6 @@ class Body:
         self._fitted: tuple[object, tuple[Array, float]] | None = None
         self._heavy: tuple[Array, float] | None = None
         self._center = np.zeros(3)
-        self._halt: dict[str, float] | None = None
 
     def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan:
         joints, velocity = _known(now), np.array(wish.velocity)
@@ -137,13 +136,8 @@ class Body:
         off = bool(self._sent) and bool(
             np.abs((joints - self._sent[0].first)[self._leg_joints]).max() > SAME  # the guard sent something else
         )
-        if end_by is None:
-            self._halt = None
-        elif self._halt is None:  # the limb stops where the ending has it
-            rest = self._sent[0].ending[-1].joints if self._sent else joints
-            self._halt = {self._names[i]: float(rest[i]) for i in self._others}
-        if self._halt is not None:
-            wish = replace(wish, joints=self._halt, within=self._dt)
+        if end_by is not None:  # the wish now names the joints where the ending has them: go there at once
+            wish = replace(wish, within=self._dt)
 
         if end_by is not None or (self._mode is _Mode.WALK and (not velocity.any() or _ending_began(now, off))):
             self._end()
@@ -192,6 +186,9 @@ class Body:
         """One round further on the way of the last plan. True: the robot is at rest already."""
         dt, start = self._dt, joints[self._leg_joints]
         times, places = np.zeros(1), start[None]
+        if end_by is None:  # the limb waits: with feet in the air it could move the center of mass off the others
+            grippers = {name: at for name, at in wish.joints.items() if self._robot.joints[name].opening}
+            wish = replace(wish, joints=grippers)
         late = 0.0  # how far along its way the robot is
         nearest = math.inf
         # When our plans came too late, the guard goes on with one before; after two of them it plays its ending.

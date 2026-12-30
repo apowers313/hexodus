@@ -1275,13 +1275,28 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
 - **An own gait** is a folder `/etc/rospider/gaits/<name>/` with a class `Body`, chosen with `motion.program` in the settings. Our motion program loads it, so socket, timing and memory locking stay ours, and the same limits hold. A copy of `legged` is a valid start. This is the
   supported way to control all joints directly. Programs may stream targets for limb and gripper joints as part of a wish; leg joints are moved only by a gait.
 - **Limb and gripper planning is a class of its own**, `Limb`. Our gait calls it and an own gait can call the same, so MoveIt and the limb buttons go on working. It is called inside `plan`, because limb and legs share the wire and the center of mass.
-  The gait chooses the times of the ending, within `end_by`, and fills in the legs.
-- **`rospider_os.motion.check`** is the test our gait must pass (limits, every ending with all feet down, limb wishes). It runs on any `Body`, for the robot of the settings or the one given. A pose whose parts are each in range but which the legs cannot reach is led by the gait to the nearest one they can; `check` tests this too.
+  The gait chooses the times of the ending, within `end_by`, and fills in the legs. In `legged` the limb waits, at most 0.4 s, while the feet come down at the end of a walk, because it could move the center of mass off the feet that carry.
+- **`rospider_os.motion.check`** is the test our gait must pass. It runs on any `Body`, for the robot of the settings or the one given:
+  limits; every round of every ending, played from the first and from the second target (feet that are down stay down and do not slide, lifted ones come down, the center of mass stays above them, and the body does not tilt, rise or sink suddenly); each direction of walking, with `velocity_estimate` compared to the way of the feet; every joint of a wish. A pose whose parts are each in range but which the legs cannot reach is led by the gait to the nearest one they can; `check` tests this too. The command also says how long a plan takes on the computer it runs on.
+- **While the robot settles** (`end_by` is given) the wish has no speed, and its joints are those where the ending leaves them. In the last round of an ending the guard asks for no plan, because none could be at rest in time.
 - The first `Body` is `legged`: one clock for all legs, one family of gaits that runs smoothly from "one foot in the air" to "three feet in the air", never fewer than three feet on the
   floor, first target speed 0.15 m/s, acceleration at most 0.8 m/s2.
+  **It walks as fast as the legs can, which is less than the accepted speed when much is asked at once** (calculated, at the height it stands up to). The direction stays the same. `velocity_estimate` tells the speed reached, and `moved` in the state is summed from it.
+
+  | Wish: ahead, aside, turn | Walks with |
+  |---|---|
+  | 0.15, 0, 0 or 0, 0.10, 0 or 0, 0, 0.5 | the same |
+  | 0.10, 0, 0.3 | the same, within 2 % |
+  | 0.15, 0, 0.2 | 0.12, 0, 0.17 |
+  | 0.15, 0, 0.5 | 0.09, 0, 0.31 |
+  | 0.15, 0.10, 0 | 0.09, 0.06, 0 |
+  | 0.15, 0.10, 0.5 | 0.08, 0.05, 0.27 |
+
+  Over a strongly tilted body at its highest it is slower still, down to 0.03 m/s, and part of the tilt is given up while it walks.
 - **The gripper may press on what it holds.** When the closing gripper no longer follows, motion sets its own target once to the measured position plus the squeeze and reports `gripped`; this counts as `done`. The ending carries the same target. The guard's rule for blocked joints stays
-  unchanged; it does not fire, because the squeeze is smaller than its tolerance.
-- Python is fast enough: gait, geometry for 18 joints and packet took 28 to 38 microseconds on a desktop (measured). The Nano's processor is several times slower; there is a trial for it.
+  unchanged; it does not fire, because the squeeze is smaller than its tolerance. When the thing no longer resists, because it slipped out or is soft, the gripper closes on. A gripper closes with at most 1 rad/s, and its target stays within 0.15 rad of the last reading; before `gripped` is known, the ending
+  goes back to the last reading and the squeeze. So a Stop at the moment of contact does not leave a joint that counts as blocked.
+- Python is fast enough: with a wish that changes every round, half of the plans take less than 1.1 ms and 99 of 100 less than 2.2 ms on a desktop (measured). There is half a round for one, 16 ms. The Nano's processor is about five times slower; `rospider_os.motion.check` measures it there.
   The program locks its memory. After start-up it calls `gc.freeze()` and switches automatic collection off; it collects only while the robot is not moving.
 
 ### 11.6 Sensors

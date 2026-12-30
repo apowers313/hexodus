@@ -12,6 +12,7 @@ SAME = 1e-4  # radians: what rounding on the way to the guard may change
 STILL = 0.015  # radians: about the dead zone of a bus servo. Less than that between two readings is standing still
 STILL_FOR = 0.12  # seconds: longer than a servo needs before it starts to move
 LEAD = 0.15  # radians a closing gripper may be ahead of its last reading
+NOISE = 0.01  # radians: a reading that differs by less changes no target
 CLOSING_SPEED = (
     1.0  # rad/s at most. Faster, a gripper halted by a thing is so far behind that the guard calls it blocked
 )
@@ -38,7 +39,11 @@ class Limb:
         }
 
     def plan(self, now: Observation, wish: Wish, ending: Sequence[float]) -> Plan:
-        """Way points at exactly these seconds; leg joints: held where they are."""
+        """Way points at exactly these seconds; leg joints: held where they are.
+
+        They stay at the second target, but for a gripper on its way: it goes back to where it only squeezes, in case
+        it has met something that no reading shows yet.
+        """
         asked = (tuple(wish.joints.items()), wish.within)
         if asked != self._asked:  # the same wish sent again does not start its time again
             self._asked, self._due = asked, now.t + wish.within
@@ -49,19 +54,23 @@ class Limb:
             if name in wish.joints and self._robot.joints[name].group != "legs":
                 target[i] = wish.joints[name]
         target = np.clip(target, self._low, self._high)
-        farthest, speed = target.copy(), self._speed.copy()
+        farthest, rest, speed = target.copy(), dict[int, float](), self._speed.copy()
         for i, grip in self._grips.items():
-            target[i], farthest[i] = grip.target(target[i], start[i], now.measured[i], now.taken[i])
+            target[i], farthest[i], rest[i] = grip.target(target[i], start[i], now.measured[i], now.taken[i])
             if grip.closes(start[i], target[i]):
                 speed[i] = min(speed[i], CLOSING_SPEED)
         first = self._toward(start, target, farthest, speed, self._due - now.t)
         second = self._toward(first, target, farthest, speed, self._due - now.t - dt)
+        rows = np.repeat(second[None], len(ending), 0)
+        for i, grip in self._grips.items():
+            back = self._speed[i] * np.array(ending)
+            rows[:, i] += np.clip(grip.eased(second[i], rest[i]) - second[i], -back, back)
         return Plan(
             first=first,
             second=second,
-            ending=[WayPoint(seconds, second.copy()) for seconds in ending],
+            ending=[WayPoint(seconds, row) for seconds, row in zip(ending, rows, strict=True)],
             velocity_estimate=(0.0, 0.0, 0.0),
-            done=bool(np.abs(start - target).max() < SAME),
+            done=bool(max(np.abs(start - target).max(), np.abs(rows - target).max()) < SAME),
             gripped=any(grip.holds for grip in self._grips.values()),
         )
 
@@ -94,27 +103,42 @@ class _Grip:
         self._read = float("nan")
         self.holds = False
 
-    def target(self, asked: float, commanded: float, measured: float, taken: float) -> tuple[float, float]:
-        """Where to go, and how far for now. `asked` is what the wish says."""
+    def target(self, asked: float, commanded: float, measured: float, taken: float) -> tuple[float, float, float]:
+        """Where to go, how far for now, and how far if this movement ends here. `asked` is what the wish says."""
         known = not (np.isnan(measured) or np.isnan(taken))
         if known and taken != self._read:
             self._read = taken
             self._look((commanded - measured) * self._closing, measured, taken)
         if self._hold is not None and (asked - self._hold) * self._closing < -1e-6:
-            self._hold, self._since, self.holds = None, None, False  # asked to open
+            self._let_go()  # asked to open
+        squeezed = measured + self._closing * self._squeeze
         if self._hold is None and self.holds:
-            squeezed = measured + self._closing * self._squeeze
-            self._hold = min(squeezed, asked, key=lambda angle: angle * self._closing)
+            self._hold = self._less(squeezed, asked)
         if self._hold is not None:
-            return self._hold, self._hold
-        return asked, measured + self._closing * LEAD if known else asked
+            return self._hold, self._hold, self._hold
+        if not known:
+            return asked, asked, asked
+        return asked, measured + self._closing * LEAD, squeezed
+
+    def eased(self, target: float, rest: float) -> float:
+        """The target that is safe to stay at, although nobody looks at the gripper any more."""
+        return rest if (target - rest) * self._closing > NOISE else target
+
+    def _less(self, a: float, b: float) -> float:
+        return min(a, b, key=lambda angle: angle * self._closing)
+
+    def _let_go(self) -> None:
+        self._hold, self._since, self.holds = None, None, False
 
     def closes(self, start: float, target: float) -> bool:
         return (target - start) * self._closing > 0
 
     def _look(self, behind: float, measured: float, taken: float) -> None:
         """A new reading. Its distance to the target counts only on the closing side."""
-        if behind < self._squeeze / 2:
+        if self._hold is not None:
+            if behind < self._squeeze / 3:  # nothing resists any more: it slipped out, or it is soft. Close further
+                self._let_go()
+        elif behind < self._squeeze / 2:
             self._since, self.holds = None, False
         elif self._since is None or abs(measured - self._since[1]) > STILL:
             self._since = (taken, measured)

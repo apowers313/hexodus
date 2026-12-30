@@ -71,5 +71,5 @@ class Body(Protocol):
         ...
 
     def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan:
-        """end_by: round in which the ending must be over."""
+        """end_by: round in which the ending must be over. Then the wish has no speed, and joints where they end."""
         ...

@@ -37,8 +37,8 @@ class Body:
 
     def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan:
         self.phase = (self.phase + self.round_seconds) % 1.0
-        if end_by is not None:  # the guard ends the movement: stop here
-            wish = replace(wish, velocity=(0.0, 0.0, 0.0), joints={})
+        if end_by is not None:  # the guard ends the movement: the wish has no speed and names where the joints rest
+            wish = replace(wish, within=self.round_seconds)
         limb = self.limb.plan(now, wish, (0.1, 0.4))  # seconds of the way points that bring everything to rest
         legs = self.legs(now, wish)
         return Plan(

@@ -1,17 +1,15 @@
 """Our gait: how far it walks, that it can end at every moment, and what the guard may do to it."""
 
 import dataclasses
-import itertools
 import math
-import time
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pytest
 
 from rospider_os.motion import LastPlan, Wish, legged
-from rospider_os.motion.geometry import Array, Legs, pose_over, tilt
-from rospider_os.motion.trial import GaitFailed, Trial, carried, robot_for, sliding
+from rospider_os.motion.geometry import Legs, pose_over, tilt
+from rospider_os.motion.trial import GaitFailed, Trial, plan_seconds, robot_for, sliding
 
 ROBOT, OWN, STANDING = robot_for("rospider")
 DT = ROBOT.round_seconds
@@ -27,23 +25,6 @@ def walking(test: Trial, *velocity: float, pose: tuple[float, float, float] = KE
     return dataclasses.replace(test.still(), velocity=(x, y, turn), pose=pose)
 
 
-def way_of(test: Trial) -> Array:
-    """How the feet on the floor say the body went: x, y, turn."""
-    legs = Legs(ROBOT)
-    feet, _ = carried(legs.feet(np.array(test.rows)[:, legs.joints]), np.zeros((len(test.rows), 3)))
-    place, turned = np.zeros(2), 0.0
-    for before, after in itertools.pairwise(feet):
-        down = (np.abs(before[:, 2]) < 1e-3) & (np.abs(after[:, 2]) < 1e-3)
-        a, b = before[down, :2], after[down, :2]
-        p, q = a - a.mean(0), b - b.mean(0)
-        turn = -math.atan2(float((p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0]).sum()), float((p * q).sum()))
-        c, s = math.cos(turn), math.sin(turn)
-        step = a.mean(0) - np.array([[c, -s], [s, c]]) @ b.mean(0)
-        c, s = math.cos(turned), math.sin(turned)
-        place, turned = place + np.array([[c, -s], [s, c]]) @ step, turned + turn
-    return np.array([*place, turned])
-
-
 @pytest.mark.parametrize(
     "velocity",
     [(0.15, 0, 0), (-0.15, 0, 0), (0, 0.1, 0), (0, -0.1, 0), (0, 0, 0.5), (0, 0, -0.5), (0.05, 0, 0), (0.02, 0, 0)],
@@ -55,7 +36,7 @@ def test_it_goes_where_it_is_told(velocity: tuple[float, float, float]) -> None:
     estimate = sum((np.array(plan.velocity_estimate) for plan in test.plans), np.zeros(3)) * DT
     i = int(np.argmax(np.abs(velocity)))
     assert 4.2 < estimate[i] / velocity[i] < 5.001  # seconds: the start takes a little
-    assert way_of(test) == pytest.approx(estimate, abs=0.005)
+    assert test.way() == pytest.approx(test.estimated(), abs=0.005)
 
 
 def test_it_starts_and_brakes_gently() -> None:
@@ -88,6 +69,28 @@ def test_a_stop_at_every_moment_of_a_step(velocity: tuple[float, float, float]) 
         height, roll, pitch = pose_over(feet)
         assert np.abs((feet @ tilt(roll, pitch).T)[:, 2] + height).max() < 1e-3
         test.look()
+
+
+def test_a_stop_at_every_moment_of_closing_on_a_thing() -> None:
+    """Whoever ends the movement, the target stays so near to the thing that the guard does not call it blocked."""
+    name, grip = next((name, joint) for name, joint in ROBOT.joints.items() if joint.opening)
+    i, (closed, opened) = list(ROBOT.joints).index(name), grip.opening or (0.0, 0.0)
+    closing, thing = math.copysign(1.0, closed - opened), opened + 0.4 * (closed - opened)
+    squeezed = 0
+    for velocity in ((0.0, 0.0, 0.0), (0.1, 0.0, 0.0)):
+        for rounds in range(1, 45):
+            standing = STANDING.copy()
+            standing[i] = opened
+            test = Trial(legged.Body, ROBOT, OWN, standing, rounds, {i: thing})
+            wish = walking(test, *velocity)
+            wish = dataclasses.replace(wish, joints={**wish.joints, name: closed})
+            test.go(wish, rounds)
+            held = test.plans[-1].ending[-1].joints[i]
+            test.stop(wish)
+            for target in (held, test.commanded[i]):
+                assert (target - thing) * closing < grip.squeeze + 0.011
+            squeezed += (test.commanded[i] - thing) * closing > grip.squeeze - 0.011
+    assert squeezed > 40
 
 
 def test_after_an_ending_it_is_at_rest_within_half_a_second() -> None:
@@ -138,6 +141,27 @@ def test_the_limb_moves_while_it_walks() -> None:
     assert not plan.done
 
 
+def test_the_limb_waits_while_feet_come_down() -> None:
+    """Moving on, it could take the center of mass away from the feet that carry the robot."""
+    test = trial()
+    name = next(name for name, joint in ROBOT.joints.items() if joint.group == "limb")
+    i = list(ROBOT.joints).index(name)
+    test.go(walking(test, 0.15, 0, 0), 40)
+    still = dataclasses.replace(test.still(), pose=KEEP)
+    wish = dataclasses.replace(still, joints={**still.joints, name: 1.0})
+    legs = Legs(ROBOT)
+    limb, high = list[float](), list[float]()
+    for _ in range(60):
+        limb.append(test.commanded[i])
+        test.go(wish, 1)
+        high.append(float(np.ptp(legs.feet(test.commanded[legs.joints])[:, 2])))
+    waits = np.flatnonzero(np.array(high) > 0.001)
+    assert len(waits) > 3
+    assert np.ptp(np.array(limb)[waits]) == 0
+    assert test.plans[-1].done
+    assert limb[-1] == pytest.approx(1.0)
+
+
 def test_refused_plans_change_nothing_for_long() -> None:
     """The guard refuses a plan and plays the one before; the gait goes on from there."""
     test = trial()
@@ -171,19 +195,13 @@ def test_random_wishes() -> None:
 
 
 def test_a_plan_is_made_in_time() -> None:
-    """2 ms here; the Nano is about five times slower and has 33 ms."""
-    test = trial()
-    body, taken = test.body, list[float]()
-    for i in range(400):
-        turn = 0.3 if i // 40 % 2 else -0.2
-        wish = walking(test, 0.12, 0.03, turn, pose=(0.09, 0.05 * turn, 0.0))
-        now = test.observation()
-        start = time.thread_time()
-        plan = body.plan(now, wish, None)
-        taken.append(time.thread_time() - start)
-        test.use(plan.first, LastPlan("first"))
-    assert np.median(taken) < 0.002
-    assert np.percentile(taken, 95) < 0.004
+    """With a wish that changes every round, as from a gamepad or from navigation.
+
+    Motion is asked half a round, 16 ms, before the targets are due, and the Nano is about five times slower.
+    """
+    taken = plan_seconds(legged.Body, "rospider")
+    assert np.median(taken) < 0.0015
+    assert np.percentile(taken, 95) < 0.003
 
 
 def test_a_robot_without_six_such_legs_is_refused() -> None:
