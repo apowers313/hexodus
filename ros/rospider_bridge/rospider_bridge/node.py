@@ -209,7 +209,7 @@ class Bridge:
                         jpeg.append(Topic(kind, "jpeg", small, info, raw))
                 elif kind not in ("gray", "sound"):  # neither has a topic; every other kind is a table
                     topics.append(Topic(kind, "table", make(PointCloud2, f"{name}/{kind}", reliable(1))))
-            streams += [Stream(sensor, path, some, self._send) for some in (topics, jpeg) if some]
+            streams += [Stream(sensor, path, some, self._send, self._heard_time) for some in (topics, jpeg) if some]
         return streams
 
     # ------------------------------------------------------------ between the threads
@@ -326,8 +326,11 @@ class Bridge:
             self._show_control(None)
             await asyncio.sleep(1.0)
 
+    def _heard_time(self, now: float) -> None:
+        self._clock.heard(now, time.monotonic())
+
     def _heard(self, message: GuardHello | State | Event | Result) -> None:
-        self._clock.heard(message.now, time.monotonic())
+        self._heard_time(message.now)
         match message:
             case State():
                 before, self._last = self._last, message
@@ -358,8 +361,6 @@ class Bridge:
         if hello.robot != self._file.name or hello.joints != self._names:
             raise WrongRobot(f"The settings are those of {self._file.name}, but the robot is {hello.robot}.")
         self._driver.client = hello.client
-        self._clock = convert.WallClock()
-        self._clock.heard(hello.now, time.monotonic())
         self._walked.restart()
         self.node.get_logger().info(f"Connected to {hello.robot}, version {hello.release}.")
 

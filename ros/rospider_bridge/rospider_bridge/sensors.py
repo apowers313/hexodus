@@ -33,9 +33,11 @@ class Stream:
         socket: Path,
         topics: list[Topic],
         send: Callable[[Any, Any, float, str], None],  # publisher, message, time, frame
+        heard: Callable[[float], None],  # the robot's clock now
     ) -> None:
         self.name, self.problem = sensor.name, ""
-        self._sensor, self._socket, self._topics, self._send = sensor, socket, topics, send
+        self._sensor, self._socket, self._topics = sensor, socket, topics
+        self._send, self._heard = send, heard
         self._after: int | None = None
         self._lens: dict[str, Lens] = {}
 
@@ -76,6 +78,7 @@ class Stream:
                 if refusal.code != "no_data":  # that one has waited already
                     await asyncio.sleep(TRY_EVERY)
                 continue
+            self._heard(answer.item.now)
             self.problem, self._after = "", answer.item.number
             for topic, part, data in zip(wanted, answer.item.parts, answer.data, strict=True):
                 self._publish(topic, part, data, answer.item.taken, answer.item.frame)

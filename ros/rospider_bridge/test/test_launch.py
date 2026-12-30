@@ -1,0 +1,170 @@
+"""The launch files: another robot, a laptop, another transport, and what is refused at the start."""
+
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from rospider_msgs.msg import ControlState
+from rospider_msgs.srv import TakeControl
+from sensor_msgs.msg import JointState, LaserScan
+from std_srvs.srv import Trigger
+from tf2_msgs.msg import TFMessage
+
+from conftest import Launched, Program, make_run_folder, wait_until
+from fake_robot import FakeRobot
+
+# Plays the part of ssh: `cat` on the robot, and -L for Unix sockets. Everything else it is asked is written down.
+SSH = """#!{python}
+import json, os, socket, sys, threading
+run, words = {run!r}, sys.argv[1:]
+with open({log!r}, "a") as log:
+    print(json.dumps(words), file=log)
+if words[-1].startswith("cat "):
+    sys.stdout.write(open(run + "/settings.json").read())
+    sys.exit()
+
+def copy(a, b):
+    while data := a.recv(65536):
+        b.sendall(data)
+    b.shutdown(socket.SHUT_WR)
+
+def serve(here, there):
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(here)
+    listener.listen()
+    while True:
+        near = listener.accept()[0]
+        far = socket.socket(socket.AF_UNIX)
+        far.connect(there)
+        for pair in ((near, far), (far, near)):
+            threading.Thread(target=copy, args=pair, daemon=True).start()
+
+for i, word in enumerate(words):
+    if word == "-L":
+        here, there = words[i + 1].split(":")
+        threading.Thread(target=serve, args=(here, there.replace("/run/rospider", run)), daemon=True).start()
+threading.Event().wait()
+"""
+
+
+def test_from_a_laptop_with_a_prefix(
+    robot: FakeRobot, run_folder: Path, program: Program, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = tmp_path / "ssh.log"
+    (tmp_path / "ssh").write_text(SSH.format(python=sys.executable, run=str(run_folder), log=str(log)))
+    (tmp_path / "ssh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.setenv("ROSPIDER_RUN", str(tmp_path / "nothing"))
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    launched = Launched(tmp_path / "log", "laptop.launch.py", "robot:=robot-7f3a.local", "prefix:=one")
+    try:
+        states = program.listen("one/control_state", ControlState, kept=True)
+        scans, joints = program.listen("one/scan", LaserScan), program.listen("one/joint_states", JointState)
+        transforms = program.listen("/tf", TFMessage)
+        wait_until(lambda: scans and joints and states and states[-1].status != "not_known", 30)
+        assert scans[-1].header.frame_id == "one/lidar_link"
+        assert "limb_yaw" in set().union(*(m.name for m in joints[-10:])), "joints keep their names"
+        wait_until(lambda: any(t.child_frame_id == "one/limb_yaw_link" for m in transforms for t in m.transforms))
+        assert all(t.header.frame_id.startswith("one/") for m in transforms for t in m.transforms)
+        assert program.call(TakeControl, "one/take_control").ok
+    finally:
+        code = launched.close()
+        print(launched.log)
+    assert code == 0
+    words = [json.loads(line) for line in log.read_text().splitlines()]
+    assert all("BatchMode=yes" in line and "robot-7f3a.local" in line for line in words)
+    assert not list(tmp_path.glob("rospider-*")), "the copied settings are gone"
+
+
+def test_a_laptop_that_cannot_reach_the_robot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "ssh").write_text("#!/bin/sh\necho 'Permission denied (publickey).' >&2\nexit 255\n")
+    (tmp_path / "ssh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    launched = Launched(tmp_path / "log", "laptop.launch.py", "robot:=robot")
+    assert launched.process.wait(30) != 0
+    assert "could not be read: Permission denied (publickey)." in launched.log
+
+
+def test_a_robot_without_limb_and_sensors(program: Program, tmp_path: Path) -> None:
+    with FakeRobot(make_run_folder(tmp_path, "small")) as robot:
+        launched = Launched(tmp_path / "log", "robot.launch.py", "prefix:=small")
+        try:
+            states = program.listen("small/control_state", ControlState, kept=True)
+            joints = program.listen("small/joint_states", JointState)
+            wait_until(lambda: states and states[-1].status != "not_known" and len(joints) > 10, 30)
+            assert set().union(*(m.name for m in joints)) == set(robot.guard.names)
+            assert program.call(TakeControl, "small/take_control").ok
+            assert program.call(Trigger, "small/arm").success and program.call(Trigger, "small/stand").success
+            wait_until(lambda: states[-1].posture == "standing")
+            assert program.call(Trigger, "small/stop").success
+            wait_until(lambda: states[-1].status == "stopped")
+            names = {name for name, _ in program.node.get_topic_names_and_types() if name.startswith("/small")}
+            assert not {n for n in names if "scan" in n or "camera" in n or "controller" in n}
+        finally:
+            launched.close()
+            print(launched.log)
+
+
+def test_sensors_without_the_guard(program: Program, tmp_path: Path) -> None:
+    """The safety program may be the one that is missing; whoever looks at the pictures goes on."""
+    with FakeRobot(make_run_folder(tmp_path)) as robot:
+        robot.do(robot.guard.close)
+        launched = Launched(tmp_path / "log", "robot.launch.py")
+        try:
+            scans, states = program.listen("scan", LaserScan), program.listen("control_state", ControlState, kept=True)
+            wait_until(lambda: len(scans) > 5 and states, 30)
+            assert abs(scans[-1].header.stamp.sec - time.time()) < 3 and states[-1].status == "not_known"
+            assert program.call(Trigger, "stop").message.startswith("guard_silent: ")
+        finally:
+            assert launched.close() == 0
+            print(launched.log)
+
+
+def test_ros_switched_off(tmp_path: Path) -> None:
+    make_run_folder(tmp_path, more="[ros]\nenabled = false\n")
+    launched = Launched(tmp_path / "log", "robot.launch.py")
+    assert launched.process.wait(30) == 0 and "switched off in the settings" in launched.log
+    program = subprocess.run(["ros2", "run", "rospider_bridge", "bridge"], capture_output=True, text=True, timeout=30)
+    assert program.returncode == 0 and "switched off" in program.stdout
+
+
+def test_another_version_is_refused(tmp_path: Path) -> None:
+    with FakeRobot(make_run_folder(tmp_path)) as robot:
+        robot.guard.release = "9.9.9"
+        launched = Launched(tmp_path / "log", "robot.launch.py")
+        launched.process.wait(30)
+        assert "The robot runs version 9.9.9 and this bridge is version" in launched.log
+        assert "Traceback" not in launched.log
+
+
+@pytest.mark.skipif("RMW_IMPLEMENTATION" in os.environ, reason="this is the run inside the test below")
+def test_everything_over_zenoh() -> None:
+    """The transport is chosen once for a process, so the tests run a second time in one of their own."""
+    here = Path(__file__).parent
+    environment = os.environ | {"RMW_IMPLEMENTATION": "rmw_zenoh_cpp"}
+    tests = [str(here / "test_robot.py"), str(here / "test_launch.py")]
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", *tests], env=environment, capture_output=True, text=True
+    )
+    assert run.returncode == 0, run.stdout
+
+
+def test_only_this_computer_is_listened_to(robot: FakeRobot, program: Program, tmp_path: Path) -> None:
+    """Zenoh's router would by itself listen on every address."""
+    if os.environ.get("RMW_IMPLEMENTATION") != "rmw_zenoh_cpp":
+        pytest.skip("runs with Zenoh")
+    launched = Launched(tmp_path / "log", "robot.launch.py")
+    try:
+        states = program.listen("control_state", ControlState, kept=True)
+        wait_until(lambda: states, 30)
+        listening = [line.split()[1] for line in Path("/proc/net/tcp").read_text().splitlines() if " 0A " in line]
+        assert "0100007F:1D17" in listening  # 127.0.0.1:7447
+        assert not Path("/proc/net/tcp6").exists() or not [
+            line for line in Path("/proc/net/tcp6").read_text().splitlines() if ":1D17 " in line and " 0A " in line
+        ]
+    finally:
+        launched.close()

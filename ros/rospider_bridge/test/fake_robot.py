@@ -65,8 +65,11 @@ class FakeGuard:
         finally:
             await self._server.close()
 
-    async def restart(self) -> None:
+    async def close(self) -> None:
         await self._server.close()
+
+    async def restart(self) -> None:
+        await self.close()
         self.lease = self.holder = None
         self.moved = [0.0, 0.0, 0.0]
         await self._server.start()
