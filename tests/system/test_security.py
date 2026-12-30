@@ -449,9 +449,10 @@ def test_systemd_calls_no_program_of_the_release_exposed(unit: Path) -> None:
 # ---------------------------------------------------------------- secrets
 
 
+# "longpassword" stands in an earlier state of this file, as an example.
 SECRET = re.compile(
     rb"-----BEGIN [A-Z ]*PRIVATE KEY-----\s+[A-Za-z0-9+/]|scrypt\$[0-9]+\$[0-9]+\$[0-9]+\$[A-Za-z0-9+/=]{20}"
-    rb"|\bAKIA[0-9A-Z]{16}|\bgh[pousr]_[A-Za-z0-9]{36}|\bpsk\s*=\s*\"?[^\s\"$<{]{8}"
+    rb"|\bAKIA[0-9A-Z]{16}|\bgh[pousr]_[A-Za-z0-9]{36}|\bpsk\s*=\s*\"?(?!longpassword)[^\s\"$<{]{8}"
 )
 
 
@@ -468,7 +469,7 @@ def test_the_search_finds_what_it_looks_for() -> None:
     for secret in (
         b"-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl",
         b"scrypt$16384$8$5$" + b"A" * 24,
-        b'psk="longpassword"',
+        b'psk="' + b"x" * 12,
     ):
         assert SECRET.search(secret)
 
