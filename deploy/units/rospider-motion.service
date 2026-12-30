@@ -22,6 +22,7 @@ ProtectSystem=strict
 ReadWritePaths=/run/rospider
 PrivateNetwork=yes
 Nice=-10
+LimitMEMLOCK=infinity
 OOMScoreAdjust=-500
 NoNewPrivileges=yes
 CapabilityBoundingSet=

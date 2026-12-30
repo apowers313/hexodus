@@ -110,3 +110,8 @@ def test_the_robot_takes_a_list_that_was_signed_and_no_changed_one(computer: Com
     assert robot.check_list(made, signature)["size"] == len(b"release")
     with pytest.raises(Failed):
         robot.check_list(made.replace(b"0.1.0", b"0.1.1"), signature)
+
+
+def test_programs_that_lock_their_memory_may_do_so() -> None:
+    for name in ("guard", "motion"):
+        assert "\nLimitMEMLOCK=infinity\n" in (TREE / f"deploy/units/rospider-{name}.service").read_text()

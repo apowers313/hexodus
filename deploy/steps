@@ -1,0 +1,180 @@
+#!/bin/sh
+# deploy/steps STEP...: the steps that make the release, inside an Ubuntu 26.04 file tree with our source in /src.
+# Used by deploy/build-release and by deploy/Dockerfile, so that both ways give the same. Changes the tree it runs in.
+#   packages   sets the dated package archives, and the root certificates
+#   programs   installs compilers and builds everything of ours into /out
+#   contents   installs what the programs need, takes /out, and arranges the tree as the release
+set -eu
+[ -e /src/deploy/pins.env ] || { echo "deploy/steps: runs only inside a build, see deploy/build-release" >&2; exit 2; }
+umask 022
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 HOME=/root
+. /src/deploy/pins.env
+
+BUILD="build-essential cmake ninja-build nodejs npm libturbojpeg0-dev zlib1g-dev python3-colcon-common-extensions
+  python3-dev ros-lyrical-ament-cmake ros-lyrical-ament-cmake-python ros-lyrical-ros-core ros-lyrical-control-msgs
+  squashfs-tools"
+RUN="python3 python3-venv libgomp1 libudev1 libusb-1.0-0 ros-lyrical-ros-core ros-lyrical-robot-state-publisher
+  ros-lyrical-rmw-zenoh-cpp ros-lyrical-control-msgs ros-lyrical-diagnostic-msgs ros-lyrical-nav-msgs
+  ros-lyrical-sensor-msgs ros-lyrical-std-srvs ros-lyrical-tf2-msgs ros-lyrical-tf2-ros-py ros-lyrical-trajectory-msgs"
+
+# Without an administrator the build has only one account. fakeroot then keeps packages from noticing.
+pretend=
+if [ "$(awk '{ n += $3 } END { print n }' /proc/self/uid_map)" = 1 ]; then
+  pretend=fakeroot-sysv
+  export FAKEROOTDONTTRYCHOWN=1
+fi
+
+often() { # command...: the archive of old versions is often too busy to answer
+  for pause in 20 60 120 240 none; do
+    ! "$@" || return 0
+    [ $pause != none ] || return 1
+    echo "Trying again in $pause s" >&2
+    sleep $pause
+  done
+}
+
+install() {
+  # What the archive of today still has comes from there, by the checksums of the dated one.
+  case $(dpkg --print-architecture) in
+    arm64) today=http://ports.ubuntu.com/ubuntu-ports ;;
+    *) today=http://archive.ubuntu.com/ubuntu ;;
+  esac
+  apt-get install -y -qq --print-uris --no-install-recommends "$@" |
+    sed -n "s|^'http://snapshot.ubuntu.com/ubuntu/$UBUNTU_DATE/\\([^']*\\)' \\([^ ]*\\) [0-9]* \\([^ ]*\\)\$|$today/\\1 /var/cache/apt/archives/\\2 \\3|p" |
+    xargs -r -n 150 /usr/lib/apt/apt-helper -q download-file || true
+  often apt-get install -y -q --no-install-recommends --download-only "$@"
+  $pretend apt-get install -y -q --no-install-recommends "$@"
+}
+
+packages() {
+  mkdir -p /etc/apt/keyrings
+  cp /src/deploy/keys/ros-snapshots.asc /etc/apt/keyrings/
+  chmod 644 /etc/apt/keyrings/ros-snapshots.asc
+  # In place of the archive of today, which has this name.
+  cat > /etc/apt/sources.list.d/ubuntu.sources <<END
+Types: deb
+URIs: http://snapshot.ubuntu.com/ubuntu/$UBUNTU_DATE
+Suites: resolute resolute-updates resolute-security
+Components: main universe
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+Types: deb
+URIs: http://snapshots.ros.org/lyrical/$ROS_DATE/ubuntu
+Suites: resolute
+Components: main
+Signed-By: /etc/apt/keyrings/ros-snapshots.asc
+END
+  grep -q localhost /etc/hosts 2>/dev/null || echo "127.0.0.1 localhost" >> /etc/hosts
+  echo 'Acquire::Retries "5"; Acquire::Languages "none"; Acquire::Check-Valid-Until "false"; APT::Update::Error-Mode "any";' > /etc/apt/apt.conf.d/90dated
+  # The archive sends us on to https, which cannot be checked before the certificates are here. What counts is the
+  # signature of the archive, and that is checked from the first package on.
+  early=/etc/apt/apt.conf.d/91before-certificates
+  echo 'Acquire::https::snapshot.ubuntu.com { Verify-Peer "false"; Verify-Host "false"; };' > $early
+  if [ "$pretend" ]; then
+    echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99one-account
+    often apt-get update -q
+    mkdir -p /tmp/fakeroot
+    cd /tmp/fakeroot
+    often apt-get download fakeroot libfakeroot
+    for package in ./*.deb; do dpkg-deb -x "$package" /; done
+    ldconfig
+    install fakeroot
+    cd /
+  fi
+  often apt-get update -q
+  install ca-certificates
+  rm /etc/apt/apt.conf.d/91before-certificates
+}
+
+put() { cp "$1" /out/opt/rospider/bin/ && chmod 755 "/out/opt/rospider/bin/$(basename "$1")"; }
+
+programs() {
+  install $BUILD
+  python=/out/opt/rospider/python
+  mkdir -p /out/opt/rospider/bin /out/usr/lib/rospider "$python"
+
+  # GCC 15 warns of a value in an empty std::optional that is never read (guard/core/player.cpp). It stays a warning here.
+  export CXXFLAGS=-Wno-error=maybe-uninitialized
+  cmake -S /src -B /tmp/cpp -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null
+  cmake --build /tmp/cpp -j "${JOBS:-$(nproc)}" -t rospider-guard rospider-camera rospider_compute rospider-compute-check
+  for part in camera compute; do cmake --install /tmp/cpp --prefix /out/opt/rospider --strip --component $part; done
+  cmake --install /tmp/cpp --prefix /tmp/guard --strip --component guard
+  put /tmp/guard/rospider_os/bin/rospider-guard
+  put /src/deploy/bin/ros
+  put /src/deploy/bin/show-robot
+
+  cp -r /src/page /src/contracts /tmp/ # the page reads the texts of the errors from there
+  (cd /tmp/page && npm ci --no-audit --no-fund && npm run build)
+
+  cp -r /src/src/rospider_os /src/client/src/rospider_client "$python/"
+  cp -r /src/robots "$python/rospider_os/robots"
+  for board in /src/boards/*/board.toml; do
+    folder=$python/rospider_os/boards/$(basename "$(dirname "$board")")
+    mkdir -p "$folder"
+    cp "$board" "$folder/"
+  done
+  cp -r /tmp/page/dist "$python/rospider_os/page"
+
+  # The result knows the place it is built for.
+  (
+    set +eu
+    . /opt/ros/lyrical/setup.sh
+    cd /tmp
+    CMAKE_GENERATOR=Ninja colcon --log-base /tmp/ros-log build --merge-install --base-paths /src/ros \
+      --build-base /tmp/ros-build --install-base /opt/rospider/ros --cmake-args -DBUILD_TESTING=OFF
+  )
+  # Nothing is compiled inside the release, and two of ROS's generators write the same header in no fixed order.
+  rm -r /opt/rospider/ros/include
+  cp -r /opt/rospider/ros /out/opt/rospider/ros
+  cp -r /src/deploy/units /out/usr/lib/rospider/units
+  cp /src/LICENSE /out/opt/rospider/
+}
+
+contents() {
+  install $RUN
+  cp -r /out/. /
+  python3 -m venv --system-site-packages /opt/rospider/venv
+  /opt/rospider/venv/bin/python -m pip install -q --no-cache-dir --no-compile --disable-pip-version-check \
+    --require-hashes --only-binary :all: -r /src/deploy/requirements.txt
+  mv /opt/rospider/python/* /opt/rospider/venv/lib/python3*/site-packages/
+  rmdir /opt/rospider/python
+
+  # Where the host shows its own things.
+  mkdir -p /etc/rospider /var/lib/rospider /opt/rospider/gpu /opt/rospider/camera /opt/rospider/compute
+  : > /etc/machine-id
+  # The accounts of the host, with the same numbers.
+  python3 - /src/host/files/usr/lib/sysusers.d/rospider.conf <<'END'
+import sys
+from pathlib import Path
+
+users, groups = [], []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    kind, _, rest = line.partition(" ")
+    if kind in ("u", "g"):
+        name, number = rest.split()[:2]
+        if number != "-":
+            groups.append(f"{name}:x:{number}:")
+            users += [f"{name}:x:{number}:{number}::/:/usr/sbin/nologin"] * (kind == "u")
+for file, lines in (("/etc/passwd", users), ("/etc/group", groups)):
+    path = Path(file)
+    path.write_text(path.read_text() + "\n".join(lines) + "\n")
+END
+
+  # What is in it, for deploy/build-release.
+  {
+    echo "# Packages of Ubuntu $UBUNTU_DATE and ROS $ROS_DATE"
+    dpkg-query -W -f '${Package} ${Version} ${Architecture}\n'
+    echo "# Python packages"
+    /opt/rospider/venv/bin/python -m pip list --local --format freeze --disable-pip-version-check
+  } > /usr/lib/rospider/contents.txt
+  # Every file gets the time of the source when it is packed, so compiled Python files must not depend on it.
+  python3 -m compileall -f -q -j 0 --invalidation-mode unchecked-hash /usr/lib/python3 /usr/lib/python3.* \
+    /opt/ros /opt/rospider > /dev/null || true # some packages carry files for other versions of Python
+}
+
+for step; do
+  case $step in
+    packages | programs | contents) "$step" ;;
+    *) echo "deploy/steps: there is no step $step" >&2; exit 2 ;;
+  esac
+done

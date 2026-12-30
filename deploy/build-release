@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# deploy/build-release --board NAME [--engine docker|podman]: builds a release for one board, for this computer's own
+# type of processor. Without --engine it needs no container engine and no administrator: only tar, curl and unshare.
+# Result in build/release/: rospider-os-VERSION-BOARD.squashfs, rospider-os-BOARD.list, rospider-os-VERSION-BOARD.txt
+# (what is in it). deploy/sign-release signs the list. Needs about 10 minutes and 8 GB.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. deploy/pins.env
+board= engine=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --board) board=${2:-}; shift 2 ;;
+    --engine) engine=${2:-}; shift 2 ;;
+    *) sed -n '2,5s/^# //p' "$0" >&2; exit 2 ;;
+  esac
+done
+[ -f "boards/$board/board.toml" ] || { echo "There is no board '$board' in boards/" >&2; exit 2; }
+umask 022
+version=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' pyproject.toml)
+case $(uname -m) in
+  x86_64) arch=amd64 ;;
+  aarch64) arch=arm64 ;;
+  *) echo "There is no release for this type of processor" >&2; exit 2 ;;
+esac
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+export SOURCE_DATE_EPOCH
+[ -z "$(git status --porcelain)" ] || echo "Not everything here is committed: this build is for trying only." >&2
+result=$PWD/build/release
+mkdir -p "$result"/{packages,lists} # those of Ubuntu and ROS, kept for the next build
+work=$(mktemp -d "$result/work-XXXXXX") # a new folder every time; the finished one is removed at the end
+
+inside() { # tree, command...: runs a command in a file tree, as administrator or as if
+  local tree=$1 who=--map-root-user
+  shift
+  [ "$(id -u)" != 0 ] || who=
+  env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin JOBS="${JOBS:-}" SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" TREE="$tree" \
+    unshare $who --mount --pid --fork --kill-child sh -ec '
+      mount --rbind /proc "$TREE/proc"
+      mount --rbind /dev "$TREE/dev"
+      exec chroot "$TREE" "$@"' sh "$@"
+}
+
+fresh() { # tree: Ubuntu's smallest file tree with our source in it
+  mkdir -p "$1/src"
+  tar -xzf "$base" -C "$1" --no-same-owner
+  cp --remove-destination -L /etc/resolv.conf "$1/etc/resolv.conf"
+  cp -r "$result/lists/." "$1/var/lib/apt/lists/"
+  cp -l "$result/packages/"*.deb "$1/var/cache/apt/archives/" 2> /dev/null || true
+  git ls-files -z --cached --others --exclude-standard | tar --null --ignore-failed-read -cf - -T - | tar -xf - -C "$1/src"
+}
+
+if [ "$engine" ]; then
+  "$engine" build -f deploy/Dockerfile -t "rospider-os:$version" .
+  container=$("$engine" create "rospider-os:$version")
+  mkdir "$work/release"
+  "$engine" export "$container" | tar -xf - -C "$work/release" --no-same-owner --exclude='dev/*'
+  "$engine" rm "$container" > /dev/null
+else
+  base=$result/ubuntu-base-$arch.tar.gz sum=UBUNTU_BASE_SHA256_$arch
+  [ -e "$base" ] || { curl -fsSL -o "$base.part" "$UBUNTU_BASE-$arch.tar.gz" && mv "$base.part" "$base"; }
+  echo "${!sum}  $base" | sha256sum -c --quiet
+  fresh "$work/build"
+  inside "$work/build" /src/deploy/steps packages programs
+  cp "$work/build/var/lib/apt/lists/"*_* "$result/lists/"
+  cp -lf "$work/build/var/cache/apt/archives/"*.deb "$result/packages/"
+  fresh "$work/release"
+  mv "$work/build/out" "$work/release/out"
+  inside "$work/release" /src/deploy/steps packages contents
+  cp -lf "$work/release/var/cache/apt/archives/"*.deb "$result/packages/"
+fi
+
+name=rospider-os-$version-$board
+cp "$work/release/usr/lib/rospider/contents.txt" "$result/$name.txt"
+# xz: older kernels cannot read zstd in this file format. Every file belongs to root and has the time of the source.
+mksquashfs "$work/release" "$work/new.squashfs" -comp xz -b 256K -all-root -no-xattrs -noappend -no-progress -quiet \
+  -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'src/*' out etc/resolv.conf etc/apt/apt.conf.d/99one-account \
+  'var/lib/apt/lists/*' 'var/cache/*' 'var/log/*' 'root/.*'
+mv "$work/new.squashfs" "$result/$name.squashfs"
+python3 deploy/make_list.py "$board" "$result/$name.squashfs" > "$result/rospider-os-$board.list"
+chmod -R u+w "${work:?}"
+rm -rf "${work:?}"
+ls -l "$result/$name.squashfs" "$result/rospider-os-$board.list" "$result/$name.txt"
