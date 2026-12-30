@@ -4,11 +4,11 @@
 
 | Part | State |
 |---|---|
-| Kernel 7.3.11 with GPU, camera, Wi-Fi, watchdog, power limits | Ran on the robot, from the same sources and settings. The packages made by `kernel/` differ in build date and host name and have not been started there |
+| Kernel 7.3.11 with GPU, camera, Wi-Fi, watchdog, power limits | Ran on the robot, from the same sources and settings. The packages made by `kernel/` differ in build date and host name and have not been started there. Built twice, they were the same to the byte |
 | Starter on the first partition, second system partition, way back | Ran on the robot. `starter/init` was laid out anew since then, with the same steps |
 | CUDA 12.9 and the driver libraries | Ran on the robot. `gpu/get-parts` gives the same files |
 | Whole system from `card/build-system` | Its forerunner was built twice on the robot. This version, with setup service, firewall and update service, has not been built yet |
-| Whole new card from `card/make-image` | The partition plan was tried on an x86 computer with a tiny file tree. No card was made |
+| Whole new card from `card/make-image` | The same four partitions were made in a file on an x86 computer, with a tiny file tree and smaller sizes for the two systems. The sizes of today were only added up (28.5 of 29 GB). No card was made |
 | `tests/board/check.py` | Not run yet |
 
 Kernel series: 7.3, supported to October 2028. Host services beyond the common ones: `nano-power` (slows processor and GPU down when the input voltage falls), `wake-gpu` (first use of the GPU), `starter-watchdog-off` and `mark-good` (tell the starter that this system works).
