@@ -1,0 +1,76 @@
+"""Judge and update service of the host, asking the real programs of the release on the simulated robot."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from tests.host.conftest import Computer
+from tests.host.test_releases import add, make_release, result
+
+from rospider_host import trial
+from rospider_os import __version__, paths
+from rospider_os.sim import Simulation
+from rospider_os.transport import BlockingLines
+
+
+def _built() -> bool:
+    try:
+        return paths.guard_program().is_file()
+    except FileNotFoundError:
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
+
+
+def arm(run: Path) -> tuple[BlockingLines, str]:
+    """As a ROS program would. Returns why it was refused, or nothing. Control ends with the connection."""
+    lines = BlockingLines(run / "ros.sock")
+    state: dict[str, Any] = {}
+
+    def answer(kind: str, found: dict[str, Any]) -> dict[str, Any]:
+        while True:
+            for line in lines.wait(0.1):
+                message = json.loads(line)
+                if message["t"] == "state":
+                    state.update(message)
+                if message["t"] == kind:
+                    return found | message
+
+    lines.send(b'{"t":"hello","v":1,"name":"test"}\n')
+    answer("state", {})
+    lines.send(json.dumps({"t": "take", "v": 1, "id": 1, "seen": state["round"]}).encode() + b"\n")
+    taken = answer("result", {})
+    if not taken["ok"]:
+        return lines, taken["error"]
+    arming = {"t": "arm", "v": 1, "id": 2, "seen": state["round"], "lease": taken["lease"]}
+    lines.send(json.dumps(arming).encode() + b"\n")
+    return lines, answer("result", {}).get("error", "")
+
+
+def test_the_real_programs_pass_the_check_and_the_real_guard_holds_the_lock(computer: Computer) -> None:
+    place = computer.place
+    found = add(computer, "0.0.1")
+    with Simulation() as robot:
+        place.run = robot.run
+        description = paths.robot_dir("rospider") / "robot.json"
+        (robot.run / "robot.json").write_bytes(description.read_bytes())
+        trial.remember_sensors(place)
+        before = json.loads((place.host_var / "sensors.json").read_text())["present"]
+        assert before  # the simulated robot has a camera or a lidar
+        assert trial.check(place, __version__, before) == ""
+        assert __version__ in trial.check(place, "99.0.0", before)
+
+        # On trial it does not arm. Once it is the good one it does, without a new start.
+        found.add(make_release(computer.root / "made", "0.0.2"))
+        found.try_out("0.0.2")
+        lines, error = arm(robot.run)
+        lines.close()
+        assert error == "on_trial"
+        found.accept()
+        lines, error = arm(robot.run)
+        assert error == ""
+        # With force in its legs nothing is exchanged.
+        assert result(computer, {"t": "restart"}).error == "motors_on"
+        lines.close()
