@@ -1792,7 +1792,7 @@ The folder `web/` belongs to the account of `web`, `mcp/` to that of `mcp`; nobo
 ### 15.1 Updating the release
 
 - Releases lie side by side, at most three: good, previous, on trial. One line on the card names the good one, another the one on trial. Files are replaced in one step.
-- A release on trial starts **once**. Only the self-check marks it good: guard watching, joints answer or supply is off, web answers on its socket, every sensor present before is present now. The self-check needs no internet and moves nothing. If the self-check itself, or the update service in the middle of a change, crashes, is killed or hangs, systemd starts the way back. Until it is marked good, the release refuses to arm, with `on_trial`. A power cut
+- A release on trial starts **once**. Only the self-check marks it good: guard watching, web answers on its socket, every sensor present before is present now, and every joint answers or the supply is off, if that was so before. So a robot whose control board has no power can be updated too. The self-check needs no internet and moves nothing. If the self-check itself, or the update service in the middle of a change, crashes, is killed or hangs, systemd starts the way back. Until it is marked good, the release refuses to arm, with `on_trial`. A power cut
   during the trial therefore leads back by itself (record [0017](docs/decisions/0017-updates-with-a-trial-start.md)).
 - A release never rewrites a file of the owner; older formats are converted in memory at each start. When the calibration needs a newer format, the older file stays beside it.
 

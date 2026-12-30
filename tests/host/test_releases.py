@@ -293,7 +293,8 @@ def test_the_check_of_a_trial(computer: Computer) -> None:
     guard_says(computer, "1.2.0")
     assert "release 1.2.0" in trial.check(place, "1.3.0", [])
     guard_says(computer, "1.3.0", supply="on", measured=[0.1, None])
-    assert "Not every joint" in trial.check(place, "1.3.0", [])
+    assert "Not every joint" in trial.check(place, "1.3.0", ["joints"])
+    assert "web program" in trial.check(place, "1.3.0", [])  # they did not answer before either
     guard_says(computer, "1.3.0", supply="off", measured=[None, None])
     assert "web program" in trial.check(place, "1.3.0", [])
     web_answers(computer, "500 Internal Server Error")
@@ -301,6 +302,9 @@ def test_the_check_of_a_trial(computer: Computer) -> None:
     web_answers(computer, "401 Unauthorized")
     assert trial.check(place, "1.3.0", []) == ""
     lidar(computer, works=True)
+    trial.remember_sensors(place)
+    assert json.loads((place.host_var / "sensors.json").read_text()) == {"present": ["scan", "joints"]}
+    guard_says(computer, "1.3.0", supply="not_known", measured=[None, None])  # a board without power
     trial.remember_sensors(place)
     assert json.loads((place.host_var / "sensors.json").read_text()) == {"present": ["scan"]}
     assert trial.check(place, "1.3.0", ["scan"]) == ""
@@ -318,7 +322,7 @@ def test_the_judge(computer: Computer, monkeypatch: pytest.MonkeyPatch, well: bo
     found.try_out("1.3.0")
     guard_says(computer, "1.3.0" if well else "1.2.0")
     web_answers(computer, "200 OK")
-    assert trial.main(computer.place) == (0 if well else 1)
+    assert trial.main(computer.place) == 0
     assert found.notes().good == found.running() == ("1.3.0" if well else "1.2.0")
 
 
@@ -347,7 +351,7 @@ def test_whatever_a_release_on_trial_answers_the_good_one_comes_back(
     web_answers(computer, "200 OK")
     (computer.place.host_var / "sensors.json").write_text('{"present": ["scan"]}')
     (computer.place.run / "robot.json").write_text(json.dumps({"sensor": described}))
-    assert trial.main(computer.place) == 1, name
+    assert trial.main(computer.place) == 0, name
     assert (found.running(), found.notes(), found.on_trial()) == ("1.2.0", Notes(good="1.2.0"), False)
 
 

@@ -13,6 +13,7 @@ WITHIN = 300.0  # seconds from the start of the trial to a passed check
 STEADY = 10.0  # all is well for so long without a break
 EVERY = 2.0
 LONGEST_LINE = 65536
+JOINTS = "joints"  # stands among the names of the sensors when the control board told of every joint
 
 
 def main(place: Place) -> int:
@@ -26,7 +27,7 @@ def main(place: Place) -> int:
     while time.monotonic() < end:
         wrong = check(place, version, before)
         if wrong != why:
-            print(wrong or "All is well.")
+            print(wrong or "All is well.", flush=True)
             why = wrong
         if wrong:
             well_since = None
@@ -39,7 +40,7 @@ def main(place: Place) -> int:
         time.sleep(EVERY)
     with releases.alone():
         releases.give_up(why or "It did not stay well for ten seconds.")
-    return 1
+    return 0  # going back is a result of the judge, not a fault of the system: a new system must still count as healthy
 
 
 def check(place: Place, version: str, sensors_before: list[str]) -> str:
@@ -49,29 +50,34 @@ def check(place: Place, version: str, sensors_before: list[str]) -> str:
     back and never ends the judge.
     """
     try:
-        wrong = guard(place.run / "watch.sock", version)
+        joints = guard(place.run / "watch.sock", version)
+    except Refused as refused:
+        return str(refused)
     except (OSError, ValueError) as error:
         return f"The safety program does not answer: {error}"
     except Exception as error:
         return f"The safety program gives an answer that nobody understands: {error!r}"
-    if wrong:
-        return wrong
+    if not joints and JOINTS in sensors_before:
+        return "Not every joint answers, though the servos may have power."
     if not web(place.run / "api.sock"):
         return "The web program does not answer."
-    if missing := [name for name in sensors_before if name not in sensors(place)]:
+    if missing := [name for name in sensors_before if name != JOINTS and name not in sensors(place)]:
         return f"These sensors sent data before and send none now: {', '.join(missing)}"
     return ""
 
 
-def guard(path: Path, version: str) -> str:
+class Refused(Exception):
+    """The safety program answers properly, but is not the one on trial."""
+
+
+def guard(path: Path, version: str | None = None) -> bool:
+    """Whether every joint answers, or the servos have no power."""
     with Line(path) as line:
         line.send({"t": "hello", "v": 1, "name": "update service"})
         hello, state = line.until("hello"), line.until("state")
-    if hello.get("release") != version:
-        return f"The safety program is of release {hello.get('release')}."
-    if state["supply"] != "off" and (not state["measured"] or None in state["measured"]):
-        return "Not every joint answers, though the servos may have power."
-    return ""
+    if version is not None and hello.get("release") != version:
+        raise Refused(f"The safety program is of release {hello.get('release')}.")
+    return state["supply"] == "off" or (bool(state["measured"]) and None not in state["measured"])
 
 
 def web(path: Path) -> bool:
@@ -103,7 +109,14 @@ def sensors(place: Place) -> list[str]:
 
 
 def remember_sensors(place: Place) -> None:
-    write_json(place.host_var / "sensors.json", {"present": sensors(place)})
+    """What works now must work with the next release. What is silent now, such as a board without power, need not."""
+    present = sensors(place)
+    try:
+        if guard(place.run / "watch.sock"):
+            present.append(JOINTS)
+    except Exception:  # the running release may be the broken one
+        pass
+    write_json(place.host_var / "sensors.json", {"present": present})
 
 
 class Line:

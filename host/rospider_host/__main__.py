@@ -31,6 +31,7 @@ def main(arguments: list[str], place: Place) -> int:
         case ["add", file]:
             print(f"Release {Releases(place).add(Path(file))} is on this computer.")
         case ["use", version] if VERSION.fullmatch(version):
+            trial.remember_sensors(place)
             Releases(place).use(version)
         case _:
             print(__doc__, file=sys.stderr)
