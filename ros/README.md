@@ -1,0 +1,35 @@
+# ROS 2 for rospider-os
+
+Two packages for ROS 2 Lyrical. `rospider_bridge` presents the robot as the topics, services and actions listed in
+[section 12.1 of the architecture](../ARCHITECTURE.md#121-ros-2); `rospider_msgs` holds the two types that are ours.
+The bridge is a client like any other: it can be late, crash or be stopped without harm to the robot.
+
+| To | Run |
+|---|---|
+| start the bridge on the robot | nothing: `rospider-ros-bridge.service` does it |
+| work from a laptop, through SSH | `ros2 launch rospider_bridge laptop.launch.py robot:=NAME` |
+| look at everything | `rviz2 -d $(ros2 pkg prefix --share rospider_bridge)/config/robot.rviz` |
+| map a room and walk through it | `ros2 launch rospider_bridge navigation.launch.py` |
+| plan motions of the limb | `ros2 launch rospider_bridge moveit.launch.py`, on a laptop with `robot:=NAME` |
+
+Before anything moves, somebody must take control, arm the robot and let it stand:
+
+```sh
+ros2 service call /take_control rospider_msgs/srv/TakeControl "{name: my laptop}"
+ros2 service call /arm std_srvs/srv/Trigger
+ros2 service call /stand std_srvs/srv/Trigger
+```
+
+`cmd_vel` is a `geometry_msgs/TwistStamped` with the present time in its header, sent at least five times a second; the
+robot stops when it falls silent. `/stop` stops it at once, and only the page or the button on the robot allows motion
+again.
+
+## Build and test
+
+`tools/check ros` builds both packages in the sandbox and tests them against a fake robot, over Fast DDS and Zenoh, in a
+network that holds nothing but loopback. `tools/dev python ros/simulated.py` runs the bridge against the whole simulated
+robot, after `tools/check cpp` and `tools/check ros` have built what it needs. The examples are tested only where their
+programs are installed; [test_examples.py](rospider_bridge/test/test_examples.py) says how.
+
+The laptop needs this repository's Python packages `rospider_os` and `rospider_client` beside ROS, of the same version as
+the robot.
