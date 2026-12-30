@@ -56,7 +56,7 @@ class Part(Message):
     # scan: `count` distances in meters, then `count` strengths, 32-bit floats, "not a number" for no value
     count: Maybe[_Size] = None
     first_angle: Maybe[float] = None  # radians, counterclockwise from ahead, in the sensor's frame
-    step: Maybe[float] = None
+    step: Maybe[float] = None  # negative when the head turns clockwise: the rays stand in the order of measuring
     seconds: Maybe[Seconds] = None  # from the first ray to the last
 
 

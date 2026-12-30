@@ -1286,7 +1286,7 @@ All parts belong to one exposure; their bytes follow in this order. With `"taken
 | `gray` | `raw` (8 bits): the brightness part of the camera's YUV picture, no conversion |
 | `depth` | `raw` (16 bits, millimeters; 0 is "no value"), `png` |
 | any computed kind, for example `features` | `table`: `rows` records without gaps. `columns` gives name, type as numpy writes it (`f4`, `u1`, ...) and count of each; `by` says `cuda` or `cpu` |
-| `scan` | `raw`, 32-bit floats: first `count` distances in meters, then `count` strengths. `first_angle` and `step` are radians, counterclockwise from ahead; a missing direction is "not a number". `taken` is the first ray, and `seconds` is the time to the last |
+| `scan` | `raw`, 32-bit floats: first `count` distances in meters, then `count` strengths. `first_angle` and `step` are radians, counterclockwise from ahead; a missing direction is "not a number". The rays stand in the order of measuring: `taken` is the first ray, and `seconds` is the time to the last. So `step` is negative for a lidar that turns clockwise, like that of the ROSpider, and `count` may differ from scan to scan |
 | `sound` | reserved for microphones |
 
 - The first answer on a connection also carries `lens` for each kind of picture: `fx`, `fy`, `cx`, `cy`, `distortion`. All numbers are little endian. The clock is that of 11.4.
