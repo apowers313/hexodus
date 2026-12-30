@@ -12,7 +12,12 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## One source instead of two
 
-- **The Python library in the middle.** It talks to the safety program itself; ROS, the assistant's tools and the web server use it instead of each having its own connection. To be done before the first public release, because programs of others will depend on the library.
+- **The Python library in the middle.** It talks to the safety program itself; ROS, the assistant's tools and the web server use it instead of each having its own connection. To be done before the first public release and after the first walk on the floor, because programs of others will depend on the library.
+  - The safety program stays separate, in C++, and goes on checking everything itself.
+  - The library is shared code, not one shared process: each program keeps its own connection and its own rights.
+  - Pictures and scans go straight from camera and lidar to who needs them.
+  - The web server serves many connections at once, a simple program waits for each step: the core of the library must do both.
+  - Decide with it whether Python programs on another computer stay.
 - Whether a walking plan is allowed: the walking program could ask the safety program instead of keeping its own copy of the rule. Measure first how long the question takes. The safety program goes on checking every plan itself.
 - Which warnings are serious: one table for page and ROS. Written, not tested, on the branch `one-source-later`.
 - Sentences for refusals: the page replaces some of those in `src/rospider_os/errors.py`. Put the better wording there.
@@ -22,7 +27,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## To decide: keep or drop
 
-- Python programs that run on another computer.
+- Python programs that run on another computer: decide with the library in the middle, above.
 - Updating the robot from the page.
 - The second way for ROS to use the network.
 - The comparison of two releases.
