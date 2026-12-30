@@ -55,6 +55,7 @@ FORMS = {POSITION: "<h", VOLTAGE: "<H", TEMPERATURE: "<B", HOLDING: "<b", OFFSET
 LARGEST_STEP = 0.1  # radians between where a joint is and where it is sent
 SHORTEST = 0.1  # seconds for a movement
 FRESH = 1.0  # seconds: how old the measured position of a joint may be when it gets a target
+CHARGED = 10.0  # volts: below this nothing is moved
 SUPPLY_ON = 9.0  # volts; about 3.4 are reported when only the USB cable feeds the board
 MARGIN = 0.03  # radians that a calibrated range stays away from the ends found by hand
 LEVEL_WITHIN = 10  # degrees
@@ -67,6 +68,10 @@ class Stopped(Exception):
 
 class GiveUp(Exception):
     """This step cannot go on. The text says why."""
+
+
+class LeftOut(GiveUp):
+    """The person does not want this step."""
 
 
 class Quit(Exception):
@@ -356,7 +361,8 @@ class Robot:
     def move(self, targets: dict[Joint, float], seconds: float) -> float:
         """The only place that sends a joint anywhere. Refuses everything but a small movement from a known place.
 
-        The last target may be sent again: the joint holds it already.
+        The last target may be sent again: the joint holds it already. A joint found outside its limits may come back,
+        in as many steps as it needs, and never goes farther out.
         """
         now, parts = time.monotonic(), b""
         for joint, target in targets.items():
@@ -366,7 +372,7 @@ class Robot:
                     raise GiveUp(f"Where {joint.title} stands was not asked just before.")
                 if abs(target - here) > LARGEST_STEP + COUNT or seconds < SHORTEST:
                     raise GiveUp(f"{joint.title} would move further than this script allows.")
-                if not joint.low <= target <= joint.high and abs(target - here) > 2 * COUNT:
+                if not min(joint.low, here - 2 * COUNT) <= target <= max(joint.high, here + 2 * COUNT):
                     raise GiveUp(f"{joint.title} would leave its limits.")
             parts += struct.pack("<BH", joint.servo, min(max(joint.counts(target), 0), 1000))
         self.holds = True
@@ -410,7 +416,7 @@ def go(robot: Robot, text: str) -> None:
         if answer == "go":
             return
         if answer == "s":
-            raise GiveUp("Left out.")
+            raise LeftOut("Left out.")
         if answer == "q":
             raise Quit
 
@@ -448,7 +454,7 @@ def ready_to_move(robot: Robot) -> None:
     robot.wait(1.5, lambda p: p[2] == BATTERY)
     if robot.volts is None or robot.volts < SUPPLY_ON:
         raise GiveUp(f"The servos have no power (the board reports {robot.volts} V).")
-    if robot.volts < 10.0:
+    if robot.volts < CHARGED:
         raise GiveUp(f"The battery is too low ({robot.volts} V). Charge it first.")
     for joint in robot.joints:
         _, value = robot.ask(joint.servo, TEMPERATURE)
@@ -921,6 +927,21 @@ def software_runs(folder: Path = Path("/run/rospider")) -> bool:
     return True
 
 
+def may_begin() -> bool:
+    """Whether a person can stop the script and the port is free. If not, it was said why."""
+    if not sys.stdin.isatty():
+        print("This script needs a keyboard. Over SSH, use: ssh -t")
+        return False
+    if "SSH_CONNECTION" in os.environ and "TMUX" not in os.environ:
+        print(
+            "CAUTION: when this connection drops, the script ends while motors may hold. Better start it inside tmux."
+        )
+    if software_runs():
+        print("The robot's software is running and holds the port. First: systemctl stop rospider-guard")
+        return False
+    return True
+
+
 def load(path: Path) -> tuple[list[Joint], list[str]]:
     robot = json.loads(path.read_text(encoding="utf-8"))
     joints = [
@@ -948,15 +969,7 @@ def main() -> int:
     parser.add_argument("--robot", type=Path, default=here[2] / "robots/rospider/robot.json" if len(here) > 2 else None)
     parser.add_argument("--out", type=Path, default=Path("first-contact"), help="folder for the files (first-contact)")
     given = parser.parse_args()
-    if not sys.stdin.isatty():
-        print("This script needs a keyboard. Over SSH, use: ssh -t")
-        return 2
-    if "SSH_CONNECTION" in os.environ and "TMUX" not in os.environ:
-        print(
-            "CAUTION: when this connection drops, the script ends while motors may hold. Better start it inside tmux."
-        )
-    if software_runs():
-        print("The robot's software is running and holds the port. First: systemctl stop rospider-guard")
+    if not may_begin():
         return 2
     joints, axes = load(given.robot)
     given.out.mkdir(parents=True, exist_ok=True)
