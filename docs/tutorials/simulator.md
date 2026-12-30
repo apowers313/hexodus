@@ -33,7 +33,7 @@ whenever nobody is in control for 10 seconds. **Keep standing** prevents that.
 
 ## 3. Stop it
 
-While it walks, press **STOP** at the top left, or the Esc key. The robot stops and holds itself with stiff legs. Now it refuses to walk. That is
+While it walks, press **STOP** at the top right, or the Esc key. The robot stops and holds itself with stiff legs. Now it refuses to walk. That is
 what a stop means here: it stays until a person clears it. Press **Clear stop**. Nothing moves until you ask for it.
 
 A real robot also has a stop button of its own. Walk again, and meanwhile type this into the terminal of the simulator:

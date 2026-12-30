@@ -26,8 +26,8 @@ python3 -m venv ~/rospider
 ```
 
 The first two lines fetch the tools into this folder and make the packages, because there are none to download yet.
-The last line starts the robot and prints the address of the page and its password. Open the page, sign in, choose **Drive**, hold
-**Hold to stand up**, then hold the key W.
+The last line starts the robot and prints the address of the page and its password. Open the page, sign in, and hold the
+button **Hold to stand up** until the robot stands. Then choose **Drive** and hold the key W.
 
 [First walk in the simulator](docs/tutorials/simulator.md) goes on from here.
 
