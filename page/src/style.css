@@ -359,8 +359,7 @@ i {
   color: var(--head-ink);
   box-shadow: inset 0 1px 0 #ffffff2b;
 }
-.msg.strong,
-.msg.plain-strong {
+.msg.strong {
   background: var(--wash);
   font-weight: 600;
 }
@@ -619,13 +618,8 @@ main:focus {
 .link {
   fill: var(--metal2);
 }
-.foot,
-.tire {
+.foot {
   fill: var(--metal-line);
-}
-.tread {
-  stroke: var(--metal);
-  fill: none;
 }
 .sv rect {
   fill: var(--panel);
@@ -672,7 +666,7 @@ main:focus {
 .sv.bad circle {
   fill: var(--panel) !important;
 }
-.part.lit > *:not(.tick, .tread) {
+.part.lit > *:not(.tick) {
   stroke: var(--accent);
   stroke-width: 4.5;
 }
@@ -743,19 +737,6 @@ main:focus {
 }
 .h-camera .lab {
   top: 13%;
-}
-.whl .lab {
-  bottom: auto;
-  top: -22px;
-}
-.h-camera.whl {
-  top: 8% !important;
-}
-.h-camera.whl .lab {
-  left: 0;
-  right: 0;
-  text-align: center;
-  top: 0;
 }
 .lvl {
   display: inline-flex;
