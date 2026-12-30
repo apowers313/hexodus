@@ -1,0 +1,162 @@
+"""The real clock: ports, faults and the camera's socket."""
+
+import json
+import os
+import select
+import socket
+import struct
+import termios
+import time
+import tty
+from collections.abc import Iterator
+from fcntl import ioctl
+from pathlib import Path
+
+import pytest
+
+from rospider_os import clock, robotfile, settings
+from rospider_os.settings import CalibrationFile, OwnerFile
+from rospider_os.sim.camera import SOCKET
+from rospider_os.sim.hardware import FAULTS, Hardware
+from rospider_os.sim.packets import Function, Parser, Sub, packet
+
+ROBOT = robotfile.load_robot("rospider")
+URDF = robotfile.urdf_text("rospider")
+JOINED = settings.combine(
+    ROBOT, OwnerFile(format=1, robot="rospider", board="laptop", power="lipo-3s"), CalibrationFile(format=1)
+)
+
+
+@pytest.fixture
+def plain(tmp_path: Path) -> Iterator[Hardware]:
+    hardware = Hardware(ROBOT, URDF, JOINED, tmp_path, physics=False)
+    hardware.start()
+    yield hardware
+    hardware.close()
+
+
+class Computer:
+    """Opens the port as the guard does."""
+
+    def __init__(self, path: Path) -> None:
+        self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        ioctl(self.fd, termios.TIOCEXCL)
+        tty.setraw(self.fd)
+        termios.tcflush(self.fd, termios.TCIFLUSH)
+        self._parser = Parser()
+
+    def listen(self, seconds: float) -> list[tuple[int, bytes]]:
+        """Raises OSError when the port has gone."""
+        got: list[tuple[int, bytes]] = []
+        until = time.monotonic() + seconds
+        while (left := until - time.monotonic()) > 0:
+            if select.select([self.fd], [], [], left)[0]:
+                data = os.read(self.fd, 4096)
+                if not data:
+                    raise OSError("the port has gone")
+                got += self._parser.feed(data)
+        return got
+
+    def ask(self, sub: Sub, number: int) -> bytes:
+        os.write(self.fd, packet(5, bytes((sub, number))))
+        until = time.monotonic() + 1
+        while time.monotonic() < until:
+            for function, payload in self.listen(0.001):
+                if function == Function.SERVO_BUS:
+                    return payload
+        raise AssertionError("no answer")
+
+
+def test_the_port_answers_in_real_time(plain: Hardware) -> None:
+    computer = Computer(plain.board_path)
+    got = computer.listen(2.2)
+    assert 235 < sum(f == Function.IMU for f, _ in got) < 260
+    assert sum(f == Function.SYSTEM for f, _ in got) in (2, 3)
+    began = time.monotonic()
+    for i in range(100):
+        assert computer.ask(Sub.POSITION, i % 24 + 1)[2] == 0
+    assert 0.27 < time.monotonic() - began < 0.6  # 2.7 ms each, and what the computer adds
+    os.close(computer.fd)
+
+
+def test_a_killed_program_can_be_started_again(plain: Hardware) -> None:
+    first = Computer(plain.board_path)
+    assert first.ask(Sub.ID, 3)
+    os.close(first.fd)  # never gave the port back
+    time.sleep(0.1)
+    again = Computer(plain.board_path)
+    assert again.ask(Sub.ID, 3)
+    os.close(again.fd)
+
+
+def test_the_cable_is_pulled_and_put_back(plain: Hardware) -> None:
+    computer = Computer(plain.board_path)
+    computer.listen(0.1)
+    plain.fault("port-gone")
+    with pytest.raises(OSError):
+        computer.listen(1.0)
+    assert not plain.board_path.exists()
+    os.close(computer.fd)
+    plain.clear("port-gone")
+    computer = Computer(plain.board_path)
+    assert computer.ask(Sub.POSITION, 1)[2] == 0
+    os.close(computer.fd)
+
+
+def test_faults_begin_and_end(plain: Hardware) -> None:
+    for name in FAULTS:
+        plain.fault(name)
+        plain.clear(name)
+    assert plain.board.battery == plain.board.full
+    with pytest.raises(ValueError, match="There is no fault 'x'"):
+        plain.fault("x")
+    with pytest.raises(ValueError, match="'knee' is not a joint"):
+        plain.fault("servo-hot", "knee")
+    with pytest.raises(ValueError, match="takes no joint"):
+        plain.fault("tilted", "gripper")
+    plain.fault("servo-silent", "gripper")
+    time.sleep(1.2)  # the board was reset
+    computer = Computer(plain.board_path)
+    assert computer.ask(Sub.POSITION, 24)[2] == 0xFF
+    assert computer.ask(Sub.POSITION, 23)[2] == 0
+    plain.fault("battery-dip")
+    assert plain.board.battery == pytest.approx(8.6)
+    time.sleep(2.2)
+    assert plain.board.battery == plain.board.full
+    os.close(computer.fd)
+
+
+def test_body_lidar_and_camera_together(tmp_path: Path) -> None:
+    hardware = Hardware(ROBOT, URDF, JOINED, tmp_path)
+    hardware.start()
+    board, lidar = Computer(hardware.board_path), os.open(hardware.lidar_path, os.O_RDONLY | os.O_NOCTTY)
+    while not (tmp_path / SOCKET).exists():
+        time.sleep(0.01)
+    with socket.socket(socket.AF_UNIX) as camera:
+        camera.connect(str(tmp_path / SOCKET))
+        with camera.makefile("rb") as stream:
+            began, ages = time.monotonic(), list[float]()
+            while time.monotonic() - began < 2.0:
+                about = json.loads(stream.readline())
+                assert about["color"] == 384000 and about["depth"] == 512000
+                assert len(stream.read(about["color"] + about["depth"])) == 896000
+                ages.append(clock.now() - about["taken"])
+            assert 12 <= len(ages) <= 25
+            assert max(ages[1:]) < 0.2
+
+    assert board.ask(Sub.POSITION, 5)[2] == 0
+    volts = struct.unpack("<bH", board.ask(Sub.VOLTAGE, 5)[2:])[1]
+    assert 11000 < volts < 11700
+    assert os.read(lidar, 4096).count(b"\x54\x2c") > 5
+    hardware.fault("camera-missing")
+    time.sleep(0.5)
+    assert not (tmp_path / SOCKET).exists()
+    hardware.clear("camera-missing")
+    time.sleep(0.5)
+    assert (tmp_path / SOCKET).exists()
+    os.close(board.fd)
+    os.close(lidar)
+    hardware.close()
+    assert not hardware.board.judge.violations
+    assert not (tmp_path / SOCKET).exists()
+    assert hardware.camera and not hardware.camera.error

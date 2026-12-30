@@ -1,0 +1,195 @@
+"""The servos, and what they move: here nothing but themselves. world.py puts a whole robot round them.
+
+Angles are those of the joints: radians, 0 where the drawings have it. What a servo reports differs by its zero point.
+All arrays are in the order of the joints in the robot file.
+"""
+
+from collections import deque
+from collections.abc import Callable, Sequence
+from math import cos, radians, sin
+
+import numpy as np
+from numpy.typing import NDArray
+
+from rospider_os.robotfile import RobotFile
+
+Floats = NDArray[np.float64]
+
+COUNT = radians(240) / 1000  # radians of one count of a servo
+STEP = 0.002  # seconds
+GRAVITY = 9.81
+
+# How a servo moves, from measurements by others on this kind of robot, legs in the air (section 17).
+DEAD_TIME = 0.025  # seconds from command to first movement
+LAG = 0.030  # seconds
+TOP_SPEED = 3.3  # rad/s
+DEAD_ZONE = 3 * COUNT  # a servo stops this far short of its target
+
+# Heat. None of it is measured: only its size and direction are plausible.
+ROOM = 25.0  # degrees C
+HEAT = 150.0  # degrees C above the room, at the end, under full load
+WARMING = 900.0  # seconds
+HEATER = 3.0  # degrees C a second, for the fault that heats a servo
+COOLED = 1.0  # degrees C below its limit at which a servo that let go from heat holds again
+OHM = 0.02  # volts lost at full load of one servo
+
+
+class Servos:
+    def __init__(self, robot: RobotFile, zero: Sequence[float] | None = None) -> None:
+        joints = robot.joint
+        n = len(joints)
+        self.names = [j.name for j in joints]
+        self.number = [int(j.wire["servo"]) for j in joints]
+        self.index = {number: i for i, number in enumerate(self.number)}
+        self._direction = np.array([float(j.wire["direction"]) for j in joints])
+        self._zero_count = np.array([float(j.wire["zero_count"]) for j in joints])
+        self._zero = np.array(zero if zero is not None else [0.0] * n)
+        self._top_speed = np.array([max(TOP_SPEED, j.speed) for j in joints])
+        self.lag = LAG
+
+        self.angle = np.zeros(n)  # where the joint is
+        self.wanted = np.zeros(n)  # where the servo alone, without a load, would be
+        self.load = np.zeros(n)  # 0 to 1: share of its force
+        self._start, self._target = np.zeros(n), np.zeros(n)
+        self._begin, self._seconds = np.zeros(n), np.zeros(n)
+        self._told_to_hold = np.zeros(n, dtype=bool)  # by a command; a servo waits limp after power-on
+        self._too_hot = np.zeros(n, dtype=bool)
+        self.blocked = np.zeros(n, dtype=bool)
+        self.silent = np.zeros(n, dtype=bool)
+        self.powered = True
+        self.temperature = np.full(n, ROOM + 5)
+        self.heated_to = np.full(n, np.nan)  # a fault: this temperature is reached soon, whatever the load
+        # Stored in the servo.
+        self.offset = [(7 * i) % 11 - 5 for i in range(n)]
+        self.switch_off = np.array([j.temperature.lie_down + 5 if j.temperature else 85.0 for j in joints])
+        self._waiting: deque[tuple[float, Callable[[float], None]]] = deque()
+
+    def __len__(self) -> int:
+        return len(self.names)
+
+    @property
+    def on(self) -> NDArray[np.bool_]:
+        """Which servos give force now."""
+        return self._told_to_hold & ~self._too_hot & self.powered
+
+    def told_to_hold(self, i: int) -> bool:
+        return self.powered and bool(self._told_to_hold[i])
+
+    def drop(self) -> float:
+        """Volts lost between battery and servos."""
+        return OHM * float(self.load.sum())
+
+    def counts(self, i: int) -> int:
+        """What servo i reports as its position."""
+        raw = (self.angle[i] + self._zero[i]) / COUNT
+        return round(float(self._zero_count[i] + self._direction[i] * raw))
+
+    def angle_of(self, i: int, counts: float) -> float:
+        """The joint angle at which servo i reports these counts."""
+        return float((counts - self._zero_count[i]) * self._direction[i] * COUNT - self._zero[i])
+
+    # Commands: they reach the servo at time t and take effect after its dead time.
+
+    def move(self, t: float, i: int, counts: int, seconds: float) -> None:
+        def begin(now: float) -> None:
+            if not self._told_to_hold[i]:
+                self._take_hold(i)
+            self._start[i] = self._setpoint(now)[i]
+            self._target[i] = self.angle_of(i, min(counts, 1000))
+            self._begin[i], self._seconds[i] = now, seconds
+
+        self._later(t, begin)
+
+    def stop(self, t: float, i: int) -> None:
+        self._later(t, lambda _: self._take_hold(i) if self._told_to_hold[i] else None)
+
+    def hold(self, t: float, i: int) -> None:
+        self._later(t, lambda _: self._take_hold(i) if not self._told_to_hold[i] else None)
+
+    def release(self, t: float, i: int) -> None:
+        def let_go(_: float) -> None:
+            self._told_to_hold[i] = False
+
+        self._later(t, let_go)
+
+    def power(self, on: bool) -> None:
+        """Without a supply a servo forgets that it held."""
+        self.powered = on
+        if not on:
+            self._told_to_hold[:] = False
+            self._waiting.clear()
+
+    def _later(self, t: float, what: Callable[[float], None]) -> None:
+        if self.powered:
+            self._waiting.append((t + DEAD_TIME, what))
+
+    def _take_hold(self, i: int) -> None:
+        self._told_to_hold[i] = True
+        self._start[i] = self._target[i] = self.wanted[i] = self.angle[i]
+        self._seconds[i] = 0.0
+
+    def _setpoint(self, now: float) -> Floats:
+        """A servo turns evenly, so that it would arrive after the time given."""
+        share = np.clip((now - self._begin) / np.maximum(self._seconds, 1e-6), 0.0, 1.0)
+        return self._start + (self._target - self._start) * share
+
+    def drive(self, now: float) -> None:
+        """One STEP of what the servos want."""
+        while self._waiting and self._waiting[0][0] <= now:
+            t, what = self._waiting.popleft()
+            what(t)
+        away = self._setpoint(now) - self.wanted
+        speed = np.sign(away) * np.maximum(np.abs(away) - DEAD_ZONE, 0.0) / max(self.lag, STEP)
+        self.wanted += np.clip(speed, -self._top_speed, self._top_speed) * STEP
+        limp = ~self.on
+        self.wanted[limp] = self.angle[limp]
+
+    def warm(self, seconds: float) -> None:
+        aim = ROOM + HEAT * self.load**2
+        change = (aim - self.temperature) * min(seconds / WARMING, 1.0)
+        forced = np.clip(self.heated_to - self.temperature, -HEATER * seconds, HEATER * seconds)
+        self.temperature += np.where(np.isnan(self.heated_to), change, forced)
+        self._too_hot |= self.temperature >= self.switch_off
+        self._too_hot &= self.temperature > self.switch_off - COOLED
+
+
+class Body:
+    """Servos that move nothing: fast, exact, and enough for everything but walking."""
+
+    def __init__(self, robot: RobotFile, zero: Sequence[float] | None = None, now: float = 0.0) -> None:
+        self.servos = Servos(robot, zero)
+        self.now = now
+        self._warmed = now
+        self.tilt = (0.0, 0.0)  # roll, pitch of the ground, radians
+        for i, angle in enumerate(lying(robot)):
+            self.servos.angle[i] = self.servos.wanted[i] = angle
+
+    def advance(self, until: float) -> None:
+        while self.now + STEP <= until:
+            self.now += STEP
+            self.servos.drive(self.now)
+            self._move()
+            if self.now - self._warmed >= 0.1:
+                self.servos.warm(self.now - self._warmed)
+                self._warmed = self.now
+
+    def _move(self) -> None:
+        s = self.servos
+        stuck = s.on & s.blocked
+        # A blocked servo goes on wanting; it pushes with all its force once it is 0.1 rad behind.
+        s.load[:] = np.where(s.on, 0.1, 0.0)
+        s.load[stuck] = np.minimum(np.abs(s.wanted - s.angle)[stuck] / 0.1, 1.0)
+        s.angle[~s.blocked] = s.wanted[~s.blocked]
+
+    def motion_sensor(self) -> tuple[Floats, Floats]:
+        """Acceleration in m/s2 (+9.8 upward at rest) and turning rate in rad/s, in the axes of the body."""
+        roll, pitch = self.tilt
+        return GRAVITY * np.array([-sin(pitch), sin(roll) * cos(pitch), cos(roll) * cos(pitch)]), np.zeros(3)
+
+
+def lying(robot: RobotFile) -> list[float]:
+    """The joints of the robot as it lies: the end of its stored lie-down."""
+    pose = {j.name: min(max(0.0, j.limits[0]), j.limits[1]) for j in robot.joint}
+    for step in robot.pose_list.lie_down:
+        pose |= step.joints
+    return list(pose.values())

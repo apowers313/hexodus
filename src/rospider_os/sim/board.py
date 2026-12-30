@@ -1,0 +1,358 @@
+"""The control board of the ROSpider, as its program behaves: packets in, servo wire, reports out.
+
+No clock, thread or port in here: time is passed in, so a test runs a minute in a moment. port.py gives it both.
+"""
+
+import random
+import struct
+from collections import deque
+from collections.abc import Sequence
+from heapq import heappop, heappush
+from math import degrees
+from typing import NamedTuple
+
+import numpy as np
+
+from rospider_os.robotfile import RobotFile
+from rospider_os.settings import Joined
+from rospider_os.sim.body import GRAVITY, Body, Floats
+from rospider_os.sim.judge import Judge
+from rospider_os.sim.packets import READS, STORES, Function, Parser, Sub, packet
+
+LINE_BYTE = 1e-5  # seconds a byte takes at 1 Mbit/s
+MOVE = 10 * 10 / 115200  # seconds of the servo wire for one target or order
+READ = (0.0024, 0.0030)  # shortest and longest reading; 2.7 ms on average (measured by others)
+NO_ANSWER = 0.005
+BUFFER = 2047  # bytes that can wait in front of the servo wire
+BATTERY_EVERY, MOTION_EVERY, GAMEPAD_EVERY = 1.05, 1 / 114, 0.05
+START = 1.0  # seconds from a reset to the first report
+USB_ONLY = 3.41  # volts reported while only the USB cable feeds the board
+
+# What this sensor shows at rest on level ground, in body axes, apart from gravity: no sensor is perfect.
+REST_ACCELERATION = (0.15, -0.10, 0.0)  # m/s2
+REST_TURN = (-0.06, 0.04, -0.01)  # rad/s
+NOISE_ACCELERATION, NOISE_TURN = 0.03, 0.002
+
+HELD_AFTER, HELD_AGAIN = 1.5, 0.4  # seconds
+
+
+class Sound(NamedTuple):
+    time: float
+    pitch: int  # Hz
+    on: float
+    off: float
+    times: int
+
+
+class Gamepad(NamedTuple):
+    buttons: int = 0
+    hat: int = 0
+    sticks: tuple[int, int, int, int] = (0, 0, 0, 0)  # left x, left y, right x, right y
+
+
+class Board:
+    def __init__(self, robot: RobotFile, body: Body, joined: Joined | None = None, seed: int = 1) -> None:
+        self.body, self.servos = body, body.servos
+        self.judge = Judge(robot, body.servos, joined)
+        self._random = random.Random(seed)
+        self._noise = np.random.default_rng(seed)
+        self._to_sensor = _axes(robot.device.get("board", {}).get("imu_axes", ["x", "y", "z"]))
+
+        # What tests and faults change.
+        packs = [p for p in robot.power.values() if p.unlock is not None]
+        self.full = (packs[0].unlock or 0) + 0.5 if packs else 12.0
+        self.battery = self.full  # volts without load
+        self.supply = True  # the power switch
+        self.motion_sensor_works = True
+        self.gamepad: Gamepad | None = None
+        self.damaged = 0.0  # share of packets that are damaged, in both directions
+        self.lost = 0.0  # the same for packets that vanish
+        self.hung = False  # by hang(), until reset()
+
+        # What tests look at.
+        self.sounds: list[Sound] = []
+        self.display = ["", ""]
+        self.counts = {"moves": 0, "reads": 0, "bad": 0, "overflow": 0}
+
+        self.now = now = body.now
+        self._parser = Parser()
+        self._arriving: deque[tuple[float, bytes]] = deque()  # when its last byte is here
+        self._line_free = now
+        self._orders: deque[tuple[float, int, bytes, int]] = deque()  # arrival, function, payload, bytes in the buffer
+        self._waiting = 0  # bytes in the buffer
+        self._wire_free = now
+        self._answer: tuple[float, bytes] | None = None  # of the reading that is on the wire
+        self._out: deque[tuple[float, bytes]] = deque()
+        self._out_free = now
+        self._buttons: list[tuple[float, int, int]] = []
+        self._start(now)
+
+    # ---------------------------------------------------------------- outside
+
+    def press(self, button: int, seconds: float = 0.1) -> None:
+        """Button K1 or K2, from now on for so long."""
+        t = self.now
+        events = [(0.0, 0x01)]
+        if seconds < HELD_AFTER:
+            events += [(seconds, 0x10), (seconds, 0x20)]
+        else:
+            events.append((HELD_AFTER, 0x02))
+            again = HELD_AFTER + HELD_AGAIN
+            while again < seconds:
+                events.append((again, 0x04))
+                again += HELD_AGAIN
+            events.append((seconds, 0x08))
+        for after, event in events:
+            heappush(self._buttons, (t + after, button, event))
+
+    def switch(self, on: bool) -> None:
+        """The power switch of the servos. The board itself goes on, fed by the USB cable."""
+        self.supply = on
+        self.servos.power(on)
+        self.judge.all_limp()
+
+    def hang(self) -> None:
+        """The board's program stands still until a reset. Servos keep what they were told last."""
+        self.hung = True
+        self._forget()
+
+    def reset(self) -> None:
+        """The board starts anew; servos keep what they were told last."""
+        self.hung = False
+        self._start(self.now + START)
+
+    def _start(self, first: float) -> None:
+        self._battery_at, self._motion_at, self._gamepad_at = first, first, first
+        self._deaf_until = first if first > self.now else float("-inf")
+        self._forget()
+
+    def _forget(self) -> None:
+        self._parser = Parser()
+        self._arriving.clear()
+        self._orders.clear()
+        self._waiting, self._answer = 0, None
+        self._out.clear()
+
+    # ---------------------------------------------------------------- time
+
+    def feed(self, data: bytes) -> None:
+        """Bytes that the computer sends now."""
+        for start in range(0, len(data), 64):  # as USB hands them on
+            piece = data[start : start + 64]
+            self._line_free = max(self._line_free, self.now) + len(piece) * LINE_BYTE
+            self._arriving.append((self._line_free, piece))
+
+    def next(self) -> float:
+        """When something will happen by itself."""
+        times = [self._battery_at, self._motion_at]
+        if self.gamepad:
+            times.append(self._gamepad_at)
+        if self._buttons:
+            times.append(self._buttons[0][0])
+        if self._arriving:
+            times.append(self._arriving[0][0])
+        if self._answer:
+            times.append(self._answer[0])
+        elif self._orders:
+            times.append(max(self._orders[0][0], self._wire_free))
+        if self._out:
+            times.append(self._out[0][0])
+        return min(times)
+
+    def run(self, until: float) -> bytes:
+        """Lets the time pass, and returns what the computer has received by then."""
+        received = bytearray()
+        while (t := self.next()) <= until:
+            self.body.advance(t)
+            self.now = t
+            self._step(t)
+            while self._out and self._out[0][0] <= t:
+                received += self._out.popleft()[1]
+        self.body.advance(until)
+        self.now = until
+        return bytes(received)
+
+    def _step(self, t: float) -> None:
+        while self._arriving and self._arriving[0][0] <= t:
+            self._receive(t, self._arriving.popleft()[1])
+        if self._answer and self._answer[0] <= t:
+            _, request = self._answer
+            self._answer, self._wire_free = None, t
+            self._reply(t, Sub(request[0]), request[1])
+        if not self._answer and self._orders and max(self._orders[0][0], self._wire_free) <= t:
+            _, function, payload, size = self._orders.popleft()
+            self._waiting -= size
+            self._obey(t, function, payload)
+        self._report(t)
+
+    def _report(self, t: float) -> None:
+        if self._battery_at <= t:
+            self._battery_at = t + BATTERY_EVERY
+            volts = self.battery - self.servos.drop() if self.supply else USB_ONLY
+            self._send(t, Function.SYSTEM, struct.pack("<BH", 4, round(volts * 1000)))
+        if self._motion_at <= t:
+            self._motion_at += MOTION_EVERY
+            if self.supply and self.motion_sensor_works:
+                self._send(t, Function.IMU, struct.pack("<6f", *self._motion()))
+        if (pad := self.gamepad) is None:
+            self._gamepad_at = t
+        elif self._gamepad_at <= t:
+            self._gamepad_at = t + GAMEPAD_EVERY
+            self._send(t, Function.GAMEPAD, struct.pack("<HB4b", pad.buttons, pad.hat, *pad.sticks))
+        while self._buttons and self._buttons[0][0] <= t:
+            _, button, event = heappop(self._buttons)
+            self._send(t, Function.BUTTON, bytes((button, event)))
+
+    def _motion(self) -> list[float]:
+        acceleration, turn = self.body.motion_sensor()
+        acceleration = acceleration + REST_ACCELERATION + self._noise.normal(0, NOISE_ACCELERATION, 3)
+        turn = turn + REST_TURN + self._noise.normal(0, NOISE_TURN, 3)
+        in_g = self._to_sensor @ acceleration / GRAVITY
+        return [*map(float, in_g), *(degrees(value) for value in self._to_sensor @ turn)]
+
+    # ---------------------------------------------------------------- packets
+
+    def _receive(self, t: float, data: bytes) -> None:
+        if self.hung or t < self._deaf_until:
+            return
+        if self._waiting + len(data) > BUFFER:
+            self.counts["overflow"] += 1
+            self.judge.wrong(t, "more was sent than the board can keep; it lost bytes")
+            return
+        for function, payload in self._parser.feed(data):
+            size = len(payload) + 5
+            if self._random.random() < self.lost + self.damaged:
+                self.counts["bad"] += 1
+                self._look(t, function, payload)  # it was sent, so it is judged
+                continue
+            self._waiting += size
+            self._orders.append((t, function, payload, size))
+        self.counts["bad"] += self._parser.damaged
+        self._parser.damaged = 0
+
+    def _send(self, t: float, function: Function, payload: bytes) -> None:
+        if self.hung or t < self._deaf_until:
+            return
+        data = packet(function, payload)
+        self._out_free = max(self._out_free, t) + len(data) * LINE_BYTE
+        if self._random.random() < self.lost:
+            return
+        if self._random.random() < self.damaged:
+            place = self._random.randrange(2, len(data))
+            data = data[:place] + bytes((data[place] ^ (1 << self._random.randrange(8)),)) + data[place + 1 :]
+        self._out.append((self._out_free, data))
+
+    def _look(self, t: float, function: int, payload: bytes) -> list[tuple[int, int]] | None:
+        """What a move asks for, after the judge has seen it; None: not a whole move."""
+        if function != Function.SERVO_BUS or payload[:1] != bytes((Sub.MOVE,)):
+            return None
+        if len(payload) < 4 or len(payload) != 4 + 3 * payload[3]:
+            self.judge.wrong(t, "a move whose length does not fit its number of servos")
+            return None
+        seconds = int.from_bytes(payload[1:3], "little") / 1000
+        wanted = list(struct.iter_unpack("<BH", payload[4:]))
+        if self.supply:
+            self.judge.move(t, wanted, seconds)
+        return wanted
+
+    def _obey(self, t: float, function: int, payload: bytes) -> None:
+        if function == Function.SERVO_BUS and payload:
+            self._servo_order(t, payload)
+        elif function == Function.BUZZER and len(payload) == 8:
+            pitch, on, off, times = struct.unpack("<4H", payload)
+            self.sounds.append(Sound(t, pitch, on / 1000, off / 1000, times))
+        elif function == Function.DISPLAY and len(payload) >= 2 and len(payload) == 2 + payload[1]:
+            if payload[1] > 23:
+                self.judge.wrong(t, "a text longer than the 23 characters the board has room for")
+            if payload[0] in (1, 2):
+                self.display[payload[0] - 1] = payload[2:].decode("ascii", "replace")
+        elif function != Function.LIGHT or len(payload) != 7:
+            self.judge.wrong(t, f"packet that the driver may not send: function {function}, {payload.hex(' ')}")
+
+    def _servo_order(self, t: float, payload: bytes) -> None:
+        sub, rest = payload[0], payload[1:]
+        if sub == Sub.MOVE:
+            for number, counts in self._look(t, Function.SERVO_BUS, payload) or ():
+                t += MOVE
+                if (i := self._reached(number)) is not None:
+                    self.servos.move(t, i, counts, int.from_bytes(payload[1:3], "little") / 1000)
+            self.counts["moves"] += 1
+            self._wire_free = t
+        elif sub == Sub.STOP and rest and len(rest) == 1 + rest[0]:
+            for number in rest[1:]:
+                t += MOVE
+                if (i := self._reached(number)) is not None:
+                    self.servos.stop(t, i)
+            self._wire_free = t
+        elif sub in (Sub.RELEASE, Sub.HOLD) and len(rest) == 1:
+            self._release_or_hold(t, Sub(sub), rest[0])
+            self._wire_free = t + MOVE
+        elif sub in READS and len(rest) == 1:
+            i = self._reached(rest[0])
+            silent = i is None or not self.supply
+            self._answer = (t + (NO_ANSWER if silent else self._random.uniform(*READ)), payload)
+        elif sub in STORES:
+            self.judge.wrong(t, f"packet that would change a servo for good: {payload.hex(' ')}")
+        else:
+            self.judge.wrong(t, f"servo packet that the board does not know: {payload.hex(' ')}")
+
+    def _release_or_hold(self, t: float, sub: Sub, number: int) -> None:
+        every = number == 254
+        for i in range(len(self.servos)) if every else [self.servos.index.get(number)]:
+            if i is None:
+                self.judge.wrong(t, f"order for servo {number}, which this robot does not have")
+            elif sub == Sub.RELEASE:
+                self.judge.limp(i)
+                if not self.servos.silent[i]:
+                    self.servos.release(t + MOVE, i)
+            else:
+                if self.judge.targets[i] is None:
+                    self.judge.wake(t, i)
+                    self.judge.targets[i] = float(self.servos.angle[i])
+                if not self.servos.silent[i]:
+                    self.servos.hold(t + MOVE, i)
+
+    def _reached(self, number: int) -> int | None:
+        i = self.servos.index.get(number)
+        return None if i is None or self.servos.silent[i] else i
+
+    def _reply(self, t: float, sub: Sub, number: int) -> None:
+        self.counts["reads"] += 1
+        i, form = self._reached(number), READS[sub]
+        if i is None or not self.supply:
+            values = b"\xff" + bytes(struct.calcsize(form))
+        else:
+            if sub == Sub.POSITION:
+                self.judge.read(t, i)
+            values = b"\x00" + struct.pack(form, *self._value(i, sub))
+        self._send(t, Function.SERVO_BUS, bytes((number, sub)) + values)
+
+    def _value(self, i: int, sub: Sub) -> Sequence[int]:
+        s = self.servos
+        match sub:
+            case Sub.POSITION:
+                return (s.counts(i),)
+            case Sub.VOLTAGE:
+                return (round((self.battery - s.drop()) * 1000),)
+            case Sub.TEMPERATURE:
+                return (round(float(s.temperature[i])),)
+            case Sub.HOLDING:
+                return (int(s.told_to_hold(i)),)
+            case Sub.ID:
+                return (s.number[i],)
+            case Sub.OFFSET:
+                return (s.offset[i],)
+            case Sub.ANGLE_LIMITS:
+                return (0, 1000)
+            case Sub.VOLTAGE_LIMITS:
+                return (4500, 14000)
+            case _:
+                return (round(float(s.switch_off[i])),)
+
+
+def _axes(names: Sequence[str]) -> Floats:
+    """["y", "-x", "z"], the axes of the body in those of the sensor -> the matrix from body to sensor."""
+    body_from_sensor = np.zeros((3, 3))
+    for row, name in enumerate(names):
+        body_from_sensor[row, "xyz".index(name[-1])] = -1.0 if name.startswith("-") else 1.0
+    return body_from_sensor.T

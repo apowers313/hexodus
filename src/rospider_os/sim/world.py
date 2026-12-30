@@ -1,0 +1,192 @@
+"""The robot as a body with weight in a small room: MuJoCo, drawn from robot.urdf."""
+
+from collections.abc import Sequence
+from math import atan, degrees, pi
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from rospider_os.robotfile import RobotFile
+from rospider_os.sim.body import GRAVITY, STEP, Body, Floats
+from rospider_os.sim.engine import mujoco
+
+ROBOT, ROOM = 1, 0  # groups of shapes
+
+# The servos of the body. Not measured; chosen so that a standing robot sags by a few counts.
+STIFF = 40.0  # Nm/rad
+DAMPING = 0.4  # Nm s/rad
+ROTOR = 0.003  # kg m2, seen through the gears
+GEARS = 0.15  # Nm of friction, also in a limp servo: a folded limb stays, a standing robot drops
+JAMMED = 1000.0  # Nm s/rad in a blocked one
+HARD = (0.004, 1.0)  # contacts, as stiff as STEP allows; softer jaws would sink into what they hold
+
+# The furniture: shape, half sizes, place, color. x is ahead of the robot, z up; the robot starts at the origin.
+FURNITURE = (
+    ("box", (0.02, 2.0, 0.5), (3.0, 0.5, 0.5), (0.85, 0.83, 0.78)),
+    ("box", (0.02, 2.0, 0.5), (-2.0, 0.5, 0.5), (0.80, 0.84, 0.86)),
+    ("box", (2.5, 0.02, 0.5), (0.5, 2.5, 0.5), (0.86, 0.80, 0.74)),
+    ("box", (2.5, 0.02, 0.5), (0.5, -1.5, 0.5), (0.78, 0.82, 0.76)),
+    ("box", (0.15, 0.20, 0.15), (1.6, 0.9, 0.15), (0.75, 0.30, 0.22)),
+    ("cylinder", (0.10, 0.20), (1.9, -0.6, 0.20), (0.20, 0.42, 0.70)),
+    ("box", (0.10, 0.10, 0.30), (0.2, 1.7, 0.30), (0.88, 0.70, 0.22)),
+)
+BLOCK = ((0.012, 0.012, 0.03), (0.42, 0.0, 0.03), (0.15, 0.60, 0.30))  # small enough for a gripper
+
+
+class World(Body):
+    def __init__(self, robot: RobotFile, urdf: str, zero: Sequence[float] | None = None, now: float = 0.0) -> None:
+        super().__init__(robot, zero, now)
+        self.model = _build(robot, urdf, self.servos.names)
+        self.data = mujoco.MjData(self.model)
+        model, joints = self.model, [self.model.joint(name) for name in self.servos.names]
+        self._q = np.array([int(j.qposadr[0]) for j in joints])
+        self._v = np.array([int(j.dofadr[0]) for j in joints])
+        self._force = np.maximum(model.actuator_forcerange[:, 1], 1e-6)
+        self._was_on = np.zeros(len(joints), dtype=bool)
+        self._was_blocked = np.zeros(len(joints), dtype=bool)
+        self._was_level = self.tilt
+        self.servos.lag = max(self.servos.lag - DAMPING / STIFF, 0.0)  # the body adds this much
+        self._place()
+
+    def _place(self) -> None:
+        """Lays the robot on the floor: lowest point just above it."""
+        self.data.qpos[self._q] = self.servos.angle
+        for i in range(self.model.neq):  # joints that the gears move along with another one
+            follower, leader = self.model.eq_obj1id[i], self.model.eq_obj2id[i]
+            offset, factor = self.model.eq_data[i][:2]
+            source = self.data.qpos[self.model.jnt_qposadr[leader]]
+            self.data.qpos[self.model.jnt_qposadr[follower]] = offset + factor * source
+        mujoco.mj_forward(self.model, self.data)
+        floor = self.model.geom("floor").id
+        ours = [g for g in range(self.model.ngeom) if self.model.geom_group[g] == ROBOT]
+        nearest = min(mujoco.mj_geomDistance(self.model, self.data, floor, g, 10.0, None) for g in ours)
+        self.data.joint("root").qpos[2] += 0.001 - nearest
+        mujoco.mj_forward(self.model, self.data)
+
+    def _move(self) -> None:
+        s, model, data = self.servos, self.model, self.data
+        on = s.on
+        if not np.array_equal(on, self._was_on):
+            self._was_on = on
+            model.actuator_gainprm[:, 0] = np.where(on, STIFF, 0.0)
+            model.actuator_biasprm[:, 1] = np.where(on, -STIFF, 0.0)
+            model.actuator_biasprm[:, 2] = np.where(on, -DAMPING, 0.0)
+        if not np.array_equal(s.blocked, self._was_blocked):
+            self._was_blocked = s.blocked.copy()
+            model.dof_damping[self._v] = np.where(s.blocked, JAMMED, 0.0)
+        if self.tilt != self._was_level:
+            self._was_level = self.tilt
+            model.opt.gravity[:] = -super().motion_sensor()[0]  # the ground tilts, seen from the ground
+        data.ctrl[:] = s.wanted
+        mujoco.mj_step(model, data)
+        s.angle[:] = data.qpos[self._q]
+        s.load[:] = np.abs(data.actuator_force) / self._force
+
+    def motion_sensor(self) -> tuple[Floats, Floats]:
+        return self.data.sensor("acceleration").data.copy(), self.data.sensor("turning").data.copy()
+
+    def place(self) -> tuple[Floats, float, float, float]:
+        """The truth for tests: position in the room, then roll, pitch and heading."""
+        w, x, y, z = self.data.joint("root").qpos[3:7]
+        roll = np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
+        pitch = np.arcsin(np.clip(2 * (w * y - z * x), -1, 1))
+        heading = np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+        return self.data.joint("root").qpos[:3].copy(), float(roll), float(pitch), float(heading)
+
+    def distances(self, link: str, directions: Floats) -> Floats:
+        """Meters to the next surface in directions given in the axes of `link`; -1: nothing. The hull and `link`
+        itself are left out: what the hull hides stands in the robot file."""
+        body = self.model.body(link).id
+        turn = self.data.xmat[body].reshape(3, 3)
+        rays = (directions @ turn.T).reshape(-1)
+        found = np.empty(len(directions))
+        shapes: NDArray[np.int32] = np.empty(len(directions), dtype=np.int32)
+        mujoco.mj_multiRay(
+            self.model, self.data, self.data.xpos[body], rays, None, 1, body, shapes, found, None, len(directions), 30.0
+        )
+        return found
+
+
+def _build(robot: RobotFile, urdf: str, joints: Sequence[str]) -> Any:
+    spec = mujoco.MjSpec.from_string(urdf)
+    spec.compiler.fusestatic = False  # sensors keep links of their own
+    spec.compiler.discardvisual = False  # or the floor loses its tiles
+    spec.option.timestep = STEP
+    spec.option.gravity = [0, 0, -GRAVITY]
+    spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+    spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
+    spec.option.impratio = 10  # feet do not creep
+    root = spec.worldbody.first_body()
+    root.add_freejoint(name="root")
+    for geom in spec.geoms:
+        geom.group = ROBOT
+        geom.contype, geom.conaffinity = 1, 0  # meets the room, never itself
+        geom.rgba = [0.25, 0.27, 0.30, 1]
+        geom.friction = [1.0, 0.01, 0.001]
+        geom.solref = HARD
+    for name in joints:
+        joint = spec.joint(name)
+        joint.armature, joint.frictionloss = ROTOR, GEARS
+        force = float(joint.actfrcrange[1]) or 1.5
+        motor = spec.add_actuator(name=name, target=name, trntype=mujoco.mjtTrn.mjTRN_JOINT)
+        motor.gaintype, motor.biastype = mujoco.mjtGain.mjGAIN_FIXED, mujoco.mjtBias.mjBIAS_AFFINE
+        motor.gainprm[0] = 0.0  # every servo starts limp
+        motor.forcelimited, motor.forcerange = True, [-force, force]
+    for joint in spec.joints:
+        if joint.name not in joints and joint.name != "root":
+            joint.armature = 0.0005  # moved along by gears
+            joint.damping[0] = 0.01
+
+    center = root.add_site(name="center")
+    for name, kind in (
+        ("acceleration", mujoco.mjtSensor.mjSENS_ACCELEROMETER),
+        ("turning", mujoco.mjtSensor.mjSENS_GYRO),
+    ):
+        spec.add_sensor(name=name, type=kind, objtype=mujoco.mjtObj.mjOBJ_SITE, objname=center.name)
+    _furnish(spec)
+    for sensor in robot.sensor:
+        if "color" in sensor.kinds:
+            # A link for pictures looks along z with y down; a camera of MuJoCo looks along -z with y up.
+            spec.body(sensor.frame).add_camera(
+                name=sensor.name, quat=[0, 1, 0, 0], fovy=degrees(2 * atan(HEIGHT / 2 / FOCAL))
+            )
+    return spec.compile()
+
+
+# The camera of the simulator. The size and the focal length are those of the ROSpider's (measured, rounded).
+WIDTH, HEIGHT, FOCAL = 640, 400, 422.0
+
+
+def _furnish(spec: Any) -> None:
+    spec.visual.global_.offwidth, spec.visual.global_.offheight = WIDTH, HEIGHT
+    spec.visual.headlight.ambient = [0.35, 0.35, 0.35]
+    spec.visual.headlight.diffuse = [0.35, 0.35, 0.35]
+    spec.visual.map.znear, spec.visual.map.zfar = 0.005, 20.0
+    spec.add_texture(
+        name="tiles",
+        type=mujoco.mjtTexture.mjTEXTURE_2D,
+        builtin=mujoco.mjtBuiltin.mjBUILTIN_CHECKER,
+        rgb1=[0.55, 0.50, 0.45],
+        rgb2=[0.42, 0.38, 0.35],
+        width=256,
+        height=256,
+    )
+    tiles = spec.add_material(name="tiles", texrepeat=[2, 2], texuniform=True)
+    textures = [""] * mujoco.mjtTextureRole.mjNTEXROLE
+    textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = "tiles"
+    tiles.textures = textures
+    room = spec.worldbody
+    room.add_light(pos=[0.5, 0.5, 3.0], dir=[0, 0, -1], diffuse=[0.6, 0.6, 0.6], castshadow=True)
+    plane = mujoco.mjtGeom.mjGEOM_PLANE
+    room.add_geom(name="floor", type=plane, size=[5, 5, 0.1], material="tiles", group=ROOM, friction=[1.0, 0.01, 0.001])
+    shapes = {"box": mujoco.mjtGeom.mjGEOM_BOX, "cylinder": mujoco.mjtGeom.mjGEOM_CYLINDER}
+    for shape, size, place, color in FURNITURE:
+        full = [*size, *[0.0] * (3 - len(size))]
+        room.add_geom(type=shapes[shape], size=full, pos=place, rgba=[*color, 1], group=ROOM)
+    size, place, color = BLOCK
+    block = room.add_body(name="block", pos=place, quat=[np.cos(pi / 8), 0, 0, np.sin(pi / 8)])
+    block.add_freejoint(name="block")
+    block.add_geom(
+        type=shapes["box"], size=size, rgba=[*color, 1], mass=0.02, group=ROOM, friction=[1.0, 0.01, 0.001], solref=HARD
+    )
