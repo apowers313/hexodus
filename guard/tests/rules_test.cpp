@@ -919,6 +919,24 @@ TEST_CASE("a joint that is blocked or falls silent stops a lie-down, whoever had
   CHECK(world.board.releases.size() > 0);
 }
 
+TEST_CASE("what a joint missed before a lie-down began does not stop it") {
+  Walking world;
+  world.page.tell({{"t", "stop"}});
+  world.run(1.5);
+  world.page.lease.clear();
+  TestBoard::Servo& servo = world.board.servos[1];
+  servo.silent = servo.blocked = true;
+  servo.angle += 0.3;
+  world.run(2);
+  servo.silent = false;
+  world.run(0.7);  // not long enough to be judged
+  servo.blocked = false;
+  REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+  CHECK(world.until([&] { return world.page.state()["force"] == "limp"; }, 15));
+  CHECK(world.page.state()["last_stop"]["by"]["kind"] == "page");
+  CHECK(std::ranges::find(world.logged, "leg_b does not follow its target") == world.logged.end());
+}
+
 TEST_CASE("a program cannot make its stop a person's by the words it sends") {
   Walking world;
   TestClient program = world.join(Door::ros);

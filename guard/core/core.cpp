@@ -880,6 +880,7 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     if (health_.joint(j).holding != true) wake(j);
     health_.told_to_hold(j, now);
+    health_.clear_errors(j);  // they belong to the targets before
   }
   return true;
 }
@@ -1077,6 +1078,8 @@ void Core::begin_lying(std::string_view why, double seconds, bool limb_only, Tim
   }
   cancel_waiting({error::busy, {}, {}, {}}, now);
   hold_everything();
+  // A joint that was silent or held back catches up now. What it missed before is not a fault of this movement.
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) health_.clear_errors(j);
   nobody_since_.reset();
   off_code_.reset();
   status_ = Status::lying_down;
