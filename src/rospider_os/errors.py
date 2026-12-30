@@ -44,6 +44,7 @@ ERRORS: Mapping[str, Error] = {
     "part_missing": Error(409, "A sensor or part the robot needs for that sends nothing. The warnings name it."),
     "motion_missing": Error(503, "The walking program is not running. Try again in a moment."),
     "joint_silent": Error(409, "A servo does not answer. Check its cable."),
+    "joint_moving": Error(409, "A joint without force still moves. Let it come to rest, then try again."),
     "on_trial": Error(409, "This release is on trial. The robot moves once the check has passed."),
     "wrong_posture": Error(409, "The robot is not in the right posture for that. Lie down or stand up first."),
     "motors_on": Error(409, "The motors must be off for that. Lie down first."),

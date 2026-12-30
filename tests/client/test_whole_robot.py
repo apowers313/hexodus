@@ -93,6 +93,19 @@ def test_a_program_drives(sim: Simulation) -> None:
         robot.control("again")
 
 
+def test_one_program_right_after_another(sim: Simulation) -> None:
+    """After a walk the limb may fall for a while when the servos let go. The simulated board fails the run when the
+    next program's arming pulls it back."""
+    with Robot() as robot:
+        for pause in (0.12, 0.2, 0.0):  # seconds, as the start of a program takes
+            with robot.control("walk") as c:
+                c.arm()
+                c.stand()
+                c.walk(forward=0.1, seconds=5)
+                c.lie_down()
+            time.sleep(pause)
+
+
 def test_a_guard_that_dies(sim: Simulation) -> None:
     with Robot() as robot, robot.control("dies") as c:
         c.arm()

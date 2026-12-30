@@ -18,6 +18,7 @@ constexpr double kBoardSilent = 0.25;
 constexpr double kReopenAfter = 1;
 constexpr double kPortEvery = 2;
 constexpr double kFirstLook = 3;  // the longest wait for joints that do not answer, at the start and before arming
+constexpr double kAtRest = 0.01;  // radians between two readings of a limp joint that rests
 constexpr double kLevelFor = 2;
 constexpr double kNobody = 10;
 constexpr double kSoundAlone = 2;   // before the robot moves by itself
@@ -750,8 +751,31 @@ void Core::check_waiting(Time now) {
                      now);
       return;
     }
+    if (const auto moving = waiting_->what == Waiting::For::clear_stop ? std::nullopt : still_moving(*waiting_)) {
+      if (now - waiting_->first_seen < kFirstLook) {
+        waiting_->reads_from = now;  // once more
+      } else {
+        cancel_waiting({error::joint_moving, robot_.joints[*moving].name, {}, {}}, now);
+      }
+      return;
+    }
   }
   finish_waiting(now);
+}
+
+// A limp joint may fall for a while, as the limb does after a lie-down. Told to hold where it was read, it would be
+// pulled back with full force. So it must be read twice at the same place.
+std::optional<JointIndex> Core::still_moving(Waiting& waiting) const {
+  Angles before = std::move(waiting.seen);
+  waiting.seen.clear();
+  std::optional<JointIndex> moving;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const JointHealth& joint = health_.joint(j);
+    waiting.seen.push_back(joint.position.value_or(0));
+    if (!joint.should_hold && (before.empty() || std::abs(before[j] - waiting.seen[j]) > kAtRest)) moving = j;
+  }
+  if (before.empty()) waiting.first_seen = *waiting.reads_from;
+  return moving;
 }
 
 void Core::cancel_waiting(const Refusal& why, Time now) {

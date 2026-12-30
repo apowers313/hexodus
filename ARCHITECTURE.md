@@ -813,7 +813,7 @@ stateDiagram-v2
 
 1. **No target is sent while limp or disarmed.** By the maker's examples a target makes a limp servo hold again (read, not tried). While limp, the driver only reads. Exceptions: an ending, also the stored one of 9.6; lying down; and what 10.4 does with a joint far from its target.
 2. **Arming** reads all joints first. A joint within its `keep_within` of the last target keeps that target (0.02 rad, about 1.2 degrees, unless the robot file says more); otherwise the measured position becomes the
-   target. Always taking the measurement would let the body sag a little with every arming. All joints answer, or arming is refused and the joint named.
+   target. Always taking the measurement would let the body sag a little with every arming. All joints answer, or arming is refused and the joint named. A limp joint must be read twice at the same place, because the limb still falls for a moment after a lie-down, and a target where it was would pull it back with full force.
 3. **In Settling, whatever the cause, a plan may improve the ending but not lengthen it.** The latest end time is fixed when Settling begins, and motion receives it as `end_by`.
 4. **A person's Stop is respected longer than others.** After it the robot does not lie down merely because nobody is there. Only heat and battery may move it, after 5 s of
    sound. If a person stops *that* lie-down, perhaps because a hand is caught, the robot holds and does not try again by itself. It says when the servos will probably let go,
@@ -1182,6 +1182,7 @@ A `result` that says `ok: false` carries `error` and, where they apply, `part` a
 | A servo is above its lower limit (`walk`), or locked after heat (everything that moves) | `locked_hot`, with `part` |
 | Battery below the limit for walking (`walk`), or locked after it was empty (everything that moves) | `locked_battery` |
 | `lock` while a servo holds, or while that is not known | `motors_on` |
+| A joint without force does not come to rest within 3 s (`arm`, `lie_down`, `allow_assistant`) | `joint_moving`, with `part` |
 
 **One wish covers the whole robot** (record [0019](docs/decisions/0019-one-wish-for-the-whole-robot.md)). Every part is optional. A missing `velocity` means zero; a missing joint or part of `pose` keeps its last target. The gripper is a joint.
 Arming forgets the targets of earlier wishes, so an old movement never comes back. From then on a joint not named keeps the target that arming gave it (10.3, rule 2), and a part of the pose not named stays as the body has it.
@@ -1609,7 +1610,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 {"error":{"code":"held_by_other","message":"The desktop is in control since 14:02.","holder":{"kind":"page","name":"Desktop"}}}
 ```
 
-Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `not_calibrated`, `settings_refused`, `tilted`, `joint_silent`, `on_trial`, `wrong_posture`, `not_stopped`, `stopped_at_robot`, `part_missing`, `motion_missing`, `motors_on`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
+Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `not_calibrated`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `stopped_at_robot`, `part_missing`, `motion_missing`, `motors_on`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
 (for example `silent`; `idle`: 5 minutes without a command; `taken_over`, `lay_down`, `new_key`, `permission_ended`, `robot_restarted`) and `by`. A test compares these codes with those the Python package knows.
 
 **The page** follows its design, [`docs/page-design.md`](docs/page-design.md). Home is built around the robot's body. It works in current Chrome, Edge, Firefox and Safari on a computer, in a window at

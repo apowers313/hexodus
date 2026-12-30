@@ -97,6 +97,10 @@
    "http": 409,
    "text": "A servo does not answer. Check its cable."
   },
+  "joint_moving": {
+   "http": 409,
+   "text": "A joint without force still moves. Let it come to rest, then try again."
+  },
   "on_trial": {
    "http": 409,
    "text": "This release is on trial. The robot moves once the check has passed."

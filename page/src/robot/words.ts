@@ -426,6 +426,7 @@ export function sentence(
     if (error === 'outside_limits' && allowed)
       return `${title} can't go that far. Its limits are ${deg(allowed[0])} and ${deg(allowed[1])} deg.`;
     if (error === 'locked_hot') return `${title} is too hot. Let it cool first.`;
+    if (error === 'joint_moving') return `${title} is still moving. Let it come to rest, then try again.`;
     if (error === 'joint_silent' || error === 'part_missing') return `${title} doesn't respond. Check its cable.`;
   }
   const known = (errors.errors as Record<string, { text: string }>)[error]?.text;

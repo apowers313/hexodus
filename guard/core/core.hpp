@@ -99,6 +99,8 @@ class Core final : public EventSink {
     ClientNumber assistant = 0;
     bool settles = false;            // until the robot is at rest
     std::optional<Time> reads_from;  // until every joint has answered after this time
+    Angles seen{};                   // where the joints were the last time that all had answered
+    Time first_seen = 0;
   };
   struct WishInForce {
     std::array<double, 3> velocity{};
@@ -136,6 +138,7 @@ class Core final : public EventSink {
   const Holder& give_control(Client& client, Time now);
   void start_waiting(Waiting waiting, Time now);
   void check_waiting(Time now);
+  std::optional<JointIndex> still_moving(Waiting& waiting) const;
   void finish_waiting(Time now);
   void cancel_waiting(const Refusal& why, Time now);
   bool adopt_targets(Refusal& why, Time now);  // holds every joint where it is (10.3, rule 2)

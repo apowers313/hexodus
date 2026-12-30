@@ -42,6 +42,48 @@ TEST_CASE("nothing is sent before arming, and arming moves nothing") {
   CHECK(world.board.sounds.empty());
 }
 
+TEST_CASE("arming waits for the limb that still falls after a lie-down, and never pulls it back") {
+  Walking world;
+  REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+  REQUIRE(world.until([&] { return world.status() == "watching"; }));
+  world.page.take();
+  world.board.moves.clear();
+  TestBoard::Servo& hand = world.board.servos[3];
+  hand.angle = 0.8;
+  const auto id = world.page.next_id;
+  world.page.ask({{"t", "arm"}});
+  for (int i = 0; i < 120; ++i) {  // 0.6 s, at 2 rad/s
+    if (!hand.holding) hand.angle -= 0.01;
+    world.run(0.005);
+  }
+  CHECK(world.board.moves.empty());
+  CHECK(world.page.result(id).is_null());
+  world.run(1);
+  CHECK(world.page.result(id)["ok"] == true);
+  CHECK_FALSE(world.board.moves.empty());
+  for (const auto& move : world.board.moves)
+    if (move.joint == 3) CHECK(move.angle == doctest::Approx(hand.angle));
+}
+
+TEST_CASE("arming names a limp joint that does not come to rest, as when somebody turns it") {
+  World world;
+  world.start();
+  TestClient page = world.new_page();
+  world.run(2);
+  page.take();
+  const auto id = page.next_id;
+  page.ask({{"t", "arm"}});
+  world.board.servos[3].angle = -0.9;
+  for (int i = 0; i < 800; ++i) {  // 4 s, at 0.25 rad/s
+    world.board.servos[3].angle += 0.00125;
+    if (i % 20 == 0) page.tell({{"t", "keep"}});
+    world.run(0.005);
+  }
+  CHECK(page.result(id)["error"] == "joint_moving");
+  CHECK(page.result(id)["part"] == "hand");
+  CHECK(world.board.moves.empty());
+}
+
 TEST_CASE("arming keeps the last target of a joint that sagged a little") {
   Walking world;
   world.page.tell({{"t", "release"}});
