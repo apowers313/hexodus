@@ -297,6 +297,25 @@ test('stands up after a second of pressing, not before, and lies down', async ({
   await expect.poll(() => robot.state().force).toBe('limp');
   await expect(page.locator('.bar')).toContainText('Motors off');
 });
+test('a hold goes on when the button moves away under a still hand, and ends when the hand slides off', async ({
+  page,
+  open,
+  server,
+}) => {
+  const { robot } = server;
+  await open('/', 'lying');
+  await holdMouse(page, 'Hold to stand up');
+  await page.mouse.move(5, 300);
+  await page.waitForTimeout(1300);
+  await page.mouse.up();
+  expect(robot.playing).toBeUndefined();
+  await holdMouse(page, 'Hold to stand up');
+  await page.waitForTimeout(200);
+  await page.locator('.hold').evaluate((el) => (el.style.marginTop = '90px'));
+  await page.waitForTimeout(1100);
+  await page.mouse.up();
+  await expect(page.locator('.bar')).toContainText('Standing up');
+});
 test('a page that is hidden right after the hold does not make the robot stand up', async ({ page, open, server }) => {
   await open('/', 'lying');
   server.delay = 200;

@@ -60,6 +60,7 @@ export function Hold({
   const { confirm } = useApp();
   const [phase, setPhase] = useState<'' | 'holding' | 'short'>('');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const at = useRef([0, 0]);
   const done = useRef(act);
   useEffect(() => {
     done.current = act;
@@ -85,6 +86,7 @@ export function Hold({
       className={`b hold ${look} ${phase}`}
       onPointerDown={(e) => {
         if (e.button || timer.current !== undefined) return;
+        at.current = [e.clientX, e.clientY];
         setPhase('holding');
         timer.current = setTimeout(() => {
           timer.current = undefined;
@@ -92,7 +94,13 @@ export function Hold({
           done.current();
         }, 1000);
       }}
-      onPointerLeave={end}
+      onPointerMove={(e) => {
+        at.current = [e.clientX, e.clientY];
+      }}
+      onPointerLeave={(e) => {
+        // a line that appears above pushes the button away from under a still hand: that is not letting go
+        if (e.clientX !== at.current[0] || e.clientY !== at.current[1]) end();
+      }}
       onClick={(e) => {
         if (e.detail === 0)
           confirm(e.currentTarget, { title: `${ask}?`, text: 'Keep hands away from the robot.', yes: ask }, act);
