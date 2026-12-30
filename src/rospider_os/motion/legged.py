@@ -335,9 +335,11 @@ class Body:
         behind = away - self._foot_speeds(pace) * (waits * AIR / share)[..., None]
         worst = np.hypot(behind[..., 0], behind[..., 1]).max(1) + (np.hypot(away[:, 0], away[:, 1]) * waits).max(1) / 10
         leg = int(worst.argmin())
-        phase = float(begins[leg]) % 1.0
+        # A little before its turn: then the first step lifts it like every other, with a new place to land. If it began
+        # in the air, it would come down where it was although the body has gone on: feet strayed by 11 cm.
+        phase = float(begins[leg] - 1e-9) % 1.0
         place = (phase - begins) % 1.0
-        return replace(stance, phase=phase, share=share, skips=(place > 1e-9) & (place < share))
+        return replace(stance, phase=phase, share=share, skips=place < share)
 
     def _ending(self, stance: _Stance) -> tuple[list[float], list[_Stance]]:
         """From any moment of a walk: the body slows down within the first part, lifted feet go straight down."""

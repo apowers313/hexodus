@@ -2,6 +2,7 @@
 
 import dataclasses
 import math
+import random
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 from parts import without
 
 from rospider_os.motion import LastPlan, Wish, legged
-from rospider_os.motion.geometry import Legs, pose_over, tilt
+from rospider_os.motion.geometry import Legs, from_body, pose_over, tilt
 from rospider_os.motion.trial import GaitFailed, Trial, plan_seconds, robot_for, sliding
 
 ROBOT, OWN, STANDING = robot_for("rospider")
@@ -194,6 +195,22 @@ def test_random_wishes() -> None:
         seen = trial(seed).run(1000)
         assert seen.walked > 0.5
         assert seen.margin > 0.01
+
+
+def test_no_foot_strays_however_often_a_walk_begins() -> None:
+    """One that stands far inside sticks to the floor when the robot lies down, and the guard calls its knee blocked."""
+    pick, test = random.Random(29), trial()
+    legs, middle, pose = Legs(ROBOT), legged.Body(ROBOT, OWN)._middle, KEEP  # pyright: ignore[reportPrivateUsage]
+    for _ in range(40):
+        if pick.random() < 0.35:
+            height, roll, pitch = (pick.uniform(*ROBOT.pose_limits[name]) for name in ("height", "roll", "pitch"))
+            pose = height, roll, pitch
+        velocity = pick.uniform(-0.15, 0.15), pick.uniform(-0.1, 0.1), pick.uniform(-0.5, 0.5)
+        test.go(walking(test, *velocity, pose=pose), pick.randrange(6, 120))
+        test.go(walking(test, 0, 0, 0, pose=pose), 21)
+        feet = legs.feet(test.commanded[legs.joints])
+        away = (from_body(feet, pose_over(feet)) - middle)[:, :2]
+        assert np.hypot(*away.T).max() < 0.06
 
 
 def test_a_plan_is_made_in_time() -> None:
