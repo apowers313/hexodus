@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """python3 tests/board/check.py: does this computer keep the promise of its folder in boards/?
 
-Run it on the robot, as administrator, with a release running and the page turned off (it says so if it is on). It
-changes nothing and moves nothing. Prints one line for each point; ends with 1 if any point failed. Send what it
-printed to the project: that is how a board becomes "reported". Needs only Python's standard library.
+Run it on the robot, as administrator, with a release running. The page may be on or off. It changes nothing and moves
+nothing. Prints one line for each point; ends with 1 if any point failed. Send what it printed to the project: that is
+how a board becomes "reported". Needs only Python's standard library.
 """
 
 import json
@@ -136,12 +136,14 @@ def check_nano(board: dict[str, Any], robot: dict[str, Any]) -> Found:
 
 def check_network(board: dict[str, Any], robot: dict[str, Any]) -> Found:
     del board, robot
-    if ask("systemctl", "is-active", "rospider-web.service") == "active":
-        yield "only SSH can be reached", "the page is on: turn it off and check again"
-        return
-    others = reachable(ask("ss", "-Hltn")) - {"22"}
-    yield "only SSH can be reached", f"also open: {', '.join(sorted(others))}" if others else ""
-    yield "firewall", "" if "hook input" in ask("nft", "list", "ruleset") else "no rules for what comes in"
+    page = json.loads((RUN / "setup.json").read_text())["page"]
+    allowed = {"22", "8443"} if page else {"22"}
+    point = f"only SSH{' and the page' if page else ''} can be reached"
+    others = reachable(ask("ss", "-Hltn")) - allowed
+    yield point, f"also open: {', '.join(sorted(others))}" if others else ""
+    rules = ask("nft", "list", "table", "inet", "rospider")
+    yield "firewall drops the rest", "" if "hook input" in rules and "policy drop" in rules else "it does not"
+    yield "firewall lets in", differs(set(re.findall(r"tcp dport (\d+) accept", rules)), allowed)
     rules = ask("sshd", "-T").splitlines()
     yield "SSH with keys only", "" if "passwordauthentication no" in rules else "passwords are accepted"
 

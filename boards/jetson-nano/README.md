@@ -26,8 +26,11 @@ boards/jetson-nano/gpu/get-parts            # libraries and CUDA, from NVIDIA to
 Then on an arm64 computer with Ubuntu 26.04 and mkosi 26 (the robot will do), with this repository and its `build/jetson-nano/`:
 
 ```sh
-sudo boards/jetson-nano/card/build-system --power lipo-3s
+deploy/build-release --board jetson-nano     # the programs of the robot; about 10 minutes and 8 GB
+sudo boards/jetson-nano/card/build-system --power lipo-3s --release build/release/rospider-os-jetson-nano.list
 ```
+
+Without `--release` the system starts, but has no page and no programs, and nothing can be installed from a page. [docs/how-to/own-release.md](../../docs/how-to/own-release.md) adds a release later, over SSH.
 
 `versions.env`, `gpu/parts.txt` and the date in `card/mkosi.sandbox/` name everything that comes from outside, with checksums. The same files give the same packages.
 
@@ -56,7 +59,7 @@ sudo boards/jetson-nano/card/put-on-spare
 sudo systemctl reboot
 ```
 
-It writes to the partition that is not running, and copies network, keys, settings, releases and calibration. Recordings stay on the old partition. The new system is tried once. If it is healthy for a minute, it becomes the good one. Otherwise the next start uses the old one; switch the robot off and on if it hangs longer than two minutes.
+It works only while the running system is the good one, because it erases the other. A minute after a healthy start that is so; `journalctl -u mark-good` tells it. It writes to the partition that is not running, and copies network, keys, settings, releases and calibration. Recordings stay on the old partition. The new system is tried once. If it is healthy for a minute, it becomes the good one. Otherwise the next start uses the old one; switch the robot off and on if it hangs longer than two minutes.
 
 To choose by hand: `sudo mount /mnt/rescue`, then write `system-a` or `system-b` into `/mnt/rescue/good`.
 

@@ -6,9 +6,11 @@ Not tested here: the request that switches the computer off, beyond that it is u
 import hashlib
 import http.server
 import json
+import os
 import re
 import socket
 import subprocess
+import sys
 import tarfile
 import threading
 from collections.abc import Callable, Iterator
@@ -21,6 +23,7 @@ import pytest
 from tests.host.conftest import Computer
 
 from rospider_host import HOST, releases, trial, update
+from rospider_host.__main__ import main as command
 from rospider_host.releases import UNITS, Failed, Notes, Releases
 from rospider_os.messages import Refusal, parse
 from rospider_os.messages.update import UpdateResult, UpdateStatus
@@ -83,7 +86,8 @@ def start_again(computer: Computer, found: Releases) -> int:
 
 def test_boot_links_the_units_of_the_release_and_starts_them(computer: Computer) -> None:
     found = Releases(computer.place)
-    assert found.boot() == 1  # nothing is there
+    assert found.boot() == 0  # a new computer has none, and is healthy all the same
+    assert not computer.calls()
     found.add(make_release(computer.root / "made", "1.2.0"))
     found.use("1.2.0")
     assert found.notes() == Notes(good="1.2.0")
@@ -111,6 +115,26 @@ def test_a_damaged_good_release_leaves_the_previous_one(computer: Computer) -> N
     found.file("1.2.0").write_bytes(b"damaged")
     assert start_again(computer, found) == 0
     assert found.running() == "1.1.0"
+
+
+def test_only_releases_that_cannot_be_started_are_a_fault(computer: Computer) -> None:
+    found = add(computer, "1.2.0")
+    found.file("1.2.0").write_bytes(b"damaged")
+    assert start_again(computer, found) == 1
+
+
+def test_use_keeps_the_way_back_and_waits_for_its_turn(computer: Computer) -> None:
+    found = add(computer, "1.1.0", "1.2.0")
+    with pytest.raises(Failed, match="good one already"):
+        found.use("1.2.0")
+    assert found.notes() == Notes(good="1.2.0", previous="1.1.0")
+    with found.working(), pytest.raises(Failed, match="at work"):
+        found.use("1.1.0")
+    found.use("1.1.0")
+    assert found.running() == "1.1.0" and found.on_trial()
+    found.add(make_release(computer.root / "made", "1.3.0"))
+    with pytest.raises(Failed, match="on trial"):
+        found.use("1.3.0")
 
 
 # ---------------------------------------------------------------- the trial
@@ -159,6 +183,19 @@ def test_a_trial_that_cannot_be_started_goes_back(computer: Computer) -> None:
     found.file("1.3.0").write_bytes(b"damaged")
     found.try_out("1.3.0")
     assert found.running() == "1.2.0"
+
+
+def test_a_trial_that_cannot_be_mounted_at_the_start_of_the_computer_has_failed(computer: Computer) -> None:
+    """Power fails between noting the trial and starting it, and the file is damaged."""
+    found = add(computer, "1.2.0")
+    found.add(make_release(computer.root / "made", "1.3.0"))
+    found.note(Notes(good="1.2.0", trial="1.3.0"))
+    found.file("1.3.0").write_bytes(b"damaged")
+    assert start_again(computer, found) == 0
+    assert (found.running(), found.on_trial(), found.notes()) == ("1.2.0", False, Notes(good="1.2.0"))
+    last = status(computer).last
+    assert last
+    assert (last.action, last.ok, last.version, last.error) == ("install", False, "1.3.0", "trial_failed")
 
 
 class PowerCut(BaseException):
@@ -285,6 +322,55 @@ def test_the_judge(computer: Computer, monkeypatch: pytest.MonkeyPatch, well: bo
     assert found.notes().good == found.running() == ("1.3.0" if well else "1.2.0")
 
 
+BROKEN: list[tuple[str, dict[str, Any], object]] = [
+    ("a state without the angles", {"t": "state", "supply": "on"}, None),
+    ("a state of another shape", {"t": "state", "supply": "on", "measured": 7}, None),
+    ("a hello without a state", {"t": "hello", "release": 3}, None),
+    ("a sensor without a socket", {}, [{"name": "scan"}]),
+    ("sensors that are no list", {}, 7),
+    ("a sensor that is no table", {}, ["scan"]),
+]
+
+
+@pytest.mark.parametrize(("name", "state", "described"), BROKEN, ids=[name for name, _, _ in BROKEN])
+def test_whatever_a_release_on_trial_answers_the_good_one_comes_back(
+    computer: Computer, monkeypatch: pytest.MonkeyPatch, name: str, state: dict[str, Any], described: object
+) -> None:
+    for constant, value in {"WITHIN": 0.3, "STEADY": 0.1, "EVERY": 0.02}.items():
+        monkeypatch.setattr(trial, constant, value)
+    found = add(computer, "1.2.0")
+    found.add(make_release(computer.root / "made", "1.3.0"))
+    found.try_out("1.3.0")
+    guard_says(computer, "1.3.0")
+    if state:
+        computer.serve(computer.place.run / "watch.sock", lambda _: [{"t": "hello", "release": "1.3.0"}, state])
+    web_answers(computer, "200 OK")
+    (computer.place.host_var / "sensors.json").write_text('{"present": ["scan"]}')
+    (computer.place.run / "robot.json").write_text(json.dumps({"sensor": described}))
+    assert trial.main(computer.place) == 1, name
+    assert (found.running(), found.notes(), found.on_trial()) == ("1.2.0", Notes(good="1.2.0"), False)
+
+
+def test_a_judge_that_was_killed_leaves_nothing_half_done(computer: Computer) -> None:
+    """systemd then runs `end-trial`; see also the unit files in test_install.py."""
+    found = add(computer, "1.2.0")
+    found.add(make_release(computer.root / "made", "1.3.0"))
+    found.try_out("1.3.0")
+    assert command(["end-trial"], computer.place) == 0  # killed before the verdict
+    assert (found.running(), found.notes(), found.on_trial()) == ("1.2.0", Notes(good="1.2.0"), False)
+
+    found.stop()  # killed while going back
+    assert command(["end-trial"], computer.place) == 0
+    assert found.running() == "1.2.0"
+
+    (computer.place.run / "on-trial").touch()  # killed right after the verdict "good"
+    assert command(["end-trial"], computer.place) == 0
+    assert (found.running(), found.on_trial()) == ("1.2.0", False)
+    calls = computer.calls()
+    assert command(["end-trial"], computer.place) == 0
+    assert computer.calls() == calls
+
+
 # ---------------------------------------------------------------- the update service
 
 
@@ -407,7 +493,7 @@ def test_check_and_install(computer: Computer, shop: Callable[..., None]) -> Non
     assert [message["t"] for message in heard] == ["hello", "lock"]
     now = status(computer)
     assert (now.running, now.good, now.trial, now.doing, now.step) == ("1.3.0", "1.2.0", "1.3.0", "install", "on_trial")
-    assert not list(computer.place.host_var.glob("incoming*"))
+    assert not list(computer.place.fetched.iterdir())
     checked = next(call for call in computer.calls() if call.startswith("systemd-run"))
     assert "User=rospider-settings" in checked
     assert checked.endswith("-m rospider_os.settings check")
@@ -527,6 +613,70 @@ def test_no_internet(computer: Computer) -> None:
     last = status(computer).last
     assert last
     assert last.error == "no_internet"
+
+
+def test_the_downloading_account_needs_no_way_into_the_folder_of_the_releases(
+    computer: Computer, shop: Callable[..., None]
+) -> None:
+    """On a robot only the administrator may enter that one, and curl does not run as the administrator."""
+    shop("1.3.0")
+    with socket.socket() as unused:
+        service = update.Service(computer.place, unused)
+        with service._incoming() as folder:  # pyright: ignore[reportPrivateUsage]
+            computer.place.host_var.chmod(0)
+            try:
+                what = "latest/download/rospider-os-test-board.list"
+                assert service._fetch(what, folder, 65536).stat().st_size  # pyright: ignore[reportPrivateUsage]
+            finally:
+                computer.place.host_var.chmod(0o700)
+            with pytest.raises(Failed) as failed:  # the card is the reason, not the internet
+                service._fetch(what, f"{folder}/missing", 65536)  # pyright: ignore[reportPrivateUsage]
+            assert failed.value.code == "internal"
+
+
+def test_what_an_ended_download_left_is_removed_before_the_next(computer: Computer, shop: Callable[..., None]) -> None:
+    add(computer, "1.2.0")
+    shop("1.3.0")
+    left = computer.place.fetched / "tmpabc"
+    left.mkdir(parents=True)
+    (left / "part").write_bytes(b"x" * 1000)
+    assert ask(computer, {"t": "check"}).ok
+    assert not list(computer.place.fetched.iterdir())
+
+
+def test_the_connection_closes_with_the_answer_and_the_work_goes_on(computer: Computer) -> None:
+    """Started as systemd does it: the connection is standard input."""
+    add(computer, "1.2.0")
+    program = f"""from pathlib import Path
+from rospider_host.__main__ import main
+from rospider_host.files import Place
+main(["serve"], Place(Path({str(computer.root)!r})))"""
+    environment = os.environ | {"PYTHONPATH": str(TREE / "host")}
+    ours, theirs = socket.socketpair()
+    with ours, free_server(computer.root) as silent:  # takes connections and never answers
+        (computer.place.host_etc / "release-page").write_text(f"http://127.0.0.1:{silent.server_port}")
+        with theirs:
+            service = subprocess.Popen([sys.executable, "-c", program], stdin=theirs.fileno(), env=environment)
+        try:
+            ours.settimeout(20)
+            ours.sendall(b'{"t":"check"}\n')
+            with ours.makefile("rb") as lines:
+                assert json.loads(lines.read())["ok"]  # reads to the end of the connection
+            assert service.poll() is None
+        finally:
+            silent.server_close()
+            service.wait(20)
+    assert status(computer).last
+
+
+def test_the_log_has_the_services_of_the_board_too(computer: Computer) -> None:
+    (computer.place.host_etc / "host.json").write_text('{"board": "test-board", "services": ["watcher.service"]}')
+    (computer.root / "tools/journalctl").write_text('#!/bin/sh\necho "$*" >> "$CALLS"\n')
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        ours.sendall(b'{"t":"logs"}\n')
+        update.Service(computer.place, theirs).serve()
+    assert "-u rospider* -u watcher.service " in computer.calls()[-1]
 
 
 def test_logs(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> None:

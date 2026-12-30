@@ -1360,7 +1360,7 @@ Everything about a computer board is in `boards/<name>/`. Moving to another boar
 | further folders | Only what this board needs. The Nano has `kernel/`, `gpu/`, `starter/` and `card/`: its whole card described by files, with clock limits and voltage watcher |
 | `README.md` | What was tested, when, on which revision, and by whom; the kernel series and the date its support ends; added host services |
 
-`host/install` turns the board's system into a host, the same way on every board: accounts, SSH settings, firewall, setup and update service, `systemd-timesyncd`, `SystemMaxUse=500M` for the log; and from robot file and board file the names under `/dev/rospider/`, cores and memory ceilings. It names missing packages before it changes anything. May be run twice without harm. The camera adapter is compiled by `camera/sources/aurora930/build`, the GPU part of the compute library by `compute/cuda/build`; the host shows both to the release.
+`host/install` turns the board's system into a host, the same way on every board: accounts, SSH settings, firewall, setup and update service, `systemd-timesyncd`, `SystemMaxUse=500M` for the log; and from robot file and board file the names under `/dev/rospider/`, cores and memory ceilings. On boards whose maker supplies the system it also sets the automatic updates of 15.2. With `--release` it adds the first release. It names missing packages before it changes anything. May be run twice without harm. The camera adapter is compiled by `camera/sources/aurora930/build`, the GPU part of the compute library by `compute/cuda/build`; the host shows both to the release.
 
 ```toml
 # boards/jetson-nano/board.toml, shortened
@@ -1643,7 +1643,7 @@ country = ""                         # two letters; empty: only channels allowed
 
 The setup service reads it at every start, before the network and our programs:
 
-1. **Check all of it, then apply all of it or nothing.** A mistake, an unknown name or a damaged file changes nothing: what was applied before stays in use. On a first start that means SSH only, with no key, so nobody gets in until the file is corrected on a computer.
+1. **Check all of it, then apply all of it or nothing.** A mistake, an unknown name or a damaged file changes nothing: what was applied before stays in use. On a first start that means SSH only, with no key, so nobody gets in until the file is corrected on a computer. The Wi-Fi comes first, because the network tool may still refuse it. After that only a full or broken card can stop the applying in the middle: the result then says "only in part", and every start tries again.
 2. **Apply.** The password is kept as a hash; the certificate and the assistant's key for `web` are made here; SSH keys and Wi-Fi go to the host. An empty password or a missing line changes nothing. A listed key is let in, and a key taken off the list is not. `page = true` without any password is a mistake. A new password signs out every browser.
 3. **Erase.** First the results are safely on the card. Then both passwords are overwritten, the file is written again without them, and other files a text editor left on this partition are deleted. A power cut at any point leads to the same steps again at the next start.
 4. **Tell.** `result.txt` beside the file, the robot's display and the system log say "applied" or name line and reason, never the text of the line. `result.txt` also holds the robot's name and the certificate's fingerprint; the certificate lies beside it. The display shows the name too.
@@ -1769,7 +1769,7 @@ The folder `web/` belongs to the account of `web`, `mcp/` to that of `mcp`; nobo
 ### 15.1 Updating the release
 
 - Releases lie side by side, at most three: good, previous, on trial. One line on the card names the good one, another the one on trial. Files are replaced in one step.
-- A release on trial starts **once**. Only the self-check marks it good: guard watching, joints answer or supply is off, web answers on its socket, every sensor present before is present now. The self-check needs no internet and moves nothing. Until it is marked good, the release refuses to arm, with `on_trial`. A power cut
+- A release on trial starts **once**. Only the self-check marks it good: guard watching, joints answer or supply is off, web answers on its socket, every sensor present before is present now. The self-check needs no internet and moves nothing. If the self-check itself crashes, is killed or hangs, systemd starts the way back. Until it is marked good, the release refuses to arm, with `on_trial`. A power cut
   during the trial therefore leads back by itself (record [0017](docs/decisions/0017-updates-with-a-trial-start.md)).
 - A release never rewrites a file of the owner; older formats are converted in memory at each start. When the calibration needs a newer format, the older file stays beside it.
 
@@ -1792,7 +1792,7 @@ refuses everything else, unknown fields included:
 
 - **Answers.** One request, one answer, then the connection is closed. An action is answered as soon as it is accepted or refused, `{"t":"result","ok":true}`; how it goes on is asked with `status`, which gives `running`, `good`, `previous`, `trial`, `newest`, `host`, `doing`, `step` and `last`. The answer to `logs` gives `bytes`, and the text follows. These messages have no `v`: the host's number covers them.
 - **Lock.** The service asks the guard itself, never the page. The guard grants a lock only when every servo is known to be limp, or the servo supply is off, as on the bench; it then refuses to arm until it is restarted or the service's connection closes. So nobody can make the robot stand up between question and restart. A guard that does not answer counts as "no".
-- **Signature.** What is signed is a short list: name, version, board type, host number, size and SHA-256 of the file. The signature is made for the purpose "rospider-os release", so nothing else signed with that key passes. An account without rights downloads; the service copies the finished file into a folder only it can write, checks it *there*, and only
+- **Signature.** What is signed is a short list: name, version, board type, host number, size and SHA-256 of the file. The signature is made for the purpose "rospider-os release", so nothing else signed with that key passes. An account without rights downloads into `/var/lib/rospider-fetch/`, the only place it can write; the service copies the finished file into a folder only it can write, checks it *there*, and only
   then mounts it. Name, version and board type must be the ones asked for. An older release is refused even when signed, so nobody can bring back a repaired hole.
 - **Two keys.** The host's file of allowed signers holds two keys of the project: the one in use, and a spare kept offline in another place. If the only key were lost, no robot could take another release from the page. Releases are signed on a maintainer's computer, never in the automatic build.
 - One request at a time. Nothing in a request becomes a file name, an address or a command, except the checked version number.

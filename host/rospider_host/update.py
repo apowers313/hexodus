@@ -11,12 +11,13 @@ import json
 import os
 import pwd
 import re
+import shutil
 import socket
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import IO, Any
+from typing import Any
 
 from rospider_host import HOST, trial
 from rospider_host.files import Place, ToolFailed, read_json, run, write_json
@@ -25,6 +26,7 @@ from rospider_host.releases import VERSION, Failed, Releases, copy, free, order
 LONGEST_REQUEST = 200
 LONGEST_LIST = 65536
 LONGEST_LOG = 50 * 1024 * 1024
+CANNOT_WRITE = 23  # exit code of curl
 SPARE = 500 * 1000 * 1000  # stays free on the card
 REQUESTS: dict[str, set[str]] = {
     name: {"t"} for name in ("status", "check", "go_back", "restart", "power_off", "logs")
@@ -53,7 +55,6 @@ class Service:
     def __init__(self, place: Place, sock: socket.socket) -> None:
         self.place, self.sock = place, sock
         self.releases = Releases(place)
-        self._lock: IO[bytes] | None = None
         self._guard: trial.Line | None = None
 
     def serve(self) -> int:
@@ -102,6 +103,9 @@ class Service:
 
     def _accept(self) -> None:
         self._answer({"t": "result", "ok": True})
+        # systemd gave us this connection as standard input too: closing ours alone would leave it open.
+        with contextlib.suppress(OSError):
+            self.sock.shutdown(socket.SHUT_RDWR)
         self.sock.close()
 
     # ---- without changing anything
@@ -139,7 +143,8 @@ class Service:
         return False
 
     def _logs(self) -> None:
-        """The newest lines, when there are too many."""
+        """Of our programs, and of what the board adds. The newest lines, when there are too many."""
+        own = [word for unit in self.place.settings().get("services", []) for word in ("-u", unit)]
         with tempfile.TemporaryFile(dir=self.place.host_run) as file:
             command = [
                 "journalctl",
@@ -150,6 +155,7 @@ class Service:
                 "-7d",
                 "-u",
                 "rospider*",
+                *own,
                 "-n",
                 "400000",
             ]
@@ -171,15 +177,7 @@ class Service:
     # ---- actions
 
     def _act(self, kind: str, version: str) -> None:
-        self.place.host_run.mkdir(parents=True, exist_ok=True)
-        with (self.place.host_run / "lock").open("ab") as self._lock:
-            try:
-                fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise Failed("busy") from None
-            notes = self.releases.notes()
-            if notes.trial or notes.tried:
-                raise Failed("busy")
+        with self.releases.working():
             self._doing(kind)
             try:
                 match kind:
@@ -305,7 +303,10 @@ class Service:
 
     def _incoming(self) -> tempfile.TemporaryDirectory[str]:
         """A folder of the account that downloads. It can write nowhere else."""
-        folder = tempfile.TemporaryDirectory(dir=self.place.host_var, prefix="incoming-")
+        self.place.fetched.mkdir(mode=0o711, parents=True, exist_ok=True)
+        for left in self.place.fetched.iterdir():  # by a download that a power cut or a kill ended
+            shutil.rmtree(left)
+        folder = tempfile.TemporaryDirectory(dir=self.place.fetched)
         if os.geteuid() == 0:
             account = pwd.getpwnam("rospider-fetch")
             os.chown(folder.name, account.pw_uid, account.pw_gid)
@@ -333,5 +334,6 @@ class Service:
             extra_groups=[] if account else None,
         )
         if done.returncode:
-            raise Failed("no_internet", done.stderr.strip()[:300])
+            code = "internal" if done.returncode == CANNOT_WRITE else "no_internet"
+            raise Failed(code, done.stderr.strip()[:300])
         return file

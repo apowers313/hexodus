@@ -1,11 +1,15 @@
 """What the scripts for boards and releases promise and can be tested without a board."""
 
 import importlib.util
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 
@@ -47,6 +51,37 @@ LISTEN 0 128 [::1]:631 [::]:*
 LISTEN 0 128 [::]:22 [::]:*
 LISTEN 0 128 *:8443 *:*"""
     assert check.reachable(lines) == {"22", "8443"}
+
+
+@pytest.mark.parametrize("page", [False, True])
+def test_the_board_check_passes_on_a_right_computer_with_the_page_on_or_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, page: bool
+) -> None:
+    check = load("tests/board/check.py")
+    (tmp_path / "setup.json").write_text(json.dumps({"format": 1, "page": page, "ok": True}))
+    monkeypatch.setattr(check, "RUN", tmp_path)
+    base = "chain input {\ntype filter hook input priority filter; policy drop;\ntcp dport 22 accept\n"
+    answers = {
+        "ss": "LISTEN 0 128 0.0.0.0:22 0.0.0.0:*" + "\nLISTEN 0 128 *:8443 *:*" * page,
+        "nft": base + "tcp dport 8443 accept\n" * page,
+        "sshd": "passwordauthentication no",
+        "systemctl": "active",
+    }
+
+    def ask(*command: str) -> str:
+        return answers[command[0]]
+
+    monkeypatch.setattr(check, "ask", ask)
+
+    def failed() -> list[str]:
+        return [point for point, wrong in check.check_network({}, {}) if wrong]
+
+    assert failed() == []
+    answers["ss"] += "\nLISTEN 0 128 0.0.0.0:80 0.0.0.0:*"
+    answers["nft"] += "tcp dport 80 accept\n"
+    assert len(failed()) == 2
+    answers["nft"] = answers["sshd"] = ""
+    assert len(failed()) == 4
 
 
 def test_the_board_check_knows_every_account() -> None:
@@ -115,3 +150,97 @@ def test_the_robot_takes_a_list_that_was_signed_and_no_changed_one(computer: Com
 def test_programs_that_lock_their_memory_may_do_so() -> None:
     for name in ("guard", "motion"):
         assert "\nLimitMEMLOCK=infinity\n" in (TREE / f"deploy/units/rospider-{name}.service").read_text()
+
+
+# Fakes for a card with the partitions rescue, system-a and system-b, of which system-a runs. "mount" shows a folder.
+FAKE_CARD = {
+    "findmnt": 'case "$*" in *PARTLABEL*) echo system-a ;; *SOURCE*) echo /dev/loop0 ;; *) exit 1 ;; esac',
+    "lsblk": "echo card",
+    "readlink": "echo /dev/loop1",
+    "blockdev": "echo 99999999999",
+    "mkfs.ext4": 'echo erased >> "$CARD/calls"; rm -rf "$CARD/spare"; mkdir "$CARD/spare"',
+    "mount": 'case $1 in *rescue) from=rescue ;; *) from=spare ;; esac; rmdir "$2"; ln -s "$CARD/$from" "$2"',
+    "umount": 'for at; do rm "$at"; mkdir "$at"; done',
+    "sync": ":",
+}
+
+
+@pytest.fixture
+def card() -> Iterator[Path]:
+    if not (TREE / ".tools/sandbox/root/usr").exists():
+        pytest.skip("needs tools/setup --sandbox")
+    (TREE / "tmp").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=TREE / "tmp") as name:
+        folder = Path(name)
+        for part in ("tools", "rescue", "spare", "work/system/boot", "work/system/etc/rospider-host"):
+            (folder / part).mkdir(parents=True)
+        (folder / "spare/old").touch()
+        for file in ("boot/Image", "boot/start.dtb", "boot/cmdline", "etc/rospider-host/host.json"):
+            (folder / "work/system" / file).write_text("new")
+        for tool, text in FAKE_CARD.items():
+            (folder / "tools" / tool).write_text(f"#!/bin/sh\n{text}\n")
+            (folder / "tools" / tool).chmod(0o755)
+        yield folder
+
+
+def put_on_spare(card: Path) -> subprocess.CompletedProcess[str]:
+    """In the sandbox, as if on the robot. Every tool that could write to a disk is a fake."""
+    script = f"""set -e
+        for at in /run /etc/ssh /var/lib; do mount -t tmpfs tmpfs $at; done
+        mkdir -p /run/rospider /etc/ssh/rospider /var/lib/rospider/recordings /var/lib/rospider-host
+        echo key > /etc/ssh/rospider/owner
+        echo zero > /var/lib/rospider/calibration.toml
+        export CARD=/src/{card.relative_to(TREE)}
+        export NANO_WORK=$CARD/work PATH=$CARD/tools:$PATH
+        /src/boards/jetson-nano/card/put-on-spare
+        test -e /run/rospider/host-update"""
+    command = [TREE / "tools/sandbox/enter", "sh", "-c", script]
+    return subprocess.run(command, capture_output=True, text=True)
+
+
+def test_a_new_system_is_written_beside_the_good_one_and_tried_once(card: Path) -> None:
+    (card / "rescue/good").write_text("system-a\n")
+    done = put_on_spare(card)
+    assert done.returncode == 0, done.stderr
+    assert (card / "rescue/good").read_text() == "system-a\n"
+    assert (card / "rescue/try").read_text() == "system-b\n"
+    assert not (card / "spare/old").exists()
+    assert (card / "spare/boot/Image").read_text() == "new"
+    assert (card / "spare/etc/ssh/rospider/owner").read_text() == "key\n"
+    assert (card / "spare/var/lib/rospider/calibration.toml").read_text() == "zero\n"
+    assert not (card / "spare/var/lib/rospider/recordings").exists()
+
+
+def test_the_good_system_is_never_erased(card: Path) -> None:
+    """The running one is on trial, or was not healthy enough to be marked."""
+    (card / "rescue/good").write_text("system-b\n")
+    (card / "rescue/try").write_text("system-b\n")
+    done = put_on_spare(card)
+    assert done.returncode == 1
+    assert "Nothing was changed: system-b is noted as the good system" in done.stderr
+    assert (card / "spare/old").exists() and not (card / "calls").exists()
+    assert (card / "rescue/try").exists()
+
+
+def test_a_power_cut_while_writing_leaves_the_good_system_and_no_try(card: Path) -> None:
+    (card / "rescue/good").write_text("system-a\n")
+    (card / "rescue/try").write_text("system-b\n")
+    (card / "tools/cp").write_text("#!/bin/sh\nexit 1\n")
+    (card / "tools/cp").chmod(0o755)
+    assert put_on_spare(card).returncode == 1
+    assert (card / "calls").exists()
+    assert (card / "rescue/good").read_text() == "system-a\n"
+    assert not (card / "rescue/try").exists()
+
+
+def test_a_release_is_built_with_the_tools_of_the_build_only(tmp_path: Path) -> None:
+    """The robot has no mksquashfs. What the script itself needs is named at once."""
+    build = (TREE / "deploy/build-release").read_text()
+    assert "\npack mksquashfs " in build and "\npack python3 " in build
+    for tool in ("bash", "dirname", "curl"):
+        found = shutil.which(tool)
+        assert found
+        (tmp_path / tool).symlink_to(found)
+    command = [tmp_path / "bash", TREE / "deploy/build-release", "--board", "laptop"]
+    done = subprocess.run(command, env={"PATH": str(tmp_path)}, capture_output=True, text=True)
+    assert (done.returncode, done.stderr) == (1, "Missing on this computer: git\n")

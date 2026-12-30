@@ -1,2 +1,2 @@
-# The folder with the libraries of the GPU driver in JetPack 6. Not tested.
+# The folder with the libraries of the GPU driver in JetPack 7. Not tested.
 /usr/lib/aarch64-linux-gnu/nvidia

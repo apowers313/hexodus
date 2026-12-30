@@ -9,7 +9,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from tests.host.test_releases import make_release
 
+from rospider_host.files import Place
 from rospider_host.setup import PAGE_RULES
 from rospider_os.paths import TREE
 
@@ -38,7 +40,7 @@ def root(tmp_path: Path) -> Path:
     """A bare system: only the names of the tools that the installer asks for."""
     tools = tmp_path / "root/usr/bin"
     tools.mkdir(parents=True)
-    for name in ("curl", "nc", "netplan", "nft", "openssl", "ssh-keygen", "sshd", "systemd-run"):
+    for name in ("curl", "nc", "netplan", "nft", "openssl", "ssh-keygen", "sshd", "systemd-run", "unattended-upgrade"):
         (tools / name).touch()
     units = tmp_path / "root/usr/lib/systemd/system"
     units.mkdir(parents=True)
@@ -46,8 +48,8 @@ def root(tmp_path: Path) -> Path:
     return tmp_path / "root"
 
 
-def install(root: Path, *more: str) -> subprocess.CompletedProcess[str]:
-    command = [TREE / "host/install", "--root", root, "--board", "jetson-nano", "--robot", "rospider", *more]
+def install(root: Path, *more: str | Path, board: str = "jetson-nano") -> subprocess.CompletedProcess[str]:
+    command = [TREE / "host/install", "--root", root, "--board", board, "--robot", "rospider", *more]
     return subprocess.run(command, capture_output=True, text=True)
 
 
@@ -74,7 +76,9 @@ def test_everything_is_in_its_place(root: Path) -> None:
     assert "MemoryMax=700M" in camera
     assert "BindReadOnlyPaths=-/usr/lib/nvidia-l4t:/opt/rospider/gpu" in camera
     assert "RuntimeWatchdogSec=16" in (root / "etc/systemd/system.conf.d/50-rospider.conf").read_text()
-    assert json.loads((root / "etc/rospider-host/host.json").read_text())["owner"] == "someone"
+    about = json.loads((root / "etc/rospider-host/host.json").read_text())
+    assert about["owner"] == "someone"
+    assert "nano-power.service" in about["services"]  # for the log
     assert (root / "etc/systemd/system/sockets.target.wants/rospider-update.socket").is_symlink()
     assert (root / "usr/lib/rospider-host/rospider_host/__main__.py").exists()
 
@@ -100,7 +104,70 @@ def test_what_is_missing_is_named_before_anything_changes(root: Path) -> None:
     assert "nftables" in done.stderr
     assert content(root) == before
     (root / "usr/bin/nft").touch()
+    (root / "usr/lib/systemd/system/systemd-timesyncd.service").unlink()  # Ubuntu may have chrony in its place
+    done = install(root, "--power", "lipo-3s")
+    assert (done.returncode, done.stderr) == (1, "These packages are missing: apt install systemd-timesyncd\n")
+    assert not (root / "etc").exists()
+    (root / "usr/lib/systemd/system/systemd-timesyncd.service").write_text("[Install]\nWantedBy=sysinit.target\n")
     assert "no power" in install(root, "--power", "steam").stderr
+
+
+def test_only_a_system_of_its_maker_gets_automatic_updates(root: Path) -> None:
+    own = ("etc/apt/apt.conf.d/52-rospider", "etc/systemd/system/apt-daily-upgrade.service.d/50-rospider.conf")
+    assert install(root, "--power", "lipo-3s").returncode == 0  # the Nano's is replaced as a whole
+    assert not any((root / file).exists() for file in own)
+    (root / "usr/bin/unattended-upgrade").unlink()
+    assert "apt install unattended-upgrades" in install(root, "--power", "lipo-3s", board="raspberry-pi").stderr
+    (root / "usr/bin/unattended-upgrade").touch()
+    assert install(root, "--power", "lipo-3s", board="raspberry-pi").returncode == 0
+    assert all((root / file).exists() for file in own)
+
+
+def test_apt_reads_the_rules_for_updates_as_they_are_meant(shown: Path) -> None:
+    folder = TREE / "host/updates/etc/apt/apt.conf.d"
+    (shown / "50unattended-upgrades").write_text('Unattended-Upgrade::Package-Blacklist { "mine"; };\n')
+    shutil.copy(folder / "52-rospider", shown)
+    here = f"/src/{shown.relative_to(TREE)}"
+    (shown / "main").write_text(f'Dir::Etc::parts "{here}";')
+    done = sandbox(f"APT_CONFIG={here}/main apt-config dump")
+    assert "warning" not in done.stderr.lower(), done.stderr
+    held = re.findall(r'Package-Blacklist:: "(.*)";', done.stdout)
+    assert held[0] == "mine"  # the owner's own rules stay
+    for name in ("linux-image-6.8.0-raspi", "nvidia-l4t-kernel", "raspi-firmware"):
+        assert any(re.match(rule, name) for rule in held), name
+    assert not any(re.match(rule, name) for rule in held for name in ("openssl", "libc6", "openssh-server"))
+    assert 'APT::Periodic::Unattended-Upgrade "1";' in done.stdout
+
+
+def test_a_new_system_starts_with_the_release_it_was_given(root: Path, tmp_path: Path) -> None:
+    listed = make_release(tmp_path / "made", "1.2.0", board="jetson-nano")
+    listed.with_name("rospider-os-1.2.0-test-board.squashfs").rename(
+        listed.with_name("rospider-os-1.2.0-jetson-nano.squashfs")
+    )
+    assert install(root, "--power", "lipo-3s", "--release", listed).returncode == 0
+    assert (root / "var/lib/rospider-host/release").read_text() == "good 1.2.0\n"
+    assert (root / "var/lib/rospider-host/releases/1.2.0.squashfs").exists()
+    done = install(root, "--power", "lipo-3s", "--release", make_release(tmp_path / "made", "1.3.0"))
+    assert done.returncode == 1
+    assert "for test-board" in done.stderr and "Traceback" not in done.stderr
+    assert (root / "var/lib/rospider-host/release").read_text() == "good 1.2.0\n"
+
+
+def test_the_download_folder_can_be_reached_and_the_folder_of_the_releases_cannot() -> None:
+    lines_ = (TREE / "host/files/usr/lib/tmpfiles.d/rospider.conf").read_text().splitlines()
+    found = {line.split()[1]: line.split()[2:4] for line in lines_ if not line.startswith("#")}
+    place = Place()
+    assert found[str(place.fetched)] == ["0711", "root"]  # to pass through, not to put a link in
+    assert found[str(place.host_var)] == ["0700", "root"]
+    assert place.host_var not in place.fetched.parents
+
+
+def test_an_ended_judge_starts_the_way_back() -> None:
+    folder = TREE / "host/files/etc/systemd/system"
+    judge = lines(folder / "rospider-trial.service")
+    assert "RuntimeMaxSec" in judge
+    after = lines(folder / judge["OnFailure"][0])
+    assert after["ExecStart"][0].endswith("-m rospider_host end-trial")
 
 
 def test_the_settings_and_the_setup_file_as_delivered_are_right(root: Path) -> None:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""host/install [--root FOLDER] --board NAME --robot NAME --power NAME [--owner ACCOUNT]
+"""host/install [--root FOLDER] --board NAME --robot NAME --power NAME [--owner ACCOUNT] [--release FILE.list]
 
 Makes a Linux system the host of a robot: setup service, update service, accounts, SSH with keys only, firewall, names
 of the devices, limits of the board. Run it as administrator on the robot, or with --root on a system that is being
@@ -13,9 +13,13 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 from typing import Any
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    sys.exit("The host services need Python 3.11 or later. Nothing was changed.")
 
 HERE = Path(__file__).resolve().parent
 TREE = HERE.parent
@@ -29,8 +33,9 @@ NEEDED = {
     "sshd": "openssh-server",
     "systemd-run": "systemd",
 }
+TIME = "systemd-timesyncd"  # a service, not a tool. Keeps the last time on the card
 FOLDERS = ("usr/local/sbin", "usr/local/bin", "usr/sbin", "usr/bin", "sbin", "bin")
-ENABLED = ["rospider-firewall.service", "rospider-setup.service", "rospider-update.socket", "systemd-timesyncd.service"]
+ENABLED = ["rospider-firewall.service", "rospider-setup.service", "rospider-update.socket", f"{TIME}.service"]
 CONTROL = ["rospider-guard.service", "rospider-motion.service"]
 OTHERS = {
     "web": "rospider-web.service",
@@ -93,8 +98,17 @@ def limits(board: dict[str, Any], folder: Path) -> dict[str, str]:
     return {unit: head + "\n".join(lines) + "\n" for unit, lines in found.items()}
 
 
-def missing(root: Path) -> list[str]:
-    return [package for tool, package in NEEDED.items() if not any((root / f / tool).exists() for f in FOLDERS)]
+def updated_by_its_maker(board: str) -> bool:
+    """A board with card/ has a system that is described here and replaced as a whole. Every other one updates itself."""
+    return not (TREE / "boards" / board / "card").is_dir()
+
+
+def missing(root: Path, board: str) -> list[str]:
+    needed = NEEDED | ({"unattended-upgrade": "unattended-upgrades"} if updated_by_its_maker(board) else {})
+    found = [package for tool, package in needed.items() if not any((root / f / tool).exists() for f in FOLDERS)]
+    if not any((root / f / f"{TIME}.service").exists() for f in ("usr/lib/systemd/system", "lib/systemd/system")):
+        found.append(TIME)
+    return found
 
 
 def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
@@ -119,10 +133,11 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
     for old in package.glob("*.py"):
         if not (HERE / "rospider_host" / old.name).exists():
             old.unlink()
-    for source in sorted((HERE / "files").rglob("*")):
-        if source.is_file():
-            owners = source.name in ("allowed-signers", "release-page")
-            write(str(source.relative_to(HERE / "files")), source.read_text(), replace=not owners)
+    for tree in ("files", "updates") if updated_by_its_maker(board) else ("files",):
+        for source in sorted((HERE / tree).rglob("*")):
+            if source.is_file():
+                owners = source.name in ("allowed-signers", "release-page")
+                write(str(source.relative_to(HERE / tree)), source.read_text(), replace=not owners)
 
     write("etc/udev/rules.d/71-rospider.rules", device_rules(robot_file, board_file))
     units = root / "etc/systemd/system"
@@ -134,7 +149,9 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
     if watchdog.get("hardware"):
         text = f"# A computer that hangs starts again.\n[Manager]\nRuntimeWatchdogSec={watchdog.get('seconds', 16)}\n"
         write("etc/systemd/system.conf.d/50-rospider.conf", text)
-    write("etc/rospider-host/host.json", json.dumps({"board": board, "owner": owner, "wifi": "wlan0"}) + "\n")
+    services = sorted(file.name for file in board_folder.glob("card/mkosi.extra/etc/systemd/system/*.service"))
+    about = {"board": board, "owner": owner, "wifi": "wlan0", "services": services}
+    write("etc/rospider-host/host.json", json.dumps(about) + "\n")
     settings = f'format = 1\nrobot = "{robot}"\nboard = "{board}"\npower = "{power}"\n'
     write("etc/rospider/robot.toml", settings, replace=False)
     (root / "etc/rospider-host/setup").mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -145,6 +162,24 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
         write(f"etc/ssh/rospider/{owner}", keys.read_text(), replace=False)
 
     subprocess.run(["systemctl", f"--root={root}", "enable", "--quiet", *ENABLED], check=True)
+
+
+def add_release(root: Path, file: Path) -> None:
+    """Puts a release on the system. The first one is the good one, and starts with the computer."""
+    sys.path.insert(0, str(HERE))
+    sys.dont_write_bytecode = True
+    from rospider_host.files import Place
+    from rospider_host.releases import Failed, Notes, Releases
+
+    releases = Releases(Place(root))
+    try:
+        version = releases.add(file)
+    except (Failed, OSError) as error:
+        raise SystemExit(f"The host is installed, but not the release {file}: {error}") from None
+    if releases.notes().good:
+        print(f"Release {version} is on this computer, and another one in use. docs/how-to/own-release.md: try it.")
+    else:
+        releases.note(Notes(good=version))
 
 
 def take_effect() -> None:
@@ -170,13 +205,14 @@ def main() -> int:
         parser.add_argument(f"--{kind}", required=True, choices=names)
     parser.add_argument("--power", required=True, help="what feeds the servos, as named in the robot file")
     parser.add_argument("--owner", default="ubuntu", help="the account that the keys of the setup file open")
+    parser.add_argument("--release", type=Path, metavar="FILE.list", help="made by deploy/build-release: starts with it")
     given = parser.parse_args()
     root = given.root.resolve()
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", given.owner):
         parser.error("--owner is not the name of an account")
     if root == Path("/") and os.geteuid() != 0:
         parser.error("needs the administrator; or give --root")
-    if packages := missing(root):
+    if packages := missing(root, given.board):
         print(f"These packages are missing: apt install {' '.join(packages)}", file=sys.stderr)
         return 1
     if root == Path("/") and not any(
@@ -186,6 +222,8 @@ def main() -> int:
         print(f"{given.owner} has no SSH key here, and SSH with a password ends now. Add a key first.", file=sys.stderr)
         return 1
     install(root, given.board, given.robot, given.power, given.owner)
+    if given.release:
+        add_release(root, given.release)
     if root == Path("/"):
         take_effect()
         print("Done. Start the computer again.")

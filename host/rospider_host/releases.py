@@ -9,12 +9,15 @@
 `trial` becomes `tried` before that release is started, so it starts once. Only a passed check makes it good.
 """
 
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
 import re
 import shutil
 import sys
+from collections.abc import Generator
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -99,6 +102,20 @@ class Releases:
         told["time"] = wall_time() or ""
         write_json(self.place.host_var / "last.json", {k: v for k, v in told.items() if v or k == "ok"})
         print(f"{action} {version}: {error or 'done'} {message}".strip())
+
+    @contextlib.contextmanager
+    def working(self) -> Generator[None]:
+        """One change at a time, and none while a release is on trial."""
+        self.place.host_run.mkdir(parents=True, exist_ok=True)
+        with (self.place.host_run / "lock").open("ab") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise Failed("busy", "Another change of the release is at work.") from None
+            notes = self.notes()
+            if notes.trial or notes.tried:
+                raise Failed("busy", f"Release {notes.trial or notes.tried} is on trial.")
+            yield
 
     # ---- checking a list
 
@@ -218,10 +235,17 @@ class Releases:
             except (ToolFailed, OSError) as error:
                 print(f"Release {version} cannot be started: {error}", file=sys.stderr)
                 self.stop()
+                if trial:
+                    tried = replace(notes, trial="", tried=version)
+                    self.last(self.trial_action(tried), version, "trial_failed", f"It cannot be started: {error}")
+                    self.note(replace(tried, tried=""))
                 continue
             self.clean()
             return 0
-        print("There is no release on this computer. SSH works; docs/how-to say how to add one.", file=sys.stderr)
+        if notes == Notes():  # a new computer; nothing is wrong with it
+            print("There is no release on this computer yet. docs/how-to/own-release.md says how to add one.")
+            return 0
+        print("No release on this computer can be started. SSH works.", file=sys.stderr)
         return 1
 
     def try_out(self, version: str) -> None:
@@ -257,6 +281,16 @@ class Releases:
         self.start(notes.good, trial=False)
         self.clean()
 
+    def finish_trial(self) -> None:
+        """After the judge itself was ended: without a verdict the release has failed. Changes nothing after one."""
+        notes = self.notes()
+        if notes.tried:
+            self.give_up("Its check was ended before it had a result.")
+        elif not self.running():
+            self.boot()
+        elif self.running() == notes.good:
+            remove(self.place.run / "on-trial")
+
     # ---- for the administrator, over SSH
 
     def add(self, file: Path) -> str:
@@ -290,11 +324,15 @@ class Releases:
         """The first release becomes the good one at once; every other goes on trial."""
         if not self.file(version).exists():
             raise Failed("no_previous", f"Release {version} is not on this computer. Add it first.")
-        if self.notes().good:
-            self.try_out(version)
-        else:
-            self.note(Notes(good=version))
-            self.start(version, trial=False)
+        with self.working():
+            good = self.notes().good
+            if version == good:
+                raise Failed("not_newer", f"Release {version} is the good one already.")
+            if good:
+                self.try_out(version)
+            else:
+                self.note(Notes(good=version))
+                self.start(version, trial=False)
 
 
 def copy(source: Path, to: Path) -> tuple[str, int]:

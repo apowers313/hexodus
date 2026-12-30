@@ -1,0 +1,7 @@
+[Unit]
+Description=Robot: go back from a release whose judge was ended
+
+[Service]
+Type=oneshot
+Environment=PYTHONPATH=/usr/lib/rospider-host PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m rospider_host end-trial

@@ -41,11 +41,17 @@ def main(place: Place) -> int:
 
 
 def check(place: Place, version: str, sensors_before: list[str]) -> str:
-    """What is wrong. Empty: nothing."""
+    """What is wrong. Empty: nothing.
+
+    The programs asked here are the ones on trial. Whatever they answer, also what no program should, is a reason to go
+    back and never ends the judge.
+    """
     try:
         wrong = guard(place.run / "watch.sock", version)
     except (OSError, ValueError) as error:
         return f"The safety program does not answer: {error}"
+    except Exception as error:
+        return f"The safety program gives an answer that nobody understands: {error!r}"
     if wrong:
         return wrong
     if not web(place.run / "api.sock"):
@@ -82,13 +88,14 @@ def web(path: Path) -> bool:
 def sensors(place: Place) -> list[str]:
     """Names of the sensors that deliver something now. robot.json is the description of the running robot."""
     found: list[str] = []
-    for sensor in read_json(place.run / "robot.json").get("sensor", []):
+    described: Any = read_json(place.run / "robot.json").get("sensor")
+    for sensor in cast(list[Any], described) if isinstance(described, list) else []:
         try:
             with Line(place.run / sensor["socket"], 12) as line:
                 line.send({"want": {sensor["kinds"][0]: "raw"}, "wait_ms": 5000})
                 if "number" in line.read():
                     found.append(sensor["name"])
-        except (OSError, ValueError):
+        except Exception:  # not there, or not described as we know it: it delivers nothing
             continue
     return found
 

@@ -21,12 +21,24 @@ card=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)")
 [ -b "$device" ] && [ -n "$card" ] || stop "there is no $spare"
 [ "$(lsblk -no PKNAME "$device")" = "$card" ] || stop "$device is on another card"
 ! findmnt -n "$device" > /dev/null || stop "$device is in use"
+[ "$(lsblk -no PKNAME "$(readlink -f /dev/disk/by-partlabel/rescue)")" = "$card" ] || stop "rescue is on another card"
 [ "$(blockdev --getsize64 "$device")" -gt $(($(du -sxB1 "$new" | cut -f1) + 1000000000)) ] || stop "$device is too small"
+
+# What the starter would start now must be the running system: the spare is about to be erased.
+rescue=$(mktemp -d)
+mount /dev/disk/by-partlabel/rescue "$rescue"
+trap 'umount "$rescue"; rmdir "$rescue"' EXIT
+good=$(cat "$rescue/good" 2> /dev/null || true)
+case $good in system-a | system-b) ;; *) good=system-a ;; esac # as starter/init reads it
+[ "$good" = "$here_now" ] || stop "$good is noted as the good system, and $here_now runs. Wait until this one is marked" \
+  "(journalctl -u mark-good says why it is not), or choose by hand: README.md, 'A newer system, on the running robot'"
+rm -f "$rescue/try" # an earlier system that was never tried
+sync -f "$rescue"
 
 mkfs.ext4 -q -F -L "$spare" "$device"
 to=$(mktemp -d)
 mount "$device" "$to"
-trap 'umount "$to"; rmdir "$to"' EXIT
+trap 'umount "$to" "$rescue"; rmdir "$to" "$rescue"' EXIT
 cp -a "$new/." "$to/"
 
 # What belongs to this robot is never part of the system that was built: network, keys, identity, settings, calibration.
@@ -46,14 +58,9 @@ for file in /var/lib/rospider/*; do
 done
 sync -f "$to"
 
-rescue=$(mktemp -d)
-mount /dev/disk/by-partlabel/rescue "$rescue"
-echo "$here_now" > "$rescue/good.new"
 echo "$spare" > "$rescue/try.new"
-sync "$rescue/good.new" "$rescue/try.new"
-mv "$rescue/good.new" "$rescue/good"
+sync "$rescue/try.new"
 mv "$rescue/try.new" "$rescue/try"
 sync -f "$rescue"
-umount "$rescue"
-rmdir "$rescue"
+touch /run/rospider/host-update # the system check on the page tells it; gone after the restart
 echo "$spare is written. It is tried once at the next start; $here_now stays the good one until it has proved healthy."

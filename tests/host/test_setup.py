@@ -266,6 +266,37 @@ def test_only_the_card_of_the_start_counts(computer: Computer) -> None:
     assert setup.partition(computer.place) is None
 
 
+def test_a_network_tool_that_refuses_leaves_everything_as_it_was(
+    computer: Computer, folder: Path, laptop: str, helper: str
+) -> None:
+    """For example because another file in /etc/netplan is broken."""
+    place = computer.place
+    (folder / "setup.toml").write_text("format = 1\nssh_keys = []\n[wifi]\nnetwork = 'old'\npassword = 'password-1'\n")
+    assert setup.apply(place, folder)
+    before = everything(computer.root / "etc/ssh") + everything(place.secrets) + everything(place.root / "etc/netplan")
+    (computer.root / "tools/netplan").write_text("#!/bin/sh\necho 'other.yaml is broken' >&2\nexit 1\n")
+    (folder / "setup.toml").write_text(full(laptop, helper))
+    assert not setup.apply(place, folder)
+    assert "Nothing was changed" in (folder / "result.txt").read_text()
+    after = everything(computer.root / "etc/ssh") + everything(place.secrets) + everything(place.root / "etc/netplan")
+    assert after == before
+    assert not result(computer).page
+
+
+def test_a_card_that_is_full_in_the_middle_is_told_as_it_is(
+    computer: Computer, folder: Path, laptop: str, helper: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full_card(*_: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(setup, "computer_name", full_card)
+    (folder / "setup.toml").write_text(full(laptop, helper))
+    assert not setup.apply(computer.place, folder)
+    told = (folder / "result.txt").read_text()
+    assert "ONLY IN PART" in told and "No space left" in told and "Nothing was changed" not in told
+    assert not result(computer).ok
+
+
 # ---------------------------------------------------------------- power cuts
 
 

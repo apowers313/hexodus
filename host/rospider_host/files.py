@@ -23,6 +23,7 @@ class Place:
         self.host_etc = root / "etc/rospider-host"  # host.json, board.toml, allowed-signers, release-page
         self.host_run = root / "run/rospider-host"  # in memory, only for the administrator
         self.host_var = root / "var/lib/rospider-host"  # releases, and what the setup file set
+        self.fetched = root / "var/lib/rospider-fetch"  # downloads; the one place that rospider-fetch can reach
         self.secrets = self.etc / "secrets"
         self.release = self.run / "release"  # where the running release is mounted
 

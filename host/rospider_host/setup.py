@@ -88,13 +88,17 @@ def partition(place: Place) -> str | None:
 
 
 def apply(place: Place, folder: Path) -> bool:
-    """True when the file was applied. Everything else stays as it was before."""
+    """True when the file was applied. A file with a mistake changes nothing."""
     file, state = folder / setupfile.NAME, place.host_var / "setup.json"
     wrong: list[Mistake] = []
+    begun = False
     try:
         raw = finish_erasing(place, file, file.read_bytes())
         setup, text = setupfile.read(raw)
         check(place, setup, text)
+        if setup.wifi:
+            wifi(place, setup.wifi)  # first: the one step that can still be refused, and then it leaves no trace
+        begun = True
         carry_out(place, setup, read_json(state))
         erase(place, file, raw)
         tidy(folder)
@@ -111,7 +115,7 @@ def apply(place: Place, folder: Path) -> bool:
         wrong = refused.mistakes
     now = read_json(state)
     firewall(bool(now.get("page")))
-    tell(place, folder, now, wrong)
+    tell(place, folder, now, wrong, begun)
     return not wrong
 
 
@@ -143,8 +147,6 @@ def carry_out(place: Place, setup: Setup, before: dict[str, Any]) -> None:
         write(place.root / "etc/ssh/rospider" / owner, lines)
     if setup.assistant_key is not None:
         assistant(place, setup.assistant_key)
-    if setup.wifi:
-        wifi(place, setup.wifi)
     computer_name(place, name)
     certificate.ensure(place, name, released(place))
     write_json(place.host_var / "setup.json", {"name": name, "page": page}, 0o600)
@@ -272,7 +274,7 @@ def tidy(folder: Path) -> None:
             item.unlink()
 
 
-def tell(place: Place, folder: Path, state: dict[str, Any], wrong: list[Mistake]) -> None:
+def tell(place: Place, folder: Path, state: dict[str, Any], wrong: list[Mistake], begun: bool) -> None:
     """The result beside the file, for `web` and the display, and in the system log."""
     page = bool(state.get("page"))
     write_json(
@@ -280,12 +282,15 @@ def tell(place: Place, folder: Path, state: dict[str, Any], wrong: list[Mistake]
         {"format": 1, "page": page, "ok": not wrong, **({"message": str(wrong[0])[:400]} if wrong else {})},
     )
     now = wall_time()
-    lines = [
-        f"{now + ': ' if now else ''}The setup file was {'NOT applied. Nothing was changed' if wrong else 'applied'}."
-    ]
+    how, then = "applied", "Correct it and start the robot again."
+    if wrong and begun:  # by now only a full or broken card can stop us
+        how, then = "applied ONLY IN PART", "The robot tries it again at every start."
+    elif wrong:
+        how = "NOT applied. Nothing was changed"
+    lines = [f"{now + ': ' if now else ''}The setup file was {how}."]
     lines += [str(mistake) for mistake in wrong]
     if wrong:
-        lines.append("Correct it and start the robot again. Until then its passwords, if it holds any, stay in it.")
+        lines.append(f"{then} Until then its passwords, if it holds any, stay in it.")
     if name := state.get("name"):
         lines.append(f"Name of the robot: {name}")
         lines.append(f"Web page: https://{name}.local:8443" if page else "Web page: off")

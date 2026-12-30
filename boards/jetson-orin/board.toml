@@ -13,7 +13,7 @@ memory_mib = { motion = 150, web = 200, camera = 700, ros_bridge = 200, lidar = 
 
 [compute]
 backend = "cuda"
-toolkit = "12.6"
+toolkit = "13.2"
 host_libraries = "gpu-libraries.txt"
 
 [watchdog]
