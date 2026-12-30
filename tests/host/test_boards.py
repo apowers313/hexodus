@@ -183,7 +183,7 @@ def card() -> Iterator[Path]:
         yield folder
 
 
-def put_on_spare(card: Path) -> subprocess.CompletedProcess[str]:
+def put_on_spare(card: Path, change: str = "") -> subprocess.CompletedProcess[str]:
     """In the sandbox, as if on the robot. Every tool that could write to a disk is a fake."""
     script = f"""set -e
         for at in /run /etc/ssh /var/lib; do mount -t tmpfs tmpfs $at; done
@@ -192,8 +192,9 @@ def put_on_spare(card: Path) -> subprocess.CompletedProcess[str]:
         echo zero > /var/lib/rospider/calibration.toml
         export CARD=/src/{card.relative_to(TREE)}
         export NANO_WORK=$CARD/work PATH=$CARD/tools:$PATH
+        {change}
         /src/boards/jetson-nano/card/put-on-spare
-        test -e /run/rospider/host-update"""
+        test ! -d /run/rospider || test -e /run/rospider/host-update"""
     command = [TREE / "tools/sandbox/enter", "sh", "-c", script]
     return subprocess.run(command, capture_output=True, text=True)
 
@@ -209,6 +210,18 @@ def test_a_new_system_is_written_beside_the_good_one_and_tried_once(card: Path) 
     assert (card / "spare/etc/ssh/rospider/owner").read_text() == "key\n"
     assert (card / "spare/var/lib/rospider/calibration.toml").read_text() == "zero\n"
     assert not (card / "spare/var/lib/rospider/recordings").exists()
+
+
+def test_a_system_from_before_the_host_services_can_be_replaced(card: Path) -> None:
+    done = put_on_spare(card, "rmdir /run/rospider")
+    assert done.returncode == 0, done.stderr
+
+
+def test_nothing_is_written_when_nobody_could_log_in(card: Path) -> None:
+    done = put_on_spare(card, ": > /etc/ssh/rospider/owner")
+    assert done.returncode == 1
+    assert "Nothing was changed: there is no SSH key" in done.stderr
+    assert not (card / "calls").exists()
 
 
 def test_the_good_system_is_never_erased(card: Path) -> None:

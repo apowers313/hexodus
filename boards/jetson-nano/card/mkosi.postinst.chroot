@@ -16,6 +16,8 @@ for kernel in /usr/lib/modules/*; do depmod "${kernel##*/}"; done
 ldconfig
 systemctl enable ssh.socket sshd-keygen.service systemd-networkd systemd-resolved systemd-timesyncd avahi-daemon \
   nano-power wake-gpu starter-watchdog-off mark-good
+# Ubuntu's own firewall service is empty, and would wipe ours (rospider-firewall) if it ran after it.
+systemctl disable nftables.service
 # A start-up step that waits for the network or the clock alone took 34 s.
 systemctl mask systemd-networkd-wait-online.service systemd-time-wait-sync.service apt-daily.timer apt-daily-upgrade.timer
 ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf

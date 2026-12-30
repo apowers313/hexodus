@@ -9,6 +9,9 @@ new=$work/system
 for file in boot/Image boot/start.dtb boot/cmdline etc/rospider-host/host.json; do
   [ -s "$new/$file" ] || stop "$new/$file is missing. Run card/build-system first"
 done
+# The new system lets in only the keys of this folder, and could still prove healthy with nobody able to log in.
+[ -n "$(cat /etc/ssh/rospider/* 2> /dev/null)" ] || stop "there is no SSH key in /etc/ssh/rospider, so nobody could log in to the new" \
+  "system. Put yours into /etc/ssh/rospider/ACCOUNT"
 here_now=$(findmnt -no PARTLABEL /)
 case $here_now in
   system-a) spare=system-b ;;
@@ -62,5 +65,6 @@ echo "$spare" > "$rescue/try.new"
 sync "$rescue/try.new"
 mv "$rescue/try.new" "$rescue/try"
 sync -f "$rescue"
-touch /run/rospider/host-update # the system check on the page tells it; gone after the restart
+# The system check on the page tells it; gone after the restart. A system without our programs has no such folder.
+[ ! -d /run/rospider ] || touch /run/rospider/host-update
 echo "$spare is written. It is tried once at the next start; $here_now stays the good one until it has proved healthy."
