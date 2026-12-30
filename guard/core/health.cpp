@@ -9,10 +9,10 @@ namespace rospider::guard {
 
 namespace {
 
-constexpr double kGravitySeconds = 0.5;    // how slowly gravity corrects the turn rates
-constexpr double kJudgeSeconds = 10;       // battery (10.4)
-constexpr double kHoldSettles = 0.2;       // s after a first target in which "limp" is an old answer
-constexpr double kLostFor = 1;             // s without any answer about a servo, after which each more counts as silence
+constexpr double kGravitySeconds = 0.5;  // how slowly gravity corrects the turn rates
+constexpr double kJudgeSeconds = 10;     // battery (10.4)
+constexpr double kHoldSettles = 0.2;     // s after a first target in which "limp" is an old answer
+constexpr double kLostFor = 1;           // s without any answer about a servo, after which each more counts as silence
 constexpr std::size_t kMostReadings = 32;  // more never fit into a round
 
 using Vector = std::array<double, 3>;
