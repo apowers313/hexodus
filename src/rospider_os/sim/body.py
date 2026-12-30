@@ -19,11 +19,12 @@ COUNT = radians(240) / 1000  # radians of one count of a servo
 STEP = 0.002  # seconds
 GRAVITY = 9.81
 
-# How a servo moves, from measurements by others on this kind of robot, legs in the air (section 17).
-DEAD_TIME = 0.025  # seconds from command to first movement
-LAG = 0.030  # seconds
-TOP_SPEED = 3.3  # rad/s
-DEAD_ZONE = 3 * COUNT  # a servo stops this far short of its target
+# How a servo moves. All but the top speed was fitted to a ROSpider with its feet in the air on 2026-12-30: 56 moves of
+# single joints (24 counts in 0.1 or 0.5 s) and its walk in the air, by giving the same commands to this model.
+DEAD_TIME = 0.025  # seconds from command to first movement. Two counts were passed after 41 to 59 ms (gripper, 0.1 s)
+LAG = 0.020  # seconds. Walking, a joint was 100 ms behind the target last sent, which lies one round ahead
+TOP_SPEED = 3.3  # rad/s, measured by others
+SHORT = 3 * COUNT  # friction stops a servo 0 to this far short of its target: 1.6 counts on average in single moves
 
 # Heat. None of it is measured: only its size and direction are plausible.
 ROOM = 25.0  # degrees C
@@ -51,6 +52,7 @@ class Servos:
         self._zero = np.array(zero if zero is not None else [0.0] * n)
         self._top_speed = np.array([max(TOP_SPEED, j.speed) for j in joints])
         self.lag = LAG
+        self.short = SHORT * (7 * np.arange(n) % 5) / 4  # which servo has how much friction is made up
 
         self.angle = np.zeros(n)  # where the joint is
         self.wanted = np.zeros(n)  # where the servo alone, without a load, would be
@@ -147,7 +149,7 @@ class Servos:
             t, what = self._waiting.popleft()
             what(t)
         away = self._setpoint(now) - self.wanted
-        speed = np.sign(away) * np.maximum(np.abs(away) - DEAD_ZONE, 0.0) / max(self.lag, STEP)
+        speed = np.sign(away) * np.maximum(np.abs(away) - self.short, 0.0) / max(self.lag, STEP)
         self.wanted += np.clip(speed, -self._top_speed, self._top_speed) * STEP
         limp = ~self.on
         self.wanted[limp] = self.angle[limp]

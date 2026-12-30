@@ -20,9 +20,13 @@ from rospider_os.sim.judge import Judge
 from rospider_os.sim.packets import READS, STORES, Function, Parser, Sub, packet
 
 LINE_BYTE = 1e-5  # seconds a byte takes at 1 Mbit/s
-MOVE = 10 * 10 / 115200  # seconds of the servo wire for one target or order
-READ = (0.0024, 0.0030)  # shortest and longest reading; 2.7 ms on average (measured by others)
-NO_ANSWER = 0.005
+# Measured on a ROSpider on 2026-12-30, from raw packets with the time the computer sent or got them.
+MOVE = 0.001  # seconds of the servo wire for one target: a question behind 1 to 24 waited 0.95 to 1.04 ms for each
+READ = (0.0015, 0.0026, 0.0017)  # shortest, longest and most frequent reading, without the computer's line. With it
+# 62,237 questions for a position took 2.14 ms on average, 90 percent of them 1.9 to 2.7 ms
+NO_ANSWER = 0.0048  # a number that no servo has: 4.94 ms with the line, middle of 40 questions
+UNANSWERED = 1 / 9000  # share of questions that a sound servo leaves open: 19 of about 170,000
+UNANSWERED_AFTER = 0.0062  # seconds until the board says so: 6.3 and 6.6 ms with the line, only two were timed
 BUFFER = 2047  # bytes that can wait in front of the servo wire
 BATTERY_EVERY, MOTION_EVERY, GAMEPAD_EVERY = 1.05, 1 / 114, 0.05
 START = 1.0  # seconds from a reset to the first report
@@ -72,6 +76,7 @@ class Board:
         self.gamepad: Gamepad | None = None
         self.damaged = 0.0  # share of packets that are damaged, in both directions
         self.lost = 0.0  # the same for packets that vanish
+        self.unanswered = UNANSWERED  # share of questions that a servo leaves open
         self.hung = False  # by hang(), until reset()
 
         # What tests look at.
@@ -86,7 +91,7 @@ class Board:
         self._orders: deque[tuple[float, int, bytes, int]] = deque()  # arrival, function, payload, bytes in the buffer
         self._waiting = 0  # bytes in the buffer
         self._wire_free = now
-        self._answer: tuple[float, bytes] | None = None  # of the reading that is on the wire
+        self._answer: tuple[float, bytes, bool] | None = None  # of the reading on the wire; True: none will come
         self._out: deque[tuple[float, bytes]] = deque()
         self._out_free = now
         self._buttons: list[tuple[float, int, int]] = []
@@ -193,9 +198,9 @@ class Board:
         while self._arriving and self._arriving[0][0] <= t:
             self._receive(t, self._arriving.popleft()[1])
         if self._answer and self._answer[0] <= t:
-            _, request = self._answer
+            _, request, lost = self._answer
             self._answer, self._wire_free = None, t
-            self._reply(t, Sub(request[0]), request[1])
+            self._reply(t, Sub(request[0]), request[1], lost)
         if not self._answer and self._orders and max(self._orders[0][0], self._wire_free) <= t:
             _, function, payload, size = self._orders.popleft()
             self._waiting -= size
@@ -339,16 +344,18 @@ class Board:
                     (self.servos.release if sub == Sub.RELEASE else self.servos.hold)(t + MOVE, i)
         else:
             silent = self._reached(rest[0]) is None or not self.supply
-            self._answer = (t + (NO_ANSWER if silent else self._random.uniform(*READ)), payload)
+            lost = not silent and self._random.random() < self.unanswered
+            takes = NO_ANSWER if silent else UNANSWERED_AFTER if lost else self._random.triangular(*READ)
+            self._answer = (t + takes, payload, lost)
 
     def _reached(self, number: int) -> int | None:
         i = self.servos.index.get(number)
         return None if i is None or self.servos.silent[i] else i
 
-    def _reply(self, t: float, sub: Sub, number: int) -> None:
+    def _reply(self, t: float, sub: Sub, number: int, lost: bool) -> None:
         self.counts["reads"] += 1
         i, form = self._reached(number), READS[sub]
-        if i is None or not self.supply:
+        if i is None or lost or not self.supply:
             values = b"\xff" + bytes(struct.calcsize(form))
         else:
             if sub == Sub.POSITION:
