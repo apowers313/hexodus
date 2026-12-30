@@ -38,8 +38,12 @@ docs() {
 compile() { # folder, further arguments for cmake
   local folder=$1
   shift
-  $dev cmake -S . -B "$folder" -G Ninja "$@" >/dev/null
-  $dev cmake --build "$folder" -j $jobs
+  mkdir -p build
+  { # one after the other, for checks that run side by side
+    flock 9
+    $dev cmake -S . -B "$folder" -G Ninja "$@" >/dev/null 9>&-
+    $dev cmake --build "$folder" -j $jobs 9>&-
+  } 9>"$folder.lock"
 }
 
 build() { # the same, and runs the tests in C++
