@@ -1,6 +1,6 @@
 # Architecture of rospider-os
 
-Status: being built. What is measured on a robot is marked so; everything else is design. **No servo has been moved by this software yet.**
+Status: the first release is built and tested in the simulator; no release has been published. What is measured on a robot is marked so. **No servo has been moved by this software yet.** To use the software, begin with the [documentation](docs/README.md); this document is about its inside.
 
 This document tells a capable engineer how the software is cut into parts, what passes between them, and why. rospider-os is an
 open source, general-purpose stack for small robots. Its first robot is the ROSpider; nothing outside that robot's own folders assumes it.
@@ -361,8 +361,8 @@ memory, priority, core and device rights are written in one place.
   same programs and settings.
 
 **On a laptop none of this is needed.** Guard, motion, web, Python client, lidar reader, recorder and simulator form one Python package with the guard already
-compiled inside. A newcomer needs `pip install` and `python -m rospider_os.sim`. The simulator listens on loopback only and prints `ROSPIDER_ADDRESS` and a throwaway `ROSPIDER_KEY` to paste, and the command that starts the assistant's tools with a key of their own; `--gait DIR` runs an own gait. The simulated robot is
-delivered calibrated. ROS is added with the container image, built for arm64 and x86; `laptop.launch.py` runs in it.
+compiled inside. A newcomer needs `pip install` and `python -m rospider_os.sim`. The simulator listens on loopback only and prints `ROSPIDER_ADDRESS`, a throwaway `ROSPIDER_KEY` and `ROSPIDER_RUN`, the folder of its sockets, to paste, and the command that starts the assistant's tools with a key of their own; `--gait DIR` runs an own gait. The simulated robot is
+delivered calibrated. ROS comes from the sandbox, a file tree with Ubuntu 26.04 and ROS 2 that needs no root: `tools/sandbox/ros` runs the bridge there beside the simulator.
 
 ### 7.3 Programs on the Nano
 
@@ -890,7 +890,7 @@ The file also holds, for each joint, the offset stored in its servo. At start th
 
 ### 10.6 What stays unsafe
 
-This list belongs on the first page of `SAFETY.md`.
+[`SAFETY.md`](SAFETY.md) begins with this list, in words for owners. Change both together.
 
 - **The computer loses power, or hangs where no hardware watchdog works: nothing in software can act.** The servos hold their last targets until they get too hot or the battery is
   empty. Then the robot drops. The control board has no time limit of its own (read in the published firmware, not provoked).
@@ -1464,7 +1464,7 @@ the Zenoh transport lacks them.
 - Publishing on `joint_states` or `control_state` from another program does nothing to the robot; nothing that moves it listens there.
 - **Nav2** needs `cmd_vel`, `odom`, `/tf` and `scan`. **MoveIt 2** needs `joint_states`, `robot_description` and the two actions. The limb action's result reports "stopped" or "refused, outside limits" in the
   standard error fields.
-- **Network.** Bridge and ROS programs on the robot share a private network that contains nothing but loopback. The unit template `rospider-ros@.service` starts a program inside it, with `Restart=no` and `MemoryMax=`; a how-to shows it. So neither a transport's open port nor a wrong setting reaches the outside.
+- **Network.** Bridge and ROS programs on the robot share a private network that contains nothing but loopback. The unit template `rospider-ros@.service` starts a program inside it, with `Restart=no` and `MemoryMax=`; [a how-to](docs/how-to/own-program.md#a-ros-program) shows it. So neither a transport's open port nor a wrong setting reaches the outside.
 - **From a laptop:** the launch file `laptop.launch.py` forwards the sockets through SSH, for which `host/install` puts the owner's account into the groups `rospider-ros` and `rospider-sensors`, and starts the same bridge *on the laptop*. Its argument `prefix` is used as namespace and frame prefix. RViz there sees ordinary topics, with no ROS traffic between the machines.
   The bridge on the robot may stay connected: for the guard the two are separate clients, and the lease decides between them. Raw pictures are too large for most Wi-Fi; the compressed topic is meant for this case.
 - Transport: Fast DDS first, because it needs no extra router program. Zenoh is tested once before a release and chosen by the setting `ros.transport`, which also holds for the owner's programs on the robot. On a laptop they need `RMW_IMPLEMENTATION=rmw_zenoh_cpp` in their environment.
@@ -1816,7 +1816,7 @@ The folder `web/` belongs to the account of `web`, `mcp/` to that of `mcp`; nobo
 
 **What a release may expect of the host.** Each release carries its own unit files. When the setup service mounts a release, or the update service for an installation, it links them into `/run/systemd/system` before starting them [S1], so programs and units change and return together. These belong to the host: accounts with fixed numbers, device rules, the
 messages of `update.sock` and `service.sock`, names of secret files, the attach folders for GPU libraries and for the camera library with its adapter, and the setup and update services. The host has one number for this set, `host = 1`. The signed list names the number the release needs. The update service refuses a release that
-needs a newer one and says: run the host script; a how-to names it.
+needs a newer one and says: run the host script ([how](docs/how-to/own-release.md#a-release-that-needs-a-newer-host)).
 
 **The update service** is a small program on the host, outside every release, so that a bad release cannot break the way back. It runs as administrator, is started by a request on `update.sock`, and only the account of `web` may connect. A request is one line of JSON, at most 200 bytes. It accepts these seven and
 refuses everything else, unknown fields included:
@@ -1912,10 +1912,10 @@ boards/jetson-nano/  jetson-orin/  raspberry-pi/  laptop/
 host/              setup service, update service
 deploy/            Dockerfile, systemd units of the release, release scripts
 contracts/         made from messages/ and errors.py: schemas/, errors.json, errors.hpp; written by hand: examples/
-docs/              tutorials, how-to, reference, decisions/
+docs/              tutorials/, how-to/, reference/, decisions/, interfaces/ (Python); README.md lists the pages
 tests/             tests of the shared parts; whole-system scenarios, named after section 19; board/ and robot/, run on a robot;
                    robots/small/, a made-up robot
-tools/             setup, dev, check; sandbox/ with Ubuntu 26.04 and ROS 2 for tests without root
+tools/             setup, dev, check, wheels, reference.py (writes docs/reference/); sandbox/ with Ubuntu 26.04 and ROS 2 for tests without root
 third_party/       two C++ headers from others: JSON reader and test framework
 ```
 
@@ -1970,30 +1970,26 @@ Expected time for "every change": 15 minutes.
 
 ## 18. Documentation
 
+[docs/README.md](docs/README.md) lists every page. A test fails when a page is missing there.
+
 | Document | For whom | Kept true by |
 |---|---|---|
-| `README.md` | Anyone: what it is, a picture, the simulator in three commands | tutorial test |
-| `SAFETY.md` | Everyone who switches a robot on. Starts with section 10.6 | a test asks that each state and rule named there exists |
-| `ARCHITECTURE.md` | Engineers: this document, shortened to sections 3 to 10 as they are built | read at each minor release |
-| Tutorials: first walk in the simulator; first start of a real robot on a stand; a first Python program; a first ROS program | Newcomers | run as tests, where no robot is needed |
-| How-to: fill in the setup file; open the page and install its certificate, also for Python programs; forgotten password and lost laptop; ROS programs on the robot; ROS on a laptop; new gait, new sensor, new computation, new board, new robot, recover a robot that does not start; the pages below | Owners, contributors | new board, new robot and recovery name the test that proves success |
-| Reference: settings, ROS table, web interface, tools, setup file, error codes | Users | **generated** from code |
+| `README.md` | Anyone: what it is, a picture, the simulator in five commands, the state of each board | `tests/package.py` takes the same steps on every Python |
+| `SAFETY.md` | Everyone who switches a robot on. Starts with section 10.6 | a test: each code in it exists, each reason to stop or lie down is in it, the numbers are those of the robot file |
+| `ARCHITECTURE.md` | Engineers | read at each release |
+| `docs/tutorials/`: simulator, Python, ROS 2, own gait | Newcomers | their programs run in `tests/test_docs.py` and `ros/simulated.py`. The clicks of the first one are covered by the tests of the page |
+| `docs/how-to/` | Owners, contributors, maintainers | code and unit files on them are run or checked by `tests/test_docs.py` and `tests/host/`. What needs a robot says on the page whether anybody has tried it |
+| `docs/reference/`: settings, setup file, ROS, web interface, assistant tools, codes | Users | **made from the code**: `tools/reference.py`, settings by `rospider_os.settings`. `tools/check docs` and a test compare |
+| `docs/interfaces/` | Authors of Python programs and gaits | compared with the code by a test |
 | `docs/decisions/` | Maintainers | never rewritten; replaced by a newer record |
-| `docs/release.md`, with the steps for replacing a signing key | A maintainer after six months away | followed literally at each release |
-| `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md` | As usual | -- |
+| `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md` | As usual | `tests/test_public.py` asks for each changed public name in the change log |
 
-**How-to pages that take the place of features**, because systemd or an existing program already does the work:
+**Some pages take the place of features**, because systemd or an existing program already does the work: [start your own program, or a changed file of ours](docs/how-to/own-program.md),
+[change the release by hand and run the host script](docs/how-to/own-release.md), [replace a servo and recover on a new card](docs/how-to/repair.md). An own program has `Restart=no`, because a restarted program would walk again by itself.
 
-- **Start your own Python program with the robot.** A unit file of about 12 lines to copy: `DynamicUser=yes`, `Restart=no`, `MemoryMax=`, own Python environment under `/srv`, the program key as a credential. `Restart=no`, because a restarted program would walk again by itself.
-- **Try a changed Python file on the robot.** A systemd override with `BindReadOnlyPaths=` over the package in the release, and the variable `ROSPIDER_OWN_BUILD=1` for `web`, with which page and log say "own build". Not for the guard.
-- **Change the release by hand, including one you built yourself.** It is copied over SSH and added with `python3 -m rospider_host` (docs/how-to/own-release.md).
-- **Run the host script** when a release needs a newer host.
-- **Install the camera library**, and compile its adapter (11.6).
-- **Replace a servo.** Set it up while the robot software is stopped (record [0016](docs/decisions/0016-no-servo-settings-written.md)), then calibrate that joint.
-- **Recover on a new card.** Copy `robot.toml`, `calibration.toml` and `gaits/`.
-- **ROS on this robot**, two hints: transforms to the end of the limb can be up to 0.4 s behind while the robot walks, so ask for them with a waiting time of 0.5 s; after the clock has been set for the first time, restart ROS programs that keep old transforms.
+**Convention.** A block of code with a name behind its language, as in `python walk.py`, is taken from the page by a test. `sh` are commands to run, `console` shows commands with their answers.
 
-`CONTRIBUTING.md` asks for the log download with every fault report. The rule for changes: a pull request that changes behavior changes its document too. The ROSpider's hardware facts stay in their own published specification and are linked, not copied.
+The rule for changes: what changes behavior changes its document too. The ROSpider's hardware facts stay in their own published specification and are linked, not copied.
 
 ---
 
@@ -2122,7 +2118,7 @@ Every step runs in simulation first and leaves something that works. The first t
 
 | Step | Result | Shown by |
 |---|---|---|
-| 0 | **Trials 1, 2, 3 and 12 on the robot, on a stand**, with one short script that writes every packet and its time to a file. It stays in `tests/robot/` and is the first step of the tutorial for a real robot | The files, which are the first test data of the simulated board |
+| 0 | **Trials 1, 2, 3 and 12 on the robot, on a stand**, with one short script that writes every packet and its time to a file. It stays in `tests/robot/` and is a step of the [first start](docs/how-to/first-start.md) of a real robot | The files, which are the first test data of the simulated board |
 | 1 | Simulated board with servo model and faults; settings model; robot file | A script moves a simulated servo with real packets; the recordings pass |
 | 2 | Guard: driver, limiter, health, rules, pose lists, and the lease and sockets with take, keep, arm, stand, lie_down, clear_stop and stop. Stands up and lies down. No walking | Fault tests; killing the guard |
 | 3 | The calibration file from trial 12 is in place. The guard on the robot, on a stand; trials 1 to 3 repeated with it | Same recordings pass in simulation |
@@ -2137,6 +2133,9 @@ Every step runs in simulation first and leaves something that works. The first t
 | 12 | Second computer board | Files changed outside `boards/`: none |
 
 Steps 7 to 10 each end with trial 7 repeated, because each adds a heavy program.
+
+**State, December 2026.** Steps 1 to 4 and 6 to 11 are built and pass in the simulator. On the project's Nano, with the servo supply off, the release, the programs of steps 6 to 8 and the camera run (20.3).
+Everything that needs moving servos is open: step 0, the robot parts of steps 3 and 4, and step 5. Step 12 has two folders that nobody has tried.
 
 **First release: steps 1 to 11.** Left out of it on purpose: editing the settings file in the page, downloading recordings in the page, driving by gamepad, video better than JPEG, microphones, wheels, graph search.
 

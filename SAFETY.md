@@ -8,7 +8,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 ## What stays unsafe, whatever the software does
 
 - **Nobody can stop the robot when its computer loses power or hangs.** The servos then keep holding their last position until they get too hot or the
-  battery is empty. Then the robot drops. The control board has no time limit of its own. Some computers restart themselves after a hang (hardware watchdog); that has not been tried on the robot.
+  battery is empty. Then the robot drops. The control board has no time limit of its own. The Jetson Nano restarts itself after a hang, which takes a minute or more. That was seen on the bench, never while the robot stood.
 - **Stop is not an emergency stop.** The button on the page, the Esc key and button K1 on the board all ask a program to act. The only stop in hardware is the
   power switch, and it lets the robot fall.
 - **The control board itself can hang.** Then only its reset button or the power switch brings it back.

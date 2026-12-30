@@ -3,8 +3,8 @@
 The system for the Jetson Nano has its own build of the Linux kernel, with patches. On other boards the kernel comes from the maker of the
 board, and this page is not for you.
 
-**What was tried:** building version 7.3.11 with these scripts, on a PC and with 8 cores in a quarter of an hour, and running it on the robot. Nobody
-has yet changed from one version to the next with these files.
+**What was tried:** building version 7.3.11 with these scripts, on a PC and with 8 cores in a quarter of an hour, and running it on the robot. The project
+has moved once from one series to the next, from 7.2 to 7.3.
 
 ## 1. Choose the version
 
