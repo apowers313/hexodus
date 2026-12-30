@@ -268,8 +268,9 @@ class Hardware:
 
     def plug(self, on: bool) -> None:
         """The USB cable of the board."""
-        if on and not self._board_port:
-            self._board_port = Port(self.board_path)
-        elif not on and self._board_port:
-            self._board_port.close()
-            self._board_port = None
+        with self.lock:
+            if on and not self._board_port:
+                self._board_port = Port(self.board_path)
+            elif not on and self._board_port:
+                self._board_port.close()
+                self._board_port = None

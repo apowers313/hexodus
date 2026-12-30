@@ -1,0 +1,476 @@
+"""Lost connections and control: everything runs through the real programs, on the simulated board."""
+
+import contextlib
+import hashlib
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable, Generator
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+from tests.system.driving import WALK, Cable, Joints, Live, Ros, Talk, WallClock, until, walker, watched
+
+from rospider_client import ControlLost, Robot, RobotError
+from rospider_os import clock, paths
+from rospider_os.sim import Simulation
+from rospider_os.sim.world import World
+
+
+def _built() -> bool:
+    try:
+        return paths.guard_program().is_file()
+    except FileNotFoundError:
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
+slow = pytest.mark.slow
+
+ASSISTANT = "assistant-key-of-the-tests"
+WISH = 0.5  # seconds after the last wish in which the ending begins (Q1)
+ENDING = 0.9 + 0.15  # its longest time, and the servos behind it
+HALT = 0.3  # seconds in which everything but a step comes to rest: a joint slows down, the servos follow
+ALONE = 10 + 2  # seconds without anybody, and of sound
+SILENT = 0.25 + 0.1  # seconds: the board counts as silent, and everybody has heard it
+ALL = {"guard", "motion", "web"}
+
+
+@contextlib.contextmanager
+def _robot(*more: str, physics: bool = False, before: Callable[[Simulation], object] = id) -> Generator[Any]:
+    robot = Simulation(physics=physics, programs=ALL | set(more))
+    (robot.folder / "etc/secrets/web/assistant-key").write_text(hashlib.sha256(ASSISTANT.encode()).hexdigest() + "\n")
+    before(robot)
+    with robot, watched(robot) as joints:
+        _whole(robot)
+        yield robot, joints
+
+
+def _state(robot: Simulation) -> dict[str, Any]:
+    return robot.witness.state
+
+
+def _warnings(robot: Simulation) -> set[str]:
+    return {warning["code"] for warning in _state(robot).get("warnings", [])}
+
+
+def _whole(robot: Simulation) -> None:
+    until(lambda: _state(robot)["status"] != "not_known" and "motion_missing" not in _warnings(robot), 20)
+
+
+def _bring(page: Talk, doing: str) -> None:
+    """From lying into the middle of what is asked."""
+    if doing == "lying":
+        return
+    page.get_ready()
+    page.do("stand")
+    if doing == "standing up":
+        page.becomes(playing="stand")
+        time.sleep(1.5)
+        return
+    page.becomes(status="ready", posture="standing")
+    time.sleep(0.3)  # the servos are a little behind
+    match doing:
+        case "walking":
+            page.walk(0.7)
+        case "lying down":
+            page.do("lie_down")
+            page.becomes(playing="lie_down")
+            time.sleep(0.7)
+        case "stopped":
+            page.do("stop", reason="stop_button")
+            page.becomes(status="stopped")
+        case "limb" | "gripper":
+            name = {"limb": "limb_yaw", "gripper": "gripper"}[doing]
+            page.wish = {"joints": {name: 0.5}, "within": 0.5}
+            page.becomes(2, status="moving")
+            page.becomes(5, status="ready")
+            page.wish = {"joints": {name: -0.5}, "within": 0.5}
+            page.becomes(2, status="moving")
+            time.sleep(0.15)
+        case _:
+            pass
+
+
+def _down(robot: Simulation, page: Talk) -> None:
+    """Back to lying, limp and not stopped, whatever happened."""
+    _whole(robot)
+    until(lambda: _state(robot)["status"] not in ("moving", "settling"))
+    if _state(robot)["status"] == "stopped":
+        until(lambda: page.state["status"] == "stopped")
+        if page.state["last_stop"]["by"]["kind"] == "button":
+            assert page.ask("clear_stop")["error"] == "stopped_at_robot"
+            robot.hardware.press(2, 2.0)
+            until(lambda: page.state["status"] == "watching", 5)
+        else:
+            page.do("clear_stop")
+    if _state(robot)["status"] != "lying_down":
+        page.lie_down()
+    until(lambda: _state(robot)["force"] == "limp" and _state(robot)["status"] == "watching", 20)
+
+
+# ---------------------------------------------------------------- a client that disappears (Q1)
+
+
+def test_a_killed_client_leaves_a_robot_at_rest() -> None:
+    with _robot() as (robot, joints), walker(robot) as process:
+        time.sleep(0.5)
+        assert _state(robot)["status"] == "moving"
+        gone = clock.now()
+        process.kill()
+        until(lambda: "holder" not in _state(robot), 0.5)
+        assert joints.rest(gone) < ENDING
+        assert _state(robot)["status"] == "watching"
+        assert _state(robot)["last_end"]["reason"] == "closed"
+
+
+@pytest.mark.parametrize("to_the_floor", [False, pytest.param(True, marks=slow)])
+def test_a_network_that_falls_silent(to_the_floor: bool) -> None:
+    with _robot() as (robot, joints):
+        cable = Cable(robot.port)
+        with contextlib.closing(cable), Live(robot, "Laptop", port=cable.port) as page:
+            page.stand_up()
+            page.walk(0.5)
+            cable.whole.clear()
+            gone = clock.now()
+            until(lambda: _state(robot)["status"] == "settling", 1)
+            assert clock.now() - gone < WISH + 0.1
+            assert joints.rest(gone) < WISH + ENDING
+            assert _state(robot)["last_end"]["reason"] == "silent"
+            if to_the_floor:
+                until(lambda: _state(robot)["status"] == "lying_down", ALONE)
+                assert clock.now() - gone > 10
+                until(lambda: _state(robot)["force"] == "limp", 10)
+            # All its wishes come at once. They move nothing, and it learns what happened.
+            cable.whole.set()
+            until(lambda: page.happened("control_ended") or page.closed, 5)
+            joints.stay(0.7)
+            assert "holder" not in _state(robot)
+
+
+@slow
+def test_a_program_learns_why_it_lost_control_while_it_stood_up() -> None:
+    """The web program is held up for longer than a wish counts, as on a computer that is far too busy."""
+    with _robot() as (robot, joints), Robot(robot.address, robot.key) as client:
+        web = robot.programs["web"].pid
+        for _ in range(4):
+            with client.control("test") as control:
+                control.arm()
+
+                def freeze() -> None:
+                    os.kill(web, signal.SIGSTOP)
+                    time.sleep(0.8)
+                    os.kill(web, signal.SIGCONT)
+
+                threading.Timer(1, freeze).start()
+                with pytest.raises(ControlLost) as lost:
+                    control.stand()
+                assert lost.value.reason == "silent"
+            joints.stay(0.5)
+            with client.control("test") as control:
+                control.lie_down()
+
+
+@slow
+@pytest.mark.parametrize("name", ["guard", "motion", "web"])
+def test_a_program_that_hangs_for_a_moment_in_mid_walk(name: str) -> None:
+    with _robot() as (robot, joints), Live(robot) as page:
+        page.stand_up()
+        page.walk()
+        pid = robot.programs[name].pid
+        assert pid
+        begun = clock.now()
+        os.kill(pid, signal.SIGSTOP)
+        time.sleep(1)
+        os.kill(pid, signal.SIGCONT)
+        until(lambda: "last_end" in _state(robot) and _state(robot)["status"] in ("watching", "stopped"), 2)
+        assert joints.rest(begun) < 1 + ENDING
+        page.wish = {}
+        joints.stay(1)
+        reason = {"guard": "silent", "motion": "stopped", "web": "silent"}[name]
+        assert _state(robot)["last_end"]["reason"] == reason
+        if name == "motion":
+            assert _state(robot)["last_stop"]["reason"] == "walking_silent"
+        assert robot.programs[name].pid == pid
+
+
+# ---------------------------------------------------------------- the cable of the board (Q8)
+
+
+@pytest.mark.parametrize(
+    "doing", ["standing", *(pytest.param(d, marks=slow) for d in ("standing up", "walking", "lying down", "stopped"))]
+)
+def test_the_cable_of_the_board_is_pulled_and_put_back(doing: str) -> None:
+    with _robot() as (robot, joints), Live(robot) as page:
+        _bring(page, doing)
+        starts = {name: program.starts for name, program in robot.programs.items()}
+        robot.hardware.plug(False)
+        pulled = clock.now()
+        until(lambda: page.state["status"] == "not_known", SILENT)
+        assert joints.rest(pulled, still=0.2) < 0.2
+        assert "board_silent" in {warning["code"] for warning in page.state["warnings"]}
+        assert "holder" not in page.state
+        assert page.ask("take")["error"] == "board_not_known"
+        robot.hardware.plug(True)
+        until(lambda: page.state["status"] == "stopped", 3)
+        joints.stay(1)
+        assert page.state["last_stop"]["reason"] == ("stop_button" if doing == "stopped" else "board_silent")
+        assert starts == {name: program.starts for name, program in robot.programs.items()}
+        if doing != "standing":  # that takes too long for every change
+            _down(robot, page)
+
+
+# ---------------------------------------------------------------- the wall clock
+
+
+def test_the_wall_clock_jumps(tmp_path: Path) -> None:
+    walls: list[WallClock] = []
+    with _robot(before=lambda robot: walls.append(WallClock(robot, tmp_path))) as (robot, _), Live(robot) as page:
+        page.stand_up()
+        page.walk(0)
+        for years in (10, -10, 0):
+            walls[0].jump(years)
+            shown = subprocess.run(
+                [sys.executable, "-Sc", "import time; print(time.time())"], env=robot.env, capture_output=True
+            )
+            assert float(shown.stdout) - time.time() == pytest.approx(years * 365 * 86400, abs=5)
+            time.sleep(0.4)
+            answer = page.http.get("stops")
+            assert answer.status_code == 200, (years, answer.text)  # still signed in
+            assert page.state["status"] == "moving", years
+            now = page.state["now"]
+            assert abs(now - clock.now()) < 0.3
+            assert max(now - taken for taken in page.state["taken"]) < 1
+        assert not page.happened("control_ended")
+        page.wish = {}
+
+
+# ---------------------------------------------------------------- several clients (Q11)
+
+
+@slow
+def test_many_take_control_at_the_same_moment() -> None:
+    with _robot() as (robot, _), contextlib.ExitStack() as open_:
+        clients: list[Talk] = [open_.enter_context(Live(robot, name)) for name in ("Desktop", "Laptop")]
+        clients += [open_.enter_context(Live(robot, name, key=robot.key)) for name in ("one", "two")]
+        clients.append(open_.enter_context(Ros(robot)))
+        for _ in range(30):
+            answers: dict[int, dict[str, Any]] = {}
+            together = threading.Barrier(len(clients))
+
+            def take(i: int, together: threading.Barrier = together, answers: Any = answers) -> None:
+                together.wait()
+                answers[i] = clients[i].ask("take")
+
+            threads = [threading.Thread(target=take, args=(i,)) for i in range(len(clients))]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            (winner,) = [i for i, answer in answers.items() if answer["ok"]]
+            number = clients[winner].number
+            for i, answer in answers.items():
+                assert i == winner or (answer["error"], answer["holder"]["client"]) == ("held_by_other", number)
+            until(lambda n=number: all(c.state.get("holder", {}).get("client") == n for c in clients), 1)
+            clients[winner].do("release")
+            clients[winner].lease = ""
+            until(lambda: all("holder" not in c.state for c in clients), 1)
+
+
+@slow
+def test_commands_of_two_clients_never_mix_and_a_page_takes_over() -> None:
+    with (
+        _robot() as (robot, joints),
+        Live(robot, "Laptop") as page,
+        Live(robot, "Desktop") as other,
+        Live(robot, "program", key=robot.key) as program,
+    ):
+        old = other.do("take")["lease"]
+        other.do("release")
+        other.lease = ""
+        page.stand_up()
+        page.walk(0)
+        wrong: list[Any] = []
+        for i in range(3500):  # with those of the third client and of the driver more than 10,000 in all
+            for client in (other, program, other):
+                client.tell("wish", lease=old, velocity=[-0.1, 0.0, 0.0])
+            velocity = page.state.get("wish", {}).get("velocity")
+            if velocity != WALK["velocity"]:
+                wrong.append((i, page.state["status"], velocity))
+            time.sleep(0.01)
+        assert not wrong
+        assert page.lease
+        assert program.ask("take", from_other=True)["error"] == "not_allowed"
+
+        asked = clock.now()
+        other.do("take", from_other=True)
+        assert other.state["status"] in ("watching", "settling")
+        assert joints.rest(asked) < ENDING
+        until(lambda: page.state["holder"]["name"] == "Desktop", 1)
+        (told,) = [event for event in page.happened("control_ended") if event["client"] == page.number]
+        assert told["reason"] == "taken_over"
+        assert told["by"]["name"] == "Desktop"
+        joints.stay(0.5)
+
+
+# ---------------------------------------------------------------- Stop (Q12)
+
+
+@slow
+@pytest.mark.parametrize("doing", ["standing up", "walking", "lying down", "limb", "gripper"])
+def test_stop_from_every_source(doing: str) -> None:
+    times: dict[str, float] = {}
+    with (
+        _robot() as (robot, joints),
+        Live(robot, "driver", key=robot.key) as driver,
+        Live(robot, "Laptop") as page,
+        Live(robot, key=ASSISTANT) as assistant,
+        Robot(robot.address, robot.key) as client,
+        Ros(robot) as ros,
+    ):
+        sources: list[tuple[str, str, Callable[[], object]]] = [
+            ("page", "page", lambda: page.do("stop", reason="stop_button")),
+            ("page over HTTP", "page", lambda: page.http.post("stop", json={}).raise_for_status()),
+            ("client", "program", lambda: client.stop("enough")),
+            ("assistant", "assistant", lambda: assistant.do("stop")),
+            ("ROS", "ros", lambda: ros.do("stop")),
+            ("button", "button", lambda: robot.hardware.press(1)),
+        ]
+        for name, kind, stop in sources:
+            _bring(driver, doing)
+            pressed = clock.now()
+            stop()
+            until(lambda: _state(robot)["status"] in ("settling", "stopped"), 0.2)
+            times[name] = joints.rest(pressed)
+            assert times[name] < (ENDING if doing == "walking" else HALT), (name, times)
+            assert _state(robot)["status"] == "stopped"
+            assert _state(robot)["last_stop"]["by"]["kind"] == kind
+            assert driver.ask("take")["error"] == "stopped"
+            joints.stay(0.5)
+            _down(robot, page)
+    print(f"Seconds to rest from {doing}: " + ", ".join(f"{name} {t:.2f}" for name, t in times.items()))
+
+
+@slow
+def test_the_body_rests_soon_after_a_stop() -> None:
+    """At several moments of a step, with weight and floor."""
+    with _robot(physics=True) as (robot, _), Live(robot) as page:
+        world = robot.hardware.body
+        assert isinstance(world, World)
+
+        def place() -> Any:
+            with robot.hardware.lock:
+                return np.array(world.place()[0])
+
+        page.stand_up()
+        found: list[tuple[float, float]] = []
+        for i in range(8):
+            page.wish = {"velocity": [0.15 if i % 2 else -0.15, 0.0, 0.0]}
+            page.becomes(status="moving")
+            time.sleep(1 + 0.09 * i)
+            page.do("stop")
+            time.sleep(0.2)
+            before = place()
+            page.becomes(2, status="stopped")
+            time.sleep(0.3)
+            found.append(tuple(np.abs(place() - before)[:2].tolist()))
+            assert place()[2] > 0.08
+            page.get_ready()
+        print("Meters that the body still moved, 0.2 s after a stop:", np.round(found, 4).tolist())
+        assert np.max(found) < 0.008
+        page.lie_down()
+
+
+# ---------------------------------------------------------------- programs that end (Q6, Q20)
+
+STATES = ["lying", "standing", "standing up", "walking", "lying down", "stopped"]
+
+
+def _check_after(robot: Simulation, joints: Joints, page: Live, name: str, doing: str, killed: float) -> None:
+    """What the robot does when that program is gone."""
+    said = _state(robot)
+    if doing == "stopped":
+        joints.stay(1)
+        _whole(robot)
+        assert _state(robot)["status"] == "stopped"
+        assert _state(robot)["last_stop"]["reason"] == "stop_button"
+    elif doing == "lying":
+        if name not in ("lidar", "camera"):  # with weight, limp joints may sag
+            joints.stay(1)
+        _whole(robot)
+        assert (_state(robot)["status"], _state(robot)["force"]) == ("watching", "limp")
+    elif name in ("lidar", "camera"):
+        time.sleep(1)
+        going = {"standing": "ready", "standing up": "moving", "walking": "moving", "lying down": "lying_down"}
+        assert said["status"] == going[doing]
+        assert page.lease
+    elif doing == "lying down" and name != "guard":
+        until(lambda: _state(robot)["force"] == "limp", 15)
+    elif name == "motion":
+        match doing:
+            case "standing":
+                until(lambda: "motion_missing" in _warnings(robot), 1)
+                assert page.ask("wish", **WALK)["error"] == "motion_missing"
+                joints.stay(0.5)
+                _whole(robot)
+                page.walk(0.5)
+                page.wish = {"velocity": [0.0, 0.0, 0.0]}
+                page.becomes(status="ready")
+            case "standing up":
+                page.becomes(status="ready", posture="standing")
+            case _:
+                assert joints.rest(killed) < 3 / 30 + ENDING
+                assert _state(robot)["last_stop"]["reason"] == "walking_silent"
+    elif name == "web":
+        assert joints.rest(killed) < (ENDING if doing == "walking" else HALT)
+        assert _state(robot)["status"] == "watching"
+        assert _state(robot)["last_end"]["reason"] == "closed"
+    else:
+        if doing == "walking":
+            until(lambda: "ending_played" in {event["what"] for event in robot.witness.events}, 5)
+        else:
+            assert joints.rest(killed) < HALT
+        joints.stay(1)
+        assert _state(robot)["status"] == "watching"
+        assert _state(robot)["force"] == "holding"
+
+
+def _works(robot: Simulation, name: str) -> bool:
+    if name in ("guard", "motion"):
+        return "motion_missing" not in _warnings(robot) and _state(robot)["status"] != "not_known"
+    with contextlib.suppress(RobotError, TimeoutError), Robot(robot.address, robot.key) as client:
+        if name == "lidar":
+            client.lidar.scan()
+        elif name == "camera":
+            client.camera.frame()
+        return True
+    return False
+
+
+@slow
+@pytest.mark.parametrize("name", ["guard", "motion", "web", "lidar", "camera"])
+def test_a_program_is_killed_in_every_state(name: str) -> None:
+    sensor, times = name in ("lidar", "camera"), list[float]()
+    with _robot(*([name] if sensor else []), physics=sensor) as (robot, joints):
+        with Live(robot) as page:
+            cookies = page.http.cookies
+        for doing in STATES:
+            with Live(robot, cookies=cookies) as page:
+                _bring(page, doing)
+                robot.witness.events.clear()
+                starts, killed = robot.programs[name].starts, clock.now()
+                robot.kill(name)
+                _check_after(robot, joints, page, name, doing, killed)
+                until(lambda n=starts: robot.programs[name].starts > n, 5)
+            until(lambda: _works(robot, name), 30)
+            times.append(round(clock.now() - killed, 1))
+            with Live(robot, cookies=cookies) as page:
+                _down(robot, page)
+
+    print(f"Seconds until {name} worked again, tests of the robot included:", times)
+    assert max(times) < (30 if name == "camera" else 10)
