@@ -192,7 +192,7 @@ def test_log_actions(run: Run, served: FakeRobot) -> None:
 
 
 def test_own_gait() -> None:
-    """It keeps every rule of the test for gaits: limits, endings, limb and gripper. The steps are left to the reader."""
+    """It keeps every rule of the test for gaits: limits, endings, limb and gripper. The steps are for the reader."""
     command = [sys.executable, str(EXAMPLES / "own_gait.py"), "rospider"]
     done = subprocess.run(command, capture_output=True, text=True, check=False)
     assert "the robot does not walk" in done.stderr.splitlines()[-1]

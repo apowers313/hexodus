@@ -1,0 +1,295 @@
+"""What the assistant can do, and what it is told. Answers are for a reader that sees nothing else of the robot."""
+
+import contextlib
+import math
+import threading
+from collections.abc import AsyncGenerator, Callable
+from typing import Annotated, Any, Literal
+
+import anyio
+import anyio.to_thread
+from mcp.server.mcpserver import Image, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp_types import ToolAnnotations
+from pydantic import Field
+
+from rospider_client import (
+    Control,
+    ControlLost,
+    Event,
+    HeldByOther,
+    NotArmed,
+    OutOfLimits,
+    Party,
+    RobotError,
+    State,
+    Stopped,
+)
+from rospider_client.robot import AssistantRobot
+from rospider_os import __version__
+from rospider_os.errors import REASONS, WARNINGS
+
+LONGEST = 10.0  # seconds of walking in one call; the guard ends it then as well
+DIRECTIONS = (
+    ("ahead", 0),
+    ("ahead left", 45),
+    ("left", 90),
+    ("behind left", 135),
+    ("behind", 180),
+    ("behind right", 225),
+    ("right", 270),
+    ("ahead right", 315),
+)
+INSTRUCTIONS = """Tools of a small walking robot in somebody's home.
+get_state, take_picture, look_around and stop always work.
+To move the robot, first call request_control with a reason the owner understands. The owner is asked on a page and may
+say no. The permission lasts 10 minutes. It ends on any stop, when the owner takes control, when the robot has
+lain down, and when no page is open. Then ask again, or leave it.
+A move lasts at most 10 seconds. Distances walked are estimates: look again after each move.
+The robot sees nothing behind it, and no stairs or table edges.
+Only a person can clear a stop. stop asks software to act; it is not an emergency stop."""
+
+READS = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+MOVES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
+
+Speed = Annotated[float, Field(allow_inf_nan=False)]
+
+
+class Assistant:
+    """One session: one connection to the robot, made at the first call, and again after it was lost."""
+
+    def __init__(self) -> None:
+        self._robot: AssistantRobot | None = None
+        self._control: Control | None = None
+        self._making = threading.Lock()
+        self._looking = threading.Lock()  # the key allows one sensor connection at a time
+        self._closed = False
+
+    def robot(self) -> AssistantRobot:
+        with self._making:
+            if self._closed:
+                raise ToolError("This session has ended.")
+            if self._robot:
+                try:
+                    self._robot.state()
+                    return self._robot
+                except RobotError:
+                    self._robot.close()
+                    self._robot = self._control = None
+            self._robot = AssistantRobot()
+            return self._robot
+
+    def close(self) -> None:
+        """Ends a movement that goes on in another thread as well."""
+        self._closed = True
+        if robot := self._robot:
+            robot.close()
+
+    def control(self) -> Control:
+        self.robot()  # a lost connection is made anew, and control is gone with the old one
+        if self._control is None:
+            raise ToolError("You are not in control. Call request_control first.")
+        return self._control
+
+    # ------------------------------------------------------------ tools
+
+    def get_state(self) -> str:
+        robot = self.robot()
+        return _describe(robot.state())
+
+    def take_picture(self) -> list[Any]:
+        robot = self.robot()
+        if "color" not in robot.description.sensors.get("camera", ()):
+            raise ToolError("This robot has no camera.")
+        with self._looking:
+            item = robot.sensor("camera").read("color", "jpeg", timeout=10)
+            age = robot.now() - item.taken
+        return [Image(data=item.data, format="jpeg"), f"Taken {max(0.0, age):.1f} s ago."]
+
+    def look_around(self) -> str:
+        robot = self.robot()
+        if "scan" not in robot.description.sensors:
+            raise ToolError("This robot has no lidar.")
+        with self._looking:
+            scan = robot.lidar.scan()
+        half = math.radians(22.5)
+        lines = [
+            "Nearest thing in each direction, at the height of the lidar only. Lower and higher things are not seen:"
+        ]
+        for name, degrees in DIRECTIONS:
+            middle = math.radians(degrees)
+            near = scan.nearest(middle - half, middle + half)
+            lines.append(f"{name}: {'not known' if near is None else f'{near:.2f} m'}")
+        return "\n".join(lines)
+
+    def request_control(self, reason: str) -> str:
+        self._control = self.robot().ask(reason)
+        return "The owner allowed it, for 10 minutes. The robot is armed. " + _describe(self.robot().state())
+
+    def move(self, forward: float, left: float, turn: float, seconds: float) -> str:
+        way = self.control().walk(forward, left, turn, seconds=seconds).estimated
+        return (
+            f"Walked for {seconds:g} s and stands still. Estimated, not measured: {way[0]:.2f} m forward, "
+            f"{way[1]:.2f} m to the left, turned {math.degrees(way[2]):.0f} degrees to the left."
+        )
+
+    def posture(self, to: Literal["stand", "lie_down"]) -> str:
+        control = self.control()
+        if to == "stand":
+            control.stand()
+            return "The robot stands."
+        control.lie_down()
+        self._control = None
+        return "The robot lies, and its motors are off. The permission has ended with it."
+
+    def release_control(self) -> str:
+        if self._control is None:
+            return "You were not in control."
+        self._control.release()
+        self._control = None
+        return "Control was given back. Standing without anybody in control, the robot lies down after 10 seconds."
+
+    def stop(self, reason: str) -> str:
+        self.robot().stop(reason)
+        return "The stop is latched: the robot comes to rest and holds. Only a person can clear it."
+
+
+# ---------------------------------------------------------------- words
+
+
+def _who(party: Party | None) -> str:
+    if party is None:
+        return "nobody"
+    if party.kind == "assistant":
+        return "an assistant"
+    names = {"page": "the page on", "program": "the program", "ros": "the ROS program", "button": "the button"}
+    return f"{names[party.kind]} {party.name}" if party.kind in names else "the robot itself"
+
+
+def _reason(code: str) -> str:
+    return REASONS.get(code, f'The reason given: "{code}"' if code else "No reason was given.")
+
+
+def _last_stop(stop: Event, now: float, latched: bool) -> str:
+    still = "It is still stopped; a person must clear that." if latched else "That stop was cleared."
+    return f"Last stop: {now - stop.taken:.0f} s ago by {_who(stop.by)}. {_reason(stop.reason)} {still}"
+
+
+def _describe(state: State) -> str:
+    volts = state.battery.voltage
+    lines = [
+        f"State: {state.status.replace('_', ' ')}. Posture: {state.posture.replace('_', ' ')}. "
+        f"Motors: {state.force.replace('_', ' ')}.",
+        f"In control: {_who(state.holder)}.",
+        "Battery: not known." if volts is None else f"Battery: {volts:.1f} V.",
+        *(f"Warning: {WARNINGS.get(code, code)}" for code in dict.fromkeys(state.warnings)),
+    ]
+    if state.cannot:
+        lines.append("Not possible now: " + ", ".join(f"{a} ({code})" for a, code in state.cannot.items()) + ".")
+    if state.last_stop:
+        lines.append(_last_stop(state.last_stop, state.taken, state.status == "stopped"))
+    return "\n".join(lines)
+
+
+def _explain(error: Exception) -> str:
+    """One text for the assistant: what happened, and what it can do."""
+    match error:
+        case Stopped():
+            return f"The robot was stopped by {_who(error.by)}. {_reason(error.reason)} A person must clear the stop."
+        case ControlLost():
+            by = f" by {_who(error.by)}" if error.by else ""
+            return f"Control has ended{by}. {_reason(error.reason)} The robot settles. Ask again if it is still needed."
+        case HeldByOther():
+            return f"In control is {_who(error.holder)}. Ask with request_control."
+        case NotArmed():
+            return "The robot is not armed, and only the owner can arm it. Ask with request_control."
+        case OutOfLimits():
+            low, high = error.allowed
+            return f"{error.joint} is outside its range: {low:g} to {high:g}."
+        case _:
+            return f"{error} (code {error.code})" if isinstance(error, RobotError) else str(error)
+
+
+# ---------------------------------------------------------------- the server
+
+
+def make_server() -> MCPServer[None]:
+    session = Assistant()
+
+    @contextlib.asynccontextmanager
+    async def life(_: MCPServer[None]) -> AsyncGenerator[None]:
+        try:
+            yield
+        finally:
+            session.close()
+
+    async def run[T](work: Callable[[], T]) -> T:
+        """In a thread, so that stop works while the robot walks. Refusals become text the assistant can act on."""
+        try:
+            return await anyio.to_thread.run_sync(work, abandon_on_cancel=True)
+        except (RobotError, TimeoutError, ValueError) as error:
+            raise ToolError(_explain(error)) from error
+
+    async def moving[T](work: Callable[[], T]) -> T:
+        try:
+            return await run(work)
+        except anyio.get_cancelled_exc_class():
+            with anyio.CancelScope(shield=True):  # whoever gives up a movement does not want it to go on
+                await anyio.to_thread.run_sync(session.release_control)
+            raise
+
+    server = MCPServer[None](
+        "rospider-os", version=__version__, instructions=INSTRUCTIONS, lifespan=life, log_level="WARNING"
+    )
+
+    @server.tool(annotations=READS)
+    async def get_state() -> str:
+        """What the robot does, who is in control, battery, warnings, and the last stop."""
+        return await run(session.get_state)
+
+    @server.tool(annotations=READS, structured_output=False)
+    async def take_picture() -> list[Any]:
+        """One color picture from the robot's camera, and how old it is."""
+        return await run(session.take_picture)
+
+    @server.tool(annotations=READS)
+    async def look_around() -> str:
+        """The nearest distance in eight directions, from the lidar. Backward it is not known."""
+        return await run(session.look_around)
+
+    @server.tool(annotations=MOVES)
+    async def request_control(reason: Annotated[str, Field(min_length=1, max_length=200)]) -> str:
+        """Asks the owner for permission to move the robot, on every open page. Waits up to 60 seconds for the answer.
+
+        reason: what you want to do, in words the owner understands. It is shown to the owner."""
+        return await run(lambda: session.request_control(reason))
+
+    @server.tool(annotations=MOVES)
+    async def move(
+        forward: Speed = 0,
+        left: Speed = 0,
+        turn: Speed = 0,
+        seconds: Annotated[float, Field(gt=0, le=LONGEST)] = 2,
+    ) -> str:
+        """Walks for at most 10 seconds, after a sound, and returns when the robot stands still. It must stand first.
+
+        forward, left: meters a second; backward and right are negative. 0.1 is usual; what is too fast is reduced.
+        turn: radians a second, to the left. The distance in the answer is an estimate."""
+        return await moving(lambda: session.move(forward, left, turn, seconds))
+
+    @server.tool(annotations=MOVES)
+    async def posture(to: Literal["stand", "lie_down"]) -> str:
+        """Stands up or lies down. After lying down the motors are off and the permission has ended."""
+        return await moving(lambda: session.posture(to))
+
+    @server.tool(annotations=MOVES)
+    async def release_control() -> str:
+        """Gives control back when you are done moving."""
+        return await run(session.release_control)
+
+    @server.tool(annotations=MOVES)
+    async def stop(reason: Annotated[str, Field(max_length=200)] = "") -> str:
+        """Stops the robot now, whoever moves it. Needs no permission. Only a person can clear the stop."""
+        return await run(lambda: session.stop(reason))
+
+    return server

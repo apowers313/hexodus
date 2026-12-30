@@ -20,6 +20,7 @@ ANSWER = 0.5  # seconds: a wish is not valid for longer
 STOP_ANSWER = 1.0
 SLOW_ANSWER = 10.0  # all joints are read first, or a movement settles
 INTERRUPTED = 2.0  # seconds the robot gets to come to rest after Ctrl-C
+ANNOUNCED = 2.0  # seconds: the sound before an assistant's step takes 1
 ASSISTANT_ASKS = 65.0  # the robot answers after 60 s at the latest
 
 Pose = tuple[float, float, float]
@@ -32,6 +33,7 @@ class Robot:
     Reading needs no control. Several threads may read at once."""
 
     description: Description
+    _announced = False  # the guard sounds for a second before this client's first step
 
     def __init__(self, address: str | None = None, key: str | None = None) -> None:
         self._link = Link(find_address(address), find_key(key))
@@ -151,12 +153,14 @@ class Robot:
         lease = self._link.lease
         if lease is None:  # it ended while the answer was on its way
             raise ConnectionLost("Control ended at once", "no_lease")
-        self._control = Control(self, self._link, lease)
+        self._control = Control(self, self._link, lease, self._announced)
         return self._control
 
 
 class AssistantRobot(Robot):
     """For the assistant's key, which cannot take control: the owner gives it on a page."""
+
+    _announced = True
 
     def ask(self, reason: str) -> "Control":
         """Asks on every open page, and waits up to a minute. The robot is armed then.
@@ -170,8 +174,8 @@ class AssistantRobot(Robot):
 class Control:
     """The right to drive. One movement at a time: a second call from another thread raises RobotError, code "busy"."""
 
-    def __init__(self, robot: Robot, link: Link, lease: Lease) -> None:
-        self._robot, self._link, self._lease = robot, link, lease
+    def __init__(self, robot: Robot, link: Link, lease: Lease, announced: bool = False) -> None:
+        self._robot, self._link, self._lease, self._announced = robot, link, lease, announced
         self._moving = threading.Lock()
 
     def __enter__(self) -> Self:
@@ -212,6 +216,7 @@ class Control:
             except ControlLost as end:
                 if end.reason != "lay_down":
                     raise
+                self._link.wait(lambda: self._down(begun), ANSWER)  # the news comes before the state that shows it
 
         begun = math.inf
         with self._movement(lambda: finish() if begun < math.inf else None):
@@ -223,6 +228,8 @@ class Control:
         going: Wish = {"velocity": [float(forward), float(left), float(turn)]}
         with self._movement(self._rest):
             before = self._link.state["moved"]
+            if self._announced and seconds > 0:
+                self._begin(going)
             commanded = self._play(lambda t: going if t < seconds else {}, seconds)
             return Moved(commanded, _seen_from(before, self._link.state["moved"]))
 
@@ -320,6 +327,15 @@ class Control:
             heading += turn * step
         self._settle(wish_at(seconds))
         return (x, y, heading)
+
+    def _begin(self, wish: Wish) -> None:
+        """Repeats a wish until the robot moves, so that the sound before does not count as walking."""
+        until = time.monotonic() + ANNOUNCED
+        self._wish(wish)
+        while not self._link.wait(lambda: self._link.state["status"] == "moving", PERIOD, self._lease):
+            if time.monotonic() > until:
+                return
+            self._wish(wish)
 
     def _settle(self, wish: Wish, limit: float = math.inf) -> None:
         """Repeats a wish until the robot is at rest."""

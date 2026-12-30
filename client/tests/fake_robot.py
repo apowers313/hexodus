@@ -173,7 +173,11 @@ class FakeRobot:
             self._settle("silent")
         if self.playing and now >= self.play_until:
             self._played()
-        if self.status not in ("moving", "settling") or self.playing or now < self.sound_until:
+        if self.sound_until and now >= self.sound_until:
+            self.sound_until = 0.0
+            if self.status == "ready" and now < self.wish_until:
+                self.status = "moving"
+        if self.status not in ("moving", "settling") or self.playing:
             return
         heading = self.moved[2]
         vx, vy, turn = self.velocity if self.status == "moving" else (0.0, 0.0, 0.0)
@@ -337,9 +341,11 @@ class FakeRobot:
         fast = math.hypot(velocity[0], velocity[1])
         if fast > self.max_speed:
             velocity = [v * self.max_speed / fast for v in velocity]
+        self.velocity, self.wish_until = velocity, self.now() + 0.45
         if client.party["kind"] == "assistant" and self.status == "ready" and any(velocity):
-            self.sound_until = self.now() + 1  # announced before the robot moves
-        self.velocity, self.wish_until, self.status = velocity, self.now() + 0.45, "moving"
+            self.sound_until = self.sound_until or self.now() + 1  # announced first; the state stays "ready" meanwhile
+        else:
+            self.status = "moving"
         self.target.update(m.get("joints", {}))
         self.pose.update(m.get("pose", {}))
         return {"velocity": velocity}
