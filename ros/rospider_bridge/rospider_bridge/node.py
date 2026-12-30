@@ -657,6 +657,9 @@ async def _serve(joined: Joined) -> None:
     finally:
         await asyncio.to_thread(executor.shutdown)
         await asyncio.to_thread(thread.join)
+        for number in (signal.SIGINT, signal.SIGTERM):  # a second one, while the loop closes, would find it half gone
+            loop.remove_signal_handler(number)
+            signal.signal(number, signal.SIG_IGN)
         bridge.node.destroy_node()
 
 

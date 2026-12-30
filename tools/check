@@ -82,6 +82,7 @@ page() {
 }
 
 browsers() { # the page in Chromium, Firefox and WebKit: once on a made-up robot, once on the simulated one
+  compile build/dev
   cd page
   [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
   npx playwright install
@@ -107,11 +108,8 @@ ros() {
     unshare --net sh -c "ip link set lo up; exec \"\$@\"" sh \
       colcon $log test --base-paths ros --build-base build/ros/build --install-base build/ros/install \
         --event-handlers console_direct+ --return-code-on-test-failure'
-  if [ -x build/dev/guard/rospider-guard ]; then
-    $dev python ros/simulated.py -q
-  else
-    echo "Not tested: ROS with the simulated robot. The guard is not built; tools/check cpp builds it."
-  fi
+  compile build/dev
+  $dev python ros/simulated.py -q
 }
 
 present() { # a part that is not in this tree is said to be missing, not passed over in silence

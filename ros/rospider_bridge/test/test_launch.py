@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -154,6 +155,14 @@ def test_a_bridge_that_crashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         assert launched.process.wait(30) != 0, "systemd starts again only what has failed"
 
 
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 def test_nothing_outlives_the_launch(program: Program, tmp_path: Path) -> None:
     """A bridge without its launch would keep control for ever. SIGTERM ends `ros2 launch` without its programs."""
     with FakeRobot(make_run_folder(tmp_path)) as robot:
@@ -161,11 +170,13 @@ def test_nothing_outlives_the_launch(program: Program, tmp_path: Path) -> None:
         wait_until(lambda: "Connected to" in launched.log, 30)
         try:
             wait_until(lambda: program.call(TakeControl, "take_control").ok)
+            programs = [int(pid) for pid in re.findall(r"started with pid \[(\d+)\]", launched.log)]
+            assert len(programs) == 2
         finally:
             launched.process.terminate()
             launched.process.wait(20)
         wait_until(lambda: robot.guard.holder is None, 5)
-        wait_until(lambda: not program.node.count_publishers("robot_description"), 5)
+        wait_until(lambda: not any(map(alive, programs)), 5)  # ROS may name a program for 20 s more
 
 
 def test_a_door_that_stays_shut(tmp_path: Path) -> None:

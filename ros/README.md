@@ -28,7 +28,7 @@ the button on the robot allows motion again.
 
 `tools/check ros` builds both packages in the sandbox and tests them against a fake robot, over Fast DDS and Zenoh, in a
 network that holds nothing but loopback. `tools/dev python ros/simulated.py` runs the bridge against the whole simulated
-robot, after `tools/check cpp` and `tools/check ros` have built what it needs. The examples are tested only where their
+robot, once `tools/check ros` has built what it needs. The examples are tested only where their
 programs are installed; [test_examples.py](rospider_bridge/test/test_examples.py) says how.
 
 ## From a laptop
