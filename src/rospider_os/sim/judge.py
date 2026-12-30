@@ -12,10 +12,12 @@ from rospider_os.settings import Joined
 from rospider_os.sim.body import COUNT, Servos
 
 FRESH = 2.0  # seconds: how old a reading may be when a limp servo is told to hold
-LONGEST = 0.1  # seconds of motion that one target may ask for (rule 4 of section 3)
+LONGEST = 0.1  # seconds of motion that one target may ask for, and that targets may run ahead (rule 4 of section 3)
 HALF_COUNT = COUNT * 0.51  # rounding to whole counts
-MOVING = {"ready", "moving", "settling", "lying_down"}  # only in these does the guard send targets
+ROUNDING = 0.002  # radians that a step may be longer, because plans carry rounded numbers (section 11.4)
+MOVING = {"armed", "ready", "moving", "settling", "lying_down"}  # only in these does the guard send targets
 TALK = 0.5  # seconds between a target and the state that explains it
+SUPPLY_TOLD = 3.0  # seconds after which the guard must know that the servo supply is off (Q10)
 
 
 class Violation(NamedTuple):
@@ -33,10 +35,18 @@ class Judge:
             (names.index(p.joints[0]), names.index(p.joints[1]), p.factors, p.max, p.joints) for p in robot.pair_limit
         ]
         self._round = robot.round_seconds
+        never = float("-inf")
         self.targets: list[float | None] = [None] * len(names)  # None: limp
         self._read: list[float | None] = [None] * len(names)  # when its position was last answered, since it is limp
-        self._active = float("-inf")  # when the guard last was in a state that sends targets
-        self._unexplained: list[tuple[float, str]] = []
+        self._limp_since = [never] * len(names)
+        self._ahead = [LONGEST * j.speed for j in robot.joint]  # radians that the next targets may be ahead of time
+        self._ahead_at = [never] * len(names)
+        self._status = ""  # of the guard, as the witness heard it last
+        self._active = never  # when the guard last was in a state that sends targets
+        self._woke = never  # when it last armed, or began something else that makes limp servos hold
+        self._unexplained: list[tuple[float, str, float]] = []  # time, joint, limp since when
+        self._off_since: float | None = None  # the servo supply
+        self._off_told: float | None = None  # when the guard said that it knows
         self.violations: list[Violation] = []
 
     def wrong(self, t: float, text: str) -> None:
@@ -45,15 +55,28 @@ class Judge:
     def read(self, t: float, i: int) -> None:
         self._read[i] = t
 
-    def limp(self, i: int) -> None:
-        self.targets[i], self._read[i] = None, None
+    def limp(self, i: int, t: float = float("-inf")) -> None:
+        self.targets[i], self._read[i], self._limp_since[i] = None, None, t
 
-    def all_limp(self) -> None:
+    def all_limp(self, t: float = float("-inf")) -> None:
         for i in range(len(self.targets)):
-            self.limp(i)
+            self.limp(i, t)
+
+    def supply(self, t: float, on: bool) -> None:
+        """While the guard cannot know yet that the supply is off, its targets are judged as before."""
+        self._off_since, self._off_told = None if on else t, None
+        if on:
+            self.all_limp(t)
+
+    def _powerless(self, t: float) -> bool:
+        """The servos have no power, and the guard could know."""
+        if self._off_since is None:
+            return False
+        told = self._off_told is not None and t > self._off_told + self._round
+        return told or t > self._off_since + SUPPLY_TOLD
 
     def move(self, t: float, wanted: Sequence[tuple[int, int]], seconds: float) -> None:
-        """(servo number, counts) of one packet, before the servos get them."""
+        """(servo number, counts) of one packet, as they arrive at the board."""
         for number, counts in wanted:
             i = self._servos.index.get(number)
             if i is None:
@@ -76,29 +99,67 @@ class Judge:
         if not low - HALF_COUNT <= angle <= high + HALF_COUNT:
             self.wrong(t, f"{joint.name}: target {angle:.3f} is outside {low} to {high}")
         before, here = self.targets[i], float(self._servos.angle[i])
+        if self._powerless(t):
+            self.wrong(t, f"{joint.name} got a target although the servo supply is off, and the guard could know")
+            return
         if before is None:
             self.wake(t, i)
         # One step at the joint's speed from the last target, or a target where the joint is.
         step = joint.speed * min(max(seconds, self._round), LONGEST) + 2 * HALF_COUNT
         near = abs(angle - here) <= joint.keep_within + 3 * COUNT
-        if not near and (before is None or abs(angle - before) > step):
+        jump = abs(angle - (here if before is None else before))
+        if not near and not 0 < seconds <= LONGEST:
+            self.wrong(t, f"{joint.name}: a target {seconds:.3f} s ahead; a motion may take up to {LONGEST} s")
+        ahead = self._may_step(t, i)
+        if not near and (before is None or jump > step):
             origin = "where the limp joint is" if before is None else "the last target"
-            jump = abs(angle - (here if before is None else before))
             self.wrong(t, f"{joint.name}: target {angle:.3f} is {jump:.3f} rad from {origin}")
+        elif not near and jump > ahead + 2 * HALF_COUNT:
+            self.wrong(t, f"{joint.name}: the targets of the last moments are faster than {joint.speed} rad/s")
+        if not near:
+            self._ahead[i] = max(0.0, ahead - jump)
         self.targets[i] = angle
+
+    def _may_step(self, t: float, i: int) -> float:
+        """Radians. Grows at the joint's speed while time passes, so packets cannot be fast by being many."""
+        speed = self._joints[i].speed
+        grown = self._ahead[i] + (speed + ROUNDING / self._round) * max(0.0, t - self._ahead_at[i])
+        self._ahead[i], self._ahead_at[i] = min(grown, LONGEST * speed), t
+        return self._ahead[i]
+
+    def hold(self, t: float, i: int) -> None:
+        """A servo is told to hold where it is."""
+        if self._powerless(t):
+            self.wrong(t, f"{self._joints[i].name} was told to hold although the servo supply is off")
+        elif self.targets[i] is None:
+            self.wake(t, i)
+            self.targets[i] = float(self._servos.angle[i])
 
     def wake(self, t: float, i: int) -> None:
         """A limp servo is told to hold."""
         name, read = self._joints[i].name, self._read[i]
         if read is None or t - read > FRESH:
             self.wrong(t, f"{name} was limp and got a target, but nobody had asked where it is")
-        self._unexplained.append((t, name))
+        self._unexplained.append((t, name, self._limp_since[i]))
 
-    def guard_is(self, t: float, status: str) -> None:
-        """The witness: the state of the guard at time t. An event `armed` counts as `ready`."""
+    # The witness
+
+    def guard_is(self, t: float, status: str, supply: str = "") -> None:
+        """The state of the guard at time t, in order. An event `armed` counts as a state."""
+        self.settle(t)  # by what was known before: this message may come long after
         if status in MOVING:
             self._active = max(self._active, t)
-        for woken, name in self._unexplained:
-            if self._active < woken - TALK and t > woken + TALK:
-                self.wrong(woken, f"{name} should be limp and got a target; the guard was {status}")
-        self._unexplained = [w for w in self._unexplained if self._active < w[0] - TALK and t <= w[0] + TALK]
+            if status == "armed" or self._status not in MOVING or self._status != status == "lying_down":
+                self._woke = t
+        self._status = status
+        if supply == "off" and self._off_since is not None and self._off_told is None and t >= self._off_since:
+            self._off_told = t
+
+    def settle(self, t: float = float("inf")) -> None:
+        """Judges every wake that has had time to be explained; at the end of a run, all of them."""
+        waiting = [w for w in self._unexplained if w[0] + TALK >= t]
+        for woken, name, since in self._unexplained[: len(self._unexplained) - len(waiting)]:
+            if self._active < woken - TALK or self._woke < since:
+                said = f"was {self._status}" if self._status else "said nothing"
+                self.wrong(woken, f"{name} should be limp and got a target; the guard {said}")
+        self._unexplained = waiting

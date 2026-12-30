@@ -210,7 +210,9 @@ def test_it_carries_a_block(close: Callable[[Control], None]) -> None:
             block.qvel[:] = 0
         close(control)
         assert robot.witness.state["gripped"]
+        control.walk(seconds=5)  # stands
         control.walk(forward=0.05, seconds=10)
+        assert not _happened(robot, "stopped")
         assert robot.witness.state["gripped"]
         distance = world.data.joint("block").qpos[:3] - world.data.body("gripper_tip").xpos
         assert float(abs(distance).max()) < 0.04

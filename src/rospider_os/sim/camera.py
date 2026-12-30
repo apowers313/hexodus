@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import logging
 import select
 import socket
 import threading
@@ -17,6 +18,8 @@ from PIL import Image
 from rospider_os import clock
 from rospider_os.sim.engine import mujoco
 from rospider_os.sim.world import FOCAL, HEIGHT, WIDTH, World
+
+log = logging.getLogger("simulator")
 
 SOCKET = "camera-sim.sock"
 NEAREST, FARTHEST = 0.15, 4.0  # meters; the ROSpider's camera gives nothing outside of these
@@ -96,7 +99,11 @@ class Camera:
                 if self._works.is_set():
                     eye = self._listen(eye)
         except Exception as problem:  # no EGL on this computer, for example. The robot does without a camera.
-            self.error = f"{type(problem).__name__}: {problem}"
+            self.error = (
+                f"The simulated camera cannot draw on this computer: {problem}. "
+                "Set MUJOCO_GL=osmesa to draw without a graphics card (needs the library OSMesa)."
+            )
+            log.error(self.error)
         finally:
             self._path.unlink(missing_ok=True)
             if eye:

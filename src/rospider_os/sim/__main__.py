@@ -14,7 +14,8 @@ import sys
 from pathlib import Path
 
 from rospider_os import clock
-from rospider_os.sim import FAULTS, Simulation, SimulationFailed
+from rospider_os.sim import FAULTS, ComputerTooLate, Simulation, SimulationFailed
+from rospider_os.sim.run import GIVE_UP
 from rospider_os.tomlfile import FileRefused
 
 
@@ -72,6 +73,7 @@ def obey(robot: Simulation, line: str) -> bool:
 def stay(robot: Simulation, faults: list[tuple[str, str, float]], ended: list[int]) -> None:
     """Until the person has enough."""
     begin, told, typed = clock.now(), 0, b""
+    crashed, given_up = set[str](), set[str]()
     keyboard = [sys.stdin.fileno()] if sys.stdin else []
     waiting = sorted(faults, key=lambda f: f[2])
     while not ended:
@@ -79,12 +81,24 @@ def stay(robot: Simulation, faults: list[tuple[str, str, float]], ended: list[in
             name, joint, _ = waiting.pop(0)
             robot.hardware.fault(name, joint)
             print(f"Fault {name} {joint}".rstrip(), flush=True)
+        robot.hardware.check_alive()
+        for name, program in robot.programs.items():
+            if program.crashes and name not in crashed:
+                crashed.add(name)
+                print(f"The program {name} ended by a mistake and is started again:", flush=True)
+                print(program.last_words(), flush=True)
+            if program.failed and name not in given_up:
+                given_up.add(name)
+                print(f"The program {name} ended {GIVE_UP} times and stays away. Log: {program.log}", flush=True)
         violations = robot.judge.violations[told:]
         told += len(violations)
         for violation in violations:
             print(f"THE GUARD BROKE A RULE: {violation.text}", flush=True)
         if select.select(keyboard, [], [], 0.1)[0]:
-            data = os.read(keyboard[0], 4096)
+            try:
+                data = os.read(keyboard[0], 4096)
+            except OSError:  # the terminal was closed
+                data = b""
             if not data:  # no keyboard, as under a service: go on without
                 keyboard = []
             *lines, typed = (typed + data).split(b"\n")
@@ -100,6 +114,10 @@ def main() -> int:
         if ended:  # a second Ctrl-C
             os._exit(1)  # the programs end with us
         ended.append(number)
+        if number == signal.SIGHUP:  # the terminal was closed: nobody can read us
+            nowhere = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(nowhere, 1)
+            os.dup2(nowhere, 2)
 
     try:
         robot = Simulation(
@@ -111,8 +129,9 @@ def main() -> int:
     try:
         for name, joint, _ in chosen.fault:
             robot.hardware.check(name, joint)
-        for number in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(number, end)
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            if signal.getsignal(number) != signal.SIG_IGN:  # as nohup wants it
+                signal.signal(number, end)
         robot.start()
         robot.wait()
         print(f"export ROSPIDER_ADDRESS={robot.address}")
@@ -123,7 +142,10 @@ def main() -> int:
         stay(robot, chosen.fault, ended)
         print("The robot lies down.", flush=True)
         robot.close(orderly=True)
-    except (SimulationFailed, ValueError) as failure:
+    except ComputerTooLate as late:  # matters to a test, not to a person who tries something
+        print(late, file=sys.stderr)
+        return 1 if robot.judge.violations or any(p.failed for p in robot.programs.values()) else 0
+    except (SimulationFailed, ValueError, RuntimeError) as failure:
         print(failure, file=sys.stderr)
         return 1
     finally:

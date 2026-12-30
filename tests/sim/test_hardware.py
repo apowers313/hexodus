@@ -126,6 +126,23 @@ def test_faults_begin_and_end(plain: Hardware) -> None:
     os.close(computer.fd)
 
 
+def test_a_dip_does_not_heal_a_low_battery(plain: Hardware) -> None:
+    plain.fault("battery-low")
+    plain.fault("battery-dip")
+    assert plain.board.battery == pytest.approx(8.6)
+    plain.clear("battery-dip")
+    assert plain.board.battery == pytest.approx(9.4)
+    plain.clear("battery-low")
+    assert plain.board.battery == plain.board.full
+
+
+def test_waiting_for_the_lock_counts_as_late(plain: Hardware) -> None:
+    with plain.lock:
+        time.sleep(0.3)
+    time.sleep(0.1)
+    assert plain.late > 0.25
+
+
 def test_body_lidar_and_camera_together(tmp_path: Path) -> None:
     hardware = Hardware(ROBOT, URDF, JOINED, tmp_path)
     hardware.start()
@@ -147,7 +164,10 @@ def test_body_lidar_and_camera_together(tmp_path: Path) -> None:
     assert board.ask(Sub.POSITION, 5)[2] == 0
     volts = struct.unpack("<bH", board.ask(Sub.VOLTAGE, 5)[2:])[1]
     assert 11000 < volts < 11700
-    assert os.read(lidar, 4096).count(b"\x54\x2c") > 5
+    began, data = time.monotonic(), b""  # how much waits depends on when old packets were last thrown away
+    while time.monotonic() - began < 0.2:
+        data += os.read(lidar, 4096)
+    assert data.count(b"\x54\x2c") > 5
     hardware.fault("camera-missing")
     time.sleep(0.5)
     assert not (tmp_path / SOCKET).exists()

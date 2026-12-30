@@ -235,17 +235,17 @@ def test_damaged_and_lost_packets(wire: Wire) -> None:
 # ---------------------------------------------------------------- what fails a run
 
 
-def _texts(wire: Wire) -> str:
+def texts(wire: Wire) -> str:
     return "\n".join(v.text for v in wire.board.judge.violations)
 
 
-def _hold_all(wire: Wire) -> None:
+def hold_all(wire: Wire) -> None:
     servos = wire.board.servos
     for number in servos.number:
         wire.position(number)
     wire.move({n: servos.counts(i) for n, i in servos.index.items()}, 0.1)
     wire.wait(0.1)
-    assert not _texts(wire)
+    assert not texts(wire)
 
 
 def _to(wire: Wire, number: int, angle: float, step: float = 0.1) -> None:
@@ -261,11 +261,11 @@ def _to(wire: Wire, number: int, angle: float, step: float = 0.1) -> None:
 
 
 def test_a_target_outside_its_limits_fails_the_run(wire: Wire) -> None:
-    _hold_all(wire)
+    hold_all(wire)
     _to(wire, HIP, 0.6)
-    assert not _texts(wire)
+    assert not texts(wire)
     _to(wire, HIP, 0.61)
-    assert "lf_hip: target 0.612 is outside -0.6 to 0.6" in _texts(wire)
+    assert "lf_hip: target 0.612 is outside -0.6 to 0.6" in texts(wire)
 
 
 def test_the_tighter_limits_of_the_settings_count() -> None:
@@ -283,59 +283,59 @@ def test_the_tighter_limits_of_the_settings_count() -> None:
         wire.wait(0.1)
         wire.move({GRIPPER: counts}, 0.1)
     wire.wait(0.1)
-    assert not _texts(wire)
+    assert not texts(wire)
     wire.move({GRIPPER: 555}, 0.1)
     wire.wait(0.1)
-    assert "outside -0.2 to 0.2" in _texts(wire)
+    assert "outside -0.2 to 0.2" in texts(wire)
 
 
 def test_neighbors_that_close_on_each_other_fail_the_run(wire: Wire) -> None:
-    _hold_all(wire)
+    hold_all(wire)
     _to(wire, HIP, 0.5)
     _to(wire, 11, -0.4)
-    assert not _texts(wire)
+    assert not texts(wire)
     _to(wire, 11, -0.45)
-    assert "lf_hip and lm_hip together break their pair limit" in _texts(wire)
+    assert "lf_hip and lm_hip together break their pair limit" in texts(wire)
 
 
 def test_a_jump_fails_the_run(wire: Wire) -> None:
-    _hold_all(wire)
+    hold_all(wire)
     wire.move({GRIPPER: 540}, 0.033)  # 0.17 rad in one round
     wire.wait(0.1)
-    assert "gripper: target 0.168 is 0.168 rad from the last target" in _texts(wire)
+    assert "gripper: target 0.168 is 0.168 rad from the last target" in texts(wire)
 
 
 def test_a_target_may_be_set_to_where_the_joint_is(wire: Wire) -> None:
-    _hold_all(wire)
+    hold_all(wire)
     servos, i = wire.board.servos, wire.board.servos.index[GRIPPER]
     servos.blocked[i] = True
     _to(wire, GRIPPER, 0.5, step=0.05)
     wire.move({GRIPPER: 500}, 0.033)  # 0.5 rad from the last target
     wire.wait(0.1)
-    assert not _texts(wire)
+    assert not texts(wire)
 
 
 def test_waking_a_limp_servo_blindly_fails_the_run(wire: Wire) -> None:
     wire.move({GRIPPER: 500}, 0.1)
     wire.wait(0.1)
-    assert "gripper was limp and got a target, but nobody had asked where it is" in _texts(wire)
+    assert "gripper was limp and got a target, but nobody had asked where it is" in texts(wire)
 
 
 def test_waking_a_limp_servo_with_a_jump_fails_the_run(wire: Wire) -> None:
     wire.position(GRIPPER)
     wire.move({GRIPPER: 530}, 0.1)
     wire.wait(0.1)
-    assert "from where the limp joint is" in _texts(wire)
+    assert "from where the limp joint is" in texts(wire)
 
 
 def test_a_witness_tells_that_the_guard_was_not_armed(wire: Wire) -> None:
     judge = wire.board.judge
     judge.guard_is(wire.t, "watching")
-    _hold_all(wire)
+    hold_all(wire)
     judge.guard_is(wire.t, "ready")
     wire.wait(1.0)
     judge.guard_is(wire.t, "watching")
-    assert not _texts(wire)
+    assert not texts(wire)
     for number in wire.board.servos.number:
         wire.send(5, bytes((Sub.RELEASE, number)))
     wire.wait(2.0)
@@ -344,7 +344,7 @@ def test_a_witness_tells_that_the_guard_was_not_armed(wire: Wire) -> None:
     for _ in range(10):
         wire.wait(0.1)
         judge.guard_is(wire.t, "stopped")
-    assert _texts(wire) == "gripper should be limp and got a target; the guard was stopped"
+    assert texts(wire) == "gripper should be limp and got a target; the guard was stopped"
 
 
 @pytest.mark.parametrize(
@@ -361,14 +361,14 @@ def test_a_witness_tells_that_the_guard_was_not_armed(wire: Wire) -> None:
 def test_forbidden_packets_fail_the_run(wire: Wire, function: int, payload: bytes, text: str) -> None:
     wire.send(function, payload)
     wire.wait(0.1)
-    assert text in _texts(wire)
+    assert text in texts(wire)
 
 
 def test_flooding_the_board_fails_the_run(wire: Wire) -> None:
     for _ in range(BUFFER // 7 + 50):
         wire.send(5, bytes((Sub.POSITION, HIP)))
     wire.wait(0.1)
-    assert "more was sent than the board can keep" in _texts(wire)
+    assert "more was sent than the board can keep" in texts(wire)
 
 
 def test_ground_that_tilts(wire: Wire) -> None:

@@ -22,10 +22,10 @@ password are new at every start. The robot is delivered calibrated.
 | `--robot FILE` | another robot: a `robot.toml` with its `robot.urdf` beside it |
 | `--no-physics` | the servos alone, without weight, lidar and camera. Needs no MuJoCo |
 | `--fault NAME[:JOINT][@SECONDS]` | begins a fault that many seconds after the start; may be given several times |
-| `--folder DIR` | keeps settings, calibration, recordings and logs in `DIR`. Otherwise they are deleted when all went well |
+| `--folder DIR` | keeps settings, calibration, recordings and logs in `DIR`, and starts with those it finds there. Of the settings only `motion.program` is changed, by `--gait`. A folder belongs to one robot. Without this option all is deleted when all went well |
 
 While it runs, type `k1` or `k2` (the buttons of the board), `fault NAME [JOINT]`, `clear NAME [JOINT]` or `quit`.
-`--help` lists the faults. Ctrl-C lets the robot lie down first; a second one ends it at once.
+`--help` lists the faults. A program that ends by a mistake is named with the end of its log. Ctrl-C lets the robot lie down first; a second one ends it at once.
 The restart, update and power-off of the page are the work of the host's update service, which the simulator does not have.
 
 ## In tests
@@ -41,12 +41,25 @@ with Simulation(physics=False) as robot:  # ready when the block begins
     robot.kill("motion")  # it is started again after 0.2 s, as systemd does
 ```
 
-**The block fails when the guard broke a rule**, whatever the test is about: a target outside the limits in force, a pair of
-joints beyond its shared limit, a step larger than the joint's speed allows, a target for a limp servo whose position nobody
-had asked for or while the guard says that the robot is limp, and packets that must never be sent, such as one that changes
-a servo's number. A test that fails also says by how much this computer was late
-(`robot.hardware.late`). A reading that comes 2.3 ms late already counts as a silent servo, so on an overloaded computer
-arming can be refused. Repeat such a run.
+**The block fails when the guard broke a rule**, whatever the test is about:
+
+- a target outside the limits in force, or a pair of joints beyond its shared limit;
+- a motion faster than the joint: in one step, or in many small ones;
+- a motion that would go on for more than 0.1 s without the computer;
+- a target for a limp servo, if nobody had asked where the joint is, or the guard did not arm, lie down or finish a step
+  after the servo went limp;
+- a target when the guard says that the servo supply is off, or 3 s after it went off;
+- a packet that must never be sent, such as one that changes a servo's number.
+
+A packet is judged when it arrives, even if the board is dead, resets, or loses it.
+
+The block also fails when a program ended by a mistake and has not run for 5 s since, unless the test ended it with
+`robot.programs[NAME].end(0)`.
+
+**A run in which this computer was late by more than one round proves nothing** and raises `ComputerTooLate`, whatever
+else happened. `tests/conftest.py` repeats such a test, three runs in all, and names it at the end. A reading that comes
+2.3 ms late already counts as a silent servo, so arming can be refused on a computer that is less late than that. A test
+that holds `robot.hardware.lock` for long makes the computer late.
 
 ## The parts
 

@@ -94,7 +94,8 @@ class Hardware:
         self.robot = robot
         self._later: list[tuple[float, Callable[[], None]]] = []
         self._end = threading.Event()
-        self._broken: BaseException | None = None
+        self.broken: BaseException | None = None  # a mistake of the simulator's own; then nothing moves any more
+        self._battery_low = self._battery_dips = False
         self.lidar = self.camera = None
         if physics:
             # MuJoCo is needed for this alone, so that everything else runs without it.
@@ -139,14 +140,22 @@ class Hardware:
         for port in (self._board_port, self._lidar_port):
             if port:
                 port.close()
-        if self._broken:
-            raise RuntimeError("the simulated hardware stopped with a mistake of its own") from self._broken
+        self.check_alive()
+
+    def check_alive(self) -> None:
+        if self.broken:
+            raise RuntimeError(
+                f"the simulated hardware stopped with a mistake of its own: {self.broken!r}"
+            ) from self.broken
 
     def _run(self) -> None:
         sys.setswitchinterval(0.0005)  # other threads of this program must not hold up the wire
+        until = clock.now()
         try:
             while not self._end.is_set():
                 with self.lock:
+                    # After the lock, because whoever holds it too long stops the wire as well.
+                    self.late = max(self.late, clock.now() - until)
                     self._step()
                     due = self.board.next()
                     if self.lidar:
@@ -154,10 +163,8 @@ class Hardware:
                     fds = [self._board_port.fd] if self._board_port else []
                 until = min(due, clock.now() + REPLUGGED)
                 select.select(fds, [], [], max(0.0, until - clock.now()))
-                self.late = max(self.late, clock.now() - until)
         except BaseException as problem:
-            self._broken = problem
-            raise
+            self.broken = problem
 
     def _step(self) -> None:
         now = clock.now()
@@ -235,9 +242,11 @@ class Hardware:
             case "supply-off":
                 board.switch(not on)
             case "battery-low":
-                board.battery = self._lowest() - 0.2 if on else board.full
+                self._battery_low = on
+                self._set_battery()
             case "battery-dip":
-                board.battery = self._lowest() - 1 if on else board.full
+                self._battery_dips = on
+                self._set_battery()
                 if on:
                     self._later.append((clock.now() + 2.0, lambda: self._apply(name, i, False)))
             case "tilt-silent":
@@ -251,9 +260,11 @@ class Hardware:
                 if self.camera:
                     self.camera.work(not on)
 
-    def _lowest(self) -> float:
-        """Volts at which this robot must lie down."""
-        return next((p.lie_down for p in self.robot.power.values() if p.lie_down), 9.6)
+    def _set_battery(self) -> None:
+        lowest = next((p.lie_down for p in self.robot.power.values() if p.lie_down), 9.6)  # there it must lie down
+        self.board.battery = (
+            lowest - 1 if self._battery_dips else lowest - 0.2 if self._battery_low else self.board.full
+        )
 
     def plug(self, on: bool) -> None:
         """The USB cable of the board."""

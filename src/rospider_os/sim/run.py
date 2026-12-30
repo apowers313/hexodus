@@ -2,6 +2,7 @@
 
 import base64
 import contextlib
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -14,9 +15,11 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+import tomllib
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Self
+from typing import Any, Self, cast
 
 from rospider_os import clock, paths, robotfile, settings
 from rospider_os.robotfile import RobotFile
@@ -24,6 +27,7 @@ from rospider_os.settings import CalibrationFile, JointCalibration, Tilt
 from rospider_os.sim.board import REST_ACCELERATION, REST_TURN
 from rospider_os.sim.body import GRAVITY, stored_offset
 from rospider_os.sim.hardware import Hardware
+from rospider_os.tomlfile import TomlFile
 from rospider_os.transport import BlockingLines, LineTooLong
 
 BOARD = "laptop"
@@ -31,11 +35,17 @@ AGAIN = 0.2  # seconds until a program that ended by itself is started again, as
 GIVE_UP = 10  # starts without success in a row; then the program stays away
 LONG = 5.0  # seconds: a program that ran this long was a success
 LIE_DOWN = 20.0  # seconds that the guard may take to lie down and end
+GAIT = "own"  # the name that a gait given with --gait gets in the settings
+ALIVE = "alive"  # a file in the folder of the sockets, locked as long as its simulator runs
 ZEROS = (0.004, -0.007, 0.002, 0.009, -0.003)  # radians: no two servos are mounted alike
 
 
 class SimulationFailed(Exception):
     """The guard did something it must never do, or a program could not run."""
+
+
+class ComputerTooLate(SimulationFailed):
+    """This computer was late by more than a round, so the run proves nothing: repeat it (section 17)."""
 
 
 class Program:
@@ -51,10 +61,22 @@ class Program:
         self.starts = 0
         self.finished = False  # it ended with success, or could not be kept running
         self.failed = False
+        self.crashes = 0
 
     @property
     def pid(self) -> int | None:
         return self._process.pid if self._process and self._process.poll() is None else None
+
+    @property
+    def in_trouble(self) -> bool:
+        """It ended by its own mistake, and has not run well since."""
+        with self._lock:
+            return self._failures > 0 and not (self.pid and clock.now() - self._since > LONG)
+
+    def last_words(self) -> str:
+        """The end of its log."""
+        text = self.log.read_text(encoding="utf-8", errors="replace").strip() if self.log.exists() else ""
+        return f"--- {self.name}\n" + "\n".join(text.splitlines()[-15:]) if text else ""
 
     def look(self) -> None:
         """Starts it when it does not run."""
@@ -67,9 +89,14 @@ class Program:
         if self._process:
             code, self._process = self._process.returncode, None
             self._ended = now
+            if code == -signal.SIGKILL:  # somebody else's doing: a test, or the computer
+                return
+            if code == 0:
+                self.finished = True
+                return
+            self.crashes += 1
             self._failures = 0 if now - self._since > LONG else self._failures + 1
-            self.failed = self._failures >= GIVE_UP
-            self.finished = code == 0 or self.failed
+            self.finished = self.failed = self._failures >= GIVE_UP
         elif now - self._ended >= AGAIN:
             self._start()
 
@@ -91,7 +118,7 @@ class Program:
     def end(self, seconds: float) -> None:
         """Asks it to end, and ends it after that time."""
         with self._lock:
-            self.finished = True
+            self.finished, self._failures = True, 0
             process = self._process
         if not process:
             return
@@ -122,8 +149,10 @@ class Witness(threading.Thread):
         lines = BlockingLines(self._path)
         try:
             lines.send(b'{"t":"hello","v":1,"name":"simulator"}\n')
-            while not self._ending.is_set():
-                for line in lines.wait(0.1):
+            ending = False
+            while not ending:
+                ending = self._ending.is_set()  # then once more, for what was said before the end
+                for line in lines.wait(0.0 if ending else 0.1):
                     self._take(json.loads(line))
         finally:
             lines.close()
@@ -134,10 +163,10 @@ class Witness(threading.Thread):
             self.state = message
         elif message["t"] == "event":
             self.events.append(message)
-            status = "ready" if message["what"] == "armed" else None
+            status = "armed" if message["what"] == "armed" else None
         if status:
             with self._hardware.lock:
-                self._hardware.board.judge.guard_is(clock.now(), status)
+                self._hardware.board.judge.guard_is(message["now"], status, message.get("supply", ""))
 
     def close(self) -> None:
         self._ending.set()
@@ -153,14 +182,47 @@ def free_port() -> int:
     raise SimulationFailed("No port between 9000 and 9999 is free")
 
 
+def _sweep(memory: Path) -> None:
+    """Removes what simulators left in memory that were killed."""
+    for note in memory.glob(f"rospider-*/{ALIVE}"):
+        with contextlib.suppress(OSError), note.open() as file:
+            if time.time() - note.stat().st_mtime > 60:  # a younger one may be about to lock it
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)  # BlockingIOError: it runs
+                shutil.rmtree(note.parent, ignore_errors=True)
+
+
+def _program(data: dict[str, Any]) -> object:
+    motion = data.get("motion")
+    return cast("dict[str, Any]", motion).get("program") if isinstance(motion, dict) else None
+
+
+def _with_own_gait(path: Path, file: TomlFile) -> str:
+    """The same text with another motion.program."""
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    program = f'program = "{GAIT}"'
+    if line := file.lines.get(("motion", "program")):
+        lines[line - 1] = program
+    elif line := file.lines.get(("motion",)):
+        lines.insert(line, program)
+    else:
+        lines += ["", "[motion]", program]
+    text = "\n".join(lines) + "\n"
+    with contextlib.suppress(tomllib.TOMLDecodeError):
+        new = tomllib.loads(text)
+        if _program(new) == GAIT and new.keys() == file.data.keys() | {"motion"}:
+            return text
+    raise SimulationFailed(f"{path}: write {program} under [motion] yourself; it is written in a way we cannot change")
+
+
 class Simulation:
     """with Simulation() as robot: ... Raises SimulationFailed at the end when a target broke a rule.
 
     robot:    a name of the release, or the path of a robot.toml with a robot.urdf beside it
     gait:     folder of an own gait
     physics:  False: servos alone, without weight, lidar and camera. Faster to start
-    owner:    more lines for the owner's settings (robot.toml)
-    folder:   where everything lies. Without it a new one, which is deleted when all went well
+    owner:    more lines for the owner's settings (robot.toml) of a new folder
+    folder:   where everything lies; settings and calibration that it holds already are used. Without it a new one,
+              which is deleted when all went well
     programs: which of them to start. Without it all that exist
     """
 
@@ -178,7 +240,13 @@ class Simulation:
         # Sockets and joined settings, as /run/rospider: in memory, so that a busy disk does not hold up the guard.
         # And short, because the path of a socket has at most 107 characters.
         memory = Path("/dev/shm")
-        self.run = Path(tempfile.mkdtemp(prefix="rospider-", dir=memory if os.access(memory, os.W_OK) else None))
+        if os.access(memory, os.W_OK):
+            _sweep(memory)
+        else:
+            memory = Path(tempfile.gettempdir())
+        self.run = Path(tempfile.mkdtemp(prefix="rospider-", dir=memory))
+        self._alive = (self.run / ALIVE).open("w")
+        fcntl.flock(self._alive, fcntl.LOCK_EX)
         self._temporary = folder is None
         self.key, self.password = secrets.token_urlsafe(24), secrets.token_urlsafe(12)
         self.port = free_port()
@@ -226,8 +294,27 @@ class Simulation:
             "PYTHONPATH": os.pathsep.join(filter(None, search)),
         }
 
+    def _write_settings(self, path: Path, robot: RobotFile, *, own_gait: bool, owner: str) -> None:
+        """What the owner wrote into a folder used before stays; only the gait may change."""
+        if not path.exists():
+            lines = ["format = 1", f'robot = "{robot.name}"', f'board = "{BOARD}"']
+            lines.append(f'power = "{next(iter(robot.power))}"')
+            if own_gait:
+                lines += ["[motion]", f'program = "{GAIT}"']
+            path.write_text("\n".join([*lines, owner]) + "\n", encoding="utf-8")
+            return
+        if owner:
+            raise ValueError(f"{path} exists already: write further settings into it")
+        file = TomlFile(path)
+        if (name := file.data.get("robot")) != robot.name:
+            raise SimulationFailed(f"{self.folder} belongs to the robot {name!r}, not to {robot.name!r}. Take another.")
+        if own_gait and _program(file.data) != GAIT:
+            path.write_text(_with_own_gait(path, file), encoding="utf-8")
+
     def _prepare(self, given: str | Path, gait: Path | None, owner: str) -> RobotFile:
         """The files that the robot's card holds after setup and calibration."""
+        if gait and not (gait / "__init__.py").is_file():
+            raise FileNotFoundError(f"{gait} is not a gait: it has no __init__.py with a class Body")
         for name in ("etc", "var", "robots", "logs"):
             (self.folder / name).mkdir(parents=True, exist_ok=True)
         if isinstance(given, Path):
@@ -242,15 +329,10 @@ class Simulation:
             self._robot_dir = paths.robot_dir(given)
 
         etc = self.folder / "etc"
-        lines = ["format = 1", f'robot = "{robot.name}"', f'board = "{BOARD}"', f'power = "{next(iter(robot.power))}"']
+        self._write_settings(etc / "robot.toml", robot, own_gait=bool(gait), owner=owner)
         if gait:
-            if not (gait / "__init__.py").is_file():
-                raise FileNotFoundError(f"{gait} is not a gait: it has no __init__.py with a class Body")
-            name = "own"
-            shutil.rmtree(etc / "gaits" / name, ignore_errors=True)
-            shutil.copytree(gait, etc / "gaits" / name, ignore=shutil.ignore_patterns("__pycache__"))
-            lines += ["[motion]", f'program = "{name}"']
-        (etc / "robot.toml").write_text("\n".join([*lines, owner]) + "\n", encoding="utf-8")
+            shutil.rmtree(etc / "gaits" / GAIT, ignore_errors=True)
+            shutil.copytree(gait, etc / "gaits" / GAIT, ignore=shutil.ignore_patterns("__pycache__"))
         self._write_keys(etc / "secrets")
         (self.run / "setup.json").write_text('{"format":1,"page":false,"ok":true,"message":""}\n', encoding="utf-8")
         self._calibrate(robot)
@@ -333,6 +415,10 @@ class Simulation:
     def _supervise(self) -> None:
         # They are started from this thread, because they are killed when the thread that started them ends.
         while not self._ending.wait(0.05):
+            if self.hardware.broken:  # nobody shall wait for a robot that is dead
+                for program in self.programs.values():
+                    program.end(0)
+                return
             for program in self.programs.values():
                 program.look()
 
@@ -340,6 +426,7 @@ class Simulation:
         """Until the guard knows its robot and the web program listens. Raises SimulationFailed."""
         until = clock.now() + seconds
         while not self._ready():
+            self.hardware.check_alive()
             failed = [p for p in self.programs.values() if p.failed]
             if failed or clock.now() > until:
                 names = ", ".join(p.name for p in failed) or "The robot"
@@ -356,11 +443,7 @@ class Simulation:
 
     def last_words(self, programs: list[Program] | None = None) -> str:
         """The end of the logs."""
-        said: list[str] = []
-        for program in programs or self.programs.values():
-            if program.log.exists() and (text := program.log.read_text(encoding="utf-8", errors="replace").strip()):
-                said.append(f"--- {program.name}\n" + "\n".join(text.splitlines()[-15:]))
-        return "\n".join(said)
+        return "\n".join(filter(None, (p.last_words() for p in programs or self.programs.values())))
 
     def kill(self, name: str) -> None:
         """Ends one program without warning. It is started again."""
@@ -373,11 +456,35 @@ class Simulation:
         """orderly: as when the computer shuts down. The guard lies down first. Raises SimulationFailed."""
         if self._closed:
             return
+        troubled = [p for p in self.programs.values() if p.in_trouble]
         self._stop(orderly)
+        found = [f"Logs: {self.logs}"]
         if self.judge.violations:
-            found = "\n".join(f"  {v.time:.3f} {v.text}" for v in self.judge.violations)
-            raise SimulationFailed(f"The guard broke a rule. Logs: {self.logs}\n{found}")
-        self._tidy()
+            found.append("The guard broke a rule:")
+            found += [f"  {v.time:.3f} {v.text}" for v in self.judge.violations]
+        if troubled:
+            names = ", ".join(p.name for p in troubled)
+            found.append(f"Ended by a mistake of its own: {names}\n{self.last_words(troubled)}")
+        if len(found) == 1:
+            self._tidy()
+            if self.too_late:
+                raise ComputerTooLate(self._lateness())
+        elif self.too_late:
+            raise ComputerTooLate("\n".join([self._lateness(), *found]))
+        else:
+            raise SimulationFailed("\n".join(found))
+
+    @property
+    def too_late(self) -> bool:
+        return self.hardware.late > self.robot.round_seconds
+
+    def _lateness(self) -> str:
+        rounds = self.witness.state.get("counters", {}).get("longest_round_us", 0) / 1000
+        counts = " A test that is so late does not count: repeat it." if self.too_late else ""
+        return (
+            f"This computer was late by up to {self.hardware.late * 1000:.0f} ms; longest round of the guard: "
+            f"{rounds:.0f} ms.{counts}"
+        )
 
     def abandon(self) -> None:
         """Ends what still runs, without a judgment. The logs stay."""
@@ -396,10 +503,15 @@ class Simulation:
             self._supervisor.join()
         if self.witness.is_alive():
             self.witness.close()
-        self.hardware.close()
-        shutil.rmtree(self.run, ignore_errors=True)
+        self.judge.settle()
+        try:
+            self.hardware.close()
+        finally:
+            self._alive.close()
+            shutil.rmtree(self.run, ignore_errors=True)
 
     def _tidy(self) -> None:
+        self._alive.close()
         shutil.rmtree(self.run, ignore_errors=True)
         if self._temporary:
             shutil.rmtree(self.folder, ignore_errors=True)
@@ -408,8 +520,8 @@ class Simulation:
         self.start()
         try:
             self.wait()
-        except BaseException:
-            self.abandon()
+        except BaseException as problem:
+            self._explain(problem)
             raise
         return self
 
@@ -417,14 +529,16 @@ class Simulation:
         self, kind: type[BaseException] | None, problem: BaseException | None, _: TracebackType | None
     ) -> None:
         if problem:  # what the test found comes first; the judge adds to it
-            problem.add_note(f"Logs of the simulated robot: {self.logs}")
-            rounds = self.witness.state.get("counters", {}).get("longest_round_us", 0) / 1000
-            problem.add_note(
-                f"This computer was late by up to {self.hardware.late * 1000:.0f} ms; longest round of the guard: "
-                f"{rounds:.0f} ms. A run that was late by more than a round does not count: repeat it"
-            )
-            for violation in self.judge.violations:
-                problem.add_note(f"The guard broke a rule: {violation.text}")
-            self.abandon()
+            self._explain(problem)
         else:
             self.close()
+
+    def _explain(self, problem: BaseException) -> None:
+        """Ends the run and adds what it knows. Raises ComputerTooLate when the problem proves nothing."""
+        self.abandon()
+        problem.add_note(f"Logs of the simulated robot: {self.logs}")
+        problem.add_note(self._lateness())
+        for violation in self.judge.violations:
+            problem.add_note(f"The guard broke a rule: {violation.text}")
+        if self.too_late and not isinstance(problem, (KeyboardInterrupt, SystemExit)):
+            raise ComputerTooLate(self._lateness()) from problem

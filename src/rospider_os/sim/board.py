@@ -109,7 +109,7 @@ class Board:
         """The power switch of the servos. The board itself goes on, fed by the USB cable."""
         self.supply = on
         self.servos.power(on)
-        self.judge.all_limp()
+        self.judge.supply(self.now, on)
 
     def hang(self) -> None:
         """The board's program stands still until a reset. Servos keep what they were told last."""
@@ -127,8 +127,6 @@ class Board:
         self._forget()
 
     def _forget(self) -> None:
-        self._parser = Parser()
-        self._arriving.clear()
         self._orders.clear()
         self._waiting, self._answer = 0, None
         self._out.clear()
@@ -213,18 +211,19 @@ class Board:
     # ---------------------------------------------------------------- packets
 
     def _receive(self, t: float, data: bytes) -> None:
-        if self.hung or t < self._deaf_until:
-            return
-        if self._waiting + len(data) > BUFFER:
+        deaf = self.hung or t < self._deaf_until
+        if not deaf and self._waiting + len(data) > BUFFER:
             self.counts["overflow"] += 1
             self.judge.wrong(t, "more was sent than the board can keep; it lost bytes")
             return
         for function, payload in self._parser.feed(data):
-            size = len(payload) + 5
+            # It was sent, so it is judged, whatever becomes of it.
+            if not self._judged(t, function, payload) or deaf:
+                continue
             if self._random.random() < self.lost + self.damaged:
                 self.counts["bad"] += 1
-                self._look(t, function, payload)  # it was sent, so it is judged
                 continue
+            size = len(payload) + 5
             self._waiting += size
             self._orders.append((t, function, payload, size))
         self.counts["bad"] += self._parser.damaged
@@ -242,75 +241,77 @@ class Board:
             data = data[:place] + bytes((data[place] ^ (1 << self._random.randrange(8)),)) + data[place + 1 :]
         self._out.append((self._out_free, data))
 
-    def _look(self, t: float, function: int, payload: bytes) -> list[tuple[int, int]] | None:
-        """What a move asks for, after the judge has seen it; None: not a whole move."""
-        if function != Function.SERVO_BUS or payload[:1] != bytes((Sub.MOVE,)):
-            return None
-        if len(payload) < 4 or len(payload) != 4 + 3 * payload[3]:
-            self.judge.wrong(t, "a move whose length does not fit its number of servos")
-            return None
-        seconds = int.from_bytes(payload[1:3], "little") / 1000
-        wanted = list(struct.iter_unpack("<BH", payload[4:]))
-        if self.supply:
-            self.judge.move(t, wanted, seconds)
-        return wanted
-
-    def _obey(self, t: float, function: int, payload: bytes) -> None:
+    def _judged(self, t: float, function: int, payload: bytes) -> bool:
+        """Tells the judge what was sent. False: the board can do nothing with it."""
         if function == Function.SERVO_BUS and payload:
-            self._servo_order(t, payload)
-        elif function == Function.BUZZER and len(payload) == 8:
-            pitch, on, off, times = struct.unpack("<4H", payload)
-            self.sounds.append(Sound(t, pitch, on / 1000, off / 1000, times))
-        elif function == Function.DISPLAY and len(payload) >= 2 and len(payload) == 2 + payload[1]:
+            return self._servo_order_judged(t, payload[0], payload[1:], payload.hex(" "))
+        if function == Function.DISPLAY and len(payload) >= 2 and len(payload) == 2 + payload[1]:
             if payload[1] > 23:
                 self.judge.wrong(t, "a text longer than the 23 characters the board has room for")
-            if payload[0] in (1, 2):
-                self.display[payload[0] - 1] = payload[2:].decode("ascii", "replace")
-        elif function != Function.LIGHT or len(payload) != 7:
-            self.judge.wrong(t, f"packet that the driver may not send: function {function}, {payload.hex(' ')}")
+            return True
+        if (function, len(payload)) in ((Function.BUZZER, 8), (Function.LIGHT, 7)):
+            return True
+        self.judge.wrong(t, f"packet that the driver may not send: function {function}, {payload.hex(' ')}")
+        return False
+
+    def _servo_order_judged(self, t: float, sub: int, rest: bytes, shown: str) -> bool:
+        if sub == Sub.MOVE:
+            if len(rest) < 3 or len(rest) != 3 + 3 * rest[2]:
+                self.judge.wrong(t, "a move whose length does not fit its number of servos")
+                return False
+            self.judge.move(t, list(struct.iter_unpack("<BH", rest[3:])), int.from_bytes(rest[:2], "little") / 1000)
+        elif sub in (Sub.RELEASE, Sub.HOLD) and len(rest) == 1:
+            for i in self._named(rest[0]):
+                if i is None:
+                    self.judge.wrong(t, f"order for servo {rest[0]}, which this robot does not have")
+                elif sub == Sub.RELEASE:
+                    self.judge.limp(i, t)
+                else:
+                    self.judge.hold(t, i)
+        elif sub in STORES:
+            self.judge.wrong(t, f"packet that would change a servo for good: {shown}")
+            return False
+        elif len(rest) != (1 if sub in READS else 1 + rest[0] if sub == Sub.STOP and rest else -1):
+            self.judge.wrong(t, f"servo packet that the board does not know: {shown}")
+            return False
+        return True
+
+    def _named(self, number: int) -> Sequence[int | None]:
+        """Places of the servos meant by a number; 254 means all of them."""
+        return range(len(self.servos)) if number == 254 else [self.servos.index.get(number)]
+
+    def _obey(self, t: float, function: int, payload: bytes) -> None:
+        if function == Function.SERVO_BUS:
+            self._servo_order(t, payload)
+        elif function == Function.BUZZER:
+            pitch, on, off, times = struct.unpack("<4H", payload)
+            self.sounds.append(Sound(t, pitch, on / 1000, off / 1000, times))
+        elif function == Function.DISPLAY and payload[0] in (1, 2):
+            self.display[payload[0] - 1] = payload[2:].decode("ascii", "replace")
 
     def _servo_order(self, t: float, payload: bytes) -> None:
         sub, rest = payload[0], payload[1:]
         if sub == Sub.MOVE:
-            for number, counts in self._look(t, Function.SERVO_BUS, payload) or ():
+            for number, counts in struct.iter_unpack("<BH", rest[3:]):
                 t += MOVE
                 if (i := self._reached(number)) is not None:
-                    self.servos.move(t, i, counts, int.from_bytes(payload[1:3], "little") / 1000)
+                    self.servos.move(t, i, counts, int.from_bytes(rest[:2], "little") / 1000)
             self.counts["moves"] += 1
             self._wire_free = t
-        elif sub == Sub.STOP and rest and len(rest) == 1 + rest[0]:
+        elif sub == Sub.STOP:
             for number in rest[1:]:
                 t += MOVE
                 if (i := self._reached(number)) is not None:
                     self.servos.stop(t, i)
             self._wire_free = t
-        elif sub in (Sub.RELEASE, Sub.HOLD) and len(rest) == 1:
-            self._release_or_hold(t, Sub(sub), rest[0])
+        elif sub in (Sub.RELEASE, Sub.HOLD):
             self._wire_free = t + MOVE
-        elif sub in READS and len(rest) == 1:
-            i = self._reached(rest[0])
-            silent = i is None or not self.supply
-            self._answer = (t + (NO_ANSWER if silent else self._random.uniform(*READ)), payload)
-        elif sub in STORES:
-            self.judge.wrong(t, f"packet that would change a servo for good: {payload.hex(' ')}")
+            for i in self._named(rest[0]):
+                if i is not None and not self.servos.silent[i]:
+                    (self.servos.release if sub == Sub.RELEASE else self.servos.hold)(t + MOVE, i)
         else:
-            self.judge.wrong(t, f"servo packet that the board does not know: {payload.hex(' ')}")
-
-    def _release_or_hold(self, t: float, sub: Sub, number: int) -> None:
-        every = number == 254
-        for i in range(len(self.servos)) if every else [self.servos.index.get(number)]:
-            if i is None:
-                self.judge.wrong(t, f"order for servo {number}, which this robot does not have")
-            elif sub == Sub.RELEASE:
-                self.judge.limp(i)
-                if not self.servos.silent[i]:
-                    self.servos.release(t + MOVE, i)
-            else:
-                if self.judge.targets[i] is None:
-                    self.judge.wake(t, i)
-                    self.judge.targets[i] = float(self.servos.angle[i])
-                if not self.servos.silent[i]:
-                    self.servos.hold(t + MOVE, i)
+            silent = self._reached(rest[0]) is None or not self.supply
+            self._answer = (t + (NO_ANSWER if silent else self._random.uniform(*READ)), payload)
 
     def _reached(self, number: int) -> int | None:
         i = self.servos.index.get(number)
