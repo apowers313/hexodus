@@ -47,11 +47,13 @@ page() {
 }
 
 ros() {
+  $dev ruff check ros/*
+  $dev ruff format --check ros/*
   # In Ubuntu 26.04 with ROS 2 Lyrical: tools/setup --sandbox makes it.
   tools/sandbox/enter bash -c '
     set -eo pipefail
     . /opt/ros/lyrical/setup.sh
-    export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+    export CMAKE_GENERATOR=Ninja ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST PYTHONPATH=/src/src:/src/client/src:$PYTHONPATH
     log="--log-base build/ros/log"
     colcon $log build --base-paths ros --build-base build/ros/build --install-base build/ros/install \
       --parallel-workers 6

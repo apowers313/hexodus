@@ -1,0 +1,6 @@
+# Takes control for all ROS programs together. Moves nothing. Never takes it from another client.
+string name     # of the program, at most 40 characters, shown to everybody. Empty: the name of the bridge
+---
+bool ok
+string reason   # why not: a code of contracts/errors.json, a colon and a sentence
+string holder   # who is in control instead: kind and name
