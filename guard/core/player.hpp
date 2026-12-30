@@ -50,7 +50,8 @@ class Player {
   explicit Player(const Robot& robot) : robot_(robot), targets_(robot.joints.size()) {}
 
   // Checks a plan against the limits (10.5) and keeps it for the next round. `now` is the present round; `end_by` the
-  // round by which it must be at rest, when that is fixed.
+  // round by which it must be at rest, when that is fixed. A plan that comes a round late and fits no more is dropped
+  // without a fault: it counts as missing.
   std::optional<PlanFault> accept(Plan plan, RoundNumber now, std::optional<RoundNumber> end_by);
 
   // Works out the targets of a round. `none`: nothing to play, the targets stay.

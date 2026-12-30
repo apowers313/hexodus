@@ -66,10 +66,10 @@ std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optiona
     return std::nullopt;
   };
   const double round = robot_.round_seconds;
-  // A plan that comes late is used from its second target on, so the step to that one counts.
-  if (plan.round > now)
+  const bool late = plan.round <= now;
+  if (!late)
     if (auto fault = too_fast(targets_, plan.first, round)) return fault;
-  if (auto fault = too_fast(plan.round > now ? plan.first : targets_, plan.second, round)) return fault;
+  if (auto fault = too_fast(plan.first, plan.second, round)) return fault;
   const Angles* from = &plan.second;
   before = 0;
   for (const WayPoint& point : plan.ending) {
@@ -79,6 +79,9 @@ std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optiona
   }
 
   if (before > robot_.max_ending + kPartOfRound * round) return PlanFault{plan_check::too_long, {}};
+  // A late plan is used from its second target on. Its sender could not know where the robot would be instead of at the
+  // first: if the second is too far from there, the plan is of no use any more, but nobody made a mistake.
+  if (late && too_fast(targets_, plan.second, round)) return std::nullopt;
   if (end_by) {
     // At rest from the first way point on after which nothing changes.
     const Angles& last = plan.ending.back().angles;
@@ -95,7 +98,10 @@ std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optiona
         rest += static_cast<RoundNumber>(std::ceil(seconds / round - 0.05));
       }
     }
-    if (rest > *end_by) return PlanFault{plan_check::too_long, {}};
+    if (rest > *end_by) {
+      if (late) return std::nullopt;  // the end was fixed while it was on its way
+      return PlanFault{plan_check::too_long, {}};
+    }
   }
   next_ = std::move(plan);
   return std::nullopt;

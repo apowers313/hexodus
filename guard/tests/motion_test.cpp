@@ -64,6 +64,33 @@ TEST_CASE("each check of a plan names itself and the joint") {
   }
 }
 
+TEST_CASE("a late plan that the robot cannot follow any more is dropped, not refused") {
+  const Robot tiny = robot();
+  Player player(tiny);
+  const Angles zero(4, 0.0);
+  Plan plan = plan_at(zero, 100);  // the robot waited; to the second target it is now two steps
+  plan.first[1] = 0.15, plan.second[1] = 0.3;
+  plan.ending[0].angles[1] = plan.ending[1].angles[1] = 0.3;
+  std::optional<RoundNumber> end_by;
+  std::string_view check;
+  SUBCASE("too far") {}
+  SUBCASE("in time it is good") { plan.round = 101; }
+  SUBCASE("near enough, but an end was fixed meanwhile") {
+    plan.first[1] = 0.1, plan.second[1] = 0.2;
+    end_by = 102;
+  }
+  SUBCASE("its own steps are too large: no lateness excuses that") {
+    plan.first[1] = 0, plan.second[1] = 0.3, check = plan_check::speed;
+  }
+  SUBCASE("too large in the ending") {
+    plan.ending[1].angles[1] = -1, plan.ending[1].seconds = 0.2, check = plan_check::speed;
+  }
+  const auto fault = player.accept(plan, 100, end_by);
+  CHECK(fault.has_value() == !check.empty());
+  if (fault) CHECK(fault->check == check);
+  CHECK(player.waiting().has_value() == (plan.round == 101));
+}
+
 TEST_CASE("a plan is played first, second, ending, to its end and no further") {
   const Robot tiny = robot();
   Player player(tiny);
@@ -135,6 +162,26 @@ TEST_CASE("a refused plan is an event, counts as missing, and motion hears why")
     if (round.at("last_plan").at("used") == "refused") told = round.at("last_plan").at("joint") == "leg_b";
   CHECK(told);
   CHECK(world.page.state()["counters"]["plans_refused"] == 1);
+}
+
+TEST_CASE("a plan that was on its way when a Stop came is not refused") {
+  for (int part = 0; part < 20; ++part) {  // of a step
+    Walking world;
+    world.walk(1 + 0.05 * part);
+    json late;
+    world.motion_makes = [&](const json& round) -> json {
+      if (!late.is_null()) return world.make_plan(round);
+      late = world.make_plan(round);
+      return nullptr;
+    };
+    REQUIRE(world.until([&] { return !late.is_null(); }, 0.2));
+    world.page.tell({{"t", "stop"}});
+    if (late["for"] != world.round()) world.core->step(world.clock.time);  // the ending begins at once
+    REQUIRE(late["for"] == world.round());
+    if (world.motion) world.motion->tell(late);
+    REQUIRE(world.until([&] { return world.status() == "stopped"; }, 2));
+    CHECK(world.page.events("plan_refused").empty());
+  }
 }
 
 TEST_CASE("a gait that says done while its targets change is not believed") {
