@@ -61,6 +61,7 @@ def main() -> int:
     robot, client = (next((ROOT / "dist").glob(f"{name}-*.whl"), None) for name in ("rospider_os", "rospider_client"))
     if not robot or not client:
         raise SystemExit("There are no packages in dist/; tools/wheels makes them.")
+    os.environ.pop("PYTHONPATH", None)  # the source tree, from tools/dev: it would hide what the packages lack
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         for version in PYTHONS:
