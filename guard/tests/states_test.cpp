@@ -111,14 +111,27 @@ TEST_CASE("a servo that was silent missed its targets: it is held where it is fo
   servo.goal = servo.angle = off;
   servo.silent = false;
   world.run(1);
-  CHECK(servo.angle == doctest::Approx(off).epsilon(0.01));  // nothing moves while the robot is stopped
-  CHECK(world.page.state()["commanded"][2].get<double>() == doctest::Approx(off).epsilon(0.01));
+  CHECK(std::abs(servo.angle - off) < 0.001);  // nothing moves while the robot is stopped
+  CHECK(std::abs(world.page.state()["commanded"][2].get<double>() - off) < 0.001);
   world.page.ask({{"t", "clear_stop"}});
   REQUIRE(world.until([&] { return world.status() == "watching"; }));
   world.page.ask({{"t", "lie_down"}});
   REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }));
   CHECK(world.page.state()["last_stop"]["reason"] == "joint_silent");
   CHECK(world.page.state()["posture"] == "lying");
+}
+
+TEST_CASE("lying down begins where a joint is found that is far from its target") {
+  Walking world;
+  TestBoard::Servo& servo = world.board.servos[2];
+  servo.goal = servo.angle += 0.15;  // its foot is braced against the floor, say
+  const double found = servo.angle;
+  world.page.ask({{"t", "lie_down"}});
+  REQUIRE(world.until([&] { return world.page.state().value("playing", "") == "lie_down"; }, 2));
+  CHECK(std::abs(world.page.state()["commanded"][2].get<double>() - found) < 0.04);
+  REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }));
+  CHECK(world.page.state()["posture"] == "lying");
+  CHECK_FALSE(world.page.state().contains("last_stop"));
 }
 
 TEST_CASE("a target that one short silence of a servo swallowed is sent again") {

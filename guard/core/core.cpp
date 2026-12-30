@@ -1132,10 +1132,13 @@ void Core::begin_lying(std::string_view why, double seconds, bool limb_only, Tim
 void Core::play_lying() {
   const bool lies = posture() == Posture::lying;
   if (playing_ == Playing::nothing) {
-    // Servos of which no target is known, or that do not hold, start from where they are.
+    // Servos of which no target is known, that do not hold, or that are far from their target, start from where they
+    // are: the way down is worked out from where the feet stand.
     for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
       const JointHealth& joint = health_.joint(j);
-      if ((known_[j] && joint.should_hold && joint.holding != false) || !joint.position) continue;
+      if (!joint.position) continue;
+      const bool far = std::abs(*joint.position - player_.targets()[j]) > robot_.joints[j].blocked_at;
+      if (known_[j] && joint.should_hold && joint.holding != false && !far) continue;
       if (will_.off[j]) continue;  // a person turned it off, perhaps to free something: the others bring the robot down
       if (joint.holding != true) wake(j);
       player_.set_target(j, *joint.position);
