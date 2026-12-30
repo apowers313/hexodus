@@ -1,6 +1,7 @@
 """Lines, sensor sockets, systemd messages."""
 
 import asyncio
+import json
 import os
 import socket
 import threading
@@ -223,6 +224,43 @@ async def test_sensor_program_ends(sensor: Sensor) -> None:
     asyncio.get_running_loop().call_later(0.05, lambda: asyncio.ensure_future(server.close()))
     with pytest.raises(ConnectionError):
         await reader.ask(_want(wait_ms=5000))
+
+
+SCAN = {"kind": "scan", "as": "raw", "bytes": 16, "count": 2, "first_angle": 0.0, "step": 0.1, "seconds": 0.1}
+ITEM = {"number": 1, "now": 1.0, "taken": 1.0, "frame": "lidar_link", "parts": [SCAN]}
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        b"",
+        json.dumps(ITEM).encode() + b"\n12345678",  # the rest never comes
+        b"\x00\xff noise\n",
+        b"x" * 70_000 + b"\n",
+        json.dumps(ITEM | {"parts": [SCAN | {"bytes": 15}]}).encode() + b"\n" + b"x" * 15,
+        json.dumps(ITEM | {"parts": [SCAN, SCAN]}).encode() + b"\n" + b"x" * 32,
+        json.dumps(ITEM | {"parts": [SCAN | {"kind": "color"}]}).encode() + b"\n" + b"x" * 16,
+    ],
+    ids=["hangs", "half an answer", "noise", "long line", "odd scan", "more parts", "other part"],
+)
+async def test_a_sensor_program_that_hangs_or_sends_nonsense_counts_as_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sent: bytes
+) -> None:
+    monkeypatch.setattr("rospider_os.transport.sensors.ANSWER", 0.2)
+
+    async def nonsense(lines: Lines) -> None:
+        assert await lines.read()
+        await lines.send(sent)
+        await asyncio.sleep(5)
+
+    server = LineServer(tmp_path / "lidar.sock", nonsense, 4096)
+    await server.start()
+    reader = await SensorReader.connect(tmp_path / "lidar.sock")
+    async with asyncio.timeout(2):
+        with pytest.raises(ConnectionError):
+            await reader.ask(SensorRequest(want={"scan": "raw"}, wait_ms=50))
+    await reader.close()
+    await server.close()
 
 
 def test_notify(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

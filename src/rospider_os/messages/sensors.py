@@ -59,6 +59,12 @@ class Part(Message):
     step: Maybe[float] = None  # negative when the head turns clockwise: the rays stand in the order of measuring
     seconds: Maybe[Seconds] = None  # from the first ray to the last
 
+    @model_validator(mode="after")
+    def _whole_scan(self) -> Self:
+        if self.kind == "scan" and (self.count is None or self.bytes != 8 * self.count):
+            raise ValueError("a scan has 8 bytes for each of its points")
+        return self
+
 
 class SensorItem(Message):
     number: Round

@@ -14,7 +14,7 @@ from rospider_os import clock
 from rospider_os.messages import MAX_TO_GUARD, Refusal, parse
 from rospider_os.messages.sensors import Form, SensorError, SensorRequest
 from rospider_os.robotfile.model import Sensor
-from rospider_os.transport import Answer, LineTooLong, SensorReader
+from rospider_os.transport import Answer, SensorReader
 from rospider_os.web.connections import first
 from rospider_os.web.refused import Refused, sentence
 
@@ -48,7 +48,7 @@ class Sensors:
     async def _ask(self, reader: SensorReader, request: SensorRequest) -> Answer:
         try:
             return await reader.ask(request)
-        except (ConnectionError, LineTooLong):
+        except ConnectionError:
             raise _not_running() from None
 
     async def _connect(self, sensor: Sensor) -> SensorReader:
@@ -113,4 +113,6 @@ async def _requests(socket: WebSocket, waiting: asyncio.Queue[str | None]) -> No
 
 
 def _not_running() -> Refused:
-    return Refused("sensor_missing", "The program of this sensor is not running. It starts again by itself.")
+    return Refused(
+        "sensor_missing", "The program of this sensor does not answer. If it has ended, it starts again by itself."
+    )
