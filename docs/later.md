@@ -56,3 +56,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - A stop to hold in the hand that needs no network: every button of the wireless gamepad stops, none drives. Try first, on a stand, whether the control board itself reacts to the gamepad.
 - Build a release for the Jetson on another computer or at GitHub, so that the robot need not run for it.
 - Build only our own programs anew for a quick trial, without the packages of Ubuntu.
+- Progressive Web App: install the page from the browser, so that it opens in a window of its own from an icon.
+  - The browser has to trust the certificate of the robot first.
+  - After an update of the robot the installed page must never go on running as an old version.
