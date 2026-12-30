@@ -1,5 +1,7 @@
 [Unit]
 Description=Robot: update service, one request
+# When it is killed in the middle of a change, the good release comes back.
+OnFailure=rospider-trial-end.service
 
 [Service]
 Type=exec

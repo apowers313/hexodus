@@ -608,6 +608,7 @@ def test_no_internet(computer: Computer) -> None:
     add(computer, "1.2.0")
     guard_locks(computer)
     (computer.place.host_etc / "release-page").write_text("http://127.0.0.1:9\n")
+    (computer.place.host_etc / "allowed-signers").write_text("rospider-os ssh-ed25519 AAAA\n")
     assert result(computer, {"t": "install", "version": "1.3.0"}).error == "no_internet"
     assert ask(computer, {"t": "check"}).ok
     last = status(computer).last

@@ -30,6 +30,10 @@ UNIT = re.compile(r"rospider(-[a-z]+)*@?\.(service|socket|target)")
 UNITS = "usr/lib/rospider/units"  # in the release
 TARGET = "rospider.target"
 SIGNED_BY, PURPOSE = "rospider-os", "rospider-os release"
+NO_SIGNERS = (
+    "This robot has not been told yet how the project signs its releases, so it cannot tell a real one from a false "
+    "one. It takes none from this page. The guide says how to put a release on the robot by hand."
+)
 
 
 def order(version: str) -> tuple[int, ...]:
@@ -94,24 +98,34 @@ class Releases:
         keep = set(vars(self.notes()).values()) | {self.running()}
         for file in self.folder.glob("*"):
             if file.stem not in keep:
-                file.unlink()
+                with contextlib.suppress(OSError):  # a card that takes nothing any more
+                    file.unlink()
 
     def last(self, action: str, version: str = "", error: str = "", message: str = "") -> None:
         """What `status` tells about the last action."""
         told = {"action": action, "ok": not error, "version": version, "error": error, "message": message}
         told["time"] = wall_time() or ""
-        write_json(self.place.host_var / "last.json", {k: v for k, v in told.items() if v or k == "ok"})
+        try:
+            write_json(self.place.host_var / "last.json", {k: v for k, v in told.items() if v or k == "ok"})
+        except OSError as failed:  # a card that takes nothing is no reason to start nothing
+            print(f"The result cannot be written: {failed}", file=sys.stderr)
         print(f"{action} {version}: {error or 'done'} {message}".strip())
 
     @contextlib.contextmanager
-    def working(self) -> Generator[None]:
-        """One change at a time, and none while a release is on trial."""
+    def alone(self, wait: bool = True) -> Generator[None]:
+        """One change at a time. The end of a trial waits for its turn; a request does not."""
         self.place.host_run.mkdir(parents=True, exist_ok=True)
         with (self.place.host_run / "lock").open("ab") as lock:
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(lock, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
             except BlockingIOError:
                 raise Failed("busy", "Another change of the release is at work.") from None
+            yield
+
+    @contextlib.contextmanager
+    def working(self) -> Generator[None]:
+        """For a request: refused while another works, and while a release is on trial."""
+        with self.alone(wait=False):
             notes = self.notes()
             if notes.trial or notes.tried:
                 raise Failed("busy", f"Release {notes.trial or notes.tried} is on trial.")
@@ -119,14 +133,22 @@ class Releases:
 
     # ---- checking a list
 
+    def check_signers(self) -> None:
+        file = self.place.host_etc / "allowed-signers"
+        text = file.read_text(encoding="utf-8") if file.exists() else ""
+        if not any(line.strip() and not line.startswith("#") for line in text.splitlines()):
+            raise Failed("bad_signature", NO_SIGNERS)
+
     def check_list(self, data: bytes, signature: Path | None, version: str | None = None) -> dict[str, Any]:
         """The signed list, checked. Without a signature only for the administrator's own build."""
         if signature:
+            self.check_signers()
             try:
                 run("ssh-keygen", "-Y", "verify", "-f", self.place.host_etc / "allowed-signers", "-I", SIGNED_BY,
                     "-n", PURPOSE, "-s", signature, give=data)  # fmt: skip
             except ToolFailed as error:
-                raise Failed("bad_signature", str(error)) from None
+                print(error, file=sys.stderr)
+                raise Failed("bad_signature") from None
         try:
             found = json.loads(data)
             types = {"name": str, "version": str, "board": str, "host": int, "size": int, "sha256": str, "made": str}
@@ -149,9 +171,14 @@ class Releases:
 
     def mount(self, version: str, at: Path) -> None:
         at.mkdir(parents=True, exist_ok=True)
+        self.unmount(at)  # what somebody left who was killed
         run("mount", "-t", "squashfs", "-o", "loop,ro,nodev,nosuid", self.file(version), at)
 
     def unmount(self, at: Path) -> None:
+        try:
+            run("mountpoint", "--quiet", at)
+        except ToolFailed:
+            return
         try:
             run("umount", at)
         except ToolFailed:  # somebody still looks at a file in it
@@ -176,10 +203,12 @@ class Releases:
         return ""
 
     def start(self, version: str, trial: bool) -> None:
-        """Mounts it, links its unit files, and starts its programs without waiting for them."""
+        """Mounts it, links its unit files, and starts its programs without waiting for them.
+
+        It counts as running when all that is done: who finds less after somebody was killed begins again.
+        """
         place = self.place
         self.mount(version, place.release)
-        write(place.host_run / "running", version + "\n")
         if trial:
             write(place.run / "on-trial", version + "\n")
         else:
@@ -192,11 +221,13 @@ class Releases:
                 (links / unit.name).symlink_to(unit)
         run("systemctl", "daemon-reload")
         run("systemctl", "start", "--no-block", TARGET)
+        write(place.host_run / "running", version + "\n")
         if trial:
             run("systemctl", "start", "--no-block", "rospider-trial.service")
 
     def stop(self) -> None:
         """Waits until every program has ended: the guard may first lay the robot down."""
+        remove(self.place.host_run / "running")
         links = self.place.root / "run/systemd/system"
         ours = [
             link
@@ -205,12 +236,13 @@ class Releases:
         ]
         if ours:
             names = [TARGET, *(link.name.replace("@.", "@*.") for link in sorted(ours) if link.name != TARGET)]
-            run("systemctl", "stop", *names)
+            try:
+                run("systemctl", "stop", *names)
+            except ToolFailed as error:  # whatever is to run next is still to be started
+                print(error, file=sys.stderr)
         for link in ours:
             link.unlink()
-        if self.running():
-            self.unmount(self.place.release)
-            remove(self.place.host_run / "running")
+        self.unmount(self.place.release)
 
     # ---- the ways a release comes into use
 
@@ -221,24 +253,20 @@ class Releases:
             return 0
         notes = self.notes()
         if notes.tried:  # power failed, or the computer restarted, before it had passed its check
-            self.last(self.trial_action(notes), notes.tried, "trial_failed")
-            notes = replace(notes, tried="")
-            self.note(notes)
+            notes = self.failed(notes)
         tries = [(notes.trial, True)] if notes.trial else []
         for version, trial in [*tries, (notes.good, False), (notes.previous, False)]:
             if not version:
                 continue
-            if trial:
-                self.note(replace(notes, trial="", tried=version))
             try:
+                if trial:  # only when that can be noted: it must not start twice
+                    self.note(replace(notes, trial="", tried=version))
                 self.start(version, trial)
             except (ToolFailed, OSError) as error:
                 print(f"Release {version} cannot be started: {error}", file=sys.stderr)
                 self.stop()
                 if trial:
-                    tried = replace(notes, trial="", tried=version)
-                    self.last(self.trial_action(tried), version, "trial_failed", f"It cannot be started: {error}")
-                    self.note(replace(tried, tried=""))
+                    self.failed(notes, f"It cannot be started: {error}")
                 continue
             self.clean()
             return 0
@@ -252,44 +280,69 @@ class Releases:
         """Ends the running programs and starts this release once."""
         notes = replace(self.notes(), trial=version, tried="")
         self.note(notes)
-        self.stop()
-        self.note(replace(notes, trial="", tried=version))
         try:
+            self.stop()
+            self.note(replace(notes, trial="", tried=version))
             self.start(version, trial=True)
         except (ToolFailed, OSError) as error:
             self.give_up(f"It cannot be started: {error}")
 
     def trial_action(self, notes: Notes) -> str:
-        return "go_back" if notes.tried == notes.previous else "install"
+        return "go_back" if (notes.tried or notes.trial) == notes.previous else "install"
+
+    def failed(self, notes: Notes, why: str = "") -> Notes:
+        """The trial is over. First the result, so that a power cut between the two loses nothing."""
+        self.last(self.trial_action(notes), notes.tried or notes.trial, "trial_failed", why)
+        after = replace(notes, trial="", tried="")
+        try:
+            self.note(after)
+        except OSError as error:  # then this is said and done once more at the next start
+            print(f"The end of the trial cannot be written: {error}", file=sys.stderr)
+        return after
 
     def accept(self) -> None:
         """The release on trial has passed its check."""
         notes = self.notes()
+        if not notes.tried:
+            return  # somebody else has ended the trial
         action = self.trial_action(notes)
+        self.last(action, notes.tried)
         # Going back leaves no earlier release: the newer one was left for a reason, and can be installed again.
         self.note(Notes(good=notes.tried, previous="" if action == "go_back" else notes.good))
         remove(self.place.run / "on-trial")
-        self.last(action, notes.tried)
         self.clean()
 
     def give_up(self, why: str) -> None:
         """Back to the good release."""
         notes = self.notes()
-        self.stop()
-        self.note(replace(notes, trial="", tried=""))
-        self.last(self.trial_action(notes), notes.tried, "trial_failed", why)
-        self.start(notes.good, trial=False)
-        self.clean()
+        if notes.trial or notes.tried:
+            self.failed(notes, why)
+            self.stop()
+            self.boot()
 
     def finish_trial(self) -> None:
-        """After the judge itself was ended: without a verdict the release has failed. Changes nothing after one."""
-        notes = self.notes()
-        if notes.tried:
-            self.give_up("Its check was ended before it had a result.")
-        elif not self.running():
-            self.boot()
-        elif self.running() == notes.good:
-            remove(self.place.run / "on-trial")
+        """After the judge or the update service was ended: whatever it left half done is brought to an end.
+
+        Without a verdict the release has failed. Changes nothing when nothing is left to do.
+        """
+        with self.alone():
+            notes, running = self.notes(), self.running()
+            if notes.trial or notes.tried:
+                if not self.judged():
+                    self.give_up("Its check was ended before it had a result.")
+            elif not running or (self.on_trial() and running != notes.good):
+                self.stop()
+                self.boot()
+            elif running == notes.good:
+                remove(self.place.run / "on-trial")
+
+    def judged(self) -> bool:
+        """Whether the judge is at work: then the end of an update service means nothing."""
+        try:
+            run("systemctl", "is-active", "--quiet", "rospider-trial.service")
+        except ToolFailed:
+            return False
+        return True
 
     # ---- for the administrator, over SSH
 

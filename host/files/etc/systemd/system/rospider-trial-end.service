@@ -1,5 +1,5 @@
 [Unit]
-Description=Robot: go back from a release whose judge was ended
+Description=Robot: bring to an end what a killed judge or update service left
 
 [Service]
 Type=oneshot

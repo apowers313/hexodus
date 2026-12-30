@@ -26,7 +26,8 @@ from rospider_host.releases import VERSION, Failed, Releases, copy, free, order
 LONGEST_REQUEST = 200
 LONGEST_LIST = 65536
 LONGEST_LOG = 50 * 1024 * 1024
-CANNOT_WRITE = 23  # exit code of curl
+NOT_FOUND, CANNOT_WRITE = 22, 23  # exit codes of curl
+NOT_THERE = "The release page has no such release for this robot's computer."
 SPARE = 500 * 1000 * 1000  # stays free on the card
 REQUESTS: dict[str, set[str]] = {
     name: {"t"} for name in ("status", "check", "go_back", "restart", "power_off", "logs")
@@ -274,14 +275,14 @@ class Service:
     def _restart(self) -> None:
         self._lock_guard()
         self._accept()
-        version = self.releases.running()
         try:
             self.releases.stop()
-            self.releases.start(version, trial=False)
-        except (ToolFailed, OSError) as error:
-            self._later("restart", version, error)
+            if self.releases.boot():
+                raise Failed("internal", "No release on this computer can be started.")
+        except (Failed, ToolFailed, OSError) as error:
+            self._later("restart", "", error)
         else:
-            self.releases.last("restart", version)
+            self.releases.last("restart", self.releases.running())
 
     def _power_off(self) -> None:
         self._lock_guard()
@@ -293,6 +294,7 @@ class Service:
     def _fetch_list(self, version: str | None) -> tuple[dict[str, Any], bytes]:
         name = f"rospider-os-{self.place.settings().get('board')}.list"
         where = f"download/v{version}" if version else "latest/download"
+        self.releases.check_signers()  # before anything is fetched: without them nothing could be believed
         with self._incoming() as folder:
             data = self.place.host_run / "list"  # copies, because that account can change its own files at any time
             signature = self.place.host_run / "list.sig"
@@ -334,6 +336,9 @@ class Service:
             extra_groups=[] if account else None,
         )
         if done.returncode:
-            code = "internal" if done.returncode == CANNOT_WRITE else "no_internet"
-            raise Failed(code, done.stderr.strip()[:300])
+            said = done.stderr.strip()[:300]
+            print(said, file=sys.stderr)
+            if done.returncode == CANNOT_WRITE:
+                raise Failed("internal", said)
+            raise Failed("no_internet", NOT_THERE if done.returncode == NOT_FOUND else "")
         return file

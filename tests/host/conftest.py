@@ -30,6 +30,14 @@ for word; do at=$word; done
 [ -e "$at/mounted" ] || exit 32
 mv "$at" "$CALLS.unmounted.$$" && mkdir "$at"
 """
+MOUNTPOINT = """#!/bin/sh
+for word; do at=$word; done
+[ -e "$at/mounted" ] || exit 32
+"""
+SYSTEMCTL = """#!/bin/sh
+[ "$1" != is-active ] || exit 3
+echo "systemctl $*" >> "$CALLS"
+"""
 NOTE = """#!/bin/sh
 echo "$(basename "$0") $*" >> "$CALLS"
 """
@@ -92,7 +100,15 @@ class Computer:
 
 @pytest.fixture
 def computer(monkeypatch: pytest.MonkeyPatch) -> Iterator[Computer]:
-    fakes = {"mount": MOUNT, "umount": UMOUNT, "systemctl": NOTE, "netplan": NOTE, "nft": NFT, "systemd-run": CHECKER}
+    fakes = {
+        "mount": MOUNT,
+        "umount": UMOUNT,
+        "mountpoint": MOUNTPOINT,
+        "systemctl": SYSTEMCTL,
+        "netplan": NOTE,
+        "nft": NFT,
+        "systemd-run": CHECKER,
+    }
     fakes |= {"findmnt": NOTHING, "blkid": NOTHING, "journalctl": NOTHING, "fsck.fat": NOTE}
     # A short path: that of a socket has at most 107 characters.
     with tempfile.TemporaryDirectory(prefix="host-") as folder:

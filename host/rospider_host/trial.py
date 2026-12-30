@@ -33,10 +33,12 @@ def main(place: Place) -> int:
         elif well_since is None:
             well_since = time.monotonic()
         elif time.monotonic() - well_since >= STEADY:
-            releases.accept()
+            with releases.alone():
+                releases.accept()
             return 0
         time.sleep(EVERY)
-    releases.give_up(why or "It did not stay well for ten seconds.")
+    with releases.alone():
+        releases.give_up(why or "It did not stay well for ten seconds.")
     return 1
 
 
