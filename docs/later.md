@@ -17,6 +17,17 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Each page that says "nobody has tried this on a robot": try it, or leave it out.
 - One reader checks all pages for language, length and order.
 
+## Building and publishing at GitHub
+
+- Try the automatic build. The workflow files exist and have never run, because the project is not published.
+- Proof of origin: let GitHub attest from which commit and by which workflow each file was built. `deploy/sign-release` checks that proof before a maintainer signs; the robot goes on checking the maintainer's signature, which works without the internet.
+- Build the whole system with kernel and graphics driver there too, not only the release with our programs. Sign it, and let `put-on-spare` refuse one without a signature unless the administrator insists.
+
+## Data of the owner
+
+- A partition of its own for recordings and the owner's files, which no update of the system touches. Until then an update of the system leaves recordings, programs installed by the owner and changed system files behind on the old partition, and the next one erases them.
+- Say before an update of the system what will not be carried over.
+
 ## One source instead of two
 
 - **The Python library in the middle.** It talks to the safety program itself; ROS, the assistant's tools and the web server use it instead of each having its own connection. To be done before the first public release and after the first walk on the floor, because programs of others will depend on the library.
