@@ -1792,7 +1792,7 @@ The folder `web/` belongs to the account of `web`, `mcp/` to that of `mcp`; nobo
 ### 15.1 Updating the release
 
 - Releases lie side by side, at most three: good, previous, on trial. One line on the card names the good one, another the one on trial. Files are replaced in one step.
-- A release on trial starts **once**. Only the self-check marks it good: guard watching, joints answer or supply is off, web answers on its socket, every sensor present before is present now. The self-check needs no internet and moves nothing. If the self-check itself crashes, is killed or hangs, systemd starts the way back. Until it is marked good, the release refuses to arm, with `on_trial`. A power cut
+- A release on trial starts **once**. Only the self-check marks it good: guard watching, joints answer or supply is off, web answers on its socket, every sensor present before is present now. The self-check needs no internet and moves nothing. If the self-check itself, or the update service in the middle of a change, crashes, is killed or hangs, systemd starts the way back. Until it is marked good, the release refuses to arm, with `on_trial`. A power cut
   during the trial therefore leads back by itself (record [0017](docs/decisions/0017-updates-with-a-trial-start.md)).
 - A release never rewrites a file of the owner; older formats are converted in memory at each start. When the calibration needs a newer format, the older file stays beside it.
 
@@ -1817,6 +1817,7 @@ refuses everything else, unknown fields included:
 - **Lock.** The service asks the guard itself, never the page. The guard grants a lock only when every servo is known to be limp, or the servo supply is off, as on the bench; it then refuses to arm until it is restarted or the service's connection closes. So nobody can make the robot stand up between question and restart. A guard that does not answer counts as "no".
 - **Signature.** What is signed is a short list: name, version, board type, host number, size and SHA-256 of the file. The signature is made for the purpose "rospider-os release", so nothing else signed with that key passes. An account without rights downloads into `/var/lib/rospider-fetch/`, the only place it can write; the service copies the finished file into a folder only it can write, checks it *there*, and only
   then mounts it. Name, version and board type must be the ones asked for. An older release is refused even when signed, so nobody can bring back a repaired hole.
+- **Before the project has keys** that file is empty. Then the service fetches nothing, and the page says in ordinary words why, and that a release can be put on the robot by hand.
 - **Two keys.** The host's file of allowed signers holds two keys of the project: the one in use, and a spare kept offline in another place. If the only key were lost, no robot could take another release from the page. Releases are signed on a maintainer's computer, never in the automatic build.
 - One request at a time. Nothing in a request becomes a file name, an address or a command, except the checked version number.
 - If the page itself is broken, SSH remains: the good release is one line in `/var/lib/rospider-host/release`, and [a how-to](docs/how-to/own-release.md) says how to change it, also to a release the owner built.

@@ -1,9 +1,9 @@
 """The programs of the release, started as systemd starts them: from their unit files.
 
 Each gets the command line, environment and folders of its unit, in name spaces of its own: the root is read-only, only
-what the unit names can be seen and written, there is no network where the unit says so, no capability, and `socket`
-knows only the families of the unit. What needs more than one account cannot be tried without an administrator: here
-every account is the caller's. Whose files are whose is judged by reading the same unit files, in test_security.py.
+what the unit names can be seen and written, it has a network of its own and no capability, and `socket` knows only the
+families of the unit. What needs more than one account cannot be tried without an administrator: here every account is
+the caller's. Whose files are whose is judged by reading the same unit files, in test_security.py.
 """
 
 import json
@@ -33,6 +33,7 @@ from rospider_os.web.access import hash_password
 UNITS = TREE / "deploy/units"
 HOST_UNITS = TREE / "host/files/etc/systemd/system"
 SYSUSERS = TREE / "host/files/usr/lib/sysusers.d/rospider.conf"
+CAMERA = TREE / "build/dev/camera/rospider-camera"
 HERE = "http://robot"
 PASSWORD = "a long password for tests"
 OWNER_FILE = 'format = 1\nrobot = "rospider"\nboard = "laptop"\npower = "lipo-3s"\n'
@@ -56,7 +57,7 @@ for name in null zero full random urandom tty; do touch "$at/dev/$name"; mount -
 mount --rbind /dev/pts "$at/dev/pts"
 mount -t tmpfs tmpfs "$at/dev/shm"
 cp -a "$BASE/dev/." "$at/dev/rospider/"
-[ -z "$LOOPBACK" ] || ip link set lo up
+ip link set lo up
 for pair in $BINDS; do
   from=${pair%%:*} to=${pair#*:}
   [ -d "$BASE$from" ] && mkdir -p "$at$to" || { mkdir -p "$at${to%/*}"; touch "$at$to"; }
@@ -105,6 +106,8 @@ def usable() -> str:
         paths.guard_program()
     except FileNotFoundError:
         return "the guard is not built: tools/check cpp"
+    if not CAMERA.is_file():
+        return "the camera program is not built: tools/check cpp"
     done = subprocess.run(["unshare", "--map-root-user", "--mount", "--pid", "--fork", "true"], capture_output=True)
     return "this computer lets nobody make name spaces of his own" if done.returncode else ""
 
@@ -146,7 +149,7 @@ class Computer:
         (venv / "python").chmod(0o755)
         shutil.copy(TREE / "deploy/bin/show-robot", own)
         (own / "rospider-guard").symlink_to(paths.guard_program())
-        (own / "rospider-camera").symlink_to(TREE / "build/dev/camera/rospider-camera")
+        (own / "rospider-camera").symlink_to(CAMERA)
         names = re.findall(r"^([ug]) (rospider\S*)", SYSUSERS.read_text(), re.M)
         # Every group has the one number that exists here, so that the guard can give its sockets away.
         (folder / "etc/group").write_text("root:x:0:\n" + "".join(f"{name}:x:0:\n" for _, name in names))
@@ -191,13 +194,12 @@ class Computer:
         environment = ["PATH=/usr/sbin:/usr/bin", *(v.strip('"') for v in found.get("Environment", []))]
         if found["Type"] == ["notify"]:
             environment.append("NOTIFY_SOCKET=/run/systemd/notify")
-        alone = found.get("PrivateNetwork") == ["yes"]
-        spaces = ["--map-root-user", "--mount", "--pid", "--fork", "--kill-child", *(["--net"] if alone else [])]
+        spaces = ["--map-root-user", "--mount", "--pid", "--fork", "--kill-child", "--net"]
         root = tempfile.mkdtemp(dir=self.base / "roots")
         env = {
             "PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "ROOT": root, "BASE": str(self.base), "TREE": str(TREE),
             "BINDS": " ".join(shown), "WRITABLE": " ".join(words(found, "ReadWritePaths")),
-            "LOOPBACK": "yes" if alone else "", "FENCE": FENCE,
+            "FENCE": FENCE,
         }  # fmt: skip
         families = " ".join(words(found, "RestrictAddressFamilies"))
         return ["unshare", *spaces, "sh", "-c", ENTER, "sh", families, "\n".join(environment), *given], env
@@ -225,6 +227,13 @@ class Computer:
             until(lambda: self.ready > before or program.poll() is not None, 20, f"{unit} is not ready")
             assert program.poll() is None, self.log(unit)
         return program
+
+    def inside(self, unit: str) -> int:
+        """The process number of the program itself."""
+        number = self.started[unit].pid
+        while children := Path(f"/proc/{number}/task/{number}/children").read_text().split():
+            number = int(children[0])
+        return number
 
     def end(self, unit: str) -> None:
         program = self.started.pop(unit)
@@ -289,8 +298,8 @@ class Computer:
 def computer() -> Iterator[Computer]:
     if why := usable():
         pytest.skip(why)
-    # In memory and short: the path of a socket has at most 107 characters.
-    folder = Path(tempfile.mkdtemp(prefix="unit-", dir="/dev/shm"))
+    # Short: the path of a socket has at most 107 characters.
+    folder = Path(tempfile.mkdtemp(prefix="unit-"))
     try:
         with Computer(folder) as found:
             yield found

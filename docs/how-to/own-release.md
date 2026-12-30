@@ -12,7 +12,7 @@ For a release that you built yourself, or when the page does not work any more. 
    sudo PYTHONPATH=/usr/lib/rospider-host python3 -m rospider_host use VERSION
    ```
 
-The first release on a robot is started at once. Every later one is tried: it must work within five minutes, or the robot goes back to the one before. Until that is decided, no other release can be tried. `journalctl -u rospider-trial` says why.
+The first release on a robot is started at once. Every later one is tried: it must work within five minutes, or the robot goes back to the one before. Until that is decided, no other release can be tried. `journalctl -u rospider-trial` says why. If the SSH connection breaks during `use`, restart the computer: the good release starts.
 
 **Which release starts** stands in `/var/lib/rospider-host/release`, one line each for `good` and `previous`. Only the administrator can change this file. To start another release that lies in `/var/lib/rospider-host/releases/`, name it in the line `good` and restart the computer.
 
