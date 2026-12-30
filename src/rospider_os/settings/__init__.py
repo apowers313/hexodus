@@ -5,11 +5,8 @@ Service at start:   python -m rospider_os.settings join
 """
 
 import os
-import tomllib
+import sys
 from pathlib import Path
-from typing import Any
-
-from pydantic import ValidationError
 
 from rospider_os import paths, robotfile
 from rospider_os.robotfile import RobotDescription, RobotFile
@@ -218,8 +215,8 @@ def defaults(owner: Path | None = None) -> Joined:
     If even that name cannot be read, the only robot of the release is taken.
     """
     try:
-        data: dict[str, Any] = tomllib.loads((owner or owner_path()).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        data = TomlFile(owner or owner_path()).data
+    except FileRefused:
         data = {}
     names = [str(data.get("robot", "")), *_robots()]
     for name in names:
@@ -232,7 +229,7 @@ def defaults(owner: Path | None = None) -> Joined:
             format=1,
             robot=name,
             board=FALLBACK_BOARD,
-            power=power if power in robot.power else next(iter(robot.power)),
+            power=power if isinstance(power, str) and power in robot.power else next(iter(robot.power)),
         )
         return combine(robot, settings, CalibrationFile(format=1))
     raise FileNotFoundError("This release holds no robot")
@@ -247,16 +244,26 @@ def join_and_store() -> Joined:
     """At start: writes settings.json. After a mistake that is the last good one, with the mistakes in `refused`."""
     try:
         joined = join()
-        _write(last_good_path(), joined)
-    except FileRefused as refused:
         try:
-            joined = _read(last_good_path())
-        except (OSError, ValidationError):
-            joined = defaults()
+            _write(last_good_path(), joined)
+        except OSError as error:  # a full or dying card must not keep the page away, which says so
+            print(f"The settings are not kept as the last good ones: {error}", file=sys.stderr)
+    except FileRefused as refused:
+        joined = _last_good() or defaults()
         mistakes = [{k: v for k, v in m._asdict().items() if v is not None} for m in refused.mistakes]
         joined = joined.model_copy(update={"refused": mistakes})
     _write(joined_path(), joined)
     return joined
+
+
+def _last_good() -> Joined | None:
+    """None also when they are of a release whose robot was another one."""
+    try:
+        joined = _read(last_good_path())
+        robot = robotfile.load_robot(joined.owner.robot)
+    except (OSError, ValueError, FileRefused):
+        return None
+    return joined if joined.joint.keys() == {joint.name for joint in robot.joint} else None
 
 
 def _read(path: Path) -> Joined:

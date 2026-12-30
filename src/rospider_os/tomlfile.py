@@ -55,6 +55,9 @@ class TomlFile:
             self.data: dict[str, Any] = tomllib.loads(text)
         except tomllib.TOMLDecodeError as error:
             raise FileRefused([self._syntax(text, str(error))]) from None
+        except (ValueError, RecursionError):  # not said by TOML but by Python, and without a line
+            reason = "cannot be understood: a number is too long, or brackets are nested too deeply"
+            raise FileRefused([Mistake(self.name, None, "", reason)]) from None
         self.lines = _lines(text)
 
     def _syntax(self, text: str, said: str) -> Mistake:

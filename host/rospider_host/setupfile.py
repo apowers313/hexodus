@@ -81,6 +81,8 @@ def parse(text: str) -> dict[str, Any]:
         line = int(place[1]) if place else text.count("\n") + 1
         reason = "cannot be understood. A text stands in double quotation marks; every name stands once"
         raise Refused([Mistake(line, reason)]) from None
+    except (ValueError, RecursionError):  # not said by TOML but by Python, and without a line
+        raise Refused([Mistake(None, "a number is too long, or brackets are nested too deeply")]) from None
 
 
 def line_of(text: str, *path: str) -> int | None:
