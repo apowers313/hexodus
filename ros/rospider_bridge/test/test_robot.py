@@ -1,5 +1,6 @@
 """The launched bridge between a ROS program and a fake robot: every name of section 12.1, and what may not happen."""
 
+import json
 import math
 import re
 import subprocess
@@ -523,21 +524,31 @@ def test_frames(bridge: Launched, program: Program) -> None:
 
 
 def test_only_the_names_of_the_list(bridge: Launched, program: Program, run_folder: Path) -> None:
-    """Section 12.1 is a contract: nothing is missing, nothing is added in silence."""
+    """contracts/ros.json and section 12.1 are a contract: nothing is missing, nothing is added in silence."""
+    stored = json.loads((Path(__file__).parents[3] / "contracts/ros.json").read_text(encoding="ascii"))
     text = (Path(__file__).parents[3] / "ARCHITECTURE.md").read_text(encoding="utf-8")
     listed = {n.strip("`/ ") for line in text.split("### 12.1 ROS 2")[1].split("### 12.2")[0].splitlines()
               if line.startswith("| `") for n in line.split("|")[1].split(",")}  # fmt: skip
     listed = {n for n in listed if "<" not in n and "example" not in n} | {"camera/features"}
     ours = {"/rospider_bridge", "/robot_state_publisher"}
-    found = set[str]()
+    found: dict[str, dict[str, str]] = {"topic in": {}, "topic": {}, "service": {}, "action": {}}
     for name, space in program.node.get_node_names_and_namespaces():
         if f"/{name}" in ours:
-            get = (
-                program.node.get_publisher_names_and_types_by_node,
-                program.node.get_subscriber_names_and_types_by_node,
-                program.node.get_service_names_and_types_by_node,
-            )
-            found |= {topic.strip("/") for ask in get for topic, _ in ask(name, space)}
-    found = {n.split("/_action")[0] for n in found}
-    ordinary = {n for n in found if n.startswith(("rospider_bridge/", "robot_state_publisher/"))}
-    assert found - ordinary - {"rosout", "parameter_events"} == listed
+            get = {
+                "topic in": program.node.get_subscriber_names_and_types_by_node,
+                "topic": program.node.get_publisher_names_and_types_by_node,
+                "service": program.node.get_service_names_and_types_by_node,
+            }
+            for kind, ask in get.items():
+                for path, types in ask(name, space):
+                    thing, _, part = path.strip("/").partition("/_action/")
+                    if part == "send_goal":
+                        found["action"][thing] = types[0].removesuffix("_SendGoal")
+                    elif not part and not thing.startswith(("rospider_bridge/", "robot_state_publisher/")):
+                        found[kind][thing] = types[0]
+    for one in found.values():  # what every node of ROS has
+        for name in ("rosout", "parameter_events"):
+            one.pop(name, None)
+    del found["topic in"]["joint_states"]  # robot_state_publisher reads what the bridge says
+    assert found == stored
+    assert set().union(*found.values()) == listed

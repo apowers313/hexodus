@@ -14,7 +14,9 @@ from mcp_types import CallToolResult, ImageContent, TextContent
 
 from fake_robot import ASSISTANT_KEY, FakeRobot
 from mcp import Client
+from rospider_os.mcp import listing
 from rospider_os.mcp.tools import make_server
+from rospider_os.paths import TREE
 
 
 @pytest.fixture
@@ -67,6 +69,11 @@ async def until(done: Callable[[], object]) -> None:
             time.sleep(0.01)
 
     await asyncio.to_thread(wait)
+
+
+async def test_the_stored_tools_are_the_real_ones() -> None:
+    """If this fails: tools/dev python -m rospider_os.mcp.listing"""
+    assert (TREE / "contracts/tools.json").read_text(encoding="ascii") == await listing.text()
 
 
 async def test_the_tools_are_those_of_the_architecture(tools: Client) -> None:

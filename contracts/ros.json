@@ -1,0 +1,38 @@
+{
+ "topic in": {
+  "cmd_vel": "geometry_msgs/msg/TwistStamped",
+  "cmd_pose": "geometry_msgs/msg/PoseStamped"
+ },
+ "topic": {
+  "control_state": "rospider_msgs/msg/ControlState",
+  "joint_states": "sensor_msgs/msg/JointState",
+  "commanded_joint_states": "sensor_msgs/msg/JointState",
+  "imu/data_raw": "sensor_msgs/msg/Imu",
+  "battery_state": "sensor_msgs/msg/BatteryState",
+  "odom": "nav_msgs/msg/Odometry",
+  "tf": "tf2_msgs/msg/TFMessage",
+  "tf_static": "tf2_msgs/msg/TFMessage",
+  "robot_description": "std_msgs/msg/String",
+  "scan": "sensor_msgs/msg/LaserScan",
+  "camera/color/image_raw": "sensor_msgs/msg/Image",
+  "camera/color/image_raw/compressed": "sensor_msgs/msg/CompressedImage",
+  "camera/color/camera_info": "sensor_msgs/msg/CameraInfo",
+  "camera/depth/image_raw": "sensor_msgs/msg/Image",
+  "camera/depth/camera_info": "sensor_msgs/msg/CameraInfo",
+  "camera/features": "sensor_msgs/msg/PointCloud2",
+  "joy": "sensor_msgs/msg/Joy",
+  "diagnostics": "diagnostic_msgs/msg/DiagnosticArray"
+ },
+ "service": {
+  "take_control": "rospider_msgs/srv/TakeControl",
+  "release_control": "std_srvs/srv/Trigger",
+  "arm": "std_srvs/srv/Trigger",
+  "stand": "std_srvs/srv/Trigger",
+  "lie_down": "std_srvs/srv/Trigger",
+  "stop": "std_srvs/srv/Trigger"
+ },
+ "action": {
+  "limb_controller/follow_joint_trajectory": "control_msgs/action/FollowJointTrajectory",
+  "gripper_controller/gripper_cmd": "control_msgs/action/ParallelGripperCommand"
+ }
+}

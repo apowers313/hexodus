@@ -19,7 +19,7 @@ slow() {
   $dev python -m pytest -rs -m slow
 }
 
-contracts() { $dev python -m pytest tests/test_messages.py tests/test_robotfile.py tests/test_settings.py; }
+contracts() { $dev python -m pytest tests/test_messages.py tests/test_robotfile.py tests/test_settings.py tests/test_public.py; }
 
 docs() { $dev python tools/check_docs.py; }
 

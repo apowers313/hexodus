@@ -1,0 +1,78 @@
+{
+ "get_state": {
+  "type": "object",
+  "properties": {}
+ },
+ "take_picture": {
+  "type": "object",
+  "properties": {}
+ },
+ "look_around": {
+  "type": "object",
+  "properties": {}
+ },
+ "request_control": {
+  "type": "object",
+  "properties": {
+   "reason": {
+    "maxLength": 200,
+    "minLength": 1,
+    "type": "string"
+   }
+  },
+  "required": [
+   "reason"
+  ]
+ },
+ "move": {
+  "type": "object",
+  "properties": {
+   "forward": {
+    "default": 0,
+    "type": "number"
+   },
+   "left": {
+    "default": 0,
+    "type": "number"
+   },
+   "turn": {
+    "default": 0,
+    "type": "number"
+   },
+   "seconds": {
+    "default": 2,
+    "exclusiveMinimum": 0,
+    "maximum": 10.0,
+    "type": "number"
+   }
+  }
+ },
+ "posture": {
+  "type": "object",
+  "properties": {
+   "to": {
+    "enum": [
+     "stand",
+     "lie_down"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "to"
+  ]
+ },
+ "release_control": {
+  "type": "object",
+  "properties": {}
+ },
+ "stop": {
+  "type": "object",
+  "properties": {
+   "reason": {
+    "default": "",
+    "type": "string"
+   }
+  }
+ }
+}

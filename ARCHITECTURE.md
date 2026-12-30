@@ -1838,7 +1838,7 @@ refuses everything else, unknown fields included:
 | Interface | Marked by | Rule |
 |---|---|---|
 | Release | `1.4.2`, semantic versioning | Major: something public was removed. Minor: added. Patch: repaired. Versions start at 0.1.0; before 1.0 a minor release may change a public interface |
-| ROS names and types, web `/api/v1` with the JSON Schemas of `live` and `sensors`, Python package, tool names, setting names, error codes; experimental until 1.0: `Body`, `Observation`, `Wish` and `Plan`, compute interface | stored contract file of the last release | The build stops when they differ, until contract file and change log are changed as well. What is to go is marked one minor release before |
+| ROS names and types, web `/api/v1` with the JSON Schemas of `live` and `sensors`, Python package, tool names, setting names, error codes; experimental until 1.0: `Body`, `Observation`, `Wish` and `Plan`, compute interface | stored contract files: `contracts/`, `docs/interfaces/`, `docs/reference/settings.md`, `ros/rospider_msgs/`, `compute/rospider_compute.h` | The build stops when code and stored files differ. `tests/test_public.py` compares the stored files with those of the last release: each name that is new, changed or gone must be named in `CHANGELOG.md`, and from 1.0 on what goes must have been marked "to be removed" in the release before |
 | Settings, robot and board files | `format = 1` | Old formats are read for one major version |
 | Local sockets, plan message | `"v":1` | Internal; both ends are in one release. `update.sock` and `service.sock` belong to the host and are covered by its number (15.1). The exception is the bridge on a laptop: it must be the robot's version, and says so |
 
@@ -2023,7 +2023,7 @@ Each scenario of the requirements was walked through this design before it was b
 | Q33 | Loosening a limit | Refused twice, by two programs; hard limits are inside the release | Paper |
 | Q34 | A failed update returns by itself, power cut included | One trial start; no mark, no stay | Paper for the release. **Gap** for the host: second memory card |
 | Q35 | Release in half a day, 4 hours of upkeep a month | One command; about 49 hours a year estimated against 48 | At the limit; section 20.1 |
-| Q36 | A public interface changes | Stored contracts of all six kinds are compared in every build | Paper |
+| Q36 | A public interface changes | Stored contracts of all six kinds are compared in every build | Tested with made-up changes of every kind; no release yet to compare with |
 | Q37 | Why did it stop? | The page's log and the system log: last stops with client and values; last 10 minutes set aside after a fault, with the wish in force and refused plans | Paper |
 
 **Sum of 37:** 21 are met on paper; 8 rest on a trial; 4 need a changed wording; 3 have a stated gap (lost power, wheels, return of the host system); upkeep is at its limit.
