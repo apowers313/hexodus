@@ -73,14 +73,15 @@ void Doors::open(const std::filesystem::path& folder, const char* name, Door doo
   if (file < 0) throw std::runtime_error(std::string("socket: ") + std::strerror(errno));
   listeners_.push_back({file, door, path});
   // Nobody else may connect before the group is set. Who that is, each group's members say; the service socket has no
-  // group and is for the administrator.
-  const mode_t before = ::umask(0117);
+  // group and stays with this account and the administrator.
+  const mode_t before = ::umask(0177);
   const int bound = ::bind(file, reinterpret_cast<const sockaddr*>(&address), sizeof address);
   ::umask(before);
   if (bound != 0 || ::listen(file, 16) != 0) throw std::runtime_error(path.string() + ": " + std::strerror(errno));
   const std::string group_name = std::string("rospider-") + name;
   if (const group* found = ::getgrnam(group_name.c_str());  // NOLINT(concurrency-mt-unsafe): there is one thread
-      found != nullptr && ::chown(path.c_str(), static_cast<uid_t>(-1), found->gr_gid) != 0)
+      found != nullptr &&
+      (::chown(path.c_str(), static_cast<uid_t>(-1), found->gr_gid) != 0 || ::chmod(path.c_str(), 0660) != 0))
     log(path.string() + ": group " + group_name + " not set: " + std::strerror(errno));
 }
 

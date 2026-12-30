@@ -199,12 +199,17 @@ async def serve(loopback: int | None = None) -> None:
     local.unlink(missing_ok=True)
 
 
+def own_mistakes(record: logging.LogRecord) -> bool:
+    """Of the server's lines. What a stranger sends wrong is not worth one: he could push all others out of the log."""
+    return record.levelno >= logging.ERROR and not record.getMessage().startswith("Invalid UTF-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m rospider_os.web", description=__doc__)
     parser.add_argument("--loopback", type=int, metavar="PORT", help="also plain HTTP on 127.0.0.1, for the simulator")
     chosen = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s", stream=sys.stderr)
-    logging.getLogger("uvicorn").setLevel(logging.WARNING)
+    logging.getLogger("uvicorn.error").addFilter(own_mistakes)
     asyncio.run(serve(chosen.loopback))
     return 0
 
