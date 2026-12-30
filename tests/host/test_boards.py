@@ -249,7 +249,8 @@ def test_a_power_cut_while_writing_leaves_the_good_system_and_no_try(card: Path)
 def test_a_release_is_built_with_the_tools_of_the_build_only(tmp_path: Path) -> None:
     """The robot has no mksquashfs. What the script itself needs is named at once."""
     build = (TREE / "deploy/build-release").read_text()
-    assert "\npack mksquashfs " in build and "\npack python3 " in build
+    for tool in ("mksquashfs", "python3"):
+        assert re.findall(rf"^.*\b{tool} (?=/)", build, re.MULTILINE) == [f'inside "$work/build" {tool} ']
     for tool in ("bash", "dirname", "curl"):
         found = shutil.which(tool)
         assert found

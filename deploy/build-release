@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
-# deploy/build-release --board NAME [--engine docker|podman]: builds a release for one board, for this computer's own
-# type of processor. Without --engine it needs no container engine and no administrator, only git, curl and what every
-# Ubuntu has. Result in build/release/: rospider-os-VERSION-BOARD.squashfs, rospider-os-BOARD.list and
-# rospider-os-VERSION-BOARD.txt (what is in it). deploy/sign-release signs the list. About 10 minutes and 8 GB.
+# deploy/build-release --board NAME: builds a release for one board, for this computer's own type of processor. Needs no
+# container engine and no administrator, only git, curl and what every Ubuntu has. Result in build/release/:
+# rospider-os-VERSION-BOARD.squashfs, rospider-os-BOARD.list and rospider-os-VERSION-BOARD.txt (what is in it).
+# deploy/sign-release signs the list. About 10 minutes and 8 GB.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . deploy/pins.env
-board= engine=
+board=
 while [ $# -gt 0 ]; do
   case $1 in
     --board) board=${2:-}; shift 2 ;;
-    --engine) engine=${2:-}; shift 2 ;;
     *) sed -n '2,7s/^# //p' "$0" >&2; exit 2 ;;
   esac
 done
 [ -f "boards/$board/board.toml" ] || { echo "There is no board '$board' in boards/" >&2; exit 2; }
-needed="git curl tar gzip unshare chroot sha256sum"
-[ -z "$engine" ] || needed="git tar python3 mksquashfs $engine"
-for tool in $needed; do
+for tool in git curl tar gzip unshare chroot sha256sum; do
   command -v "$tool" > /dev/null || [ -x "/usr/sbin/$tool" ] || { echo "Missing on this computer: $tool" >&2; exit 1; }
 done
 umask 022
@@ -55,39 +52,27 @@ fresh() { # tree: Ubuntu's smallest file tree with our source in it
   git ls-files -z --cached --others --exclude-standard | tar --null --ignore-failed-read -cf - -T - | tar -xf - -C "$1/src"
 }
 
-if [ "$engine" ]; then
-  "$engine" build -f deploy/Dockerfile -t "rospider-os:$version" .
-  container=$("$engine" create "rospider-os:$version")
-  mkdir "$work/release"
-  "$engine" export "$container" | tar -xf - -C "$work/release" --no-same-owner --exclude='dev/*'
-  "$engine" rm "$container" > /dev/null
-  tree=$work at=$work source=$PWD # the folder with the release: for us, and for pack; and our source
-  pack() { "$@"; }
-else
-  base=$result/ubuntu-base-$arch.tar.gz sum=UBUNTU_BASE_SHA256_$arch
-  [ -e "$base" ] || { curl -fsSL -o "$base.part" "$UBUNTU_BASE-$arch.tar.gz" && mv "$base.part" "$base"; }
-  echo "${!sum}  $base" | sha256sum -c --quiet
-  fresh "$work/build"
-  inside "$work/build" /src/deploy/steps packages programs
-  cp "$work/build/var/lib/apt/lists/"*_* "$result/lists/"
-  cp -lf "$work/build/var/cache/apt/archives/"*.deb "$result/packages/"
-  fresh "$work/release"
-  mv "$work/build/out" "$work/release/out"
-  inside "$work/release" /src/deploy/steps packages contents
-  cp -lf "$work/release/var/cache/apt/archives/"*.deb "$result/packages/"
-  # Packed by the tools of the build, which are the same everywhere, in the tree of the build.
-  mv "$work/release" "$work/build/release"
-  tree=$work/build at='' source=/src
-  pack() { inside "$work/build" "$@"; }
-fi
+base=$result/ubuntu-base-$arch.tar.gz sum=UBUNTU_BASE_SHA256_$arch
+[ -e "$base" ] || { curl -fsSL -o "$base.part" "$UBUNTU_BASE-$arch.tar.gz" && mv "$base.part" "$base"; }
+echo "${!sum}  $base" | sha256sum -c --quiet
+fresh "$work/build"
+inside "$work/build" /src/deploy/steps packages programs
+cp "$work/build/var/lib/apt/lists/"*_* "$result/lists/"
+cp -lf "$work/build/var/cache/apt/archives/"*.deb "$result/packages/"
+fresh "$work/release"
+mv "$work/build/out" "$work/release/out"
+inside "$work/release" /src/deploy/steps packages contents
+cp -lf "$work/release/var/cache/apt/archives/"*.deb "$result/packages/"
+# Packed by the tools of the build, which are the same everywhere, in the tree of the build.
+mv "$work/release" "$work/build/release"
 
 name=rospider-os-$version-$board
 # xz: older kernels cannot read zstd in this file format. Every file belongs to root and has the time of the source.
-pack mksquashfs "$at/release" "$at/new.squashfs" -comp xz -b 256K -all-root -no-xattrs -noappend -no-progress -quiet \
+inside "$work/build" mksquashfs /release /new.squashfs -comp xz -b 256K -all-root -no-xattrs -noappend -no-progress -quiet \
   -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'src/*' out etc/resolv.conf etc/apt/apt.conf.d/99one-account \
   'var/lib/apt/lists/*' 'var/cache/*' 'var/log/*' 'root/.*'
-pack python3 "$source/deploy/make_list.py" "$board" "$at/new.squashfs" > "$work/new.list"
-cp "$tree/release/usr/lib/rospider/contents.txt" "$result/$name.txt"
-mv "$tree/new.squashfs" "$result/$name.squashfs"
+inside "$work/build" python3 /src/deploy/make_list.py "$board" /new.squashfs > "$work/new.list"
+cp "$work/build/release/usr/lib/rospider/contents.txt" "$result/$name.txt"
+mv "$work/build/new.squashfs" "$result/$name.squashfs"
 mv "$work/new.list" "$result/rospider-os-$board.list"
 ls -l "$result/$name.squashfs" "$result/rospider-os-$board.list" "$result/$name.txt"

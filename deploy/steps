@@ -1,9 +1,11 @@
 #!/bin/sh
 # deploy/steps STEP...: the steps that make the release, inside an Ubuntu 26.04 file tree with our source in /src.
-# Used by deploy/build-release and by deploy/Dockerfile, so that both ways give the same. Changes the tree it runs in.
+# Used by deploy/build-release, deploy/Dockerfile and tools/sandbox/setup, so that all give the same. Changes the tree
+# it runs in.
 #   packages   sets the dated package archives, and the root certificates
 #   programs   installs compilers and builds everything of ours into /out
 #   contents   installs what the programs need, takes /out, and arranges the tree as the release
+#   sandbox    installs what the checks in tools/sandbox/ need
 set -eu
 [ -e /src/deploy/pins.env ] || { echo "deploy/steps: runs only inside a build, see deploy/build-release" >&2; exit 2; }
 umask 022
@@ -172,9 +174,11 @@ END
     /opt/ros /opt/rospider > /dev/null || true # some packages carry files for other versions of Python
 }
 
+sandbox() { install $(cat /src/tools/sandbox/packages.txt); }
+
 for step; do
   case $step in
-    packages | programs | contents) "$step" ;;
+    packages | programs | contents | sandbox) "$step" ;;
     *) echo "deploy/steps: there is no step $step" >&2; exit 2 ;;
   esac
 done
