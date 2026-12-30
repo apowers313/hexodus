@@ -10,6 +10,13 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).
 
+## Documentation before the first public release
+
+- Somebody who does not know the project follows the pages from an empty memory card to a standing robot, without help. Every place where they stop is a mistake of the page.
+- Pictures: there is only one. Needed: how the cables go, the stand or the floor at the first start, the right standing pose beside one with a wrongly mounted horn, the screens of the page.
+- Each page that says "nobody has tried this on a robot": try it, or leave it out.
+- One reader checks all pages for language, length and order.
+
 ## One source instead of two
 
 - **The Python library in the middle.** It talks to the safety program itself; ROS, the assistant's tools and the web server use it instead of each having its own connection. To be done before the first public release and after the first walk on the floor, because programs of others will depend on the library.

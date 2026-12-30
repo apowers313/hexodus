@@ -2143,7 +2143,7 @@ Every step runs in simulation first and leaves something that works. The first t
 Steps 7 to 10 each end with trial 7 repeated, because each adds a heavy program.
 
 **State, December 2026.** Steps 1 to 4 and 6 to 11 are built and pass in the simulator. On the project's Nano, with the servo supply off, the release, the programs of steps 6 to 8 and the camera run (20.3).
-Everything that needs moving servos is open: step 0, the robot parts of steps 3 and 4, and step 5. Step 12 has two folders that nobody has tried.
+With servos, on a stand, 2026-12-30: trials 1 and 2 are done, trials 3 and 12 in part; from the page the robot stood up, walked in the air, stopped and lay down. Open: the rest of step 0, trial 13, and step 5, the first steps on the floor. Step 12 has two folders that nobody has tried. What was put off is in [docs/later.md](docs/later.md).
 
 **First release: steps 1 to 11.** Left out of it on purpose: editing the settings file in the page, downloading recordings in the page, driving by gamepad, video better than JPEG, microphones, wheels, graph search.
 
