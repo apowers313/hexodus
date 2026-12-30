@@ -219,12 +219,12 @@ void TestClient::arm(bool on_stand) {
 
 // ---------------------------------------------------------------- the world
 
-World::World(json robot_file, json settings, std::filesystem::path where)
+World::World(const json& robot_file, const json& settings, std::filesystem::path where)
     : robot(make_robot(robot_file, settings)), board(clock, robot), folder(std::move(where)) {
   lay();
 }
 
-World::~World() {
+World::~World() {  // NOLINT(bugprone-exception-escape): a failure here should end the test
   // The Python models read every line later (tests/guard).
   const char* path = std::getenv("ROSPIDER_GUARD_LINES");  // NOLINT(concurrency-mt-unsafe)
   if (path == nullptr) return;

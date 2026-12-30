@@ -107,8 +107,8 @@ TEST_CASE("the battery is judged from ten seconds") {
   for (int i = 0; i < 9; ++i) battery.add(12, i);
   CHECK_FALSE(battery.judged(8).has_value());
   for (int i = 9; i < 20; ++i) battery.add(10, i);
-  CHECK(*battery.judged(19) == doctest::Approx(10));
-  CHECK(*battery.voltage() == 10);
+  CHECK(battery.judged(19).value_or(0) == doctest::Approx(10));
+  CHECK(battery.voltage().value_or(0) == 10);
 }
 
 TEST_CASE("which round began when") {
@@ -138,18 +138,19 @@ TEST_CASE("notes: damaged ones are no notes, a damaged stop is a stop, those of 
     CHECK(found.any);
     CHECK(found.round == 9);
     REQUIRE(found.ending.has_value());
-    CHECK(found.ending->from[0] == 0.1);
-    CHECK(found.ending->length() == 2);
+    const Path ending = found.ending.value_or(Path{});
+    CHECK(ending.from[0] == 0.1);
+    CHECK(ending.length() == 2);
     REQUIRE(found.stop.has_value());
-    CHECK(found.stop->by.name == "Laptop");
-    CHECK(found.stop->part == 2);
+    CHECK(found.stop.value_or(StopRecord{}).by.name == "Laptop");
+    CHECK(found.stop.value_or(StopRecord{}).part == 2);
     CHECK_FALSE(notes.read(3).ending.has_value());
     notes.round(10, 14, std::nullopt);  // shorter than the line before
     CHECK_FALSE(notes.read(4).ending.has_value());
     CHECK(notes.read(4).round == 10);
     CHECK_FALSE(Notes(folder, "two").read(4).any);
     std::ofstream(folder / "guard-stop.json") << "{\"boot\":\"one\",";
-    CHECK(notes.read(4).stop->reason == "restarted");
+    CHECK(notes.read(4).stop.value_or(StopRecord{}).reason == "restarted");
     std::ofstream(folder / "guard-round.json") << "[1,2";
     CHECK_FALSE(notes.read(4).ending.has_value());
     notes.stop(nullptr);

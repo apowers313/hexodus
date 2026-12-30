@@ -37,7 +37,7 @@ constexpr double kSupplyVolts = 4.5;      // below it no servo works, by its sto
 constexpr std::array<std::uint8_t, kWhats> kReads = {kReadPosition, kReadTemperature, kReadVoltage,
                                                      kReadHolding,  kReadOffset,      kReadSwitchOff};
 
-int word(std::span<const std::uint8_t> bytes, std::size_t at) { return bytes[at] | bytes[at + 1] << 8; }
+int word(std::span<const std::uint8_t> bytes, std::size_t at) { return bytes[at] + 256 * bytes[at + 1]; }
 
 }  // namespace
 
@@ -89,7 +89,8 @@ bool RospiderBoard::open(std::string& why_not) {
   // Both control lines off in one call: RTS on with DTR off is the board's reset.
   int lines = 0;
   if (ioctl(fd_, TIOCMGET, &lines) == 0) {
-    lines &= ~(TIOCM_DTR | TIOCM_RTS);
+    lines = static_cast<int>(static_cast<unsigned>(lines) &
+                             ~static_cast<unsigned>(TIOCM_DTR | TIOCM_RTS));  // NOLINT(bugprone-signed-bitwise)
     if (ioctl(fd_, TIOCMSET, &lines) != 0) return failed("control lines");
   } else if (errno != EINVAL && errno != ENOTTY) {  // a pseudo terminal has no such lines
     return failed("control lines");
@@ -148,6 +149,7 @@ bool RospiderBoard::on_data(EventSink& out) {
 }
 
 void RospiderBoard::give_up(EventSink& out) {
+  if (!asked_) return;
   const Wanted what = asked_->what;
   asked_.reset();
   // The answer was lost on its way, or the board is behind. Either way the time it had is over.
@@ -180,7 +182,7 @@ void RospiderBoard::move(const SafeTargets& targets) {
     if (servo.repeats == 0) continue;
     --servo.repeats;
     payload.insert(payload.end(),
-                   {servo.number, static_cast<std::uint8_t>(count & 0xFF), static_cast<std::uint8_t>(count >> 8)});
+                   {servo.number, static_cast<std::uint8_t>(count % 256), static_cast<std::uint8_t>(count / 256)});
     ++payload[3];
   }
   if (payload[3] == 0) return;
@@ -242,7 +244,7 @@ void RospiderBoard::let_go(const JointSet& joints, const LimpPermit& /*permit*/)
 void RospiderBoard::sound(Sound sound) {
   const auto milliseconds = static_cast<unsigned>(std::clamp(sound.seconds * 1000, 1.0, 10000.0));
   constexpr unsigned kPitch = 1900;
-  send(kBuzzer, {kPitch & 0xFF, kPitch >> 8, static_cast<std::uint8_t>(milliseconds & 0xFFU),
+  send(kBuzzer, {kPitch % 256, kPitch / 256, static_cast<std::uint8_t>(milliseconds & 0xFFU),
                  static_cast<std::uint8_t>(milliseconds >> 8U), 10, 0, 1, 0});
 }
 
@@ -293,7 +295,8 @@ void RospiderBoard::on_packet(std::uint8_t function, std::span<const std::uint8_
       const int hat = payload[2];
       pad.axes.push_back(hat == 8 || hat == 9 || hat == 10 ? -1 : hat >= 12 && hat <= 14 ? 1 : 0);
       pad.axes.push_back(hat == 8 || hat == 14 || hat == 15 ? 1 : hat >= 10 && hat <= 12 ? -1 : 0);
-      for (int bit = 0; bit < 16; ++bit) pad.buttons.push_back((word(payload, 0) >> bit & 1) != 0);
+      for (unsigned bit = 0; bit < 16; ++bit)
+        pad.buttons.push_back((static_cast<unsigned>(word(payload, 0)) >> bit & 1U) != 0);
       out.gamepad(pad);
       break;
     }

@@ -45,7 +45,7 @@ struct Path {
 
 class Player {
  public:
-  enum class Used { none, first, second, ending, list };
+  enum class Used : std::uint8_t { none, first, second, ending, list };
 
   explicit Player(const Robot& robot) : robot_(robot), targets_(robot.joints.size()) {}
 

@@ -11,7 +11,7 @@
 
 namespace rospider::guard {
 
-enum class Force { holding, limp, mixed, not_known };
+enum class Force : std::uint8_t { holding, limp, mixed, not_known };
 
 struct JointHealth {
   std::optional<double> position;  // radians, corrected by the calibration

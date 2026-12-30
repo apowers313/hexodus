@@ -2,8 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <initializer_list>
-#include <map>
 #include <nlohmann/json.hpp>
 #include <set>
 
@@ -15,13 +15,14 @@ using nlohmann::json;
 
 namespace {
 
-constexpr std::int64_t kBig = (std::int64_t{1} << 53) - 1;
+constexpr std::int64_t kBig = 9'007'199'254'740'991;  // 2^53 - 1
 
-struct Wrong {  // thrown inside this file only
+struct Wrong final : std::exception {  // thrown inside this file only
+  explicit Wrong(std::string field) : part(std::move(field)) {}
   std::string part;
 };
 
-const std::map<std::string, Type, std::less<>> kTypes = {
+constexpr auto kTypes = std::to_array<std::pair<std::string_view, Type>>({
     {"hello", Type::hello},
     {"take", Type::take},
     {"release", Type::release},
@@ -38,8 +39,8 @@ const std::map<std::string, Type, std::less<>> kTypes = {
     {"show", Type::show},
     {"lock", Type::lock},
     {"plan", Type::plan},
-};
-const std::set<std::string, std::less<>> kElsewhere = {"ask", "not_now", "visible"};  // of the web program's own
+});
+constexpr std::array<std::string_view, 3> kElsewhere = {"ask", "not_now", "visible"};  // of the web program's own
 
 bool allowed(Door door, Type type) {
   switch (door) {
@@ -99,14 +100,14 @@ bool is_joint_name(std::string_view text) {
 }
 
 double real(const json& value, const std::string& part) {
-  if (!value.is_number()) throw Wrong{part};
+  if (!value.is_number()) throw Wrong(part);
   const double number = value.get<double>();
-  if (!std::isfinite(number)) throw Wrong{part};
+  if (!std::isfinite(number)) throw Wrong(part);
   return number;
 }
 
 std::array<double, 3> three(const json& value, const std::string& part) {
-  if (!value.is_array() || value.size() != 3) throw Wrong{part};
+  if (!value.is_array() || value.size() != 3) throw Wrong(part);
   return {real(value[0], part), real(value[1], part), real(value[2], part)};
 }
 
@@ -114,7 +115,7 @@ std::array<double, 3> three(const json& value, const std::string& part) {
 class Fields {
  public:
   explicit Fields(const json& object) : object_(object) {
-    if (!object.is_object()) throw Wrong{""};
+    if (!object.is_object()) throw Wrong("");
   }
 
   const json* find(const char* name) {
@@ -125,7 +126,7 @@ class Fields {
   }
   const json& need(const char* name) {
     const json* value = find(name);
-    if (value == nullptr) throw Wrong{name};
+    if (value == nullptr) throw Wrong(name);
     return *value;
   }
 
@@ -133,27 +134,27 @@ class Fields {
     return whole(need(name), name, low, high);
   }
   static std::int64_t whole(const json& value, const char* name, std::int64_t low, std::int64_t high) {
-    if (!value.is_number_integer()) throw Wrong{name};
-    if (value.is_number_unsigned() && value.get<std::uint64_t>() > static_cast<std::uint64_t>(high)) throw Wrong{name};
+    if (!value.is_number_integer()) throw Wrong(name);
+    if (value.is_number_unsigned() && value.get<std::uint64_t>() > static_cast<std::uint64_t>(high)) throw Wrong(name);
     const auto number = value.get<std::int64_t>();
-    if (number < low || number > high) throw Wrong{name};
+    if (number < low || number > high) throw Wrong(name);
     return number;
   }
   bool yes(const char* name, bool otherwise) {
     const json* value = find(name);
     if (value == nullptr) return otherwise;
-    if (!value->is_boolean()) throw Wrong{name};
+    if (!value->is_boolean()) throw Wrong(name);
     return value->get<bool>();
   }
   const std::string& text(const char* name) {
     const json& value = need(name);
-    if (!value.is_string()) throw Wrong{name};
+    if (!value.is_string()) throw Wrong(name);
     return value.get_ref<const std::string&>();
   }
   template <typename Check>
   std::string text(const char* name, Check check) {
     const std::string& value = text(name);
-    if (!check(value)) throw Wrong{name};
+    if (!check(value)) throw Wrong(name);
     return value;
   }
   template <typename Check>
@@ -164,7 +165,7 @@ class Fields {
 
   void done() const {
     for (const auto& [name, value] : object_.items())
-      if (!seen_.contains(name)) throw Wrong{is_joint_name(name) ? name : ""};
+      if (!seen_.contains(name)) throw Wrong(is_joint_name(name) ? name : "");
   }
 
  private:
@@ -179,7 +180,7 @@ bool is_reason(std::string_view text) {
 }
 
 Angles angles(const json& value, const char* name) {
-  if (!value.is_array() || value.empty() || value.size() > kMaxJoints) throw Wrong{name};
+  if (!value.is_array() || value.empty() || value.size() > kMaxJoints) throw Wrong(name);
   Angles result;
   result.reserve(value.size());
   for (const json& entry : value) result.push_back(real(entry, name));
@@ -193,16 +194,16 @@ Plan plan(Fields& fields, const std::string& lease) {
   plan.first = angles(fields.need("q1"), "q1");
   plan.second = angles(fields.need("q2"), "q2");
   const json& ending = fields.need("ending");
-  if (!ending.is_array() || ending.size() < 2 || ending.size() > 5) throw Wrong{"ending"};
+  if (!ending.is_array() || ending.size() < 2 || ending.size() > 5) throw Wrong("ending");
   for (const json& entry : ending) {
     Fields point(entry);
     const double seconds = real(point.need("s"), "ending");
-    if (!(seconds > 0 && seconds <= 5)) throw Wrong{"ending"};
+    if (!(seconds > 0 && seconds <= 5)) throw Wrong("ending");
     plan.ending.push_back({seconds, angles(point.need("q"), "ending")});
     point.done();
   }
   plan.velocity = three(fields.need("velocity_estimate"), "velocity_estimate");
-  if (!fields.need("done").is_boolean()) throw Wrong{"done"};
+  if (!fields.need("done").is_boolean()) throw Wrong("done");
   plan.done = fields.yes("done", false);
   plan.gripped = fields.yes("gripped", false);
   return plan;
@@ -218,23 +219,23 @@ void read_wish(Fields& fields, Command& command) {
     parts.done();
   }
   if (const json* joints = fields.find("joints")) {
-    if (!joints->is_object() || joints->size() > kMaxJoints) throw Wrong{"joints"};
+    if (!joints->is_object() || joints->size() > kMaxJoints) throw Wrong("joints");
     for (const auto& [name, value] : joints->items()) {
-      if (!is_joint_name(name)) throw Wrong{"joints"};
+      if (!is_joint_name(name)) throw Wrong("joints");
       command.targets.emplace_back(name, real(value, name));
     }
   }
   if (const json* within = fields.find("within")) command.within = real(*within, "within");
-  if (!(command.within >= 0.033 && command.within <= 0.5)) throw Wrong{"within"};
+  if (!(command.within >= 0.033 && command.within <= 0.5)) throw Wrong("within");
 }
 
 void read_joints(Fields& fields, Command& command) {
   const json* joints = fields.find("joints");
   if (joints == nullptr) return;
-  if (!joints->is_array() || joints->empty() || joints->size() > kMaxJoints) throw Wrong{"joints"};
+  if (!joints->is_array() || joints->empty() || joints->size() > kMaxJoints) throw Wrong("joints");
   command.joints.emplace();
   for (const json& name : *joints) {
-    if (!name.is_string() || !is_joint_name(name.get_ref<const std::string&>())) throw Wrong{"joints"};
+    if (!name.is_string() || !is_joint_name(name.get_ref<const std::string&>())) throw Wrong("joints");
     command.joints->push_back(name.get<std::string>());
   }
 }
@@ -343,9 +344,10 @@ Parsed parse(Door door, std::string_view line) {
       result.id = Fields::whole(*id, "id", 0, kBig);
     Fields fields(message);
     const std::string& name = fields.text("t");
-    const auto type = kTypes.find(name);
+    const auto type = std::ranges::find(kTypes, name, &std::pair<std::string_view, Type>::first);
     if (type == kTypes.end() || !allowed(door, type->second)) {
-      if (type != kTypes.end() || kElsewhere.contains(name)) result.error = error::not_allowed;
+      if (type != kTypes.end() || std::ranges::find(kElsewhere, name) != kElsewhere.end())
+        result.error = error::not_allowed;
       return result;
     }
     result.command = read(door, type->second, fields);

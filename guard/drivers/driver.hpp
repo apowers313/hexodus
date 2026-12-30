@@ -13,18 +13,18 @@
 
 namespace rospider::guard {
 
-enum class What { position, temperature, voltage, holding, offset, switch_off };
+enum class What : std::uint8_t { position, temperature, voltage, holding, offset, switch_off };
 constexpr std::size_t kWhats = 6;
 
 struct Reading {
-  JointIndex joint;
-  What what;
+  JointIndex joint = 0;
+  What what = What::position;
   std::optional<double> value;  // rad before the calibration, C, V, 0 or 1, counts, C. Empty: no answer
-  Time taken;
+  Time taken = 0;
 };
 struct Wanted {
-  JointIndex joint;
-  What what;
+  JointIndex joint = 0;
+  What what = What::position;
 };
 using ReadOrder = std::vector<Wanted>;  // most urgent first
 
@@ -37,9 +37,9 @@ struct Gamepad {
   std::vector<double> axes;
   std::vector<bool> buttons;
 };
-enum class Supply { on, off, not_known };  // of the servos
-enum class Button { stop, clear };
-enum class Fault { bad_checksum, bytes_lost };
+enum class Supply : std::uint8_t { on, off, not_known };  // of the servos
+enum class Button : std::uint8_t { stop, clear };
+enum class Fault : std::uint8_t { bad_checksum, bytes_lost };
 struct Sound {
   double seconds;
 };

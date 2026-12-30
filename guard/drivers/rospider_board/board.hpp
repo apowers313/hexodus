@@ -33,15 +33,15 @@ class RospiderBoard final : public BoardDriver {
 
  private:
   struct Servo {
-    std::uint8_t number;
-    double zero_count, direction, zero;
+    std::uint8_t number = 0;
+    double zero_count = 0, direction = 1, zero = 0;
     int count = -1;  // sent last; -1: none
     int repeats = 0;
   };
   struct Asked {
     Wanted what;
-    std::uint8_t command;
-    Time until;
+    std::uint8_t command = 0;
+    Time until = 0;
   };
 
   void send(std::uint8_t function, const board::Bytes& payload);

@@ -66,7 +66,7 @@ struct Cable {
   Bytes sent() {  // what the driver wrote; empty after 20 ms of nothing
     Bytes all;
     pollfd wait{board_side, POLLIN, 0};
-    while (::poll(&wait, 1, 20) > 0 && (wait.revents & POLLIN) != 0) {
+    while (::poll(&wait, 1, 20) > 0 && wait.revents == POLLIN) {
       std::uint8_t buffer[512];  // NOLINT(cppcoreguidelines-pro-type-member-init): filled by read
       const ssize_t count = ::read(board_side, buffer, sizeof buffer);
       if (count <= 0) break;
@@ -175,7 +175,7 @@ TEST_CASE("an answer that is missing: new moves wait for it, then the newest go;
     CHECK_FALSE(cable.heard.readings[0].value.has_value());
     const Bytes sent = cable.sent();
     REQUIRE(sent.size() == 21);
-    CHECK((sent[9] | sent[10] << 8) == 500 + std::lround(0.1 * 180 / std::numbers::pi / 0.24));
+    CHECK(sent[9] + 256 * sent[10] == 500 + std::lround(0.1 * 180 / std::numbers::pi / 0.24));
   }
   SUBCASE("brake") {
     for (int i = 0; i < 5; ++i) cable.driver->brake(cable.targets(0.15 + 0.01 * i));
@@ -218,7 +218,7 @@ TEST_CASE("damaged packets are counted, and the good one behind is not lost") {
   Cable cable;
   Bytes bytes = seal({0, 3, 0x04, 0xE0, 0x2E});
   Bytes damaged = bytes;
-  damaged[5] ^= 0x10;
+  damaged[5] = 0xF0;
   damaged.insert(damaged.end(), {0x00, 0xAA, 0xAA, 0x55, 0x07, 0xFF});  // noise, a start, an impossible length
   damaged.insert(damaged.end(), bytes.begin(), bytes.end());
   for (const std::uint8_t byte : damaged) cable.answer({byte});

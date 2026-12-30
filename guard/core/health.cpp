@@ -248,7 +248,7 @@ ReadOrder Health::order(Time now, std::optional<Time> since, const JointSet& mov
   std::size_t p = 0;
   std::size_t v = 0;
   std::size_t r = 0;
-  while (order.size() < kMostReadings && (p < positions.size() || v < values.size() || r < rest.size())) {
+  while (count > 0 && order.size() < kMostReadings && (p < positions.size() || v < values.size() || r < rest.size())) {
     for (const bool of_the_rest : {rest_now, !rest_now}) {
       for (int i = 0; i < 2 && p < positions.size(); ++i, ++p) order.push_back({positions[p].second, What::position});
       if (of_the_rest) {

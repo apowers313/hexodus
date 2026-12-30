@@ -338,7 +338,7 @@ std::string_view Core::line_of_status() const {
     case Status::settling:
       return "Coming to rest";
     case Status::stopped:
-      return last_stop_->by.kind == "button" ? "Stopped. Hold K2" : "Stopped";
+      return last_stop_ && last_stop_->by.kind == "button" ? "Stopped. Hold K2" : "Stopped";
     case Status::lying_down:
       return "Lying down";
     case Status::not_known:

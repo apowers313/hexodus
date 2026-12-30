@@ -104,7 +104,8 @@ struct TestClient {
 
 class World : public Outbox {
  public:
-  explicit World(json robot = test_robot(), json settings = test_settings(), std::filesystem::path folder = {});
+  explicit World(const json& robot = test_robot(), const json& settings = test_settings(),
+                 std::filesystem::path folder = {});
   ~World() override;
 
   void start();  // the guard alone; the hardware stays as it is
@@ -115,7 +116,7 @@ class World : public Outbox {
   void line(ClientNumber client, const std::string& text);
   void stand_up(TestClient& client);                             // from lying, through take, arm and stand
   void wish_for(TestClient& client, double seconds, json wish);  // repeats it every 50 ms
-  JointIndex joint(const std::string& name) const { return *robot.find(name); }
+  JointIndex joint(const std::string& name) const { return robot.find(name).value_or(kMaxJoints); }
   void lay();  // the robot lies, limp
   RoundNumber round() const { return core->round(); }
 
@@ -151,8 +152,8 @@ class World : public Outbox {
 };
 
 struct Walking : World {  // up, with a page in control and the walking program connected
-  explicit Walking(json robot_file = test_robot(), json settings = test_settings())
-      : World(std::move(robot_file), std::move(settings)) {
+  explicit Walking(const json& robot_file = test_robot(), const json& settings = test_settings())
+      : World(robot_file, settings) {
     start();
     start_motion();
     page = new_page();

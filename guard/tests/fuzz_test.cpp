@@ -14,24 +14,25 @@ namespace {
 
 int times(int ordinary) {                           // more for a long night: ROSPIDER_FUZZ=50
   const char* more = std::getenv("ROSPIDER_FUZZ");  // NOLINT(concurrency-mt-unsafe)
-  return more == nullptr ? ordinary : ordinary * std::max(1, std::atoi(more));
+  return more == nullptr ? ordinary : ordinary * std::max(1, static_cast<int>(std::strtol(more, nullptr, 10)));
 }
 
-using Random = std::mt19937;
+using Random = std::mt19937;  // the same numbers every time, so that a failure comes again
 int pick(Random& random, int below) { return static_cast<int>(random() % static_cast<unsigned>(below)); }
+std::size_t index(Random& random, std::size_t below) { return random() % below; }
 
 void damage(Random& random, std::string& text) {
   for (int i = pick(random, 4); i >= 0 && !text.empty(); --i) {
-    const auto at = static_cast<std::size_t>(pick(random, static_cast<int>(text.size())));
+    const auto at = random() % text.size();
     switch (pick(random, 4)) {
       case 0:
         text[at] = static_cast<char>(random());
         break;
       case 1:
-        text.erase(at, static_cast<std::size_t>(1 + pick(random, 8)));
+        text.erase(at, 1 + index(random, 8));
         break;
       case 2:
-        text.insert(at, text.substr(at / 2, static_cast<std::size_t>(pick(random, 30))));
+        text.insert(at, text.substr(at / 2, index(random, 30)));
         break;
       default:
         text.insert(at, 1, "{}[]\",:0-e."[pick(random, 11)]);
@@ -43,7 +44,7 @@ void damage(Random& random, std::string& text) {
 }  // namespace
 
 TEST_CASE("fuzz: message reader") {
-  Random random(1);
+  Random random(1);  // NOLINT(bugprone-random-generator-seed)
   const std::vector<std::string> good = {
       R"({"t":"wish","v":1,"id":812,"lease":"7f3a91","seen":88213,"velocity":[0.10,0.0,0.0],"pose":{"height":0.09,"roll":0.0},"joints":{"hand":0.3},"within":0.1})",
       R"({"t":"plan","v":1,"for":3,"lease":"7f3a91","q1":[0.12],"q2":[0.13],"ending":[{"s":0.10,"q":[0.14]},{"s":0.35,"q":[0.10]}],"velocity_estimate":[0.09,0.0,0.0],"done":false})",
@@ -51,7 +52,7 @@ TEST_CASE("fuzz: message reader") {
       R"({"t":"motors_off","v":1,"seen":3,"joints":["hand"],"code":"0123abcd","on_stand":true})"};
   int read = 0;
   for (int i = 0; i < times(100'000); ++i) {
-    std::string text = good[static_cast<std::size_t>(pick(random, 4))];
+    std::string text = good[index(random, 4)];
     damage(random, text);
     for (const Door door : {Door::web, Door::motion}) {
       const Parsed parsed = parse(door, text);
@@ -63,7 +64,7 @@ TEST_CASE("fuzz: message reader") {
 }
 
 TEST_CASE("fuzz: packet reader finds every whole packet whatever lies between") {
-  Random random(2);
+  Random random(2);  // NOLINT(bugprone-random-generator-seed)
   const std::vector<board::Bytes> bodies = {
       {0, 3, 4, 0xE0, 0x2E}, {6, 2, 1, 1}, {5, 5, 11, 5, 0, 0xF4, 1}, {5, 4, 12, 9, 0, 41}};
   for (int i = 0; i < times(20'000); ++i) {
@@ -73,7 +74,7 @@ TEST_CASE("fuzz: packet reader finds every whole packet whatever lies between") 
     board::Bytes stream;
     for (int k = pick(random, 5); k >= 0; --k) {
       for (int n = pick(random, 30); n > 0; --n) stream.push_back(static_cast<std::uint8_t>(random()));
-      const auto& body = bodies[static_cast<std::size_t>(pick(random, 4))];
+      const auto& body = bodies[index(random, 4)];
       stream.insert(stream.end(), {0xAA, 0x55});
       stream.insert(stream.end(), body.begin(), body.end());
       stream.push_back(board::crc8(body));
@@ -81,8 +82,7 @@ TEST_CASE("fuzz: packet reader finds every whole packet whatever lies between") 
     }
     stream.insert(stream.end(), 40, 0);  // so that a false start before the end is seen to be one
     for (std::size_t at = 0; at < stream.size();) {
-      const std::size_t length =
-          std::min<std::size_t>(static_cast<std::size_t>(1 + pick(random, 20)), stream.size() - at);
+      const std::size_t length = std::min(1 + index(random, 20), stream.size() - at);
       reader.feed(std::span(stream).subspan(at, length), [&](std::uint8_t, std::span<const std::uint8_t>) { ++found; });
       at += length;
     }
@@ -100,8 +100,7 @@ TEST_CASE("fuzz: random commands, plans, faults and leaves; the limits hold and 
     world.motion_makes = [&](const json& round) -> json {
       if (pick(random, 20) == 0) return nullptr;
       json plan = world.make_plan(round);
-      if (!plan.is_null() && pick(random, 10) == 0)
-        plan["q2"][static_cast<std::size_t>(pick(random, 4))] = (pick(random, 400) - 200) / 100.0;
+      if (!plan.is_null() && pick(random, 10) == 0) plan["q2"][index(random, 4)] = (pick(random, 400) - 200) / 100.0;
       return plan;
     };
     const std::vector<json> commands = {{{"t", "take"}},
@@ -125,14 +124,14 @@ TEST_CASE("fuzz: random commands, plans, faults and leaves; the limits hold and 
                                         {{"t", "allow_assistant"}, {"client", clients[3].number}},
                                         {{"t", "end_permission"}}};
     for (int i = 0; i < 1500; ++i) {
-      auto& client = clients[static_cast<std::size_t>(pick(random, static_cast<int>(clients.size())))];
+      auto& client = clients[index(random, clients.size())];
       for (const json& message : world.heard[client.number])
         if (message.contains("lease") && message.at("t") != "round") client.lease = message.at("lease");
       if (!client.closed()) world.heard[client.number].clear();
-      json command = commands[static_cast<std::size_t>(pick(random, static_cast<int>(commands.size())))];
+      json command = commands[index(random, commands.size())];
       if (command["t"] == "stop" && pick(random, 4) != 0) continue;
       if (!client.closed()) client.ask(command);
-      auto& servo = world.board.servos[static_cast<std::size_t>(pick(random, 4))];
+      auto& servo = world.board.servos[index(random, 4)];
       switch (pick(random, 300)) {
         case 0:
           servo.silent = !servo.silent;

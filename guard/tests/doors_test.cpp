@@ -81,7 +81,7 @@ TEST_CASE("sockets: rights, one guard for a folder, lines in pieces") {
   for (const char* name : {"web.sock", "ros.sock", "watch.sock", "service.sock", "motion.sock"}) {
     struct stat status{};
     REQUIRE(::stat((place.folder / name).c_str(), &status) == 0);
-    CHECK((status.st_mode & 0777) == 0660);
+    CHECK((status.st_mode & 0777U) == 0660);
   }
   CHECK_THROWS(Doors(place.folder));
   Socket client(place.folder / "watch.sock");

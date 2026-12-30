@@ -22,6 +22,8 @@ constexpr std::size_t kMostWaiting = 100;     // lines; whoever is that far behi
 constexpr std::size_t kMostAtOnce = 100'000;  // bytes read from one client in one go: more than 20 of the longest lines
 constexpr int kSendBuffer = 16 * 1024;        // small, so that a slow client gets the newest state and not an old one
 
+bool has(short events, int wanted) { return (static_cast<unsigned>(events) & static_cast<unsigned>(wanted)) != 0; }
+
 }  // namespace
 
 Doors::Doors(const std::filesystem::path& folder) {
@@ -95,8 +97,8 @@ void Doors::serve(const std::vector<pollfd>& list, std::size_t first, Core& core
   std::size_t at = first + listeners_.size();
   for (auto& [number, connection] : connections_) {
     const short events = list.at(at++).revents;
-    if ((events & POLLOUT) != 0) flush(connection);
-    if ((events & (POLLIN | POLLHUP | POLLERR)) == 0) continue;
+    if (has(events, POLLOUT)) flush(connection);
+    if (!has(events, POLLIN | POLLHUP | POLLERR)) continue;
     std::array<char, 4096> buffer;  // NOLINT(cppcoreguidelines-pro-type-member-init): filled by recv
     for (std::size_t total = 0; total < kMostAtOnce;) {
       const ssize_t count = ::recv(connection.file, buffer.data(), buffer.size(), 0);
@@ -126,7 +128,7 @@ void Doors::serve(const std::vector<pollfd>& list, std::size_t first, Core& core
     close(number);
   }
   for (std::size_t i = 0; i < listeners_.size(); ++i)
-    if ((list.at(first + i).revents & POLLIN) != 0) welcome(listeners_[i], core, clock.now());
+    if (has(list.at(first + i).revents, POLLIN)) welcome(listeners_[i], core, clock.now());
   sweep(core, clock.now());
 }
 
@@ -203,7 +205,7 @@ void Doors::sweep(Core& core, Time now) {
 void Doors::log(const std::string& line) {
   // Never waits: a log that does not take a line loses it.
   pollfd standard_error{STDERR_FILENO, POLLOUT, 0};
-  if (::poll(&standard_error, 1, 0) != 1 || (standard_error.revents & POLLOUT) == 0) {
+  if (::poll(&standard_error, 1, 0) != 1 || !has(standard_error.revents, POLLOUT)) {
     ++log_lost_;
     return;
   }

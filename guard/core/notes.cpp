@@ -59,7 +59,8 @@ Notes::Found Notes::read(std::size_t joints) const {
         }
       }
     }
-  } catch (const json::exception&) {  // damaged: as if there were none
+  } catch (const json::exception&) {
+    found = {};  // damaged: as if there were none
   }
   try {
     const auto path = folder_ / kStopFile;

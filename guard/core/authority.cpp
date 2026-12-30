@@ -21,8 +21,7 @@ std::string random_hex(int digits) {
 }
 
 const Holder& Authority::give(ClientNumber client, const Party& who, Time now) {
-  holder = Holder{client, who, random_hex(16), now, now, now, 0};
-  return *holder;
+  return holder.emplace(Holder{client, who, random_hex(16), now, now, now, 0});
 }
 
 bool Authority::end(std::string_view reason, const std::optional<Party>& by, Time now) {
@@ -37,6 +36,7 @@ void Authority::rename(ClientNumber client, const std::string& name) {
 }
 
 void Authority::wish(Time now, Time seen) {
+  if (!holder) return;
   // Never back: a wish that was overtaken on its way does not shorten a newer one.
   holder->wish_until = std::max(holder->wish_until, std::min(now + kWishSeconds, seen + kFreshSeconds));
 }

@@ -66,11 +66,17 @@ class Authority {
   bool is(ClientNumber client, const std::string& lease) const {
     return holder && holder->client == client && holder->lease == lease;
   }
-  void sign_of_life(Time now) { holder->heard = now; }
-  void command(Time now) { holder->heard = holder->commanded = now; }
+  void sign_of_life(Time now) {
+    if (holder) holder->heard = now;
+  }
+  void command(Time now) {
+    if (holder) holder->heard = holder->commanded = now;
+  }
   // The wish of a sender that has seen the round which began at `seen`.
   void wish(Time now, Time seen);
-  void forget_wish() { holder->wish_until = 0; }  // `keep` stood in for one while the robot stood up
+  void forget_wish() {  // `keep` stood in for one while the robot stood up
+    if (holder) holder->wish_until = 0;
+  }
   // Why the lease is over now, or nothing. `moving`: the robot moves, so only a wish that counts keeps it.
   std::string_view over(Time now, bool moving) const;
 

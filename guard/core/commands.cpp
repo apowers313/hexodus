@@ -60,7 +60,9 @@ Core::Refusal Core::refuse_by_state(Action action) const {
     case Action::clear_stop:
     case Action::motors_off:
       if (!stopped_) return {error::not_stopped, {}, {}, {}};
-      if (action == Action::clear_stop && last_stop_->by.kind == "button") return {error::stopped_at_robot, {}, {}, {}};
+      if (const StopRecord* stop = latched();
+          action == Action::clear_stop && stop != nullptr && stop->by.kind == "button")
+        return {error::stopped_at_robot, {}, {}, {}};
       return {};
     case Action::lie_down:
     case Action::lock:
@@ -162,7 +164,7 @@ Core::Refusal Core::refuse_by_rules(Action action) const {
 Core::Refusal Core::check_kind(const Client& client, const Command& command) const {
   const bool page = client.who.kind == "page";
   const bool assistant = client.who.kind == "assistant";
-  const Refusal no = {error::not_allowed, {}, {}, {}};
+  Refusal no = {error::not_allowed, {}, {}, {}};
   const auto field = [](const char* name) { return Refusal{error::not_allowed, name, {}, {}}; };
   if (client.door == Door::web && !client.speaks)
     return command.type == Type::show || command.type == Type::end_permission ? Refusal{} : no;
@@ -225,7 +227,7 @@ void Core::command(Client& client, const Command& command, Time now) {
     hello(client, command, now);
     return;
   }
-  if (command.type == Type::plan) {
+  if (command.plan) {
     plan(client, *command.plan, now);
     return;
   }
@@ -249,7 +251,7 @@ void Core::command(Client& client, const Command& command, Time now) {
       return;
     case Type::keep:
       // It stands in for the wish while the robot stands up, and never else.
-      if (playing_ == Playing::stand) authority_.wish(now, *rounds_.start_of(command.seen));
+      if (playing_ == Playing::stand) authority_.wish(now, rounds_.start_of(command.seen).value_or(0));
       done(client, command, now);
       return;
     case Type::arm: {
@@ -279,7 +281,9 @@ void Core::command(Client& client, const Command& command, Time now) {
       return;
     case Type::clear_stop: {
       // Its sender must have seen the stop that it clears.
-      auto why = last_stop_->round > command.seen ? Refusal{error::newer_stop, {}, {}, {}} : refuse(Action::clear_stop);
+      const StopRecord* stop = latched();
+      const auto why = stop != nullptr && stop->round > command.seen ? Refusal{error::newer_stop, {}, {}, {}}
+                                                                     : refuse(Action::clear_stop);
       if (why) {
         refused(client.number, command.id, why, now);
         return;
@@ -445,7 +449,7 @@ void Core::wish(Client& client, const Command& command, Time now) {
   }
   if (const auto why = check_wish(command, wish)) return refuse_it(why);
 
-  authority_.wish(now, *rounds_.start_of(command.seen));
+  authority_.wish(now, rounds_.start_of(command.seen).value_or(0));
   const auto accept = [&] {
     const auto& v = wish.velocity;
     answer(client.number, command.id, {{"velocity", {v[0], v[1], v[2]}}}, now);
@@ -467,15 +471,14 @@ void Core::wish(Client& client, const Command& command, Time now) {
       return accept();
     }
   }
-  if (!(wish == wish_)) {
-    wish_ = wish;
-    wish_told_.reset();
-  }
+  accept();
   if (status_ == Status::ready && !empty) {
     status_ = Status::moving;
     misses_ = 0;
   }
-  accept();
+  if (wish == wish_) return;
+  wish_ = std::move(wish);
+  wish_told_.reset();
 }
 
 void Core::stand(Client& client, const Command& command, Time now) {
@@ -497,7 +500,7 @@ void Core::stand(Client& client, const Command& command, Time now) {
   playing_ = Playing::stand;
   status_ = Status::moving;
   misses_ = 0;
-  authority_.wish(now, *rounds_.start_of(command.seen));
+  authority_.wish(now, rounds_.start_of(command.seen).value_or(0));
   sound_until_ = 0;
   if (client.who.kind != "page") {
     sound(kProgramSound, now);
@@ -555,15 +558,16 @@ void Core::motors_off(Client& client, const Command& command, Time now) {
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
     if (joints[j]) names.push_back(robot_.joints[j].name);
   const Posture posture = this->posture();
+  const RoundNumber stop = last_stop_ ? last_stop_->round : 0;
   if (!command.code) {
-    off_code_ = OffCode{random_hex(8), joints, now, last_stop_->round, posture};
+    const OffCode& off = off_code_.emplace(OffCode{random_hex(8), joints, now, stop, posture});
     const bool drops = (joints & robot_.carrying).any() && posture != Posture::lying && now >= on_stand_until_;
-    answer(client.number, command.id, {{"code", off_code_->code}, {"joints", names}, {"drops", drops}}, now);
+    answer(client.number, command.id, {{"code", off.code}, {"joints", names}, {"drops", drops}}, now);
     return;
   }
   // What was confirmed must still be true.
   if (!off_code_ || off_code_->code != *command.code || off_code_->joints != joints || now - off_code_->now > kCode ||
-      off_code_->stop != last_stop_->round || off_code_->posture != posture) {
+      off_code_->stop != stop || off_code_->posture != posture) {
     refused(client.number, command.id, {error::too_old, "code", {}, {}}, now);
     return;
   }
@@ -609,6 +613,7 @@ void Core::stop(Client& client, const Command& command, Time now) {
 void Core::plan(Client& /*client*/, Plan plan, Time now) {
   // An answer that crossed the end of the movement, or its beginning to end, whose latest end is not fixed yet.
   if (!wants_plans() || (status_ == Status::settling && !end_by_)) return;
+  const bool gripped = plan.gripped;
   std::optional<PlanFault> fault;
   if (plan.lease != last_plan_lease_)
     fault = PlanFault{plan_check::wrong_lease, {}};
@@ -616,7 +621,7 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
     fault = player_.accept(std::move(plan), rounds_.number(), status_ == Status::settling ? end_by_ : std::nullopt);
   plan_fault_ = fault;
   if (!fault) {
-    gripped_ = player_.waiting()->gripped;
+    gripped_ = gripped;
     return;
   }
   ++count_.plans_refused;

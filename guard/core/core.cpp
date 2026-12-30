@@ -36,7 +36,7 @@ constexpr int kSilentReadings = 3;
 constexpr int kMessagesPerRound = 20;
 constexpr std::size_t kConnections = 16;  // for each socket
 
-const Party kGuard = {"guard", "guard"};
+Party guard_itself() { return {"guard", "guard"}; }
 
 int rank(const Party& by, std::string_view why) {  // who may replace whose stop
   if (by.kind == "button") return 3;
@@ -167,7 +167,7 @@ void Core::heard(Time now) {
   out_.log("the control board answers");
   if (!started_) return;
   // Nothing goes on by itself: what the robot did meanwhile is not known.
-  if (!stopped_) latch(kGuard, std::string(reason::board_silent), std::nullopt, now);
+  if (!stopped_) latch(guard_itself(), std::string(reason::board_silent), std::nullopt, now);
   status_ = Status::stopped;
 }
 
@@ -317,7 +317,7 @@ void Core::begin_round(Time now, bool at_once) {
     out_.log("the last check had to change a target of " + robot_.joints[first].name + ", " +
              std::string(text(status_)) + ", from " + std::to_string(before[first]) + " to " +
              std::to_string(wanted[first]) + "; the robot stops");
-    latch(kGuard, std::string(reason::own_fault), first, now);
+    latch(guard_itself(), std::string(reason::own_fault), first, now);
   }
   health_.targets(player_.targets());
 
@@ -411,7 +411,7 @@ void Core::finish_start(Time now) {
   status_ = Status::watching;
   if (!found_.any) {
     if (all_answered && health_.holds() && posture() != Posture::lying)
-      latch(kGuard, std::string(reason::restarted), std::nullopt, now);
+      latch(guard_itself(), std::string(reason::restarted), std::nullopt, now);
     return;
   }
   if (found_.stop) {
@@ -439,7 +439,7 @@ void Core::finish_start(Time now) {
 void Core::judge_heat() {
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const JointHealth& joint = health_.joint(j);
-    if (!joint.judged_temperature) continue;
+    if (!joint.judged_temperature || !joint.temperature) continue;
     const double limit = health_.lie_down_at(j);
     if (*joint.judged_temperature >= limit) locked_hot_.set(j);
     if (*joint.temperature <= limit - 15) locked_hot_.reset(j);
@@ -477,7 +477,7 @@ void Core::judge_tilt(Time now) {
   tilted_ = true;
   level_since_ = now;
   if (!stopped_ && holds() && status_ != Status::lying_down)
-    latch(kGuard, std::string(reason::tilted), std::nullopt, now);
+    latch(guard_itself(), std::string(reason::tilted), std::nullopt, now);
 }
 
 void Core::judge_joints(Time now) {
@@ -489,13 +489,13 @@ void Core::judge_joints(Time now) {
     const JointHealth& joint = health_.joint(j);
     if (joint.failures >= kSilentReadings && !perhaps_no_supply && joint.answered && health_.supply() != Supply::off &&
         !stopped_ && !protecting && health_.force() != Force::limp)
-      latch(kGuard, std::string(reason::joint_silent), j, now);
+      latch(guard_itself(), std::string(reason::joint_silent), j, now);
     if (health_.blocked(j, now)) {
       health_.clear_errors(j);
       if (protecting) continue;
       to_pin_.set(j);
       out_.log(robot_.joints[j].name + " does not follow its target");
-      if (!stopped_) latch(kGuard, std::string(reason::joint_blocked), j, now);
+      if (!stopped_) latch(guard_itself(), std::string(reason::joint_blocked), j, now);
     }
     if (limp_unasked_[j] >= 2) {  // it let go by itself, from heat or its supply
       limp_unasked_[j] = 0;
@@ -508,7 +508,7 @@ void Core::judge_joints(Time now) {
       to_pin_.reset(j);
       if (robot_.carrying[j]) stood_up_ = false;
       out_.log(robot_.joints[j].name + " let go by itself");
-      if (!stopped_ && !protecting) latch(kGuard, std::string(reason::joint_blocked), j, now);
+      if (!stopped_ && !protecting) latch(guard_itself(), std::string(reason::joint_blocked), j, now);
     }
   }
 }
@@ -565,28 +565,33 @@ void Core::judge_nobody(Time now) {
     nobody_sounded_ = false;
     return;
   }
-  if (!nobody_since_) nobody_since_ = now;
-  if (!nobody_sounded_ && now - *nobody_since_ >= kNobody) {
+  const Time since = nobody_since_.value_or(now);
+  nobody_since_ = since;
+  if (!nobody_sounded_ && now - since >= kNobody) {
     nobody_sounded_ = true;
     sound(kSoundAlone, now);
   }
-  if (now - *nobody_since_ >= kNobody + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
+  if (now - since >= kNobody + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
 }
 
 // ---------------------------------------------------------------- stop, lease, permission
 
-bool Core::person_stopped() const { return stopped_ && rank(last_stop_->by, last_stop_->reason) >= 2; }
+bool Core::person_stopped() const {
+  const StopRecord* stop = latched();
+  return stop != nullptr && rank(stop->by, stop->reason) >= 2;
+}
 
 void Core::latch(const Party& by, std::string why, std::optional<JointIndex> part, Time now) {
-  if (stopped_ && rank(by, why) < rank(last_stop_->by, last_stop_->reason)) return;
+  if (const StopRecord* before = latched(); before != nullptr && rank(by, why) < rank(before->by, before->reason))
+    return;
   // A stop begins a round of its own, so whoever has seen that round has seen the stop. Repeating it does not.
   if (!in_round_ && !stopped_) round_at_once_ = true;
-  last_stop_ = StopRecord{rounds_.number() + (in_round_ ? 0 : 1), now, by, std::move(why), part};
+  const StopRecord& stop =
+      last_stop_.emplace(StopRecord{rounds_.number() + (in_round_ ? 0 : 1), now, by, std::move(why), part});
   stopped_ = true;
-  notes_.stop(&*last_stop_);
+  notes_.stop(&stop);
   off_code_.reset();
-  json more = {
-      {"round", last_stop_->round}, {"by", {{"kind", by.kind}, {"name", by.name}}}, {"reason", last_stop_->reason}};
+  json more = {{"round", stop.round}, {"by", {{"kind", by.kind}, {"name", by.name}}}, {"reason", stop.reason}};
   if (part) more["part"] = robot_.joints[*part].name;
   event(event::stopped, more, now);
   cancel_waiting({error::stopped, {}, {}, {}}, now);
@@ -739,6 +744,7 @@ void Core::cancel_waiting(const Refusal& why, Time now) {
 }
 
 void Core::finish_waiting(Time now) {
+  if (!waiting_) return;
   const Waiting waiting = *waiting_;
   waiting_.reset();
   Client* client = find(waiting.client);
@@ -751,7 +757,7 @@ void Core::finish_waiting(Time now) {
     case Waiting::For::arm:
       why = refuse(Action::arm);
       if (why || !adopt_targets(why, now)) break;
-      arm(now);
+      if (authority_.holder) arm(*authority_.holder, now);
       break;
     case Waiting::For::lie_down:
       why = refuse(Action::lie_down);
@@ -763,19 +769,19 @@ void Core::finish_waiting(Time now) {
       if (why.code == error::stopped_at_robot && client == nullptr) why = {};
       if (why) break;
       clear_stop(waiting.client, now);
-      if (client != nullptr) more["lease"] = authority_.holder->lease;
+      if (authority_.holder) more["lease"] = authority_.holder->lease;
       break;
     case Waiting::For::allow: {
       why = refuse(Action::arm);
       if (why || !adopt_targets(why, now)) break;
       Client& assistant = *find(waiting.assistant);
-      const std::string lease = give_control(assistant, now).lease;
-      arm(now);
+      const Holder& holder = give_control(assistant, now);
+      arm(holder, now);
       authority_.permission = Permission{assistant.number, now + kPermissionSeconds};
       const json by = {{"kind", client->who.kind}, {"name", client->who.name}};
       event(event::permission_given, {{"client", assistant.number}, {"until", now + kPermissionSeconds}, {"by", by}},
             now);
-      event(event::control_given, {{"client", assistant.number}, {"lease", lease}, {"by", by}}, now);
+      event(event::control_given, {{"client", assistant.number}, {"lease", holder.lease}, {"by", by}}, now);
       break;
     }
   }
@@ -816,10 +822,10 @@ bool Core::adopt_targets(Refusal& why, Time now) {
   return true;
 }
 
-void Core::arm(Time now) {
+void Core::arm(const Holder& holder, Time now) {
   armed_ = true;
   status_ = Status::ready;
-  last_plan_lease_ = authority_.holder->lease;
+  last_plan_lease_ = holder.lease;
   gave_up_plans_ = false;
   used_ = Player::Used::none;
   plan_fault_.reset();
@@ -827,7 +833,7 @@ void Core::arm(Time now) {
   wish_.joints = player_.targets();
   wish_told_.reset();
   authority_.command(now);
-  event(event::armed, {{"client", authority_.holder->client}}, now);
+  event(event::armed, {{"client", holder.client}}, now);
 }
 
 void Core::pass_on_assistant(Time now) {
@@ -924,11 +930,11 @@ JointSet Core::advance_moving(Time now) {
   if (used_ == Player::Used::ending) played_ending_ = true;
   if (misses_ >= 3) {
     gave_up_plans_ = true;
-    latch(kGuard, std::string(reason::walking_silent), std::nullopt, now);
+    latch(guard_itself(), std::string(reason::walking_silent), std::nullopt, now);
     return all();
   }
   // `done` is believed only when nothing changes any more, and when the plan answers the present wish.
-  if (used_ == Player::Used::first && rests && plan->done && wish_told_ && plan->round > *wish_told_) {
+  if (used_ == Player::Used::first && rests && plan && plan->done && wish_told_ && plan->round > *wish_told_) {
     status_ = Status::ready;
     played_ending_ = false;
     assistant_moves_.reset();

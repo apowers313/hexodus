@@ -39,7 +39,7 @@ bool allowed(std::uint8_t function, std::span<const std::uint8_t> payload) {
   switch (function) {
     case kBuzzer:
       // A pause of 0 or a count of 0 would sound without end.
-      return payload.size() == 8 && (payload[4] | payload[5]) != 0 && (payload[6] | payload[7]) != 0;
+      return payload.size() == 8 && payload[4] + payload[5] != 0 && payload[6] + payload[7] != 0;
     case kDisplay:
       return payload.size() >= 2 && payload.size() <= 2 + 23 && (payload[0] == 1 || payload[0] == 2) &&
              payload[1] == payload.size() - 2;
@@ -48,10 +48,10 @@ bool allowed(std::uint8_t function, std::span<const std::uint8_t> payload) {
       switch (payload[0]) {
         case kMove: {
           if (payload.size() < 7 || payload.size() != 4U + 3U * payload[3]) return false;
-          const int milliseconds = payload[1] | payload[2] << 8;
+          const int milliseconds = payload[1] + 256 * payload[2];
           if (milliseconds < 1 || milliseconds > 100) return false;  // safe to hold when the computer dies (rule 4)
           for (std::size_t i = 4; i < payload.size(); i += 3)
-            if (payload[i] == 0 || payload[i] > 253 || (payload[i + 1] | payload[i + 2] << 8) > 1000) return false;
+            if (payload[i] == 0 || payload[i] > 253 || payload[i + 1] + 256 * payload[i + 2] > 1000) return false;
           return true;
         }
         case kRelease:

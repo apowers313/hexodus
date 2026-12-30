@@ -15,10 +15,10 @@
 
 namespace rospider::guard {
 
-enum class Door { web, ros, service, watch, motion };
+enum class Door : std::uint8_t { web, ros, service, watch, motion };
 constexpr std::size_t kMaxLine = 4096;  // bytes, line end included
 
-enum class Type {
+enum class Type : std::uint8_t {
   hello,
   take,
   release,

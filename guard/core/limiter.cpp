@@ -17,18 +17,18 @@ SafeTargets Limiter::check(const Targets& targets, const Health& health, RoundNu
     if (!targets.joints[j]) continue;
     const Joint& joint = robot_.joints[j];
     const double wanted = targets.angles[j];
-    const auto measured = health.joint(j).position;
-    if (!std::isfinite(wanted) || (!known_[j] && !measured)) {
+    const auto& position = health.joint(j).position;
+    if (!std::isfinite(wanted) || (!known_[j] && !position)) {
       changed.set(j);
       continue;
     }
     double angle = std::clamp(wanted, joint.low, joint.high);
     const double step = joint.speed * robot_.round_seconds + 2 * kRounding;
     const bool from_last = known_[j] && std::abs(angle - last_[j]) <= step;
-    const bool from_here =
-        measured && std::abs(angle - std::clamp(*measured, joint.low, joint.high)) <= std::max(step, joint.keep_within);
+    const double here = std::clamp(position.value_or(last_[j]), joint.low, joint.high);
+    const bool from_here = position && std::abs(angle - here) <= std::max(step, joint.keep_within);
     if (!from_last && !from_here) {
-      const double from = known_[j] ? last_[j] : std::clamp(*measured, joint.low, joint.high);
+      const double from = known_[j] ? last_[j] : here;
       angle = std::clamp(angle, from - step, from + step);
     }
     if (std::abs(angle - wanted) > kRounding) changed.set(j);

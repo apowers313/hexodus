@@ -229,6 +229,7 @@ TEST_CASE("the gripper's word is passed on") {
 TEST_CASE("a line on motion.sock that is no plan gets a result, and the plan counts as malformed") {
   Walking world;
   world.run(0.02);
-  world.line(world.motion->number, R"({"t":"plan","v":1})");
-  CHECK(world.heard[world.motion->number].back().at("error") == "bad_message");
+  const ClientNumber motion = world.motion.value_or(TestClient{}).number;
+  world.line(motion, R"({"t":"plan","v":1})");
+  CHECK(world.heard[motion].back().at("error") == "bad_message");
 }

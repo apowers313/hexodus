@@ -22,13 +22,13 @@
 
 namespace rospider::guard {
 
-enum class Status { watching, ready, moving, settling, stopped, lying_down, not_known };
-enum class Posture { standing, lying, other, not_known };
-enum class Action { arm, walk, pose, joints, stand, lie_down, motors_off, clear_stop, lock };
+enum class Status : std::uint8_t { watching, ready, moving, settling, stopped, lying_down, not_known };
+enum class Posture : std::uint8_t { standing, lying, other, not_known };
+enum class Action : std::uint8_t { arm, walk, pose, joints, stand, lie_down, motors_off, clear_stop, lock };
 
 class Outbox {  // the way to the clients; never waits
  public:
-  enum class Kind { state, event };  // a state may be skipped, an event never
+  enum class Kind : std::uint8_t { state, event };  // a state may be skipped, an event never
   Outbox() = default;
   Outbox(const Outbox&) = delete;
   Outbox& operator=(const Outbox&) = delete;
@@ -92,7 +92,7 @@ class Core final : public EventSink {
     explicit operator bool() const { return !code.empty(); }
   };
   struct Waiting {  // a command whose result comes later
-    enum class For { take, arm, lie_down, clear_stop, allow };
+    enum class For : std::uint8_t { take, arm, lie_down, clear_stop, allow };
     For what;
     ClientNumber client;  // 0: button K2 or the guard itself
     std::optional<std::int64_t> id;
@@ -107,8 +107,8 @@ class Core final : public EventSink {
     double within = 0.1;
     bool operator==(const WishInForce&) const = default;
   };
-  enum class Playing { nothing, stand, lie_down, rest_limb, ending };
-  enum class LyingPhase { sound, motion, release };
+  enum class Playing : std::uint8_t { nothing, stand, lie_down, rest_limb, ending };
+  enum class LyingPhase : std::uint8_t { sound, motion, release };
 
   // core.cpp: rounds and the state machine
   void begin_round(Time now, bool at_once);
@@ -139,7 +139,7 @@ class Core final : public EventSink {
   void finish_waiting(Time now);
   void cancel_waiting(const Refusal& why, Time now);
   bool adopt_targets(Refusal& why, Time now);  // holds every joint where it is (10.3, rule 2)
-  void arm(Time now);
+  void arm(const Holder& holder, Time now);
   void begin_lying(std::string_view reason, double sound, bool limb_only, Time now);
   void play_lying();
   void let_go(const JointSet& joints, Time now);
@@ -187,6 +187,7 @@ class Core final : public EventSink {
   void tell_motion(Time now);
 
   Client* find(ClientNumber client);
+  const StopRecord* latched() const { return stopped_ && last_stop_ ? &*last_stop_ : nullptr; }
   bool person_stopped() const;
   bool holds() const { return health_.supply() != Supply::off && health_.holds(); }
   bool wants_plans() const;
