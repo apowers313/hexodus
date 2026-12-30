@@ -10,6 +10,7 @@
   {"name": "motors_off", "error": "not_allowed", "message": {"t": "motors_off", "v": 1, "seen": 88213}},
   {"name": "clear_stop", "error": "not_allowed", "message": {"t": "clear_stop", "v": 1, "seen": 88213}},
   {"name": "end_permission", "error": "not_allowed", "message": {"t": "end_permission", "v": 1}},
-  {"name": "ask", "error": "not_allowed", "message": {"t": "ask", "v": 1, "reason": "x"}}
+  {"name": "ask", "error": "not_allowed", "message": {"t": "ask", "v": 1, "reason": "x"}},
+  {"name": "show", "error": "not_allowed", "message": {"t": "show", "v": 1, "text": "x"}}
  ]
 }

@@ -61,6 +61,11 @@
   {"name": "time too short", "error": "bad_message", "message": {"t": "wish", "v": 1, "id": 812, "lease": "7f3a91", "seen": 88213, "velocity": [0.1, 0.0, 0.0], "pose": {"height": 0.09, "roll": 0.0, "pitch": 0.0}, "joints": {"limb_yaw": 0.3, "gripper": 0.1}, "within": 0.02}},
   {"name": "time too long", "error": "bad_message", "message": {"t": "wish", "v": 1, "id": 812, "lease": "7f3a91", "seen": 88213, "velocity": [0.1, 0.0, 0.0], "pose": {"height": 0.09, "roll": 0.0, "pitch": 0.0}, "joints": {"limb_yaw": 0.3, "gripper": 0.1}, "within": 0.6}},
   {"name": "plan", "error": "not_allowed", "message": {"t": "plan", "v": 1}},
-  {"name": "lock", "error": "not_allowed", "message": {"t": "lock", "v": 1}}
+  {"name": "lock", "error": "not_allowed", "message": {"t": "lock", "v": 1}},
+  {"name": "longest reason with letters of two bytes", "error": null, "message": {"t": "stop", "v": 1, "reason": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"}},
+  {"name": "id is written with a point", "error": "bad_message", "text": "{\"t\":\"stop\",\"v\":1,\"id\":1.0}"},
+  {"name": "version is written with a point", "error": "bad_message", "text": "{\"t\":\"stop\",\"v\":1.0}"},
+  {"name": "seen is written with an exponent", "error": "bad_message", "text": "{\"t\":\"take\",\"v\":1,\"seen\":1e3}"},
+  {"name": "half of a letter", "error": "bad_message", "text": "{\"t\":\"stop\",\"v\":1,\"reason\":\"\\ud800\"}"}
  ]
 }

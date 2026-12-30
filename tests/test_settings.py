@@ -2,11 +2,12 @@
 
 import json
 import stat
+import tomllib
 from pathlib import Path
 
 import pytest
 
-from rospider_os import settings
+from rospider_os import __version__, settings
 from rospider_os.paths import TREE
 from rospider_os.settings import FileRefused, __main__, reference
 from rospider_os.settings.model import BoardFile
@@ -186,3 +187,26 @@ def test_reference_page_is_current() -> None:
 def test_board_files(folder: Path) -> None:
     board: BoardFile = settings.load_board(folder.name)
     assert board.name == folder.name
+
+
+def test_calibration_is_stored_only_when_the_robot_can_start_with_it() -> None:
+    settings.calibration_path().write_text(CALIBRATION, encoding="utf-8")
+    measured = settings.CalibrationFile.model_validate_json(
+        '{"format":1,"joint":{"rf_hip":{"range":[-0.5,0.5],"zero":1e-05,"offset":-3},"lf_hip":{"range":[-0.3,0.3]}},'
+        '"tilt":{"acceleration":[0.1,0,9.8],"turn":[0,0.01,0]}}'
+    )
+    settings.store_calibration(measured)
+    before = settings.calibration_path().read_text(encoding="utf-8")
+    assert settings.load_calibration() == measured
+    assert settings.join().joint["rf_hip"].limits == (-0.5, 0.5)
+    # Inside the robot file, but standing up would leave it: with this file the robot would never move again.
+    narrow = settings.CalibrationFile.model_validate_json('{"format":1,"joint":{"lf_upper":{"range":[-0.5,1.0]}}}')
+    with pytest.raises(FileRefused, match="stand needs lf_upper"):
+        settings.store_calibration(narrow)
+    assert settings.calibration_path().read_text(encoding="utf-8") == before
+    assert [p.name for p in settings.calibration_path().parent.iterdir()] == ["calibration.toml"]
+
+
+def test_one_version_number() -> None:
+    project = tomllib.loads((TREE / "pyproject.toml").read_text(encoding="utf-8"))
+    assert project["project"]["version"] == __version__

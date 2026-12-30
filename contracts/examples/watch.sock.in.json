@@ -6,6 +6,7 @@
   {"name": "unknown type", "error": "bad_message", "message": {"t": "fly", "v": 1}},
   {"name": "take", "error": "not_allowed", "message": {"t": "take", "v": 1, "seen": 88213}},
   {"name": "wish", "error": "not_allowed", "message": {"t": "wish", "v": 1, "id": 812, "lease": "7f3a91", "seen": 88213, "velocity": [0.1, 0.0, 0.0], "pose": {"height": 0.09, "roll": 0.0, "pitch": 0.0}, "joints": {"limb_yaw": 0.3, "gripper": 0.1}, "within": 0.1}},
-  {"name": "lock", "error": "not_allowed", "message": {"t": "lock", "v": 1}}
+  {"name": "lock", "error": "not_allowed", "message": {"t": "lock", "v": 1}},
+  {"name": "show", "error": "not_allowed", "message": {"t": "show", "v": 1, "text": "x"}}
  ]
 }

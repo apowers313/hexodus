@@ -1,5 +1,6 @@
-"""Messages of update.sock (section 15.1): one request, one answer, then the service closes the connection.
+"""What the host services and the release say to each other (sections 13.3 and 15.1).
 
+update.sock: one request, one answer, then the service closes the connection.
 An action is answered as soon as it is accepted or refused; how it goes on is read with `status`.
 """
 
@@ -7,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from rospider_os.messages.common import Code, Maybe, Message, Request, Version
+from rospider_os.messages.common import Code, Maybe, Message, One, Request, Version
 
 Action = Literal["check", "install", "go_back", "restart", "power_off", "logs"]
 
@@ -84,6 +85,15 @@ class UpdateResult(Message):
     error: Maybe[Code] = None
     message: Maybe[str] = None
     bytes: Maybe[int] = None
+
+
+class SetupResult(Message):
+    """/run/rospider/setup.json, written by the setup service at every start before our programs (section 13.3)."""
+
+    format: One
+    page: bool  # the page may be reached over the network
+    ok: bool  # the setup file was applied, or had not changed
+    message: str = ""  # else: line and reason, never the text of the line
 
 
 UpdateAnswer = Annotated[UpdateStatus | UpdateResult, Field(discriminator="t")]

@@ -425,12 +425,15 @@ RestartSec=200ms
 |---|---|
 | `python -m rospider_os.settings join` | checks and joins the settings, before everything else (9.5) |
 | `rospider-guard --robot FILE --settings FILE --run FOLDER --port DEVICE` | `FILE`s are `robots/<name>/robot.json` and `/run/rospider/settings.json`; the sockets are made in `FOLDER` |
-| `python -m rospider_os.motion`, `.web`, `.lidar`, `.recorder` | one program each; they read `settings.json` |
+| `python -m rospider_os.motion`, `.recorder` | one program each; they read `settings.json` |
+| `python -m rospider_os.lidar [--port DEVICE]` | the lidar program; without `--port` it opens `/dev/rospider/lidar` |
+| `python -m rospider_os.web [--loopback PORT]` | the web program: `api.sock` always, HTTPS on 8443 when `setup.json` says so (13.3), and with `--loopback` plain HTTP on 127.0.0.1, for the simulator |
 | `python -m rospider_os.mcp` | the assistant's tools, on standard input and output |
-| `rospider-camera --source aurora930, recorded or simulated --run FOLDER` | the camera program; for `recorded` also `--path FOLDER` |
+| `rospider-camera --source aurora930, recorded or simulated --robot FILE --settings FILE --run FOLDER` | the camera program; for `recorded` also `--path FOLDER`. `FILE`s as for the guard. It serves the `[[sensor]]` that has the kind `color` |
 | `python -m rospider_os.sim` | a whole simulated robot on a laptop |
 
 Four variables move the folders, for simulator and tests: `ROSPIDER_RUN` (`/run/rospider`), `ROSPIDER_ETC` (`/etc/rospider`), `ROSPIDER_VAR` (`/var/lib/rospider`), and `ROSPIDER_GUARD`, the path of the guard's program. Every program ends in good order at SIGTERM.
+What the settings switch off (`ros.enabled`, `camera.mode`) stays off like this: the bridge ends at once with success, and the camera program answers every request with `switched_off`. The number of the release is that of `pyproject.toml`: `rospider_os.__version__`, and `ROSPIDER_VERSION` in C++.
 
 ---
 
@@ -750,7 +753,7 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 - **Clearing a stop on a page gives that page the lease, in the same step.** Otherwise a waiting program could take it in the moment between the two. Nothing moves. After
   a stop is cleared with K2 the robot sounds for 2 s, and only then can a program, ROS or the assistant take the lease, because a person stands at the robot. A page can take it at once.
 - **Permission for the assistant** is given on any page, for 10 minutes. It ends early on Stop, on a take-over, and 3 s after the last visible page of the owner is
-  gone. It also ends when the robot has lain down, because the assistant cannot arm. The page that allows it takes the lease, whoever had it, arms the robot and hands the lease over. One movement lasts at most 10 s and is announced by a sound.
+  gone. It also ends when the robot has lain down, because the assistant cannot arm. The page that allows it takes the lease, whoever had it, arms the robot and hands the lease over. One movement lasts at most 10 s and is announced by a sound. The guard sees to both: the first wish of the assistant that would move the robot from rest is accepted, but the guard sounds for 1 s before it passes it on; and after 10 s in `moving` its wishes count as empty until one is empty.
 - **Gamepad.** In the first release it is only *shown* (state and the ROS topic `joy`); it does not drive. The board may go on repeating the last report of a gamepad that is
   switched off, which nobody has tested. Driving needs that test, a button that must be held, and an entry in the settings.
 
@@ -827,7 +830,7 @@ When several apply, the more severe one wins: `continue < warn < refuse new walk
 | No temperature of a servo for 5 s | Refuse walking; after 30 s lie down |
 | Battery below 10.0 V, judged over 10 s | Refuse new walking |
 | Battery below 9.6 V, judged over 10 s | Lie down; lock until 11.1 V or more over 10 s |
-| Lying with motors off, battery below 9.3 V for 5 minutes, `power` is a battery, supply not off | Sound; `web` sends `power_off` (15.1). The pack must not be charged below 9 V (hardware specification) |
+| Lying with motors off, battery below 9.3 V for 5 minutes, `power` is a battery, supply not off | Sound, and the warning `battery_flat`; when `web` sees that warning it sends `power_off` (15.1). The pack must not be charged below 9 V (hardware specification) |
 | The driver reports that the servo supply is off | "Servo supply off"; arming refused |
 | No tilt data for 0.5 s while the servo supply is on | Refuse new walking; name it |
 | A joint far from its target. Each reading is compared with the target valid when it was read, summed over one step cycle or 1 s, whichever is longer | Stop; name the joint; set its target to where it is; offer to turn off this joint's motor |
@@ -1048,7 +1051,7 @@ stop_button = "Button K1 on the control board"
 - **The body's axes.** x forward, y left, z up; the origin `base_link` is the middle between the two middle hips, at the height of the hip joints. The `height` of a pose is the distance from the floor to this origin.
 - **A leg** is described so that one formula holds for every robot with three joints per leg. With the joint angles a, b, c: `direction = zero[0] + a`, `upper = zero[1] + b`, `lower = zero[2] + b + c`; the foot is `reach = lengths[0] + lengths[1]*cos(upper) + lengths[2]*cos(lower)` away from the hip in that direction
   and `lengths[1]*sin(upper) + lengths[2]*sin(lower)` above it. So a larger hip angle turns the leg counterclockwise seen from above, a larger upper angle raises the knee, and a larger lower angle swings the foot outward, on both sides of the body.
-- **IMU samples** in all our messages are already turned into the body's axes: rad/s and m/s2, +9.8 on z at rest.
+- **IMU samples** in all our messages are already turned into the body's axes: rad/s and m/s2, +9.8 on z at rest. They are not corrected by the calibration of the tilt sensor, so a new calibration can be taken from them. The `tilt` in the state is corrected, and page and rules use that one.
 - **`frame` names a link of `robot.urdf`; that file alone says where the link sits and what it hangs on.**
 - **`direct`**: the guard refuses a joint without it in a wish, with `not_supported`. Leg joints have none; they are moved only by a gait. Allowing them later means this one value and code in motion.
 - **`squeeze`** is how far the closed gripper presses on what it holds (11.5). It must be smaller than the tolerance of the rule for blocked joints and than `keep_within`.
@@ -1104,11 +1107,11 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 
 | Socket | Who may connect | In | Out |
 |---|---|---|---|
-| `web.sock` | account of `web` | take, release, keep, allow_assistant, end_permission, arm, wish, stand, lie_down, motors_off, clear_stop (the answer carries a new lease), stop | hello, round, state, event, result |
+| `web.sock` | account of `web` | take, release, keep, allow_assistant, end_permission, arm, wish, stand, lie_down, motors_off, clear_stop (the answer carries a new lease), stop, show | hello, round, state, event, result |
 | `ros.sock` | account of `ros-bridge`, owner | take, release, keep, arm, wish, stand, lie_down, stop | same |
-| `service.sock` | administrator, for the update service | lock: refuse arming until this connection closes or the guard restarts; granted only when every servo is known to be limp, or the servo supply is off | result |
+| `service.sock` | administrator, for the update service | lock: refuse arming until this connection closes or the guard restarts; granted only when every servo is known to be limp, or the servo supply is off | hello, result |
 | `watch.sock` | group `rospider-watch` | stop | same as `web.sock` |
-| `motion.sock` | account of `motion` | plan | hello, round |
+| `motion.sock` | account of `motion` | plan | hello, round, result (only for a line that is no plan) |
 
 ```json
 {"t":"wish","v":1,"id":812,"lease":"7f3a91","seen":88213,"velocity":[0.10,0.0,0.0],"pose":{"height":0.09,"roll":0.0,"pitch":0.0},"joints":{"limb_yaw":0.3,"gripper":0.1},"within":0.1}
@@ -1125,7 +1128,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 
 | Command | Fields |
 |---|---|
-| `hello` | `name`?, `state`? (true: send the state; default true). On `web.sock` also `kind`? (`page`, `program`, `assistant`). Without a kind the connection speaks for nobody and may send only `stop` and `end_permission` |
+| `hello` | `name`?, `state`? (true: send the state; default true). On `web.sock` also `kind`? (`page`, `program`, `assistant`). Without a kind the connection speaks for nobody and may send only `stop`, `end_permission` and `show` |
 | `take` | `seen`, `from_other`? (page), `name`? (a new name for this connection; not for page and assistant). The result carries `lease`, after settling if somebody else had it |
 | `release`; `keep`, `stand` | `lease`; `lease`, `seen` |
 | `arm` | `lease`, `seen`, `on_stand`? (page) |
@@ -1135,12 +1138,35 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `clear_stop` | `seen`. The result carries a new `lease` |
 | `allow_assistant`; `end_permission`; `lock` | `seen`, `client`; nothing; nothing |
 | `stop` | `reason`?; on `web.sock` also `by`?, for a Stop that came over HTTP |
+| `show` | `text`: at most 18 ASCII characters for the second line of the robot's display. The guard writes the first line, the state, itself, and clears the second when this connection closes |
 | `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`? |
+
+- **Who speaks.** On `ros.sock` the kind is `ros`, on `watch.sock` `program`. Where a name is left out, the kind stands for it.
+- **When the result comes.** At once, when the command is accepted; how a movement goes on is told by the state and by events. Four wait: `take`, until a former holder's movement has settled; `arm`, `clear_stop` and `lie_down` with limp servos, until all joints have answered; `allow_assistant`, which does everything in one step: it ends any lease, arms and hands the new lease to the assistant, and is refused for the same reasons as `arm`.
 
 **Answers.** `hello` gives `v`, `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints` (the order of all arrays) and `offsets`. Every round each connection gets either `state` or, when it asked for no state, the short message `round` with the number alone.
 A `result` that says `ok: false` carries `error` and, where they apply, `part` and `allowed` (`outside_limits`), `holder` (`held_by_other`), `reason` and `by` (`no_lease`, `stopped`). `reason` is a code when guard, button or web program chose it, and free text when a person or program sent it with a Stop.
 
 **Codes.** `src/rospider_os/errors.py` is the one table of error codes, reasons, warnings, events and failed plan checks, each with a plain sentence. `contracts/errors.json` is its copy for page and programs, `contracts/errors.hpp` that for C++.
+
+**Why a command is refused**, where the code does not say it by itself. The order is that of the checks: the first that applies is the answer.
+
+| Situation | Code |
+|---|---|
+| Not for this kind of client; `take` by the assistant without permission; `allow_assistant` for a client that is no assistant | `not_allowed` |
+| `state` is `not_known`: everything but `stop`, `release` and `end_permission` | `board_not_known` |
+| A stop is latched: `take`, `arm`, `stand`, `wish`, `allow_assistant` | `stopped` |
+| No stop is latched: `clear_stop`, `motors_off` | `not_stopped` |
+| The stop came from button K1: `clear_stop` on a page | `stopped_at_robot` |
+| Settling, a stored motion, another `take` that waits, the 2 s of sound after K2 (not for a page), or a lock of the update service (`arm`) | `busy` |
+| `motors_off` with a code that is older than 60 s, or given in another state | `too_old` |
+| The settings hold a mistake, or are looser than the robot file | `settings_refused` |
+| The robot has no such joint or action | `not_supported`, with `part` |
+| An expected part does not answer (`arm`); no tilt data, or no temperature of a servo for 5 s (`walk`) | `part_missing`, with `part` where it is a joint |
+| `motion` is not connected: `walk`, `pose`, `joints` | `motion_missing` |
+| A servo is above its lower limit (`walk`), or locked after heat (everything that moves) | `locked_hot`, with `part` |
+| Battery below the limit for walking (`walk`), or locked after it was empty (everything that moves) | `locked_battery` |
+| `lock` while a servo holds, or while that is not known | `motors_on` |
 
 **One wish covers the whole robot** (record [0019](docs/decisions/0019-one-wish-for-the-whole-robot.md)). Every part is optional. A missing `velocity` means zero; a missing joint or part of `pose` keeps its last target. The gripper is a joint.
 Arming forgets the targets of earlier wishes, so an old movement never comes back. From then on a joint not named keeps the target that arming gave it (10.3, rule 2), and a part of the pose not named stays as the body has it.
@@ -1164,7 +1190,7 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 
 **State** says what the robot does and what it can do now:
 
-- `status` (`watching`, `ready`, `moving`, `settling`, `stopped`, `lying_down`, `not_known`), `force`, `posture`, `supply`; `playing` while a stored motion runs; `holder`; `last_end` (why the holder before lost control); `permission`; `last_stop`; `warnings` with code, joint and value; `battery`; the new IMU samples; the `wish` in force; the `gamepad`.
+- `status` (`watching`, `ready`, `moving`, `settling`, `stopped`, `lying_down`, `not_known`), `force`, `posture`, `supply`; `tilt`, roll and pitch as the guard judges them; `playing` while a stored motion runs; `holder`; `last_end` (why the holder before lost control); `permission`; `last_stop`; `warnings` with code, joint and value; `battery`; the new IMU samples; the `wish` in force; the `gamepad`.
 - `lie_down_in`: seconds until the robot lies down by itself.
 - Values per joint, as arrays in the order that `hello` gives: `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`. Limits and targets use angles corrected by the calibration, everywhere outside the driver.
 - `gripped`: the gripper holds something, as motion last reported it; false when it is limp. `on_stand`: seconds for which that confirmation still counts.
@@ -1178,7 +1204,7 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 - `motors_off` may name joints; without names it means all. The same confirmation holds for both.
 - `hello` and an event `offsets` carry the offset read from each servo; `web` stores it with a calibration.
 - A refused plan (failed check, joint) and an ending that is being played are events, so a recording can explain a fall. Accepted plans are not recorded.
-- `round` on `motion.sock` carries round, `now`, the arrays `commanded`, `measured` and `taken`, the new IMU samples, the wish completed with what a client left out, `end_by`, and `last_plan`: first, second, ending or refused; the failed check; the joint.
+- `round` on `motion.sock` carries round, `now`, the `lease` that goes back in the plan (the last one also while the robot settles after its end), the arrays `commanded`, `measured` and `taken`, the new IMU samples, the wish completed with what a client left out, `end_by`, and `last_plan`: first, second, ending or refused; the failed check; the joint.
   `plans` is true while the guard wants plans: from arming until the robot has settled after the lease ended, except while the guard plays a pose list or has given up waiting for a plan.
 - `stop` is acted on as soon as it is read, before any other waiting message. Each client may send 20 messages a round; one that sends more is disconnected. So nobody can bury a Stop.
 - Unknown message types, unknown fields in a command, and values that are not finite numbers are refused.
@@ -1250,7 +1276,7 @@ Every sensor program offers one socket with the same small protocol. Who may con
 ```
 
 - `after` asks for an item newer than that number; `wait_ms` (0 to 10000, default 500) is how long to wait for it. Without `after` the newest item is the answer. No item older than 1 s is handed out. A number larger than the newest one comes from before a restart of the sensor program and counts as left out.
-- A refusal is one line without bytes, `{"now":5124.4,"error":"no_data"}`, and the connection stays open. Codes: `no_data`, `sensor_missing`, `not_installed`, `not_supported` (kind or form), `bad_message`, `busy`.
+- A refusal is one line without bytes, `{"now":5124.4,"error":"no_data"}`, and the connection stays open. Codes: `no_data`, `sensor_missing`, `not_installed`, `switched_off`, `not_supported` (kind or form), `bad_message`, `busy`.
 
 All parts belong to one exposure; their bytes follow in this order. With `"taken_after":5123.9`, a time on the robot's clock, in place of `after`, the answer is an item taken after it.
 
@@ -1274,7 +1300,7 @@ trial, the few lines that fetch pictures become a program of their own and pass 
 (record [0014](docs/decisions/0014-camera-library-kept-apart.md)). Points in space are never computed there: that alone would be 82 MB/s (calculated).
 
 **The camera adapter is compiled on the robot.** The owner downloads library and headers; the project passes neither on. The lines that call the library are one small source file with a plain C interface of ours: open, start, next set, stop, close. A script in the board
-folder compiles it against the owner's download into `librospider_camera_aurora930.so`, in a folder only the administrator can write, which the camera's unit attaches read-only. It is compiled inside the release's file tree or against an older C++ library than the release has, never a newer one. The script
+folder compiles it against the owner's download into `librospider_camera_aurora930.so`, in `/opt/rospider/camera/`, a folder only the administrator can write, which the camera's unit attaches read-only at the same path. The maker's library lies beside it. It is compiled inside the release's file tree or against an older C++ library than the release has, never a newer one. The script
 names the address and checksum of the version tried. The camera program loads this file if it is there, and otherwise says "camera library not installed".
 
 **Lidar program.** It reads 47-byte packets and builds scans. Directions blocked by the robot's own body are marked "no value", not "far away".
@@ -1397,7 +1423,7 @@ the Zenoh transport lacks them.
   standard error fields.
 - **Network.** Bridge and ROS programs on the robot share a private network that contains nothing but loopback. The unit template `rospider-ros@.service` starts a program inside it, with `Restart=no` and `MemoryMax=`; a how-to shows it. So neither a transport's open port nor a wrong setting reaches the outside.
 - **From a laptop:** the launch file `laptop.launch.py` forwards the sockets through SSH and starts the same bridge *on the laptop*. Its argument `prefix` is used as namespace and frame prefix. RViz there sees ordinary topics, with no ROS traffic between the machines.
-  The bridge on the robot steps aside meanwhile. Raw pictures are too large for most Wi-Fi; the compressed topic is meant for this case.
+  The bridge on the robot may stay connected: for the guard the two are separate clients, and the lease decides between them. Raw pictures are too large for most Wi-Fi; the compressed topic is meant for this case.
 - Transport: Fast DDS first, because it needs no extra router program. Zenoh is tested once before a release and chosen by a setting.
 
 ### 12.2 Python
@@ -1508,12 +1534,15 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 
 | Request | Does | Needs |
 |---|---|---|
+| `GET session` | name of the robot, and whether this browser is signed in; if it is, also its own name, and whether a program key and an assistant's key exist | nothing |
 | `POST login`, `POST logout` | sign in and out on this browser | password; page |
+| `POST computer-name` | changes the name under which the others see this browser's computer | page |
 | `POST password` | changes the password, given the current one; signs out all other browsers | page |
 | `POST program-key` | makes a new program key, shown once; it replaces the old one | page |
 | `GET state`, `GET stops` | state; last stops with reasons | page or key |
-| `GET robot` | name, `round_seconds`, joints (limits in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named limb poses, sensors with their kinds, release and interface version | page or key |
+| `GET robot` | name, `round_seconds`, joints (limits and zero point in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, battery thresholds, largest tilt, whether the tilt sensor is calibrated, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named limb poses, sensors with their kinds, release and interface version | page or key |
 | `GET robot/urdf` | the drawing | page or key |
+| `GET computer` | the board: temperature, load, memory, storage, time since its start, whether the clock is set, network | page or key |
 | `POST stop` | Stop | page or key |
 | `GET sensors/{name}/{kind}?as=...` | one item; the body is its bytes, the answer line of 11.6 stands in the header `Robot-Item` | page or key |
 | `GET settings` | settings with their origin, secrets left out; the line and reason of a mistake | page |
@@ -1526,8 +1555,11 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 - **`live`.** The client's `hello` may give `name` (programs) and `rate`, the states it wants per second: 0 to 30, default 10; with 0 it gets `round` alone. The robot's `hello` adds `kind`, `name` and `interface` to that of 11.4. The browser's `Origin` is checked when the connection opens. A joint path or a gripper command has no message of its own: it is a row of wishes.
 - **Three messages exist on `live` only and are handled by `web`.** `ask` (assistant only, with a reason): `web` shows it on every page as the event `asked`, with the assistant's `client` number, and answers after `allow_assistant`, `not_now` or 60 s; the event `ask_ended` takes the question off all pages. `not_now` (page): the answer
   is `not_allowed`, as when no page is visible. `visible` (page, true or false): sent at the start and at each change.
-- **Bodies.** `src/rospider_os/messages/http.py` holds the JSON body of every request and answer. `POST stop` may carry `{"reason":"..."}`.
+- **Bodies.** `src/rospider_os/messages/http.py` holds the JSON body of every request and answer. `GET state` answers with the `state` of 11.4, `GET update` with the `status` of 15.1, and `POST update/...` with its `result`. The rest of the POST requests answer 204 without a body, but for `program-key`. `POST stop` may carry `{"reason":"..."}`.
 - **Connections.** With the program key at most 8 `live` and 4 `sensors` connections are open at a time, with the assistant's key 2 and 1; more are refused with `busy`. So a page always finds room.
+- **A WebSocket that must be refused or ended is told why**, because a browser cannot read the HTTP answer of a refused one. `web` accepts it, sends one last line and closes it. On `live` that is a `result` with `ok: false` and the code (`not_signed_in`, `busy`, `guard_silent`), on `sensors` the error line of 11.6. After a new program key or password the open connections get `not_signed_in` with the reason `new_key`. Only a wrong `Origin` is refused with 403.
+- **When the guard ends, `web` ends every `live` connection** with `guard_silent`; the clients connect again. So a `live` connection has one guard, one `client` number and one `hello`.
+- **How slow the connection is**, a page measures with the answer to a message that has an `id`: `keep` or `wish` while it is in control, otherwise `visible`.
 - **Turning off the motors takes two messages.** The first result returns what will happen and a code, valid for 60 s and only while the robot's state is the same; `motors_off` with the code turns them off.
 - **The page sends Stop on `live` and as `POST stop` at the same time**; the second one changes nothing. It sends `keep` ten times a second while it is in control and visible. After an arrow is let go it repeats the zero wish until the robot is at rest.
 - **Sensors.** Names are those of `[[sensor]]` in the robot file; others are refused. `as=raw` gives unaltered pictures to an owner's program; `web` passes the bytes on without reading them. Asking for `gray` costs a third of the bytes of raw color.
@@ -1540,8 +1572,8 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 {"error":{"code":"held_by_other","message":"The desktop is in control since 14:02.","holder":{"kind":"page","name":"Desktop"}}}
 ```
 
-Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `not_calibrated`, `settings_refused`, `tilted`, `joint_silent`, `on_trial`, `wrong_posture`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
-(`silent`; `idle`: 5 minutes without a command; `taken_over`, `lay_down`, `new_key`, `permission_ended`, `robot_restarted`) and `by`. A test compares these codes with those the Python package knows.
+Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `not_calibrated`, `settings_refused`, `tilted`, `joint_silent`, `on_trial`, `wrong_posture`, `not_stopped`, `stopped_at_robot`, `part_missing`, `motion_missing`, `motors_on`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
+(for example `silent`; `idle`: 5 minutes without a command; `taken_over`, `lay_down`, `new_key`, `permission_ended`, `robot_restarted`) and `by`. A test compares these codes with those the Python package knows.
 
 **The page** follows its design, [`docs/page-design.md`](docs/page-design.md). Home is built around the robot's body. It works in current Chrome, Edge, Firefox and Safari on a computer, in a window at
 least 1024 pixels wide, with mouse and keyboard. One large Stop sits at the top right on every screen; it always reads "STOP" and acts on press, not on release.
@@ -1667,6 +1699,29 @@ Later layers win over earlier ones, except that limits can only get tighter:
 - **Secrets** are the hashes of the password, the program key and the sign-in cookies, the assistant's key, the certificate key and the SSH keys. Without an assistant's key there is no assistant. They are never in the release, the repository, logs, recordings, state messages or downloaded logs. All but the owner's password and public keys are made on the robot.
 - **SSH and network** settings belong to the host, are not on the page, and are changed with the host's own tools: `sshd -t` tests an SSH configuration before use, and `netplan try` returns to the old network unless it is confirmed within 2 minutes. A network in the setup file is added
   beside the earlier ones, so a mistyped one takes nothing away.
+
+### 13.3 Files between host and release
+
+The setup service (host) and `web`, `mcp` and `guard` (release) meet in these files. Names and content belong to the host's number (15.1).
+
+`/run/rospider/setup.json` is written by the setup service at every start, before our programs:
+
+```json
+{"format":1,"page":true,"ok":false,"message":"setup.toml, line 4: the password has fewer than 15 characters"}
+```
+
+`page` is what holds now, also after a refused file. `web` opens its port only when it is true; without the file it stays closed. The robot's name is the computer's host name. `web` shows on the display, in turn, name and address, or `Web page: off`; after a mistake `setup.toml line 4`.
+
+| File in `/etc/rospider/secrets/` | Content | Written by | Read by |
+|---|---|---|---|
+| `web/password` | one line, `scrypt$16384$8$5$SALT$HASH`, the last two in base64: 16 and 32 bytes | setup service, `web` | `web` |
+| `web/program-key` | SHA-256 of the key in hexadecimal. The key is random, so a slow hash is not needed | `web` | `web` |
+| `web/assistant-key` | the same for the assistant's key | setup service | `web` |
+| `web/sessions.json` | signed-in browsers; its layout is known to `web` alone. The setup service deletes it with a new password | `web` | `web` |
+| `web/certificate.pem`, `web/certificate-key.pem` | certificate of the robot and its key | setup service | `web` |
+| `mcp/assistant-key` | the assistant's key itself, for the variable `ROSPIDER_KEY` of `rospider-mcp@.service` | setup service | `mcp` |
+
+The folder `web/` belongs to the account of `web`, `mcp/` to that of `mcp`; nobody else may read them. A missing file means "none": no sign-in, no programs, no assistant.
 
 ---
 

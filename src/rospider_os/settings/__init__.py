@@ -74,7 +74,7 @@ def join(owner: Path | None = None, calibration: Path | None = None) -> Joined:
     path = calibration or calibration_path()
     if path.exists():
         try:
-            calibration_file = TomlFile(path)
+            calibration_file = TomlFile(path, str(calibration_path()))
             measured = calibration_file.read(CalibrationFile)
         except FileRefused as refused:
             mistakes += refused.mistakes
@@ -120,7 +120,7 @@ def combine(robot: RobotFile, settings: OwnerFile, measured: CalibrationFile) ->
 
 
 def check_calibration(robot: RobotFile, measured: CalibrationFile, file: TomlFile | None = None) -> list[Mistake]:
-    """What is wrong with measured values. The web program asks before it writes the file."""
+    """What is wrong with measured values by themselves."""
     known = {j.name: j for j in robot.joint}
     found: list[Mistake] = []
 
@@ -141,6 +141,33 @@ def check_calibration(robot: RobotFile, measured: CalibrationFile, file: TomlFil
         if abs(own.zero) > joint.zero_within:
             wrong(name, "zero", "is too far from the robot file", f"{-joint.zero_within} to {joint.zero_within}")
     return found
+
+
+def load_calibration() -> CalibrationFile:
+    """The stored calibration; an empty one when there is none. Raises FileRefused."""
+    path = calibration_path()
+    return TomlFile(path).read(CalibrationFile) if path.exists() else CalibrationFile(format=1)
+
+
+def store_calibration(measured: CalibrationFile) -> None:
+    """Writes the whole file; it counts from the next start.
+
+    Raises FileRefused, and leaves the old file, when the robot could not start with it: a range outside the robot file,
+    or one that leaves no room for a stored motion.
+    """
+    lines = ["format = 1"]
+    for name, own in measured.joint.items():
+        lines += [f"[joint.{name}]", f"range = {list(own.range)}", f"zero = {own.zero}"]
+        lines += [f"offset = {own.offset}"] if own.offset is not None else []
+    if tilt := measured.tilt:
+        lines += ["[tilt]", f"acceleration = {list(tilt.acceleration)}", f"turn = {list(tilt.turn)}"]
+    new = calibration_path().with_name("calibration.toml.new")
+    try:
+        _write_text(new, "\n".join(lines) + "\n")
+        join(calibration=new)
+        new.replace(calibration_path())
+    finally:
+        new.unlink(missing_ok=True)
 
 
 def _check_limits(robot: RobotFile, settings: OwnerFile, measured: CalibrationFile, file: TomlFile) -> list[Mistake]:
@@ -240,11 +267,15 @@ def _write(path: Path, joined: Joined) -> None:
     """In one step, so that no reader and no power cut finds half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     new = path.with_name(path.name + ".new")
-    with new.open("w", encoding="utf-8") as file:
-        file.write(joined.model_dump_json(indent=1, exclude_none=True) + "\n")
+    _write_text(new, joined.model_dump_json(indent=1, exclude_none=True) + "\n")
+    new.replace(path)
+
+
+def _write_text(path: Path, text: str) -> None:
+    with path.open("w", encoding="utf-8") as file:
+        file.write(text)
         file.flush()
         os.fsync(file.fileno())
-    new.replace(path)
 
 
 def load_joined(path: Path | None = None) -> Joined:
@@ -298,7 +329,9 @@ __all__ = [
     "joined_path",
     "last_good_path",
     "load_board",
+    "load_calibration",
     "load_joined",
     "mistakes",
     "owner_path",
+    "store_calibration",
 ]

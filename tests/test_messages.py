@@ -1,6 +1,7 @@
 """The message models, their schemas and the shared examples in contracts/."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from jsonschema import Draft202012Validator
 
 from rospider_os import errors
 from rospider_os.messages import CHANNELS, HTTP, MAX_TO_GUARD, Refusal, __main__, message_types, parse
+from rospider_os.messages.update import SetupResult
 from rospider_os.paths import TREE
 
 CONTRACTS = TREE / "contracts"
@@ -117,3 +119,27 @@ def test_http_bodies() -> None:
     assert "reason" not in body.model_dump()["error"]
     with pytest.raises(ValueError, match="at least 15"):
         HTTP["NewPassword"].model_validate_json('{"current":"a","new":"short"}')
+
+
+def test_setup_result_is_read_as_documented() -> None:
+    text = (TREE / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    line = next(line for line in text.splitlines() if line.startswith('{"format":1,"page":'))
+    assert SetupResult.model_validate_json(line).page
+
+
+def test_every_http_answer_has_a_schema() -> None:
+    named = {"State", "UpdateStatus", "UpdateResult", "SessionInfo", "ComputerInfo", "RobotInfo"}
+    schema = json.loads((CONTRACTS / "schemas/http.json").read_text(encoding="ascii"))
+    assert named <= set(HTTP) and named <= set(schema["$defs"])
+
+
+def test_every_code_of_the_design_exists() -> None:
+    """The table "Why a command is refused" of section 11.4 and the list of 12.3 name known codes only."""
+    text = (TREE / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    table = text.split("**Why a command is refused**")[1].split("\n\n")[1]
+    codes = {re.findall(r"`(\w+)`", row.split("|")[2])[0] for row in table.splitlines()[2:]}
+    listed = re.findall(
+        r"`(\w+)`", text.split("Error codes are part of the interface:")[1].split(". The full table")[0]
+    )
+    assert codes and codes <= set(errors.ERRORS)
+    assert codes <= set(listed) <= set(errors.ERRORS)

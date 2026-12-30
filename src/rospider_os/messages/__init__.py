@@ -47,7 +47,7 @@ HTTP: dict[str, type[Message]] = {
     model.__name__: model
     for model in vars(http).values()
     if isinstance(model, type) and issubclass(model, Message) and model.__module__ == http.__name__
-}
+} | {model.__name__: model for model in (guard.State, update.UpdateStatus, update.UpdateResult)}
 
 
 @cache

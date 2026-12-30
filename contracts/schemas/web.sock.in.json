@@ -378,6 +378,41 @@
    "title": "Release",
    "type": "object"
   },
+  "Show": {
+   "additionalProperties": false,
+   "description": "The shared connection of the web program only: the second line of the robot's display.",
+   "properties": {
+    "v": {
+     "maximum": 1,
+     "minimum": 1,
+     "title": "V",
+     "type": "integer"
+    },
+    "id": {
+     "maximum": 9007199254740991,
+     "minimum": 0,
+     "title": "Id",
+     "type": "integer"
+    },
+    "t": {
+     "const": "show",
+     "title": "T",
+     "type": "string"
+    },
+    "text": {
+     "pattern": "^[ -~]{0,18}$",
+     "title": "Text",
+     "type": "string"
+    }
+   },
+   "required": [
+    "v",
+    "t",
+    "text"
+   ],
+   "title": "Show",
+   "type": "object"
+  },
   "Stand": {
    "additionalProperties": false,
    "properties": {
@@ -642,6 +677,7 @@
    "lie_down": "#/$defs/LieDown",
    "motors_off": "#/$defs/MotorsOff",
    "release": "#/$defs/Release",
+   "show": "#/$defs/Show",
    "stand": "#/$defs/Stand",
    "stop": "#/$defs/WebStop",
    "take": "#/$defs/Take",
@@ -688,6 +724,9 @@
   },
   {
    "$ref": "#/$defs/WebStop"
+  },
+  {
+   "$ref": "#/$defs/Show"
   }
  ]
 }

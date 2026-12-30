@@ -591,6 +591,20 @@
      "title": "Supply",
      "type": "string"
     },
+    "tilt": {
+     "maxItems": 2,
+     "minItems": 2,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "title": "Tilt",
+     "type": "array"
+    },
     "playing": {
      "enum": [
       "stand",

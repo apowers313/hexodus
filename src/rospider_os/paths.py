@@ -42,6 +42,12 @@ def board_dir(name: str) -> Path:
     return _data("boards", name)
 
 
+def page_dir() -> Path:
+    """The built page, inside the package or from `npm run build`. It may not be there."""
+    packed = PACKAGE / "page"
+    return packed if packed.is_dir() else TREE / "page/dist"
+
+
 def guard_program() -> Path:
     """The compiled guard: named by ROSPIDER_GUARD, inside the package, or built in the working tree."""
     given = os.environ.get("ROSPIDER_GUARD")

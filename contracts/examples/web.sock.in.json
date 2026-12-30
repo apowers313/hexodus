@@ -22,6 +22,11 @@
   {"name": "clear_stop without seen", "error": "bad_message", "message": {"t": "clear_stop", "v": 1}},
   {"name": "motors_off without seen", "error": "bad_message", "message": {"t": "motors_off", "v": 1}},
   {"name": "motors_off with no joints", "error": "bad_message", "message": {"t": "motors_off", "v": 1, "seen": 88213, "joints": []}},
-  {"name": "motors_off with an odd code", "error": "bad_message", "message": {"t": "motors_off", "v": 1, "seen": 88213, "code": "yes"}}
+  {"name": "motors_off with an odd code", "error": "bad_message", "message": {"t": "motors_off", "v": 1, "seen": 88213, "code": "yes"}},
+  {"name": "show the address", "error": null, "message": {"t": "show", "v": 1, "text": "robot-7f3a.local"}},
+  {"name": "show nothing", "error": null, "message": {"t": "show", "v": 1, "text": ""}},
+  {"name": "show without a text", "error": "bad_message", "message": {"t": "show", "v": 1}},
+  {"name": "show more than fits", "error": "bad_message", "message": {"t": "show", "v": 1, "text": "xxxxxxxxxxxxxxxxxxx"}},
+  {"name": "show a letter the display lacks", "error": "bad_message", "message": {"t": "show", "v": 1, "text": "K\u00fcche"}}
  ]
 }

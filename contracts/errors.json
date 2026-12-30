@@ -49,6 +49,14 @@
    "http": 409,
    "text": "The request came too late, or the connection is too slow."
   },
+  "not_stopped": {
+   "http": 409,
+   "text": "That is possible only while the robot is stopped."
+  },
+  "stopped_at_robot": {
+   "http": 409,
+   "text": "The robot was stopped with its own button. Clear the stop there."
+  },
   "newer_stop": {
    "http": 409,
    "text": "The robot was stopped again in the meantime. Look at the new stop first."
@@ -76,6 +84,14 @@
   "tilted": {
    "http": 409,
    "text": "The robot is tilted. Set it on level ground first."
+  },
+  "part_missing": {
+   "http": 409,
+   "text": "A sensor or part the robot needs for that sends nothing. The warnings name it."
+  },
+  "motion_missing": {
+   "http": 503,
+   "text": "The walking program is not running. Try again in a moment."
   },
   "joint_silent": {
    "http": 409,
@@ -108,6 +124,10 @@
   "not_installed": {
    "http": 503,
    "text": "The camera library is not installed. The guide says how to add it."
+  },
+  "switched_off": {
+   "http": 503,
+   "text": "That is switched off in the settings."
   },
   "no_internet": {
    "http": 502,
@@ -179,6 +199,7 @@
   "no_temperature": "The temperature of a servo is not known.",
   "battery_low": "The battery is too low to walk.",
   "battery_empty": "The battery is empty. Charge it.",
+  "battery_flat": "The battery is almost flat. The computer shuts down.",
   "supply_off": "The servos have no power.",
   "no_tilt": "The tilt sensor sends nothing. The robot does not walk.",
   "not_calibrated": "The joint is not calibrated.",

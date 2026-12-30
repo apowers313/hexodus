@@ -40,6 +40,10 @@ TEST_CASE("every example names a channel, a line, and null or a known error") {
   CHECK(count > 100);
 }
 
+TEST_CASE("the release number comes from pyproject.toml") {
+  CHECK(std::string(ROSPIDER_VERSION).find('.') != std::string::npos);
+}
+
 TEST_CASE("the codes of the header are those of the table") {
   const json table = read(contracts() / "errors.json");
   CHECK(table.at("errors").contains(std::string(rospider::error::bad_message)));

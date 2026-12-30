@@ -13,11 +13,14 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
-# Every target of ours links this: warnings, sanitizers, contracts/errors.hpp.
+# Every target of ours links this: warnings, sanitizers, contracts/errors.hpp, the release number.
+file(STRINGS pyproject.toml version_line REGEX "^version = \"[0-9.]+\"$")
+string(REGEX REPLACE ".*\"(.+)\"" "\\1" ROSPIDER_VERSION "${version_line}")
 add_library(rospider_common INTERFACE)
 target_include_directories(rospider_common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/contracts)
 target_compile_options(rospider_common INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
-target_compile_definitions(rospider_common INTERFACE ROSPIDER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(rospider_common INTERFACE ROSPIDER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}"
+  ROSPIDER_VERSION="${ROSPIDER_VERSION}")
 if(ROSPIDER_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
   add_link_options(-fsanitize=address,undefined)

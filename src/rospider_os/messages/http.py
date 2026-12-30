@@ -1,4 +1,8 @@
-"""JSON bodies of the HTTP requests under /api/v1 (section 12.3). Answers without a model here have no body."""
+"""JSON bodies of the HTTP requests under /api/v1 (section 12.3).
+
+GET state is answered by guard.State; GET update by update.UpdateStatus; every POST update/... by update.UpdateResult.
+Requests that have no answer in the table of section 12.3 are answered with 204 and no body.
+"""
 
 from typing import Annotated, Literal
 
@@ -33,6 +37,42 @@ class NewPassword(Request):
 
     current: Annotated[str, Field(max_length=1024)]
     new: Annotated[str, Field(min_length=15, max_length=1024)]
+
+
+class ComputerName(Request):
+    """POST computer-name: another name for the browser that sends it. Its open `live` connections keep the old one."""
+
+    name: Name
+
+
+class SessionInfo(Message):
+    """GET session: the one answer that needs no sign-in. Then it holds the first two fields only."""
+
+    name: Name  # of the robot
+    signed_in: bool
+    computer: Maybe[Name] = None  # name of this browser's computer
+    program_key: Maybe[bool] = None  # whether one has been made
+    assistant: Maybe[bool] = None  # whether the setup file names a key for it
+
+
+class NetworkInfo(Message):
+    name: Maybe[str] = None  # of the Wi-Fi network
+    signal: Maybe[int] = None  # dBm
+    addresses: list[str]
+
+
+class ComputerInfo(Message):
+    """GET computer: the page asks every few seconds. What this computer cannot tell is left out."""
+
+    now: Seconds
+    title: str  # of the board
+    up: Seconds  # since its start
+    clock_set: bool  # false: the page says "time not set" and shows ages
+    temperature: Maybe[float] = None  # degrees Celsius, the hottest place
+    load: Annotated[float, Field(ge=0, le=1)]  # share of all cores in use
+    memory: tuple[int, int]  # bytes: available, all
+    storage: tuple[int, int]  # bytes: free, all
+    network: Maybe[NetworkInfo] = None
 
 
 class ProgramKey(Message):
@@ -75,6 +115,7 @@ class JointInfo(Message):
     temperature: Maybe[Range] = None  # warn, lie down
     words: Maybe[tuple[str, str]] = None  # toward smaller and toward larger angles
     calibrated: bool
+    zero: float  # in force, radians. A new calibration adds it to `measured` to get the uncorrected angle
 
 
 class LegInfo(Message):
@@ -93,6 +134,15 @@ class SensorInfo(Message):
     blind: Maybe[list[Range]] = None  # directions it cannot see, radians
 
 
+class BatteryLimits(Message):
+    """Volts, judged over 10 s (section 10.4). Left out where the supply is not a battery."""
+
+    caution: Maybe[float] = None  # the page's own warning; the guard has no rule for it
+    refuse_walk: float
+    lie_down: float
+    unlock: float
+
+
 class RobotInfo(Message):
     """GET robot. What the robot does not have is absent."""
 
@@ -103,6 +153,9 @@ class RobotInfo(Message):
     board: str
     round_seconds: float
     max_speed: Maybe[Vector] = None
+    max_tilt: float  # radians
+    tilt_calibrated: bool
+    battery: Maybe[BatteryLimits] = None
     joints: list[JointInfo]
     legs: list[LegInfo]
     actions: list[Literal["walk", "pose", "stand", "lie_down", "joints", "gripper"]]
@@ -172,9 +225,13 @@ class CheckReport(Message):
 
 
 class JointCalibration(Request):
+    """In uncorrected angles u = measured + zero in force: `zero` is u in the drawn zero pose, `range` is u - `zero`.
+
+    The web program adds the offset that the servo stores.
+    """
+
     range: Range
-    zero: float = 0.0  # radians: what the joint measures in the drawn zero pose
-    offset: Maybe[int] = None  # stored in the servo at that time
+    zero: float
 
 
 class TiltCalibration(Request):

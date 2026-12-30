@@ -24,6 +24,7 @@
   {"name": "clear_stop without seen", "error": "bad_message", "message": {"t": "clear_stop", "v": 1}},
   {"name": "motors_off without seen", "error": "bad_message", "message": {"t": "motors_off", "v": 1}},
   {"name": "motors_off with no joints", "error": "bad_message", "message": {"t": "motors_off", "v": 1, "seen": 88213, "joints": []}},
-  {"name": "motors_off with an odd code", "error": "bad_message", "message": {"t": "motors_off", "v": 1, "seen": 88213, "code": "yes"}}
+  {"name": "motors_off with an odd code", "error": "bad_message", "message": {"t": "motors_off", "v": 1, "seen": 88213, "code": "yes"}},
+  {"name": "show", "error": "not_allowed", "message": {"t": "show", "v": 1, "text": "x"}}
  ]
 }

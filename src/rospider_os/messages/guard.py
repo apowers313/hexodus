@@ -152,6 +152,13 @@ class WebStop(Stop):
     by: Maybe[Party] = None  # for a Stop that came as an HTTP request
 
 
+class Show(Command):
+    """The shared connection of the web program only: the second line of the robot's display."""
+
+    t: Literal["show"]
+    text: Annotated[str, Field(pattern=r"^[ -~]{0,18}$")]  # empty: clear the line
+
+
 class Lock(Command):
     t: Literal["lock"]
 
@@ -262,6 +269,7 @@ class State(GuardMessage):
     force: Force
     posture: Posture
     supply: Supply
+    tilt: Maybe[tuple[float, float]] = None  # roll, pitch in radians as the guard judges them; left out: not known
     playing: Maybe[Playing] = None  # the stored motion the guard is playing
     holder: Maybe[Holder] = None
     last_end: Maybe[ControlEnd] = None  # why the last holder lost control
@@ -337,7 +345,7 @@ class MotionRound(GuardMessage):
     t: Literal["round"]
     round: Round
     plans: bool  # the guard wants plans. At each change to true motion calls Body.reset()
-    lease: Maybe[Lease] = None  # goes back in the plan
+    lease: Maybe[Lease] = None  # goes back in the plan; there while `plans` is true, also after the lease has ended
     commanded: Measured
     measured: Measured
     taken: Measured
@@ -366,7 +374,8 @@ WebCommand = Annotated[
     | LieDown
     | MotorsOff
     | ClearStop
-    | WebStop,
+    | WebStop
+    | Show,
     Field(discriminator="t"),
 ]
 WatchCommand = Annotated[Hello | Stop, Field(discriminator="t")]
