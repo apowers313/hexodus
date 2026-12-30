@@ -94,6 +94,14 @@ async def test_ten_tries_a_minute_for_each_address(secrets: Path, monkeypatch: p
             await access.sign_in(f"2001:db8::{i}", "guess", "x")
     with pytest.raises(Refusal, match="Too many tries"):
         await access.sign_in("2001:db8::ffff", "guess", "x")  # the same network
+    monkeypatch.setattr(module, "own_networks", lambda: {"fe80::/64", "2001:db8:1:2::/64"})
+    for home in ("fe80::{}%wlan0", "2001:db8:1:2::{}"):  # a guest in the owner's home does not keep the owner out
+        for _ in range(10):
+            with pytest.raises(Refusal, match="Wrong password"):
+                await access.sign_in(home.format("bad"), "guess", "x")
+        with pytest.raises(Refusal, match="Too many tries"):
+            await access.sign_in(home.format("bad"), PASSWORD, "x")
+        await access.sign_in(home.format("1"), PASSWORD, "x")
 
 
 async def test_only_a_few_password_checks_wait(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:

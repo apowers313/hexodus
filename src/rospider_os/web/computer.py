@@ -2,6 +2,7 @@
 
 import ctypes
 import fcntl
+import ipaddress
 import os
 import shutil
 import socket
@@ -70,6 +71,21 @@ def addresses() -> dict[str, str]:
             if not address.startswith("127."):
                 found[name] = address
     return found
+
+
+def network_of(address: str) -> str:
+    """All addresses that one device can take for itself: for IPv4 one, for IPv6 the /64."""
+    try:
+        ip = ipaddress.ip_address(address.partition("%")[0])
+    except ValueError:  # the local socket has no address
+        return address
+    return address if ip.version == 4 else str(ipaddress.ip_network((ip, 64), strict=False))
+
+
+def own_networks() -> set[str]:
+    """The IPv6 networks in which this computer stands, the one of the cable or the Wi-Fi itself (fe80::) included."""
+    found = [line.split()[0] for line in _read(Path("/proc/net/if_inet6")).splitlines()]
+    return {network_of(str(ipaddress.IPv6Address(int(digits, 16)))) for digits in found}
 
 
 def _wifi_name(interface: str) -> str | None:

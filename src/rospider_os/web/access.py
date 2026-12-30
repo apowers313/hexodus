@@ -4,7 +4,6 @@ import asyncio
 import base64
 import hashlib
 import hmac
-import ipaddress
 import json
 import logging
 import os
@@ -21,7 +20,7 @@ from rospider_os.messages import Message
 from rospider_os.messages.common import Name
 from rospider_os.transport import Rate
 from rospider_os.web import files
-from rospider_os.web.computer import clock_set
+from rospider_os.web.computer import clock_set, network_of, own_networks
 from rospider_os.web.connections import Who
 from rospider_os.web.refused import Refused
 
@@ -167,13 +166,11 @@ class Access:
             self._waiting -= 1
 
     def _rate(self, address: str) -> Rate:
-        """One for each address; for IPv6 one for each network, because a computer has many addresses in it."""
-        try:
-            ip = ipaddress.ip_address(address.partition("%")[0])
-            if ip.version == 6:
-                address = str(ipaddress.ip_network((ip, 64), strict=False))
-        except ValueError:
-            pass  # the local socket has no address
+        """One for each address. For IPv6 from elsewhere one for each network, because a computer has many addresses in
+        it. Not so at home: there the owner's computer and that of a guest are in the same one."""
+        network = network_of(address)
+        if network not in own_networks():
+            address = network
         rate = self._tries.pop(address, None) or Rate(TRIES, TRIES_SECONDS)
         self._tries[address] = rate  # the latest stands last
         if len(self._tries) > MAX_ADDRESSES:

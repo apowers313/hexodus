@@ -1,7 +1,9 @@
 """The listening sockets, and who may stay when more connections come than there is room for (section 14).
 
 A connection is accepted before anybody knows whose it is. So nobody is refused at the door. When it is full, the one
-that matters least goes: first those that have not signed in, and of these one from the address with the most.
+that matters least goes: first those that have not signed in, and of these one from the device with the most. Devices
+with no more than a browser opens at once count alike, and then the oldest connection goes. So somebody with many
+addresses, who uses each once, does not push out the owner, whose browser opens several and signs in at once.
 """
 
 from __future__ import annotations
@@ -18,10 +20,12 @@ from uvicorn.protocols.http.h11_impl import H11Protocol
 
 from rospider_os import clock
 from rospider_os.messages.common import Speaker
+from rospider_os.web.computer import network_of
 
 MOST = 200  # open connections at all listeners together. systemd allows a program 1024 open files
 # Who has not signed in has rank 0. A page is never sent away, so that its Stop always arrives.
 PAGE = 2
+A_BROWSER = 6  # connections that a browser opens at once
 RANKS: dict[Speaker, int] = {"assistant": 1, "program": 1, "page": PAGE}
 TCP_NOTSENT_LOWAT = 25  # linux/tcp.h; Python has no name for it
 UNWANTED = 64 * 1024  # bytes of a request that may follow its answer
@@ -53,7 +57,7 @@ class Door:
         if len(staying) <= MOST:
             return len(self.guests) < 2 * MOST  # those that leave need a moment to be gone
         many = Counter(g.address for g in staying if g.rank == 0)
-        least = min(staying, key=lambda g: (g is guest, g.rank, -many[g.address], g.since))
+        least = min(staying, key=lambda g: (g is guest, g.rank, -max(many[g.address], A_BROWSER), g.since))
         if least is guest or least.rank == PAGE:
             return False
         least.leaving = True
@@ -75,7 +79,7 @@ class Listener(socket.socket):
         accepted, address = super().accept()
         guest = Guest(fileno=accepted.detach())
         guest.door, guest.since = self.door, clock.now()
-        guest.address = str(address[0]) if self.family != socket.AF_UNIX else ""
+        guest.address = network_of(str(address[0])) if self.family != socket.AF_UNIX else ""
         self._pause = len(self.door.guests) >= MOST
         if not self.door.welcome(guest):
             guest.close()

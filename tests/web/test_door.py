@@ -49,6 +49,7 @@ def _guest(room: door.Door, address: str, since: float, rank: int = 0) -> tuple[
 
 def test_who_goes_first(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(door, "MOST", 4)
+    monkeypatch.setattr(door, "A_BROWSER", 1)
     room = door.Door()
     page, _ = _guest(room, "a", 0, door.PAGE)
     key, _ = _guest(room, "b", 1, 1)
@@ -66,6 +67,17 @@ def test_who_goes_first(monkeypatch: pytest.MonkeyPatch) -> None:
     late, stays = _guest(room, "z", 9)
     assert not stays and not any(g.leaving for g in full)
     for guest in (*full, late):
+        guest.close()
+
+
+def test_many_addresses_do_not_push_out_a_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(door, "MOST", 10)
+    room = door.Door()
+    everybody = [_guest(room, f"stranger {i}", i)[0] for i in range(10)]
+    owner = [_guest(room, "owner", 10 + i)[0] for i in range(3)]
+    everybody += [_guest(room, f"stranger {i}", 20 + i)[0] for i in range(6)]
+    assert not any(guest.leaving for guest in owner)
+    for guest in (*everybody, *owner):
         guest.close()
 
 
