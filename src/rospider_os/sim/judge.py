@@ -77,17 +77,18 @@ class Judge:
 
     def move(self, t: float, wanted: Sequence[tuple[int, int]], seconds: float) -> None:
         """(servo number, counts) of one packet, as they arrive at the board."""
+        pairs = [fa * self._place(a) + fb * self._place(b) for a, b, (fa, fb), _, _ in self._pairs]
         for number, counts in wanted:
             i = self._servos.index.get(number)
             if i is None:
                 self.wrong(t, f"target for servo {number}, which this robot does not have")
                 continue
             self._check(t, i, self._servos.angle_of(i, counts), seconds)
-        for a, b, (fa, fb), most, names in self._pairs:
+        for before, (a, b, (fa, fb), most, names) in zip(pairs, self._pairs, strict=True):
             if not {self._servos.number[a], self._servos.number[b]} & {number for number, _ in wanted}:
                 continue
             total = fa * self._place(a) + fb * self._place(b)
-            if total > most + (abs(fa) + abs(fb)) * HALF_COUNT:
+            if total > max(most, before) + (abs(fa) + abs(fb)) * HALF_COUNT:
                 self.wrong(t, f"{names[0]} and {names[1]} together break their pair limit: {total:.3f} > {most}")
 
     def _place(self, i: int) -> float:
@@ -96,9 +97,11 @@ class Judge:
 
     def _check(self, t: float, i: int, angle: float, seconds: float) -> None:
         joint, (low, high) = self._joints[i], self._limits[i]
-        if not low - HALF_COUNT <= angle <= high + HALF_COUNT:
-            self.wrong(t, f"{joint.name}: target {angle:.3f} is outside {low} to {high}")
         before, here = self.targets[i], float(self._servos.angle[i])
+        # A joint found outside its limits comes back from where it is, so its targets lie outside too, but never farther.
+        begin = here if before is None else before
+        if not min(low, begin) - HALF_COUNT <= angle <= max(high, begin) + HALF_COUNT:
+            self.wrong(t, f"{joint.name}: target {angle:.3f} is outside {low} to {high}")
         if self._powerless(t):
             self.wrong(t, f"{joint.name} got a target although the servo supply is off, and the guard could know")
             return

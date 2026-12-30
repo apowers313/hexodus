@@ -141,7 +141,8 @@ class Core final : public EventSink {
   std::optional<JointIndex> still_moving(Waiting& waiting) const;
   void finish_waiting(Time now);
   void cancel_waiting(const Refusal& why, Time now);
-  bool adopt_targets(Refusal& why, Time now);  // holds every joint where it is (10.3, rule 2)
+  // Holds every joint where it is (10.3, rule 2). One outside its limits is taken only to lie down.
+  bool adopt_targets(Refusal& why, bool to_lie_down, Time now);
   void arm(const Holder& holder, Time now);
   void wake(JointIndex joint);
   void forget(const JointSet& joints);
@@ -196,6 +197,9 @@ class Core final : public EventSink {
   Client* find(ClientNumber client);
   const StopRecord* latched() const { return stopped_ && last_stop_ ? &*last_stop_ : nullptr; }
   bool person_stopped() const;
+  void note_stop() { notes_.stop(latched(), will_); }
+  // The sensor may fall silent after the robot was tilted. Then a person who looks at it decides, not the old value.
+  bool counts_as_tilted(Time now) const;
   bool holds() const { return health_.supply() != Supply::off && health_.holds(); }
   bool wants_plans() const;
   Posture posture() const;
@@ -240,7 +244,7 @@ class Core final : public EventSink {
   std::string lying_reason_;  // empty: somebody asked
   std::optional<Party> lying_by_;
   bool rest_limb_first_ = false;
-  bool no_lying_by_itself_ = false;  // a person stopped it once (10.3, rule 4)
+  PersonsWill will_;
   std::optional<Time> nobody_since_;
   bool nobody_sounded_ = false;
 

@@ -285,7 +285,7 @@ void Core::warn(Time now) {
   if (board_heard_ && started_) {
     if (health_.supply() == Supply::off) add(warning::supply_off);
     if (health_.supply() == Supply::on && !health_.tilt.fresh(now) && now - board_since_ > 1) add(warning::no_tilt);
-    if (tilted_) add(warning::tilted);
+    if (counts_as_tilted(now)) add(warning::tilted);
     const auto volts = health_.battery.judged(now);
     if (locked_battery_)
       add(warning::battery_empty, {}, volts);

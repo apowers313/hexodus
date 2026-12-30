@@ -119,6 +119,7 @@ void RospiderBoard::close() {
   held_back_.reset();
   unproven_ = 0;
   wire_free_ = 0;
+  stop_down_ = false;
   forget(~JointSet{});
 }
 
@@ -275,7 +276,7 @@ void RospiderBoard::on_packet(std::uint8_t function, std::span<const std::uint8_
       on_answer(payload, out);
       break;
     case kButtons:
-      if (payload[0] == 1 && payload[1] == 0x01) out.button(Button::stop, clock_.now());   // K1 is pressed
+      if (payload[0] == 1) on_stop_button(payload[1], out);
       if (payload[0] == 2 && payload[1] == 0x02) out.button(Button::clear, clock_.now());  // K2 held for 1.5 s
       break;
     case kImu: {
@@ -308,6 +309,16 @@ void RospiderBoard::on_packet(std::uint8_t function, std::span<const std::uint8_
     default:
       break;
   }
+}
+
+// One press makes several reports: pressed, perhaps held, released, and directly after that a click. The first that
+// arrives stops the robot, whichever it is, because any of them may be lost.
+void RospiderBoard::on_stop_button(std::uint8_t event, EventSink& out) {
+  constexpr double kTogether = 0.1;
+  const Time now = clock_.now();
+  if (event == 0x01 || (!stop_down_ && now - stop_told_ > kTogether)) out.button(Button::stop, now);
+  stop_down_ = event != 0x08 && event != 0x10 && event != 0x20;
+  stop_told_ = now;
 }
 
 void RospiderBoard::on_battery(int millivolts, EventSink& out) {

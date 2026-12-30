@@ -81,7 +81,7 @@ Core::Refusal Core::refuse_k2() const {
 Core::Refusal Core::refuse_holding() const {
   if (robot_.settings_refused || robot_.settings_disagree) return {error::settings_refused, {}, {}, {}};
   if (on_trial_) return {error::on_trial, {}, {}, {}};
-  if (tilted_) return {error::tilted, {}, {}, {}};
+  if (counts_as_tilted(rounds_.started())) return {error::tilted, {}, {}, {}};
   if (health_.supply() == Supply::off) return {error::supply_off, {}, {}, {}};
   if (rounds_.started() >= on_stand_until_) {
     std::size_t count = 0;
@@ -116,17 +116,17 @@ Core::Refusal Core::refuse_by_rules(Action action) const {
       if (auto why = refuse_holding()) return why;
       break;
     case Action::lie_down:
-      if (tilted_) return {error::tilted, {}, {}, {}};
+      if (counts_as_tilted(now)) return {error::tilted, {}, {}, {}};
       if (health_.supply() == Supply::off) return {error::supply_off, {}, {}, {}};
       if (robot_.lie_down.empty()) return {error::not_supported, {}, {}, {}};
       if (health_.force() == Force::limp && posture == Posture::lying) return {};
       if (health_.force() != Force::holding) return lock_ ? Refusal{error::busy, {}, {}, {}} : refuse_holding();
       return {};  // neither heat nor an empty battery is a reason to stay up
     case Action::clear_stop:
-      if (tilted_) return {error::tilted, {}, {}, {}};
+      if (counts_as_tilted(now)) return {error::tilted, {}, {}, {}};
       return {};
     case Action::motors_off:
-      if (tilted_) return {error::tilted, {}, {}, {}};
+      if (counts_as_tilted(now)) return {error::tilted, {}, {}, {}};
       if (health_.supply() == Supply::off) return {error::supply_off, {}, {}, {}};
       return {};
     default:
@@ -521,7 +521,8 @@ void Core::lie_down(Client& client, const Command& command, Time now) {
     refused(client.number, command.id, why, now);
     return;
   }
-  no_lying_by_itself_ = false;
+  will_.no_lying = false;
+  note_stop();
   lying_by_ = client.who;
   const Force force = health_.force();
   if (force == Force::limp && posture() == Posture::lying) {
@@ -578,6 +579,9 @@ void Core::motors_off(Client& client, const Command& command, Time now) {
   }
   off_code_.reset();
   let_go(joints, now);
+  known_ &= ~joints;
+  will_.off |= joints;
+  note_stop();
   json more = {{"by", {{"kind", client.who.kind}, {"name", client.who.name}}}};
   if (joints.count() == 1) more["part"] = names[0];
   event(event::motors_off, more, now);

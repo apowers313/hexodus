@@ -33,6 +33,8 @@ constexpr double kFlatFor = 300;
 constexpr double kLetGoEvery = 0.3;
 constexpr double kLetGoFor = 3;
 constexpr double kSupplyTold = 2.5;
+constexpr double kSupplyOn = 0.2;  // motion data so much newer than any servo's answer: the supply is on
+constexpr double kTiltCounts = 5;  // s without tilt data after which the last value refuses nothing any more
 constexpr int kSilentReadings = 3;
 constexpr int kMessagesPerRound = 20;
 constexpr std::size_t kConnections = 16;  // for each socket
@@ -66,6 +68,7 @@ Core::Core(const Robot& robot, BoardDriver& driver, Outbox& out, Notes& notes, S
   if (found_.stop) {  // at once, so that a stop in the first moments is weighed against it
     stopped_ = true;
     last_stop_ = found_.stop;
+    will_ = found_.will;
   }
   wish_.joints = player_.targets();
   for (const std::string& note : robot.notes) out_.log(note);
@@ -188,6 +191,8 @@ void Core::reading(const Reading& reading) {
   if (reading.what == What::holding) {
     int& limp = limp_unasked_[reading.joint];
     limp = joint.should_hold && joint.holding == false ? limp + 1 : 0;
+    // One that nobody told to hold, as after a silence of the board: the robot no longer stands on it.
+    if (!joint.should_hold && joint.holding == false && robot_.carrying[reading.joint]) stood_up_ = false;
   }
   if (reading.what == What::offset) {
     for (JointIndex j = 0; j < robot_.joints.size(); ++j)
@@ -390,7 +395,7 @@ void Core::board_silent(Time now) {
   health_.ask_again();
   letting_go_.reset();
   // The last targets may not have arrived: no joint is judged by them, and the next movement begins where the
-  // joints are found. The robot stands as it stood.
+  // joints are found. The robot stands as it stood, if its servos say afterward that they hold (posture()).
   const bool stood_up = stood_up_;
   forget(all());
   stood_up_ = stood_up;
@@ -493,6 +498,8 @@ void Core::judge_tilt(Time now) {
   if (lies ? halts : !stopped_ && holds()) latch(guard_itself(), std::string(reason::tilted), std::nullopt, now);
 }
 
+bool Core::counts_as_tilted(Time now) const { return tilted_ && now - health_.tilt.taken() <= kTiltCounts; }
+
 // A lie-down that no other fault may stop.
 bool Core::must_come_down() const { return by_heat(lying_reason_) || phase_ == LyingPhase::release; }
 
@@ -501,8 +508,10 @@ void Core::judge_joints(Time now) {
   const bool lies = status_ == Status::lying_down;
   const bool protecting = lies && must_come_down();
   // All servos silent at once: probably their supply was switched off, which the board tells within two seconds.
+  // Not while motion data goes on: the board has none without that supply.
   const double silence = now - health_.last_answer();
-  const bool perhaps_no_supply = silence > 1.5 * robot_.round_seconds && silence < kSupplyTold;
+  const bool perhaps_no_supply = silence > 1.5 * robot_.round_seconds && silence < kSupplyTold &&
+                                 health_.tilt.taken() - health_.last_answer() < kSupplyOn;
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const JointHealth& joint = health_.joint(j);
     if (joint.failures == 0) known_silent_.reset(j);
@@ -559,7 +568,8 @@ void Core::judge_lying(Time now) {
   }
   bool limb_only = false;
   const auto why = must_lie(now, limb_only);
-  if (!why.empty() && !no_lying_by_itself_) {
+  const bool asked = waiting_ && waiting_->what == Waiting::For::lie_down;  // it comes down for that
+  if (!why.empty() && !will_.no_lying && !asked) {
     if (status_ == Status::moving) lose_control(why, std::nullopt, now);
     if (status_ == Status::ready || status_ == Status::watching || status_ == Status::stopped) {
       begin_lying(why, person_stopped() ? kSoundPerson : kSoundAlone, limb_only, now);
@@ -597,7 +607,7 @@ void Core::judge_nobody(Time now) {
 
 bool Core::person_stopped() const {
   const StopRecord* stop = latched();
-  return stop != nullptr && rank(stop->by, stop->reason) >= 2;
+  return stop != nullptr && (rank(stop->by, stop->reason) >= 2 || will_.off.any());
 }
 
 void Core::latch(const Party& by, std::string why, std::optional<JointIndex> part, Time now) {
@@ -612,9 +622,10 @@ void Core::latch(const Party& by, std::string why, std::optional<JointIndex> par
   if (counts) {
     last_stop_ = stop;
     stopped_ = true;
-    notes_.stop(&stop);
     off_code_.reset();
   }
+  if (halts && by_heat(lying_reason_) && weight >= 2) will_.no_lying = true;
+  note_stop();
   json more = {{"round", stop.round}, {"by", {{"kind", by.kind}, {"name", by.name}}}, {"reason", stop.reason}};
   if (part) more["part"] = robot_.joints[*part].name;
   if (counts || halts) event(event::stopped, more, now);
@@ -629,7 +640,6 @@ void Core::latch(const Party& by, std::string why, std::optional<JointIndex> par
       break;
     case Status::lying_down:
       if (!halts) break;
-      if (by_heat(lying_reason_) && weight >= 2) no_lying_by_itself_ = true;
       hold_everything();
       status_ = Status::stopped;
       break;
@@ -640,9 +650,10 @@ void Core::latch(const Party& by, std::string why, std::optional<JointIndex> par
 
 void Core::clear_stop(ClientNumber number, Time now) {
   stopped_ = false;
-  no_lying_by_itself_ = false;
+  will_.no_lying = false;
+  tilted_ = false;  // when the sensor is silent, whoever clears the stop has seen that the robot stands level
   off_code_.reset();
-  notes_.stop(nullptr);
+  note_stop();
   status_ = Status::watching;
   Client* client = find(number);
   const Party by = client != nullptr ? client->who : Party{"button", "K2"};
@@ -803,12 +814,12 @@ void Core::finish_waiting(Time now) {
       break;
     case Waiting::For::arm:
       why = refuse(Action::arm);
-      if (why || !adopt_targets(why, now)) break;
+      if (why || !adopt_targets(why, false, now)) break;
       if (authority_.holder) arm(*authority_.holder, now);
       break;
     case Waiting::For::lie_down:
       why = refuse(Action::lie_down);
-      if (why || !adopt_targets(why, now)) break;
+      if (why || !adopt_targets(why, true, now)) break;
       begin_lying("", kSoundShort, false, now);
       break;
     case Waiting::For::clear_stop:
@@ -819,7 +830,7 @@ void Core::finish_waiting(Time now) {
       break;
     case Waiting::For::allow: {
       why = refuse(Action::arm);
-      if (why || !adopt_targets(why, now)) break;
+      if (why || !adopt_targets(why, false, now)) break;
       Client& assistant = *find(waiting.assistant);
       const Holder& holder = give_control(assistant, now);
       arm(holder, now);
@@ -839,7 +850,7 @@ void Core::finish_waiting(Time now) {
   }
 }
 
-bool Core::adopt_targets(Refusal& why, Time now) {
+bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   Angles angles = player_.targets();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const Joint& joint = robot_.joints[j];
@@ -848,16 +859,21 @@ bool Core::adopt_targets(Refusal& why, Time now) {
       why = {error::joint_silent, joint.name, {}, {}};
       return false;
     }
-    if (known_[j] && std::abs(angles[j] - *measured) <= joint.keep_within) continue;
-    angles[j] = std::clamp(*measured, joint.low, joint.high);
-    if (std::abs(angles[j] - *measured) > joint.keep_within) {
+    if (!known_[j] || std::abs(angles[j] - *measured) > joint.keep_within) angles[j] = *measured;
+    if (to_lie_down) continue;  // from where it is: the way down leads inside
+    const double inside = std::clamp(angles[j], joint.low, joint.high);
+    if (std::abs(angles[j] - inside) > joint.keep_within) {
       why = {error::outside_limits, joint.name, Range{joint.low, joint.high}, {}};
       return false;
     }
+    angles[j] = inside;
   }
   player_.hold();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) player_.set_target(j, angles[j]);
   known_ = all();
+  will_.off.reset();
+  tilted_ = false;
+  note_stop();
   letting_go_.reset();
   to_pin_.reset();
   pinned_.reset();
@@ -945,7 +961,9 @@ JointSet Core::advance(Time now) {
       for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
         const auto& measured = health_.joint(j).position;
         if (!to_pin_[j] || !measured) continue;
-        player_.set_target(j, std::clamp(*measured, robot_.joints[j].low, robot_.joints[j].high));
+        const double target = player_.targets()[j];
+        player_.set_target(
+            j, std::clamp(*measured, std::min(target, robot_.joints[j].low), std::max(target, robot_.joints[j].high)));
         pinned_.set(j);
         known_.set(j);
       }
@@ -1077,8 +1095,9 @@ void Core::play_lying() {
     for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
       const JointHealth& joint = health_.joint(j);
       if ((known_[j] && joint.should_hold && joint.holding != false) || !joint.position) continue;
+      if (will_.off[j]) continue;  // a person turned it off, perhaps to free something: the others bring the robot down
       if (joint.holding != true) wake(j);
-      player_.set_target(j, std::clamp(*joint.position, robot_.joints[j].low, robot_.joints[j].high));
+      player_.set_target(j, *joint.position);
       known_.set(j);
     }
     if (lies || rest_limb_first_) {
@@ -1103,6 +1122,7 @@ JointSet Core::advance_lying(Time now) {
     }
     phase_ = LyingPhase::motion;
     play_lying();
+    return all();  // first every joint takes hold where it is
   }
   if (phase_ == LyingPhase::motion) {
     if (player_.finished() && playing_ == Playing::rest_limb && rest_limb_first_) play_lying();
@@ -1192,7 +1212,11 @@ bool Core::in_posture(const std::vector<Step>& list) const {
 }
 
 Posture Core::posture() const {
-  if (stood_up_) return Posture::standing;
+  if (stood_up_) {  // after a silence of the board not before every one of these servos said that it still holds
+    for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+      if (robot_.carrying[j] && !health_.joint(j).holding) return Posture::not_known;
+    return Posture::standing;
+  }
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
     if (robot_.carrying[j] && !health_.joint(j).position) return Posture::not_known;
   if (in_posture(robot_.lie_down)) return Posture::lying;

@@ -56,12 +56,13 @@ class Player {
   // Works out the targets of a round. `none`: nothing to play, the targets stay.
   Used next(RoundNumber round);
 
-  void hold();                                      // forgets plan and path; the targets stay
-  void drop_next() { next_.reset(); }               // the plan accepted but not yet used
-  void begin_ending();                              // of the plan in use, from the targets sent last
-  void play(const Path& path);                      // a stored ending or list; its start counts as sent
-  Path list(const std::vector<Step>& steps) const;  // from the present targets
-  std::optional<Path> ending() const;               // what would be left to play if everything else failed now
+  void hold();                         // forgets plan and path; the targets stay
+  void drop_next() { next_.reset(); }  // the plan accepted but not yet used
+  void begin_ending();                 // of the plan in use, from the targets sent last
+  void play(const Path& path);         // a stored ending or list; its start counts as sent
+  // From the present targets. A joint outside its limits comes inside with the first step, named there or not.
+  Path list(const std::vector<Step>& steps) const;
+  std::optional<Path> ending() const;  // what would be left to play if everything else failed now
 
   bool finished() const;            // the path or the plan has come to rest
   RoundNumber left() const;         // rounds until then

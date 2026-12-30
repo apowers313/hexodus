@@ -74,6 +74,9 @@ Notes::Found Notes::read(std::size_t joints) const {
                       {}};
       if (note.contains("part") && note.at("part").get<std::size_t>() < joints)
         stop.part = note.at("part").get<std::size_t>();
+      found.will.no_lying = note.at("no_lying").get<bool>();
+      for (const json& joint : note.at("off"))
+        if (joint.get<std::size_t>() < joints) found.will.off.set(joint.get<std::size_t>());
       found.any = true;
       found.stop = stop;
     }
@@ -85,7 +88,7 @@ Notes::Found Notes::read(std::size_t joints) const {
   return found;
 }
 
-void Notes::stop(const StopRecord* latched) {
+void Notes::stop(const StopRecord* latched, const PersonsWill& will) {
   if (folder_.empty()) return;
   const auto path = folder_ / kStopFile;
   std::error_code ignored;
@@ -97,7 +100,11 @@ void Notes::stop(const StopRecord* latched) {
                {"round", latched->round},
                {"now", latched->now},
                {"by", {{"kind", latched->by.kind}, {"name", latched->by.name}}},
-               {"reason", latched->reason}};
+               {"reason", latched->reason},
+               {"no_lying", will.no_lying},
+               {"off", json::array()}};
+  for (JointIndex j = 0; j < will.off.size(); ++j)
+    if (will.off[j]) note["off"].push_back(j);
   if (latched->part) note["part"] = *latched->part;
   auto fresh = path;
   fresh += ".new";

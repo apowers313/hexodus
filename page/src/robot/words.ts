@@ -368,6 +368,12 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
     };
   switch (stop?.by.kind === 'guard' ? stop.reason : '') {
     case 'tilted':
+      if (state.warnings.some((w) => w.code === 'no_tilt'))
+        return {
+          red: true,
+          title: 'Stopped: robot was tilted',
+          body: "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level.",
+        };
       return {
         red: false,
         title: 'Stopped: robot is level again',

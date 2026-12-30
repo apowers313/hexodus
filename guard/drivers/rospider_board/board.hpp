@@ -51,6 +51,7 @@ class RospiderBoard final : public BoardDriver {
   void give_up(EventSink& out);
   void on_packet(std::uint8_t function, std::span<const std::uint8_t> payload, EventSink& out);
   void on_answer(std::span<const std::uint8_t> payload, EventSink& out);
+  void on_stop_button(std::uint8_t event, EventSink& out);
   void on_battery(int millivolts, EventSink& out);
 
   const Clock& clock_;
@@ -69,6 +70,8 @@ class RospiderBoard final : public BoardDriver {
   Time wire_free_ = 0;  // when the servo wire has carried what was sent
   int unproven_ = 0;    // sets of targets sent although a reading was not answered
   Time imu_seen_ = -1e9;
+  bool stop_down_ = false;                             // K1, by its last report
+  Time stop_told_ = -1e9;                              // when that came
   std::array<std::pair<std::string, Time>, 2> shown_;  // and when
 };
 

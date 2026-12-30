@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from rospider_os import paths
+from rospider_os import clock, paths
 from rospider_os.messages import parse
 from rospider_os.sim import Simulation
 from rospider_os.transport import BlockingLines
@@ -133,6 +133,24 @@ def test_walk_stop_clear_lie_down() -> None:
         assert cleared["ok"], cleared
         assert page.ask("lie_down", lease=cleared["lease"])["ok"]
         page.until(lambda: page.state["force"] == "limp" and page.state["status"] == "watching")
+        assert page.state["posture"] == "lying"
+
+
+def test_a_joint_that_other_software_left_outside_its_limits_comes_back_slowly() -> None:
+    robot = simulated()  # its judge refuses every jump, at the end of the test
+    servos = robot.hardware.body.servos
+    for i in range(len(servos.names)):
+        servos.move(clock.now(), i, 500, 0.02)
+    servos.move(clock.now(), servos.names.index("lf_hip"), 142, 0.02)
+    with robot, contextlib.closing(Page(robot)) as page:
+        page.until(lambda: page.state.get("status") == "stopped")
+        found = robot.hardware.angle("lf_hip")
+        assert found > 1.4
+        assert page.ask("lie_down")["ok"]
+        page.until(lambda: robot.hardware.angle("lf_hip") < found - 0.1)
+        time.sleep(0.1)
+        assert robot.hardware.angle("lf_hip") > 0.8
+        page.until(lambda: page.state["force"] == "limp" and page.state["status"] == "stopped")
         assert page.state["posture"] == "lying"
 
 

@@ -4,6 +4,7 @@
 #include <array>
 #include <filesystem>
 #include <nlohmann/json.hpp>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@
 namespace rospider::guard {
 
 constexpr double kRounding = 1e-3;  // radians by which rounded numbers in a message may miss a limit of speed
+constexpr double kLevelWithin = 10 * std::numbers::pi / 180;  // how far from level the tilt sensor may be mounted
 
 struct Joint {
   std::string name;

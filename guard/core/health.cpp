@@ -44,7 +44,7 @@ bool ErrorSum::above(Time now, double limit, double span) const {
 Tilt::Tilt(const Robot& robot) : turn_{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}} {
   if (robot.level_turn) bias_ = *robot.level_turn;
   const auto up = robot.level_acceleration ? unit(*robot.level_acceleration) : std::nullopt;
-  if (!up || (*up)[2] <= 0.5) return;
+  if (!up) return;
   // The shortest turn that brings the measured "up" to +z.
   const double x = (*up)[0];
   const double y = (*up)[1];

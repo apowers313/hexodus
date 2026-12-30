@@ -44,6 +44,12 @@ it.each([
   expect(said).toMatchObject({ state, faults: [...faults] });
   expect(said.stop).toBe(stop);
 });
+it('does not call a robot level whose tilt sensor is silent', async () => {
+  await words('levelAgain');
+  const { view } = line.live;
+  const state = view.state && { ...view.state, warnings: [{ code: 'no_tilt' }] };
+  expect(stopInfo({ ...view, state }, line.robot.info, [])?.title).toBe('Stopped: robot was tilted');
+});
 it('says every situation of the fake robot in plain sentences', async () => {
   for (const name of Object.keys(SCENARIOS)) {
     if (/other|program|assistant|slow/i.test(name)) continue; // these need the server

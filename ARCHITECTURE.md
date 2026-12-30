@@ -237,21 +237,21 @@ flowchart TB
 
 Thick lines can lead to motion. Thin lines carry observations, or requests to the host services.
 
-| Component | One responsibility | Hides | Depends on | Tested by | Own code, estimate |
-|---|---|---|---|---|---|
-| **guard** (C++20, program) | Decides which joint targets reach the servos, and when | Lease rules, limits, wire timing, packets | Linux, a JSON reader; nothing else | Real program against the simulated board, with faults; state table line by line; random input | 2,750 lines |
-| **motion** (Python, program round a library) | Turns a wish into joint targets with a safe ending | Gait, leg geometry, limb and gripper | Robot file, numpy | Library without clock or socket: every plan in all directions, speeds and step phases must pass the guard's checks | 1,350 |
-| **camera** (C++, program) | Delivers color, gray, depth and computed tables, only when asked | Closed library, its threads, GPU or CPU | Camera library or a recorded or simulated source; compute library | Recorded pictures; library missing; library killed | 950 |
-| **compute library** (C interface, C++, CUDA) | Runs one named computation on one picture | CUDA version, memory handling, absence of a GPU | Nothing for the CPU part | CPU result against CUDA result on recorded pictures | 600 and the algorithms |
-| **lidar** (Python, program) | Turns packets into scans | Serial protocol, angle direction | Serial port | Recorded bytes, damaged bytes | 200 |
-| **ros-bridge** (Python, program) | Presents the robot as standard ROS 2 | ROS release, transport, message types | ROS 2, the sockets, the path function of `rospider_client` | Started against a simulated robot | 750 |
-| **web** (Python FastAPI, TypeScript page) | Lets the owner and programs in, shows live data, runs the system check and the guided calibration | Sign-in, HTTP, browser rules | The sockets | Interface tests without a browser; a few tests in Chromium, Firefox and WebKit | 1,500, and 3,000 for the page |
-| **mcp** (Python, started on demand) | Offers a few honest tools | MCP version | Python client | Tool by tool, with and without permission | 200 |
-| **Python client** (library) | Makes ten-line programs possible | HTTP and connection details, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow` | Example programs run in every build | 600 |
-| **recorder** (Python, program) | Keeps the last minutes of small data | File format | The sockets, `mcap` package | Full card, damaged end of file | 200 |
-| **setup and update services** (Python with its standard library only, two host programs) | Apply the setup file and mount the release at start; exchange releases | Host accounts, network, signatures | The host's Python, `netplan`, `curl`, `ssh-keygen` | Every wrong file and request; power cut at each step, in a virtual machine | 450 |
-| **settings** (Python library) | Defines, joins and checks every setting | File layout | Pydantic | Wrong files, loosened limits | 500 |
-| **simulator** (Python) | Behaves like board, lidar, camera and body | Physics engine, servo model | MuJoCo (an open physics engine) | Compared with recordings from the real board | 1,200 |
+| Component | One responsibility | Hides | Depends on | Tested by |
+|---|---|---|---|---|
+| **guard** (C++20, program) | Decides which joint targets reach the servos, and when | Lease rules, limits, wire timing, packets | Linux, a JSON reader; nothing else | Real program against the simulated board, with faults; state table line by line; random input |
+| **motion** (Python, program round a library) | Turns a wish into joint targets with a safe ending | Gait, leg geometry, limb and gripper | Robot file, numpy | Library without clock or socket: every plan in all directions, speeds and step phases must pass the guard's checks |
+| **camera** (C++, program) | Delivers color, gray, depth and computed tables, only when asked | Closed library, its threads, GPU or CPU | Camera library or a recorded or simulated source; compute library | Recorded pictures; library missing; library killed |
+| **compute library** (C interface, C++, CUDA) | Runs one named computation on one picture | CUDA version, memory handling, absence of a GPU | Nothing for the CPU part | CPU result against CUDA result on recorded pictures |
+| **lidar** (Python, program) | Turns packets into scans | Serial protocol, angle direction | Serial port | Recorded bytes, damaged bytes |
+| **ros-bridge** (Python, program) | Presents the robot as standard ROS 2 | ROS release, transport, message types | ROS 2, the sockets, the path function of `rospider_client` | Started against a simulated robot |
+| **web** (Python FastAPI, TypeScript page) | Lets the owner and programs in, shows live data, runs the system check and the guided calibration | Sign-in, HTTP, browser rules | The sockets | Interface tests without a browser; a few tests in Chromium, Firefox and WebKit |
+| **mcp** (Python, started on demand) | Offers a few honest tools | MCP version | Python client | Tool by tool, with and without permission |
+| **Python client** (library) | Makes ten-line programs possible | HTTP and connection details, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow` | Example programs run in every build |
+| **recorder** (Python, program) | Keeps the last minutes of small data | File format | The sockets, `mcap` package | Full card, damaged end of file |
+| **setup and update services** (Python with its standard library only, two host programs) | Apply the setup file and mount the release at start; exchange releases | Host accounts, network, signatures | The host's Python, `netplan`, `curl`, `ssh-keygen` | Every wrong file and request; power cut at each step, in a virtual machine |
+| **settings** (Python library) | Defines, joins and checks every setting | File layout | Pydantic | Wrong files, loosened limits |
+| **simulator** (Python) | Behaves like board, lidar, camera and body | Physics engine, servo model | MuJoCo (an open physics engine) | Compared with recordings from the real board |
 
 **Why the splits are where they are** (records [0001](docs/decisions/0001-guard-outside-ros.md), [0002](docs/decisions/0002-motion-separate-with-safe-ending.md)):
 
@@ -805,7 +805,7 @@ stateDiagram-v2
 "Watching" is the ordinary disarmed state: everything is read, nothing is sent. Two more values stand beside the state, because they are independent of it:
 
 - `force`: `holding`, `limp`, `mixed`, `not_known`;
-- `posture`: `standing`, `lying`, `other`, `not_known`. It reads `standing` from the end of a stand-up until the robot lies down or a leg servo goes limp, because after walking the feet are not where the stored pose has them. Otherwise, and after a start of the guard, it is judged from measured joints.
+- `posture`: `standing`, `lying`, `other`, `not_known`. It reads `standing` from the end of a stand-up until the robot lies down or a leg servo goes limp, because after walking the feet are not where the stored pose has them. After a silence of the board it is `not_known` until every leg servo has said again that it holds; one that does not ends the `standing`. Otherwise, and after a start of the guard, it is judged from measured joints.
 
 "Turn off motors" is possible in Stopped only. It is left out of the drawing because it changes `force` to `limp`, not the state.
 
@@ -813,11 +813,12 @@ stateDiagram-v2
 
 1. **No target is sent while limp or disarmed.** By the maker's examples a target makes a limp servo hold again (read, not tried). While limp, the driver only reads. Exceptions: an ending, also the stored one of 9.6; lying down; and what 10.4 does with a joint far from its target.
 2. **Arming** reads all joints first. A joint within its `keep_within` of the last target keeps that target (0.02 rad, about 1.2 degrees, unless the robot file says more); otherwise the measured position becomes the
-   target. Always taking the measurement would let the body sag a little with every arming. All joints answer, or arming is refused and the joint named. A limp joint must be read twice at the same place, because the limb still falls for a moment after a lie-down, and a target where it was would pull it back with full force.
+   target. Always taking the measurement would let the body sag a little with every arming. All joints answer, and stand inside their limits, or arming is refused and the joint named. A limp joint must be read twice at the same place, because the limb still falls for a moment after a lie-down, and a target where it was would pull it back with full force.
 3. **In Settling, whatever the cause, a plan may improve the ending but not lengthen it.** The latest end time is fixed when Settling begins, and motion receives it as `end_by`.
 4. **A person's Stop is respected longer than others.** After it the robot does not lie down merely because nobody is there. Only heat and battery may move it, after 5 s of
    sound. If a person stops *that* lie-down, perhaps because a hand is caught, the robot holds and does not try again by itself. It says when the servos will probably let go,
-   and offers "Lie down" and "Turn off motors".
+   and offers "Lie down" and "Turn off motors". This too survives a restart of the guard.
+   Turning off a motor makes the stop a person's as well, because something may be caught there. That motor stays off until somebody arms the robot or asks it to lie down: when it lies down by itself, the other servos bring it down.
 5. **A stop from button K1 is cleared at the robot**, with button K2. The person who pressed it may have a hand under the robot. Pressing K1 while a stop is latched turns it into a stop from K1. No later stop changes that.
    Which stop is latched decides only who may clear it: every Stop halts a lie-down, whoever stopped the robot before. K2 is refused like a page while the robot is tilted or still moves.
 6. **A latched stop survives a restart of the guard**; it is kept in memory under `/run/rospider`. After a restart of the computer, section 9.5 applies.
@@ -825,7 +826,8 @@ stateDiagram-v2
 8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; its first pose draws in the feet. A wish with a speed or a pose is refused with
    `wrong_posture` unless the posture is `standing`. Limb and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, `not_calibrated` and the lock of the update service included; a page can send
    `on_stand` with it.
-9. **A stand-up asked for by a program or ROS begins with a short sound.** Arming stays silent, because it moves nothing.
+9. **A joint found outside its limits**, as when other software left it there or a calibration is narrower, comes inside only by lying down, whether asked for or not. It starts where it is and takes the whole time of the first stored pose, never faster than its own speed. A Stop holds it on the way.
+10. **A stand-up asked for by a program or ROS begins with a short sound.** Arming stays silent, because it moves nothing.
 
 ### 10.4 Rules the robot follows by itself
 
@@ -844,9 +846,9 @@ After such a halt the 10 s without anybody in control begin again, so the robot 
 | The driver reports that the servo supply is off | "Servo supply off"; arming refused |
 | No tilt data for 0.5 s while the servo supply is on | Refuse new walking; name it |
 | A joint far from its target. Each reading is compared with the target valid when it was read, summed over one step cycle or 1 s, whichever is longer | Stop; name the joint; set its target to where it is; offer to turn off this joint's motor |
-| A servo silent 3 times in a row | Stop; name it. The board itself says that a servo is silent. An answer that is lost or late, as on a busy computer, counts only when nothing has come from that servo for 1 s |
+| A servo silent 3 times in a row | Stop; name it. The board itself says that a servo is silent. An answer that is lost or late, as on a busy computer, counts only when nothing has come from that servo for 1 s. When all are silent and motion data has ended too, probably the supply was switched off: the guard waits up to 2.5 s for the board to say so |
 | A plan missing: one round / two rounds / three rounds | Second target of the last plan / its ending begins / stop latched, "walking program silent". This counts only while the robot moves by plans, not while the guard plays a stored list. While it stands without motion connected, nothing is latched and walking is refused |
-| Body tilted more than 35 degrees | Stop. Until the body has been level for 2 s, requests to clear the stop, lie down or turn off the motors are refused: on an edge the robot would fall. Clearing then checks first that every servo answers |
+| Body tilted more than 35 degrees | Stop. Until the body has been level for 2 s, requests to clear the stop, lie down or turn off the motors are refused: on an edge the robot would fall. Clearing then checks first that every servo answers. When the tilt sensor has been silent for 5 s, its last value refuses nothing any more: a person looks, and clearing the stop says that the robot stands level. New walking stays refused, and until then the robot does not lie down merely because nobody is there |
 | Board silent for 0.25 s | State "not known", never "stopped". Port present but silent: reopen once. Port gone: look for it every 2 s and open it when it appears. The last targets may not have arrived: they are forgotten, and the next movement begins where the joints are found |
 | Servos hold, nobody in control for 10 s, no person's stop, not tilted | Sound for 2 s, lie down |
 | Guard restarted while walking | Section 9.6 |
@@ -869,7 +871,7 @@ A plain rule such as "5 degrees off for 1 s" would never report a blocked leg at
 | Speed between points, 3.3 rad/s for the legs | guard, on the plan | interpolated each round |
 | Ends at rest, within 0.9 s | guard, on the plan | the ending |
 | `done` is believed only when first, second and every way point equal the targets last sent; otherwise the robot counts as moving | guard, on the plan | every plan |
-| Position, step size and freshness once more | limiter, just before sending | every single target |
+| Position, step size and freshness once more. A joint found outside its limits may only come inside | limiter, just before sending | every single target |
 | Packet is on the short list of allowed ones | board driver | every packet |
 
 A plan that fails one check is refused whole and counts as missing. If the *limiter* has to change something, that is a fault of ours: it is logged and motion ends.
@@ -881,7 +883,7 @@ the guided calibration has recorded the true ranges, arming is refused with `not
 **Calibration moves nothing by itself.** It runs on the page with a stop latched and the motors off, so no program can arm meanwhile. The robot is on a stand; the owner turns each joint by hand to both ends and into the
 drawn zero pose, and the page records the measured positions from the ordinary state messages. A calibration may cover single joints; the others stay. The rest values of the tilt sensor are taken on level ground with motors off.
 `web` writes `calibration.toml`; it counts from the next start. Ranges outside the robot file are refused, and so is a zero point further from the robot file than the tolerance named there (0.02 rad), because a wrong zero point would
-move the real limits.
+move the real limits. Rest values of the tilt sensor that are more than 10 degrees from level are refused too: measured on a slope, they would move the 35 degrees of 10.4 by as much.
 
 The file also holds, for each joint, the offset stored in its servo. At start the guard compares the offsets; a joint whose offset differs counts as not calibrated and is named. This catches most exchanged servos.
 
@@ -946,7 +948,9 @@ Rules every driver obeys, checked by a shared test set:
 - Readings are sent one after another, each after the last answer, so Stop never waits behind a row of them.
 - **Backlog brake.** New moves are held back until the last reading of the round before has been answered. The board works in order, so an answer proves
   that earlier moves were carried out (read in the published firmware; trial 1). At most one round can wait in the board. A round that is
-  short of time drops a reading before it skips moves.
+  short of time drops a reading before it skips moves. An answer that is lost holds moves back for its own time only, about 15 ms: a robot that froze in mid-step would make up the whole way in one jump
+  when answers return. So while every answer is lost, moves go out without proof, until the guard stops the robot after a little more than 1 s (10.4).
+- **One press of button K1 is one Stop**, whichever of its reports arrives first: pressed, held, released or click.
 - **`supply` is worked out here**, because the signs differ from board to board. On the ROSpider, about 3.4 V without IMU data means that the board runs from USB alone.
 - `velocity` is reserved, not built. A wheel cannot "hold its last target": its safe value is zero, and its board needs a time limit of its own. The type exists now so that a wheeled
   robot does not change this interface.
@@ -1905,18 +1909,18 @@ through the import rules of section 5, not through repositories. `client/` and `
 
 **The same source gives the same system.**
 
-- Everything from outside is pinned: Python with `uv.lock`, the page with its npm lock file, Ubuntu and ROS packages by a dated snapshot, base image, compilers and downloads by checksum.
+- Everything from outside is pinned: Python with `uv.lock`, the page with its npm lock file, Ubuntu and ROS packages by a dated snapshot, base image, compilers, downloads and the tools that build the Python packages by checksum. The sandbox for the checks with ROS 2 is made from the same base and the same day (`deploy/pins.env`) as the release.
 - One command builds the release, on a laptop and in the automatic build alike. Every release lists what is in it.
 - `boards/jetson-nano/` holds the kernel's version, patches, settings and build script, and `card/`, the description from which `mkosi` makes the complete system (record [0020](docs/decisions/0020-the-card-described-by-files.md)). The kernel's source is downloaded, not copied into the repository. NVIDIA's files are downloaded from NVIDIA by whoever builds the card, because they are not ours to pass on.
 - No robot is set up by hand. Test: a card made from nothing by the script starts and passes `tests/board/`.
 
 **Taken from others:** systemd, OpenSSH, ROS 2 with its standard messages, `robot_state_publisher`, FastAPI, uvicorn (which also does HTTPS), Pydantic, numpy, the MCP Python package, `mcap` (recording format), MuJoCo, React, one C++ JSON header, scikit-build-core, Playwright.
-**Written here:** what section 6 lists, about 11,250 lines including the simulator, without the page (about 3,000) and the tests (estimate).
+**Written here:** what section 6 lists. Counted at the first release, without tests, data and contract files: about 26,000 lines including the simulator, and 10,000 for the page.
 
 **Not used, and why:** `ros2_control` (record [0001](docs/decisions/0001-guard-outside-ros.md)); the two public lidar drivers (record [0018](docs/decisions/0018-own-lidar-reader.md)); a message broker, a database, a web proxy, a container engine on the robot: nothing needs them.
 
 **Licenses.** `LICENSE` covers what is written here. Files from others and the kernel patches (GPL-2.0) lie in folders of their own with license text and a line on their origin. Finished card images are not published, because they contain NVIDIA's files.
-The two GPU driver trees are forked under the project's account, pinned by commit, and fetched from there.
+The two GPU driver trees are fetched from the account of the volunteer project that ported them, pinned by commit. The pin does not help if that account goes away (section 22, question 4).
 
 ---
 
@@ -1932,7 +1936,7 @@ The two GPU driver trees are forked under the project's account, pinned by commi
 | Whole system simulated | Newcomer's tutorial, example programs, page in Chromium, Firefox and WebKit, ROS with Fast DDS. Grip an object, then walk 10 s without a stop. A flood of sign-ins and a log download during a walk: no wish and no Stop is late. The last published client against the new server | every change; ROS with Zenoh once before a release |
 | Another robot | `tests/robots/small/robot.toml`: other joint names and number, no limb, camera or lidar. Guard, `web`, Python package, page and bridge start with it on the simulated board; it stands up, lies down, stops and lists its joints. No walking | every change |
 | Compute | CPU against stored results; CUDA against CPU | CPU always; CUDA on the board |
-| Contracts, layers, secrets | Section 15.3, the import table of section 5, a search for secrets and private names in release and repository | every change |
+| Contracts, layers, secrets | Section 15.3; the stand-ins for the guard in the tests of page, client and ROS bridge give its answers (`tests/guard_answers.json`); the import table of section 5, a search for secrets and private names in release and repository | every change |
 | Setup file | Every kind of mistake, Windows line ends and byte order mark, a damaged file, power cut at each step; no password found afterward in any file or log | in a virtual machine |
 | Update | Wrong signature, wrong board, older release, malformed requests, robot standing, failing self-check, power cut at each step; newest release on the oldest supported host; install, mark good, calibrate, go back, arm | in a virtual machine; on the board per release |
 | Computer, no motion | Port scan with page off and on, 30 minutes of full load, memory exhaustion 20 times, hung kernel | per release |
@@ -2051,7 +2055,7 @@ Each scenario of the requirements was walked through this design before it was b
 | Upkeep exceeds the time of two people | Project stalls | See below |
 | ROS people miss their tuning tools, because `ros2_control` is absent | Fewer contributors | Complete standard topics and actions; own gait program |
 
-**Upkeep, estimated for a year** (judgment): monthly rebuild and kernel decision 18 hours; two releases with robot tests 12; MCP, web and Python package changes 9; one failed board or host change 6; questions and small repairs 4: 49 hours. **Cut in this order** if it is too much:
+**Upkeep, estimated for a year** (judgment): monthly rebuild and kernel decision 18 hours; two releases with robot tests 12; MCP, web and Python package changes 9; one failed board or host change 6; questions and small repairs 4: 49 hours. It was made before the code was written, for less than half of the lines there are now; most of it counts tasks and not lines, but the time for repairs may be too low. The first year will show. **Cut in this order** if it is too much:
 second ROS transport, gamepad, settings and recordings in the page, hosts nobody owns.
 
 ### 20.2 Trials, in the order in which they can overturn something
@@ -2136,6 +2140,7 @@ Work goes on with the recommendation until an answer comes.
 2. **May Stop take 200 ms instead of 150 ms until rest?** The alternative is walking at 0.08 m/s or less when the limb is stretched out. *Recommendation:* yes.
 3. **Shall the leg servos store narrower limits of their own, once the true joint ranges are measured?** They would be the only barrier that works without the computer. But they stay in the servo, and a wrong one stops a leg for good. *Recommendation:* yes, later,
    by a separate tool with the robot software stopped.
+4. **Will the owner copy the two GPU driver trees into the project's account?** `boards/jetson-nano/versions.env` fetches them from somebody else's. *Recommendation:* yes, before the first release: fork both, and change the two addresses there; the commits stay.
 
 ---
 

@@ -1308,6 +1308,7 @@ values.
 | the robot's own button | "Stopped at the robot" | "To clear it, hold the second button on the robot for 2 seconds." With a picture of it | Hold to lie down; Turn off motors... |
 | tilted | red: "Stopped: robot is tilted" | "Support the body and set it on level ground." | none |
 | level again | "Stopped: robot is level again" | "Make sure all six feet are on the ground, then clear the stop." | Clear stop; Hold to lie down; Turn off motors... |
+| tilted before, and the tilt sensor fell silent | red: "Stopped: robot was tilted" | "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level." | Clear stop; Hold to lie down; Turn off motors... |
 | servo check failed | red: "Stopped: servo 7 didn't respond" | "Check servo 7, then clear the stop." | Clear stop; View servo; Hold to lie down; Turn off motors... |
 | a leg failed | red: "Stopped: right middle leg failed" | "The robot is standing on five legs and may fall." Once lying: "Check the right middle leg before standing up." | Hold to lie down. Once lying: Clear stop; View leg |
 | a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Something may be in its way. Check the leg." | Clear stop; View leg; Hold to lie down; Turn off motors... |

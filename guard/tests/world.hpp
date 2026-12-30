@@ -156,8 +156,9 @@ class World : public Outbox {
 };
 
 struct Walking : World {  // up, with a page in control and the walking program connected
-  explicit Walking(const json& robot_file = test_robot(), const json& settings = test_settings())
-      : World(robot_file, settings) {
+  explicit Walking(const json& robot_file = test_robot(), const json& settings = test_settings(),
+                   std::filesystem::path notes_in = {})
+      : World(robot_file, settings, std::move(notes_in)) {
     start();
     start_motion();
     page = new_page();

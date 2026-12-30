@@ -14,6 +14,26 @@ bool warns(const TestClient& client, const std::string& code, const std::string&
   return false;
 }
 
+void turn_off(Walking& world, const char* joint) {
+  json command = {{"t", "motors_off"}, {"joints", {joint}}};
+  command["code"] = world.page.ask(command).at("code");
+  REQUIRE(world.page.ask(command)["ok"] == true);
+}
+
+struct Folder {  // for notes
+  explicit Folder(const char* name) : path(std::filesystem::path(ROSPIDER_ROOT) / "tmp/guard" / name) {
+    std::filesystem::remove_all(path);
+    std::filesystem::create_directories(path);
+  }
+  Folder(const Folder&) = delete;
+  Folder& operator=(const Folder&) = delete;
+  ~Folder() {
+    std::error_code ignored;
+    std::filesystem::remove_all(path, ignored);
+  }
+  std::filesystem::path path;
+};
+
 void keep_for(World& world, TestClient& client, double seconds) {  // stands still, in control
   for (const Time end = world.clock.time + seconds; world.clock.time < end; world.run(0.5))
     client.tell({{"t", "keep"}});
@@ -265,7 +285,7 @@ TEST_CASE("answers that are late for a moment are no silent servo; when it goes 
   world.board.answers_lost = true;
   const Time begin = world.clock.time;
   while (world.status() == "moving" && world.clock.time < begin + 10) world.walk(0.05);
-  CHECK(world.clock.time - begin < 3);
+  CHECK(world.clock.time - begin < 1.5);  // motion data goes on, so it is not the supply
   CHECK(world.page.state()["last_stop"]["reason"] == "joint_silent");
 }
 
@@ -433,7 +453,8 @@ TEST_CASE("told to end with limp servos, without supply or with a silent board: 
 }
 
 TEST_CASE("heat moves a robot that a person stopped, after 5 s of sound; stopped again it holds for good") {
-  Walking world;
+  const Folder folder("heat");
+  Walking world(test_robot(), test_settings(), folder.path);
   world.page.tell({{"t", "stop"}});
   world.run(0.5);
   world.board.servos[1].temperature = 82;
@@ -444,13 +465,21 @@ TEST_CASE("heat moves a robot that a person stopped, after 5 s of sound; stopped
   REQUIRE(world.until([&] { return world.page.state().contains("playing"); }));
   CHECK(world.clock.time - begin == doctest::Approx(5).epsilon(0.03));
   world.page.tell({{"t", "stop"}});
+  SUBCASE("the guard goes on") {}
+  SUBCASE("the guard restarts") {
+    world.run(0.1);
+    world.start();
+    world.page = world.new_page();
+  }
   world.run(60);
   CHECK(world.status() == "stopped");
   CHECK(world.page.state()["force"] == "holding");
   // Asked for, it goes down.
   world.page.lease.clear();
-  CHECK(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+  const auto id = world.page.next_id;
+  world.page.ask({{"t", "lie_down"}});
   REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }));
+  CHECK(world.page.result(id)["ok"] == true);
 }
 
 TEST_CASE("a servo that lets go by itself: stop, and it gets no target until it is armed again") {
@@ -526,12 +555,19 @@ TEST_CASE("an expected servo that never answered: arming refused, named") {
   CHECK(page.ask({{"t", "arm"}})["part"] == "hand");
 }
 
-TEST_CASE("a servo that was turned off does not jump to its old target when heat lies the robot down") {
+TEST_CASE("a servo that is limp when heat lies the robot down: no jump, and none at all where a person turned it off") {
   Walking world;
-  world.page.tell({{"t", "stop"}});
-  world.run(0.3);
-  const json first = world.page.ask({{"t", "motors_off"}, {"joints", {"hand"}}});
-  world.page.ask({{"t", "motors_off"}, {"joints", {"hand"}}, {"code", first.at("code")}});
+  bool person = false;
+  SUBCASE("it let go by itself") {
+    world.board.servos[3].holding = false;
+    REQUIRE(world.until([&] { return world.status() == "stopped"; }, 3));
+  }
+  SUBCASE("a person turned it off") {
+    person = true;
+    world.page.tell({{"t", "stop"}});
+    world.run(0.3);
+    turn_off(world, "hand");
+  }
   world.run(0.5);
   world.board.servos[3].angle = 0.8;
   world.run(0.5);
@@ -545,7 +581,169 @@ TEST_CASE("a servo that was turned off does not jump to its old target when heat
     CHECK(std::abs(world.board.moves[i].angle - before) <= 0.2 + 1e-6);
     before = world.board.moves[i].angle;
   }
-  CHECK(before == doctest::Approx(0.1));
+  CHECK(before == doctest::Approx(person ? 0.8 : 0.1));
+  CHECK(world.board.servos[1].angle == doctest::Approx(0.7).epsilon(0.01));
+}
+
+TEST_CASE("a motor that a person turned off stays off: nobody's absence moves the robot, also after a restart") {
+  const Folder folder("off");
+  Walking world(test_robot(), test_settings(), folder.path);
+  world.board.servos[0].blocked = true;
+  while (world.status() != "stopped" && world.clock.time < 1100) world.walk(0.05);
+  REQUIRE(world.page.state()["last_stop"]["reason"] == "joint_blocked");
+  world.run(1);
+  turn_off(world, "leg_a");
+  world.run(0.5);
+  const auto moves = world.board.moves.size();
+  SUBCASE("the guard goes on") {}
+  SUBCASE("the guard restarts") {
+    world.start();
+    world.page = world.new_page();
+  }
+  world.run(60);
+  CHECK(world.board.moves.size() == moves);
+  CHECK(world.status() == "stopped");
+  CHECK(world.page.state()["last_stop"]["reason"] == "joint_blocked");
+  // The stop is cleared, nobody arms, and the page leaves: the others bring the robot down.
+  world.page.ask({{"t", "clear_stop"}});
+  world.run(20);
+  CHECK(world.page.state()["force"] == "limp");
+  for (std::size_t i = moves; i < world.board.moves.size(); ++i) CHECK(world.board.moves[i].joint != 0);
+}
+
+TEST_CASE("lying down with a joint outside its limits: it comes back as slowly as any other") {
+  // Of the hand, left there by other software; of a leg, because a calibration is narrower than where it stands.
+  for (const JointIndex joint : {JointIndex{3}, JointIndex{0}})
+    for (const std::string cause : {"asked", "told to end", "heat", "nobody in control"})
+      for (const bool stops : {false, true}) {
+        CAPTURE(joint);
+        CAPTURE(cause);
+        CAPTURE(stops);
+        json settings = test_settings();
+        const double limit = joint == 3 ? 1.0 : 0.75;
+        settings["joint"][joint == 3 ? "hand" : "leg_a"]["limits"] = {-0.1, limit};
+        World world(test_robot(), settings);
+        for (TestBoard::Servo& servo : world.board.servos) servo.holding = true;
+        world.board.servos[joint].angle = limit + 0.4;
+        for (TestBoard::Servo& servo : world.board.servos) servo.goal = servo.angle;
+        world.start();
+        TestClient page = world.new_page();
+        world.run(2);
+        if (cause == "asked") page.ask({{"t", "lie_down"}});
+        if (cause == "told to end") world.core->end(world.clock.time);
+        if (cause == "heat") world.board.servos[1].temperature = 90;
+        if (cause == "nobody in control" && page.state()["status"] == "stopped") {
+          const auto id = page.next_id;
+          page.ask({{"t", "clear_stop"}});
+          world.run(1);
+          page.tell({{"t", "release"}, {"lease", page.result(id)["lease"]}});
+        }
+        const auto& moves = world.board.moves;
+        REQUIRE(world.until([&] { return world.board.servos[joint].angle < limit + 0.39; }));
+        if (stops) {  // it holds on the way
+          page.tell({{"t", "stop"}});
+          world.run(3);
+          CHECK(world.board.servos[joint].angle > limit);
+          CHECK(world.board.servos[joint].holding);
+          const auto id = page.next_id;
+          page.ask({{"t", "clear_stop"}});
+          world.run(1);
+          page.lease = page.result(id)["lease"];
+          page.ask({{"t", "arm"}});
+          world.run(1);
+          if (cause != "heat") CHECK(page.result(id + 1)["error"] == "outside_limits");  // heat lies it down again
+        } else {
+          REQUIRE(world.until([&] { return page.state()["force"] == "limp"; }));
+        }
+        double before = limit + 0.4;
+        for (const TestBoard::Move& move : moves) {
+          if (move.joint != joint) continue;
+          CHECK(move.angle <= before + 1e-9);
+          CHECK(before - move.angle < 0.14);  // the whole way takes the time of the first step, at least 0.5 s
+          before = move.angle;
+        }
+        if (!stops) CHECK(before == doctest::Approx(joint == 3 ? 0.1 : 0.7));
+        CHECK(std::ranges::none_of(world.logged, [](const std::string& line) { return line.starts_with("the last"); }));
+      }
+}
+
+TEST_CASE("the board was silent while the servos lost their power: the robot lies, and does not walk off") {
+  Walking world;
+  world.board.silent = true;
+  world.run(0.5);
+  world.board.power = Supply::off;
+  world.run(0.5);
+  world.lay();  // it fell
+  world.board.power = Supply::on;
+  world.run(0.5);
+  world.board.silent = false;
+  bool stood = false;
+  for (int i = 0; i < 300; ++i) {
+    world.run(0.01);
+    stood = stood || world.page.state()["posture"] == "standing";
+  }
+  CHECK(world.page.state()["posture"] == "lying");
+  const auto id = world.page.next_id;
+  world.page.ask({{"t", "clear_stop"}});
+  world.run(1);
+  world.page.lease = world.page.result(id)["lease"];
+  world.page.arm();
+  CHECK(world.page.ask({{"t", "wish"}, {"velocity", {0.1, 0.0, 0.0}}})["error"] == "wrong_posture");
+}
+
+TEST_CASE("after a silent board the posture is not known before every leg servo said that it holds") {
+  Walking world;
+  world.board.silent = true;
+  world.run(0.5);
+  CHECK(world.page.state()["posture"] == "not_known");
+  world.board.servos[2].silent = true;
+  world.board.silent = false;
+  world.run(3);
+  CHECK(world.page.state()["posture"] == "not_known");
+  world.board.servos[2].silent = false;
+  world.run(1);
+  CHECK(world.page.state()["posture"] == "standing");
+}
+
+TEST_CASE("tilted, then a silent tilt sensor: after 5 s a person decides, and nothing moves by itself") {
+  Walking world;
+  world.board.pull = {9.81, 0, 0};
+  world.run(1);
+  REQUIRE(warns(world.page, "tilted"));
+  world.board.no_imu = true;
+  world.board.pull = {0, 0, 9.81};
+  world.page.lease.clear();
+  world.run(4);
+  for (const char* command : {"clear_stop", "lie_down", "motors_off"})
+    CHECK(world.page.ask({{"t", command}})["error"] == "tilted");
+  const auto moves = world.board.moves.size();
+  world.run(60);
+  CHECK(world.board.moves.size() == moves);
+  CHECK(world.page.state()["force"] == "holding");
+  CHECK(warns(world.page, "no_tilt"));
+  CHECK_FALSE(warns(world.page, "tilted"));
+  SUBCASE("a motor can be turned off") {
+    turn_off(world, "leg_a");
+    CHECK_FALSE(world.board.servos[0].holding);
+  }
+  SUBCASE("it can lie down") {
+    CHECK(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+    CHECK(world.until([&] { return world.page.state()["force"] == "limp"; }, 10));
+  }
+  SUBCASE("the stop can be cleared, but the robot does not walk; left alone it lies down") {
+    const auto id = world.page.next_id;
+    world.page.ask({{"t", "clear_stop"}});
+    world.run(1);
+    REQUIRE(world.page.result(id)["ok"] == true);
+    CHECK(world.page.state()["cannot"]["walk"] == "part_missing");
+    CHECK(world.until([&] { return world.page.state()["force"] == "limp"; }, 25));
+  }
+  SUBCASE("the sensor is back, and the robot is tilted") {
+    world.board.pull = {9.81, 0, 0};
+    world.board.no_imu = false;
+    world.run(0.5);
+    CHECK(world.page.state()["cannot"]["clear_stop"] == "tilted");
+  }
 }
 
 TEST_CASE("a board that was away for longer than temperatures count: nothing moves when it returns") {

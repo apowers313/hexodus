@@ -168,11 +168,11 @@ Path Player::list(const std::vector<Step>& steps) const {
   RoundNumber at = 0;
   for (const Step& step : steps) {
     Angles to = from;
+    for (JointIndex j = 0; j < to.size(); ++j) to[j] = std::clamp(to[j], robot_.joints[j].low, robot_.joints[j].high);
+    for (const auto& [joint, angle] : step.joints) to[joint] = angle;
     double seconds = step.seconds;
-    for (const auto& [joint, angle] : step.joints) {
-      to[joint] = angle;
-      seconds = std::max(seconds, std::abs(angle - from[joint]) / robot_.joints[joint].speed);
-    }
+    for (JointIndex j = 0; j < to.size(); ++j)
+      seconds = std::max(seconds, std::abs(to[j] - from[j]) / robot_.joints[j].speed);
     at += static_cast<RoundNumber>(std::ceil(seconds / robot_.round_seconds - kPartOfRound));
     path.points.push_back({static_cast<double>(at), to});
     from = to;

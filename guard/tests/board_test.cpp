@@ -203,7 +203,6 @@ TEST_CASE("reports: battery, supply, motion, buttons, gamepad") {
   CHECK(cable.heard.samples[0].acceleration[2] == doctest::Approx(9.80665));
   CHECK(cable.heard.samples[0].turn[0] == doctest::Approx(10 * std::numbers::pi / 180));
   cable.answer(seal({6, 2, 1, 1}));
-  cable.answer(seal({6, 2, 1, 2}));  // held: nothing more
   cable.answer(seal({6, 2, 2, 1}));  // K2 pressed: not yet
   cable.answer(seal({6, 2, 2, 2}));
   CHECK(cable.heard.buttons == std::vector<Button>{Button::stop, Button::clear});
@@ -218,6 +217,22 @@ TEST_CASE("reports: battery, supply, motion, buttons, gamepad") {
   cable.clock.time += 1;
   cable.answer(seal({0, 3, 0x04, 0x48, 0x0D}));
   CHECK(cable.heard.supplies.back() == Supply::off);
+}
+
+TEST_CASE("one press of K1 is one stop, also when any of its reports is lost") {
+  for (const Bytes& press : {Bytes{0x01, 0x10, 0x20}, Bytes{0x01, 0x02, 0x04, 0x04, 0x08}}) {
+    for (std::size_t lost = 0; lost <= press.size(); ++lost) {
+      Cable cable;
+      for (std::size_t times = 1; times <= 2; ++times) {
+        cable.clock.time += 1;
+        for (std::size_t i = 0; i < press.size(); ++i) {
+          cable.clock.time += press[i] == 0x20 ? 0.001 : 0.4;
+          if (i != lost) cable.answer(seal({6, 2, 1, press[i]}));
+        }
+        CHECK(cable.heard.buttons == std::vector<Button>(times, Button::stop));
+      }
+    }
+  }
 }
 
 TEST_CASE("damaged packets are counted, and the good one behind is not lost") {

@@ -53,6 +53,7 @@ class Tilt {
   void add(const ImuSample& sample);
   void forget() { up_.reset(); }
   bool fresh(Time now) const { return up_ && now - taken_ <= 0.5; }
+  Time taken() const { return taken_; }
   std::array<double, 2> roll_pitch() const;
   double angle() const;  // away from level
 

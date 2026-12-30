@@ -66,8 +66,10 @@ bool TestBoard::on_data(EventSink& /*out*/) { return opened; }
 void TestBoard::send(const SafeTargets& targets) {
   for (const SafeTargets::Target& target : targets.targets()) {
     Servo& servo = servos[target.joint];
-    REQUIRE(target.angle >= robot_.joints[target.joint].low - 1e-9);
-    REQUIRE(target.angle <= robot_.joints[target.joint].high + 1e-9);
+    // Inside the limits, or on the way back from where the joint was found.
+    const double begin = servo.holding ? servo.goal : servo.angle;
+    REQUIRE(target.angle >= std::min(robot_.joints[target.joint].low, begin) - 1e-9);
+    REQUIRE(target.angle <= std::max(robot_.joints[target.joint].high, begin) + 1e-9);
     if (!opened) continue;
     if (servo.sent != target.angle) servo.repeats = 2;  // as the real driver, which knows nothing of limp servos
     servo.sent = target.angle;

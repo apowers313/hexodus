@@ -133,3 +133,18 @@ def test_what_a_dead_board_never_carries_out(wire: Wire, wrong: str) -> None:
     wire.wait(0.1)
     assert "gripper: target 0.838 is 0.838 rad from the last target" in texts(wire)
     assert wire.board.counts["moves"] == 1
+
+
+def test_a_joint_found_outside_its_limits_may_only_come_inside(wire: Wire) -> None:
+    servos = wire.board.servos
+    servos.angle[servos.index[HIP]] = 1.2  # its limit is 0.6, that with its neighbor 0.9
+    wire.position(HIP)
+    counts = 500 - round(1.2 / COUNT)
+    for step in (0, 10, 20, 20):
+        wire.move({HIP: counts + step}, 0.033)
+        wire.wait(0.033)
+    assert not texts(wire)
+    wire.move({HIP: counts + 15}, 0.033)  # out again
+    wire.wait(0.033)
+    assert "is outside -0.6 to 0.6" in texts(wire)
+    assert "together break their pair limit" in texts(wire)

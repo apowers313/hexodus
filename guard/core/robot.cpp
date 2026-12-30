@@ -175,8 +175,14 @@ void join(Robot& robot, const json& file, const json& settings) {
     }
   }
   if (settings.contains("tilt")) {
-    robot.level_acceleration = vector3(settings.at("tilt"), "acceleration");
-    robot.level_turn = vector3(settings.at("tilt"), "turn");
+    // One measured on a slope would move the rule for a tilted body by as much.
+    const auto up = vector3(settings.at("tilt"), "acceleration");
+    if (!up || !((*up)[2] > std::cos(kLevelWithin) * std::hypot((*up)[0], (*up)[1], (*up)[2]))) {
+      disagree("the tilt sensor was not measured on level ground");
+    } else {
+      robot.level_acceleration = up;
+      robot.level_turn = vector3(settings.at("tilt"), "turn");
+    }
   }
   if (settings.contains("refused") && !settings.at("refused").empty()) {
     robot.settings_refused = true;

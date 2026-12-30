@@ -35,6 +35,19 @@ TEST_CASE("the limiter lets good targets pass and corrects others, saying so") {
     CHECK(changed == JointSet(1));
     CHECK(safe.targets()[0].angle < 0.4);
   }
+  SUBCASE("found outside the limits") {
+    limiter.forget(all);
+    health.add(Reading{0, What::position, 1.5, 2});
+    CHECK(limiter.check({2, {1.0, 0, 0, 0}, all}, health, 2, changed).targets()[0].angle > 1.29);  // not at once
+    CHECK(changed == JointSet(1));
+    changed.reset();
+    limiter.forget(all);
+    CHECK(limiter.check({3, {1.5, 0, 0, 0}, all}, health, 3, changed).targets()[0].angle == 1.5);
+    CHECK(limiter.check({4, {1.4, 0, 0, 0}, all}, health, 4, changed).targets()[0].angle == 1.4);
+    CHECK(changed.none());
+    CHECK(limiter.check({5, {1.45, 0, 0, 0}, all}, health, 5, changed).targets()[0].angle == 1.4);  // never out again
+    CHECK(changed == JointSet(1));
+  }
   SUBCASE("jump") {
     safe = limiter.check({2, {0.19, -0.9, 0, 0}, all}, health, 2, changed);
     CHECK(changed == JointSet(2));
@@ -89,6 +102,15 @@ TEST_CASE("narrower settings count, looser ones do not") {
   settings = test_settings();
   settings["joint"]["leg_a"]["zero"] = 0.3;
   CHECK(make_robot(test_robot(), settings).settings_disagree);
+  settings = test_settings();
+  settings["tilt"] = {{"acceleration", {0.0, 0.9, 9.77}}, {"turn", {0.0, 0.0, 0.0}}};  // 5 degrees
+  CHECK_FALSE(make_robot(test_robot(), settings).settings_disagree);
+  CHECK(make_robot(test_robot(), settings).level_acceleration.has_value());
+  for (const json& slope : {json{0.0, 2.2, 9.5}, json{0.0, 6.93, 6.93}, json{0.0, 0.0, -9.81}, json{0.0, 0.0, 0.0}}) {
+    settings["tilt"]["acceleration"] = slope;
+    CHECK(make_robot(test_robot(), settings).settings_disagree);
+    CHECK_FALSE(make_robot(test_robot(), settings).level_acceleration.has_value());
+  }
   settings = test_settings();
   settings["joint"]["leg_a"]["limits"] = {-0.5, 0.5};  // the stored motions need 0.7
   CHECK(make_robot(test_robot(), settings).settings_disagree);
@@ -146,8 +168,10 @@ TEST_CASE("notes: damaged ones are no notes, a damaged stop is a stop, those of 
     Notes notes(folder, "one");
     CHECK_FALSE(notes.read(4).any);
     notes.round(9, 13, Path{{0.1, 0, 0, 0}, {{2, {0, 0, 0, 0}}}, 0});
-    notes.stop(&stop);
+    notes.stop(&stop, {true, JointSet(0b1000)});
     Notes::Found found = notes.read(4);
+    CHECK(found.will.no_lying);
+    CHECK(found.will.off == JointSet(0b1000));
     CHECK(found.any);
     CHECK(found.round == 9);
     REQUIRE(found.ending.has_value());

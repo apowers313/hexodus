@@ -22,10 +22,14 @@ SafeTargets Limiter::check(const Targets& targets, const Health& health, RoundNu
       changed.set(j);
       continue;
     }
-    double angle = std::clamp(wanted, joint.low, joint.high);
+    // A joint found outside its limits comes back from where it is: inward only, and no faster than any other.
+    const double begin = known_[j] ? last_[j] : position.value_or(last_[j]);
+    const double low = std::min(joint.low, begin);
+    const double high = std::max(joint.high, begin);
+    double angle = std::clamp(wanted, low, high);
     const double step = joint.speed * robot_.round_seconds + 2 * kRounding;
     const bool from_last = known_[j] && std::abs(angle - last_[j]) <= step;
-    const double here = std::clamp(position.value_or(last_[j]), joint.low, joint.high);
+    const double here = std::clamp(position.value_or(last_[j]), low, high);
     const bool from_here = position && std::abs(angle - here) <= std::max(step, joint.keep_within);
     if (!from_last && !from_here) {
       const double from = known_[j] ? last_[j] : here;
