@@ -13,7 +13,7 @@ import type { Path } from '../robot/live.ts';
 import { measured } from '../robot/moves.ts';
 import { depthAt, feed, type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
 import { inward, place, type Shape, type Vec } from '../robot/shape.ts';
-import { blind } from '../robot/words.ts';
+import { blind, whyNothing } from '../robot/words.ts';
 import { type App, pictureEvery, useApp, useFeed } from './app.ts';
 import { legsOf, outlinePath } from './body.tsx';
 import { Button } from './buttons.tsx';
@@ -24,6 +24,10 @@ export function healthOf(reading: Reading, blinded: boolean): Health {
   if (blinded) return 'none';
   if (reading.age === undefined) return reading.error && reading.error !== 'no_data' ? 'none' : 'starting';
   return reading.age > 10 ? 'none' : reading.age > 1 ? 'paused' : 'live';
+}
+function Why({ reading }: { reading: Reading }) {
+  const why = whyNothing(reading.error);
+  return why ? <p>{why}</p> : null;
 }
 const seconds = (reading: Reading) => Math.round(reading.age ?? 0);
 
@@ -146,6 +150,7 @@ export function CameraPicture({ reading, children }: { reading: Reading; childre
                 ? `Video paused. Last image ${seconds(reading)} s ago.`
                 : 'No video'}
           </p>
+          {health === 'none' && !blind(view) && <Why reading={reading} />}
           {(health === 'paused' || health === 'none') && !blind(view) && camera && (
             <Button act={() => feed(camera.name).again()}>Retry</Button>
           )}
@@ -203,6 +208,7 @@ export function DepthPicture({
       <div className="cam gone">
         <div className="notlive">
           <p>{health === 'starting' ? 'Starting depth...' : 'No depth'}</p>
+          {health === 'none' && !blind(view) && <Why reading={reading} />}
         </div>
       </div>
     );
@@ -344,7 +350,10 @@ export function AroundPicture({ reading, zoom = 1, steer }: AroundProps) {
       onPointerLeave={() => (from.current = null)}
     >
       {nothing ? (
-        <p className="noscan">{health === 'starting' ? 'Starting lidar...' : 'No data'}</p>
+        <div className="noscan">
+          <p>{health === 'starting' ? 'Starting lidar...' : 'No data'}</p>
+          {health === 'none' && !blind(view) && <Why reading={reading} />}
+        </div>
       ) : (
         <svg
           ref={drawing}

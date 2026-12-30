@@ -106,8 +106,12 @@ export function AboutStop() {
 export function FirstUse({ done }: { done: () => void }) {
   const { state, view } = useApp();
   const stopped = state?.status === 'stopped' && !view.stop;
+  const [pressed, setPressed] = useState(false);
   const [tried, setTried] = useState(false);
-  if (stopped && !tried) setTried(true);
+  if (view.stop && !pressed) setPressed(true);
+  // the robot is stopped, and by this computer: not by its own button, a program or another page
+  const by = state?.last_stop?.by;
+  if (pressed && stopped && by?.kind === 'page' && by.name === view.hello?.name && !tried) setTried(true);
   return (
     <div className="plain">
       <h1>Before the first use</h1>

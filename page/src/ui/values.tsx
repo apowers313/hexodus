@@ -143,7 +143,7 @@ export function usePartRows(): PartRow[] {
     rows.push({
       topic: 'camera',
       name: camera.title,
-      value: blind(view) ? NONE : 'Off',
+      value: blind(view) ? NONE : 'Not in use',
       level: level([camera.name]),
       to: '/camera',
       part: 'camera',
@@ -312,7 +312,7 @@ function useAbout(topic: Topic): About {
         '/limb',
       ];
     case 'camera':
-      return ['Camera', 'Off', 'The camera runs only while a screen shows its picture.', undefined, '/camera'];
+      return ['Camera', 'Not in use', 'The camera runs only while a screen shows its picture.', undefined, '/camera'];
     case 'lidar': {
       const dark = scannerOf(info)?.blind?.length ? ', or anything in its blind spot' : '';
       return [

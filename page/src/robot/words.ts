@@ -407,6 +407,9 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
   }
   return { red: false, title: stoppedBy(stop?.by, view.hello?.name), body: rest };
 }
+/** Why a sensor gives nothing, as the robot says it. */
+export const whyNothing = (code: string | undefined) =>
+  (errors.errors as Record<string, { text: string }>)[code ?? '']?.text;
 /** "Stopped" on the computer that did it, and on the others where it came from. */
 /** Why the robot stopped itself, to follow "Stopped". */
 export const whyOf = (reason: string | undefined) =>

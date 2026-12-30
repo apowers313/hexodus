@@ -150,7 +150,7 @@ export function Media() {
 
 export function Faults() {
   const { history, faultList } = useApp();
-  const [filter, setFilter] = useState<'now' | 'today'>('now');
+  const [filter, setFilter] = useState<'now' | 'all'>('now');
   const [chosen, setChosen] = useState<string>();
   const key = (f: { key: string; since: number }) => `${f.key} ${f.since}`;
   const active = history.active.filter((a) => faultList.some((f) => f.key === a.key));
@@ -160,7 +160,7 @@ export function Faults() {
     f.until === undefined ? `Since ${timeText(f.since)}` : `${timeText(f.since)} to ${timeText(f.until)}`;
   return (
     <ListDetail
-      none={filter === 'now' ? 'No active faults' : 'No faults'}
+      none={filter === 'now' ? 'No active faults' : 'No faults since this page opened'}
       tools={
         <Seg
           label="Show"
@@ -168,7 +168,7 @@ export function Faults() {
           choose={setFilter}
           list={[
             { value: 'now', text: 'Active' },
-            { value: 'today', text: 'All' },
+            { value: 'all', text: 'All' },
           ]}
         />
       }
@@ -217,7 +217,7 @@ export function Log() {
   const exact = (at: number) => `${timeText(at)}:${String(new Date(at).getSeconds()).padStart(2, '0')}`;
   return (
     <ListDetail
-      none="Nothing happened yet"
+      none="Nothing happened since this page opened"
       tools={
         <>
           <Seg

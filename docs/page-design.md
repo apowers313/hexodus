@@ -692,7 +692,7 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 - **The parts list** has one value a row and no "OK": Legs "58 C" (the warmest servo), Limb "Rest",
   Camera "11 fps", Lidar "0.42 m ahead", Tilt "2 deg", Battery "11.4 V", Computer "61 C", Network
   "Strong". Limits are in each explanation: "Walking stops at 10.0 V."
-- Below it: "Faults" ("1 today"), "Robot details", and "Recent activity", the last
+- Below it: "Faults" ("1 active"; else how many "since this page opened", because the page knows no others), "Robot details", and "Recent activity", the last
   two lines of the log.
 - State rolls up: a hot servo marks its leg and the Legs row, and the explanation names the servo.
 

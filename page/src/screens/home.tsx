@@ -15,7 +15,7 @@ export const timeText = (at: number) => {
 export function Home() {
   const { faultList, history } = useApp();
   const [lit, setLit] = useState('');
-  const today = history.ended.length + faultList.length;
+  const seen = history.ended.length + faultList.length;
   return (
     <div className="home">
       <div className="left">
@@ -27,7 +27,13 @@ export function Home() {
         <section className="block">
           <LinkRow
             label="Faults"
-            value={faultList.length ? `${faultList.length} active` : today ? `${today} today` : 'None today'}
+            value={
+              faultList.length
+                ? `${faultList.length} active`
+                : seen
+                  ? `${seen} since this page opened`
+                  : 'None since this page opened'
+            }
             to="/faults"
           />
           <LinkRow label="Safety rules" to="/settings/rules" />
