@@ -7,7 +7,10 @@ from pydantic import Field, model_validator
 from rospider_os.messages.common import Code, Maybe, Message, Request, Round, Seconds
 
 Form = Literal["raw", "jpeg", "png", "table"]
-_Size = Annotated[int, Field(ge=0, le=64 * 1024 * 1024)]
+LARGEST = (
+    8 * 1024 * 1024
+)  # bytes of all parts of one item. A reader holds them in memory; color of 1280 x 720 has 2.8 MB
+_Size = Annotated[int, Field(ge=0, le=LARGEST)]
 
 
 class SensorRequest(Request):
@@ -72,6 +75,12 @@ class SensorItem(Message):
     taken: Seconds
     frame: str  # a link of robot.urdf
     parts: Annotated[list[Part], Field(min_length=1, max_length=8)]
+
+    @model_validator(mode="after")
+    def _fits(self) -> Self:
+        if sum(part.bytes for part in self.parts) > LARGEST:
+            raise ValueError(f"the parts have more than {LARGEST} bytes together")
+        return self
 
 
 class SensorError(Message):

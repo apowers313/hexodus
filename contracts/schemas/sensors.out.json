@@ -94,19 +94,19 @@
      "type": "string"
     },
     "bytes": {
-     "maximum": 67108864,
+     "maximum": 8388608,
      "minimum": 0,
      "title": "Bytes",
      "type": "integer"
     },
     "width": {
-     "maximum": 67108864,
+     "maximum": 8388608,
      "minimum": 0,
      "title": "Width",
      "type": "integer"
     },
     "height": {
-     "maximum": 67108864,
+     "maximum": 8388608,
      "minimum": 0,
      "title": "Height",
      "type": "integer"
@@ -115,7 +115,7 @@
      "$ref": "#/$defs/Lens"
     },
     "rows": {
-     "maximum": 67108864,
+     "maximum": 8388608,
      "minimum": 0,
      "title": "Rows",
      "type": "integer"
@@ -136,7 +136,7 @@
      "type": "string"
     },
     "count": {
-     "maximum": 67108864,
+     "maximum": 8388608,
      "minimum": 0,
      "title": "Count",
      "type": "integer"

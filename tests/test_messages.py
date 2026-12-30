@@ -28,6 +28,7 @@ def _examples() -> list[Any]:
 
 EXAMPLES = _examples()
 BEYOND_SCHEMA = {
+    "more bytes than a reader takes",
     "both kinds of after",  # a rule between two fields
     "version with a line break",  # JSON Schema refuses it; the checker here uses Python's `$`, which does not
 }

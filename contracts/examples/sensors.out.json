@@ -9,6 +9,7 @@
   {"name": "no number", "error": "bad_message", "message": {"now": 5123.922, "taken": 5123.881, "frame": "camera_color", "parts": [{"kind": "color", "as": "raw", "bytes": 0}]}},
   {"name": "no parts", "error": "bad_message", "message": {"number": 1, "now": 5123.922, "taken": 5123.922, "frame": "x", "parts": []}},
   {"name": "bytes negative", "error": "bad_message", "message": {"number": 413, "now": 5123.922, "taken": 5123.881, "frame": "camera_color", "parts": [{"kind": "color", "as": "raw", "bytes": -1}]}},
+  {"name": "more bytes than a reader takes", "error": "bad_message", "message": {"number": 413, "now": 5123.922, "taken": 5123.881, "frame": "camera_color", "parts": [{"kind": "color", "as": "raw", "bytes": 8000000}, {"kind": "depth", "as": "raw", "bytes": 1000000}]}},
   {"name": "unknown column type", "error": "bad_message", "message": {"number": 413, "now": 5123.922, "taken": 5123.881, "frame": "camera_color", "parts": [{"kind": "t", "as": "table", "bytes": 0, "rows": 0, "columns": [{"name": "x", "type": "c8"}]}]}},
   {"name": "error without code", "error": "bad_message", "message": {"now": 5123.922}}
  ]
