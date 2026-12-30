@@ -13,6 +13,7 @@ esac
 ros_sum=e70bc980395f4a3b366b9c5e7f8f9b4d63a4064fb115f6ff3bc52f7faa02ef69
 install='
   export DEBIAN_FRONTEND=noninteractive
+  export FAKEROOTDONTTRYCHOWN=1 # only this account exists here, so a real change of owner fails
   apt-get update -q
   fakeroot-sysv apt-get install -y -q --no-install-recommends $(cat /src/tools/sandbox/packages.txt)
   cp /src/tools/sandbox/packages.txt /.ready'
