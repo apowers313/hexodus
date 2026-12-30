@@ -70,6 +70,8 @@ def lies(page: Page, seconds: float = 12) -> None:
 # As walks left them in the simulator. Dragged over the floor, two of these feet catch at a friction of 1.0 or 1.2.
 WALKED = ((0.094, 0.0, 0.0), [[-30, -33], [4, 7], [-13, -32], [-4, 1], [-22, -38], [12, 1]])
 LEANING = ((0.081, 0.084, 0.101), [[-8, -2], [-1, 16], [9, -14], [-12, 29], [1, -14], [9, -11]])
+# A walk that was halted in the middle of a step, as when the camera or the lidar goes missing.
+HALTED = ((0.094, 0.0, 0.0), [[-9, 9], [10, 20], [10, -8], [-1, -5], [1, -5], [22, 37]])
 LOW = ((0.067, 0.016, -0.025), [[11, -5], [-19, 10], [28, -5], [-27, 5], [20, -11], [-10, 5]])
 
 
@@ -78,8 +80,9 @@ LOW = ((0.067, 0.016, -0.025), [[11, -5], [-19, 10], [28, -5], [-27, 5], [20, -1
     [
         (WALKED, 1.2),
         (LEANING, 1.0),
+        (HALTED, 1.0),
         pytest.param(LOW, 1.2, marks=pytest.mark.slow),
-        *(pytest.param(left, 0.4, marks=pytest.mark.slow) for left in (WALKED, LEANING, LOW)),
+        *(pytest.param(left, 0.4, marks=pytest.mark.slow) for left in (WALKED, LEANING, HALTED, LOW)),
     ],
 )
 def test_no_foot_catches_after_a_walk(
