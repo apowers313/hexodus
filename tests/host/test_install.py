@@ -40,8 +40,9 @@ def root(tmp_path: Path) -> Path:
     """A bare system: only the names of the tools that the installer asks for."""
     tools = tmp_path / "root/usr/bin"
     tools.mkdir(parents=True)
-    for name in ("curl", "nc", "netplan", "nft", "openssl", "ssh-keygen", "sshd", "systemd-run", "unattended-upgrade"):
+    for name in ("curl", "netplan", "nft", "openssl", "ssh-keygen", "sshd", "systemd-run", "unattended-upgrade"):
         (tools / name).touch()
+    (tools / "nc").symlink_to("/etc/alternatives/nc-of-the-new-system")  # as Ubuntu has it; leads nowhere here
     units = tmp_path / "root/usr/lib/systemd/system"
     units.mkdir(parents=True)
     (units / "systemd-timesyncd.service").write_text("[Service]\nExecStart=/x\n[Install]\nWantedBy=sysinit.target\n")

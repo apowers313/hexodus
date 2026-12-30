@@ -105,7 +105,8 @@ def updated_by_its_maker(board: str) -> bool:
 
 def missing(root: Path, board: str) -> list[str]:
     needed = NEEDED | ({"unattended-upgrade": "unattended-upgrades"} if updated_by_its_maker(board) else {})
-    found = [package for tool, package in needed.items() if not any((root / f / tool).exists() for f in FOLDERS)]
+    # A tool may be a link, such as nc to /etc/alternatives/nc, that leads out of a system that is being built.
+    found = [package for tool, package in needed.items() if not any(os.path.lexists(root / f / tool) for f in FOLDERS)]
     if not any((root / f / f"{TIME}.service").exists() for f in ("usr/lib/systemd/system", "lib/systemd/system")):
         found.append(TIME)
     return found
