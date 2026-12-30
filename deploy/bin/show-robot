@@ -1,5 +1,5 @@
 #!/opt/rospider/venv/bin/python
-"""Copies the description of the robot in use to /run/rospider/robot.json, for the programs that take a file.
+"""Copies the description of the robot in use to /run/rospider/settings/robot.json, for the programs that take a file.
 
 Runs right after the settings were joined, because the settings name the robot.
 """
@@ -9,9 +9,10 @@ from rospider_os import paths, settings
 
 def main() -> None:
     content = (paths.robot_dir(settings.load_joined().owner.robot) / "robot.json").read_bytes()
-    new = paths.run_dir() / ".robot.json.new"
+    own = settings.joined_path().parent
+    new = own / "robot.json.new"
     new.write_bytes(content)
-    new.replace(paths.run_dir() / "robot.json")
+    new.replace(own / "robot.json")
 
 
 if __name__ == "__main__":

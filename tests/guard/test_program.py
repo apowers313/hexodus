@@ -35,7 +35,7 @@ class Page:
 
     def __init__(self, robot: Simulation) -> None:
         self.robot = robot
-        self.lines = BlockingLines(robot.run / "web.sock")
+        self.lines = BlockingLines(robot.run / "guard/web.sock")
         self.lease = ""
         self.round = 0
         self.state: dict[str, Any] = {}

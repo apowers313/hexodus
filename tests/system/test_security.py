@@ -32,6 +32,7 @@ from tests.system.units import (
     Computer,
     computer,
     read_unit,
+    tmpfiles,
     until,
     usable,
     words,
@@ -51,7 +52,6 @@ SERVICES = sorted(UNITS.glob("*.service"))
 KEY = "program-key-of-the-tests"
 WEB, GUARD = "rospider-web.service", "rospider-guard.service"
 LIDAR, CAMERA = "rospider-lidar.service", "rospider-camera.service"
-TMPFILES = TREE / "host/files/usr/lib/tmpfiles.d/rospider.conf"
 
 
 @pytest.fixture(scope="module")
@@ -77,7 +77,7 @@ def raw(computer: Computer, data: bytes, seconds: float = 2) -> bytes:
     """Everything that comes back for some bytes."""
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(seconds)
-        sock.connect(str(computer.run / "api.sock"))
+        sock.connect(str(computer.run / "web/api.sock"))
         got = b""
         try:
             sock.sendall(data)
@@ -141,7 +141,7 @@ def test_nothing_is_open_without_a_sign_in(
 def _first_word(computer: Computer, path: str, headers: dict[str, str]) -> dict[str, str]:
     given = {name: value for name, value in headers.items() if name != "Host"}
     host = headers.get("Host", "robot")
-    with unix_connect(str(computer.run / "api.sock"), f"ws://{host}{path}", additional_headers=given) as live:
+    with unix_connect(str(computer.run / "web/api.sock"), f"ws://{host}{path}", additional_headers=given) as live:
         first = json.loads(live.recv(5))
         with pytest.raises(ConnectionClosed):
             live.recv(5)
@@ -159,7 +159,9 @@ def test_a_foreign_page_changes_nothing_with_the_cookie_of_the_owner(
                 if method == "WebSocket":
                     with (
                         pytest.raises(InvalidStatus) as refused,
-                        unix_connect(str(running.run / "api.sock"), f"ws://robot{path}", additional_headers=headers),
+                        unix_connect(
+                            str(running.run / "web/api.sock"), f"ws://robot{path}", additional_headers=headers
+                        ),
                     ):
                         pass
                     assert refused.value.response.status_code == 403, (origin, path)
@@ -247,7 +249,7 @@ def test_a_body_that_nobody_wanted_does_not_flow_for_ever(running: Computer) -> 
     """The answer is "Sign in first". What still comes is dropped, but not gigabytes of it."""
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(5)
-        sock.connect(str(running.run / "api.sock"))
+        sock.connect(str(running.run / "web/api.sock"))
         sock.sendall(b"POST /api/v1/program-key HTTP/1.1\r\n" + HOST + b"Transfer-Encoding: chunked\r\n\r\n")
         assert b" 401 " in sock.recv(65536)
         with pytest.raises(ConnectionError):
@@ -287,7 +289,7 @@ def test_malformed_websockets(running: Computer, name: str, path: str) -> None:
     before = running.log(WEB)
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(5)
-        sock.connect(str(running.run / "api.sock"))
+        sock.connect(str(running.run / "web/api.sock"))
         sock.sendall(ask.encode())
         assert b" 101 " in sock.recv(4096)
         sock.sendall(FRAMES[name])
@@ -298,7 +300,8 @@ def test_malformed_websockets(running: Computer, name: str, path: str) -> None:
 
 
 @pytest.mark.parametrize("name", [
-    "web.sock", "ros.sock", "motion.sock", "watch.sock", "service.sock", "camera.sock", "lidar.sock",
+    "guard/web.sock", "guard/ros.sock", "guard/motion.sock", "guard/watch.sock", "guard/service.sock",
+    "sensors/camera/camera.sock", "sensors/lidar/lidar.sock",
 ])  # fmt: skip
 def test_guard_and_sensor_programs_take_any_bytes(running: Computer, name: str) -> None:
     chance = random.Random(name)
@@ -385,48 +388,49 @@ def test_who_may_open_each_door_of_the_guard(running: Computer) -> None:
         "watch.sock": {"rospider-recorder.service"},
     }
     for name, units in allowed.items():
-        assert stat.S_IMODE((running.run / name).stat().st_mode) == 0o660
+        assert stat.S_IMODE((running.run / "guard" / name).stat().st_mode) == 0o660
         group = f"rospider-{name.removesuffix('.sock')}"
         assert {u.name for u in SERVICES if group in _groups(u)} - {GUARD} == units, name
     # Whoever may connect here can keep the robot from being armed: only the administrator, for the update service.
-    assert stat.S_IMODE((running.run / "service.sock").stat().st_mode) == 0o600
+    assert stat.S_IMODE((running.run / "guard/service.sock").stat().st_mode) == 0o600
     source = (TREE / "guard/program/door.cpp").read_text()
     assert source.index("::umask(0177)") < source.index("::bind(")
 
 
 def test_what_each_program_can_write() -> None:
-    """The folders of its unit, and in them what the accounts of the folders allow."""
-    shared = {"/run/rospider"}
-    more = {
-        "rospider-settings.service": {"/var/lib/rospider"},
-        "rospider-recorder.service": {"/var/lib/rospider"},
-        WEB: {"/var/lib/rospider", "/etc/rospider/secrets/web"},
+    """Folders of its own and nothing else: nobody can take a name there that another program needs."""
+    allowed = {
+        GUARD: {"/run/rospider/guard"},
+        "rospider-settings.service": {"/run/rospider/settings", "/var/lib/rospider/settings"},
+        "rospider-recorder.service": {"/var/lib/rospider/recordings"},
+        "rospider-camera.service": {"/run/rospider/sensors/camera"},
+        "rospider-lidar.service": {"/run/rospider/sensors/lidar"},
+        WEB: {"/run/rospider/web", "/var/lib/rospider/web", "/etc/rospider/secrets/web"},
     }
+    folders = {path: (int(mode, 8), owner, group) for _, path, mode, owner, group in tmpfiles()}
+    used = {"/etc/rospider/secrets/mcp": "rospider-mcp"}  # only read
     for unit in SERVICES:
         found = read_unit(unit)
         assert found["ProtectSystem"] == ["strict"] and found["PrivateTmp"] == ["yes"], unit.name
-        assert set(words(found, "ReadWritePaths")) == shared | more.get(unit.name, set()), unit.name
+        writable = words(found, "ReadWritePaths")
+        assert set(writable) == allowed.get(unit.name, set()), unit.name
         assert not {"root", "0"} & set(words(found, "User") + words(found, "Group")), unit.name
-    folders = {path: (mode, owner, group) for _, path, mode, owner, group in (
-        line.split() for line in TMPFILES.read_text().splitlines() if line[:1] in ("d", "D")
-    )}  # fmt: skip
-    for path, (mode, owner, group) in folders.items():
-        bits = int(mode, 8)
-        assert not bits & 0o002, path  # nobody but account and group
-        if bits & 0o020:  # several accounts write here: nobody may take away the file of another
-            assert bits & 0o1000, path
-        if owner != "root":
-            assert path in ("/etc/rospider/secrets/web", "/etc/rospider/secrets/mcp", "/var/lib/rospider/recordings")
+        used |= dict.fromkeys(writable, found["User"][0])
+        shown = {path.split(":")[0] for path in words(found, "BindPaths")}
+        assert shown <= {*writable, "/etc/rospider"}, unit.name
+    for path, (bits, owner, group) in folders.items():
+        assert not bits & 0o022, path  # only its account makes files in it
+        assert owner == used.get(path, "root"), path
+        assert group == owner, path
         if "secrets/" in path:
-            assert bits & 0o077 == 0 and owner == group
-    for path in ("/etc/rospider", "/etc/rospider/gaits", "/etc/rospider/ros", "/var/lib/rospider-host"):
-        assert folders[path][1:] == ("root", "root")
+            assert bits & 0o077 == 0
+    assert used.keys() <= folders.keys()
     release = (TREE / "host/rospider_host/releases.py").read_text()
     assert '"loop,ro,nodev,nosuid"' in release  # programs on the card are read-only
 
 
 def test_no_file_of_a_program_can_be_written_by_all(running: Computer) -> None:
-    for file in [*running.run.iterdir(), *running.var.rglob("*"), *running.etc.rglob("*")]:
+    for file in [*running.run.rglob("*"), *running.var.rglob("*"), *running.etc.rglob("*")]:
         mode = file.lstat().st_mode
         if file.name != "api.sock":  # for every program on the robot: it asks for a key
             assert not mode & stat.S_IWOTH, file
@@ -522,7 +526,7 @@ def test_no_secret_in_logs_and_recordings(computer: Computer) -> None:
         log = page.get("/api/v1/logs").text
     with computer.http(Authorization=f"Bearer {secrets[-1]}") as program:
         assert program.post("/api/v1/stop", json={"reason": "to be recorded"}).status_code == 204
-    until(lambda: (computer.var / "stops.json").exists())
+    until(lambda: (computer.var / "web/stops.json").exists())
     time.sleep(1.5)  # the recorder writes once a second
     secrets.append((computer.secrets / "password").read_text().strip().rpartition("$")[2])
     os.kill(computer.inside("rospider-recorder.service"), signal.SIGTERM)
@@ -564,7 +568,7 @@ def _supply_off(computer: Computer) -> dict[str, Any]:
     """The first state that says so, within 3 s of the guard's own time."""
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(3)
-        sock.connect(str(computer.run / "watch.sock"))
+        sock.connect(str(computer.run / "guard/watch.sock"))
         sock.sendall(b'{"t":"hello","v":1}\n')
         with sock.makefile("rb") as lines:
             begin = json.loads(lines.readline())["now"]

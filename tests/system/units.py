@@ -32,6 +32,7 @@ from rospider_os.web.access import hash_password
 
 UNITS = TREE / "deploy/units"
 HOST_UNITS = TREE / "host/files/etc/systemd/system"
+TMPFILES = TREE / "host/files/usr/lib/tmpfiles.d/rospider.conf"
 SYSUSERS = TREE / "host/files/usr/lib/sysusers.d/rospider.conf"
 CAMERA = TREE / "build/dev/camera/rospider-camera"
 HERE = "http://robot"
@@ -96,6 +97,11 @@ def read_unit(path: Path) -> dict[str, list[str]]:
     return found
 
 
+def tmpfiles() -> list[list[str]]:
+    """The folders that the host makes: kind, path, mode, account, group."""
+    return [line.split() for line in TMPFILES.read_text(encoding="utf-8").splitlines() if line[:1] in ("d", "D")]
+
+
 def words(found: dict[str, list[str]], name: str) -> list[str]:
     return [word for value in found.get(name, []) for word in value.split()]
 
@@ -119,9 +125,9 @@ class Computer:
         self.base = folder
         self.run, self.etc, self.var = folder / "run/rospider", folder / "etc/rospider", folder / "var/lib/rospider"
         self.secrets = self.etc / "secrets/web"
-        for place in (self.run, self.secrets, self.etc / "secrets/mcp", self.etc / "gaits", self.var / "recordings"):
-            place.mkdir(parents=True)
-        for name in ("dev", "roots", "run/systemd", "opt/rospider/camera"):
+        for _, path, *_ in tmpfiles():
+            (folder / path.lstrip("/")).mkdir(parents=True, exist_ok=True)
+        for name in ("dev", "roots", "run/systemd"):
             (folder / name).mkdir(parents=True)
         (self.etc / "robot.toml").write_text(OWNER_FILE)
         self._release(folder / "release")
@@ -168,7 +174,7 @@ class Computer:
         lines = ["format = 1"]
         for i, joint in enumerate(robotfile.load_robot("rospider").joint):
             lines += [f"[joint.{joint.name}]", f"range = {list(joint.limits)}", f"offset = {stored_offset(i)}"]
-        (self.var / "calibration.toml").write_text("\n".join(lines) + "\n")
+        (self.var / "web/calibration.toml").write_text("\n".join(lines) + "\n")
 
     def board(self) -> Hardware:
         """The simulated control board on /dev/rospider/board."""
@@ -183,7 +189,7 @@ class Computer:
     def command(self, unit: str, number: int = 0, *, instance: str = "") -> tuple[list[str], dict[str, str]]:
         """The whole command that starts ExecStart number `number` of a unit, and its environment."""
         found = read_unit(UNITS / unit)
-        line = found["ExecStart"][number].replace("%i", instance)
+        line = found["ExecStart"][number].removeprefix("-").replace("%i", instance)
         given = [word.replace("$$", "$") for word in shlex.split(line)]
         binds = [w.lstrip("-") for w in words(found, "BindPaths") + words(found, "BindReadOnlyPaths")]
         shown: list[str] = []
@@ -212,8 +218,10 @@ class Computer:
         """A unit of the type oneshot: every ExecStart, one after the other."""
         for number in range(len(read_unit(UNITS / unit)["ExecStart"])):
             command, env = self.command(unit, number)
+            may_fail = read_unit(UNITS / unit)["ExecStart"][number].startswith("-")
             with (self.base / f"{unit}.log").open("ab") as log:
-                assert subprocess.run(command, env=env, stderr=log, timeout=30).returncode == 0, self.log(unit)
+                done = subprocess.run(command, env=env, stderr=log, timeout=30)
+            assert may_fail or done.returncode == 0, self.log(unit)
 
     def start(self, unit: str, *, wait: bool = True, stdin: int = subprocess.DEVNULL) -> subprocess.Popen[bytes]:
         """Returns when the program says that it is ready."""
@@ -245,7 +253,10 @@ class Computer:
     def http(self, **headers: str) -> httpx.Client:
         """Somebody who has not signed in."""
         return httpx.Client(
-            transport=httpx.HTTPTransport(uds=str(self.run / "api.sock")), base_url=HERE, headers=headers, timeout=10
+            transport=httpx.HTTPTransport(uds=str(self.run / "web/api.sock")),
+            base_url=HERE,
+            headers=headers,
+            timeout=10,
         )
 
     def sign_in(self) -> dict[str, str]:
@@ -256,7 +267,7 @@ class Computer:
             return {"Origin": HERE, "Cookie": "; ".join(f"{k}={v}" for k, v in client.cookies.items())}
 
     def live(self, headers: dict[str, str] | None = None) -> ClientConnection:
-        return unix_connect(str(self.run / "api.sock"), "ws://robot/api/v1/live", additional_headers=headers)
+        return unix_connect(str(self.run / "web/api.sock"), "ws://robot/api/v1/live", additional_headers=headers)
 
     def arm(self) -> dict[str, Any]:
         """The guard's answer to somebody on the page who takes control and turns the motors on."""

@@ -17,12 +17,11 @@ MemoryMax=300M
 
 RootDirectory=/run/rospider/release
 MountAPIVFS=yes
-BindPaths=/run/rospider:/run/rospider:norbind
+BindReadOnlyPaths=/run/rospider:/run/rospider:norbind
 BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
 BindReadOnlyPaths=/etc/rospider
 PrivateTmp=yes
 ProtectSystem=strict
-ReadWritePaths=/run/rospider
 PrivateNetwork=yes
 NoNewPrivileges=yes
 CapabilityBoundingSet=

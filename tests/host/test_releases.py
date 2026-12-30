@@ -258,11 +258,11 @@ def guard_says(computer: Computer, version: str, **state: object) -> None:
             messages.setdefault(message["t"], message)
     hello = messages["hello"] | {"release": version}
     now = messages["state"] | {"measured": [0.1, 0.2], **state}
-    computer.serve(computer.place.run / "watch.sock", lambda _: [hello, now])
+    computer.serve(computer.place.run / "guard/watch.sock", lambda _: [hello, now])
 
 
 def web_answers(computer: Computer, status: str) -> None:
-    path = computer.place.run / "api.sock"
+    path = computer.place.run / "web/api.sock"
     path.unlink(missing_ok=True)
     listener = socket.socket(socket.AF_UNIX)
     listener.bind(str(path))
@@ -284,9 +284,9 @@ def web_answers(computer: Computer, status: str) -> None:
 
 def lidar(computer: Computer, works: bool) -> None:
     sensor = {"name": "scan", "kinds": ["scan"], "socket": "lidar.sock"}
-    (computer.place.run / "robot.json").write_text(json.dumps({"sensor": [sensor]}))
+    (computer.place.run / "settings/robot.json").write_text(json.dumps({"sensor": [sensor]}))
     answer = {"number": 5, "now": 1.0, "taken": 1.0} if works else {"now": 1.0, "error": "sensor_missing"}
-    computer.serve(computer.place.run / "lidar.sock", lambda _: [answer])
+    computer.serve(computer.place.run / "sensors/lidar/lidar.sock", lambda _: [answer])
 
 
 def test_the_check_of_a_trial(computer: Computer) -> None:
@@ -372,10 +372,10 @@ def test_whatever_a_release_on_trial_answers_the_good_one_comes_back(
     found.try_out("1.3.0")
     guard_says(computer, "1.3.0")
     if state:
-        computer.serve(computer.place.run / "watch.sock", lambda _: [{"t": "hello", "release": "1.3.0"}, state])
+        computer.serve(computer.place.run / "guard/watch.sock", lambda _: [{"t": "hello", "release": "1.3.0"}, state])
     web_answers(computer, "200 OK")
     (computer.place.host_var / "sensors.json").write_text('{"present": ["scan"]}')
-    (computer.place.run / "robot.json").write_text(json.dumps({"sensor": described}))
+    (computer.place.run / "settings/robot.json").write_text(json.dumps({"sensor": described}))
     assert trial.main(computer.place) == 0, name
     assert (found.running(), found.notes(), found.on_trial()) == ("1.2.0", Notes(good="1.2.0"), False)
 
@@ -450,7 +450,7 @@ def guard_locks(computer: Computer, error: str = "") -> list[dict[str, Any]]:
             return [{"t": "hello", "now": 1.0}, {"t": "round", "now": 1.0, "round": 3}]
         return [{"t": "result", "now": 1.0, "id": 1, "ok": not error, **({"error": error} if error else {})}]
 
-    computer.serve(computer.place.run / "service.sock", answer)
+    computer.serve(computer.place.run / "guard/service.sock", answer)
     return heard
 
 

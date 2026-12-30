@@ -5,21 +5,24 @@ After=rospider-setup.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/rospider/venv/bin/python -m rospider_os.settings join
+# The programs start also when this fails: then without settings, and the guard does not arm.
+ExecStart=-/opt/rospider/venv/bin/python -m rospider_os.settings join
 ExecStart=/opt/rospider/bin/show-robot
 User=rospider-settings
-Group=rospider
+Group=rospider-settings
 RemainAfterExit=yes
 
 RootDirectory=/run/rospider/release
 MountAPIVFS=yes
-BindPaths=/run/rospider:/run/rospider:norbind
+BindReadOnlyPaths=/run/rospider:/run/rospider:norbind
+BindPaths=/run/rospider/settings
 BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
 BindReadOnlyPaths=/etc/rospider
-BindPaths=/var/lib/rospider
+BindReadOnlyPaths=/var/lib/rospider
+BindPaths=/var/lib/rospider/settings
 PrivateTmp=yes
 ProtectSystem=strict
-ReadWritePaths=/run/rospider /var/lib/rospider
+ReadWritePaths=/run/rospider/settings /var/lib/rospider/settings
 PrivateNetwork=yes
 NoNewPrivileges=yes
 CapabilityBoundingSet=

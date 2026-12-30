@@ -841,7 +841,7 @@ def ranges(robot: Robot, folder: Path, axes: Sequence[str]) -> None:
     store()
     number = len(found["joint"])
     result(robot, "calibration", str(path), f"{number} of {len(robot.joints)} joints are in {path}.")
-    print("    It counts once it is copied to /var/lib/rospider/calibration.toml and the programs are restarted.")
+    print("    It counts once it is copied to /var/lib/rospider/web/calibration.toml and the programs are restarted.")
 
 
 def one_range(robot: Robot, joint: Joint, zero_too: bool) -> dict[str, Any]:
@@ -913,7 +913,7 @@ def level(robot: Robot, axes: Sequence[str]) -> dict[str, list[float]]:
 def software_runs(folder: Path = Path("/run/rospider")) -> bool:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
         try:
-            probe.connect(str(folder / "watch.sock"))
+            probe.connect(str(folder / "guard/watch.sock"))
         except PermissionError:
             return True
         except OSError:

@@ -157,7 +157,7 @@ def main() -> int:
         return 1
     keep_in_memory()
     notify("READY=1")
-    path, said = paths.run_dir() / "motion.sock", False
+    path, said = paths.guard_socket("motion"), False
     while True:
         try:
             lines = BlockingLines(path)

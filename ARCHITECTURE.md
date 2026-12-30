@@ -396,7 +396,8 @@ Type=notify
 User=rospider-guard
 RootDirectory=/run/rospider/release
 MountAPIVFS=yes
-BindPaths=/run/rospider
+BindReadOnlyPaths=/run/rospider
+BindPaths=/run/rospider/guard      # the one place where it makes files (13.3)
 BindReadOnlyPaths=/dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
 PrivateNetwork=yes
 CPUSchedulingPolicy=fifo
@@ -427,14 +428,14 @@ RestartSec=200ms
 | Command | Does |
 |---|---|
 | `python -m rospider_os.settings join` | checks and joins the settings, before everything else (9.5) |
-| `rospider-guard --robot FILE --settings FILE --run FOLDER --port DEVICE` | `FILE`s are `robots/<name>/robot.json` and `/run/rospider/settings.json`; the sockets are made in `FOLDER` |
+| `rospider-guard --robot FILE --settings FILE --run FOLDER --port DEVICE` | `FILE`s are `robots/<name>/robot.json` and `/run/rospider/settings/settings.json`; the sockets are made in `FOLDER`, `/run/rospider/guard`, and beside it the host makes `on-trial` |
 | `python -m rospider_os.motion`, `.recorder` | one program each; they read `settings.json` |
 | `python -m rospider_os.lidar [--port DEVICE]` | the lidar program; without `--port` it opens `/dev/rospider/lidar` |
 | `python -m rospider_os.web [--loopback PORT]` | the web program: `api.sock` always, HTTPS on 8443 when `setup.json` says so (13.3), and with `--loopback` plain HTTP on 127.0.0.1, for the simulator |
 | `python -m rospider_os.mcp` | the assistant's tools, on standard input and output |
-| `rospider-camera --source aurora930, recorded or simulated --robot FILE --settings FILE --run FOLDER` | the camera program; for `recorded` also `--path FOLDER` (format: [README](camera/sources/recorded/README.md)); for `aurora930` the same option names another place of the camera library than `/opt/rospider/camera`. `FILE`s as for the guard. It serves the `[[sensor]]` that has the kind `color` |
+| `rospider-camera --source aurora930, recorded or simulated --robot FILE --settings FILE --run FOLDER` | the camera program; for `recorded` also `--path FOLDER` (format: [README](camera/sources/recorded/README.md)); for `simulated` the same option names the folder of the simulator's socket; for `aurora930` the same option names another place of the camera library than `/opt/rospider/camera`. `FILE`s as for the guard, `--run` is `/run/rospider/sensors/camera`. It serves the `[[sensor]]` that has the kind `color` |
 | `python -m rospider_os.sim` | a whole simulated robot on a laptop |
-| `show-robot` | after the settings: copies the chosen robot's `robot.json` to `/run/rospider/robot.json`, which the units name |
+| `show-robot` | after the settings: copies the chosen robot's `robot.json` to `/run/rospider/settings/robot.json`, which the units name |
 | `ros PROGRAM ...` | runs a program with ROS 2 set up; for `ros-bridge` and `rospider-ros@NAME`, which starts the owner's `/etc/rospider/ros/NAME` |
 
 Five variables move the folders, for simulator and tests: `ROSPIDER_RUN` (`/run/rospider`), `ROSPIDER_ETC` (`/etc/rospider`), `ROSPIDER_VAR` (`/var/lib/rospider`), `ROSPIDER_ROBOTS`, a folder with robot files that is looked in before `robots/`, and `ROSPIDER_GUARD`, the path of the guard's program. Every program ends in good order at SIGTERM.
@@ -661,7 +662,7 @@ sequenceDiagram
 
 **A missing control board is a state ("not known"), not a failed start**, so page and sensors work without it. A board that answers for the first time is treated as at a start.
 
-**After a restart of the computer the robot assumes that somebody had stopped it.** If the guard finds no notes in `/run/rospider`, all joints answer, the posture is not lying and `force` is not `limp`, it starts in Stopped, treated as a person's stop, with the
+**After a restart of the computer the robot assumes that somebody had stopped it.** If the guard finds no notes in `/run/rospider/guard`, all joints answer, the posture is not lying and `force` is not `limp`, it starts in Stopped, treated as a person's stop, with the
 reason "restarted, earlier stop not known". It is cleared on a page or with K2. Otherwise a robot that stood through a hang would be lowered after 10 s, perhaps onto the hand for which somebody had pressed Stop.
 If a servo cannot say whether it holds (trial 3), it counts as holding.
 
@@ -673,7 +674,7 @@ the limits of the release, watches, and refuses to arm. SSH is never affected. O
 ```mermaid
 sequenceDiagram
   participant G1 as guard, old
-  participant V as /run/rospider (memory)
+  participant V as /run/rospider/guard (memory)
   participant G2 as guard, new
   participant B as Control board
   G1->>V: every round: last targets, ending, state
@@ -821,7 +822,7 @@ stateDiagram-v2
    Turning off a motor makes the stop a person's as well, because something may be caught there. That motor stays off until somebody arms the robot or asks it to lie down: when it lies down by itself, the other servos bring it down.
 5. **A stop from button K1 is cleared at the robot**, with button K2. The person who pressed it may have a hand under the robot. Pressing K1 while a stop is latched turns it into a stop from K1. No later stop changes that.
    Which stop is latched decides only who may clear it: every Stop halts a lie-down, whoever stopped the robot before. K2 is refused like a page while the robot is tilted or still moves.
-6. **A latched stop survives a restart of the guard**; it is kept in memory under `/run/rospider`. After a restart of the computer, section 9.5 applies.
+6. **A latched stop survives a restart of the guard**; it is kept in memory in `/run/rospider/guard`, where only the guard can write. After a restart of the computer, section 9.5 applies.
 7. **A servo that let go from heat** comes back by itself when cooler (read). Until a person arms again, its target is kept equal to its measured position, so it does not jump.
 8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; its first pose draws in the feet. A wish with a speed or a pose is refused with
    `wrong_posture` unless the posture is `standing`. Limb and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, `not_calibrated` and the lock of the update service included; a page can send
@@ -1112,7 +1113,7 @@ class Core : public EventSink {         // the rounds, the rules of 10.4 and the
 
 ### 11.4 Local sockets
 
-Folder `/run/rospider/`. All are Unix *stream* sockets, because SSH can forward those. A message is **one JSON object on one line**: to the guard at most 4 KiB, from the guard at most 64 KiB. The format is defined once, as
+The guard's five lie in `/run/rospider/guard/`; those of the sensor programs in 11.6. All are Unix *stream* sockets, because SSH can forward those. A message is **one JSON object on one line**: to the guard at most 4 KiB, from the guard at most 64 KiB. The format is defined once, as
 Pydantic models, and exported as JSON Schema; the C++ reader is tested with the same good and bad examples (record [0005](docs/decisions/0005-local-sockets-with-json-lines.md)). The first message in each direction is `hello`.
 
 **Rules for every message.**
@@ -1233,7 +1234,7 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 - `stop` is acted on as soon as it is read, before any other waiting message. Each client may send 20 messages a round; one that sends more is disconnected. So nobody can bury a Stop.
 - Unknown message types, unknown fields in a command other than `stop`, and values that are not finite numbers are refused.
 
-`mcp.sock` lies in the same folder but carries MCP, not our messages (12.4).
+`mcp.sock` lies in `/run/rospider/` but carries MCP, not our messages (12.4).
 
 ### 11.5 Motion
 
@@ -1307,7 +1308,7 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
 
 ### 11.6 Sensors
 
-Every sensor program offers one socket with the same small protocol. Who may connect: the accounts of `web`, `ros-bridge` and `recorder`, and the owner, whose access exists for the bridge on a laptop. The sockets are not a public interface. A reader sends a line; the answer is a line and then the given number of bytes.
+Every sensor program offers one socket with the same small protocol. The robot file names it, and it lies in a folder of the same name: `lidar.sock` in `/run/rospider/sensors/lidar/`. Who may connect: the accounts of `web`, `ros-bridge` and `recorder`, and the owner, whose access exists for the bridge on a laptop. The sockets are not a public interface. A reader sends a line; the answer is a line and then the given number of bytes.
 
 ```json
 {"want":{"color":"jpeg","depth":"raw"},"after":412,"wait_ms":500}
@@ -1330,7 +1331,7 @@ All parts belong to one exposure; their bytes follow in this order, at most 8 Mi
 | `sound` | reserved for microphones |
 
 - The first answer on a connection also carries `lens` for each kind of picture: `fx`, `fy`, `cx`, `cy`, `distortion`. The camera program delivers depth laid over the color picture as a lens without distortion would show it, so the `distortion` of `depth` is five zeros also when that of `color` is not. All numbers are little endian. The clock is that of 11.4.
-- **A new sensor** is a new program with this socket and a `[[sensor]]` entry in the robot file. A new *kind* that is not a table also needs one converter in the bridge and one panel in the page.
+- **A new sensor** is a new program with this socket, its folder (13.3) and a `[[sensor]]` entry in the robot file. A new *kind* that is not a table also needs one converter in the bridge and one panel in the page.
 - **An owner's own sensor goes in through ROS**, beside the bridge in the ROS network. Then ROS programs see it, and page and Python client do not. Web, bridge and recorder read the list of sensors from the joined settings, not from fixed names.
 - Sound will return every block after number N that is still held, not the newest. This is an exception to rule 7 and is built with the first microphone.
 - If more than about four sensor programs of our own come to exist, this protocol has to be compared again with using ROS inside.
@@ -1711,11 +1712,11 @@ keep_gib = 4
 
 `walk_speed` caps forward and sideways speed alike; there is also `turn_speed`. A limit that leaves no room for a stored motion, such as standing up, is a mistake too.
 
-**What the programs read** is one file, `/run/rospider/settings.json`, written by `python -m rospider_os.settings join`: `owner` (the settings above with their defaults), `speed` (x, y, turn in force), `joint` (for each joint `limits` in force, `zero`, `offset`, `calibrated`), `tilt`, `origins` (which file set what), and `refused`, the list of mistakes. With a mistake the other fields hold the last good settings,
-kept in `/var/lib/rospider/settings-good.json`, and the guard does not arm while `refused` is not empty. While a release is on trial the file `/run/rospider/on-trial` exists, and the guard does not arm either.
+**What the programs read** is one file, `/run/rospider/settings/settings.json`, written by `python -m rospider_os.settings join`: `owner` (the settings above with their defaults), `speed` (x, y, turn in force), `joint` (for each joint `limits` in force, `zero`, `offset`, `calibrated`), `tilt`, `origins` (which file set what), and `refused`, the list of mistakes. With a mistake the other fields hold the last good settings,
+kept in `/var/lib/rospider/settings/settings-good.json`, and the guard does not arm while `refused` is not empty. The old file is removed before the new one is made: when `join` itself fails there is none, the programs start with the values of the release, page and log say why, and the guard does not arm. While a release is on trial the file `/run/rospider/on-trial` exists, and the guard does not arm either.
 
 ```toml
-# /var/lib/rospider/calibration.toml
+# /var/lib/rospider/web/calibration.toml
 format = 1
 [joint.lf_hip]
 range = [-0.52, 0.55]                # radians, corrected by zero
@@ -1732,7 +1733,7 @@ Later layers win over earlier ones, except that limits can only get tighter:
 |---|---|---|
 | Defaults | in the settings model | release |
 | Board file, robot file | in the release | release |
-| Calibration (10.5) | `/var/lib/rospider/calibration.toml` | `web`, from the guided page |
+| Calibration (10.5) | `/var/lib/rospider/web/calibration.toml` | `web`, from the guided page |
 | Owner's file | `/etc/rospider/robot.toml` | owner |
 | Secrets | `/etc/rospider/secrets/`, one file per use | setup service; `web` for password, program key and sign-in cookies |
 
@@ -1745,6 +1746,17 @@ Later layers win over earlier ones, except that limits can only get tighter:
   beside the earlier ones, so a mistyped one takes nothing away.
 
 ### 13.3 Files between host and release
+
+**Every program makes files only in folders of its own**, which the host makes for its account; nobody else can write there. The folders above them, with what the host tells, belong to the administrator. So no program can take a name that another one needs, not even while it is free. A new sensor program gets its folder the same way.
+
+| Account | Folders |
+|---|---|
+| administrator | `/run/rospider/`: `setup.json`, `on-trial`, `host-update`, `update.sock`, `mcp.sock`, and `release/`, where the release is mounted |
+| guard | `/run/rospider/guard/`: its sockets and notes |
+| settings | `/run/rospider/settings/`, `/var/lib/rospider/settings/` |
+| web | `/run/rospider/web/`: `api.sock`; `/var/lib/rospider/web/`: calibration and list of stops; `/etc/rospider/secrets/web/` |
+| camera, lidar | `/run/rospider/sensors/camera/`, `/run/rospider/sensors/lidar/` |
+| recorder | `/var/lib/rospider/recordings/` |
 
 The setup service (host) and `web`, `mcp` and `guard` (release) meet in these files. Names and content belong to the host's number (15.1).
 
@@ -1776,7 +1788,7 @@ The folder `web/` belongs to the account of `web`, `mcp/` to that of `mcp`; nobo
 | Matter | Rule |
 |---|---|
 | Open on a fresh system | SSH only, with a key; no password login, no root login. A firewall drops the rest, as a second barrier. That includes the answer to `robot-7f3a.local` (UDP 5353), so until the page is on, the owner takes the address from the robot's display |
-| Page | Off until the setup file switches it on. Then one HTTPS port, 8443, and the name are answered. Before that `web` runs, but listens only on a local socket file; programs can reach it through SSH: `ssh -L 8080:/run/rospider/api.sock robot` |
+| Page | Off until the setup file switches it on. Then one HTTPS port, 8443, and the name are answered. Before that `web` runs, but listens only on a local socket file; programs can reach it through SSH: `ssh -L 8080:/run/rospider/web/api.sock robot` |
 | Certificate | Made on the robot for its name. The browser warns at the first visit. The owner copies the certificate over SSH, or from the card, and installs it, and the warning does not return; or compares the fingerprint the browser shows with the one read over SSH or in `result.txt`. The key that signed it is deleted at once, so it can sign nothing else. It is valid for 825 days, the most Apple's systems accept, counted from the release's date if the clock is behind it. The system check tells 60 days before the end; a start in the last 30 days, or with a new name, makes a new one, and the browser warns once more |
 | Plain HTTP over the network | Not offered. A readable password is therefore impossible (record [0010](docs/decisions/0010-web-access.md)) |
 | Password | One, for the owner; no user names, no roles. None until the owner sets it; at least 15 characters, no other rules; stored as a slow salted hash: `scrypt` from Python's standard library with N=2^14, r=8, p=5, which needs 16 MiB [S9]. One check at a time for the whole robot, in a thread of its own; a few may wait, the rest are refused with `busy`. 10 attempts a minute per address, for IPv6 from outside the robot's own networks per /64; this slows new sign-ins only, never a browser that is signed in, so nobody can take Stop away |

@@ -86,7 +86,7 @@ async def run() -> None:
     joined = settings.load_joined()
     sensor = next(s for s in load_robot(joined.owner.robot).sensor if "color" in s.kinds)
     kinds: dict[str, tuple[Form, ...]] = {"color": ("raw", "jpeg"), "gray": ("raw",), "depth": ("raw", "png")}
-    server = SensorServer(paths.run_dir() / sensor.socket, sensor.frame, kinds, render)
+    server = SensorServer(paths.sensor_socket(sensor.socket), sensor.frame, kinds, render)
     await server.start()
     notify("READY=1")
     try:

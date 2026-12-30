@@ -113,7 +113,7 @@ async def test_a_fault_while_standing(folder: Path) -> None:
                 await lines.send(line(BLOCKED, reason="joint_blocked", part="lf_hip"))
             await asyncio.sleep(0.03)
 
-    async with guard(folder / "RUN/watch.sock", say), lidar(folder / "RUN/lidar.sock"):
+    async with guard(folder / "RUN/guard/watch.sock", say), lidar(folder / "RUN/sensors/lidar/lidar.sock"):
         await record(6)
     found = read(folder / "VAR/recordings")
     rounds = [m["round"] for m in found["/state"]]
@@ -143,7 +143,7 @@ async def test_events_alone_while_every_servo_is_limp(folder: Path) -> None:
                 await lines.send(line(EXAMPLES["event control_ended"]))
             await asyncio.sleep(0.03)
 
-    async with guard(folder / "RUN/watch.sock", say), lidar(folder / "RUN/lidar.sock"):
+    async with guard(folder / "RUN/guard/watch.sock", say), lidar(folder / "RUN/sensors/lidar/lidar.sock"):
         await record(4)
     found = read(folder / "VAR/recordings")
     assert set(found) == {"/hello", "/event"}
@@ -154,7 +154,7 @@ async def test_the_guard_starts_again(folder: Path) -> None:
     async def say(lines: Lines) -> None:
         await lines.send(line(EXAMPLES["event stopped"]))
 
-    async with guard(folder / "RUN/watch.sock", say):
+    async with guard(folder / "RUN/guard/watch.sock", say):
         await record(4)
     found = read(folder / "VAR/recordings")
     assert len(found["/event"]) >= 2

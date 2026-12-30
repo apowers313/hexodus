@@ -267,7 +267,7 @@ def test_accounts_device_rules_and_firewall_are_understood(root: Path, shown: Pa
     # The owner's account opens the sockets for the bridge on a laptop.
     members = {name: who.split(",") for name, _, _, who in (x.split(":") for x in accounts.stdout.splitlines())}
     assert "ubuntu" in members["rospider-ros"] and "ubuntu" in members["rospider-sensors"]
-    assert "ubuntu" not in members["rospider"] + members["rospider-web"]
+    assert "ubuntu" not in members["rospider-web"]
     rules = shown / "etc/udev/rules.d/71-rospider.rules"  # the sandbox does not have our accounts
     rules.write_text(re.sub('OWNER="rospider-[a-z]+"', 'OWNER="root"', rules.read_text()))
     others = sandbox(f"""set -e

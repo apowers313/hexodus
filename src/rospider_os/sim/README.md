@@ -88,7 +88,7 @@ servos, their stiffness and the friction of gears and feet are starting values t
 
 ## The simulated camera: format for `rospider-camera --source simulated`
 
-The simulator listens on the Unix stream socket **`camera-sim.sock` in the folder given with `--run`**. It plays the part of
+The simulator listens on the Unix stream socket **`camera-sim.sock` in the folder given with `--path`**. It plays the part of
 the camera library.
 
 - **Connected means started.** From the connection on, the simulator sends one set about ten times a second, without being

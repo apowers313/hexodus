@@ -54,7 +54,7 @@ def test_one_wrong_line_keeps_the_page_and_stops_the_motors(computer: Computer) 
     _start_again(computer)
     (mistake,) = _shown(computer)["mistakes"]
     assert (mistake["file"], mistake["line"]) == ("/etc/rospider/robot.toml", 6), mistake
-    assert json.loads((computer.run / "settings.json").read_text())["speed"]["x"] == 0.05  # the last good ones
+    assert json.loads((computer.run / "settings/settings.json").read_text())["speed"]["x"] == 0.05  # the last good ones
     refused = computer.arm()
     assert not refused["ok"] and refused["error"] == "settings_refused"
 
@@ -67,6 +67,25 @@ def test_one_wrong_line_keeps_the_page_and_stops_the_motors(computer: Computer) 
     until(lambda: computer.log("rospider-web.service").count("Connected to the guard") == 3)
     assert _shown(computer)["mistakes"] == []
     assert computer.arm()["ok"]
+
+
+def test_settings_that_could_not_be_joined_never_pass_for_todays(computer: Computer) -> None:
+    computer.calibrate()
+    _start(computer)
+    assert computer.arm()["ok"]
+
+    in_the_way = computer.run / "settings/settings.json.new"
+    in_the_way.mkdir()  # the program that joins ends with a fault
+    for unit in ("rospider-web.service", "rospider-guard.service"):
+        computer.end(unit)
+    computer.once("rospider-settings.service")
+    computer.start("rospider-guard.service")
+    computer.start("rospider-web.service")
+    until(lambda: computer.log("rospider-web.service").count("Connected to the guard") == 2)
+    (mistake,) = _shown(computer)["mistakes"]
+    assert "rospider-settings" in mistake["reason"], mistake
+    refused = computer.arm()
+    assert not refused["ok"] and refused["error"] == "settings_refused"
 
 
 DEEP, LONG = "x = " + "[" * 5000 + "]" * 5000, "x = " + "9" * 5000
@@ -104,7 +123,9 @@ def test_the_setup_file_on_the_card_neither(text: str) -> None:
 
 def test_a_card_that_takes_nothing_does_not_keep_the_programs_from_starting(home: Path) -> None:
     """A full card, or one that has made itself read-only. settings.json lies in memory."""
-    settings.last_good_path().with_name("settings-good.json.new").mkdir()  # for the administrator, too, no file
+    settings.last_good_path().with_name("settings-good.json.new").mkdir(
+        parents=True
+    )  # for the administrator, too, no file
     assert not settings.join_and_store().refused
     assert settings.load_joined().owner.robot == "rospider"
 

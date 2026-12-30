@@ -8,7 +8,7 @@ Few programs, small messages, 30 a second. Needed: the caller's identity, instan
 
 ## Decision
 
-Unix stream sockets in `/run/rospider/`, one per kind of caller. One JSON object per line, at most 4 KiB to the guard and 64 KiB from it. All times are on the robot's never-jumping clock, and every message says what it reads now. One schema source. Pictures use the same request line, followed by raw bytes.
+Unix stream sockets in `/run/rospider/guard/`, one per kind of caller. One JSON object per line, at most 4 KiB to the guard and 64 KiB from it. All times are on the robot's never-jumping clock, and every message says what it reads now. One schema source. Pictures use the same request line, followed by raw bytes.
 
 ## Rejected
 

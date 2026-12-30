@@ -91,7 +91,7 @@ def _calibration(joined: Joined, robot: RobotFile, state: State | None) -> Check
 
 def _settings(joined: Joined) -> CheckItem:
     found = settings.mistakes(joined)
-    text = f"{found[0]}. The last good settings are in use, and the robot does not move." if found else None
+    text = f"{found[0]}. The last good settings hold, if there are any, and the robot does not move." if found else None
     return _item("settings", "Settings", text, "Without mistakes.", "Correct the file, then restart the programs.")
 
 
@@ -153,7 +153,7 @@ def computer_items(certificate: Path | None) -> list[CheckItem]:
     """Blocking: call it in a thread."""
     set_ = clock_set()
     items = [
-        _storage(paths.var_dir()),
+        _storage(paths.var_dir() / "web"),
         _item("clock", "Clock", None if set_ else "The time is not set.", "Set.", "It is set from the internet."),
         _release((paths.PACKAGE / "__init__.py").stat().st_mtime),
         _host(),

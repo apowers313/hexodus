@@ -190,8 +190,11 @@ TEST_CASE("notes: damaged ones are no notes, a damaged stop is a stop, those of 
     CHECK(notes.read(4).stop.value_or(StopRecord{}).reason == "restarted");
     std::ofstream(folder / "guard-round.json") << "[1,2";
     CHECK_FALSE(notes.read(4).ending.has_value());
-    notes.stop(nullptr);
+    CHECK(notes.stop(nullptr));
     CHECK_FALSE(notes.read(4).stop.has_value());
+    std::filesystem::create_directories(folder / "guard-stop.json/in the way");
+    CHECK_FALSE(notes.stop(&stop));
+    CHECK_FALSE(notes.stop(nullptr));
   }
   std::filesystem::remove_all(folder);
 }

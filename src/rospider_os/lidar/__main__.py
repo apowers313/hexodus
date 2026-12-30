@@ -100,7 +100,7 @@ async def run(port: Path) -> None:
     if sensor is None:
         log.info("This robot has no lidar")
         return
-    server = SensorServer(paths.run_dir() / sensor.socket, sensor.frame, {"scan": ("raw",)}, render)
+    server = SensorServer(paths.sensor_socket(sensor.socket), sensor.frame, {"scan": ("raw",)}, render)
     await server.start()
     notify("READY=1")
     said = ""

@@ -104,6 +104,7 @@ void run_guard(const Options& options) {
   const auto driver = make_driver(clock, options.port, robot, file);
   const std::string boot = boot_id();
   const int signals = end_signals();
+  std::filesystem::create_directories(options.run);  // on the robot the host has made it, for this account
   Doors doors(options.run);
   Notes notes(options.run, boot);
   Core core(robot, *driver, doors, notes, {boot, ROSPIDER_VERSION});
@@ -116,7 +117,7 @@ void run_guard(const Options& options) {
 
   const ServiceManager service;
   service.tell("READY=1");
-  const std::filesystem::path trial = options.run / "on-trial";
+  const std::filesystem::path trial = options.run.parent_path() / "on-trial";  // made by the host
   RoundNumber told = -1;
   std::vector<pollfd> list;
   while (!core.ended()) {

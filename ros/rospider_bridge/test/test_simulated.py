@@ -50,7 +50,7 @@ def test_a_walk(states: list[ControlState], program: Program) -> None:
     trigger(program, "arm")
     trigger(program, "stand")
     wait_until(lambda: states[-1].posture == "standing" and states[-1].status == "ready", 20)
-    names = set(settings.description(settings.load_joined(Path(os.environ["ROSPIDER_RUN"]) / "settings.json")).joints)
+    names = set(settings.description(settings.load_joined()).joints)
     assert set().union(*(m.name for m in joints)) == names
     assert abs(sum(m.linear_acceleration.z for m in imu[-100:]) / 100 - 9.8) < 0.5
 

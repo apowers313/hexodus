@@ -122,6 +122,7 @@ class Protocol(H11Protocol):
 
 def local_listener(path: Path, door: Door) -> Listener:
     """Every account of the computer may connect, and still needs the key or the password."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.unlink(missing_ok=True)
     listener = Listener(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.door = door

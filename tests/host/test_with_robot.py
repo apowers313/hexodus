@@ -26,7 +26,7 @@ pytestmark = pytest.mark.skipif(not _built(), reason="the guard is not built: to
 
 def arm(run: Path) -> tuple[BlockingLines, str]:
     """As a ROS program would. Returns why it was refused, or nothing. Control ends with the connection."""
-    lines = BlockingLines(run / "ros.sock")
+    lines = BlockingLines(run / "guard/ros.sock")
     state: dict[str, Any] = {}
 
     def answer(kind: str, found: dict[str, Any]) -> dict[str, Any]:
@@ -55,7 +55,7 @@ def test_the_real_programs_pass_the_check_and_the_real_guard_holds_the_lock(comp
     with Simulation() as robot:
         place.run = robot.run
         description = paths.robot_dir("rospider") / "robot.json"
-        (robot.run / "robot.json").write_bytes(description.read_bytes())
+        (robot.run / "settings/robot.json").write_bytes(description.read_bytes())
         trial.remember_sensors(place)
         before = json.loads((place.host_var / "sensors.json").read_text())["present"]
         assert before  # the simulated robot has a camera or a lidar

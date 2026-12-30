@@ -88,13 +88,13 @@ Notes::Found Notes::read(std::size_t joints) const {
   return found;
 }
 
-void Notes::stop(const StopRecord* latched, const PersonsWill& will) {
-  if (folder_.empty()) return;
+bool Notes::stop(const StopRecord* latched, const PersonsWill& will) {
+  if (folder_.empty()) return true;
   const auto path = folder_ / kStopFile;
-  std::error_code ignored;
+  std::error_code error;
   if (latched == nullptr) {
-    std::filesystem::remove(path, ignored);
-    return;
+    std::filesystem::remove(path, error);
+    return !error;
   }
   json note = {{"boot", boot_},
                {"round", latched->round},
@@ -108,11 +108,12 @@ void Notes::stop(const StopRecord* latched, const PersonsWill& will) {
   if (latched->part) note["part"] = *latched->part;
   auto fresh = path;
   fresh += ".new";
-  {
-    std::ofstream stream(fresh, std::ios::trunc);
-    stream << note.dump() << "\n";
-  }
-  std::filesystem::rename(fresh, path, ignored);
+  std::ofstream stream(fresh, std::ios::trunc);
+  stream << note.dump() << "\n";
+  stream.close();
+  const bool whole = !stream.fail();
+  std::filesystem::rename(fresh, path, error);  // half a note, too: it counts as a stop
+  return whole && !error;
 }
 
 void Notes::round(RoundNumber round, Time now, const std::optional<Path>& ending) {

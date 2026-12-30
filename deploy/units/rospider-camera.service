@@ -6,22 +6,23 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=notify
-ExecStart=/opt/rospider/bin/rospider-camera --source aurora930 --robot /run/rospider/robot.json --settings /run/rospider/settings.json --run /run/rospider
+ExecStart=/opt/rospider/bin/rospider-camera --source aurora930 --robot /run/rospider/settings/robot.json --settings /run/rospider/settings/settings.json --run /run/rospider/sensors/camera
 User=rospider-camera
 Group=rospider-sensors
-SupplementaryGroups=rospider video render
+SupplementaryGroups=video render
 Environment=LD_LIBRARY_PATH=/opt/rospider/compute:/opt/rospider/gpu
 Restart=always
 RestartSec=3
 
 RootDirectory=/run/rospider/release
 MountAPIVFS=yes
-BindPaths=/run/rospider:/run/rospider:norbind
+BindReadOnlyPaths=/run/rospider:/run/rospider:norbind
+BindPaths=/run/rospider/sensors/camera
 BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
 BindReadOnlyPaths=/opt/rospider/camera
 PrivateTmp=yes
 ProtectSystem=strict
-ReadWritePaths=/run/rospider
+ReadWritePaths=/run/rospider/sensors/camera
 PrivateNetwork=yes
 NoNewPrivileges=yes
 WatchdogSec=30

@@ -75,7 +75,7 @@ class Recorder:
         """Reads what the guard says, as long as this program runs."""
         while True:
             with contextlib.suppress(OSError, LineTooLong):
-                lines = await Lines.connect(paths.run_dir() / "watch.sock")
+                lines = await Lines.connect(paths.guard_socket("watch"))
                 try:
                     await lines.send(Hello(t="hello", v=1, name="recorder").to_line())
                     while (line := await lines.read()) is not None:
@@ -90,7 +90,7 @@ class Recorder:
         while True:
             await self._active.wait()
             with contextlib.suppress(OSError, Refusal):
-                reader = await SensorReader.connect(paths.run_dir() / socket)
+                reader = await SensorReader.connect(paths.sensor_socket(socket))
                 number = None
                 try:
                     while self._active.is_set():

@@ -1,6 +1,6 @@
 """python -m rospider_os.web [--loopback PORT]
 
-Listens on /run/rospider/api.sock always; with HTTPS on port 8443 when the setup file switched the page on; and with
+Listens on /run/rospider/web/api.sock always; with HTTPS on port 8443 when the setup file switched the page on; and with
 --loopback in plain HTTP on 127.0.0.1, for the simulator.
 """
 
@@ -160,7 +160,7 @@ async def spare_the_battery(web: Web) -> None:
 async def serve(loopback: int | None = None) -> None:
     """Until SIGTERM or SIGINT."""
     web = Web(settings.load_joined(), read_setup())
-    local = paths.run_dir() / "api.sock"
+    local = paths.web_socket()
     listeners: list[socket.socket] = [local_listener(local, web.door)]
     if loopback is not None:
         listeners.append(network_listener("127.0.0.1", loopback, web.door))

@@ -197,7 +197,9 @@ class Core final : public EventSink {
   Client* find(ClientNumber client);
   const StopRecord* latched() const { return stopped_ && last_stop_ ? &*last_stop_ : nullptr; }
   bool person_stopped() const;
-  void note_stop() { notes_.stop(latched(), will_); }
+  void note_stop() {
+    if (!notes_.stop(latched(), will_)) out_.log("a restarted guard would not know whether a stop is latched: no note");
+  }
   // The sensor may fall silent after the robot was tilted. Then a person who looks at it decides, not the old value.
   bool counts_as_tilted(Time now) const;
   bool holds() const { return health_.supply() != Supply::off && health_.holds(); }

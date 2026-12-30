@@ -201,7 +201,7 @@ class Ros(Talk):
 
     def __init__(self, robot: Simulation) -> None:
         super().__init__()
-        self._socket = BlockingLines(robot.run / "ros.sock")
+        self._socket = BlockingLines(robot.run / "guard/ros.sock")
         self._send('{"t":"hello","v":1,"name":"rospider_bridge"}')
         self._begin()
 

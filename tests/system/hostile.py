@@ -138,7 +138,7 @@ class Hostile:
         state = {} if door == "service" else {"state": False}
         while self.left > 0:
             try:
-                lines = await Lines.connect(self.run / f"{door}.sock")
+                lines = await Lines.connect(self.run / f"guard/{door}.sock")
             except OSError:
                 await asyncio.sleep(0.05)
                 continue

@@ -385,7 +385,7 @@ async def test_a_graphics_processor_that_hangs(start: Start, recording: Path) ->
 
 async def test_the_simulator_sends_pictures(start: Start, tmp_path: Path) -> None:
     """The lines and bytes of src/rospider_os/sim/README.md, in pieces of any size."""
-    camera = start("simulated")
+    camera = start("simulated", "--path", str(tmp_path))
     reader = await camera.reader()
     assert await refused(reader, ask({"color": "raw"})) == "sensor_missing"
     y = np.arange(64 * 48, dtype=np.uint16).astype(np.uint8)

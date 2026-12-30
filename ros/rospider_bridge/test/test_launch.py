@@ -30,7 +30,7 @@ run, words = {run!r}, sys.argv[1:]
 with open({log!r}, "a") as log:
     print(json.dumps(words), file=log)
 if words[-1].startswith("cat "):
-    sys.stdout.write(open(run + "/settings.json").read())
+    sys.stdout.write(open(run + "/settings/settings.json").read())
     sys.exit()
 
 def copy(a, b):
@@ -185,7 +185,9 @@ def test_nothing_outlives_the_launch(program: Program, tmp_path: Path) -> None:
 
 def test_a_door_that_stays_shut(tmp_path: Path) -> None:
     """SSH lets nobody through whom the robot does not let through: every connection ends at once."""
-    door = socket.create_server(str(make_run_folder(tmp_path) / "ros.sock"), family=socket.AF_UNIX)
+    path = make_run_folder(tmp_path) / "guard/ros.sock"
+    path.parent.mkdir()
+    door = socket.create_server(str(path), family=socket.AF_UNIX)
 
     def turn_away() -> None:
         with contextlib.suppress(OSError):

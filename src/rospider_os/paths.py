@@ -8,8 +8,23 @@ TREE = PACKAGE.parents[1]  # the repository, when the package is used from it
 
 
 def run_dir() -> Path:
-    """Sockets and joined settings. In memory; the simulator uses a folder of its own."""
+    """What the host tells. In it a folder for each program that makes files, where nobody else can. In memory."""
     return Path(os.environ.get("ROSPIDER_RUN", "/run/rospider"))
+
+
+def guard_socket(name: str) -> Path:
+    """`web`, `ros`, `watch`, `motion` or `service`."""
+    return run_dir() / "guard" / f"{name}.sock"
+
+
+def web_socket() -> Path:
+    """The web program for clients on the robot."""
+    return run_dir() / "web/api.sock"
+
+
+def sensor_socket(name: str) -> Path:
+    """The `socket` of a sensor in the robot file: lidar.sock lies in the folder sensors/lidar/."""
+    return run_dir() / "sensors" / Path(name).stem / name
 
 
 def etc_dir() -> Path:
@@ -18,7 +33,7 @@ def etc_dir() -> Path:
 
 
 def var_dir() -> Path:
-    """What the robot keeps: calibration, recordings, the last good settings."""
+    """What the robot keeps, in a folder for each program: web/, settings/, recordings/."""
     return Path(os.environ.get("ROSPIDER_VAR", "/var/lib/rospider"))
 
 

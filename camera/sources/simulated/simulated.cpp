@@ -122,8 +122,8 @@ class Simulated : public Source {
 
 }  // namespace
 
-std::unique_ptr<Source> open_simulated(const std::string& run_folder) {
-  return std::make_unique<Simulated>(run_folder + "/camera-sim.sock");
+std::unique_ptr<Source> open_simulated(const std::string& folder) {
+  return std::make_unique<Simulated>(folder + "/camera-sim.sock");
 }
 
 }  // namespace rospider::camera

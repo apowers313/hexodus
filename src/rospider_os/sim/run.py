@@ -256,7 +256,7 @@ class Simulation:
         self.env = self._environment()
         try:
             self.robot = self._prepare(robot, gait, owner)
-            self.joined = settings.load_joined(self.run / "settings.json")
+            self.joined = settings.load_joined(self.run / "settings/settings.json")
             urdf = (self._robot_dir / "robot.urdf").read_text(encoding="utf-8")
             guard = str(paths.guard_program()) if programs is None or "guard" in programs else ""
             self.hardware = Hardware(self.robot, urdf, self.joined, self.run, physics=physics)
@@ -264,7 +264,7 @@ class Simulation:
             self._tidy()
             raise
         self.board, self.judge = self.hardware.board, self.hardware.board.judge
-        self.witness = Witness(self.run / "watch.sock", self.hardware)
+        self.witness = Witness(self.run / "guard/watch.sock", self.hardware)
         self.programs = {
             name: Program(name, command, self.env, self.logs / f"{name}.log")
             for name, command in self._commands(guard, physics).items()
@@ -316,7 +316,7 @@ class Simulation:
         """The files that the robot's card holds after setup and calibration."""
         if gait and not (gait / "__init__.py").is_file():
             raise FileNotFoundError(f"{gait} is not a gait: it has no __init__.py with a class Body")
-        for name in ("etc", "var", "robots", "logs"):
+        for name in ("etc", "var/web", "robots", "logs"):
             (self.folder / name).mkdir(parents=True, exist_ok=True)
         if isinstance(given, Path):
             robot = robotfile.load(given)
@@ -356,7 +356,7 @@ class Simulation:
 
     def _calibrate(self, robot: RobotFile) -> None:
         """The robot is delivered calibrated: full ranges, and the small errors that a calibration finds."""
-        if (self.folder / "var/calibration.toml").exists():
+        if (self.folder / "var/web/calibration.toml").exists():
             return  # a folder used before: its robot stays the same
         measured = CalibrationFile(
             format=1,
@@ -374,7 +374,7 @@ class Simulation:
             ),
         )
         text = settings.calibration_text(measured)
-        (self.folder / "var/calibration.toml").write_text(text, encoding="utf-8")
+        (self.folder / "var/web/calibration.toml").write_text(text, encoding="utf-8")
 
     def _join(self) -> None:
         command = [sys.executable, "-m", "rospider_os.settings", "join"]
@@ -383,10 +383,9 @@ class Simulation:
             raise SimulationFailed(f"The settings were refused:\n{done.stderr.strip()}")
 
     def _commands(self, guard: str, physics: bool) -> dict[str, list[str]]:
-        files = ["--robot", str(self._robot_dir / "robot.json"), "--settings", str(self.run / "settings.json")]
-        files += ["--run", str(self.run)]
+        files = ["--robot", str(self._robot_dir / "robot.json"), "--settings", str(self.run / "settings/settings.json")]
         found: dict[str, list[str]] = {}
-        found["guard"] = [guard, *files, "--port", str(self.hardware.board_path)]
+        found["guard"] = [guard, *files, "--run", str(self.run / "guard"), "--port", str(self.hardware.board_path)]
         python = {"motion": [], "web": ["--loopback", str(self.port)], "recorder": []}
         kinds = {kind for sensor in self.robot.sensor for kind in sensor.kinds} if physics else set[str]()
         if "scan" in kinds:
@@ -397,8 +396,10 @@ class Simulation:
         if "color" in kinds:
             built = [paths.PACKAGE / "bin/rospider-camera", paths.TREE / "build/dev/camera/rospider-camera"]
             program = next((str(p) for p in built if p.is_file()), None)
+            name = next(s.socket for s in self.robot.sensor if "color" in s.kinds)
+            camera = self.run / "sensors" / Path(name).stem
             found["camera"] = (
-                [program, "--source", "simulated", *files]
+                [program, "--source", "simulated", *files, "--run", str(camera), "--path", str(self.run)]
                 if program
                 else [sys.executable, "-m", "rospider_os.sim.pictures"]
             )

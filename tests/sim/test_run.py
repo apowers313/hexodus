@@ -52,12 +52,14 @@ def test_sensors_arrive_through_their_programs(compiled: bool) -> None:
         command = [sys.executable, "-m", "rospider_os.sim.pictures"]
         robot.programs["camera"] = Program("camera", command, robot.env, robot.logs / "camera.log")
     with robot:
-        item, data = _ask(robot.run / "lidar.sock", scan="raw")
+        item, data = _ask(robot.run / "sensors/lidar/lidar.sock", scan="raw")
         distances = np.frombuffer(data[0], "<f4")[: item.parts[0].count]
         assert item.frame == "lidar_link"
         assert np.nanmin(distances) > 0.05
         assert 1.4 < np.nanmedian(distances) < 3.5
-        item, (jpeg, gray, depth) = _ask(robot.run / "camera.sock", color="jpeg", gray="raw", depth="raw")
+        item, (jpeg, gray, depth) = _ask(
+            robot.run / "sensors/camera/camera.sock", color="jpeg", gray="raw", depth="raw"
+        )
         assert Image.open(io.BytesIO(jpeg)).size == (640, 400)
         assert len(gray) == 256000 and len(depth) == 512000
         assert item.parts[0].lens and item.parts[0].lens.fx == 422.0
@@ -67,7 +69,7 @@ def test_sensors_arrive_through_their_programs(compiled: bool) -> None:
         robot.kill("lidar")
         time.sleep(1.0)
         assert robot.programs["lidar"].pid not in (None, first)
-        _ask(robot.run / "lidar.sock", scan="raw")
+        _ask(robot.run / "sensors/lidar/lidar.sock", scan="raw")
         second = robot.programs["lidar"].pid
     assert not folder.exists()
     assert second and not Path(f"/proc/{second}").exists()

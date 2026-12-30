@@ -157,7 +157,7 @@ async def test_the_list_of_stops(robot: Robot) -> None:
         ("Too close", "lf_upper", clock.boot_id()),
         ("joint_blocked", "lf_hip", clock.boot_id()),
     ]
-    file = paths.var_dir() / "stops.json"
+    file = paths.var_dir() / "web/stops.json"
     await until(lambda: file.exists() and len(json.loads(file.read_text())["stops"]) == 2)
     assert Web(settings.load_joined()).stops.newest_first.stops == found
 

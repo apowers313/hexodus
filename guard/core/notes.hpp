@@ -1,4 +1,4 @@
-// What a restarted guard must know (9.6, 10.3): kept in memory under /run/rospider, gone after a restart of the
+// What a restarted guard must know (9.6, 10.3): kept in memory in /run/rospider/guard, gone after a restart of the
 // computer.
 #pragma once
 
@@ -41,7 +41,8 @@ class Notes {
   Notes& operator=(const Notes&) = delete;
 
   Found read(std::size_t joints) const;
-  void stop(const StopRecord* latched, const PersonsWill& will = {});          // null: cleared
+  // Null: cleared. False: it could not be kept.
+  bool stop(const StopRecord* latched, const PersonsWill& will = {});
   void round(RoundNumber round, Time now, const std::optional<Path>& ending);  // once a round
 
  private:

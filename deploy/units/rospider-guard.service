@@ -7,9 +7,9 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=notify
-ExecStart=/opt/rospider/bin/rospider-guard --robot /run/rospider/robot.json --settings /run/rospider/settings.json --run /run/rospider --port /dev/rospider/board
+ExecStart=/opt/rospider/bin/rospider-guard --robot /run/rospider/settings/robot.json --settings /run/rospider/settings/settings.json --run /run/rospider/guard --port /dev/rospider/board
 User=rospider-guard
-Group=rospider
+Group=rospider-guard
 # The guard gives each socket to the group of the one account that may connect, which only a member of that group can do.
 SupplementaryGroups=rospider-web rospider-ros rospider-motion rospider-watch
 Restart=always
@@ -17,11 +17,12 @@ RestartSec=200ms
 
 RootDirectory=/run/rospider/release
 MountAPIVFS=yes
-BindPaths=/run/rospider:/run/rospider:norbind
+BindReadOnlyPaths=/run/rospider:/run/rospider:norbind
+BindPaths=/run/rospider/guard
 BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
 PrivateTmp=yes
 ProtectSystem=strict
-ReadWritePaths=/run/rospider
+ReadWritePaths=/run/rospider/guard
 PrivateNetwork=yes
 CPUSchedulingPolicy=fifo
 CPUSchedulingPriority=50

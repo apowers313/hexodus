@@ -33,15 +33,15 @@ def owner_path() -> Path:
 
 
 def calibration_path() -> Path:
-    return paths.var_dir() / "calibration.toml"
+    return paths.var_dir() / "web/calibration.toml"
 
 
 def joined_path() -> Path:
-    return paths.run_dir() / "settings.json"
+    return paths.run_dir() / "settings/settings.json"
 
 
 def last_good_path() -> Path:
-    return paths.var_dir() / "settings-good.json"
+    return paths.var_dir() / "settings/settings-good.json"
 
 
 def load_board(name: str) -> BoardFile:
@@ -256,7 +256,11 @@ def _robots() -> list[str]:
 
 
 def join_and_store() -> Joined:
-    """At start: writes settings.json. After a mistake that is the last good one, with the mistakes in `refused`."""
+    """At start: writes settings.json. After a mistake that is the last good one, with the mistakes in `refused`.
+
+    The old file goes first: whatever happens here, no program shall take it for today's settings.
+    """
+    joined_path().unlink(missing_ok=True)
     try:
         joined = join()
         try:
@@ -301,8 +305,18 @@ def _write_text(path: Path, text: str) -> None:
 
 
 def load_joined(path: Path | None = None) -> Joined:
-    """What `join` wrote. Every program reads its settings here, once, at its start."""
-    return _read(path or joined_path())
+    """What `join` wrote. Every program reads its settings here, once, at its start.
+
+    When `join` could not finish, those of the release, as refused ones: the page opens and says so, and as the guard
+    finds no settings either, it does not arm.
+    """
+    try:
+        return _read(path or joined_path())
+    except FileNotFoundError:
+        if path:
+            raise
+        reason = "could not be checked and joined. The log of rospider-settings says why"
+        return defaults().model_copy(update={"refused": [{"file": "the settings", "path": "", "reason": reason}]})
 
 
 def mistakes(joined: Joined) -> list[Mistake]:

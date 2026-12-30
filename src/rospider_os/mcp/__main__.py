@@ -7,7 +7,7 @@ from rospider_os.mcp.tools import make_server
 
 
 def main() -> None:
-    os.environ.setdefault("ROSPIDER_ADDRESS", str(paths.run_dir() / "api.sock"))
+    os.environ.setdefault("ROSPIDER_ADDRESS", str(paths.web_socket()))
     make_server().run()
 
 

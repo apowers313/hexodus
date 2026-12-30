@@ -42,6 +42,8 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("run", "etc", "var"):
         (tmp_path / name).mkdir()
         monkeypatch.setenv(f"ROSPIDER_{name.upper()}", str(tmp_path / name))
+    for name in ("web", "settings"):
+        (tmp_path / "var" / name).mkdir()
     settings.owner_path().write_text(OWNER, encoding="utf-8")
     return tmp_path
 

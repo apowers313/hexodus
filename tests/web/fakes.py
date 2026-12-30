@@ -39,7 +39,7 @@ class Guard:
         self._ticks: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
-        self._server = LineServer(paths.run_dir() / "web.sock", self._handle, MAX_TO_GUARD)
+        self._server = LineServer(paths.guard_socket("web"), self._handle, MAX_TO_GUARD)
         await self._server.start()
         self._ticks = asyncio.create_task(self._run())
 
@@ -128,7 +128,7 @@ class Robot:
 
     def __init__(self, web: Web, guard: Guard, updates: UpdateService, camera: SensorServer[bytes]) -> None:
         self.web, self.guard, self.updates, self.camera = web, guard, updates, camera
-        self.socket = paths.run_dir() / "api.sock"
+        self.socket = paths.web_socket()
         self._clients: list[httpx.AsyncClient] = []
 
     def client(self, key: str | None = None, origin: str | None = "http://robot") -> httpx.AsyncClient:

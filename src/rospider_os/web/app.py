@@ -55,7 +55,8 @@ class Web:
     """Everything the program holds while it runs. Settings are read once, at the start."""
 
     def __init__(self, joined: Joined, setup: SetupResult | None = None) -> None:
-        run = paths.run_dir()
+        own = paths.var_dir() / "web"
+        own.mkdir(parents=True, exist_ok=True)
         self.secrets = paths.etc_dir() / "secrets/web"
         self.joined, self.setup = joined, setup
         self.robot = robotfile.load_robot(joined.owner.robot)
@@ -64,13 +65,13 @@ class Web:
         self.access = Access(self.secrets)
         self.connections = Connections()
         self.door = Door()
-        self.shared = Shared(run / "web.sock")
-        self.live = Live(run / "web.sock", self.shared)
-        self.sensors = Sensors(run, self.robot.sensor)
-        self.computer = Computer(self.info.board, paths.var_dir())
-        self.stops = StopList(paths.var_dir() / "stops.json")
+        self.shared = Shared(paths.guard_socket("web"))
+        self.live = Live(paths.guard_socket("web"), self.shared)
+        self.sensors = Sensors(self.robot.sensor)
+        self.computer = Computer(self.info.board, own)
+        self.stops = StopList(own / "stops.json")
         self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot, self.shared.cleared))
-        self.update_socket = run / "update.sock"
+        self.update_socket = paths.run_dir() / "update.sock"
 
     @property
     def certificate(self) -> Path | None:

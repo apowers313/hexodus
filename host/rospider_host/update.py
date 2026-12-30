@@ -203,7 +203,7 @@ class Service:
     def _lock_guard(self) -> None:
         """Only the guard knows whether a servo holds. The lock ends with this connection, or with the guard."""
         try:
-            self._guard = trial.Line(self.place.run / "service.sock")
+            self._guard = trial.Line(self.place.run / "guard/service.sock")
             self._guard.send({"t": "hello", "v": 1, "name": "update service", "state": False})
             self._guard.send({"t": "lock", "v": 1, "id": 1})
             while (answer := self._guard.until("result")).get("id") != 1:

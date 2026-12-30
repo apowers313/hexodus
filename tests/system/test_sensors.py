@@ -223,7 +223,7 @@ def render(_, kind, form):
                                 "seconds": 0.0}), bytes(8)
 
 async def main():
-    server = SensorServer(paths.run_dir() / "sonar.sock", "lidar_link", {"scan": ("raw",)}, render)
+    server = SensorServer(paths.sensor_socket("sonar.sock"), "lidar_link", {"scan": ("raw",)}, render)
     await server.start()
     while True:
         server.publish(None, clock.now())

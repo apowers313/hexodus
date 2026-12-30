@@ -6,11 +6,10 @@ The bytes are passed on without looking at them.
 import asyncio
 import contextlib
 from collections.abc import Mapping
-from pathlib import Path
 
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from rospider_os import clock
+from rospider_os import clock, paths
 from rospider_os.messages import MAX_TO_GUARD, Refusal, parse
 from rospider_os.messages.sensors import Form, SensorError, SensorRequest
 from rospider_os.robotfile.model import Sensor
@@ -35,8 +34,7 @@ def sensor_error(refusal: Refusal) -> str:
 
 
 class Sensors:
-    def __init__(self, folder: Path, sensors: list[Sensor]) -> None:
-        self._folder = folder
+    def __init__(self, sensors: list[Sensor]) -> None:
         self._known = {sensor.name: sensor for sensor in sensors}
 
     def _sensor(self, name: str) -> Sensor:
@@ -53,7 +51,7 @@ class Sensors:
 
     async def _connect(self, sensor: Sensor) -> SensorReader:
         try:
-            return await SensorReader.connect(self._folder / sensor.socket)
+            return await SensorReader.connect(paths.sensor_socket(sensor.socket))
         except OSError:
             raise _not_running() from None
 

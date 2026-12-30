@@ -50,7 +50,7 @@ def check(place: Place, version: str, sensors_before: list[str]) -> str:
     back and never ends the judge.
     """
     try:
-        joints = guard(place.run / "watch.sock", version)
+        joints = guard(place.run / "guard/watch.sock", version)
     except Refused as refused:
         return str(refused)
     except (OSError, ValueError) as error:
@@ -59,7 +59,7 @@ def check(place: Place, version: str, sensors_before: list[str]) -> str:
         return f"The safety program gives an answer that nobody understands: {error!r}"
     if not joints and JOINTS in sensors_before:
         return "Not every joint answers, though the servos may have power."
-    if not web(place.run / "api.sock"):
+    if not web(place.run / "web/api.sock"):
         return "The web program does not answer."
     if missing := [name for name in sensors_before if name != JOINTS and name not in sensors(place)]:
         return f"These sensors sent data before and send none now: {', '.join(missing)}"
@@ -96,10 +96,10 @@ def web(path: Path) -> bool:
 def sensors(place: Place) -> list[str]:
     """Names of the sensors that deliver something now. robot.json is the description of the running robot."""
     found: list[str] = []
-    described: Any = read_json(place.run / "robot.json").get("sensor")
+    described: Any = read_json(place.run / "settings/robot.json").get("sensor")
     for sensor in cast(list[Any], described) if isinstance(described, list) else []:
         try:
-            with Line(place.run / sensor["socket"], 12) as line:
+            with Line(place.run / "sensors" / Path(sensor["socket"]).stem / sensor["socket"], 12) as line:
                 line.send({"want": {sensor["kinds"][0]: "raw"}, "wait_ms": 5000})
                 if "number" in line.read():
                     found.append(sensor["name"])
@@ -112,7 +112,7 @@ def remember_sensors(place: Place) -> None:
     """What works now must work with the next release. What is silent now, such as a board without power, need not."""
     present = sensors(place)
     try:
-        if guard(place.run / "watch.sock"):
+        if guard(place.run / "guard/watch.sock"):
             present.append(JOINTS)
     except Exception:  # the running release may be the broken one
         pass

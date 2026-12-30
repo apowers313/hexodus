@@ -60,7 +60,7 @@ class FakeGuard:
         self._until = self._heard = 0.0
         self._lines: Lines | None = None
         self._clients = 0
-        self._server = LineServer(run / "ros.sock", self._serve, 4096)
+        self._server = LineServer(run / "guard/ros.sock", self._serve, 4096)
 
     async def run(self) -> None:
         await self._server.start()
@@ -255,7 +255,7 @@ class FakeRobot:
     """Everything a robot has at its sockets, in a thread of its own."""
 
     def __init__(self, run: Path) -> None:
-        self.joined = settings.load_joined(run / "settings.json")
+        self.joined = settings.load_joined(run / "settings/settings.json")
         self.guard = FakeGuard(run, self.joined)
         self._run, self._loop = run, asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._main)
@@ -264,7 +264,7 @@ class FakeRobot:
 
     def __enter__(self) -> "FakeRobot":
         self._thread.start()
-        while not (self._run / "ros.sock").exists():
+        while not (self._run / "guard/ros.sock").exists():
             time.sleep(0.01)
         return self
 
@@ -294,7 +294,8 @@ class FakeRobot:
                 render = self._scan if sensor.kinds == ["scan"] else _picture
                 forms = {k: ("raw", "jpeg") if k == "color" else ("table",) if k == "features" else ("raw",)
                          for k in sensor.kinds}  # fmt: skip
-                tasks.create_task(self._sensor(sensor.name, self._run / sensor.socket, sensor.frame, forms, render))
+                path = self._run / "sensors" / Path(sensor.socket).stem / sensor.socket
+                tasks.create_task(self._sensor(sensor.name, path, sensor.frame, forms, render))
 
     async def _sensor(self, name: str, path: Path, frame: str, forms: Any, render: Any) -> None:
         server = SensorServer[int](path, frame, forms, render)

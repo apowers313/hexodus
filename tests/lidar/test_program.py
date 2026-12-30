@@ -68,7 +68,7 @@ async def connect(path: Path) -> SensorReader:
 async def test_scans_a_lost_port_and_an_orderly_end(folders: Path, tmp_path: Path) -> None:
     device = tmp_path / "lidar"
     async with program(device) as process:
-        reader = await connect(folders / "lidar.sock")
+        reader = await connect(folders / "sensors/lidar/lidar.sock")
         with pytest.raises(Refusal, match="sensor_missing"):  # it has started before the lidar was there
             await reader.ask(SCAN)
         for _ in range(2):  # plugged in, pulled out, plugged in again
@@ -104,7 +104,7 @@ async def test_scans_a_lost_port_and_an_orderly_end(folders: Path, tmp_path: Pat
         await reader.close()
         process.send_signal(signal.SIGTERM)
         assert await asyncio.wait_for(process.wait(), 5) == 0
-        assert not (folders / "lidar.sock").exists()
+        assert not (folders / "sensors/lidar/lidar.sock").exists()
 
 
 async def test_a_robot_without_a_lidar(folders: Path) -> None:

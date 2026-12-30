@@ -34,7 +34,9 @@ def settings_of(robot: str) -> str:
     """The joined settings of a robot that is reached through SSH."""
     if robot.startswith("-"):
         raise RuntimeError(f"{robot!r} is not the name of a robot")
-    answer = subprocess.run([*SSH, robot, f"cat {THERE}/settings.json"], capture_output=True, text=True, timeout=30)
+    answer = subprocess.run(
+        [*SSH, robot, f"cat {THERE}/settings/settings.json"], capture_output=True, text=True, timeout=30
+    )
     if answer.returncode:
         raise RuntimeError(f"The settings of {robot} could not be read: {answer.stderr.strip()}")
     return answer.stdout

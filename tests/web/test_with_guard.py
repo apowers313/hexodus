@@ -242,7 +242,7 @@ async def test_pages_find_room_beside_every_program(robot: Simulation) -> None:
     clients += [await page.open("Desktop") for _ in range(9)]
     full = "Too many pages and programs are connected to the robot. Close one of them first."
     with pytest.raises(Refusal, match=full) as refused:
-        await guard.connect(robot.run / "web.sock", WebHello(t="hello", v=1))
+        await guard.connect(robot.run / "guard/web.sock", WebHello(t="hello", v=1))
     assert refused.value.code == "busy"
     address = robot.address.replace("http", "ws") + "/api/v1/live"
     async with connect(address, additional_headers=await page.cookie("Laptop")) as late:

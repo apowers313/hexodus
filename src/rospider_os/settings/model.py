@@ -92,7 +92,7 @@ class Tilt(FileModel):
 
 
 class CalibrationFile(FileModel):
-    """/var/lib/rospider/calibration.toml."""
+    """/var/lib/rospider/web/calibration.toml."""
 
     format: Literal[1]
     joint: dict[Id, JointCalibration] = Field(default_factory=dict[Id, JointCalibration])
@@ -144,7 +144,7 @@ class JointInForce(FileModel):
 
 
 class Joined(FileModel):
-    """/run/rospider/settings.json: what every program reads at its start."""
+    """/run/rospider/settings/settings.json: what every program reads at its start."""
 
     format: Literal[1] = 1
     owner: OwnerFile  # as used, defaults filled in

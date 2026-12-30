@@ -19,7 +19,7 @@ class Place:
     def __init__(self, root: Path = Path("/")) -> None:
         self.root = root
         self.etc = root / "etc/rospider"  # the owner's files; secrets/ in it
-        self.run = root / "run/rospider"  # shared with the programs of the release
+        self.run = root / "run/rospider"  # what the programs of the release read; each has a folder of its own in it
         self.host_etc = root / "etc/rospider-host"  # host.json, board.toml, allowed-signers, release-page
         self.host_run = root / "run/rospider-host"  # in memory, only for the administrator
         self.host_var = root / "var/lib/rospider-host"  # releases, and what the setup file set

@@ -107,7 +107,7 @@ class Bridge:
         self._driver = Driver(self._robot, self._hint)
         self._clock = convert.WallClock()
         self._walked = convert.Walked()
-        self._guard = Guard(paths.run_dir() / "ros.sock", f"ROS on {socket.gethostname()}"[:40], self._heard)
+        self._guard = Guard(paths.guard_socket("ros"), f"ROS on {socket.gethostname()}"[:40], self._heard)
         self._hints: dict[str, float] = {}
         self._senders: dict[bytes, float] = {}  # who sent cmd_vel, and when
         self._last: State | None = None
@@ -208,7 +208,7 @@ class Bridge:
     def _sensor_topics(self) -> list[Stream]:
         make, streams = self.node.create_publisher, list[Stream]()
         for sensor in self._file.sensor:
-            path, name = paths.run_dir() / sensor.socket, sensor.name
+            path, name = paths.sensor_socket(sensor.socket), sensor.name
             topics, jpeg = list[Topic](), list[Topic]()
             for kind in sensor.kinds:
                 if kind == "scan":

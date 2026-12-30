@@ -21,7 +21,7 @@ from rospider_os.web.door import local_listener
 
 @pytest.fixture
 def folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    for name in ("run", "etc/secrets/web", "var"):
+    for name in ("run", "etc/secrets/web", "var/web"):
         (tmp_path / name).mkdir(parents=True)
     for name in ("run", "etc", "var"):
         monkeypatch.setenv(f"ROSPIDER_{name.upper()}", str(tmp_path / name))
@@ -54,13 +54,13 @@ async def robot(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator
     joined = settings.join_and_store()
     guard, updates = Guard(list(joined.joint)), UpdateService()
     kinds: dict[str, tuple[Form, ...]] = {"color": ("raw", "jpeg"), "gray": ("raw",), "depth": ("raw", "png")}
-    camera = SensorServer[bytes](paths.run_dir() / "camera.sock", "camera_color", kinds, _picture)
+    camera = SensorServer[bytes](paths.sensor_socket("camera.sock"), "camera_color", kinds, _picture)
     await guard.start()
     await updates.start()
     await camera.start()
     web = Web(joined)
     server = make_server(web)
-    listener = local_listener(paths.run_dir() / "api.sock", web.door)
+    listener = local_listener(paths.web_socket(), web.door)
     tasks = [asyncio.create_task(web.shared.run()), asyncio.create_task(server.serve([listener]))]
     await asyncio.wait_for(server.open.wait(), 5)
     robot = Robot(web, guard, updates, camera)

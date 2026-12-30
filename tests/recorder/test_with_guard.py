@@ -33,7 +33,7 @@ def until(true: Callable[[], object], seconds: float = 20) -> None:
 
 def arm(robot: Simulation) -> BlockingLines:
     """As a ROS program would. Control ends with the connection."""
-    lines = BlockingLines(robot.run / "ros.sock")
+    lines = BlockingLines(robot.run / "guard/ros.sock")
 
     def ask(t: str, **more: Any) -> dict[str, Any]:
         lines.send(json.dumps({"t": t, "v": 1, "id": 1, "seen": robot.witness.state["round"]} | more).encode() + b"\n")

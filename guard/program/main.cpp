@@ -12,7 +12,7 @@ constexpr auto kUsage =
     "rospider-guard --robot FILE --settings FILE --run FOLDER --port DEVICE\n"
     "  --robot     robot.json: the robot, made from robot.toml\n"
     "  --settings  settings.json: the checked settings and calibration\n"
-    "  --run       folder for the sockets and for what a restarted guard must know\n"
+    "  --run       folder for the sockets and for what a restarted guard must know. Beside it the host makes on-trial\n"
     "  --port      serial port of the control board. It may be missing at the start\n";
 }
 

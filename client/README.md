@@ -18,7 +18,7 @@ with Robot() as robot, robot.control("first walk") as c:
 
 | | From the argument | else from | else |
 |---|---|---|---|
-| Address | `Robot("https://robot-7f3a.local:8443")` | `ROSPIDER_ADDRESS` | the socket `/run/rospider/api.sock` on the robot |
+| Address | `Robot("https://robot-7f3a.local:8443")` | `ROSPIDER_ADDRESS` | the socket `/run/rospider/web/api.sock` on the robot |
 | Program key, made on the page under Settings | `Robot(key="...")` | `ROSPIDER_KEY` | the file `~/.config/rospider/key`, readable by you alone |
 | The robot's certificate, for `https` | | `ROSPIDER_CERTIFICATE`, a file name | `~/.config/rospider/certificate.pem` |
 

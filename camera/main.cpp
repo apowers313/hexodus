@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <csignal>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -24,8 +25,8 @@ using namespace rospider::camera;
 
 constexpr const char* kUsage =
     "Usage: rospider-camera --source aurora930|recorded|simulated --robot FILE --settings FILE --run FOLDER\n"
-    "                       [--path FOLDER]   the recording; for aurora930 where the camera library lies\n"
-    "                                         (default: /opt/rospider/camera)\n";
+    "                       [--path FOLDER]   the recording; the socket of the simulator; for aurora930 where the\n"
+    "                                         camera library lies (default: /opt/rospider/camera)\n";
 
 struct WrongUse : std::runtime_error {
   using std::runtime_error::runtime_error;
@@ -50,12 +51,12 @@ std::map<std::string, std::string> read_options(int argc, char** argv) {
 MakeSource choose_source(const std::map<std::string, std::string>& options) {
   const std::string& name = options.at("--source");
   const auto path = options.find("--path");
-  if (name == "simulated") return [run = options.at("--run")] { return open_simulated(run); };
   if (name == "aurora930") {
     return [folder = path != options.end() ? path->second : "/opt/rospider/camera"] { return open_aurora930(folder); };
   }
-  if (name != "recorded") throw WrongUse("There is no source " + name);
-  if (path == options.end()) throw WrongUse("--source recorded needs --path");
+  if (name != "recorded" && name != "simulated") throw WrongUse("There is no source " + name);
+  if (path == options.end()) throw WrongUse("--source " + name + " needs --path");
+  if (name == "simulated") return [folder = path->second] { return open_simulated(folder); };
   return [folder = path->second] { return open_recorded(folder); };
 }
 
@@ -98,6 +99,7 @@ int run(int argc, char** argv) {
   }
   const int end = open_signals();
   const std::string& folder = options.at("--run");
+  std::filesystem::create_directories(folder);  // on the robot the host has made it, for this account
   const HangNotes notes(folder + "/camera-gpu-hung");
   const bool processor_only = notes.too_many();
   if (processor_only) {

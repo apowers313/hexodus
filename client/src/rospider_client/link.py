@@ -24,7 +24,7 @@ from websockets.sync.connection import Connection
 from rospider_client.errors import ConnectionLost, NotSignedIn, Refused, RobotError, from_answer
 from rospider_client.model import Event, event
 
-LOCAL_SOCKET = "/run/rospider/api.sock"
+LOCAL_SOCKET = "/run/rospider/web/api.sock"
 API = "/api/v1/"
 INTERFACE = "1"  # the major version this package speaks (section 15.3)
 KEEP = 0.1  # seconds between two `keep`

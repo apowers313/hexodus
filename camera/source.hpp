@@ -30,7 +30,7 @@ class Source {
 using MakeSource = std::function<std::unique_ptr<Source>()>;  // throws SourceError
 
 std::unique_ptr<Source> open_recorded(const std::string& folder);
-std::unique_ptr<Source> open_simulated(const std::string& run_folder);
+std::unique_ptr<Source> open_simulated(const std::string& folder);
 std::unique_ptr<Source> open_aurora930(const std::string& library_folder);
 
 }  // namespace rospider::camera

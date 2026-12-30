@@ -94,7 +94,7 @@ async def test_the_program_starts_and_ends_in_good_order(secrets: Path, page: bo
             program.send_signal(signal.SIGTERM)
             async with asyncio.timeout(10):
                 assert await program.wait() == 0
-        assert not (paths.run_dir() / "api.sock").exists()
+        assert not paths.web_socket().exists()
         assert program.stderr
         said = (await program.stderr.read()).decode()
         assert "Traceback" not in said and ("cannot be opened to the network" in said) == bool(page), said

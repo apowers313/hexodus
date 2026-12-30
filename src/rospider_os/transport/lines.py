@@ -86,6 +86,7 @@ class LineServer:
         self._server = await asyncio.start_unix_server(self._connected, sock=listener, limit=self._limit)
 
     def _bind(self) -> socket.socket:
+        self._path.parent.mkdir(parents=True, exist_ok=True)  # on the robot the host has made it, for this account
         self._path.unlink(missing_ok=True)  # left over from a program that was killed
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         old = os.umask(0o777 & ~self._mode)

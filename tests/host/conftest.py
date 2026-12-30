@@ -57,7 +57,8 @@ class Computer:
         self.place = Place(root)
         self.calls_file = root / "calls"
         self.calls_file.touch()
-        for folder in (self.place.run, self.place.host_run, self.place.host_var, self.place.host_etc):
+        own = [self.place.run / name for name in ("guard", "settings", "web", "sensors/lidar")]
+        for folder in (*own, self.place.host_run, self.place.host_var, self.place.host_etc):
             folder.mkdir(parents=True)
         (self.place.host_etc / "host.json").write_text(json.dumps({"board": "test-board", "owner": "owner"}))
         self.listeners: list[socket.socket] = []

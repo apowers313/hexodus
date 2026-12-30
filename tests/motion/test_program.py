@@ -95,7 +95,9 @@ def program(**more: Any) -> Generator[subprocess.Popen[str]]:
 @pytest.fixture
 def listener(folders: Path) -> Iterator[socket.socket]:
     with socket.socket(socket.AF_UNIX) as listening:
-        listening.bind(str(folders / "RUN/motion.sock"))
+        door = folders / "RUN/guard/motion.sock"
+        door.parent.mkdir()
+        listening.bind(str(door))
         listening.listen()
         listening.settimeout(20)
         yield listening
