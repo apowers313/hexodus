@@ -258,6 +258,12 @@ export function LimbDrawing({ angles, target }: { angles: Record<string, number>
       .join('L');
   const ghost = target === undefined ? [] : links({ ...angles, ...info.poses[target] }).chain;
   const eye = places.get(info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
+  const holds =
+    eye &&
+    chain.slice(0, -1).reduce((best, p) => {
+      const far = (q: typeof p) => Math.hypot(q.at[0] - eye.at[0], q.at[2] - eye.at[2]);
+      return far(p) < far(best) ? p : best;
+    });
   const floor = Math.min(-0.05, ...[...places.values()].map((p) => p.at[2]));
   const legs = info.legs
     .filter((l) => l.hip_at[1] > 0)
@@ -315,6 +321,7 @@ export function LimbDrawing({ angles, target }: { angles: Record<string, number>
         </g>
       )}
       <g className="arm">
+        {eye && holds && <path className="legline" d={line([holds, eye])} />}
         <path className="bone" d={line(chain.slice(0, -1))} />
         <path className="bone2" d={line(chain.slice(0, -1))} />
         {chain.slice(0, -2).map((p, i) => (

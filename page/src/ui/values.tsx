@@ -1,11 +1,11 @@
 // The rows with one value for each part, and what a click on a value explains: what it is, what it is made from, how old it is.
 import type { ReactNode } from 'react';
 import { limbWords } from '../robot/moves.ts';
-import { direction, nearest, readScan } from '../robot/sensors.ts';
+import { direction } from '../robot/sensors.ts';
 import { blind, deg, faultCount, type Level, other, stateWords, isDown, upper, nameOf } from '../robot/words.ts';
 import { type App, useApp, useFeed } from './app.ts';
 import { Mark, Open } from './buttons.tsx';
-import { cameraOf, scannerOf } from './pictures.tsx';
+import { cameraOf, nearestTo, scannerOf } from './pictures.tsx';
 
 export type Topic =
   | 'state'
@@ -81,7 +81,7 @@ export function useNearest(every = 1000): { text: string; age?: number; rate: nu
   const reading = useFeed(scannerOf(app.info)?.name, { scan: 'raw' }, every);
   if (blind(app.view) || !reading.item || (reading.age ?? 99) > 10) return { text: NONE, rate: 0 };
   if ((reading.age ?? 0) > 1) return { text: 'Paused', age: reading.age, rate: 0 };
-  const near = nearest(readScan(reading.item));
+  const near = nearestTo(app, reading.item);
   return {
     text: near ? `${near[1].toFixed(2)} m ${direction(near[0])}` : 'Nothing near',
     age: reading.age,

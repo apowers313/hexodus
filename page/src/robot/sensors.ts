@@ -1,4 +1,5 @@
 // Pictures and scans: asked for one at a time on a connection of their own, so that they never delay state or Stop.
+import type { RobotInfo } from '../contract/http.ts';
 import type { SensorIn } from '../contract/sensors.in.ts';
 import type { Part, SensorItem, SensorOut } from '../contract/sensors.out.ts';
 
@@ -173,8 +174,35 @@ export function readScan(item: Item): Scan {
   }
   return { points };
 }
-export function nearest(scan: Scan): [number, number] | undefined {
-  return scan.points.reduce<[number, number] | undefined>((best, p) => (!best || p[1] < best[1] ? p : best), undefined);
+/** Along a drawn leg and around the lidar, this near is the robot itself. */
+const SELF = 0.05; // meters
+const LEG = 0.137; // meters from hip to foot in the pose of standing
+/** The nearest thing that is not the robot. `seat`: where on the robot the lidar stands, ahead and left. */
+export function nearest(
+  scan: Scan,
+  { outline, legs }: Pick<RobotInfo, 'outline' | 'legs'>,
+  [ahead = 0, left = 0]: readonly number[] = [],
+): [number, number] | undefined {
+  // ponytail: legs as straight lines outward and slightly along; from the measured angles if a swung leg shows up
+  const own = ([a, d]: [number, number]) => {
+    const [x, y] = [ahead + d * Math.cos(a), left + d * Math.sin(a)];
+    let inside = d < SELF;
+    outline.forEach(([x1, y1], i) => {
+      const [x2 = 0, y2 = 0] = outline.at(i - 1) ?? [];
+      if (y1 > y !== y2 > y && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1) inside = !inside;
+    });
+    return (
+      inside ||
+      legs.some(({ hip_at: [hx, hy] }) => {
+        const out = Math.atan2(hy, hx / 2);
+        const along = Math.min(LEG, Math.max(0, (x - hx) * Math.cos(out) + (y - hy) * Math.sin(out)));
+        return Math.hypot(x - hx - along * Math.cos(out), y - hy - along * Math.sin(out)) < SELF;
+      })
+    );
+  };
+  return scan.points
+    .filter((p) => !own(p))
+    .reduce<[number, number] | undefined>((best, p) => (!best || p[1] < best[1] ? p : best), undefined);
 }
 const AROUND = ['ahead', 'ahead left', 'left', 'behind left', 'behind', 'behind right', 'right', 'ahead right'];
 export const direction = (angle: number) => AROUND[((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8] ?? '';

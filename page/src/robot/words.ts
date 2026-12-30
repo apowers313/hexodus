@@ -383,6 +383,9 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
   return { red: false, title: stoppedBy(stop?.by, view.hello?.name), body: rest };
 }
 /** "Stopped" on the computer that did it, and on the others where it came from. */
+/** Why the robot stopped itself, to follow "Stopped". */
+export const whyOf = (reason: string | undefined) =>
+  `: ${lower(bare((errors.reasons as Record<string, string>)[reason ?? ''] ?? 'fault'))}`;
 export function stoppedBy(by: Party | undefined, me: string | undefined): string {
   if (!by || by.kind === 'guard' || (by.kind === 'page' && by.name === me)) return 'Stopped';
   if (by.kind === 'page') return `Stopped from ${by.name}`;
@@ -445,7 +448,7 @@ export function eventEntry(event: Event, view: View, info: RobotInfo, at: number
   const line = (kind: Entry['kind'], text: string, more?: string): Entry => ({ at, text, kind, from, more });
   switch (event.what) {
     case 'stopped': {
-      const why = by?.kind === 'guard' ? `: ${lower(bare(reason ?? 'fault'))}` : '';
+      const why = by?.kind === 'guard' ? whyOf(event.reason) : '';
       return line('stop', stoppedBy(by, me) + why, event.part && jointTitle(info, event.part));
     }
     case 'stop_cleared':

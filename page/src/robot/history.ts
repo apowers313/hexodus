@@ -11,6 +11,7 @@ import {
   stateWords,
   stoppedBy,
   upper,
+  whyOf,
   bare,
   walkedWords,
 } from './words.ts';
@@ -92,7 +93,8 @@ export class History {
       if (!stop.time) return [];
       const from =
         stop.by.kind === 'page' && stop.by.name === me ? '' : stop.by.kind === 'guard' ? 'Robot' : stop.by.name;
-      return [{ at: Date.parse(stop.time), text: stoppedBy(stop.by, me), kind: 'stop', from }];
+      const why = stop.by.kind === 'guard' ? whyOf(stop.reason) : '';
+      return [{ at: Date.parse(stop.time), text: stoppedBy(stop.by, me) + why, kind: 'stop', from }];
     });
     const first = Math.min(...this.log.map((e) => e.at), Date.now());
     this.log = [...this.log, ...older.filter((e) => e.at < first - 1000)].sort((a, b) => b.at - a.at).slice(0, KEEP);

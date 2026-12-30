@@ -4,12 +4,12 @@ import { floorInView, lookDown, measured, steer, toPose, walk, type Speed, type 
 import { ready, slow, useApp, useFeed } from '../ui/app.ts';
 import { LieButton, NextStep } from '../ui/banner.tsx';
 import { Button, Move, Seg, Switch } from '../ui/buttons.tsx';
-import { AroundPicture, cameraOf, CameraPicture, healthOf, scannerOf } from '../ui/pictures.tsx';
+import { AroundPicture, cameraOf, CameraPicture, healthOf, nearestTo, scannerOf } from '../ui/pictures.tsx';
 import { pictureEvery } from '../ui/app.ts';
 import { press, stepOnce } from '../ui/press.ts';
 import { MoveSign } from '../ui/signs.tsx';
 import { speedText, tiltText, useExplain } from '../ui/values.tsx';
-import { direction, nearest, readScan } from '../robot/sensors.ts';
+import { direction } from '../robot/sensors.ts';
 import { blind } from '../robot/words.ts';
 
 const WAYS: { way: Walk; key: string; name: string }[] = [
@@ -88,7 +88,7 @@ export function Drive() {
   // leaving the screen is letting go
   useEffect(() => () => live.letGo(), [live]);
 
-  const near = scan.item && (scanning === 'live' || scanning === 'paused') ? nearest(readScan(scan.item)) : undefined;
+  const near = scan.item && (scanning === 'live' || scanning === 'paused') ? nearestTo(app, scan.item) : undefined;
   const nearText =
     scanning === 'paused'
       ? 'Paused'

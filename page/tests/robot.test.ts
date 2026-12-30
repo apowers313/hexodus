@@ -119,10 +119,17 @@ describe('sensors', () => {
         ],
       ]),
     } as never);
-    const [angle, far] = nearest(scan) ?? [];
+    const [angle, far] = nearest(scan, robot().info, [0.09, 0]) ?? [];
     expect(far).toBeCloseTo(0.41, 1);
     expect(angle).toBeGreaterThan(0); // the box stands ahead, a little to the left
     expect(angle).toBeLessThan(Math.PI / 2);
+  });
+  it('does not take the robot itself for the nearest thing', () => {
+    const seat = [0.0903, 0]; // the hits below are from the simulated robot with its limb before the lidar
+    const own: [number, number][] = [[0.6, 0.033], [1.3, 0.083], [-1.03, 0.119], [-1.2, 0.08], [2, 0.05]]; // prettier-ignore
+    expect(nearest({ points: own }, robot().info, seat)).toBeUndefined();
+    const things: [number, number][] = [[0, 0.09], [0.3, 0.12], [-1.03, 0.25], [1.57, 0.16]]; // prettier-ignore
+    for (const p of things) expect(nearest({ points: [...own, p] }, robot().info, seat)).toEqual(p);
   });
   it('reads a distance out of a depth picture', () => {
     const bytes = copy(item('camera').get('depth'));

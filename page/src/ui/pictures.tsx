@@ -11,10 +11,10 @@ import {
 import type { RobotInfo } from '../contract/http.ts';
 import type { Path } from '../robot/live.ts';
 import { measured } from '../robot/moves.ts';
-import { depthAt, feed, type Item, readScan, type Reading } from '../robot/sensors.ts';
+import { depthAt, feed, type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
 import { inward, place, type Shape, type Vec } from '../robot/shape.ts';
 import { blind } from '../robot/words.ts';
-import { pictureEvery, useApp, useFeed } from './app.ts';
+import { type App, pictureEvery, useApp, useFeed } from './app.ts';
 import { legsOf, outlinePath } from './body.tsx';
 import { Button } from './buttons.tsx';
 
@@ -28,6 +28,10 @@ export function healthOf(reading: Reading, blinded: boolean): Health {
 const seconds = (reading: Reading) => Math.round(reading.age ?? 0);
 
 export const cameraOf = (info: RobotInfo) => info.sensors.find((s) => s.kinds.includes('color'));
+/** Where on the robot the lidar stands, meters ahead and left. */
+const seatOf = (shape: Shape | undefined, item: Item) => (shape && place(shape, {}).get(item.head.frame)?.at) ?? [0, 0];
+export const nearestTo = ({ info, shape }: Pick<App, 'info' | 'shape'>, item: Item) =>
+  nearest(readScan(item), info, seatOf(shape, item));
 export const scannerOf = (info: RobotInfo) => info.sensors.find((s) => s.kinds.includes('scan'));
 
 // ---------------------------------------------------------------- where a walk leads
@@ -415,8 +419,7 @@ export function AroundPicture({ reading, zoom = 1, steer }: AroundProps) {
 }
 function ScanPoints({ points: list, item }: { points: [number, number][]; item: Item | undefined }) {
   const { shape } = useApp();
-  const seat = shape && item ? place(shape, {}).get(item.head.frame) : undefined;
-  const [ahead, left] = seat?.at ?? [0, 0];
+  const [ahead = 0, left = 0] = item ? seatOf(shape, item) : [];
   // ponytail: one path for all points, a circle for each would be drawn anew ten times a second; the frame is level
   const every = Math.max(1, Math.floor(list.length / 360));
   const d = list
