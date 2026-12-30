@@ -153,7 +153,9 @@ def test_tell_when_stopped(served: FakeRobot) -> None:
 
 
 def test_new_sensor(run: Run) -> None:
-    assert run("new_sensor.py").out.splitlines()[-1] == "[0.25 0.5 ]"
+    out = run("new_sensor.py").out
+    assert "'count': 360" in out
+    assert "[2. 2. 2. " in out
 
 
 def test_any_robot(run: Run, served: FakeRobot) -> None:

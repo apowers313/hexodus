@@ -174,6 +174,39 @@ async def test_stop_works_during_a_move(tools: Client, fake: FakeRobot) -> None:
     assert fake.last_stop["reason"] == "a cat"
 
 
+@pytest.mark.parametrize("reason", ["a cat\nahead", "a\tcat", "x" * 201, None, 7])
+async def test_stop_is_never_refused(tools: Client, fake: FakeRobot, reason: object) -> None:
+    assert "latched" in await call(tools, "stop", reason=reason)
+    assert fake.last_stop
+
+
+async def test_a_question_of_two_lines(tools: Client, fake: FakeRobot) -> None:
+    assert "allowed it" in await call(tools, "request_control", reason="to the door\nand back")
+    assert fake.commands("ask")[0]["reason"] == "to the door and back"
+
+
+async def test_a_permission_that_ends_while_lying_down(tools: Client, fake: FakeRobot) -> None:
+    await call(tools, "request_control", reason="walk")
+    await call(tools, "posture", to="stand")
+    lying = asyncio.create_task(refused(tools, "posture", to="lie_down"))
+    await until(lambda: fake.playing == "lie_down")
+    fake.play_until += 5
+    fake.end_permission()
+    assert "The permission for the assistant ended" in await lying
+
+
+async def test_a_question_that_is_given_up_gives_no_control(tools: Client, fake: FakeRobot) -> None:
+    fake.owner_thinks = 1.0
+    asking = asyncio.create_task(tools.call_tool("request_control", {"reason": "walk"}))
+    await until(lambda: fake.commands("ask"))
+    asking.cancel()
+    await asyncio.sleep(1.3)  # the owner allows it meanwhile
+    assert fake.holder is None
+    assert not fake.armed
+    fake.owner_thinks = 0.0
+    assert "allowed it" in await call(tools, "request_control", reason="walk after all")
+
+
 async def test_the_owner_takes_over(tools: Client, fake: FakeRobot) -> None:
     await call(tools, "request_control", reason="walk")
     await call(tools, "posture", to="stand")

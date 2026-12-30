@@ -11,7 +11,7 @@ import anyio.to_thread
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from rospider_client import (
     Control,
@@ -28,6 +28,7 @@ from rospider_client import (
 from rospider_client.robot import AssistantRobot
 from rospider_os import __version__
 from rospider_os.errors import REASONS, WARNINGS
+from rospider_os.mcp.own_body import without_itself
 
 LONGEST = 10.0  # seconds of walking in one call; the guard ends it then as well
 DIRECTIONS = (
@@ -85,6 +86,12 @@ class Assistant:
         if robot := self._robot:
             robot.close()
 
+    def hang_up(self) -> None:
+        """Ends the connection, and with it a question to the owner or control that nobody waits for any more."""
+        with self._making:
+            if self._robot:
+                self._robot.close()
+
     def control(self) -> Control:
         self.robot()  # a lost connection is made anew, and control is gone with the old one
         if self._control is None:
@@ -112,14 +119,17 @@ class Assistant:
             raise ToolError("This robot has no lidar.")
         with self._looking:
             scan = robot.lidar.scan()
+        seen = without_itself(scan, robot.about, robot.description.urdf, _angles(robot))
         half = math.radians(22.5)
         lines = [
             "Nearest thing in each direction, at the height of the lidar only. Lower and higher things are not seen:"
         ]
         for name, degrees in DIRECTIONS:
             middle = math.radians(degrees)
-            near = scan.nearest(middle - half, middle + half)
+            near = seen.nearest(middle - half, middle + half)
             lines.append(f"{name}: {'not known' if near is None else f'{near:.2f} m'}")
+        if seen is not scan:
+            lines.append("The robot's own legs or limb are in the way in places. What is behind them is not seen.")
         return "\n".join(lines)
 
     def request_control(self, reason: str) -> str:
@@ -152,6 +162,14 @@ class Assistant:
     def stop(self, reason: str) -> str:
         self.robot().stop(reason)
         return "The stop is latched: the robot comes to rest and holds. Only a person can clear it."
+
+
+def _angles(robot: AssistantRobot) -> dict[str, float]:
+    """Measured, or else as commanded. A joint of which neither is known is left out."""
+    joints = robot.state().joints
+    both = zip(robot.description.joints, joints.measured, joints.commanded, strict=True)
+    found = {name: float(commanded if math.isnan(measured) else measured) for name, measured, commanded in both}
+    return {name: angle for name, angle in found.items() if not math.isnan(angle)}
 
 
 # ---------------------------------------------------------------- words
@@ -230,12 +248,13 @@ def make_server() -> MCPServer[None]:
         except (RobotError, TimeoutError, ValueError) as error:
             raise ToolError(_explain(error)) from error
 
-    async def moving[T](work: Callable[[], T]) -> T:
+    async def or_else[T](work: Callable[[], T], given_up: Callable[[], object]) -> T:
+        """run, and `given_up` when the assistant cancels: the thread itself would go on."""
         try:
             return await run(work)
         except anyio.get_cancelled_exc_class():
-            with anyio.CancelScope(shield=True):  # whoever gives up a movement does not want it to go on
-                await anyio.to_thread.run_sync(session.release_control)
+            with anyio.CancelScope(shield=True):
+                await anyio.to_thread.run_sync(given_up)
             raise
 
     server = MCPServer[None](
@@ -262,7 +281,7 @@ def make_server() -> MCPServer[None]:
         """Asks the owner for permission to move the robot, on every open page. Waits up to 60 seconds for the answer.
 
         reason: what you want to do, in words the owner understands. It is shown to the owner."""
-        return await run(lambda: session.request_control(reason))
+        return await or_else(lambda: session.request_control(reason), session.hang_up)
 
     @server.tool(annotations=MOVES)
     async def move(
@@ -275,12 +294,12 @@ def make_server() -> MCPServer[None]:
 
         forward, left: meters a second; backward and right are negative. 0.1 is usual; what is too fast is reduced.
         turn: radians a second, to the left. The distance in the answer is an estimate."""
-        return await moving(lambda: session.move(forward, left, turn, seconds))
+        return await or_else(lambda: session.move(forward, left, turn, seconds), session.release_control)
 
     @server.tool(annotations=MOVES)
     async def posture(to: Literal["stand", "lie_down"]) -> str:
         """Stands up or lies down. After lying down the motors are off and the permission has ended."""
-        return await moving(lambda: session.posture(to))
+        return await or_else(lambda: session.posture(to), session.release_control)
 
     @server.tool(annotations=MOVES)
     async def release_control() -> str:
@@ -288,7 +307,7 @@ def make_server() -> MCPServer[None]:
         return await run(session.release_control)
 
     @server.tool(annotations=MOVES)
-    async def stop(reason: Annotated[str, Field(max_length=200)] = "") -> str:
+    async def stop(reason: Annotated[str, BeforeValidator(str)] = "") -> str:  # no reason is refused
         """Stops the robot now, whoever moves it. Needs no permission. Only a person can clear the stop."""
         return await run(lambda: session.stop(reason))
 

@@ -241,15 +241,16 @@ class Link:
         """Until `done` or the time is over; says which. Raises when connection or control ends first."""
         until = None if seconds is None else time.monotonic() + seconds
         with self._changed:
-            while not done():
+            while True:
                 if lease:
-                    lease.check()
+                    lease.check()  # before `done`: a robot that was stopped also comes to rest
+                if done():
+                    return True
                 self.check()
                 rest = None if until is None else until - time.monotonic()
                 if rest is not None and rest <= 0:
                     return False
                 self._changed.wait(rest)
-            return True
 
     def check(self) -> None:
         """Raises when the connection is over."""
@@ -297,6 +298,13 @@ class Link:
             # Closes the line itself, without a farewell that a dead network would hold up.
             with contextlib.suppress(OSError):
                 self._live.socket.shutdown(2)
+
+    def give_back(self) -> None:
+        """Ends control that nobody can use, because the call that asked for it was interrupted."""
+        with self._changed:  # what the thread is taking in is finished first
+            if lease := self.lease:
+                self._send({"t": "release", "lease": lease.name})
+                self.end_lease({"error": "no_lease", "reason": "released", "message": "Control was given back."})
 
     def end_lease(self, why: Mapping[str, Any]) -> None:
         with self._changed:

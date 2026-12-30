@@ -39,8 +39,9 @@ class Robot:
         self._link = Link(find_address(address), find_key(key))
         self._control: Control | None = None
         try:
-            robot, urdf = self._link.http("GET", "robot").json(), self._link.http("GET", "robot/urdf").text
-            self.description = model.description(robot, urdf, self._link.hello["joints"])
+            self._about = self._link.http("GET", "robot").json()
+            urdf = self._link.http("GET", "robot/urdf").text
+            self.description = model.description(self._about, urdf, self._link.hello["joints"])
         except BaseException:
             self._link.close()
             raise
@@ -126,6 +127,7 @@ class Robot:
         """Returns when the stop is latched, not when the robot is at rest. Needs no control; from any thread.
 
         Raises ConnectionLost without an answer within 1 s: the robot may still be moving."""
+        reason = _one_line(reason)  # whatever it says, the robot stops
         until = time.monotonic() + STOP_ANSWER
         try:
             self._link.request({"t": "stop", "reason": reason}, STOP_ANSWER)
@@ -143,11 +145,14 @@ class Robot:
             self._control.release()
         try:
             self._link.request({"t": "take", "name": name}, SLOW_ANSWER)
+            return self._controlled()
         except HeldByOther as held:
             if held.holder == model.Party("program", name):
                 held.args = (f"{held} It may be an earlier connection of this program.",)
             raise
-        return self._controlled()
+        except BaseException:  # Ctrl-C: the answer may have come already
+            self._link.give_back()
+            raise
 
     def _controlled(self) -> "Control":
         lease = self._link.lease
@@ -162,11 +167,16 @@ class AssistantRobot(Robot):
 
     _announced = True
 
+    @property
+    def about(self) -> Mapping[str, Any]:
+        """The answer of GET robot, which says more than `description`."""
+        return self._about
+
     def ask(self, reason: str) -> "Control":
         """Asks on every open page, and waits up to a minute. The robot is armed then.
 
         Raises Refused, code not_allowed, when the owner says no, does not answer, or has no page open."""
-        self._link.request({"t": "ask", "reason": reason}, ASSISTANT_ASKS)
+        self._link.request({"t": "ask", "reason": _one_line(reason)}, ASSISTANT_ASKS)
         self._link.wait(lambda: self._link.lease, SLOW_ANSWER)
         return self._controlled()
 
@@ -215,9 +225,11 @@ class Control:
             try:
                 self._link.wait(lambda: self._down(begun), None, self._lease)
             except ControlLost as end:
-                if end.reason != "lay_down":
+                # The news comes before the state that shows it. An assistant's permission ends with lying down.
+                if end.reason not in ("lay_down", "permission_ended"):
                     raise
-                self._link.wait(lambda: self._down(begun), ANSWER)  # the news comes before the state that shows it
+                if not self._link.wait(lambda: self._down(begun), ANSWER):
+                    raise
 
         begun = math.inf
         with self._movement(lambda: finish() if begun < math.inf else None):
@@ -226,6 +238,7 @@ class Control:
 
     def walk(self, forward: float = 0, left: float = 0, turn: float = 0, *, seconds: float) -> Moved:
         """Walks for that time, then comes to rest. seconds=0: only comes to rest, and keeps control."""
+        _check_time(seconds)
         going: Wish = {"velocity": [float(forward), float(left), float(turn)]}
         with self._movement(self._rest):
             before = self._link.state["moved"]
@@ -243,6 +256,7 @@ class Control:
 
     def move_joints(self, joints: Mapping[str, float], *, seconds: float) -> None:
         """All arrive together, after `seconds`, or later if a joint would be too fast."""
+        _check_time(seconds)
         with self._movement(self._rest):
             self._move(joints, seconds)
 
@@ -377,6 +391,16 @@ class Control:
 
     def _follow(self, path: JointPath) -> None:
         self._play(lambda t: {"joints": path.at(t + WITHIN)}, path.seconds)
+
+
+def _check_time(seconds: float) -> None:
+    if not 0 <= seconds < math.inf:
+        raise ValueError(f"seconds is a time, 0 or more, not {seconds}")
+
+
+def _one_line(reason: str) -> str:
+    """As the robot takes a reason: printable, at most 200 characters."""
+    return "".join(c if c.isprintable() else " " for c in reason)[:200]
 
 
 def _seen_from(start: Sequence[float], end: Sequence[float]) -> Pose:

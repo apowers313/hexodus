@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -25,6 +26,9 @@ from rospider_os.sim import Simulation
 
 EXAMPLES = Path(__file__).parents[2] / "client/examples"
 ASSISTANT = "the-key-of-the-assistant-in-this-test"
+
+
+EVERYWHERE = ["first_ten_lines", "stream_limb", "walk_and_point", "any_robot", "color_and_depth", "new_sensor"]
 
 
 def _missing() -> str:
@@ -53,7 +57,7 @@ def sim(monkeypatch: pytest.MonkeyPatch) -> Iterator[Simulation]:
         yield robot
 
 
-@pytest.mark.parametrize("name", ["first_ten_lines", "stream_limb", "walk_and_point", "any_robot", "color_and_depth"])
+@pytest.mark.parametrize("name", EVERYWHERE)
 def test_example(sim: Simulation, tmp_path: Path, name: str) -> None:
     command = [sys.executable, str(EXAMPLES / f"{name}.py")]
     done = subprocess.run(command, env=sim.env, cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False)
@@ -109,21 +113,33 @@ async def page_that_allows(sim: Simulation) -> AsyncGenerator[None]:
         answer.raise_for_status()
         own["Cookie"] = "; ".join(f"{name}={value}" for name, value in http.cookies.items())
 
+    visible = '{"t":"visible","v":1,"id":1,"visible":true}'
+    noticed = asyncio.Event()
+
+    async def stay() -> None:
+        while True:  # a page that has been silent for 3 s counts as gone
+            await page.send(visible)
+            await asyncio.sleep(1)
+
     async def answer_it() -> None:
         seen = 0
         async for text in page:
             message = json.loads(text)
             seen = max(seen, message.get("round", 0))
+            if message.get("id") == 1:
+                assert message["ok"]
+                noticed.set()
             if message.get("what") == "asked":
                 yes = {"t": "allow_assistant", "v": 1, "id": 2, "seen": seen, "client": message["client"]}
                 await page.send(json.dumps(yes))
 
     async with connect(sim.address.replace("http", "ws") + "/api/v1/live", additional_headers=own) as page:
         await page.send('{"t":"hello","v":1}')
-        await page.send('{"t":"visible","v":1,"id":1,"visible":true}')
-        answering = asyncio.create_task(answer_it())
+        tasks = [asyncio.create_task(answer_it()), asyncio.create_task(stay())]
+        await asyncio.wait_for(noticed.wait(), 5)
         yield
-        answering.cancel()
+        for task in tasks:
+            task.cancel()
 
 
 async def test_the_assistant_walks(sim: Simulation, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -138,12 +154,18 @@ async def test_the_assistant_walks(sim: Simulation, monkeypatch: pytest.MonkeyPa
         assert "State: watching" in await call("get_state")
         assert "not_allowed" in await call("request_control", reason="nobody sees this")
         async with page_that_allows(sim):
-            assert "allowed" in await call("request_control", reason="to the door")
-            assert "stands" in await call("posture", to="stand")
-            assert "Estimated, not measured: 0.3" in await call("move", forward=0.1, seconds=3)
+            text = await call("look_around")
+            assert "own legs" in text
+            assert min(map(float, re.findall(r"([\d.]+) m$", text, re.MULTILINE))) > 0.3, text
+            assert "The owner allowed it" in await call("request_control", reason="to the door")
+            assert "The robot stands." in await call("posture", to="stand")
+            text = await call("move", forward=0.1, seconds=3)
+            way = re.search(r"Estimated, not measured: ([\d.]+) m forward", text)
+            assert way, text
+            assert float(way[1]) == pytest.approx(0.3, abs=0.08)
             assert "s ago" in await call("take_picture")
             assert "behind: not known" in await call("look_around")
-            assert "lies" in await call("posture", to="lie_down")
-            assert "refused" in await call("move", forward=0.1)
-            assert "latched" in await call("stop", reason="a cat")
+            assert "The robot lies" in await call("posture", to="lie_down")
+            assert "Call request_control first" in await call("move", forward=0.1)
+            assert "latched" in await call("stop", reason="a cat\nahead")
             assert "still stopped" in await call("get_state")

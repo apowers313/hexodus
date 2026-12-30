@@ -332,6 +332,46 @@ def test_stop_from_another_thread(standing: Control, robot: Robot) -> None:
     assert last.reason == "too close"
 
 
+@pytest.mark.parametrize("reason", ["a cat\nahead", "a\tcat", "\u202etac a", "x" * 201, "\ud800"])
+def test_no_reason_keeps_a_stop_from_working(standing: Control, robot: Robot, served: FakeRobot, reason: str) -> None:
+    standing.drive(forward=0.1)
+    robot.stop(reason)
+    assert served.last_stop
+    assert len(served.last_stop["reason"]) == min(len(reason), 200)
+
+
+def test_a_page_takes_over_while_lying_down(standing: Control, served: FakeRobot) -> None:
+    with later(0.1, served.take_over), pytest.raises(ControlLost) as lost:
+        standing.lie_down()
+    assert lost.value.reason == "taken_over"
+
+
+def test_a_stop_is_told_although_the_robot_rests_already(
+    robot: Robot, served: FakeRobot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a busy computer the news of the stop and of the rest are seen at the same moment."""
+    with robot.control("late") as c:
+        c.arm()
+        lease = vars(c)["_lease"]
+
+        def rests(_: float) -> bool:
+            return lease.ended is not None
+
+        monkeypatch.setattr(c, "_at_rest", rests)
+        with later(0.15, served.press_stop), pytest.raises(Stopped):
+            c.stand()
+
+
+@pytest.mark.parametrize("seconds", [-1, math.nan, math.inf])
+def test_a_time_that_is_none(standing: Control, served: FakeRobot, seconds: float) -> None:
+    sent = len(served.commands("wish"))
+    with pytest.raises(ValueError, match="seconds"):
+        standing.walk(forward=0.1, seconds=seconds)
+    with pytest.raises(ValueError, match="seconds"):
+        standing.move_joints({"limb_yaw": 0.1}, seconds=seconds)
+    assert len(served.commands("wish")) == sent
+
+
 def test_one_movement_at_a_time(standing: Control) -> None:
     codes: list[str] = []
 
@@ -356,6 +396,21 @@ def test_interrupting_a_walk_keeps_control(standing: Control, robot: Robot) -> N
     assert time.monotonic() - begun < 3
     assert robot.state().status == "ready"
     standing.walk(forward=0.1, seconds=0.1)
+
+
+def test_interrupting_control_gives_it_back(robot: Robot, served: FakeRobot, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ctrl-C just when the answer has come: nobody would hold the Control."""
+
+    def interrupted() -> None:
+        assert served.holder
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(robot, "_controlled", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        robot.control("test")
+    until(lambda: served.holder is None, 1)
+    monkeypatch.undo()
+    robot.control("again").arm()
 
 
 def test_interrupting_stand_leaves_another_posture(robot: Robot, served: FakeRobot) -> None:

@@ -64,6 +64,7 @@ class FakeRobot:
         self.max_speed = 0.15
         self.holds_something = False
         self.owner_says: str | None = "allow"  # to the assistant: allow, not_now
+        self.owner_thinks = 0.0  # seconds
         # what the robot does
         self.round, self.status, self.posture, self.force = 0, "watching", "lying", "limp"
         self.playing: str | None = None
@@ -142,6 +143,9 @@ class FakeRobot:
     def take_over(self) -> None:
         self.call(lambda: self._settle("taken_over", {"kind": "page", "name": "Desktop"}))
 
+    def end_permission(self) -> None:
+        self.call(lambda: self._settle("permission_ended"))
+
     def hang_up(self, last: dict[str, Any] | None = None) -> None:
         for client in self.clients:
             if last:
@@ -201,7 +205,8 @@ class FakeRobot:
             self.posture, self.force = "lying", "limp"
             self.status = "stopped" if self.last_stop else "watching"
             self.event("lay_down")
-            self._end("lay_down")
+            assistant = self.holder and self.holder.party["kind"] == "assistant"
+            self._end("permission_ended" if assistant else "lay_down")
         self.playing = None
 
     def _settle(self, reason: str, by: dict[str, str] | None = None) -> None:
@@ -362,7 +367,7 @@ class FakeRobot:
         if not self.answers:
             return
         if m["t"] == "ask":
-            self._ask(client, m)
+            self.loop.call_later(self.owner_thinks, self._ask, client, m)
             return
         try:
             result: dict[str, Any] = {"ok": True, **self._obey(client, m)}
@@ -373,6 +378,8 @@ class FakeRobot:
             self._send(client, self._message("result", id=m.get("id"), **result))
 
     def _ask(self, client: Client, m: dict[str, Any]) -> None:
+        if client not in self.clients:
+            return  # the question ended with its asker
         if self.owner_says != "allow":
             fields = {"ok": False, "error": "not_allowed", "message": ERRORS["not_allowed"].text}
             self._send(client, self._message("result", id=m["id"], **fields))

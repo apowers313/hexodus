@@ -11,7 +11,7 @@ StandardInput=socket
 StandardOutput=socket
 StandardError=journal
 Restart=no
-MemoryMax=80M
+MemoryMax=128M
 
 RootDirectory=/run/rospider/release
 MountAPIVFS=yes
