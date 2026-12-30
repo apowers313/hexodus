@@ -496,12 +496,12 @@ The chosen base has 3472 MiB of usable memory (measured, see 20.3), which is wha
 | Host system | 450 MiB | 20 % |
 | Guard and motion | 150 MiB | 60 % |
 | Camera and compute | 700 MiB | 120 % |
-| Bridge, lidar, recorder | 250 MiB | 60 % |
+| Bridge, lidar, recorder | 340 MiB | 60 % |
 | Web with one viewer | 200 MiB | 50 % |
 | Assistant session | 80 MiB | 5 % |
-| **Sum** | **1830 MiB** | **315 %** |
+| **Sum** | **1920 MiB** | **315 %** |
 | Kept free for the owner's programs | 1536 MiB | 85 % |
-| Reserve | 106 MiB | none |
+| Reserve | 16 MiB | none |
 
 The camera needs less than planned: the maker's set-up used about 94 percent of a core, but the library alone, called from a small program of ours, used about 6 percent
 (both measured, see 20.3). So the 120 percent above is mostly room for computed features. One entry is still at risk: a Python bridge copying raw pictures may cost much of a
@@ -1372,7 +1372,7 @@ header-serial = "/dev/ttyTHS1"       # line speeds belong to the driver and the 
 [run]
 control_core = 3
 other_cores = [0, 1, 2]
-memory_mib = { motion = 150, web = 200, camera = 700, ros_bridge = 150 }
+memory_mib = { motion = 150, web = 200, camera = 700, ros_bridge = 220 }
 [compute]
 backend = "cuda"
 toolkit = "12.9"
@@ -1419,7 +1419,7 @@ the Zenoh transport lacks them.
 | `camera/color/image_raw` | topic | `sensor_msgs/Image` `rgb8` | to 10/s, only with a subscriber | reliable 1 | ros-bridge |
 | `camera/color/image_raw/compressed` | topic | `sensor_msgs/CompressedImage` | same | reliable 1 | ros-bridge |
 | `camera/depth/image_raw` | topic | `sensor_msgs/Image` `16UC1`, millimeters | same | reliable 1 | ros-bridge |
-| `camera/color/camera_info`, `camera/depth/camera_info` | topic | `sensor_msgs/CameraInfo` | with each picture | reliable 1 | ros-bridge |
+| `camera/color/camera_info`, `camera/depth/camera_info` | topic | `sensor_msgs/CameraInfo` | with each picture; also alone | reliable 1 | ros-bridge |
 | `<sensor>/<kind>`, for example `camera/features` | topic | `sensor_msgs/PointCloud2`: every computed table, with its named columns | only with a subscriber | reliable 1 | ros-bridge |
 | `joy` | topic | `sensor_msgs/Joy` | about 20/s | reliable 1 | ros-bridge |
 | `diagnostics` | topic | `diagnostic_msgs/DiagnosticArray`, with the guard's counters | 1/s | ROS default | ros-bridge |
@@ -1431,16 +1431,16 @@ the Zenoh transport lacks them.
 - **Only two types are ours**, `ControlState` and `TakeControl`. A released type is never edited; a changed one gets a new name.
 - **The bridge plays `follow_joint_trajectory` and `gripper_cmd`** by stepping through the path, and merges them with `cmd_pose` and a fresh `cmd_vel` into one wish. When `cmd_vel` goes silent, velocity is left out. A path that is too fast for a joint is refused before it starts.
   ROS does not tell the bridge that the program behind an action has died; such a path runs to its end unless it is canceled or the robot is stopped. When the lease ends, for any reason, the bridge ends both actions with an error and drops their paths; it accepts a new one only while it holds the lease. `gripper_cmd` reports `gripped` as `stalled`. The two actions exist only when the robot has a limb or a gripper.
-- **All ROS programs together are one client.** `cmd_vel` is obeyed after `take_control`. With two publishers on `cmd_vel` the bridge refuses both and says why.
-- A `cmd_vel` with a time stamp older than 0.5 s, or in the future, is dropped, with a hint about clocks. The bridge adds the round number it received to this and to services without fields, so the rules of freshness and silence hold as for everybody, and it sends `keep`. It works out its own offset between the robot's clock and wall-clock time, on the robot and on a laptop.
+- **All ROS programs together are one client.** `cmd_vel` is obeyed after `take_control`. When two programs send `cmd_vel` within one second, the bridge refuses both and says why. A program that only announces the topic does not count.
+- A `cmd_vel` with a time stamp older than 0.3 s, a `cmd_pose` older than 0.5 s, or one in the future, is dropped, with a hint about clocks. The bridge adds the round number it received to this and to services without fields, so the rules of freshness and silence hold as for everybody, and it sends `keep`. It works out its own offset between the robot's clock and wall-clock time, on the robot and on a laptop.
 - **There is no service to clear a stop, none to turn off the motors, and no topic for raw joints.** ROS does not say who calls, so these stay with the page.
 - Publishing on `joint_states` or `control_state` from another program does nothing to the robot; nothing that moves it listens there.
 - **Nav2** needs `cmd_vel`, `odom`, `/tf` and `scan`. **MoveIt 2** needs `joint_states`, `robot_description` and the two actions. The limb action's result reports "stopped" or "refused, outside limits" in the
   standard error fields.
 - **Network.** Bridge and ROS programs on the robot share a private network that contains nothing but loopback. The unit template `rospider-ros@.service` starts a program inside it, with `Restart=no` and `MemoryMax=`; a how-to shows it. So neither a transport's open port nor a wrong setting reaches the outside.
-- **From a laptop:** the launch file `laptop.launch.py` forwards the sockets through SSH and starts the same bridge *on the laptop*. Its argument `prefix` is used as namespace and frame prefix. RViz there sees ordinary topics, with no ROS traffic between the machines.
+- **From a laptop:** the launch file `laptop.launch.py` forwards the sockets through SSH, for which `host/install` puts the owner's account into the groups `rospider-ros` and `rospider-sensors`, and starts the same bridge *on the laptop*. Its argument `prefix` is used as namespace and frame prefix. RViz there sees ordinary topics, with no ROS traffic between the machines.
   The bridge on the robot may stay connected: for the guard the two are separate clients, and the lease decides between them. Raw pictures are too large for most Wi-Fi; the compressed topic is meant for this case.
-- Transport: Fast DDS first, because it needs no extra router program. Zenoh is tested once before a release and chosen by a setting.
+- Transport: Fast DDS first, because it needs no extra router program. Zenoh is tested once before a release and chosen by the setting `ros.transport`, which also holds for the owner's programs on the robot. On a laptop they need `RMW_IMPLEMENTATION=rmw_zenoh_cpp` in their environment.
 
 ### 12.2 Python
 
