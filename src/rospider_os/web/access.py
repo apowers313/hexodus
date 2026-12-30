@@ -16,6 +16,7 @@ from pathlib import Path
 from pydantic import ValidationError
 from starlette.requests import HTTPConnection
 
+from rospider_os import clock
 from rospider_os.messages import Message
 from rospider_os.messages.common import Name
 from rospider_os.transport import Rate
@@ -89,6 +90,7 @@ class Access:
         self._tries: dict[str, Rate] = {}
         self._waiting = 0
         self._thread = ThreadPoolExecutor(1, "password")  # one check at a time for the whole robot
+        self._ahead: float | None = None  # the wall clock, when it was first seen right, minus the robot's clock
 
     @property
     def has_program_key(self) -> bool:
@@ -118,15 +120,23 @@ class Access:
         self._use(digest)
         return Who("page", browser.name, digest)
 
-    @staticmethod
-    def _too_old(browser: _Browser) -> bool:
-        """Never judged by a clock that nobody has set: after a start it may be wrong by years."""
-        return clock_set() and browser.used > 0 and time.time() - browser.used > UNUSED
+    def _today(self) -> float:
+        """Wall clock; 0 while nobody has set it: after a start it may be wrong by years.
+
+        From then on the robot's own clock counts, so that a jump of the wall clock signs nobody out."""
+        if self._ahead is None:
+            if not clock_set():
+                return 0
+            self._ahead = time.time() - clock.now()
+        return self._ahead + clock.now()
+
+    def _too_old(self, browser: _Browser) -> bool:
+        return browser.used > 0 and self._today() - browser.used > UNUSED
 
     def _use(self, digest: str) -> None:
-        browser = self._browsers.get(digest)
-        if browser and clock_set() and abs(time.time() - browser.used) > DAY:  # once a day spares the card
-            self._browsers[digest] = browser.model_copy(update={"used": time.time()})
+        browser, today = self._browsers.get(digest), self._today()
+        if browser and today and abs(today - browser.used) > DAY:  # once a day spares the card
+            self._browsers[digest] = browser.model_copy(update={"used": today})
             self._changed = True
 
     async def tidy(self, open_pages: set[str]) -> None:
@@ -179,7 +189,7 @@ class Access:
         if len(self._browsers) >= MAX_BROWSERS:
             del self._browsers[min(self._browsers, key=lambda d: self._browsers[d].used)]
         cookie = secrets.token_urlsafe(32)
-        self._browsers[_digest(cookie)] = _Browser(name=name, used=time.time() if clock_set() else 0)
+        self._browsers[_digest(cookie)] = _Browser(name=name, used=self._today())
         await self._save_browsers()
         return cookie
 

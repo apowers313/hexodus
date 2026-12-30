@@ -12,6 +12,7 @@ import pytest
 from starlette.requests import HTTPConnection
 from tests.web.fakes import KEY, PASSWORD
 
+from rospider_os import clock
 from rospider_os.messages import Refusal
 from rospider_os.web import access as module
 from rospider_os.web.access import COOKIE, Access, hash_password, password_fits
@@ -148,24 +149,28 @@ async def test_an_open_page_keeps_its_sign_in(secrets: Path, monkeypatch: pytest
     cookie = await Access(secrets).sign_in("", PASSWORD, "Desktop")
     _used(secrets, 89)
     access = Access(secrets)
-    now = time.time()
+    now = clock.now()
     await access.tidy({hashlib.sha256(cookie.encode()).hexdigest()})
-    monkeypatch.setattr(time, "time", lambda: now + 80 * 86400)
+    monkeypatch.setattr(clock, "now", lambda: now + 80 * 86400)
     await access.tidy(set())
     assert access.identify(_browser(cookie))
 
 
 async def test_a_clock_that_jumps_by_years_signs_nobody_out(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    is_set, now = False, 1000.0  # started in 1970
+    is_set, now, passed = False, 1000.0, 5.0  # started in 1970
     monkeypatch.setattr(module, "clock_set", lambda: is_set)
     monkeypatch.setattr(time, "time", lambda: now)
+    monkeypatch.setattr(clock, "now", lambda: passed)
     access = Access(secrets)
     cookie = await access.sign_in("", PASSWORD, "Desktop")
     is_set, now = True, 1.8e9
     await access.tidy(set())
     assert access.identify(_browser(cookie))
     await access.tidy(set())
-    now += 91 * 86400  # from the moment the clock was right, the 90 days count
+    for now in (2.2e9, 1.0e9):  # somebody sets it wrong while the robot runs
+        assert access.identify(_browser(cookie))
+        await access.tidy(set())
+    passed += 91 * 86400  # from the moment the clock was right, the 90 days count
     assert access.identify(_browser(cookie)) is None
 
 
