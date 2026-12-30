@@ -274,6 +274,7 @@ class Core final : public EventSink {
   JointSet known_;                 // joints with a last target
   JointSet to_pin_, pinned_;       // joints far from their target: to be held, and held, where they are
   std::vector<int> limp_unasked_;  // readings in a row
+  JointSet unheard_;               // did not answer the last time it was asked
   JointSet known_silent_;          // since they last answered this was acted on
 
   bool board_heard_ = false;  // since the start or the last silence

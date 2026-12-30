@@ -75,6 +75,30 @@ def test_a_blocked_leg_stays_behind(world: World) -> None:
     assert world.servos.load[i] > 0.9
 
 
+def test_a_joint_that_jams_in_mid_swing_stays_there_and_the_body_does_not_leap(world: World) -> None:
+    _stand(world)
+    hip = world.servos.names.index("rr_hip")
+    _go(world, {"rr_hip": 0.4}, 0.4)
+    _go(world, {"rr_hip": -0.2}, 0.2)  # on its way with the speed of a step
+    world.servos.blocked[hip] = True
+    before, height = float(world.servos.angle[hip]), float(world.place()[0][2])
+    for _ in range(20):
+        world.advance(world.now + 0.05)
+        assert abs(world.place()[0][2] - height) < 0.01
+    assert abs(float(world.servos.angle[hip]) - before) < 0.03
+
+
+def test_the_robot_tells_what_it_touches_and_is_put_back(world: World) -> None:
+    assert world.touches() == {}
+    world.data.joint("root").qpos[:2] = 1.32, 0.9
+    _stand(world)
+    _go(world, {"lf_hip": -0.5, "rf_hip": 0.5}, 0.5)  # the front feet reach forward
+    assert any(what.startswith("furniture at 1.6 0.9 + ") for what in world.touches()), world.touches()
+    world.put_back()
+    world.advance(world.now + 0.5)
+    assert world.touches() == {} and hypot(*world.place()[0][:2]) < 0.02
+
+
 def test_tilted_ground(world: World) -> None:
     _stand(world)
     world.tilt = (0.7, 0.0)

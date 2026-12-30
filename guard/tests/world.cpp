@@ -75,7 +75,7 @@ void TestBoard::send(const SafeTargets& targets) {
     servo.sent = target.angle;
     if (servo.repeats == 0) continue;
     --servo.repeats;
-    if (silent) continue;
+    if (silent || servo.silent) continue;  // it neither answers nor obeys
     moves.push_back({clock_.now(), target.joint, target.angle, !servo.holding});
     if (power != Supply::on) continue;
     servo.goal = target.angle;

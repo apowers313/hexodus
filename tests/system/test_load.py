@@ -28,6 +28,7 @@ from websockets.asyncio.client import connect
 
 from rospider_os import paths
 from rospider_os.sim import Simulation
+from rospider_os.sim.world import World
 
 HERE = Path(__file__).parent
 MIB = 1 << 20
@@ -168,14 +169,23 @@ def test_random_use() -> None:
         user(robot, "watch", seconds, robot.password) as watched,
     ):
         records, world = Records(robot), robot.hardware.body
+        assert isinstance(world, World)
+        with robot.hardware.lock:  # it walks half a meter from the middle, and the block would lie there under its feet
+            world.data.joint("block").qpos[:2] = -1.8, -1.3
+        touched: dict[str, tuple[float, float]] = {}  # with which force, and when last
         end = time.monotonic() + seconds
         while time.monotonic() < end:
-            time.sleep(1)
+            for _ in range(10):
+                time.sleep(0.1)
+                with robot.hardware.lock:
+                    touched |= {what: (force, time.monotonic()) for what, force in world.touches().items()}
             records.look()
-            assert "stopped" not in {e["what"] for e in robot.witness.events}, robot.witness.events[-20:]
+            if "stopped" in {e["what"] for e in robot.witness.events}:
+                lately = {what: (f, time.monotonic() - when) for what, (f, when) in touched.items()}
+                pytest.fail(f"{robot.witness.events[-20:]}\nat {world.place()}\ntouched (N, seconds ago): {lately}")
             if robot.witness.state["force"] == "limp":  # somebody carries it back, away from the walls
                 with robot.hardware.lock:
-                    world.data.joint("root").qpos[:2] = 0  # type: ignore[attr-defined]
+                    world.data.joint("root").qpos[:2] = 0
         did, seen = driven(), watched()
         on_time(robot)
         assert robot.witness.state["counters"]["plans_missed"] <= 2 + MINUTES / 5

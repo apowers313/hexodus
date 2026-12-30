@@ -48,11 +48,7 @@ def home(robot: Simulation) -> None:
     body = robot.hardware.body
     if isinstance(body, World):
         with robot.hardware.lock:
-            for name in ("root", "block"):
-                joint, height = body.data.joint(name), body.data.joint("root").qpos[2]
-                joint.qpos[:], joint.qvel[:] = body.model.joint(name).qpos0, 0.0
-                if name == "root":
-                    joint.qpos[2] = height  # the drawing begins inside the floor
+            body.put_back()
 
 
 def restart(robot: Simulation) -> int:
