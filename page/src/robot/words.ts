@@ -384,7 +384,7 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
       return {
         red: true,
         title: `Stopped: ${lower(part)} is blocked`,
-        body: 'Something may be in its way. Check it.',
+        body: 'Something may be pressing against it. Move the robot free, then clear the stop.',
         link: to,
       };
     case 'joint_silent':

@@ -858,7 +858,7 @@ pane, all on screen together.
   There is no slider. At its limit the button is dimmed and
   answers "At its limit, 95 deg". The explanation of an angle says that it is the commanded value
   and gives the measured one.
-- A joint that is blocked is named: "Elbow is blocked. Something may be in its way." A gripper that
+- A joint that is blocked is named: "Elbow is blocked. Something may be pressing against it." A gripper that
   closed on something is not blocked: its state reads "Holding something".
 - "Turn off motors..." on this page and on a leg's page concerns that part only, and the dialog says
   so: "Turn off the limb's motors? The limb will fall." It frees a caught part without dropping the
@@ -1311,7 +1311,7 @@ values.
 | tilted before, and the tilt sensor fell silent | red: "Stopped: robot was tilted" | "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level." | Clear stop; Hold to lie down; Turn off motors... |
 | servo check failed | red: "Stopped: servo 7 didn't respond" | "Check servo 7, then clear the stop." | Clear stop; View servo; Hold to lie down; Turn off motors... |
 | a leg failed | red: "Stopped: right middle leg failed" | "The robot is standing on five legs and may fall." Once lying: "Check the right middle leg before standing up." | Hold to lie down. Once lying: Clear stop; View leg |
-| a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Something may be in its way. Check the leg." | Clear stop; View leg; Hold to lie down; Turn off motors... |
+| a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Something may be pressing against it. Move the robot free, then clear the stop." | Clear stop; View leg; Hold to lie down; Turn off motors... |
 | a servo is silent | red: "Stopped: left middle hip isn't responding" | "Check the cable of that leg." | Hold to lie down; View leg |
 
 - The page says "Stopped" only after the robot has confirmed it. The red banner never contains that
