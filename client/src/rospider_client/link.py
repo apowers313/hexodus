@@ -290,7 +290,12 @@ class Link:
         try:
             self._live.send(text)
         except (OSError, WebSocketException) as error:
-            self._lose(f"The connection to the robot ended: {error}")
+            # The robot's last line, which says why it closed, may not be taken in yet. The thread takes it in and ends.
+            if threading.current_thread() is self._thread:
+                return
+            with self._changed:
+                if not self._changed.wait_for(lambda: self._ended is not None, 1):
+                    self._lose(f"The connection to the robot ended: {error}")
 
     def _lose(self, text: str) -> None:
         """The first reason stays."""

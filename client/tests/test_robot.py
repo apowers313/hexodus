@@ -11,6 +11,7 @@ import threading
 import time
 from collections.abc import Callable, Generator, Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import numpy as np
@@ -439,6 +440,24 @@ def test_lying_down_is_finished_after_ctrl_c(standing: Control, served: FakeRobo
 
 
 # ------------------------------------------------------------------ the connection
+
+
+def test_why_the_robot_hung_up_though_a_command_finds_the_closed_line_first(
+    robot: Robot, served: FakeRobot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = robot._link  # pyright: ignore[reportPrivateUsage]
+    take_in = link._take_in  # pyright: ignore[reportPrivateUsage]
+
+    def slowly(message: dict[str, Any]) -> None:
+        if message["t"] == "result":
+            time.sleep(0.3)  # as on a busy computer
+        take_in(message)
+
+    monkeypatch.setattr(link, "_take_in", slowly)
+    served.call(lambda: served.hang_up({"error": "guard_silent", "message": "The safety program does not answer."}))
+    time.sleep(0.1)
+    with pytest.raises(ConnectionLost, match="safety program"):
+        robot.control("test").__enter__()
 
 
 def test_the_robot_hangs_up_during_a_walk(standing: Control, robot: Robot, served: FakeRobot) -> None:

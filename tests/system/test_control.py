@@ -343,6 +343,7 @@ def test_stop_from_every_source(doing: str) -> None:
         ]
         for name, kind, stop in sources:
             _bring(driver, doing)
+            until(lambda: clock.now() - joints.moved < 0.02, 3)  # in the middle of a movement
             pressed = clock.now()
             stop()
             until(lambda: _state(robot)["status"] in ("settling", "stopped"), 0.2)
