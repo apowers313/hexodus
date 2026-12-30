@@ -347,8 +347,8 @@ flowchart TB
   whl["The same Python package<br/>that is inside the release"] --> e2
 ```
 
-**How a release runs** (record [0009](docs/decisions/0009-one-release-run-by-systemd.md)). The release is built from an ordinary Dockerfile on the official
-ROS 2 image, then packed as one compressed read-only file. The host mounts it once. For each program systemd is told `RootDirectory=`, so the
+**How a release runs** (record [0009](docs/decisions/0009-one-release-run-by-systemd.md)). The release is built by a few steps on an Ubuntu 26.04 base with
+the dated package archives of Ubuntu and ROS; a Dockerfile runs the same steps in a container. It is packed as one compressed read-only file. The host mounts it once. For each program systemd is told `RootDirectory=`, so the
 program sees Ubuntu 26.04 whatever the host is. There is no container engine on the robot. systemd watches our process itself, and
 memory, priority, core and device rights are written in one place.
 
@@ -434,6 +434,8 @@ RestartSec=200ms
 | `python -m rospider_os.mcp` | the assistant's tools, on standard input and output |
 | `rospider-camera --source aurora930, recorded or simulated --robot FILE --settings FILE --run FOLDER` | the camera program; for `recorded` also `--path FOLDER` (format: [README](camera/sources/recorded/README.md)); for `aurora930` the same option names another place of the camera library than `/opt/rospider/camera`. `FILE`s as for the guard. It serves the `[[sensor]]` that has the kind `color` |
 | `python -m rospider_os.sim` | a whole simulated robot on a laptop |
+| `show-robot` | after the settings: copies the chosen robot's `robot.json` to `/run/rospider/robot.json`, which the units name |
+| `ros PROGRAM ...` | runs a program with ROS 2 set up; for `ros-bridge` and `rospider-ros@NAME`, which starts the owner's `/etc/rospider/ros/NAME` |
 
 Five variables move the folders, for simulator and tests: `ROSPIDER_RUN` (`/run/rospider`), `ROSPIDER_ETC` (`/etc/rospider`), `ROSPIDER_VAR` (`/var/lib/rospider`), `ROSPIDER_ROBOTS`, a folder with robot files that is looked in before `robots/`, and `ROSPIDER_GUARD`, the path of the guard's program. Every program ends in good order at SIGTERM.
 What the settings switch off (`ros.enabled`, `camera.mode`) stays off like this: the bridge ends at once with success, and the camera program answers every request with `switched_off`. The number of the release is that of `pyproject.toml`: `rospider_os.__version__`, and `ROSPIDER_VERSION` in C++.
@@ -1348,10 +1350,10 @@ Everything about a computer board is in `boards/<name>/`. Moving to another boar
 | File | Content |
 |---|---|
 | `board.toml` | What its serial ports are called, core numbers, memory ceilings, compute choice, GPU library list, hardware watchdog |
-| `host/` | Scripts that turn the board's system into a host: packages, accounts, SSH settings, firewall, mounts; names under `/dev/rospider/`, made from robot file and board file; `systemd-timesyncd`; `SystemMaxUse=500M` for the log; clock limits, and a voltage watcher where the board needs one; the compiler script for the camera adapter. May be run twice without harm |
-| `image/` | How to build a card image, if the project offers one for this board |
-| `compute/` | CUDA version and compiler, or "none" |
+| further folders | Only what this board needs. The Nano has `kernel/`, `gpu/`, `starter/` and `card/`: its whole card described by files, with clock limits and voltage watcher |
 | `README.md` | What was tested, when, on which revision, and by whom; the kernel series and the date its support ends; added host services |
+
+`host/install` turns the board's system into a host, the same way on every board: accounts, SSH settings, firewall, setup and update service, `systemd-timesyncd`, `SystemMaxUse=500M` for the log; and from robot file and board file the names under `/dev/rospider/`, cores and memory ceilings. It names missing packages before it changes anything. May be run twice without harm. The camera adapter is compiled by `camera/sources/aurora930/build`, the GPU part of the compute library by `compute/cuda/build`; the host shows both to the release.
 
 ```toml
 # boards/jetson-nano/board.toml, shortened
@@ -1787,7 +1789,8 @@ refuses everything else, unknown fields included:
   then mounts it. Name, version and board type must be the ones asked for. An older release is refused even when signed, so nobody can bring back a repaired hole.
 - **Two keys.** The host's file of allowed signers holds two keys of the project: the one in use, and a spare kept offline in another place. If the only key were lost, no robot could take another release from the page. Releases are signed on a maintainer's computer, never in the automatic build.
 - One request at a time. Nothing in a request becomes a file name, an address or a command, except the checked version number.
-- If the page itself is broken, SSH remains: the good release is one line in `/var/lib/rospider/release`, and a how-to says how to change it, also to a release the owner built.
+- If the page itself is broken, SSH remains: the good release is one line in `/var/lib/rospider-host/release`, and [a how-to](docs/how-to/own-release.md) says how to change it, also to a release the owner built.
+- **What belongs to the host lies apart**: in `/var/lib/rospider-host/` and `/etc/rospider-host/`, which only the administrator can write. No account of our programs can change which release starts.
 
 ### 15.2 Updating the host
 
@@ -1933,7 +1936,7 @@ Expected time for "every change": 15 minutes.
 
 - **Start your own Python program with the robot.** A unit file of about 12 lines to copy: `DynamicUser=yes`, `Restart=no`, `MemoryMax=`, own Python environment under `/srv`, the program key as a credential. `Restart=no`, because a restarted program would walk again by itself.
 - **Try a changed Python file on the robot.** A systemd override with `BindReadOnlyPaths=` over the package in the release, and the variable `ROSPIDER_OWN_BUILD=1` for `web`, with which page and log say "own build". Not for the guard.
-- **Change the release by hand, including one you built yourself.** It is copied over SSH and named in `/var/lib/rospider/release`.
+- **Change the release by hand, including one you built yourself.** It is copied over SSH and added with `python3 -m rospider_host` (docs/how-to/own-release.md).
 - **Run the host script** when a release needs a newer host.
 - **Install the camera library**, and compile its adapter (11.6).
 - **Replace a servo.** Set it up while the robot software is stopped (record [0016](docs/decisions/0016-no-servo-settings-written.md)), then calibrate that joint.
