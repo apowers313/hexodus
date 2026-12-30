@@ -6,7 +6,7 @@ import type { BodyPose, Speed } from '../robot/moves.ts';
 import { feed, type Reading } from '../robot/sensors.ts';
 import type { SensorIn } from '../contract/sensors.in.ts';
 import type { Session } from '../robot/session.ts';
-import { blind, refusal, busyMoving, type Fault, isDown } from '../robot/words.ts';
+import { bodyUnknown, refusal, busyMoving, type Fault, isDown } from '../robot/words.ts';
 
 /** Choices of the moment. They are not kept. */
 export interface Choices {
@@ -69,7 +69,7 @@ export type Action = 'walk' | 'pose' | 'joints';
 /** This page may move the robot now, and the robot would not refuse it. */
 export function ready({ view, state }: Pick<App, 'view' | 'state'>, action: Action = 'walk'): boolean {
   return (
-    !blind(view) &&
+    !bodyUnknown(view) &&
     view.inControl &&
     !view.stopping &&
     view.stop === '' &&

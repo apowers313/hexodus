@@ -2,7 +2,18 @@
 import type { ReactNode } from 'react';
 import { limbWords } from '../robot/moves.ts';
 import { direction } from '../robot/sensors.ts';
-import { blind, deg, faultCount, type Level, other, stateWords, isDown, upper, nameOf } from '../robot/words.ts';
+import {
+  blind,
+  bodyUnknown,
+  deg,
+  faultCount,
+  type Level,
+  other,
+  stateWords,
+  isDown,
+  upper,
+  nameOf,
+} from '../robot/words.ts';
 import { type App, useApp, useFeed } from './app.ts';
 import { Mark, Open } from './buttons.tsx';
 import { cameraOf, nearestTo, scannerOf } from './pictures.tsx';
@@ -38,7 +49,7 @@ export const HEALTH_PERIOD = 1.6;
 export function heatText(app: App, i: number): string {
   const { state } = app;
   const heat = state?.temperature[i];
-  if (blind(app.view) || !state || typeof heat !== 'number') return NONE;
+  if (bodyUnknown(app.view) || !state || typeof heat !== 'number') return NONE;
   return aged(`${Math.round(heat)} C`, state.now - (state.health_taken[i] ?? 0), HEALTH_PERIOD);
 }
 /** The warmest servo, measured by how near it is to its own limit. */
@@ -49,7 +60,7 @@ export function warmest(app: App) {
 export function batteryText(app: App): string {
   const { state } = app;
   const volts = state?.battery.judged ?? state?.battery.voltage;
-  if (blind(app.view) || !state || volts === undefined) return NONE;
+  if (bodyUnknown(app.view) || !state || volts === undefined) return NONE;
   return aged(`${volts.toFixed(1)} V`, state.now - (state.battery.taken ?? 0), 1);
 }
 const signal = (dbm: number | undefined) =>
@@ -57,7 +68,7 @@ const signal = (dbm: number | undefined) =>
 /** The slowest and the fastest: what the robot walks at now, out of what it may. */
 export function speedText(app: App): string {
   const { state, info } = app;
-  if (blind(app.view) || !state) return NONE;
+  if (bodyUnknown(app.view) || !state) return NONE;
   const [x = 0, , turn = 0] = info.max_speed ?? [];
   const [vx = 0, vy = 0, w = 0] = state.status === 'moving' ? (state.wish?.velocity ?? []) : [];
   if (w && !vx && !vy) return `${Math.abs(deg(w))} of ${deg(turn)} deg/s`;
@@ -65,7 +76,7 @@ export function speedText(app: App): string {
 }
 export const tiltText = (app: App) => {
   const { state, view } = app;
-  if (blind(view) || !state?.tilt) return NONE;
+  if (bodyUnknown(view) || !state?.tilt) return NONE;
   return `${deg(Math.hypot(...state.tilt))} deg`;
 };
 const leaning = (tilt: readonly [number, number]) => {
@@ -89,7 +100,7 @@ export function useNearest(every = 1000): { text: string; age?: number; rate: nu
   };
 }
 export const limbText = (app: App) =>
-  blind(app.view) || !app.state ? NONE : isDown(app.state) ? 'Motors off' : limbWords(app.info, app.state);
+  bodyUnknown(app.view) || !app.state ? NONE : isDown(app.state) ? 'Motors off' : limbWords(app.info, app.state);
 
 // ---------------------------------------------------------------- the rows on Home
 
@@ -114,7 +125,7 @@ export function usePartRows(): PartRow[] {
   const servos = servosOf(app);
   if (servos.length) {
     const top = warmest(app);
-    rows.push({ topic: 'legs', name: servosName(app), value: blind(view) || !top ? NONE : top.joint.temperature ? heatText(app, top.i) : String(servos.length), level: level(servos.map((s) => s.joint.name)), to: `/legs/${top?.joint.name ?? ''}`, part: 'legs' });
+    rows.push({ topic: 'legs', name: servosName(app), value: bodyUnknown(view) || !top ? NONE : top.joint.temperature ? heatText(app, top.i) : String(servos.length), level: level(servos.map((s) => s.joint.name)), to: `/legs/${top?.joint.name ?? ''}`, part: 'legs' });
   } // prettier-ignore
   const limb = limbOf(app);
   if (limb.length)
@@ -218,19 +229,25 @@ export function useExplain() {
 function Explain({ topic }: { topic: Topic }) {
   const app = useApp();
   const [title, value, what, how, to, name] = useAbout(topic);
-  const dark = blind(app.view) && topic !== 'link';
+  const silent = BODY.includes(topic) && bodyUnknown(app.view);
+  const dark = (blind(app.view) && topic !== 'link') || silent;
   return (
     <>
       <h2>
         {title}
         <b>{dark && topic !== 'state' ? NONE : value}</b>
       </h2>
-      {dark ? <p>The robot is not responding.</p> : what && <div>{what}</div>}
+      {dark ? (
+        <p>{blind(app.view) ? 'The robot is not responding.' : 'The control board does not answer.'}</p>
+      ) : (
+        what && <div>{what}</div>
+      )}
       {!dark && how && <p className="how">{how}</p>}
       {to && <Open to={to}>{`Open ${name ?? title}`}</Open>}
     </>
   );
 }
+const BODY: Topic[] = ['legs', 'limb', 'tilt', 'battery', 'speed'];
 type About = [title: string, value: string, what?: ReactNode, how?: string, to?: string, name?: string];
 const CHECK = ['/settings/check', 'System check'] as const;
 function useAbout(topic: Topic): About {

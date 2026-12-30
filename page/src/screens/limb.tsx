@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { JointInfo } from '../contract/http.ts';
 import { angle, atLimit, measured, poseNow, toPose, turnJoint } from '../robot/moves.ts';
-import { blind, deg, isDown, readable, upper } from '../robot/words.ts';
+import { bodyUnknown, deg, isDown, readable, upper } from '../robot/words.ts';
 import { ready, slow, useApp } from '../ui/app.ts';
 import { MotorsOffButton, NextStep } from '../ui/banner.tsx';
 import { LimbDrawing } from '../ui/body.tsx';
@@ -33,13 +33,15 @@ export function Limb() {
   const opened = (joint: JointInfo) => {
     const [closed, open] = joint.opening ?? [0, 1];
     const at = angle(info, state, joint.name);
-    return at === undefined || blind(view) ? 'No data' : `${Math.round((100 * (at - closed)) / (open - closed))}% open`;
+    return at === undefined || bodyUnknown(view)
+      ? 'No data'
+      : `${Math.round((100 * (at - closed)) / (open - closed))}% open`;
   };
   return (
     <div className="cols">
       <div>
         <div className="limbpic">
-          {blind(view) ? (
+          {bodyUnknown(view) ? (
             <p className="noscan">No data</p>
           ) : (
             <LimbDrawing angles={measured(info, state)} target={target} />
@@ -135,11 +137,15 @@ export function Limb() {
                     <td>{joint.title}</td>
                     {go && <td className="act">{button(one)}</td>}
                     <td>
-                      {joint.opening ? opened(joint) : at === undefined || blind(view) ? 'No data' : `${deg(at)} deg`}
+                      {joint.opening
+                        ? opened(joint)
+                        : at === undefined || bodyUnknown(view)
+                          ? 'No data'
+                          : `${deg(at)} deg`}
                     </td>
                     {go && <td className="act">{button(two)}</td>}
                     <td>
-                      {heatText(app, i)} {fault && !blind(view) && <Mark level={fault.level} />}
+                      {heatText(app, i)} {fault && !bodyUnknown(view) && <Mark level={fault.level} />}
                     </td>
                   </tr>
                 );

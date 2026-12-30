@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { JointInfo } from '../contract/http.ts';
 import { type BodyPart, type BodyPose, level, measured, moveBody } from '../robot/moves.ts';
 import { place } from '../robot/shape.ts';
-import { blind, deg, isDown, upper, lower } from '../robot/words.ts';
+import { bodyUnknown, deg, isDown, upper, lower } from '../robot/words.ts';
 import { type App, ready, slow, useApp } from '../ui/app.ts';
 import { LieButton, MotorsOffButton, NextStep } from '../ui/banner.tsx';
 import { BodyPicture } from '../ui/body.tsx';
@@ -61,7 +61,7 @@ function Chart({ joint, app }: { joint: JointInfo; app: App }) {
 function Servo({ joint, i }: { joint: JointInfo; i: number }) {
   const app = useApp();
   const { state, view, info, faultList } = app;
-  const dead = blind(view) || !state;
+  const dead = bodyUnknown(view) || !state;
   const angleText = (v: number | null | undefined) => (typeof v === 'number' ? `${deg(v)} deg` : 'None');
   const volts = state?.voltage[i];
   const figures: [string, string][] = [
@@ -202,9 +202,13 @@ export function Legs({ joint: wanted }: { joint: string }) {
   const cell = (name: string, title: string) => {
     const found = servos.find((s) => s.joint.name === name);
     if (!found) return <td key={name} />;
-    const fault = blind(view) ? undefined : faultList.find((f) => f.parts.includes(name));
+    const fault = bodyUnknown(view) ? undefined : faultList.find((f) => f.parts.includes(name));
     const at = app.state?.measured[found.i];
-    const heat = hot ? heatText(app, found.i) : typeof at === 'number' && !blind(view) ? `${deg(at)} deg` : 'No data';
+    const heat = hot
+      ? heatText(app, found.i)
+      : typeof at === 'number' && !bodyUnknown(view)
+        ? `${deg(at)} deg`
+        : 'No data';
     return (
       <td key={name}>
         <button

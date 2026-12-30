@@ -62,13 +62,10 @@ export type Sign =
   | 'spin' | 'offline' | 'device' | 'check' | 'ring' | 'dot' | 'arrow' | 'octagon' | 'warning' | 'caution' | 'assistant'
   | 'link' | 'battery' | 'clock' | 'question' | 'plug'; // prettier-ignore
 
-/** The values on the page cannot be trusted: no connection, or a Stop that nobody has answered. */
-export const blind = (view: View) =>
-  view.link !== 'on' ||
-  !view.state ||
-  view.stop === 'wait' ||
-  view.stop === 'fail' ||
-  view.state.status === 'not_known';
+/** No value on the page can be trusted: no connection, or a Stop that nobody has answered. */
+export const blind = (view: View) => view.link !== 'on' || !view.state || view.stop === 'wait' || view.stop === 'fail';
+/** Nothing about joints, tilt and battery is known. Camera, lidar and computer do not need the control board. */
+export const bodyUnknown = (view: View) => blind(view) || view.state?.status === 'not_known';
 export const lost = (view: View) => view.link === 'lost' || view.link === 'trying';
 export const busyMoving = (state: State | undefined) => state?.playing === 'stand' || state?.status === 'lying_down';
 /**
@@ -109,7 +106,8 @@ export function stateWords(view: View): [Sign, string] {
   if (view.link === 'trying') return ['spin', 'Reconnecting...'];
   if (view.link === 'lost' || view.stop === 'fail') return ['offline', 'No connection'];
   if (!state) return ['spin', 'Connecting...'];
-  if (state.status === 'not_known') return ['question', 'No data'];
+  if (state.status === 'not_known')
+    return ['question', state.warnings.some((w) => w.code === 'board_silent') ? 'Control board silent' : 'No data'];
   if (state.status === 'lying_down') return ['arrow', 'Lying down...'];
   if (state.playing === 'stand') return ['arrow', 'Standing up...'];
   if (view.stopping) return ['spin', 'Stopping...'];
@@ -258,6 +256,17 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
           `${joint ? title : readable(first?.part ?? 'A part')} doesn't answer`,
           'Check its cable.',
           at,
+        );
+        break;
+      case 'board_silent':
+        add(
+          code,
+          'warning',
+          "The control board doesn't answer",
+          `Check its USB cable. If it stays silent, press its reset button.`,
+          {
+            parts: ['battery', 'tilt'],
+          },
         );
         break;
       case 'tilted':

@@ -63,3 +63,9 @@ it('turns a refusal into a sentence with its part and limits', () => {
   );
   expect(sentence({ error: 'nobody_knows_this' })).toBe("That didn't work. Try again.");
 });
+
+it('names a silent control board as the fault, and not as a lost connection', async () => {
+  const { state, faults } = await words('noBoard');
+  expect(state).toBe('Control board silent');
+  expect(faults[0]).toBe("warning: The control board doesn't answer");
+});

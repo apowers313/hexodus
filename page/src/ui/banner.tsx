@@ -9,6 +9,7 @@ import {
   stopInfo,
   busyMoving,
   blind,
+  bodyUnknown,
   refusal,
   sentence,
 } from '../robot/words.ts';
@@ -326,6 +327,9 @@ export function NextStep({ drive = false }: { drive?: boolean }) {
   const { view, state, info, faultList } = app;
   const banner = bannerNow(app);
   if (blind(view) || !state || view.stop || view.stopping || isOpen(app, banner)) return null;
+  const silent = faultList.find((f) => f.key === 'board_silent');
+  if (silent) return <Card title={silent.title} text={silent.more}><Open to={silent.link}>{silent.view}</Open></Card>; // prettier-ignore
+  if (bodyUnknown(view)) return null;
   if (busyMoving(state)) return <Card title={<><Sign name="spin" />{state.playing === 'stand' ? 'Standing up...' : 'Lying down...'}</>} />; // prettier-ignore
   if (state.status === 'stopped') {
     const stop = stopInfo(view, info, faultList);
