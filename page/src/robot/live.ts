@@ -1,0 +1,555 @@
+// The one connection for state and commands: control, moves while pressed, Stop, and how slow the connection is.
+import type { LiveIn } from '../contract/live.in.ts';
+import type { Event, LiveHelloAnswer, LiveOut, Result, State, WishInForce } from '../contract/live.out.ts';
+
+type Without<T> = T extends unknown ? Omit<T, 'v' | 'id'> : never;
+/** A message as the callers write it; number and version are added on the way out. */
+export type Command = Without<LiveIn>;
+export type Wish = Partial<Omit<WishInForce, 'within'>>;
+
+/** How a walk is drawn: ahead, left and turning, at full speed about 1, 0.6 and 1.3. */
+export type Path = [number, number, number];
+
+/** What a pressed control asks for. `next` gives the wish after `ms` of pressing; null when it has arrived. */
+export interface Motion {
+  kind: string;
+  doing: string;
+  path?: Path;
+  /** a run of steps that goes on without a press */
+  run?: { steps: number; ms: number };
+  next: (ms: number, path?: Path) => Wish | null;
+}
+
+export interface View {
+  /** first: nothing received yet; trying: a new connection is being opened */
+  link: 'first' | 'on' | 'lost' | 'trying';
+  /** the web program answers, the safety program does not */
+  guardSilent: boolean;
+  hello?: LiveHelloAnswer;
+  state?: State;
+  /** the state came to rest because of a stop, not because a wish ended */
+  stopping: boolean;
+  /** worst time for a message and its answer in the last 5 s, milliseconds */
+  delay: number;
+  weak: boolean;
+  /** what became of a press on Stop that the robot has not confirmed */
+  stop: '' | 'sent' | 'wait' | 'fail';
+  /** the last press on Stop came from this page, so its banner opens by itself */
+  panel: boolean;
+  clearing: '' | 'Clearing...' | 'Checking servos...';
+  clearFailed: { text: string; part?: string } | null;
+  inControl: boolean;
+  motion: Motion | null;
+  step: number;
+  /** for a second after a run of steps every motion control is dead */
+  finished: boolean;
+  asked: { client: number; reason: string } | null;
+  note: { text: string; id: number } | null;
+}
+
+export interface Socket {
+  readyState: number;
+  bufferedAmount: number;
+  onopen: (() => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose: (() => void) | null;
+  send: (text: string) => void;
+  close: () => void;
+}
+export interface Outside {
+  connect: () => Socket;
+  /** Stop as a request of its own. Tells whether the safety program is silent. */
+  postStop: () => Promise<{ guardSilent: boolean }>;
+  signedOut: () => void;
+  /** connected again after the connection was lost */
+  onBack?: () => void;
+  onEvent?: (event: Event) => void;
+  onState?: (state: State) => void;
+  onRefusal?: (result: Result) => void;
+  /** control was lost while a motion control was pressed */
+  onLostWhileMoving?: () => void;
+  /** a sentence for a refused command */
+  sentence: (result: Result) => string;
+  now?: () => number;
+}
+
+export const TICK = 50;
+const SILENCE = 1000; // no message for this long: the connection is lost
+const STILL_SENDING = 500;
+const NOT_CONFIRMED = 2000;
+const REST = 3000; // the longest time an ending can take, with room
+const WAITS = [1000, 2000, 4000, 8000, 15000];
+const TOO_SLOW = 500;
+const OPEN = 1;
+
+const EMPTY: View = {
+  link: 'first',
+  guardSilent: false,
+  stopping: false,
+  delay: 0,
+  weak: false,
+  stop: '',
+  panel: false,
+  clearing: '',
+  clearFailed: null,
+  inControl: false,
+  motion: null,
+  step: 0,
+  finished: false,
+  asked: null,
+  note: null,
+};
+
+export class Live {
+  view: View = EMPTY;
+  private readonly outside: Outside;
+  private readonly watchers = new Set<() => void>();
+  private readonly now: () => number;
+  private socket: Socket | null = null;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private retryAt = 0;
+  private tries = 0;
+  private openedAt = 0;
+  private heardAt = 0;
+  private everConnected = false;
+  private lease = '';
+  private leaseNow = 0;
+  private lastId = 0;
+  private readonly waiting = new Map<number, { done: (result: Result) => void; until: number }>();
+  /** answers to measure: when sent, and the time it took; 0 while it is missing */
+  private pings: { id: number; at: number; took: number }[] = [];
+  private pingAt = 0;
+  private keepAt = 0;
+  private motionAt = 0;
+  /** after a control is let go the zero wish is repeated until the robot rests */
+  private restFrom = 0;
+  private stopAt = 0;
+  private stopSentAt = 0;
+  private stopNow = 0;
+  private settlingFrom = 0;
+  private visible = true;
+  private noteId = 0;
+
+  constructor(outside: Outside) {
+    this.outside = outside;
+    this.now = outside.now ?? (() => performance.now());
+  }
+
+  // ---------------------------------------------------------------- for the page
+
+  readonly subscribe = (watcher: () => void) => {
+    this.watchers.add(watcher);
+    return () => void this.watchers.delete(watcher);
+  };
+  readonly get = (): View => this.view;
+
+  start() {
+    this.timer ??= setInterval(() => this.tick(), TICK);
+    this.open();
+  }
+  end() {
+    clearInterval(this.timer);
+    this.timer = undefined;
+    this.drop();
+  }
+
+  note(text: string) {
+    this.set({ note: { text, id: ++this.noteId } });
+  }
+  setPanel(panel: boolean) {
+    this.set({ panel });
+  }
+
+  /** Every press sends Stop, on both roads at once, whatever the page shows. */
+  stop() {
+    this.endMotion(false);
+    this.restFrom = 0;
+    if (this.view.clearing) this.set({ clearing: '' });
+    if (!this.view.stop) {
+      this.stopAt = this.now();
+      this.stopNow = this.view.state?.now ?? 0;
+      this.set({ stop: this.view.link === 'on' ? 'sent' : 'fail', panel: true, clearFailed: null, guardSilent: false });
+    }
+    this.sendStop();
+  }
+
+  /** The control that is pressed. False when it cannot start now. */
+  move(motion: Motion): boolean {
+    if (!this.lease || this.view.stop || this.view.motion || this.view.finished || this.view.link !== 'on')
+      return false;
+    if (this.view.delay > TOO_SLOW) return false;
+    this.motionAt = this.now();
+    this.restFrom = 0;
+    this.set({ motion, step: motion.run ? 1 : 0 });
+    this.sendWish();
+    return true;
+  }
+  /** The curve of a walk that is steered with the mouse. */
+  steer(path: Path) {
+    if (this.view.motion) this.set({ motion: { ...this.view.motion, path } });
+  }
+  /** Let go. After a run of steps every motion control is dead for a second. */
+  letGo() {
+    this.endMotion(true);
+  }
+
+  async take(fromOther = false): Promise<Result> {
+    const result = await this.command({ t: 'take', seen: this.seen(), from_other: fromOther });
+    if (!result.ok) return this.refused(result);
+    this.hold(result);
+    return this.armIfStanding();
+  }
+  async stand(onStand = false): Promise<Result> {
+    if (!this.lease) {
+      const taken = await this.command({ t: 'take', seen: this.seen() });
+      if (!taken.ok) return this.refused(taken);
+      this.hold(taken);
+    }
+    const armed = await this.command({ t: 'arm', lease: this.lease, seen: this.seen(), on_stand: onStand });
+    if (!armed.ok) return this.refused(armed);
+    const result = await this.command({ t: 'stand', lease: this.lease, seen: this.seen() });
+    return result.ok ? result : this.refused(result);
+  }
+  async lieDown(onStand = false): Promise<Result> {
+    this.endMotion(false);
+    const lease = this.lease ? { lease: this.lease } : {};
+    const result = await this.command({ t: 'lie_down', seen: this.seen(), ...lease, on_stand: onStand });
+    return result.ok ? result : this.refused(result);
+  }
+  /** Moves nothing, and gives this page control in the same step. */
+  async clearStop(checksServos: boolean): Promise<Result | undefined> {
+    if (this.view.clearing || this.view.stop) return undefined;
+    this.set({ clearing: checksServos ? 'Checking servos...' : 'Clearing...', clearFailed: null });
+    const result = await this.command({ t: 'clear_stop', seen: this.seen() });
+    if (this.get().stop) return result; // Stop was pressed meanwhile, and wins
+    if (!result.ok) {
+      const text = result.error ? this.outside.sentence(result) : "Couldn't clear the stop. Try again.";
+      this.set({ clearing: '', clearFailed: { text, part: result.part } });
+      return result;
+    }
+    this.hold(result);
+    this.set({ clearing: '', panel: false });
+    this.note('Stop cleared');
+    return this.armIfStanding();
+  }
+  /** The first of two steps: what would happen, and the code for the second. */
+  async askMotorsOff(joints?: string[]): Promise<Result> {
+    const result = await this.command({ t: 'motors_off', seen: this.seen(), ...(joints && { joints }) });
+    return result.ok ? result : this.refused(result);
+  }
+  async motorsOff(code: string, joints?: string[]): Promise<Result> {
+    const result = await this.command({ t: 'motors_off', seen: this.seen(), ...(joints && { joints }), code });
+    return result.ok ? result : this.refused(result);
+  }
+  async allow(client: number) {
+    const result = await this.command({ t: 'allow_assistant', seen: this.seen(), client });
+    if (result.ok) this.set({ asked: null });
+    else this.refused(result);
+  }
+  notNow(client: number) {
+    this.send({ t: 'not_now', client });
+    this.set({ asked: null });
+  }
+  /** A hidden page shows nobody anything: it lets go and gives control back. */
+  setVisible(visible: boolean) {
+    if (visible === this.visible) return;
+    this.visible = visible;
+    if (!visible) {
+      this.endMotion(false);
+      if (this.lease) this.send({ t: 'release', lease: this.lease });
+      this.loseControl();
+      if (this.view.stop) this.sendStop();
+    }
+    this.send({ t: 'visible', visible });
+  }
+  retry() {
+    if (this.view.link === 'lost') this.open();
+  }
+
+  // ---------------------------------------------------------------- inside
+
+  private set(change: Partial<View>) {
+    this.view = { ...this.view, ...change };
+    for (const watcher of this.watchers) watcher();
+  }
+  private seen = () => this.view.state?.round ?? this.view.hello?.round ?? 0;
+
+  private send(command: Command, id?: number): boolean {
+    if (this.socket?.readyState !== OPEN) return false;
+    this.socket.send(JSON.stringify({ ...command, v: 1, ...(id !== undefined && { id }) }));
+    return true;
+  }
+  /** Sends a command and waits for its result. */
+  private command(command: Command): Promise<Result> {
+    const id = ++this.lastId;
+    return new Promise((done) => {
+      const nothing: Result = { t: 'result', now: 0, ok: false };
+      if (this.send(command, id)) this.waiting.set(id, { done, until: this.now() + 6000 });
+      else done(nothing);
+    });
+  }
+  private refused(result: Result): Result {
+    if (result.error === 'no_lease') this.loseControl();
+    // the page asks about the stand and sends the command again
+    if (result.error !== 'not_calibrated' && !this.view.stop) {
+      this.note(result.error ? this.outside.sentence(result) : "The robot didn't answer. Try again.");
+      this.outside.onRefusal?.(result);
+    }
+    return result;
+  }
+
+  private hold(result: Result) {
+    this.lease = result.lease ?? '';
+    this.leaseNow = result.now;
+    this.set({ inControl: this.lease !== '' });
+  }
+  private async armIfStanding(): Promise<Result> {
+    const nothing: Result = { t: 'result', now: 0, ok: true };
+    const state = this.view.state;
+    if (!this.lease || state?.posture !== 'standing' || state.force === 'limp') return nothing;
+    const result = await this.command({ t: 'arm', lease: this.lease, seen: this.seen() });
+    return result.ok ? result : this.refused(result);
+  }
+  private loseControl() {
+    this.lease = '';
+    this.restFrom = 0;
+    const moving = this.view.motion !== null;
+    if (this.view.inControl || moving) this.set({ inControl: false, motion: null, step: 0 });
+    if (moving) this.outside.onLostWhileMoving?.();
+  }
+
+  private endMotion(rest: boolean) {
+    const motion = this.view.motion;
+    if (!motion) return;
+    const finished = (motion.run?.steps ?? 1) > 1;
+    this.set({ motion: null, step: 0, finished });
+    if (finished) setTimeout(() => this.set({ finished: false }), 1000);
+    if (rest && this.lease) {
+      this.restFrom = this.now();
+      this.sendWish();
+    }
+  }
+
+  private sendStop() {
+    this.stopSentAt = this.now();
+    this.send({ t: 'stop', reason: 'stop_button' });
+    void this.outside.postStop().then(({ guardSilent }) => {
+      if (guardSilent && this.view.stop) this.set({ guardSilent });
+    });
+  }
+
+  private open() {
+    this.drop();
+    if (this.view.link !== 'first') this.set({ link: 'trying' });
+    this.openedAt = this.heardAt = this.now();
+    const socket = this.outside.connect();
+    this.socket = socket;
+    socket.onopen = () => {
+      if (this.socket !== socket) return;
+      this.send({ t: 'hello', rate: 10 });
+      this.send({ t: 'visible', visible: this.visible });
+    };
+    socket.onmessage = ({ data }) => {
+      if (this.socket === socket && typeof data === 'string') this.read(JSON.parse(data) as LiveOut);
+    };
+    socket.onclose = () => {
+      if (this.socket === socket) this.lost();
+    };
+  }
+  /** Forgets the socket and everything that belonged to it. */
+  private drop() {
+    const socket = this.socket;
+    this.socket = null;
+    if (socket) {
+      socket.onopen = socket.onmessage = socket.onclose = null;
+      socket.close();
+    }
+    for (const { done } of this.waiting.values()) done({ t: 'result', now: 0, ok: false });
+    this.waiting.clear();
+    this.pings = [];
+  }
+  private lost() {
+    this.drop();
+    this.lease = '';
+    this.restFrom = 0;
+    this.retryAt = this.now() + (WAITS[Math.min(this.tries++, WAITS.length - 1)] ?? 0);
+    const stop = this.view.stop ? 'fail' : '';
+    // what to do about a robot that may still move is told without a click
+    const { state } = this.view;
+    const panel = this.view.panel || (this.view.link === 'on' && state !== undefined && state.force !== 'limp');
+    this.set({ link: 'lost', inControl: false, motion: null, step: 0, clearing: '', asked: null, stop, panel });
+  }
+
+  private tick() {
+    const now = this.now();
+    for (const [id, { done, until }] of this.waiting)
+      if (now > until) {
+        this.waiting.delete(id);
+        done({ t: 'result', now: 0, ok: false });
+      }
+    if (this.view.stop) {
+      const waited = now - this.stopAt;
+      const stop =
+        waited > NOT_CONFIRMED || this.view.link !== 'on' ? 'fail' : waited > STILL_SENDING ? 'wait' : 'sent';
+      if (stop !== this.view.stop && this.view.stop !== 'fail') this.set({ stop });
+      if (now - this.stopSentAt >= STILL_SENDING) this.sendStop();
+    }
+    if (this.view.link === 'lost') {
+      if (now >= this.retryAt) this.open();
+      return;
+    }
+    if (this.view.link !== 'on') {
+      if (now - this.openedAt > 4000) this.lost();
+      return;
+    }
+    if (now - this.heardAt > SILENCE) {
+      this.lost();
+      return;
+    }
+    this.measure(now);
+    if (!this.lease || this.view.stop) return;
+    if (this.view.motion || this.restFrom) this.sendWish();
+    else if (now - this.keepAt >= 2 * TICK - 5) {
+      this.keepAt = now;
+      this.send({ t: 'keep', lease: this.lease, seen: this.seen() }, this.pingId(now));
+    }
+  }
+
+  /** The number for a message whose answer measures the delay: twice a second. */
+  private pingId(now: number): number | undefined {
+    if (now - this.pingAt < 490) return undefined;
+    this.pingAt = now;
+    const id = ++this.lastId;
+    this.pings.push({ id, at: now, took: 0 });
+    return id;
+  }
+  private measure(now: number) {
+    if (!this.lease || this.view.stop) {
+      const id = this.pingId(now);
+      if (id !== undefined) this.send({ t: 'visible', visible: this.visible }, id);
+    }
+    this.pings = this.pings.filter((p) => now - p.at < 5000);
+    const late = this.pings.map((p) => p.took || now - p.at);
+    const delay = Math.round(Math.max(0, ...late));
+    const missing = this.pings.filter((p) => !p.took && now - p.at > TOO_SLOW).length;
+    const weak = delay >= 200 || (this.pings.length >= 5 && missing / this.pings.length >= 0.2);
+    // Not normal: every change. Normal: only a coarse one, so that nothing is drawn anew for a millisecond.
+    if (weak !== this.view.weak || Math.abs(delay - this.view.delay) >= 10) this.set({ delay, weak });
+    if (delay > TOO_SLOW && this.view.motion) this.endMotion(true);
+  }
+
+  private sendWish() {
+    const now = this.now();
+    const motion = this.view.motion;
+    let wish: Wish = {};
+    if (motion) {
+      const ms = now - this.motionAt;
+      if (motion.run) {
+        const step = Math.floor(ms / motion.run.ms) + 1;
+        if (step > motion.run.steps) {
+          this.endMotion(true);
+          return;
+        }
+        if (step !== this.view.step) this.set({ step });
+      }
+      const next = motion.next(ms, motion.path);
+      if (!next) {
+        this.endMotion(true);
+        return;
+      }
+      wish = next;
+    }
+    // Only the newest wish ever waits: nothing piles up behind a slow connection.
+    if (this.socket && this.socket.bufferedAmount > 1000) return;
+    this.send({ t: 'wish', lease: this.lease, seen: this.seen(), ...wish }, this.pingId(now));
+  }
+
+  private read(message: LiveOut) {
+    this.heardAt = this.now();
+    switch (message.t) {
+      case 'hello': {
+        const back = this.everConnected;
+        this.everConnected = true;
+        this.tries = 0;
+        this.set({ link: 'on', hello: message, state: undefined, guardSilent: false, delay: 0, weak: false });
+        if (this.view.stop) {
+          this.stopAt = this.now();
+          this.set({ stop: 'sent' });
+          this.sendStop();
+        }
+        if (back) {
+          if (!this.view.stop) this.set({ panel: false });
+          this.note('Reconnected');
+          this.outside.onBack?.();
+        }
+        break;
+      }
+      case 'state':
+        this.readState(message);
+        break;
+      case 'event':
+        if (message.what === 'asked' && message.client !== undefined)
+          this.set({ asked: { client: message.client, reason: message.reason ?? '' } });
+        if (message.what === 'ask_ended') this.set({ asked: null });
+        if (
+          message.what === 'control_ended' &&
+          message.client === this.view.hello?.client &&
+          message.now > this.leaseNow
+        )
+          this.loseControl();
+        this.outside.onEvent?.(message);
+        break;
+      case 'result':
+        this.readResult(message);
+        break;
+      case 'round':
+        break;
+    }
+  }
+
+  private readState(state: State) {
+    const { state: before, hello } = this.view;
+    if (state.status === 'settling' && before?.status !== 'settling') this.settlingFrom = state.round;
+    const latched = state.last_stop && state.last_stop.round >= this.settlingFrom - 3;
+    const stopping = state.status === 'settling' && latched === true;
+    const change: Partial<View> = { state, stopping };
+    // Confirmed by the robot's own state, never by the request alone.
+    if (this.view.stop && state.now > this.stopNow && (state.status === 'stopped' || stopping)) {
+      change.stop = '';
+      change.guardSilent = false;
+    }
+    this.set(change);
+    if (this.restFrom && this.now() - this.restFrom > (state.status === 'moving' ? REST : 200)) this.restFrom = 0;
+    if (this.lease && state.now > this.leaseNow && state.holder?.client !== hello?.client) this.loseControl();
+    this.outside.onState?.(state);
+  }
+
+  private readResult(result: Result) {
+    const ping = this.pings.find((p) => p.id === result.id);
+    if (ping) ping.took = Math.max(1, this.now() - ping.at);
+    const waiting = result.id === undefined ? undefined : this.waiting.get(result.id);
+    if (waiting && result.id !== undefined) {
+      this.waiting.delete(result.id);
+      waiting.done(result);
+      return;
+    }
+    if (result.ok) return;
+    if (result.error === 'not_signed_in') {
+      this.end();
+      this.outside.signedOut();
+      return;
+    }
+    if (result.error === 'guard_silent') {
+      this.set({ guardSilent: true });
+      return;
+    }
+    if (result.error === 'no_lease') {
+      this.loseControl();
+      return;
+    }
+    if (this.view.motion) {
+      this.endMotion(false);
+      this.refused(result);
+    }
+  }
+}

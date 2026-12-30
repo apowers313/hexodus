@@ -1,0 +1,46 @@
+import { useState } from 'react';
+import { useApp } from '../ui/app.ts';
+import { NextStep } from '../ui/banner.tsx';
+import { BodyPicture } from '../ui/body.tsx';
+import { LinkRow } from '../ui/buttons.tsx';
+import { PartsList } from '../ui/values.tsx';
+
+export const timeText = (at: number) => {
+  const day = new Date(at);
+  const today = new Date().toDateString() === day.toDateString();
+  const time = day.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return today ? time : `${day.toLocaleDateString([], { weekday: 'long' })} ${time}`;
+};
+
+export function Home() {
+  const { faultList, history } = useApp();
+  const [lit, setLit] = useState('');
+  const today = history.ended.length + faultList.length;
+  return (
+    <div className="home">
+      <div className="left">
+        <BodyPicture lit={lit} setLit={setLit} />
+        <NextStep />
+      </div>
+      <div className="right">
+        <PartsList lit={lit} setLit={setLit} />
+        <section className="block">
+          <LinkRow
+            label="Faults"
+            value={faultList.length ? `${faultList.length} active` : today ? `${today} today` : 'None today'}
+            to="/faults"
+          />
+          <LinkRow label="Safety rules" to="/settings/rules" />
+        </section>
+        {history.log.length > 0 && (
+          <section className="block">
+            <h2>Recent activity</h2>
+            {history.log.slice(0, 2).map((e, i) => (
+              <LinkRow key={`${e.at} ${i}`} label={e.text} value={timeText(e.at)} to="/log" />
+            ))}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

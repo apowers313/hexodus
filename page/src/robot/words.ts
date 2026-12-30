@@ -1,0 +1,485 @@
+// Every sentence the page makes from the robot's state. No drawing and no connection here.
+import errors from '../../../contracts/errors.json';
+import type { RobotInfo } from '../contract/http.ts';
+import type { Event, Party, Result, State } from '../contract/live.out.ts';
+import type { View } from './live.ts';
+
+export type Level = 'warning' | 'caution';
+export interface Fault {
+  /** the same cause has the same key as long as it lasts */
+  key: string;
+  level: Level;
+  title: string;
+  /** what the robot did, then what to do */
+  more: string;
+  /** where the part has its page, and what the button to it says */
+  link: string;
+  view: string;
+  /** names of the parts to mark: joints, `tilt`, `battery`, a sensor */
+  parts: string[];
+  facts: [string, string][];
+}
+
+export const deg = (radians: number) => Math.round((radians * 180) / Math.PI);
+export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+/** `look_ahead` as people read it */
+export const readable = (code: string) => upper(code.replaceAll('_', ' '));
+export const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+
+export const jointOf = (info: RobotInfo, name: string | undefined) => info.joints.find((j) => j.name === name);
+export const legOf = (info: RobotInfo, joint: string | undefined) =>
+  info.legs.find((leg) => joint !== undefined && leg.joints.includes(joint));
+export const jointTitle = (info: RobotInfo, name: string | undefined) =>
+  jointOf(info, name)?.title ?? readable(name ?? 'A part');
+/** Joints that may be moved one by one: the limb and its gripper. */
+export const isLimb = (info: RobotInfo, joint: string) => jointOf(info, joint)?.direct === true;
+export const linkOf = (info: RobotInfo, joint: string) => (isLimb(info, joint) ? '/limb' : `/legs/${joint}`);
+export const viewOf = (info: RobotInfo, joint: string) =>
+  isLimb(info, joint) ? 'View limb' : legOf(info, joint) ? 'View leg' : 'View servo';
+
+// ---------------------------------------------------------------- who
+
+export function nameOf(party: Party): string {
+  if (party.kind === 'program') return `Program ${party.name}`;
+  if (party.kind === 'assistant') return 'Assistant';
+  if (party.kind === 'ros') return 'ROS';
+  return party.name;
+}
+/** Who is in control, when it is not this page. */
+export function other(view: View): { name: string; kind: Party['kind'] } | null {
+  const holder = view.state?.holder;
+  if (!holder || holder.client === view.hello?.client) return null;
+  const sameComputer = holder.kind === 'page' && holder.name === view.hello?.name;
+  return { name: sameComputer ? 'Another window' : nameOf(holder), kind: holder.kind };
+}
+
+// ---------------------------------------------------------------- state
+
+export type Sign =
+  | 'spin' | 'offline' | 'device' | 'check' | 'ring' | 'dot' | 'arrow' | 'octagon' | 'warning' | 'caution' | 'assistant'
+  | 'link' | 'battery' | 'clock' | 'question' | 'plug'; // prettier-ignore
+
+/** The values on the page cannot be trusted: no connection, or a Stop that nobody has answered. */
+export const blind = (view: View) =>
+  view.link !== 'on' ||
+  !view.state ||
+  view.stop === 'wait' ||
+  view.stop === 'fail' ||
+  view.state.status === 'not_known';
+export const lost = (view: View) => view.link === 'lost' || view.link === 'trying';
+export const busyMoving = (state: State | undefined) => state?.playing === 'stand' || state?.status === 'lying_down';
+export const isDown = (state: State) => state.force === 'limp' || state.posture === 'lying';
+
+const DIRECTIONS = [
+  ['Walking forward', 'Walking backward'],
+  ['Stepping left', 'Stepping right'],
+  ['Turning left', 'Turning right'],
+] as const;
+export function walkingWords(velocity: readonly number[]): string {
+  // a turn of 1 rad/s counts as much as 0.3 m/s
+  const sizes = [velocity[0] ?? 0, velocity[1] ?? 0, (velocity[2] ?? 0) * 0.3];
+  const sideways = Math.abs(sizes[0] ?? 0) < 1e-3;
+  const best = sideways ? (Math.abs(sizes[1] ?? 0) >= Math.abs(sizes[2] ?? 0) ? 1 : 2) : 0;
+  const value = sizes[best] ?? 0;
+  if (Math.abs(value) < 1e-3) return '';
+  return DIRECTIONS[best][value > 0 ? 0 : 1];
+}
+function doing(view: View, state: State): string {
+  if (state.status !== 'moving') return '';
+  if (state.playing === 'rest_limb') return 'Moving the limb';
+  if (view.motion) return view.motion.doing;
+  const walking = state.wish && walkingWords(state.wish.velocity);
+  if (walking) return walking;
+  return state.wish && Object.keys(state.wish.joints).length > 0 ? 'Moving the limb' : 'Moving';
+}
+export function stateWords(view: View): [Sign, string] {
+  const { state } = view;
+  if (view.stop === 'sent' || view.stop === 'wait') return ['spin', 'Sending stop...'];
+  if (view.link === 'trying') return ['spin', 'Reconnecting...'];
+  if (view.link === 'lost' || view.stop === 'fail') return ['offline', 'No connection'];
+  if (!state) return ['spin', 'Connecting...'];
+  if (state.status === 'not_known') return ['question', 'No data'];
+  if (state.status === 'lying_down') return ['arrow', 'Lying down...'];
+  if (state.playing === 'stand') return ['arrow', 'Standing up...'];
+  if (view.stopping) return ['spin', 'Stopping...'];
+  if (state.status === 'stopped') return ['octagon', 'Stopped'];
+  if (state.supply === 'off') return ['plug', 'Servo power off'];
+  if (isDown(state) && state.cannot.stand === 'locked_hot') return ['clock', 'Cooling down'];
+  if (isDown(state) && state.cannot.stand === 'locked_battery') return ['battery', 'Battery empty'];
+  const words = doing(view, state);
+  if (words) return ['arrow', words];
+  if (isDown(state)) return ['ring', 'Motors off'];
+  return ['dot', state.posture === 'standing' ? 'Standing' : 'Motors on'];
+}
+
+// ---------------------------------------------------------------- faults
+
+export interface Around {
+  /** seconds since the newest scan; undefined while no lidar is watched */
+  scanAge?: number;
+  mistakes: { file: string; line?: number; reason: string }[];
+}
+const LEVEL: Record<string, Level> = {
+  servo_hot: 'warning', battery_empty: 'warning', battery_flat: 'warning', settings_refused: 'warning',
+  limits_disagree: 'warning', board_silent: 'warning', tilted: 'warning', motor_off: 'warning', part_missing: 'warning',
+}; // prettier-ignore
+
+/** The warnings the robot sends and the few that only this page can see, worst first. One cause gives one entry. */
+export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] {
+  const { state } = view;
+  if (!state || blind(view)) return [];
+  const byCode = new Map<string, typeof state.warnings>();
+  for (const w of state.warnings) byCode.set(w.code, [...(byCode.get(w.code) ?? []), w]);
+  // a motor that is off while its fellows hold; when all are off that is no fault
+  if (state.force === 'limp') byCode.delete('motor_off');
+  if (byCode.has('servo_hot')) byCode.delete('servo_warm');
+  if (byCode.has('battery_empty')) byCode.delete('battery_low');
+
+  const found: Fault[] = [];
+  const add = (key: string, level: Level, title: string, more: string, rest: Partial<Fault> = {}) =>
+    found.push({
+      key,
+      level,
+      title,
+      more,
+      link: '/settings/check',
+      view: 'View system check',
+      parts: [],
+      facts: [],
+      ...rest,
+    });
+
+  for (const [code, list] of byCode) {
+    const first = list[0];
+    const joint = jointOf(info, first?.part);
+    const title = jointTitle(info, first?.part);
+    const text = (errors.warnings as Record<string, string>)[code] ?? readable(code);
+    const parts = list.flatMap((w) => (w.part ? [w.part] : []));
+    const heat = first?.value ?? (joint && state.temperature[info.joints.indexOf(joint)]) ?? undefined;
+    const at: Partial<Fault> = joint
+      ? {
+          parts,
+          link: linkOf(info, joint.name),
+          view: viewOf(info, joint.name),
+          facts: [
+            ...(joint.servo === undefined ? [] : [['Servo', String(joint.servo)] as [string, string]]),
+            ...(heat === undefined || !code.startsWith('servo_')
+              ? []
+              : [['Temperature', `${Math.round(heat)} C`] as [string, string]]),
+            ...(joint.temperature && code.startsWith('servo_')
+              ? [['Limit', `${joint.temperature[code === 'servo_hot' ? 1 : 0]} C`] as [string, string]]
+              : []),
+          ],
+        }
+      : { parts };
+    const volts = ((state.battery.judged ?? first?.value)?.toFixed(1) ?? '?') + ' V';
+    const battery: Partial<Fault> = { parts: ['battery'], facts: [['Voltage', volts]] };
+    const several = list.length > 1;
+    switch (code) {
+      case 'servo_warm':
+        add(
+          code + title,
+          'caution',
+          `${title} is warm${heat === undefined ? '' : ` (${Math.round(heat)} C)`}`,
+          'Let it cool before walking.',
+          at,
+        );
+        break;
+      case 'servo_hot':
+        if (joint?.direct && !isDown(state))
+          add(
+            code + title,
+            'warning',
+            `${title} motor overheated${heat === undefined ? '' : ` (${Math.round(heat)} C)`}`,
+            'The limb is resting.',
+            at,
+          );
+        else add(code + title, 'warning', `${title} overheated`, 'The robot lay down to protect it.', at);
+        break;
+      case 'battery_low':
+        add(code, 'caution', `Battery too low to walk (${volts})`, 'Lie down and charge it.', battery);
+        break;
+      case 'battery_empty':
+        add(code, 'warning', 'Charge the battery', 'The robot lay down to protect it.', {
+          ...battery,
+          facts: [['Voltage', volts], ['Note', 'Do not charge a pack that reads below 9 V.']],
+        }); // prettier-ignore
+        break;
+      case 'supply_off':
+        add(code, 'caution', 'The servos have no power', switchOn(info), { parts: ['battery'] });
+        break;
+      case 'settings_refused': {
+        const mistake = around.mistakes[0];
+        const where = mistake?.line === undefined ? '' : ` in line ${mistake.line}`;
+        add(code, 'warning', `Settings file has an error${where}`, 'Fix it to move the robot.', {
+          facts: mistake
+            ? [
+                ['File', mistake.file],
+                ...(where ? [['Line', String(mistake.line)] as [string, string]] : []),
+                ['Reason', upper(mistake.reason)],
+              ]
+            : [],
+        });
+        break;
+      }
+      case 'not_calibrated':
+        add(code, 'caution', several ? `${count(list.length, 'joint is', 'joints are')} not calibrated` : `${title} is not calibrated`,
+          'The robot moves only on a stand until then.', { link: '/calibration', view: 'Calibrate' }); // prettier-ignore
+        break;
+      case 'motor_off': {
+        const leg = legOf(info, first?.part);
+        add(code + title, 'warning', `${leg ? leg.title + ' leg' : title} failed`, 'Check it before standing up.', at);
+        break;
+      }
+      case 'no_temperature':
+        add(
+          code,
+          'caution',
+          several ? `${list.length} servos send no temperature` : `${title} sends no temperature`,
+          'The robot does not walk. Check the cable.',
+          at,
+        );
+        break;
+      case 'part_missing':
+        add(
+          code + (first?.part ?? ''),
+          'warning',
+          `${joint ? title : readable(first?.part ?? 'A part')} doesn't answer`,
+          'Check its cable.',
+          at,
+        );
+        break;
+      case 'tilted':
+        add(code, 'warning', 'Robot is tilted', 'Set it on level ground.', {
+          parts: ['tilt'],
+          view: 'View system check',
+        });
+        break;
+      default: {
+        const [what = text, ...todo] = text.split(/(?<=\.) /);
+        add(code + (first?.part ?? ''), LEVEL[code] ?? 'caution', bare(what), todo.join(' '), at);
+      }
+    }
+  }
+  const judged = state.battery.judged;
+  if (info.battery?.caution && judged !== undefined && judged < info.battery.caution && !byCode.has('battery_low') && !byCode.has('battery_empty') && state.supply !== 'off')
+    add('battery_caution', 'caution', `Battery low (${judged.toFixed(1)} V)`, 'Walk the robot to where it can lie down.', {
+      parts: ['battery'],
+      facts: [['Voltage', `${judged.toFixed(1)} V`], ['Limit', `${info.battery.caution} V`]],
+    }); // prettier-ignore
+  if (!info.tilt_calibrated)
+    add('tilt_not_calibrated', 'caution', "Tilt sensor isn't calibrated", "The robot won't stop if it tips.", {
+      parts: ['tilt'],
+      link: '/calibration',
+      view: 'Calibrate',
+    });
+  const scanner = info.sensors.find((s) => s.kinds.includes('scan'));
+  if (scanner && around.scanAge !== undefined && around.scanAge > 2)
+    add('scan_old', 'caution', `${scanner.title} isn't sending data`, 'Check its cable.', {
+      parts: [scanner.name],
+      link: '/lidar',
+      view: 'View lidar',
+    });
+  if (view.weak)
+    add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : 'Weak connection', 'Move closer to the robot or your Wi-Fi router.', {
+      parts: ['network'],
+      facts: [['Slowest', `${view.delay} ms`], ['Limit', '500 ms']],
+    }); // prettier-ignore
+  return found.sort((a, b) => Number(b.level === 'warning') - Number(a.level === 'warning'));
+}
+export const bare = (text: string) => text.replace(/\.$/, '');
+export const switchOn = (info: RobotInfo) =>
+  info.texts.supply_switch ? `Switch it on: ${info.texts.supply_switch}.` : 'Switch the servo power on.';
+export const faultCount = (faults: Fault[]) => {
+  const n = faults.filter((f) => f.level === 'warning').length;
+  const words = [
+    n && count(n, 'warning', 'warnings'),
+    faults.length - n && count(faults.length - n, 'caution', 'cautions'),
+  ];
+  return words.filter(Boolean).join(', ') || 'No faults';
+};
+
+// ---------------------------------------------------------------- the banner while the robot is stopped
+
+export interface StopInfo {
+  red: boolean;
+  title: string;
+  body: string;
+  /** the words that say where the robot's own button is */
+  place?: string;
+  link?: { to: string; label: string };
+  lieDownFirst?: boolean;
+}
+export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo | null {
+  const { state } = view;
+  if (state?.status !== 'stopped') return null;
+  const stop = state.last_stop;
+  const down = isDown(state);
+  const rest = down ? 'Motors off.' : state.posture === 'standing' ? 'Standing with motors on.' : 'Motors on.';
+  const failed = faults.find((f) => f.key.startsWith('motor_off'));
+  const part = jointTitle(info, stop?.part);
+  const to = stop?.part ? { to: linkOf(info, stop.part), label: viewOf(info, stop.part) } : undefined;
+  if (failed)
+    return {
+      red: true,
+      title: `Stopped: ${lower(failed.title)}`,
+      body: down ? 'Check it before standing up.' : 'The robot is standing without it and may fall.',
+      link: down ? { to: failed.link, label: failed.view } : undefined,
+      lieDownFirst: !down,
+    };
+  if (state.cannot.clear_stop === 'tilted')
+    return { red: true, title: 'Stopped: robot is tilted', body: 'Support the body and set it on level ground.' };
+  if (view.clearFailed?.part) {
+    const joint = jointOf(info, view.clearFailed.part);
+    const servo = joint?.servo === undefined ? lower(jointTitle(info, view.clearFailed.part)) : `servo ${joint.servo}`;
+    return {
+      red: true,
+      title: `Stopped: ${servo} didn't respond`,
+      body: `Check ${servo}, then clear the stop.`,
+      link: { to: linkOf(info, view.clearFailed.part), label: 'View servo' },
+    };
+  }
+  if (stop?.by.kind === 'button' || state.cannot.clear_stop === 'stopped_at_robot')
+    return {
+      red: false,
+      title: 'Stopped at the robot',
+      body: 'To clear it, hold the second button on the robot for 2 seconds.',
+      place: info.texts.clear_button,
+    };
+  switch (stop?.by.kind === 'guard' ? stop.reason : '') {
+    case 'tilted':
+      return {
+        red: false,
+        title: 'Stopped: robot is level again',
+        body: 'Make sure all feet are on the ground, then clear the stop.',
+      };
+    case 'joint_blocked':
+      return {
+        red: true,
+        title: `Stopped: ${lower(part)} is blocked`,
+        body: 'Something may be in its way. Check it.',
+        link: to,
+      };
+    case 'joint_silent':
+      return { red: true, title: `Stopped: ${lower(part)} isn't responding`, body: 'Check its cable.', link: to };
+    case 'restarted':
+      return {
+        red: false,
+        title: 'Stopped: robot restarted',
+        body: 'Somebody may have stopped it before. Look at the robot, then clear the stop.',
+      };
+    case 'walking_silent':
+      return { red: true, title: 'Stopped: walking program failed', body: rest };
+    case 'board_silent':
+      return { red: true, title: "Stopped: control board didn't answer", body: rest };
+    case 'own_fault':
+      return {
+        red: true,
+        title: 'Stopped: safety program found a fault',
+        body: `${rest} Download the logs to find out why.`,
+      };
+  }
+  return { red: false, title: stoppedBy(stop?.by, view.hello?.name), body: rest };
+}
+/** "Stopped" on the computer that did it, and on the others where it came from. */
+export function stoppedBy(by: Party | undefined, me: string | undefined): string {
+  if (!by || by.kind === 'guard' || (by.kind === 'page' && by.name === me)) return 'Stopped';
+  if (by.kind === 'page') return `Stopped from ${by.name}`;
+  if (by.kind === 'button') return 'Stopped at the robot';
+  return `Stopped by ${by.kind === 'ros' ? 'ROS' : by.kind === 'program' ? `program ${by.name}` : 'assistant'}`;
+}
+
+// ---------------------------------------------------------------- refusals
+
+const REFUSED: Record<string, string> = {
+  busy: 'The robot is busy. Try again in a moment.',
+  too_old: 'The connection is too slow. Try again.',
+  stopped: 'The robot is stopped. Clear the stop first.',
+  not_armed: 'The robot is not ready to move. Try again.',
+  newer_stop: 'The robot was stopped again. Look at it, then clear the stop.',
+  wrong_posture: 'The robot must stand for that.',
+  joint_silent: "A servo doesn't respond. Check its cable.",
+};
+export function sentence(
+  result: Pick<Result, 'error' | 'message' | 'part' | 'allowed' | 'holder'>,
+  info?: RobotInfo,
+): string {
+  const { error = '', part, allowed, holder } = result;
+  if (error === 'held_by_other' && holder) return `${nameOf(holder)} is in control.`;
+  if (info && part && jointOf(info, part)) {
+    const title = jointTitle(info, part);
+    if (error === 'outside_limits' && allowed)
+      return `${title} can't go that far. Its limits are ${deg(allowed[0])} and ${deg(allowed[1])} deg.`;
+    if (error === 'locked_hot') return `${title} is too hot. Let it cool first.`;
+    if (error === 'joint_silent' || error === 'part_missing') return `${title} doesn't respond. Check its cable.`;
+  }
+  const known = (errors.errors as Record<string, { text: string }>)[error]?.text;
+  return REFUSED[error] ?? result.message ?? known ?? "That didn't work. Try again.";
+}
+
+// ---------------------------------------------------------------- the log
+
+export interface Entry {
+  /** computer's own time, milliseconds */
+  at: number;
+  text: string;
+  kind: 'move' | 'stop' | 'control' | 'fault';
+  from: string;
+  result?: string;
+  more?: string;
+}
+/** What an event of the robot says in the log; undefined for those that say nothing to a person. */
+export function eventEntry(event: Event, view: View, info: RobotInfo, at: number): Entry | undefined {
+  const me = view.hello?.name;
+  const by = event.by;
+  const from =
+    !by || by.kind === 'guard'
+      ? 'Robot'
+      : by.kind === 'button'
+        ? 'Button on the robot'
+        : by.kind === 'page' && by.name === me
+          ? ''
+          : nameOf(by);
+  const reason = event.reason ? (errors.reasons as Record<string, string>)[event.reason] : undefined;
+  const line = (kind: Entry['kind'], text: string, more?: string): Entry => ({ at, text, kind, from, more });
+  switch (event.what) {
+    case 'stopped': {
+      const why = by?.kind === 'guard' ? `: ${lower(bare(reason ?? 'fault'))}` : '';
+      return line('stop', stoppedBy(by, me) + why, event.part && jointTitle(info, event.part));
+    }
+    case 'stop_cleared':
+      return line('stop', 'Stop cleared');
+    case 'control_taken':
+      return from && from !== 'Robot' ? line('control', `${from} took control`) : undefined;
+    case 'control_ended':
+      return event.reason && ['silent', 'idle', 'closed', 'permission_ended'].includes(event.reason)
+        ? line('control', `${from && from !== 'Robot' ? from : 'This computer'} lost control`, reason)
+        : undefined;
+    case 'permission_given':
+      return line('control', 'Assistant may move the robot');
+    case 'permission_ended':
+      return line('control', "Assistant's permission ended");
+    case 'stood_up':
+      return line('move', 'Stood up');
+    case 'lay_down':
+      return line('move', !by || by.kind === 'guard' ? 'Lay down by itself' : 'Lay down', reason);
+    case 'motors_off':
+      return line(
+        'move',
+        event.part ? `Motor of ${lower(jointTitle(info, event.part))} turned off` : 'Motors turned off',
+      );
+    default:
+      return undefined;
+  }
+}
+const DONE: Record<string, string> = {
+  'Walking forward': 'Walked forward', 'Walking backward': 'Walked backward', 'Stepping left': 'Stepped left',
+  'Stepping right': 'Stepped right', 'Turning left': 'Turned left', 'Turning right': 'Turned right',
+}; // prettier-ignore
+/** "Walked forward 1.2 m": from what the robot was doing and how far that brought it. */
+export function walkedWords(doing: string, from: readonly number[], to: readonly number[]): string {
+  const [dx, dy, turn] = [0, 1, 2].map((k) => (to[k] ?? 0) - (from[k] ?? 0)) as [number, number, number];
+  const far = doing.startsWith('Turning') ? `${Math.abs(deg(turn))} deg` : `${Math.hypot(dx, dy).toFixed(1)} m`;
+  return `${DONE[doing] ?? 'Moved'} ${far}`;
+}

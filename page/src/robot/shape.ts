@@ -1,0 +1,102 @@
+// Where the parts of the robot are, worked out from its URDF file and the joint angles. Meters and radians;
+// x forward, y left, z up, from the middle of the body.
+
+export type Vec = [number, number, number];
+type Turn = [Vec, Vec, Vec]; // rows of a rotation matrix
+
+interface UrdfJoint {
+  name: string;
+  parent: string;
+  child: string;
+  at: Vec;
+  turn: Turn;
+  axis: Vec;
+  /** the joint that this one follows */
+  follows: string;
+}
+export interface Shape {
+  root: string;
+  joints: UrdfJoint[]; // parents first
+}
+export interface Place {
+  at: Vec;
+  turn: Turn;
+}
+
+const mul = (a: Turn, b: Turn): Turn => {
+  const cell = (row: Vec, k: 0 | 1 | 2) => row[0] * b[0][k] + row[1] * b[1][k] + row[2] * b[2][k];
+  return a.map((row) => [cell(row, 0), cell(row, 1), cell(row, 2)]) as Turn;
+};
+/** A point given in the axes of `place`, in the axes of the body. */
+export const outward = ({ at, turn }: Place, v: Vec): Vec => [
+  at[0] + turn[0][0] * v[0] + turn[0][1] * v[1] + turn[0][2] * v[2],
+  at[1] + turn[1][0] * v[0] + turn[1][1] * v[1] + turn[1][2] * v[2],
+  at[2] + turn[2][0] * v[0] + turn[2][1] * v[1] + turn[2][2] * v[2],
+];
+/** A point of the body, in the axes of `place`. */
+export const inward = ({ at, turn }: Place, v: Vec): Vec => {
+  const d: Vec = [v[0] - at[0], v[1] - at[1], v[2] - at[2]];
+  const along = (k: 0 | 1 | 2) => turn[0][k] * d[0] + turn[1][k] * d[1] + turn[2][k] * d[2];
+  return [along(0), along(1), along(2)];
+};
+
+function about([x, y, z]: Vec, angle: number): Turn {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const k = 1 - c;
+  return [
+    [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
+    [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
+    [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
+  ];
+}
+const rolled = ([r, p, y]: Vec): Turn => mul(mul(about([0, 0, 1], y), about([0, 1, 0], p)), about([1, 0, 0], r));
+
+function numbers(text: string | undefined, otherwise: Vec): Vec {
+  const v = text?.trim().split(/\s+/).map(Number) ?? [];
+  return v.length === 3 && v.every(Number.isFinite) ? (v as Vec) : otherwise;
+}
+
+/** Reads the joints of our own robot.urdf, which a script writes; the rest of the file does not matter here. */
+export function readUrdf(text: string): Shape {
+  const rest: UrdfJoint[] = [];
+  for (const [, head = '', body = ''] of text.matchAll(/<joint\s([^>]*)>([\s\S]*?)<\/joint>/g)) {
+    const pick = (tag: string, name: string) => new RegExp(`<${tag}\\s[^>]*?${name}="([^"]*)"`).exec(body)?.[1];
+    rest.push({
+      name: /name="([^"]*)"/.exec(head)?.[1] ?? '',
+      parent: pick('parent', 'link') ?? '',
+      child: pick('child', 'link') ?? '',
+      at: numbers(pick('origin', 'xyz'), [0, 0, 0]),
+      turn: rolled(numbers(pick('origin', 'rpy'), [0, 0, 0])),
+      axis: numbers(pick('axis', 'xyz'), [1, 0, 0]),
+      follows: pick('mimic', 'joint') ?? '',
+    });
+  }
+  const children = new Set(rest.map((j) => j.child));
+  const root = rest.find((j) => !children.has(j.parent))?.parent ?? '';
+  const joints: UrdfJoint[] = [];
+  const reached = new Set([root]);
+  for (let before = -1; before !== joints.length;) {
+    before = joints.length;
+    for (const j of rest)
+      if (reached.has(j.parent) && !reached.has(j.child)) {
+        joints.push(j);
+        reached.add(j.child);
+      }
+  }
+  return { root, joints };
+}
+
+/** Every link with these joint angles; a joint that is not named stands at 0. A joint sits at its child link. */
+export function place(shape: Shape, angles: Record<string, number>): Map<string, Place> {
+  const out = new Map<string, Place>([[shape.root, { at: [0, 0, 0], turn: about([0, 0, 1], 0) }]]);
+  for (const j of shape.joints) {
+    const parent = out.get(j.parent);
+    if (!parent) continue;
+    const turned = mul(j.turn, about(j.axis, angles[j.follows || j.name] ?? 0));
+    out.set(j.child, { at: outward(parent, j.at), turn: mul(parent.turn, turned) });
+  }
+  return out;
+}
+
+export const childOf = (shape: Shape, joint: string) => shape.joints.find((j) => j.name === joint)?.child ?? '';

@@ -1,0 +1,283 @@
+// The frame every screen shares: the bar with Stop, the banner, the navigation, pop-overs and announcements.
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { blind, faultCount, lost, other, stateWords } from '../robot/words.ts';
+import { type App, type Pop, useApp } from './app.ts';
+import { BannerLine, bannerNow, BannerPanel, isOpen } from './banner.tsx';
+import { Sign } from './signs.tsx';
+import { play } from './sound.ts';
+import { batteryText, type Topic, useExplain, servosName } from './values.tsx';
+import { cameraOf, scannerOf } from './pictures.tsx';
+
+export const STOPS_HERE = 'Stop (Esc)';
+
+/** The entries this robot has, in the fixed order. */
+function entries(app: App): [name: string, path: string][] {
+  const { info } = app;
+  const camera = cameraOf(info);
+  const scanner = scannerOf(info);
+  const more = info.sensors.filter((s) => s !== camera && s !== scanner);
+  const list: ([string, string] | false)[] = [
+    ['Home', '/'],
+    info.actions.includes('walk') && ['Drive', '/drive'],
+    camera !== undefined && [camera.title, '/camera'],
+    info.joints.some((j) => j.direct) && ['Limb', '/limb'],
+    info.joints.some((j) => !j.direct) && [servosName(app), '/legs'],
+    scanner !== undefined && [scanner.title, '/lidar'],
+    ...more.map((s): [string, string] => [s.title, `/sensors/${s.name}`]),
+    ['Media', '/media'],
+    ['Faults', '/faults'],
+    ['Log', '/log'],
+    ['Settings', '/settings'],
+  ];
+  return list.filter((e) => e !== false);
+}
+function NavItems() {
+  const app = useApp();
+  const here = `/${app.path.split('/')[1] ?? ''}`;
+  return entries(app).map(([name, to]) => (
+    <button
+      type="button"
+      key={to}
+      aria-current={
+        (here === '/calibration' ? '/settings' : here === '/sensors' ? app.path : here) === to ? 'page' : undefined
+      }
+      onClick={() => app.go(to)}
+    >
+      {name}
+    </button>
+  ));
+}
+
+function Bar({ menu }: { menu: boolean }) {
+  const app = useApp();
+  const { view, info, faultList } = app;
+  const ask = useExplain();
+  const bar = useRef<HTMLElement>(null);
+  const [sign, words] = stateWords(view);
+  const by = other(view);
+  const dark = blind(view);
+  // When the line is too short its items move closer together.
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    el.className = 'bar';
+    for (const closer of ['tight', 'tighter']) {
+      if (el.scrollWidth <= el.clientWidth) return;
+      el.classList.add(closer);
+    }
+  });
+  const item = (topic: Topic, look: string, inner: ReactNode, label?: string) => (
+    <button type="button" className={`item ${look}`} aria-label={label} onClick={(e) => ask(topic, e.currentTarget)}>
+      {inner}
+    </button>
+  );
+  const level = faultList[0]?.level;
+  return (
+    <header className="bar" aria-label="Status" ref={bar}>
+      {menu && (
+        <button type="button" className="item menu" onClick={(e) => app.pop({ near: e.currentTarget, ask: false, label: 'Menu', body: <Menu /> })}>
+          Menu
+        </button>
+      )}
+      <button type="button" className="item nm" onClick={() => app.go('/settings/check')}>
+        {info.name}
+      </button>
+      {item('state', 'st', <><Sign name={sign} /><strong>{words}</strong></>)}
+      {!dark && (
+        <>
+          {by && item('who', 'who', <><Sign name={by.kind === 'assistant' ? 'assistant' : 'device'} />{by.name}</>, `${by.name} is in control`)}
+          {item('link', `lk ${view.weak ? 'amber' : ''}`, <><Sign name="link" />{view.weak && `${view.delay} ms`}</>, `Connection ${view.delay} ms`)}
+          {info.battery && item('battery', 'bt', <><Sign name="battery" />{batteryText(app)}</>, `Battery ${batteryText(app)}`)}
+          {level && item('faults', 'fl', <span className={`chip ${level}`}><Sign name={level} />{faultList.length}</span>, faultCount(faultList))}
+        </>
+      )}
+    </header>
+  ); // prettier-ignore
+}
+const Menu = () => (
+  <>
+    <h2>Menu</h2>
+    <div className="menulist">
+      <NavItems />
+    </div>
+  </>
+);
+
+/** It acts on the press, not on the release, and never changes. */
+function StopButton({ stop }: { stop: () => void }) {
+  const [down, setDown] = useState(false);
+  const act = () => {
+    setDown(true);
+    setTimeout(() => setDown(false), 300);
+    stop();
+  };
+  return (
+    <button type="button" id="stop" className={`stop ${down ? 'down' : ''}`} aria-label="Stop" aria-keyshortcuts="Escape" title={STOPS_HERE}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        act();
+      }}
+      onClick={(e) => {
+        if (e.detail === 0) act();
+      }}
+    >
+      <b>STOP</b>
+    </button>
+  ); // prettier-ignore
+}
+
+export function PopOver({ pop, close }: { pop: Pop; close: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { near } = pop;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const before = document.activeElement;
+    const top = document.querySelector('.bar')?.getBoundingClientRect().bottom ?? 64;
+    const r = near?.getBoundingClientRect();
+    const [w, h] = [el.offsetWidth, el.offsetHeight];
+    const x = r ? Math.min(r.left, innerWidth - w - 8) : (innerWidth - w) / 2;
+    const below = r ? r.bottom + 8 : top + 60;
+    const y = r && below + h > innerHeight - 8 ? r.top - h - 8 : below;
+    el.style.left = `${Math.max(8, x)}px`;
+    el.style.top = `${Math.max(top + 4, Math.min(y, innerHeight - h - 8))}px`;
+    el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+    };
+  }, [near]);
+  useEffect(() => {
+    const away = (e: globalThis.PointerEvent) => {
+      if (!(e.target instanceof Element) || !box.current?.contains(e.target)) close();
+    };
+    addEventListener('pointerdown', away);
+    return () => removeEventListener('pointerdown', away);
+  }, [close]);
+  return (
+    <div id="pop" role="dialog" aria-label={pop.label} ref={box}>
+      {pop.body}
+      {!pop.ask && (
+        <button type="button" className="close" onClick={close}>
+          Close
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** What a screen reader says at once, and what it says when it has time. */
+function Announcements() {
+  const { view, faultList } = useApp();
+  const link = lost(view);
+  const failed = view.stop === 'fail';
+  const stopped = view.state?.status === 'stopped' && !view.stop;
+  const warning = faultList.find((f) => f.level === 'warning');
+  const [words] = [stateWords(view)[1]];
+  const [key, text] = failed
+    ? ['failed', 'Robot may still be moving. Press the Stop button on the robot.']
+    : link
+      ? ['lost', 'Connection lost']
+      : stopped
+        ? ['stopped', 'Stopped']
+        : warning
+          ? [warning.key, `Warning: ${warning.title}. ${warning.more}`]
+          : ['', ''];
+  // said once: a number that changes in the text does not say it again
+  const [loud, setLoud] = useState({ key, text });
+  if (loud.key !== key) setLoud({ key, text });
+  useEffect(() => {
+    if (!failed) return;
+    play('unconfirmed');
+    const again = setInterval(() => play('unconfirmed'), 2500);
+    return () => clearInterval(again);
+  }, [failed]);
+  useEffect(() => {
+    if (link && !failed) play('lost');
+  }, [link, failed]);
+  useEffect(() => {
+    if (stopped) play('stopped');
+  }, [stopped]);
+  return (
+    <>
+      <div className="sr" role="alert">
+        {loud.text}
+      </div>
+      <div className="sr" role="status">
+        {view.note?.text ?? words}
+      </div>
+    </>
+  );
+}
+
+function Toast() {
+  const { view } = useApp();
+  const [gone, setGone] = useState(0);
+  const note = view.note;
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setGone(note.id), 3000);
+    return () => clearTimeout(timer);
+  }, [note]);
+  return note && note.id > gone ? <div className="toast">{note.text}</div> : null;
+}
+
+export function Frame({ children, start = false }: { children: ReactNode; start?: boolean }) {
+  const app = useApp();
+  const { view, live, path } = app;
+  const banner = bannerNow(app);
+  const open = isOpen(app, banner);
+  const dead = lost(view) || view.stop === 'fail';
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = document.documentElement.dataset;
+    root.panel = open ? 'open' : '';
+    root.frame = start ? 'start' : 'full';
+    root.dead = dead ? 'yes' : '';
+  }, [open, start, dead]);
+  useEffect(() => {
+    main.current?.scrollTo(0, 0);
+  }, [path]);
+  // When the control that had the keyboard is gone, the next step gets it.
+  const lostFocus = useRef(false);
+  useEffect(() => {
+    if (document.activeElement !== document.body) {
+      lostFocus.current = true;
+      return;
+    }
+    if (!lostFocus.current || !document.hasFocus()) return;
+    const next = document.querySelector<HTMLElement>('.panel .b, .ctl .mv:not(.off), .next .b');
+    if (next && !next.closest('[inert]')) {
+      next.focus({ preventScroll: true });
+      lostFocus.current = false;
+    }
+  });
+  return (
+    <div className="robot">
+      <StopButton stop={() => {
+          app.pop(null);
+          live.stop();
+        }}
+      />
+      <a className="skip" href="#main" onClick={(e) => {
+          e.preventDefault();
+          main.current?.focus();
+        }}>
+        Skip to content
+      </a>
+      <Bar menu={!start} />
+      <div className="guard" />
+      <BannerLine banner={banner} open={open} />
+      {open && banner && <BannerPanel key={banner.key} banner={banner} />}
+      {!start && (
+        <nav className="nav" aria-label="Screens">
+          <NavItems />
+        </nav>
+      )}
+      <main id="main" tabIndex={-1} inert={dead} ref={main}>
+        {children}
+      </main>
+      <Toast />
+      <Announcements />
+    </div>
+  ); // prettier-ignore
+}

@@ -1,0 +1,64 @@
+// Requests to the robot under /api/v1.
+import type * as Http from '../contract/http.ts';
+
+export class Refused extends Error {
+  readonly code: string;
+  readonly detail: Partial<Http.ErrorDetail>;
+  constructor(code: string, detail: Partial<Http.ErrorDetail>) {
+    super(detail.message ?? "The robot didn't answer. Try again.");
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
+async function ask(path: string, init: RequestInit, seconds: number): Promise<Response> {
+  let answer: Response;
+  try {
+    answer = await fetch(`/api/v1/${path}`, { signal: AbortSignal.timeout(seconds * 1000), ...init });
+  } catch {
+    throw new Refused('no_answer', {});
+  }
+  if (answer.ok) return answer;
+  const body = (await answer.json().catch(() => undefined)) as Partial<Http.ErrorBody> | undefined;
+  throw new Refused(body?.error?.code ?? 'internal', body?.error ?? {});
+}
+const read = async <T>(path: string, seconds = 10) => (await (await ask(path, {}, seconds)).json()) as T;
+const post = (path: string, body?: object, seconds = 10) =>
+  ask(
+    path,
+    { method: 'POST', ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) },
+    seconds,
+  );
+const update = async (what: string, body?: object) =>
+  (await (await post(`update/${what}`, body, 60)).json()) as Http.UpdateResult;
+
+export const api = {
+  session: () => read<Http.SessionInfo>('session'),
+  robot: () => read<Http.RobotInfo>('robot'),
+  urdf: async () => (await ask('robot/urdf', {}, 10)).text(),
+  computer: () => read<Http.ComputerInfo>('computer'),
+  stops: () => read<Http.Stops>('stops'),
+  settings: () => read<Http.SettingsReport>('settings'),
+  check: () => read<Http.CheckReport>('check', 60),
+  update: () => read<Http.UpdateStatus>('update'),
+  login: (body: Http.Login) => post('login', body),
+  logout: () => post('logout'),
+  password: (body: Http.NewPassword) => post('password', body),
+  computerName: (name: string) => post('computer-name', { name }),
+  programKey: async () => ((await (await post('program-key')).json()) as Http.ProgramKey).key,
+  calibrate: (body: Http.Calibration) => post('calibration', body),
+  updateCheck: () => update('check'),
+  install: (version: string) => update('install', { version }),
+  goBack: () => update('go-back'),
+  restart: () => update('restart'),
+  powerOff: () => update('power-off'),
+  /** Goes on after the page is gone. */
+  stop: async (): Promise<{ guardSilent: boolean }> => {
+    try {
+      await ask('stop', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: '{"reason":"stop_button"}' }, 2);
+    } catch (e) {
+      return { guardSilent: e instanceof Refused && e.code === 'guard_silent' };
+    }
+    return { guardSilent: false };
+  }, // prettier-ignore
+};

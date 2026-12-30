@@ -1,0 +1,285 @@
+// The page: signed in or not, which screen, and the keys that work everywhere.
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { api, Refused } from './robot/api.ts';
+import { begin, type Session } from './robot/session.ts';
+import { lost } from './robot/words.ts';
+import { CalibrationScreen } from './screens/calibration.tsx';
+import { Camera } from './screens/camera.tsx';
+import { Drive } from './screens/drive.tsx';
+import { Home } from './screens/home.tsx';
+import { Legs } from './screens/legs.tsx';
+import { Lidar } from './screens/lidar.tsx';
+import { Limb } from './screens/limb.tsx';
+import { Faults, Log, Media } from './screens/lists.tsx';
+import { SensorScreen } from './screens/sensor.tsx';
+import { Settings } from './screens/settings.tsx';
+import { FirstUse, SignIn } from './screens/sign-in.tsx';
+import { type App, AppContext, type Choices, type Pop, useApp } from './ui/app.ts';
+import { Button } from './ui/buttons.tsx';
+import { KEEP_OPEN } from './ui/banner.tsx';
+import { Frame, PopOver } from './ui/frame.tsx';
+import { listen } from './ui/press.ts';
+import { cameraOf, scannerOf } from './ui/pictures.tsx';
+import { play } from './ui/sound.ts';
+
+export function Page() {
+  const [session, setSession] = useState<Session>();
+  const [robot, setRobot] = useState('');
+  const [phase, setPhase] = useState<'asking' | 'sign-in' | 'in'>('asking');
+  const [trouble, setTrouble] = useState('');
+  const current = useRef<Session>(undefined);
+
+  const enter = useCallback(async () => {
+    const leave = () => {
+      current.current?.end();
+      current.current = undefined;
+      setSession(undefined);
+      setPhase('sign-in');
+    };
+    try {
+      const about = await api.session();
+      setRobot(about.name);
+      document.title = `${about.name} - ROSpider OS`;
+      setTrouble('');
+      if (!about.signed_in) {
+        setPhase('sign-in');
+        return;
+      }
+      if (current.current) return;
+      const made = await begin({
+        signedOut: leave,
+        lostWhileMoving: () => play('taken'),
+        faultsBegan: (faults) => play(faults.some((f) => f.level === 'warning') ? 'warning' : 'caution'),
+      });
+      current.current = made;
+      setSession(made);
+      setPhase('in');
+    } catch (error) {
+      setTrouble(
+        error instanceof Refused && error.code !== 'no_answer'
+          ? error.message
+          : "The robot doesn't answer. Trying again...",
+      );
+    }
+  }, []);
+  useEffect(() => {
+    const soon = setTimeout(() => void enter(), 0);
+    return () => clearTimeout(soon);
+  }, [enter]);
+  // until the first answer the page keeps asking
+  useEffect(() => {
+    if (!trouble) return;
+    const timer = setInterval(() => void enter(), 3000);
+    return () => clearInterval(timer);
+  }, [trouble, enter]);
+
+  if (phase === 'sign-in') return <SignIn robot={robot} enter={() => void enter()} />;
+  if (phase === 'in' && session) return <Inside session={session} />;
+  return (
+    <main className="plain" role="status">
+      <p>{trouble || 'Connecting...'}</p>
+    </main>
+  );
+}
+
+function usePath(): [string, (to: string) => void] {
+  const path = useSyncExternalStore(
+    (tell) => {
+      addEventListener('popstate', tell);
+      return () => removeEventListener('popstate', tell);
+    },
+    () => location.pathname,
+  );
+  const go = useCallback((to: string) => {
+    if (to === location.pathname) return;
+    history.pushState(null, '', to);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, []);
+  return [path, go];
+}
+function Screen({ path }: { path: string }) {
+  const { info } = useApp();
+  const [, screen = '', rest = ''] = path.split('/');
+  // an address from another robot may name what this one lacks
+  const lacks =
+    screen === 'drive' && !info.actions.includes('walk')
+      ? 'This robot does not walk'
+      : screen === 'limb' && !info.joints.some((j) => j.direct)
+        ? 'This robot has no limb'
+        : screen === 'camera' && !cameraOf(info)
+          ? 'This robot has no camera'
+          : screen === 'lidar' && !scannerOf(info)
+            ? 'This robot has no lidar'
+            : '';
+  if (lacks) return <p className="noscan">{lacks}</p>;
+  switch (screen) {
+    case 'drive':
+      return <Drive />;
+    case 'camera':
+      return <Camera />;
+    case 'limb':
+      return <Limb />;
+    case 'legs':
+      return <Legs joint={rest} />;
+    case 'lidar':
+      return <Lidar />;
+    case 'sensors':
+      return <SensorScreen key={rest} name={rest} />;
+    case 'media':
+      return <Media />;
+    case 'faults':
+      return <Faults />;
+    case 'log':
+      return <Log />;
+    case 'settings':
+      return <Settings tab={rest} />;
+    case 'calibration':
+      return <CalibrationScreen />;
+    default:
+      return <Home />;
+  }
+}
+
+function Inside({ session }: { session: Session }) {
+  const { live, info } = session;
+  const view = useSyncExternalStore(live.subscribe, live.get);
+  const [path, setPath] = usePath();
+  const [choices, choose] = useReducer((old: Choices, change: Partial<Choices>) => ({ ...old, ...change }), {
+    mode: 'press', steps: 1, speed: 'Slow', keys: true, steered: false, body: null,
+  }); // prettier-ignore
+  const [pop, setPop] = useState<Pop | null>(null);
+  const seenKey = `used ${info.name}`;
+  const [used, setUsed] = useState(() => localStorage.getItem(seenKey) === 'yes');
+  const { state } = view;
+
+  useEffect(() => listen(live), [live]);
+
+  const close = useCallback(() => setPop(null), []);
+  const go = useCallback(
+    (to: string) => {
+      setPop(null);
+      live.letGo();
+      live.setPanel(false);
+      setPath(to);
+    },
+    [live, setPath],
+  );
+  // A question about the robot goes when the robot is no longer as it was.
+  const asIs = [state?.status, state?.posture, state?.force, view.link, view.stop, state?.cannot.clear_stop].join();
+  const [asked, setAsked] = useState<{ pop: Pop | null; asIs: string }>({ pop: null, asIs });
+  if (asked.pop !== pop) setAsked({ pop, asIs });
+  else if (pop?.ask && asked.asIs !== asIs) setPop(null);
+
+  const confirm = useCallback<App['confirm']>(
+    (near, { title, text, yes, red }, act) =>
+      setPop({
+        near,
+        ask: true,
+        label: title,
+        body: <Question title={title} text={text} yes={yes} red={red} close={close} act={act} />,
+      }),
+    [close],
+  );
+  const signOut = useCallback(() => {
+    void api.logout().finally(() => location.assign('/'));
+  }, []);
+
+  // the first time this computer takes control it learns what leaving the page does
+  useEffect(() => {
+    if (!view.inControl || localStorage.getItem('told') === 'yes') return;
+    localStorage.setItem('told', 'yes');
+    live.note(KEEP_OPEN);
+  }, [view.inControl, live]);
+  // the height that the page asked for counts only while the robot stands
+  useEffect(() => {
+    if (state?.posture !== 'standing') choose({ body: null });
+  }, [state?.posture]);
+  // the screen stays awake as long as the assistant may move the robot
+  const permitted = state?.permission !== undefined;
+  useEffect(() => {
+    if (!permitted || !('wakeLock' in navigator)) return;
+    const lock = navigator.wakeLock.request('screen').catch(() => undefined);
+    return () => void lock.then((l) => l?.release());
+  }, [permitted]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const { view: now } = live;
+      if (now.motion || now.state?.status === 'moving' || now.state?.status === 'lying_down') {
+        live.stop();
+        return;
+      }
+      if (document.querySelector('#pop')) {
+        setPop(null);
+        return;
+      }
+      if (now.inControl || now.stop || lost(now)) live.stop();
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [live]);
+
+  const faultList = session.faults();
+  const app: App = useMemo(
+    () => ({ ...session, view, state, faultList, path, go, choices, choose, pop: setPop, confirm, signOut }),
+    [session, view, state, faultList, path, go, choices, confirm, signOut],
+  );
+  const known = path === '/settings' ? '/settings/check' : path;
+  return (
+    <AppContext value={app}>
+      {used ? (
+        <Frame>
+          <Screen path={known} />
+        </Frame>
+      ) : (
+        <Frame start>
+          <FirstUse done={() => {
+              localStorage.setItem(seenKey, 'yes');
+              setUsed(true);
+              go('/');
+            }}
+          />
+        </Frame>
+      )}
+      {pop && <PopOver key={pop.label} pop={pop} close={close} />}
+    </AppContext>
+  ); // prettier-ignore
+}
+
+function Question({
+  title,
+  text,
+  yes,
+  red,
+  close,
+  act,
+}: {
+  title: string;
+  text: string;
+  yes: string;
+  red?: boolean;
+  close: () => void;
+  act: () => void;
+}) {
+  const [opened] = useState(() => performance.now());
+  return (
+    <>
+      <h2>{title}</h2>
+      <p>{text}</p>
+      <div className="two">
+        <Button act={close}>Cancel</Button>
+        <Button
+          look={red ? 'red' : 'main'}
+          act={() => {
+            if (performance.now() - opened < 500) return; // a double click never drops the robot
+            close();
+            act();
+          }}
+        >
+          {yes}
+        </Button>
+      </div>
+    </>
+  );
+}

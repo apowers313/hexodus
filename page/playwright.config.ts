@@ -1,0 +1,22 @@
+import { defineConfig, devices } from '@playwright/test';
+
+export default defineConfig({
+  testDir: 'browser',
+  outputDir: 'node_modules/.playwright',
+  reporter: 'list',
+  // the robot of each test runs in the same process as the test; more at once would slow its clock
+  workers: 6,
+  fullyParallel: true,
+  forbidOnly: true,
+  timeout: 45_000,
+  expect: { timeout: 8000 },
+  use: { viewport: { width: 1440, height: 856 }, actionTimeout: 8000 },
+  projects: [
+    { name: 'chromium', use: { browserName: 'chromium' } },
+    { name: 'firefox', use: { browserName: 'firefox' } },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 856 }, deviceScaleFactor: 1 },
+    },
+  ],
+});

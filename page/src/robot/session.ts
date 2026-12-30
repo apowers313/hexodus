@@ -1,0 +1,100 @@
+// Everything that lives as long as somebody is signed in: the live connection, what the robot is, what was seen.
+import type { ComputerInfo, Mistake, RobotInfo } from '../contract/http.ts';
+import { api } from './api.ts';
+import { History } from './history.ts';
+import { Live, type Socket } from './live.ts';
+import { feed } from './sensors.ts';
+import { readUrdf, type Shape } from './shape.ts';
+import { type Fault, faultsNow, lost, sentence } from './words.ts';
+
+export interface Session {
+  info: RobotInfo;
+  shape: Shape | undefined;
+  live: Live;
+  history: History;
+  faults: () => Fault[];
+  computer: () => ComputerInfo | undefined;
+  mistakes: () => Mistake[];
+  end: () => void;
+}
+interface Told {
+  signedOut: () => void;
+  lostWhileMoving: () => void;
+  faultsBegan: (faults: Fault[]) => void;
+}
+
+export async function begin(told: Told): Promise<Session> {
+  const info = await api.robot();
+  const shape = await api.urdf().then(readUrdf, () => undefined);
+  const history = new History();
+  let faults: Fault[] = [];
+  let computer: ComputerInfo | undefined;
+  let mistakes: Mistake[] = [];
+  let refused = false;
+
+  const live = new Live({
+    connect: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/v1/live`) as unknown as Socket,
+    postStop: api.stop,
+    signedOut: told.signedOut,
+    onLostWhileMoving: told.lostWhileMoving,
+    sentence: (result) => sentence(result, info),
+    onRefusal: (result) => history.readRefusal(result, info),
+    // after a restart the robot may be another one: calibrated, with other limits
+    onBack: () =>
+      void api.robot().then((now) => {
+        if (JSON.stringify(now) !== JSON.stringify(info) && !live.view.stop) location.reload();
+      }, () => undefined), // prettier-ignore
+    onEvent: (event) => history.readEvent(event, live.view, info),
+    onState: (state) => {
+      history.readState(state, live.view, info);
+      const wrong = state.warnings.some((w) => w.code === 'settings_refused');
+      if (wrong && !refused) void api.settings().then((s) => (mistakes = s.mistakes), () => undefined); // prettier-ignore
+      if (!wrong) mistakes = [];
+      refused = wrong;
+      const scan = info.sensors.find((s) => s.kinds.includes('scan'));
+      faults = faultsNow(live.view, info, { mistakes, scanAge: scan && feed(scan.name).silentFor() });
+      const { began } = history.readFaults(faults);
+      if (began.length) told.faultsBegan(began);
+      const release = live.view.hello?.release;
+      // the robot runs another release than the one this page came from
+      if (release && release !== info.release && sessionStorage.getItem('reloadedFor') !== release) {
+        sessionStorage.setItem('reloadedFor', release);
+        location.reload();
+      }
+    },
+  });
+  void api.stops().then((stops) => history.readStops(stops, live.view.hello?.name), () => undefined); // prettier-ignore
+
+  const askComputer = () => {
+    if (lost(live.view) || document.hidden) return;
+    void api.computer().then((c) => (computer = c), () => (computer = undefined)); // prettier-ignore
+  };
+  askComputer();
+  const timer = setInterval(askComputer, 5000);
+  const seen = () => live.setVisible(!document.hidden);
+  document.addEventListener('visibilitychange', seen);
+  // a Stop that nobody confirmed goes on after the page was loaded anew
+  const unconfirmed = sessionStorage.getItem('stop') === 'sent';
+  const watched = live.subscribe(() => {
+    if (live.view.stop) sessionStorage.setItem('stop', 'sent');
+    else sessionStorage.removeItem('stop');
+  });
+  live.start();
+  if (unconfirmed) live.stop();
+  live.setVisible(!document.hidden);
+  return {
+    info,
+    shape,
+    live,
+    history,
+    faults: () => faults,
+    computer: () => computer,
+    mistakes: () => mistakes,
+    end: () => {
+      clearInterval(timer);
+      watched();
+      document.removeEventListener('visibilitychange', seen);
+      live.end();
+    },
+  };
+}

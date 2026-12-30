@@ -1,0 +1,86 @@
+// What every screen can reach: the robot as it is now, and the few things the page itself remembers.
+import { createContext, type ReactNode, useContext, useEffect, useReducer } from 'react';
+import type { State } from '../contract/live.out.ts';
+import type { View } from '../robot/live.ts';
+import type { BodyPose, Speed } from '../robot/moves.ts';
+import { feed, type Reading } from '../robot/sensors.ts';
+import type { SensorIn } from '../contract/sensors.in.ts';
+import type { Session } from '../robot/session.ts';
+import { blind, busyMoving, type Fault, isDown } from '../robot/words.ts';
+
+/** Choices of the moment. They are not kept. */
+export interface Choices {
+  mode: 'press' | 'step';
+  steps: number;
+  speed: Speed;
+  keys: boolean;
+  steered: boolean;
+  body: BodyPose | null;
+}
+export interface Pop {
+  near: HTMLElement | null;
+  body: ReactNode;
+  /** it asks something, so it goes when the robot's state changes */
+  ask: boolean;
+  label: string;
+}
+export interface App extends Session {
+  view: View;
+  state: State | undefined;
+  faultList: Fault[];
+  path: string;
+  go: (path: string) => void;
+  choices: Choices;
+  choose: (change: Partial<Choices>) => void;
+  pop: (pop: Pop | null) => void;
+  confirm: (
+    near: HTMLElement | null,
+    ask: { title: string; text: string; yes: string; red?: boolean },
+    act: () => void,
+  ) => void;
+  signOut: () => void;
+}
+export const AppContext = createContext<App | null>(null);
+export function useApp(): App {
+  const app = useContext(AppContext);
+  if (!app) throw new Error('outside of the page');
+  return app;
+}
+
+/** The newest item of a sensor while this part of the page is shown. It draws again at every item and twice a second. */
+export function useFeed(name: string | undefined, want: SensorIn['want'], every: number): Reading {
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  const wanted = JSON.stringify(want);
+  useEffect(() => {
+    if (name === undefined) return;
+    const stop = feed(name).watch({ want: JSON.parse(wanted) as SensorIn['want'], every, tell: again });
+    const timer = setInterval(again, 500);
+    return () => {
+      stop();
+      clearInterval(timer);
+    };
+  }, [name, wanted, every]);
+  return name === undefined ? { rate: 0 } : feed(name).reading();
+}
+/** Milliseconds between two pictures: a page that is not in control asks for two a second. */
+export const pictureEvery = (view: View) => (view.inControl ? 60 : 500);
+
+export type Action = 'walk' | 'pose' | 'joints';
+/** This page may move the robot now, and the robot would not refuse it. */
+export function ready({ view, state }: Pick<App, 'view' | 'state'>, action: Action = 'walk'): boolean {
+  return (
+    !blind(view) &&
+    view.inControl &&
+    !view.stopping &&
+    view.stop === '' &&
+    state !== undefined &&
+    state.posture === 'standing' &&
+    !isDown(state) &&
+    state.status !== 'stopped' &&
+    !busyMoving(state) &&
+    state.playing !== 'rest_limb' &&
+    state.cannot[action] === undefined
+  );
+}
+/** Why the motion controls are dimmed although the robot is ready; empty when they work. */
+export const slow = (view: View) => (view.delay > 500 ? 'Connection too slow to drive' : '');

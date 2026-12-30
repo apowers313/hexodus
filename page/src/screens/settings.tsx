@@ -1,0 +1,671 @@
+// Settings: what belongs to the whole robot, to signing in, and to this computer. The page shows limits and never changes one.
+import { type SubmitEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
+import type { CheckReport, SettingsReport, UpdateStatus } from '../contract/http.ts';
+import { api, Refused } from '../robot/api.ts';
+import { deg, isDown, lost } from '../robot/words.ts';
+import { type App, useApp } from '../ui/app.ts';
+import { LieButton, TakeButton } from '../ui/banner.tsx';
+import { Button, LinkRow, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
+import { type Look, look, setLook } from '../ui/look.ts';
+import { setSound, soundOn } from '../ui/sound.ts';
+import { Sign } from '../ui/signs.tsx';
+import { AboutStop } from './sign-in.tsx';
+import { timeText } from './home.tsx';
+
+export const said = (error: unknown) => (error instanceof Refused ? error.message : "That didn't work. Try again.");
+
+/** Asks once when shown, again every `ms`, and when told to. */
+function useAsked<T>(ask: () => Promise<T>, ms?: number): [T | undefined, () => void, string] {
+  const [value, setValue] = useState<T>();
+  const [wrong, setWrong] = useState('');
+  const load = useCallback(() => {
+    ask().then(
+      (v) => {
+        setValue(v);
+        setWrong('');
+      },
+      (e: unknown) => setWrong(said(e)),
+    );
+  }, [ask]);
+  useEffect(() => {
+    load();
+    const timer = ms === undefined ? undefined : setInterval(load, ms);
+    return () => clearInterval(timer);
+  }, [load, ms]);
+  return [value, load, wrong];
+}
+
+/** The robot refuses these while a motor is on. */
+export const mayRestart = ({ state }: App) =>
+  state !== undefined && state.cannot.lock === undefined && (isDown(state) || state.supply === 'off');
+function LieFirst() {
+  const app = useApp();
+  const { state, view } = app;
+  if (!state) return null;
+  return (
+    <>
+      <p>The robot must lie with its motors off.</p>
+      {isDown(state) || view.stopping ? null : view.inControl || !state.holder || state.status === 'stopped' ? (
+        <LieButton look="main" />
+      ) : (
+        <TakeButton />
+      )}
+    </>
+  );
+}
+export function RestartButton({ look, accepted }: { look?: string; accepted?: () => void }) {
+  const { live, view } = useApp();
+  const [busy, setBusy] = useState(false);
+  // the connection goes and comes back when the programs restart
+  const gone = lost(view);
+  const [went, setWent] = useState(false);
+  if (busy && gone && !went) setWent(true);
+  if (busy && went && !gone) {
+    setBusy(false);
+    setWent(false);
+  }
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => setBusy(false), 60_000);
+    return () => clearTimeout(timer);
+  }, [busy]);
+  return (
+    <Button look={look} busy={busy} act={() => {
+        setBusy(true);
+        api.restart().then(
+          (r) => {
+            if (!r.ok) {
+              setBusy(false);
+              live.note(r.message ?? "The programs didn't restart. Try again.");
+            } else accepted?.();
+          },
+          (e: unknown) => {
+            setBusy(false);
+            live.note(said(e));
+          },
+        );
+      }}>
+      {busy ? 'Restarting...' : 'Restart programs'}
+    </Button>
+  ); // prettier-ignore
+}
+
+// ---------------------------------------------------------------- system check
+
+const SERIOUS = new Set(['guard', 'board', 'joints', 'settings', 'motion', 'battery', 'storage']);
+const WHERE: Record<string, string> = {
+  joints: '/legs',
+  settings: '/settings/robot',
+  calibration: '/calibration',
+  release: '/settings/update',
+  host: '/settings/update',
+};
+const askCheck = () => api.check();
+function Check() {
+  const app = useApp();
+  const { info, state, live, confirm, go } = app;
+  const [report, again, wrong] = useAsked<CheckReport>(askCheck);
+  const [seen, setSeen] = useState<CheckReport>();
+  const [off, setOff] = useState(false);
+  const checking = report === seen && !wrong;
+  const mistaken = state?.warnings.some((w) => w.code === 'settings_refused') === true;
+  const start = () => {
+    setSeen(report);
+    again();
+  };
+  const bad = report?.items.filter((i) => i.ok === false).length ?? 0;
+  const at = report && timeText(report.time ? Date.parse(report.time) : app.history.timeOf(report.now));
+  const to = (name: string) =>
+    name === 'sensor_scan'
+      ? '/lidar'
+      : name.startsWith('sensor_')
+        ? info.sensors.find((s) => `sensor_${s.name}` === name)?.kinds.includes('color')
+          ? '/camera'
+          : `/sensors/${name.slice(7)}`
+        : WHERE[name];
+  if (off) return <><h1>Computer is off</h1><p>Now use the power switch.</p></>; // prettier-ignore
+  return (
+    <>
+      <h1>System check</h1>
+      <p role="status">{checking ? 'Checking...' : wrong || (bad ? `${bad} ${bad > 1 ? 'problems' : 'problem'} found at ${at}.` : `No problems found at ${at}.`)}</p>
+      {report && (
+        <div className="lines">
+          {report.items.map((item) => {
+            const link = to(item.name);
+            const inner = (
+              <>
+                <span>{item.title}</span>
+                {item.ok === false && <Mark level={SERIOUS.has(item.name) ? 'warning' : 'caution'} />}
+                {item.ok !== false && <span>{item.text.replace(/\.$/, '')}</span>}
+                {item.ok === true && <Sign name="check" />}
+                {item.ok === false && <span className="hint">{`${item.text} ${item.fix ?? ''}`}</span>}
+              </>
+            );
+            return link ? (
+              <button type="button" className="line" key={item.name} onClick={() => go(link)}>
+                {inner}
+              </button>
+            ) : (
+              <div className="line" key={item.name}>
+                {inner}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="two">
+        <Button look={mistaken ? '' : 'main'} busy={checking} act={start}>
+          {checking ? 'Checking...' : 'Check system'}
+        </Button>
+        {state && mayRestart(app) && (
+          <>
+            <RestartButton look={mistaken ? 'main' : ''} />
+            <Button act={(el) =>
+                confirm(el, { title: "Shut down the robot's computer?", text: 'To start it again, use the power switch.', yes: 'Shut down' }, () =>
+                  void api.powerOff().then((r) => (r.ok ? setOff(true) : live.note(r.message ?? "It didn't shut down.")), (e: unknown) => live.note(said(e))),
+                )
+              }>
+              Shut down...
+            </Button>
+          </>
+        )}
+      </div>
+    </>
+  ); // prettier-ignore
+}
+
+// ---------------------------------------------------------------- safety rules and limits
+
+function Rules() {
+  const { info } = useApp();
+  const heat = info.joints.flatMap((j) => (j.temperature && !j.direct ? [j.temperature] : []))[0];
+  const armHeat = info.joints
+    .flatMap((j) => (j.temperature && j.direct ? [j.temperature] : []))
+    .sort((a, b) => a[1] - b[1])[0];
+  const b = info.battery;
+  const rule = (when: string, does: string, off = '') => (
+    <div className="line" key={when}>
+      <span>{when}</span>
+      {off && <Mark level="caution" />}
+      <span>{does}</span>
+      {off && <span className="hint">{off}</span>}
+    </div>
+  );
+  const speed = info.max_speed;
+  return (
+    <>
+      <h1>Safety rules</h1>
+      <p>The robot does these by itself. They can't be switched off here.</p>
+      <div className="lines rules">
+        {rule('No command for 0.5 s', 'Stands still')}
+        {rule('Nobody in control for 10 s', 'Lies down')}
+        {b && rule(`Battery under ${b.refuse_walk.toFixed(1)} V`, 'No walking')}
+        {b && rule(`Battery under ${b.lie_down.toFixed(1)} V`, 'Lies down')}
+        {heat && rule(`A leg servo at ${heat[0]} C`, 'No walking')}
+        {heat && rule(`A leg servo at ${heat[1]} C`, 'Lies down')}
+        {armHeat && rule(`A limb servo at ${armHeat[1]} C`, 'Rests the limb, then lies down')}
+        {rule(
+          `Tilted past ${deg(info.max_tilt)} deg`,
+          'Stops',
+          info.tilt_calibrated ? '' : "Not active: the tilt sensor isn't calibrated.",
+        )}
+        {rule('A joint is blocked', 'Stops')}
+        {rule("A servo doesn't respond", 'Stops')}
+        {info.actions.includes('walk') && rule('The walking program fails', 'Stops')}
+      </div>
+      <h2>Limits</h2>
+      <div className="lines">
+        {speed && <Row label="Top walking speed">{speed[0].toFixed(2)} m/s</Row>}
+        {speed && <Row label="Top speed sideways">{speed[1].toFixed(2)} m/s</Row>}
+        {speed && <Row label="Top turning speed">{deg(speed[2])} deg/s</Row>}
+        {info.joints.map((j) => (
+          <Row key={j.name} label={j.title}>
+            {deg(j.limits[0])} to {deg(j.limits[1])} deg
+          </Row>
+        ))}
+      </div>
+      <p className="soft">Limits are set in the robot's settings file. They can be made tighter there, never looser.</p>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- the robot's settings, to read
+
+const askSettings = () => api.settings();
+function RobotSettings() {
+  const [report, , wrong] = useAsked<SettingsReport>(askSettings);
+  const [changed, setChanged] = useState<'all' | 'changed'>('all');
+  const rows =
+    report?.values.filter((v) => changed === 'all' || (v.default !== undefined && v.value !== v.default)) ?? [];
+  return (
+    <>
+      <h1>Robot settings</h1>
+      {wrong && <p className="err">{wrong}</p>}
+      {report?.mistakes.map((m) => (
+        <div className="answer no" key={`${m.file} ${m.line} ${m.path}`}>
+          <b>
+            {m.file}
+            {m.line !== undefined && `, line ${m.line}`}
+          </b>
+          <p>
+            {m.path && `${m.path}: `}
+            {m.reason}
+            {m.allowed && ` Allowed: ${m.allowed}.`}
+          </p>
+        </div>
+      ))}
+      {(report?.mistakes.length ?? 0) > 0 && (
+        <p>The robot uses the last good settings and doesn't move. Correct the file, then restart the programs.</p>
+      )}
+      <Seg
+        label="Show"
+        now={changed}
+        choose={setChanged}
+        list={[
+          { value: 'all', text: 'All' },
+          { value: 'changed', text: 'Changed' },
+        ]}
+      />
+      {report && (
+        <div className="lines rules">
+          {rows.map((v) => (
+            <div className="line" key={v.path}>
+              <span>
+                <b>{v.path}</b>
+              </span>
+              <span>
+                {v.value.replace(/^"(.*)"$/, '$1')} {v.unit}
+              </span>
+              <span className="hint">
+                {[
+                  v.text,
+                  v.range && `Range: ${v.range}.`,
+                  v.default !== undefined && `Default: ${v.default.replace(/^"(.*)"$/, '$1')}.`,
+                  `From ${v.origin}.`,
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              </span>
+            </div>
+          ))}
+          {rows.length === 0 && <div className="line">Every setting has its default value</div>}
+        </div>
+      )}
+      <p className="soft">These are set in the robot's settings file. Restart the programs after a change.</p>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- update
+
+const STEP = { fetching: 20, checking: 45, starting: 70, on_trial: 90 };
+const askUpdate = () => api.update();
+function Update() {
+  const app = useApp();
+  const { live, confirm } = app;
+  const [status, again, wrong] = useAsked<UpdateStatus>(askUpdate, 2000);
+  const [looked, setLooked] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const [wanted, setWanted] = useState('');
+  const may = mayRestart(app);
+  const act = (job: () => ReturnType<typeof api.goBack>, to: string) => {
+    setWanted(to);
+    void job()
+      .then((r) => {
+        if (!r.ok) live.note(r.message ?? 'The robot refused the update.');
+      }, (e: unknown) => live.note(said(e)))
+      .finally(again); // prettier-ignore
+  };
+  if (!status) return <><h1>Update</h1><p>{wrong || 'Asking the robot...'}</p></>; // prettier-ignore
+  const { running, newest, previous, last, doing, step, trial } = status;
+  if (doing === 'install' || doing === 'go_back' || trial)
+    return (
+      <>
+        <h1>Updating{(trial ?? wanted) && ` to ${trial ?? wanted}`}</h1>
+        <progress max={100} value={STEP[step ?? 'fetching']} />
+        <p>This takes a few minutes. The page reconnects by itself. Don't turn off the robot.</p>
+      </>
+    );
+  const look = () => {
+    setLooking(true);
+    void api.updateCheck()
+      .then((r) => (r.ok ? setLooked(true) : live.note(r.message ?? "Couldn't look for an update.")), (e: unknown) => live.note(said(e)))
+      .finally(() => {
+        setLooking(false);
+        again();
+      }); // prettier-ignore
+  };
+  const goBack = previous && previous !== running && may && (
+    <Button
+      act={(el) =>
+        confirm(
+          el,
+          { title: `Go back to ${previous}?`, text: "The robot can't move for a few minutes.", yes: 'Go back' },
+          () => act(api.goBack, previous),
+        )
+      }
+    >{`Go back to ${previous}...`}</Button>
+  );
+  const update = newest && (
+    <Button
+      look="main"
+      act={(el) =>
+        confirm(
+          el,
+          { title: `Update to ${newest.version}?`, text: "The robot can't move for a few minutes.", yes: 'Update' },
+          () => act(() => api.install(newest.version), newest.version),
+        )
+      }
+    >
+      Update...
+    </Button>
+  );
+  const lookButton = (
+    <Button look={newest ? '' : 'main'} busy={looking} act={look}>
+      {looking ? 'Looking...' : 'Look for update'}
+    </Button>
+  );
+  const installed = last && (last.action === 'install' || last.action === 'go_back') ? last : undefined;
+  if (installed && !installed.ok)
+    return (
+      <>
+        <h1>Update failed</h1>
+        {installed.message && <p>{installed.message}</p>}
+        <p>The robot runs {running} again.</p>
+        {may ? (
+          <div className="two">
+            {update ?? lookButton}
+            <a className="b" href="/api/v1/logs" download>
+              <b>Download logs</b>
+            </a>
+          </div>
+        ) : (
+          <LieFirst />
+        )}
+      </>
+    );
+  if (newest && newest.version !== running)
+    return (
+      <>
+        <h1>Version {newest.version} is available</h1>
+        {newest.notes && <p>{newest.notes}</p>}
+        <div className="lines">
+          <Row label="Runs now">{running}</Row>
+        </div>
+        {newest.host > status.host ? (
+          <p>Run the host script first. The guide says how.</p>
+        ) : may ? (
+          <div className="two">
+            {update}
+            {goBack}
+          </div>
+        ) : (
+          <LieFirst />
+        )}
+      </>
+    );
+  return (
+    <>
+      <h1>{installed?.version === running ? `Updated to ${running}` : `Version ${running}`}</h1>
+      <p>{looked || newest ? 'No newer version.' : 'This version runs now.'}</p>
+      <div className="two">
+        {lookButton}
+        {goBack}
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- password and keys
+
+function Password() {
+  const { live } = useApp();
+  const [old, setOld] = useState('');
+  const [next, setNext] = useState('');
+  const [show, setShow] = useState(false);
+  const [wrong, setWrong] = useState('');
+  const [busy, setBusy] = useState(false);
+  const send = async (e: SubmitEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (!old) {
+      setWrong('Enter the current password.');
+      return;
+    }
+    if (next.length < 15) {
+      setWrong('Use at least 15 characters.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.password({ current: old, new: next });
+      setWrong('');
+      setOld('');
+      setNext('');
+      setShow(false);
+      live.note('Password changed');
+    } catch (error) {
+      setWrong(
+        error instanceof Refused && error.code === 'not_signed_in' ? 'The current password is wrong.' : said(error),
+      );
+    }
+    setBusy(false);
+  };
+  const type = show ? 'text' : 'password';
+  return (
+    <>
+      <h1>Password</h1>
+      <form onSubmit={(e) => void send(e)}>
+        <input name="username" autoComplete="username" defaultValue="robot" hidden />
+        <label>
+          Current password
+          <input type={type} autoComplete="current-password" value={old} onChange={(e) => setOld(e.target.value)} />
+        </label>
+        <label>
+          New password
+          <span className="pw">
+            <input
+              type={type}
+              autoComplete="new-password"
+              value={next}
+              aria-describedby="rule"
+              onChange={(e) => setNext(e.target.value)}
+            />
+            <button type="button" className="b" onClick={() => setShow(!show)}>
+              <b>{show ? 'Hide' : 'Show'}</b>
+            </button>
+          </span>
+        </label>
+        <p id="rule">At least 15 characters. Signs out all your other computers.</p>
+        {wrong && (
+          <p className="err" role="alert">
+            {wrong}
+          </p>
+        )}
+        <Button submit look="main" busy={busy}>
+          Change password
+        </Button>
+      </form>
+    </>
+  );
+}
+const askSession = () => api.session();
+function Key() {
+  const { live, confirm } = useApp();
+  const [session, again] = useAsked(askSession);
+  const [key, setKey] = useState('');
+  if (key)
+    return (
+      <>
+        <h1>New program key</h1>
+        <p>Copy it now. It won't be shown again.</p>
+        <code className="key">{key}</code>
+        <div className="two">
+          <Button look="main" act={() => {
+              // without https a browser has no clipboard; the key can be marked and copied by hand
+              const { clipboard } = navigator as { clipboard?: Clipboard };
+              if (clipboard) void clipboard.writeText(key).then(() => live.note('Copied'), () => live.note('Mark the key and copy it'));
+              else live.note('Mark the key and copy it');
+            }}>
+            Copy
+          </Button>
+          <Button act={() => {
+              setKey('');
+              again();
+            }}>
+            Done
+          </Button>
+        </div>
+      </>
+    ); // prettier-ignore
+  const make = () => void api.programKey().then(setKey, (e: unknown) => live.note(said(e)));
+  const set = session?.program_key === true;
+  return (
+    <>
+      <h1>Program key</h1>
+      <p>Your programs sign in to the robot with this key.</p>
+      <div className="lines">
+        <Row label="Programs">{session ? (set ? 'Key set' : 'No key yet') : ''}</Row>
+        <Row label="Assistant">{session ? (session.assistant ? 'Key set' : 'No key yet') : ''}</Row>
+      </div>
+      <p className="soft">The assistant's key is named in the setup file on the robot's card.</p>
+      <div>
+        {set ? (
+          <Button
+            act={(el) =>
+              confirm(
+                el,
+                {
+                  title: 'Make a new key?',
+                  text: "Programs with the old key can't sign in any more.",
+                  yes: 'Make new key',
+                },
+                make,
+              )
+            }
+          >
+            Make new key...
+          </Button>
+        ) : (
+          <Button look="main" act={make}>
+            Make new key
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- this computer, logs
+
+function ThisComputer() {
+  const { live, view } = useApp();
+  const [name, setName] = useState<string>();
+  const [, draw] = useState(0);
+  const [session] = useAsked(askSession);
+  const now = look();
+  const change = (next: Partial<Look>) => {
+    setLook({ ...now, ...next });
+    draw((n) => n + 1);
+  };
+  const shown = name ?? session?.computer ?? view.hello?.name ?? '';
+  return (
+    <>
+      <h1>This computer</h1>
+      <form onSubmit={(e) => {
+          e.preventDefault();
+          if (shown.trim()) void api.computerName(shown.trim()).then(() => live.note('Name saved'), (error: unknown) => live.note(said(error)));
+        }}>
+        <label>
+          Name
+          <input value={shown} maxLength={40} onChange={(e) => setName(e.target.value)} aria-describedby="name-rule" />
+        </label>
+        <p id="name-rule">Your other computers see this name while this one is in control. It counts from the next connection.</p>
+        <Button submit look="main">
+          Save name
+        </Button>
+      </form>
+      <div className="keys">
+        <span>Appearance</span>
+        <Seg label="Appearance" now={now.theme} choose={(theme) => change({ theme })} list={[{ value: 'auto', text: 'Auto' }, { value: 'light', text: 'Light' }, { value: 'dark', text: 'Dark' }]} />
+      </div>
+      <div className="keys">
+        <span>More contrast</span>
+        <Switch label="More contrast" on={now.contrast} set={(contrast) => change({ contrast })} />
+      </div>
+      <div className="keys">
+        <span>Sound</span>
+        <Switch label="Sound" on={soundOn()} set={(on) => {
+            setSound(on);
+            draw((n) => n + 1);
+          }}
+        />
+      </div>
+    </>
+  ); // prettier-ignore
+}
+const Logs = () => (
+  <>
+    <h1>Download logs</h1>
+    <p>
+      One file with the last 7 days, for finding out why something failed. Passwords, keys and pictures are not in it.
+    </p>
+    <div>
+      <a className="b main" href="/api/v1/logs" download>
+        <b>Download logs</b>
+      </a>
+    </div>
+  </>
+);
+const Stop = () => (
+  <>
+    <h1>About Stop</h1>
+    <AboutStop />
+  </>
+);
+
+const TABS: [path: string, name: string, show: () => ReactNode][] = [
+  ['check', 'System check', () => <Check />],
+  ['rules', 'Safety rules', () => <Rules />],
+  ['robot', 'Robot settings', () => <RobotSettings />],
+  ['update', 'Update', () => <Update />],
+  ['password', 'Password', () => <Password />],
+  ['key', 'Program key', () => <Key />],
+  ['computer', 'This computer', () => <ThisComputer />],
+  ['logs', 'Download logs', () => <Logs />],
+  ['stop', 'About Stop', () => <Stop />],
+];
+export function Settings({ tab }: { tab: string }) {
+  const app = useApp();
+  const { go, state, view, confirm, signOut } = app;
+  const now = TABS.find(([path]) => path === tab) ?? TABS[0];
+  const [status] = useAsked<UpdateStatus>(askUpdate);
+  const news = status?.newest && status.newest.version !== status.running ? status.newest.version : '';
+  return (
+    <div className="settings">
+      <nav aria-label="Settings">
+        <div className="lines">
+          {TABS.map(([path, name]) => (
+            <button type="button" className="line" key={path} aria-current={now?.[0] === path ? 'page' : undefined} onClick={() => go(`/settings/${path}`)}>
+              <span>{name}</span>
+              {path === 'update' && news && <span>{news}</span>}
+            </button>
+          ))}
+          <LinkRow label="Calibration" to="/calibration" />
+        </div>
+        <div>
+          <Button act={(el) =>
+              view.inControl && state?.posture === 'standing' && !lost(view)
+                ? confirm(el, { title: 'Sign out?', text: 'The robot lies down when no computer is in control.', yes: 'Sign out' }, signOut)
+                : signOut()
+            }>
+            Sign out
+          </Button>
+        </div>
+      </nav>
+      <section className="job" key={now?.[0]}>
+        {now?.[2]()}
+      </section>
+    </div>
+  ); // prettier-ignore
+}

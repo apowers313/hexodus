@@ -1,0 +1,149 @@
+import type { Page } from '@playwright/test';
+import { faultsOfLayout } from './faults-of-layout.ts';
+import { expect, holdMouse, keepStanding, test } from './setup.ts';
+
+const click = (name: string) => (page: Page) => page.getByRole('button', { name, exact: true }).click();
+const all =
+  (...jobs: ((page: Page) => Promise<void>)[]) =>
+  async (page: Page) => {
+    for (const job of jobs) await job(page);
+  };
+/** Every screen in every situation: what is on it, and what is done before looking. */
+const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page: Page) => Promise<void>][] = [
+  ['/', 'lying', 'Hold to stand up'],
+  ['/', 'standing', 'Hold to lie down', keepStanding],
+  ['/', 'standing', 'Lying down in'],
+  ['/', 'warm', 'Left front knee is warm (71 C)', keepStanding],
+  ['/', 'hot', 'Left front knee overheated'],
+  ['/', 'hot', 'ready at', click('Left front knee overheated Show details')],
+  ['/', 'hotAndStopped', 'Clear stop'],
+  ['/', 'other', 'Laptop is driving'],
+  ['/', 'program', 'gait-test'],
+  ['/', 'assistant', 'Assistant is in control until'],
+  ['/', 'setup', 'Continue setup'],
+  ['/', 'stopped', 'Clear stop'],
+  [
+    '/',
+    'stoppedElsewhere',
+    'Turn off motors...',
+    (page) => page.getByRole('button', { name: /Show details$/ }).click(),
+  ],
+  ['/', 'stoppedAtRobot', 'To clear it, hold the second button on the robot for 2 seconds.'],
+  ['/', 'stoppedLying', 'Clear stop'],
+  ['/', 'tilted', 'Support the body and set it on level ground.'],
+  ['/', 'levelAgain', 'Clear stop'],
+  ['/', 'blocked', 'Stopped: right rear knee is blocked'],
+  ['/', 'legFailed', 'Hold to lie down'],
+  ['/', 'restarted', 'Clear stop'],
+  ['/', 'batteryLow', '10.4 V', keepStanding],
+  ['/', 'batteryTooLow', '9.9 V', keepStanding],
+  ['/', 'batteryEmpty', '9.5 V'],
+  ['/', 'powerOff', 'Servo power'],
+  ['/', 'noBoard', 'No data'],
+  ['/', 'mistake', 'Settings file has an error in line 12.'],
+  ['/drive', 'lying', 'Hold to stand up'],
+  ['/drive', 'standing', 'Keyboard control', keepStanding],
+  ['/drive', 'standing', 'Walking forward', all(keepStanding, (page) => holdMouse(page, 'Walk forward'))],
+  ['/drive', 'standing', 'Press a key to step', all(keepStanding, click('Step'))],
+  ['/drive', 'standing', 'Step 1 of 10', all(keepStanding, click('Step'), click('10'), click('Walk forward'))],
+  ['/drive', 'videoPaused', 'Video paused.', keepStanding],
+  ['/drive', 'noVideo', 'No video'],
+  ['/drive', 'other', 'Laptop is driving'],
+  ['/drive', 'stopped', 'Clear stop'],
+  ['/camera', 'lying', 'Distance at center'],
+  ['/camera', 'lying', '5 m', click('Both')],
+  ['/camera', 'lying', '5 m', click('Depth')],
+  ['/camera', 'videoPaused', 'Video paused.'],
+  ['/camera', 'noVideo', 'No video'],
+  ['/limb', 'lying', 'Wrist turn'],
+  ['/limb', 'standing', 'Straight up', keepStanding],
+  ['/limb', 'wrist', 'Caution', keepStanding],
+  ['/limb', 'other', 'Take control'],
+  ['/limb', 'stopped', 'Turn off motors...'],
+  ['/legs', 'lying', 'Moves between'],
+  ['/legs/rm_lower', 'standing', 'Right middle knee', keepStanding],
+  ['/legs/lf_lower', 'warm', 'Caution', keepStanding],
+  ['/legs/rm_lower', 'legFailed', 'Warning'],
+  ['/lidar', 'lying', /0\.4\d m ahead left/],
+  ['/lidar', 'lying', '4 m', click('Zoom out')],
+  ['/lidar', 'lidarPaused', 'Lidar paused.'],
+  ['/lidar', 'noLidar', 'No data'],
+  ['/media', 'lying', 'Take picture'],
+  ['/faults', 'lying', 'No active faults'],
+  ['/faults', 'warm', 'Let it cool before walking.', keepStanding],
+  ['/log', 'lying', 'Download logs'],
+  ['/log', 'stoppedElsewhere', 'Stopped from Laptop'],
+  ['/settings', 'lying', 'No problems found'],
+  ['/settings/check', 'mistake', '1 problem found'],
+  ['/settings/rules', 'lying', 'Top walking speed'],
+  ['/settings/robot', 'lying', 'speed.x'],
+  ['/settings/update', 'lying', 'Version 0.4.2 is available'],
+  ['/settings/update', 'standing', 'The robot must lie with its motors off.', keepStanding],
+  ['/settings/password', 'lying', 'At least 15 characters'],
+  ['/settings/key', 'lying', 'Make new key...'],
+  ['/settings/computer', 'lying', 'Appearance'],
+  ['/settings/logs', 'lying', 'One file with the last 7 days'],
+  ['/settings/stop', 'lying', 'It is not an emergency stop.'],
+  ['/calibration', 'setup', 'Put the robot on a stand'],
+  ['/calibration', 'standing', 'Hold to lie down', keepStanding],
+  ['/calibration', 'setup', '0 of 24 measured', click('Start')],
+];
+VIEWS.forEach(([path, state, text, first], i) => {
+  test(`${i + 1}. ${path}, ${state}, says "${String(text)}"`, async ({ page, open }) => {
+    await open(path, state);
+    await first?.(page);
+    await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
+    if (path === '/' && state === 'standing' && !first) return; // it lies down meanwhile
+    for (const [width, height] of [
+      [1440, 856],
+      [1024, 724],
+      [1920, 1036],
+      [360, 256],
+    ] as const) {
+      if (width !== 1440) await page.setViewportSize({ width, height });
+      await page.waitForTimeout(150);
+      expect
+        .soft(await page.evaluate(faultsOfLayout, { zoomed: width === 360, signIn: false }), `at ${width} x ${height}`)
+        .toEqual([]);
+    }
+    await page.mouse.up();
+  });
+});
+
+test('dark, light and more contrast all keep text readable', async ({ page, open }) => {
+  await open('/settings/computer', 'lying');
+  for (const look of ['Dark', 'Light']) {
+    await page.getByRole('button', { name: look, exact: true }).click();
+    const [ink, ground] = await page.evaluate(() => {
+      const light = (color: string) => {
+        const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? [])
+          .map(Number)
+          .map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const job = document.querySelector('.job') ?? document.body;
+      return [light(getComputedStyle(job).color), light(getComputedStyle(job).backgroundColor)];
+    });
+    expect((Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05)).toBeGreaterThan(7);
+    expect(ground < 0.2).toBe(look === 'Dark');
+  }
+  await page.getByRole('switch', { name: 'More contrast' }).click();
+  await expect(page.getByRole('switch', { name: 'More contrast' })).toBeChecked();
+});
+
+test.describe('a robot with eight servos and nothing else', () => {
+  test.use({ folder: '../../tests/robots/small/' });
+  test('shows what it has and no more', async ({ page, open }) => {
+    await open('/', 'standing');
+    const names = await page.getByRole('navigation', { name: 'Screens' }).getByRole('button').allInnerTexts();
+    expect(names).toEqual(['Home', 'Servos', 'Media', 'Faults', 'Log', 'Settings']);
+    await expect(page.locator('.bar')).not.toContainText('V');
+    await keepStanding(page);
+    expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+    await page.getByRole('navigation', { name: 'Screens' }).getByText('Servos').click();
+    await expect(page.getByRole('button', { name: /^Back right lift/ })).toBeVisible();
+    expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+    await page.goto(new URL('/drive', page.url()).href);
+    await expect(page.getByText('This robot does not walk')).toBeVisible();
+  });
+});

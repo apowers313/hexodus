@@ -1,0 +1,376 @@
+// The one banner under the bar, its open part, and the card with the action that works now. All three read the same rules.
+import { type ReactNode, useEffect, useState } from 'react';
+import type { State } from '../contract/live.out.ts';
+import { isDown, lost, other, type Sign as SignName, stopInfo, busyMoving, blind, sentence } from '../robot/words.ts';
+import { type App, ready, useApp } from './app.ts';
+import { Button, Hold, Open } from './buttons.tsx';
+import { Sign } from './signs.tsx';
+
+// ---------------------------------------------------------------- actions
+
+/** Runs a command that the robot allows only on a stand while its joints are not calibrated. */
+export function askStand(app: App, act: (onStand: boolean) => Promise<{ error?: string }>) {
+  const first = (app.state?.on_stand ?? 0) > 0;
+  void act(first).then(({ error }) => {
+    if (error === 'not_calibrated')
+      app.confirm(null, { title: 'Is the robot on a stand?', text: 'Until its joints are calibrated, it may move only on a stand.', yes: 'On a stand' }, () => void act(true)); // prettier-ignore
+  });
+}
+export function StandButton({ look = 'main' }: { look?: string }) {
+  const app = useApp();
+  return (
+    <Hold look={look} ask="Stand up" act={() => askStand(app, (s) => app.live.stand(s))}>
+      Hold to stand up
+    </Hold>
+  );
+}
+export function LieButton({ look }: { look?: string }) {
+  const app = useApp();
+  if (app.state?.cannot.lie_down !== undefined && app.state.cannot.lie_down !== 'not_calibrated') return null;
+  return (
+    <Hold look={look} ask="Lie down" act={() => askStand(app, (s) => app.live.lieDown(s))}>
+      Hold to lie down
+    </Hold>
+  );
+}
+/** Turns off all motors, or those of one part. The robot itself asks for a second message. */
+export function MotorsOffButton({ joints, title, text }: { joints?: string[]; title?: string; text?: string }) {
+  const app = useApp();
+  const { state, live, confirm } = app;
+  if (state?.status !== 'stopped' || isDown(state) || state.cannot.motors_off !== undefined) return null;
+  return (
+    <Button look="danger" act={(el) =>
+        void live.askMotorsOff(joints).then(({ ok, code }) => {
+          if (!ok || !code) return;
+          const all = { title: 'Turn off motors?', text: 'The robot will drop to the floor and the limb will fall. Use this only if something is caught.' };
+          confirm(el, { title: title ?? all.title, text: text ?? all.text, yes: 'Turn off motors', red: true }, () => void live.motorsOff(code, joints));
+        })
+      }>
+      Turn off motors...
+    </Button>
+  ); // prettier-ignore
+}
+function ClearButton() {
+  const { state, live, view } = useApp();
+  if (state?.cannot.clear_stop !== undefined && !view.clearing) return null;
+  return (
+    <Button
+      look="main"
+      busy={view.clearing !== ''}
+      act={() => void live.clearStop(state?.last_stop?.reason === 'tilted' || view.clearFailed?.part !== undefined)}
+    >
+      {view.clearing || 'Clear stop'}
+    </Button>
+  );
+}
+export const KEEP_OPEN = 'Keep this page open. The robot lies down if you leave it.';
+export const TakeButton = ({ children = 'Take control', look = 'main' }: { children?: string; look?: string }) => {
+  const { live } = useApp();
+  return (
+    <Button look={look} act={() => void live.take(true)}>
+      {children}
+    </Button>
+  );
+};
+
+// ---------------------------------------------------------------- what is going on
+
+interface Banner {
+  /** another cause has another key: the buttons are dead for half a second after it opens */
+  key: string;
+  icon: SignName;
+  look: string;
+  title: ReactNode;
+  time?: string;
+  body?: ReactNode;
+  acts?: ReactNode;
+  /** open and without a way to close it */
+  fixed?: boolean;
+  /** the button on the line itself */
+  inline?: ReactNode;
+  link?: string;
+  more?: number;
+  /** the sentence on the card of Home and Drive while the banner is closed */
+  short?: string;
+}
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour12: false });
+
+function hottest(app: App, state: State) {
+  const list = app.info.joints.flatMap((joint, i) => {
+    const heat = state.temperature[i];
+    return joint.temperature && typeof heat === 'number' ? [{ joint, heat, over: heat - joint.temperature[1] }] : [];
+  });
+  return list.sort((a, b) => b.over - a.over)[0];
+}
+/** The lock ends when every servo is this much below the temperature at which the robot lies down. */
+const COOLER = 15;
+
+export function bannerNow(app: App): Banner | null {
+  const { view, state, info, faultList, history } = app;
+  const button = info.texts.stop_button;
+  const where = button ? <p><b>Where it is:</b> {button}</p> : null; // prettier-ignore
+  if (view.stop === 'fail')
+    return {
+      key: 'fail', icon: 'warning', look: 'red', title: 'Robot may still be moving', fixed: true,
+      body: view.guardSilent ? (
+        <p className="lead">The robot's safety program isn't responding. Turn off the power switch. The robot will drop.</p>
+      ) : (
+        <>
+          <p className="lead">It didn't respond to Stop. Press the Stop button on the robot.</p>
+          {where}
+          <p>Still trying to reach the robot. Last resort: turn off its power switch. The robot will drop.</p>
+        </>
+      ),
+    }; // prettier-ignore
+  if (view.stop)
+    return {
+      key: 'sending',
+      icon: 'spin',
+      look: 'dark',
+      title: view.stop === 'wait' ? 'Still sending stop...' : 'Sending stop...',
+    };
+  if (lost(view))
+    return {
+      key: 'lost', icon: 'offline', look: 'strong', title: 'Connection lost',
+      body: (
+        <>
+          <p>Reconnecting... To stop the robot, use the button on the robot.</p>
+          {where}
+          {state?.status === 'moving' && <p>It should stop by itself, but this page can't confirm it.</p>}
+        </>
+      ),
+      acts: <Button busy={view.link === 'trying'} act={() => app.live.retry()}>Retry</Button>,
+    }; // prettier-ignore
+  if (!state || busyMoving(state)) return null;
+  if (view.stopping) return { key: 'stopping', icon: 'spin', look: 'dark', title: 'Stopping...' };
+
+  const failed = view.clearFailed && <p className="err">{view.clearFailed.text}</p>;
+  const hot = isDown(state) && state.cannot.stand === 'locked_hot' ? hottest(app, state) : undefined;
+  if (hot?.joint.temperature) {
+    const at = Math.round(hot.heat);
+    const cool = hot.joint.temperature[1] - COOLER;
+    const minutes = history.minutesTo(hot.joint.name, cool);
+    const when = minutes
+      ? `You can stand up again in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+      : 'You can stand up again when it has cooled.';
+    return {
+      key: 'hot', icon: 'warning', look: 'dark', title: `${hot.joint.title} overheated`, short: when,
+      body: (
+        <>
+          <p>The robot lay down to protect it. {when}</p>
+          <label className="cool">
+            <progress max={COOLER} value={Math.max(0, hot.joint.temperature[1] - at)} />
+            {at} C, ready at {cool} C
+          </label>
+          {state.status === 'stopped' && <p>The robot is also stopped.</p>}
+          {failed}
+        </>
+      ),
+      acts: state.status === 'stopped' ? <ClearButton /> : undefined,
+    }; // prettier-ignore
+  }
+  const stop = stopInfo(view, info, faultList);
+  if (stop) {
+    const at =
+      state.last_stop && state.last_stop.reason !== 'restarted'
+        ? clock(history.timeOf(state.last_stop.now))
+        : undefined;
+    return {
+      key: `stop ${stop.title}`, icon: stop.red ? 'warning' : 'octagon', look: stop.red ? 'red' : 'dark', title: stop.title, time: at,
+      body: (
+        <>
+          <p>{stop.body}</p>
+          {stop.place && <p><b>Where it is:</b> {stop.place}</p>}
+          {failed}
+        </>
+      ),
+      acts: stop.lieDownFirst ? (
+        <LieButton look="main" />
+      ) : (
+        <>
+          <ClearButton />
+          {stop.link && <Open to={stop.link.to}>{stop.link.label}</Open>}
+          {!isDown(state) && state.cannot.clear_stop !== 'tilted' && <LieButton />}
+          {state.cannot.clear_stop !== 'tilted' && <MotorsOffButton />}
+        </>
+      ),
+    }; // prettier-ignore
+  }
+  if (isDown(state) && state.cannot.stand === 'locked_battery')
+    return {
+      key: 'battery', icon: 'warning', look: 'red', title: 'Charge the battery', short: 'You can stand up again when the battery is charged.',
+      body: <p>The robot lay down to protect it. You can stand up again at {info.battery?.unlock ?? '?'} V. Do not charge a pack that reads below 9 V.</p>,
+    }; // prettier-ignore
+  if (state.lie_down_in !== undefined && !state.holder)
+    return {
+      key: 'countdown',
+      icon: 'clock',
+      look: 'strong',
+      title: `Lying down in ${Math.ceil(state.lie_down_in)} s`,
+      inline: <TakeButton look="main inline">Keep standing</TakeButton>,
+    };
+  const asked = view.asked;
+  if (asked && !view.motion)
+    return {
+      key: 'asked', icon: 'assistant', look: 'strong', title: 'Assistant wants to move the robot', fixed: true,
+      body: (
+        <p>
+          It can stand up, walk and lie down. {asked.reason && <>Its reason: <span className="quote">'{asked.reason}'</span></>}
+        </p>
+      ),
+      acts: (
+        <>
+          <Button act={() => app.live.notNow(asked.client)}>Not now</Button>
+          <Button look="main" act={() => void app.live.allow(asked.client)}>Allow for 10 minutes</Button>
+        </>
+      ),
+    }; // prettier-ignore
+  const [first, ...rest] = faultList;
+  if (first)
+    return {
+      key: first.key, icon: first.level, look: first.level === 'warning' ? 'red' : 'caution', title: `${first.title}. ${first.more}`.trim(),
+      link: rest.length ? '/faults' : first.link, more: rest.length,
+    }; // prettier-ignore
+  return null;
+}
+export const isOpen = (app: App, banner: Banner | null) =>
+  banner !== null && banner.body !== undefined && (banner.fixed === true || app.view.panel);
+
+export function BannerLine({ banner, open }: { banner: Banner | null; open: boolean }) {
+  const app = useApp();
+  if (!banner) return null;
+  const { icon, title, more, time } = banner;
+  const inner = (
+    <>
+      <Sign name={icon} />
+      <span className="mt">{title}</span>
+      {more ? <span className="more" aria-label={`${more} more`}>{`+${more}`}</span> : null}
+      {time && <time>{time}</time>}
+    </>
+  );
+  return (
+    <div className={`msg ${banner.look}`}>
+      {banner.body !== undefined && !banner.fixed ? (
+        <button
+          type="button"
+          className="msgmain"
+          aria-expanded={open}
+          aria-controls="panel"
+          onClick={() => app.live.setPanel(!open)}
+        >
+          {inner}
+          <i className={`chev ${open ? 'up' : 'down'}`} />
+          <span className="sr">{open ? 'Hide' : 'Show'} details</span>
+        </button>
+      ) : banner.link && banner.link !== app.path ? (
+        <button type="button" className="msgmain" onClick={() => app.go(banner.link ?? '/')}>
+          {inner}
+          <i className="chev" />
+        </button>
+      ) : (
+        <div className="msgmain">{inner}</div>
+      )}
+      {banner.inline}
+    </div>
+  );
+}
+/** The open part. Its buttons do nothing for half a second, so that a nervous second click does nothing. */
+export function BannerPanel({ banner }: { banner: Banner }) {
+  const [fresh, setFresh] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setFresh(false), 500);
+    return () => clearTimeout(timer);
+  }, []);
+  const still = (e: React.SyntheticEvent) => {
+    if (!fresh) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return (
+    <section className="panel" id="panel" aria-label="Details" onClickCapture={still} onPointerDownCapture={still}>
+      <div className="p-text">{banner.body}</div>
+      {banner.acts && <div className="p-acts">{banner.acts}</div>}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- the card: the one action that works now
+
+const Card = ({ title, text, children }: { title?: ReactNode; text?: string; children?: ReactNode }) => (
+  <section className="next">
+    {title && <h2>{title}</h2>}
+    {text && <p>{text}</p>}
+    {children && <div className="two">{children}</div>}
+  </section>
+);
+const until = (app: App) => {
+  const end = app.state?.permission?.until;
+  return end === undefined
+    ? ''
+    : ` until ${new Date(app.history.timeOf(end)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+};
+export function NextStep({ drive = false }: { drive?: boolean }) {
+  const app = useApp();
+  const { view, state, info, faultList } = app;
+  const banner = bannerNow(app);
+  if (blind(view) || !state || view.stop || view.stopping || isOpen(app, banner)) return null;
+  if (busyMoving(state)) return <Card title={<><Sign name="spin" />{state.playing === 'stand' ? 'Standing up...' : 'Lying down...'}</>} />; // prettier-ignore
+  if (state.status === 'stopped') {
+    const stop = stopInfo(view, info, faultList);
+    if (stop?.lieDownFirst) return <Card><LieButton look="main" /></Card>; // prettier-ignore
+    if (state.cannot.clear_stop !== undefined) return <Card text={stop?.body} />;
+    return <Card><ClearButton /></Card>; // prettier-ignore
+  }
+  if (banner?.short) return <Card text={banner.short} />;
+  const by = other(view);
+  if (by)
+    return (
+      <Card
+        title={`${by.name} is ${state.status === 'moving' ? 'driving' : `in control${by.kind === 'assistant' ? until(app) : ''}`}`}
+      >
+        <TakeButton />
+      </Card>
+    );
+  if (state.cannot.stand === 'on_trial') return <Card title="Installing update" text="The robot can't move until it is done."><Open to="/settings/update">View update</Open></Card>; // prettier-ignore
+  if (state.supply === 'off')
+    return (
+      <Card
+        text={
+          info.texts.supply_switch
+            ? `Switch on the servo power: ${info.texts.supply_switch}.`
+            : 'Switch on the servo power.'
+        }
+      />
+    );
+  if (isDown(state)) {
+    const left = Number(info.joints.some((j) => !j.calibrated)) + Number(!info.tilt_calibrated);
+    const why = state.cannot.stand;
+    if (why === 'settings_refused') return <Card><Open to="/settings/check">Open system check</Open></Card>; // prettier-ignore
+    const failed = faultList.find((f) => f.key.startsWith('motor_off'));
+    if (failed) return <Card><Open to={failed.link}>{failed.view}</Open></Card>; // prettier-ignore
+    const stand = why === undefined || why === 'not_calibrated' ? <StandButton look={left ? '' : 'main'} /> : null;
+    if (left)
+      return (
+        <Card title="Finish setup" text={`${left} ${left === 1 ? 'step' : 'steps'} left`}>
+          <Open to="/calibration" look="main">
+            Continue setup
+          </Open>
+          {stand}
+        </Card>
+      );
+    if (stand) return <Card>{stand}</Card>;
+    return <Card text={sentence({ error: why }, info)} />;
+  }
+  if (state.posture !== 'standing') return <Card><LieButton look="main" /></Card>; // prettier-ignore
+  return (
+    <Card>
+      {!drive && ready(app) && (
+        <Open to="/drive" look="main">
+          Drive
+        </Open>
+      )}
+      {!view.inControl && !banner?.inline && !drive && <TakeButton />}
+      <LieButton />
+    </Card>
+  );
+}

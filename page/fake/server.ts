@@ -1,0 +1,473 @@
+// Serves a fake robot with the routes and WebSockets of the real one, and the built page beside them.
+import { readFile } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extname } from 'node:path';
+import { type WebSocket, WebSocketServer } from 'ws';
+import errors from '../../contracts/errors.json' with { type: 'json' };
+import type { CheckReport, ErrorDetail, SettingsReport, UpdateStatus } from '../src/contract/http.ts';
+import type { LiveIn } from '../src/contract/live.in.ts';
+import type { SensorIn } from '../src/contract/sensors.in.ts';
+import type { Part, SensorItem } from '../src/contract/sensors.out.ts';
+import { type Client, FakeRobot } from './robot.ts';
+import { HEIGHT, LENS, WIDTH } from './room.ts';
+
+export const PASSWORD = 'only-for-the-fake-robot';
+const DIST = new URL('../dist/', import.meta.url);
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+};
+/** The rules for the browser that the real robot sends: nothing from outside, nothing written into the page itself. */
+const RULES = "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'";
+
+class Wrong extends Error {
+  readonly detail: ErrorDetail;
+  constructor(code: string, message?: string, more: Partial<ErrorDetail> = {}) {
+    super(code);
+    this.detail = { code, message: message ?? textOf(code), ...more };
+  }
+}
+const known = errors.errors as Record<string, { http: number; text: string }>;
+const textOf = (code: string) => known[code]?.text ?? code;
+
+export class FakeServer {
+  readonly robot: FakeRobot;
+  readonly http: Server;
+  port = 0;
+  /** signed in without a password, as "This laptop" */
+  open: boolean;
+  /** milliseconds that every live message needs, each way */
+  delay = 0;
+  /** nothing answers: no page, no message, open connections fall silent */
+  dark = false;
+  /** the web program answers, the safety program does not */
+  guardSilent = false;
+  password = PASSWORD;
+  update: UpdateStatus = {
+    t: 'status', ok: true, running: '0.4.1', good: '0.4.1', previous: '0.4.0', host: 1,
+    newest: { version: '0.4.2', notes: 'Fixes video that pauses after some minutes. Walks more smoothly on carpet.', host: 1 },
+  }; // prettier-ignore
+  /** what a check of the system finds wrong, by the name of the item */
+  wrong: Record<string, [text: string, fix: string]> = {};
+  stopsReceived = 0;
+  calibrated: unknown[] = [];
+
+  private readonly names = new Map<string, string>();
+  private readonly sockets = new WebSocketServer({ noServer: true });
+  private readonly ends = new AbortController();
+  private count = 0;
+
+  constructor(folder: URL, { open = false } = {}) {
+    this.robot = new FakeRobot(folder);
+    this.open = open;
+    this.http = createServer((q, a) => void this.request(q, a));
+    this.http.on('upgrade', (request, socket, head) => {
+      if (this.dark) {
+        socket.destroy();
+        return;
+      }
+      this.sockets.handleUpgrade(request, socket, head, (ws) => {
+        const path = new URL(request.url ?? '/', 'http://x').pathname;
+        const who = this.who(request);
+        if (who === undefined) {
+          ws.send(JSON.stringify({ t: 'result', now: this.robot.now, ok: false, error: 'not_signed_in' }));
+          ws.close();
+          return;
+        }
+        if (path === '/api/v1/live') this.live(ws, who);
+        else if (path.startsWith('/api/v1/sensors/')) this.sensor(ws, path.slice(16));
+        else ws.close();
+      });
+    });
+  }
+  async listen(port: number, host = '127.0.0.1'): Promise<this> {
+    await new Promise<void>((done, failed) => this.http.once('error', failed).listen(port, host, done));
+    this.port = (this.http.address() as AddressInfo).port;
+    let due = performance.now();
+    const timer = setInterval(() => {
+      if (this.guardSilent) return void (due = performance.now());
+      // timers come late when the machine is busy; the robot's time goes on all the same
+      for (let n = 0; performance.now() >= due && n < 10; n++) {
+        this.robot.tick();
+        due += this.robot.dt * 1000;
+      }
+      if (performance.now() - due > 1000) due = performance.now();
+    }, 10);
+    this.ends.signal.addEventListener('abort', () => clearInterval(timer));
+    return this;
+  }
+  async close() {
+    this.ends.abort();
+    for (const ws of this.sockets.clients) ws.terminate();
+    this.http.closeAllConnections();
+    await new Promise((done) => this.http.close(done));
+  }
+  get url() {
+    return `http://127.0.0.1:${this.port}`;
+  }
+  /** Breaks every open connection. */
+  cut() {
+    for (const ws of this.sockets.clients) ws.terminate();
+  }
+  /** Another client of the robot that this process plays, such as a program, the assistant or a second computer. */
+  join(kind: Client['kind'], name: string, tell: Client['tell'] = () => undefined): Client {
+    const client = { id: ++this.count, kind, name, visible: true, tell };
+    this.robot.clients.set(client.id, client);
+    return client;
+  }
+
+  private who(request: IncomingMessage): string | undefined {
+    const cookie = /fake=(\w+)/.exec(request.headers.cookie ?? '')?.[1];
+    return (cookie && this.names.get(cookie)) ?? (this.open ? 'This laptop' : undefined);
+  }
+
+  // ---------------------------------------------------------------- live
+
+  private live(ws: WebSocket, name: string) {
+    const send = (message: unknown) => {
+      if (this.dark) return;
+      const text = JSON.stringify(message);
+      if (this.delay) setTimeout(() => ws.readyState === ws.OPEN && ws.send(text), this.delay);
+      else if (ws.readyState === ws.OPEN) ws.send(text);
+    };
+    const { robot } = this;
+    const client = this.join('page', name, send);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const read = (message: LiveIn) => {
+      if (this.dark) return;
+      if (message.t === 'stop') this.stopsReceived++;
+      if (this.guardSilent) {
+        send({
+          t: 'result',
+          now: robot.now,
+          ok: false,
+          ...(message.id !== undefined && { id: message.id }),
+          error: 'guard_silent',
+        });
+        return;
+      }
+      if (message.t === 'hello') {
+        const joints = robot.info.joints.map((j) => j.name);
+        send({
+          t: 'hello',
+          now: robot.now,
+          v: 1,
+          boot: robot.boot,
+          round: robot.round,
+          round_seconds: robot.dt,
+          release: robot.info.release,
+          robot: robot.info.name,
+          client: client.id,
+          joints,
+          offsets: joints.map(() => 0),
+          kind: 'page',
+          name,
+          interface: '1.0',
+        });
+        send(robot.state());
+        timer ??= setInterval(() => !this.guardSilent && send(robot.state()), 1000 / Math.min(30, message.rate ?? 10));
+        return;
+      }
+      send(robot.answer(client, message));
+    };
+    ws.on('message', (data: Buffer) => {
+      const message = JSON.parse(data.toString()) as LiveIn;
+      if (this.delay) setTimeout(() => read(message), this.delay);
+      else read(message);
+    });
+    ws.on('close', () => {
+      clearInterval(timer);
+      robot.leave(client);
+    });
+  }
+
+  // ---------------------------------------------------------------- sensors
+
+  private sensor(ws: WebSocket, name: string) {
+    const { robot } = this;
+    const sensor = robot.info.sensors.find((s) => s.name === name);
+    let first = true;
+    ws.on('message', (data: Buffer) => {
+      const { want, after, wait_ms = 500 } = JSON.parse(data.toString()) as SensorIn;
+      const until = Date.now() + wait_ms;
+      const answer = () => {
+        if (this.dark || ws.readyState !== ws.OPEN) return;
+        const item = sensor && robot.item(sensor);
+        if (!sensor || !item) {
+          ws.send(JSON.stringify({ now: robot.now, error: 'sensor_missing', message: textOf('sensor_missing') }));
+          return;
+        }
+        const number = Math.round(item.at * 1000);
+        if (after !== undefined && number <= after) {
+          if (Date.now() < until) return void setTimeout(answer, 10);
+          ws.send(JSON.stringify({ now: robot.now, error: 'no_data', message: textOf('no_data') }));
+          return;
+        }
+        const bytes = [...item.parts].filter(([kind]) => kind in want);
+        const parts = bytes.map(([kind, b]): Part => {
+          if (kind === 'scan')
+            return {
+              kind,
+              as: 'raw',
+              bytes: b.length,
+              count: b.length / 4,
+              first_angle: 0,
+              step: (2 * Math.PI) / (b.length / 4),
+              seconds: 0.1,
+            };
+          return {
+            kind,
+            as: kind === 'color' ? 'jpeg' : 'raw',
+            bytes: b.length,
+            width: WIDTH,
+            height: HEIGHT,
+            ...(first && { lens: LENS }),
+          };
+        });
+        first = false;
+        ws.send(
+          JSON.stringify({ number, now: robot.now, taken: item.at, frame: sensor.frame, parts } satisfies SensorItem),
+        );
+        for (const [, b] of bytes) ws.send(b);
+      };
+      answer();
+    });
+  }
+
+  // ---------------------------------------------------------------- requests
+
+  private async request(request: IncomingMessage, answer: ServerResponse) {
+    if (this.dark) {
+      request.socket.destroy();
+      return;
+    }
+    const path = new URL(request.url ?? '/', 'http://x').pathname;
+    const reply = (status: number, body?: unknown, type = 'application/json') => {
+      answer.writeHead(status, {
+        'Content-Type': type,
+        'Content-Security-Policy': RULES,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      });
+      answer.end(body === undefined || typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+    };
+    try {
+      if (!path.startsWith('/api/')) {
+        const file = extname(path) ? path.slice(1) : 'index.html';
+        const bytes = await readFile(new URL(file, DIST)).catch(() => undefined);
+        if (bytes) reply(200, bytes, TYPES[extname(file)] ?? 'application/octet-stream');
+        else reply(404, '');
+        return;
+      }
+      let text = '';
+      for await (const chunk of request) text += String(chunk);
+      const body = (text ? JSON.parse(text) : {}) as Record<string, unknown>;
+      const result = this.route(`${request.method} ${path.slice(8)}`, body, request, answer);
+      if (result === undefined) reply(204);
+      else if (typeof result === 'string') reply(200, result, 'text/plain');
+      else reply(200, result);
+    } catch (error) {
+      if (!(error instanceof Wrong)) throw error;
+      reply(known[error.detail.code]?.http ?? 500, { error: error.detail });
+    }
+  }
+  private route(
+    what: string,
+    body: Record<string, unknown>,
+    request: IncomingMessage,
+    answer: ServerResponse,
+  ): unknown {
+    const { robot } = this;
+    const who = this.who(request);
+    if (what === 'GET session')
+      return {
+        name: robot.info.name,
+        signed_in: who !== undefined,
+        ...(who && { computer: who, program_key: true, assistant: false }),
+      };
+    if (what === 'POST login') {
+      if (body.password !== this.password) throw new Wrong('not_signed_in', 'Wrong password.');
+      const cookie = Math.random().toString(36).slice(2);
+      this.names.set(cookie, String(body.name));
+      answer.setHeader('Set-Cookie', `fake=${cookie}; Path=/; HttpOnly; SameSite=Strict`);
+      return undefined;
+    }
+    if (who === undefined) throw new Wrong('not_signed_in');
+    const cookie = /fake=(\w+)/.exec(request.headers.cookie ?? '')?.[1] ?? '';
+    const locked = () => {
+      if (robot.state().cannot.lock) throw new Wrong('motors_on');
+    };
+    const act = (job: () => void) => {
+      locked();
+      job();
+      return { t: 'result', ok: true };
+    };
+    switch (what) {
+      case 'POST logout':
+        this.names.delete(cookie);
+        this.open = false;
+        return undefined;
+      case 'POST computer-name':
+        this.names.set(cookie, String(body.name));
+        return undefined;
+      case 'POST password':
+        if (body.current !== this.password) throw new Wrong('not_signed_in');
+        this.password = String(body.new);
+        return undefined;
+      case 'POST program-key':
+        return { key: 'example-key-7f3a-not-a-real-one' };
+      case 'GET robot':
+        return robot.info;
+      case 'GET robot/urdf':
+        return robot.urdf;
+      case 'GET state':
+        return robot.state();
+      case 'GET stops':
+        return { stops: robot.stopHistory };
+      case 'GET computer':
+        return {
+          now: robot.now,
+          title: 'Jetson Nano',
+          up: 4320,
+          clock_set: true,
+          temperature: 61,
+          load: 0.34,
+          memory: [2.1e9, 4e9],
+          storage: [18e9, 29e9],
+          network: { name: 'home-wifi', signal: -54, addresses: ['192.0.2.50'] },
+        };
+      case 'POST stop':
+        this.stopsReceived++;
+        if (this.guardSilent) throw new Wrong('guard_silent');
+        robot.latch({ kind: 'page', name: who }, 'stop_button');
+        return undefined;
+      case 'GET settings':
+        return this.settings();
+      case 'GET check':
+        return this.check();
+      case 'GET logs':
+        return 'Log of a robot that is only a program.\n';
+      case 'POST calibration': {
+        this.calibrate(body);
+        return;
+      }
+      case 'GET update':
+        return this.update;
+      case 'POST update/check':
+        return { t: 'result', ok: true };
+      case 'POST update/install':
+        return act(() => this.install(String(body.version), 'install'));
+      case 'POST update/go-back':
+        return act(() => this.install(this.update.previous ?? '', 'go_back'));
+      case 'POST update/restart':
+        return act(() => setTimeout(() => this.restart(), 300));
+      case 'POST update/power-off':
+        return act(() => setTimeout(() => (this.dark = true), 500));
+      default:
+        throw new Wrong('bad_message');
+    }
+  }
+  private restart() {
+    const { robot } = this;
+    if (this.calibrated.length) {
+      robot.uncalibrated.clear();
+      robot.info = {
+        ...robot.info,
+        tilt_calibrated: true,
+        joints: robot.info.joints.map((j) => ({ ...j, calibrated: true })),
+      };
+    }
+    robot.mistakes = [];
+    robot.status = 'watching';
+    this.cut();
+  }
+  private install(version: string, action: 'install' | 'go_back') {
+    const before = this.update.running;
+    const steps = ['fetching', 'checking', 'starting', 'on_trial'] as const;
+    steps.forEach((step, i) =>
+      setTimeout(() => (this.update = { ...this.update, doing: action, step, trial: version }), i * 700),
+    );
+    setTimeout(() => {
+      this.update = {
+        ...this.update,
+        doing: undefined,
+        step: undefined,
+        trial: undefined,
+        running: version,
+        good: version,
+        previous: before,
+        last: { action, ok: true, version },
+      };
+      this.robot.info = { ...this.robot.info, release: version };
+      this.cut();
+    }, 2800);
+  }
+  private calibrate(body: Record<string, unknown>) {
+    const { robot } = this;
+    if (robot.status !== 'stopped') throw new Wrong('not_stopped');
+    if (robot.state().force !== 'limp') throw new Wrong('motors_on');
+    const joints = (body.joints ?? {}) as Record<string, { range: [number, number]; zero: number }>;
+    for (const joint of robot.info.joints) {
+      const found = joints[joint.name];
+      if (!found) continue;
+      if (Math.abs(found.zero) > 0.02)
+        throw new Wrong('outside_limits', undefined, { part: joint.name, allowed: [-0.02, 0.02] });
+      if (found.range[0] < joint.limits[0] - 1e-6 || found.range[1] > joint.limits[1] + 1e-6)
+        throw new Wrong('outside_limits', undefined, { part: joint.name, allowed: joint.limits });
+    }
+    this.calibrated.push(body);
+    return undefined;
+  }
+  private settings(): SettingsReport {
+    const file = '/etc/rospider/robot.toml';
+    return {
+      mistakes: this.robot.mistakes,
+      values: [
+        { path: 'robot', value: '"rospider"', origin: 'default', default: '"rospider"', text: 'Which robot this is.' },
+        { path: 'power', value: '"lipo-3s"', origin: file, default: '"lipo-3s"', text: 'What feeds the servos.' },
+        {
+          path: 'speed.x',
+          value: '0.12',
+          origin: file,
+          default: '0.15',
+          unit: 'm/s',
+          range: '0.01 to 0.15',
+          text: 'Top speed ahead and back.',
+        },
+        {
+          path: 'camera.rate',
+          value: '10',
+          origin: 'default',
+          default: '10',
+          unit: 'a second',
+          range: '1 to 30',
+          text: 'Pictures each second.',
+        },
+      ],
+    };
+  }
+  private check(): CheckReport {
+    const items: [string, string, string][] = [
+      ['guard', 'Safety program', 'Answers.'], ['board', 'Control board', 'Answers.'], ['supply', 'Servo power', 'On.'],
+      ['joints', 'Servos', `All ${this.robot.info.joints.length} answer.`], ['tilt', 'Tilt sensor', 'Sends its values.'], ['motion', 'Walking program', 'Runs.'],
+      ...(this.robot.info.battery ? [['battery', 'Battery', `${this.robot.volts.toFixed(1)} V.`] as [string, string, string]] : []),
+      ['settings', 'Settings', 'Without mistakes.'], ['calibration', 'Calibration', 'Complete.'],
+      ...this.robot.info.sensors.map((s): [string, string, string] => [`sensor_${s.name}`, s.title, 'Sends. The last item is 0.1 s old.']),
+      ['storage', 'Memory card', '18.2 GB free.'], ['clock', 'Clock', 'Set.'], ['release', 'Release', 'Younger than 6 months.'],
+    ]; // prettier-ignore
+    return {
+      now: this.robot.now,
+      time: new Date().toISOString(),
+      items: items.map(([name, title, text]) => {
+        const mistake = name === 'settings' && this.robot.mistakes[0];
+        const wrong = mistake
+          ? [`Line ${mistake.line}.`, 'Settings file has an error. Fix it to move the robot.']
+          : this.wrong[name];
+        return { name, title, ok: !wrong, text: wrong?.[0] ?? text, ...(wrong?.[1] && { fix: wrong[1] }) };
+      }),
+    };
+  }
+}
