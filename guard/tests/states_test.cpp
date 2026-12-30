@@ -121,6 +121,23 @@ TEST_CASE("a servo that was silent missed its targets: it is held where it is fo
   CHECK(world.page.state()["posture"] == "lying");
 }
 
+TEST_CASE("missed answers do not let a resting robot sag bit by bit: a joint near its target keeps it") {
+  Walking world;
+  world.page.tell({{"t", "stop"}});
+  REQUIRE(world.until([&] { return world.status() == "stopped"; }, 2));
+  TestBoard::Servo& servo = world.board.servos[2];
+  const double goal = world.page.state()["commanded"][2].get<double>();
+  for (int i = 0; i < 5; ++i) {
+    servo.silent = true;
+    world.run(0.15);
+    servo.goal = servo.angle = world.page.state()["commanded"][2].get<double>() - 0.015;  // the weight of the robot
+    servo.silent = false;
+    world.run(0.3);
+  }
+  CHECK(world.status() == "stopped");
+  CHECK(world.page.state()["commanded"][2].get<double>() == doctest::Approx(goal));
+}
+
 TEST_CASE("lying down begins where a joint is found that is far from its target") {
   Walking world;
   TestBoard::Servo& servo = world.board.servos[2];

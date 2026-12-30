@@ -522,7 +522,11 @@ void Core::judge_joints(Time now) {
     } else if (unheard_[j]) {  // it answers again, but what it was told meanwhile did not arrive
       unheard_.reset(j);
       const bool rests = status_ == Status::settling || status_ == Status::watching || status_ == Status::stopped;
-      if (rests && joint.should_hold) {
+      // One that only gives way a little under the weight keeps its target, or the robot would sink with each lost
+      // answer.
+      const bool near =
+          joint.position && std::abs(*joint.position - player_.targets()[j]) <= robot_.joints[j].keep_within;
+      if (rests && joint.should_hold && !near) {
         to_pin_.set(j);  // no movement of its own: the next one begins where it is found
       } else {
         JointSet one;
