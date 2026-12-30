@@ -263,7 +263,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
           code,
           'warning',
           "The control board doesn't answer",
-          `Check its USB cable. If it stays silent, press its reset button.`,
+          "Switch on the robot's power and check the USB cable. If it stays silent, press the board's reset button.",
           {
             parts: ['battery', 'tilt'],
           },
