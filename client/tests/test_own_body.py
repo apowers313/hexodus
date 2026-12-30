@@ -58,6 +58,13 @@ def test_the_same_points_as_on_the_page(served: FakeRobot) -> None:
     assert not any(own(body, *given["things"], **given["angles"]))
 
 
+def test_a_link_behind_a_joint_that_follows_another() -> None:
+    given = json.loads((TREE / "tests/own_body.json").read_text(encoding="ascii"))["follower"]
+    body = OwnBody([], "".join(given["urdf"]))
+    assert all(own(body, *given["own"], **given["angles"]))
+    assert not any(own(body, *given["things"], **given["angles"]))
+
+
 def test_nearest_leaves_the_robot_out() -> None:
     flat = np.zeros(3, np.float32)
     seen = Scan(1, 0.0, 0.1, flat, np.array([0.1, np.nan, 2], np.float32), flat, np.array([True, False, False]))

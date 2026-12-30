@@ -11,8 +11,9 @@ interface UrdfJoint {
   at: Vec;
   turn: Turn;
   axis: Vec;
-  /** the joint that this one follows */
-  follows: string;
+  /** the joint that moves this one: itself, or the one that it follows */
+  moves: string;
+  factor: number;
 }
 export interface Shape {
   root: string;
@@ -62,14 +63,16 @@ export function readUrdf(text: string): Shape {
   const rest: UrdfJoint[] = [];
   for (const [, head = '', body = ''] of text.matchAll(/<joint\s([^>]*)>([\s\S]*?)<\/joint>/g)) {
     const pick = (tag: string, name: string) => new RegExp(`<${tag}\\s[^>]*?${name}="([^"]*)"`).exec(body)?.[1];
+    const name = /name="([^"]*)"/.exec(head)?.[1] ?? '';
     rest.push({
-      name: /name="([^"]*)"/.exec(head)?.[1] ?? '',
+      name,
       parent: pick('parent', 'link') ?? '',
       child: pick('child', 'link') ?? '',
       at: numbers(pick('origin', 'xyz'), [0, 0, 0]),
       turn: rolled(numbers(pick('origin', 'rpy'), [0, 0, 0])),
       axis: numbers(pick('axis', 'xyz'), [1, 0, 0]),
-      follows: pick('mimic', 'joint') ?? '',
+      moves: pick('mimic', 'joint') ?? name,
+      factor: Number(pick('mimic', 'multiplier') ?? 1),
     });
   }
   const children = new Set(rest.map((j) => j.child));
@@ -93,7 +96,7 @@ export function place(shape: Shape, angles: Record<string, number>): Map<string,
   for (const j of shape.joints) {
     const parent = out.get(j.parent);
     if (!parent) continue;
-    const turned = mul(j.turn, about(j.axis, angles[j.follows || j.name] ?? 0));
+    const turned = mul(j.turn, about(j.axis, (angles[j.moves] ?? 0) * j.factor));
     out.set(j.child, { at: outward(parent, j.at), turn: mul(parent.turn, turned) });
   }
   return out;

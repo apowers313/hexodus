@@ -136,6 +136,15 @@ describe('sensors', () => {
     expect(near(own)).toBeUndefined();
     for (const p of things) expect(near([...own, p])).toEqual(p);
   });
+  it('knows where a link is behind a joint that follows another', () => {
+    const { follower } = JSON.parse(readFileSync('../tests/own_body.json', 'utf8')) as {
+      follower: { urdf: string[]; angles: Record<string, number>; own: [number, number][]; things: [number, number][] };
+    };
+    const shape = readUrdf(follower.urdf.join(''));
+    const near = (points: [number, number][]) => nearest({ points }, [], 'lidar_link', shape, follower.angles);
+    expect(near(follower.own)).toBeUndefined();
+    for (const p of follower.things) expect(near([...follower.own, p])).toEqual(p);
+  });
   it('reads a distance out of a depth picture', () => {
     const bytes = copy(item('camera').get('depth'));
     const near = depthAt(
