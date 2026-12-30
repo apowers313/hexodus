@@ -114,7 +114,8 @@ export class FakeRobot {
   private nobodySince = 0;
   private levelSince = 0;
   private armed = false;
-  private code = '';
+  /** what was asked for when the page wanted to turn motors off, and how things stood then */
+  private off: { code: string; until: number; about: string } | undefined;
   private asked: { client: number; until: number } | undefined;
   private phase = 0;
   private leases = 0;
@@ -455,7 +456,8 @@ export class FakeRobot {
       if (this.last_stop?.by.kind === 'button') return 'stopped_at_robot';
       return tilted ? 'tilted' : undefined;
     }
-    if (action === 'motors_off') return status !== 'stopped' ? 'not_stopped' : tilted ? 'tilted' : undefined;
+    if (action === 'motors_off')
+      return status !== 'stopped' ? 'not_stopped' : tilted ? 'tilted' : supply === 'off' ? 'supply_off' : undefined;
     if (supply === 'off') return 'supply_off';
     if (tilted) return 'tilted';
     if (this.onTrial) return 'on_trial';
@@ -504,6 +506,7 @@ export class FakeRobot {
       case 'keep':
         return {};
       case 'take': {
+        if (this.status === 'stopped') throw new No('stopped');
         if (this.holder && this.holder.client !== client.id && !message.from_other)
           throw new No('held_by_other', { holder: this.shownHolder() });
         return { lease: this.give(client) };
@@ -548,21 +551,32 @@ export class FakeRobot {
         this.beginLieDown(party);
         return {};
       case 'motors_off': {
+        if (message.on_stand) this.onStand = this.now + HOUR;
         this.must('motors_off');
         const joints = message.joints ?? this.info.joints.map((j) => j.name);
+        const unknown = joints.find((j) => this.index(j) < 0);
+        if (unknown !== undefined) throw new No('not_supported', { part: unknown });
+        const carries = joints.some((j) => j in this.endOf('stand'));
+        const about = [this.last_stop?.round, this.posture, ...joints].join();
         if (!message.code) {
-          this.code = `off${this.round}`;
-          return { code: this.code, joints, drops: !message.joints };
+          this.off = { code: `off${this.round}`, until: this.now + 60, about };
+          return {
+            code: this.off.code,
+            joints,
+            drops: carries && this.posture !== 'lying' && this.onStand <= this.now,
+          };
         }
-        if (message.code !== this.code) throw new No('bad_message');
+        if (message.code !== this.off?.code || about !== this.off.about || this.now > this.off.until)
+          throw new No('too_old', { part: 'code' });
+        this.off = undefined;
         for (const joint of joints) {
           this.holding[this.index(joint)] = false;
           this.commanded[this.index(joint)] = null;
         }
         if (!this.isUp()) this.limpNow();
-        else if (joints.some((j) => !this.info.joints[this.index(j)]?.direct)) this.posture = 'other';
+        else if (carries) this.posture = 'other';
         this.event('motors_off', { by: party, ...(message.joints?.[0] && { part: message.joints[0] }) });
-        return {};
+        return { joints };
       }
       case 'clear_stop':
         if (this.status === 'stopped' && (this.last_stop?.round ?? 0) > message.seen) throw new No('newer_stop');

@@ -1,0 +1,34 @@
+{
+  "what": "What the guard answers to a short list of commands. tests/system/test_answers.py asks the real guard and the stand-ins of the Python client and of the ROS bridge, page/tests/robot.test.ts asks the page's fake robot: all must answer the same. seen_ago: rounds since the last state that the client has read. '*': some value. then: what the state shows before the next command.",
+  "everybody": [
+    { "ask": { "t": "arm", "lease": "00000000" }, "answer": { "ok": false, "error": "no_lease" } },
+    { "ask": { "t": "take" }, "answer": { "ok": true, "lease": "*" } },
+    { "ask": { "t": "stand" }, "answer": { "ok": false, "error": "not_armed" } },
+    { "ask": { "t": "wish", "velocity": [0.05, 0, 0] }, "answer": { "ok": false, "error": "not_armed" } },
+    { "ask": { "t": "arm" }, "answer": { "ok": true }, "then": { "status": "ready" } },
+    { "ask": { "t": "wish", "velocity": [0.05, 0, 0] }, "answer": { "ok": false, "error": "wrong_posture" } },
+    { "ask": { "t": "stand" }, "answer": { "ok": true }, "then": { "status": "ready", "posture": "standing" } },
+    { "ask": { "t": "stand" }, "answer": { "ok": true }, "then": { "status": "ready", "posture": "standing" } },
+    { "ask": { "t": "wish", "velocity": [0.05, 0, 0], "seen_ago": 20 }, "answer": { "ok": false, "error": "too_old" } },
+    { "ask": { "t": "wish", "pose": { "height": 0.5 } }, "answer": { "ok": false, "error": "outside_limits", "part": "height", "allowed": "*" } },
+    { "ask": { "t": "wish", "joints": { "limb_yaw": 9 } }, "answer": { "ok": false, "error": "outside_limits", "part": "limb_yaw", "allowed": "*" } },
+    { "ask": { "t": "wish", "joints": { "lf_upper": 0 } }, "answer": { "ok": false, "error": "not_supported", "part": "lf_upper" } },
+    { "ask": { "t": "wish", "velocity": [0.05, 0, 0] }, "answer": { "ok": true, "velocity": [0.05, 0, 0] } },
+    { "ask": { "t": "stop", "reason": "asked" }, "answer": { "ok": true }, "then": { "status": "stopped", "posture": "standing" } },
+    { "ask": { "t": "take" }, "answer": { "ok": false, "error": "stopped" } }
+  ],
+  "page": [
+    { "ask": { "t": "motors_off", "joints": ["lf_upper"] }, "answer": { "ok": true, "code": "*", "joints": ["lf_upper"], "drops": true } },
+    { "ask": { "t": "motors_off", "joints": ["lf_upper"], "code": "00000000" }, "answer": { "ok": false, "error": "too_old", "part": "code" } },
+    { "ask": { "t": "motors_off", "code": "last" }, "answer": { "ok": false, "error": "too_old", "part": "code" } },
+    { "ask": { "t": "motors_off", "joints": ["tail"] }, "answer": { "ok": false, "error": "not_supported", "part": "tail" } },
+    { "ask": { "t": "motors_off", "joints": ["gripper"] }, "answer": { "ok": true, "code": "*", "joints": ["gripper"], "drops": false } },
+    { "ask": { "t": "motors_off", "joints": ["gripper"], "code": "last" }, "answer": { "ok": true, "joints": ["gripper"] }, "then": { "force": "mixed", "posture": "standing" } },
+    { "ask": { "t": "motors_off", "joints": ["gripper"], "code": "last" }, "answer": { "ok": false, "error": "too_old", "part": "code" } },
+    { "ask": { "t": "motors_off" }, "answer": { "ok": true, "code": "*", "joints": "*", "drops": true } },
+    { "ask": { "t": "motors_off", "on_stand": true }, "answer": { "ok": true, "code": "*", "joints": "*", "drops": false } },
+    { "ask": { "t": "motors_off", "code": "last" }, "answer": { "ok": true, "joints": "*" }, "then": { "force": "limp", "status": "stopped" } },
+    { "ask": { "t": "clear_stop" }, "answer": { "ok": true, "lease": "*" } },
+    { "ask": { "t": "motors_off" }, "answer": { "ok": false, "error": "not_stopped" } }
+  ]
+}

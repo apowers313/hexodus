@@ -343,7 +343,11 @@ class FakeRobot:
                 raise _No(error="busy")
             self.playing, self.posture, self.status = None, "other", "ready"
             return {"velocity": [0.0, 0.0, 0.0]}
+        if self.posture != "standing" and (m.get("pose") or any(m.get("velocity", ()))):
+            raise _No(error="wrong_posture")
         for name, target in m.get("joints", {}).items():
+            if name not in self.joint or not self.joint[name].direct:
+                raise _No(error="not_supported", part=name)
             low, high = self.joint[name].limits
             if not low <= target <= high:
                 raise _No(error="outside_limits", part=name, allowed=[low, high])

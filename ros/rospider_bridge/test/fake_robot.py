@@ -120,11 +120,9 @@ class FakeGuard:
                     )
                 )  # fmt: skip
                 continue
-            error = self._do(command)
-            fields: dict[str, Any] = error if isinstance(error, dict) else {"error": error} if error else {}
+            answer = self._do(command)
+            fields: dict[str, Any] = {"error": answer} if isinstance(answer, str) else answer
             if command.id is not None or fields:
-                if isinstance(command, g.Take) and not fields:
-                    fields = {"lease": self.lease}
                 self._send(g.Result(t="result", now=clock.now(), id=command.id, ok="error" not in fields, **fields))
         self._lines = None
         if self.holder and self.holder.client == self._clients:
@@ -135,10 +133,10 @@ class FakeGuard:
             self._lines.offer(message.to_line())
 
     def _do(self, command: Any) -> str | dict[str, Any]:
-        """The error, or empty."""
+        """The error, or the fields of the result."""
         if isinstance(command, g.Stop):
             self.stop(Party(kind="ros", name="ROS"), command.reason)
-            return ""
+            return {}
         if isinstance(command, g.Take):
             if self.status == "stopped":
                 return "stopped"
@@ -148,7 +146,7 @@ class FakeGuard:
                 self.lease = f"{self.round:08x}"
             self.holder = g.Holder(kind="ros", name=command.name or "ROS", client=self._clients, since=clock.now())
             self._heard = clock.now()
-            return ""
+            return {"lease": self.lease}
         if command.lease != self.lease or self.lease is None:
             return "no_lease"
         self._heard = clock.now()
@@ -160,12 +158,16 @@ class FakeGuard:
             case g.Arm():
                 self.status = "ready"
             case g.Stand():
+                if self.status not in ("ready", "moving"):
+                    return "not_armed"
+                if self.posture == "standing":
+                    return {}
                 self.status, self.playing = "moving", ("stand", clock.now() + 0.6)
             case g.LieDown():
                 self.status, self.playing = "lying_down", ("lie_down", clock.now() + 0.4)
             case g.Wish():
                 return self._accept(command)
-        return ""
+        return {}
 
     def _accept(self, wish: g.Wish) -> str | dict[str, Any]:
         if self.playing:
@@ -178,12 +180,18 @@ class FakeGuard:
             low, high = self.robot.pose_limits["height"]
             if not low <= wish.pose.height <= high:
                 return {"error": "outside_limits", "part": "height", "allowed": (low, high)}
+        for name, angle in (wish.joints or {}).items():
+            if name not in self.names or not self.robot.joints[name].direct:
+                return {"error": "not_supported", "part": name}
+            low, high = self.robot.joints[name].limits
+            if not low <= angle <= high:
+                return {"error": "outside_limits", "part": name, "allowed": (low, high)}
         self.wishes.append(wish)
         self.wish = wish
         self._targets |= wish.joints or {}
         self._until = min(clock.now() + 0.45, clock.now() - (self.round - wish.seen) * ROUND + 0.5)
         self.status = "moving"
-        return ""
+        return {"velocity": wish.velocity or (0.0, 0.0, 0.0)}
 
     # ------------------------------------------------------------ a round
 

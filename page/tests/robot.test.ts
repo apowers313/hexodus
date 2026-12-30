@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FakeRobot } from '../fake/robot.ts';
-import type { LiveHelloAnswer } from '../src/contract/live.out.ts';
+import { type Client, FakeRobot } from '../fake/robot.ts';
+import type { LiveIn } from '../src/contract/live.in.ts';
+import type { LiveHelloAnswer, State } from '../src/contract/live.out.ts';
 import { isMeasured, jointsOf, tiltOf, widen } from '../src/robot/calibration.ts';
 import { History } from '../src/robot/history.ts';
 import { Live, type View } from '../src/robot/live.ts';
@@ -158,6 +159,39 @@ describe('sensors', () => {
     );
     expect(near).toBeGreaterThan(0.3);
     expect(near).toBeLessThan(1.5);
+  });
+});
+
+describe('the fake robot', () => {
+  it('answers as the guard does', () => {
+    // tests/system/test_answers.py asks the guard itself the same
+    type Step = { ask: Record<string, unknown>; answer: Record<string, unknown>; then?: Record<string, unknown> };
+    const steps = JSON.parse(readFileSync('../tests/guard_answers.json', 'utf8')) as Record<
+      'everybody' | 'page',
+      Step[]
+    >;
+    const robot = new FakeRobot(ROSPIDER);
+    const client: Client = { id: 1, kind: 'page', name: 'Desk', visible: true, tell: () => undefined };
+    let [lease, code]: (string | undefined)[] = [];
+    robot.clients.set(client.id, client);
+    for (let i = 0; i < 30; i++) robot.tick();
+    for (const { ask, answer, then = {} } of [...steps.everybody, ...steps.page]) {
+      const { seen_ago = 0, ...more } = ask;
+      const free = ['take', 'stop', 'motors_off', 'clear_stop'].includes(String(ask['t']));
+      const message = {
+        v: 1, seen: robot.round - Number(seen_ago), ...(!free && lease && { lease }), ...more, ...(ask['code'] === 'last' && { code }),
+      }; // prettier-ignore
+      const found = robot.answer(client, message as unknown as LiveIn);
+      ({ lease = lease, code = code } = found);
+      const expected = Object.entries(answer).map(([k, v]) => [k, v === '*' ? (expect.anything() as unknown) : v]);
+      expect(found, JSON.stringify(ask)).toEqual({ now: found.now, t: 'result', ...Object.fromEntries(expected) });
+      const there = () => Object.entries(then).every(([k, v]) => robot.state()[k as keyof State] === v);
+      for (let i = 0; i < 600 && !there(); i++) {
+        robot.tick();
+        if (robot.holder) robot.holder.heard = robot.now;
+      }
+      expect(there(), JSON.stringify(then)).toBe(true);
+    }
   });
 });
 
