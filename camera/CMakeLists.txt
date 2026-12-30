@@ -42,9 +42,9 @@ add_executable(camera_test tests/camera_test.cpp)
 target_link_libraries(camera_test PRIVATE rospider_camera rospider_doctest)
 add_test(NAME camera COMMAND camera_test)
 
-# The program itself, asked over its socket by the Python side.
+# The program itself, asked over its socket by the Python side. "tools/check python" does that with the usual build.
 find_program(PYTEST pytest HINTS ${PROJECT_SOURCE_DIR}/.venv/bin)
-if(PYTEST)
+if(PYTEST AND ROSPIDER_SANITIZE)
   add_test(NAME camera_program COMMAND ${PYTEST} -m "not slow" tests/camera WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
   set_tests_properties(camera_program PROPERTIES ENVIRONMENT "ROSPIDER_CAMERA=$<TARGET_FILE:rospider-camera>")
 endif()

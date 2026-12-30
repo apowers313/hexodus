@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 24
       - run: tools/setup
-      - run: tools/check python contracts cpp page docs
+      - run: tools/check python cpp page docs
       - run: cd page && npx playwright install --with-deps
       - run: tools/check browsers
       - run: tools/check package

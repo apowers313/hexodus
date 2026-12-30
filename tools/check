@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # All checks, or those named:  tools/check [python] [cpp] [page] [contracts] [ros] [docs] [slow] [browsers] [package]
 # Without a name: all but slow, browsers and package. "tools/check all" runs every one. Each stops at its first failure.
+# contracts is a quick part of python, for work on messages and files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dev=tools/dev
@@ -124,8 +125,8 @@ present() { # a part that is not in this tree is said to be missing, not passed 
 }
 
 case "${*:-default}" in
-  default) set -- python contracts cpp page docs ros ;;
-  all) set -- python slow contracts cpp page docs ros browsers package ;;
+  default) set -- python cpp page docs ros ;;
+  all) set -- python slow cpp page docs ros browsers package ;;
 esac
 passed=
 for check in "$@"; do
