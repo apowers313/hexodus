@@ -525,7 +525,7 @@ void Core::judge_joints(Time now) {
       // One that only gives way a little under the weight keeps its target, or the robot would sink with each lost
       // answer.
       const bool near =
-          joint.position && std::abs(*joint.position - player_.targets()[j]) <= robot_.joints[j].keep_within;
+          joint.position && std::abs(*joint.position - player_.targets()[j]) <= robot_.joints[j].blocked_at;
       if (rests && joint.should_hold && !near) {
         to_pin_.set(j);  // no movement of its own: the next one begins where it is found
       } else {

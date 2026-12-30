@@ -127,10 +127,13 @@ TEST_CASE("missed answers do not let a resting robot sag bit by bit: a joint nea
   REQUIRE(world.until([&] { return world.status() == "stopped"; }, 2));
   TestBoard::Servo& servo = world.board.servos[2];
   const double goal = world.page.state()["commanded"][2].get<double>();
+  double sag = 0;
+  SUBCASE("a stiff servo") { sag = 0.015; }
+  SUBCASE("a soft servo, or a heavy load") { sag = 0.04; }
   for (int i = 0; i < 5; ++i) {
     servo.silent = true;
     world.run(0.15);
-    servo.goal = servo.angle = world.page.state()["commanded"][2].get<double>() - 0.015;  // the weight of the robot
+    servo.goal = servo.angle = world.page.state()["commanded"][2].get<double>() - sag;  // the weight of the robot
     servo.silent = false;
     world.run(0.3);
   }
