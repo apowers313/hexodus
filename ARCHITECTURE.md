@@ -1216,7 +1216,7 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 - Values per joint, as arrays in the order that `hello` gives: `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`. Limits and targets use angles corrected by the calibration, everywhere outside the driver.
 - `gripped`: the gripper holds something, as motion last reported it; false when it is limp. `on_stand`: seconds for which that confirmation still counts.
 - `moved`: `[x, y, turn]` since the guard started, summed from `velocity_estimate`.
-- `cannot`: a map from an action refused now to its error code, for example `{"stand":"locked_hot"}`, filled by the same function that refuses the command. The actions are `arm`, `walk`, `pose`, `joints`, `stand`, `lie_down`, `motors_off`, `clear_stop` and `lock`. It is answered as for a client that is in control and has armed, so `no_lease`, `held_by_other` and `not_armed` never stand here; the holder says that.
+- `cannot`: a map from an action refused now to its error code, for example `{"stand":"locked_hot"}`, filled by the same function that refuses the command. The actions are `arm`, `walk`, `pose`, `joints`, `stand`, `lie_down`, `motors_off`, `clear_stop` and `lock`. It is answered as for a client that is in control and has armed, so `no_lease`, `held_by_other` and `not_armed` never stand here; the holder says that. Python package, ROS and the assistant's tools leave out `motors_off`, `clear_stop` and `lock`, because they may not ask for these at any time.
 - `counters`: rounds late, longest round, plans missed, plans refused, readings failed, bad checksums, messages skipped.
 
 **The other messages.**
@@ -1469,7 +1469,7 @@ the Zenoh transport lacks them.
 
 ### 12.2 Python
 
-One plain package, `rospider_client`, without ROS, for Python 3.11 or newer. It needs httpx, websockets, numpy and Pillow. It speaks the web interface: on the robot through its local socket, elsewhere through HTTPS or an SSH tunnel.
+One plain package, `rospider_client`, without ROS, for Python 3.12 or newer. It needs httpx, websockets, numpy and Pillow. It speaks the web interface: on the robot through its local socket, elsewhere through HTTPS or an SSH tunnel.
 
 **Three levels in one package.** All share one lease, arming, one set of limits, Stop, units, joint names and the robot's clock.
 
@@ -1554,8 +1554,9 @@ class Control:
 - `control()` again on the same `Robot` gives a new `Control` and ends the old one; the robot settles first. When the holder has the same name and computer, the message of `HeldByOther` says "an earlier connection of this program".
 - **`stop()` returns when the guard has latched the stop, not when the robot is at rest.** Without that answer within 1 s it raises `ConnectionLost`: the robot may still be moving. `drive()` raises `ConnectionLost` when no answer comes within 0.5 s.
 - After `ControlLost` or `ConnectionLost` the package never takes control again by itself. After `ConnectionLost` a `Robot` is finished; make a new one.
+- `control()` raises `Refused` with code `busy` while the robot settles or lies down, as it does 10 s after a program that left it standing. The message says which.
 - One movement at a time: a second call from another thread raises `RobotError` with code `busy`. `stop()` works from every thread and without control. One `Robot` may be read from several threads at once.
-- A speed above the limit is reduced, keeping its direction; `drive` waits for the guard's answer and returns the accepted speed. A joint, height, roll or pitch outside its range raises `OutOfLimits` and nothing moves. `gripper()` returns when the robot is at rest, with the value of `gripped`. A leg joint is refused with `not_supported` and a pointer to level 3.
+- A speed above the limit is reduced, keeping its direction; `drive` waits for the guard's answer and returns the accepted speed. `walk` returns it as `speed`, and `description.max_speed` tells it before. A joint, height, roll or pitch outside its range raises `OutOfLimits` and nothing moves. `gripper()` returns when the robot is at rest, with the value of `gripped`. A leg joint is refused with `not_supported` and a pointer to level 3.
 - `frame()`, `scan()` and `read()` return the first item taken after the call. `raw=True` asks for color and depth without JPEG and PNG; gray is never compressed.
 - The data classes are frozen dataclasses. They can be made from stored values, for replay and tests.
 - The root link of the URDF is `base_link`, and its joints have the names of `description.joints`.
@@ -1636,7 +1637,7 @@ and has the same restrictions as every program. The socket unit has `MaxConnecti
 | `take_picture` | One color picture with its age | camera absent |
 | `look_around` | Nearest distances in eight directions, without the robot's own parts; backward "not known" | lidar absent |
 | `request_control(reason)` | Asks on every open page; waits up to 60 s | the owner does not allow it, or no page is open |
-| `move(forward, left, turn, seconds)` | Sound, then at most 10 s of walking; reports the *estimated* distance as an estimate | no permission, not armed, stopped |
+| `move(forward, left, turn, seconds)` | Sound, then at most 10 s of walking; speeds in meters and degrees a second. Says when the robot was slowed down to its limit; reports the *estimated* distance as an estimate | no permission, not armed, stopped |
 | `posture("stand" or "lie_down")` | As named | the same |
 | `release_control` | Gives control back | -- |
 | `stop(reason)` | Stop | never |
