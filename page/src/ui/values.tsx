@@ -91,7 +91,8 @@ export function useNearest(every = 1000): { text: string; age?: number; rate: nu
   const app = useApp();
   const reading = useFeed(scannerOf(app.info)?.name, { scan: 'raw' }, every);
   if (blind(app.view) || !reading.item || (reading.age ?? 99) > 10) return { text: NONE, rate: 0 };
-  if ((reading.age ?? 0) > 1) return { text: 'Paused', age: reading.age, rate: 0 };
+  // An item grows older until the next one is asked for.
+  if ((reading.age ?? 0) > 1 + every / 1000) return { text: 'Paused', age: reading.age, rate: 0 };
   const near = nearestTo(app, reading.item);
   return {
     text: near ? `${near[1].toFixed(2)} m ${direction(near[0])}` : 'Nothing near',
