@@ -1396,7 +1396,6 @@ other_cores = [0, 1, 2]
 memory_mib = { motion = 150, web = 160, camera = 700, ros_bridge = 220 }
 [compute]
 backend = "cuda"
-toolkit = "12.9"
 host_libraries = "gpu-libraries.txt"
 [watchdog]
 hardware = true

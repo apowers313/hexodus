@@ -31,22 +31,15 @@ async def _echo(lines: Lines) -> None:
         await lines.send(line + b"\n")
 
 
-async def test_lines_and_peer(tmp_path: Path) -> None:
-    peers: list[int] = []
-
-    async def handle(lines: Lines) -> None:
-        peers.append(lines.peer.uid)
-        await _echo(lines)
-
+async def test_lines(tmp_path: Path) -> None:
     path = tmp_path / "a.sock"
     path.touch()  # left over
-    server = LineServer(path, handle, limit=100, mode=0o600)
+    server = LineServer(path, _echo, limit=100, mode=0o600)
     await server.start()
     assert path.stat().st_mode & 0o777 == 0o600
     client = await Lines.connect(path)
     await client.send(b"one\ntw", b"o\n")
     assert [await client.read(), await client.read()] == [b"one", b"two"]
-    assert peers == [os.getuid()]
     await server.close()
     assert await client.read() is None
     assert not path.exists()

@@ -5,11 +5,10 @@ import contextlib
 import os
 import select
 import socket
-import struct
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import NamedTuple, Self
+from typing import Self
 
 from rospider_os.messages import MAX_FROM_GUARD
 
@@ -18,14 +17,6 @@ MAX_CONNECTIONS = 16
 
 class LineTooLong(Exception):
     """The sender is broken or hostile: answer `bad_message` and close."""
-
-
-class Peer(NamedTuple):
-    """The account at the other end, told by the kernel (SO_PEERCRED)."""
-
-    pid: int
-    uid: int
-    gid: int
 
 
 class Lines:
@@ -38,12 +29,6 @@ class Lines:
     async def connect(cls, path: Path, limit: int = MAX_FROM_GUARD) -> Self:
         """Raises OSError when nobody listens."""
         return cls(*await asyncio.open_unix_connection(path, limit=limit), limit)
-
-    @property
-    def peer(self) -> Peer:
-        """Pid 0 and uid 0 never mean "not known": without an answer of the kernel this raises OSError."""
-        sock: socket.socket = self._writer.get_extra_info("socket")
-        return Peer(*struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)))
 
     async def read(self) -> bytes | None:
         """The next line without its end; None when the other side has closed. An unfinished last line is dropped."""

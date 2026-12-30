@@ -110,7 +110,6 @@ class Run(FileModel):
 
 class Compute(FileModel):
     backend: Literal["cuda", "cpu"] = "cpu"
-    toolkit: Annotated[str, Field(pattern=r"^\d+\.\d+$")] | None = None
     host_libraries: str | None = None  # file beside board.toml: GPU libraries of the host to show inside the release
 
 
