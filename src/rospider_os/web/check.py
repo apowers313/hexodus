@@ -44,7 +44,7 @@ def _not_checked(name: str, title: str, text: str) -> CheckItem:
     return CheckItem(name=name, title=title, text=text)
 
 
-def guard_items(state: State, joints: list[str], robot: RobotFile, joined: Joined) -> Iterator[CheckItem]:
+def guard_items(state: State, robot: RobotFile, joined: Joined) -> Iterator[CheckItem]:
     """What the state of the guard tells."""
     titles = {joint.name: joint.title for joint in robot.joint}
     codes = {warning.code for warning in state.warnings}
@@ -58,12 +58,12 @@ def guard_items(state: State, joints: list[str], robot: RobotFile, joined: Joine
         where = robot.texts.get("supply_switch", "")
         fix = f"Switch it on: {where}." if where else "Switch it on."
         yield _item("supply", "Servo power", "The servos have no power." if off else None, "On.", fix)
-        silent = [titles.get(n, n) for n, angle in zip(joints, state.measured, strict=False) if angle is None]
+        silent = [titles[w.part] for w in state.warnings if w.code == "part_missing" and w.part]
         if off:
             yield _not_checked("joints", "Servos", "Not known without servo power.")
         else:
             text = f"No answer from: {', '.join(silent)}." if silent else None
-            yield _item("joints", "Servos", text, f"All {len(joints)} answer.", "Check the cables of these servos.")
+            yield _item("joints", "Servos", text, f"All {len(titles)} answer.", "Check the cables of these servos.")
         yield _item(
             "tilt", "Tilt sensor", WARNINGS["no_tilt"] if "no_tilt" in codes else None, "Sends its values.", _CABLE
         )
@@ -183,7 +183,7 @@ async def check(
         state, items = None, [_item("guard", "Safety program", refusal.text or sentence(refusal.code), "", _GUARD_FIX)]
     else:
         items = [_item("guard", "Safety program", None, "Answers.")]
-        items += guard_items(state, list(shared.offsets), robot, joined)
+        items += guard_items(state, robot, joined)
     items += [_settings(joined), _calibration(joined, robot, state)]
     items += await asyncio.gather(*(_sensor(sensors, sensor) for sensor in robot.sensor))
     items += await asyncio.to_thread(computer_items, certificate)

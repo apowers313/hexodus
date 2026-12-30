@@ -383,11 +383,10 @@ async def test_the_log_file(robot: Robot, secrets: Path) -> None:
 
 async def test_the_check_names_what_is_wrong(robot: Robot) -> None:
     page = await robot.page()
-    n = len(robot.guard.joints)
     robot.camera.publish(b"x", clock.now())
+    silent = {"code": "part_missing", "part": "lf_hip"}  # its last angle is still in the state
     robot.guard.fields = {
-        "measured": [None, *[0.0] * (n - 1)],
-        "warnings": [{"code": "no_tilt"}, {"code": "motion_missing"}, {"code": "battery_low"}],
+        "warnings": [silent, {"code": "no_tilt"}, {"code": "motion_missing"}, {"code": "battery_low"}]
     }
     await until(lambda: robot.web.shared.state.warnings)
     (paths.run_dir() / "host-update").touch()
