@@ -2,7 +2,7 @@
 
 Read this before you switch on a real robot with this software. It is for the ROSpider: six legs and 24 servos strong enough to pinch.
 
-**Nothing here is certified, and one real robot has taken only a few steps with this software.** Nearly everything below was tried only with a simulated robot. The
+**Nothing here is certified, and no real robot has walked on the floor with this software yet.** One moved its legs as in walking, once, on a stand with its feet in the air. Nearly everything below was tried only with a simulated robot. The
 software is given without any warranty ([license](LICENSE)). This is not a page of Hiwonder. Read the maker's own safety notes too, above all those on battery and charger.
 
 ## What stays unsafe, whatever the software does
