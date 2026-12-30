@@ -1315,7 +1315,7 @@ A plain C interface, so that C++, Python and any CUDA version can meet (record [
 ```c
 typedef enum { RC_ANY = 0, RC_CPU = 1, RC_CUDA = 2 } rc_backend;
 typedef struct { const uint8_t *data; int32_t width, height, stride; } rc_gray8;
-typedef struct { int32_t max_count; float threshold; } rc_features_options;
+typedef struct { int32_t max_count; float threshold; } rc_features_options;   /* least contrast, above 0 to 255 */
 typedef struct { float x, y, score, angle, size; uint8_t descriptor[20]; } rc_feature;   /* 40 bytes */
 
 int32_t     rc_abi_version(void);
@@ -1323,18 +1323,19 @@ rc_status   rc_open(rc_backend wanted, rc_context **out);
 rc_status   rc_features(rc_context *, const rc_gray8 *, const rc_features_options *,
                         rc_feature *out, int32_t capacity, int32_t *count);
 const char *rc_backend_name(const rc_context *);    /* what the last call really used */
-const char *rc_last_error(const rc_context *);
+const char *rc_last_error(const rc_context *);              /* with NULL: of the last rc_open */
 void        rc_close(rc_context *);
 ```
 
-- The **CPU version is the reference**. The CUDA version must match it within a stated tolerance on a stored set of pictures.
-- `librospider_compute.so` holds the CPU version and never needs CUDA. `librospider_compute_cuda.so` is looked for when a context is opened. It is built once per CUDA version, with the compiler that version
+- The **CPU version is the reference**. `rc_features` works with whole numbers only, and both versions share the arithmetic (`compute/features.hpp`), so the CUDA version gives the same bytes. `rospider-compute-check FOLDER` proves it on the stored pictures in `compute/pictures/`; with `--cuda` a missing GPU is a failure.
+- `rc_features` finds corners (FAST, 9 of 16) with a direction and a descriptor of 160 bits (in the manner of ORB), at one scale.
+- `librospider_compute.so` holds the CPU version and never needs CUDA. `librospider_compute_cuda.so` is looked for when a context is opened. `compute/cuda/build FOLDER` makes it once per CUDA version, without a GPU, with the compiler that version
   accepts: CUDA 12.9 takes GCC 6 to 14, Ubuntu 26.04 brings GCC 15.
 - If the GPU reports an error, the same call is done on the CPU and the context stays there. `rc_backend_name` says so.
 - **A new computation** is one C function with a CPU version, a CUDA version if it is worth it, and one line in the camera program; web, bridge and Python need no change. Graph search, if it comes, is `rc_graph_search`. There is no general "GPU buffer" type until two functions need to
   pass GPU data to each other.
 - **An owner's own GPU code runs in the owner's own program**, on pictures from `rospider_client` (12.2). It joins the compute library only when it is to be part of the release.
-- The compute interface is experimental until 1.0. The record `rc_feature` is an example until the first algorithm is chosen.
+- The compute interface is experimental until 1.0.
 - CUDA 13 no longer supports the Nano's GPU. The Nano stays on 12.9; other boards move on; the interface stays.
 
 ### 11.8 Board support

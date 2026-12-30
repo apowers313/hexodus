@@ -20,6 +20,7 @@ ALLOWED: dict[str, set[str]] = {
     "robotfile": {"paths", "tomlfile"},
     "settings": {"messages", "paths", "robotfile", "tomlfile"},
     "transport": {"clock", "messages"},
+    "compute": {"paths"},
     "motion": BASE,
     "web": BASE,
     "mcp": BASE,

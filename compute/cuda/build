@@ -1,0 +1,13 @@
+#!/bin/sh
+# compute/cuda/build OUTPUT_FOLDER: compiles librospider_compute_cuda.so with nvcc. Needs no graphics processor.
+#   NVCC  the compiler (default: nvcc)
+#   ARCH  the graphics processor: 53 is that of the Jetson Nano (default), 87 that of the Orin
+#   CXX   a C++ compiler that this nvcc accepts: CUDA 12.9 takes GCC 6 to 14 (default: what nvcc finds)
+# Link librospider_compute.so beside the result; it looks for the CUDA part in its own folder.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+arch=${ARCH:-53}
+mkdir -p "$1"
+"${NVCC:-nvcc}" ${CXX:+-ccbin "$CXX"} -std=c++17 -O3 -shared -Xcompiler -fPIC,-fvisibility=hidden \
+  -Wno-deprecated-gpu-targets -gencode "arch=compute_$arch,code=sm_$arch" \
+  -o "$1/librospider_compute_cuda.so" "$here/features.cu"
