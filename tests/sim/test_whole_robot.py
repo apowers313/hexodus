@@ -1,13 +1,16 @@
 """The real guard, web program and Python client on the simulated robot. Needs the compiled guard (tools/check cpp)."""
 
+import contextlib
 import subprocess
 import sys
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
-from rospider_client import ControlLost, Robot, Stopped
+from rospider_client import Control, ControlLost, Refused, Robot, Stopped
+from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.sim.world import World
 
@@ -19,6 +22,11 @@ def _until(true: Callable[[], object], seconds: float) -> None:
         time.sleep(0.02)
 
 
+def _world(robot: Simulation) -> World:
+    assert isinstance(robot.hardware.body, World)
+    return robot.hardware.body
+
+
 def _happened(robot: Simulation, what: str, reason: str | None = None) -> bool:
     return any(e["what"] == what and reason in (None, e.get("reason"), e.get("warning")) for e in robot.witness.events)
 
@@ -27,8 +35,7 @@ def _happened(robot: Simulation, what: str, reason: str | None = None) -> bool:
 def test_it_stands_up_and_ends_in_order() -> None:
     with Simulation() as robot, Robot(robot.address, robot.key) as client:
         assert robot.witness.state["tilt"] == pytest.approx([0, 0], abs=0.01)  # the delivered calibration is right
-        world = robot.hardware.body
-        assert isinstance(world, World)
+        world = _world(robot)
         with client.control("test") as control:
             control.arm()
             control.stand()
@@ -152,3 +159,65 @@ def test_the_command_refuses_mistakes() -> None:
         assert done.returncode != 0
         assert text in done.stderr
         assert "Traceback" not in done.stderr
+
+
+@pytest.mark.slow
+def test_it_walks_and_stops_without_its_walking_program(tmp_path: Path) -> None:
+    """With an own gait, which is a copy of ours."""
+    (tmp_path / "__init__.py").write_bytes((paths.PACKAGE / "motion/legged.py").read_bytes())
+    with Simulation(gait=tmp_path) as robot, Robot(robot.address, robot.key) as client:
+        assert robot.joined.owner.motion.program == "own"
+        with contextlib.suppress(ControlLost, Stopped), client.control("test") as control:
+            control.arm()
+            control.stand()
+            control.walk(forward=0.05, seconds=4)
+            place, _, _, heading = _world(robot).place()
+            assert 0.12 < place[0] < 0.22  # 0.2 m were asked for; feet and servos give way a little
+            assert abs(place[1]) < 0.03
+            assert abs(heading) < 0.1
+            robot.programs["motion"].end(0)  # for good
+            with pytest.raises((ControlLost, Stopped, Refused)):
+                control.walk(forward=0.05, seconds=3)
+        assert _world(robot).place()[0][2] > 0.07  # it stands
+
+
+def _slowly(control: Control) -> None:
+    control.move_joints({"gripper": -0.5}, seconds=3)
+
+
+def _at_once(control: Control) -> None:
+    assert control.gripper(0.0)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "close",
+    [
+        _slowly,
+        pytest.param(
+            _at_once,
+            marks=pytest.mark.xfail(
+                raises=Stopped,
+                reason="Closing at full speed runs 0.3 rad ahead of the held jaws, then squeeze leaves 0.07 rad: "
+                "about 0.11 rad on average over a step cycle, and blocked_at is 0.087",
+            ),
+        ),
+    ],
+)
+def test_it_carries_a_block(close: Callable[[Control], None]) -> None:
+    with Simulation() as robot, Robot(robot.address, robot.key) as client, client.control("test") as control:
+        world = _world(robot)
+        control.arm()
+        control.stand()
+        control.move_joints({"limb_shoulder": 0.4, "limb_elbow": -0.4, "limb_wrist": 0.0, "gripper": 0.6}, seconds=2)
+        time.sleep(0.5)
+        with robot.hardware.lock:  # a person holds a block between the jaws
+            block = world.data.joint("block")
+            block.qpos[:7] = [*world.data.body("gripper_tip").xpos, *world.data.body("gripper_tip").xquat]
+            block.qvel[:] = 0
+        close(control)
+        assert robot.witness.state["gripped"]
+        control.walk(forward=0.05, seconds=10)
+        assert robot.witness.state["gripped"]
+        distance = world.data.joint("block").qpos[:3] - world.data.body("gripper_tip").xpos
+        assert float(abs(distance).max()) < 0.04

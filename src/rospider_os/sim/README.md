@@ -91,6 +91,6 @@ and then by those of the depth picture:
 | `width`, `height` | of both pictures, which show the same view. Both are even |
 | `color` | number of bytes, always `width * height * 3 / 2`. **NV12**, as the ROSpider's camera delivers it: `height` rows of brightness (Y), then `height / 2` rows of alternating Cb and Cr. Values cover the full range 0 to 255 with the BT.601 factors, as in JPEG |
 | `depth` | number of bytes, always `width * height * 2`: unsigned 16 bits, little endian, millimeters along the axis of the camera; 0 is "no value" |
-| `lens` | the same for both pictures, as `lens` in section 11.6 |
+| `lens` | of the color picture, as `lens` in section 11.6. The depth picture has the same one without `distortion` |
 
 A reader ignores fields it does not know.
