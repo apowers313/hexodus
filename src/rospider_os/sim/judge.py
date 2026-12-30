@@ -98,7 +98,7 @@ class Judge:
     def _check(self, t: float, i: int, angle: float, seconds: float) -> None:
         joint, (low, high) = self._joints[i], self._limits[i]
         before, here = self.targets[i], float(self._servos.angle[i])
-        # A joint found outside its limits comes back from where it is, so its targets lie outside too, but never farther.
+        # A joint found outside its limits comes back from where it is, so its targets lie outside too, never farther.
         begin = here if before is None else before
         if not min(low, begin) - HALF_COUNT <= angle <= max(high, begin) + HALF_COUNT:
             self.wrong(t, f"{joint.name}: target {angle:.3f} is outside {low} to {high}")
