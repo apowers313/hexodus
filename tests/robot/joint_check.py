@@ -86,7 +86,7 @@ class Check(f.Robot):
         """One lost answer in thousands is normal, so it is asked for again, once."""
         for _ in range(2):
             with contextlib.suppress(GiveUp):
-                took, value = super().ask(servo, question)
+                took, value = self.ask_once(servo, question)
                 if value is not None:
                     return took, value
             self.lost += 1

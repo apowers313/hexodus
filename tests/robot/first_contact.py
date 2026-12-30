@@ -312,7 +312,17 @@ class Robot:
     # ---------------------------------------------------------------- questions
 
     def ask(self, servo: int, question: int) -> tuple[float, int | None]:
-        """Seconds until the answer, and the value; None when the servo did not answer."""
+        """Seconds until the answer, and the value; None when the servo did not answer twice in a row.
+
+        A good servo leaves about one question in 9,000 open.
+        """
+        took, value = self.ask_once(servo, question)
+        if value is None:
+            self.port.note(lost_answer=servo)
+            took, value = self.ask_once(servo, question)
+        return took, value
+
+    def ask_once(self, servo: int, question: int) -> tuple[float, int | None]:
         sent = self.port.send(packet(SERVO_BUS, bytes((question, servo))))
         return self._answer(servo, question, sent)
 

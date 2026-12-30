@@ -25,7 +25,7 @@ constexpr double kGravity = 9.80665;
 constexpr double kDegree = std::numbers::pi / 180;
 
 // The servo wire, 115200 bit/s: calculated, or read in the specification (8.1).
-constexpr double kMoveSeconds = 0.00087;
+constexpr double kMoveSeconds = 0.001;  // measured on a robot
 constexpr double kReleaseSeconds = 0.0006;
 constexpr double kReadSeconds = 0.0035;   // a good answer, with some reserve
 constexpr double kSilentSeconds = 0.005;  // the board's own limit for a servo that does not answer

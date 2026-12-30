@@ -204,7 +204,8 @@ def test_how_a_servo_moves(person: Person) -> None:
 
 
 @pytest.mark.slow
-def test_the_port_a_hundred_times(person: Person) -> None:
+def test_the_port_a_hundred_times_though_answers_get_lost(person: Person, hardware: Hardware) -> None:
+    hardware.board.unanswered = 0.001  # about nine times as many as on a robot: two or three of 2,400
     person.begin(OPENING)
     person.go()
     person.until("Motors that let go", seconds=90)
