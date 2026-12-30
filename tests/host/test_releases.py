@@ -3,6 +3,7 @@
 Not tested here: the request that switches the computer off, beyond that it is understood.
 """
 
+import contextlib
 import hashlib
 import http.server
 import json
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import tarfile
 import threading
+import time
 from collections.abc import Callable, Iterator
 from functools import partial
 from io import BytesIO
@@ -310,6 +312,29 @@ def test_the_check_of_a_trial(computer: Computer) -> None:
     assert trial.check(place, "1.3.0", ["scan"]) == ""
     lidar(computer, works=False)
     assert "scan" in trial.check(place, "1.3.0", ["scan"])
+
+
+def test_a_program_that_sends_a_byte_now_and_then_holds_nobody_up(tmp_path: Path) -> None:
+    ours, theirs = tmp_path / "drip.sock", threading.Event()
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(str(ours))
+        listener.listen()
+
+        def drip() -> None:
+            sock = listener.accept()[0]
+            with sock, contextlib.suppress(OSError):
+                while not theirs.wait(0.05):
+                    sock.sendall(b" ")
+
+        thread = threading.Thread(target=drip, daemon=True)
+        thread.start()
+        started = time.monotonic()
+        with trial.Line(ours, 0.4) as line, pytest.raises(TimeoutError):
+            threading.Timer(3, theirs.set).start()  # without a limit the end of the connection would be the answer
+            line.read()
+        assert time.monotonic() - started < 2
+        theirs.set()
+        thread.join()
 
 
 @pytest.mark.parametrize("well", [True, False])

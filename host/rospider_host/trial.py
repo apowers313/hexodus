@@ -120,7 +120,10 @@ def remember_sensors(place: Place) -> None:
 
 
 class Line:
-    """Lines of JSON over a socket file. Raises OSError or ValueError when the other side does not do its part."""
+    """Lines of JSON over a socket file. Raises OSError or ValueError when the other side does not do its part.
+
+    `seconds` are for the whole conversation: a program that sends a byte now and then holds nobody up.
+    """
 
     def __init__(self, path: Path, seconds: float = 5) -> None:
         self._end = time.monotonic() + seconds
@@ -131,7 +134,7 @@ class Line:
         except OSError:
             self._sock.close()
             raise
-        self._file = self._sock.makefile("rb")
+        self._come = b""
 
     def __enter__(self) -> "Line":
         return self
@@ -140,19 +143,32 @@ class Line:
         self.close()
 
     def close(self) -> None:
-        self._file.close()
         self._sock.close()
 
     def send(self, message: dict[str, Any]) -> None:
         self._sock.sendall(json.dumps(message).encode() + b"\n")
 
     def read(self) -> dict[str, Any]:
-        if time.monotonic() > self._end:
-            raise TimeoutError("no answer in time")
-        found: Any = json.loads(self._file.readline(LONGEST_LINE + 1))
+        while b"\n" not in self._come:
+            if len(self._come) > LONGEST_LINE:
+                raise ValueError("the line is too long")
+            self._sock.settimeout(self._left())
+            piece = self._sock.recv(65536)
+            if not piece:
+                raise ConnectionError("it closed the connection")
+            self._come += piece
+        self._left()
+        line, _, self._come = self._come.partition(b"\n")
+        found: Any = json.loads(line)
         if not isinstance(found, dict):
             raise ValueError("this is no message")
         return cast(dict[str, Any], found)
+
+    def _left(self) -> float:
+        left = self._end - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("no answer in time")
+        return left
 
     def until(self, kind: str) -> dict[str, Any]:
         while (found := self.read()).get("t") != kind:
