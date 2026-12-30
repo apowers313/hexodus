@@ -21,6 +21,7 @@ struct Reading {
   What what = What::position;
   std::optional<double> value;  // rad before the calibration, C, V, 0 or 1, counts, C. Empty: no answer
   Time taken = 0;
+  bool lost = false;  // empty because nothing came. Of a silent servo the board says so itself
 };
 struct Wanted {
   JointIndex joint = 0;

@@ -254,6 +254,21 @@ TEST_CASE("a servo silent three times in a row: stop and name it; twice does not
   CHECK(world.status() == "stopped");
 }
 
+TEST_CASE("answers that are late for a moment are no silent servo; when it goes on, the robot stops") {
+  Walking world;
+  world.board.answers_lost = true;
+  world.walk(0.9);
+  CHECK(world.status() == "moving");
+  world.board.answers_lost = false;
+  world.walk(1);
+  CHECK(world.status() == "moving");
+  world.board.answers_lost = true;
+  const Time begin = world.clock.time;
+  while (world.status() == "moving" && world.clock.time < begin + 10) world.walk(0.05);
+  CHECK(world.clock.time - begin < 3);
+  CHECK(world.page.state()["last_stop"]["reason"] == "joint_silent");
+}
+
 TEST_CASE("missing plans: second target, ending, stop; and the robot is at rest") {
   Walking world;
   world.walk(1);

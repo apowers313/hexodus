@@ -23,10 +23,16 @@ struct JointHealth {
   std::optional<bool> holding;
   std::optional<int> offset;
   std::optional<double> switch_off;
-  int failures = 0;          // readings without an answer in a row
+  int failures = 0;          // readings in a row in which the servo was silent
+  std::optional<Time> lost_since;  // the first of the answers in a row that got lost or came too late
   bool answered = false;     // ever, since the guard started
   bool should_hold = false;  // a target was sent and it was not told to let go
   bool warm = false;         // above the lower limit, and until it is a little below it
+
+  void forget_silence() {
+    failures = 0;
+    lost_since.reset();
+  }
 };
 
 // The sum of errors over one step cycle (10.4). A plain rule such as "5 degrees for 1 s" would never see a blocked leg.

@@ -153,7 +153,7 @@ void RospiderBoard::give_up(EventSink& out) {
   const Wanted what = asked_->what;
   asked_.reset();
   // The answer was lost on its way, or the board is behind. Either way the time it had is over.
-  out.reading({what.joint, what.what, std::nullopt, clock_.now()});
+  out.reading({what.joint, what.what, std::nullopt, clock_.now(), true});
   if (held_back_) {
     move(*held_back_);
     held_back_.reset();

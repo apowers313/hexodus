@@ -158,7 +158,7 @@ void TestBoard::pass(double seconds, EventSink& out) {
     const Wanted what = answers_.front();
     answers_.pop_front();
     out.heard(now);
-    out.reading({what.joint, what.what, read(what), now});
+    out.reading({what.joint, what.what, answers_lost ? std::nullopt : read(what), now, answers_lost});
   }
 }
 

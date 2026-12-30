@@ -12,6 +12,7 @@ namespace {
 constexpr double kGravitySeconds = 0.5;    // how slowly gravity corrects the turn rates
 constexpr double kJudgeSeconds = 10;       // battery (10.4)
 constexpr double kHoldSettles = 0.2;       // s after a first target in which "limp" is an old answer
+constexpr double kLostFor = 1;             // s without any answer about a servo, after which each more counts as silence
 constexpr std::size_t kMostReadings = 32;  // more never fit into a round
 
 using Vector = std::array<double, 3>;
@@ -110,10 +111,13 @@ void Health::add(const Reading& reading) {
   JointHealth& joint = joints_[reading.joint];
   asked_[reading.joint].at(static_cast<std::size_t>(reading.what)) = reading.taken;
   if (!reading.value) {
-    ++joint.failures;
+    // An answer that is late tells of the board, the line or this computer, not of the servo. Only when that goes on
+    // does it count: then nobody knows what the servo does.
+    if (!joint.lost_since) joint.lost_since = reading.taken;
+    if (!reading.lost || reading.taken - *joint.lost_since >= kLostFor) ++joint.failures;
     return;
   }
-  joint.failures = 0;
+  joint.forget_silence();
   joint.answered = true;
   last_answer_ = reading.taken;
   const double value = *reading.value;
@@ -166,7 +170,7 @@ void Health::set_supply(Supply supply, Time now) {
   supply_ = supply;
   // At the start servos answer before the battery is measured. Who answered had power, so that still counts.
   if (first) {
-    for (JointHealth& joint : joints_) joint.failures = 0;
+    for (JointHealth& joint : joints_) joint.forget_silence();
     return;
   }
   if (supply == Supply::off || supply == Supply::on) {
@@ -175,7 +179,7 @@ void Health::set_supply(Supply supply, Time now) {
       joint.should_hold = false;
       joint.offset.reset();
       joint.switch_off.reset();
-      joint.failures = 0;
+      joint.forget_silence();
     }
   }
   if (supply == Supply::off) {
@@ -215,7 +219,7 @@ void Health::told_to_let_go(const JointSet& joints) {
 void Health::ask_again() {
   for (JointHealth& joint : joints_) {
     joint.holding.reset();
-    joint.failures = 0;
+    joint.forget_silence();
   }
 }
 

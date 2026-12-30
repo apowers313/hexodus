@@ -72,6 +72,7 @@ class TestBoard final : public BoardDriver {
   double volts = 11.5;
   Supply power = Supply::on;
   bool silent = false, no_port = false, opened = false, no_imu = false;
+  bool answers_lost = false;  // the servos answer, but it does not arrive in time
   std::array<double, 3> pull = {0, 0, 9.81};
   int opens = 0, brakes = 0, readings_in_round = 5;
 

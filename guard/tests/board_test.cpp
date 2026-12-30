@@ -151,6 +151,7 @@ TEST_CASE("a round: moves in one packet, then one reading after the other") {
   cable.answer(seal({5, 4, 13, 0x0D, 0xFF, 0}));  // no answer from the servo
   REQUIRE(cable.heard.readings.size() == 3);
   CHECK_FALSE(cable.heard.readings[2].value.has_value());
+  CHECK_FALSE(cable.heard.readings[2].lost);  // the board said so
   CHECK(cable.driver->deadline() > 1e9);
 
   // The same targets once more, then they are not repeated.
@@ -177,6 +178,7 @@ TEST_CASE("an answer that is missing: new moves wait for it, then the newest go;
     cable.driver->on_data(cable.heard);
     REQUIRE(cable.heard.readings.size() == 1);
     CHECK_FALSE(cable.heard.readings[0].value.has_value());
+    CHECK(cable.heard.readings[0].lost);
     const Bytes sent = cable.sent();
     REQUIRE(sent.size() == 21);
     CHECK(sent[9] + 256 * sent[10] == 500 + std::lround(0.1 * 180 / std::numbers::pi / 0.24));
