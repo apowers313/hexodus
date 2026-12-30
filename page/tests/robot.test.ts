@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
 import type { LiveHelloAnswer } from '../src/contract/live.out.ts';
@@ -125,18 +126,14 @@ describe('sensors', () => {
     expect(angle).toBeLessThan(Math.PI / 2);
   });
   it('does not take the robot itself for the nearest thing', () => {
-    // hits on a front and a middle leg of the simulated robot in mid-walk, and the angles of that moment
-    const angles = {
-      lf_hip: 0.08, lf_upper: 0.96, lf_lower: -0.71, lm_hip: 0.12, lm_upper: 0.78, lm_lower: -0.7,
-      lr_hip: -0.34, lr_upper: 0.97, lr_lower: -0.88, rf_hip: -0.32, rf_upper: 0.77, rf_lower: -0.74,
-      rm_hip: 0.16, rm_upper: 0.77, rm_lower: -0.68, rr_hip: 0.13, rr_upper: 0.77, rr_lower: -0.58,
-    }; // prettier-ignore
-    const own: [number, number][] = [
-      [0, 0.03], [1.2, 0.147], [1.16, 0.152], [1.13, 0.145], [1.06, 0.136], [1.03, 0.146], [-1.91, 0.182], [-1.94, 0.201], [-1.98, 0.198],
-    ]; // prettier-ignore
+    // the Python client is tested with the same points
+    const { angles, own, things } = JSON.parse(readFileSync('../tests/own_body.json', 'utf8')) as {
+      angles: Record<string, number>;
+      own: [number, number][];
+      things: [number, number][];
+    };
     const near = (points: [number, number][]) => nearest({ points }, r.info.outline, 'lidar_link', r.shape, angles);
     expect(near(own)).toBeUndefined();
-    const things: [number, number][] = [[0, 0.09], [0.3, 0.12], [1.1, 0.23], [-1.94, 0.3]]; // prettier-ignore
     for (const p of things) expect(near([...own, p])).toEqual(p);
   });
   it('reads a distance out of a depth picture', () => {

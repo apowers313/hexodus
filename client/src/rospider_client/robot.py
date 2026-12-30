@@ -1,6 +1,7 @@
 """Robot and Control: reading, stopping and driving (section 12.2)."""
 
 import contextlib
+import functools
 import math
 import threading
 import time
@@ -12,6 +13,7 @@ from rospider_client import model
 from rospider_client.errors import ConnectionLost, ControlLost, HeldByOther, OutOfLimits, Refused, RobotError
 from rospider_client.link import Lease, Link, find_address, find_key
 from rospider_client.model import Description, Event, Moved, State, Velocity
+from rospider_client.own_body import OwnBody
 from rospider_client.path import WITHIN, JointPath, check_joints, shortest
 from rospider_client.sensors import Camera, Lidar, Sensor
 
@@ -119,7 +121,18 @@ class Robot:
     @property
     def lidar(self) -> Lidar:
         """The sensor named "scan"."""
-        return Lidar(self.sensor("scan"))
+        return Lidar(self.sensor("scan"), self._body, self._angles)
+
+    @functools.cached_property
+    def _body(self) -> OwnBody:
+        return OwnBody(self._about["outline"], self.description.urdf)
+
+    def _angles(self) -> dict[str, float]:
+        """Measured, or else as commanded. A joint of which neither is known is left out."""
+        state = self._link.state
+        both = zip(self.description.joints, state["measured"], state["commanded"], strict=True)
+        found = {name: commanded if measured is None else measured for name, measured, commanded in both}
+        return {name: angle for name, angle in found.items() if angle is not None}
 
     # ------------------------------------------------------------ stopping and driving
 
@@ -166,11 +179,6 @@ class AssistantRobot(Robot):
     """For the assistant's key, which cannot take control: the owner gives it on a page."""
 
     _announced = True
-
-    @property
-    def about(self) -> Mapping[str, Any]:
-        """The answer of GET robot, which says more than `description`."""
-        return self._about
 
     def ask(self, reason: str) -> "Control":
         """Asks on every open page, and waits up to a minute. The robot is armed then.

@@ -28,7 +28,6 @@ from rospider_client import (
 from rospider_client.robot import AssistantRobot
 from rospider_os import __version__
 from rospider_os.errors import REASONS, WARNINGS
-from rospider_os.mcp.own_body import without_itself
 
 LONGEST = 10.0  # seconds of walking in one call; the guard ends it then as well
 DIRECTIONS = (
@@ -119,16 +118,15 @@ class Assistant:
             raise ToolError("This robot has no lidar.")
         with self._looking:
             scan = robot.lidar.scan()
-        seen = without_itself(scan, robot.about, robot.description.urdf, _angles(robot))
         half = math.radians(22.5)
         lines = [
             "Nearest thing in each direction, at the height of the lidar only. Lower and higher things are not seen:"
         ]
         for name, degrees in DIRECTIONS:
             middle = math.radians(degrees)
-            near = seen.nearest(middle - half, middle + half)
+            near = scan.nearest(middle - half, middle + half)
             lines.append(f"{name}: {'not known' if near is None else f'{near:.2f} m'}")
-        if seen is not scan:
+        if scan.own.any():
             lines.append("The robot's own legs or limb are in the way in places. What is behind them is not seen.")
         return "\n".join(lines)
 
@@ -162,14 +160,6 @@ class Assistant:
     def stop(self, reason: str) -> str:
         self.robot().stop(reason)
         return "The stop is latched: the robot comes to rest and holds. Only a person can clear it."
-
-
-def _angles(robot: AssistantRobot) -> dict[str, float]:
-    """Measured, or else as commanded. A joint of which neither is known is left out."""
-    joints = robot.state().joints
-    both = zip(robot.description.joints, joints.measured, joints.commanded, strict=True)
-    found = {name: float(commanded if math.isnan(measured) else measured) for name, measured, commanded in both}
-    return {name: angle for name, angle in found.items() if not math.isnan(angle)}
 
 
 # ---------------------------------------------------------------- words

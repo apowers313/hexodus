@@ -21,6 +21,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.connection import Connection
 
 from rospider_client.errors import ConnectionLost, from_answer
+from rospider_client.own_body import OwnBody
 
 Kind = Literal["color", "gray", "depth"] | str  # any other word: a table the camera program computes
 LONGEST_WAIT = 10.0  # seconds: the most the robot waits in one request
@@ -97,12 +98,15 @@ class Scan:
     angles: NDArray[np.float32]  # counterclockwise from ahead
     ranges: NDArray[np.float32]  # nan: no value
     strength: NDArray[np.float32]
+    own: NDArray[np.bool_]  # true: the ray met the robot itself, a leg for example
 
     def nearest(self, start: float, end: float) -> float | None:
-        """The smallest distance from angle `start` counterclockwise to `end`. None: not known."""
+        """The smallest distance from angle `start` counterclockwise to `end`, of what is not the robot itself.
+
+        None: not known."""
         width = end - start if end >= start else (end - start) % math.tau
-        seen = self.ranges[(self.angles.astype(np.float64) - start) % math.tau <= width]
-        seen = seen[~np.isnan(seen)]
+        there = (self.angles.astype(np.float64) - start) % math.tau <= width
+        seen = self.ranges[there & ~self.own & ~np.isnan(self.ranges)]
         return float(seen.min()) if seen.size else None
 
 
@@ -228,8 +232,9 @@ def _meters(millimeters: NDArray[Any]) -> NDArray[np.float32]:
 
 
 class Lidar:
-    def __init__(self, sensor: Sensor) -> None:
-        self._sensor = sensor
+    def __init__(self, sensor: Sensor, body: OwnBody, joints: Callable[[], Mapping[str, float]]) -> None:
+        """joints: their angles now."""
+        self._sensor, self._body, self._joints = sensor, body, joints
 
     def scan(self, timeout: float = 2) -> Scan:
         """The first scan begun after this call."""
@@ -245,12 +250,15 @@ class Lidar:
             part = line["parts"][0]
             count = part["count"]
             values = np.frombuffer(data, "<f4")
+            ranges = values[:count]
             angles = np.arange(count, dtype=np.float64) * float(part["step"]) + float(part["first_angle"])
+            angles = angles.astype(np.float32)
             yield Scan(
                 number=line["number"],
                 taken=line["taken"],
                 seconds=part["seconds"],
-                angles=angles.astype(np.float32),
-                ranges=values[:count],
+                angles=angles,
+                ranges=ranges,
                 strength=values[count:],
+                own=self._body.among(angles, ranges, line["frame"], self._joints()),
             )

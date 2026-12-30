@@ -1,0 +1,79 @@
+"""Which points of a scan are the robot itself: on a made-up robot with one leg, and on the ROSpider as on the page."""
+
+import json
+import math
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from fake_robot import FakeRobot
+from rospider_client import Robot, Scan
+from rospider_client.own_body import OwnBody
+
+TREE = Path(__file__).parents[2]
+# The lidar stands 0.1 m above the body, turned left. A leg of 0.2 m hangs from the front and turns up about y.
+URDF = f"""<robot name="made-up"><link name="base_link" />
+<joint name="foot_mount" type="fixed"><parent link="leg" /><child link="foot" /><origin xyz="0 0 -0.2" /></joint>
+<joint name="hip" type="revolute"><parent link="base_link" /><child link="leg" /><origin xyz="0.2 0 0" />
+<axis xyz="0 1 0" /></joint>
+<joint name="seat" type="fixed"><parent link="base_link" /><child link="lidar_link" />
+<origin xyz="0 0 0.1" rpy="0 0 {math.pi / 2}" /></joint></robot>"""
+OUTLINE = [[0.1, 0.1], [0.1, -0.1], [-0.1, -0.1], [-0.1, 0.1]]
+AHEAD = -math.pi / 2  # of the robot, as this lidar counts
+
+Point = tuple[float, float]  # angle and distance
+
+
+def own(body: OwnBody, *points: Point, **joints: float) -> list[bool]:
+    angles, ranges = np.array(points, np.float32).T
+    return body.among(angles, ranges, "lidar_link", joints).tolist()
+
+
+@pytest.mark.parametrize(
+    ("hip", "point", "itself"),
+    [
+        (math.pi, (AHEAD, 0.2), True),  # the leg stands up, into the plane of the lidar
+        (math.pi, (AHEAD, 0.3), False),  # behind the leg
+        (math.pi, (0.0, 0.2), False),  # to the left
+        (0.0, (AHEAD, 0.2), False),  # the leg hangs down
+        (0.0, (math.pi, 0.08), True),  # above the body
+        (0.0, (1.0, 0.04), True),  # at the lidar
+    ],
+)
+def test_one_point(hip: float, point: Point, itself: bool) -> None:
+    assert own(OwnBody(OUTLINE, URDF), point, (0.5, 3.0), (0.6, math.nan), hip=hip) == [itself, False, False]
+
+
+def test_without_a_drawing_everything_far_enough_stays() -> None:
+    assert own(OwnBody(OUTLINE, "<robot />"), (0.0, 0.04), (0.0, 0.2)) == [True, False]
+
+
+def test_the_same_points_as_on_the_page(served: FakeRobot) -> None:
+    given = json.loads((TREE / "tests/own_body.json").read_text(encoding="ascii"))
+    outline = json.loads((TREE / "robots/rospider/robot.json").read_text(encoding="ascii"))["body"]["outline"]
+    body = OwnBody(outline, served.urdf)
+    assert all(own(body, *given["own"], **given["angles"]))
+    assert not any(own(body, *given["things"], **given["angles"]))
+
+
+def test_nearest_leaves_the_robot_out() -> None:
+    flat = np.zeros(3, np.float32)
+    seen = Scan(1, 0.0, 0.1, flat, np.array([0.1, np.nan, 2], np.float32), flat, np.array([True, False, False]))
+    assert seen.nearest(-1, 1) == 2
+    assert Scan(1, 0.0, 0.1, flat, seen.ranges, flat, ~np.isnan(seen.ranges)).nearest(-1, 1) is None
+
+
+def test_a_scan_knows_where_the_legs_are_now(served: FakeRobot) -> None:
+    """A thing at the place of a raised leg is taken for the leg, and only then."""
+    given = json.loads((TREE / "tests/own_body.json").read_text(encoding="ascii"))
+    served.near = angle, _ = given["own"][1]
+    with Robot() as robot:
+        assert not robot.lidar.scan().own.any()
+        served.call(lambda: served.q.update(given["angles"]))
+        until = time.monotonic() + 5
+        while not (scan := robot.lidar.scan()).own.any():
+            assert time.monotonic() < until
+    there = scan.nearest(angle - 0.05, angle + 0.05)
+    assert there is None or there > 0.2

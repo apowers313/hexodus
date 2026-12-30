@@ -123,7 +123,7 @@ def test_record_pictures(run: Run) -> None:
 
 
 def test_color_and_depth(run: Run) -> None:
-    assert "camera_link: 0.000 0.000 1.234 m, color [1" in run("color_and_depth.py").out
+    assert "camera_color: 0.000 0.000 1.234 m, color [1" in run("color_and_depth.py").out
 
 
 @pytest.mark.skipif(shutil.which("cc") is None, reason="needs a C compiler")

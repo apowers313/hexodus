@@ -54,6 +54,7 @@ class FakeRobot:
         if robot == "small":
             self.sensors = {}
         self.file, self.ahead = file, ahead
+        self.frames = {s.name: s.frame for s in file.sensor}
         self.urdf = urdf_text(robot)
         # faults and knobs
         self.answers = True  # False: commands get no answer
@@ -62,6 +63,7 @@ class FakeRobot:
         self.refuse: dict[str, dict[str, Any]] = {}  # command -> fields of its refusal
         self.interface = "1.0"
         self.max_speed = 0.15
+        self.near: tuple[float, float] | None = None  # angle and distance of one more thing that the lidar sees
         self.holds_something = False
         self.owner_says: str | None = "allow"  # to the assistant: allow, not_now
         self.owner_thinks = 0.0  # seconds
@@ -452,12 +454,16 @@ class FakeRobot:
             "pose_limits": {"height": (0.05, 0.15)} if body.pose else {},
             "poses": {"rest": {"limb_yaw": 0.0}} if gripper else {},
             "sensors": [
-                {"name": n, "title": n, "kinds": k, "frame": f"{n}_link", "rate": 10.0} for n, k in self.sensors.items()
+                {"name": n, "title": n, "kinds": k, "frame": self._frame(n), "rate": 10.0}
+                for n, k in self.sensors.items()
             ],
             "outline": [],
             "texts": {},
         }
         return RobotInfo.model_validate_json(json.dumps(info))
+
+    def _frame(self, sensor: str) -> str:
+        return self.frames.get(sensor, f"{sensor}_link")
 
     async def _live(self, socket: WebSocket) -> None:
         await socket.accept()
@@ -543,7 +549,7 @@ class FakeRobot:
                 return SensorError(now=self.now(), error="no_data").model_dump_json(), []
             await asyncio.sleep(0.005)
         parts, data = zip(*(self._part(kind, form, with_lens) for kind, form in request.want.items()), strict=True)
-        line = {"number": number, "now": self.now(), "taken": taken, "frame": f"{name}_link", "parts": parts}
+        line = {"number": number, "now": self.now(), "taken": taken, "frame": self._frame(name), "parts": parts}
         return SensorItem.model_validate_json(json.dumps(line)).model_dump_json(by_alias=True), list(data)
 
     def _part(self, kind: str, form: str, with_lens: set[str]) -> tuple[dict[str, Any], bytes]:
@@ -553,6 +559,8 @@ class FakeRobot:
             # A wall 2 m ahead, 1 m to the left; nothing known behind.
             ranges = np.where(np.cos(angles) > 0.7, 2.0, np.where(np.sin(angles) > 0.7, 1.0, 5.0)).astype("<f4")
             ranges[135:226] = np.nan
+            if self.near:
+                ranges[round(math.degrees(self.near[0]))] = self.near[1]
             data = ranges.tobytes() + np.ones(360, "<f4").tobytes()
             part |= {"count": 360, "first_angle": 0.0, "step": math.tau / 360, "seconds": 0.1}
         elif form == "table":
