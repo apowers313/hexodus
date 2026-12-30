@@ -1,0 +1,22 @@
+Subject: [PATCH] nvgpu: tell devfreq the rounded rate also when it is in force already
+
+The governor simple_ondemand asks for any rate. When the step it is rounded to is the present one, the driver returned
+at once and left the asked rate in *freq. devfreq then looks for that rate in its table, does not find it, and logs
+"Couldn't update frequency transition information", about twice a second while the GPU is in use.
+
+---
+diff --git a/drivers/gpu/nvgpu/os/linux/scale.c b/drivers/gpu/nvgpu/os/linux/scale.c
+--- a/drivers/gpu/nvgpu/os/linux/scale.c
++++ b/drivers/gpu/nvgpu/os/linux/scale.c
+@@ -290,8 +290,10 @@
+ 	rounded_rate = platform->clk_round_rate(dev, local_freq);
+ 
+ 	/* Check for duplicate request */
+-	if (rounded_rate == g->last_freq)
++	if (rounded_rate == g->last_freq) {
++		*freq = rounded_rate;
+ 		return 0;
++	}
+ 
+ 	if (g->ops.clk.get_rate(g, CTRL_CLK_DOMAIN_GPCCLK) == rounded_rate)
+ 		*freq = rounded_rate;
