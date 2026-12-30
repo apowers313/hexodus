@@ -32,6 +32,7 @@ constexpr double kNoTemperatureLie = 30;
 constexpr double kFlatFor = 300;
 constexpr double kLetGoEvery = 0.3;
 constexpr double kLetGoFor = 3;
+constexpr double kHoldAgain = 1;  // longer than the time between two readings of a joint at rest
 constexpr double kSupplyTold = 2.5;
 constexpr double kSupplyOn = 0.2;   // motion data so much newer than any servo's answer: the supply is on
 constexpr double kTiltCounts = 5;   // s without tilt data after which the last value refuses nothing any more
@@ -501,8 +502,17 @@ void Core::judge_joints(Time now) {
   const double silence = now - health_.last_answer();
   const bool perhaps_no_supply = silence > 1.5 * robot_.round_seconds && silence < kSupplyTold &&
                                  health_.tilt.taken() - health_.last_answer() < kSupplyOn;
+  const bool still = status_ == Status::watching || status_ == Status::stopped || status_ == Status::ready;
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const JointHealth& joint = health_.joint(j);
+    const bool off = joint.position && std::abs(*joint.position - player_.targets()[j]) > robot_.joints[j].blocked_at;
+    // Somebody else gave the servos targets, as the ROSpider's board does while K2 is held: ours are sent again until
+    // the joints stay. To a servo that only something presses this says nothing new, and it is judged as ever.
+    if (still && off && known_[j] && joint.should_hold && joint.holding != false && !unheard_[j] &&
+        now - joint.taken < 1.5 * robot_.round_seconds) {
+      if (now >= hold_again_until_) out_.log(robot_.joints[j].name + " was moved at rest; every target is sent again");
+      hold_again_until_ = now + kHoldAgain;
+    }
     if (joint.failures == 0) known_silent_.reset(j);
     if (joint.failures > 0) {
       unheard_.set(j);
@@ -511,9 +521,7 @@ void Core::judge_joints(Time now) {
       const bool rests = status_ == Status::settling || status_ == Status::watching || status_ == Status::stopped;
       // One that only gives way a little under the weight keeps its target, or the robot would sink with each lost
       // answer.
-      const bool near =
-          joint.position && std::abs(*joint.position - player_.targets()[j]) <= robot_.joints[j].blocked_at;
-      if (rests && joint.should_hold && !near) {
+      if (rests && joint.should_hold && (!joint.position || off) && now >= hold_again_until_) {
         to_pin_.set(j);  // no movement of its own: the next one begins where it is found
       } else {
         JointSet one;
@@ -945,11 +953,18 @@ JointSet Core::all() const {
   return set;
 }
 
+JointSet Core::told_to_hold() const {
+  JointSet set;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) set[j] = health_.joint(j).should_hold;
+  return set;
+}
+
 JointSet Core::advance(Time now) {
   switch (status_) {
     case Status::moving:
       return advance_moving(now);
     case Status::ready:
+      if (now < hold_again_until_) driver_.forget(told_to_hold());
       return advance_ready();
     case Status::settling:
       return advance_settling(now);
@@ -970,7 +985,9 @@ JointSet Core::advance(Time now) {
         known_.set(j);
         to_pin_.reset(j);
       }
-      return pinned_;
+      if (now >= hold_again_until_) return pinned_;
+      driver_.forget(known_ & told_to_hold());
+      return known_ & told_to_hold();
     case Status::not_known:
       break;
   }
@@ -1146,9 +1163,7 @@ void Core::play_lying() {
 JointSet Core::advance_lying(Time now) {
   if (phase_ == LyingPhase::sound) {
     if (now < phase_until_) {  // who holds goes on holding; who is limp waits until it has a target where it is
-      JointSet holding;
-      for (JointIndex j = 0; j < robot_.joints.size(); ++j) holding[j] = health_.joint(j).should_hold;
-      return holding;
+      return told_to_hold();
     }
     phase_ = LyingPhase::motion;
     play_lying();

@@ -204,6 +204,24 @@ def test_the_guard_dies_in_mid_step_and_puts_the_feet_down_once() -> None:
         assert robot.witness.state["status"] in {"settling", "watching"}
 
 
+def test_a_motion_that_the_board_plays_by_itself_is_held_down() -> None:
+    with simulated() as robot, contextlib.closing(Page(robot)) as page:
+        page.stand_up()
+        assert page.ask("stop")["ok"]
+        page.lease = ""
+        page.rest(1)
+        servos, away = robot.hardware.body.servos, list[float]()
+        before = servos.angle.copy()
+        robot.hardware.press(2, 2.0)
+        for _ in range(110):
+            page.rest(0.1)
+            away.append(float(abs(servos.angle - before).max()))
+        assert max(away) > 0.05, "the board moved nothing"
+        assert sum(away) / len(away) < 0.08
+        assert away[-1] < 0.02
+        assert page.state["status"] == "stopped"
+
+
 def test_a_page_clears_a_stop_of_k1_and_k2_clears_nothing() -> None:
     with simulated() as robot, contextlib.closing(Page(robot)) as page:
         page.stand_up()

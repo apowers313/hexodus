@@ -2,7 +2,7 @@
 
 Read this before you switch on a real robot with this software. It is for the ROSpider: six legs and 24 servos strong enough to pinch.
 
-**Nothing here is certified, and no real robot has walked with this software yet.** Everything below was tried with a simulated robot. The
+**Nothing here is certified, and one real robot has taken only a few steps with this software.** Nearly everything below was tried only with a simulated robot. The
 software is given without any warranty ([license](LICENSE)). This is not a page of Hiwonder. Read the maker's own safety notes too, above all those on battery and charger.
 
 ## What stays unsafe, whatever the software does
@@ -11,7 +11,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
   battery is empty. Then the robot drops. The control board has no time limit of its own. The Jetson Nano restarts itself after a hang, which takes a minute or more. That was seen on the bench, never while the robot stood.
 - **Stop is not an emergency stop.** The button on the page, the Esc key and button K1 on the board all ask a program to act. The only stop in hardware is the
   power switch, and it lets the robot fall.
-- **Never hold button K2 on the control board.** On the robot we tried, the board then moved the legs by itself for 9 seconds. The software cannot prevent or stop that; only the power switch does.
+- **Never hold button K2 on the control board.** On the robot we tried, the board then moved the legs by itself for 9 seconds. The software cannot switch that off. It now holds the legs against it, which was tried only in the simulator. The power switch ends it, and the robot drops.
 - **The control board itself can hang.** Then only its reset button or the power switch brings it back.
 - **After a Stop the servos hold with force.** A trapped finger stays trapped until somebody turns the motors off. On the page: **Show details**, then **Turn off motors**.
   Support the body first, because it drops.

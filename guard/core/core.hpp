@@ -207,6 +207,7 @@ class Core final : public EventSink {
   Posture posture() const;
   bool in_posture(const std::vector<Step>& list) const;
   JointSet all() const;
+  JointSet told_to_hold() const;
   std::string_view line_of_status() const;
 
   const Robot& robot_;
@@ -272,6 +273,7 @@ class Core final : public EventSink {
   JointSet known_;                 // joints with a last target
   JointSet to_pin_, pinned_;       // joints far from their target: to be held, and held, where they are
   std::vector<int> limp_unasked_;  // readings in a row
+  Time hold_again_until_ = 0;      // something moved a joint at rest: until then all targets are sent again
   JointSet unheard_;               // did not answer the last time it was asked
   JointSet known_silent_;          // since they last answered this was acted on
 

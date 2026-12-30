@@ -10,7 +10,7 @@ It has a web page, a Python package, ROS 2, tools for an AI assistant, and a sim
 **This is an unofficial project. It is not made, checked or supported by Hiwonder.** ROSpider is the name of a robot that Hiwonder
 makes and sells. This software replaces the software that comes with it.
 
-**It is young. No real robot has walked with it yet, and it has not moved a single servo.** Everything about walking was tried in
+**It is young. One real robot has stood up and taken a few steps with it, once.** Nearly everything about walking was tried in
 the simulator only. Read [SAFETY.md](SAFETY.md) before you let it near a robot.
 
 ## Start in five minutes, without a robot

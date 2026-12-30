@@ -121,6 +121,32 @@ TEST_CASE("a servo that was silent missed its targets: it is held where it is fo
   CHECK(world.page.state()["posture"] == "lying");
 }
 
+TEST_CASE("when somebody else moves the servos of a robot at rest, the guard sends its own targets again") {
+  Walking world;
+  SUBCASE("ready") {}
+  SUBCASE("stopped") { world.page.tell({{"t", "stop"}}); }
+  world.run(0.3);
+  const std::string status = world.status();
+  const double goal = world.board.servos[1].goal;
+  double away = 0;
+  for (int i = 0; i < 200; ++i) {
+    if (i % 10 == 0) world.board.servos[1].goal = goal + (i % 20 == 0 ? 0.2 : -0.2);
+    world.page.tell({{"t", "keep"}});
+    world.run(0.05);
+    away += std::abs(world.board.servos[1].angle - goal) / 200;
+  }
+  CHECK(away < 0.05);
+  CHECK(world.status() == status);
+  world.run(1);
+  CHECK(world.board.servos[1].angle == doctest::Approx(goal));
+  // One that something holds back is still held where it is.
+  world.board.servos[1].blocked = true;
+  const double found = world.board.servos[1].angle = goal + 0.2;
+  world.run(6);
+  CHECK(world.status() == "stopped");
+  CHECK(world.page.state()["commanded"][1].get<double>() == doctest::Approx(found));
+}
+
 TEST_CASE("missed answers do not let a resting robot sag bit by bit: a joint near its target keeps it") {
   Walking world;
   world.page.tell({{"t", "stop"}});
