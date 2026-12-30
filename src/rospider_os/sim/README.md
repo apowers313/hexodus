@@ -31,7 +31,7 @@ with a key of its own. Address, keys and password are new at every start. The ro
 In the package from pip the camera gives pictures and depth, not the table `features`, which `rospider-camera` computes. Your own
 program can compute on the pictures: see `own_gpu_code.py` in the examples of the client.
 
-While it runs, type `k1` (the board's stop button), `k2` (its other button, held for 2 s: clears a stop), `fault NAME [JOINT]`, `clear NAME [JOINT]` or `quit`.
+While it runs, type `k1` (the board's stop button), `fault NAME [JOINT]`, `clear NAME [JOINT]` or `quit`.
 `--help` lists the faults. A program that ends by a mistake is named with the end of its log. Ctrl-C lets the robot lie down first; a second one ends it at once.
 The restart, update and power-off of the page are the work of the host's update service, which the simulator does not have.
 

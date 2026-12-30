@@ -75,6 +75,7 @@ test.describe('driving', () => {
     await hide(page);
     await expect.poll(() => moving(server.robot.status)).toBe(false);
     await expect.poll(() => server.robot.holder).toBeUndefined();
+    await expect(page.getByText('You left this page, so it gave up control.')).toBeAttached();
   });
   test('Escape while walking is Stop', async ({ page, server }) => {
     await page.keyboard.down('d');
@@ -256,7 +257,7 @@ test.describe('Stop', () => {
     server.dark = true;
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(page.getByText('Robot may still be moving').first()).toBeVisible();
-    await expect(page.getByText('Press the Stop button on the robot.').first()).toBeVisible();
+    await expect(page.getByText('If it moves, turn off its power switch.').first()).toBeVisible();
     expect(server.robot.status).not.toBe('stopped');
     server.dark = false;
     await page.reload();

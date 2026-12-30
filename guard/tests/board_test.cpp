@@ -26,7 +26,7 @@ struct Heard final : EventSink {
   void imu(const ImuSample& sample) override { samples.push_back(sample); }
   void battery(double value, Time) override { volts.push_back(value); }
   void supply(Supply supply) override { supplies.push_back(supply); }
-  void button(Button button, Time) override { buttons.push_back(button); }
+  void stop_button(Time) override { ++stops; }
   void gamepad(const Gamepad& pad) override { pads.push_back(pad); }
   void fault(Fault) override { ++faults; }
   int packets = 0, faults = 0;
@@ -34,7 +34,7 @@ struct Heard final : EventSink {
   std::vector<ImuSample> samples;
   std::vector<double> volts;
   std::vector<Supply> supplies;
-  std::vector<Button> buttons;
+  std::size_t stops = 0;
   std::vector<Gamepad> pads;
 };
 
@@ -203,9 +203,9 @@ TEST_CASE("reports: battery, supply, motion, buttons, gamepad") {
   CHECK(cable.heard.samples[0].acceleration[2] == doctest::Approx(9.80665));
   CHECK(cable.heard.samples[0].turn[0] == doctest::Approx(10 * std::numbers::pi / 180));
   cable.answer(seal({6, 2, 1, 1}));
-  cable.answer(seal({6, 2, 2, 1}));  // K2 pressed: not yet
-  cable.answer(seal({6, 2, 2, 2}));
-  CHECK(cable.heard.buttons == std::vector<Button>{Button::stop, Button::clear});
+  for (const Bytes& held : {Bytes{6, 2, 2, 1}, Bytes{6, 2, 2, 2}, Bytes{6, 2, 2, 4}, Bytes{6, 2, 2, 8}})
+    cable.answer(seal(held));  // K2 held
+  CHECK(cable.heard.stops == 1);
   cable.answer(seal({8, 7, 0x01, 0x80, 9, 0x81, 127, 0, 64}));
   REQUIRE(cable.heard.pads.size() == 1);
   CHECK(cable.heard.pads[0].axes == std::vector<double>{-1, 1, 0, 64.0 / 127, -1, 0});
@@ -220,16 +220,17 @@ TEST_CASE("reports: battery, supply, motion, buttons, gamepad") {
 }
 
 TEST_CASE("one press of K1 is one stop, also when any of its reports is lost") {
-  for (const Bytes& press : {Bytes{0x01, 0x10, 0x20}, Bytes{0x01, 0x02, 0x04, 0x04, 0x08}}) {
+  for (const Bytes& press :
+       {Bytes{0x01, 0x10, 0x20}, Bytes{0x01, 0x10, 0x20, 0x40}, Bytes{0x01, 0x02, 0x04, 0x04, 0x08}}) {
     for (std::size_t lost = 0; lost <= press.size(); ++lost) {
       Cable cable;
       for (std::size_t times = 1; times <= 2; ++times) {
         cable.clock.time += 1;
         for (std::size_t i = 0; i < press.size(); ++i) {
-          cable.clock.time += press[i] == 0x20 ? 0.001 : 0.4;
+          cable.clock.time += press[i] == 0x20 || press[i] == 0x40 ? 0.001 : 0.4;
           if (i != lost) cable.answer(seal({6, 2, 1, press[i]}));
         }
-        CHECK(cable.heard.buttons == std::vector<Button>(times, Button::stop));
+        CHECK(cable.heard.stops == times);
       }
     }
   }

@@ -43,6 +43,8 @@ export interface View {
   step: number;
   /** for a second after a run of steps every motion control is dead */
   finished: boolean;
+  /** this page gave up control because it was hidden, and has not had it since */
+  left: boolean;
   asked: { client: number; reason: string } | null;
   note: { text: string; id: number } | null;
 }
@@ -97,6 +99,7 @@ const EMPTY: View = {
   motion: null,
   step: 0,
   finished: false,
+  left: false,
   asked: null,
   note: null,
 };
@@ -275,7 +278,10 @@ export class Live {
       this.era++;
       if (this.view.clearing) this.set({ clearing: '' });
       this.endMotion(false);
-      if (this.lease) this.send({ t: 'release', lease: this.lease });
+      if (this.lease) {
+        this.send({ t: 'release', lease: this.lease });
+        this.set({ left: true });
+      }
       this.loseControl();
       if (this.view.stop) this.sendStop();
     }
@@ -324,7 +330,7 @@ export class Live {
     }
     this.lease = lease;
     this.leaseNow = now;
-    this.set({ inControl: lease !== '' });
+    this.set({ inControl: lease !== '', left: false });
     return true;
   }
   private async armIfStanding(): Promise<Result> {

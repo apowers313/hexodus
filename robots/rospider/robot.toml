@@ -491,9 +491,7 @@ battery = false
 
 [texts]
 stop_button = "Button K1 on the control board, right side of the robot, just behind the middle leg"
-clear_button = "Button K2 on the control board, held for 2 seconds"
 supply_switch = "Power switch S1, on the right side of the robot"
 
 [places] # from above, meters; worked out from the drawings of the board, not measured
 stop_button = [-0.0195, -0.0374]
-clear_button = [-0.0155, -0.0376]

@@ -69,6 +69,21 @@ def test_reports_come_by_themselves(wire: Wire) -> None:
     assert not wire.board.judge.violations
 
 
+def test_k2_held_makes_the_board_move_the_legs_by_itself(wire: Wire) -> None:
+    before = wire.board.servos.angle.copy()
+    wire.board.press(2, 1.0)
+    wire.wait(3)
+    assert (wire.board.servos.angle == before).all()
+    wire.board.press(2, 2.0)
+    most = 0.0
+    for _ in range(120):
+        wire.wait(0.1)
+        most = max(most, float(abs(wire.board.servos.angle - before).max()))
+    assert 0.15 < most < 0.3
+    assert abs(wire.board.servos.angle - before).max() < 0.02
+    assert not wire.board.judge.violations
+
+
 def test_every_reading(wire: Wire) -> None:
     times = [wire.ask(Sub.POSITION, n)[0] for n in range(1, 25)]
     assert min(times) > 0.0024 and max(times) < 0.0042

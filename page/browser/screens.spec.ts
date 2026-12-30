@@ -28,7 +28,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
     'Turn off motors...',
     (page) => page.getByRole('button', { name: /Show details$/ }).click(),
   ],
-  ['/', 'stoppedAtRobot', 'To clear it, hold the second button on the robot for 2 seconds.'],
+  ['/', 'stoppedAtRobot', 'Stopped at the robot'],
   ['/', 'stoppedLying', 'Clear stop'],
   ['/', 'tilted', 'Support the body and set it on level ground.'],
   ['/', 'levelAgain', 'Clear stop'],

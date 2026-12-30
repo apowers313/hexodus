@@ -73,7 +73,7 @@ connected at once, and sometimes a program or an AI assistant as well.
 | The owner | laptop or desktop, often with a terminal beside the page; at home, sometimes outdoors with no internet | see, drive, move the limb, take pictures, keep recordings, find out why something failed, stop | everything the page offers. Limits are changed only in the robot's settings file |
 | The owner's program | connects with the program key | move the robot and read sensors in a few lines | take control when it is free, move within limits, Stop. Not: take control from another, clear a stop, turn off the motors |
 | The AI assistant | connects with its own key | a few clear tools with honest answers | only while the owner allows it: stand up, walk, lie down. Pictures and Stop at any time. Not: move the limb, clear a stop, turn off the motors, change anything |
-| Bystander | is called to the computer when something goes wrong, or stands at the robot | make it stop | Stop on a page that is signed in; the Stop button on the robot otherwise |
+| Bystander | is called to the computer when something goes wrong, or stands at the robot | make it stop | Stop on a page that is signed in; the power switch otherwise, and the robot drops |
 
 The page must also work with a keyboard alone, with a switch or head pointer, with a screen reader, with a tremor, for
 eyes that cannot tell red from green, and with large text.
@@ -101,9 +101,9 @@ during all of them.
 | Point | What the stack says | Effect here |
 |---|---|---|
 | Names of the stopping actions | Stop, Lie down, Turn off motors | button labels |
-| What Stop does | Body and limb come to rest (about 0.2 s by calculation), lifted feet go down, all servos hold. From every signed-in page, always, no control needed, no confirmation. Latched until it is cleared on a page or with the second button on the robot; clearing moves nothing and gives control to the page that cleared. Stop ends the present control | "Clear stop", one click |
+| What Stop does | Body and limb come to rest (about 0.2 s by calculation), lifted feet go down, all servos hold. From every signed-in page, always, no control needed, no confirmation. Latched until it is cleared on a page; clearing moves nothing and gives control to the page that cleared. Stop ends the present control | "Clear stop", one click |
 | After a Stop on a page | The robot does not lie down merely because nothing is in control. Only heat or low battery may lie it down, after 5 s of sound | Section 12.8: Stop is also how to leave the robot standing |
-| The robot's own buttons | The first button stops the robot. A stop made with it is cleared at the robot: second button held 1.5 s, because somebody may have a hand under the robot | "Stopped at the robot", with no "Clear stop" on the page |
+| The robot's own button | Stops the robot. It is small and out of reach on a robot that moves. A stop made with it is cleared like any other | "Stopped at the robot" |
 | Lie down | Sounds, lowers the belly, rests the limb, lets go. From whatever is in control, or the robot itself; from any page when nothing is in control or after a Stop, which stays in force | Section 11.1 |
 | Turn off motors | All motors, or those of one leg or the limb, let go at once; with all of them the robot drops. From a signed-in page only, after a confirmation, when the robot is stopped, at rest and level. Not a program or the assistant. The robot never chooses it while it stands | The banner after Stop |
 | Lost client | A command is valid for 0.5 s. Then the robot stands still with all feet down, control ends, nothing is latched. While it stands, control also ends after 3 s without any message, when its page is hidden, and 5 minutes after its last command. The page sends a small message ten times a second to hold control while the robot stands; while the robot stands up, 0.5 s without it halts the robot where it is. A returning client gets nothing back | Section 12.1 |
@@ -1113,8 +1113,9 @@ comes; and how to compare the fingerprint before going on without installing.
 2. "Before the first use", once per robot, with the picture of the robot's own Stop button:
 
 > **STOP halts the robot. It stays standing.** STOP needs a connection. It is not an emergency stop.
-> If the page can't reach the robot, use the button on the robot. Keep hands away from the legs
-> unless the page says "Motors off". Turning off the power switch makes the robot drop.
+> If the page can't reach the robot, turn off the power switch. The robot drops. Keep hands away from
+> the legs unless the page says "Motors off". The robot has a small stop button too. Don't reach for it
+> while the robot moves.
 
 "Press STOP now to try it" offers a practice press; it is not required. "Continue" opens Home, where
 "Finish setup" stands as long as the tilt sensor or the joint ranges are not calibrated.
@@ -1155,11 +1156,9 @@ nervous double click does nothing. Section 11.3 has every text.
   and "Turn off motors". STOP stays reachable. The dialog closes if the robot's state changes, and
   its red button is dead for the first half second.
 - **Only actions that work now are shown.** Lying: "Clear stop". Tilted: none until the robot is
-  level. A failed leg: "Hold to lie down". Stopped with the robot's own button: no "Clear stop".
+  level. A failed leg: "Hold to lie down".
 - **After a tilt** the page sees by itself when the robot has been level for 2 s. "Clear stop" then
   checks all servos first; if one fails, the robot stays stopped.
-- **A stop made with the button on the robot is cleared only there**, because somebody may have a
-  hand under it. The page shows where the second button is.
 - Every stop says where it came from, unless it was this page.
 
 ## 10. Flows for twelve key tasks
@@ -1260,8 +1259,7 @@ the assistant's tools and in the documentation. Section 11.8 has the rules for e
 | How | one press, never a question | hold for one second; Stop interrupts it | only while stopped, at rest and level; one click and a dialog |
 | From where | every signed-in page; a program; the assistant; the button on the robot | the page in control, any page when nothing is in control or after a stop; a program or the assistant in control; the robot by itself | a signed-in page; never a program or the assistant |
 
-**Clear stop** allows motion again and moves nothing. It works on every signed-in page, or with the
-second button on the robot; never from a program, the assistant or a reconnect.
+**Clear stop** allows motion again and moves nothing. It works on every signed-in page; never from a program, the assistant or a reconnect.
 
 Which stops must be cleared: every Stop from a page, a program, the assistant or the button on the
 robot, and every stop the safety program made for a fault (a blocked joint, a servo that does not
@@ -1284,8 +1282,8 @@ values.
 | "Cooling down" | clock | lying, motors off, after a servo overheated | wait |
 | "Battery empty" | battery | lying, motors off | charge the battery |
 | "Servo power off" | plug with a stroke | the control board runs, the servos have no power | the act the robot's description names |
-| "No data" | question mark | the control board is silent | the Stop button on the robot |
-| "Reconnecting...", "No connection" | spinner; crossed signal | the page cannot reach the robot | Retry; the Stop button on the robot |
+| "No data" | question mark | the control board is silent | the power switch; the robot drops |
+| "Reconnecting...", "No connection" | spinner; crossed signal | the page cannot reach the robot | Retry; the power switch, and the robot drops |
 
 - The state reaches the page 10 times a second. Older than 1 s it is replaced by "No data", or by "No
   connection" if the page has lost the robot.
@@ -1300,12 +1298,12 @@ values.
 |---|---|---|---|
 | 0 to 0.5 s | "Sending stop..." | | |
 | 0.5 to 2 s without an answer | "Still sending stop..." | | |
-| no answer after 2 s; at once if the connection is already known to be lost | red, triangle: "Robot may still be moving" | "It didn't respond to Stop. Press the Stop button on the robot." Then smaller: "Still trying to reach the robot. Last resort: turn off its power switch. The robot will drop." With a picture of where the button is | none; it cannot be closed |
+| no answer after 2 s; at once if the connection is already known to be lost | red, triangle: "Robot may still be moving" | "It didn't respond to Stop. If it moves, turn off its power switch. The robot will drop." Where the switch is. Then: "Still trying to reach the robot." | none; it cannot be closed |
 | confirmed, feet still going down | "Stopping..." | | |
 | stopped on this page | "Stopped", with the time | "Standing with motors on." or "Motors off." | Clear stop; Hold to lie down; Turn off motors... |
 | stopped elsewhere | "Stopped from laptop"; "Stopped by assistant"; "Stopped by program gait-test" | the same | the same |
 | the computer restarted while the robot stood with its motors on | "Stopped: robot restarted" | "Somebody may have stopped it before. Look at the robot, then clear the stop." | Clear stop; Hold to lie down; Turn off motors... |
-| the robot's own button | "Stopped at the robot" | "To clear it, hold the second button on the robot for 2 seconds." With a picture of it | Hold to lie down; Turn off motors... |
+| the robot's own button | "Stopped at the robot" | "Standing with motors on." or "Motors off." | Clear stop; Hold to lie down; Turn off motors... |
 | tilted | red: "Stopped: robot is tilted" | "Support the body and set it on level ground." | none |
 | level again | "Stopped: robot is level again" | "Make sure all six feet are on the ground, then clear the stop." | Clear stop; Hold to lie down; Turn off motors... |
 | tilted before, and the tilt sensor fell silent | red: "Stopped: robot was tilted" | "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level." | Clear stop; Hold to lie down; Turn off motors... |
@@ -1320,8 +1318,6 @@ values.
 - While clearing, the button reads "Clearing..." or, after a tilt, "Checking servos...". Then the
   banner closes and a short note says "Stop cleared". On failure, in the banner: "Couldn't clear the
   stop. Try again."
-- The robot accepts its second button after 1.5 s; the text says 2 because that is easier to do and
-  always long enough.
 - If the robot's web program answers and its safety program does not, the body reads: "The robot's
   safety program isn't responding. Turn off the power switch. The robot will drop."
 
@@ -1390,7 +1386,7 @@ events are shown in the computer's own time.
 
 | Situation | Text |
 |---|---|
-| Connection lost | "Connection lost". "Reconnecting... To stop the robot, use the button on the robot." If it was moving: "It should stop by itself, but this page can't confirm it." [Retry] |
+| Connection lost | "Connection lost". "Reconnecting..." If it was moving: "It should stop by itself, but this page can't confirm it." Then: "If the robot must stop now, turn off its power switch. The robot will drop." [Retry] |
 | Connection back | short note: "Reconnected" |
 | The page takes control for the first time on this computer | short note: "Keep this page open. The robot lies down if you leave it." |
 | Nothing in control while standing | "Lying down in 7 s" [Keep standing] |
@@ -1613,6 +1609,8 @@ cost small:
 - **Beside is not hidden.** A page that shares the screen with a terminal stays in control; only a
   motion control that is pressed is let go when the window loses focus.
 - **Every visible page counts down** to an automatic lie-down and offers "Keep standing".
+- **The page says why.** Back in front, it says until it is in control again: "You left this page, so it gave up
+  control. With nobody in control for 10 seconds, the robot lies down."
 - **The record has no hole.** Charts read the robot's own record, and a recording gets a marker
   when the robot lay down by itself during it.
 - A sign-in does not end while its page is open.
@@ -1919,4 +1917,4 @@ are the stack's names. "Safety program" is the guard.
 
 - The assistant moves the robot only while a signed-in page of the owner is visible on some computer
   (section 12.6).
-- Stop on the page needs a sign-in; the button on the robot serves everybody else (section 7.2).
+- Stop on the page needs a sign-in; the power switch serves everybody else (section 7.2).

@@ -56,6 +56,10 @@ describe('moving', () => {
     await pass(1500);
     expect(line.robot.holder).toBeUndefined();
     expect(line.robot.status).toBe('watching');
+    line.live.setVisible(true);
+    expect(line.live.view.left).toBe(true); // the page says why
+    await inControl();
+    expect(line.live.view.left).toBe(false);
   });
   it('gives back control that arrives after the page was hidden', async () => {
     line.robot.standNow();

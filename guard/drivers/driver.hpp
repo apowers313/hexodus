@@ -39,7 +39,6 @@ struct Gamepad {
   std::vector<bool> buttons;
 };
 enum class Supply : std::uint8_t { on, off, not_known };  // of the servos
-enum class Button : std::uint8_t { stop, clear };
 enum class Fault : std::uint8_t { bad_checksum, bytes_lost };
 struct Sound {
   double seconds;
@@ -56,7 +55,7 @@ class EventSink {  // what the driver tells the guard
   virtual void imu(const ImuSample&) = 0;
   virtual void battery(double volts, Time taken) = 0;
   virtual void supply(Supply) = 0;
-  virtual void button(Button, Time now) = 0;
+  virtual void stop_button(Time now) = 0;
   virtual void gamepad(const Gamepad&) = 0;
   virtual void fault(Fault) = 0;
 };

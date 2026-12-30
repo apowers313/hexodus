@@ -103,12 +103,7 @@ def _down(robot: Simulation, page: Talk) -> None:
     until(lambda: _state(robot)["status"] not in ("moving", "settling"))
     if _state(robot)["status"] == "stopped":
         until(lambda: page.state["status"] == "stopped")
-        if page.state["last_stop"]["by"]["kind"] == "button":
-            assert page.ask("clear_stop")["error"] == "stopped_at_robot"
-            robot.hardware.press(2, 2.0)
-            until(lambda: page.state["status"] == "watching", 5)
-        else:
-            page.do("clear_stop")
+        page.do("clear_stop")
     if _state(robot)["status"] != "lying_down":
         page.lie_down()
     until(lambda: _state(robot)["force"] == "limp" and _state(robot)["status"] == "watching", 20)

@@ -13,14 +13,13 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `no_lease` | 409 | This client is not in control. Take control first. |
 | `held_by_other` | 409 | Somebody else is in control. |
 | `not_armed` | 409 | Motion is not allowed yet. Arm the robot first. |
-| `stopped` | 409 | The robot is stopped. Clear the stop on the page or with button K2. |
+| `stopped` | 409 | The robot is stopped. Clear the stop on the page. |
 | `locked_hot` | 409 | A servo is too hot. Wait until it has cooled. |
 | `locked_battery` | 409 | The battery is too low. Charge it. |
 | `supply_off` | 409 | The servos have no power. Switch the servo supply on. |
 | `outside_limits` | 422 | That is outside the limits of this robot. |
 | `too_old` | 409 | The request came too late, or the connection is too slow. |
 | `not_stopped` | 409 | That is possible only while the robot is stopped. |
-| `stopped_at_robot` | 409 | The robot was stopped with its own button. Clear the stop there. |
 | `newer_stop` | 409 | The robot was stopped again in the meantime. Look at the new stop first. |
 | `board_not_known` | 503 | The control board does not answer. The state of the robot is not known. |
 | `busy` | 409 | The robot is busy with something else. Try again in a moment. |

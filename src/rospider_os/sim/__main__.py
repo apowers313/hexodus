@@ -1,7 +1,6 @@
 """A whole simulated robot on this computer. Type a command while it runs:
 
 k1                  press the stop button of the control board
-k2                  hold its other button for 2 seconds, which clears a stop
 fault NAME [JOINT]  begin a fault
 clear NAME [JOINT]  end it
 quit                lie down and end, like Ctrl-C
@@ -18,8 +17,6 @@ from rospider_os import clock
 from rospider_os.sim import FAULTS, ComputerTooLate, Simulation, SimulationFailed
 from rospider_os.sim.run import GIVE_UP
 from rospider_os.tomlfile import FileRefused
-
-HOLD = 2.0  # seconds, as the page tells the person at the robot
 
 
 def fault(text: str) -> tuple[str, str, float]:
@@ -63,15 +60,13 @@ def obey(robot: Simulation, line: str) -> bool:
             return False
         case ["k1"]:
             robot.hardware.press(1)
-        case ["k2"]:
-            robot.hardware.press(2, HOLD)
         case ["fault" | "clear" as change, name, *joint] if len(joint) < 2:
             try:
                 (robot.hardware.fault if change == "fault" else robot.hardware.clear)(name, *joint)
             except ValueError as mistake:
                 print(mistake)
         case _:
-            print("Commands: k1, k2, fault NAME [JOINT], clear NAME [JOINT], quit")
+            print("Commands: k1, fault NAME [JOINT], clear NAME [JOINT], quit")
     return True
 
 

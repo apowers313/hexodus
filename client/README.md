@@ -34,7 +34,7 @@ simulator and an SSH tunnel.
 
 When a program dies or falls silent, the robot settles by itself. After `ControlLost` or `ConnectionLost` the package never
 takes control again on its own. `robot.stop()` works without control and from every thread. It asks a program to act, so it
-is **not an emergency stop**. A stop is cleared by a person: on the page, or with a button on the robot.
+is **not an emergency stop**. A stop is cleared by a person: on the page.
 
 A walk that is too fast is slowed down: `robot.description.max_speed` says to what, and `walk()` returns the speed it had. A key
 can have 4 sensor connections at a time, one for each stream; a fifth is refused with the code `busy`.

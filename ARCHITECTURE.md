@@ -574,7 +574,7 @@ sequenceDiagram
   end
   G->>B: body at rest, lifted feet go down, all hold
   G-->>A: stopped, with source, time and reason
-  Note over G: cleared on a page or with button K2,<br/>and clearing moves nothing
+  Note over G: cleared on a page,<br/>and clearing moves nothing
 ```
 
 **How fast** (calculated, from arrival at the robot at 0.15 m/s): braking begins after at most 65 ms, that is 16 ms of moves already on the wire, 16 ms of braking targets and
@@ -663,7 +663,7 @@ sequenceDiagram
 **A missing control board is a state ("not known"), not a failed start**, so page and sensors work without it. A board that answers for the first time is treated as at a start.
 
 **After a restart of the computer the robot assumes that somebody had stopped it.** If the guard finds no notes in `/run/rospider/guard`, all joints answer, the posture is not lying and `force` is not `limp`, it starts in Stopped, treated as a person's stop, with the
-reason "restarted, earlier stop not known". It is cleared on a page or with K2. Otherwise a robot that stood through a hang would be lowered after 10 s, perhaps onto the hand for which somebody had pressed Stop.
+reason "restarted, earlier stop not known". It is cleared on a page. Otherwise a robot that stood through a hang would be lowered after 10 s, perhaps onto the hand for which somebody had pressed Stop.
 If a servo cannot say whether it holds (trial 3), it counts as holding.
 
 If the settings hold a mistake, the last good ones stay in use so that page and sensors work, the guard refuses to arm, and page and system log name the line (section 13.2). If there are no good ones yet, the guard starts with
@@ -752,14 +752,15 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 | ROS programs, together one client | yes | no | yes | yes | no |
 | Assistant | only while the owner allows it | no | yes | no | no |
 | Button K1 on the robot | -- | -- | yes | no | no |
-| Button K2, held for 1.5 s | -- | -- | -- | no | clears a stop only |
+| Button K2 on the robot | -- | -- | -- | -- | nothing; never hold it, see below |
 | The robot itself | -- | ends any lease | yes | no | no |
 
 - **How the guard knows who is speaking.** Each door has its own Unix socket, and file permissions decide which system account may connect. The kernel also tells
   the guard the account of the caller [S3]. Only `web` may say which computer or program a connection speaks for, because it has checked the sign-in.
 - **Every signed-in page is the owner.** There are no roles. A browser left signed in on an unlocked computer can do everything a page can do.
-- **Clearing a stop on a page gives that page the lease, in the same step.** Otherwise a waiting program could take it in the moment between the two. Nothing moves. After
-  a stop is cleared with K2 the robot sounds for 2 s, and only then can a program, ROS or the assistant take the lease, because a person stands at the robot. A page can take it at once.
+- **Clearing a stop on a page gives that page the lease, in the same step.** Otherwise a waiting program could take it in the moment between the two. Nothing moves.
+- **Never hold button K2.** On the one robot we tried, holding it for about 2 s made the control board move the legs by itself, like a walk, for 9 s, against the targets of the guard (2026-12-30).
+  The guard ignores K2 and cannot switch this off. It holds against it by sending its own targets again (section 10.4), which was tried only in the simulator. The published firmware does not show it; the board probably runs another version. Nobody has tried a long press of K1.
 - **Permission for the assistant** is given on any page, for 10 minutes. It ends early on Stop, on a take-over, and 3 s after the last visible page of the owner is
   gone. It also ends when the robot has lain down, because the assistant cannot arm. The page that allows it takes the lease, whoever had it, arms the robot and hands the lease over. One movement lasts at most 10 s and is announced by a sound. The guard sees to both: the first wish of the assistant that would move the robot from rest is accepted, but the guard sounds for 1 s before it passes it on; and after 10 s in `moving` its wishes count as empty until one is empty.
 - **Gamepad.** In the first release it is only *shown* (state and the ROS topic `joy`); it does not drive. The board may go on repeating the last report of a gamepad that is
@@ -820,8 +821,8 @@ stateDiagram-v2
    sound. If a person stops *that* lie-down, perhaps because a hand is caught, the robot holds and does not try again by itself. It says when the servos will probably let go,
    and offers "Lie down" and "Turn off motors". This too survives a restart of the guard.
    Turning off a motor makes the stop a person's as well, because something may be caught there. That motor stays off until somebody arms the robot or asks it to lie down: when it lies down by itself, the other servos bring it down.
-5. **A stop from button K1 is cleared at the robot**, with button K2. The person who pressed it may have a hand under the robot. Pressing K1 while a stop is latched turns it into a stop from K1. No later stop changes that.
-   Which stop is latched decides only who may clear it: every Stop halts a lie-down, whoever stopped the robot before. K2 is refused like a page while the robot is tilted or still moves.
+5. **Only a person at a page clears a stop**, whoever made it, also one from button K1. K1 is small and sits inside the body, out of reach on a robot that moves, so it needs no rule of its own. It is a short press.
+   A stop from a page or K1 replaces every older one; a weaker one, from a program or the guard, does not replace theirs. Every Stop halts a lie-down, whoever stopped the robot before.
 6. **A latched stop survives a restart of the guard**; it is kept in memory in `/run/rospider/guard`, where only the guard can write. After a restart of the computer, section 9.5 applies.
 7. **A servo that let go from heat** comes back by itself when cooler (read). Until a person arms again, its target is kept equal to its measured position, so it does not jump.
 8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed or a pose is refused with
@@ -853,6 +854,7 @@ After such a halt the 10 s without anybody in control begin again, so the robot 
 | The driver reports that the servo supply is off | "Servo supply off"; arming refused |
 | No tilt data for 0.5 s while the servo supply is on | Refuse new walking; name it |
 | A joint far from its target. Each reading is compared with the target valid when it was read, summed over one step cycle or 1 s, whichever is longer. The sum starts anew when a lie-down or arming begins. A joint held in the middle of a swing of few degrees is not found | Stop; name the joint; set its target to where a reading of the last round finds it; offer to turn off this joint's motor |
+| At rest, a joint that answers and holds is farther from its target than `blocked_at` | Something moved it: a push, or another program of the control board. Until 1 s after the last such reading the guard sends the targets of all joints again, 30 times a second. To a servo that is only pressed this says nothing new. If the joint does not come back, the row about a blocked joint applies. In the simulator, a walk played by the board turned a standing robot by 6 degrees instead of 59. Never tried on a robot |
 | A servo silent 3 times in a row | Stop; name it. When a servo answers again, even after one missed question, its last targets may not have arrived: in a robot at rest a joint farther from its target than `blocked_at` is held where it is found, otherwise its target is sent again. Less than that may be the weight of the robot, which would sink with every lost answer. The board itself says that a servo is silent. An answer that is lost or late, as on a busy computer, counts only when nothing has come from that servo for 1 s. When all are silent and motion data has ended too, probably the supply was switched off: the guard waits up to 2.5 s for the board to say so |
 | A plan missing: one round / two rounds / three rounds | Second target of the last plan / its ending begins / stop latched, "walking program silent". This counts only while the robot moves by plans, not while the guard plays a stored list. While it stands without motion connected, nothing is latched and walking is refused |
 | Body tilted more than 35 degrees | Stop. Until the body has been level for 2 s, requests to clear the stop, lie down or turn off the motors are refused: on an edge the robot would fall. Clearing then checks first that every servo answers. When the tilt sensor has been silent for 5 s, its last value refuses nothing any more: a person looks, and clearing the stop says that the robot stands level. New walking stays refused, and until then the robot does not lie down merely because nobody is there |
@@ -1185,8 +1187,7 @@ A `result` that says `ok: false` carries `error` and, where they apply, `part` a
 | `state` is `not_known`: everything but `stop`, `release` and `end_permission` | `board_not_known` |
 | A stop is latched: `take`, `arm`, `stand`, `wish`, `allow_assistant` | `stopped` |
 | No stop is latched: `clear_stop`, `motors_off` | `not_stopped` |
-| The stop came from button K1: `clear_stop` on a page | `stopped_at_robot` |
-| Settling, a stored motion, another `take` that waits, the 2 s of sound after K2 (not for a page), or a lock of the update service (`arm`) | `busy` |
+| Settling, a stored motion, another `take` that waits, or a lock of the update service (`arm`) | `busy` |
 | `motors_off` with a code that is older than 60 s, or given in another state | `too_old` |
 | The settings hold a mistake, or are looser than the robot file | `settings_refused` |
 | The robot has no such joint or action | `not_supported`, with `part` |
@@ -1625,7 +1626,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 {"error":{"code":"held_by_other","message":"The desktop is in control since 14:02.","holder":{"kind":"page","name":"Desktop"}}}
 ```
 
-Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `not_calibrated`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `stopped_at_robot`, `part_missing`, `motion_missing`, `motors_on`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
+Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `not_calibrated`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `part_missing`, `motion_missing`, `motors_on`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
 (for example `silent`; `idle`: 5 minutes without a command; `taken_over`, `lay_down`, `new_key`, `permission_ended`, `robot_restarted`) and `by`. A test compares these codes with those the Python package knows.
 
 **The page** follows its design, [`docs/page-design.md`](docs/page-design.md). Home is built around the robot's body. It works in current Chrome, Edge, Firefox and Safari on a computer, in a window at

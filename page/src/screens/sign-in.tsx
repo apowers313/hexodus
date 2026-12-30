@@ -91,14 +91,16 @@ export function AboutStop() {
           <b>STOP halts the robot. It stays standing.</b>
         </p>
         <p>
-          STOP needs a connection. It is not an emergency stop. If the page can't reach the robot, use the button on the
-          robot{info.texts.stop_button ? `: ${info.texts.stop_button}` : ''}.
+          STOP needs a connection. It is not an emergency stop. If the page can't reach the robot, turn off the power
+          switch{info.texts.supply_switch ? ` (${info.texts.supply_switch})` : ''}. The robot drops.
         </p>
-        <p>
-          Keep hands away from the legs unless the page says "Motors off". Turning off the power switch makes the robot
-          drop.
-        </p>
-        <Where info={info} button="stop_button" />
+        <p>Keep hands away from the legs unless the page says "Motors off".</p>
+        {info.texts.stop_button && (
+          <p>
+            The robot has a small stop button too: {info.texts.stop_button}. Don't reach for it while the robot moves.
+          </p>
+        )}
+        <Where info={info} />
       </div>
     </div>
   );

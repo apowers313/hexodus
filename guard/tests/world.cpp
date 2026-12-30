@@ -144,7 +144,7 @@ void TestBoard::pass(double seconds, EventSink& out) {
     answers_.clear();
     return;
   }
-  for (const Button button : std::exchange(buttons_, {})) out.button(button, now);
+  if (std::exchange(stop_pressed_, false)) out.stop_button(now);
   if (now >= next_battery_) {
     next_battery_ = now + 1;
     out.heard(now);

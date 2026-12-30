@@ -5,6 +5,7 @@ In page/: npm run simulated [-- ARGUMENTS OF PLAYWRIGHT]     after: npm run buil
 """
 
 import contextlib
+import json
 import os
 import socket
 import subprocess
@@ -16,9 +17,11 @@ from pathlib import Path
 
 from rospider_host.files import Place, write_json
 from rospider_host.update import Service
+from rospider_os.messages import parse
 from rospider_os.sim import Simulation
 from rospider_os.sim.__main__ import obey
 from rospider_os.sim.world import World
+from rospider_os.transport import BlockingLines
 
 RELEASE = "0.4.1"
 PAGE = Path(__file__).resolve().parent.parent
@@ -32,6 +35,22 @@ def turn(robot: Simulation, end: str) -> None:
             servos.angle[i] = servos.wanted[i] = {"lower": joint.limits[0], "upper": joint.limits[1], "zero": 0.0}[end]
 
 
+def clear_stop(robot: Simulation) -> None:
+    """As a page does it, and gone again at once."""
+    lines = BlockingLines(robot.run / "guard/web.sock")
+    with contextlib.closing(lines):
+        lines.send(b'{"t":"hello","v":1,"kind":"page","name":"Home"}\n')
+        end, asked = time.monotonic() + 3, False
+        while time.monotonic() < end:
+            for line in lines.wait(0.1):
+                message = parse("web.sock.out", line)
+                if message.t == "result":
+                    return
+                if message.t == "state" and not asked:
+                    asked = True
+                    lines.send(json.dumps({"t": "clear_stop", "v": 1, "id": 1, "seen": message.round}).encode() + b"\n")
+
+
 def home(robot: Simulation) -> None:
     """The robot lies without a stop where it began, and so does the loose block, whatever the test before left behind.
     Else each test walks it on, until a leg presses against furniture and the guard rightly calls a knee blocked."""
@@ -42,7 +61,7 @@ def home(robot: Simulation) -> None:
         if time.monotonic() > end:
             raise TimeoutError(f"The robot does not come to rest: {state}")
         if state.get("status") == "stopped":
-            obey(robot, "k2")
+            clear_stop(robot)
         time.sleep(0.1)
         state = robot.witness.state
     body = robot.hardware.body
