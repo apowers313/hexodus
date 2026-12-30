@@ -9,4 +9,6 @@ cd "$(dirname "$0")/.."
   npm run build
 )
 rm -f dist/rospider_*.whl
-for package in . client; do tools/dev uv build --wheel --out-dir dist "$package"; done
+for package in . client; do
+  tools/dev uv build --wheel --out-dir dist --build-constraints tools/build-requirements.txt --require-hashes "$package"
+done
