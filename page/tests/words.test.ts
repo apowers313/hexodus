@@ -50,6 +50,16 @@ it('does not call a robot level whose tilt sensor is silent', async () => {
   const state = view.state && { ...view.state, warnings: [{ code: 'no_tilt' }] };
   expect(stopInfo({ ...view, state }, line.robot.info, [])?.title).toBe('Stopped: robot was tilted');
 });
+it.each([
+  [[{}], 'The joints are not calibrated'],
+  [[{ part: 'left_front_knee' }], 'Left front knee is not calibrated'],
+  [[{ part: 'left_front_knee' }, { part: 'right_rear_knee' }], '2 joints are not calibrated'],
+])('says what is not calibrated: %j', async (parts, title) => {
+  await words('standing');
+  const { view } = line.live;
+  const state = view.state && { ...view.state, warnings: parts.map((p) => ({ code: 'not_calibrated', ...p })) };
+  expect(faultsNow({ ...view, state }, line.robot.info, { mistakes: [] }).map((f) => f.title)).toEqual([title]);
+});
 it('says every situation of the fake robot in plain sentences', async () => {
   for (const name of Object.keys(SCENARIOS)) {
     if (/other|program|assistant|slow/i.test(name)) continue; // these need the server

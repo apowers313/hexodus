@@ -232,7 +232,8 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         break;
       }
       case 'not_calibrated':
-        add(code, 'caution', several ? `${count(list.length, 'joint is', 'joints are')} not calibrated` : `${title} is not calibrated`,
+        add(code, 'caution', several ? `${count(list.length, 'joint is', 'joints are')} not calibrated`
+          : first?.part === undefined ? 'The joints are not calibrated' : `${title} is not calibrated`,
           'The robot moves only on a stand until then.', { link: '/calibration', view: 'Calibrate' }); // prettier-ignore
         break;
       case 'motor_off': {

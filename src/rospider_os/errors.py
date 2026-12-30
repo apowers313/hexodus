@@ -104,7 +104,7 @@ REASONS: Mapping[str, str] = {
     "gone": "The client that asked has gone.",
 }
 
-# What is wrong now: `warnings` in the state. `part` names the joint, where there is one.
+# What is wrong now: `warnings` in the state. `part` names the joint; without it, all of them are meant, or the robot.
 WARNINGS: Mapping[str, str] = {
     "servo_warm": "A servo is warm. The robot does not walk until it has cooled.",
     "servo_hot": "A servo is too hot. The robot lies down and waits until it has cooled.",
@@ -114,7 +114,7 @@ WARNINGS: Mapping[str, str] = {
     "battery_flat": "The battery is almost flat. The computer shuts down.",
     "supply_off": "The servos have no power.",
     "no_tilt": "The tilt sensor sends nothing. The robot does not walk.",
-    "not_calibrated": "The joint is not calibrated.",
+    "not_calibrated": "Not calibrated. The robot moves only on a stand.",
     "settings_refused": "The settings hold a mistake. The last good ones are in use, and the robot does not move.",
     "limits_disagree": "The settings are looser than this robot allows. The robot does not move.",
     "motion_missing": "The walking program is not running.",

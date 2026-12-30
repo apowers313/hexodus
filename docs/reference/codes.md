@@ -96,7 +96,7 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `battery_flat` | The battery is almost flat. The computer shuts down. |
 | `supply_off` | The servos have no power. |
 | `no_tilt` | The tilt sensor sends nothing. The robot does not walk. |
-| `not_calibrated` | The joint is not calibrated. |
+| `not_calibrated` | Not calibrated. The robot moves only on a stand. |
 | `settings_refused` | The settings hold a mistake. The last good ones are in use, and the robot does not move. |
 | `limits_disagree` | The settings are looser than this robot allows. The robot does not move. |
 | `motion_missing` | The walking program is not running. |
