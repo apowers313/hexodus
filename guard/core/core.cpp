@@ -779,7 +779,7 @@ std::optional<JointIndex> Core::still_moving(Waiting& waiting) const {
     waiting.seen.push_back(joint.position.value_or(0));
     if (!joint.should_hold && (before.empty() || std::abs(before[j] - waiting.seen[j]) > kAtRest)) moving = j;
   }
-  if (before.empty()) waiting.first_seen = *waiting.reads_from;
+  if (before.empty()) waiting.first_seen = waiting.reads_from.value_or(0);
   return moving;
 }
 
