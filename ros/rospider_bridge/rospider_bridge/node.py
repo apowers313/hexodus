@@ -5,6 +5,7 @@ hand everything over to the first. Messages are published from the first, which 
 """
 
 import asyncio
+import inspect
 import math
 import signal
 import socket
@@ -135,9 +136,13 @@ class Bridge:
         self._joy = make(Joy, "joy", reliable(1))
         self._diagnostics = make(DiagnosticArray, "diagnostics", 10)
 
-        def velocity(message: TwistStamped, info: Any) -> None:
+        # The events executor of rclpy before 10.0.12, which the dated packages of the release still have, hands over
+        # both in one tuple (ros2/rclpy issue 1777). ros/README.md says when this may go.
+        def velocity(*given: Any) -> None:
+            message, info = given if len(given) == 2 else given[0]
             self._soon(self._on_velocity, message, bytes(info["publisher_gid"]["data"]))
 
+        velocity.__signature__ = inspect.signature(lambda message, info: None)  # asks rclpy for both
         self.node.create_subscription(TwistStamped, "cmd_vel", velocity, reliable(1))
         self.node.create_subscription(PoseStamped, "cmd_pose", lambda m: self._soon(self._on_pose, m), reliable(1))
 

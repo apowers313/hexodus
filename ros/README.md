@@ -31,6 +31,9 @@ network that holds nothing but loopback. `tools/dev python ros/simulated.py` run
 robot, once `tools/check ros` has built what it needs. The examples are tested only where their
 programs are installed; [test_examples.py](rospider_bridge/test/test_examples.py) says how.
 
+The sandbox holds the ROS packages of the release, of the day that `deploy/pins.env` names. When that day has rclpy
+10.0.12 or newer, `velocity` in `node.py` can take message and info as two arguments again.
+
 ## From a laptop
 
 `laptop.launch.py` forwards the robot's sockets through SSH. The account that SSH opens on the robot must be in the
