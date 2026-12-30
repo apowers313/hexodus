@@ -150,9 +150,9 @@ export function BodyDrawing({
     </svg>
   );
 }
-/** Where a button of the robot is: in words, and on the robot from above when its place is known. */
-export function Where({ info, button }: { info: RobotInfo; button: 'stop_button' | 'clear_button' }) {
-  const here = info.places?.[button];
+/** Where the robot's own stop button is, on the robot from above, when its place is known. */
+export function Where({ info }: { info: RobotInfo }) {
+  const here = info.places?.stop_button;
   if (!here) return null;
   return (
     <figure className="where">

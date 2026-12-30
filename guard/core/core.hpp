@@ -68,7 +68,7 @@ class Core final : public EventSink {
   void imu(const ImuSample& sample) override;
   void battery(double volts, Time taken) override;
   void supply(Supply supply) override;
-  void button(Button button, Time now) override;
+  void stop_button(Time now) override;
   void gamepad(const Gamepad& pad) override { gamepad_ = pad; }
   void fault(Fault fault) override;
 
@@ -94,7 +94,7 @@ class Core final : public EventSink {
   struct Waiting {  // a command whose result comes later
     enum class For : std::uint8_t { take, arm, lie_down, clear_stop, allow };
     For what;
-    ClientNumber client;  // 0: button K2 or the guard itself
+    ClientNumber client;
     std::optional<std::int64_t> id;
     ClientNumber assistant = 0;
     bool settles = false;            // until the robot is at rest
@@ -131,7 +131,7 @@ class Core final : public EventSink {
   JointSet advance_lying(Time now);
   void finish_start(Time now);
   void latch(const Party& by, std::string reason, std::optional<JointIndex> part, Time now);
-  void clear_stop(ClientNumber client, Time now);
+  void clear_stop(Client& client, Time now);
   void settle(std::string_view reason, const std::optional<Party>& by, Time now);
   void settled(Time now);
   void lose_control(std::string_view reason, const std::optional<Party>& by, Time now);
@@ -184,7 +184,6 @@ class Core final : public EventSink {
   }
   Refusal refuse_by_state(Action action) const;  // before the lease and the age of a command are looked at
   Refusal refuse_by_rules(Action action) const;  // after that
-  Refusal refuse_k2() const;                     // as for a page's clear_stop, but also for a stop from K1
   Refusal refuse_holding() const;                // reasons not to make limp servos hold
 
   // state.cpp: what clients are told
@@ -251,8 +250,7 @@ class Core final : public EventSink {
   std::optional<Time> nobody_since_;
   bool nobody_sounded_ = false;
 
-  Time sound_until_ = 0;       // before a movement that needs one: stand-up of a program, ending after a restart
-  Time only_pages_until_ = 0;  // after K2
+  Time sound_until_ = 0;  // before a movement that needs one: stand-up of a program, ending after a restart
   Time on_stand_until_ = 0;
   std::optional<Time> assistant_waits_;  // its first wish is passed on then
   std::optional<Time> assistant_moves_;  // since

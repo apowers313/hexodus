@@ -62,7 +62,7 @@ class TestBoard final : public BoardDriver {
   }
 
   void pass(double seconds, EventSink& out);  // servos move, the board reports
-  void press(Button button) { buttons_.push_back(button); }
+  void press_stop() { stop_pressed_ = true; }
 
   std::vector<Servo> servos;
   std::vector<Move> moves;
@@ -83,7 +83,7 @@ class TestBoard final : public BoardDriver {
   const HandClock& clock_;
   const Robot& robot_;
   std::deque<Wanted> answers_;
-  std::vector<Button> buttons_;
+  bool stop_pressed_ = false;
   Time next_imu_ = 0, next_battery_ = 0;
 };
 

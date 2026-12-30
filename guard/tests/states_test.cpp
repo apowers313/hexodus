@@ -549,32 +549,22 @@ TEST_CASE("lying down when it lies limp already does nothing") {
   CHECK(world.board.moves.empty());
 }
 
-TEST_CASE("K1 stops, and only K2 clears that; K1 replaces every other stop") {
+TEST_CASE("a page clears a stop from K1 like its own, and nobody else does") {
   Walking world;
-  world.page.tell({{"t", "stop"}, {"reason", "stop_button"}});
-  world.run(0.3);
-  world.board.press(Button::stop);
+  world.board.press_stop();
   world.run(0.3);
   CHECK(world.page.state()["last_stop"]["by"]["kind"] == "button");
-  world.page.tell({{"t", "stop"}, {"reason", "later"}});
-  world.run(0.3);
-  CHECK(world.page.state()["last_stop"]["by"]["kind"] == "button");
-  CHECK(world.page.ask({{"t", "clear_stop"}})["error"] == "stopped_at_robot");
-  CHECK(world.page.state()["cannot"]["clear_stop"] == "stopped_at_robot");
-
+  CHECK_FALSE(world.page.state()["cannot"].contains("clear_stop"));
+  for (TestClient other : {world.join(Door::ros), world.join(Door::web, "program"), world.join(Door::web, "assistant")})
+    CHECK(other.ask({{"t", "clear_stop"}})["error"] == "not_allowed");
+  world.run(20);
+  CHECK(world.status() == "stopped");  // a person stopped it: nobody's absence lies it down
   const auto moves = world.board.moves.size();
-  world.board.press(Button::clear);
+  const auto id = world.page.next_id;
+  world.page.ask({{"t", "clear_stop"}});
   REQUIRE(world.until([&] { return world.status() == "watching"; }, 3));
+  CHECK(world.page.result(id)["ok"] == true);
   CHECK(world.board.moves.size() == moves);
-  CHECK(world.page.state()["holder"].is_null());
-  REQUIRE(world.board.sounds.size() == 1);
-  CHECK(world.board.sounds[0].second == 2);
-  // For the time of the sound a program waits; a person at a page does not.
-  TestClient ros = world.join(Door::ros);
-  CHECK(ros.ask({{"t", "take"}})["error"] == "busy");
-  CHECK(world.page.ask({{"t", "take"}})["ok"] == true);
-  world.run(2.1);
-  CHECK(ros.ask({{"t", "take"}})["error"] == "held_by_other");
 }
 
 TEST_CASE("turning off the motors: only stopped, only a page, only after a confirmation") {
@@ -681,7 +671,7 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
     CHECK(world.board.moves.size() == moves);
   }
   SUBCASE("stopped by K1") {
-    world.board.press(Button::stop);
+    world.board.press_stop();
     world.run(0.3);
     world.start();
     page = world.new_page();
@@ -689,7 +679,7 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
     CHECK(page.state()["status"] == "stopped");
     CHECK(page.state()["last_stop"]["reason"] == "button_k1");
     CHECK(page.state()["force"] == "holding");
-    world.board.press(Button::clear);
+    page.ask({{"t", "clear_stop"}});
     world.run(1);
     CHECK(page.state()["status"] == "watching");
     world.start();
@@ -715,8 +705,8 @@ TEST_CASE("a stop halts a lie-down whatever stop is latched already, and the str
   TestClient ros = world.join(Door::ros);
   std::string kind = "page";
   SUBCASE("page, then a program") { world.page.tell({{"t", "stop"}}); }
-  SUBCASE("K1, then a page") {
-    world.board.press(Button::stop);
+  SUBCASE("K1, then a program") {
+    world.board.press_stop();
     kind = "button";
   }
   world.run(0.5);
@@ -724,7 +714,7 @@ TEST_CASE("a stop halts a lie-down whatever stop is latched already, and the str
   REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
   world.run(0.9);
   REQUIRE(world.status() == "lying_down");
-  CHECK((kind == "page" ? ros : world.page).ask({{"t", "stop"}})["ok"] == true);
+  CHECK(ros.ask({{"t", "stop"}})["ok"] == true);
   const auto moves = world.board.moves.size();
   world.run(30);
   CHECK(world.status() == "stopped");
@@ -783,19 +773,19 @@ TEST_CASE("a stop before the first look at the joints is over counts like any ot
     world.start();
     page = world.new_page();
     world.run(0.05);
-    world.board.press(Button::stop);
+    world.board.press_stop();
     world.run(4);
     CHECK(page.state()["last_stop"]["by"]["kind"] == "button");
   }
   SUBCASE("a page after an older stop of K1") {
     world.run(3);
-    world.board.press(Button::stop);
+    world.board.press_stop();
     world.run(1);
     world.start();
     page = world.new_page();
     page.tell({{"t", "stop"}});
     world.run(4);
-    CHECK(page.state()["last_stop"]["by"]["kind"] == "button");
+    CHECK(page.state()["last_stop"]["by"]["kind"] == "page");
   }
   CHECK(page.state()["status"] == "stopped");
   std::filesystem::remove_all(folder);

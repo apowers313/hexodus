@@ -204,7 +204,7 @@ def test_the_guard_dies_in_mid_step_and_puts_the_feet_down_once() -> None:
         assert robot.witness.state["status"] in {"settling", "watching"}
 
 
-def test_k1_and_k2() -> None:
+def test_a_page_clears_a_stop_of_k1_and_k2_clears_nothing() -> None:
     with simulated() as robot, contextlib.closing(Page(robot)) as page:
         page.stand_up()
         page.walk(0.5)
@@ -212,8 +212,10 @@ def test_k1_and_k2() -> None:
         page.lease = ""
         page.until(lambda: page.state["status"] == "stopped", 3)
         assert page.state["last_stop"]["by"]["kind"] == "button"
-        assert page.ask("clear_stop")["error"] == "stopped_at_robot"
         robot.hardware.press(2, 2.0)
+        page.rest(3)
+        assert page.state["status"] == "stopped"
+        assert page.ask("clear_stop")["ok"]
         page.until(lambda: page.state["status"] == "watching", 5)
 
 
@@ -232,7 +234,7 @@ def test_a_stop_of_a_page_halts_the_lie_down_that_followed_k1() -> None:
         held = page.state["measured"]
         page.rest(3)
         assert page.state["force"] == "holding"
-        assert page.state["last_stop"]["by"]["kind"] == "button"
+        assert page.state["last_stop"]["by"]["kind"] == "page"
         assert max(abs(a - b) for a, b in zip(held, page.state["measured"], strict=True)) < 0.03
 
 

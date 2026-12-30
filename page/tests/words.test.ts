@@ -44,6 +44,10 @@ it.each([
   expect(said).toMatchObject({ state, faults: [...faults] });
   expect(said.stop).toBe(stop);
 });
+it('offers to clear a stop made with the button on the robot', async () => {
+  await words('stoppedAtRobot');
+  expect(line.live.view.state?.cannot).not.toHaveProperty('clear_stop');
+});
 it('does not call a robot level whose tilt sensor is silent', async () => {
   await words('levelAgain');
   const { view } = line.live;

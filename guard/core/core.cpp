@@ -25,7 +25,6 @@ constexpr double kNobody = 10;
 constexpr double kSoundAlone = 2;   // before the robot moves by itself
 constexpr double kSoundPerson = 5;  // the same after a person's stop
 constexpr double kSoundShort = 0.5;
-constexpr double kAfterK2 = 2;
 constexpr double kAssistantMoves = 10;
 constexpr double kHelloWithin = 5;
 constexpr double kNotesCount = 5;  // how old a walk may be that a restarted guard finishes
@@ -44,8 +43,7 @@ constexpr std::size_t kConnections = 16;  // for each socket
 Party guard_itself() { return {"guard", "guard"}; }
 
 int rank(const Party& by, std::string_view why) {  // who may replace whose stop
-  if (by.kind == "button") return 3;
-  if (by.kind == "page" || (by.kind == "guard" && why == reason::restarted)) return 2;
+  if (by.kind == "button" || by.kind == "page" || (by.kind == "guard" && why == reason::restarted)) return 2;
   return 1;
 }
 
@@ -233,18 +231,7 @@ void Core::supply(Supply supply) {
   status_ = stopped_ ? Status::stopped : Status::watching;
 }
 
-void Core::button(Button button, Time now) {
-  if (button == Button::stop) {
-    latch({"button", "K1"}, std::string(reason::button_k1), std::nullopt, now);
-    return;
-  }
-  // K2 is not refused with words: the display goes on saying "Stopped".
-  if (!stopped_ || waiting_) return;
-  if (refuse_k2()) return;
-  Waiting waiting{Waiting::For::clear_stop, 0, {}, 0, false, {}};
-  if (health_.supply() != Supply::off) waiting.reads_from = now;
-  start_waiting(waiting, now);
-}
+void Core::stop_button(Time now) { latch({"button", "K1"}, std::string(reason::button_k1), std::nullopt, now); }
 
 void Core::fault(Fault fault) {
   if (fault == Fault::bad_checksum) ++count_.bad_checksums;
@@ -667,22 +654,15 @@ void Core::latch(const Party& by, std::string why, std::optional<JointIndex> par
   }
 }
 
-void Core::clear_stop(ClientNumber number, Time now) {
+void Core::clear_stop(Client& client, Time now) {
   stopped_ = false;
   will_.no_lying = false;
   tilted_ = false;  // when the sensor is silent, whoever clears the stop has seen that the robot stands level
   off_code_.reset();
   note_stop();
   status_ = Status::watching;
-  Client* client = find(number);
-  const Party by = client != nullptr ? client->who : Party{"button", "K2"};
-  event(event::stop_cleared, {{"by", {{"kind", by.kind}, {"name", by.name}}}}, now);
-  if (client != nullptr) {
-    give_control(*client, now);
-  } else {
-    only_pages_until_ = now + kAfterK2;
-    sound(kAfterK2, now);
-  }
+  event(event::stop_cleared, {{"by", {{"kind", client.who.kind}, {"name", client.who.name}}}}, now);
+  give_control(client, now);
 }
 
 const Holder& Core::give_control(Client& client, Time now) {
@@ -817,7 +797,7 @@ void Core::cancel_waiting(const Refusal& why, Time now) {
   if (!waiting_) return;
   const Waiting waiting = *waiting_;
   waiting_.reset();
-  if (waiting.client != 0) refused(waiting.client, waiting.id, why, now);
+  refused(waiting.client, waiting.id, why, now);
 }
 
 void Core::finish_waiting(Time now) {
@@ -842,9 +822,9 @@ void Core::finish_waiting(Time now) {
       begin_lying("", kSoundShort, false, now);
       break;
     case Waiting::For::clear_stop:
-      why = client != nullptr ? refuse(Action::clear_stop) : refuse_k2();
+      why = refuse(Action::clear_stop);
       if (why) break;
-      clear_stop(waiting.client, now);
+      clear_stop(*client, now);
       if (authority_.holder) more["lease"] = authority_.holder->lease;
       break;
     case Waiting::For::allow: {
@@ -861,7 +841,6 @@ void Core::finish_waiting(Time now) {
       break;
     }
   }
-  if (waiting.client == 0) return;
   if (why) {
     refused(waiting.client, waiting.id, why, now);
   } else {

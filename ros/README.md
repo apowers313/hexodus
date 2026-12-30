@@ -22,8 +22,8 @@ ros2 service call /stand std_srvs/srv/Trigger
 ```
 
 `cmd_vel` is a `geometry_msgs/TwistStamped` with the present time in its header, sent at least five times a second; the
-robot stops when it falls silent. Only one program may send it. `/stop` stops the robot at once, and only the page or
-the button on the robot allows motion again.
+robot stops when it falls silent. Only one program may send it. `/stop` stops the robot at once, and only the page
+allows motion again.
 
 ## Build and test
 

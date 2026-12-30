@@ -276,8 +276,8 @@ void RospiderBoard::on_packet(std::uint8_t function, std::span<const std::uint8_
       on_answer(payload, out);
       break;
     case kButtons:
+      // K2 means nothing here: held for 1.5 s, it makes the board move the legs by itself (seen on 2026-12-30).
       if (payload[0] == 1) on_stop_button(payload[1], out);
-      if (payload[0] == 2 && payload[1] == 0x02) out.button(Button::clear, clock_.now());  // K2 held for 1.5 s
       break;
     case kImu: {
       std::array<float, 6> raw;  // NOLINT(cppcoreguidelines-pro-type-member-init): filled by memcpy
@@ -316,8 +316,8 @@ void RospiderBoard::on_packet(std::uint8_t function, std::span<const std::uint8_
 void RospiderBoard::on_stop_button(std::uint8_t event, EventSink& out) {
   constexpr double kTogether = 0.1;
   const Time now = clock_.now();
-  if (event == 0x01 || (!stop_down_ && now - stop_told_ > kTogether)) out.button(Button::stop, now);
-  stop_down_ = event != 0x08 && event != 0x10 && event != 0x20;
+  if (event == 0x01 || (!stop_down_ && now - stop_told_ > kTogether)) out.stop_button(now);
+  stop_down_ = event == 0x01 || event == 0x02 || event == 0x04;  // the rest tell of a release or a click
   stop_told_ = now;
 }
 

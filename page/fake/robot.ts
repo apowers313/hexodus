@@ -453,7 +453,6 @@ export class FakeRobot {
       (this.levelSince > 0 && this.now - this.levelSince < 2);
     if (action === 'clear_stop') {
       if (status !== 'stopped') return 'not_stopped';
-      if (this.last_stop?.by.kind === 'button') return 'stopped_at_robot';
       return tilted ? 'tilted' : undefined;
     }
     if (action === 'motors_off')

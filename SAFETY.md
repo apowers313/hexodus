@@ -11,6 +11,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
   battery is empty. Then the robot drops. The control board has no time limit of its own. The Jetson Nano restarts itself after a hang, which takes a minute or more. That was seen on the bench, never while the robot stood.
 - **Stop is not an emergency stop.** The button on the page, the Esc key and button K1 on the board all ask a program to act. The only stop in hardware is the
   power switch, and it lets the robot fall.
+- **Never hold button K2 on the control board.** On the robot we tried, the board then moved the legs by itself for 9 seconds. The software cannot prevent or stop that; only the power switch does.
 - **The control board itself can hang.** Then only its reset button or the power switch brings it back.
 - **After a Stop the servos hold with force.** A trapped finger stays trapped until somebody turns the motors off. On the page: **Show details**, then **Turn off motors**.
   Support the body first, because it drops.
@@ -23,7 +24,8 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 
 1. Put the body on a stand, with all feet in the air.
 2. Know where the power switch is, and keep a hand near it.
-3. Know button **K1** on the control board: it stops. Holding **K2** for 2 seconds clears a stop.
+3. Know **STOP** on the page. That is the normal stop. Button **K1** on the control board stops too, with a short press, but it is small and sits inside the body:
+   never reach for it while the robot moves. Nobody has tried a long press of it.
 4. Clear the floor around it. Never let it walk on a table.
 5. Keep fingers, hair and cables away from the joints. The limb moves too when the robot stands up or lies down. Take care of children and animals.
 6. Check the [calibration](docs/how-to/first-start.md) before it carries its own weight.
@@ -37,7 +39,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 | **Lie down** | After a walk the feet first step back under the body, one at a time. Then the belly goes to the floor and the motors let go. It takes up to 7 seconds after the sound | to end, and when servos are hot |
 | **Turn off motors** | Everything lets go at once, and the robot drops. Only possible after a Stop | when something is caught |
 
-A stop from button K1 can be cleared only at the robot, because the person who pressed it may have a hand under it.
+Whoever clears a stop looks first: somebody may have a hand under the robot. It is cleared on the page, also a stop from button K1.
 
 ## What the robot does by itself
 

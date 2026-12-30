@@ -34,6 +34,10 @@ REST_TURN = (-0.06, 0.04, -0.01)  # rad/s
 NOISE_ACCELERATION, NOISE_TURN = 0.03, 0.002
 
 HELD_AFTER, HELD_AGAIN = 1.5, 0.4  # seconds
+# K2 held makes the board move the legs by itself for a while, as a walk on the spot (seen on a robot on 2026-12-30;
+# sizes and times are near those of that recording, the rest is made up).
+OWN_AFTER, OWN_STEP, OWN_STEPS = 0.4, 0.4, 22
+OWN_HIP, OWN_LIFT = 0.23, 0.2  # rad
 
 
 class Sound(NamedTuple):
@@ -54,6 +58,7 @@ class Board:
     def __init__(self, robot: RobotFile, body: Body, joined: Joined | None = None, seed: int = 1) -> None:
         self.body, self.servos = body, body.servos
         self.judge = Judge(robot, body.servos, joined)
+        self._legs = [[body.servos.names.index(name) for name in leg.joints] for leg in robot.leg]
         self._random = random.Random(seed)
         self._noise = np.random.default_rng(seed)
         self._to_sensor = _axes(robot.device.get("board", {}).get("imu_axes", ["x", "y", "z"]))
@@ -85,6 +90,7 @@ class Board:
         self._out: deque[tuple[float, bytes]] = deque()
         self._out_free = now
         self._buttons: list[tuple[float, int, int]] = []
+        self._own: list[tuple[float, dict[int, int]]] = []  # moves nobody ordered: time, counts of servos
         self._start(now)
 
     # ---------------------------------------------------------------- outside
@@ -104,6 +110,17 @@ class Board:
             events.append((seconds, 0x08))
         for after, event in events:
             heappush(self._buttons, (t + after, button, event))
+
+    def move_by_itself(self) -> None:
+        """A motion stored in the board, which the computer did not order: three legs and three legs, by turns."""
+        begin, cycle = list(self.servos.angle), [(0.0, OWN_LIFT), (OWN_HIP, OWN_LIFT), (OWN_HIP, 0.0), (0.0, 0.0)]
+        for step in range(OWN_STEPS):
+            wanted = dict[int, int]()
+            for number, (hip, upper, _) in enumerate(self._legs):
+                turned, lifted = cycle[-1 if step == OWN_STEPS - 1 else (step + 2 * (number % 2)) % 4]
+                wanted[hip] = self.servos.counts_at(hip, begin[hip] + turned)
+                wanted[upper] = self.servos.counts_at(upper, begin[upper] + lifted)
+            self._own.append((self.now + OWN_AFTER + OWN_STEP * step, wanted))
 
     def switch(self, on: bool) -> None:
         """The power switch of the servos. The board itself goes on, fed by the USB cable."""
@@ -155,6 +172,8 @@ class Board:
             times.append(max(self._orders[0][0], self._wire_free))
         if self._out:
             times.append(self._out[0][0])
+        if self._own:
+            times.append(self._own[0][0])
         return min(times)
 
     def run(self, until: float) -> bytes:
@@ -181,7 +200,14 @@ class Board:
             _, function, payload, size = self._orders.popleft()
             self._waiting -= size
             self._obey(t, function, payload)
+        if self._own and self._own[0][0] <= t:
+            self._move_own(t)
         self._report(t)
+
+    def _move_own(self, t: float) -> None:
+        for i, counts in self._own.pop(0)[1].items():
+            self._wire_free = max(self._wire_free, t) + MOVE
+            self.servos.move(self._wire_free, i, counts, OWN_STEP)
 
     def _report(self, t: float) -> None:
         if self._battery_at <= t:
@@ -200,6 +226,8 @@ class Board:
         while self._buttons and self._buttons[0][0] <= t:
             _, button, event = heappop(self._buttons)
             self._send(t, Function.BUTTON, bytes((button, event)))
+            if (button, event) == (2, 0x02):
+                self.move_by_itself()
 
     def _motion(self) -> list[float]:
         acceleration, turn = self.body.motion_sensor()

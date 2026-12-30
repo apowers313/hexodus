@@ -17,7 +17,6 @@ inline constexpr std::string_view supply_off = "supply_off";
 inline constexpr std::string_view outside_limits = "outside_limits";
 inline constexpr std::string_view too_old = "too_old";
 inline constexpr std::string_view not_stopped = "not_stopped";
-inline constexpr std::string_view stopped_at_robot = "stopped_at_robot";
 inline constexpr std::string_view newer_stop = "newer_stop";
 inline constexpr std::string_view board_not_known = "board_not_known";
 inline constexpr std::string_view busy = "busy";

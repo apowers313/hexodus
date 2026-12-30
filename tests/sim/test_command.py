@@ -64,14 +64,13 @@ def test_closing_the_terminal_ends_it_in_order() -> None:
         assert not any(place.exists() for place in places)
 
 
-def test_the_typed_buttons_stop_the_robot_and_clear_the_stop() -> None:
+def test_the_typed_button_stops_the_robot() -> None:
     with Simulation(physics=False) as robot:
-        for typed, status in (("k1", "stopped"), ("k2", "watching")):
-            assert obey(robot, typed)
-            end = time.monotonic() + 8
-            while robot.witness.state["status"] != status:
-                assert time.monotonic() < end, typed
-                time.sleep(0.02)
+        assert obey(robot, "k1")
+        end = time.monotonic() + 8
+        while robot.witness.state["status"] != "stopped":
+            assert time.monotonic() < end
+            time.sleep(0.02)
 
 
 def test_the_assistants_key_opens_the_robot() -> None:

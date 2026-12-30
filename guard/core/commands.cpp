@@ -60,9 +60,6 @@ Core::Refusal Core::refuse_by_state(Action action) const {
     case Action::clear_stop:
     case Action::motors_off:
       if (!stopped_) return {error::not_stopped, {}, {}, {}};
-      if (const StopRecord* stop = latched();
-          action == Action::clear_stop && stop != nullptr && stop->by.kind == "button")
-        return {error::stopped_at_robot, {}, {}, {}};
       return {};
     case Action::lie_down:
     case Action::lock:
@@ -71,11 +68,6 @@ Core::Refusal Core::refuse_by_state(Action action) const {
       if (stopped_) return {error::stopped, {}, {}, {}};
       return {};
   }
-}
-
-Core::Refusal Core::refuse_k2() const {
-  const Refusal why = refuse_by_state(Action::clear_stop);
-  return why && why.code != error::stopped_at_robot ? why : refuse_by_rules(Action::clear_stop);
 }
 
 Core::Refusal Core::refuse_holding() const {
@@ -362,9 +354,8 @@ void Core::take(Client& client, const Command& command, Time now) {
     answer(client.number, command.id, {{"lease", authority_.holder->lease}}, now);
     return;
   }
-  const bool page = client.who.kind == "page";
   Refusal why;
-  if (waiting_ || status_ == Status::lying_down || (!page && now < only_pages_until_)) {
+  if (waiting_ || status_ == Status::lying_down) {
     why.code = error::busy;
   } else if (authority_.holder && !command.from_other) {
     why.code = error::held_by_other;

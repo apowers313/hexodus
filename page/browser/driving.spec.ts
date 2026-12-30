@@ -256,7 +256,7 @@ test.describe('Stop', () => {
     server.dark = true;
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(page.getByText('Robot may still be moving').first()).toBeVisible();
-    await expect(page.getByText('Press the Stop button on the robot.').first()).toBeVisible();
+    await expect(page.getByText('If it moves, turn off its power switch.').first()).toBeVisible();
     expect(server.robot.status).not.toBe('stopped');
     server.dark = false;
     await page.reload();

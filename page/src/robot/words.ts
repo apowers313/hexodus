@@ -326,8 +326,6 @@ export interface StopInfo {
   red: boolean;
   title: string;
   body: string;
-  /** the words that say where the robot's own button is */
-  place?: string;
   link?: { to: string; label: string };
   lieDownFirst?: boolean;
 }
@@ -360,13 +358,6 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
       link: { to: linkOf(info, view.clearFailed.part), label: 'View servo' },
     };
   }
-  if (stop?.by.kind === 'button' || state.cannot.clear_stop === 'stopped_at_robot')
-    return {
-      red: false,
-      title: 'Stopped at the robot',
-      body: 'To clear it, hold the second button on the robot for 2 seconds.',
-      place: info.texts.clear_button,
-    };
   switch (stop?.by.kind === 'guard' ? stop.reason : '') {
     case 'tilted':
       if (state.warnings.some((w) => w.code === 'no_tilt'))

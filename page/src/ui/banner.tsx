@@ -15,7 +15,6 @@ import {
 } from '../robot/words.ts';
 import { type App, ready, useApp } from './app.ts';
 import { Button, Hold, Open } from './buttons.tsx';
-import { Where } from './body.tsx';
 import { Sign } from './signs.tsx';
 
 // ---------------------------------------------------------------- actions
@@ -120,18 +119,18 @@ const COOLER = 15;
 
 export function bannerNow(app: App): Banner | null {
   const { view, state, info, faultList, history } = app;
-  const button = info.texts.stop_button;
-  const where = button ? <><p><b>Where it is:</b> {button}</p><Where info={info} button="stop_button" /></> : null; // prettier-ignore
+  const power = info.texts.supply_switch;
+  const where = power ? <p><b>Where it is:</b> {power}</p> : null; // prettier-ignore
   if (view.stop === 'fail')
     return {
       key: 'fail', icon: 'warning', look: 'red', title: 'Robot may still be moving', fixed: true,
       body: view.guardSilent ? (
-        <p className="lead">The robot's safety program isn't responding. Turn off the power switch. The robot will drop.</p>
+        <><p className="lead">The robot's safety program isn't responding. Turn off the power switch. The robot will drop.</p>{where}</>
       ) : (
         <>
-          <p className="lead">It didn't respond to Stop. Press the Stop button on the robot.</p>
+          <p className="lead">It didn't respond to Stop. If it moves, turn off its power switch. The robot will drop.</p>
           {where}
-          <p>Still trying to reach the robot. Last resort: turn off its power switch. The robot will drop.</p>
+          <p>Still trying to reach the robot.</p>
         </>
       ),
     }; // prettier-ignore
@@ -147,9 +146,10 @@ export function bannerNow(app: App): Banner | null {
       key: 'lost', icon: 'offline', look: 'strong', title: 'Connection lost',
       body: (
         <>
-          <p>Reconnecting... To stop the robot, use the button on the robot.</p>
-          {where}
+          <p>Reconnecting...</p>
           {state?.status === 'moving' && <p>It should stop by itself, but this page can't confirm it.</p>}
+          <p>If the robot must stop now, turn off its power switch. The robot will drop.</p>
+          {where}
         </>
       ),
       acts: <Button busy={view.link === 'trying'} act={() => app.live.retry()}>Retry</Button>,
@@ -193,7 +193,6 @@ export function bannerNow(app: App): Banner | null {
       body: (
         <>
           <p>{stop.body}</p>
-          {stop.place && <><p><b>Where it is:</b> {stop.place}</p><Where info={app.info} button="clear_button" /></>}
           {failed}
         </>
       ),

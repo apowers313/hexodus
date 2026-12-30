@@ -45,7 +45,8 @@ Then press **Restart programs**. The measurement lies in `/var/lib/rospider/web/
 ## 5. Stand up, still on the stand
 
 1. Hold **Hold to stand up**. The legs move as if to stand.
-2. Press **STOP**, then **Clear stop**. Press button K1 on the robot, then hold K2 for 2 seconds. Do not go on before both work.
+2. Press **STOP**, then **Clear stop**. Do not go on before that works. You may try button K1 on the control board too, while the robot stands still: a short press stops, and **Clear stop** on the page
+   clears it. Nobody has tried a long press. **Never hold button K2**: the board then moves the legs by itself.
 3. Walk with the feet in the air, at the speed **Slow**.
 4. Lie down.
 

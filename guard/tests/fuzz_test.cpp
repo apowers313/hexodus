@@ -165,7 +165,7 @@ TEST_CASE("fuzz: random commands, plans, faults and leaves; the limits hold and 
           world.board.power = Supply::on;
           break;
         case 4:
-          world.board.press(pick(random, 2) == 0 ? Button::stop : Button::clear);
+          world.board.press_stop();
           break;
         case 5:
           for (auto& each : world.board.servos) each.silent = false, each.temperature = 30;

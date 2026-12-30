@@ -36,21 +36,13 @@ nobody is in control any more: after 10 seconds the robot lies down. If you come
 While it walks, press **STOP** at the top right, or the Esc key. The robot stops and holds itself with stiff legs. Now it refuses to walk. That is
 what a stop means here: it stays until a person clears it. Press **Clear stop**. Nothing moves until you ask for it.
 
-A real robot also has a stop button of its own. Walk again, and meanwhile type this into the terminal of the simulator:
+A real robot also has a small stop button of its own, K1, inside the body. Nobody reaches it on a robot that moves; here you can. Walk again, and meanwhile type this into the terminal of the simulator:
 
 ```text
 k1
 ```
 
-The page says "Stopped at the robot" and has no button to clear it, because somebody may have a hand under the robot. It is
-cleared where it was pressed, with the second button:
-
-```text
-k2
-```
-
-Now nobody is in control, so the page counts down until the robot lies down. Press **Keep standing**. If you were too slow, choose **Home** and let it
-stand up again.
+The page says "Stopped at the robot". Look at the robot, then press **Clear stop**, as before.
 
 ## 4. Cause trouble
 

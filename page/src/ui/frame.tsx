@@ -174,7 +174,7 @@ function Announcements() {
   const warning = faultList.find((f) => f.level === 'warning');
   const [words] = [stateWords(view)[1]];
   const [key, text] = failed
-    ? ['failed', 'Robot may still be moving. Press the Stop button on the robot.']
+    ? ['failed', 'Robot may still be moving. If it moves, turn off its power switch. The robot will drop.']
     : link
       ? ['lost', 'Connection lost']
       : stopped

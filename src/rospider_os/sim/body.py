@@ -86,7 +86,10 @@ class Servos:
 
     def counts(self, i: int) -> int:
         """What servo i reports as its position."""
-        raw = (self.angle[i] + self._zero[i]) / COUNT
+        return self.counts_at(i, float(self.angle[i]))
+
+    def counts_at(self, i: int, angle: float) -> int:
+        raw = (angle + self._zero[i]) / COUNT
         return round(float(self._zero_count[i] + self._direction[i] * raw))
 
     def angle_of(self, i: int, counts: float) -> float:

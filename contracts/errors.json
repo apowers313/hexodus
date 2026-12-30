@@ -27,7 +27,7 @@
   },
   "stopped": {
    "http": 409,
-   "text": "The robot is stopped. Clear the stop on the page or with button K2."
+   "text": "The robot is stopped. Clear the stop on the page."
   },
   "locked_hot": {
    "http": 409,
@@ -52,10 +52,6 @@
   "not_stopped": {
    "http": 409,
    "text": "That is possible only while the robot is stopped."
-  },
-  "stopped_at_robot": {
-   "http": 409,
-   "text": "The robot was stopped with its own button. Clear the stop there."
   },
   "newer_stop": {
    "http": 409,
