@@ -83,9 +83,10 @@ TEST_CASE("a stop is obeyed with what can be read of it") {
         json{{"t", "stop"}, {"id", 7}, {"why", "newer"}, {"by", 3}, {"reason", "\xc3\xa9\n" + std::string(300, 'x')}}
             .dump());
     REQUIRE(parsed.command);
-    CHECK(parsed.command->id == 7);
-    CHECK(parsed.command->reason == "\xc3\xa9 " + std::string(198, 'x'));
-    CHECK_FALSE(parsed.command->by);
+    const Command stop = parsed.command.value_or(Command{});
+    CHECK(stop.id == 7);
+    CHECK(stop.reason == "\xc3\xa9 " + std::string(198, 'x'));
+    CHECK_FALSE(stop.by);
   }
   CHECK(parse(Door::watch, R"({"t":"stop","id":-1,"reason":null})").command);
   CHECK(parse(Door::motion, R"({"t":"stop"})").error == "not_allowed");

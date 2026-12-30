@@ -251,9 +251,10 @@ void read_by(Fields& fields, Command& command) {
 std::optional<std::int64_t> number_of(const json& message) {
   try {
     if (const auto id = message.find("id"); id != message.end()) return Fields::whole(*id, "id", 0, kBig);
-  } catch (const Wrong&) {  // whoever reads the command says so
+    return std::nullopt;
+  } catch (const Wrong&) {
+    return std::nullopt;  // whoever reads the command says so
   }
-  return std::nullopt;
 }
 
 // A Stop is obeyed whatever else is wrong in its message. What cannot be read is left out, and a reason is made to fit.
