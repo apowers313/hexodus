@@ -14,7 +14,7 @@ constexpr float kThreshold = 20.0F;
 constexpr double kGpuLimit = 5;       // seconds for one computation
 constexpr double kGpuOpenLimit = 20;  // the first contact with the graphics processor loads its firmware
 
-// Every kind and form. A new computation is one more line here and one function below.
+// Every kind and form.
 constexpr std::array<std::pair<std::string_view, std::string_view>, 6> kOffers{{
     {"color", "raw"},
     {"color", "jpeg"},
@@ -26,27 +26,16 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 6> kOffers{{
 
 }  // namespace
 
-Renderer::Renderer(Watch& watch, bool processor_only) : watch_(watch), processor_only_(processor_only) {}
-
-Renderer::~Renderer() { rc_close(compute_); }
-
-bool Renderer::offers(const std::string& kind, const std::string& form) {
+bool offers(const std::string& kind, const std::string& form) {
   return std::find(kOffers.begin(), kOffers.end(), std::pair<std::string_view, std::string_view>(kind, form)) !=
          kOffers.end();
 }
 
 const Part& Renderer::part(uint64_t number, const PictureSet& set, const std::string& kind, const std::string& form) {
-  if (number != number_) {
-    made_.clear();
-    number_ = number;
-  }
+  auto& made = made_[number];
+  if (made_.size() > 2) made_.erase(made_.begin()->first == number ? std::next(made_.begin()) : made_.begin());
   const auto key = std::pair(kind, form);
-  const auto found = made_.find(key);
-  return found != made_.end() ? found->second : made_.emplace(key, make(set, kind, form)).first->second;
-}
-
-Part Renderer::make(const PictureSet& set, const std::string& kind, const std::string& form) {
-  if (kind == "features") return features(set);
+  if (const auto found = made.find(key); found != made.end()) return found->second;
   Bytes bytes;
   if (kind == "color") {
     bytes = form == "raw" ? to_rgb(set) : to_jpeg(set);
@@ -55,11 +44,60 @@ Part Renderer::make(const PictureSet& set, const std::string& kind, const std::s
   } else {
     bytes = form == "raw" ? set.depth : depth_to_png(set);
   }
-  return {{{"kind", kind}, {"as", form}, {"width", set.width}, {"height", set.height}, {"bytes", bytes.size()}},
-          std::make_shared<const Bytes>(std::move(bytes))};
+  Part part{{{"kind", kind}, {"as", form}, {"width", set.width}, {"height", set.height}, {"bytes", bytes.size()}},
+            std::make_shared<const Bytes>(std::move(bytes))};
+  return made.emplace(key, std::move(part)).first->second;
 }
 
-Part Renderer::features(const PictureSet& set) {
+Features::Features(Watch& watch, bool processor_only)
+    : watch_(watch), processor_only_(processor_only), thread_([this] { run(); }) {}
+
+Features::~Features() {
+  {
+    const std::lock_guard lock(mutex_);
+    end_ = true;
+  }
+  wake_.notify_all();
+  thread_.join();
+}
+
+void Features::compute(uint64_t number, const Set& set) {
+  {
+    const std::lock_guard lock(mutex_);
+    if (next_) return;
+    next_number_ = number;
+    next_ = set;
+  }
+  wake_.notify_all();
+}
+
+Features::Result Features::latest() const {
+  const std::lock_guard lock(mutex_);
+  return latest_;
+}
+
+void Features::run() {
+  std::unique_lock lock(mutex_);
+  while (true) {
+    wake_.wait(lock, [this] { return end_ || next_; });
+    if (end_) break;
+    Result result{next_number_, next_, {}, {}};
+    lock.unlock();
+    try {
+      result.part = make(*result.set);
+    } catch (const std::exception& error) {
+      (void)std::fprintf(stderr, "%s\n", error.what());
+      result.error = error.what();
+    }
+    lock.lock();
+    latest_ = std::move(result);
+    next_.reset();
+    event_.set();
+  }
+  rc_close(compute_);
+}
+
+Part Features::make(const PictureSet& set) {
   if (compute_ == nullptr) {
     const Watch::Limit limit(watch_, Watch::kGpu, kGpuOpenLimit);
     if (rc_open(processor_only_ ? RC_CPU : RC_ANY, &compute_) != RC_OK) {

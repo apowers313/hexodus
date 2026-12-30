@@ -178,6 +178,7 @@ TEST_SUITE("processor") {
     CHECK(rc_open(RC_CPU, nullptr) == RC_BAD_ARGUMENT);
     CHECK(status(good, options, 3) == RC_OK);
     CHECK(count == 3);
+    CHECK(std::string(rc_last_error(context.get)).empty());  // the old mistakes are forgotten
     CHECK(status(good, options, 0) == RC_OK);
     CHECK(count == 0);
     rc_close(nullptr);
@@ -202,6 +203,14 @@ TEST_SUITE("cuda-fails") {
       CHECK(std::string(rc_backend_name(any.get)) == "cpu");
       CHECK(std::string(rc_last_error(any.get)).find("fell off the bus") != std::string::npos);
     }
+    // A refused call has a reason of its own and does not wipe out why the graphics processor is not used.
+    const rc_features_options wrong{0, 20.0F};
+    const rc_gray8 view = picture.view();
+    int32_t count = 0;
+    CHECK(rc_features(any.get, &view, &wrong, nullptr, 0, &count) == RC_BAD_ARGUMENT);
+    CHECK(std::string(rc_last_error(any.get)).find("max_count") != std::string::npos);
+    (void)features(any.get, picture.view());
+    CHECK(std::string(rc_last_error(any.get)).find("fell off the bus") != std::string::npos);
   }
 }
 

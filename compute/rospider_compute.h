@@ -56,8 +56,8 @@ rc_status rc_features(rc_context* context, const rc_gray8* picture, const rc_fea
 /* What the last call really used, before the first call what the next one will use: "cuda" or "cpu". */
 const char* rc_backend_name(const rc_context* context);
 
-/* Why something failed or why the graphics processor is not used; "" if nothing did. With NULL: why the last rc_open
- * of this thread failed. Valid until the next call. */
+/* Why the last rc_features failed. When it did not: why the graphics processor is not used, or "" if it is or was not
+ * asked for. With NULL: why the last rc_open of this thread failed. Valid until the next call. */
 const char* rc_last_error(const rc_context* context);
 
 void rc_close(rc_context* context);

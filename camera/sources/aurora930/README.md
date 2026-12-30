@@ -18,6 +18,7 @@ camera/sources/aurora930/build LIBRARY_FOLDER /opt/rospider/camera
 | SHA-256 of the archive | `0baa8ca2a595347aaa8041f871c8e85b6a74f2e78065b74e65e081825e2faaba` |
 
 - Compile inside the release's file tree or with an older C++ library than the release has, never with a newer one.
+- The script may run while the camera program does. The program takes the new files after a restart.
 - The library needs `libgomp.so.1` in the release, and the right to open the USB device 3251:1930.
 - Without the adapter `rospider-camera` runs and answers every request with `not_installed`.
 - The adapter asks for color and depth at 640 by 400, with depth laid over color and in millimeters. It changes nothing

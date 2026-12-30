@@ -14,14 +14,15 @@ extern "C" {
 
 typedef struct {
   double fx, fy, cx, cy;
-  double distortion[5]; /* k1, k2, p1, p2, k3 */
+  double distortion[5]; /* k1, k2, p1, p2, k3 of the color picture. The depth picture has none */
 } rospider_camera_lens;
 
 typedef struct {
   double taken; /* seconds on CLOCK_MONOTONIC */
   int32_t width, height;
   const uint8_t* color;  /* NV12, full range: width * height * 3 / 2 bytes */
-  const uint16_t* depth; /* millimeters, laid over the color picture, 0 for no value: width * height */
+  const uint16_t* depth; /* millimeters, 0 for no value, width * height. Laid over the color picture as a lens with
+                            the same fx, fy, cx and cy and without distortion would show it */
 } rospider_camera_set;
 
 typedef struct rospider_camera rospider_camera;
@@ -39,7 +40,7 @@ typedef struct {
   int32_t abi_version; /* ROSPIDER_CAMERA_ABI_VERSION of the build */
   rospider_camera_result (*open)(rospider_camera** camera, rospider_camera_lens* lens, char* error);
   rospider_camera_result (*start)(rospider_camera* camera, char* error);
-  /* The pictures stay valid until the next call. */
+  /* NOTHING_YET means that no set came in time. The pictures stay valid until the next call. */
   rospider_camera_result (*next_set)(rospider_camera* camera, int32_t wait_ms, rospider_camera_set* set, char* error);
   void (*stop)(rospider_camera* camera);
   void (*close)(rospider_camera* camera);

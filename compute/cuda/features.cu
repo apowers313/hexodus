@@ -92,17 +92,6 @@ int32_t prepare(rc_cuda* gpu, char* error) {
   return 0;
 }
 
-int32_t open_gpu(rc_cuda** out, char* error) {
-  auto* const gpu = new (std::nothrow) rc_cuda;
-  if (gpu == nullptr) return failed(cudaErrorMemoryAllocation, "open", error);
-  if (prepare(gpu, error) != 0) {
-    release(gpu);
-    return 1;
-  }
-  *out = gpu;
-  return 0;
-}
-
 int32_t find_features(rc_cuda* gpu, const rc_gray8* picture, int32_t threshold, int32_t max_count, rc_feature* out,
                       int32_t* count, char* error) {
   const int width = picture->width;
@@ -149,6 +138,32 @@ int32_t find_features(rc_cuda* gpu, const rc_gray8* picture, int32_t threshold, 
       on_gpu, gpu->corners, gpu->pattern, gpu->features, static_cast<int>(kept));
   RC_TRY(cudaGetLastError());
   RC_TRY(cudaMemcpy(out, gpu->features, kept * sizeof(rc_feature), cudaMemcpyDeviceToHost));
+  return 0;
+}
+
+// Whether this library holds code for this graphics processor shows only when a kernel is started. A bright square on
+// black has corners, so all kernels run.
+int32_t try_kernels(rc_cuda* gpu, char* error) {
+  constexpr int kSide = 80;
+  std::vector<uint8_t> square(static_cast<std::size_t>(kSide * kSide), 0);
+  for (int y = 30; y < 50; ++y) std::fill_n(square.begin() + y * kSide + 30, 20, uint8_t{255});
+  const rc_gray8 picture{square.data(), kSide, kSide, kSide};
+  std::vector<rc_feature> found(8);
+  int32_t count = 0;
+  if (find_features(gpu, &picture, 20, static_cast<int32_t>(found.size()), found.data(), &count, error) != 0) return 1;
+  if (count > 0) return 0;
+  std::snprintf(error, RC_CUDA_ERROR_SIZE, "CUDA: a square has no corners");
+  return 1;
+}
+
+int32_t open_gpu(rc_cuda** out, char* error) {
+  auto* const gpu = new (std::nothrow) rc_cuda;
+  if (gpu == nullptr) return failed(cudaErrorMemoryAllocation, "open", error);
+  if (prepare(gpu, error) != 0 || try_kernels(gpu, error) != 0) {
+    release(gpu);
+    return 1;
+  }
+  *out = gpu;
   return 0;
 }
 

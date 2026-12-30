@@ -15,12 +15,15 @@
 struct rc_context {
   const rc_cuda_plugin* cuda = nullptr;  // null: on the processor
   rc_cuda* gpu = nullptr;
-  std::string error;
+  std::string error;            // of the last rc_features; empty after a good one
+  std::string no_cuda;          // why the graphics processor is not used
   std::vector<uint8_t> scores;  // kept between calls
   std::vector<uint64_t> corners;
 };
 
 namespace {
+
+constexpr const char* kNoMemory = "out of memory";  // so short that keeping it needs no memory
 
 thread_local std::string open_error;
 
@@ -57,18 +60,18 @@ bool open_cuda(rc_context& context) {
   void* const library = dlopen("librospider_compute_cuda.so", RTLD_NOW | RTLD_LOCAL);
   if (library == nullptr) {
     const char* const reason = dlerror();  // NOLINT(concurrency-mt-unsafe)
-    context.error = reason != nullptr ? reason : "librospider_compute_cuda.so could not be loaded";
+    context.no_cuda = reason != nullptr ? reason : "librospider_compute_cuda.so could not be loaded";
     return false;
   }
   const auto get = reinterpret_cast<decltype(&rc_cuda_plugin_v1)>(dlsym(library, "rc_cuda_plugin_v1"));
   const rc_cuda_plugin* const plugin = get != nullptr ? get() : nullptr;
   if (plugin == nullptr || plugin->abi_version != RC_ABI_VERSION) {
-    context.error = "librospider_compute_cuda.so was built for another version";
+    context.no_cuda = "librospider_compute_cuda.so was built for another version";
     return false;
   }
   std::array<char, RC_CUDA_ERROR_SIZE> error{};
   if (plugin->open(&context.gpu, error.data()) != 0) {
-    context.error = error.data();
+    context.no_cuda = error.data();
     return false;
   }
   context.cuda = plugin;
@@ -96,13 +99,14 @@ rc_status rc_open(rc_backend wanted, rc_context** out) {
   try {
     auto* const context = new rc_context;
     if (wanted != RC_CPU && !open_cuda(*context) && wanted == RC_CUDA) {
-      open_error = context->error;
+      open_error = context->no_cuda;
       delete context;
       return RC_NOT_AVAILABLE;
     }
     *out = context;
     return RC_OK;
   } catch (const std::bad_alloc&) {
+    open_error = kNoMemory;
     return RC_NO_MEMORY;
   }
 }
@@ -110,6 +114,7 @@ rc_status rc_open(rc_backend wanted, rc_context** out) {
 rc_status rc_features(rc_context* context, const rc_gray8* picture, const rc_features_options* options, rc_feature* out,
                       int32_t capacity, int32_t* count) {
   if (context == nullptr) return RC_BAD_ARGUMENT;
+  context->error.clear();
   try {
     if (picture == nullptr || options == nullptr || count == nullptr || (out == nullptr && capacity > 0)) {
       return refuse(*context, "a pointer is null");
@@ -131,7 +136,7 @@ rc_status rc_features(rc_context* context, const rc_gray8* picture, const rc_fea
       if (context->cuda->features(context->gpu, picture, threshold, wanted, out, count, error.data()) == 0) {
         return RC_OK;
       }
-      context->error = error.data();
+      context->no_cuda = error.data();
       context->cuda->close(context->gpu);
       context->cuda = nullptr;
       context->gpu = nullptr;
@@ -139,6 +144,7 @@ rc_status rc_features(rc_context* context, const rc_gray8* picture, const rc_fea
     features_on_cpu(*context, *picture, threshold, wanted, out, count);
     return RC_OK;
   } catch (const std::bad_alloc&) {
+    context->error = kNoMemory;
     return RC_NO_MEMORY;
   }
 }
@@ -148,7 +154,8 @@ const char* rc_backend_name(const rc_context* context) {
 }
 
 const char* rc_last_error(const rc_context* context) {
-  return context != nullptr ? context->error.c_str() : open_error.c_str();
+  if (context == nullptr) return open_error.c_str();
+  return context->error.empty() ? context->no_cuda.c_str() : context->error.c_str();
 }
 
 void rc_close(rc_context* context) {

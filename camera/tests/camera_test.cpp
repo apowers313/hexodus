@@ -6,6 +6,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <new>
 #include <nlohmann/json.hpp>
 
 #include "capture.hpp"
@@ -176,6 +177,32 @@ TEST_CASE("a camera that is unplugged and comes back") {
   CHECK(script.closed == 1);
   script.plugged = true;
   CHECK(soon([&] { return capture.newest().set != nullptr && capture.newest().error.empty(); }));
+}
+
+TEST_CASE("any other failure of a source is an answer too, not the end of the program") {
+  Watch watch([](Watch::Call) { FAIL("nothing hangs here"); });
+  Capture capture([]() -> std::unique_ptr<Source> { throw std::bad_alloc(); }, watch);
+  capture.ask();
+  REQUIRE(soon([&] { return !capture.newest().error.empty(); }));
+  CHECK(capture.newest().error == error::internal);
+}
+
+TEST_CASE("a source that has nothing and does not wait is not asked without a pause") {
+  struct Hasty : Source {
+    explicit Hasty(std::atomic<int>& count) : asked(count) {}
+    Set next(double /*seconds*/) override {
+      ++asked;
+      return nullptr;
+    }
+    std::atomic<int>& asked;
+  };
+  Watch watch([](Watch::Call) { FAIL("nothing hangs here"); });
+  std::atomic<int> asked = 0;
+  Capture capture([&] { return std::make_unique<Hasty>(asked); }, watch);
+  capture.ask();
+  REQUIRE(soon([&] { return asked > 0; }));
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  CHECK(asked <= 5);
 }
 
 TEST_CASE("a call that takes too long is noticed, one that ends in time is not") {

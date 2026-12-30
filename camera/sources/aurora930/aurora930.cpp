@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <array>
-#include <filesystem>
 
 #include "../../source.hpp"
 #include "adapter.h"
@@ -16,12 +15,12 @@ using Error = std::array<char, ROSPIDER_CAMERA_ERROR_SIZE>;
 
 const rospider_camera_adapter& load(const std::string& folder) {
   const std::string path = folder + "/librospider_camera_aurora930.so";
-  if (!std::filesystem::exists(path)) throw SourceError(error::not_installed, "Camera library not installed: " + path);
   // RTLD_LOCAL: its private copies of JPEG and USB libraries stay out of the way of ours. Never unloaded.
   void* const library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
   if (library == nullptr) {
     const char* const reason = dlerror();  // NOLINT(concurrency-mt-unsafe)
-    throw SourceError(error::not_installed, reason != nullptr ? reason : path + " cannot be loaded");
+    throw SourceError(error::not_installed,
+                      "Camera library not installed: " + (reason != nullptr ? std::string(reason) : path));
   }
   const auto get =
       reinterpret_cast<decltype(&rospider_camera_adapter_v1)>(dlsym(library, "rospider_camera_adapter_v1"));

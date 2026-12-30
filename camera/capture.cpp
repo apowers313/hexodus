@@ -1,8 +1,5 @@
 #include "capture.hpp"
 
-#include <sys/eventfd.h>
-#include <unistd.h>
-
 #include <chrono>
 #include <cstdio>
 #include <utility>
@@ -21,8 +18,7 @@ constexpr auto kTryAgain = std::chrono::seconds(1);
 }  // namespace
 
 Capture::Capture(MakeSource make, Watch& watch, double rest_after)
-    : make_(std::move(make)), watch_(watch), rest_after_(rest_after), event_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {
-  if (event_ < 0) throw std::runtime_error("No event descriptor");
+    : make_(std::move(make)), watch_(watch), rest_after_(rest_after) {
   thread_ = std::thread([this] { run(); });
 }
 
@@ -33,7 +29,6 @@ Capture::~Capture() {
   }
   wake_.notify_all();
   thread_.join();
-  ::close(event_);
 }
 
 void Capture::ask() {
@@ -56,18 +51,13 @@ bool Capture::resting() const {
 
 bool Capture::wanted() const { return !end_ && now() - asked_ < rest_after_; }
 
-void Capture::changed() const {
-  const uint64_t one = 1;
-  (void)!::write(event_, &one, sizeof(one));
-}
-
 void Capture::publish(Newest newest) {
   {
     const std::lock_guard lock(mutex_);
     newest.number = newest_.number + (newest.set ? 1 : 0);
     newest_ = std::move(newest);
   }
-  changed();
+  event_.set();
 }
 
 void Capture::run() {
@@ -83,13 +73,18 @@ void Capture::run() {
     }
     resting_ = false;
     lock.unlock();
+    const auto trouble = [&](std::string_view code, const char* text) {
+      if (said != text) (void)std::fprintf(stderr, "No pictures: %s\n", text);
+      said = text;
+      publish({0, nullptr, code, said});
+    };
     try {
       play();
       said.clear();
     } catch (const SourceError& error) {
-      if (said != error.what()) (void)std::fprintf(stderr, "No pictures: %s\n", error.what());
-      said = error.what();
-      publish({0, nullptr, error.code, said});
+      trouble(error.code, error.what());
+    } catch (const std::exception& error) {
+      trouble(error::internal, error.what());
     }
     lock.lock();
     if (!newest_.error.empty()) wake_.wait_for(lock, kTryAgain, [this] { return end_; });
@@ -116,6 +111,7 @@ void Capture::play() {
         if (!wanted()) break;
       }
       Set set;
+      const double asked = now();
       {
         const auto limit = limited(kNextLimit);
         set = source->next(kSlice);
@@ -125,6 +121,9 @@ void Capture::play() {
         publish({0, std::move(set), {}, {}});
       } else if (now() - last > kSilence) {
         throw SourceError(error::sensor_missing, "The camera has stopped sending pictures");
+      } else {
+        // A source that answers "nothing yet" early must not keep a processor core busy.
+        std::this_thread::sleep_for(std::chrono::duration<double>(asked + kSlice - now()));
       }
     }
   } catch (...) {

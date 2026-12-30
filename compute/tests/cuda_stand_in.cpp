@@ -2,6 +2,7 @@
 #include <unistd.h>
 
 #include <cstdio>
+#include <cstdlib>
 
 #include "../cuda/plugin.h"
 
@@ -17,6 +18,10 @@ int32_t open_gpu(rc_cuda** out, char* error) {
   (void)std::snprintf(error, RC_CUDA_ERROR_SIZE, "no graphics processor");
   return 1;
 #else
+#ifdef STAND_IN_slow
+  const char* const seconds = std::getenv("CUDA_STAND_IN_OPENS_IN");  // NOLINT(concurrency-mt-unsafe)
+  (void)::sleep(seconds != nullptr ? static_cast<unsigned>(std::strtoul(seconds, nullptr, 10)) : 0);
+#endif
   *out = new rc_cuda;
   error[0] = '\0';
   return 0;

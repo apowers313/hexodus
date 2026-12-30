@@ -7,6 +7,7 @@ import os
 import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -22,7 +23,7 @@ from rospider_os import clock
 from rospider_os.compute import FEATURE
 from rospider_os.messages import Refusal
 from rospider_os.messages.sensors import SensorRequest
-from rospider_os.paths import TREE
+from rospider_os.paths import TREE, guard_program
 from rospider_os.transport import Lines, SensorReader
 
 BUILT = Path(os.environ.get("ROSPIDER_CAMERA", TREE / "build/dev/camera/rospider-camera"))
@@ -31,6 +32,7 @@ pytestmark = pytest.mark.skipif(
 )
 SIZE = (64, 48)
 LENS = {"fx": 50.0, "fy": 51.0, "cx": 31.5, "cy": 23.5, "distortion": [0.1, 0.0, 0.0, 0.0, 0.0]}
+DEPTH_LENS = LENS | {"distortion": [0.0] * 5}  # depth lies where a lens without distortion would show it
 
 
 class Camera:
@@ -128,11 +130,12 @@ async def test_all_kinds_of_one_exposure(start: Start, recording: Path) -> None:
         assert item.frame == "camera_color"
         assert item.taken <= item.now <= clock.now()
         assert [part.kind for part in item.parts] == list(want)  # in the order asked
-        color, gray, _, found = item.parts
+        color, gray, far, found = item.parts
         assert (color.width, color.height, color.bytes, gray.bytes) == (*SIZE, 64 * 48 * 3, 64 * 48)
         assert [part.lens is not None for part in item.parts] == [turn == 0, turn == 0, turn == 0, False]
-        if color.lens:
-            assert color.lens.model_dump() == LENS
+        if color.lens and gray.lens and far.lens:
+            assert color.lens.model_dump() == gray.lens.model_dump() == LENS
+            assert far.lens.model_dump() == DEPTH_LENS
         rgb = np.frombuffer(answer.data[0], np.uint8).reshape(48, 64, 3)
         brightness = np.frombuffer(answer.data[1], np.uint8).reshape(48, 64)
         millimeters = np.frombuffer(answer.data[2], "<u2").reshape(48, 64)
@@ -260,6 +263,22 @@ async def test_without_the_camera_library(start: Start, tmp_path: Path) -> None:
     assert camera.end() == 0
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may read everything")
+async def test_a_library_folder_that_may_not_be_read(start: Start, tmp_path: Path) -> None:
+    locked = tmp_path / "locked"
+    locked.mkdir(mode=0)
+    camera = start("aurora930", "--path", str(locked / "camera"))
+    reader = await camera.reader()
+    try:
+        with pytest.raises(Refusal, match=r"librospider_camera_aurora930\.so.*Permission denied") as refusal:
+            await reader.ask(ask({"gray": "raw"}))
+        assert refusal.value.code == "not_installed"
+    finally:
+        locked.chmod(0o700)
+    await reader.close()
+    assert camera.end() == 0
+
+
 async def _soon(reader: SensorReader, request: SensorRequest) -> bytes:
     """The first part of an answer, once the camera is there."""
     async with asyncio.timeout(10):
@@ -292,6 +311,59 @@ async def test_the_adapter_and_a_camera_that_comes_and_goes(start: Start, tmp_pa
     assert log.count("stand-in: start") == log.count("stand-in: stop") == log.count("stand-in: close") >= 2
 
 
+async def test_nobody_waits_while_the_graphics_processor_opens(start: Start, recording: Path) -> None:
+    slow = str(BUILT.parents[1] / "compute/cuda-slow")
+    camera = start("recorded", "--path", str(recording), LD_LIBRARY_PATH=slow, CUDA_STAND_IN_OPENS_IN="3")
+    pictures, features = await camera.reader(), await camera.reader()
+    assert await refused(features, ask({"features": "table"}, wait_ms=500)) == "no_data"
+    computed = asyncio.create_task(features.ask(ask({"features": "table", "depth": "raw"}, wait_ms=9000)))
+    after, longest, count, last = 0, 0.0, 0, time.monotonic()
+    while not computed.done():
+        after = (await pictures.ask(ask({"gray": "raw"}, after=after))).item.number
+        longest, last, count = max(longest, time.monotonic() - last), time.monotonic(), count + 1
+    assert count > 20
+    assert longest < 1
+    item = (await computed).item
+    assert item.now - item.taken < 1  # not of the set with which the opening began
+    assert "Features are computed by cuda" in camera.log.read_text()
+    # Without `after` a reader does not get what was computed long before it asked.
+    await asyncio.sleep(0.5)
+    asked = clock.now()
+    assert (await features.ask(ask({"features": "table"}))).item.taken > asked - 0.2
+    await pictures.close()
+    await features.close()
+
+
+async def test_the_lens_comes_with_the_first_answer_that_succeeds(start: Start, recording: Path) -> None:
+    failing = str(BUILT.parent / "compute-fails-once")
+    camera = start("recorded", "--path", str(recording), LD_LIBRARY_PATH=failing)
+    reader = await camera.reader()
+    request = ask({"color": "jpeg", "features": "table"})
+    with pytest.raises(Refusal, match="the stand-in failed") as refusal:
+        await reader.ask(request)
+    assert refusal.value.code == "internal"
+    await asyncio.sleep(0.1)
+    lens = (await reader.ask(request)).item.parts[0].lens
+    assert lens and lens.model_dump() == LENS
+    assert (await reader.ask(request)).item.parts[0].lens is None
+    await reader.close()
+
+
+@pytest.mark.slow
+async def test_a_graphics_processor_that_hangs_while_it_opens(start: Start, recording: Path) -> None:
+    slow = str(BUILT.parents[1] / "compute/cuda-slow")
+    camera = start("recorded", "--path", str(recording), LD_LIBRARY_PATH=slow, CUDA_STAND_IN_OPENS_IN="60")
+    reader = await camera.reader()
+    begin = time.monotonic()
+    with pytest.raises(ConnectionError):  # 20 s, then the program ends itself
+        while True:
+            assert await refused(reader, ask({"features": "table"})) == "no_data"
+    assert 15 < time.monotonic() - begin < 30
+    await reader.close()
+    assert camera.process.wait(5) == 1
+    assert len((camera.socket.parent / "camera-gpu-hung").read_text().splitlines()) == 1
+
+
 @pytest.mark.slow
 async def test_a_graphics_processor_that_hangs(start: Start, recording: Path) -> None:
     hanging = str(BUILT.parents[1] / "compute/cuda-hangs")
@@ -300,7 +372,7 @@ async def test_a_graphics_processor_that_hangs(start: Start, recording: Path) ->
         reader = await camera.reader()
         assert (await reader.ask(ask({"color": "jpeg"}))).data
         with pytest.raises(ConnectionError):  # 5 s, then the program ends itself
-            await reader.ask(ask({"features": "table"}))
+            await reader.ask(ask({"features": "table"}, wait_ms=9000))
         await reader.close()
         assert camera.process.wait(5) == 1
         camera.start()  # as systemd does
@@ -349,6 +421,30 @@ async def test_the_simulator_sends_pictures(start: Start, tmp_path: Path) -> Non
     stop.set()
     await asyncio.to_thread(thread.join)
     assert await refused(reader, ask({"gray": "raw"}, taken_after=clock.now(), wait_ms=3000)) == "sensor_missing"
+    await reader.close()
+
+
+@pytest.mark.slow
+async def test_a_recording_of_the_robot_can_be_played(start: Start, tmp_path: Path) -> None:
+    """The whole way: simulated robot, this program, web, Python client, example program, and this program again."""
+    from rospider_os.sim import Simulation
+
+    try:
+        guard_program()
+    except FileNotFoundError as missing:
+        pytest.skip(str(missing))
+    with Simulation() as robot:
+        example = [sys.executable, str(TREE / "client/examples/record_pictures.py")]
+        environment = os.environ | robot.env
+        await asyncio.to_thread(subprocess.run, example, cwd=tmp_path, env=environment, check=True, timeout=60)
+        assert "rospider-camera" in (robot.logs / "camera.log").read_text()  # not its stand-in
+    folder = tmp_path / "recording"
+    stored = {(folder / f"{number:06}.depth").read_bytes() for number in range(50)}
+    reader = await start("recorded", "--path", str(folder)).reader()
+    answer = await reader.ask(ask({"color": "raw", "depth": "raw", "features": "table"}))
+    assert answer.data[1] in stored
+    assert answer.item.parts[0].lens
+    assert answer.item.parts[0].lens.model_dump() == json.loads((folder / "recording.json").read_text())["lens"]
     await reader.close()
 
 

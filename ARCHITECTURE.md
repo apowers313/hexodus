@@ -264,7 +264,7 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 The recordings are MCAP files of one minute in `/var/lib/rospider/recordings/`, each with the guard's `hello` at its start, so that it can be read alone; messages are JSON with a schema that common viewers read. The number at the start of a name gives the order, whatever the clock says. `faults/<number>-<time>-<reason>/` holds
 the files of the last 10 minutes before a fault. Every 2 s the data is brought to the card, and a file without a proper end is repaired at the next start, so a power cut costs about the last 2 s. A damaged place inside such a file costs that portion of 2 s, unless it is the first one, which names the topics, or the length of a portion.
 A fault is set aside only when it was itself recorded, so faults on a full card do not push out older ones. Pictures are recorded by a program, not by the
-recorder; `client/examples/` holds a short one that saves sets in the format `camera/sources/recorded` reads.
+recorder; `client/examples/record_pictures.py` is a short one that saves sets in the format `camera/sources/recorded` reads.
 
 **Inside the guard** there is one thread and one loop. The parts are C++ files, not programs:
 
@@ -631,7 +631,9 @@ sequenceDiagram
   Note over C: a set arriving meanwhile replaces the waiting one
 ```
 
-A GPU call that *hangs* is ended by the watchdog of the camera program after 5 s. After two such ends within 10 minutes the program starts with the CPU version and
+Features are computed in a thread of their own, so readers of pictures never wait for the GPU. An answer with features holds the newest set that was computed, never one older than 1 s; its other parts are of the same set. If a computation takes longer than `wait_ms`, the answer is `no_data` and the next request finds the result.
+
+A GPU call that *hangs* is ended by the watchdog of the camera program: a computation after 5 s, the first contact, which loads the GPU's software, after 20 s. systemd's own watchdog is fed all that time; its `WatchdogSec` must be at least 10 s. After two such ends within 10 minutes the program starts with the CPU version and
 says so; it remembers them in `camera-gpu-hung` in its run folder. A call into the camera library that hangs ends the program too, after 10 s, or 30 s while it opens or closes. Pictures do not leave the program on their way to the GPU, because GPU memory cannot be shared between programs on the Nano.
 
 ### 9.5 Start-up
@@ -1297,7 +1299,7 @@ All parts belong to one exposure; their bytes follow in this order. With `"taken
 | `scan` | `raw`, 32-bit floats: first `count` distances in meters, then `count` strengths. `first_angle` and `step` are radians, counterclockwise from ahead; a missing direction is "not a number". The rays stand in the order of measuring: `taken` is the first ray, and `seconds` is the time to the last. So `step` is negative for a lidar that turns clockwise, like that of the ROSpider, and `count` may differ from scan to scan |
 | `sound` | reserved for microphones |
 
-- The first answer on a connection also carries `lens` for each kind of picture: `fx`, `fy`, `cx`, `cy`, `distortion`. All numbers are little endian. The clock is that of 11.4.
+- The first answer on a connection also carries `lens` for each kind of picture: `fx`, `fy`, `cx`, `cy`, `distortion`. The camera program delivers depth laid over the color picture as a lens without distortion would show it, so the `distortion` of `depth` is five zeros also when that of `color` is not. All numbers are little endian. The clock is that of 11.4.
 - **A new sensor** is a new program with this socket and a `[[sensor]]` entry in the robot file. A new *kind* that is not a table also needs one converter in the bridge and one panel in the page.
 - **An owner's own sensor goes in through ROS**, beside the bridge in the ROS network. Then ROS programs see it, and page and Python client do not. Web, bridge and recorder read the list of sensors from the joined settings, not from fixed names.
 - Sound will return every block after number N that is still held, not the newest. This is an exception to rule 7 and is built with the first microphone.
@@ -1336,8 +1338,9 @@ void        rc_close(rc_context *);
 - `rc_features` finds corners (FAST, 9 of 16) with a direction and a descriptor of 160 bits (in the manner of ORB), at one scale.
 - `librospider_compute.so` holds the CPU version and never needs CUDA. `librospider_compute_cuda.so` is looked for when a context is opened. `compute/cuda/build FOLDER` makes it once per CUDA version, without a GPU, with the compiler that version
   accepts: CUDA 12.9 takes GCC 6 to 14, Ubuntu 26.04 brings GCC 15.
+- When a context is opened with CUDA, one small computation shows whether the library was built for this GPU; if not, opening fails or, with `RC_ANY`, the CPU is used.
 - If the GPU reports an error, the same call is done on the CPU and the context stays there. `rc_backend_name` says so.
-- **A new computation** is one C function with a CPU version, a CUDA version if it is worth it, and one line in the camera program; web, bridge and Python need no change. Graph search, if it comes, is `rc_graph_search`. There is no general "GPU buffer" type until two functions need to
+- **A new computation** is one C function with a CPU version, a CUDA version if it is worth it, and a few lines in `camera/render.cpp`; web, bridge and Python need no change. Graph search, if it comes, is `rc_graph_search`. There is no general "GPU buffer" type until two functions need to
   pass GPU data to each other.
 - **An owner's own GPU code runs in the owner's own program**, on pictures from `rospider_client` (12.2). It joins the compute library only when it is to be part of the release.
 - The compute interface is experimental until 1.0.
@@ -1534,7 +1537,7 @@ class Control:
 
 An `async` version, classes for recording and replay, and a transform function are left out; each can be added without breaking anything (`description.urdf` serves any kinematics library).
 
-**Programs for `client/examples/`**, each run in every build: first ten lines; keep distance; notebook, cell by cell; stream limb targets; walk and move the limb; record joints, IMU and pictures on one time line; color and depth of one exposure; own GPU code on gray pictures; tell
+**Programs for `client/examples/`**, each run in every build: first ten lines; keep distance; notebook, cell by cell; stream limb targets; walk and move the limb; record joints, IMU and pictures on one time line; color and depth of one exposure; record pictures; own GPU code on gray pictures; tell
 somebody when the robot stops; read a sensor without a class; center every joint of any robot; react to errors; log what was accepted, for learning; own gait. 
 
 ### 12.3 Web interface

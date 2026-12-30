@@ -25,14 +25,15 @@ struct Lens {
   std::array<double, 5> distortion{};
 };
 
-// Color and depth show the same view and are equally large. Width and height are even.
+// Color and depth show the same view and are equally large. Width and height are even. Depth lies where a lens without
+// distortion would show it, also when the color picture is distorted.
 struct PictureSet {
   double taken = 0;  // on the clock of now()
   int width = 0;
   int height = 0;
   Bytes color;  // NV12: the brightness of every pixel, then Cb and Cr of every four. Full range, as in JPEG
   Bytes depth;  // 16 bits a pixel, little endian, millimeters; 0 is "no value"
-  Lens lens;
+  Lens lens;    // of the color picture; without its distortion that of the depth picture
 
   [[nodiscard]] std::size_t pixels() const {
     return static_cast<std::size_t>(width) * static_cast<std::size_t>(height);

@@ -23,6 +23,7 @@ struct rospider_camera {
   std::shared_ptr<dts::Aurora900> device;
   dts::Stream* stream = nullptr;
   std::shared_ptr<void> color, depth;  // of the last set, which stay valid until the next call
+  int unusable = 0;                    // sets in a row without a color and a depth picture as expected
 };
 
 namespace {
@@ -35,6 +36,9 @@ constexpr int kNearest = 150;  // millimeters; the camera gives nothing useful o
 constexpr int kFarthest = 4000;
 constexpr unsigned kSpeckSize = 110;  // pixels; smaller islands of depth are noise
 constexpr int kCameraGone = 0x2100C;
+constexpr int kNothingInTime = 0x42005;
+constexpr int kMostUnusable =
+    10;  // a single incomplete set is passed over; so many mean that the pictures are not ours
 
 rospider_camera_result report(rospider_camera_result result, const std::string& text, char* error) {
   std::snprintf(error, ROSPIDER_CAMERA_ERROR_SIZE, "%s", text.c_str());
@@ -142,6 +146,16 @@ rospider_camera_result start_camera(rospider_camera* camera, char* error) {
   return result;
 }
 
+std::string describe(const dts::StreamFrames& frames) {
+  std::string text;
+  for (const auto& frame : frames.frame_ptr) {
+    if (!frame) continue;
+    text += " kind " + std::to_string(static_cast<int>(frame->frame_type)) + ", " + std::to_string(frame->cols) +
+            " by " + std::to_string(frame->rows) + ", " + std::to_string(frame->size) + " bytes;";
+  }
+  return text.empty() ? " none" : text;
+}
+
 rospider_camera_result next_set(rospider_camera* camera, int32_t wait_ms, rospider_camera_set* set, char* error) {
   return guarded(error, [&] {
     dts::StreamFrames frames{};
@@ -150,7 +164,8 @@ rospider_camera_result next_set(rospider_camera* camera, int32_t wait_ms, rospid
     // jumps. ponytail: exposure and transfer are not taken off; subtract them once they have been measured.
     const double taken = now();
     if (code == kCameraGone) return report(ROSPIDER_CAMERA_MISSING, "The camera was unplugged", error);
-    if (code != 0) return ROSPIDER_CAMERA_NOTHING_YET;
+    if (code == kNothingInTime) return ROSPIDER_CAMERA_NOTHING_YET;
+    if (code != 0) return failed("fetch the pictures", code, error);
     camera->color.reset();
     camera->depth.reset();
     for (const auto& frame : frames.frame_ptr) {
@@ -158,7 +173,11 @@ rospider_camera_result next_set(rospider_camera* camera, int32_t wait_ms, rospid
       if (frame->frame_type == dt::kRgbFrame && frame->size == kPixels * 3 / 2) camera->color = frame->data;
       if (frame->frame_type == dt::kDepthFrame && frame->size == kPixels * 2) camera->depth = frame->data;
     }
-    if (!camera->color || !camera->depth) return ROSPIDER_CAMERA_NOTHING_YET;
+    if (!camera->color || !camera->depth) {
+      if (++camera->unusable < kMostUnusable) return ROSPIDER_CAMERA_NOTHING_YET;
+      return report(ROSPIDER_CAMERA_FAILED, "The camera sends other pictures than expected:" + describe(frames), error);
+    }
+    camera->unusable = 0;
     *set = {taken, kWidth, kHeight, static_cast<const uint8_t*>(camera->color.get()),
             static_cast<const uint16_t*>(camera->depth.get())};
     return ROSPIDER_CAMERA_OK;

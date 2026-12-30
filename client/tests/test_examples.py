@@ -1,5 +1,6 @@
 """Every example program runs, as a program of its own, against the fake robot."""
 
+import json
 import os
 import shutil
 import signal
@@ -107,6 +108,18 @@ def test_record_synchronized(run: Run, served: FakeRobot) -> None:
         assert stored["imu"].shape == (600, 4)
         assert stored["color"].shape == (400, 640, 3)
         assert 0 <= float(stored["color_taken"]) - stored["imu"][-1, 0] < 1
+
+
+def test_record_pictures(run: Run) -> None:
+    folder = run("record_pictures.py").folder / "recording"
+    assert len(list(folder.glob("*.jpg"))) == 50
+    depth = np.frombuffer((folder / "000049.depth").read_bytes(), "<u2").reshape(400, 640)
+    assert depth[0, 0] == 0
+    assert depth[200, 320] == 1234
+    about = json.loads((folder / "recording.json").read_text())
+    assert about["format"] == 1
+    assert 0 < about["rate"] <= 60
+    assert set(about["lens"]) == {"fx", "fy", "cx", "cy", "distortion"}
 
 
 def test_color_and_depth(run: Run) -> None:

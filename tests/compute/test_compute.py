@@ -1,5 +1,9 @@
 """The Python wrapper gives what the C library gives, on the stored pictures."""
 
+import os
+import platform
+import resource
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -49,6 +53,31 @@ def test_cuda_gives_the_same_bytes() -> None:
             count, threshold = int(random.integers(1, 700)), float(random.uniform(0.1, 255))
             assert np.array_equal(gpu.features(picture, count, threshold), cpu.features(picture, count, threshold))
         assert gpu.backend == "cuda", gpu.last_error
+
+
+@pytest.mark.skipif(platform.machine() != "x86_64", reason="on the Nano this library is the right one")
+def test_a_cuda_library_for_another_graphics_processor_is_refused_at_once() -> None:
+    other, check = TREE / "build/cuda-53", TREE / "build/dev/compute/rospider-compute-check"
+    if not (other / "librospider_compute_cuda.so").is_file():
+        pytest.skip("not built: there was no nvcc")
+    environment = os.environ | {"LD_LIBRARY_PATH": str(other)}
+    ended = subprocess.run([check, "--cuda", PICTURES], capture_output=True, text=True, env=environment, timeout=60)
+    assert ended.returncode == 1
+    assert "corners" not in ended.stdout  # it did not get as far as a picture
+
+
+def test_too_little_memory_has_a_reason() -> None:
+    side = 16384
+    picture = np.zeros((side, side), np.uint8)
+    with Compute("cpu") as compute:
+        before = resource.getrlimit(resource.RLIMIT_AS)
+        used = int(Path("/proc/self/statm").read_text().split()[0]) * resource.getpagesize()
+        resource.setrlimit(resource.RLIMIT_AS, (used + side * side // 2, before[1]))
+        try:
+            with pytest.raises(ComputeError, match="memory"):
+                compute.features(picture)
+        finally:
+            resource.setrlimit(resource.RLIMIT_AS, before)
 
 
 def test_a_cut_out_picture_is_read_with_its_gaps() -> None:

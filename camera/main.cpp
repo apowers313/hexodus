@@ -110,11 +110,11 @@ int run(int argc, char** argv) {
                        call == Watch::kGpu ? "The graphics processor" : "The camera library");
     ::_exit(1);
   });
-  Renderer renderer(watch, processor_only);
+  Features features(watch, processor_only);
   std::optional<Capture> capture;
   if (on) capture.emplace(make_source, watch);
   Server server(folder + "/" + camera.at("socket").get<std::string>(), camera.at("frame").get<std::string>(),
-                camera.at("kinds").get<std::vector<std::string>>(), on ? &*capture : nullptr, renderer);
+                camera.at("kinds").get<std::vector<std::string>>(), on ? &*capture : nullptr, features);
   (void)std::fprintf(stderr, "rospider-camera %s: %s, %s\n", ROSPIDER_VERSION, options.at("--source").c_str(),
                      on ? "waiting for readers" : "switched off in the settings");
   tell_systemd("READY=1");

@@ -22,7 +22,8 @@ using Json = nlohmann::ordered_json;
 
 constexpr std::size_t kMaxClients = 16;
 constexpr std::size_t kLongestLine = 4096;  // its end included
-constexpr double kMaxAge = 1;               // seconds: an older set is not handed out
+constexpr std::string_view kFeatures = "features";
+constexpr double kMaxAge = 1;  // seconds: an older set is not handed out
 
 std::shared_ptr<const Bytes> as_line(const Json& message) {
   const std::string text = message.dump() + "\n";
@@ -55,12 +56,12 @@ int listen_at(const std::string& path) {
 Server::Client::~Client() { ::close(socket); }
 
 Server::Server(std::string path, std::string frame, std::vector<std::string> kinds, Capture* capture,
-               Renderer& renderer)
+               Features& features)
     : path_(std::move(path)),
       frame_(std::move(frame)),
       kinds_(std::move(kinds)),
       capture_(capture),
-      renderer_(renderer),
+      features_(features),
       listener_(listen_at(path_)) {}
 
 Server::~Server() {
@@ -71,7 +72,8 @@ Server::~Server() {
 void Server::run(int end) {
   while (true) {
     std::vector<pollfd> waiting{{end, POLLIN, 0}, {listener_, POLLIN, 0}};
-    waiting.push_back({capture_ != nullptr ? capture_->event() : -1, POLLIN, 0});
+    waiting.push_back({capture_ != nullptr ? capture_->event().descriptor() : -1, POLLIN, 0});
+    waiting.push_back({features_.event().descriptor(), POLLIN, 0});
     double until = now() + 1;  // at least once a second for systemd
     for (const auto& client : clients_) {
       // A reader that has not taken its last answer, or waits for one, is not listened to.
@@ -85,11 +87,9 @@ void Server::run(int end) {
     }
     tell_systemd("WATCHDOG=1");
     if (waiting[0].revents != 0) return;
-    if (waiting[2].revents != 0) {
-      uint64_t count = 0;
-      (void)!::read(waiting[2].fd, &count, sizeof(count));
-    }
-    auto state = waiting.begin() + 3;
+    if (waiting[2].revents != 0) capture_->event().clear();
+    if (waiting[3].revents != 0) features_.event().clear();
+    auto state = waiting.begin() + 4;
     for (auto& client : clients_) {
       const auto happened = (state++)->revents;
       if (has(happened, POLLERR) || has(happened, POLLNVAL) || (has(happened, POLLHUP) && !has(happened, POLLIN))) {
@@ -155,14 +155,15 @@ void Server::take_line(Client& client, std::string_view line) {
     Request request = parse_request(line);
     if (capture_ == nullptr) throw Refusal(error::switched_off, "");
     for (const auto& [kind, form] : request.want) {
-      if (std::find(kinds_.begin(), kinds_.end(), kind) == kinds_.end() || !Renderer::offers(kind, form)) {
+      if (std::find(kinds_.begin(), kinds_.end(), kind) == kinds_.end() || !offers(kind, form)) {
         std::string what = kind;
         throw Refusal(error::not_supported, what.append(" as ").append(form));
       }
     }
     capture_->ask();
     // A number from before a restart of this program counts as left out.
-    if (request.after && *request.after > capture_->newest().number) request.after.reset();
+    client.least = capture_->newest().number;
+    if (request.after && *request.after > client.least) request.after.reset();
     client.until = now() + request.wait_ms / 1000.0;
     client.waiting = std::move(request);
   } catch (const Refusal& refusal) {
@@ -174,17 +175,35 @@ void Server::try_answer(Client& client) {
   if (!client.waiting) return;
   const Request& request = *client.waiting;
   const auto newest = capture_->newest();
+  const double moment = now();
+  const bool late = moment >= client.until;
+  const auto fits = [&](uint64_t number, const Set& set) {
+    return set && moment - set->taken <= kMaxAge && (!request.after || number > *request.after) &&
+           (!request.taken_after || set->taken > *request.taken_after);
+  };
+  uint64_t number = newest.number;
+  Set set = newest.set;
+  Features::Result computed;
+  if (std::any_of(request.want.begin(), request.want.end(), [](const auto& want) { return want.first == kFeatures; })) {
+    // All parts belong to the exposure that was computed. At the end of the waiting an older one is better than none.
+    computed = features_.latest();
+    if (computed.number < client.least || !fits(computed.number, computed.set)) {
+      if (fits(newest.number, newest.set)) features_.compute(newest.number, newest.set);
+      if (!late) computed.set.reset();
+    }
+    number = computed.number;
+    set = computed.set;
+  }
   if (!newest.error.empty()) {
     refuse(client, newest.error, newest.text);
-  } else if (newest.set && now() - newest.set->taken <= kMaxAge && (!request.after || newest.number > *request.after) &&
-             (!request.taken_after || newest.set->taken > *request.taken_after)) {
+  } else if (fits(number, set)) {
     try {
-      answer(client, request, newest);
-    } catch (const std::runtime_error& error) {
+      answer(client, request, number, *set, computed);
+    } catch (const std::exception& error) {
       (void)std::fprintf(stderr, "%s\n", error.what());
       refuse(client, error::internal, error.what());
     }
-  } else if (now() >= client.until) {
+  } else if (late) {
     refuse(client, error::no_data, "");
   } else {
     return;
@@ -192,23 +211,32 @@ void Server::try_answer(Client& client) {
   client.waiting.reset();
 }
 
-void Server::answer(Client& client, const Request& request, const Capture::Newest& newest) {
-  Json parts = Json::array();
-  std::vector<std::shared_ptr<const Bytes>> bytes;
+void Server::answer(Client& client, const Request& request, uint64_t number, const PictureSet& set,
+                    const Features::Result& computed) {
+  std::vector<Part> made;
   for (const auto& [kind, form] : request.want) {
-    const Part& part = renderer_.part(newest.number, *newest.set, kind, form);
-    Json about = part.about;
-    if (about.contains("width") && client.with_lens.insert(kind).second) about["lens"] = lens_to_json(newest.set->lens);
-    parts.push_back(std::move(about));
-    bytes.push_back(part.bytes);
+    if (kind != kFeatures) {
+      made.push_back(renderer_.part(number, set, kind, form));
+    } else if (computed.error.empty()) {
+      made.push_back(computed.part);
+    } else {
+      return refuse(client, error::internal, computed.error);
+    }
   }
-  client.out.push_back(as_line({{"number", newest.number},
-                                {"now", now()},
-                                {"taken", newest.set->taken},
-                                {"frame", frame_},
-                                {"parts", std::move(parts)}}));
-  for (auto& part : bytes) {
-    if (!part->empty()) client.out.push_back(std::move(part));
+  // Only now, with nothing left that can fail, does the reader get the lens.
+  Json parts = Json::array();
+  for (auto& [about, bytes] : made) {
+    if (about.contains("width") && client.with_lens.insert(about.at("kind").get<std::string>()).second) {
+      Lens lens = set.lens;
+      if (about.at("kind") == "depth") lens.distortion = {};
+      about["lens"] = lens_to_json(lens);
+    }
+    parts.push_back(std::move(about));
+  }
+  client.out.push_back(as_line(
+      {{"number", number}, {"now", now()}, {"taken", set.taken}, {"frame", frame_}, {"parts", std::move(parts)}}));
+  for (auto& part : made) {
+    if (!part.bytes->empty()) client.out.push_back(std::move(part.bytes));
   }
 }
 
