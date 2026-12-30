@@ -30,7 +30,10 @@ OLD_RELEASE_DAYS = 183
 HOST_UPDATE = "host-update"  # the host makes this file in /run/rospider when a newer system waits for the next start
 
 _GUARD_FIX = "Restart the robot. If that does not help, download the log."
-_CABLE = "Switch on the robot's power and check the USB cable of the control board. If it stays silent, press the board's reset button."
+_CABLE = (
+    "Switch on the robot's power and check the USB cable of the control board. "
+    "If it stays silent, press the board's reset button."
+)
 
 
 def _item(name: str, title: str, wrong: str | None, right: str, fix: str = "") -> CheckItem:
