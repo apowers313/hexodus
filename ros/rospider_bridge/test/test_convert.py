@@ -184,4 +184,6 @@ def test_diagnostics() -> None:
     assert {v.key: v.value for v in guard.values}["readings_failed"] == "3" and "lf_upper: " in guard.message
     assert "71.0" in next(s for s in message.status if s.name.startswith("temperature")).message
     serialize_message(message)
+    worse = state(warnings=[{"code": "motor_off", "part": "lf_upper"}])
+    assert convert.diagnostics(worse, NAMES, {}, []).status[0].level == DiagnosticStatus.ERROR
     assert convert.diagnostics(None, NAMES, {}, []).status[0].level == DiagnosticStatus.ERROR

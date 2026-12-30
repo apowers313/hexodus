@@ -8,6 +8,7 @@ from rospider_os.messages import Refusal, parse
 from rospider_os.messages.guard import Command, Event, GuardHello, Hello, Result, State
 from rospider_os.transport import Lines, LineTooLong
 
+SILENT = 2.0  # seconds without a line, while a state should come every round: the guard hangs
 ANSWER_WITHIN = 10.0  # seconds. `arm` waits for all joints, `take` until the robot has settled
 
 
@@ -25,12 +26,12 @@ class Guard:
         return self._number
 
     async def run(self) -> None:
-        """One connection, from its start to its end. Raises OSError when the guard does not run."""
+        """One connection, from its start to its end. Raises OSError when the guard does not run, or hangs."""
         lines = await Lines.connect(self._path)
         try:
             await lines.send(Hello(t="hello", v=1, name=self._name).to_line())
             self._lines = lines
-            while (line := await lines.read()) is not None:
+            while (line := await asyncio.wait_for(lines.read(), SILENT)) is not None:
                 try:
                     message = parse("ros.sock.out", line)
                 except Refusal:

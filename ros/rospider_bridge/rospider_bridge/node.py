@@ -347,7 +347,7 @@ class Bridge:
             except (BrokenPipeError, ConnectionResetError):
                 pass  # closed too, only sooner
             except OSError as error:
-                why = error.strerror or str(error)
+                why = error.strerror or str(error) or "It sends nothing"
             if self._driver.client is not None:
                 self.node.get_logger().error(errors.ERRORS["guard_silent"].text)
             else:

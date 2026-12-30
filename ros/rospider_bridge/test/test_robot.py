@@ -523,6 +523,20 @@ def test_a_restart_of_the_guard(ready: g.State, robot: FakeRobot, program: Progr
     assert odom[-1].pose.pose.position.x == pytest.approx(before), "the robot did not jump"
 
 
+def test_a_guard_that_hangs(
+    ready: g.State, robot: FakeRobot, program: Program, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    states = program.got["control_state"]
+    handle = program.send_goal(FollowJointTrajectory, FOLLOW, trajectory([(20.0, [1.5])], ["limb_wrist"]))
+    with monkeypatch.context() as hangs:
+        hangs.setattr(robot.guard, "_round", lambda: None)  # the connection stays open
+        status, found = result(program, handle)
+        assert status == GoalStatus.STATUS_ABORTED and found.error_string.startswith("guard_silent: ")
+        wait_until(lambda: states[-1].status == "not_known")
+    wait_until(lambda: states[-1].status != "not_known")
+    assert not states[-1].in_control
+
+
 def test_frames(bridge: Launched, program: Program) -> None:
     transforms = program.listen("/tf", TFMessage)
     wait_until(lambda: any(t.header.frame_id == "odom" for m in transforms for t in m.transforms))
