@@ -159,6 +159,10 @@ TEST_CASE("a round: moves in one packet, then one reading after the other") {
   CHECK(cable.sent() == seal(moves));
   cable.driver->begin_round(cable.targets(angle), {});
   CHECK(cable.sent().empty());
+  // A servo that went limp meanwhile gets it again.
+  cable.driver->forget(JointSet(0b0001));
+  cable.driver->begin_round(cable.targets(angle), {});
+  CHECK(cable.sent() == seal({0x05, 7, 0x01, 50, 0, 1, 11, 0x58, 0x02}));
 }
 
 TEST_CASE("an answer that is missing: new moves wait for it, then the newest go; a brake does not wait") {

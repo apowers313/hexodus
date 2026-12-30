@@ -57,6 +57,7 @@ bool TestBoard::open(std::string& why_not) {
   ++opens;
   if (no_port) why_not = "no port";
   opened = !no_port;
+  forget(~JointSet{});
   return opened;
 }
 
@@ -67,9 +68,12 @@ void TestBoard::send(const SafeTargets& targets) {
     Servo& servo = servos[target.joint];
     REQUIRE(target.angle >= robot_.joints[target.joint].low - 1e-9);
     REQUIRE(target.angle <= robot_.joints[target.joint].high + 1e-9);
-    if (silent || !opened) continue;
-    if (servo.goal == target.angle && ++servo.repeated > 2) continue;  // as the real driver
-    if (servo.goal != target.angle) servo.repeated = 1;
+    if (!opened) continue;
+    if (servo.sent != target.angle) servo.repeats = 2;  // as the real driver, which knows nothing of limp servos
+    servo.sent = target.angle;
+    if (servo.repeats == 0) continue;
+    --servo.repeats;
+    if (silent) continue;
     moves.push_back({clock_.now(), target.joint, target.angle, !servo.holding});
     if (power != Supply::on) continue;
     servo.goal = target.angle;
@@ -114,16 +118,22 @@ void TestBoard::brake(const SafeTargets& targets) {
 
 void TestBoard::let_go(const JointSet& joints, const LimpPermit& /*permit*/) {
   releases.emplace_back(clock_.now(), joints);
+  forget(joints);
   if (silent) return;
   for (JointIndex j = 0; j < servos.size(); ++j)
-    if (joints[j]) servos[j].holding = false, servos[j].repeated = 0;
+    if (joints[j]) servos[j].holding = false;
+}
+
+void TestBoard::forget(const JointSet& joints) {
+  for (JointIndex j = 0; j < servos.size(); ++j)
+    if (joints[j]) servos[j].sent.reset();
 }
 
 void TestBoard::pass(double seconds, EventSink& out) {
   const Time now = clock_.now();
   for (JointIndex j = 0; j < servos.size(); ++j) {
     Servo& servo = servos[j];
-    if (power == Supply::off) servo.holding = false, servo.repeated = 0;
+    if (power == Supply::off) servo.holding = false;
     if (!servo.holding || servo.blocked) continue;
     const double step = 6.0 * seconds;
     servo.angle += std::clamp(servo.goal - servo.angle, -step, step);

@@ -28,6 +28,7 @@ class RospiderBoard final : public BoardDriver {
   void begin_round(const SafeTargets& targets, const ReadOrder& wanted) override;
   void brake(const SafeTargets& targets) override;
   void let_go(const JointSet& joints, const LimpPermit& permit) override;
+  void forget(const JointSet& joints) override;
   void sound(Sound sound) override;
   void show(std::string_view line1, std::string_view line2) override;
 

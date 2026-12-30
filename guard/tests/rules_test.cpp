@@ -186,6 +186,15 @@ TEST_CASE("servo supply off: said, control ends, arming refused, nothing jumps w
   CHECK(world.page.state()["supply"] == "on");
   CHECK(world.board.moves.size() == moves);
   CHECK(world.status() == "watching");
+  // Armed again, every servo gets its target, also one that stands where it was told to stand before.
+  world.page.tell({{"t", "keep"}});
+  world.page.lease.clear();
+  world.page.take();
+  world.page.arm();
+  world.run(0.3);
+  for (const auto& servo : world.board.servos) CHECK(servo.holding);
+  keep_for(world, world.page, 5);
+  CHECK(world.status() == "ready");
 }
 
 TEST_CASE("no tilt data for 0.5 s: no new walking") {
@@ -522,4 +531,217 @@ TEST_CASE("a servo that was turned off does not jump to its old target when heat
     before = world.board.moves[i].angle;
   }
   CHECK(before == doctest::Approx(0.1));
+}
+
+TEST_CASE("a board that was away for longer than temperatures count: nothing moves when it returns") {
+  Walking world;
+  bool person = true;
+  SUBCASE("cable pulled after a person's stop") {
+    world.page.tell({{"t", "stop"}});
+    world.run(0.5);
+    world.board.opened = false;
+    world.board.no_port = true;
+    world.core->port_gone(world.clock.time);
+  }
+  SUBCASE("silent after a person's stop, with a servo that was hot before") {
+    world.page.tell({{"t", "stop"}});
+    world.board.servos[1].temperature = 82;
+    REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 5));
+    world.board.silent = true;
+    world.run(1);
+    world.board.servos[1].temperature = 60;  // it cooled meanwhile
+  }
+  SUBCASE("silent, nobody stopped it") {
+    person = false;
+    world.board.silent = true;
+  }
+  world.run(40);
+  CHECK(world.status() == "not_known");
+  const auto moves = world.board.moves.size();
+  world.board.silent = world.board.no_port = false;
+  world.run(person ? 60 : 11);
+  CHECK(world.status() == "stopped");
+  CHECK(world.board.moves.size() == moves);
+  CHECK(world.page.state()["force"] == "holding");
+  // A temperature that is missing from now on counts from now on.
+  world.board.servos[2].no_temperature = true;
+  CHECK(world.until([&] { return world.status() == "lying_down"; }, 40));
+}
+
+TEST_CASE("K2 clears a stop from K1 only when the robot is level and at rest") {
+  Walking world;
+  const auto cleared = [&] { return world.page.events("stop_cleared").size(); };
+  SUBCASE("tilted") {
+    world.board.pull = {9.0, 0, 3.0};
+    world.run(3);
+    world.board.press(Button::stop);
+    world.run(0.5);
+    world.board.press(Button::clear);
+    world.run(3);
+    CHECK(cleared() == 0);
+    CHECK(world.page.state()["last_stop"]["reason"] == "button_k1");
+    world.board.pull = {0, 0, 9.81};
+    world.run(4);
+  }
+  SUBCASE("tilted while the servos are asked") {
+    world.board.press(Button::stop);
+    world.run(0.5);
+    world.board.servos[1].silent = true;
+    world.board.press(Button::clear);
+    world.board.pull = {9.0, 0, 3.0};
+    world.run(0.1);
+    world.board.servos[1].silent = false;
+    world.run(3);
+    CHECK(cleared() == 0);
+    world.board.pull = {0, 0, 9.81};
+    world.run(4);
+  }
+  SUBCASE("settling") {
+    world.walk(1.02);
+    world.board.press(Button::stop);
+    world.run(0.02);
+    REQUIRE(world.status() == "settling");
+    world.board.press(Button::clear);
+    world.run(2);
+    CHECK(cleared() == 0);
+    CHECK(world.page.events("ending_played").size() == 1);
+  }
+  SUBCASE("lying down") {
+    world.board.press(Button::stop);
+    world.run(0.5);
+    world.page.lease.clear();
+    REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+    world.run(0.8);
+    world.board.press(Button::clear);
+    REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }, 10));
+    CHECK(cleared() == 0);
+    world.run(1);
+  }
+  CHECK(world.status() == "stopped");
+  world.board.press(Button::clear);
+  world.run(1);
+  CHECK(world.status() == "watching");
+}
+
+TEST_CASE("K2 clears a stop from K1 without servo supply, as a page clears its own") {
+  Walking world;
+  world.board.press(Button::stop);
+  world.run(0.5);
+  world.board.power = Supply::off;
+  world.run(3);
+  world.board.press(Button::clear);
+  world.run(1);
+  CHECK(world.status() == "watching");
+}
+
+TEST_CASE("tilted: nobody's absence lies the robot down before it was level again") {
+  Walking world;
+  world.board.pull = {9.0, 0, 3.0};
+  world.run(40);
+  CHECK(world.status() == "stopped");
+  CHECK(world.page.state()["force"] == "holding");
+  CHECK_FALSE(world.page.state().contains("lie_down_in"));
+  world.board.pull = {0, 0, 9.81};
+  world.run(11);
+  CHECK(world.status() == "stopped");
+  CHECK(world.until([&] { return world.page.state()["force"] == "limp"; }, 10));
+}
+
+TEST_CASE("tilted while lying down: it stops, but not when heat lies it down") {
+  Walking world;
+  bool heat = false;
+  SUBCASE("asked") {
+    world.page.ask({{"t", "lie_down"}});
+    world.run(0.8);
+  }
+  SUBCASE("asked, with a stop latched") {
+    world.page.tell({{"t", "stop"}});
+    world.run(0.3);
+    world.page.lease.clear();
+    world.page.ask({{"t", "lie_down"}});
+    world.run(0.8);
+  }
+  SUBCASE("heat") {
+    heat = true;
+    world.board.servos[1].temperature = 82;
+    REQUIRE(world.until([&] { return world.page.state().value("playing", "") == "lie_down"; }, 10));
+  }
+  REQUIRE(world.status() == "lying_down");
+  world.board.pull = {9.5, 0, -2.0};
+  world.run(6);
+  CHECK(world.status() == (heat ? "watching" : "stopped"));
+  CHECK(world.page.state()["force"] == (heat ? "limp" : "holding"));
+}
+
+TEST_CASE("a joint that is blocked or falls silent stops a lie-down, whoever had stopped the robot before") {
+  json file = test_robot();
+  file["pose_list"]["lie_down"][0]["seconds"] = 6.0;
+  Walking world(file);
+  world.page.tell({{"t", "stop"}});
+  world.run(0.5);
+  world.page.lease.clear();
+  const char* reason = "";
+  SUBCASE("blocked") {
+    world.board.servos[1].blocked = true;
+    reason = "leg_b does not follow its target";
+    REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+    world.run(0.2);
+  }
+  SUBCASE("silent") {
+    REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+    world.run(1);
+    world.board.servos[2].silent = true;
+  }
+  REQUIRE(world.until([&] { return world.status() == "stopped"; }, 6));
+  CHECK(world.board.releases.empty());
+  CHECK(world.page.state()["last_stop"]["by"]["kind"] == "page");  // still the person's
+  CHECK(world.page.events("stopped").back()["part"] == (*reason != 0 ? "leg_b" : "leg_c"));
+  if (*reason != 0) {
+    CHECK(std::ranges::find(world.logged, reason) != world.logged.end());
+    return;
+  }
+  // Whoever asks again knows of the silent servo: the others bring the robot down.
+  CHECK(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+  world.run(12);
+  CHECK(world.board.releases.size() > 0);
+}
+
+TEST_CASE("a program cannot make its stop a person's by the words it sends") {
+  Walking world;
+  TestClient program = world.join(Door::ros);
+  program.tell({{"t", "stop"}, {"reason", "restarted"}});
+  world.run(20);
+  CHECK(world.page.state()["force"] == "limp");
+}
+
+TEST_CASE("told to end just after a start: it looks first, and lies down when servos hold") {
+  Walking world;
+  world.start();
+  SUBCASE("after its first look began") { world.run(0.1); }
+  SUBCASE("before the board said anything") {}
+  world.core->end(world.clock.time);
+  REQUIRE(world.until([&] { return world.core->ended(); }, 20));
+  CHECK_FALSE(world.board.servos[0].holding);
+  CHECK(world.board.servos[0].angle == doctest::Approx(0.7).epsilon(0.01));
+}
+
+TEST_CASE("a servo that let go a moment before arming ended is made to hold again") {
+  int saved = 0;
+  for (int k = 0; k < 160; ++k) {  // the moment lies between two answers of the servo; one of these hits it
+    Walking world;
+    world.page.tell({{"t", "release"}});
+    world.run(1 + 0.05 * (k / 20));  // NOLINT(bugprone-integer-division)
+    world.page.lease.clear();
+    world.page.take();
+    const auto id = world.page.next_id;
+    world.page.ask({{"t", "arm"}});
+    world.run(0.005 * (k % 20));
+    if (!world.page.result(id).is_null()) continue;
+    world.board.servos[1].holding = false;
+    world.run(1);
+    if (world.page.result(id)["ok"] != true || world.status() != "ready") continue;
+    CHECK(world.board.servos[1].holding);
+    ++saved;
+  }
+  CHECK(saved > 0);
 }

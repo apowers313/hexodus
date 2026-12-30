@@ -819,22 +819,25 @@ stateDiagram-v2
    sound. If a person stops *that* lie-down, perhaps because a hand is caught, the robot holds and does not try again by itself. It says when the servos will probably let go,
    and offers "Lie down" and "Turn off motors".
 5. **A stop from button K1 is cleared at the robot**, with button K2. The person who pressed it may have a hand under the robot. Pressing K1 while a stop is latched turns it into a stop from K1. No later stop changes that.
+   Which stop is latched decides only who may clear it: every Stop halts a lie-down, whoever stopped the robot before. K2 is refused like a page while the robot is tilted or still moves.
 6. **A latched stop survives a restart of the guard**; it is kept in memory under `/run/rospider`. After a restart of the computer, section 9.5 applies.
 7. **A servo that let go from heat** comes back by itself when cooler (read). Until a person arms again, its target is kept equal to its measured position, so it does not jump.
 8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; its first pose draws in the feet. A wish with a speed or a pose is refused with
-   `wrong_posture` unless the posture is `standing`. Limb and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, `not_calibrated` included; a page can send
+   `wrong_posture` unless the posture is `standing`. Limb and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, `not_calibrated` and the lock of the update service included; a page can send
    `on_stand` with it.
 9. **A stand-up asked for by a program or ROS begins with a short sound.** Arming stays silent, because it moves nothing.
 
 ### 10.4 Rules the robot follows by itself
 
 When several apply, the more severe one wins: `continue < warn < refuse new walking < stop < lie down`. The robot never turns its motors off by itself, except when it lies.
+Tilt and faults of a joint also stop a lie-down on its way, even when a stop is latched already. Three exceptions: nothing in this table stops one for heat, battery or missing temperatures; tilt does not stop one before the guard ends, because nobody would watch the robot afterward; and a servo that was silent before the lie-down began does not stop it, because the others can bring the robot down.
+After such a halt the 10 s without anybody in control begin again, so the robot tries again.
 
 | Condition | Action |
 |---|---|
 | A servo 15 C below its stored switch-off limit (70 C; 55 C for the four at the end of the limb) | Warn, refuse new walking |
 | A servo 5 C below that limit (80 C; 65 C) | Lie down; lock until 15 C cooler. For a hot limb servo alone: rest the limb first |
-| No temperature of a servo for 5 s | Refuse walking; after 30 s lie down |
+| No temperature of a servo for 5 s | Refuse walking; after 30 s lie down. Time in which the board was silent or the supply off does not count: nothing could be read, and nothing may move when it returns |
 | Battery below 10.0 V, judged over 10 s | Refuse new walking |
 | Battery below 9.6 V, judged over 10 s | Lie down; lock until 11.1 V or more over 10 s |
 | Lying with motors off, battery below 9.3 V for 5 minutes, `power` is a battery, supply not off | Sound, and the warning `battery_flat`; when `web` sees that warning it sends `power_off` (15.1). The pack must not be charged below 9 V (hardware specification) |
@@ -845,9 +848,9 @@ When several apply, the more severe one wins: `continue < warn < refuse new walk
 | A plan missing: one round / two rounds / three rounds | Second target of the last plan / its ending begins / stop latched, "walking program silent". This counts only while the robot moves by plans, not while the guard plays a stored list. While it stands without motion connected, nothing is latched and walking is refused |
 | Body tilted more than 35 degrees | Stop. Until the body has been level for 2 s, requests to clear the stop, lie down or turn off the motors are refused: on an edge the robot would fall. Clearing then checks first that every servo answers |
 | Board silent for 0.25 s | State "not known", never "stopped". Port present but silent: reopen once. Port gone: look for it every 2 s and open it when it appears |
-| Servos hold, nobody in control for 10 s, no person's stop | Sound for 2 s, lie down |
+| Servos hold, nobody in control for 10 s, no person's stop, not tilted | Sound for 2 s, lie down |
 | Guard restarted while walking | Section 9.6 |
-| The guard is told to end, by a shutdown or a restart of its service | If servos hold: end the lease, play the ending, sound 2 s (5 s after a person's Stop), lie down from the stored list, let go, exit. If all are limp, the supply is off or the board is silent: exit at once |
+| The guard is told to end, by a shutdown or a restart of its service | If servos hold: end the lease, play the ending, sound 2 s (5 s after a person's Stop), lie down from the stored list, let go, exit. If all are limp, the supply is off or the board is silent: exit at once. Just after a start it first finds out which of these holds |
 
 The robot file alone says what is fitted. A joint without a temperature entry has no temperature rule, and the page shows this as a Caution. An expected part that is missing refuses arming.
 
@@ -929,6 +932,7 @@ class BoardDriver {
   virtual void begin_round(const SafeTargets& targets, const ReadOrder& wanted) = 0;
   virtual void brake(const SafeTargets& targets) = 0;      // send now, ahead of everything not yet sent
   virtual void let_go(const JointSet& joints, const LimpPermit& permit) = 0;
+  virtual void forget(const JointSet& joints) = 0;         // may be limp: send them their next target even if it is the last one
   virtual void sound(Sound sound) = 0;
   virtual void show(std::string_view line1, std::string_view line2) = 0;
 };

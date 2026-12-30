@@ -139,6 +139,8 @@ TEST_CASE("stop in mid-movement: a round of its own at once, end fixed, latched,
   const Time stopped = world.clock.time;
   REQUIRE(world.until([&] { return world.status() == "stopped"; }));
   CHECK(world.round() <= end_by + 1);
+  for (const json& told : world.rounds_for_motion)  // in its last round no plan could be at rest in time
+    if (told.contains("end_by")) CHECK(told["round"].get<RoundNumber>() < end_by);
   CHECK(world.clock.time - stopped < 0.75);
   json stop = world.page.state()["last_stop"];
   CHECK(stop["round"] == before + 1);
@@ -500,5 +502,96 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
     CHECK(page.state()["last_stop"]["reason"] == "restarted");
     CHECK(page.state()["force"] == "holding");
   }
+  std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("a stop halts a lie-down whatever stop is latched already, and the stronger one stays") {
+  Walking world;
+  TestClient ros = world.join(Door::ros);
+  std::string kind = "page";
+  SUBCASE("page, then a program") { world.page.tell({{"t", "stop"}}); }
+  SUBCASE("K1, then a page") {
+    world.board.press(Button::stop);
+    kind = "button";
+  }
+  world.run(0.5);
+  world.page.lease.clear();
+  REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+  world.run(0.9);
+  REQUIRE(world.status() == "lying_down");
+  CHECK((kind == "page" ? ros : world.page).ask({{"t", "stop"}})["ok"] == true);
+  const auto moves = world.board.moves.size();
+  world.run(30);
+  CHECK(world.status() == "stopped");
+  CHECK(world.board.moves.size() == moves);
+  CHECK(world.board.releases.empty());
+  CHECK(world.page.state()["last_stop"]["by"]["kind"] == kind);
+  CHECK(world.page.events("stopped").size() == 2);
+}
+
+TEST_CASE("a weaker stop also cancels a lie-down that waits for the servos") {
+  World world;
+  for (auto& servo : world.board.servos) servo.angle = 0.3;
+  world.start();
+  TestClient page = world.new_page();
+  TestClient ros = world.join(Door::ros);
+  world.run(3);
+  page.tell({{"t", "stop"}});
+  const auto id = page.next_id;
+  CHECK(page.ask({{"t", "lie_down"}}).is_null());
+  ros.tell({{"t", "stop"}});
+  world.run(3);
+  CHECK(page.result(id)["error"] == "stopped");
+  CHECK(world.board.moves.empty());
+}
+
+TEST_CASE("while the update service holds its lock, limp servos stay limp") {
+  World world;
+  for (auto& servo : world.board.servos) servo.angle = 0.3;
+  world.start();
+  TestClient page = world.new_page();
+  TestClient service = world.join(Door::service);
+  world.run(3);
+  REQUIRE(service.ask({{"t", "lock"}})["ok"] == true);
+  CHECK(page.ask({{"t", "lie_down"}})["error"] == "busy");
+  world.run(2);
+  CHECK(world.board.moves.empty());
+}
+
+TEST_CASE("a stop before the first look at the joints is over counts like any other") {
+  const auto folder = std::filesystem::path(ROSPIDER_ROOT) / "tmp/guard/early";
+  std::filesystem::remove_all(folder);
+  std::filesystem::create_directories(folder);
+  World world(test_robot(), test_settings(), folder);
+  world.start();
+  TestClient page = world.new_page();
+  SUBCASE("without notes") {
+    world.run(0.1);
+    page.tell({{"t", "stop"}});
+    world.run(5);
+    CHECK(page.state()["last_stop"]["by"]["kind"] == "page");
+  }
+  SUBCASE("K1 after an older stop of a page") {
+    world.run(3);
+    page.tell({{"t", "stop"}});
+    world.run(1);
+    world.start();
+    page = world.new_page();
+    world.run(0.05);
+    world.board.press(Button::stop);
+    world.run(4);
+    CHECK(page.state()["last_stop"]["by"]["kind"] == "button");
+  }
+  SUBCASE("a page after an older stop of K1") {
+    world.run(3);
+    world.board.press(Button::stop);
+    world.run(1);
+    world.start();
+    page = world.new_page();
+    page.tell({{"t", "stop"}});
+    world.run(4);
+    CHECK(page.state()["last_stop"]["by"]["kind"] == "button");
+  }
+  CHECK(page.state()["status"] == "stopped");
   std::filesystem::remove_all(folder);
 }

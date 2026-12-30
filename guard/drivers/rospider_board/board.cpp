@@ -119,7 +119,7 @@ void RospiderBoard::close() {
   held_back_.reset();
   unproven_ = 0;
   wire_free_ = 0;
-  for (Servo& servo : servos_) servo.count = -1;
+  forget(~JointSet{});
 }
 
 bool RospiderBoard::on_data(EventSink& out) {
@@ -232,13 +232,18 @@ void RospiderBoard::ask_next() {
 
 void RospiderBoard::let_go(const JointSet& joints, const LimpPermit& /*permit*/) {
   held_back_.reset();
+  forget(joints);
   for (JointIndex j = 0; j < servos_.size(); ++j) {
     if (!joints[j]) continue;
     send(kServoBus, {kRelease, servos_[j].number});
-    servos_[j].count = -1;
     wire_free_ = std::max(wire_free_, clock_.now()) + kReleaseSeconds;
   }
   if (asked_) asked_->until = std::max(asked_->until, wire_free_ + kSilentSeconds + kAnswerLate);
+}
+
+void RospiderBoard::forget(const JointSet& joints) {
+  for (JointIndex j = 0; j < servos_.size(); ++j)
+    if (joints[j]) servos_[j].count = -1;
 }
 
 void RospiderBoard::sound(Sound sound) {

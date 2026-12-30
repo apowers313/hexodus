@@ -73,6 +73,11 @@ Core::Refusal Core::refuse_by_state(Action action) const {
   }
 }
 
+Core::Refusal Core::refuse_k2() const {
+  const Refusal why = refuse_by_state(Action::clear_stop);
+  return why && why.code != error::stopped_at_robot ? why : refuse_by_rules(Action::clear_stop);
+}
+
 Core::Refusal Core::refuse_holding() const {
   if (robot_.settings_refused || robot_.settings_disagree) return {error::settings_refused, {}, {}, {}};
   if (on_trial_) return {error::on_trial, {}, {}, {}};
@@ -115,7 +120,7 @@ Core::Refusal Core::refuse_by_rules(Action action) const {
       if (health_.supply() == Supply::off) return {error::supply_off, {}, {}, {}};
       if (robot_.lie_down.empty()) return {error::not_supported, {}, {}, {}};
       if (health_.force() == Force::limp && posture == Posture::lying) return {};
-      if (health_.force() != Force::holding) return refuse_holding();
+      if (health_.force() != Force::holding) return lock_ ? Refusal{error::busy, {}, {}, {}} : refuse_holding();
       return {};  // neither heat nor an empty battery is a reason to stay up
     case Action::clear_stop:
       if (tilted_) return {error::tilted, {}, {}, {}};

@@ -380,7 +380,8 @@ reserve.
 ### 7.3 What this requires (PROPOSED)
 
 1. **30 rounds a second while walking, as a setting, with 5 reads in each round.** Then every leg position is at
-   most about 0.15 s old, if 4 of the 5 reads are positions; the fifth read visits all 24
+   most about 0.2 s old, and that of a resting limb about 0.6 s (measured on the simulated robot, see
+   ARCHITECTURE.md, 8.1), if 4 of the 5 reads are positions; the fifth read visits all 24
    temperatures and all 24 voltages in turn, once every 1.6 s. That is well inside the 5 s of Q4.
 2. While walking and moving the limb: 3 reads a round. All 24 positions (2 reads a round) are 0.4 s old at worst,
    temperatures and voltages 1.6 s. Still enough for Q4 and Q9.

@@ -34,8 +34,10 @@ class TestBoard final : public BoardDriver {
     bool holding = false, silent = false, blocked = false;
     double temperature = 30, voltage = 11.5;
     bool no_temperature = false;
-    int offset = 3, repeated = 0;
+    int offset = 3;
     double switch_off = 85;
+    std::optional<double> sent;  // the driver's memory: what it sent last, and how often still
+    int repeats = 0;
   };
   struct Move {
     Time time;
@@ -52,6 +54,7 @@ class TestBoard final : public BoardDriver {
   bool on_data(EventSink& out) override;
   void begin_round(const SafeTargets& targets, const ReadOrder& wanted) override;
   void brake(const SafeTargets& targets) override;
+  void forget(const JointSet& joints) override;
   void let_go(const JointSet& joints, const LimpPermit& permit) override;
   void sound(Sound sound) override { sounds.emplace_back(clock_.now(), sound.seconds); }
   void show(std::string_view line1, std::string_view line2) override {

@@ -203,6 +203,9 @@ TEST_CASE("while settling a plan may improve the ending but not lengthen it") {
   REQUIRE(world.until([&] { return world.status() == "stopped"; }, 2));
   CHECK(world.round() <= end_by + 1);
   CHECK(world.page.events("plan_refused").back().at("check") == "too_long");
+  for (const json& round : world.rounds_for_motion)  // no plan is asked for that could not be at rest in time
+    if (round.at("plans") == true && round.contains("end_by"))
+      CHECK(round.at("end_by").get<RoundNumber>() > round.at("round").get<RoundNumber>());
 }
 
 TEST_CASE("a pause of the computer: goes on where it was, does not jump") {

@@ -140,6 +140,9 @@ class Core final : public EventSink {
   void cancel_waiting(const Refusal& why, Time now);
   bool adopt_targets(Refusal& why, Time now);  // holds every joint where it is (10.3, rule 2)
   void arm(const Holder& holder, Time now);
+  void wake(JointIndex joint);
+  void forget(const JointSet& joints);
+  bool must_come_down() const;
   void begin_lying(std::string_view reason, double sound, bool limb_only, Time now);
   void play_lying();
   void let_go(const JointSet& joints, Time now);
@@ -176,6 +179,7 @@ class Core final : public EventSink {
   }
   Refusal refuse_by_state(Action action) const;  // before the lease and the age of a command are looked at
   Refusal refuse_by_rules(Action action) const;  // after that
+  Refusal refuse_k2() const;                     // as for a page's clear_stop, but also for a stop from K1
   Refusal refuse_holding() const;                // reasons not to make limp servos hold
 
   // state.cpp: what clients are told
@@ -260,6 +264,7 @@ class Core final : public EventSink {
   JointSet known_;                 // joints with a last target
   JointSet to_pin_, pinned_;       // joints far from their target: to be held, and held, where they are
   std::vector<int> limp_unasked_;  // readings in a row
+  JointSet known_silent_;          // since they last answered this was acted on
 
   bool board_heard_ = false;  // since the start or the last silence
   bool started_ = false;      // the first look at all joints is over

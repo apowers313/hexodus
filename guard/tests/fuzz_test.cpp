@@ -21,6 +21,18 @@ using Random = std::mt19937;  // the same numbers every time, so that a failure 
 int pick(Random& random, int below) { return static_cast<int>(random() % static_cast<unsigned>(below)); }
 std::size_t index(Random& random, std::size_t below) { return random() % below; }
 
+// Whatever happened before: after a Stop the feet come down, and then no joint gets another place. Only heat may move
+// the robot again, and it sounds for 2 s first.
+void stop_halts(World& world, TestClient& client) {
+  if (client.ask({{"t", "stop"}})["ok"] != true) return;  // it had sent too much and is disconnected
+  world.run(1.2);
+  std::vector<double> goals;
+  goals.reserve(world.board.servos.size());
+  for (const auto& servo : world.board.servos) goals.push_back(servo.goal);
+  world.run(0.6);
+  for (std::size_t j = 0; j < goals.size(); ++j) CHECK(world.board.servos[j].goal == goals[j]);
+}
+
 void damage(Random& random, std::string& text) {
   for (int i = pick(random, 4); i >= 0 && !text.empty(); --i) {
     const auto at = random() % text.size();
@@ -129,7 +141,10 @@ TEST_CASE("fuzz: random commands, plans, faults and leaves; the limits hold and 
         if (message.contains("lease") && message.at("t") != "round") client.lease = message.at("lease");
       if (!client.closed()) world.heard[client.number].clear();
       json command = commands[index(random, commands.size())];
-      if (command["t"] == "stop" && pick(random, 4) != 0) continue;
+      if (command["t"] == "stop") {
+        if (pick(random, 4) == 0 && !client.closed()) stop_halts(world, client);
+        continue;
+      }
       if (!client.closed()) client.ask(command);
       auto& servo = world.board.servos[index(random, 4)];
       switch (pick(random, 300)) {
@@ -163,9 +178,9 @@ TEST_CASE("fuzz: random commands, plans, faults and leaves; the limits hold and 
     for (const std::string& line : world.logged) CHECK_MESSAGE(line.find("last check") == std::string::npos, line);
     world.board.silent = false;
     TestClient page = world.new_page("Phone");
-    page.tell({{"t", "stop"}});
-    world.run(2);
+    world.run(1);
+    stop_halts(world, page);
     CHECK(page.state()["last_stop"]["by"].is_object());
-    CHECK((page.state()["status"] == "stopped" || page.state()["status"] == "lying_down"));
+    CHECK((page.state()["status"] == "stopped" || !page.state().contains("playing")));
   }
 }

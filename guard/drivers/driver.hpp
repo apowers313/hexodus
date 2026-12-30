@@ -77,6 +77,8 @@ class BoardDriver {
   virtual void begin_round(const SafeTargets& targets, const ReadOrder& wanted) = 0;
   virtual void brake(const SafeTargets& targets) = 0;  // send now, ahead of everything not yet sent
   virtual void let_go(const JointSet& joints, const LimpPermit& permit) = 0;
+  // These servos may be limp. An unchanged target is not worth sending again, but to them it is.
+  virtual void forget(const JointSet& joints) = 0;
   virtual void sound(Sound sound) = 0;
   virtual void show(std::string_view line1, std::string_view line2) = 0;
 };

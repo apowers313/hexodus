@@ -161,7 +161,7 @@ void Health::add(const Reading& reading) {
 
 void Health::set_supply(Supply supply, Time now) {
   if (supply == supply_) return;
-  if (supply == Supply::on) power_since_ = now;
+  if (supply == Supply::on) readable_since_ = now;
   const bool first = supply == Supply::on && supply_ == Supply::not_known;
   supply_ = supply;
   // At the start servos answer before the battery is measured. Who answered had power, so that still counts.
@@ -216,6 +216,15 @@ void Health::ask_again() {
   for (JointHealth& joint : joints_) {
     joint.holding.reset();
     joint.failures = 0;
+  }
+}
+
+void Health::board_returned(Time now) {
+  readable_since_ = now;
+  battery.clear();
+  for (JointHealth& joint : joints_) {
+    joint.temperature.reset();
+    joint.judged_temperature.reset();
   }
 }
 
@@ -289,7 +298,7 @@ bool Health::blocked(JointIndex joint, Time now) const {
 }
 
 double Health::temperature_age(JointIndex joint, Time now) const {
-  return now - std::max(joints_[joint].temperature_taken, power_since_);
+  return now - std::max(joints_[joint].temperature_taken, readable_since_);
 }
 
 bool Health::offset_differs(JointIndex joint) const {

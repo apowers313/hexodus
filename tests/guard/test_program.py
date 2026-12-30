@@ -81,6 +81,10 @@ class Page:
                 self.tell("wish" if wish else "keep", **wish)
             self.hear()
 
+    def rest(self, seconds: float) -> None:
+        end = time.monotonic() + seconds
+        self.until(lambda: time.monotonic() > end, seconds + 1)
+
     def walk(self, seconds: float) -> None:
         end = time.monotonic() + seconds
         self.until(lambda: time.monotonic() > end, seconds + 1, velocity=[0.1, 0.0, 0.0])
@@ -160,6 +164,64 @@ def test_k1_and_k2() -> None:
         assert page.ask("clear_stop")["error"] == "stopped_at_robot"
         robot.hardware.press(2, 2.0)
         page.until(lambda: page.state["status"] == "watching", 5)
+
+
+def test_a_stop_of_a_page_halts_the_lie_down_that_followed_k1() -> None:
+    with simulated() as robot, contextlib.closing(Page(robot)) as page:
+        page.stand_up()
+        robot.hardware.press(1)
+        page.lease = ""
+        page.until(lambda: page.state["status"] == "stopped", 3)
+        assert page.ask("lie_down")["ok"]
+        page.until(lambda: page.state.get("playing") == "lie_down")
+        page.rest(0.5)
+        assert page.ask("stop")["ok"]
+        page.until(lambda: page.state["status"] == "stopped", 1)
+        page.rest(0.5)
+        held = page.state["measured"]
+        page.rest(3)
+        assert page.state["force"] == "holding"
+        assert page.state["last_stop"]["by"]["kind"] == "button"
+        assert max(abs(a - b) for a, b in zip(held, page.state["measured"], strict=True)) < 0.03
+
+
+def test_after_the_servo_supply_was_off_arming_makes_every_servo_hold() -> None:
+    with simulated() as robot, contextlib.closing(Page(robot)) as page:
+        page.stand_up()
+        page.lease = ""
+        servos = robot.hardware.body.servos
+        robot.hardware.board.switch(False)
+        page.until(lambda: page.state["supply"] == "off")
+        page.rest(1)
+        assert not servos.on.any()
+        robot.hardware.board.switch(True)
+        page.until(lambda: page.state["supply"] == "on")
+        page.rest(2)
+        assert not servos.on.any()
+        page.lease = page.ask("take")["lease"]
+        armed = page.ask("arm")
+        assert armed["ok"], armed
+        page.rest(3)
+        assert servos.on.all()
+        assert page.state["status"] == "ready", page.state["last_stop"]
+
+
+@pytest.mark.slow
+def test_after_a_long_time_without_its_cable_a_stopped_robot_stays_where_it_is() -> None:
+    with simulated() as robot, contextlib.closing(Page(robot)) as page:
+        page.stand_up()
+        assert page.ask("stop", reason="stop_button")["ok"]
+        page.lease = ""
+        page.rest(1)
+        robot.hardware.plug(False)
+        page.rest(35)
+        assert page.state["status"] == "not_known"
+        robot.hardware.plug(True)
+        page.until(lambda: page.state["status"] == "stopped", 5)
+        page.rest(12)
+        assert page.state["status"] == "stopped"
+        assert page.state["force"] == "holding"
+        assert "lying_down" not in {event["what"] for event in robot.witness.events}
 
 
 def test_told_to_end_it_lies_down_first() -> None:

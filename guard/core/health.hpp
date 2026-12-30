@@ -82,7 +82,8 @@ class Health {
   void targets(const Angles& targets);  // in force from this round on; they count for the servos that should hold
   void told_to_hold(JointIndex joint, Time now);
   void told_to_let_go(const JointSet& joints);
-  void ask_again();  // the board was away: whether the servos hold must be read again
+  void ask_again();               // the board is silent: whether the servos hold must be read again
+  void board_returned(Time now);  // nothing could be read meanwhile, so ages count from now
 
   // What to read in this round. `since`: every position older than that is urgent.
   ReadOrder order(Time now, std::optional<Time> since, const JointSet& moving);
@@ -94,7 +95,7 @@ class Health {
   bool blocked(JointIndex joint, Time now) const;
   void clear_errors(JointIndex joint) { errors_[joint].clear(); }
   Time last_answer() const { return last_answer_; }          // of any servo
-  double temperature_age(JointIndex joint, Time now) const;  // since the last reading, or since servos have power
+  double temperature_age(JointIndex joint, Time now) const;  // since the last reading, or since one is possible
   bool offset_differs(JointIndex joint) const;
   bool calibrated(JointIndex joint) const { return robot_.joints[joint].calibrated && !offset_differs(joint); }
   double warn_at(JointIndex joint) const;      // endless for a joint without the rule
@@ -113,7 +114,7 @@ class Health {
   std::vector<Time> hold_told_;
   std::array<std::pair<Angles, JointSet>, 3> sent_;  // the last three rounds of targets
   Supply supply_ = Supply::not_known;
-  Time power_since_ = 0, last_answer_ = 0;
+  Time readable_since_ = 0, last_answer_ = 0;
   bool rest_first_ = false;  // alternates, so that neither kind of slow reading starves the other
   JointSet check_holding_;
 };
