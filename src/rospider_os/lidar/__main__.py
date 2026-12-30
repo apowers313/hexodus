@@ -19,6 +19,8 @@ from rospider_os.transport import SensorServer, notify
 
 PORT = Path("/dev/rospider/lidar")
 SILENCE = 5.0  # seconds without a scan until the lidar counts as missing. After power-on it needs up to 3
+EVERY = 0.02  # seconds from one look at the port to the next. Awake for each of its 420 packets a second, this program
+# would need more of a processor for waking up than for its work
 AGAIN = 1.0  # seconds until the port is tried again
 
 log = logging.getLogger("lidar")
@@ -69,27 +71,26 @@ async def _read(port: Path, turns: Turns, server: SensorServer[Scan]) -> str:
         fd = open_port(port)
     except OSError as error:
         return f"{port} cannot be opened: {error.strerror}"
-    reader = asyncio.StreamReader()
-    transport, _ = await asyncio.get_running_loop().connect_read_pipe(
-        lambda: asyncio.StreamReaderProtocol(reader), os.fdopen(fd, "rb", buffering=0)
-    )
     log.info("%s is open", port)
     try:
         until = clock.now() + SILENCE
         while True:
-            async with asyncio.timeout(until - clock.now()):
-                data = await reader.read(4096)
+            await asyncio.sleep(EVERY)
+            if clock.now() > until:
+                return "No scan from the lidar for 5 seconds. Check its cable, and whether its head turns"
+            try:
+                data = os.read(fd, 4096)
+            except BlockingIOError:
+                continue
             if not data:
                 return f"{port} was closed"
             for scan in turns.feed(data, clock.now()):
                 server.publish(scan, scan.taken)
                 until = clock.now() + SILENCE
-    except TimeoutError:
-        return "No scan from the lidar for 5 seconds. Check its cable, and whether its head turns"
     except OSError as error:
         return f"{port} failed: {error.strerror}"
     finally:
-        transport.close()
+        os.close(fd)
 
 
 async def run(port: Path) -> None:

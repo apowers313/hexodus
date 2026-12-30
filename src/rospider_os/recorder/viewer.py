@@ -7,9 +7,9 @@ and shown as raw data.
 
 import json
 import math
+import struct
+from collections.abc import Sequence
 from typing import Any
-
-import numpy as np
 
 from rospider_os.messages.guard import Event, GuardHello, State
 from rospider_os.transport import Answer
@@ -73,15 +73,17 @@ def schemas(scans: list[str]) -> dict[str, tuple[str, bytes]]:
     return {topic: (name, json.dumps(schema).encode()) for topic, (name, schema) in result.items()}
 
 
-def _list(values: np.ndarray, digits: int) -> list[float | None]:
+def _list(values: Sequence[float], digits: int) -> list[float | None]:
     """JSON knows no "not a number"; null stands for "no value"."""
-    return [round(v, digits) if math.isfinite(v) else None for v in values.tolist()]
+    return [round(v, digits) if math.isfinite(v) else None for v in values]
 
 
 def scan(answer: Answer, offset: float) -> bytes:
     """One scan as JSON. offset: from the robot's clock to the time of day."""
     item, [part] = answer.item, answer.item.parts
-    distances, strengths = np.frombuffer(answer.data[0], "<f4").reshape(2, -1)
+    # Without numpy, which would take a quarter of this program's memory for this line alone.
+    values = struct.unpack(f"<{len(answer.data[0]) // 4}f", answer.data[0])
+    distances, strengths = values[: len(values) // 2], values[len(values) // 2 :]
     first, step = part.first_angle or 0.0, part.step or 0.0
     second, rest = divmod(max(0.0, item.taken + offset), 1)
     message = {
