@@ -1,0 +1,144 @@
+"""Down and up on a floor with friction: the guard alone, without a walking program, and a body with weight."""
+
+import contextlib
+from typing import Any
+
+import numpy as np
+import pytest
+from tests.guard.test_program import GUARD, Page
+from tests.motion.test_geometry import LEGS, ROBOT
+
+from rospider_os.motion.geometry import into_body
+from rospider_os.robotfile import load_robot
+from rospider_os.sim import Simulation
+from rospider_os.sim.engine import mujoco
+
+pytestmark = pytest.mark.skipif(GUARD is None, reason="the guard is not built: tools/check cpp")
+FILE = load_robot("rospider")
+NAMES = list(ROBOT.joints)
+STANDING = dict.fromkeys(NAMES, 0.0) | FILE.limb_pose["carry"] | FILE.pose_list.stand[-1].joints
+
+
+def body(robot: Simulation) -> Any:
+    """The simulated body, with what only the one with weight has."""
+    return robot.hardware.body
+
+
+def standing(
+    pose: tuple[float, float, float], off: list[list[int]], friction: float, limb: dict[str, float] | None = None
+) -> Simulation:
+    """A robot whose servos hold it with its feet that many millimeters off their places: how a walk left them."""
+    angles = np.array(list((STANDING | (limb or {})).values()))
+    feet = LEGS.feet(angles[LEGS.joints])
+    feet[:, :2] += np.array(off) / 1000
+    feet[:, 2] = 0.0
+    angles[LEGS.joints] = LEGS.angles(into_body(feet, np.array(pose)))
+    robot = Simulation(programs={"guard"})
+    world, servos = body(robot), robot.hardware.body.servos
+    world.model.geom_friction[:, 0] = friction
+    servos.angle[:] = angles
+    world._place()
+    for i in range(len(servos)):
+        servos.hold(world.now, i)
+    return robot
+
+
+def feet_down(robot: Simulation) -> int:
+    """How many feet press on the floor."""
+    force, down = np.zeros(6), set[str]()
+    model, data = body(robot).model, body(robot).data
+    with robot.hardware.lock:
+        for i in range(data.ncon):
+            mujoco.mj_contactForce(model, data, i, force)
+            shapes = data.contact[i].geom
+            if force[0] > 0.2 and model.geom("floor").id in shapes:
+                down.add(str(model.body(model.geom_bodyid[max(shapes)]).name).partition("_")[0])
+    return len(down & {leg.name for leg in ROBOT.legs})
+
+
+def begin(page: Page) -> None:
+    page.until(lambda: page.state.get("status") == "stopped")  # it was found standing
+    assert page.ask("lie_down")["ok"]
+    page.until(lambda: page.state.get("playing") == "lie_down", 3)
+
+
+def lies(page: Page, seconds: float = 12) -> None:
+    page.until(lambda: page.state["force"] == "limp" and page.state["status"] == "stopped", seconds)
+    assert page.state["posture"] == "lying"
+
+
+# As walks left them in the simulator. Dragged over the floor, two of these feet catch at a friction of 1.0 or 1.2.
+WALKED = ((0.094, 0.0, 0.0), [[-30, -33], [4, 7], [-13, -32], [-4, 1], [-22, -38], [12, 1]])
+LEANING = ((0.081, 0.084, 0.101), [[-8, -2], [-1, 16], [9, -14], [-12, 29], [1, -14], [9, -11]])
+# A walk that was halted in the middle of a step, as when the camera or the lidar goes missing.
+HALTED = ((0.094, 0.0, 0.0), [[-9, 9], [10, 20], [10, -8], [-1, -5], [1, -5], [22, 37]])
+LOW = ((0.067, 0.016, -0.025), [[11, -5], [-19, 10], [28, -5], [-27, 5], [20, -11], [-10, 5]])
+
+
+@pytest.mark.parametrize(
+    ("left", "friction"),
+    [
+        (WALKED, 1.2),
+        (LEANING, 1.0),
+        (HALTED, 1.0),
+        pytest.param(LOW, 1.2, marks=pytest.mark.slow),
+        *(pytest.param(left, 0.4, marks=pytest.mark.slow) for left in (WALKED, LEANING, HALTED, LOW)),
+    ],
+)
+def test_no_foot_catches_after_a_walk(
+    left: tuple[tuple[float, float, float], list[list[int]]], friction: float
+) -> None:
+    with standing(*left, friction) as robot, contextlib.closing(Page(robot)) as page:
+        begin(page)
+        begun, least = page.state["now"], 6
+        while page.state.get("playing") == "lie_down":
+            page.hear()
+            if body(robot).place()[0][2] > 0.03:
+                least = min(least, feet_down(robot))
+        assert page.state["now"] - begun < 6.5
+        lies(page, 5)
+        assert page.state["last_stop"]["reason"] == "restarted", page.state["last_stop"]
+        assert least >= 3
+
+
+def test_a_stop_holds_a_foot_in_the_air_and_the_next_lie_down_puts_it_down() -> None:
+    with standing(*WALKED, 1.2) as robot, contextlib.closing(Page(robot)) as page:
+        begin(page)
+        page.until(lambda: feet_down(robot) == 5 and page.state["now"], 3)
+        assert page.ask("stop")["ok"]
+        page.until(lambda: page.state["status"] == "stopped", 1)
+        page.rest(0.3)
+        held = robot.hardware.body.servos.angle.copy()
+        page.rest(1)
+        assert np.abs(robot.hardware.body.servos.angle - held).max() < 0.01
+        begin(page)
+        lies(page)
+
+
+def test_heat_lies_it_down_on_five_legs_and_the_motor_that_is_off_stays_off() -> None:
+    with standing(*WALKED, 1.0) as robot, contextlib.closing(Page(robot)) as page:
+        page.until(lambda: page.state.get("status") == "stopped")
+        page.rest(1)
+        code = page.ask("motors_off", joints=["lf_lower"], seen=page.round)["code"]
+        assert page.ask("motors_off", joints=["lf_lower"], code=code, seen=page.round)["ok"]
+        robot.hardware.body.servos.temperature[NAMES.index("rm_upper")] = 82
+        page.until(lambda: page.state.get("playing") == "lie_down", 15)
+        while page.state.get("playing") == "lie_down":
+            page.hear()
+            assert not robot.hardware.body.servos.on[NAMES.index("lf_lower")]
+        lies(page, 5)
+
+
+def test_standing_up_lifts_a_limb_that_sank() -> None:
+    sunk = {"limb_shoulder": 0.3, "limb_elbow": -1.1}
+    robot = Simulation(programs={"guard"})
+    servos = robot.hardware.body.servos
+    for name, angle in sunk.items():
+        servos.angle[NAMES.index(name)] = servos.wanted[NAMES.index(name)] = angle
+    body(robot)._place()
+    with robot, contextlib.closing(Page(robot)) as page:
+        page.stand_up()
+        page.rest(0.2)
+        rests = FILE.limb_pose["carry"]
+        for name in sunk:
+            assert abs(robot.hardware.angle(name) - rests[name]) < 0.05, name

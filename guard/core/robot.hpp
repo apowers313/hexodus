@@ -31,6 +31,10 @@ struct PairLimit {  // a * q[first] + b * q[second] <= max
   JointIndex first = 0, second = 0;
   double a = 0, b = 0, max = 0;
 };
+struct Leg {
+  std::array<JointIndex, 3> joints{};                 // hip, upper, lower
+  std::array<double, 3> hip_at{}, lengths{}, zero{};  // 11.2
+};
 struct Step {
   double seconds = 0;
   std::vector<std::pair<JointIndex, double>> joints;
@@ -49,6 +53,7 @@ struct Robot {
   double round_seconds = 0;
   std::vector<Joint> joints;
   std::vector<PairLimit> pairs;
+  std::vector<Leg> legs;  // may be empty
   double max_ending = 0, step_cycle = 0, max_tilt = 0, posture_within = 0;
   std::array<double, 3> max_speed{};  // forward, left, turn
   std::array<Range, 3> pose{};        // height, roll, pitch

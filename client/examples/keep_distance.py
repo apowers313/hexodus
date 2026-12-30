@@ -7,8 +7,6 @@ from rospider_client import Robot, Stopped
 with Robot() as robot, robot.control("keep away") as c:
     c.arm()
     c.stand()
-    if carry := robot.description.poses.get("carry"):
-        c.move_joints(carry, seconds=3)  # the limb may lie in front of the lidar
     try:
         for scan in robot.lidar.scans(timeout=0.4):
             free = scan.nearest(-0.4, 0.4)  # meters, straight ahead; None if not known

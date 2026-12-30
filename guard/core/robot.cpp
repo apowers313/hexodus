@@ -94,6 +94,18 @@ Robot read_robot(const json& file) {
     if (!first || !second) throw std::runtime_error("a pair limit names an unknown joint");
     robot.pairs.push_back({*first, *second, factors[0], factors[1], number(entry, "max")});
   }
+  for (const json& entry : file.value("leg", json::array())) {
+    Leg& leg = robot.legs.emplace_back();
+    const auto names = entry.at("joints").get<std::array<std::string, 3>>();
+    for (std::size_t i = 0; i < names.size(); ++i) {
+      const auto index = robot.find(names.at(i));
+      if (!index) throw std::runtime_error("a leg names an unknown joint: " + names.at(i));
+      leg.joints.at(i) = *index;
+    }
+    leg.hip_at = entry.at("hip_at").get<std::array<double, 3>>();
+    leg.lengths = entry.at("lengths").get<std::array<double, 3>>();
+    leg.zero = entry.at("zero").get<std::array<double, 3>>();
+  }
   const json& body = file.at("body");
   robot.max_ending = number(body, "max_ending");
   robot.step_cycle = number(body, "step_cycle");

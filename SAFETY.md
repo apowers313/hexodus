@@ -25,7 +25,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 2. Know where the power switch is, and keep a hand near it.
 3. Know button **K1** on the control board: it stops. Holding **K2** for 2 seconds clears a stop.
 4. Clear the floor around it. Never let it walk on a table.
-5. Keep fingers, hair and cables away from the joints. Take care of children and animals.
+5. Keep fingers, hair and cables away from the joints. The limb moves too when the robot stands up or lies down. Take care of children and animals.
 6. Check the [calibration](docs/how-to/first-start.md) before it carries its own weight.
 7. Stay with the robot whenever its motors are on.
 
@@ -34,7 +34,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 | | What it does | Use it |
 |---|---|---|
 | **Stop** | The feet come down, then everything holds. The body is almost at rest after 0.2 s, in the simulator. It stays stopped until a person clears it | whenever something is not right |
-| **Lie down** | The belly goes to the floor in a few seconds, then the motors let go | to end, and when servos are hot |
+| **Lie down** | After a walk the feet first step back under the body, one at a time. Then the belly goes to the floor and the motors let go. It takes up to 7 seconds after the sound | to end, and when servos are hot |
 | **Turn off motors** | Everything lets go at once, and the robot drops. Only possible after a Stop | when something is caught |
 
 A stop from button K1 can be cleared only at the robot, because the person who pressed it may have a hand under it.

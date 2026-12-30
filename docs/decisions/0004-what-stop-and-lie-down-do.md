@@ -19,6 +19,7 @@ Stop brings body and limb to rest, puts lifted feet down and holds, latched unti
 | Shutting down a standing robot and leaving it so | Nobody would watch the heat |
 | Clearing over SSH with a code from the display | A second way to do what the page and K2 do |
 | Stay standing after a restart in mid-step | Heats the loaded legs until they let go |
+| Draw in the feet over the floor before lying down | After a walk two opposite feet can catch and carry the whole robot. The guard lets them step instead, one at a time |
 | At rest within 150 ms | From 0.15 m/s, after 65 ms of delay, it needs about 1.8 m/s2 of slowing on paper with nothing to spare; the robot can tip from 1.3 to 1.7 m/s2 when its center of mass is off. 200 ms is the honest number |
 
 ## Consequences

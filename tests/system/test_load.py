@@ -1,6 +1,6 @@
 """Everything at once and for long: memory, rounds on time, hostile clients, weak networks: Q2, Q4, Q21 to Q25.
 
-For a long night: ROSPIDER_MINUTES=30 lengthens the run of test_random_use.
+For a long night: ROSPIDER_MINUTES=30 lengthens the run of test_random_use. ROSPIDER_SEED repeats one that failed.
 """
 
 import asyncio
@@ -160,7 +160,7 @@ def test_everything_at_once_stays_below_its_ceilings() -> None:
 @pytest.mark.slow
 def test_random_use() -> None:
     """Stands, walks everywhere, takes poses, moves limb and gripper, lies down, again and again; a page looks on."""
-    seconds, seed = MINUTES * 60, int(time.time())
+    seconds, seed = MINUTES * 60, int(os.environ.get("ROSPIDER_SEED") or time.time())
     print("seed", seed)
     with (
         Simulation() as robot,

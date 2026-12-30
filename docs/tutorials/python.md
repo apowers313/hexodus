@@ -51,7 +51,6 @@ from rospider_client import Robot
 with Robot() as robot, robot.control("approach") as c:
     c.arm()
     c.stand()
-    c.move_joints(robot.description.poses["carry"], seconds=3)  # the limb may lie in front of the lidar
     for scan in robot.lidar.scans(timeout=1):
         free = scan.nearest(-0.4, 0.4)  # meters to the nearest thing ahead, 0.4 radians to each side
         print("free ahead:", free)
@@ -65,8 +64,8 @@ with Robot() as robot, robot.control("approach") as c:
 `drive()` is a wish that holds for half a second. The loop repeats it with every turn of the lidar, about ten times a second. If your program crashes or hangs, the
 wishes end, and the robot stands still by itself.
 
-The limb comes first for a reason. When the robot lies down, its motors let go, and the limb may sink forward in front of the lidar.
-Standing up does not move it. Then `nearest()` says `None`, "not known", and this program does not walk.
+`nearest()` says `None` when it is not known what is ahead, for example because the limb is in front of the lidar. Then this program does not walk.
+Standing up ends with the limb folded, out of the way. Keep that in mind when your program moves the limb.
 
 The lidar sees one flat slice of the room. It does not see stairs, table edges or low things.
 

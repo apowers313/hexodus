@@ -125,6 +125,7 @@ class Core final : public EventSink {
   std::string_view must_lie(Time now, bool& limb_only) const;  // why, or nothing
   JointSet advance(Time now);                                  // works out the targets; returns the joints to send
   JointSet advance_moving(Time now);
+  bool lift_limb();
   JointSet advance_ready();
   JointSet advance_settling(Time now);
   JointSet advance_lying(Time now);

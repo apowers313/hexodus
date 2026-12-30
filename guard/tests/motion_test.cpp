@@ -1,6 +1,7 @@
 // Plans (10.5, 11.4): checks, use, and what the walking program hears.
 #include <doctest.h>
 
+#include "core/way_down.hpp"
 #include "errors.hpp"
 #include "world.hpp"
 
@@ -235,4 +236,56 @@ TEST_CASE("a line on motion.sock that is no plan gets a result, and the plan cou
   const ClientNumber motion = world.motion.value_or(TestClient{}).number;
   world.line(motion, R"({"t":"plan","v":1})");
   CHECK(world.heard[motion].back().at("error") == "bad_message");
+}
+
+TEST_CASE("lying down: feet that a walk left elsewhere step home one at a time, before the body sinks") {
+  json file;
+  const std::string root = ROSPIDER_ROOT;
+  const Robot spider = load_robot(root + "/robots/rospider/robot.json", root + "/does-not-exist.json", file);
+  const auto number = [&](const std::string& joint) { return spider.find(joint).value_or(kMaxJoints); };
+  Angles home(spider.joints.size(), 0.0);
+  for (const auto& [joint, angle] : spider.lie_down.front().joints) home[joint] = angle;
+  const auto after = [](Angles angles, const Step& step) {
+    for (const auto& [joint, angle] : step.joints) angles[joint] = angle;
+    return angles;
+  };
+  Angles from = home;
+  JointSet weak;
+  std::vector<std::string> steps;  // in this order
+  SUBCASE("all at home: the stored list alone") {}
+  SUBCASE("near enough") { from[number("lf_hip")] += 0.05; }
+  SUBCASE("the farthest first") {
+    from[number("lf_hip")] += 0.2;
+    from[number("rm_hip")] -= 0.3;
+    from[number("rr_lower")] += 0.15;  // outward and up: the body leans, and is brought level
+    steps = {"rm", "lf", "rr"};
+  }
+  SUBCASE("a leg with a motor that is off neither steps nor carries") {
+    weak.set(number("lf_upper"));
+    for (const char* leg : {"lf", "rf", "lr", "rr"}) from[number(std::string(leg) + "_hip")] += 0.2;
+    from[number("lr_hip")] += 0.05;
+    // Were the right front foot lifted too, nothing would carry the front: the robot would tip.
+    steps = {"lr", "rr"};
+  }
+  const std::vector<Step> way = way_down(spider, from, weak);
+  const std::size_t left = weak.any() ? 1 : 0;  // the stored first pose, for the feet that could not step
+  REQUIRE(way.size() == spider.lie_down.size() + 3 * steps.size() + left);
+  CHECK(way.front().seconds == spider.lie_down.front().seconds);
+  Angles before = after(from, way.front());
+  CHECK(before[number("limb_elbow")] == doctest::Approx(-1.55));
+  double seconds = 0;
+  for (std::size_t i = 0; i < 3 * steps.size(); ++i) {
+    const Angles now = after(before, way[1 + i]);
+    for (JointIndex j = 0; j < now.size(); ++j) {
+      CAPTURE(spider.joints[j].name);
+      CHECK(now[j] >= spider.joints[j].low);
+      CHECK(now[j] <= spider.joints[j].high);
+      if (!spider.joints[j].name.starts_with(steps[i / 3] + "_")) CHECK(now[j] == before[j]);
+    }
+    before = now;
+    seconds += way[1 + i].seconds;
+  }
+  CHECK(seconds == doctest::Approx(0.4 * static_cast<double>(steps.size())));
+  if (weak.none())
+    for (JointIndex j = 0; j < home.size(); ++j) CHECK(std::abs(before[j] - home[j]) < 0.06);
 }
