@@ -77,6 +77,8 @@ it('turns a refusal into a sentence with its part and limits', () => {
   expect(sentence({ error: 'held_by_other', holder: { kind: 'page', name: 'Laptop', client: 2, since: 1 } })).toBe(
     'Laptop is in control.',
   );
+  // the guard also says this when the robot may not stand up
+  expect(sentence({ error: 'wrong_posture' })).toMatch(/^The robot is not in the right posture/);
   expect(sentence({ error: 'nobody_knows_this' })).toBe("That didn't work. Try again.");
 });
 

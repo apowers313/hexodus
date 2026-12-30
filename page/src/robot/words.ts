@@ -430,7 +430,6 @@ const REFUSED: Record<string, string> = {
   stopped: 'The robot is stopped. Clear the stop first.',
   not_armed: 'The robot is not ready to move. Try again.',
   newer_stop: 'The robot was stopped again. Look at it, then clear the stop.',
-  wrong_posture: 'The robot must stand for that.',
   joint_silent: "A servo doesn't respond. Check its cable.",
 };
 export function sentence(
