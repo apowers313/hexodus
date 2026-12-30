@@ -9,6 +9,7 @@ import contextlib
 import io
 import math
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -254,6 +255,8 @@ class FakeRobot:
 
     def __enter__(self) -> "FakeRobot":
         self._thread.start()
+        while not (self._run / "ros.sock").exists():
+            time.sleep(0.01)
         return self
 
     def __exit__(self, *_: object) -> None:
