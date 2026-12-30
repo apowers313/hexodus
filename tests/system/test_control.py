@@ -386,6 +386,92 @@ def test_the_body_rests_soon_after_a_stop() -> None:
         page.lie_down()
 
 
+# ---------------------------------------------------------------- a joint fails, and why it stopped (Q9, Q37)
+
+
+@slow
+def test_a_joint_that_fails_in_mid_walk_is_named_and_the_reason_is_kept() -> None:
+    with _robot("recorder") as (robot, joints), Live(robot) as page:
+        faults = [("joint-blocked", "joint_blocked", "rf_lower"), ("servo-silent", "joint_silent", "lm_upper")]
+        for fault, reason, joint in faults:
+            page.stand_up()
+            page.walk(0.5)
+            page.wish = {"velocity": [0.15, 0.0, 0.0]}
+            begun = clock.now()
+            robot.hardware.fault(fault, joint)
+            until(lambda: "last_stop" in page.state and page.state["status"] in ("settling", "stopped"), 3)
+            assert joints.rest(begun) < 3 + ENDING
+            page.becomes(status="stopped")
+            assert (page.state["last_stop"]["reason"], page.state["last_stop"]["part"]) == (reason, joint)
+            robot.hardware.clear(fault, joint)
+            time.sleep(1)  # it is asked again
+            newest = page.http.get("stops").raise_for_status().json()["stops"][0]
+            assert (newest["reason"], newest["part"], newest["by"]["kind"]) == (reason, joint, "guard")
+            _down(robot, page)
+        page.stand_up()
+        page.do("stop", reason="stop_button")
+        newest = page.http.get("stops").raise_for_status().json()["stops"][0]
+        assert (newest["reason"], newest["by"]["kind"], newest["by"]["name"]) == ("stop_button", "page", "Desktop")
+        _down(robot, page)
+        folder = robot.folder / "var/recordings/faults"
+        kept = {path.name.rsplit("-", 1)[1] for path in folder.iterdir()}
+        assert "joint_blocked" in kept  # the second one belongs to the same time, or has a folder of its own
+        assert "stop_button" not in kept
+        assert all(list(path.glob("*.mcap")) for path in folder.iterdir())
+
+
+# ---------------------------------------------------------------- the assistant (Q13)
+
+
+@slow
+def test_the_assistant_moves_only_with_permission_and_never_for_long() -> None:
+    with _robot() as (robot, joints), Live(robot, "Laptop") as page, Live(robot, key=ASSISTANT) as assistant:
+        page.stand_up()
+        page.do("release")
+        page.lease = ""
+        joints.rest(clock.now())
+        joints.stay(0.5)
+        for message in ("take", "arm", "stand", "lie_down", "clear_stop", "motors_off"):
+            assert not assistant.ask(message, **({"lease": "0" * 32} if message != "take" else {}))["ok"], message
+        assistant.tell("wish", lease="0" * 32, **WALK)
+        joints.stay(0.5)
+
+        page.visible = True
+        page.do("allow_assistant", client=assistant.number)
+        until(lambda: assistant.lease)
+        allowed = clock.now()
+        assistant.wish = WALK
+        joints.stay(0.7)  # first it sounds
+        until(lambda: assistant.state["status"] == "moving", 1)
+        began = clock.now()
+        assert 0.9 < began - allowed < 1.5
+        time.sleep(9)
+        assert joints.rest(began, 4) < 10 + ENDING  # though it goes on wishing
+        assert assistant.lease
+        for message in ("clear_stop", "motors_off"):
+            assert assistant.ask(message)["error"] == "not_allowed"
+
+        assistant.wish = {"velocity": [0.0, 0.0, 0.0]}
+        time.sleep(0.5)
+        assistant.wish = WALK
+        assistant.becomes(3, status="moving")
+        time.sleep(0.5)
+        asked = clock.now()
+        page.do("take", from_other=True)
+        assert joints.rest(asked) < ENDING
+        assert not assistant.lease
+        assert assistant.ask("take")["error"] == "not_allowed"
+
+        page.do("allow_assistant", client=assistant.number)
+        until(lambda: assistant.lease)
+        assistant.wish = WALK
+        assistant.becomes(3, status="moving")
+        page.visible = False
+        until(lambda: not assistant.lease, 5)  # the last visible page is gone
+        joints.rest(clock.now())
+        assert _state(robot)["last_end"]["who"]["kind"] == "assistant"
+
+
 # ---------------------------------------------------------------- programs that end (Q6, Q20)
 
 STATES = ["lying", "standing", "standing up", "walking", "lying down", "stopped"]
