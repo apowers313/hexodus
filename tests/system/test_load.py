@@ -34,7 +34,7 @@ MIB = 1 << 20
 MINUTES = float(os.environ.get("ROSPIDER_MINUTES", "2"))
 BOARDS = [tomllib.loads(b.read_text()).get("run", {}).get("memory_mib") for b in paths.TREE.glob("boards/*/board.toml")]
 # MiB, the lowest of all boards. The guard has none
-CEILINGS = {n: min(b[n] for b in BOARDS if b) for n in ("motion", "web", "camera", "lidar", "recorder")}
+CEILINGS = {n: min(b[n] for b in BOARDS if b) for n in ("motion", "web", "camera", "lidar", "recorder", "mcp")}
 
 
 def _built() -> bool:
@@ -77,7 +77,8 @@ class Records:
         self.oldest = max(self.oldest, state["now"] - min(state["health_taken"]))
 
     def check(self) -> None:
-        for name, most in CEILINGS.items():
+        for name in self.of.keys() & CEILINGS.keys():
+            most = CEILINGS[name]
             held = max(u.memory for u in self.of[name]) / MIB
             assert held < most, f"{name} holds {held:.0f} MiB of {most}"
         for name, uses in self.of.items():
@@ -252,6 +253,33 @@ def test_without_a_viewer_no_picture_is_made() -> None:
         time.sleep(3)
         assert use(camera.pid).seconds - before.seconds < 0.03  # 1 percent of a core: the Nano is five times slower
         assert "is started" not in camera.log.read_text()
+
+
+@pytest.mark.slow
+def test_an_assistant_stays_below_its_ceiling() -> None:
+    with Simulation() as robot:
+        command = [sys.executable, "-m", "rospider_os.mcp"]
+        with subprocess.Popen(
+            command, env=robot.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+        ) as session:
+            assert session.stdin and session.stdout
+            hello = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "x", "version": "1"}}
+            calls = [("initialize", hello)]
+            for _ in range(20):
+                calls += [("tools/call", {"name": n, "arguments": {}}) for n in ("get_state", "take_picture")]
+            for number, (method, more) in enumerate(calls):
+                session.stdin.write(
+                    json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": more}) + "\n"
+                )
+                session.stdin.flush()
+                while (answer := json.loads(session.stdout.readline())).get("id") != number:
+                    pass
+                assert "result" in answer and not answer["result"].get("isError"), answer
+                if number == 0:
+                    session.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+            held = use(session.pid).memory / MIB
+            session.stdin.close()
+        assert held < CEILINGS["mcp"], held
 
 
 @pytest.mark.slow

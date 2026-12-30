@@ -373,10 +373,10 @@ flowchart LR
     motion["motion<br/>raised priority"]
   end
   subgraph c012["Cores 0 to 2, normal or low priority"]
-    web["web<br/>up to 200 MiB"]
-    bridge["ros-bridge<br/>up to 150 MiB"]
+    web["web<br/>up to 160 MiB"]
+    bridge["ros-bridge<br/>up to 220 MiB"]
     camera["camera and compute<br/>up to 700 MiB"]
-    lidar["lidar, recorder<br/>up to 100 MiB"]
+    lidar["lidar, recorder<br/>up to 120 MiB"]
   end
   usb0["USB serial<br/>/dev/rospider/board"] --- guard
   ser["Serial port of the computer's pins<br/>/dev/rospider/lidar"] --- lidar
@@ -497,11 +497,11 @@ The chosen base has 3472 MiB of usable memory (measured, see 20.3), which is wha
 | Guard and motion | 150 MiB | 60 % |
 | Camera and compute | 700 MiB | 120 % |
 | Bridge, lidar, recorder | 340 MiB | 60 % |
-| Web with one viewer | 200 MiB | 50 % |
-| Assistant session | 80 MiB | 5 % |
-| **Sum** | **1920 MiB** | **315 %** |
+| Web with one viewer | 160 MiB | 50 % |
+| Assistant session | 128 MiB | 5 % |
+| **Sum** | **1928 MiB** | **315 %** |
 | Kept free for the owner's programs | 1536 MiB | 85 % |
-| Reserve | 16 MiB | none |
+| Reserve | 8 MiB | none |
 
 The camera needs less than planned: the maker's set-up used about 94 percent of a core, but the library alone, called from a small program of ours, used about 6 percent
 (both measured, see 20.3). So the 120 percent above is mostly room for computed features. One entry is still at risk: a Python bridge copying raw pictures may cost much of a
@@ -1393,7 +1393,7 @@ header-serial = "/dev/ttyTHS1"       # line speeds belong to the driver and the 
 [run]
 control_core = 3
 other_cores = [0, 1, 2]
-memory_mib = { motion = 150, web = 200, camera = 700, ros_bridge = 220 }
+memory_mib = { motion = 150, web = 160, camera = 700, ros_bridge = 220 }
 [compute]
 backend = "cuda"
 toolkit = "12.9"
@@ -2010,7 +2010,7 @@ Each scenario of the requirements was walked through this design before it was b
 | Q19 | No GPU, or it fails | CPU version is always there; an error costs one call. A *hang* costs a restart of the camera program, up to 30 s | Paper |
 | Q20 | A comfort program is killed | systemd restarts it alone; web and bridge loss count as lost client. A client that needs scans must stop when they end; the Python example shows it | Paper |
 | Q21 | Full load for 30 minutes; rounds on time | Own core, real-time priority; one late plan is bridged by the second target | Trial 7 |
-| Q22 | Memory: 1.5 GiB free; exhaustion never ends the guard | Ceilings per program; guard locked and exempt. The reserve is 106 MiB (8.4) | Trial 7 |
+| Q22 | Memory: 1.5 GiB free; exhaustion never ends the guard | Ceilings per program; guard locked and exempt. The reserve is 8 MiB (8.4) | Trial 7 |
 | Q23 | Nobody watches the camera | Nothing is converted without a request; library stopped after 30 s | Paper; trial 5 |
 | Q24 | One slow viewer | Pictures are pulled; one JPEG for all | Paper |
 | Q25 | Driving from the page: press to serial port 100 ms, picture 300 ms, old data marked | 85 ms worst case (9.1); every value has its time | Trial 7 |
