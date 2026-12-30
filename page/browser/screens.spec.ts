@@ -39,7 +39,10 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'batteryTooLow', '9.9 V', keepStanding],
   ['/', 'batteryEmpty', '9.5 V'],
   ['/', 'powerOff', 'Servo power'],
-  ['/', 'noBoard', 'No data'],
+  ['/', 'noBoard', "The control board doesn't answer"],
+  ['/', 'noBoard', 'Strong'], // network, computer, camera and lidar go on
+  ['/lidar', 'noBoard', 'Scan rate'],
+  ['/camera', 'noBoard', 'Distance at center'],
   ['/', 'mistake', 'Settings file has an error in line 12.'],
   ['/drive', 'lying', 'Hold to stand up'],
   ['/drive', 'standing', 'Keyboard control', keepStanding],
@@ -161,6 +164,19 @@ test.describe('a robot with eight servos and nothing else', () => {
     await expect(page.getByText('This robot does not walk')).toBeVisible();
   });
 });
+for (const parts of [['camera'], ['scan'], ['scan', 'camera']])
+  test(`Drive without ${parts.join(' and ')} leaves no hole`, async ({ page, open, server }) => {
+    const { info } = server.robot;
+    info.sensors = info.sensors.filter((s) => !parts.includes(s.name));
+    await open('/drive', 'standing');
+    await keepStanding(page);
+    const width = async (what: string) => (await page.locator(what).boundingBox())?.width ?? 0;
+    expect(await page.locator('.drive .pane').count()).toBe(parts.includes('camera') ? 1 : 2);
+    if (parts.includes('camera')) expect(await width('.pane.aro')).toBeCloseTo(await width('.drive'), 0);
+    if (parts.includes('scan')) await expect(page.locator('.pane.aro .body')).toBeVisible();
+    expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  });
+
 test('shows on a picture where the Stop button of the robot is', async ({ page, open, server }) => {
   await open('/settings/stop', 'lying');
   const { outline, places } = server.robot.info;

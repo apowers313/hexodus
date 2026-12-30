@@ -108,14 +108,17 @@ test('installs an update', async ({ page, open }) => {
 });
 test('says what came of looking for an update, and not before it is known', async ({ page, open, server }) => {
   server.update = { ...server.update, newest: undefined };
-  server.internet = false;
+  server.lookFails = { error: 'no_internet' };
   await open('/settings/update', 'lying');
   const look = page.getByRole('button', { name: 'Look for update' });
   await look.click();
   await expect(page.getByText('Looking...')).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'The release page could not be reached.' })).toBeVisible();
   await expect(page.getByText('No newer version.')).toHaveCount(0);
-  server.internet = true;
+  server.lookFails = { error: 'bad_signature', message: 'This robot has not been told yet how to know a release.' };
+  await look.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'This robot has not been told yet' })).toBeVisible();
+  server.lookFails = {};
   await look.click();
   await expect(page.getByText('No newer version.')).toBeVisible();
 });

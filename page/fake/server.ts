@@ -51,7 +51,8 @@ export class FakeServer {
     newest: { version: '0.4.2', notes: 'Fixes video that pauses after some minutes. Walks more smoothly on carpet.', host: 1 },
   }; // prettier-ignore
   /** the robot reaches the page with the releases */
-  internet = true;
+  /** what comes of looking for an update; empty: it works */
+  lookFails: { error?: string; message?: string } = {};
   /** what a check of the system finds wrong, by the name of the item */
   wrong: Record<string, [text: string, fix: string]> = {};
   stopsReceived = 0;
@@ -362,8 +363,8 @@ export class FakeServer {
         // accepted at once; the outcome is told later, by the status
         const last = {
           action: 'check' as const,
-          ok: this.internet,
-          ...(!this.internet && { error: 'no_internet', message: 'curl: (6)' }),
+          ok: !this.lookFails.error,
+          ...this.lookFails,
         };
         this.update = { ...this.update, doing: 'check' };
         setTimeout(() => (this.update = { ...this.update, doing: undefined, last }), 1000);

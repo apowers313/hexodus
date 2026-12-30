@@ -377,7 +377,7 @@ function Update() {
     return (
       <>
         <h1>Update failed</h1>
-        {installed.message && <p>{installed.message}</p>}
+        <p>{sentence(installed)}</p>
         <p>The robot runs {running} again.</p>
         {may ? (
           <div className="two">
@@ -416,7 +416,7 @@ function Update() {
       <h1>{installed?.version === running ? `Updated to ${running}` : `Version ${running}`}</h1>
       {failed ? (
         <p className="err" role="alert">
-          {sentence({ error: last.error })}
+          {sentence(last)}
         </p>
       ) : (
         <p>{found ? 'No newer version.' : 'This version runs now.'}</p>

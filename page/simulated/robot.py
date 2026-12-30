@@ -30,19 +30,20 @@ def turn(robot: Simulation, end: str) -> None:
             servos.angle[i] = servos.wanted[i] = {"lower": joint.limits[0], "upper": joint.limits[1], "zero": 0.0}[end]
 
 
-def restart(robot: Simulation) -> None:
+def restart(robot: Simulation) -> int:
     """What systemd does for the update service: the programs join the settings and the calibration as they start."""
     subprocess.run(
         [sys.executable, "-m", "rospider_os.settings", "join"], env=robot.env, check=True, stdout=subprocess.DEVNULL
     )
     for name in robot.programs:
         robot.kill(name)
+    return 0
 
 
 def update_service(robot: Simulation, place: Place, connection: socket.socket) -> None:
     service = Service(place, connection)
     service.releases.stop = lambda: None
-    service.releases.start = lambda version, trial: restart(robot)
+    service.releases.boot = lambda: restart(robot)
     service.serve()
 
 
