@@ -23,5 +23,6 @@ Known limits:
 - Jetson Orin Nano and Raspberry Pi 5 were never tried. Linux on 64-bit ARM is not tested by the automatic checks.
 - The project has no signing keys yet, so the page cannot install updates.
 - A joint that is held while it swings by only a few degrees is not noticed.
+- Rarely, when the robot lies down after walking, two opposite feet catch on the floor and carry all its weight. A knee then cannot follow, and the robot stops with `joint_blocked`. Seen in the simulator.
 - When the robot lies down, its limb may sink in front of the lidar, and standing up does not lift it. Move the limb first if your program uses the lidar.
 - What else can go wrong: [SAFETY.md](SAFETY.md).
