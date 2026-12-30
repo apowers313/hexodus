@@ -37,7 +37,7 @@ tools/dev COMMAND          # runs a command with these tools
 - **A fault is repaired where it starts**, with a test that fails without the repair. A check is never made weaker to let something pass.
 - **Public names** are those of Python, ROS, web, tools, settings and codes. One that is new, changed or gone is named in backticks in [CHANGELOG.md](CHANGELOG.md). A test asks for it.
 - Some files are made from the code and must be made again after a change. The tests say which, and with which command.
-- **What touches `guard/` or `motion/`** needs a run on a real robot, on a stand, before a release. Say in the pull request whether you did that.
+- **What touches `guard/` or `motion/`** needs a run on a real robot, on a stand, before a release: `tests/robot/joint_check.py` ([how](docs/how-to/first-start.md#check-all-joints-before-every-new-version)). Say in the pull request whether you did that.
 - Plain ASCII, American spelling. No names of persons, addresses of your network, or keys.
 - Do not copy code or texts of a robot's maker. Facts you may use, with their source.
 

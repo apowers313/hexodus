@@ -40,12 +40,20 @@ def hardware(tmp_path: Path) -> Iterator[Hardware]:
 class Person:
     """Reads what the script says and types."""
 
-    def __init__(self, hardware: Hardware, folder: Path) -> None:
+    def __init__(self, hardware: Hardware, folder: Path, *script: str) -> None:
         self.hardware, self.out = hardware, folder / "files"
         self._fd, other = os.openpty()
         # The system's own Python: the script must run where nothing is installed.
         self._process = subprocess.Popen(
-            ["/usr/bin/python3", "-I", str(SCRIPT), "--port", str(hardware.board_path), "--out", str(self.out)],
+            [
+                "/usr/bin/python3",
+                "-I",
+                *(script or [str(SCRIPT)]),
+                "--port",
+                str(hardware.board_path),
+                "--out",
+                str(self.out),
+            ],
             stdin=other,
             stdout=other,
             stderr=other,
@@ -557,6 +565,11 @@ def test_a_large_movement_is_refused(script: Any) -> None:
     robot.where[robot.gripper.servo] = time.monotonic(), 0.7
     with pytest.raises(script.GiveUp, match="limits"):
         robot.move({robot.gripper: 0.78}, 0.1)
+    robot.where[robot.gripper.servo] = time.monotonic(), 0.9  # found outside: it may only come back
+    with pytest.raises(script.GiveUp, match="limits"):
+        robot.move({robot.gripper: 0.95}, 0.1)
+    with pytest.raises(AttributeError):  # allowed, and there is no port
+        robot.move({robot.gripper: 0.85}, 0.1)
 
 
 ROBOT_JSON = SCRIPT.parents[2] / "robots/rospider/robot.json"

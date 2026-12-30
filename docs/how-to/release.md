@@ -41,7 +41,7 @@ Three numbers, such as `1.4.2`. The first rises when something public was remove
 tools/check all
 ```
 
-If `guard/` or `motion/` changed, also on a real robot: first on a stand, then on a soft floor. Read `SAFETY.md`, `ARCHITECTURE.md` and the
+If `guard/` or `motion/` changed, also on a real robot: first on a stand, with [the check of all joints](first-start.md#check-all-joints-before-every-new-version), then on a soft floor. Read `SAFETY.md`, `ARCHITECTURE.md` and the
 status in `boards/*/README.md` once: is it all still true?
 
 ## 3. Build
