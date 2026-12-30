@@ -1066,6 +1066,8 @@ mcp = [
     { name = "pillow" },
 ]
 sim = [
+    { name = "httpx" },
+    { name = "mcp" },
     { name = "mujoco" },
     { name = "pillow" },
 ]
@@ -1092,8 +1094,8 @@ requires-dist = [
     { name = "mujoco", marker = "extra == 'sim'" },
     { name = "numpy" },
     { name = "pillow", marker = "extra == 'mcp'" },
-    { name = "pillow", marker = "extra == 'sim'" },
     { name = "pydantic", specifier = ">=2.11" },
+    { name = "rospider-os", extras = ["mcp"], marker = "extra == 'sim'" },
     { name = "uvicorn" },
     { name = "websockets" },
 ]

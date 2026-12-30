@@ -1,7 +1,7 @@
 """The way of a newcomer, on every Python we promise: python tests/package.py
 
 Installs the wheels of dist/ (tools/wheels) into empty environments, starts the simulator there, asks for the page, runs
-the first ten lines and an own gait, and ends it as Ctrl-C does.
+the first ten lines, the tools of the assistant and the check of a gait, and ends it as Ctrl-C does.
 """
 
 import os
@@ -18,7 +18,9 @@ PYTHONS = ("3.12", "3.13", "3.14")
 
 
 def run(*command: str | Path, **env: str) -> str:
-    done = subprocess.run(command, capture_output=True, text=True, env=os.environ | env, timeout=300, check=False)
+    done = subprocess.run(
+        command, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=os.environ | env, timeout=300, check=False
+    )
     if done.returncode:
         raise SystemExit(f"{' '.join(map(str, command))}\n{done.stdout}{done.stderr}")
     return done.stdout
@@ -50,6 +52,7 @@ def try_it(python: Path, folder: Path) -> None:
             with urllib.request.urlopen(env["ROSPIDER_ADDRESS"] + script[1], timeout=10) as answer:
                 assert len(answer.read()) > 50_000
             run(python, ROOT / "client/examples/first_ten_lines.py", **env)
+            run(python, "-m", "rospider_os.mcp", **env)  # nobody speaks to it, so it ends at once
         finally:
             process.send_signal(signal.SIGINT)
         rest = process.stdout.read()

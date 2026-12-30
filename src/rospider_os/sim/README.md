@@ -8,13 +8,15 @@ Everything lives in a folder of its own and listens on loopback only.
 $ python -m rospider_os.sim
 export ROSPIDER_ADDRESS=http://127.0.0.1:9412
 export ROSPIDER_KEY=...
+export ROSPIDER_RUN=/dev/shm/rospider-a4b5c6
 Page: http://127.0.0.1:9412  password: ...
-Assistant tools: ROSPIDER_ADDRESS=http://127.0.0.1:9412 ROSPIDER_KEY=... python -m rospider_os.mcp
+Assistant tools: ROSPIDER_ADDRESS=http://127.0.0.1:9412 ROSPIDER_KEY=... /home/me/rospider/bin/python -m rospider_os.mcp
 Logs: /tmp/rospider-x1y2z3/logs
 Ready. Ctrl-C ends it; --help lists commands and faults.
 ```
 
-Paste the first two lines into another terminal, and programs with `rospider_client` find the robot. The line
+Paste the first three lines into another terminal, and programs with `rospider_client` find the robot; the third is for
+the [ROS bridge](../../../ros/README.md) and for own sensor programs, which use the sockets in that folder. The line
 "Assistant tools" is the command an assistant's program (an MCP client) starts to use this robot; on a real one it comes over SSH
 with a key of its own. Address, keys and password are new at every start. The robot is delivered calibrated.
 
