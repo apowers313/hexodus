@@ -6,7 +6,7 @@ import json
 import signal
 import sys
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -165,8 +165,24 @@ class _Kept(Store):
     """Remembers instead of writing."""
 
     def __init__(self) -> None:
-        self.items: list[Item] = []
-        self.faults: list[str] = []
+        self.works = True
+        self.aside: list[str] = []
+
+    def write(self, items: Iterable[Item], now: float) -> bool:
+        return self.works and bool(list(items))
+
+    def set_aside(self, reason: str, now: float) -> None:
+        self.aside.append(reason)
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_a_fault_is_set_aside_only_when_it_was_written(works: bool) -> None:
+    store = _Kept()
+    store.works = works
+    recorder = Recorder(store)
+    recorder.line(line(BLOCKED, reason="joint_blocked", part="lf_hip"))
+    recorder._write(*recorder._take())  # pyright: ignore[reportPrivateUsage]
+    assert store.aside == (["joint_blocked"] if works else [])
 
 
 def test_one_minute_more_after_the_last_servo_let_go() -> None:

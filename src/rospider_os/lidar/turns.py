@@ -19,6 +19,8 @@ BYTE_SECONDS = 10 / 230400  # start bit, 8 bits, stop bit
 STAMP_WRAP = 30000  # ms
 LARGEST_STEP = 200  # 1/100 degree between two points. 72 at ten turns a second; more is a damaged packet
 LONGEST_TURN = 5000  # points: a head that stands still never ends a turn
+ODD = 30  # degrees: a packet may begin that far before the end of the last one, and a scan may differ from its time
+SPAN = 290  # degrees that a scan must span at least. Its first and last packets may be lost
 DRIFT = 1e-3  # how much slower than ours the lidar's clock may run
 
 _LAYOUT = struct.Struct("<2xHH" + 12 * "HB" + "HHx")
@@ -119,25 +121,35 @@ class Turns:
         scan = None
         for i in range(12):
             angle = (start - 18000 + step * i) % 36000 / 100
-            if self._points and angle < self._points[-1][0] - 180:
-                scan = self._finish(first + (i - 1) * each if i else self._last)
-                self._points, self._whole = [], True
+            if self._points:
+                before = self._points[-1][0]
+                onward = (angle - before) % 360
+                if onward > 360 - ODD and angle > before:
+                    continue  # back across the cut, into the turn that is finished
+                if 180 < onward <= 360 - ODD:  # no head turns like this: a damaged packet, now or before
+                    self._points, self._whole = [], False
+                elif onward <= 180 and angle < before:
+                    scan = self._finish(first + (i - 1) * each if i else self._last, speed)
+                    self._points, self._whole = [], True
             if not self._points:
                 self._first = first + i * each
             self._points.append((angle, points[2 * i], points[2 * i + 1]))
         self._last = last
         return scan
 
-    def _finish(self, last: float) -> Scan | None:
+    def _finish(self, last: float, speed: int) -> Scan | None:
         if not self._whole or len(self._points) < 2:
             return None
-        angle, millimeters, strength = np.array(self._points, np.float64).T
+        angle, millimeters, strength = np.array(sorted(self._points), np.float64).T
+        span = angle[-1] - angle[0]
+        if span < SPAN or abs(span - (last - self._first) * speed) > ODD:
+            return None  # cut by a damaged packet with a right checksum
         # Points lie evenly, but packets may be missing between them: count the places first, then divide.
         gaps = np.diff(angle)
         middle = float(np.median(gaps))
         if middle <= 0:
             return None
-        step = float(angle[-1] - angle[0]) / float(np.maximum(1, np.rint(gaps / middle)).sum())
+        step = float(angle[-1] - angle[0]) / float(np.rint(gaps / middle).sum())
         place = np.rint((angle - angle[0]) / step).astype(int)
         distances = np.full(int(place.max()) + 1, np.nan, np.float32)
         strengths = distances.copy()

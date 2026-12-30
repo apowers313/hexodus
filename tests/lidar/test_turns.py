@@ -52,6 +52,17 @@ def test_checksum_of_the_specification() -> None:
     assert checksum(PACKET_A) == 0
 
 
+def test_the_packet_of_the_specification() -> None:
+    turns = Turns()
+    turns.feed(PACKET_A, 1.0)
+    points = turns._points  # pyright: ignore[reportPrivateUsage]
+    # The specification counts from ahead, we from behind.
+    assert [a + 180 for a, _, _ in points] == pytest.approx([359 + 0.72 * n for n in range(12)], abs=0.001)
+    assert points[-1][0] - 180 == pytest.approx(6.92)
+    assert [mm for _, mm, _ in points] == [1000 + 10 * n for n in range(12)]
+    assert [strength for *_, strength in points] == [200 + n for n in range(12)]
+
+
 def test_a_turn() -> None:
     scans = feed_all(Turns(), packets(4))
     assert len(scans) == 3  # the first began in the middle
@@ -177,3 +188,53 @@ def test_a_head_that_stands_still_ends_no_turn_and_fills_no_memory() -> None:
         body = struct.pack("<2sHH" + 12 * "HB" + "HH", b"\x54\x2c", 3600, 9000, *(12 * [500, 9]), 9000, n * 3 % 30000)
         assert turns.feed(body + bytes([checksum(body)]), n * 0.003) == []
     assert len(turns._points) <= 5012  # pyright: ignore[reportPrivateUsage]
+
+
+def packet_at(first: float, last: float, time: float) -> bytes:
+    """Degrees clockwise from ahead, of the first and the last point."""
+    angles = [first + (last - first) * i / 11 for i in range(12)]
+    points = [value for angle in angles for value in room(angle % 360)]
+    ends = (round(first * 100) % 36000, round(last * 100) % 36000)
+    body = struct.pack(
+        "<2sHH" + 12 * "HB" + "HH", b"\x54\x2c", 3600, ends[0], *points, ends[1], int(time * 1000) % 30000
+    )
+    return body + bytes([checksum(body)])
+
+
+@pytest.mark.parametrize("back", [0.05, 0.2, 0.6, 3.0])
+def test_a_packet_that_begins_before_the_cut(back: float) -> None:
+    turns, scans, first, time = Turns(), list[Scan](), 359.4, 10.0
+    for _ in range(220):
+        last = first + 7.92
+        scans += turns.feed(packet_at(first, last, time), time)
+        over = last % 360 - 180
+        first, time = last + (-over - back if 0 <= over < 0.72 else 0.72), time + 0.0024
+        if back == 3.0 and 90 < over < 98:  # and elsewhere
+            first -= back
+    assert len(scans) >= 4
+    for scan in scans:
+        angles = bearing(scan)
+        assert 0.6 < -math.degrees(scan.step) < 0.8
+        assert len(angles) == pytest.approx(500, abs=12)
+        good = np.isfinite(scan.distances) & (np.abs(angles) > 1)
+        assert good.sum() > 480
+        assert np.abs(scan.distances - 1 - (-angles % 360) / 100)[good].max() < 0.012
+
+
+@pytest.mark.parametrize("off", range(40, 330, 10))
+def test_a_wrong_angle_with_a_right_checksum_costs_a_turn_and_gives_no_false_one(off: int) -> None:
+    for at in range(45, 85, 3):
+        turns, scans = Turns(), list[Scan]()
+        for n, (time, packet) in enumerate(packets(5)):
+            if n == at:
+                first = n * 12 * 0.7143 + off
+                packet = packet_at(first, first + 7.86, time)
+            scans += turns.feed(packet, time)
+        assert len(scans) in (2, 3, 4)
+        for scan in scans:
+            angles = bearing(scan)
+            assert angles[0] - angles[-1] > 289
+            assert scan.seconds * 3600 == pytest.approx(angles[0] - angles[-1], abs=30)
+            good = np.isfinite(scan.distances) & (np.abs(angles) > 1)
+            assert good.sum() > 380
+            assert np.abs(scan.distances - 1 - (-angles % 360) / 100)[good].max() < 0.012

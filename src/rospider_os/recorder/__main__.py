@@ -125,9 +125,12 @@ class Recorder:
         """In a thread: a card can take a second."""
         if head:
             self._store.head(head)
-        self._store.write(items, clock.now())
-        for reason in faults:  # after the event itself is written
-            self._store.set_aside(reason, clock.now())
+        written = self._store.write(items, clock.now())
+        for reason in faults:
+            if written:  # the event itself is among the items
+                self._store.set_aside(reason, clock.now())
+            else:  # older minutes without the fault must not push out a real one
+                log.warning("The fault %s could not be recorded, so nothing is set aside", reason)
 
 
 async def run() -> None:

@@ -228,3 +228,110 @@ def test_a_damaged_file_that_only_a_fault_still_holds(tmp_path: Path, make: Make
     make()
     [path] = (tmp_path / "faults").glob("*/*.mcap")
     assert times(path)[-1] == clock.now
+
+
+def fault_names(folder: Path) -> list[str]:
+    return sorted(p.name.rsplit("-", 1)[1] for p in (folder / "faults").iterdir() if p.is_dir())
+
+
+def test_a_failed_repair_neither_stops_the_others_nor_the_order(
+    tmp_path: Path, make: Make, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = make()
+    run(store, clock, 300)
+    store.close()
+    files = ring(tmp_path)
+    for path in files[1:3]:
+        os.truncate(path, path.stat().st_size - 150)
+    real = os.fsync
+    calls = iter([True])
+
+    def once(fd: int) -> None:
+        if next(calls, False):
+            raise OSError(28, "No space left on device")
+        real(fd)
+
+    monkeypatch.setattr(os, "fsync", once)
+    again = make()
+    assert times(files[2])[-1] > times(files[2])[0]  # the second one was repaired
+    assert not list(tmp_path.rglob("*.part"))
+    run(again, clock, 10)
+    again.close()
+    assert ring(tmp_path)[:-1] == files  # what is new comes last
+    assert times(ring(tmp_path)[-1])[-1] == clock.now
+    make()
+    assert times(files[1])  # and the first at the next start
+
+
+def test_the_first_name_is_above_all_others_though_nothing_could_be_done_at_start(
+    tmp_path: Path, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "00000041-20260101T000000Z.mcap").write_bytes(b"")
+    store = Store(tmp_path, 1 << 30, SCHEMAS, wall=clock.wall, free=lambda _: 10 * FREE)
+    with monkeypatch.context() as patch:
+
+        def fail(*_: object, **__: object) -> None:
+            raise OSError(5, "Input/output error")
+
+        patch.setattr(Path, "mkdir", fail)
+        patch.setattr(Path, "unlink", fail)
+        store.start()
+    clock.now += 61
+    run(store, clock, 4)
+    store.close()
+    assert ring(tmp_path)[-1].name.startswith("00000042-")
+
+
+def test_whether_it_was_written_is_said(make: Make, clock: Clock) -> None:
+    item = Item("/event", clock.now, b"{}")
+    assert make().write([item], clock.now) is True
+    assert make(free=FREE - 1).write([item], clock.now) is False
+
+
+@pytest.mark.parametrize("trouble", ["no hard links", "a stray file", "the folder is gone"])
+def test_trouble_with_a_fault_does_not_stop_the_recording(
+    tmp_path: Path, make: Make, clock: Clock, monkeypatch: pytest.MonkeyPatch, trouble: str
+) -> None:
+    store = make()
+    faults = tmp_path / "faults"
+    (faults / "0-a stray file").write_text("mine")
+    for n in range(6 if trouble == "a stray file" else 1):
+        run(store, clock, 20)
+        store.set_aside(f"old_{n}", clock.now)
+    run(store, clock, 20)
+    if trouble == "no hard links":
+
+        def refuse(*_: object) -> None:
+            raise OSError(1, "Operation not permitted")
+
+        monkeypatch.setattr(Path, "hardlink_to", refuse)
+    store.set_aside("new", clock.now)
+    if trouble == "the folder is gone":
+        for path in faults.glob("*-new/*"):
+            path.unlink()
+        next(faults.glob("*-new")).rmdir()
+        store.close()  # so that a new file begins while the fault is fresh
+    before = clock.now
+    run(store, clock, 20)
+    store.close()
+    kept = [t for f in ring(tmp_path) for t in times(f)]
+    assert [t for t in kept if t > before] == [before + 0.5 + n / 2 for n in range(40)]
+    assert (faults / "0-a stray file").read_text() == "mine"
+    expected = {"a stray file": ["new", "old_2", "old_3", "old_4", "old_5"]}
+    assert fault_names(tmp_path) == expected.get(trouble, ["old_0"])
+
+
+@pytest.mark.parametrize("place", ["in a chunk", "in a length"])
+def test_damage_in_the_middle_costs_what_is_damaged(tmp_path: Path, make: Make, clock: Clock, place: str) -> None:
+    store = make()
+    run(store, clock, 40)  # 20 portions of 4
+    path = ring(tmp_path)[0]
+    data = bytearray(path.read_bytes())
+    chunks = [n for n in range(len(data) - 30) if data[n] == 6 and b"zstd" in data[n + 9 : n + 60]]
+    fifth = chunks[-15]
+    data[fifth + (80 if place == "in a chunk" else 7)] ^= 0xFF
+    path.write_bytes(data)
+    make()
+    saved = times(path)
+    before = [50.5 + n / 2 for n in range(20)]
+    assert saved == before + ([60.5 + 2 + n / 2 for n in range(56)] if place == "in a chunk" else [])

@@ -15,13 +15,16 @@ import shutil
 import struct
 import time
 from collections.abc import Callable, Iterable, Mapping
+from io import BytesIO
 from pathlib import Path
 from typing import IO, NamedTuple
 
+from mcap.data_stream import ReadDataStream
 from mcap.exceptions import McapError
+from mcap.opcode import Opcode
 from mcap.reader import SeekingReader
-from mcap.records import Channel, Message, Metadata, Schema
-from mcap.stream_reader import StreamReader
+from mcap.records import Channel, Chunk, McapRecord, Message, Metadata, Schema
+from mcap.stream_reader import breakup_chunk
 from mcap.summary import Summary
 from mcap.writer import Writer
 
@@ -32,6 +35,9 @@ FAULTS = 5
 FREE = 2_000_000_000  # bytes that stay free on the card
 AGAIN = 60.0  # seconds without writing after the card has failed
 CHUNK = 1 << 20  # bytes: more than one flush holds. A chunk is what a power cut can cost
+LARGEST = 1 << 26  # bytes of one record; a larger number is damage
+NUMBER = re.compile(r"(\d{8})-")
+FAULT = re.compile(r"\d{8}-\d{8}T\d{6}Z-[a-z0-9_]+")  # our folders. What else lies beside them is not ours to delete
 
 log = logging.getLogger("recorder")
 
@@ -73,34 +79,33 @@ class Store:
         self._number = 0
 
     def start(self) -> None:
-        """Repairs what a power cut left behind."""
+        """Repairs what a power cut left behind. One bad file does not keep the others from it."""
         try:
             self._faults.mkdir(parents=True, exist_ok=True)
             for left in self._folder.rglob("*.part"):
                 left.unlink()
-            for path in self._ring():
-                if not _summary(path):
-                    self._repair(path)
-            for path in self._faults.glob("*/*.mcap"):  # those whose name in the ring is gone
-                if not _summary(path):
-                    self._repair(path)
-            names = [p.name for p in (*self._ring(), *self._faults.glob("*"), *self._faults.glob("*/*"))]
-            self._number = max((int(n[:8]) for n in names if re.match(r"\d{8}-", n)), default=0)
         except OSError as error:
             self._failed(error)
+        # The second part finds those whose name in the ring is gone.
+        for path in [*self._ring(), *self._faults.glob("*/*.mcap")]:
+            try:
+                if path.exists() and not _summary(path):
+                    self._repair(path)
+            except OSError as error:
+                log.warning("%s could not be repaired: %s", path.name, error.strerror)
 
-    def write(self, items: Iterable[Item], now: float) -> None:
-        """Writes, and brings to the card, what has come since the last call."""
+    def write(self, items: Iterable[Item], now: float) -> bool:
+        """Writes, and brings to the card, what has come since the last call. False: nothing was written."""
         items = list(items)
         if self._writer and now - self._opened > FILE_SECONDS:
             self.close()
         if not items or now < self._quiet_until:
-            return
+            return False
         try:
             if self._free(self._folder) < FREE:
                 self.close()
                 self._say("Recording rests: the card has less than 2 GB of free space")
-                return
+                return False
             if self._writer is None:
                 self._open(now)
             for item in items:
@@ -110,8 +115,10 @@ class Store:
             self._writer.flush()
             os.fsync(self._file.fileno())
             self._say("")
+            return True
         except OSError as error:
             self._failed(error, now)
+            return False
 
     def head(self, item: Item) -> None:
         """What every file begins with, so that it can be read alone: the guard's `hello`."""
@@ -120,29 +127,33 @@ class Store:
             self._add(item)
 
     def set_aside(self, reason: str, now: float) -> None:
-        """Keeps the last ten minutes, and what still follows, until five newer faults have come."""
+        """Keeps the last ten minutes, and what still follows, until five newer faults have come.
+
+        To be called when the fault itself has been written. A failure here does not disturb the recording.
+        """
         if self._fault and now - self._fault[0] < AFTER_FAULT:
             return  # one fault often brings another
+        files, seconds = list[Path](), 0.0
+        for path in reversed(self._ring()):
+            files.append(path)
+            seconds += _seconds(path)
+            if seconds >= FAULT_SECONDS:
+                break
+        # Named after its own place in the order, for a fault may come while no file is open.
+        word = reason if re.fullmatch(r"[a-z0-9_]{1,40}", reason) else "fault"
+        folder = self._faults / f"{self._next()}-{self._stamp()}-{word}"
         try:
-            files, seconds = list[Path](), 0.0
-            for path in reversed(self._ring()):
-                files.append(path)
-                seconds += _seconds(path)
-                if seconds >= FAULT_SECONDS:
-                    break
-            # Named after its own place in the order, for a fault may come while no file is open.
-            word = reason if re.fullmatch(r"[a-z0-9_]{1,40}", reason) else "fault"
-            self._number += 1
-            folder = self._faults / f"{self._number:08}-{self._stamp()}-{word}"
             folder.mkdir()
             for path in files:
                 (folder / path.name).hardlink_to(path)
-            self._fault = now, folder
-            for old in sorted(self._faults.iterdir())[:-FAULTS]:
-                shutil.rmtree(old)
-            log.info("The last minutes are set aside in %s", folder)
         except OSError as error:
-            self._failed(error, now)
+            log.warning("The minutes before the fault %s could not be set aside: %s", word, error.strerror)
+            shutil.rmtree(folder, ignore_errors=True)
+            return
+        self._fault = now, folder
+        log.info("The last minutes are set aside in %s", folder)
+        for old in sorted(p for p in self._faults.glob("*") if FAULT.fullmatch(p.name))[:-FAULTS]:
+            shutil.rmtree(old, ignore_errors=True)
 
     def close(self) -> None:
         """Completes the open file, so that every reader can jump about in it."""
@@ -163,16 +174,24 @@ class Store:
     def _ring(self) -> list[Path]:
         return sorted(self._folder.glob("*.mcap"))
 
+    def _next(self) -> str:
+        """The next number in the order: above all that are there, whatever went wrong before."""
+        there = [p.name for p in (*self._ring(), *self._faults.glob("*"), *self._faults.glob("*/*"))]
+        self._number = 1 + max(self._number, *(int(m[1]) for name in there if (m := NUMBER.match(name))), 0)
+        return f"{self._number:08}"
+
     def _stamp(self) -> str:
         return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(max(0.0, self._wall())))
 
     def _open(self, now: float) -> None:
         self._make_room()
-        self._number += 1
-        self._path = self._folder / f"{self._number:08}-{self._stamp()}.mcap"
+        self._path = self._folder / f"{self._next()}-{self._stamp()}.mcap"
         self._file = self._path.open("xb")
         if self._fault and now - self._fault[0] < AFTER_FAULT:
-            (self._fault[1] / self._path.name).hardlink_to(self._path)
+            try:
+                (self._fault[1] / self._path.name).hardlink_to(self._path)
+            except OSError as error:
+                log.warning("What follows the fault could not be set aside: %s", error.strerror)
         self._opened, self._offset = now, self._wall() - now
         self._writer = Writer(self._file, chunk_size=CHUNK)
         self._writer.start(library="rospider-os")
@@ -205,21 +224,24 @@ class Store:
         """Rewrites a file that has no proper end with all that can be read of it, under each of its names."""
         names = [path, *(p for p in self._faults.glob(f"*/{path.name}") if p != path)]
         part = path.with_suffix(".part")
-        with path.open("rb") as damaged, part.open("wb") as whole:
-            count = _copy(damaged, whole)
-            whole.flush()
-            os.fsync(whole.fileno())
-        for name in reversed(names):  # the ring last: while its file is damaged, the next start repairs again
-            if not count:
-                name.unlink()
-            elif name != path:
-                other = name.with_suffix(".part")
-                other.hardlink_to(part)
-                other.replace(name)
-            else:
-                part.replace(path)
-        part.unlink(missing_ok=True)
-        log.warning("%s had no proper end: %d messages were saved", path.name, count)
+        try:
+            with path.open("rb") as damaged, part.open("wb") as whole:
+                count, lost = _copy(damaged, whole)
+                whole.flush()
+                os.fsync(whole.fileno())
+            for name in reversed(names):  # the ring last: while its file is damaged, the next start repairs again
+                if not count:
+                    name.unlink()
+                elif name != path:
+                    other = name.with_suffix(".part")
+                    other.hardlink_to(part)
+                    other.replace(name)
+                else:
+                    part.replace(path)
+        finally:
+            for name in names:
+                name.with_suffix(".part").unlink(missing_ok=True)
+        log.warning("%s had no proper end: %d messages were saved, %d damaged places left out", path.name, count, lost)
 
     def _failed(self, error: OSError, now: float | None = None) -> None:
         self._writer, file, self._file = None, self._file, None
@@ -248,34 +270,58 @@ def _summary(path: Path) -> Summary | None:
 
 def _seconds(path: Path) -> float:
     """From the first message to the last. The file being written has no statistics yet and counts as nothing."""
-    summary = _summary(path)
+    try:
+        summary = _summary(path)
+    except OSError:
+        return 0.0
     if summary is None or summary.statistics is None:
         return 0.0
     return (summary.statistics.message_end_time - summary.statistics.message_start_time) / 1e9
 
 
-def _copy(damaged: IO[bytes], whole: IO[bytes]) -> int:
-    """Copies all messages up to the first damage. Returns their number."""
+def _copy(damaged: IO[bytes], whole: IO[bytes]) -> tuple[int, int]:
+    """Copies all messages that can be read. Returns their number and that of the damaged places.
+
+    Every record begins with its length, so a damaged one is passed over. Only a damaged length ends the search.
+    The first portion of a file names the topics; without it the others cannot be read. Raises OSError.
+    """
     writer = Writer(whole, chunk_size=CHUNK)
     writer.start(library="rospider-os")
-    schemas, channels, count = dict[int, int](), dict[int, int](), 0
-    try:
-        for record in StreamReader(damaged, validate_crcs=True, record_size_limit=1 << 26).records:
+    schemas, channels, count, lost = dict[int, int](), dict[int, int](), 0, 0
+    damaged.seek(8)  # the mark at the beginning
+    while (start := damaged.read(9)) and start[0] not in (Opcode.DATA_END, Opcode.FOOTER):
+        length = int.from_bytes(start[1:], "little")
+        body = damaged.read(length) if len(start) == 9 and start[0] and length <= LARGEST else b""
+        if len(body) < length or not body:
+            lost += 1
+            break
+        try:
+            records = _records(start[0], body)
+        except Exception:  # damaged bytes: the library raises many types
+            lost += 1
+            continue
+        for record in records:
             match record:
                 case Schema() if record.id not in schemas:
                     schemas[record.id] = writer.register_schema(record.name, record.encoding, record.data)
-                case Channel() if record.id not in channels:
+                case Channel() if record.id not in channels and record.schema_id in schemas:
                     channels[record.id] = writer.register_channel(
                         record.topic, record.message_encoding, schemas[record.schema_id], record.metadata
                     )
                 case Metadata():
                     writer.add_metadata(record.name, record.metadata)
-                case Message():
+                case Message() if record.channel_id in channels:
                     writer.add_message(channels[record.channel_id], record.log_time, record.data, record.publish_time)
                     count += 1
                 case _:
                     pass
-    except Exception as error:  # zeros, half a record, a damaged chunk: the library raises many types
-        log.info("Reading stopped: %s", type(error).__name__)
     writer.finish()
-    return count
+    return count, lost
+
+
+def _records(kind: int, body: bytes) -> list[McapRecord]:
+    """What a record of a file of ours holds."""
+    stream = ReadDataStream(BytesIO(body))
+    if kind == Opcode.CHUNK:
+        return breakup_chunk(Chunk.read(stream), validate_crc=True)
+    return [Metadata.read(stream)] if kind == Opcode.METADATA else []
