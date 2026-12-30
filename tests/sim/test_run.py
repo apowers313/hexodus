@@ -1,7 +1,9 @@
 """The whole robot in a folder: programs start, start again, and end."""
 
 import asyncio
+import contextlib
 import io
+import socket
 import sys
 import time
 from pathlib import Path
@@ -15,8 +17,9 @@ from rospider_os.messages import Refusal
 from rospider_os.messages.sensors import SensorItem, SensorRequest
 from rospider_os.robotfile import load_robot
 from rospider_os.sim import Simulation, SimulationFailed
-from rospider_os.sim.run import Program
+from rospider_os.sim.run import Program, hold_port
 from rospider_os.transport import SensorReader
+from rospider_os.web.door import Door, network_listener
 
 SMALL = Path(__file__).parents[1] / "robots/small/robot.toml"
 
@@ -81,6 +84,17 @@ def test_the_web_program_knows_key_and_password() -> None:
         assert about.status_code == 200, about.text
         assert httpx.get(f"{robot.address}/api/v1/robot").status_code == 401
         assert (robot.folder / "etc/secrets/web/password").stat().st_mode & 0o077 == 0
+
+
+def test_no_other_simulator_takes_a_port_before_the_web_program_listens() -> None:
+    with hold_port() as ours, socket.socket() as other:
+        address: tuple[str, int] = ours.getsockname()
+        with pytest.raises(OSError, match="in use"):
+            other.bind(address)
+        web = network_listener(*address, Door())
+        with contextlib.closing(web):
+            web.listen()
+            socket.create_connection(address, timeout=1).close()
 
 
 def test_a_test_that_breaks_a_rule_fails(tmp_path: Path) -> None:

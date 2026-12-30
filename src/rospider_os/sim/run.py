@@ -173,12 +173,17 @@ class Witness(threading.Thread):
         self.join()
 
 
-def free_port() -> int:
-    """A free one between 9000 and 9999."""
+def hold_port() -> socket.socket:
+    """Takes a free one between 9000 and 9999. While this socket is open no other simulator takes it, and only a program
+    that allows a shared address, as the web program does, can listen there."""
     for port in secrets.SystemRandom().sample(range(9000, 10000), 1000):
-        with socket.socket() as probe, contextlib.suppress(OSError):
-            probe.bind(("127.0.0.1", port))
-            return port
+        holder = socket.socket()
+        try:
+            holder.bind(("127.0.0.1", port))
+            holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # afterward: bind must fail on a shared one
+            return holder
+        except OSError:
+            holder.close()
     raise SimulationFailed("No port between 9000 and 9999 is free")
 
 
@@ -250,7 +255,8 @@ class Simulation:
         self._temporary = folder is None
         self.key, self.assistant_key = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
         self.password = secrets.token_urlsafe(12)
-        self.port = free_port()
+        self._port = hold_port()
+        self.port: int = self._port.getsockname()[1]
         self._closed = False
         self._ending = threading.Event()
         self.env = self._environment()
@@ -507,10 +513,12 @@ class Simulation:
         try:
             self.hardware.close()
         finally:
+            self._port.close()
             self._alive.close()
             shutil.rmtree(self.run, ignore_errors=True)
 
     def _tidy(self) -> None:
+        self._port.close()
         self._alive.close()
         shutil.rmtree(self.run, ignore_errors=True)
         if self._temporary:
