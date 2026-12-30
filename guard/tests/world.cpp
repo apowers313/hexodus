@@ -232,9 +232,8 @@ World::~World() {  // NOLINT(bugprone-exception-escape): a failure here should e
   for (const auto& [number, list] : heard)
     for (const json& message : list) {
       const Door door = doors[number];
-      const char* channel = door == Door::motion    ? "motion.sock.out"
-                            : door == Door::service ? "service.sock.out"
-                                                    : "guard.out";
+      constexpr std::array names = {"web", "ros", "service", "watch", "motion"};
+      const std::string channel = std::string(names.at(static_cast<std::size_t>(door))) + ".sock.out";
       stream << json{{"channel", channel}, {"message", message}}.dump() << "\n";
     }
 }

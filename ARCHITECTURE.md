@@ -456,7 +456,7 @@ team on this robot model), a servo that does not answer up to 5 ms (read).
 | Two servos silent while walking | 18, 15.6 ms | 3 good and 2 silent, 18.1 ms | 33.7 ms | none: one reading is dropped |
 | Standing still | 0 | 12, 32.4 ms | 32.4 ms | 0.9 ms |
 
-So 30 rounds a second is the plan. While walking, each leg position is at most 0.15 s old, and all 48 temperatures and voltages are read every 1.6 s.
+So 30 rounds a second is the plan. While walking, each leg position is about 0.2 s old at most and that of a resting limb joint about 0.6 s (measured on the simulated wire): the limb is read less often, but never left out, and one reading in five is a temperature, a voltage or whether a servo holds.
 **If a reading takes more than 3.5 ms in reality, five no longer fit**; the driver then reads less, and trial 1 in section 20 decides the final rate.
 
 ### 8.2 Streams
@@ -907,28 +907,29 @@ One driver per control board, compiled into the guard. It owns the *timing* of i
 (record [0007](docs/decisions/0007-driver-owns-the-wire-plan.md)). The guard asks for a round; how many readings fit is the driver's business.
 
 ```cpp
-enum class JointKind { position, velocity };       // radians, or radians per second
+enum class What { position, temperature, voltage, holding, offset, switch_off };  // the last two are read after a start
 
-struct Reading {                                   // the driver delivers these when they arrive
+struct Reading {                                   // the driver delivers these when they arrive, each as an event
   JointIndex joint;
-  std::optional<float> position, temperature, voltage;
-  std::optional<bool> holding;                     // gives `force` its value after a start
-  std::optional<float> offset, switch_off;         // stored in the servo; read once after a start and after the supply comes on
-  TimePoint taken;                                 // from a clock that never jumps
+  What what;
+  std::optional<double> value;                     // empty: the servo did not answer
+  Time taken;                                      // seconds, from a clock that never jumps
 };
+using ReadOrder = std::vector<Wanted>;             // joint and What, most urgent first
 enum class Supply { on, off, not_known };          // servo supply, an event like the others
 
 class BoardDriver {
  public:
-  virtual ~BoardDriver() = default;
   virtual int  fd() const = 0;                     // the guard's loop waits on it
+  virtual Time deadline() const = 0;               // when on_data must be called even without data
   virtual bool open(std::string& why_not) = 0;     // must not move, reset or release anything
-  virtual void on_data(EventSink& out) = 0;        // readings, IMU, battery, supply, buttons, faults
+  virtual void close() = 0;
+  virtual bool on_data(EventSink& out) = 0;        // readings, IMU, battery, supply, buttons, faults; false: the port has gone
   // One round: send targets, then read as much as fits, most urgent first.
-  virtual void begin_round(const SafeTargets& targets, Milliseconds move_time, const ReadOrder& wanted) = 0;
+  virtual void begin_round(const SafeTargets& targets, const ReadOrder& wanted) = 0;
   virtual void brake(const SafeTargets& targets) = 0;      // send now, ahead of everything not yet sent
-  virtual void let_go(JointSet joints, const LimpPermit&) = 0;
-  virtual void sound(Sound) = 0;
+  virtual void let_go(const JointSet& joints, const LimpPermit& permit) = 0;
+  virtual void sound(Sound sound) = 0;
   virtual void show(std::string_view line1, std::string_view line2) = 0;
 };
 ```
@@ -1071,26 +1072,29 @@ and what a release contains cannot be loosened later. The guard refuses to start
 ```cpp
 class Authority {                       // who drives; no clock inside, time is passed in
  public:
-  Result take(const Caller&, TimePoint now);
-  Result renew(const Caller&, LeaseName, RoundNumber seen, TimePoint now);
-  void   end(EndReason, TimePoint now);
-  std::optional<Holder> holder() const;
-};
-
-class Rules {                           // the state machine of section 10
- public:
-  Decision step(const Events&, const Health&, const Settings&, TimePoint now);
+  const Holder& give(ClientNumber, const Party&, Time now);
+  void wish(Time now, Time seen);       // seen: when the round began that the sender had seen
+  std::string_view over(Time now, bool moving) const;      // why the lease is over now, or nothing
+  bool end(std::string_view reason, const std::optional<Party>& by, Time now);
 };
 
 class Player {                          // plans, endings, pose lists
  public:
-  Result accept(const Plan&, const RobotLimits&, RoundNumber now);
-  Targets next();                       // by position in the list, not by clock
+  std::optional<PlanFault> accept(Plan, RoundNumber now, std::optional<RoundNumber> end_by);
+  Used next(RoundNumber round);         // by position in the list, not by clock
+  void begin_ending();
 };
 
 class Limiter {                         // the only maker of SafeTargets
  public:
-  SafeTargets check(const Targets&, const RobotLimits&, const Health&);
+  SafeTargets check(const Targets&, const Health&, RoundNumber now, JointSet& changed);
+};
+
+class Core : public EventSink {         // the rounds, the rules of 10.4 and the state machine of section 10
+ public:
+  void lines(std::span<const std::pair<ClientNumber, std::string>>, Time now);  // every Stop among them first
+  Time next() const;                    // when step() must be called at the latest
+  void step(Time now);
 };
 ```
 
