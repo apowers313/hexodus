@@ -71,7 +71,8 @@ def obey(robot: Simulation, line: str) -> bool:
 
 def stay(robot: Simulation, faults: list[tuple[str, str, float]], ended: list[int]) -> None:
     """Until the person has enough."""
-    begin, told, typing = clock.now(), 0, True
+    begin, told, typed = clock.now(), 0, b""
+    keyboard = [sys.stdin.fileno()] if sys.stdin else []
     waiting = sorted(faults, key=lambda f: f[2])
     while not ended:
         while waiting and clock.now() >= begin + waiting[0][2]:
@@ -82,10 +83,12 @@ def stay(robot: Simulation, faults: list[tuple[str, str, float]], ended: list[in
         told += len(violations)
         for violation in violations:
             print(f"THE GUARD BROKE A RULE: {violation.text}", flush=True)
-        if select.select([sys.stdin] if typing else [], [], [], 0.1)[0]:
-            line = sys.stdin.readline()
-            typing = bool(line)  # no keyboard, as under a service: go on without
-            if line and not obey(robot, line):
+        if select.select(keyboard, [], [], 0.1)[0]:
+            data = os.read(keyboard[0], 4096)
+            if not data:  # no keyboard, as under a service: go on without
+                keyboard = []
+            *lines, typed = (typed + data).split(b"\n")
+            if not all(obey(robot, line.decode(errors="replace")) for line in lines):
                 return
 
 

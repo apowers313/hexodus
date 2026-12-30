@@ -30,8 +30,8 @@ OF_ONE_SERVO = {
     "joint-blocked": "something holds a joint where it is",
 }
 FAULTS = OF_ONE_SERVO | {
-    "packets-damaged": "one packet in ten is damaged, in both directions",
-    "packets-lost": "one packet in ten vanishes, in both directions",
+    "packets-damaged": "one packet in a hundred is damaged, in both directions",
+    "packets-lost": "one packet in a hundred vanishes, in both directions",
     "board-silent": "the board's program hangs",
     "board-reset": "the board starts anew, once",
     "port-gone": "the USB cable of the board is pulled",
@@ -222,9 +222,9 @@ class Hardware:
             case "joint-blocked":
                 servos.blocked[i] = on
             case "packets-damaged":
-                board.damaged = 0.1 if on else 0.0
+                board.damaged = 0.01 if on else 0.0
             case "packets-lost":
-                board.lost = 0.1 if on else 0.0
+                board.lost = 0.01 if on else 0.0
             case "board-silent" if on:
                 board.hang()
             case "board-silent" | "board-reset":

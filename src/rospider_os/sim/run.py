@@ -174,8 +174,11 @@ class Simulation:
         folder: Path | None = None,
         programs: set[str] | None = None,
     ) -> None:
-        # Short, because the path of a socket has at most 107 characters.
         self.folder = folder.resolve() if folder else Path(tempfile.mkdtemp(prefix="rospider-"))
+        # Sockets and joined settings, as /run/rospider: in memory, so that a busy disk does not hold up the guard.
+        # And short, because the path of a socket has at most 107 characters.
+        memory = Path("/dev/shm")
+        self.run = Path(tempfile.mkdtemp(prefix="rospider-", dir=memory if os.access(memory, os.W_OK) else None))
         self._temporary = folder is None
         self.key, self.password = secrets.token_urlsafe(24), secrets.token_urlsafe(12)
         self.port = free_port()
@@ -203,11 +206,6 @@ class Simulation:
     # ---------------------------------------------------------------- before the start
 
     @property
-    def run(self) -> Path:
-        """Sockets and joined settings, as /run/rospider."""
-        return self.folder / "run"
-
-    @property
     def logs(self) -> Path:
         return self.folder / "logs"
 
@@ -219,7 +217,7 @@ class Simulation:
         """What a program of the robot, a client or a test needs to find this robot."""
         search = [str(paths.PACKAGE.parent), os.environ.get("PYTHONPATH", "")]
         return os.environ | {
-            "ROSPIDER_RUN": str(self.folder / "run"),
+            "ROSPIDER_RUN": str(self.run),
             "ROSPIDER_ETC": str(self.folder / "etc"),
             "ROSPIDER_VAR": str(self.folder / "var"),
             "ROSPIDER_ROBOTS": str(self.folder / "robots"),
@@ -230,7 +228,7 @@ class Simulation:
 
     def _prepare(self, given: str | Path, gait: Path | None, owner: str) -> RobotFile:
         """The files that the robot's card holds after setup and calibration."""
-        for name in ("run", "etc", "var", "robots", "logs"):
+        for name in ("etc", "var", "robots", "logs"):
             (self.folder / name).mkdir(parents=True, exist_ok=True)
         if isinstance(given, Path):
             robot = robotfile.load(given)
@@ -399,8 +397,10 @@ class Simulation:
         if self.witness.is_alive():
             self.witness.close()
         self.hardware.close()
+        shutil.rmtree(self.run, ignore_errors=True)
 
     def _tidy(self) -> None:
+        shutil.rmtree(self.run, ignore_errors=True)
         if self._temporary:
             shutil.rmtree(self.folder, ignore_errors=True)
 

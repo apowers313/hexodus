@@ -81,8 +81,8 @@ def test_the_web_program_knows_key_and_password() -> None:
         assert (robot.folder / "etc/secrets/web/password").stat().st_mode & 0o077 == 0
 
 
-def test_a_test_that_breaks_a_rule_fails() -> None:
-    robot = Simulation(physics=False, programs=set())
+def test_a_test_that_breaks_a_rule_fails(tmp_path: Path) -> None:
+    robot = Simulation(physics=False, programs=set(), folder=tmp_path)
     with pytest.raises(SimulationFailed, match="nobody had asked where it is") as failure, robot:
         robot.judge.move(time.monotonic(), [(1, 500)], 0.03)
     assert "Logs:" in str(failure.value)
