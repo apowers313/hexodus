@@ -7,6 +7,7 @@
 #include <deptrum/stream.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <ctime>
 #include <exception>
@@ -36,7 +37,9 @@ constexpr int kNearest = 150;  // millimeters; the camera gives nothing useful o
 constexpr int kFarthest = 4000;
 constexpr unsigned kSpeckSize = 110;  // pixels; smaller islands of depth are noise
 constexpr int kCameraGone = 0x2100C;
-constexpr int kNothingInTime = 0x42005;
+// No set within the wait, or color and depth of this one did not meet. Seen on a busy robot, and pictures go on after
+// it. Longer silence is noticed by the camera program.
+constexpr std::array kNothingYet = {0x42005, 0x22002, 0x22010, 0x22102};
 constexpr int kMostUnusable =
     10;  // a single incomplete set is passed over; so many mean that the pictures are not ours
 
@@ -164,7 +167,8 @@ rospider_camera_result next_set(rospider_camera* camera, int32_t wait_ms, rospid
     // jumps. ponytail: exposure and transfer are not taken off; subtract them once they have been measured.
     const double taken = now();
     if (code == kCameraGone) return report(ROSPIDER_CAMERA_MISSING, "The camera was unplugged", error);
-    if (code == kNothingInTime) return ROSPIDER_CAMERA_NOTHING_YET;
+    if (std::find(kNothingYet.begin(), kNothingYet.end(), code) != kNothingYet.end())
+      return ROSPIDER_CAMERA_NOTHING_YET;
     if (code != 0) return failed("fetch the pictures", code, error);
     camera->color.reset();
     camera->depth.reset();

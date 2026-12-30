@@ -1,15 +1,25 @@
 # NVIDIA Jetson Nano
 
-**Status: in work.** Developer Kit with 4 GB, revision B01. The project owns one. What ran on it so far, on 2026-12-29 and 30, was a trial system made with the forerunners of the scripts in this folder; ARCHITECTURE.md, section 20.3, has the measurements.
+**Status: works, but for the servos.** Developer Kit with 4 GB, revision B01. The project owns one, in a ROSpider. The system of this folder has run on it since 2026-12-30, with the servo supply off: nothing has moved a servo yet.
 
 | Part | State |
 |---|---|
-| Kernel 7.3.11 with GPU, camera, Wi-Fi, watchdog, power limits | Ran on the robot, from the same sources and settings. The packages made by `kernel/` differ in build date and host name and have not been started there. Built twice, they were the same to the byte |
-| Starter on the first partition, second system partition, way back | Ran on the robot. `starter/init` was laid out anew since then, with the same steps |
-| CUDA 12.9 and the driver libraries | Ran on the robot. `gpu/get-parts` gives the same files |
-| Whole system from `card/build-system` | Its forerunner was built twice on the robot. This version, with setup service, firewall and update service, has not been built yet |
-| Whole new card from `card/make-image` | The same four partitions were made in a file on an x86 computer, with a tiny file tree and smaller sizes for the two systems. The sizes of today were only added up (28.5 of 29 GB). No card was made |
-| `tests/board/check.py` | Not run yet |
+| Kernel 7.3.11, GPU driver, starter, two systems, way back | Run on the robot |
+| Release, from `deploy/build-release` | Built on the robot in 22 minutes, 189 MB |
+| Whole system, from `card/build-system` and `card/put-on-spare` | Built on the robot in 6 minutes, written in 1.5. All programs run 25 s after the start. `tests/board/check.py`: all good |
+| Whole new card from `card/make-image` | The partitions were made in a file on an x86 computer, with smaller sizes for the two systems. No card was made |
+| New starter, `starter/init` | An earlier version with the same steps is in use |
+
+Measured with four busy processes beside all readers, 60 s:
+
+| | |
+|---|---|
+| Camera, 640 by 400: JPEG; raw color with depth; features by the GPU | 14.6, 14.3 and 14.6 a second. Longest pause 0.18 s |
+| Age of a color picture when a program on the robot has it, without the load | 11 ms (its exposure and transfer not counted) |
+| Lidar | 9.9 scans a second |
+| Rounds of the guard that were late | 0 |
+| Free memory; processor | 2.8 GB; 52 C |
+| Features, GPU against processor | the same bytes; 2.3 to 8.3 ms against 2.9 to 24.6 ms |
 
 Kernel series: 7.3, supported to October 2028. Host services beyond the common ones: `nano-power` (slows processor and GPU down when the input voltage falls), `wake-gpu` (first use of the GPU), `starter-watchdog-off` and `mark-good` (tell the starter that this system works).
 
