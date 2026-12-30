@@ -142,7 +142,7 @@ contents() {
   rmdir /opt/rospider/python
 
   # Where the host shows its own things.
-  mkdir -p /etc/rospider /var/lib/rospider /opt/rospider/gpu /opt/rospider/camera /opt/rospider/compute
+  mkdir -p /etc/rospider /var/lib/rospider/recordings /opt/rospider/gpu /opt/rospider/camera /opt/rospider/compute
   : > /etc/machine-id
   # The accounts of the host, with the same numbers.
   python3 - /src/host/files/usr/lib/sysusers.d/rospider.conf <<'END'

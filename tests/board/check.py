@@ -21,7 +21,6 @@ from typing import Any
 
 TREE = Path(__file__).resolve().parents[2]
 RUN = Path("/run/rospider")
-SERVICES = ("firewall", "settings", "guard", "motion")
 OWNERS = {"board": "rospider-guard", "lidar": "rospider-lidar"}
 Found = Iterator[tuple[str, str]]  # a point, and what is wrong with it ("" is nothing)
 
@@ -78,8 +77,12 @@ def check_accounts(board: dict[str, Any], robot: dict[str, Any]) -> Found:
 def check_programs(board: dict[str, Any], robot: dict[str, Any]) -> Found:
     del robot
     yield "release is attached", "" if os.path.ismount(RUN / "release") else "it is not"
-    for name in SERVICES:
-        yield f"rospider-{name}", differs(ask("systemctl", "is-active", f"rospider-{name}.service"), "active")
+    # Every program of the release: what the target lists, so that a new one is not forgotten here.
+    for unit in [
+        "rospider-firewall.service",
+        *sorted(ask("systemctl", "show", "-P", "Wants", "rospider.target").split()),
+    ]:
+        yield unit.removesuffix(".service"), differs(ask("systemctl", "show", "-P", "ActiveState", unit), "active")
     pid = int(ask("systemctl", "show", "-P", "MainPID", "rospider-guard.service") or 0)
     if not pid:
         yield "real-time priority of the guard", "the guard does not run"

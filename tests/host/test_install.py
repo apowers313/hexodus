@@ -297,3 +297,18 @@ def test_accounts_device_rules_and_firewall_are_understood(root: Path, shown: Pa
     ports = re.findall(r"tcp dport (\d+) accept", others.stdout)
     assert ports == ["22", "8443"]
     assert "policy drop" in others.stdout
+
+
+def test_the_release_has_a_place_for_every_folder_that_a_unit_shows() -> None:
+    """Nobody can write into a release: when it lacks the folder, the program does not start."""
+    made = re.search(r"# Where the host shows its own things\.\n  mkdir -p (.+)", (TREE / "deploy/steps").read_text())
+    assert made
+    there = {str(f) for name in made[1].split() for f in (Path(name), *Path(name).parents)}
+    for unit in SERVICES:
+        full = {"/run", "/dev"}  # systemd fills these anew, and can make folders in them
+        found = lines(unit)
+        for word in " ".join(found.get("BindReadOnlyPaths", []) + found.get("BindPaths", [])).split():
+            target = word.lstrip("-").split(":")[-2 if word.endswith(":norbind") else -1]
+            inside_another = full & {str(folder) for folder in Path(target).parents}
+            assert target in there or inside_another, f"{unit.name}: deploy/steps does not make {target}"
+            full.add(target)
