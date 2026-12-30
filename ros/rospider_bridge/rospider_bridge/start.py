@@ -1,6 +1,7 @@
 """What the launch files of robot and laptop have in common."""
 
 import os
+import subprocess
 
 from launch.action import Action
 from launch.actions import LogInfo, SetEnvironmentVariable, Shutdown
@@ -11,6 +12,19 @@ from rospider_os import settings
 from rospider_os.settings.model import Joined
 
 TRANSPORTS = {"fastdds": "rmw_fastrtps_cpp", "zenoh": "rmw_zenoh_cpp"}
+THERE = "/run/rospider"
+# A dead connection is noticed after 3 s. The robot does not wait for that: silence stops it after half a second.
+SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=1", "-o", "ServerAliveCountMax=3"]
+
+
+def settings_of(robot: str) -> str:
+    """The joined settings of a robot that is reached through SSH."""
+    if robot.startswith("-"):
+        raise RuntimeError(f"{robot!r} is not the name of a robot")
+    answer = subprocess.run([*SSH, robot, f"cat {THERE}/settings.json"], capture_output=True, text=True, timeout=30)
+    if answer.returncode:
+        raise RuntimeError(f"The settings of {robot} could not be read: {answer.stderr.strip()}")
+    return answer.stdout
 
 
 def nodes(joined: Joined, prefix: str) -> list[Action]:

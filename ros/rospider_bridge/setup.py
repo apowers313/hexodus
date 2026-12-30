@@ -20,5 +20,6 @@ setup(
     zip_safe=True,
     description="Presents a robot that runs rospider-os as ordinary ROS 2 topics, services and actions",
     license="Apache-2.0",
+    extras_require={"test": ["pytest"]},  # colcon looks here to choose how to run the tests
     entry_points={"console_scripts": [f"bridge = {NAME}.node:main"]},
 )

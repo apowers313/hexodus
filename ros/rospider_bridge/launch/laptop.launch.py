@@ -6,7 +6,6 @@ ros2 launch rospider_bridge laptop.launch.py robot:=NAME [prefix:=NAME]
 """
 
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 
@@ -22,25 +21,17 @@ from launch.actions import (
 )
 from launch.event_handlers import OnShutdown
 from launch.substitutions import LaunchConfiguration
-from rospider_bridge.start import nodes
+from rospider_bridge.start import SSH, THERE, nodes, settings_of
 
 from rospider_os import settings
 from rospider_os.robotfile import load_robot
 
-THERE = "/run/rospider"
-# A dead connection is noticed after 3 s. The robot does not wait for that: silence stops it after half a second.
-SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=1", "-o", "ServerAliveCountMax=3"]
-
 
 def _start(context: LaunchContext) -> list[Action]:
     robot = LaunchConfiguration("robot").perform(context)
-    if robot.startswith("-"):
-        raise RuntimeError(f"{robot!r} is not the name of a robot")
-    answer = subprocess.run([*SSH, robot, f"cat {THERE}/settings.json"], capture_output=True, text=True, timeout=30)
-    if answer.returncode:
-        raise RuntimeError(f"The settings of {robot} could not be read: {answer.stderr.strip()}")
+    text = settings_of(robot)
     here = Path(tempfile.mkdtemp(prefix="rospider-"))  # readable by this account only
-    (here / "settings.json").write_text(answer.stdout, encoding="utf-8")
+    (here / "settings.json").write_text(text, encoding="utf-8")
     joined = settings.load_joined(here / "settings.json")
     sockets = ["ros.sock", *sorted({sensor.socket for sensor in load_robot(joined.owner.robot).sensor})]
     forward = [word for name in sockets for word in ("-L", f"{here}/{name}:{THERE}/{name}")]

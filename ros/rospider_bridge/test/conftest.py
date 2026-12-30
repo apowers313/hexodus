@@ -15,6 +15,8 @@ from rclpy.action import ActionClient
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.time import Time
+from tf2_ros import Buffer, TransformListener
 
 from fake_robot import FakeRobot
 from rospider_os import settings
@@ -69,6 +71,15 @@ class Program:
         assert client.wait_for_server(15), f"no action {name}"
         return self.wait(client.send_goal_async(goal, feedback_callback=feedback))
 
+    def transform(self, frame: str, link: str) -> Any:
+        """Where a link is now."""
+        buffer = Buffer()
+        listener = TransformListener(buffer, self.node)
+        latest = Time()  # of those that arrive from now on
+        wait_until(lambda: buffer.can_transform(frame, link, latest))
+        listener.unregister()
+        return buffer.lookup_transform(frame, link, latest).transform
+
     @staticmethod
     def wait(future: Any, seconds: float = 15) -> Any:
         wait_until(future.done, seconds)
@@ -76,7 +87,7 @@ class Program:
 
     def now(self, ago: float = 0.0) -> Any:
         nanoseconds = time.time_ns() - int(ago * 1e9)
-        return rclpy.time.Time(nanoseconds=nanoseconds).to_msg()
+        return Time(nanoseconds=nanoseconds).to_msg()
 
 
 def wait_until(ready: Callable[[], Any], seconds: float = 15) -> Any:

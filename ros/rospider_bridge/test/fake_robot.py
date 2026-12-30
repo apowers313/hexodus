@@ -6,6 +6,7 @@ test do what is hard to provoke with the real guard.
 
 import asyncio
 import contextlib
+import io
 import math
 import threading
 from collections.abc import Callable
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from PIL import Image
 
 from rospider_os import __version__, clock, settings
 from rospider_os.messages import Refusal, parse
@@ -23,6 +25,9 @@ from rospider_os.robotfile import load_robot
 from rospider_os.settings.model import Joined
 from rospider_os.transport import Lines, LineServer, SensorServer
 
+HALF_ROOM = (2.0, 1.5)  # meters from the middle to the walls
+PILLAR = (0.9, 0.05, 0.12)  # x, y, radius
+LIDAR_AT = 0.09  # meters in front of the middle of the robot
 PAGE = Party(kind="page", name="Desktop")
 ROUND = 1 / 30
 
@@ -244,6 +249,7 @@ class FakeRobot:
         self.guard = FakeGuard(run, self.joined)
         self._run, self._loop = run, asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._main)
+        self.room = False  # the lidar sees HALF_ROOM and PILLAR in place of the test pattern
         self.asked: dict[str, float] = {}  # sensor -> time of the last request
 
     def __enter__(self) -> "FakeRobot":
@@ -273,7 +279,7 @@ class FakeRobot:
         async with asyncio.TaskGroup() as tasks:
             tasks.create_task(self.guard.run())
             for sensor in load_robot(self.joined.owner.robot).sensor:
-                render = _scan if sensor.kinds == ["scan"] else _picture
+                render = self._scan if sensor.kinds == ["scan"] else _picture
                 forms = {k: ("raw", "jpeg") if k == "color" else ("table",) if k == "features" else ("raw",)
                          for k in sensor.kinds}  # fmt: skip
                 tasks.create_task(self._sensor(sensor.name, self._run / sensor.socket, sensor.frame, forms, render))
@@ -291,16 +297,43 @@ class FakeRobot:
         finally:
             await server.close()
 
+    def _scan(self, number: int, kind: str, form: Any) -> tuple[Part, bytes]:
+        """A head that turns clockwise."""
+        count, first, step = 360, math.pi, -math.radians(1)
+        angles = first + step * np.arange(count)
+        if self.room:
+            ranges = room(self.guard.moved, angles).astype("<f4")
+            ranges[np.abs(angles) > math.radians(120)] = np.nan  # its own body
+        else:  # `1 + angle / 10` meters, so that every number tells its angle
+            ranges = (1 + angles / 10).astype("<f4")
+            ranges[10] = np.nan
+        data = ranges.tobytes() + np.full(count, 7, "<f4").tobytes()
+        part = Part(
+            kind="scan", **{"as": form}, bytes=len(data), count=count, first_angle=first, step=step, seconds=0.09
+        )
+        return part, data
 
-def _scan(number: int, kind: str, form: Any) -> tuple[Part, bytes]:
-    """A head that turns clockwise. The wall is `1 + angle / 10` meters away, so that every number tells its angle."""
-    count, first, step = 360, math.pi, -math.radians(1)
-    angles = first + step * np.arange(count)
-    ranges = (1 + angles / 10).astype("<f4")
-    ranges[10] = np.nan
-    data = ranges.tobytes() + np.full(count, 7, "<f4").tobytes()
-    part = Part(kind="scan", **{"as": form}, bytes=len(data), count=count, first_angle=first, step=step, seconds=0.09)
-    return part, data
+
+def room(place: list[float], angles: Any) -> Any:
+    """Meters from the lidar to the nearest thing in each direction."""
+    x, y = place[0] + LIDAR_AT * math.cos(place[2]), place[1] + LIDAR_AT * math.sin(place[2])
+    c, s = np.cos(angles + place[2]), np.sin(angles + place[2])
+    with np.errstate(divide="ignore"):
+        walls = np.minimum((np.copysign(1, c) * HALF_ROOM[0] - x) / c, (np.copysign(1, s) * HALF_ROOM[1] - y) / s)
+    px, py = PILLAR[0] - x, PILLAR[1] - y
+    along = px * c + py * s
+    inside = PILLAR[2] ** 2 - (px * s - py * c) ** 2
+    pillar = np.where((inside > 0) & (along > 0), along - np.sqrt(np.maximum(inside, 0)), np.inf)
+    return np.minimum(walls, pillar)
+
+
+def _jpeg() -> bytes:
+    out = io.BytesIO()
+    Image.linear_gradient("L").resize((640, 400)).convert("RGB").save(out, "JPEG")
+    return out.getvalue()
+
+
+JPEG = _jpeg()
 
 
 def _picture(number: int, kind: str, form: Any) -> tuple[Part, bytes]:
@@ -312,7 +345,7 @@ def _picture(number: int, kind: str, form: Any) -> tuple[Part, bytes]:
         return Part(kind=kind, **{"as": form}, bytes=len(data), rows=3, columns=columns, by="cpu"), data
     width, height = 640, 400
     if form == "jpeg":
-        data = b"\xff\xd8 picture \xff\xd9"
+        data = JPEG
     elif kind == "color":
         data = np.full((height, width, 3), (10, 20, 30), "u1").tobytes()
     else:
