@@ -14,6 +14,8 @@ Environment=HOME=/tmp
 # Ends with success when ROS is switched off in the settings.
 Restart=on-failure
 RestartSec=2
+# As Ctrl-C does: ros2 launch takes SIGTERM for a fault.
+KillSignal=SIGINT
 
 RootDirectory=/run/rospider/release
 MountAPIVFS=yes

@@ -1,9 +1,12 @@
 """The launch files: another robot, a laptop, another transport, and what is refused at the start."""
 
+import contextlib
 import json
 import os
+import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -16,6 +19,7 @@ from tf2_msgs.msg import TFMessage
 
 from conftest import Launched, Program, make_run_folder, wait_until
 from fake_robot import FakeRobot
+from rospider_os.paths import TREE
 
 # Plays the part of ssh: `cat` on the robot, and -L for Unix sockets. Everything else it is asked is written down.
 SSH = """#!{python}
@@ -67,7 +71,7 @@ def test_from_a_laptop_with_a_prefix(
         transforms = program.listen("/tf", TFMessage)
         wait_until(lambda: scans and joints and states and states[-1].status != "not_known", 30)
         assert scans[-1].header.frame_id == "one/lidar_link"
-        assert "limb_yaw" in set().union(*(m.name for m in joints[-10:])), "joints keep their names"
+        wait_until(lambda: any("limb_yaw" in m.name for m in joints))  # joints keep their names
         wait_until(lambda: any(t.child_frame_id == "one/limb_yaw_link" for m in transforms for t in m.transforms))
         assert all(t.header.frame_id.startswith("one/") for m in transforms for t in m.transforms)
         assert program.call(TakeControl, "one/take_control").ok
@@ -136,9 +140,69 @@ def test_another_version_is_refused(tmp_path: Path) -> None:
     with FakeRobot(make_run_folder(tmp_path)) as robot:
         robot.guard.release = "9.9.9"
         launched = Launched(tmp_path / "log", "robot.launch.py")
-        launched.process.wait(30)
+        assert launched.process.wait(30) != 0, "systemd starts again only what has failed"
         assert "The robot runs version 9.9.9 and this bridge is version" in launched.log
         assert "Traceback" not in launched.log
+
+
+def test_a_bridge_that_crashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ROS_DOMAIN_ID", "7")  # Fast DDS would go on offering its services to the tests that follow
+    with FakeRobot(make_run_folder(tmp_path)):
+        launched = Launched(tmp_path / "log", "robot.launch.py")
+        wait_until(lambda: "Connected to" in launched.log, 30)
+        launched.kill("bridge")
+        assert launched.process.wait(30) != 0, "systemd starts again only what has failed"
+
+
+def test_nothing_outlives_the_launch(program: Program, tmp_path: Path) -> None:
+    """A bridge without its launch would keep control for ever. SIGTERM ends `ros2 launch` without its programs."""
+    with FakeRobot(make_run_folder(tmp_path)) as robot:
+        launched = Launched(tmp_path / "log", "robot.launch.py")
+        wait_until(lambda: "Connected to" in launched.log, 30)
+        try:
+            wait_until(lambda: program.call(TakeControl, "take_control").ok)
+        finally:
+            launched.process.terminate()
+            launched.process.wait(20)
+        wait_until(lambda: robot.guard.holder is None, 5)
+        wait_until(lambda: not program.node.count_publishers("robot_description"), 5)
+
+
+def test_a_door_that_stays_shut(tmp_path: Path) -> None:
+    """SSH lets nobody through whom the robot does not let through: every connection ends at once."""
+    door = socket.create_server(str(make_run_folder(tmp_path) / "ros.sock"), family=socket.AF_UNIX)
+
+    def turn_away() -> None:
+        with contextlib.suppress(OSError):
+            while True:
+                door.accept()[0].close()
+
+    threading.Thread(target=turn_away, daemon=True).start()
+    launched = Launched(tmp_path / "log", "robot.launch.py")
+    try:
+        wait_until(lambda: "It closed the connection." in launched.log and "groups rospider-ros" in launched.log, 30)
+    finally:
+        assert launched.close() == 0
+        door.close()
+
+
+@pytest.mark.parametrize("transport, chosen", [("fastdds", "rmw_fastrtps_cpp"), ("zenoh", "rmw_zenoh_cpp")])
+def test_programs_of_the_owner_use_the_same_transport(tmp_path: Path, transport: str, chosen: str) -> None:
+    """deploy/bin/ros starts them, and the bridge, inside the release."""
+    run = make_run_folder(tmp_path, more=f'[ros]\ntransport = "{transport}"\n')
+    text = (TREE / "deploy/bin/ros").read_text(encoding="utf-8")
+    for there in ("/opt/ros/lyrical/setup.sh", "/opt/rospider/ros/setup.sh"):
+        assert there in text
+        text = text.replace(there, "/dev/null")
+    (tmp_path / "ros").write_text(text.replace("/run/rospider", str(run)), encoding="utf-8")
+
+    def ask(**more: str) -> str:
+        environment = {k: v for k, v in os.environ.items() if k != "RMW_IMPLEMENTATION"} | more
+        command = ["sh", str(tmp_path / "ros"), "printenv", "RMW_IMPLEMENTATION"]
+        return subprocess.run(command, env=environment, capture_output=True, text=True, check=True).stdout.strip()
+
+    assert ask() == chosen
+    assert ask(RMW_IMPLEMENTATION="other") == "other"
 
 
 @pytest.mark.skipif("RMW_IMPLEMENTATION" in os.environ, reason="this is the run inside the test below")
@@ -166,5 +230,19 @@ def test_only_this_computer_is_listened_to(robot: FakeRobot, program: Program, t
         assert not Path("/proc/net/tcp6").exists() or not [
             line for line in Path("/proc/net/tcp6").read_text().splitlines() if ":1D17 " in line and " 0A " in line
         ]
+        launched.kill("rmw_zenohd")
+        wait_until(lambda: launched.log.count("[rmw_zenohd-") > 2, 10)
+        # A program that starts later finds the bridge, once that has found the new router.
+        late = [
+            "ros2",
+            "topic",
+            "echo",
+            "--once",
+            "--no-daemon",
+            "--qos-durability",
+            "transient_local",
+            "/control_state",
+        ]
+        wait_until(lambda: "status:" in subprocess.run(late, capture_output=True, text=True, timeout=40).stdout, 30)
     finally:
         launched.close()

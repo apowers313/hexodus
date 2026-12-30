@@ -22,6 +22,11 @@ class Topic(NamedTuple):
     out: Any  # publisher
     info: Any = None  # publisher of camera_info
     info_from: Any = None  # another publisher of the same picture: while that has listeners, it brings the camera_info
+    info_alone: bool = True  # asked for also when only the camera_info has listeners
+
+
+def heard(publisher: Any) -> bool:
+    return publisher is not None and publisher.get_subscription_count() > 0
 
 
 class Stream:
@@ -35,18 +40,24 @@ class Stream:
         send: Callable[[Any, Any, float, str], None],  # publisher, message, time, frame
         heard: Callable[[float], None],  # the robot's clock now
     ) -> None:
-        self.name, self.problem = sensor.name, ""
+        self.name = sensor.name
+        self.problem: str | None = None  # None: nobody listens, so nothing is known; empty: all is well
         self._sensor, self._socket, self._topics = sensor, socket, topics
         self._send, self._heard = send, heard
         self._after: int | None = None
         self._lens: dict[str, Lens] = {}
 
     def _wanted(self) -> list[Topic]:
-        return [topic for topic in self._topics if topic.out.get_subscription_count() > 0]
+        return [t for t in self._topics if heard(t.out) or (t.info_alone and self._brings_info(t))]
+
+    @staticmethod
+    def _brings_info(topic: Topic) -> bool:
+        return heard(topic.info) and not heard(topic.info_from)
 
     async def run(self) -> None:
         while True:
             if not self._wanted():
+                self.problem = None
                 await asyncio.sleep(LOOK_EVERY)
                 continue
             try:
@@ -58,7 +69,8 @@ class Stream:
             try:
                 await self._read(reader)
             except ConnectionError:
-                self.problem = "The program of this sensor has ended."
+                self.problem = "The program of this sensor has ended, or this account may not ask it."
+                await asyncio.sleep(TRY_EVERY)
             except (Refusal, ValueError, KeyError) as error:  # an answer that is none: start afresh
                 self.problem = f"The program of this sensor sent something wrong: {error}"
                 await asyncio.sleep(TRY_EVERY)
@@ -87,6 +99,10 @@ class Stream:
     def _publish(self, topic: Topic, part: Part, data: bytes, taken: float, frame: str) -> None:
         if part.lens:
             self._lens[part.kind] = part.lens
+        if topic.info and part.kind in self._lens and self._brings_info(topic):
+            self._send(topic.info, convert.camera_info(part, self._lens[part.kind]), taken, frame)
+        if not heard(topic.out):
+            return
         if part.kind == "scan":
             message, taken = convert.scan(part, data, taken, self._sensor.rate)
         elif part.as_ == "table":
@@ -96,9 +112,3 @@ class Stream:
         else:
             message = convert.picture(part, data)
         self._send(topic.out, message, taken, frame)
-        if (
-            topic.info
-            and part.kind in self._lens
-            and not (topic.info_from and topic.info_from.get_subscription_count() > 0)
-        ):
-            self._send(topic.info, convert.camera_info(part, self._lens[part.kind]), taken, frame)

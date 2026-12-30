@@ -152,6 +152,8 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
     services = sorted(file.name for file in board_folder.glob("card/mkosi.extra/etc/systemd/system/*.service"))
     about = {"board": board, "owner": owner, "wifi": "wlan0", "services": services}
     write("etc/rospider-host/host.json", json.dumps(about) + "\n")
+    joins = "".join(f"m {owner} {group}\n" for group in ("rospider-ros", "rospider-sensors"))
+    write("etc/sysusers.d/rospider-owner.conf", f"# For ROS on a laptop, through SSH.\n{joins}")
     settings = f'format = 1\nrobot = "{robot}"\nboard = "{board}"\npower = "{power}"\n'
     write("etc/rospider/robot.toml", settings, replace=False)
     (root / "etc/rospider-host/setup").mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -185,7 +187,7 @@ def add_release(root: Path, file: Path) -> None:
 def take_effect() -> None:
     """On the running computer. The programs of the robot keep running until its next start."""
     for command in (
-        ["systemd-sysusers", "rospider.conf"],
+        ["systemd-sysusers", "rospider.conf", "rospider-owner.conf"],
         ["systemctl", "daemon-reload"],
         ["systemd-tmpfiles", "--create", "rospider.conf"],
         ["udevadm", "control", "--reload"],

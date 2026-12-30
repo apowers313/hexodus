@@ -21,8 +21,8 @@ ros2 service call /stand std_srvs/srv/Trigger
 ```
 
 `cmd_vel` is a `geometry_msgs/TwistStamped` with the present time in its header, sent at least five times a second; the
-robot stops when it falls silent. `/stop` stops it at once, and only the page or the button on the robot allows motion
-again.
+robot stops when it falls silent. Only one program may send it. `/stop` stops the robot at once, and only the page or
+the button on the robot allows motion again.
 
 ## Build and test
 
@@ -30,6 +30,16 @@ again.
 network that holds nothing but loopback. `tools/dev python ros/simulated.py` runs the bridge against the whole simulated
 robot, after `tools/check cpp` and `tools/check ros` have built what it needs. The examples are tested only where their
 programs are installed; [test_examples.py](rospider_bridge/test/test_examples.py) says how.
+
+## From a laptop
+
+`laptop.launch.py` forwards the robot's sockets through SSH. The account that SSH opens on the robot must be in the
+groups `rospider-ros` and `rospider-sensors`; `host/install` puts the owner into both. Otherwise the bridge writes "No
+connection to the safety program" every few seconds.
+
+With `ros.transport = "zenoh"` in the robot's settings, every program on the laptop that talks to the bridge needs
+`export RMW_IMPLEMENTATION=rmw_zenoh_cpp` first: RViz, `ros2 service call` and the examples too. On the robot
+`rospider-ros@NAME` sets it.
 
 The laptop needs this repository's Python packages `rospider_os` and `rospider_client` beside ROS, of the same version as
 the robot.

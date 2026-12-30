@@ -259,9 +259,12 @@ def _status(name: str, level: bytes, text: str, values: dict[str, object] | None
 
 
 def diagnostics(
-    state: State | None, names: Sequence[str], sensors: dict[str, str], notes: Sequence[str]
+    state: State | None, names: Sequence[str], sensors: dict[str, str | None], notes: Sequence[str]
 ) -> DiagnosticArray:
-    """`sensors`: name -> code of what is wrong, or empty. `notes`: what the bridge itself has to say."""
+    """`sensors`: name -> code of what is wrong; empty: nothing is; None: not known.
+
+    `notes`: what the bridge itself has to say.
+    """
     ok, warn, error = DiagnosticStatus.OK, DiagnosticStatus.WARN, DiagnosticStatus.ERROR
     if state is None:
         found = [_status("guard", error, errors.ERRORS["guard_silent"].text)]
@@ -277,8 +280,9 @@ def diagnostics(
             _joint_status("voltage at the servos", "V", names, state.voltage),
         ]
     for name, code in sensors.items():
-        text = errors.ERRORS[code].text if code in errors.ERRORS else code
-        found.append(_status(f"sensor {name}", warn if code else ok, text or "No problem seen."))
+        text = errors.ERRORS[code].text if code in errors.ERRORS else code or "No problem seen."
+        text = "Not asked, because nobody listens." if code is None else text
+        found.append(_status(f"sensor {name}", warn if code else ok, text))
     found.append(_status("bridge", warn if notes else ok, " ".join(notes) or "Nothing to report."))
     return DiagnosticArray(status=found)
 

@@ -73,6 +73,7 @@ ros() {
   # In Ubuntu 26.04 with ROS 2 Lyrical: tools/setup --sandbox makes it.
   tools/sandbox/enter bash -c '
     set -eo pipefail
+    ulimit -c 0 # what a killed program leaves would lie in the tree
     cd /src
     . /opt/ros/lyrical/setup.sh
     export CMAKE_GENERATOR=Ninja ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST PYTHONPATH=/src/src:/src/client/src:$PYTHONPATH

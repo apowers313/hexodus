@@ -3,8 +3,10 @@
 import os
 import subprocess
 
+from launch import LaunchContext
 from launch.action import Action
 from launch.actions import LogInfo, SetEnvironmentVariable, Shutdown
+from launch.events.process import ProcessExited
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -15,6 +17,17 @@ TRANSPORTS = {"fastdds": "rmw_fastrtps_cpp", "zenoh": "rmw_zenoh_cpp"}
 THERE = "/run/rospider"
 # A dead connection is noticed after 3 s. The robot does not wait for that: silence stops it after half a second.
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=1", "-o", "ServerAliveCountMax=3"]
+# `ros2 launch` that is told to end by SIGTERM leaves its programs behind. The kernel ends them with it.
+TOGETHER = "setpriv --pdeathsig TERM"
+
+
+def ended(event: ProcessExited, context: LaunchContext) -> Shutdown | None:
+    """For a program without which the others are no use: all end. After a fault `ros2 launch` ends with a fault too."""
+    if context.is_shutdown:
+        return None
+    if event.returncode:
+        raise RuntimeError(f"{event.process_name} has ended with code {event.returncode}")
+    return Shutdown(reason=f"{event.process_name} has ended")
 
 
 def settings_of(robot: str) -> str:
@@ -39,12 +52,23 @@ def nodes(joined: Joined, prefix: str) -> list[Action]:
     if transport == TRANSPORTS["zenoh"]:
         # Programs find each other through this router. By itself it would listen on every network.
         only_here = {"ZENOH_CONFIG_OVERRIDE": 'listen/endpoints=["tcp/127.0.0.1:7447"]'}
-        actions.append(Node(package="rmw_zenoh_cpp", executable="rmw_zenohd", additional_env=only_here))
+        actions.append(
+            Node(
+                package="rmw_zenoh_cpp",
+                executable="rmw_zenohd",
+                exec_name="rmw_zenohd",
+                additional_env=only_here,
+                prefix=TOGETHER,
+                respawn=True,
+                respawn_delay=1.0,
+            )
+        )
     return [
         *actions,
         Node(
             package="robot_state_publisher",
             executable="robot_state_publisher",
+            exec_name="robot_state_publisher",
             namespace=prefix,
             parameters=[
                 {
@@ -53,15 +77,18 @@ def nodes(joined: Joined, prefix: str) -> list[Action]:
                     "publish_frequency": 100.0,  # higher than a round, so that no reading is left out
                 }
             ],
+            prefix=TOGETHER,
             respawn=True,
             respawn_delay=1.0,
         ),
         Node(
             package="rospider_bridge",
             executable="bridge",
+            exec_name="bridge",
             namespace=prefix,
             parameters=[{"frame_prefix": frames}],
             output="screen",
-            on_exit=Shutdown(reason="The bridge has ended"),
+            prefix=TOGETHER,
+            on_exit=ended,
         ),
     ]

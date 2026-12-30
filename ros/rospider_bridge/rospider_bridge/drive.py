@@ -149,6 +149,10 @@ class Driver:
 
     # ------------------------------------------------------------ what programs ask
 
+    def halt(self) -> None:
+        """Forgets the last cmd_vel."""
+        self._speed = None
+
     def drive(self, velocity: tuple[float, float, float], at: float) -> None:
         if self.state:
             self._speed = Speed(velocity, at, self.state.round)

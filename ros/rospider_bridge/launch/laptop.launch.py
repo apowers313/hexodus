@@ -17,11 +17,10 @@ from launch.actions import (
     OpaqueFunction,
     RegisterEventHandler,
     SetEnvironmentVariable,
-    Shutdown,
 )
 from launch.event_handlers import OnShutdown
 from launch.substitutions import LaunchConfiguration
-from rospider_bridge.start import SSH, THERE, nodes, settings_of
+from rospider_bridge.start import SSH, THERE, TOGETHER, ended, nodes, settings_of
 
 from rospider_os import settings
 from rospider_os.robotfile import load_robot
@@ -42,7 +41,8 @@ def _start(context: LaunchContext) -> list[Action]:
             cmd=[*SSH, "-N", "-o", "ExitOnForwardFailure=yes", *forward, robot],
             name="ssh",
             output="screen",
-            on_exit=Shutdown(reason="The connection to the robot has ended"),
+            prefix=TOGETHER,
+            on_exit=ended,
         ),
         *nodes(joined, LaunchConfiguration("prefix").perform(context)),
     ]

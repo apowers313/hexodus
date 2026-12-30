@@ -5,7 +5,6 @@ hand everything over to the first. Messages are published from the first, which 
 """
 
 import asyncio
-import contextlib
 import math
 import signal
 import socket
@@ -69,6 +68,9 @@ from rospider_os.robotfile import load_robot
 from rospider_os.settings.model import Joined
 
 TOO_OLD = 0.5  # seconds: a command with an older time stamp is dropped
+# For cmd_vel it is less. Until FRESH there must be time left for some rounds, or it would be obeyed now and then.
+VELOCITY_TOO_OLD = 0.3
+SENDS = 1.0  # seconds since its last cmd_vel for which a program counts as one that sends
 AHEAD = 0.05  # seconds a time stamp may lie in the future
 FEEDBACK_EVERY = 0.1
 SAY_AGAIN = 5.0  # seconds until the same hint is written again
@@ -108,6 +110,7 @@ class Bridge:
         self._walked = convert.Walked()
         self._guard = Guard(paths.run_dir() / "ros.sock", f"ROS on {socket.gethostname()}"[:40], self._heard)
         self._hints: dict[str, float] = {}
+        self._senders: dict[bytes, float] = {}  # who sent cmd_vel, and when
         self._last: State | None = None
         self._next = loop.create_future()  # done at the next state
         self._shown: object = None
@@ -131,9 +134,11 @@ class Bridge:
         self._tf = make(TFMessage, "/tf", reliable(100))
         self._joy = make(Joy, "joy", reliable(1))
         self._diagnostics = make(DiagnosticArray, "diagnostics", 10)
-        self._vel = self.node.create_subscription(
-            TwistStamped, "cmd_vel", lambda m: self._soon(self._on_velocity, m), reliable(1)
-        )
+
+        def velocity(message: TwistStamped, info: Any) -> None:
+            self._soon(self._on_velocity, message, bytes(info["publisher_gid"]["data"]))
+
+        self.node.create_subscription(TwistStamped, "cmd_vel", velocity, reliable(1))
         self.node.create_subscription(PoseStamped, "cmd_pose", lambda m: self._soon(self._on_pose, m), reliable(1))
 
     def _services_and_actions(self) -> None:
@@ -173,7 +178,7 @@ class Bridge:
 
         self.node.create_service(Trigger, name, serve)
 
-    def _action(self, kind: Any, name: str, play: Callable[[Any], Coroutine[Any, Any, Any]]) -> None:
+    def _action(self, kind: Any, name: str, play: Callable[[Any], Coroutine[Any, Any, tuple[Outcome, Any]]]) -> None:
         async def welcome(_: Any) -> GoalResponse:
             code = await self._in_loop(self._may_move(name))
             return GoalResponse.REJECT if code else GoalResponse.ACCEPT
@@ -183,11 +188,20 @@ class Bridge:
                 if movement := self._playing.get(bytes(goal.goal_id.uuid)):
                     movement.end(Outcome("canceled", "The goal was canceled"))
 
-            self._loop.call_soon_threadsafe(end)
+            # One turn later: the goal may have been handed over just before this, and its movement begins in that turn.
+            self._soon(self._loop.call_soon, end)
             return CancelResponse.ACCEPT
 
         async def execute(goal: Any) -> Any:
-            return await self._in_loop(play(goal))
+            outcome, result = await self._in_loop(play(goal))
+            # Here, in the thread of `cancel`, ROS has always noted the cancellation before the goal ends.
+            if not outcome.code:
+                goal.succeed()
+            elif outcome.code == "canceled":
+                goal.canceled()
+            else:
+                goal.abort()
+            return result
 
         ActionServer(self.node, kind, name, execute, goal_callback=welcome, cancel_callback=cancel)
 
@@ -207,6 +221,7 @@ class Bridge:
                     if kind == "color":
                         small = make(CompressedImage, f"{base}/image_raw/compressed", reliable(1))
                         jpeg.append(Topic(kind, "jpeg", small, info, raw))
+                        topics[-1] = topics[-1]._replace(info_alone=False)  # jpeg is smaller
                 elif kind not in ("gray", "sound"):  # neither has a topic; every other kind is a table
                     topics.append(Topic(kind, "table", make(PointCloud2, f"{name}/{kind}", reliable(1))))
             streams += [Stream(sensor, path, some, self._send, self._heard_time) for some in (topics, jpeg) if some]
@@ -214,8 +229,8 @@ class Bridge:
 
     # ------------------------------------------------------------ between the threads
 
-    def _soon(self, function: Callable[[Any], None], message: Any) -> None:
-        self._loop.call_soon_threadsafe(function, message)
+    def _soon(self, function: Callable[..., Any], *arguments: Any) -> None:
+        self._loop.call_soon_threadsafe(function, *arguments)
 
     def _in_loop(self, work: Coroutine[Any, Any, Any]) -> Any:
         """Runs `work` in the first thread. The result can be awaited in a callback of ROS."""
@@ -296,9 +311,10 @@ class Bridge:
         while True:
             now = time.monotonic()
             notes = [text for text, at in self._hints.items() if now - at < SAY_AGAIN]
-            sensors = dict[str, str]()
-            for stream in self._streams:
-                sensors[stream.name] = sensors.get(stream.name) or stream.problem
+            sensors = dict[str, str | None]()
+            for stream in self._streams:  # a camera has two: what is wrong counts most, not known counts least
+                both = sensors.get(stream.name), stream.problem
+                sensors[stream.name] = max(both, key=lambda p: (bool(p), p is not None))
             message = convert.diagnostics(self._driver.state, self._names, sensors, notes)
             self._diagnostics.publish(self._stamped_now(message))
             if self._driver.state is None:
@@ -317,10 +333,20 @@ class Bridge:
 
     async def _stay_connected(self) -> None:
         while True:
-            with contextlib.suppress(OSError):
+            why = "It closed the connection"
+            try:
                 await self._guard.run()
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # closed too, only sooner
+            except OSError as error:
+                why = error.strerror or str(error)
             if self._driver.client is not None:
                 self.node.get_logger().error(errors.ERRORS["guard_silent"].text)
+            else:
+                self._hint(
+                    f"No connection to the safety program. {why}. Does it run, and is this account in the groups "
+                    "rospider-ros and rospider-sensors? From a laptop, the account on the robot counts."
+                )
             self._driver.disconnected()
             self._last = None
             self._show_control(None)
@@ -386,8 +412,9 @@ class Bridge:
             return False, f"bad_message: {explain(error)}", ""
         result = await self._ask(command)
         if result.ok and result.lease:
-            self._driver.lost("taken_over")  # an earlier lease of ours
-            self._driver.lease = result.lease
+            if result.lease != self._driver.lease:  # the same one: another ROS program had control for all of us
+                self._driver.lost("no_lease")
+                self._driver.lease = result.lease
             await self._next_state()
             return True, "", ""
         holder = f"{result.holder.kind} {result.holder.name}" if result.holder else ""
@@ -426,35 +453,38 @@ class Bridge:
 
     # ------------------------------------------------------------ topics that move
 
-    def _age(self, topic: str, message: Any) -> float | None:
+    def _age(self, topic: str, message: Any, limit: float) -> float | None:
         """Seconds since it was sent; None, with a hint, when it does not count."""
         age = time.time() - convert.seconds(message.header.stamp)
         if self._driver.lease is None:
             self._hint(f"{topic} does nothing: {sentence('no_lease')}")
-        elif not -AHEAD <= age <= TOO_OLD:
-            when = f"{age:.1f} s old" if age > 0 else f"{-age:.1f} s in the future"
+        elif not -AHEAD <= age <= limit:
+            when = f"{age:.2f} s old, more than {limit:g} s" if age > 0 else f"{-age:.1f} s in the future"
             self._hint(f"{topic} was dropped, because its time stamp is {when}. {CLOCKS}")
         else:
             return max(0.0, age)
         return None
 
-    def _on_velocity(self, message: TwistStamped) -> None:
-        age = self._age("cmd_vel", message)
+    def _on_velocity(self, message: TwistStamped, sender: bytes) -> None:
+        age = self._age("cmd_vel", message, VELOCITY_TOO_OLD)
         if age is None:
             return
-        senders = self.node.count_publishers(self._vel.topic_name)
-        if senders > 1:
-            self._hint(f"cmd_vel does nothing, because {senders} programs publish on it. End all but one of them.")
+        # Those that ROS knows are no measure: it takes a killed program for alive for up to 20 s.
+        now = time.monotonic()
+        self._senders = {who: at for who, at in self._senders.items() if now - at < SENDS} | {sender: now}
+        if len(self._senders) > 1:
+            self._hint(f"cmd_vel does nothing, because {len(self._senders)} programs send it. End all but one of them.")
+            self._driver.halt()
             return
         twist = message.twist
         velocity = (twist.linear.x, twist.linear.y, twist.angular.z)
         if not all(map(math.isfinite, velocity)):
             self._hint("cmd_vel was dropped, because it holds a value that is not a number.")
             return
-        self._driver.drive(velocity, self._clock.robot(time.monotonic()) - age)
+        self._driver.drive(velocity, self._clock.robot(now) - age)
 
     def _on_pose(self, message: PoseStamped) -> None:
-        if self._age("cmd_pose", message) is None:
+        if self._age("cmd_pose", message, TOO_OLD) is None:
             return
         tilt, height = convert.roll_pitch(message.pose.orientation), message.pose.position.z
         if tilt is None or not math.isfinite(height):
@@ -481,30 +511,19 @@ class Bridge:
         finally:
             del self._playing[key]
 
-    @staticmethod
-    def _close(goal: Any, outcome: Outcome) -> None:
-        if not outcome.code:
-            goal.succeed()
-        elif outcome.code == "canceled":
-            goal.canceled()
-        else:
-            goal.abort()
-
-    async def _follow(self, goal: Any) -> FollowJointTrajectory.Result:
+    async def _follow(self, goal: Any) -> tuple[Outcome, FollowJointTrajectory.Result]:
         result = FollowJointTrajectory.Result()
         codes = {"": result.SUCCESSFUL, "path_tolerance": result.PATH_TOLERANCE_VIOLATED}
         codes["goal_tolerance"] = result.GOAL_TOLERANCE_VIOLATED
         try:
             movement = self._limb_movement(goal)
         except NotAPath as error:
-            goal.abort()
             result.error_code, result.error_string = error.code, str(error)
-            return result
+            return Outcome("bad_path"), result
         outcome = await self._play(LIMB, goal, movement)
-        self._close(goal, outcome)
         # ROS has no number for "stopped" or "somebody took control"; the text says it.
         result.error_code, result.error_string = codes.get(outcome.code, result.INVALID_GOAL), outcome.text
-        return result
+        return outcome, result
 
     def _limb_movement(self, goal: Any) -> Movement:
         asked, codes = goal.request, FollowJointTrajectory.Result
@@ -573,7 +592,7 @@ class Bridge:
 
         return tell
 
-    async def _grip(self, goal: Any) -> ParallelGripperCommand.Result:
+    async def _grip(self, goal: Any) -> tuple[Outcome, ParallelGripperCommand.Result]:
         name, result = self._gripper, ParallelGripperCommand.Result()
         assert name
         joint, command = self._robot.joints[name], goal.request.command
@@ -588,8 +607,7 @@ class Bridge:
             path = self._path([(max(needed * joint.speed / speed, self._robot.round_seconds), {name: target})], [name])
         except NotAPath as error:
             self.node.get_logger().warning(f"{GRIPPER}: {error}")
-            goal.abort()
-            return result
+            return Outcome("bad_path"), result
         if command.effort:
             self._hint("gripper_cmd: the effort is ignored. This robot cannot limit the force of its gripper.")
 
@@ -618,11 +636,10 @@ class Bridge:
         outcome = await self._play(GRIPPER, goal, movement)
         if outcome.code:
             self.node.get_logger().warning(f"{GRIPPER}: {outcome.text}")
-        self._close(goal, outcome)
         if self._driver.state:
             result.state = where(self._driver.view(self._driver.state))
         result.stalled, result.reached_goal = outcome.stalled, not outcome.code and not outcome.stalled
-        return result
+        return outcome, result
 
 
 async def _serve(joined: Joined) -> None:

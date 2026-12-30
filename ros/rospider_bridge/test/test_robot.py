@@ -1,6 +1,9 @@
 """The launched bridge between a ROS program and a fake robot: every name of section 12.1, and what may not happen."""
 
 import math
+import re
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -142,7 +145,9 @@ def test_state_topics(bridge: Launched, robot: FakeRobot, program: Program) -> N
     assert imu[-1].orientation_covariance[0] == -1 and imu[-1].header.frame_id == "imu_link"
     assert odom[-1].header.frame_id == "odom" and odom[-1].child_frame_id == "base_link"
     assert battery[-1].voltage == pytest.approx(11.4) and math.isnan(battery[-1].percentage)
-    assert {s.name for s in tell[-1].status} >= {"guard", "bridge", "sensor scan", "sensor camera"}
+    notes = {s.name: s for s in tell[-1].status}
+    assert notes.keys() >= {"guard", "bridge", "sensor scan", "sensor camera"}
+    assert notes["sensor camera"].message == "Not asked, because nobody listens."
 
 
 def test_description_and_transforms(bridge: Launched, robot: FakeRobot, program: Program) -> None:
@@ -196,6 +201,16 @@ def test_sensors_are_asked_only_while_somebody_listens(bridge: Launched, robot: 
     quiet = robot.asked["camera"]
     time.sleep(0.7)
     assert robot.asked["camera"] == quiet
+
+
+def test_the_lens_alone(bridge: Launched, robot: FakeRobot, program: Program) -> None:
+    """Programs for calibration read camera_info and no picture."""
+    for name in ("color", "depth"):
+        info = program.listen(f"camera/{name}/camera_info", CameraInfo)
+        wait_until(lambda info=info: len(info) > 3)
+        assert info[-1].k[0] == 450
+        for subscription in [s for s in program.node.subscriptions if s.topic_name.endswith("/camera_info")]:
+            program.node.destroy_subscription(subscription)
 
 
 # ---------------------------------------------------------------- control
@@ -256,12 +271,13 @@ def test_walking_by_cmd_vel(ready: g.State, robot: FakeRobot, program: Program, 
     assert len(robot.guard.wishes) == wishes
 
 
-@pytest.mark.parametrize("ago", [0.8, -1.0])
+@pytest.mark.parametrize("ago", [0.8, 0.4, -1.0])
 def test_cmd_vel_with_a_wrong_time_is_dropped(
     ready: g.State, robot: FakeRobot, program: Program, cmd_vel: Any, bridge: Launched, ago: float
 ) -> None:
     with Repeated(program, cmd_vel, forward(0.1), ago):
-        wait_until(lambda: "clocks" in bridge.log and ("in the future" if ago < 0 else "s old") in bridge.log)
+        when = r"1\.0 s in the future" if ago < 0 else rf"{ago:.1f}\d s old, more than 0\.3 s"
+        wait_until(lambda: re.search(rf"its time stamp is {when}\. Are the clocks", bridge.log))
         time.sleep(0.5)
     assert not robot.guard.wishes
 
@@ -269,16 +285,56 @@ def test_cmd_vel_with_a_wrong_time_is_dropped(
 def test_two_programs_on_cmd_vel_are_both_refused(
     ready: g.State, robot: FakeRobot, program: Program, cmd_vel: Any, bridge: Launched
 ) -> None:
+    def moving() -> bool:
+        return any(any(w.velocity or ()) for w in robot.guard.wishes)
+
     second = program.node.create_publisher(TwistStamped, "cmd_vel", 1)
     wait_until(lambda: second.get_subscription_count() > 0)
-    time.sleep(1)
-    robot.guard.wishes.clear()
     with Repeated(program, cmd_vel, forward(0.1)):
-        wait_until(lambda: "2 programs publish on it" in bridge.log)
-        time.sleep(0.3)
-    assert not robot.guard.wishes
+        wait_until(moving)  # one that is silent disturbs nobody
+        with Repeated(program, second, forward(0.1)):
+            wait_until(lambda: "2 programs send it" in bridge.log)
+            time.sleep(0.3)
+            robot.guard.wishes.clear()
+            time.sleep(0.7)
+            assert not moving()
+        wait_until(moving, 3)
     program.node.destroy_publisher(second)
-    time.sleep(1)
+
+
+TELEOP = """
+import rclpy, time
+from geometry_msgs.msg import TwistStamped
+rclpy.init()
+node = rclpy.create_node("teleop")
+publisher = node.create_publisher(TwistStamped, "cmd_vel", 1)
+while True:
+    message = TwistStamped()
+    message.header.stamp = node.get_clock().now().to_msg()
+    message.twist.linear.x = 0.05
+    publisher.publish(message)
+    time.sleep(0.05)
+"""
+
+
+def test_a_killed_teleop_starts_again(ready: g.State, robot: FakeRobot, program: Program) -> None:
+    for _ in range(2):  # ROS takes the first for alive for a long time
+        robot.guard.wishes.clear()
+        teleop = subprocess.Popen([sys.executable, "-c", TELEOP])
+        try:
+            wait_until(lambda: any(any(w.velocity or ()) for w in robot.guard.wishes), 8)
+        finally:
+            teleop.kill()
+            teleop.wait()
+
+
+def test_a_second_take_disturbs_nobody(ready: g.State, robot: FakeRobot, program: Program) -> None:
+    goal = trajectory([(1.5, [0.4])], ["limb_yaw"])
+    handle = program.send_goal(FollowJointTrajectory, FOLLOW, goal)
+    wait_until(lambda: robot.guard.wishes)
+    assert program.call(TakeControl, "take_control", name="another program").ok
+    status, found = result(program, handle)
+    assert status == GoalStatus.STATUS_SUCCEEDED, found.error_string
 
 
 def test_cmd_vel_without_control(robot: FakeRobot, program: Program, cmd_vel: Any, bridge: Launched) -> None:
@@ -394,6 +450,17 @@ def test_cancel(ready: g.State, robot: FakeRobot, program: Program) -> None:
     at = robot.guard.commanded["limb_wrist"]
     time.sleep(0.5)
     assert robot.guard.commanded["limb_wrist"] == at < 1.0
+
+
+def test_a_cancel_is_never_a_failure(ready: g.State, robot: FakeRobot, program: Program) -> None:
+    """The cancellation crosses two threads. `bridge` looks for tracebacks at the end."""
+    goal, found = trajectory([(5.0, [1.0])], ["limb_wrist"]), list[int]()
+    for number in range(300):
+        handle = program.send_goal(FollowJointTrajectory, FOLLOW, goal)
+        time.sleep(number % 4 * 0.01)
+        program.wait(handle.cancel_goal_async())
+        found.append(result(program, handle)[0])
+    assert set(found) == {GoalStatus.STATUS_CANCELED}
 
 
 def test_a_newer_goal_takes_the_place_of_the_older(ready: g.State, robot: FakeRobot, program: Program) -> None:

@@ -144,7 +144,8 @@ class FakeGuard:
                 return "stopped"
             if self.holder and self.holder.client != self._clients:
                 return {"error": "held_by_other", "holder": self.holder}
-            self.lease = f"{self.round:08x}"
+            if self.lease is None:  # else it is ours already and stays the same
+                self.lease = f"{self.round:08x}"
             self.holder = g.Holder(kind="ros", name=command.name or "ROS", client=self._clients, since=clock.now())
             self._heard = clock.now()
             return ""

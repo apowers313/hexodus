@@ -216,7 +216,7 @@ def test_the_target_starts_every_program() -> None:
 
 def test_two_connections_of_the_assistant_at_most() -> None:
     assert lines(TREE / "deploy/units/rospider-mcp.socket")["MaxConnections"] == ["2"]
-    assert lines(TREE / "deploy/units/rospider-mcp@.service")["MemoryMax"] == ["80M"]
+    assert lines(TREE / "deploy/units/rospider-mcp@.service")["MemoryMax"] == ["128M"]
 
 
 def test_the_update_socket_is_for_the_web_program_only() -> None:
@@ -254,10 +254,18 @@ def test_accounts_device_rules_and_firewall_are_understood(root: Path, shown: Pa
     assert install(root, "--power", "lipo-3s").returncode == 0
     shutil.copytree(root / "etc", shown / "etc", symlinks=True)
     (shown / "page.nft").write_text(PAGE_RULES)
-    accounts = sandbox("systemd-sysusers --dry-run /src/host/files/usr/lib/sysusers.d/rospider.conf")
-    assert accounts.returncode == 0
-    assert "/src/" not in accounts.stderr, accounts.stderr
     here = f"/src/{shown.relative_to(TREE)}"
+    accounts = sandbox(f"""set -e
+        cd {here} && mkdir -p new/etc && echo 'ubuntu:x:1000:1000::/home/ubuntu:/bin/bash' > new/etc/passwd
+        systemd-sysusers --root=new /src/host/files/usr/lib/sysusers.d/rospider.conf \\
+          $PWD/etc/sysusers.d/rospider-owner.conf
+        cat new/etc/group""")
+    assert accounts.returncode == 0, accounts.stderr
+    assert "/src/" not in accounts.stderr, accounts.stderr
+    # The owner's account opens the sockets for the bridge on a laptop.
+    members = {name: who.split(",") for name, _, _, who in (x.split(":") for x in accounts.stdout.splitlines())}
+    assert "ubuntu" in members["rospider-ros"] and "ubuntu" in members["rospider-sensors"]
+    assert "ubuntu" not in members["rospider"] + members["rospider-web"]
     rules = shown / "etc/udev/rules.d/71-rospider.rules"  # the sandbox does not have our accounts
     rules.write_text(re.sub('OWNER="rospider-[a-z]+"', 'OWNER="root"', rules.read_text()))
     others = sandbox(f"""set -e

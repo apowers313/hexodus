@@ -1,6 +1,7 @@
 """Fixtures: joined settings in a folder of their own, a fake robot, the launched bridge, a ROS program that watches."""
 
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -48,6 +49,7 @@ class Program:
         self._thread = threading.Thread(target=self._executor.spin)
         self._thread.start()
         self.got: dict[str, list[Any]] = {}
+        self._actions: dict[str, Any] = {}
 
     def close(self) -> None:
         self._executor.shutdown()
@@ -67,7 +69,7 @@ class Program:
         return self.wait(client.call_async(kind.Request(**fields)))
 
     def send_goal(self, kind: Any, name: str, goal: Any, feedback: Any = None) -> Any:
-        client = ActionClient(self.node, kind, name)
+        client = self._actions.get(name) or self._actions.setdefault(name, ActionClient(self.node, kind, name))
         assert client.wait_for_server(15), f"no action {name}"
         return self.wait(client.send_goal_async(goal, feedback_callback=feedback))
 
@@ -112,6 +114,11 @@ class Launched:
     @property
     def log(self) -> str:
         return self._log.read_text(encoding="utf-8")
+
+    def kill(self, program: str) -> None:
+        """One of the programs it has started, the newest of that name."""
+        pid = re.findall(rf"\[{program}-\d+\]: process started with pid \[(\d+)\]", self.log)[-1]
+        os.kill(int(pid), signal.SIGKILL)
 
     def close(self) -> int:
         """Ends it as Ctrl-C does, and gives the exit code."""
