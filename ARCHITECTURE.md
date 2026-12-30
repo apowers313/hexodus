@@ -1601,14 +1601,14 @@ robot does not confirm a Stop, a red banner says "Robot may still be moving". Th
 
 The assistant connects over SSH with a key that can do nothing else: `restrict,command="nc -N -U /run/rospider/mcp.sock"` in the key file of an SSH account of its own. `restrict` switches off port forwarding and terminal [S4]. The command runs through the account's
 shell, so this account has a plain one, but its key can start nothing else. Only this account may open `mcp.sock`. systemd starts one `rospider-mcp@.service` per connection (`Accept=yes`) inside the release, under another account, which holds the assistant's key for `web`
-and has the same restrictions as every program. The socket unit has `MaxConnections=2` and the service `MemoryMax=80M`, because systemd's own default is 64 connections [S1]. The setup file names the assistant's SSH key. The tools are a thin layer over the Python client
+and has the same restrictions as every program. The socket unit has `MaxConnections=2` and the service `MemoryMax=128M` (it used 73 MB of its own on a laptop; not measured on the Nano), because systemd's own default is 64 connections [S1]. The setup file names the assistant's SSH key. The tools are a thin layer over the Python client
 (record [0015](docs/decisions/0015-assistant-over-ssh-with-permission.md)).
 
 | Tool | Does | Refused when |
 |---|---|---|
 | `get_state` | State, who drives, battery, warnings, last stop in one sentence | -- |
 | `take_picture` | One color picture with its age | camera absent |
-| `look_around` | Nearest distances in eight directions; backward "not known" | lidar absent |
+| `look_around` | Nearest distances in eight directions, without the robot's own parts; backward "not known" | lidar absent |
 | `request_control(reason)` | Asks on every open page; waits up to 60 s | the owner does not allow it, or no page is open |
 | `move(forward, left, turn, seconds)` | Sound, then at most 10 s of walking; reports the *estimated* distance as an estimate | no permission, not armed, stopped |
 | `posture("stand" or "lie_down")` | As named | the same |
