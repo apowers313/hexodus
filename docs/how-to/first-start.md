@@ -55,4 +55,12 @@ or what was not. Then start the robot's programs again: `sudo systemctl start ro
 
 ## 5. On the floor
 
-On a soft floor with two meters of room to each side, and no edges or stairs. Stand up, stop, lie down. Only then walk, slowly.
+On a floor with some grip, such as a thin carpet, with two meters of room to each side, and no edges or stairs. The robot lies on its belly.
+
+- Stand beside the robot, not in front of it, with one hand near its main power switch. Somebody else works the page, or you have the computer beside you.
+- **STOP** on the page is the normal stop. The power switch is for the case that STOP does not work: the robot then drops, and a computer on its battery loses power too.
+- Keep the page open and in front. When you leave it, it gives up control, and 10 seconds later the robot beeps and lies down.
+
+1. Stand up. The body rises evenly and stays level. Wait half a minute and look at the temperatures of the servos.
+2. Press **STOP**, clear the stop, and lie down.
+3. Stand up again and walk, slowly and only a few steps. Then turn, and walk backward.
