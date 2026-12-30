@@ -303,7 +303,7 @@ High importance and high risk: **Q1, Q3, Q4, Q6, Q7, Q14, Q21, Q22**. They ask f
 | The firmware version cannot be asked for, and the published file seems to differ from the board | Read; partly measured [H1] | Behavior must be tested, not assumed. Do not flash the published file |
 | Servos of one message start one after another; "prepare, then start all" is not passed on by the board | Read [H2] | 15 ms between first and last leg servo |
 | All 18 leg servos store the full range 0 to 1000 as their position limits | Measured [H3] | **The servos do not protect the legs from hitting anything. Software limits are the only ones today.** |
-| Position step 0.24 degrees; dead band about 3 counts; 20 to 30 ms until a servo moves; real speed 3.0 to 3.6 rad/s | Read; measured by another team without load | Feedback through the servos is slow (a few hertz) |
+| Position step 0.24 degrees; dead band about 3 counts; 20 to 30 ms until a servo moves; real speed 3.0 to 3.6 rad/s. On our robot a servo stops 0 to 3 counts short, 1.6 on average | Read; measured by another team without load; measured 2026-12-30, feet in the air | Feedback through the servos is slow (a few hertz) |
 | No current or load reading | Read [H2] | Blocking shows only as position error and heat |
 | No hardware stop but the power switch, which drops the robot | Not found in the specification | State it on the first safety page |
 | Lidar sees nothing behind | Measured [H4] | No walking backward on the strength of the lidar |
@@ -345,13 +345,14 @@ servo wire is the limit; the computer's line is not.
 
 | Order | Computer to board | On the servo wire | Known by |
 |---|---|---|---|
-| Move 1 servo | 12 bytes, 0.12 ms | 10 bytes, 0.87 ms | calculated |
+| Move 1 servo | 12 bytes, 0.12 ms | 10 bytes, 0.87 ms; **1.0 ms** each on a robot | calculated; measured 2026-12-30 |
 | Move 18 leg servos | 63 bytes, 0.63 ms | 180 bytes, **15.6 ms** | calculated |
 | Move all 24 | 81 bytes, 0.81 ms | 240 bytes, **20.8 ms** | calculated |
 | Read one position or voltage | 7 out, 10 back, 0.17 ms | 6 out, 8 back, 1.22 ms, plus the servo's delay | calculated |
 | Read one temperature | 7 out, 9 back, 0.16 ms | 6 out, 7 back, 1.13 ms, plus the servo's delay | calculated |
 | Read one position, all included | -- | **2.7 ms on average**; 17 servos 46 ms | measured by another team [H2] |
-| Read a silent servo | -- | up to 5 ms, then "no answer" | read [H1] |
+| The same on our robot | -- | **2.1 ms on average**, 90 percent 1.9 to 2.7 ms | measured 2026-12-30 |
+| Read a silent servo | -- | up to 5 ms, then "no answer"; 4.9 ms on a robot | read [H1]; measured 2026-12-30 |
 | Stop command to 18 or 24 servos | 25 or 31 bytes, 0.3 ms | 9.4 or 12.5 ms | calculated |
 
 Unasked reports use little of the line: 114 IMU packets of 29 bytes, 20 gamepad packets of 12 and one battery
@@ -361,7 +362,8 @@ packet of 8 come to 3554 bytes a second, 3.6 percent. The lidar's own line is fa
 ### 7.2 What rate is achievable
 
 Free time = period - moves. Reads are counted at 2.7 ms. The last column keeps 10 percent of the period in
-reserve. Everything calculated.
+reserve. Everything calculated. With the times measured since then, 1.0 and 2.1 ms, 30 rounds a second leave 15.3 ms
+while 18 servos move: 7 reads, 5 with reserve.
 
 | Rounds a second | Period | 18 moves | Free | Reads that fit | Reads with reserve |
 |---|---|---|---|---|---|
@@ -419,7 +421,7 @@ in the next round saves up to 33 ms.
 
 ### 7.6 To be measured, robot on a stand
 
-- Time from request to answer, for one servo and for 24, directly and after a round of moves.
+- Time from request to answer, for one servo and for 24, directly and after a round of moves. Done, see 7.1.
 - Shortest period at which no move is lost.
 - Whether the read-as-brake rule holds.
 - Whether one stop command to ID 254, "all servos", passes the board. The servo protocol allows it and the

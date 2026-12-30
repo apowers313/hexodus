@@ -447,15 +447,15 @@ What the settings switch off (`ros.enabled`, `camera.mode`) stays off like this:
 
 ### 8.1 The wire decides the rhythm
 
-The servo wire runs at 115,200 bit/s and carries one message at a time. One target takes 0.87 ms (calculated), one reading about 2.7 ms (measured by another
-team on this robot model), a servo that does not answer up to 5 ms (read).
+The servo wire runs at 115,200 bit/s and carries one message at a time. One target takes 1.0 ms, one reading 2.1 ms on average, and a
+number without a servo 4.9 ms (measured on a robot, 2026-12-30). A sound servo leaves about one question in 9,000 open, which takes a little more than 6 ms.
 
 | Round of 33.3 ms | Moves | Readings | Sum | Left |
 |---|---|---|---|---|
-| Walking | 18, 15.6 ms | 5, 13.5 ms | 29.1 ms | 4.2 ms |
-| Walking and limb moving | 24, 20.8 ms | 3, 8.1 ms | 28.9 ms | 4.4 ms |
-| Two servos silent while walking | 18, 15.6 ms | 3 good and 2 silent, 18.1 ms | 33.7 ms | none: one reading is dropped |
-| Standing still | 0 | 12, 32.4 ms | 32.4 ms | 0.9 ms |
+| Walking | 18, 18.0 ms | 5, 10.7 ms | 28.7 ms | 4.6 ms |
+| Walking and limb moving | 24, 24.0 ms | 3, 6.4 ms | 30.4 ms | 2.9 ms |
+| Two servos silent while walking | 18, 18.0 ms | 3 good and 2 silent, 16.2 ms | 34.2 ms | none: one reading is dropped |
+| Standing still | 0 | 12, 25.7 ms | 25.7 ms | 7.6 ms |
 
 So 30 rounds a second is the plan. While walking, each leg position is about 0.2 s old at most and that of a resting limb joint about 0.6 s (measured on the simulated wire): the limb is read less often, but never left out, and one reading in five is a temperature, a voltage or whether a servo holds.
 **If a reading takes more than 3.5 ms in reality, five no longer fit**; the driver then reads less, and trial 1 in section 20 decides the final rate.
@@ -1968,7 +1968,7 @@ The two GPU driver trees are fetched from the account of the volunteer project t
 
 **One rule makes every test a safety test:** the simulated board fails the run whenever a target breaks a limit, or a target arrives while the robot should be limp, whatever the test is about.
 
-**The simulated board has two bodies.** A servo model alone, for speed: 25 ms before anything moves, 30 ms lag, 3.3 rad/s at most, a dead zone of 3 counts. And MuJoCo, with lidar and camera, for walking. Its answers are compared with recordings of the real board from trial 1. A simulator proves
+**The simulated board has two bodies.** A servo model alone, for speed: 25 ms before anything moves, 20 ms lag, 3.3 rad/s at most, and a stop 0 to 3 counts short of the target. All but the speed was fitted to a robot with its feet in the air. And MuJoCo, with lidar and camera, for walking. Its answers are compared with recordings of the real board from trial 1. A simulator proves
 timing and logic; it does not prove that the real robot stands.
 
 A run in which the build machine itself was late by more than one round is repeated and does not count as passed.

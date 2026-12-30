@@ -74,7 +74,7 @@ that holds `robot.hardware.lock` for long makes the computer late.
 |---|---|
 | `packets.py` | the bytes of board and lidar |
 | `board.py` | the control board: wire timing, answers, reports, buttons, gamepad. Time is passed in |
-| `body.py` | the servos: 25 ms before anything moves, 30 ms lag, 3.3 rad/s, a dead zone of 3 counts, load, heat |
+| `body.py` | the servos: 25 ms before anything moves, 20 ms lag, 3.3 rad/s, a stop 0 to 3 counts short of the target, load, heat |
 | `world.py` | the body with weight, in MuJoCo, built from `robot.urdf`; floor, walls, some furniture, a block for the gripper |
 | `lidar.py`, `camera.py` | what they see of it |
 | `judge.py` | the rules above |
@@ -85,8 +85,11 @@ that holds `robot.hardware.lock` for long makes the computer late.
 A pseudo terminal has no DTR and RTS lines: `TIOCMSET` and `TIOCMBIC` fail there with `ENOTTY` or `EINVAL`, and the guard
 must accept that.
 
-**Not compared with a real robot yet.** The answers of the board follow published measurements. Heat, the force of the
-servos, their stiffness and the friction of gears and feet are starting values that nobody has measured.
+**Compared with one real robot, feet in the air (2026-12-30):** the times of the servo wire, questions left open, how fast
+a joint follows and how far short of its target it stops. Given the commands of that walk, the simulated joints are 100 ms
+behind the last target, as the real ones were. Heat, the force of the servos, their stiffness and the friction of gears and
+feet are starting values that nobody has measured. One servo of that robot got hot while it stood 3 counts short of its
+target, and others did not; why is unknown. A test can ask for it: `robot.hardware.body.servos.strained[i] = True`.
 
 ## The simulated camera: format for `rospider-camera --source simulated`
 

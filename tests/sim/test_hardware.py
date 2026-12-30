@@ -75,7 +75,7 @@ def test_the_port_answers_in_real_time(plain: Hardware) -> None:
     began = time.monotonic()
     for i in range(100):
         assert computer.ask(Sub.POSITION, i % 24 + 1)[2] == 0
-    assert 0.27 < time.monotonic() - began < 0.6  # 2.7 ms each, and what the computer adds
+    assert 0.19 < time.monotonic() - began < 0.6  # 2.1 ms each, and what the computer adds
     os.close(computer.fd)
 
 

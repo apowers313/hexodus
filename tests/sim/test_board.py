@@ -7,7 +7,7 @@ import pytest
 
 from rospider_os import robotfile, settings
 from rospider_os.settings import CalibrationFile, JointCalibration, OwnerFile
-from rospider_os.sim.board import BUFFER, Board, Gamepad
+from rospider_os.sim.board import BUFFER, UNANSWERED, Board, Gamepad
 from rospider_os.sim.body import COUNT, Body
 from rospider_os.sim.packets import Function, Parser, Sub, packet
 
@@ -86,8 +86,8 @@ def test_k2_held_makes_the_board_move_the_legs_by_itself(wire: Wire) -> None:
 
 def test_every_reading(wire: Wire) -> None:
     times = [wire.ask(Sub.POSITION, n)[0] for n in range(1, 25)]
-    assert min(times) > 0.0024 and max(times) < 0.0042
-    assert sum(times) / 24 == pytest.approx(0.0030, abs=0.0004)  # 2.7 ms and the line
+    assert min(times) > 0.0015 and max(times) < 0.0035
+    assert sum(times) / 24 == pytest.approx(0.0021 + 0.00025, abs=0.0003)  # measured, and what the steps of wait() add
     assert wire.position(HIP) == round(500 - 0.126 / COUNT)
     assert wire.ask(Sub.HOLDING, GRIPPER)[1] == b"\x00\x00"  # a servo waits limp after power-on
     assert wire.ask(Sub.ID, GRIPPER)[1] == b"\x00\x18"
@@ -108,22 +108,53 @@ def test_silence_costs_five_milliseconds(wire: Wire) -> None:
         assert 0.005 < seconds < 0.0065
 
 
+def test_a_sound_servo_leaves_a_question_open_now_and_then(wire: Wire) -> None:
+    assert wire.board.unanswered == UNANSWERED < 0.001
+    wire.board.unanswered = 1.0
+    seconds, answer = wire.ask(Sub.POSITION, HIP)
+    assert answer == b"\xff\x00\x00"
+    assert 0.006 < seconds < 0.0072
+    wire.board.unanswered = 0.0
+    assert wire.position(HIP) == 470
+
+
 def test_the_wire_carries_one_message_at_a_time(wire: Wire) -> None:
     for number in range(1, 25):
         wire.position(number)
     wire.move({n: wire.board.servos.counts(wire.board.servos.index[n]) for n in range(1, 25)}, 0.1)
     seconds, _ = wire.ask(Sub.POSITION, HIP)
-    assert 0.0208 + 0.0024 < seconds < 0.0208 + 0.0045  # behind 24 targets of 0.87 ms
+    assert 0.0245 < seconds < 0.0280  # behind 24 targets: measured 25.0 to 26.6 ms
 
 
 def test_a_servo_moves_as_measured(wire: Wire) -> None:
-    """80 counts at full speed: starts after 25 ms, 90 percent after 113 to 123 ms, ends about 3 counts short."""
-    start = wire.position(GRIPPER)
-    assert start == 500
-    wire.move({GRIPPER: 503}, 0.1)  # hold
+    """The gripper, 24 counts in 0.1 s, six times on a robot: two counts after 41 to 59 ms, half the way after 94 to
+    99, 11 to 12 counts short after 0.1 s, at most 1 at the end. Then 80 counts at full speed: 90 percent after 113 to
+    123 ms.
+    """
+    servos, i = wire.board.servos, wire.board.servos.index[GRIPPER]
+    angle = servos.angle
+    wire.position(GRIPPER)
+    wire.move({GRIPPER: 500}, 0.1)
     wire.wait(0.2)
-    assert wire.position(GRIPPER) == 500  # smaller than what a servo can do
-    angle, i = wire.board.servos.angle, wire.board.servos.index[GRIPPER]
+    began = wire.t
+    wire.move({GRIPPER: 524}, 0.1)
+    for counts, soonest, latest in ((2, 0.041, 0.059), (12, 0.092, 0.101)):
+        while angle[i] < (counts - 0.5) * COUNT:
+            wire.wait(0.001)
+        assert soonest <= wire.t - began <= latest
+    wire.wait(began + 0.1 - wire.t)
+    assert 11 <= 524 - wire.position(GRIPPER) <= 13
+    wire.wait(0.5)
+    assert 523 <= wire.position(GRIPPER) <= 524
+    wire.move({GRIPPER: 500}, 0.1)
+    wire.wait(0.5)
+
+    servos.short[i] = 3 * COUNT
+    servos.angle[i] = servos.wanted[i] = 0.0
+    wire.move({GRIPPER: 503}, 0.1)
+    wire.wait(0.2)
+    wire.wait(0.2)
+    assert wire.position(GRIPPER) == 500  # smaller than what this one can do
     wire.board.servos.move(wire.t, i, 583, 0.0)
     began = wire.t
     while angle[i] < 0.002:
@@ -131,7 +162,7 @@ def test_a_servo_moves_as_measured(wire: Wire) -> None:
     assert 0.025 <= wire.t - began < 0.032
     while angle[i] < 72 * COUNT:
         wire.wait(0.001)
-    assert 0.110 < wire.t - began < 0.150
+    assert 0.110 < wire.t - began < 0.140
     wire.wait(0.5)
     assert wire.position(GRIPPER) == 580
 
@@ -143,7 +174,7 @@ def test_a_slow_move_takes_its_time(wire: Wire) -> None:
         wire.wait(0.1)
         wire.move({GRIPPER: target}, 0.1)
     wire.wait(0.5)
-    assert wire.position(GRIPPER) == 617
+    assert wire.position(GRIPPER) == 619
     assert not wire.board.judge.violations
 
 
@@ -174,6 +205,22 @@ def test_heat_lets_go_and_comes_back(wire: Wire) -> None:
     servos.heated_to[i] = 40.0
     wire.wait(2)
     assert servos.on[i]
+
+
+def test_only_a_strained_servo_gets_hot_short_of_its_target(wire: Wire) -> None:
+    """limb_yaw of a robot, 3 counts short: 38 to 54 C in 55 s, then let go, and 42 C after 35 s."""
+    servos, i, still = wire.board.servos, wire.board.servos.index[GRIPPER], wire.board.servos.index[HIP]
+    servos.short[[i, still]] = 3 * COUNT
+    servos.temperature[[i, still]] = 38.0
+    servos.strained[i] = True
+    for number in (GRIPPER, HIP):
+        wire.move({number: wire.position(number) + 3}, 0.1)
+    wire.wait(55)
+    assert servos.temperature[i] == pytest.approx(54, abs=2)
+    assert servos.temperature[still] < 38
+    wire.send(5, bytes((Sub.RELEASE, GRIPPER)))
+    wire.wait(35)
+    assert servos.temperature[i] == pytest.approx(42, abs=2)
 
 
 def test_a_blocked_joint_gets_hot(wire: Wire) -> None:
