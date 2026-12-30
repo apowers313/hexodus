@@ -1,0 +1,69 @@
+// The robot as the guard knows it: robot.json and settings.json, checked and joined (11.2, 13.2).
+#pragma once
+
+#include <array>
+#include <filesystem>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/types.hpp"
+
+namespace rospider::guard {
+
+constexpr double kRounding = 1e-3;  // radians by which rounded numbers in a message may miss a limit of speed
+
+struct Joint {
+  std::string name;
+  double low = 0, high = 0;  // limits in force, radians
+  double speed = 0;          // rad/s
+  bool direct = false;       // may stand in a wish
+  double keep_within = 0, blocked_at = 0;
+  std::optional<double> warn, lie_down;  // Celsius
+  double zero = 0;                       // subtracted from what the servo shows
+  bool calibrated = false;
+  std::optional<int> offset;  // stored in the servo when it was calibrated
+};
+struct PairLimit {  // a * q[first] + b * q[second] <= max
+  JointIndex first = 0, second = 0;
+  double a = 0, b = 0, max = 0;
+};
+struct Step {
+  double seconds = 0;
+  std::vector<std::pair<JointIndex, double>> joints;
+};
+struct Power {  // volts; none for a supply that is no battery
+  bool battery = false;
+  double refuse_walk = 0, lie_down = 0, unlock = 0, power_off = 0;
+};
+struct Range {
+  double low = 0, high = 0;
+};
+
+struct Robot {
+  std::string name, driver;
+  bool walks = false;  // a body model exists for it
+  double round_seconds = 0;
+  std::vector<Joint> joints;
+  std::vector<PairLimit> pairs;
+  double max_ending = 0, step_cycle = 0, max_tilt = 0, posture_within = 0;
+  std::array<double, 3> max_speed{};  // forward, left, turn
+  std::array<Range, 3> pose{};        // height, roll, pitch
+  std::vector<Step> stand, lie_down, rest_limb;
+  JointSet carrying;  // the joints that bear the body: those that standing up moves
+  Power power;
+  std::optional<std::array<double, 3>> level_acceleration, level_turn;  // of the tilt sensor, from the calibration
+  bool settings_refused = false;                                        // the settings hold a mistake
+  bool settings_disagree = false;                                       // they are looser than the robot file
+  std::vector<std::string> notes;                                       // for the log: what was wrong
+
+  std::optional<JointIndex> find(std::string_view joint) const;
+};
+
+// Throws std::runtime_error when the robot file cannot be used. Settings that cannot be used leave the limits of the
+// robot file and forbid arming. `file` receives the robot file for the board driver.
+Robot load_robot(const std::filesystem::path& robot, const std::filesystem::path& settings, nlohmann::json& file);
+Robot make_robot(const nlohmann::json& file, const nlohmann::json& settings);
+
+}  // namespace rospider::guard

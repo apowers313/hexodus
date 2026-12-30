@@ -1,0 +1,85 @@
+// Plays plans, endings and stored lists, by position and not by clock (11.3): after a pause of the computer it goes on
+// where it was.
+#pragma once
+
+#include <array>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/robot.hpp"
+
+namespace rospider::guard {
+
+struct WayPoint {
+  double seconds = 0;  // from the start of the ending
+  Angles angles;
+};
+struct Plan {
+  RoundNumber round = 0;  // of `first`
+  std::string lease;
+  Angles first, second;
+  std::vector<WayPoint> ending;
+  std::array<double, 3> velocity{};  // what the body probably does
+  bool done = false, gripped = false;
+};
+struct PlanFault {
+  std::string_view check;  // a code of plan_check
+  std::optional<JointIndex> joint;
+};
+
+// Straight lines between points, walked in whole rounds.
+struct Path {
+  struct Point {
+    double at = 0;  // rounds from the start
+    Angles angles;
+  };
+  Angles from;
+  std::vector<Point> points;
+  RoundNumber position = 0;
+
+  RoundNumber length() const;
+  Angles at(RoundNumber position) const;
+};
+
+class Player {
+ public:
+  enum class Used { none, first, second, ending, list };
+
+  explicit Player(const Robot& robot) : robot_(robot), targets_(robot.joints.size()) {}
+
+  // Checks a plan against the limits (10.5) and keeps it for the next round. `now` is the present round; `end_by` the
+  // round by which it must be at rest, when that is fixed.
+  std::optional<PlanFault> accept(Plan plan, RoundNumber now, std::optional<RoundNumber> end_by);
+
+  // Works out the targets of a round. `none`: nothing to play, the targets stay.
+  Used next(RoundNumber round);
+
+  void hold();                                      // forgets plan and path; the targets stay
+  void drop_next() { next_.reset(); }               // the plan accepted but not yet used
+  void begin_ending();                              // of the plan in use, from the targets sent last
+  void play(const Path& path);                      // a stored ending or list; its start counts as sent
+  Path list(const std::vector<Step>& steps) const;  // from the present targets
+  std::optional<Path> ending() const;               // what would be left to play if everything else failed now
+
+  bool finished() const;            // the path or the plan has come to rest
+  RoundNumber left() const;         // rounds until then
+  bool waiting_plan_rests() const;  // the plan for the next round changes nothing
+  const std::optional<Plan>& waiting() const { return next_; }
+  const std::optional<Plan>& plan() const { return plan_; }
+
+  const Angles& targets() const { return targets_; }
+  void set_target(JointIndex joint, double angle) { targets_[joint] = angle; }
+
+ private:
+  bool rests_at(const Plan& plan, const Angles& where, bool with_first) const;
+  Path ending_of(const Plan& plan, const Angles& from) const;
+
+  const Robot& robot_;
+  Angles targets_;
+  std::optional<Plan> plan_, next_;
+  std::optional<Path> path_;
+};
+
+}  // namespace rospider::guard

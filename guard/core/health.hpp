@@ -1,0 +1,121 @@
+// What is known of joints, battery and tilt, each with its age, and what to read next (8.1, 10.4).
+#pragma once
+
+#include <array>
+#include <deque>
+#include <optional>
+#include <vector>
+
+#include "core/robot.hpp"
+#include "drivers/driver.hpp"
+
+namespace rospider::guard {
+
+enum class Force { holding, limp, mixed, not_known };
+
+struct JointHealth {
+  std::optional<double> position;  // radians, corrected by the calibration
+  Time taken = 0;
+  std::optional<double> temperature, judged_temperature;  // judged: the lower of the last two, against single errors
+  Time temperature_taken = 0;
+  std::optional<double> voltage;
+  Time voltage_taken = 0;
+  std::optional<bool> holding;
+  std::optional<int> offset;
+  std::optional<double> switch_off;
+  int failures = 0;          // readings without an answer in a row
+  bool answered = false;     // ever, since the guard started
+  bool should_hold = false;  // a target was sent and it was not told to let go
+  bool warm = false;         // above the lower limit, and until it is a little below it
+};
+
+// The sum of errors over one step cycle (10.4). A plain rule such as "5 degrees for 1 s" would never see a blocked leg.
+class ErrorSum {
+ public:
+  void add(Time now, double error, double span);
+  bool above(Time now, double limit, double span) const;  // the mean, once the span is covered
+  void clear() { errors_.clear(); }
+
+ private:
+  std::deque<std::pair<Time, double>> errors_;
+};
+
+// Roll and pitch from the turn rates, corrected slowly by the direction of gravity.
+class Tilt {
+ public:
+  explicit Tilt(const Robot& robot);
+  void add(const ImuSample& sample);
+  void forget() { up_.reset(); }
+  bool fresh(Time now) const { return up_ && now - taken_ <= 0.5; }
+  std::array<double, 2> roll_pitch() const;
+  double angle() const;  // away from level
+
+ private:
+  using Vector = std::array<double, 3>;
+  Vector level(const Vector& v) const;  // from the axes of the sensor as mounted to those of the level body
+
+  std::array<Vector, 3> turn_;  // rotation, by rows
+  Vector bias_{};
+  std::optional<Vector> up_;  // in body axes, length 1
+  Time taken_ = 0;
+};
+
+class Battery {
+ public:
+  void add(double volts, Time taken);
+  void clear() { samples_.clear(); }
+  std::optional<double> voltage() const;
+  std::optional<double> judged(Time now) const;  // mean of the last 10 s; empty until there are 10 s
+  Time taken() const { return samples_.empty() ? 0 : samples_.back().first; }
+
+ private:
+  std::deque<std::pair<Time, double>> samples_;
+};
+
+class Health {
+ public:
+  explicit Health(const Robot& robot);
+
+  void add(const Reading& reading);
+  void add(const ImuSample& sample) { tilt.add(sample); }
+  void set_supply(Supply supply, Time now);
+  void targets(const Angles& targets);  // in force from this round on; they count for the servos that should hold
+  void told_to_hold(JointIndex joint, Time now);
+  void told_to_let_go(const JointSet& joints);
+  void ask_again();  // the board was away: whether the servos hold must be read again
+
+  // What to read in this round. `since`: every position older than that is urgent.
+  ReadOrder order(Time now, std::optional<Time> since, const JointSet& moving);
+
+  const JointHealth& joint(JointIndex j) const { return joints_[j]; }
+  Supply supply() const { return supply_; }
+  Force force() const;
+  bool holds() const { return force() != Force::limp; }  // "not known" counts as holding (9.5)
+  bool blocked(JointIndex joint, Time now) const;
+  void clear_errors(JointIndex joint) { errors_[joint].clear(); }
+  Time last_answer() const { return last_answer_; }          // of any servo
+  double temperature_age(JointIndex joint, Time now) const;  // since the last reading, or since servos have power
+  bool offset_differs(JointIndex joint) const;
+  bool calibrated(JointIndex joint) const { return robot_.joints[joint].calibrated && !offset_differs(joint); }
+  double warn_at(JointIndex joint) const;      // endless for a joint without the rule
+  double lie_down_at(JointIndex joint) const;  // the same
+
+  Tilt tilt;
+  Battery battery;
+
+ private:
+  double span() const { return std::max(robot_.step_cycle, 1.0); }
+
+  const Robot& robot_;
+  std::vector<JointHealth> joints_;
+  std::vector<ErrorSum> errors_;
+  std::vector<std::array<Time, kWhats>> asked_;  // when the last answer or silence came
+  std::vector<Time> hold_told_;
+  std::array<std::pair<Angles, JointSet>, 3> sent_;  // the last three rounds of targets
+  Supply supply_ = Supply::not_known;
+  Time power_since_ = 0, last_answer_ = 0;
+  bool rest_first_ = false;  // alternates, so that neither kind of slow reading starves the other
+  JointSet check_holding_;
+};
+
+}  // namespace rospider::guard

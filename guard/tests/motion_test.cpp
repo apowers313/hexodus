@@ -1,0 +1,234 @@
+// Plans (10.5, 11.4): checks, use, and what the walking program hears.
+#include <doctest.h>
+
+#include "errors.hpp"
+#include "world.hpp"
+
+using namespace rospider;
+using namespace rospider::guard;
+
+namespace {
+
+Robot robot() { return make_robot(test_robot(), test_settings()); }
+
+Plan plan_at(const Angles& where, RoundNumber round) {
+  return {round, "abc", where, where, {{0.1, where}, {0.4, where}}, {}, false, false};
+}
+
+}  // namespace
+
+TEST_CASE("each check of a plan names itself and the joint") {
+  const Robot tiny = robot();
+  Player player(tiny);
+  const Angles zero(4, 0.0);
+  Plan plan = plan_at(zero, 101);
+  std::string_view check;
+  std::optional<JointIndex> joint;
+  std::optional<RoundNumber> end_by;
+  SUBCASE("good") {}
+  SUBCASE("a round late is good") { plan.round = 100; }
+  SUBCASE("too late") { plan.round = 99, check = plan_check::wrong_round; }
+  SUBCASE("too early") { plan.round = 102, check = plan_check::wrong_round; }
+  SUBCASE("length") { plan.ending[1].angles.pop_back(), check = plan_check::wrong_length; }
+  SUBCASE("limit in the ending") {
+    plan.ending = {{0.4, {0, 0, 1.1, 0}}, {0.8, {0, 0, 1.1, 0}}};
+    check = plan_check::limits;
+    joint = 2;
+  }
+  SUBCASE("rounding at a limit is good") { plan.ending = {{0.4, {0, 0, 1.0001, 0}}, {0.8, {0, 0, 1.0, 0}}}; }
+  SUBCASE("pair") {
+    plan.ending = {{0.4, {0.9, -0.9, 0, 0}}, {0.8, {0.9, -0.9, 0, 0}}};
+    check = plan_check::pair_limit;
+    joint = 0;
+  }
+  SUBCASE("speed to the first target") { plan.first[1] = 0.202, check = plan_check::speed, joint = 1; }
+  SUBCASE("largest step") { plan.first[1] = 0.2009, plan.second[1] = 0.2, plan.ending[0].angles[1] = 0.2; }
+  SUBCASE("speed to the second") { plan.second[3] = -0.21, check = plan_check::speed, joint = 3; }
+  SUBCASE("speed in the ending") { plan.ending[0].angles[0] = 0.5, check = plan_check::speed, joint = 0; }
+  SUBCASE("times that do not grow") { plan.ending[1].seconds = 0.1, check = plan_check::not_at_rest; }
+  SUBCASE("too long") { plan.ending[1].seconds = 0.85, check = plan_check::too_long; }
+  SUBCASE("later than the end that was fixed") {
+    plan.ending[1].angles[0] = 0.1;
+    end_by = 109;  // 101 + 1 + 0.4 s = 110
+    check = plan_check::too_long;
+  }
+  SUBCASE("just at the end that was fixed") { plan.ending[1].angles[0] = 0.1, end_by = 110; }
+  SUBCASE("at rest already, however long its times are") { end_by = 101; }
+  const auto fault = player.accept(plan, 100, end_by);
+  CHECK(fault.has_value() == !check.empty());
+  if (fault) {
+    CHECK(fault->check == check);
+    CHECK(fault->joint == joint);
+    CHECK_FALSE(player.waiting().has_value());
+  }
+}
+
+TEST_CASE("a plan is played first, second, ending, to its end and no further") {
+  const Robot tiny = robot();
+  Player player(tiny);
+  Plan plan = plan_at(Angles(4, 0.0), 1);
+  plan.first[0] = 0.1;
+  plan.second[0] = 0.2;
+  plan.ending = {{0.1, {0.3, 0, 0, 0}}, {0.2, {0.0, 0, 0, 0}}};
+  CHECK_FALSE(player.accept(plan, 0, std::nullopt).has_value());
+  std::vector<double> seen;
+  for (RoundNumber round = 1; round <= 8; ++round) {
+    player.next(round);
+    seen.push_back(player.targets()[0]);
+  }
+  const std::vector<double> expected = {0.1, 0.2, 0.25, 0.3, 0.15, 0.0, 0.0, 0.0};
+  for (std::size_t i = 0; i < seen.size(); ++i) CHECK(seen[i] == doctest::Approx(expected[i]));
+  CHECK(player.finished());
+}
+
+TEST_CASE("an ending that begins from the first target is stretched where a joint would be too fast") {
+  const Robot tiny = robot();
+  Player player(tiny);
+  Plan plan = plan_at(Angles(4, 0.0), 1);
+  plan.second[0] = 0.2;
+  plan.ending = {{0.05, {0.4, 0, 0, 0}}, {0.15, {0.4, 0, 0, 0}}};
+  REQUIRE_FALSE(player.accept(plan, 0, std::nullopt).has_value());
+  player.next(1);
+  player.begin_ending();
+  double before = 0;
+  for (RoundNumber round = 2; !player.finished(); ++round) {
+    player.next(round);
+    CHECK(std::abs(player.targets()[0] - before) <= 0.2 + 1e-9);
+    before = player.targets()[0];
+  }
+  CHECK(before == doctest::Approx(0.4));
+}
+
+TEST_CASE("a stored list is slowed where a joint is too fast, and starts from where the robot is") {
+  const Robot tiny = robot();
+  Player player(tiny);
+  player.set_target(0, -1.0);
+  player.play(player.list({{0.1, {{0, 1.0}}}, {0.1, {{1, 0.1}}}}));
+  int rounds = 0;
+  double before = -1;
+  while (!player.finished()) {
+    CHECK(player.next(++rounds) == Player::Used::list);
+    CHECK(std::abs(player.targets()[0] - before) <= 0.2 + 1e-9);
+    before = player.targets()[0];
+  }
+  CHECK(rounds == 12);
+  CHECK(player.targets()[1] == doctest::Approx(0.1));
+}
+
+TEST_CASE("a refused plan is an event, counts as missing, and motion hears why") {
+  Walking world;
+  world.walk(1);
+  world.motion_makes = [&, n = 0](const json& round) mutable -> json {
+    json plan = world.make_plan(round);
+    if (++n == 5 && !plan.is_null()) plan["q1"][1] = 0.9;
+    return plan;
+  };
+  world.wish_for(world.page, 1, {{"velocity", {0.1, 0.0, 0.0}}});
+  CHECK(world.status() == "moving");
+  const auto events = world.page.events("plan_refused");
+  REQUIRE(events.size() == 1);
+  CHECK(events[0].at("check") == "speed");
+  CHECK(events[0].at("part") == "leg_b");
+  bool told = false;
+  for (const json& round : world.rounds_for_motion)
+    if (round.at("last_plan").at("used") == "refused") told = round.at("last_plan").at("joint") == "leg_b";
+  CHECK(told);
+  CHECK(world.page.state()["counters"]["plans_refused"] == 1);
+}
+
+TEST_CASE("a gait that says done while its targets change is not believed") {
+  Walking world;
+  world.walk(1);
+  world.motion_makes = [&](const json& round) {
+    json plan = world.make_plan(round);
+    if (!plan.is_null()) plan["done"] = true;
+    return plan;
+  };
+  world.wish_for(world.page, 2, {{"velocity", {0.1, 0.0, 0.0}}});
+  CHECK(world.status() == "moving");
+}
+
+TEST_CASE("a plan that moves without a wish is not played") {
+  Walking world;
+  world.run(1);
+  const auto moves = world.board.moves.size();
+  world.motion_makes = [&](const json& round) {
+    json plan = world.make_plan(round);
+    if (!plan.is_null())
+      for (auto* angles : {&plan["q1"], &plan["q2"], &plan["ending"][0]["q"], &plan["ending"][1]["q"]})
+        (*angles)[0] = 0.05;
+    return plan;
+  };
+  world.run(1);
+  CHECK(world.status() == "ready");
+  CHECK(world.board.moves.size() == moves);
+}
+
+TEST_CASE("plans are wanted from arming until the robot has settled, not while a list plays") {
+  Walking world;
+  bool while_standing_up = false;
+  for (const json& round : world.rounds_for_motion)
+    if (round.at("plans") == true && std::abs(round.at("commanded")[1].get<double>() - 0.7) > 0.01 &&
+        std::abs(round.at("commanded")[1].get<double>()) > 0.01)
+      while_standing_up = true;
+  CHECK_FALSE(while_standing_up);
+  world.run(0.1);
+  CHECK(world.rounds_for_motion.back().at("plans") == true);
+  world.walk(1);
+  const std::string lease = world.page.lease;
+  world.page.tell({{"t", "stop"}});
+  const json settling = world.rounds_for_motion.back();
+  CHECK(settling.at("plans") == true);
+  CHECK(settling.at("lease") == lease);
+  CHECK(settling.at("end_by").get<RoundNumber>() > settling.at("round").get<RoundNumber>());
+  world.run(1);
+  CHECK(world.rounds_for_motion.back().at("plans") == false);
+  CHECK_FALSE(world.rounds_for_motion.back().contains("lease"));
+}
+
+TEST_CASE("while settling a plan may improve the ending but not lengthen it") {
+  Walking world;
+  world.walk(1);
+  world.motion_makes = [&](const json& round) {
+    json plan = world.make_plan(round);
+    if (!plan.is_null() && round.contains("end_by")) {
+      plan["ending"][0]["s"] = 0.3;
+      plan["ending"][1]["s"] = 0.8;
+      plan["ending"][1]["q"][0] = plan["ending"][1]["q"][0].get<double>() + 0.01;
+    }
+    return plan;
+  };
+  world.page.tell({{"t", "stop"}});
+  const auto end_by = world.rounds_for_motion.back().at("end_by").get<RoundNumber>();
+  REQUIRE(world.until([&] { return world.status() == "stopped"; }, 2));
+  CHECK(world.round() <= end_by + 1);
+  CHECK(world.page.events("plan_refused").back().at("check") == "too_long");
+}
+
+TEST_CASE("a pause of the computer: goes on where it was, does not jump") {
+  Walking world;
+  world.walk(1);
+  const double before = world.board.servos[0].goal;
+  world.clock.time += 0.4;  // nothing ran
+  world.run(0.05);
+  CHECK(std::abs(world.board.servos[0].goal - before) <= 0.2 + 1e-9);
+  CHECK(world.page.state()["counters"]["rounds_late"] == 1);
+}
+
+TEST_CASE("the gripper's word is passed on") {
+  Walking world;
+  world.motion_makes = [&](const json& round) {
+    json plan = world.make_plan(round);
+    if (!plan.is_null()) plan["gripped"] = true;
+    return plan;
+  };
+  world.wish_for(world.page, 0.5, json::object());
+  CHECK(world.page.state()["gripped"] == true);
+}
+
+TEST_CASE("a line on motion.sock that is no plan gets a result, and the plan counts as malformed") {
+  Walking world;
+  world.run(0.02);
+  world.line(world.motion->number, R"({"t":"plan","v":1})");
+  CHECK(world.heard[world.motion->number].back().at("error") == "bad_message");
+}

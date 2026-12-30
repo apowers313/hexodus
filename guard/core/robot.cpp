@@ -1,0 +1,229 @@
+#include "core/robot.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <stdexcept>
+
+namespace rospider::guard {
+
+using nlohmann::json;
+
+namespace {
+
+double number(const json& object, const char* name) {
+  const double value = object.at(name).get<double>();
+  if (!std::isfinite(value)) throw std::runtime_error(std::string(name) + " is not a finite number");
+  return value;
+}
+
+std::optional<std::array<double, 3>> vector3(const json& object, const char* name) {
+  if (!object.contains(name)) return std::nullopt;
+  const auto value = object.at(name).get<std::array<double, 3>>();
+  if (!std::ranges::all_of(value, [](double x) { return std::isfinite(x); })) return std::nullopt;
+  return value;
+}
+
+std::vector<Step> steps(const Robot& robot, const json& lists, const char* name) {
+  std::vector<Step> result;
+  if (!lists.contains(name)) return result;
+  for (const json& entry : lists.at(name)) {
+    Step step{number(entry, "seconds"), {}};
+    if (step.seconds <= 0) throw std::runtime_error(std::string(name) + ": seconds must be larger than 0");
+    for (const auto& [joint, angle] : entry.at("joints").items()) {
+      const auto index = robot.find(joint);
+      if (!index) throw std::runtime_error(std::string(name) + " names an unknown joint: " + joint);
+      const double value = angle.get<double>();
+      if (!(value >= robot.joints[*index].low && value <= robot.joints[*index].high))
+        throw std::runtime_error(std::string(name) + " needs " + joint + " outside its limits");
+      step.joints.emplace_back(*index, value);
+    }
+    result.push_back(std::move(step));
+  }
+  return result;
+}
+
+Power power(const json& entry) {
+  Power result;
+  result.battery = entry.at("battery").get<bool>();
+  if (!result.battery) return result;
+  result.refuse_walk = number(entry, "refuse_walk");
+  result.lie_down = number(entry, "lie_down");
+  result.unlock = number(entry, "unlock");
+  result.power_off = number(entry, "power_off");
+  return result;
+}
+
+Robot read_robot(const json& file) {
+  if (file.at("format") != 1) throw std::runtime_error("unknown format of the robot file");
+  Robot robot;
+  robot.name = file.at("name").get<std::string>();
+  robot.driver = file.at("driver").get<std::string>();
+  robot.walks = file.contains("motion");
+  const double rounds = number(file, "rounds_per_second");
+  if (rounds < 5 || rounds > 200) throw std::runtime_error("rounds_per_second must be 5 to 200");
+  robot.round_seconds = 1 / rounds;
+  for (const json& entry : file.at("joint")) {
+    Joint joint;
+    joint.name = entry.at("name").get<std::string>();
+    if (entry.at("kind") != "position") throw std::runtime_error(joint.name + ": only the kind position is built");
+    const auto limits = entry.at("limits").get<std::array<double, 2>>();
+    joint.low = limits[0];
+    joint.high = limits[1];
+    joint.speed = number(entry, "speed");
+    joint.direct = entry.at("direct").get<bool>();
+    joint.keep_within = number(entry, "keep_within");
+    joint.blocked_at = number(entry, "blocked_at");
+    if (!(joint.low < joint.high) || !std::isfinite(joint.low + joint.high) || joint.speed <= 0 ||
+        joint.keep_within <= 0 || joint.blocked_at <= 0)
+      throw std::runtime_error(joint.name + ": wrong limits, speed or tolerance");
+    if (entry.contains("temperature")) {
+      joint.warn = number(entry.at("temperature"), "warn");
+      joint.lie_down = number(entry.at("temperature"), "lie_down");
+    }
+    if (robot.find(joint.name)) throw std::runtime_error(joint.name + " is there twice");
+    robot.joints.push_back(std::move(joint));
+  }
+  if (robot.joints.empty() || robot.joints.size() > kMaxJoints) throw std::runtime_error("1 to 64 joints are needed");
+  for (const json& entry : file.at("pair_limit")) {
+    const auto names = entry.at("joints").get<std::array<std::string, 2>>();
+    const auto factors = entry.at("factors").get<std::array<double, 2>>();
+    const auto first = robot.find(names[0]);
+    const auto second = robot.find(names[1]);
+    if (!first || !second) throw std::runtime_error("a pair limit names an unknown joint");
+    robot.pairs.push_back({*first, *second, factors[0], factors[1], number(entry, "max")});
+  }
+  const json& body = file.at("body");
+  robot.max_ending = number(body, "max_ending");
+  robot.step_cycle = number(body, "step_cycle");
+  robot.max_tilt = number(body, "max_tilt");
+  robot.posture_within = number(body, "posture_within");
+  if (robot.walks) {
+    const char* const axes[] = {"x", "y", "turn"};
+    const char* const parts[] = {"height", "roll", "pitch"};
+    for (std::size_t i = 0; i < 3; ++i) {
+      robot.max_speed.at(i) = number(body.at("max_speed"), axes[i]);
+      const auto range = body.at("pose").at(parts[i]).get<std::array<double, 2>>();
+      robot.pose.at(i) = {range[0], range[1]};
+    }
+  }
+  const json& lists = file.at("pose_list");
+  robot.stand = steps(robot, lists, "stand");
+  robot.lie_down = steps(robot, lists, "lie_down");
+  robot.rest_limb = steps(robot, lists, "rest_limb");
+  for (const Step& step : robot.stand)
+    for (const auto& [joint, angle] : step.joints) robot.carrying.set(joint);
+  return robot;
+}
+
+// The strictest battery of the file: used when the settings name none.
+Power strictest(const json& powers) {
+  Power result;
+  for (const auto& [name, entry] : powers.items()) {
+    const Power candidate = power(entry);
+    if (candidate.battery && (!result.battery || candidate.lie_down > result.lie_down)) result = candidate;
+  }
+  return result;
+}
+
+bool in_pose_lists(const Robot& robot, JointIndex joint, double low, double high) {
+  for (const auto* list : {&robot.stand, &robot.lie_down, &robot.rest_limb})
+    for (const Step& step : *list)
+      for (const auto& [index, angle] : step.joints)
+        if (index == joint && (angle < low || angle > high)) return false;
+  return true;
+}
+
+void join(Robot& robot, const json& file, const json& settings) {
+  const auto disagree = [&robot](const std::string& what) {
+    robot.settings_disagree = true;
+    robot.notes.push_back("settings are looser than the robot file: " + what);
+  };
+  if (settings.at("owner").at("robot") != robot.name) throw std::runtime_error("they are for another robot");
+  robot.power = power(file.at("power").at(settings.at("owner").at("power").get<std::string>()));
+  const json& joints = settings.at("joint");
+  for (JointIndex j = 0; j < robot.joints.size(); ++j) {
+    Joint& joint = robot.joints[j];
+    const json& own = joints.at(joint.name);
+    const auto limits = own.at("limits").get<std::array<double, 2>>();
+    if (!(limits[0] >= joint.low && limits[1] <= joint.high && limits[0] < limits[1])) {
+      disagree("limits of " + joint.name);
+    } else if (!in_pose_lists(robot, j, limits[0], limits[1])) {
+      disagree("a stored motion needs more than the limits of " + joint.name);
+    } else {
+      joint.low = limits[0];
+      joint.high = limits[1];
+    }
+    joint.zero = own.contains("zero") ? number(own, "zero") : 0.0;
+    if (std::abs(joint.zero) > number(file.at("joint").at(j), "zero_within") + 1e-9) {
+      disagree("zero point of " + joint.name);
+      joint.zero = 0;
+    }
+    joint.calibrated = own.contains("calibrated") && own.at("calibrated").get<bool>();
+    if (own.contains("offset")) joint.offset = own.at("offset").get<int>();
+  }
+  if (robot.walks) {
+    const char* const axes[] = {"x", "y", "turn"};
+    for (std::size_t i = 0; i < 3; ++i) {
+      const double speed = number(settings.at("speed"), axes[i]);
+      if (!(speed >= 0 && speed <= robot.max_speed.at(i))) {
+        disagree(std::string("speed ") + axes[i]);
+      } else {
+        robot.max_speed.at(i) = speed;
+      }
+    }
+  }
+  if (settings.contains("tilt")) {
+    robot.level_acceleration = vector3(settings.at("tilt"), "acceleration");
+    robot.level_turn = vector3(settings.at("tilt"), "turn");
+  }
+  if (settings.contains("refused") && !settings.at("refused").empty()) {
+    robot.settings_refused = true;
+    robot.notes.emplace_back("the settings hold a mistake; the last good ones are in use");
+  }
+}
+
+json read(const std::filesystem::path& path) {
+  std::ifstream stream(path);
+  if (!stream) throw std::runtime_error("cannot be opened");
+  return json::parse(stream);
+}
+
+}  // namespace
+
+std::optional<JointIndex> Robot::find(std::string_view joint) const {
+  for (JointIndex j = 0; j < joints.size(); ++j)
+    if (joints[j].name == joint) return j;
+  return std::nullopt;
+}
+
+Robot make_robot(const json& file, const json& settings) {
+  Robot plain = read_robot(file);
+  plain.power = strictest(file.at("power"));
+  Robot robot = plain;
+  try {
+    join(robot, file, settings);
+    return robot;
+  } catch (const std::exception& error) {
+    plain.settings_refused = true;
+    plain.notes.push_back(std::string("the settings cannot be used: ") + error.what());
+    return plain;
+  }
+}
+
+Robot load_robot(const std::filesystem::path& robot, const std::filesystem::path& settings, json& file) {
+  file = read(robot);
+  json own;
+  std::string mistake;
+  try {
+    own = read(settings);
+  } catch (const std::exception& error) {
+    mistake = error.what();
+  }
+  Robot result = make_robot(file, own);
+  if (!mistake.empty()) result.notes.push_back(settings.string() + ": " + mistake);
+  return result;
+}
+
+}  // namespace rospider::guard

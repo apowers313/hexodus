@@ -1,0 +1,1135 @@
+#include "core/core.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <nlohmann/json.hpp>
+
+#include "errors.hpp"
+
+namespace rospider::guard {
+
+using nlohmann::json;
+
+namespace {
+
+// Seconds; the numbers of 10.1 to 10.4.
+constexpr double kBoardSilent = 0.25;
+constexpr double kReopenAfter = 1;
+constexpr double kPortEvery = 2;
+constexpr double kFirstLook = 3;  // the longest wait for joints that do not answer, at the start and before arming
+constexpr double kLevelFor = 2;
+constexpr double kNobody = 10;
+constexpr double kSoundAlone = 2;   // before the robot moves by itself
+constexpr double kSoundPerson = 5;  // the same after a person's stop
+constexpr double kSoundShort = 0.5;
+constexpr double kAfterK2 = 2;
+constexpr double kAssistantMoves = 10;
+constexpr double kHelloWithin = 5;
+constexpr double kNotesCount = 5;  // how old a walk may be that a restarted guard finishes
+constexpr double kNoTemperatureLie = 30;
+constexpr double kFlatFor = 300;
+constexpr double kLetGoEvery = 0.3;
+constexpr double kLetGoFor = 3;
+constexpr double kSupplyTold = 2.5;
+constexpr int kSilentReadings = 3;
+constexpr int kMessagesPerRound = 20;
+constexpr std::size_t kConnections = 16;  // for each socket
+
+const Party kGuard = {"guard", "guard"};
+
+int rank(const Party& by, std::string_view why) {  // who may replace whose stop
+  if (by.kind == "button") return 3;
+  if (by.kind == "page" || why == reason::restarted) return 2;
+  return 1;
+}
+
+bool by_heat(std::string_view why) {
+  return why == reason::hot || why == reason::battery || why == reason::no_temperature;
+}
+
+}  // namespace
+
+Core::Core(const Robot& robot, BoardDriver& driver, Outbox& out, Notes& notes, Surroundings around)
+    : robot_(robot),
+      driver_(driver),
+      out_(out),
+      notes_(notes),
+      around_(std::move(around)),
+      health_(robot),
+      player_(robot),
+      limiter_(robot),
+      found_(notes.read(robot.joints.size())),
+      limp_unasked_(robot.joints.size()) {
+  rounds_.set_first(found_.round);
+  wish_.joints = player_.targets();
+  for (const std::string& note : robot.notes) out_.log(note);
+}
+
+// ---------------------------------------------------------------- connections
+
+bool Core::connected(ClientNumber number, Door door, Time now) {
+  const auto count = std::ranges::count_if(clients_, [door](const auto& entry) { return entry.second.door == door; });
+  if (static_cast<std::size_t>(count) >= (door == Door::motion ? 1 : kConnections)) return false;
+  Client client;
+  client.number = number;
+  client.door = door;
+  client.since = now;
+  client.speaks = door != Door::web;
+  switch (door) {
+    case Door::ros:
+      client.who = {"ros", "ros"};
+      break;
+    case Door::web:
+      client.who = {"program", "web"};
+      break;
+    default:
+      client.who = {"program", "program"};
+      break;
+  }
+  clients_.emplace(number, client);
+  return true;
+}
+
+void Core::disconnected(ClientNumber number, Time now) {
+  const auto found = clients_.find(number);
+  if (found == clients_.end()) return;
+  clients_.erase(found);
+  if (waiting_ && (waiting_->client == number || waiting_->assistant == number)) {
+    if (waiting_->client == number) waiting_->id.reset();
+    cancel_waiting({error::no_lease, {}, {}, {}}, now);
+  }
+  if (authority_.permission && authority_.permission->client == number) end_permission(reason::closed, now);
+  if (authority_.holder && authority_.holder->client == number) lose_control(reason::closed, std::nullopt, now);
+  if (lock_ == number) lock_.reset();
+  if (line_owner_ == number) {
+    line_owner_.reset();
+    second_line_.clear();
+  }
+}
+
+void Core::drop(ClientNumber number, Time now) {
+  disconnected(number, now);
+  out_.close(number);
+}
+
+void Core::line_too_long(ClientNumber number, Time now) {
+  refused(number, std::nullopt, {error::bad_message, {}, {}, {}}, now);
+  drop(number, now);
+}
+
+void Core::lines(std::span<const std::pair<ClientNumber, std::string>> lines, Time now) {
+  std::vector<std::pair<ClientNumber, Parsed>> read;
+  read.reserve(lines.size());
+  for (const auto& [number, line] : lines) {
+    const Client* client = find(number);
+    if (client == nullptr) continue;
+    read.emplace_back(number, line.size() < kMaxLine ? parse(client->door, line) : Parsed{});
+    const auto& command = read.back().second.command;
+    if (command && command->type == Type::stop) stop(*find(number), *command, now);
+  }
+  for (const auto& [number, parsed] : read) {
+    Client* client = find(number);
+    if (client == nullptr) continue;
+    if (++client->messages > kMessagesPerRound) {
+      out_.log("a client of kind " + client->who.kind + " sent more than 20 messages in one round");
+      drop(number, now);
+      continue;
+    }
+    if (!parsed.command) {
+      if (client->door == Door::motion) plan_fault_ = PlanFault{plan_check::malformed, {}};
+      refused(number, parsed.id, {parsed.error.empty() ? error::bad_message : parsed.error, parsed.part, {}, {}}, now);
+    } else if (parsed.command->type != Type::stop) {
+      command(*client, *parsed.command, now);
+    }
+  }
+}
+
+Core::Client* Core::find(ClientNumber number) {
+  const auto found = clients_.find(number);
+  return found == clients_.end() ? nullptr : &found->second;
+}
+
+Core::Client* Core::motion_client() {
+  for (auto& [number, client] : clients_)
+    if (client.door == Door::motion && client.greeted) return &client;
+  return nullptr;
+}
+
+// ---------------------------------------------------------------- what the driver tells
+
+void Core::heard(Time now) {
+  board_last_ = now;
+  reopened_ = false;
+  if (board_heard_) return;
+  board_heard_ = true;
+  board_since_ = now;
+  out_.log("the control board answers");
+  if (!started_) return;
+  // Nothing goes on by itself: what the robot did meanwhile is not known.
+  if (!stopped_) latch(kGuard, std::string(reason::board_silent), std::nullopt, now);
+  status_ = Status::stopped;
+}
+
+void Core::reading(const Reading& reading) {
+  health_.add(reading);
+  if (!reading.value) {
+    ++count_.readings_failed;
+    return;
+  }
+  const JointHealth& joint = health_.joint(reading.joint);
+  if (reading.what == What::holding) {
+    int& limp = limp_unasked_[reading.joint];
+    limp = joint.should_hold && joint.holding == false ? limp + 1 : 0;
+  }
+  if (reading.what == What::offset) {
+    for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+      if (!health_.joint(j).offset && health_.joint(j).failures < kSilentReadings) return;
+    json offsets = json::array();
+    for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+      const auto& offset = health_.joint(j).offset;
+      offsets.push_back(offset ? json(*offset) : json());
+    }
+    event(event::offsets, {{"offsets", offsets}}, reading.taken);
+  }
+}
+
+void Core::imu(const ImuSample& sample) {
+  health_.add(sample);
+  for (auto* list : {&imu_state_, &imu_motion_})
+    if (list->size() < 64) list->push_back(sample);
+}
+
+void Core::battery(double volts, Time taken) { health_.battery.add(volts, taken); }
+
+void Core::supply(Supply supply) {
+  const Supply before = health_.supply();
+  if (supply == before) return;
+  const Time now = board_last_;
+  health_.set_supply(supply, now);
+  tilted_ = false;
+  if (supply == Supply::not_known || (supply == Supply::on && before == Supply::not_known)) return;
+  out_.log(supply == Supply::on ? "the servo supply is on" : "the servo supply is off");
+  // Without power every servo let go. When it returns they are limp and wait for a target.
+  known_.reset();
+  limiter_.forget(all());
+  stood_up_ = false;
+  if (!started_ || status_ == Status::not_known) return;
+  cancel_waiting({error::supply_off, {}, {}, {}}, now);
+  lose_control(reason::supply_off, std::nullopt, now);
+  hold_everything();
+  status_ = stopped_ ? Status::stopped : Status::watching;
+}
+
+void Core::button(Button button, Time now) {
+  if (button == Button::stop) {
+    latch({"button", "K1"}, std::string(reason::button_k1), std::nullopt, now);
+    return;
+  }
+  // K2 is not refused with words: the display goes on saying "Stopped".
+  if (!stopped_ || waiting_) return;
+  const Refusal why = refuse(Action::clear_stop);
+  if (why && why.code != error::stopped_at_robot) return;
+  start_waiting({Waiting::For::clear_stop, 0, {}, 0, false, now}, now);
+}
+
+void Core::fault(Fault fault) {
+  if (fault == Fault::bad_checksum) ++count_.bad_checksums;
+}
+
+void Core::port_gone(Time now) {
+  port_open_ = false;
+  port_next_ = now + kPortEvery;
+  out_.log("the port of the control board has gone");
+}
+
+void Core::look_after_port(Time now) {
+  const bool silent = port_open_ && now - std::max(board_last_, port_since_) > kReopenAfter;
+  if (silent && !reopened_) {
+    out_.log("the control board is silent; its port is opened again, once");
+    reopened_ = true;
+    port_open_ = false;
+    port_next_ = now;
+    driver_.close();
+  }
+  if (port_open_ || now < port_next_) return;
+  std::string why;
+  port_open_ = driver_.open(why);
+  port_since_ = now;
+  if (!port_open_) {
+    port_next_ = now + kPortEvery;
+    if (why != port_trouble_) out_.log(why);
+  }
+  port_trouble_ = why;
+}
+
+// ---------------------------------------------------------------- rounds
+
+Time Core::next() const {
+  if (round_at_once_) return 0;
+  Time due = next_round_;
+  if (tell_motion_at_) due = std::min(due, *tell_motion_at_);
+  if (status_ == Status::moving && authority_.holder) due = std::min(due, authority_.holder->wish_until);
+  return due;
+}
+
+void Core::step(Time now) {
+  look_after_port(now);
+  // A wish that ends does so at its own time and not at the next round: the ending begins within the half second.
+  const bool silent = status_ == Status::moving && authority_.holder && now >= authority_.holder->wish_until;
+  if (round_at_once_ || silent || now >= next_round_) begin_round(now, round_at_once_ || silent);
+  if (tell_motion_at_ && now >= *tell_motion_at_) tell_motion(now);
+}
+
+void Core::begin_round(Time now, bool at_once) {
+  const double length = robot_.round_seconds;
+  if (next_round_ > 0) {
+    if (now - next_round_ > length) ++count_.rounds_late;
+    count_.longest_round_us =
+        std::max(count_.longest_round_us, static_cast<std::int64_t>((now - rounds_.started()) * 1e6));
+  }
+  next_round_ = !at_once && now - next_round_ < length ? next_round_ + length : now + length;
+  round_at_once_ = false;
+  in_round_ = true;
+  rounds_.begin(now);
+  for (auto& [number, client] : clients_) client.messages = 0;
+
+  expire(now);
+  judge(now);
+  pass_on_assistant(now);
+  check_waiting(now);
+  const Angles before = player_.targets();
+  const JointSet joints = advance(now) & known_;
+  const Angles wanted = player_.targets();
+
+  JointSet changed;
+  const SafeTargets safe =
+      limiter_.check({rounds_.number(), player_.targets(), joints}, health_, rounds_.number(), changed);
+  JointSet moving;
+  for (const SafeTargets::Target& target : safe.targets()) {
+    health_.told_to_hold(target.joint, now);
+    player_.set_target(target.joint, target.angle);
+    moving[target.joint] = std::abs(target.angle - before[target.joint]) > 1e-6;
+  }
+  if (changed.any()) {
+    JointIndex first = 0;
+    while (!changed[first]) ++first;
+    out_.log("the last check had to change a target of " + robot_.joints[first].name + ", " +
+             std::string(text(status_)) + ", from " + std::to_string(before[first]) + " to " +
+             std::to_string(wanted[first]) + "; the robot stops");
+    latch(kGuard, std::string(reason::own_fault), first, now);
+  }
+  health_.targets(player_.targets());
+
+  std::optional<Time> since;
+  if (waiting_) since = waiting_->reads_from;
+  const ReadOrder order = health_.order(now, since, moving);
+  if ((at_once || status_ == Status::settling) && !safe.targets().empty()) {
+    driver_.brake(safe);
+    driver_.begin_round({}, order);
+  } else {
+    driver_.begin_round(safe, order);
+  }
+  repeat_let_go(now);
+
+  const bool walks = (status_ == Status::moving && playing_ == Playing::nothing) || status_ == Status::settling;
+  notes_.round(rounds_.number(), now, walks && !restart_ending_ ? player_.ending() : std::nullopt);
+  warn(now);
+  tell_clients(now);
+  tell_motion_at_ = at_once ? now : now + length / 2;
+  show(now);
+  in_round_ = false;
+}
+
+void Core::expire(Time now) {
+  std::vector<ClientNumber> silent;
+  for (const auto& [number, client] : clients_)
+    if (!client.greeted && now - client.since > kHelloWithin) silent.push_back(number);
+  for (const ClientNumber number : silent) drop(number, now);
+  if (authority_.permission && now >= authority_.permission->until) end_permission(reason::permission_ended, now);
+  const auto over = authority_.over(now, status_ == Status::moving);
+  if (!over.empty()) lose_control(over, std::nullopt, now);
+}
+
+// ---------------------------------------------------------------- the rules of 10.4
+
+void Core::judge(Time now) {
+  if (!started_) {
+    if (board_heard_) finish_start(now);
+    if (ending_program_) ended_ = true;
+    return;
+  }
+  if (board_heard_ && now - board_last_ > kBoardSilent) board_silent(now);
+  if (status_ == Status::not_known) {
+    if (ending_program_) ended_ = true;
+    return;
+  }
+  judge_heat();
+  judge_battery(now);
+  judge_tilt(now);
+  judge_joints(now);
+  judge_lying(now);
+  judge_nobody(now);
+}
+
+void Core::board_silent(Time now) {
+  out_.log("the control board is silent");
+  board_heard_ = false;
+  cancel_waiting({error::board_not_known, {}, {}, {}}, now);
+  end_permission(reason::board_silent, now);
+  lose_control(reason::board_silent, std::nullopt, now);
+  hold_everything();
+  health_.ask_again();
+  letting_go_.reset();
+  status_ = Status::not_known;
+}
+
+void Core::hold_everything() {
+  player_.hold();
+  playing_ = Playing::nothing;
+  armed_ = false;
+  played_ending_ = false;
+  lie_when_settled_ = false;
+  last_plan_lease_.clear();
+  end_by_.reset();
+  restart_ending_.reset();
+  sound_until_ = 0;
+}
+
+void Core::finish_start(Time now) {
+  bool all_answered = true;
+  bool looked = true;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const JointHealth& joint = health_.joint(j);
+    const bool known = joint.position && joint.holding;
+    all_answered = all_answered && known;
+    looked = looked && (known || joint.failures >= kSilentReadings);
+  }
+  if (health_.supply() == Supply::not_known) looked = false;
+  if (!looked && health_.supply() != Supply::off && now - board_since_ < kFirstLook) return;
+  started_ = true;
+  status_ = Status::watching;
+  if (!found_.any) {
+    if (all_answered && health_.holds() && posture() != Posture::lying)
+      latch(kGuard, std::string(reason::restarted), std::nullopt, now);
+    return;
+  }
+  if (found_.stop) {
+    stopped_ = true;
+    last_stop_ = found_.stop;
+    status_ = Status::stopped;
+  }
+  const bool in_time = found_.ending && now - found_.walked < kNotesCount && now >= found_.walked;
+  if (!in_time || person_stopped() || !holds()) return;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const auto& position = health_.joint(j).position;
+    if (!position || std::abs(*position - found_.ending->from[j]) > robot_.joints[j].keep_within) return;
+  }
+  // The feet may be in the air: finish the step (9.6). The notes go first, so it is played at most once.
+  notes_.round(rounds_.number(), now, std::nullopt);
+  out_.log("the guard was restarted while the robot walked; it finishes the step");
+  restart_ending_ = found_.ending;
+  settle_reason_ = reason::robot_restarted;
+  settle_by_.reset();
+  status_ = Status::settling;
+  sound(kSoundShort, now);
+  sound_until_ = now + kSoundShort;
+}
+
+void Core::judge_heat() {
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const JointHealth& joint = health_.joint(j);
+    if (!joint.judged_temperature) continue;
+    const double limit = health_.lie_down_at(j);
+    if (*joint.judged_temperature >= limit) locked_hot_.set(j);
+    if (*joint.temperature <= limit - 15) locked_hot_.reset(j);
+  }
+}
+
+void Core::judge_battery(Time now) {
+  if (!robot_.power.battery) return;
+  const auto volts = health_.battery.judged(now);
+  if (volts) {
+    if (*volts < robot_.power.refuse_walk) low_battery_ = true;
+    if (*volts >= robot_.power.refuse_walk + 0.1) low_battery_ = false;
+    if (*volts < robot_.power.lie_down) locked_battery_ = true;
+    if (*volts >= robot_.power.unlock) locked_battery_ = false;
+  }
+  const bool flat =
+      volts && *volts < robot_.power.power_off && health_.force() == Force::limp && health_.supply() != Supply::off;
+  if (!flat) {
+    flat_since_.reset();
+    flat_ = false;
+  } else if (!flat_since_) {
+    flat_since_ = now;
+  } else if (!flat_ && now - *flat_since_ >= kFlatFor) {
+    flat_ = true;
+    sound(kSoundAlone, now);
+  }
+}
+
+void Core::judge_tilt(Time now) {
+  if (!health_.tilt.fresh(now)) return;
+  if (health_.tilt.angle() <= robot_.max_tilt) {
+    if (now - level_since_ >= kLevelFor) tilted_ = false;
+    return;
+  }
+  tilted_ = true;
+  level_since_ = now;
+  if (!stopped_ && holds() && status_ != Status::lying_down)
+    latch(kGuard, std::string(reason::tilted), std::nullopt, now);
+}
+
+void Core::judge_joints(Time now) {
+  const bool protecting = status_ == Status::lying_down && (by_heat(lying_reason_) || phase_ == LyingPhase::release);
+  // All servos silent at once: probably their supply was switched off, which the board tells within two seconds.
+  const double silence = now - health_.last_answer();
+  const bool perhaps_no_supply = silence > 1.5 * robot_.round_seconds && silence < kSupplyTold;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const JointHealth& joint = health_.joint(j);
+    if (joint.failures >= kSilentReadings && !perhaps_no_supply && joint.answered && health_.supply() != Supply::off &&
+        !stopped_ && !protecting && health_.force() != Force::limp)
+      latch(kGuard, std::string(reason::joint_silent), j, now);
+    if (health_.blocked(j, now)) {
+      health_.clear_errors(j);
+      if (protecting) continue;
+      to_pin_.set(j);
+      out_.log(robot_.joints[j].name + " does not follow its target");
+      if (!stopped_) latch(kGuard, std::string(reason::joint_blocked), j, now);
+    }
+    if (limp_unasked_[j] >= 2) {  // it let go by itself, from heat or its supply
+      limp_unasked_[j] = 0;
+      JointSet one;
+      one.set(j);
+      health_.told_to_let_go(one);
+      limiter_.forget(one);
+      known_.reset(j);
+      pinned_.reset(j);
+      to_pin_.reset(j);
+      if (robot_.carrying[j]) stood_up_ = false;
+      out_.log(robot_.joints[j].name + " let go by itself");
+      if (!stopped_ && !protecting) latch(kGuard, std::string(reason::joint_blocked), j, now);
+    }
+  }
+}
+
+std::string_view Core::must_lie(Time now, bool& limb_only) const {
+  bool hot = false;
+  bool unknown = false;
+  limb_only = true;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const JointHealth& joint = health_.joint(j);
+    if (joint.judged_temperature && *joint.judged_temperature >= health_.lie_down_at(j)) {
+      hot = true;
+      if (robot_.carrying[j]) limb_only = false;
+    }
+    if (robot_.joints[j].lie_down && joint.answered && health_.supply() == Supply::on &&
+        health_.temperature_age(j, now) > kNoTemperatureLie)
+      unknown = true;
+  }
+  if (hot) return reason::hot;
+  limb_only = false;
+  if (const auto volts = health_.battery.judged(now); robot_.power.battery && volts && *volts < robot_.power.lie_down)
+    return reason::battery;
+  return unknown ? reason::no_temperature : std::string_view{};
+}
+
+void Core::judge_lying(Time now) {
+  if (!holds()) {
+    if (ending_program_ && status_ != Status::lying_down) ended_ = true;
+    return;
+  }
+  bool limb_only = false;
+  const auto why = must_lie(now, limb_only);
+  if (!why.empty() && !no_lying_by_itself_) {
+    if (status_ == Status::moving) lose_control(why, std::nullopt, now);
+    if (status_ == Status::ready || status_ == Status::watching || status_ == Status::stopped) {
+      begin_lying(why, person_stopped() ? kSoundPerson : kSoundAlone, limb_only, now);
+      return;
+    }
+  }
+  if (!ending_program_ || (status_ != Status::watching && status_ != Status::stopped)) return;
+  if (lay_before_end_) {  // somebody stopped it: the servos hold, and the program ends
+    ended_ = true;
+    return;
+  }
+  lay_before_end_ = true;
+  begin_lying(reason::shutting_down, person_stopped() ? kSoundPerson : kSoundAlone, false, now);
+}
+
+void Core::judge_nobody(Time now) {
+  const bool alone = !authority_.holder && !waiting_ && holds() && !person_stopped() && !ending_program_ &&
+                     (status_ == Status::watching || status_ == Status::stopped);
+  if (!alone) {
+    nobody_since_.reset();
+    nobody_sounded_ = false;
+    return;
+  }
+  if (!nobody_since_) nobody_since_ = now;
+  if (!nobody_sounded_ && now - *nobody_since_ >= kNobody) {
+    nobody_sounded_ = true;
+    sound(kSoundAlone, now);
+  }
+  if (now - *nobody_since_ >= kNobody + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
+}
+
+// ---------------------------------------------------------------- stop, lease, permission
+
+bool Core::person_stopped() const { return stopped_ && rank(last_stop_->by, last_stop_->reason) >= 2; }
+
+void Core::latch(const Party& by, std::string why, std::optional<JointIndex> part, Time now) {
+  if (stopped_ && rank(by, why) < rank(last_stop_->by, last_stop_->reason)) return;
+  // A stop begins a round of its own, so whoever has seen that round has seen the stop. Repeating it does not.
+  if (!in_round_ && !stopped_) round_at_once_ = true;
+  last_stop_ = StopRecord{rounds_.number() + (in_round_ ? 0 : 1), now, by, std::move(why), part};
+  stopped_ = true;
+  notes_.stop(&*last_stop_);
+  off_code_.reset();
+  json more = {
+      {"round", last_stop_->round}, {"by", {{"kind", by.kind}, {"name", by.name}}}, {"reason", last_stop_->reason}};
+  if (part) more["part"] = robot_.joints[*part].name;
+  event(event::stopped, more, now);
+  cancel_waiting({error::stopped, {}, {}, {}}, now);
+  end_permission(reason::stopped, now);
+  lose_control(reason::stopped, by, now);
+  lie_when_settled_ = false;
+  switch (status_) {
+    case Status::ready:
+    case Status::watching:
+      status_ = Status::stopped;
+      break;
+    case Status::lying_down:
+      if (phase_ == LyingPhase::release) break;  // the servos have let go already
+      if (by_heat(lying_reason_) && person_stopped()) no_lying_by_itself_ = true;
+      hold_everything();
+      status_ = Status::stopped;
+      break;
+    default:
+      break;
+  }
+}
+
+void Core::clear_stop(ClientNumber number, Time now) {
+  stopped_ = false;
+  no_lying_by_itself_ = false;
+  off_code_.reset();
+  notes_.stop(nullptr);
+  status_ = Status::watching;
+  Client* client = find(number);
+  const Party by = client != nullptr ? client->who : Party{"button", "K2"};
+  event(event::stop_cleared, {{"by", {{"kind", by.kind}, {"name", by.name}}}}, now);
+  if (client != nullptr) {
+    give_control(*client, now);
+  } else {
+    only_pages_until_ = now + kAfterK2;
+    sound(kAfterK2, now);
+  }
+}
+
+const Holder& Core::give_control(Client& client, Time now) {
+  client.lost_reason.clear();
+  client.lost_by.reset();
+  assistant_done_ = false;
+  event(event::control_taken,
+        {{"client", client.number}, {"by", {{"kind", client.who.kind}, {"name", client.who.name}}}}, now);
+  return authority_.give(client.number, client.who, now);
+}
+
+void Core::lose_control(std::string_view why, const std::optional<Party>& by, Time now) {
+  if (authority_.holder) {
+    const ClientNumber number = authority_.holder->client;
+    authority_.end(why, by, now);
+    if (Client* client = find(number)) {
+      client->lost_reason = why;
+      client->lost_by = by;
+    }
+    json more = {{"client", number}, {"reason", why}};
+    if (by) more["by"] = {{"kind", by->kind}, {"name", by->name}};
+    event(event::control_ended, more, now);
+    if (waiting_ && waiting_->client == number && waiting_->what != Waiting::For::allow)
+      cancel_waiting({error::no_lease, {}, {}, {}}, now);
+  }
+  assistant_waits_.reset();
+  assistant_wish_.reset();
+  assistant_moves_.reset();
+  armed_ = false;
+  if (status_ == Status::moving) settle(why, by, now);
+  if (status_ == Status::ready) {
+    status_ = Status::watching;
+    hold_everything();
+  }
+}
+
+void Core::end_permission(std::string_view why, Time now) {
+  if (!authority_.permission) return;
+  const ClientNumber number = authority_.permission->client;
+  authority_.permission.reset();
+  event(event::permission_ended, {{"client", number}, {"reason", why}}, now);
+  if (authority_.holder && authority_.holder->client == number && why != reason::stopped)
+    lose_control(why == reason::closed ? reason::closed : reason::permission_ended, std::nullopt, now);
+}
+
+void Core::settle(std::string_view why, const std::optional<Party>& by, Time now) {
+  settle_reason_ = why;
+  settle_by_ = by;
+  if (playing_ == Playing::stand) {  // a stored list halts where it is
+    settled(now);
+    return;
+  }
+  player_.begin_ending();
+  status_ = Status::settling;
+  end_by_.reset();
+  if (!in_round_) round_at_once_ = true;
+}
+
+void Core::settled(Time now) {
+  if (played_ending_) {
+    json more = {{"reason", settle_reason_}};
+    if (settle_by_) more["by"] = {{"kind", settle_by_->kind}, {"name", settle_by_->name}};
+    event(event::ending_played, more, now);
+  }
+  const bool lie = lie_when_settled_;
+  hold_everything();
+  status_ = stopped_ ? Status::stopped : Status::watching;
+  if (lie && !stopped_) begin_lying("", kSoundShort, false, now);
+}
+
+// ---------------------------------------------------------------- commands that wait
+
+void Core::start_waiting(Waiting waiting, Time now) {
+  if (waiting.settles && status_ != Status::settling) {
+    waiting.settles = false;
+    if (waiting.what == Waiting::For::allow) waiting.reads_from = now;
+  }
+  waiting_ = waiting;
+  if (!waiting.settles && !waiting.reads_from) finish_waiting(now);
+}
+
+void Core::check_waiting(Time now) {
+  if (!waiting_) return;
+  if (waiting_->settles) {
+    if (status_ == Status::settling) return;
+    waiting_->settles = false;
+    if (waiting_->what == Waiting::For::allow) waiting_->reads_from = now;
+  }
+  if (waiting_->reads_from) {
+    std::optional<JointIndex> missing;
+    for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+      const JointHealth& joint = health_.joint(j);
+      if (joint.taken > *waiting_->reads_from) continue;
+      if (!missing || joint.failures >= kSilentReadings) missing = j;
+      if (joint.failures >= kSilentReadings) break;
+    }
+    if (missing) {
+      const JointHealth& joint = health_.joint(*missing);
+      if (joint.failures < kSilentReadings && now - *waiting_->reads_from < kFirstLook) return;
+      cancel_waiting({joint.answered ? error::joint_silent : error::part_missing, robot_.joints[*missing].name, {}, {}},
+                     now);
+      return;
+    }
+  }
+  finish_waiting(now);
+}
+
+void Core::cancel_waiting(const Refusal& why, Time now) {
+  if (!waiting_) return;
+  const Waiting waiting = *waiting_;
+  waiting_.reset();
+  if (waiting.client != 0) refused(waiting.client, waiting.id, why, now);
+}
+
+void Core::finish_waiting(Time now) {
+  const Waiting waiting = *waiting_;
+  waiting_.reset();
+  Client* client = find(waiting.client);
+  Refusal why;
+  json more = json::object();
+  switch (waiting.what) {
+    case Waiting::For::take:
+      more["lease"] = give_control(*client, now).lease;
+      break;
+    case Waiting::For::arm:
+      why = refuse(Action::arm);
+      if (why || !adopt_targets(why, now)) break;
+      arm(now);
+      break;
+    case Waiting::For::lie_down:
+      why = refuse(Action::lie_down);
+      if (why || !adopt_targets(why, now)) break;
+      begin_lying("", kSoundShort, false, now);
+      break;
+    case Waiting::For::clear_stop:
+      why = refuse(Action::clear_stop);
+      if (why.code == error::stopped_at_robot && client == nullptr) why = {};
+      if (why) break;
+      clear_stop(waiting.client, now);
+      if (client != nullptr) more["lease"] = authority_.holder->lease;
+      break;
+    case Waiting::For::allow: {
+      why = refuse(Action::arm);
+      if (why || !adopt_targets(why, now)) break;
+      Client& assistant = *find(waiting.assistant);
+      const std::string lease = give_control(assistant, now).lease;
+      arm(now);
+      authority_.permission = Permission{assistant.number, now + kPermissionSeconds};
+      const json by = {{"kind", client->who.kind}, {"name", client->who.name}};
+      event(event::permission_given, {{"client", assistant.number}, {"until", now + kPermissionSeconds}, {"by", by}},
+            now);
+      event(event::control_given, {{"client", assistant.number}, {"lease", lease}, {"by", by}}, now);
+      break;
+    }
+  }
+  if (waiting.client == 0) return;
+  if (why) {
+    refused(waiting.client, waiting.id, why, now);
+  } else {
+    answer(waiting.client, waiting.id, more, now);
+  }
+}
+
+bool Core::adopt_targets(Refusal& why, Time now) {
+  Angles angles = player_.targets();
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const Joint& joint = robot_.joints[j];
+    const auto& measured = health_.joint(j).position;
+    if (!measured) {
+      why = {error::joint_silent, joint.name, {}, {}};
+      return false;
+    }
+    if (known_[j] && std::abs(angles[j] - *measured) <= joint.keep_within) continue;
+    angles[j] = std::clamp(*measured, joint.low, joint.high);
+    if (std::abs(angles[j] - *measured) > joint.keep_within) {
+      why = {error::outside_limits, joint.name, Range{joint.low, joint.high}, {}};
+      return false;
+    }
+  }
+  player_.hold();
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) player_.set_target(j, angles[j]);
+  known_ = all();
+  letting_go_.reset();
+  to_pin_.reset();
+  pinned_.reset();
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    if (health_.joint(j).holding != true) health_.told_to_let_go({});
+    health_.told_to_hold(j, now);
+  }
+  return true;
+}
+
+void Core::arm(Time now) {
+  armed_ = true;
+  status_ = Status::ready;
+  last_plan_lease_ = authority_.holder->lease;
+  gave_up_plans_ = false;
+  used_ = Player::Used::none;
+  plan_fault_.reset();
+  wish_ = WishInForce{};
+  wish_.joints = player_.targets();
+  wish_told_.reset();
+  authority_.command(now);
+  event(event::armed, {{"client", authority_.holder->client}}, now);
+}
+
+void Core::pass_on_assistant(Time now) {
+  if (assistant_waits_ && now >= *assistant_waits_) {
+    assistant_waits_.reset();
+    if (status_ == Status::ready && authority_.holder && now < authority_.holder->wish_until && assistant_wish_) {
+      wish_ = *assistant_wish_;
+      wish_told_.reset();
+      status_ = Status::moving;
+      misses_ = 0;
+      assistant_moves_ = now;
+    }
+    assistant_wish_.reset();
+  }
+  if (assistant_moves_ && now - *assistant_moves_ >= kAssistantMoves && !assistant_done_) {
+    assistant_done_ = true;
+    wish_.velocity = {};
+    wish_.joints = player_.targets();
+    wish_told_.reset();
+  }
+}
+
+// ---------------------------------------------------------------- the state machine
+
+JointSet Core::all() const {
+  JointSet set;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) set.set(j);
+  return set;
+}
+
+JointSet Core::advance(Time now) {
+  switch (status_) {
+    case Status::moving:
+      return advance_moving(now);
+    case Status::ready:
+      return advance_ready();
+    case Status::settling:
+      return advance_settling(now);
+    case Status::lying_down:
+      return advance_lying(now);
+    case Status::watching:
+    case Status::stopped:
+      for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+        const auto& measured = health_.joint(j).position;
+        if (!to_pin_[j] || !measured) continue;
+        player_.set_target(j, std::clamp(*measured, robot_.joints[j].low, robot_.joints[j].high));
+        pinned_.set(j);
+        known_.set(j);
+      }
+      to_pin_.reset();
+      return pinned_;
+    case Status::not_known:
+      break;
+  }
+  return {};
+}
+
+JointSet Core::advance_moving(Time now) {
+  if (playing_ == Playing::stand) {
+    if (now < sound_until_) return all();
+    if (sound_until_ >= 0) {
+      sound_until_ = -1;
+      player_.play(player_.list(robot_.stand));
+    }
+    if (!player_.finished()) {
+      player_.next(rounds_.number());
+      return all();
+    }
+    sound_until_ = 0;
+    playing_ = Playing::nothing;
+    player_.hold();
+    status_ = Status::ready;
+    stood_up_ = true;
+    authority_.forget_wish();
+    wish_.joints = player_.targets();
+    wish_told_.reset();
+    event(event::stood_up, json::object(), now);
+    return all();
+  }
+  const bool fresh = player_.waiting().has_value();
+  const bool rests = player_.waiting_plan_rests();
+  used_ = player_.next(rounds_.number());
+  misses_ = fresh ? (used_ == Player::Used::first ? 0 : 1) : misses_ + 1;
+  if (misses_ > 0) ++count_.plans_missed;
+  const auto& plan = player_.plan();
+  if (plan && (used_ == Player::Used::first || used_ == Player::Used::second)) {
+    const double turned = moved_[2] + plan->velocity[2] * robot_.round_seconds / 2;
+    const double x = plan->velocity[0] * robot_.round_seconds;
+    const double y = plan->velocity[1] * robot_.round_seconds;
+    moved_[0] += x * std::cos(turned) - y * std::sin(turned);
+    moved_[1] += x * std::sin(turned) + y * std::cos(turned);
+    moved_[2] += plan->velocity[2] * robot_.round_seconds;
+  }
+  if (used_ == Player::Used::ending) played_ending_ = true;
+  if (misses_ >= 3) {
+    gave_up_plans_ = true;
+    latch(kGuard, std::string(reason::walking_silent), std::nullopt, now);
+    return all();
+  }
+  // `done` is believed only when nothing changes any more, and when the plan answers the present wish.
+  if (used_ == Player::Used::first && rests && plan->done && wish_told_ && plan->round > *wish_told_) {
+    status_ = Status::ready;
+    played_ending_ = false;
+    assistant_moves_.reset();
+  }
+  return all();
+}
+
+JointSet Core::advance_ready() {
+  used_ = Player::Used::none;
+  if (!player_.waiting()) return all();
+  if (player_.waiting_plan_rests()) {
+    used_ = player_.next(rounds_.number());
+    return all();
+  }
+  // A plan that moves needs a wish that counts. Without one nothing moves.
+  const Time now = rounds_.started();
+  if (authority_.holder && now < authority_.holder->wish_until && !assistant_waits_) {
+    status_ = Status::moving;
+    misses_ = 0;
+    if (authority_.holder->who.kind == "assistant") assistant_moves_ = now;
+    return advance_moving(now);
+  }
+  player_.drop_next();
+  return all();
+}
+
+JointSet Core::advance_settling(Time now) {
+  if (restart_ending_) {
+    if (now < sound_until_) return {};
+    known_ = all();
+    player_.play(*restart_ending_);
+    restart_ending_.reset();
+  }
+  if (!end_by_) end_by_ = rounds_.number() + std::max<RoundNumber>(player_.left(), 1) - 1;
+  if (player_.finished()) {
+    settled(now);
+    return known_;
+  }
+  used_ = player_.next(rounds_.number());
+  if (used_ == Player::Used::ending || used_ == Player::Used::list) {
+    playing_ = Playing::ending;
+    played_ending_ = true;
+  } else {
+    playing_ = Playing::nothing;
+  }
+  return all();
+}
+
+void Core::begin_lying(std::string_view why, double seconds, bool limb_only, Time now) {
+  lying_reason_ = why;
+  json more = {{"reason", why.empty() ? std::string(reason::asked) : std::string(why)}};
+  if (why.empty() && lying_by_) more["by"] = {{"kind", lying_by_->kind}, {"name", lying_by_->name}};
+  if (!why.empty()) {
+    end_permission(why, now);
+    lose_control(why, std::nullopt, now);
+  }
+  cancel_waiting({error::busy, {}, {}, {}}, now);
+  hold_everything();
+  nobody_since_.reset();
+  off_code_.reset();
+  status_ = Status::lying_down;
+  phase_ = LyingPhase::sound;
+  phase_until_ = now + seconds;
+  rest_limb_first_ = limb_only;
+  if (seconds > 0) sound(seconds, now);
+  event(event::lying_down, more, now);
+}
+
+// Which stored list comes next. A robot that lies already only rests its limb: the list would first raise the body.
+void Core::play_lying() {
+  const bool lies = posture() == Posture::lying;
+  if (playing_ == Playing::nothing) {
+    // Servos of which no target is known, or that do not hold, start from where they are.
+    for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+      const JointHealth& joint = health_.joint(j);
+      if ((known_[j] && joint.should_hold && joint.holding != false) || !joint.position) continue;
+      player_.set_target(j, std::clamp(*joint.position, robot_.joints[j].low, robot_.joints[j].high));
+      known_.set(j);
+    }
+    if (lies || rest_limb_first_) {
+      playing_ = Playing::rest_limb;
+      player_.play(player_.list(robot_.rest_limb));
+      if (lies) rest_limb_first_ = false;
+      return;
+    }
+  }
+  playing_ = Playing::lie_down;
+  rest_limb_first_ = false;
+  stood_up_ = false;
+  player_.play(player_.list(robot_.lie_down));
+}
+
+JointSet Core::advance_lying(Time now) {
+  if (phase_ == LyingPhase::sound) {
+    if (now < phase_until_) {  // who holds goes on holding; who is limp waits until it has a target where it is
+      JointSet holding;
+      for (JointIndex j = 0; j < robot_.joints.size(); ++j) holding[j] = health_.joint(j).should_hold;
+      return holding;
+    }
+    phase_ = LyingPhase::motion;
+    play_lying();
+  }
+  if (phase_ == LyingPhase::motion) {
+    if (player_.finished() && playing_ == Playing::rest_limb && rest_limb_first_) play_lying();
+    if (!player_.finished()) {
+      player_.next(rounds_.number());
+      return all();
+    }
+    phase_ = LyingPhase::release;
+    phase_until_ = now + kLetGoFor;
+    let_go(all(), now);
+    return {};
+  }
+  const bool limp = health_.supply() == Supply::off || (letting_go_.none() && health_.force() == Force::limp);
+  if (!limp && now < phase_until_) return {};
+  if (!limp) out_.log("not every servo says that it has let go");
+  json more = {{"reason", lying_reason_.empty() ? std::string(reason::asked) : lying_reason_}};
+  end_permission(reason::lay_down, now);
+  lose_control(reason::lay_down, std::nullopt, now);
+  hold_everything();
+  stood_up_ = false;
+  status_ = stopped_ ? Status::stopped : Status::watching;
+  event(event::lay_down, more, now);
+  return {};
+}
+
+void Core::let_go(const JointSet& joints, Time now) {
+  driver_.let_go(joints, LimpPermit{});
+  health_.told_to_let_go(joints);
+  limiter_.forget(joints);
+  letting_go_ = joints;
+  let_go_again_ = now + kLetGoEvery;
+  let_go_tries_ = 0;
+  to_pin_ &= ~joints;
+  pinned_ &= ~joints;
+  if ((joints & robot_.carrying).any()) stood_up_ = false;
+}
+
+void Core::repeat_let_go(Time now) {
+  if (letting_go_.none()) return;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+    if (letting_go_[j] && (health_.joint(j).holding == false || health_.joint(j).failures >= kSilentReadings))
+      letting_go_.reset(j);
+  if (letting_go_.none() || now < let_go_again_) return;
+  if (++let_go_tries_ > 10) {
+    letting_go_.reset();
+    return;
+  }
+  driver_.let_go(letting_go_, LimpPermit{});
+  health_.told_to_let_go(letting_go_);
+  let_go_again_ = now + kLetGoEvery;
+}
+
+void Core::end(Time now) {
+  if (ending_program_) return;
+  ending_program_ = true;
+  out_.log("the guard is told to end");
+  if (status_ == Status::not_known || !holds()) {
+    ended_ = true;
+    return;
+  }
+  cancel_waiting({error::busy, {}, {}, {}}, now);
+  end_permission(reason::shutting_down, now);
+  if (status_ == Status::lying_down) {
+    lay_before_end_ = true;
+  } else {
+    lose_control(reason::shutting_down, std::nullopt, now);
+  }
+}
+
+void Core::sound(double seconds, Time /*now*/) { driver_.sound({seconds}); }
+
+// ---------------------------------------------------------------- posture
+
+bool Core::in_posture(const std::vector<Step>& list) const {
+  bool any = false;
+  std::map<JointIndex, double> last;
+  for (const Step& step : list)
+    for (const auto& [joint, angle] : step.joints)
+      if (robot_.carrying[joint]) last[joint] = angle;
+  for (const auto& [joint, angle] : last) {
+    const auto& position = health_.joint(joint).position;
+    if (!position || std::abs(*position - angle) > robot_.posture_within) return false;
+    any = true;
+  }
+  return any;
+}
+
+Posture Core::posture() const {
+  if (stood_up_) return Posture::standing;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+    if (robot_.carrying[j] && !health_.joint(j).position) return Posture::not_known;
+  if (in_posture(robot_.lie_down)) return Posture::lying;
+  if (in_posture(robot_.stand)) return Posture::standing;
+  return Posture::other;
+}
+
+bool Core::wants_plans() const {
+  if (!robot_.walks || gave_up_plans_ || last_plan_lease_.empty()) return false;
+  if (status_ == Status::settling) return !restart_ending_;
+  return armed_ && (status_ == Status::ready || (status_ == Status::moving && playing_ == Playing::nothing));
+}
+
+}  // namespace rospider::guard

@@ -87,6 +87,7 @@ REASONS: Mapping[str, str] = {
     "permission_ended": "The permission for the assistant ended.",
     "robot_restarted": "The safety program restarted.",
     "released": "The client gave control back.",
+    "supply_off": "The servos lost their power.",
     "stopped": "The robot was stopped.",
     "closed": "The connection closed.",
     # lying down by itself

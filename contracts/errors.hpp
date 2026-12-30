@@ -65,6 +65,7 @@ inline constexpr std::string_view new_key = "new_key";
 inline constexpr std::string_view permission_ended = "permission_ended";
 inline constexpr std::string_view robot_restarted = "robot_restarted";
 inline constexpr std::string_view released = "released";
+inline constexpr std::string_view supply_off = "supply_off";
 inline constexpr std::string_view stopped = "stopped";
 inline constexpr std::string_view closed = "closed";
 inline constexpr std::string_view nobody = "nobody";

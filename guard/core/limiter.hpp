@@ -1,0 +1,34 @@
+// The last check before a target leaves, and the only place where SafeTargets are made (10.5).
+#pragma once
+
+#include <vector>
+
+#include "core/health.hpp"
+#include "core/robot.hpp"
+#include "core/safe_targets.hpp"
+
+namespace rospider::guard {
+
+struct Targets {
+  RoundNumber round = -1;  // for which round they were worked out
+  Angles angles;
+  JointSet joints;  // which of them are to be sent
+};
+
+class Limiter {
+ public:
+  explicit Limiter(const Robot& robot) : robot_(robot), last_(robot.joints.size()), known_() {}
+
+  // Every target inside its limits, and one round's step away from the target sent last or from where the joint is.
+  // A target that is not is brought there and its joint noted in `changed`: a fault of our own software.
+  SafeTargets check(const Targets& targets, const Health& health, RoundNumber now, JointSet& changed);
+
+  void forget(const JointSet& joints) { known_ &= ~joints; }  // the servo let go: its last target counts no more
+
+ private:
+  const Robot& robot_;
+  Angles last_;
+  JointSet known_;
+};
+
+}  // namespace rospider::guard

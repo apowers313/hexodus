@@ -1,0 +1,358 @@
+#include "core/messages.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <initializer_list>
+#include <map>
+#include <nlohmann/json.hpp>
+#include <set>
+
+#include "errors.hpp"
+
+namespace rospider::guard {
+
+using nlohmann::json;
+
+namespace {
+
+constexpr std::int64_t kBig = (std::int64_t{1} << 53) - 1;
+
+struct Wrong {  // thrown inside this file only
+  std::string part;
+};
+
+const std::map<std::string, Type, std::less<>> kTypes = {
+    {"hello", Type::hello},
+    {"take", Type::take},
+    {"release", Type::release},
+    {"keep", Type::keep},
+    {"allow_assistant", Type::allow_assistant},
+    {"end_permission", Type::end_permission},
+    {"arm", Type::arm},
+    {"wish", Type::wish},
+    {"stand", Type::stand},
+    {"lie_down", Type::lie_down},
+    {"motors_off", Type::motors_off},
+    {"clear_stop", Type::clear_stop},
+    {"stop", Type::stop},
+    {"show", Type::show},
+    {"lock", Type::lock},
+    {"plan", Type::plan},
+};
+const std::set<std::string, std::less<>> kElsewhere = {"ask", "not_now", "visible"};  // of the web program's own
+
+bool allowed(Door door, Type type) {
+  switch (door) {
+    case Door::web:
+      return type != Type::lock && type != Type::plan;
+    case Door::ros:
+      switch (type) {
+        case Type::hello:
+        case Type::take:
+        case Type::release:
+        case Type::keep:
+        case Type::arm:
+        case Type::wish:
+        case Type::stand:
+        case Type::lie_down:
+        case Type::stop:
+          return true;
+        default:
+          return false;
+      }
+    case Door::watch:
+      return type == Type::hello || type == Type::stop;
+    case Door::service:
+      return type == Type::hello || type == Type::lock;
+    case Door::motion:
+      return type == Type::hello || type == Type::plan;
+  }
+  return false;
+}
+
+// The number of characters of a printable text; -1 when it holds something that is not. The JSON reader has already
+// refused text that is no UTF-8.
+int printable(std::string_view text) {
+  int count = 0;
+  for (std::size_t i = 0; i < text.size(); ++count) {
+    const auto byte = static_cast<unsigned char>(text[i]);
+    const std::size_t length = byte < 0x80 ? 1U : byte < 0xE0 ? 2U : byte < 0xF0 ? 3U : 4U;
+    if (i + length > text.size()) return -1;
+    std::uint32_t code = length == 1 ? byte : byte & (0xFFU >> (length + 1));
+    for (std::size_t k = 1; k < length; ++k) code = code << 6U | (static_cast<unsigned char>(text[i + k]) & 0x3FU);
+    if (code < 0x20 || (code >= 0x7F && code <= 0x9F) || (code >= 0x2028 && code <= 0x202E) ||
+        (code >= 0x2066 && code <= 0x2069))
+      return -1;
+    i += length;
+  }
+  return count;
+}
+
+bool is_hex(std::string_view text, std::size_t low, std::size_t high) {
+  return text.size() >= low && text.size() <= high &&
+         std::ranges::all_of(text, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+}
+
+bool is_joint_name(std::string_view text) {
+  return !text.empty() && text.size() <= 40 && text[0] >= 'a' && text[0] <= 'z' &&
+         std::ranges::all_of(text, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
+}
+
+double real(const json& value, const std::string& part) {
+  if (!value.is_number()) throw Wrong{part};
+  const double number = value.get<double>();
+  if (!std::isfinite(number)) throw Wrong{part};
+  return number;
+}
+
+std::array<double, 3> three(const json& value, const std::string& part) {
+  if (!value.is_array() || value.size() != 3) throw Wrong{part};
+  return {real(value[0], part), real(value[1], part), real(value[2], part)};
+}
+
+// The fields of one object. Every field that is read is counted, so that done() finds unknown ones.
+class Fields {
+ public:
+  explicit Fields(const json& object) : object_(object) {
+    if (!object.is_object()) throw Wrong{""};
+  }
+
+  const json* find(const char* name) {
+    const auto found = object_.find(name);
+    if (found == object_.end()) return nullptr;
+    seen_.insert(name);
+    return &*found;
+  }
+  const json& need(const char* name) {
+    const json* value = find(name);
+    if (value == nullptr) throw Wrong{name};
+    return *value;
+  }
+
+  std::int64_t whole(const char* name, std::int64_t low, std::int64_t high) {
+    return whole(need(name), name, low, high);
+  }
+  static std::int64_t whole(const json& value, const char* name, std::int64_t low, std::int64_t high) {
+    if (!value.is_number_integer()) throw Wrong{name};
+    if (value.is_number_unsigned() && value.get<std::uint64_t>() > static_cast<std::uint64_t>(high)) throw Wrong{name};
+    const auto number = value.get<std::int64_t>();
+    if (number < low || number > high) throw Wrong{name};
+    return number;
+  }
+  bool yes(const char* name, bool otherwise) {
+    const json* value = find(name);
+    if (value == nullptr) return otherwise;
+    if (!value->is_boolean()) throw Wrong{name};
+    return value->get<bool>();
+  }
+  const std::string& text(const char* name) {
+    const json& value = need(name);
+    if (!value.is_string()) throw Wrong{name};
+    return value.get_ref<const std::string&>();
+  }
+  template <typename Check>
+  std::string text(const char* name, Check check) {
+    const std::string& value = text(name);
+    if (!check(value)) throw Wrong{name};
+    return value;
+  }
+  template <typename Check>
+  std::optional<std::string> maybe(const char* name, Check check) {
+    if (!object_.contains(name)) return std::nullopt;
+    return text(name, check);
+  }
+
+  void done() const {
+    for (const auto& [name, value] : object_.items())
+      if (!seen_.contains(name)) throw Wrong{is_joint_name(name) ? name : ""};
+  }
+
+ private:
+  const json& object_;
+  std::set<std::string, std::less<>> seen_;
+};
+
+bool is_lease(std::string_view text) { return is_hex(text, 6, 32); }
+bool is_reason(std::string_view text) {
+  const int length = printable(text);
+  return length >= 0 && length <= 200;
+}
+
+Angles angles(const json& value, const char* name) {
+  if (!value.is_array() || value.empty() || value.size() > kMaxJoints) throw Wrong{name};
+  Angles result;
+  result.reserve(value.size());
+  for (const json& entry : value) result.push_back(real(entry, name));
+  return result;
+}
+
+Plan plan(Fields& fields, const std::string& lease) {
+  Plan plan;
+  plan.round = fields.whole("for", 0, kBig);
+  plan.lease = lease;
+  plan.first = angles(fields.need("q1"), "q1");
+  plan.second = angles(fields.need("q2"), "q2");
+  const json& ending = fields.need("ending");
+  if (!ending.is_array() || ending.size() < 2 || ending.size() > 5) throw Wrong{"ending"};
+  for (const json& entry : ending) {
+    Fields point(entry);
+    const double seconds = real(point.need("s"), "ending");
+    if (!(seconds > 0 && seconds <= 5)) throw Wrong{"ending"};
+    plan.ending.push_back({seconds, angles(point.need("q"), "ending")});
+    point.done();
+  }
+  plan.velocity = three(fields.need("velocity_estimate"), "velocity_estimate");
+  if (!fields.need("done").is_boolean()) throw Wrong{"done"};
+  plan.done = fields.yes("done", false);
+  plan.gripped = fields.yes("gripped", false);
+  return plan;
+}
+
+void read_wish(Fields& fields, Command& command) {
+  if (const json* velocity = fields.find("velocity")) command.velocity = three(*velocity, "velocity");
+  if (const json* pose = fields.find("pose")) {
+    Fields parts(*pose);
+    const char* const names[] = {"height", "roll", "pitch"};
+    for (std::size_t i = 0; i < 3; ++i)
+      if (const json* value = parts.find(names[i])) command.pose.at(i) = real(*value, names[i]);
+    parts.done();
+  }
+  if (const json* joints = fields.find("joints")) {
+    if (!joints->is_object() || joints->size() > kMaxJoints) throw Wrong{"joints"};
+    for (const auto& [name, value] : joints->items()) {
+      if (!is_joint_name(name)) throw Wrong{"joints"};
+      command.targets.emplace_back(name, real(value, name));
+    }
+  }
+  if (const json* within = fields.find("within")) command.within = real(*within, "within");
+  if (!(command.within >= 0.033 && command.within <= 0.5)) throw Wrong{"within"};
+}
+
+void read_joints(Fields& fields, Command& command) {
+  const json* joints = fields.find("joints");
+  if (joints == nullptr) return;
+  if (!joints->is_array() || joints->empty() || joints->size() > kMaxJoints) throw Wrong{"joints"};
+  command.joints.emplace();
+  for (const json& name : *joints) {
+    if (!name.is_string() || !is_joint_name(name.get_ref<const std::string&>())) throw Wrong{"joints"};
+    command.joints->push_back(name.get<std::string>());
+  }
+}
+
+void read_by(Fields& fields, Command& command) {
+  const json* by = fields.find("by");
+  if (by == nullptr) return;
+  Fields party(*by);
+  const std::string kind = party.text("kind", [](std::string_view text) {
+    return text == "page" || text == "program" || text == "ros" || text == "assistant" || text == "button" ||
+           text == "guard";
+  });
+  command.by = Party{kind, party.text("name", is_name)};
+}
+
+Command read(Door door, Type type, Fields& fields) {
+  Command command;
+  command.type = type;
+  fields.whole("v", 1, 1);
+  if (type != Type::plan) {
+    if (const json* id = fields.find("id")) command.id = Fields::whole(*id, "id", 0, kBig);
+  }
+  switch (type) {
+    case Type::hello:
+      if (door == Door::web) {
+        command.kind = fields.maybe(
+            "kind", [](std::string_view text) { return text == "page" || text == "program" || text == "assistant"; });
+      }
+      command.name = fields.maybe("name", is_name);
+      command.state = fields.yes("state", true);
+      break;
+    case Type::take:
+      command.seen = fields.whole("seen", 0, kBig);
+      command.from_other = fields.yes("from_other", false);
+      command.name = fields.maybe("name", is_name);
+      break;
+    case Type::release:
+      command.lease = fields.text("lease", is_lease);
+      break;
+    case Type::arm:
+      command.on_stand = fields.yes("on_stand", false);
+      [[fallthrough]];
+    case Type::keep:
+    case Type::stand:
+      command.lease = fields.text("lease", is_lease);
+      command.seen = fields.whole("seen", 0, kBig);
+      break;
+    case Type::wish:
+      command.lease = fields.text("lease", is_lease);
+      command.seen = fields.whole("seen", 0, kBig);
+      read_wish(fields, command);
+      break;
+    case Type::lie_down:
+      command.seen = fields.whole("seen", 0, kBig);
+      command.lease = fields.maybe("lease", is_lease);
+      command.on_stand = fields.yes("on_stand", false);
+      break;
+    case Type::motors_off:
+      command.seen = fields.whole("seen", 0, kBig);
+      read_joints(fields, command);
+      command.on_stand = fields.yes("on_stand", false);
+      command.code = fields.maybe("code", [](std::string_view text) { return is_hex(text, 8, 8); });
+      break;
+    case Type::clear_stop:
+      command.seen = fields.whole("seen", 0, kBig);
+      break;
+    case Type::allow_assistant:
+      command.seen = fields.whole("seen", 0, kBig);
+      command.client = fields.whole("client", 1, kBig);
+      break;
+    case Type::stop:
+      command.reason = fields.maybe("reason", is_reason).value_or("");
+      if (door == Door::web) read_by(fields, command);
+      break;
+    case Type::show:
+      command.text = fields.text("text", [](std::string_view text) {
+        return text.size() <= 18 && std::ranges::all_of(text, [](char c) { return c >= ' ' && c <= '~'; });
+      });
+      break;
+    case Type::plan:
+      command.lease = fields.text("lease", is_lease);
+      command.plan = plan(fields, *command.lease);
+      break;
+    case Type::end_permission:
+    case Type::lock:
+      break;
+  }
+  fields.done();
+  return command;
+}
+
+}  // namespace
+
+bool is_name(std::string_view text) {
+  const int length = printable(text);
+  return length >= 1 && length <= 40;
+}
+
+Parsed parse(Door door, std::string_view line) {
+  Parsed result;
+  result.error = error::bad_message;
+  const json message = json::parse(line, nullptr, false);
+  if (!message.is_object()) return result;
+  try {
+    if (const auto id = message.find("id"); id != message.end() && id->is_number_integer())
+      result.id = Fields::whole(*id, "id", 0, kBig);
+    Fields fields(message);
+    const std::string& name = fields.text("t");
+    const auto type = kTypes.find(name);
+    if (type == kTypes.end() || !allowed(door, type->second)) {
+      if (type != kTypes.end() || kElsewhere.contains(name)) result.error = error::not_allowed;
+      return result;
+    }
+    result.command = read(door, type->second, fields);
+  } catch (const Wrong& wrong) {
+    result.part = wrong.part;
+  }
+  return result;
+}
+
+}  // namespace rospider::guard

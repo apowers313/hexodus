@@ -1,0 +1,42 @@
+#include "core/limiter.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace rospider::guard {
+
+SafeTargets Limiter::check(const Targets& targets, const Health& health, RoundNumber now, JointSet& changed) {
+  SafeTargets safe;
+  if (targets.joints.none()) return safe;
+  if (targets.round != now || targets.angles.size() != robot_.joints.size()) {
+    changed |= targets.joints;
+    return safe;  // old or incomplete: nothing is sent, the servos hold
+  }
+  safe.targets_.reserve(robot_.joints.size());
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    if (!targets.joints[j]) continue;
+    const Joint& joint = robot_.joints[j];
+    const double wanted = targets.angles[j];
+    const auto measured = health.joint(j).position;
+    if (!std::isfinite(wanted) || (!known_[j] && !measured)) {
+      changed.set(j);
+      continue;
+    }
+    double angle = std::clamp(wanted, joint.low, joint.high);
+    const double step = joint.speed * robot_.round_seconds + 2 * kRounding;
+    const bool from_last = known_[j] && std::abs(angle - last_[j]) <= step;
+    const bool from_here =
+        measured && std::abs(angle - std::clamp(*measured, joint.low, joint.high)) <= std::max(step, joint.keep_within);
+    if (!from_last && !from_here) {
+      const double from = known_[j] ? last_[j] : std::clamp(*measured, joint.low, joint.high);
+      angle = std::clamp(angle, from - step, from + step);
+    }
+    if (std::abs(angle - wanted) > kRounding) changed.set(j);
+    last_[j] = angle;
+    known_.set(j);
+    safe.targets_.push_back({j, angle});
+  }
+  return safe;
+}
+
+}  // namespace rospider::guard

@@ -1,0 +1,206 @@
+#include "core/player.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "errors.hpp"
+
+namespace rospider::guard {
+
+namespace {
+constexpr double kSame = 2e-4;         // radians; the rounding of a message
+constexpr double kPartOfRound = 1e-3;  // rounding of seconds to rounds
+}  // namespace
+
+RoundNumber Path::length() const {
+  return points.empty() ? 0 : static_cast<RoundNumber>(std::ceil(points.back().at - kPartOfRound));
+}
+
+Angles Path::at(RoundNumber where) const {
+  const Angles* before = &from;
+  double begin = 0;
+  const auto now = static_cast<double>(where);
+  for (const Point& point : points) {
+    if (now < point.at - kPartOfRound) {
+      const double part = (now - begin) / (point.at - begin);
+      Angles result(from.size());
+      for (std::size_t j = 0; j < result.size(); ++j)
+        result[j] = (*before)[j] + (point.angles[j] - (*before)[j]) * part;
+      return result;
+    }
+    before = &point.angles;
+    begin = point.at;
+  }
+  return *before;
+}
+
+std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optional<RoundNumber> end_by) {
+  const std::size_t count = robot_.joints.size();
+  if (plan.round != now + 1 && plan.round != now) return PlanFault{plan_check::wrong_round, {}};
+
+  std::vector<Angles*> all = {&plan.first, &plan.second};
+  for (WayPoint& point : plan.ending) all.push_back(&point.angles);
+  for (const Angles* angles : all)
+    if (angles->size() != count) return PlanFault{plan_check::wrong_length, {}};
+
+  for (Angles* angles : all)
+    for (JointIndex j = 0; j < count; ++j) {
+      const Joint& joint = robot_.joints[j];
+      double& angle = (*angles)[j];
+      if (!(angle >= joint.low - kSame && angle <= joint.high + kSame)) return PlanFault{plan_check::limits, j};
+      angle = std::clamp(angle, joint.low, joint.high);
+    }
+  for (const Angles* angles : all)
+    for (const PairLimit& pair : robot_.pairs)
+      if (pair.a * (*angles)[pair.first] + pair.b * (*angles)[pair.second] > pair.max + 2 * kSame)
+        return PlanFault{plan_check::pair_limit, pair.first};
+
+  double before = 0;
+  for (const WayPoint& point : plan.ending) {
+    if (point.seconds <= before) return PlanFault{plan_check::not_at_rest, {}};
+    before = point.seconds;
+  }
+  const auto too_fast = [&](const Angles& a, const Angles& b, double seconds) -> std::optional<PlanFault> {
+    for (JointIndex j = 0; j < count; ++j)
+      if (std::abs(b[j] - a[j]) > robot_.joints[j].speed * seconds + kRounding) return PlanFault{plan_check::speed, j};
+    return std::nullopt;
+  };
+  const double round = robot_.round_seconds;
+  // A plan that comes late is used from its second target on, so the step to that one counts.
+  if (plan.round > now)
+    if (auto fault = too_fast(targets_, plan.first, round)) return fault;
+  if (auto fault = too_fast(plan.round > now ? plan.first : targets_, plan.second, round)) return fault;
+  const Angles* from = &plan.second;
+  before = 0;
+  for (const WayPoint& point : plan.ending) {
+    if (auto fault = too_fast(*from, point.angles, point.seconds - before)) return fault;
+    from = &point.angles;
+    before = point.seconds;
+  }
+
+  if (before > robot_.max_ending + kPartOfRound * round) return PlanFault{plan_check::too_long, {}};
+  if (end_by) {
+    // At rest from the first way point on after which nothing changes.
+    const Angles& last = plan.ending.back().angles;
+    RoundNumber rest = plan.round;
+    if (!rests_at(plan, last, true)) {
+      rest = plan.round + 1;
+      if (!rests_at(plan, last, false)) {
+        double seconds = 0;
+        for (std::size_t i = plan.ending.size(); i-- > 0;) {
+          const Angles& angles = plan.ending[i].angles;
+          if (!std::ranges::equal(angles, last, [](double a, double b) { return std::abs(a - b) <= kSame; })) break;
+          seconds = plan.ending[i].seconds;
+        }
+        rest += static_cast<RoundNumber>(std::ceil(seconds / round - 0.05));
+      }
+    }
+    if (rest > *end_by) return PlanFault{plan_check::too_long, {}};
+  }
+  next_ = std::move(plan);
+  return std::nullopt;
+}
+
+bool Player::rests_at(const Plan& plan, const Angles& where, bool with_first) const {
+  const auto same = [&](const Angles& angles) {
+    return std::ranges::equal(angles, where, [](double a, double b) { return std::abs(a - b) <= kSame; });
+  };
+  return (!with_first || same(plan.first)) && same(plan.second) &&
+         std::ranges::all_of(plan.ending, [&](const WayPoint& point) { return same(point.angles); });
+}
+
+Path Player::ending_of(const Plan& plan, const Angles& from) const {
+  Path path{from, {}, 0};
+  // From the first target the way to the first way point is up to a round longer than from the second.
+  double seconds = plan.ending.front().seconds;
+  for (JointIndex j = 0; j < from.size(); ++j)
+    seconds = std::max(seconds, std::abs(plan.ending.front().angles[j] - from[j]) / robot_.joints[j].speed);
+  const double later = seconds - plan.ending.front().seconds;
+  for (const WayPoint& point : plan.ending)
+    path.points.push_back({(point.seconds + later) / robot_.round_seconds, point.angles});
+  return path;
+}
+
+Player::Used Player::next(RoundNumber round) {
+  if (next_ && next_->round <= round) {
+    plan_ = std::move(next_);
+    next_.reset();
+    path_.reset();
+  }
+  if (path_) {
+    if (path_->position < path_->length()) targets_ = path_->at(++path_->position);
+    return plan_ ? Used::ending : Used::list;
+  }
+  if (!plan_) return Used::none;
+  if (plan_->round == round) {
+    targets_ = plan_->first;
+    return Used::first;
+  }
+  if (plan_->round + 1 == round) {
+    targets_ = plan_->second;
+    return Used::second;
+  }
+  path_ = ending_of(*plan_, targets_);
+  return next(round);
+}
+
+void Player::hold() {
+  plan_.reset();
+  next_.reset();
+  path_.reset();
+}
+
+void Player::begin_ending() {
+  next_.reset();
+  if (path_ || !plan_) return;
+  path_ = ending_of(*plan_, targets_);
+}
+
+void Player::play(const Path& path) {
+  hold();
+  path_ = path;
+  targets_ = path.from;
+}
+
+Path Player::list(const std::vector<Step>& steps) const {
+  Path path{targets_, {}, 0};
+  Angles from = targets_;
+  RoundNumber at = 0;
+  for (const Step& step : steps) {
+    Angles to = from;
+    double seconds = step.seconds;
+    for (const auto& [joint, angle] : step.joints) {
+      to[joint] = angle;
+      seconds = std::max(seconds, std::abs(angle - from[joint]) / robot_.joints[joint].speed);
+    }
+    at += static_cast<RoundNumber>(std::ceil(seconds / robot_.round_seconds - kPartOfRound));
+    path.points.push_back({static_cast<double>(at), to});
+    from = to;
+  }
+  return path;
+}
+
+std::optional<Path> Player::ending() const {
+  if (path_) {
+    if (path_->position >= path_->length()) return std::nullopt;
+    Path rest{targets_, {}, 0};
+    for (const Path::Point& point : path_->points)
+      if (const double at = point.at - static_cast<double>(path_->position); at > kPartOfRound)
+        rest.points.push_back({at, point.angles});
+    return rest;
+  }
+  if (!plan_ || rests_at(*plan_, targets_, false)) return std::nullopt;
+  return ending_of(*plan_, targets_);
+}
+
+RoundNumber Player::left() const {
+  if (path_) return path_->length() - path_->position;
+  const auto rest = ending();
+  return rest ? rest->length() : 0;
+}
+
+bool Player::finished() const { return left() <= 0; }
+
+bool Player::waiting_plan_rests() const { return next_ && rests_at(*next_, targets_, true); }
+
+}  // namespace rospider::guard

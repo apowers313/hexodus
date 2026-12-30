@@ -1,0 +1,504 @@
+// Every arrow of the state table (10.3), and its finer rules.
+#include <doctest.h>
+
+#include "errors.hpp"
+#include "world.hpp"
+
+using namespace rospider;
+using namespace rospider::guard;
+
+TEST_CASE("watched, stand up, walk, rest, lie down") {
+  Walking world;
+  CHECK(world.status() == "ready");
+  CHECK(world.board.servos[0].angle == doctest::Approx(0).epsilon(0.01));
+  world.walk(2);
+  CHECK(world.status() == "moving");
+  CHECK(world.page.state()["moved"][0].get<double>() > 0.15);
+  world.wish_for(world.page, 1, json::object());
+  CHECK(world.status() == "ready");
+  REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+  REQUIRE(world.until([&] { return world.status() == "watching"; }));
+  CHECK(world.page.state()["force"] == "limp");
+  CHECK(world.page.state()["posture"] == "lying");
+  CHECK_FALSE(world.page.state().contains("holder"));
+  CHECK(world.page.state()["last_end"]["reason"] == "lay_down");
+}
+
+TEST_CASE("nothing is sent before arming, and arming moves nothing") {
+  World world;
+  world.start();
+  TestClient page = world.new_page();
+  world.run(5);
+  CHECK(world.board.moves.empty());
+  world.board.servos[0].angle = 0.65;
+  page.take();
+  world.run(0.5);
+  CHECK(world.board.moves.empty());
+  page.arm();
+  world.run(0.3);
+  REQUIRE(world.board.moves.size() >= 4);
+  for (const auto& move : world.board.moves) CHECK(move.angle == doctest::Approx(world.board.servos[move.joint].angle));
+  CHECK(page.state()["status"] == "ready");
+  CHECK(world.board.sounds.empty());
+}
+
+TEST_CASE("arming keeps the last target of a joint that sagged a little") {
+  Walking world;
+  world.page.tell({{"t", "release"}});
+  world.run(0.2);
+  CHECK(world.status() == "watching");
+  world.board.servos[1].goal = world.board.servos[1].angle = -0.015;  // sagged
+  world.board.servos[2].goal = world.board.servos[2].angle = -0.05;   // was moved
+  world.run(1);
+  world.page.lease.clear();
+  world.page.take();
+  world.page.arm();
+  world.run(0.1);
+  CHECK(world.page.state()["commanded"][1].get<double>() == doctest::Approx(0));
+  CHECK(world.page.state()["commanded"][2].get<double>() == doctest::Approx(-0.05));
+}
+
+TEST_CASE("arming names the joint that does not answer") {
+  World world;
+  world.start();
+  TestClient page = world.new_page();
+  world.run(2);
+  page.take();
+  world.board.servos[2].silent = true;
+  const auto id = page.next_id;
+  CHECK(page.ask({{"t", "arm"}}).is_null());
+  REQUIRE(world.until([&] { return !page.result(id).is_null(); }));
+  CHECK(page.result(id)["error"] == "joint_silent");
+  CHECK(page.result(id)["part"] == "leg_c");
+  CHECK(page.state()["status"] == "watching");
+}
+
+TEST_CASE("arming refuses a joint far outside its limits, and pulls in one that is hardly outside") {
+  json settings = test_settings();
+  settings["joint"]["hand"]["limits"] = {-0.5, 0.5};
+  World world(test_robot(), settings);
+  world.start();
+  TestClient page = world.new_page();
+  world.board.servos[3].angle = 0.6;
+  world.run(2);
+  page.take();
+  auto id = page.next_id;
+  page.ask({{"t", "arm"}});
+  world.run(2);
+  CHECK(page.result(id)["error"] == "outside_limits");
+  CHECK(page.result(id)["part"] == "hand");
+  CHECK(page.result(id)["allowed"] == json{-0.5, 0.5});
+  CHECK(world.board.moves.empty());
+  world.board.servos[3].angle = 0.51;
+  world.run(1);
+  page.arm();
+  world.run(0.1);
+  CHECK(world.board.servos[3].goal == doctest::Approx(0.5));
+}
+
+TEST_CASE("silence while walking: the ending, then watching, then a sound and lying down") {
+  Walking world;
+  world.walk(1);
+  const Time last = world.clock.time;
+  REQUIRE(world.until([&] { return world.status() == "settling"; }));
+  CHECK(world.clock.time - last < 0.5);
+  REQUIRE(world.until([&] { return world.status() == "watching"; }));
+  CHECK(world.clock.time - last < 1.2);
+  CHECK(world.page.state()["last_end"]["reason"] == "silent");
+  CHECK(std::abs(world.board.servos[0].goal) < 1e-3);
+  CHECK(world.page.events("ending_played").size() == 1);
+  CHECK(world.board.sounds.empty());
+  const Time rest = world.clock.time;
+  REQUIRE(world.until([&] { return world.status() == "lying_down"; }));
+  CHECK(world.clock.time - rest == doctest::Approx(12).epsilon(0.02));
+  REQUIRE(world.board.sounds.size() == 1);
+  CHECK(world.board.sounds[0].first - rest == doctest::Approx(10).epsilon(0.02));
+  CHECK(world.board.sounds[0].second == 2);
+  REQUIRE(world.until([&] { return world.status() == "watching"; }));
+  CHECK(world.page.state()["force"] == "limp");
+  world.run(30);
+  CHECK(world.status() == "watching");
+  CHECK(world.board.sounds.size() == 1);
+}
+
+TEST_CASE("stop in mid-movement: a round of its own at once, end fixed, latched, cleared by a page that gets control") {
+  Walking world;
+  world.walk(1.02);
+  TestClient program = world.join(Door::ros);
+  const RoundNumber before = world.round();
+  const auto asked = world.rounds_for_motion.size();
+  const int brakes = world.board.brakes;
+  CHECK(program.ask({{"t", "stop"}, {"reason", "enough"}})["ok"] == true);
+  CHECK(world.round() == before + 1);
+  CHECK(world.board.brakes == brakes + 1);
+  REQUIRE(world.rounds_for_motion.size() == asked + 1);
+  json round = world.rounds_for_motion.back();
+  CHECK(round["wish"]["velocity"] == json{0.0, 0.0, 0.0});
+  CHECK_FALSE(round["wish"]["pose"].contains("height"));
+  const auto end_by = round["end_by"].get<RoundNumber>();
+  const Time stopped = world.clock.time;
+  REQUIRE(world.until([&] { return world.status() == "stopped"; }));
+  CHECK(world.round() <= end_by + 1);
+  CHECK(world.clock.time - stopped < 0.75);
+  json stop = world.page.state()["last_stop"];
+  CHECK(stop["round"] == before + 1);
+  CHECK(stop["by"] == json{{"kind", "ros"}, {"name", "ros"}});
+  CHECK(stop["reason"] == "enough");
+  CHECK(world.page.state()["holder"].is_null());
+  CHECK(world.page.ask({{"t", "wish"}})["error"] == "stopped");
+  CHECK(world.page.ask({{"t", "take"}})["error"] == "stopped");
+  CHECK(world.page.ask({{"t", "take"}})["reason"] == "enough");
+
+  // Clearing: only for somebody who has seen this stop. It moves nothing and gives control.
+  CHECK(program.ask({{"t", "take"}})["error"] == "stopped");
+  CHECK(world.page.ask({{"t", "clear_stop"}, {"seen", before}})["error"] == "newer_stop");
+  const auto moves = world.board.moves.size();
+  const auto id = world.page.next_id;
+  world.page.ask({{"t", "clear_stop"}});
+  REQUIRE(world.until([&] { return !world.page.result(id).is_null(); }));
+  CHECK(world.page.result(id)["ok"] == true);
+  CHECK(world.page.result(id)["lease"].is_string());
+  world.run(0.2);
+  CHECK(world.status() == "watching");
+  CHECK(world.page.state()["holder"]["kind"] == "page");
+  CHECK(world.board.moves.size() == moves);
+  CHECK(world.page.ask({{"t", "clear_stop"}})["error"] == "not_stopped");
+}
+
+TEST_CASE("stop while standing still, while watched, and from somebody who said no hello") {
+  Walking world;
+  const ClientNumber stranger = 500;
+  REQUIRE(world.core->connected(stranger, Door::watch, world.clock.time));
+  world.line(stranger, R"({"t":"stop","v":1,"id":1})");
+  world.run(0.1);
+  CHECK(world.status() == "stopped");
+  CHECK(world.heard[stranger].back()["ok"] == true);
+  CHECK(world.page.state()["last_stop"]["reason"] == "asked");
+}
+
+TEST_CASE("a person's stop is not followed by lying down, another one is") {
+  Walking world;
+  SUBCASE("person") {
+    world.page.tell({{"t", "stop"}, {"reason", "stop_button"}});
+    world.run(60);
+    CHECK(world.status() == "stopped");
+    CHECK(world.page.state()["force"] == "holding");
+  }
+  SUBCASE("program") {
+    TestClient program = world.join(Door::web, "program", "script");
+    program.tell({{"t", "stop"}});
+    world.run(20);
+    CHECK(world.status() == "stopped");  // latched, but it lies
+    CHECK(world.page.state()["force"] == "limp");
+    CHECK(world.page.state()["posture"] == "lying");
+  }
+}
+
+TEST_CASE("stop while standing up halts at once; standing up again needs the lying posture") {
+  World world;
+  world.start();
+  TestClient page = world.new_page();
+  world.run(2);
+  page.take();
+  page.arm();
+  CHECK(page.ask({{"t", "stand"}})["ok"] == true);
+  for (int i = 0; i < 15; ++i) {
+    page.tell({{"t", "keep"}});
+    world.run(0.05);
+  }
+  CHECK(page.state()["status"] == "moving");
+  CHECK(page.state()["playing"] == "stand");
+  CHECK(page.ask({{"t", "wish"}, {"velocity", {0.1, 0.0, 0.0}}})["error"] == "busy");
+  page.tell({{"t", "stop"}});
+  world.run(0.2);
+  CHECK(page.state()["status"] == "stopped");
+  const double held = world.board.servos[0].angle;
+  CHECK(held > 0.05);
+  CHECK(held < 0.65);
+  world.run(2);
+  CHECK(world.board.servos[0].angle == doctest::Approx(held).epsilon(0.05));
+  const auto id = page.next_id;
+  page.ask({{"t", "clear_stop"}});
+  world.run(1);
+  page.lease = page.result(id)["lease"];
+  page.arm();
+  CHECK(page.ask({{"t", "stand"}})["error"] == "wrong_posture");
+  CHECK(page.state()["cannot"]["stand"] == "wrong_posture");
+}
+
+TEST_CASE("standing up: keep stands in for the wish, silence halts it, an empty wish ends it with control kept") {
+  World world;
+  world.start();
+  TestClient page = world.new_page();
+  world.run(2);
+  page.take();
+  page.arm();
+  page.ask({{"t", "stand"}});
+  SUBCASE("silence") {
+    REQUIRE(world.until([&] { return page.state()["status"] == "watching"; }, 1));
+    CHECK(page.state()["last_end"]["reason"] == "silent");
+  }
+  SUBCASE("an empty wish") {
+    world.run(0.3);
+    CHECK(page.ask({{"t", "wish"}})["ok"] == true);
+    world.run(0.1);
+    CHECK(page.state()["status"] == "ready");
+    CHECK(page.state()["holder"]["kind"] == "page");
+  }
+}
+
+TEST_CASE("a program that stands the robot up is heard first") {
+  World world;
+  world.start();
+  TestClient ros = world.join(Door::ros);
+  world.run(2);
+  ros.take();
+  ros.arm();
+  const auto moves = world.board.moves.size();
+  CHECK(ros.ask({{"t", "stand"}})["ok"] == true);
+  REQUIRE(world.board.sounds.size() == 1);
+  world.run(0.4);
+  for (std::size_t i = moves; i < world.board.moves.size(); ++i)
+    CHECK(world.board.moves[i].angle == doctest::Approx(world.board.servos[world.board.moves[i].joint].angle));
+}
+
+TEST_CASE("standing up while standing succeeds and moves nothing") {
+  Walking world;
+  const auto goal = world.board.servos[1].goal;
+  CHECK(world.page.ask({{"t", "stand"}})["ok"] == true);
+  world.run(0.2);
+  CHECK(world.status() == "ready");
+  CHECK(world.board.servos[1].goal == goal);
+}
+
+TEST_CASE("lying down out of a walk: first at rest, then down") {
+  Walking world;
+  world.walk(1);
+  CHECK(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+  world.run(0.05);
+  CHECK(world.status() == "settling");
+  REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 2));
+  REQUIRE(world.until([&] { return world.status() == "watching"; }));
+  CHECK(world.page.state()["force"] == "limp");
+  const auto events = world.page.events("lying_down");
+  REQUIRE(events.size() == 1);
+  CHECK(events[0]["reason"] == "asked");
+  CHECK(events[0]["by"]["name"] == "Laptop");
+}
+
+TEST_CASE("a page may lie the robot down when nobody is in control; others may not; a stop stays latched") {
+  Walking world;
+  TestClient other = world.new_page("Desktop");
+  TestClient program = world.join(Door::web, "program", "script");
+  CHECK(other.ask({{"t", "lie_down"}})["error"] == "held_by_other");
+  CHECK(other.ask({{"t", "lie_down"}})["holder"]["name"] == "Laptop");
+  world.page.tell({{"t", "stop"}});
+  world.run(0.2);
+  CHECK(program.ask({{"t", "lie_down"}})["error"] == "no_lease");
+  CHECK(other.ask({{"t", "lie_down"}})["ok"] == true);
+  world.run(5);
+  CHECK(world.status() == "stopped");
+  CHECK(world.page.state()["force"] == "limp");
+}
+
+TEST_CASE("stop while lying down holds the robot") {
+  Walking world;
+  world.page.ask({{"t", "lie_down"}});
+  world.run(1);
+  CHECK(world.status() == "lying_down");
+  CHECK(world.page.state()["playing"] == "lie_down");
+  world.page.tell({{"t", "stop"}});
+  world.run(0.1);
+  CHECK(world.status() == "stopped");
+  CHECK(world.board.releases.empty());
+  world.run(30);
+  CHECK(world.page.state()["force"] == "holding");
+}
+
+TEST_CASE("lying down with limp servos in the air: read all, hold, then down") {
+  World world;
+  world.board.servos[0].angle = 0.2;
+  world.start();
+  TestClient page = world.new_page();
+  world.run(3);
+  CHECK(page.state()["posture"] == "other");
+  const auto id = page.next_id;
+  page.ask({{"t", "lie_down"}});
+  world.run(6);
+  CHECK(page.result(id)["ok"] == true);
+  INFO(page.state().dump());
+  CHECK(page.state()["status"] == "watching");
+  CHECK(page.state()["posture"] == "lying");
+  CHECK(page.state()["force"] == "limp");
+}
+
+TEST_CASE("lying down when it lies limp already does nothing") {
+  World world;
+  world.start();
+  TestClient page = world.new_page();
+  world.run(3);
+  CHECK(page.ask({{"t", "lie_down"}})["ok"] == true);
+  world.run(3);
+  CHECK(world.board.moves.empty());
+}
+
+TEST_CASE("K1 stops, and only K2 clears that; K1 replaces every other stop") {
+  Walking world;
+  world.page.tell({{"t", "stop"}, {"reason", "stop_button"}});
+  world.run(0.3);
+  world.board.press(Button::stop);
+  world.run(0.3);
+  CHECK(world.page.state()["last_stop"]["by"]["kind"] == "button");
+  world.page.tell({{"t", "stop"}, {"reason", "later"}});
+  world.run(0.3);
+  CHECK(world.page.state()["last_stop"]["by"]["kind"] == "button");
+  CHECK(world.page.ask({{"t", "clear_stop"}})["error"] == "stopped_at_robot");
+  CHECK(world.page.state()["cannot"]["clear_stop"] == "stopped_at_robot");
+
+  const auto moves = world.board.moves.size();
+  world.board.press(Button::clear);
+  REQUIRE(world.until([&] { return world.status() == "watching"; }, 3));
+  CHECK(world.board.moves.size() == moves);
+  CHECK(world.page.state()["holder"].is_null());
+  REQUIRE(world.board.sounds.size() == 1);
+  CHECK(world.board.sounds[0].second == 2);
+  // For the time of the sound a program waits; a person at a page does not.
+  TestClient ros = world.join(Door::ros);
+  CHECK(ros.ask({{"t", "take"}})["error"] == "busy");
+  CHECK(world.page.ask({{"t", "take"}})["ok"] == true);
+  world.run(2.1);
+  CHECK(ros.ask({{"t", "take"}})["error"] == "held_by_other");
+}
+
+TEST_CASE("turning off the motors: only stopped, only a page, only after a confirmation") {
+  Walking world;
+  TestClient ros = world.join(Door::ros);
+  CHECK(world.page.ask({{"t", "motors_off"}})["error"] == "not_stopped");
+  CHECK(ros.ask({{"t", "motors_off"}})["error"] == "not_allowed");
+  world.page.tell({{"t", "stop"}});
+  world.run(0.3);
+  json first = world.page.ask({{"t", "motors_off"}});
+  CHECK(first["ok"] == true);
+  CHECK(first["drops"] == true);
+  CHECK(first["joints"].size() == 4);
+  world.run(0.2);
+  CHECK(world.board.releases.empty());
+  CHECK(world.page.ask({{"t", "motors_off"}, {"code", "00000000"}})["error"] == "too_old");
+  first = world.page.ask({{"t", "motors_off"}});
+  world.run(61);
+  CHECK(world.page.ask({{"t", "motors_off"}, {"code", first["code"]}})["error"] == "too_old");
+
+  json one = world.page.ask({{"t", "motors_off"}, {"joints", {"hand"}}});
+  CHECK(one["drops"] == false);
+  CHECK(world.page.ask({{"t", "motors_off"}, {"code", one["code"]}})["error"] == "too_old");  // for all joints now
+  CHECK(world.page.ask({{"t", "motors_off"}, {"joints", {"hand"}}, {"code", one["code"]}})["ok"] == true);
+  world.run(1);
+  CHECK(world.page.state()["force"] == "mixed");
+  CHECK(world.page.state()["holding"] == json{true, true, true, false});
+  CHECK(world.page.state()["posture"] == "standing");
+
+  first = world.page.ask({{"t", "motors_off"}});
+  CHECK(world.page.ask({{"t", "motors_off"}, {"code", first["code"]}})["ok"] == true);
+  world.run(1);
+  CHECK(world.page.state()["force"] == "limp");
+  CHECK(world.status() == "stopped");
+  CHECK(world.page.events("motors_off").size() == 2);
+  CHECK(world.page.ask({{"t", "motors_off"}, {"joints", {"tail"}}})["error"] == "not_supported");
+}
+
+TEST_CASE("walking and leaning need a finished stand-up; the hand does not") {
+  World world;
+  world.start();
+  world.start_motion();
+  TestClient page = world.new_page();
+  world.run(2);
+  page.take();
+  CHECK(page.ask({{"t", "wish"}, {"joints", {{"hand", 0.2}}}})["error"] == "not_armed");
+  page.arm();
+  world.run(0.2);
+  CHECK(page.ask({{"t", "wish"}, {"velocity", {0.1, 0.0, 0.0}}})["error"] == "wrong_posture");
+  CHECK(page.ask({{"t", "wish"}, {"pose", {{"height", 0.1}}}})["error"] == "wrong_posture");
+  CHECK(page.state()["cannot"]["walk"] == "wrong_posture");
+  CHECK_FALSE(page.state()["cannot"].contains("joints"));
+  world.wish_for(page, 1, {{"joints", {{"hand", 0.4}}}});
+  CHECK(world.board.servos[3].angle == doctest::Approx(0.4).epsilon(0.01));
+}
+
+TEST_CASE("a restart with notes: a latched stop stays, and a step is finished once") {
+  const auto folder = std::filesystem::path(ROSPIDER_ROOT) / "tmp/guard/notes";
+  std::filesystem::remove_all(folder);
+  std::filesystem::create_directories(folder);
+  World world(test_robot(), test_settings(), folder);
+  world.start();
+  world.start_motion();
+  TestClient page = world.new_page();
+  world.run(2);
+  world.stand_up(page);
+
+  SUBCASE("walking") {
+    world.wish_for(page, 1.3, {{"velocity", {0.1, 0.0, 0.0}}});
+    const double in_the_air = world.board.servos[0].goal;
+    REQUIRE(std::abs(in_the_air) > 0.02);
+    world.start();
+    page = world.new_page();
+    REQUIRE(world.until([&] { return page.state()["status"] == "settling"; }));
+    CHECK(world.board.sounds.back().second == 0.5);
+    REQUIRE(world.until([&] { return page.state()["status"] == "watching"; }, 3));
+    CHECK(world.board.servos[0].goal == doctest::Approx(0));
+    CHECK(page.events("ending_played").back()["reason"] == "robot_restarted");
+    const auto moves = world.board.moves.size();
+    world.start();  // a second restart plays nothing
+    page = world.new_page();
+    world.run(3);
+    CHECK(page.state()["status"] == "watching");
+    CHECK(world.board.moves.size() == moves);
+  }
+  SUBCASE("walking, too long ago") {
+    world.wish_for(page, 1.3, {{"velocity", {0.1, 0.0, 0.0}}});
+    world.start();
+    world.clock.time += 10;
+    const auto moves = world.board.moves.size();
+    page = world.new_page();
+    world.run(3);
+    CHECK(page.state()["status"] == "watching");
+    CHECK(world.board.moves.size() == moves);
+  }
+  SUBCASE("walking, but a joint is elsewhere") {
+    world.wish_for(page, 1.3, {{"velocity", {0.1, 0.0, 0.0}}});
+    world.board.servos[1].angle = world.board.servos[1].goal = 0.3;
+    world.start();
+    const auto moves = world.board.moves.size();
+    page = world.new_page();
+    world.run(3);
+    CHECK(page.state()["status"] == "watching");
+    CHECK(world.board.moves.size() == moves);
+  }
+  SUBCASE("stopped by K1") {
+    world.board.press(Button::stop);
+    world.run(0.3);
+    world.start();
+    page = world.new_page();
+    world.run(30);
+    CHECK(page.state()["status"] == "stopped");
+    CHECK(page.state()["last_stop"]["reason"] == "button_k1");
+    CHECK(page.state()["force"] == "holding");
+    world.board.press(Button::clear);
+    world.run(1);
+    CHECK(page.state()["status"] == "watching");
+    world.start();
+    page = world.new_page();
+    world.run(2);
+    CHECK(page.state()["status"] == "watching");
+  }
+  SUBCASE("a restart of the computer: a robot that stands was perhaps stopped") {
+    world.new_page("other");
+    world.boot = "99999999-89ab-cdef-0123-456789abcdef";
+    world.start();
+    page = world.new_page();
+    world.run(60);
+    CHECK(page.state()["status"] == "stopped");
+    CHECK(page.state()["last_stop"]["reason"] == "restarted");
+    CHECK(page.state()["force"] == "holding");
+  }
+  std::filesystem::remove_all(folder);
+}
