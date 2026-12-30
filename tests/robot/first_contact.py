@@ -6,9 +6,14 @@
 The robot stands with its body on a stand, all feet in the air. The robot's software is stopped first:
     systemctl stop rospider-guard
 
+Start it on the robot's own terminal, or over SSH inside tmux: then the script goes on when the connection drops, and
+"tmux attach" brings it back. Without tmux a lost connection ends the script. It tells the motors to stay where they
+are, but nobody watches them any more: support the arm and use the power switch.
+
 One step at a time. Before anything can move, the script says in plain words what will happen and waits for the word
-"go". While motors work, ANY KEY stops, and so does button K1 on the robot. Only the empty gripper is really moved, by
-at most 0.1 radians (6 degrees); all other motors at most take hold where they are.
+"go". While motors work, ANY KEY stops. Button K1 on the robot stops at any time, also while the script waits for an
+answer. Only the empty gripper is really moved, by at most 0.1 radians (6 degrees); all other motors at most take hold
+where they are.
 
 Every packet goes with its time to a file, one JSON object a line: {"t": seconds, "out" or "in": hex}, and between them
 "step", "answer" and "result". A calibration measured by hand is written beside it. Nothing is ever stored in a servo.
@@ -24,11 +29,14 @@ import json
 import math
 import os
 import select
+import shutil
+import signal
 import socket
 import struct
 import sys
 import termios
 import time
+import tomllib
 import tty
 from collections.abc import Callable, Generator, Iterator, Sequence
 from pathlib import Path
@@ -61,7 +69,34 @@ class GiveUp(Exception):
 
 
 class Quit(Exception):
-    pass
+    """The person, the system or a lost terminal ends the script."""
+
+
+def terminal_lost() -> None:
+    """Nobody reads any more: what is still said must not fail."""
+    nowhere = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(nowhere, fd)
+    os.close(nowhere)
+
+
+def ended_from_outside(number: int, _: object) -> None:
+    for one in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(one, signal.SIG_IGN)  # the end is not disturbed by a second one
+    if number == signal.SIGHUP:
+        terminal_lost()
+    raise Quit
+
+
+def typed() -> bytes:
+    """What was typed. Raises Quit when the terminal is gone."""
+    data = b""
+    with contextlib.suppress(OSError):
+        data = os.read(sys.stdin.fileno(), 1000)
+    if not data:
+        terminal_lost()
+        raise Quit
+    return data
 
 
 def crc8(data: bytes) -> int:
@@ -116,12 +151,12 @@ class Port:
 
     def __init__(self, path: str, log: Path) -> None:
         self.path = path
-        self._log = log.open("x", encoding="ascii")
+        self.log = log.open("x", encoding="ascii")
         self._buffer = bytearray()
         self.fd = -1
 
     def note(self, **what: Any) -> None:
-        self._log.write(json.dumps({"t": round(time.monotonic(), 6)} | what) + "\n")
+        self.log.write(json.dumps({"t": round(time.monotonic(), 6)} | what) + "\n")
 
     def open(self) -> float:
         """Returns when. Linux switches both control lines on as it opens a port; one call switches both off again.
@@ -143,8 +178,8 @@ class Port:
 
     def close(self) -> None:
         if self.fd >= 0:
-            os.close(self.fd)
-            self.fd = -1
+            fd, self.fd = self.fd, -1
+            os.close(fd)
             self.note(closed=self.path)
 
     def send(self, data: bytes) -> float:
@@ -172,8 +207,8 @@ class Port:
         return found
 
     def flush(self) -> None:
-        self._log.flush()
-        os.fsync(self._log.fileno())
+        self.log.flush()
+        os.fsync(self.log.fileno())
 
 
 class Robot:
@@ -193,12 +228,13 @@ class Robot:
     # ---------------------------------------------------------------- waiting
 
     def wait(self, seconds: float, until: Callable[[bytes], bool] = lambda _: False) -> bytes | None:
-        """Listens for so long, or until a packet fits. Everything that waits goes through here, so any key stops."""
+        """Listens for so long, or until a packet fits. All waiting goes through here, so a key or K1 stops."""
         end = time.monotonic() + seconds
         while (left := end - time.monotonic()) > 0:
             ready, _, _ = select.select([self.port.fd, *([sys.stdin] if self.keys else [])], [], [], left)
             if self.keys and sys.stdin in ready:
-                os.read(sys.stdin.fileno(), 100)
+                typed()
+                self.halt()
                 raise Stopped
             if self.port.fd in ready:
                 fits = None
@@ -217,8 +253,18 @@ class Robot:
         elif function == IMU and len(payload) == 24:
             self.imu.append((time.monotonic(), struct.unpack("<6f", payload)))
             del self.imu[:-2000]
-        elif function == BUTTON and payload == b"\x01\x01" and self.keys:
+        elif function == BUTTON and payload == b"\x01\x01" and (self.keys or self.sent):
+            self.halt()
             raise Stopped
+
+    def halt(self) -> None:
+        """All that have a target stay where they are."""
+        if self.sent:  # an order to a limp motor might wake it
+            if self.port.fd < 0:
+                self.port.open()
+            self.port.send(packet(SERVO_BUS, bytes((STOP, len(self.sent), *self.sent))))
+            self.sent.clear()
+        self.port.note(stopped=True)
 
     @contextlib.contextmanager
     def acting(self) -> Generator[None]:
@@ -230,38 +276,30 @@ class Robot:
         self.keys = True
         try:
             yield
-        except (Stopped, KeyboardInterrupt):
-            self.keys = False
-            if self.port.fd < 0:
-                self.port.open()
-            if self.sent:  # an order to a limp motor might wake it
-                self.port.send(packet(SERVO_BUS, bytes((STOP, len(self.sent), *self.sent))))
-                self.sent.clear()
-            self.port.note(stopped=True)
+        except KeyboardInterrupt:
+            self.halt()
             raise Stopped from None
         finally:
             self.keys = False
-            termios.tcsetattr(sys.stdin, termios.TCSAFLUSH, before)
+            with contextlib.suppress(termios.error):  # the terminal may be gone
+                termios.tcsetattr(sys.stdin, termios.TCSAFLUSH, before)
 
     def line(self, prompt: str, meanwhile: Callable[[], None] | None = None) -> str:
-        """One line from the keyboard. The board is listened to meanwhile, so that its reports do not pile up."""
+        """One line from the keyboard. The board is listened to meanwhile: for K1, and so that nothing piles up."""
         sys.stdout.write(prompt)
         sys.stdout.flush()
         while b"\n" not in self._typed:
             ready, _, _ = select.select([sys.stdin], [], [], 0)
             if ready:
-                data = os.read(sys.stdin.fileno(), 1000)
-                if not data:
-                    raise Quit
-                self._typed += data
+                self._typed += typed()
             elif self.port.fd < 0:
                 time.sleep(0.05)
             else:
                 if meanwhile:
                     meanwhile()
                 self.wait(0.05)
-        typed, self._typed = self._typed.split(b"\n", 1)
-        text = typed.decode("ascii", "replace").strip()
+        first, self._typed = self._typed.split(b"\n", 1)
+        text = first.decode("ascii", "replace").strip()
         self.port.note(answer=text, to=prompt.strip())
         return text
 
@@ -299,6 +337,18 @@ class Robot:
             _, value = self.ask(joint.servo, HOLDING)
             found[joint.name] = None if value is None else value != 0
         return found
+
+    def look_who_holds(self) -> dict[str, bool | None]:
+        """Of all joints; None: nobody knows, because the servo did not answer. Without supply none can hold."""
+        self.holds = True  # until the opposite is known
+        states = self.holding(self.joints)
+        if None in states.values():
+            self.volts = None
+            self.wait(3.0, lambda _: self.volts is not None)
+            if self.volts is not None and self.volts < SUPPLY_ON:
+                states.update(dict.fromkeys(states, False))
+        self.holds = any(value is not False for value in states.values())
+        return states
 
     # ---------------------------------------------------------------- orders
 
@@ -387,6 +437,10 @@ def spread(seconds: Sequence[float]) -> dict[str, float]:
         "p95": round(ms[int(0.95 * (len(ms) - 1))], 2),
         "most": round(ms[-1], 2),
     }
+
+
+def those(states: dict[str, bool | None], what: bool | None) -> str:
+    return ", ".join(name for name, value in states.items() if value is what) or "none"
 
 
 def ready_to_move(robot: Robot) -> None:
@@ -495,8 +549,8 @@ def moves_before_an_answer(robot: Robot) -> None:
             "waits for the moves before it, as the design assumes." if waits else "DOES NOT PROVE that moves were done."
         ),
     )
-    limp = [name for name, value in held.items() if not value]
-    result(robot, "held_after_target", held, f"Motors that do not hold after a target: {', '.join(limp) or 'none'}.")
+    text = f"Motors that do not hold after a target: {those(held, False)}. Without an answer: {those(held, None)}."
+    result(robot, "held_after_target", held, text)
 
 
 def how_a_servo_moves(robot: Robot) -> None:
@@ -566,7 +620,7 @@ def opening_the_port(robot: Robot) -> None:
             for joint in robot.joints:
                 most = max(most, abs(robot.angle(joint) - before[joint]))
             now = robot.holding(robot.joints)
-            lost = [name for name, value in now.items() if value != should[name]]
+            lost = [name for name, value in now.items() if {value, should[name]} == {True, False}]
             print(f"\r    opened {number + 1:3} times", end="", flush=True)
             if lost:
                 break
@@ -657,10 +711,11 @@ def after_power_on(robot: Robot) -> None:
     robot.line("    Switch it on again and press Enter. Keep holding the arm. ")
     robot.wait(1.0)
     robot.sent.clear()
-    states = robot.holding(robot.joints)
-    holding = [name for name, value in states.items() if value]
-    robot.holds = bool(holding)
-    result(robot, "holding_after_power_on", states, f"Motors that report holding after power-on: {holding or 'none'}.")
+    states = robot.look_who_holds()
+    text = (
+        f"Motors that report holding after power-on: {those(states, True)}. Without an answer: {those(states, None)}."
+    )
+    result(robot, "holding_after_power_on", states, text)
 
 
 def squeeze(robot: Robot) -> None:
@@ -672,6 +727,18 @@ def squeeze(robot: Robot) -> None:
         out.""",
     )
     ready_to_move(robot)
+    print("    BUTTON K1 lets the gripper go at any time, also at a question. So does q and Enter.")
+    try:
+        press(robot)
+    except BaseException:  # whatever happened, it must not go on pressing: it may be a finger
+        robot.halt()
+        robot.order(LET_GO, gripper)
+        print("\n    The gripper was told to let go.")
+        raise
+
+
+def press(robot: Robot) -> None:
+    gripper = robot.gripper
     found: list[dict[str, Any]] = []
     with robot.acting():
         [target] = robot.take_hold([gripper]).values()
@@ -688,15 +755,15 @@ def squeeze(robot: Robot) -> None:
         if touched is None:
             raise GiveUp("The gripper closed without meeting anything.")
     result(robot, "touched_at", round(touched, 3), f"It met something at {touched:.2f} rad.")
-    for press in (0.03, 0.05, 0.07, 0.09):
+    for more in (0.03, 0.05, 0.07, 0.09):
         with robot.acting():
-            target = max(touched - press, gripper.low, robot.angle(gripper) - LARGEST_STEP)
+            target = max(touched - more, gripper.low, robot.angle(gripper) - LARGEST_STEP)
             robot.move({gripper: target}, SHORTEST)
             robot.wait(2.0)
             behind = robot.angle(gripper) - target
             _, warm = robot.ask(gripper.servo, TEMPERATURE)
-        firm = yes(robot, f"Pressing {press} rad beyond the touch. Pull gently at the thing. Does it stay?")
-        found.append({"press": press, "behind": round(behind, 3), "temperature": warm, "firm": firm})
+        firm = yes(robot, f"Pressing {more} rad beyond the touch. Pull gently at the thing. Does it stay?")
+        found.append({"press": more, "behind": round(behind, 3), "temperature": warm, "firm": firm})
         if firm:
             break
     enough = next((f["press"] for f in found if f["firm"]), None)
@@ -716,12 +783,14 @@ def let_all_go(robot: Robot) -> None:
     go(robot, "The ARM goes limp. HOLD IT NOW with one hand, and lay it down gently afterward.")
     for joint in reversed(rest):  # the hand first, the shoulder last
         robot.order(LET_GO, joint)
-    states = robot.holding(robot.joints)
-    still = [name for name, value in states.items() if value]
-    robot.holds = bool(still)
-    result(robot, "all_limp", not still, f"Motors that still hold: {', '.join(still) or 'none'}.")
-    if still:
-        raise GiveUp("These motors would work against your hand. Switch the servos off, or look at the step before.")
+    states = robot.look_who_holds()
+    text = f"Motors that still hold: {those(states, True)}. Without an answer: {those(states, None)}."
+    result(robot, "all_limp", not robot.holds, text)
+    if robot.holds:
+        raise GiveUp(
+            "A motor that holds would work against your hand, and one that does not answer MAY HOLD. "
+            "Support the arm and switch the servos off, or look at the step before."
+        )
 
 
 def ranges(robot: Robot, folder: Path, axes: Sequence[str]) -> None:
@@ -729,34 +798,53 @@ def ranges(robot: Robot, folder: Path, axes: Sequence[str]) -> None:
     say("The true range of every joint, measured by hand, with all motors limp. This makes the file calibration.toml.")
     let_all_go(robot)
     zero_too = yes(robot, "Measure the zero points too? That needs the drawn zero pose at hand, exact to a degree.")
-    blocks: list[list[str]] = []
     path = folder / "calibration.toml"
-    with contextlib.suppress(FileNotFoundError):
-        path.replace(folder / "calibration.toml.before")
+    found: dict[str, Any] = {"joint": {}}
+    if path.exists():  # what is not measured again stays
+        try:
+            found |= tomllib.loads(path.read_text(encoding="ascii"))
+        except ValueError as error:
+            raise GiveUp(f"{path} cannot be read: {error}. Correct it or move it away.") from None
+        kept = path.with_name(time.strftime("calibration-before-%Y%m%dT%H%M%SZ.toml", time.gmtime()))
+        shutil.copy2(path, kept)
+        print(f"    {path} is continued: {len(found['joint'])} joints are in it. A copy is {kept.name}.")
 
     def store() -> None:  # after each joint, so that an interruption costs only one
-        path.write_text(
-            "\n".join(["format = 1", *(line for block in blocks for line in block)]) + "\n", encoding="ascii"
-        )
+        tables = {f"joint.{name}": about for name, about in found["joint"].items()}
+        if "tilt" in found:
+            tables["tilt"] = found["tilt"]
+        lines = ["format = 1"]
+        for name, about in tables.items():
+            lines += [f"[{name}]", *(f"{key} = {value}" for key, value in about.items())]
+        new = path.with_suffix(".new")
+        with new.open("w", encoding="ascii") as file:
+            file.write("\n".join(lines) + "\n")
+            file.flush()
+            os.fsync(file.fileno())
+        new.replace(path)
 
     for joint in robot.joints:
         try:
-            block = one_range(robot, joint, zero_too)
+            about = one_range(robot, joint, zero_too)
         except GiveUp as reason:
             print(f"\n    {reason} It is NOT calibrated.")
+            if found["joint"].pop(joint.name, None):  # the earlier numbers are in doubt too
+                store()
             continue
-        if block:
-            blocks.append(block)
+        if about:
+            found["joint"][joint.name] = about
             store()
-    number = len(blocks)
-    blocks.append(level(robot, axes))
+    tilt = level(robot, axes)
+    if tilt:
+        found["tilt"] = tilt
     store()
+    number = len(found["joint"])
     result(robot, "calibration", str(path), f"{number} of {len(robot.joints)} joints are in {path}.")
     print("    It counts once it is copied to /var/lib/rospider/calibration.toml and the programs are restarted.")
 
 
-def one_range(robot: Robot, joint: Joint, zero_too: bool) -> list[str]:
-    """Its lines for calibration.toml; none when it was left out."""
+def one_range(robot: Robot, joint: Joint, zero_too: bool) -> dict[str, Any]:
+    """Its values for calibration.toml; none when it was left out."""
     low, high = math.inf, -math.inf
 
     def look() -> None:
@@ -771,7 +859,7 @@ def one_range(robot: Robot, joint: Joint, zero_too: bool) -> list[str]:
     look()
     print()
     if robot.line('    Press Enter when done, "s" to leave this joint out.\n', look) == "s":
-        return []
+        return {}
     zero = 0.0
     if zero_too:
         robot.line("    Now bring it into the drawn zero pose and press Enter. ")
@@ -785,25 +873,25 @@ def one_range(robot: Robot, joint: Joint, zero_too: bool) -> list[str]:
     least, most = max(low - zero + MARGIN, joint.low), min(high - zero - MARGIN, joint.high)
     if least >= most:
         raise GiveUp("It was hardly turned.")
-    lines = [f"[joint.{joint.name}]", f"range = [{least:.4f}, {most:.4f}]", f"zero = {zero:.4f}"]
-    return lines + ([f"offset = {offset}"] if offset is not None else [])
+    found: dict[str, Any] = {"range": [round(least, 4), round(most, 4)], "zero": round(zero, 4)}
+    return found | ({"offset": offset} if offset is not None else {})
 
 
-def level(robot: Robot, axes: Sequence[str]) -> list[str]:
+def level(robot: Robot, axes: Sequence[str]) -> dict[str, list[float]]:
     """What the motion sensor shows at rest on level ground, turned into the axes of the body."""
     print()
     if not yes(robot, "Tilt sensor: can you set the robot on LEVEL ground now, motors limp, and leave it alone?"):
-        return []
+        return {}
     robot.line("    Set it down, take your hands away and press Enter. ")
     robot.imu.clear()
     robot.wait(5.0)
     if len(robot.imu) < 100:
-        print("    The motion sensor sent too little, so the tilt is NOT calibrated.")
-        return []
+        print("    The motion sensor sent too little, so the tilt was NOT measured.")
+        return {}
     columns = list(zip(*(sample for _, sample in robot.imu), strict=True))
     if max(max(c) - min(c) for c in columns[:3]) > 0.2:
-        print("    The robot was moving, so the tilt is NOT calibrated.")
-        return []
+        print("    The robot was moving, so the tilt was NOT measured.")
+        return {}
     means = [sum(c) / len(c) for c in columns]
 
     def body(values: Sequence[float], factor: float) -> list[float]:
@@ -811,7 +899,7 @@ def level(robot: Robot, axes: Sequence[str]) -> list[str]:
 
     acceleration, turn = body(means[:3], GRAVITY), body(means[3:], math.radians(1))
     result(robot, "tilt", [acceleration, turn], f"At rest: {acceleration} m/s2, {turn} rad/s.")
-    return ["[tilt]", f"acceleration = {acceleration}", f"turn = {turn}"]
+    return {"acceleration": acceleration, "turn": turn}
 
 
 # ---------------------------------------------------------------- program
@@ -858,6 +946,10 @@ def main() -> int:
     if not sys.stdin.isatty():
         print("This script needs a keyboard. Over SSH, use: ssh -t")
         return 2
+    if "SSH_CONNECTION" in os.environ and "TMUX" not in os.environ:
+        print(
+            "CAUTION: when this connection drops, the script ends while motors may hold. Better start it inside tmux."
+        )
     if software_runs():
         print("The robot's software is running and holds the port. First: systemctl stop rospider-guard")
         return 2
@@ -880,18 +972,26 @@ def main() -> int:
     ]
     print("First contact with a real ROSpider, one step at a time. Nothing moves before you typed the word go.")
     print("The body lies on a stand, all feet in the air. Keep one hand near the power switch.")
-    print("While motors work, ANY KEY stops, and so does button K1. Everything is written to", log)
+    print("While motors work, ANY KEY stops. Button K1 stops at any time. Everything is written to", log)
     try:
         port.open()
     except OSError as error:
         print(f"{given.port} cannot be opened: {error.strerror}. Another program may hold it.")
         return 1
-    number = 0
+    number, code = 0, 0
+    stopped = "\n    STOPPED. The motors were told to stay where they are. You can do the step again."
+    may_hold = "MOTORS MAY STILL HOLD: support the arm, then switch the robot off at its power switch."
+    for one in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(one, ended_from_outside)
     try:
         while number < len(steps):
             name, step = steps[number]
             print(f"\nStep {number + 1} of {len(steps)}. {name}")
-            answer = robot.line('  Enter: begin.  "s": next step.  A number: go to that step.  "q": end. ')
+            try:
+                answer = robot.line('  Enter: begin.  "s": next step.  A number: go to that step.  "q": end. ')
+            except Stopped:
+                print(stopped)
+                continue
             if answer == "q":
                 break
             if answer.isdigit() and 1 <= int(answer) <= len(steps):
@@ -904,7 +1004,7 @@ def main() -> int:
                 try:
                     step()
                 except Stopped:
-                    print("\n    STOPPED. The motors were told to stay where they are. You can do the step again.")
+                    print(stopped)
                     port.flush()
                     continue
                 except GiveUp as reason:
@@ -918,18 +1018,26 @@ def main() -> int:
             print("\nSome motors still hold and get warm.")
             try:
                 let_all_go(robot)
-            except GiveUp:
-                print("\nMOTORS STILL HOLD: support the arm, then switch the robot off at its power switch.")
-    except (Quit, KeyboardInterrupt):
-        print("\nEnded. MOTORS MAY STILL HOLD: support the arm, then switch the robot off at its power switch.")
+            except (GiveUp, Stopped) as reason:
+                port.note(gave_up=str(reason))
+                print(f"\n{reason}\n{may_hold}")
+                code = 1
+    except (Quit, KeyboardInterrupt, termios.error):
+        robot.halt()
+        print("\nEnded." + (f" {may_hold}" if robot.holds else ""))
+        code = 1 if robot.holds else 0
     except OSError as error:
-        print(f"\nThe serial port failed: {error.strerror}. MOTORS MAY STILL HOLD.")
-        return 1
+        if not os.isatty(1):  # it was the terminal that failed, in the middle of a sentence
+            terminal_lost()
+        with contextlib.suppress(OSError, GiveUp):
+            robot.halt()
+        print(f"\nThe serial port failed: {error.strerror}. {may_hold}")
+        code = 1
     finally:
         port.close()
         port.flush()
     print(f"\nAll packets and results are in {log}")
-    return 0
+    return code
 
 
 if __name__ == "__main__":

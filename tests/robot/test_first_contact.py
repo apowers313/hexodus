@@ -1,9 +1,13 @@
 """The script for the first contact with the real robot, played against the simulated board by a simulated person."""
 
+import contextlib
+import importlib.util
 import json
 import os
 import select
+import signal
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -108,11 +112,29 @@ class Person:
             assert not servos.on[i], f"{joint} is not limp"
             servos.angle[i] = angle
 
+    def ends(self) -> int:
+        """Waits for the end that comes without a goodbye. Returns the exit code."""
+        while True:
+            try:
+                self.text += os.read(self._fd, 65536).decode("ascii").replace("\r\n", "\n")
+            except OSError:
+                return self._process.wait(10)
+
+    def signal(self, number: int) -> None:
+        self._process.send_signal(number)
+
+    def hang_up(self) -> int:
+        """The terminal is gone, without a word. Returns the exit code."""
+        os.close(self._fd)
+        self._fd = -1
+        return self._process.wait(10)
+
     def close(self) -> None:
         if self._process.poll() is None:
             self._process.kill()
             self._process.wait()
-        os.close(self._fd)
+        if self._fd >= 0:
+            os.close(self._fd)
 
 
 @pytest.fixture
@@ -321,6 +343,108 @@ def test_a_key_or_the_button_stops(person: Person, hardware: Hardware, stop: Cal
     person.finish()
 
 
+def holding(hardware: Hardware) -> int:
+    with hardware.lock:
+        return int(hardware.body.servos.on.sum())
+
+
+def stops(person: Person) -> int:
+    """Orders to stay where they are, in the file of an ended script."""
+    return sum(line.get("out", "").startswith("aa5505") and line["out"][8:10] == "03" for line in person.lines())
+
+
+@pytest.mark.parametrize("silent", ["at the end", "before the ranges"])
+def test_a_motor_that_does_not_answer_may_hold(person: Person, hardware: Hardware, silent: str) -> None:
+    person.begin(BACKLOG)
+    person.go()
+    person.until("Motors that do not hold after a target: none. Without an answer: none.")
+    hardware.fault("servo-silent", "gripper")
+    if silent == "at the end":
+        person.answer('"q": end. ', "q")
+    else:
+        person.begin(RANGES)
+    person.go()
+    person.go()
+    person.until("Motors that still hold: none. Without an answer: gripper.")
+    person.until("MAY HOLD")
+    assert holding(hardware) == 1
+    if silent == "at the end":
+        assert person.ends() == 1
+        assert "MOTORS MAY STILL HOLD" in person.text
+    else:
+        hardware.clear("servo-silent", "gripper")
+        person.finish()
+        assert "Turn it slowly by hand" not in person.text
+
+
+def test_without_supply_no_motor_holds(person: Person, hardware: Hardware) -> None:
+    person.begin(BACKLOG)
+    person.go()
+    person.until("Motors that do not hold after a target")
+    with hardware.lock:
+        hardware.board.switch(False)
+    assert person.finish()["all_limp"] is True
+
+
+@pytest.mark.parametrize("how", ["button", "q", "Ctrl-C"])
+def test_the_gripper_stops_pressing_at_a_question(person: Person, hardware: Hardware, how: str) -> None:
+    hardware.fault("joint-blocked", "gripper")  # by a finger
+    person.begin(SQUEEZE)
+    person.go()
+    person.until("Does it stay? (y/n): ")
+    assert holding(hardware) == 1
+    match how:
+        case "button":
+            hardware.press(1)
+        case "q":
+            person.type("q\n")
+        case _:
+            person.signal(signal.SIGINT)
+    person.until("told to let go")
+    assert holding(hardware) == 0
+    if how == "button":
+        person.until("STOPPED")
+        person.finish()
+    else:
+        person.ends()
+    assert stops(person) == 1
+
+
+def test_the_button_stops_while_the_menu_waits(person: Person, hardware: Hardware) -> None:
+    person.begin(BACKLOG)
+    person.go()
+    person.until("Step 4 of 9", '"q": end. ')
+    person.until('"q": end. ')
+    hardware.press(1)
+    person.until("STOPPED")
+    person.finish()
+    assert stops(person) == 1
+
+
+@pytest.mark.parametrize("how", ["SIGHUP", "SIGTERM", "no terminal"])
+@pytest.mark.parametrize("when", ["moving", "waiting"])
+def test_an_end_from_outside_stops_the_motors(person: Person, hardware: Hardware, how: str, when: str) -> None:
+    person.begin(BACKLOG)
+    person.go()
+    person.until("ANY KEY STOPS" if when == "moving" else "Motors that do not hold after a target")
+    until = time.monotonic() + 5
+    while moves(hardware) < 1:
+        assert time.monotonic() < until
+        time.sleep(0.005)
+    if how == "no terminal":
+        code = person.hang_up()
+    else:
+        person.signal(getattr(signal, how))
+        code = person.ends()
+    assert code == 1
+    assert stops(person) == 1
+    lines = person.lines()  # every one is whole
+    assert any("stopped" in line for line in lines)
+    assert "closed" in lines[-1]
+    if how == "SIGTERM":
+        assert "MOTORS MAY STILL HOLD" in person.text
+
+
 def test_nothing_moves_without_supply(person: Person, hardware: Hardware) -> None:
     with hardware.lock:
         hardware.board.switch(False)
@@ -331,26 +455,81 @@ def test_nothing_moves_without_supply(person: Person, hardware: Hardware) -> Non
     person.finish()
 
 
-def test_a_large_movement_is_refused() -> None:
-    """The one function that sends targets, asked for too much."""
-    import importlib.util
-    import sys
-
+@pytest.fixture(scope="module")
+def script() -> Any:
+    """The script as a module, for what needs no robot."""
     spec = importlib.util.spec_from_file_location("first_contact", SCRIPT)
     assert spec and spec.loader
     module: Any = importlib.util.module_from_spec(spec)
     sys.modules["first_contact"] = module
     spec.loader.exec_module(module)
-    joints, axes = module.load(ROBOT_JSON)
+    return module
+
+
+def test_a_second_calibration_goes_on_with_the_first(
+    script: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    joints, axes = script.load(ROBOT_JSON)
+
+    def nothing(*_: object) -> None:
+        pass
+
+    monkeypatch.setattr(script, "let_all_go", nothing)
+    monkeypatch.setattr(script, "yes", nothing)
+    port = script.Port("", tmp_path / "log")
+    request.addfinalizer(port.log.close)
+    robot = script.Robot(port, joints)
+    file = tmp_path / "calibration.toml"
+
+    def measure(high: float, measured: list[str], bad: str = "", quits: bool = False, tilt: bool = False) -> None:
+        def one_range(_: Any, joint: Any, __: bool) -> dict[str, Any]:
+            if joint.name == bad:
+                raise script.GiveUp("Its zero point is off.")
+            if joint.name in measured:
+                return {"range": [-0.1, high], "zero": 0.0, "offset": 3}
+            if quits:
+                raise script.Quit
+            return {}
+
+        flat = {"acceleration": [0.0, 0.0, 9.8], "turn": [0.0, 0.0, 0.0]}
+
+        def level(*_: object) -> dict[str, Any]:
+            return flat if tilt else {}
+
+        monkeypatch.setattr(script, "one_range", one_range)
+        monkeypatch.setattr(script, "level", level)
+        with contextlib.suppress(script.Quit):
+            script.ranges(robot, tmp_path, axes)
+
+    names = [j.name for j in joints]
+    measure(0.1, names[:23], tilt=True)
+    measure(0.2, names[:1], quits=True)
+    measure(0.3, names[23:], bad=names[1])
+    found = TomlFile(file).read(CalibrationFile)
+    assert not settings.check_calibration(ROBOT, found)
+    assert {n: j.range[1] for n, j in found.joint.items()} == (
+        {names[0]: 0.2} | dict.fromkeys(names[2:23], 0.1) | {names[23]: 0.3}
+    )
+    assert found.tilt
+    assert list(tmp_path.glob("calibration-before-*.toml"))
+    file.write_text("[joint.x\n")
+    with pytest.raises(script.GiveUp, match="cannot be read"):
+        script.ranges(robot, tmp_path, axes)
+    assert file.read_text() == "[joint.x\n"
+
+
+def test_a_large_movement_is_refused(script: Any) -> None:
+    """The one function that sends targets, asked for too much."""
+    joints, axes = script.load(ROBOT_JSON)
     assert axes == ["y", "-x", "z"]
-    robot = module.Robot(None, joints)  # without a port: anything sent would fail
-    with pytest.raises(module.GiveUp, match="not asked just before"):
+    robot = script.Robot(None, joints)  # without a port: anything sent would fail
+    with pytest.raises(script.GiveUp, match="not asked just before"):
         robot.move({robot.gripper: 0.0}, 0.1)
     robot.where[robot.gripper.servo] = time.monotonic(), 0.0
-    with pytest.raises(module.GiveUp, match="further"):
+    with pytest.raises(script.GiveUp, match="further"):
         robot.move({robot.gripper: 0.2}, 0.1)
     robot.where[robot.gripper.servo] = time.monotonic(), 0.7
-    with pytest.raises(module.GiveUp, match="limits"):
+    with pytest.raises(script.GiveUp, match="limits"):
         robot.move({robot.gripper: 0.78}, 0.1)
 
 
