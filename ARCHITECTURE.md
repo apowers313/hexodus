@@ -1309,6 +1309,7 @@ Every sensor program offers one socket with the same small protocol. Who may con
 ```
 
 - `after` asks for an item newer than that number; `wait_ms` (0 to 10000, default 500) is how long to wait for it. Without `after` the newest item is the answer. No item older than 1 s is handed out. A number larger than the newest one comes from before a restart of the sensor program and counts as left out.
+- A sensor program that has not answered 3 s after `wait_ms` hangs. Every reader takes this, and an answer that does not fit the request, for a program that has ended: it closes the connection and tries again.
 - A refusal is one line without bytes, `{"now":5124.4,"error":"no_data"}`, and the connection stays open. Codes: `no_data`, `sensor_missing`, `not_installed`, `switched_off`, `not_supported` (kind or form), `bad_message`, `busy`.
 
 All parts belong to one exposure; their bytes follow in this order. With `"taken_after":5123.9`, a time on the robot's clock, in place of `after`, the answer is an item taken after it.
