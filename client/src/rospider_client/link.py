@@ -267,7 +267,7 @@ class Link:
         self._results[number] = None
         try:
             self._send({**message, "id": number})
-            if not self.wait(lambda: self._results[number], timeout):
+            if not self.wait(lambda: self._results[number], timeout, lease):
                 self._lose(f"No answer within {timeout:g} s. The robot may still be moving")
                 raise from_answer(self._ended or {})
             result = self._results[number] or {}

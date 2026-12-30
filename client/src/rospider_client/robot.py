@@ -189,7 +189,8 @@ class Control:
         if self._lease.ended:
             return
         with contextlib.suppress(RobotError):  # whatever goes wrong here ends control as well
-            given_back = self._link.request({"t": "release"}, SLOW_ANSWER, self._lease)["now"]
+            # Without the lease itself: that control ends is no reason to stop waiting for the answer
+            given_back = self._link.request({"t": "release", "lease": self._lease.name}, SLOW_ANSWER)["now"]
             self._link.end_lease({"error": "no_lease", "reason": "released", "message": "Control was given back."})
             self._link.wait(lambda: self._at_rest(given_back), SLOW_ANSWER)
 
