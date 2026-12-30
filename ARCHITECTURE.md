@@ -361,7 +361,7 @@ memory, priority, core and device rights are written in one place.
   same programs and settings.
 
 **On a laptop none of this is needed.** Guard, motion, web, Python client, lidar reader, recorder and simulator form one Python package with the guard already
-compiled inside. A newcomer needs `pip install` and `python -m rospider_os.sim`. The simulator listens on loopback only and prints `ROSPIDER_ADDRESS` and a throwaway `ROSPIDER_KEY` to paste; `--gait DIR` runs an own gait. The simulated robot is
+compiled inside. A newcomer needs `pip install` and `python -m rospider_os.sim`. The simulator listens on loopback only and prints `ROSPIDER_ADDRESS` and a throwaway `ROSPIDER_KEY` to paste, and the command that starts the assistant's tools with a key of their own; `--gait DIR` runs an own gait. The simulated robot is
 delivered calibrated. ROS is added with the container image, built for arm64 and x86; `laptop.launch.py` runs in it.
 
 ### 7.3 Programs on the Nano
@@ -1115,6 +1115,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 
 - `t` names the type. Every message to the guard and into `live` carries `"v":1`. Every message from the guard carries `now`.
 - **Commands are read strictly**: an unknown field, a missing field, null, a whole number given as `1.0` or `"1"`, a number that is not finite, a text with control characters, or a value outside its range is `bad_message`. A command that exists but not on this socket, or not for this kind of client, is `not_allowed`. Readers of the guard's messages ignore fields and events they do not know.
+- **`stop` is the exception: it is obeyed whatever else is wrong in its message**, on every connection and with or without a `v`. What cannot be read is left out, and a reason is cut to 200 characters, with a space for each that cannot be printed. A robot older than a client, or a program that puts the text of an error into the reason, must not lose a Stop. Only a line that is no JSON, or longer than 4 KiB on a local socket (64 KiB on `live`), is no Stop.
 - **A field that does not apply is left out, never null.** Only inside arrays null stands for "not known".
 - `id` is optional and chosen by the sender. A command with an `id` gets exactly one `result` with the same `id`. Without one, only a refusal is answered.
 - A line that is too long is answered with `bad_message`, and the connection is closed. So is a connection that has not said `hello` within 5 s, except that `stop` is obeyed before `hello`. A 17th connection gets `busy` and is closed.
@@ -1195,7 +1196,7 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 - `web` opens one connection to the guard for each `live` connection, says once at the start who is speaking (kind and name), and closes it when `live` closes. So lease, message limit and disconnection apply to each client alone.
 - One further connection is opened first and kept: it delivers the state that `web` shares among its viewers, and carries Stop from HTTP. On the others the state is switched off in the first message. At most 16 connections.
 - The bridge is one client and has one connection.
-- `kind` is one of `page`, `program`, `ros`, `assistant`, `button`, `guard`. `name` is the computer or the program, never a person. A name has at most 40 and a reason at most 200 printable characters, without line breaks; others are refused. The page shows the kind before the name of everything that is not a page.
+- `kind` is one of `page`, `program`, `ros`, `assistant`, `button`, `guard`. `name` is the computer or the program, never a person. A name has at most 40 and a reason at most 200 printable characters, without line breaks; others are refused, but for the reason of a Stop. The page shows the kind before the name of everything that is not a page.
 - **Permission for the assistant.** `hello` gives each connection a `client` number. `allow_assistant` names that of the assistant, and the guard gives the new lease to that connection in an event. `web` sends `end_permission` 3 s after the last visible page is gone.
 
 **One clock in all messages.**
@@ -1226,7 +1227,7 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
   With `end_by`, a plan must be at rest by that round: `for + 1 + s / round_seconds <= end_by`, where `s` is that of the first way point after which nothing changes; `for + 1` when all way points equal `q2`, and `for` when `q1` does too. A plan that comes a round late is used from `q2` on.
 - **When motion is asked.** `round` goes to motion once a round, half a round before the next targets are due, so that wishes and readings of the first half count at once; after a Stop or silence it goes at once, with a new round number. A plan answers it before the next round.
 - `stop` is acted on as soon as it is read, before any other waiting message. Each client may send 20 messages a round; one that sends more is disconnected. So nobody can bury a Stop.
-- Unknown message types, unknown fields in a command, and values that are not finite numbers are refused.
+- Unknown message types, unknown fields in a command other than `stop`, and values that are not finite numbers are refused.
 
 `mcp.sock` lies in the same folder but carries MCP, not our messages (12.4).
 
@@ -1277,7 +1278,7 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
   supported way to control all joints directly. Programs may stream targets for limb and gripper joints as part of a wish; leg joints are moved only by a gait.
 - **Limb and gripper planning is a class of its own**, `Limb`. Our gait calls it and an own gait can call the same, so MoveIt and the limb buttons go on working. It is called inside `plan`, because limb and legs share the wire and the center of mass.
   The gait chooses the times of the ending, within `end_by`, and fills in the legs. In `legged` the limb waits, at most 0.4 s, while the feet come down at the end of a walk, because it could move the center of mass off the feet that carry.
-- **`rospider_os.motion.check`** is the test our gait must pass. It runs on any `Body`, for the robot of the settings or the one given:
+- **`rospider_os.motion.check`** is the test our gait must pass; the function `check` raises `GaitFailed`. It runs on any `Body`, for the robot of the settings or the one given:
   limits; every round of every ending, played from the first and from the second target (feet that are down stay down and do not slide, lifted ones come down, the center of mass stays above them, and the body does not tilt, rise or sink suddenly); each direction of walking, with `velocity_estimate` compared to the way of the feet; every joint of a wish. A pose whose parts are each in range but which the legs cannot reach is led by the gait to the nearest one they can; `check` tests this too. The command also says how long a plan takes on the computer it runs on.
 - **While the robot settles** (`end_by` is given) the wish has no speed, and its joints are those where the ending leaves them. In the last round of an ending the guard asks for no plan, because none could be at rest in time.
 - The first `Body` is `legged`: one clock for all legs, one family of gaits that runs smoothly from "one foot in the air" to "three feet in the air", never fewer than three feet on the
@@ -1845,7 +1846,7 @@ refuses everything else, unknown fields included:
 **Clients and robots of different versions understand each other.** This must hold from the first published client on, because installed clients cannot be repaired.
 
 - Answers may gain fields and lists of codes may gain entries in a minor release. Clients ignore unknown fields and treat an unknown error code as `Refused` and an unknown state as not known.
-- Requests are the opposite: the robot refuses unknown fields by name.
+- Requests are the opposite: the robot refuses unknown fields by name, but never a `stop` (11.4).
 - `hello` and `GET robot` tell release and interface version; the Python package refuses only another major version.
 
 ### 15.4 Supported systems
