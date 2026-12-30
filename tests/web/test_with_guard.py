@@ -1,0 +1,200 @@
+"""The web program between a real browser's messages and the real guard, with the simulated control board."""
+
+import asyncio
+import json
+from collections.abc import AsyncIterator
+from contextlib import suppress
+from typing import Any
+
+import httpx
+import pytest
+from tests.web.fakes import until
+from websockets.asyncio.client import ClientConnection, connect
+
+from rospider_os import clock, paths
+from rospider_os.sim import Simulation
+
+
+def _built() -> bool:
+    try:
+        return paths.guard_program().is_file()
+    except FileNotFoundError:
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
+
+
+class Client:
+    """Reads all the time, as every real client does, and sends `keep` while it is in control."""
+
+    def __init__(self, socket: ClientConnection) -> None:
+        self._socket = socket
+        self._ids = 0
+        self._results: dict[int, dict[str, Any]] = {}
+        self.state: dict[str, Any] = {}
+        self.events: list[dict[str, Any]] = []
+        self.last: dict[str, Any] = {}
+        self.seen, self.lease = 0, ""
+        self._tasks = [asyncio.create_task(self._read()), asyncio.create_task(self._keep())]
+
+    async def _read(self) -> None:
+        async for text in self._socket:
+            self.last = message = json.loads(text)
+            self.seen = max(self.seen, message.get("round", 0))
+            match message["t"]:
+                case "state":
+                    self.state = message
+                case "event":
+                    self.events.append(message)
+                case "result" if "id" in message:
+                    self._results[message["id"]] = message
+                case _:
+                    pass
+
+    async def _keep(self) -> None:
+        while True:
+            if self.lease:
+                await self.send("keep", lease=self.lease, seen=self.seen)
+            await asyncio.sleep(0.1)
+
+    async def send(self, t: str, **fields: Any) -> None:
+        await self._socket.send(json.dumps({"t": t, "v": 1} | fields))
+
+    async def ask(self, t: str, **fields: Any) -> dict[str, Any]:
+        self._ids += 1
+        await self.send(t, id=self._ids, seen=self.seen, **fields)
+        await until(lambda: self._ids in self._results)
+        return self._results.pop(self._ids)
+
+    async def becomes(self, seconds: float = 20, **fields: Any) -> None:
+        await until(lambda: all(self.state.get(key) == value for key, value in fields.items()), seconds)
+
+    async def close(self) -> None:
+        for task in self._tasks:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+        await self._socket.close()
+
+
+class Page:
+    def __init__(self, robot: Simulation) -> None:
+        self._robot = robot
+        self.http = httpx.AsyncClient(
+            base_url=f"{robot.address}/api/v1/", headers={"Origin": robot.address}, timeout=30
+        )
+
+    async def open(self, name: str) -> Client:
+        answer = await self.http.post("login", json={"password": self._robot.password, "name": name})
+        assert answer.status_code == 204, answer.text
+        cookie = "; ".join(f"{key}={value}" for key, value in self.http.cookies.items())
+        return await _client(self._robot, {"Cookie": cookie, "Origin": self._robot.address})
+
+
+async def _client(robot: Simulation, headers: dict[str, str]) -> Client:
+    socket = await connect(robot.address.replace("http", "ws") + "/api/v1/live", additional_headers=headers)
+    client = Client(socket)
+    await client.send("hello")
+    await until(lambda: client.state)
+    return client
+
+
+@pytest.fixture
+async def robot() -> AsyncIterator[Simulation]:
+    robot = Simulation(physics=False, programs={"guard", "motion", "web"})
+    await asyncio.to_thread(robot.__enter__)
+    try:
+        yield robot
+    finally:
+        await asyncio.to_thread(robot.close)
+
+
+async def _stand(page: Client) -> None:
+    taken = await page.ask("take")
+    assert taken["ok"], taken
+    page.lease = taken["lease"]
+    for t in ("arm", "stand"):
+        answer = await page.ask(t, lease=page.lease)
+        assert answer["ok"], answer
+    await page.becomes(status="ready", posture="standing")
+
+
+async def test_stand_walk_stop_turn_off_and_calibrate(robot: Simulation) -> None:
+    page = Page(robot)
+    live = await page.open("Desktop")
+    await _stand(live)
+    start = clock.now()
+    while clock.now() - start < 1.5:
+        answer = await live.ask("wish", lease=live.lease, velocity=[0.05, 0.0, 0.0])
+        assert answer["ok"] and answer["velocity"][0] == pytest.approx(0.05), answer
+        await asyncio.sleep(0.05)
+    assert live.state["status"] == "moving" and live.state["moved"][0] > 0.02
+    assert (await page.http.post("stop", json={"reason": "stop_button"})).status_code == 204
+    live.lease = ""
+    await live.becomes(status="stopped")
+    stop = (await page.http.get("stops")).json()["stops"][0]
+    assert stop["by"] == {"kind": "page", "name": "Desktop"} and stop["reason"] == "stop_button"
+    assert (await page.http.post("calibration", json={})).json()["error"]["code"] == "motors_on"
+
+    question = await live.ask("motors_off")
+    assert question["ok"] and question["drops"] and len(question["joints"]) == 24, question
+    assert (await live.ask("motors_off", code=question["code"]))["ok"]
+    await live.becomes(force="limp")
+    body = {"joints": {"lf_hip": {"range": [-0.4, 0.4], "zero": 0.01}}}
+    assert (await page.http.post("calibration", json=body)).status_code == 204
+    report = {item["name"]: item for item in (await page.http.get("check")).json()["items"]}
+    for name in ("guard", "board", "supply", "joints", "tilt", "motion", "battery", "settings", "calibration"):
+        assert report[name]["ok"], report[name]
+    assert "Desktop: stop_button" in (await page.http.get("logs")).text
+    cleared = await live.ask("clear_stop")
+    assert cleared["ok"] and cleared["lease"], cleared
+    await live.close()
+
+
+async def test_two_clients_want_control(robot: Simulation) -> None:
+    one, two = await Page(robot).open("Desktop"), await Page(robot).open("Laptop")
+    program = await _client(robot, {"Authorization": f"Bearer {robot.key}"})
+    answers = await asyncio.gather(one.ask("take"), two.ask("take"))
+    assert sorted(answer["ok"] for answer in answers) == [False, True]
+    winner, loser = (one, two) if answers[0]["ok"] else (two, one)
+    refused = next(answer for answer in answers if not answer["ok"])
+    name = "Desktop" if winner is one else "Laptop"
+    assert refused["error"] == "held_by_other" and refused["message"] == f"{name} is in control."
+    assert (await program.ask("take"))["error"] == "held_by_other"
+    assert (await program.ask("take", from_other=True))["error"] == "not_allowed"
+    assert (await program.ask("clear_stop"))["error"] == "not_allowed"
+    assert (await loser.ask("take", from_other=True))["ok"]
+    await until(lambda: any(e["what"] == "control_ended" and e["reason"] == "taken_over" for e in winner.events))
+    for client in (one, two, program):
+        await client.close()
+
+
+async def test_a_page_that_vanishes_in_mid_walk_loses_control(robot: Simulation) -> None:
+    driver, watcher = await Page(robot).open("Laptop"), await Page(robot).open("Desktop")
+    await _stand(driver)
+    for _ in range(20):
+        await driver.ask("wish", lease=driver.lease, velocity=[0.05, 0.0, 0.0])
+        await asyncio.sleep(0.05)
+    assert watcher.state["status"] == "moving"
+    driver._socket.transport.abort()  # pyright: ignore[reportPrivateUsage]
+    await until(lambda: "holder" not in watcher.state and watcher.state["status"] == "watching", 2)
+    assert watcher.state["last_end"]["who"] == {"kind": "page", "name": "Laptop"}
+    await driver.close()
+    await watcher.close()
+
+
+async def test_the_guard_restarts(robot: Simulation) -> None:
+    page = Page(robot)
+    live = await page.open("Desktop")
+    await asyncio.to_thread(robot.kill, "guard")
+    await until(lambda: live.last.get("error") == "guard_silent")
+    await live.close()
+
+    for _ in range(100):
+        if (await page.http.get("state")).status_code == 200:
+            break
+        await asyncio.sleep(0.1)
+    again = await page.open("Desktop")
+    assert again.state["t"] == "state"
+    await again.close()
