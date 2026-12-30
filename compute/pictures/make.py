@@ -38,7 +38,7 @@ def room(random: np.random.Generator) -> Gray:
 def tiles() -> Gray:
     """Squares with gaps: many corners of exactly the same contrast, so the order of equal ones is tested."""
     y, x = np.mgrid[0 : SIZE[1], 0 : SIZE[0]]
-    return np.where((x % 25 < 14) & (y % 25 < 14), 210, 40).astype(np.uint8)
+    return np.where((x % 25 < 14) & (y % 25 < 14), 210, 0).astype(np.uint8)
 
 
 def static(random: np.random.Generator) -> Gray:
