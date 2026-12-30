@@ -21,7 +21,7 @@ C++20 where time or a C library demands it; Python 3.12 to 3.14 elsewhere.
 
 ## Consequences
 
-The guard runs under memory checkers and random input in every build. The same rules for a plan exist in two languages and are tested with the same examples.
+The guard runs under memory checkers and random input in every build. The same rules for a plan exist in two languages, on purpose: the guard believes nobody. `tests/both_sides.json` holds examples that both are tested with.
 
 ## Look at it again when
 

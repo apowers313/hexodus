@@ -1,0 +1,21 @@
+{
+  "what": "Rules that stand in the guard and in Python, on purpose, so that one checks the other. guard/tests/both_sides_test.cpp and tests/test_both_sides.py read these examples of the ROSpider. plans: joints that are not named are at 0, before too; motion and guard: the check that refuses it, or null.",
+  "plans": [
+    { "name": "nothing moves", "motion": null, "guard": null },
+    { "name": "the last angle inside", "ending": [[0.3, { "lf_hip": 0.6 }], [0.6, {}]], "motion": null, "guard": null },
+    { "name": "outside in the ending", "ending": [[0.3, { "lf_hip": 0.601 }], [0.6, {}]], "motion": "limits", "guard": "limits", "joint": "lf_hip" },
+    { "name": "outside by less than a message rounds", "ending": [[0.3, { "lf_hip": 0.6001 }], [0.6, {}]], "motion": "limits", "guard": null, "joint": "lf_hip" },
+    { "name": "just apart", "ending": [[0.3, { "lf_hip": 0.45, "lm_hip": -0.45 }], [0.6, {}]], "motion": null, "guard": null },
+    { "name": "too close", "ending": [[0.3, { "lf_hip": 0.46, "lm_hip": -0.45 }], [0.6, {}]], "motion": "pair_limit", "guard": "pair_limit", "joint": "lf_hip" },
+    { "name": "the fastest first step", "first": { "lf_upper": 0.11 }, "motion": null, "guard": null },
+    { "name": "a first step too long", "first": { "lf_upper": 0.112 }, "motion": "speed", "guard": "speed", "joint": "lf_upper" },
+    { "name": "too long by less than the guard lets through", "first": { "lf_upper": 0.1108 }, "motion": "speed", "guard": null, "joint": "lf_upper" },
+    { "name": "a second step too long", "second": { "rr_lower": -0.112 }, "motion": "speed", "guard": "speed", "joint": "rr_lower" },
+    { "name": "a slower joint", "second": { "gripper": 0.08 }, "motion": "speed", "guard": "speed", "joint": "gripper" },
+    { "name": "too fast in the ending", "ending": [[0.1, { "lf_upper": 0.34 }], [0.6, {}]], "motion": "speed", "guard": "speed", "joint": "lf_upper" },
+    { "name": "too fast between way points", "ending": [[0.3, { "lf_upper": 0.5 }], [0.4, {}]], "motion": "speed", "guard": "speed", "joint": "lf_upper" },
+    { "name": "the longest ending", "ending": [[0.3, {}], [0.9, {}]], "motion": null, "guard": null },
+    { "name": "an ending too long", "ending": [[0.3, {}], [0.91, {}]], "motion": "too_long", "guard": "too_long" },
+    { "name": "times that do not rise", "ending": [[0.3, {}], [0.3, {}]], "motion": "too_long", "guard": "not_at_rest" }
+  ]
+}
