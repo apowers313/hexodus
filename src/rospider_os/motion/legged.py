@@ -369,7 +369,7 @@ class Body:
     def _speed_left(self, joints: JointVector) -> float:
         """With the limb far out the center of mass moves off the middle, and the robot walks slower."""
         others = joints[self._others]
-        if self._heavy is None or np.abs(self._heavy[0] - others).max() > 0.05:
+        if self._heavy is None or np.abs(self._heavy[0] - others).max(initial=0) > 0.05:  # there may be no others
             self._center = self._mass.center(dict(zip(self._names, joints.tolist(), strict=True)))
             self._heavy = others.copy(), float(np.interp(math.hypot(*self._center[:2]), HEAVY, (1.0, 2 / 3)))
         return self._heavy[1]

@@ -3,9 +3,11 @@
 import dataclasses
 import math
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 import numpy as np
 import pytest
+from parts import without
 
 from rospider_os.motion import LastPlan, Wish, legged
 from rospider_os.motion.geometry import Legs, pose_over, tilt
@@ -208,6 +210,17 @@ def test_a_robot_without_six_such_legs_is_refused() -> None:
     small, own, _ = robot_for("small")
     with pytest.raises(ValueError, match="legged"):
         legged.Body(small, own)
+
+
+@pytest.mark.parametrize("parts", [("limb", "gripper", "scan", "camera"), ("gripper",)])
+def test_a_robot_with_parts_missing_walks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parts: tuple[str, ...]
+) -> None:
+    without(tmp_path / "partial", *parts)
+    monkeypatch.setenv("ROSPIDER_ROBOTS", str(tmp_path))
+    robot, own, standing = robot_for("partial")
+    assert len(robot.joints) == (18 if "limb" in parts else 23)
+    assert Trial(legged.Body, robot, own, standing, 1).run(500).walked > 0.1
 
 
 def _many(seed: int) -> str:

@@ -73,7 +73,7 @@ select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "C4", "PTH", "RET", "RUF", "SI
 [tool.pyright]
 include = ["src", "client", "host", "deploy", "boards", "tests", "robots", "tools"]
 exclude = ["**/node_modules", "**/__pycache__", ".venv", "tmp", "build"]
-extraPaths = ["src", "client/src", "client/tests", "host"]
+extraPaths = ["src", "client/src", "client/tests", "tests/robots", "host"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 venvPath = "."
@@ -81,7 +81,7 @@ venv = ".venv"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "client/tests"]
-pythonpath = ["client/tests"]  # fake_robot.py, also for the assistant's tools
+pythonpath = ["client/tests", "tests/robots"]  # fake_robot.py, also for the assistant's tools; parts.py
 addopts = "--strict-markers -q --import-mode=importlib"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
