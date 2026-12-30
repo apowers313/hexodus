@@ -1,6 +1,7 @@
 """A whole simulated robot on this computer. Type a command while it runs:
 
-k1, k2              press a button of the control board. K1 stops the robot
+k1                  press the stop button of the control board
+k2                  hold its other button for 2 seconds, which clears a stop
 fault NAME [JOINT]  begin a fault
 clear NAME [JOINT]  end it
 quit                lie down and end, like Ctrl-C
@@ -17,6 +18,8 @@ from rospider_os import clock
 from rospider_os.sim import FAULTS, ComputerTooLate, Simulation, SimulationFailed
 from rospider_os.sim.run import GIVE_UP
 from rospider_os.tomlfile import FileRefused
+
+HOLD = 2.0  # seconds, as the page tells the person at the robot
 
 
 def fault(text: str) -> tuple[str, str, float]:
@@ -58,8 +61,10 @@ def obey(robot: Simulation, line: str) -> bool:
             pass
         case ["quit"]:
             return False
-        case ["k1" | "k2" as button]:
-            robot.hardware.press(int(button[1]))
+        case ["k1"]:
+            robot.hardware.press(1)
+        case ["k2"]:
+            robot.hardware.press(2, HOLD)
         case ["fault" | "clear" as change, name, *joint] if len(joint) < 2:
             try:
                 (robot.hardware.fault if change == "fault" else robot.hardware.clear)(name, *joint)
@@ -137,6 +142,8 @@ def main() -> int:
         print(f"export ROSPIDER_ADDRESS={robot.address}")
         print(f"export ROSPIDER_KEY={robot.key}")
         print(f"Page: {robot.address}  password: {robot.password}")
+        assistant = f"ROSPIDER_ADDRESS={robot.address} ROSPIDER_KEY={robot.assistant_key}"
+        print(f"Assistant tools: {assistant} python -m rospider_os.mcp")
         print(f"Logs: {robot.logs}")
         print("Ready. Ctrl-C ends it; --help lists commands and faults.", flush=True)
         stay(robot, chosen.fault, ended)

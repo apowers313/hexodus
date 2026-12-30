@@ -248,7 +248,8 @@ class Simulation:
         self._alive = (self.run / ALIVE).open("w")
         fcntl.flock(self._alive, fcntl.LOCK_EX)
         self._temporary = folder is None
-        self.key, self.password = secrets.token_urlsafe(24), secrets.token_urlsafe(12)
+        self.key, self.assistant_key = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+        self.password = secrets.token_urlsafe(12)
         self.port = free_port()
         self._closed = False
         self._ending = threading.Event()
@@ -346,7 +347,9 @@ class Simulation:
             self.password.encode(), salt=salt, n=16384, r=8, p=5, dklen=32, maxmem=64 * 1024 * 1024
         )  # section 13.3 fixes these numbers
         line = "$".join(["scrypt", "16384", "8", "5", *(base64.b64encode(b).decode() for b in (salt, found))])
-        for name, text in (("password", line), ("program-key", hashlib.sha256(self.key.encode()).hexdigest())):
+        keys = {"program-key": self.key, "assistant-key": self.assistant_key}
+        hashes = {name: hashlib.sha256(key.encode()).hexdigest() for name, key in keys.items()}
+        for name, text in ({"password": line} | hashes).items():
             path = folder / "web" / name
             path.touch(0o600)
             path.write_text(text + "\n", encoding="ascii")

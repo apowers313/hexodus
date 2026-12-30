@@ -9,12 +9,14 @@ $ python -m rospider_os.sim
 export ROSPIDER_ADDRESS=http://127.0.0.1:9412
 export ROSPIDER_KEY=...
 Page: http://127.0.0.1:9412  password: ...
+Assistant tools: ROSPIDER_ADDRESS=http://127.0.0.1:9412 ROSPIDER_KEY=... python -m rospider_os.mcp
 Logs: /tmp/rospider-x1y2z3/logs
 Ready. Ctrl-C ends it; --help lists commands and faults.
 ```
 
-Paste the first two lines into another terminal, and programs with `rospider_client` find the robot. Address, key and
-password are new at every start. The robot is delivered calibrated.
+Paste the first two lines into another terminal, and programs with `rospider_client` find the robot. The line
+"Assistant tools" is the command an assistant's program (an MCP client) starts to use this robot; on a real one it comes over SSH
+with a key of its own. Address, keys and password are new at every start. The robot is delivered calibrated.
 
 | Option | Does |
 |---|---|
@@ -27,7 +29,7 @@ password are new at every start. The robot is delivered calibrated.
 In the package from pip the camera gives pictures and depth, not the table `features`, which `rospider-camera` computes. Your own
 program can compute on the pictures: see `own_gpu_code.py` in the examples of the client.
 
-While it runs, type `k1` or `k2` (the buttons of the board), `fault NAME [JOINT]`, `clear NAME [JOINT]` or `quit`.
+While it runs, type `k1` (the board's stop button), `k2` (its other button, held for 2 s: clears a stop), `fault NAME [JOINT]`, `clear NAME [JOINT]` or `quit`.
 `--help` lists the faults. A program that ends by a mistake is named with the end of its log. Ctrl-C lets the robot lie down first; a second one ends it at once.
 The restart, update and power-off of the page are the work of the host's update service, which the simulator does not have.
 

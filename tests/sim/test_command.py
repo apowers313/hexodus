@@ -4,9 +4,15 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
+
+from rospider_client import Refused
+from rospider_client.robot import AssistantRobot
+from rospider_os.sim import Simulation
+from rospider_os.sim.__main__ import obey
 
 
 def _start(*arguments: str, **env: str) -> subprocess.Popen[str]:
@@ -56,6 +62,23 @@ def test_closing_the_terminal_ends_it_in_order() -> None:
         process.send_signal(signal.SIGHUP)
         assert process.wait(30) == 0
         assert not any(place.exists() for place in places)
+
+
+def test_the_typed_buttons_stop_the_robot_and_clear_the_stop() -> None:
+    with Simulation(physics=False) as robot:
+        for typed, status in (("k1", "stopped"), ("k2", "watching")):
+            assert obey(robot, typed)
+            end = time.monotonic() + 8
+            while robot.witness.state["status"] != status:
+                assert time.monotonic() < end, typed
+                time.sleep(0.02)
+
+
+def test_the_assistants_key_opens_the_robot() -> None:
+    with Simulation(physics=False) as robot, AssistantRobot(robot.address, robot.assistant_key) as assistant:
+        assert assistant.state().status == "watching"
+        with pytest.raises(Refused, match="may not do that"):
+            assistant.control("no assistant takes it")
 
 
 @pytest.mark.slow  # the first picture is asked for after 20 s, by the web program's check
