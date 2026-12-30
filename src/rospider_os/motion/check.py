@@ -25,7 +25,7 @@ def main() -> int:
         print(error, file=sys.stderr)
         return 1
     except FileNotFoundError as error:
-        print(f"{error}. Name a robot with --robot, for example --robot rospider", file=sys.stderr)
+        print(f"{error}. The option for it is --robot NAME", file=sys.stderr)
         return 2
     print("This gait may move a robot.")
     print(f"On this computer 99 of 100 plans take less than {np.percentile(taken, 99):.1f} ms. ", end="")

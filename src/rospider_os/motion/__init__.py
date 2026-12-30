@@ -14,11 +14,12 @@ from rospider_os.motion.interface import (
     Wish,
 )
 from rospider_os.motion.limb import Limb
-from rospider_os.motion.trial import check
+from rospider_os.motion.trial import GaitFailed, check
 from rospider_os.robotfile import Joint, Leg, PairLimit, RobotDescription
 
 __all__ = [
     "Body",
+    "GaitFailed",
     "Joint",
     "JointVector",
     "LastPlan",

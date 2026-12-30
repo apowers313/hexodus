@@ -48,7 +48,11 @@ class Seen:
 
 def robot_for(name: str | None) -> tuple[RobotDescription, MotionSettings, JointVector]:
     """The robot of the settings, or the one of that name, and the joints it stands with."""
-    joined = settings.load_joined() if name is None else None
+    try:
+        joined = settings.load_joined() if name is None else None
+    except FileNotFoundError as missing:
+        text = "No settings of a robot are on this computer: name the robot, for example rospider"
+        raise FileNotFoundError(text) from missing
     file = robotfile.load_robot(joined.owner.robot if joined else str(name))
     robot = settings.description(joined) if joined else robotfile.describe(file, robotfile.urdf_text(file.name))
     walk = joined.speed.x if joined and joined.speed else robot.max_speed[0]

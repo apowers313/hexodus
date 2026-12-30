@@ -91,5 +91,6 @@ class Limb:                                          # limb and gripper planning
     # way points at exactly these seconds; leg joints: held where they are. The gait chooses the times, within end_by, and fills in the legs
     # They stay at the second target, but for a closing gripper: that goes back to its last reading and the squeeze
 
-def check(body: type[Body], robot: str | None = None) -> None: ...   # robot: the one of the settings, or this name
+class GaitFailed(AssertionError): ...                # says which rule was broken, in which round and with which wish
+def check(body: type[Body], robot: str | None = None) -> None: ...   # raises GaitFailed. robot: the one of the settings, or this name
 # The test our own gait must pass: limits; every round of every ending; every direction and pose; velocity_estimate; limb wishes

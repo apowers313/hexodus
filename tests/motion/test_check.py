@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 
 from rospider_os import motion, paths
-from rospider_os.motion import Observation, Plan, WayPoint, Wish, check, gaits, legged
-from rospider_os.motion.trial import GaitFailed, Trial, robot_for
+from rospider_os.motion import GaitFailed, Observation, Plan, WayPoint, Wish, check, gaits, legged
+from rospider_os.motion.trial import Trial, robot_for
 
 NAMES = list(robot_for("rospider")[0].joints)
 PUBLISHED = paths.TREE / "docs/interfaces/rospider_motion/__init__.pyi"
@@ -158,6 +158,12 @@ def test_a_gait_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     (folder / "__init__.py").write_text(Path(legged.__file__).read_text())  # a copy of ours is a valid start
     assert gaits.load("mine") is not legged.Body
     assert gaits.load("legged") is legged.Body
+
+
+def test_without_settings_it_says_what_to_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ROSPIDER_RUN", str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="name the robot, for example rospider"):
+        check(legged.Body)
 
 
 def test_the_command(tmp_path: Path) -> None:
