@@ -27,10 +27,12 @@ from rospider_os.messages.guard import State
 from rospider_os.messages.sensors import Form
 from rospider_os.messages.update import SetupResult, UpdateResult, UpdateStatus
 from rospider_os.settings import Joined, reference
+from rospider_os.transport import Answer
 from rospider_os.web import INTERFACE, calibration, check, updates
 from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
 from rospider_os.web.computer import Computer
 from rospider_os.web.connections import Connections, Who
+from rospider_os.web.door import Door
 from rospider_os.web.guard import Shared
 from rospider_os.web.live import Live
 from rospider_os.web.refused import Refused, error_body, refused_result
@@ -61,12 +63,13 @@ class Web:
         self.urdf = robotfile.urdf_text(joined.owner.robot)
         self.access = Access(self.secrets)
         self.connections = Connections()
+        self.door = Door()
         self.shared = Shared(run / "web.sock")
         self.live = Live(run / "web.sock", self.shared)
         self.sensors = Sensors(run, self.robot.sensor)
         self.computer = Computer(self.info.board, paths.var_dir())
         self.stops = StopList(paths.var_dir() / "stops.json")
-        self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot))
+        self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot, self.shared.cleared))
         self.update_socket = run / "update.sock"
 
     @property
@@ -149,6 +152,7 @@ def _identify(connection: HTTPConnection) -> Who:
     who = _web(connection).access.identify(connection)
     if who is None:
         raise Refused("not_signed_in")
+    connection.state.signed_in(who.kind)
     return who
 
 
@@ -373,13 +377,19 @@ def _robot_routes(app: FastAPI, web: Web) -> None:
         },
     )
     async def get_sensor(
-        _: Reader,
+        who: Reader,
         name: Annotated[str, InPath(max_length=40)],
         kind: Annotated[str, InPath(max_length=40)],
         form: Annotated[Form | None, Query(alias="as")] = None,
     ) -> Response:
         """The newest item of a sensor. Left out, `as` is jpeg for color, table for computed kinds, else raw."""
-        answer = await web.sensors.one(name, kind, form)
+        found: list[Answer] = []
+
+        async def ask() -> None:
+            found.append(await web.sensors.one(name, kind, form))
+
+        await web.connections.run(who, "sensors", ask)  # it opens a connection to the sensor like a WebSocket does
+        (answer,) = found
         media = MEDIA.get(form or usual_form(kind), "application/octet-stream")
         return Response(answer.data[0], media_type=media, headers={"Robot-Item": answer.line.decode()})
 
@@ -489,7 +499,10 @@ def _page_files(app: FastAPI) -> None:
 def _page_file(path: str) -> tuple[Path, str] | None:
     """A file of the built page and how long a browser may keep it. Every screen of the page is index.html."""
     folder = paths.page_dir().resolve()
-    file = (folder / path).resolve()
+    try:
+        file = (folder / path).resolve()
+    except ValueError:  # a zero byte
+        return None
     if not file.is_relative_to(folder):
         return None
     if file.is_file():

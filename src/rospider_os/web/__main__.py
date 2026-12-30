@@ -11,8 +11,10 @@ import logging
 import signal
 import socket
 import sys
-from collections.abc import Generator
+from collections.abc import Callable, Coroutine, Generator
+from functools import partial
 from pathlib import Path
+from typing import Any, cast
 
 import uvicorn
 
@@ -24,13 +26,16 @@ from rospider_os.transport import notify
 from rospider_os.web import check, display, updates
 from rospider_os.web.app import Web, create_app
 from rospider_os.web.computer import addresses
+from rospider_os.web.door import Door, Protocol, local_listener, network_listener
 
 TIDY_SECONDS = 60.0
 DISPLAY_SECONDS = 3.0
 FIRST_CHECK_SECONDS = 20.0  # after the start: by then every program should run
 FLAT_AGAIN_SECONDS = 60.0
-TCP_NOTSENT_LOWAT = 25  # linux/tcp.h; Python has no name for it
-UNSENT = 32 * 1024  # bytes: more would be old before a slow viewer gets it
+AGAIN_SECONDS = 3.0
+# A client that has vanished without closing is let go after 5 + 10 s, so that its place is free for its return. The
+# answer to a ping waits behind a picture on its way, so this may not be much shorter.
+PING_SECONDS, PONG_SECONDS = 5, 10
 
 log = logging.getLogger(__name__)
 
@@ -55,11 +60,14 @@ def make_server(web: Web, certificate: Path | None = None) -> Server:
     key = certificate.with_name("certificate-key.pem") if certificate else None
     config = uvicorn.Config(
         create_app(web),
+        http=cast("Any", partial(Protocol, web.door)),
         lifespan="off",
         log_config=None,
         access_log=False,
         proxy_headers=False,  # nobody stands before us, so nobody may say who is calling
         server_header=False,
+        ws_ping_interval=PING_SECONDS,
+        ws_ping_timeout=PONG_SECONDS,
         ws_max_size=64 * 1024,
         ws_per_message_deflate=False,  # pictures do not shrink, and the processor is small
         timeout_graceful_shutdown=2,
@@ -69,34 +77,10 @@ def make_server(web: Web, certificate: Path | None = None) -> Server:
     return Server(config)
 
 
-def local_listener(path: Path) -> socket.socket:
-    """Every account of the computer may connect, and still needs the key or the password."""
-    path.unlink(missing_ok=True)
-    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    listener.bind(str(path))
-    path.chmod(0o666)
-    return listener
-
-
-def network_listener(address: str, port: int) -> socket.socket:
-    family = socket.AF_INET6 if ":" in address else socket.AF_INET
-    listener = socket.socket(family, socket.SOCK_STREAM)
+def _secure_listeners(door: Door) -> list[socket.socket]:
+    found: list[socket.socket] = [network_listener("0.0.0.0", display.PORT, door)]
     try:
-        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        if family == socket.AF_INET6:
-            listener.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-        listener.setsockopt(socket.IPPROTO_TCP, TCP_NOTSENT_LOWAT, UNSENT)
-        listener.bind((address, port))
-    except OSError:
-        listener.close()
-        raise
-    return listener
-
-
-def _secure_listeners() -> list[socket.socket]:
-    found = [network_listener("0.0.0.0", display.PORT)]
-    try:
-        found.append(network_listener("::", display.PORT))
+        found.append(network_listener("::", display.PORT, door))
     except OSError as error:
         log.info("No IPv6: %s", error)
     return found
@@ -143,6 +127,16 @@ async def _first_check(web: Web) -> None:
     await asyncio.Event().wait()
 
 
+async def _lasting(work: Callable[[], Coroutine[Any, Any, None]]) -> None:
+    """Nothing that goes on beside the requests may end the page and its Stop: after a mistake it begins again."""
+    while True:
+        try:
+            await work()
+        except Exception:
+            log.exception("It begins again in %.0f s", AGAIN_SECONDS)
+        await asyncio.sleep(AGAIN_SECONDS)
+
+
 async def spare_the_battery(web: Web) -> None:
     """The guard judges the battery; only the host can shut the computer down (section 10.4)."""
     flat = asyncio.Event()
@@ -167,13 +161,15 @@ async def serve(loopback: int | None = None) -> None:
     """Until SIGTERM or SIGINT."""
     web = Web(settings.load_joined(), read_setup())
     local = paths.run_dir() / "api.sock"
-    listeners = [local_listener(local)] + ([network_listener("127.0.0.1", loopback)] if loopback is not None else [])
+    listeners: list[socket.socket] = [local_listener(local, web.door)]
+    if loopback is not None:
+        listeners.append(network_listener("127.0.0.1", loopback, web.door))
     servers = [(make_server(web), listeners)]
     if certificate := web.certificate:
         try:
             secure = make_server(web, certificate)
             secure.config.load()
-            servers.append((secure, _secure_listeners()))
+            servers.append((secure, _secure_listeners(web.door)))
         except OSError as error:  # ssl.SSLError is one of them
             log.error("The page cannot be opened to the network: %s", error)
 
@@ -192,9 +188,9 @@ async def serve(loopback: int | None = None) -> None:
         notify("READY=1")
         log.info("Ready: %s%s", local, f" and http://127.0.0.1:{loopback}" if loopback is not None else "")
 
-    beside = [web.shared.run(), _tidy(web), _show(web), _alive(), _first_check(web), spare_the_battery(web)]
+    beside = [_alive, web.shared.run, *(partial(work, web) for work in (_tidy, _show, _first_check, spare_the_battery))]
     async with asyncio.TaskGroup() as group:
-        tasks = [group.create_task(work) for work in (*beside, ready())]
+        tasks = [group.create_task(ready()), *(group.create_task(_lasting(work)) for work in beside)]
         try:
             await asyncio.gather(*(server.serve(sockets) for server, sockets in servers))
         finally:

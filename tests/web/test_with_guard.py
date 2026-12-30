@@ -1,19 +1,24 @@
 """The web program between a real browser's messages and the real guard, with the simulated control board."""
 
 import asyncio
+import hashlib
 import json
+import sys
 from collections.abc import AsyncIterator
 from contextlib import suppress
 from typing import Any, ClassVar, Self
 
 import httpx
 import pytest
-from tests.web.fakes import until
+from tests.web.fakes import ASSISTANT, until
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
 from rospider_os import clock, paths
+from rospider_os.messages import Refusal
+from rospider_os.messages.guard import WebHello
 from rospider_os.sim import Simulation
+from rospider_os.web import guard
 
 
 def _built() -> bool:
@@ -89,11 +94,14 @@ class Page:
             base_url=f"{robot.address}/api/v1/", headers={"Origin": robot.address}, timeout=30
         )
 
-    async def open(self, name: str) -> Client:
+    async def cookie(self, name: str) -> dict[str, str]:
         answer = await self.http.post("login", json={"password": self._robot.password, "name": name})
         assert answer.status_code == 204, answer.text
         cookie = "; ".join(f"{key}={value}" for key, value in self.http.cookies.items())
-        return await _client(self._robot, {"Cookie": cookie, "Origin": self._robot.address})
+        return {"Cookie": cookie, "Origin": self._robot.address}
+
+    async def open(self, name: str) -> Client:
+        return await _client(self._robot, await self.cookie(name))
 
 
 async def _client(robot: Simulation, headers: dict[str, str]) -> Client:
@@ -107,6 +115,7 @@ async def _client(robot: Simulation, headers: dict[str, str]) -> Client:
 @pytest.fixture
 async def robot() -> AsyncIterator[Simulation]:
     robot = Simulation(physics=False, programs={"guard", "motion", "web"})
+    (robot.folder / "etc/secrets/web/assistant-key").write_text(hashlib.sha256(ASSISTANT.encode()).hexdigest() + "\n")
     await asyncio.to_thread(robot.__enter__)
     try:
         yield robot
@@ -189,6 +198,75 @@ async def test_a_page_that_vanishes_in_mid_walk_loses_control(robot: Simulation)
     assert watcher.state["last_end"]["who"] == {"kind": "page", "name": "Laptop"}
     await driver.close()
     await watcher.close()
+
+
+# In a process of its own: here it would hold up the simulated control board.
+BURST = """
+import asyncio, sys
+async def stop(port, key):
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    head = ["POST /api/v1/stop HTTP/1.1", "Host: robot", f"Authorization: Bearer {key}", "", ""]
+    for _ in range(10):
+        writer.write("\\r\\n".join(head).encode())
+        print((await reader.readuntil(b"\\r\\n\\r\\n")).split()[1].decode())
+    writer.close()
+async def main():
+    await asyncio.gather(*(stop(int(sys.argv[1]), sys.argv[2]) for _ in range(60)))
+asyncio.run(main())
+"""
+
+
+async def test_a_burst_of_stops_buries_no_other(robot: Simulation) -> None:
+    page = Page(robot)
+    live = await page.open("Desktop")
+    burst = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", BURST, str(robot.port), robot.key, stdout=asyncio.subprocess.PIPE
+    )
+    said = asyncio.create_task(burst.communicate())
+    while not said.done():
+        start = clock.now()
+        assert (await page.http.post("stop")).status_code == 204
+        assert clock.now() - start < 1
+        await asyncio.sleep(0.05)
+    assert (await said)[0].split() == [b"204"] * 600
+    stops = (await page.http.get("stops")).json()["stops"]
+    assert len([stop for stop in stops if stop["by"]["kind"] in ("page", "program")]) <= 2
+    await live.close()
+
+
+async def test_pages_find_room_beside_every_program(robot: Simulation) -> None:
+    key = {"Authorization": f"Bearer {robot.key}"}
+    clients = [await _client(robot, key) for _ in range(4)]
+    clients += [await _client(robot, {"Authorization": f"Bearer {ASSISTANT}"}) for _ in range(2)]
+    page = Page(robot)
+    clients += [await page.open("Desktop") for _ in range(9)]
+    full = "Too many pages and programs are connected to the robot. Close one of them first."
+    with pytest.raises(Refusal, match=full) as refused:
+        await guard.connect(robot.run / "web.sock", WebHello(t="hello", v=1))
+    assert refused.value.code == "busy"
+    address = robot.address.replace("http", "ws") + "/api/v1/live"
+    async with connect(address, additional_headers=await page.cookie("Laptop")) as late:
+        last = json.loads(await late.recv())
+        assert last["error"] == "busy" and "already open 9 times" in last["message"]
+    assert (await page.http.post("stop")).status_code == 204
+    for client in clients:
+        await client.close()
+
+
+async def test_the_assistant_stops_when_the_last_page_vanishes_without_closing(robot: Simulation) -> None:
+    page = await Page(robot).open("Desktop")
+    assistant = await _client(robot, {"Authorization": f"Bearer {ASSISTANT}"})
+    await page.send("visible", visible=True)
+    await assistant.send("ask", id=999, reason="Look behind the sofa")
+    await until(lambda: any(event["what"] == "asked" for event in page.events))
+    number = next(event["client"] for event in page.events if event["what"] == "asked")
+    assert (await page.ask("allow_assistant", client=number))["ok"]
+    gone = clock.now()  # from here on the page says nothing, and nothing closes its connection
+    await until(lambda: "permission" in assistant.state)
+    await until(lambda: "permission" not in assistant.state, 6)
+    assert 2.5 < clock.now() - gone < 4.5
+    await page.close()
+    await assistant.close()
 
 
 async def test_the_guard_restarts(robot: Simulation) -> None:

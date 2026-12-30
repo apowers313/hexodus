@@ -60,7 +60,8 @@ def addresses() -> dict[str, str]:
     # ponytail: IPv4 only; add /proc/net/if_inet6 when a home network without IPv4 turns up.
     found: dict[str, str] = {}
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        for _, name in socket.if_nameindex():
+        # Not with if_nameindex(): it needs a netlink socket, which the unit of this program forbids.
+        for name in sorted(entry.name for entry in Path("/sys/class/net").iterdir()):
             try:
                 answer = fcntl.ioctl(sock, SIOCGIFADDR, struct.pack("256s", name.encode()[:15]))
             except OSError:

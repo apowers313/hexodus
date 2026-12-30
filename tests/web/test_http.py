@@ -162,6 +162,56 @@ async def test_the_list_of_stops(robot: Robot) -> None:
     assert Web(settings.load_joined()).stops.newest_first.stops == found
 
 
+async def test_a_stop_that_is_repeated_is_listed_once(robot: Robot) -> None:
+    def stopped(now: float, name: str = "Desktop", kind: str = "page", reason: str = "stop_button") -> None:
+        by = {"kind": kind, "name": name}
+        robot.guard.fields = {"last_stop": {"round": 90, "now": now, "by": by, "reason": reason}}
+
+    def listed() -> list[tuple[str, float]]:
+        return [(stop.by.name, stop.now) for stop in robot.web.stops.newest_first.stops]
+
+    async def seen() -> None:
+        here = robot.guard.round
+        await until(lambda: robot.web.shared.round > here + 1)
+
+    for now in (1.0, 1.002, 1.5):  # on `live`, as POST, and pressed again
+        stopped(now)
+        await seen()
+    assert listed() == [("Desktop", 1.0)]
+    stopped(2.0, "K1", "button", "button_k1")
+    await seen()
+    assert listed() == [("K1", 2.0), ("Desktop", 1.0)], "another source is a new entry"
+    stopped(2.1)
+    await seen()
+    shared = next(number for number, (_, hello) in robot.guard.open.items() if hello.state)
+    await robot.guard.tell(shared, t="event", round=1, what="stop_cleared")
+    await seen()
+    assert len(listed()) == 2, "clearing is no stop"
+    stopped(3.0)
+    await seen()
+    assert listed() == [("Desktop", 3.0), ("K1", 2.0), ("Desktop", 1.0)]
+
+
+async def test_stops_that_come_together_are_joined(robot: Robot) -> None:
+    page, program = await robot.page(), robot.client(KEY)
+    flood = [asyncio.create_task(program.post("stop")) for _ in range(100)]
+    await asyncio.sleep(0.01)
+    assert (await page.post("stop", json={"reason": "stop_button"})).status_code == 204
+    assert {(await one).status_code for one in flood} == {204}
+    kinds = [stop["by"]["kind"] for stop in robot.guard.of("stop")]
+    assert kinds.count("page") == 1 and kinds.count("program") < 10
+
+
+async def test_a_program_gets_no_more_pictures_at_once_than_it_may(robot: Robot) -> None:
+    page, program = await robot.page(), robot.client(KEY)  # the camera has nothing yet, so every request waits
+    asked = [asyncio.create_task(program.get("sensors/camera/color")) for _ in range(20)]
+    await asyncio.sleep(0.1)
+    robot.camera.publish(b"one", clock.now())
+    assert (await page.get("sensors/camera/color")).status_code == 200
+    codes = [(await one).status_code for one in asked]
+    assert codes.count(200) == 4 and codes.count(409) == 16
+
+
 async def test_sensors(robot: Robot) -> None:
     robot.camera.publish(b"one", clock.now())
     program = robot.client(KEY)
@@ -256,6 +306,15 @@ async def test_calibration(robot: Robot) -> None:
     assert (own.range, own.zero, own.offset) == ((-0.4, 0.4), 0.01, -5) and stored.tilt
     joined = settings.join_and_store()
     assert joined.joint["lf_hip"].calibrated and joined.tilt and not joined.refused
+
+
+async def test_calibrations_at_the_same_moment_lose_nothing(robot: Robot) -> None:
+    page = await robot.page()
+    await _stopped(robot)
+    names = [joint.name for joint in robot.web.robot.joint if joint.name.endswith("_hip")][:4]
+    sent = [page.post("calibration", json={"joints": {name: JOINT}}) for name in names]
+    assert [answer.status_code for answer in await asyncio.gather(*sent)] == [204] * 4
+    assert set(settings.load_calibration().joint) == set(names)
 
 
 @pytest.mark.parametrize(
@@ -360,7 +419,8 @@ async def test_the_page_is_served(robot: Robot, monkeypatch: pytest.MonkeyPatch,
         )
     script = await client.get("http://robot/assets/a-1f.js")
     assert "javascript" in script.headers["content-type"] and "immutable" in script.headers["cache-control"]
-    for address in ("..%2fsecret.txt", "assets/%2e%2e/%2e%2e/secret.txt", "none.js", "api/v2/state", "api/v1/nothing"):
+    odd = ("..%2fsecret.txt", "assets/%2e%2e/%2e%2e/secret.txt", "none.js", "%00", "assets/%00x")
+    for address in (*odd, "api/v2/state", "api/v1/nothing"):
         assert (await client.get(f"http://robot/{address}")).status_code == 404, address
     assert (await client.get("session")).headers["cache-control"] == "no-store"
 

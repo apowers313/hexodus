@@ -1,24 +1,36 @@
 """The connections to the guard: the shared one with the state for all viewers, and one for each `live` (11.4)."""
 
 import asyncio
+import contextlib
 import itertools
 import json
 import logging
+import socket
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from rospider_os import clock
-from rospider_os.messages import Refusal, parse
+from rospider_os.messages import MAX_FROM_GUARD, Refusal, parse
 from rospider_os.messages.common import Party
-from rospider_os.messages.guard import Command, EndPermission, GuardHello, Result, Show, State, WebHello, WebStop
-from rospider_os.transport import Lines, LineTooLong
+from rospider_os.messages.guard import Command, EndPermission, Event, GuardHello, Result, Show, State, WebHello, WebStop
+from rospider_os.transport import Lines, LineTooLong, Rate
 from rospider_os.web.refused import Refused
 
 SILENT = 2.0  # seconds without a line, while one should come every round: the guard hangs
 AGAIN = 0.3  # seconds between two tries to reach it
+STOP_EVERY = 0.05  # seconds between two Stops of the same speaker over HTTP: those that come meanwhile are joined
+A_ROUND = 10  # messages of the shared connection; the guard disconnects a client that sends more than 20
+ROUND = 1 / 30  # seconds
 
 log = logging.getLogger(__name__)
+
+
+async def its_turn(rate: Rate, seconds: float) -> None:
+    """Returns when one more message fits. `seconds`: the stretch of time that the rate is for."""
+    if not rate.ok():
+        await asyncio.sleep(seconds)
+        await its_turn(rate, seconds)
 
 
 async def read(lines: Lines) -> bytes:
@@ -35,21 +47,31 @@ async def read(lines: Lines) -> bytes:
 
 async def connect(path: Path, hello: WebHello) -> tuple[Lines, GuardHello]:
     """Raises Refusal: guard_silent, or what the guard says, for example busy."""
+    raw = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    raw.setblocking(False)
+    loop = asyncio.get_running_loop()
     try:
-        lines = await Lines.connect(path)
+        await loop.sock_connect(raw, str(path))
+        # A guard without room says so and closes, perhaps before our hello. A stream that fails to send forgets what
+        # has come, so it is made only now.
+        with contextlib.suppress(ConnectionError):
+            await loop.sock_sendall(raw, hello.to_line())
+        lines = Lines(*await asyncio.open_unix_connection(sock=raw, limit=MAX_FROM_GUARD), MAX_FROM_GUARD)
     except OSError:
+        raw.close()
         raise Refused("guard_silent") from None
+    except BaseException:
+        raw.close()
+        raise
     try:
-        await lines.send(hello.to_line())
         answer = parse("web.sock.out", await read(lines))
         if isinstance(answer, Result) and answer.error:
-            raise Refused(answer.error, answer.message or "")
+            full = "Too many pages and programs are connected to the robot. Close one of them first."
+            raise Refused(answer.error, answer.message or (full if answer.error == "busy" else ""))
         if not isinstance(answer, GuardHello):
             raise Refused("guard_silent")
-    except BaseException as error:
+    except BaseException:
         await lines.close()
-        if isinstance(error, ConnectionError):
-            raise Refused("guard_silent") from None
         raise
     return lines, answer
 
@@ -63,7 +85,11 @@ class Shared:
         self._ids = itertools.count(1)
         self._waiting: dict[int, asyncio.Future[Result]] = {}
         self._state: State | None = None
+        self._rate = Rate(A_ROUND, ROUND)
+        self._stops: dict[tuple[str, str], asyncio.Task[None]] = {}  # not sent yet, by speaker
+        self._stopped: dict[tuple[str, str], float] = {}  # when a speaker's newest Stop was sent
         self.boot = ""
+        self.cleared = 0  # how often a stop was, or may have been, cleared
         self.offsets: dict[str, int | None] = {}  # stored in the servos, by joint
         self.on_state: list[Callable[[State, str], None]] = []  # with the line as it came
 
@@ -97,6 +123,7 @@ class Shared:
         try:
             self._lines, self.boot = lines, hello.boot
             self.offsets = dict(zip(hello.joints, hello.offsets, strict=False))
+            self.cleared += 1  # perhaps while we were not connected
             log.info("Connected to the guard")
             while True:
                 self._take(await read(lines))
@@ -120,8 +147,10 @@ class Shared:
                 waiting.set_result(message)
             elif not message.ok:
                 log.warning("The guard refused: %s", message.error)
-        elif offsets := getattr(message, "offsets", None):
-            self.offsets = dict(zip(self.offsets, offsets, strict=False))
+        elif isinstance(message, Event):
+            self.cleared += message.what == "stop_cleared"
+            if message.offsets:
+                self.offsets = dict(zip(self.offsets, message.offsets, strict=False))
 
     def _lost(self) -> None:
         self._lines, self._state = None, None
@@ -132,6 +161,7 @@ class Shared:
 
     async def ask(self, command: type[Command], **fields: Any) -> Result:
         """Sends a command and waits for its result. Raises Refused."""
+        await its_turn(self._rate, ROUND)
         if self._lines is None:
             raise Refused("guard_silent")
         number = next(self._ids)
@@ -150,7 +180,21 @@ class Shared:
         return result
 
     async def stop(self, by: Party, reason: str) -> None:
-        """Returns when the stop is latched."""
+        """Returns when the stop is latched.
+
+        A speaker's Stops that come faster than STOP_EVERY wait together for the next one that is sent. So nobody can
+        bury the Stop of another, and none is answered by a Stop from before it came.
+        """
+        speaker = by.kind, by.name
+        task = self._stops.get(speaker)
+        if task is None:
+            task = self._stops[speaker] = asyncio.create_task(self._stop(speaker, by, reason))
+        await asyncio.shield(task)
+
+    async def _stop(self, speaker: tuple[str, str], by: Party, reason: str) -> None:
+        await asyncio.sleep(self._stopped.get(speaker, 0) + STOP_EVERY - clock.now())  # not at all when it is over
+        del self._stops[speaker]
+        self._stopped[speaker] = clock.now()
         await self.ask(WebStop, t="stop", by=by, reason=reason)
 
     async def show(self, text: str) -> None:

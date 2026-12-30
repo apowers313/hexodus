@@ -12,21 +12,25 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from rospider_os import clock
 from rospider_os.messages import MAX_TO_GUARD, Refusal, parse
-from rospider_os.messages.guard import Event, GuardHello, Result, State, Stop, WebHello
+from rospider_os.messages.guard import Command, Event, GuardHello, Result, State, Stop, WebHello
 from rospider_os.messages.live import Ask, LiveHello, LiveHelloAnswer, NotNow, Visible
 from rospider_os.transport import Lines, Rate
 from rospider_os.web import INTERFACE
 from rospider_os.web.connections import Who, first
-from rospider_os.web.guard import Shared, connect, number_of, read
+from rospider_os.web.guard import Shared, connect, its_turn, number_of, read
 from rospider_os.web.refused import Refused, refused_result, sentence
 
 HELLO_WITHIN = 5.0  # seconds
 # The guard disconnects a client that sends 20 messages in a round. After a gap in the network they come in a
-# bundle, so they are passed on more slowly instead.
-A_ROUND = 10
+# bundle, so they are passed on more slowly instead. A Stop does not wait for the others and has a number of its own.
+A_ROUND = 7
+STOPS_A_ROUND = 3
+MOST_UNSENT = 1000  # messages of a client that wait for their round: many more than a gap in the network can hold back
 MOST_WAITING = 100  # events that a slow client has not taken yet
 QUESTION_SECONDS = 60.0
-UNSEEN_SECONDS = 3.0  # without a visible page the assistant's permission ends
+# Without a visible page the assistant's permission ends. A page that has said nothing for so long counts as gone: it
+# may have vanished without closing.
+UNSEEN_SECONDS = 3.0
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +59,11 @@ class Outbox:
         self._wake.set()
 
     async def run(self, socket: WebSocket) -> None:
+        with contextlib.suppress(WebSocketDisconnect):
+            await self._run(socket)
+        await asyncio.Event().wait()  # the end comes when what the client sent before it closed has been passed on
+
+    async def _run(self, socket: WebSocket) -> None:
         while True:
             await self._wake.wait()
             self._wake.clear()
@@ -74,6 +83,7 @@ class Client:
     every: float | None  # seconds from state to state; None: no states
     outbox: Outbox = field(default_factory=Outbox)
     visible: bool = False
+    heard: float = 0.0  # when its last message came
     due: float = 0.0
 
     def offer_state(self, now: float, line: str, tolerance: float) -> None:
@@ -95,7 +105,7 @@ class Live:
         self._path, self._shared = path, shared
         self._clients: set[Client] = set()
         self._question: Question | None = None
-        self._seen = clock.now()  # when a page was last visible
+        self._seen = clock.now()  # when a visible page was last heard
         self._tolerance = 0.0
         self._ending: asyncio.Task[None] | None = None
         shared.on_state.append(self._on_state)
@@ -103,9 +113,7 @@ class Live:
     def _on_state(self, state: State, line: str) -> None:
         for client in self._clients:
             client.offer_state(state.now, line, self._tolerance)
-        if any(client.visible for client in self._clients):
-            self._seen = clock.now()
-        elif state.permission and clock.now() - self._seen >= UNSEEN_SECONDS and self._ending is None:
+        if state.permission and clock.now() - self._seen >= UNSEEN_SECONDS and self._ending is None:
             self._ending = asyncio.create_task(self._end_permission())
 
     async def _end_permission(self) -> None:
@@ -128,8 +136,10 @@ class Live:
         if self._question and who.kind == "page":
             client.outbox.add(self._question.line)
         try:
+            waiting: asyncio.Queue[Command | None] = asyncio.Queue(MOST_UNSENT)
             await first(
-                self._from_client(socket, client, lines, answer.round_seconds),
+                self._from_client(socket, client, lines, waiting, answer.round_seconds),
+                self._pass_on(client, lines, waiting, answer.round_seconds),
                 self._from_guard(client, lines),
                 client.outbox.run(socket),
                 client.outbox.overrun(),
@@ -163,18 +173,45 @@ class Live:
         except TimeoutError:
             raise Refused("bad_message", "No hello came within 5 seconds.") from None
 
-    async def _from_client(self, socket: WebSocket, client: Client, lines: Lines, round_seconds: float) -> None:
-        rate = Rate(A_ROUND, round_seconds)
+    async def _from_client(
+        self,
+        socket: WebSocket,
+        client: Client,
+        lines: Lines,
+        waiting: asyncio.Queue[Command | None],
+        round_seconds: float,
+    ) -> None:
+        """Reads at once whatever comes. A Stop goes to the guard ahead of everything that waits (section 11.4)."""
+        rate = Rate(STOPS_A_ROUND, round_seconds)
         while True:
             try:
                 text = await _receive(socket)
             except WebSocketDisconnect:
+                await waiting.put(None)  # what it sent before it closed still counts
+                await asyncio.Event().wait()
                 return
-            if not rate.ok():
-                await asyncio.sleep(round_seconds)
-                rate.ok()
+            client.heard = clock.now()
+            if client.visible:
+                self._seen = client.heard
             try:
-                message = parse("live.in", text)
+                message: Command = parse("live.in", text)
+                if isinstance(message, Stop):
+                    await its_turn(rate, round_seconds)
+                    await lines.send(_line(message))
+                else:
+                    waiting.put_nowait(message)
+            except asyncio.QueueFull:
+                raise Refused("busy", "This client sends more than the robot can take.") from None
+            except Refusal as refusal:
+                client.outbox.add(refused_result(refusal, number_of(text)))
+
+    async def _pass_on(
+        self, client: Client, lines: Lines, waiting: asyncio.Queue[Command | None], round_seconds: float
+    ) -> None:
+        rate = Rate(A_ROUND, round_seconds)
+        while (message := await waiting.get()) is not None:
+            await its_turn(rate, round_seconds)
+            try:
                 match message:
                     case LiveHello():
                         raise Refused("bad_message", "hello comes once.")
@@ -191,13 +228,9 @@ class Live:
                         self._seen = clock.now()
                         _confirm(client, message.id)
                     case _:
-                        # Written anew, so that the guard gets one plain line whatever the client's looked like.
-                        line = message.model_dump_json(exclude_unset=True).encode() + b"\n"
-                        if len(line) > MAX_TO_GUARD:
-                            raise Refused("bad_message", "The message is too long.")
-                        await lines.send(line)
+                        await lines.send(_line(message))
             except Refusal as refusal:
-                client.outbox.add(refused_result(refusal, number_of(text)))
+                client.outbox.add(refused_result(refusal, message.id))
 
     @staticmethod
     def _only(client: Client, kind: str) -> None:
@@ -224,7 +257,7 @@ class Live:
         self._only(client, "assistant")
         if self._question:
             raise Refused("busy", "Another question is still open.")
-        if not any(c.visible for c in self._clients):
+        if not any(c.visible and clock.now() - c.heard < UNSEEN_SECONDS for c in self._clients):
             raise Refused("not_allowed", "No page of the owner is open. Ask the owner to open one.")
         line = self._event("asked", client, by=client.who.party, reason=ask.reason)
         timer = asyncio.get_running_loop().call_later(QUESTION_SECONDS, self._end_question, "timeout")
@@ -264,6 +297,14 @@ async def _receive(socket: WebSocket) -> str:
     if len(text.encode()) > MAX_TO_GUARD:
         raise Refused("bad_message", "The message is too long.")
     return text
+
+
+def _line(message: Command) -> bytes:
+    """Written anew, so that the guard gets one plain line whatever the client's looked like. Raises Refused."""
+    line = message.model_dump_json(exclude_unset=True).encode() + b"\n"
+    if len(line) > MAX_TO_GUARD:
+        raise Refused("bad_message", "The message is too long.")
+    return line
 
 
 def _hello_answer(hello: GuardHello, who: Who) -> str:

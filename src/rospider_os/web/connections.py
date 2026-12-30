@@ -8,9 +8,11 @@ from rospider_os.messages.common import Party, Speaker
 from rospider_os.web.refused import Refused
 
 Place = Literal["live", "sensors"]
-# A page is never refused, so that the owner always finds room (section 12.3).
+# The guard has 16 places on web.sock (section 11.4), and one is taken by the shared connection. Programs and the
+# assistant get so few of the others that 9 stay for pages (section 12.3).
 MOST: dict[tuple[Speaker, Place], int] = {
-    ("program", "live"): 8,
+    ("page", "live"): 9,
+    ("program", "live"): 4,
     ("program", "sensors"): 4,
     ("assistant", "live"): 2,
     ("assistant", "sensors"): 1,
@@ -56,7 +58,8 @@ class Connections:
         """Raises Refused when there is no room, and when `end` ends this connection."""
         most = MOST.get((who.kind, place))
         if most is not None and sum(o.who.kind == who.kind and o.place == place for o in self._open) >= most:
-            raise Refused("busy", f"This key already has {most} connections of this kind. Close one first.")
+            whose = "The robot's page is already open" if who.kind == "page" else "This key is already in use"
+            raise Refused("busy", f"{whose} {most} times. Close one of them first.")
         mine = _Open(who, place, asyncio.get_running_loop().create_future())
         self._open.append(mine)
 

@@ -556,7 +556,7 @@
   },
   "Visible": {
    "additionalProperties": false,
-   "description": "Page only: sent at the start and at each change.",
+   "description": "Page only: sent at the start, at each change, and at least once a second while no other message is sent.",
    "properties": {
     "v": {
      "maximum": 1,

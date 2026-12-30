@@ -1,11 +1,14 @@
 """The program as systemd and the simulator start it, HTTPS, the display, and small readers of the system."""
 
 import asyncio
+import ctypes
+import errno
 import json
 import os
 import signal
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
@@ -18,9 +21,12 @@ from websockets.asyncio.client import connect
 
 from rospider_os import paths, settings
 from rospider_os.messages.update import SetupResult
-from rospider_os.web import check, computer, display
-from rospider_os.web.__main__ import make_server, network_listener, read_setup
+from rospider_os.web import check, computer, display, door
+from rospider_os.web.__main__ import make_server, read_setup
 from rospider_os.web.app import Web
+from rospider_os.web.door import network_listener
+
+MOST = 10  # connections in the test of HTTPS
 
 
 def _free_port() -> int:
@@ -32,6 +38,23 @@ def _free_port() -> int:
                 continue
             return port
     raise AssertionError("no free port")
+
+
+def _under_our_unit() -> None:
+    """RestrictAddressFamilies of the unit file, done as systemd does it: by a filter on the system call `socket`."""
+    unit = (paths.PACKAGE.parents[1] / "deploy/units/rospider-web.service").read_text()
+    (allowed,) = [line.partition("=")[2].split() for line in unit.splitlines() if "RestrictAddressFamilies" in line]
+    number = {"x86_64": 41, "aarch64": 198}[os.uname().machine]
+    load, equal, answer = 0x20, 0x15, 0x06
+    steps = [(load, 0, 0, 0), (equal, 0, len(allowed) + 2, number), (load, 0, 0, 16)]
+    steps += [(equal, len(allowed) - i, 0, getattr(socket, name)) for i, name in enumerate(allowed)]
+    steps += [(answer, 0, 0, 0x50000 | errno.EAFNOSUPPORT), (answer, 0, 0, 0x7FFF0000)]
+    code = ctypes.create_string_buffer(b"".join(struct.pack("HBBI", *step) for step in steps))
+    program = ctypes.create_string_buffer(struct.pack("HxxxxxxP", len(steps), ctypes.addressof(code)))
+    libc = ctypes.CDLL(None)
+    assert libc.prctl(38, 1, 0, 0, 0) == 0 and libc.prctl(22, 2, program, 0, 0) == 0  # no new rights; the filter
+    with pytest.raises(OSError, match="not supported"):
+        socket.socket(socket.AF_NETLINK, socket.SOCK_RAW)
 
 
 @pytest.mark.parametrize("page", [None, True])
@@ -49,6 +72,7 @@ async def test_the_program_starts_and_ends_in_good_order(secrets: Path, page: bo
         sys.executable, "-m", "rospider_os.web", "--loopback", str(port),
         env=os.environ | {"NOTIFY_SOCKET": str(told)},
         stderr=subprocess.PIPE,
+        preexec_fn=_under_our_unit,
     )  # fmt: skip
     try:
         loop = asyncio.get_running_loop()
@@ -90,7 +114,8 @@ def _certificate(folder: Path, days: int) -> Path:
     return path
 
 
-async def test_https(secrets: Path) -> None:
+async def test_https(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(door, "MOST", MOST)
     certificate = _certificate(secrets, 825)
     guard = Guard(list(settings.join_and_store().joint))
     await guard.start()
@@ -99,7 +124,7 @@ async def test_https(secrets: Path) -> None:
     assert web.certificate == certificate
     server, port = make_server(web, certificate), _free_port()
     tasks = [
-        asyncio.create_task(server.serve([network_listener("127.0.0.1", port)])),
+        asyncio.create_task(server.serve([network_listener("127.0.0.1", port, web.door)])),
         asyncio.create_task(web.shared.run()),
     ]
     await server.open.wait()
@@ -114,6 +139,12 @@ async def test_https(secrets: Path) -> None:
         async with connect(address, ssl=trusted, additional_headers=headers, close_timeout=0.2) as live:
             await say(live, "hello")
             await hear(live, "state")
+    silent = [socket.create_connection(("127.0.0.1", port)) for _ in range(20)]  # none begins the handshake
+    await until(lambda: len(web.door.guests) == MOST)
+    async with httpx.AsyncClient(base_url=f"{origin}/api/v1/", verify=trusted) as client:
+        assert (await client.get("session")).status_code == 200
+    for one in silent:
+        one.close()
     with pytest.raises(httpx.HTTPError):  # nothing readable on this port
         async with httpx.AsyncClient() as plain:
             await plain.get(f"http://localhost:{port}/api/v1/session")

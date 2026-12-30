@@ -3,6 +3,7 @@
 The bytes are passed on without looking at them.
 """
 
+import asyncio
 import contextlib
 from collections.abc import Mapping
 from pathlib import Path
@@ -14,9 +15,11 @@ from rospider_os.messages import MAX_TO_GUARD, Refusal, parse
 from rospider_os.messages.sensors import Form, SensorError, SensorRequest
 from rospider_os.robotfile.model import Sensor
 from rospider_os.transport import Answer, LineTooLong, SensorReader
+from rospider_os.web.connections import first
 from rospider_os.web.refused import Refused, sentence
 
 USUAL: Mapping[str, Form] = {"color": "jpeg", "gray": "raw", "depth": "raw", "scan": "raw"}
+MOST_WAITING = 20  # requests on one connection that have no answer yet
 FIRST_WAIT_MS = 5000  # a resting camera needs a moment
 
 MEDIA = {"jpeg": "image/jpeg", "png": "image/png"}
@@ -68,14 +71,18 @@ class Sensors:
 
     async def talk(self, socket: WebSocket, name: str) -> None:
         """Until the client closes: a request, its line, its bytes. A refusal leaves the connection open."""
-        sensor, reader = self._sensor(name), None
+        sensor = self._sensor(name)
+        waiting: asyncio.Queue[str | None] = asyncio.Queue(MOST_WAITING)
+        # Read beside the answers: who closes while a request waits for a picture gives back the place at once.
+        with contextlib.suppress(WebSocketDisconnect):
+            await first(_requests(socket, waiting), self._answers(socket, sensor, waiting))
+
+    async def _answers(self, socket: WebSocket, sensor: Sensor, waiting: asyncio.Queue[str | None]) -> None:
+        reader = None
         try:
             while True:
+                text = await waiting.get()
                 try:
-                    message = await socket.receive()
-                    if message["type"] == "websocket.disconnect":
-                        return
-                    text = message.get("text")
                     if text is None or len(text) > MAX_TO_GUARD:
                         raise Refused("bad_message", "A request is one short line of text.")
                     request = parse("sensors.in", text)
@@ -91,12 +98,18 @@ class Sensors:
                 await socket.send_text(answer.line.decode())
                 for data in answer.data:
                     await socket.send_bytes(data)
-        except WebSocketDisconnect:
-            return
         finally:
             if reader:
                 with contextlib.suppress(OSError):
                     await reader.close()
+
+
+async def _requests(socket: WebSocket, waiting: asyncio.Queue[str | None]) -> None:
+    while (message := await socket.receive())["type"] != "websocket.disconnect":
+        try:
+            waiting.put_nowait(message.get("text"))
+        except asyncio.QueueFull:
+            raise Refused("busy", "Too many requests are waiting. Send the next one after the answer.") from None
 
 
 def _not_running() -> Refused:

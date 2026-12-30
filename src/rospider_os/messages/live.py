@@ -49,7 +49,7 @@ class NotNow(Command):
 
 
 class Visible(Command):
-    """Page only: sent at the start and at each change."""
+    """Page only: sent at the start, at each change, and at least once a second while no other message is sent."""
 
     t: Literal["visible"]
     visible: bool

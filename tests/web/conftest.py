@@ -13,9 +13,10 @@ from rospider_os import paths, settings
 from rospider_os.messages.sensors import Form, Part
 from rospider_os.transport import SensorServer
 from rospider_os.web import sensors
-from rospider_os.web.__main__ import local_listener, make_server
+from rospider_os.web.__main__ import make_server
 from rospider_os.web.access import hash_password
 from rospider_os.web.app import Web
+from rospider_os.web.door import local_listener
 
 
 @pytest.fixture
@@ -59,7 +60,7 @@ async def robot(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator
     await camera.start()
     web = Web(joined)
     server = make_server(web)
-    listener = local_listener(paths.run_dir() / "api.sock")
+    listener = local_listener(paths.run_dir() / "api.sock", web.door)
     tasks = [asyncio.create_task(web.shared.run()), asyncio.create_task(server.serve([listener]))]
     await asyncio.wait_for(server.open.wait(), 5)
     robot = Robot(web, guard, updates, camera)

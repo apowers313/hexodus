@@ -2,6 +2,7 @@
 
 import asyncio
 import math
+import threading
 
 from rospider_os import settings
 from rospider_os.messages.guard import State
@@ -12,6 +13,7 @@ from rospider_os.web.refused import Refused
 GRAVITY = 9.81
 GRAVITY_WITHIN = 1.5  # m/s2
 AT_REST = 0.35  # rad/s, more than any fault of the sensor at rest
+_storing = threading.Lock()  # from reading the old file to writing the new one, or joints get lost
 
 
 def check_state(state: State) -> None:
@@ -42,7 +44,12 @@ async def store(new: Calibration, offsets: dict[str, int | None], robot: RobotFi
             raise Refused("joint_silent", text, part=name)
         measured[name] = settings.JointCalibration(range=joint.range, zero=joint.zero, offset=offset)
     _check(robot, measured)
-    await asyncio.to_thread(_store, new, measured)
+
+    def one_at_a_time() -> None:
+        with _storing:
+            _store(new, measured)
+
+    await asyncio.to_thread(one_at_a_time)
 
 
 def _check(robot: RobotFile, measured: dict[str, settings.JointCalibration]) -> None:
