@@ -77,8 +77,9 @@ CLASSES: Mapping[str, type[RobotError]] = {
 def from_answer(answer: Mapping[str, Any]) -> RobotError:
     """The exception for a refusal: a `result` or sensor line (`error`), or the error of an HTTP answer (`code`)."""
     code = str(answer.get("error") or answer.get("code") or "internal")
-    message = str(answer.get("message") or f"The robot refused: {code}")
     kind = CLASSES.get(code, Refused)
+    ended = {Stopped: "The robot was stopped.", ControlLost: "Control has ended."}  # an event brings no text
+    message = str(answer.get("message") or ended.get(kind) or f"The robot refused: {code}")
     if kind is OutOfLimits:
         low, high = answer.get("allowed") or (float("nan"), float("nan"))
         part = str(answer.get("part", ""))
@@ -95,7 +96,6 @@ def from_answer(answer: Mapping[str, Any]) -> RobotError:
     if isinstance(error, ControlLost):
         error.reason, error.by = str(answer.get("reason", "")), party(answer.get("by"))
         if error.reason or error.by:
-            error.args = (
-                f"{message} Reason: {error.reason or 'none given'}, by {error.by.name if error.by else '?'}.",
-            )
+            by = f", by {error.by.name}" if error.by else ""
+            error.args = (f"{message} Reason: {error.reason or 'none given'}{by}.",)
     return error

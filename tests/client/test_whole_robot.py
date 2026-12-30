@@ -1,0 +1,147 @@
+"""The Python client and the assistant's tools against the whole simulated robot: guard, gait, web program, sensors."""
+
+import asyncio
+import contextlib
+import hashlib
+import importlib.util
+import json
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import AsyncGenerator, Iterator
+from pathlib import Path
+
+import httpx
+import pytest
+from mcp_types import TextContent
+from websockets.asyncio.client import connect
+
+from mcp import Client
+from rospider_client import ConnectionLost, HeldByOther, OutOfLimits, Robot, Stopped
+from rospider_os import paths
+from rospider_os.mcp.tools import make_server
+from rospider_os.sim import Simulation
+
+EXAMPLES = Path(__file__).parents[2] / "client/examples"
+ASSISTANT = "the-key-of-the-assistant-in-this-test"
+
+
+def _missing() -> str:
+    try:
+        paths.guard_program()
+    except FileNotFoundError as missing:
+        return str(missing)
+    return "" if importlib.util.find_spec("rospider_os.motion.__main__") else "the walking program is missing"
+
+
+pytestmark = [pytest.mark.slow, pytest.mark.skipif(bool(_missing()), reason=_missing())]
+
+
+@pytest.fixture
+def sim(monkeypatch: pytest.MonkeyPatch) -> Iterator[Simulation]:
+    simulation = Simulation()
+    key = simulation.folder / "etc/secrets/web/assistant-key"
+    key.write_text(hashlib.sha256(ASSISTANT.encode()).hexdigest() + "\n", encoding="ascii")
+    with simulation as robot:
+        for name in ("ROSPIDER_ADDRESS", "ROSPIDER_KEY"):
+            monkeypatch.setenv(name, robot.env[name])
+        until = time.monotonic() + 20
+        while "motion_missing" in {w["code"] for w in robot.witness.state["warnings"]}:
+            assert time.monotonic() < until, robot.last_words()
+            time.sleep(0.05)
+        yield robot
+
+
+@pytest.mark.parametrize("name", ["first_ten_lines", "stream_limb", "walk_and_point", "any_robot", "color_and_depth"])
+def test_example(sim: Simulation, tmp_path: Path, name: str) -> None:
+    command = [sys.executable, str(EXAMPLES / f"{name}.py")]
+    done = subprocess.run(command, env=sim.env, cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+
+
+def test_a_program_drives(sim: Simulation) -> None:
+    with Robot() as robot, robot.control("whole robot") as c:
+        c.arm()
+        c.stand()
+        assert robot.state().posture == "standing"
+        way = c.walk(forward=0.1, seconds=3)
+        assert way.commanded[0] == pytest.approx(0.3, abs=0.03)
+        assert way.estimated[0] == pytest.approx(0.3, abs=0.08)
+        c.pose(roll=0.05)
+        c.move_joints({"limb_yaw": 0.5}, seconds=1)
+        place = list(robot.description.joints).index("limb_yaw")
+        assert robot.state().joints.commanded[place] == pytest.approx(0.5, abs=0.001)
+        with pytest.raises(OutOfLimits):
+            c.pose(roll=2)
+        assert not c.gripper(0.5)
+        assert robot.camera.frame("color", "depth").color.any()
+        assert robot.lidar.scan().ranges.size
+        with Robot() as second, pytest.raises(HeldByOther):
+            second.control("another")
+        threading.Timer(0.5, lambda: robot.stop("enough")).start()
+        with pytest.raises(Stopped) as stopped:
+            c.walk(forward=0.1, seconds=10)
+        assert stopped.value.reason == "enough"
+    with Robot() as robot, pytest.raises(Stopped):
+        robot.control("again")
+
+
+def test_a_guard_that_dies(sim: Simulation) -> None:
+    with Robot() as robot, robot.control("dies") as c:
+        c.arm()
+        sim.kill("guard")
+        time.sleep(1)
+        with pytest.raises(ConnectionLost):
+            c.drive()
+    with Robot() as robot:
+        assert robot.state().holder is None
+
+
+@contextlib.asynccontextmanager
+async def page_that_allows(sim: Simulation) -> AsyncGenerator[None]:
+    """A signed-in page of the owner, who says yes to the assistant."""
+    own = {"Origin": sim.address}
+    async with httpx.AsyncClient(base_url=sim.address, headers=own) as http:
+        answer = await http.post("/api/v1/login", json={"password": sim.password, "name": "Laptop"})
+        answer.raise_for_status()
+        own["Cookie"] = "; ".join(f"{name}={value}" for name, value in http.cookies.items())
+
+    async def answer_it() -> None:
+        seen = 0
+        async for text in page:
+            message = json.loads(text)
+            seen = max(seen, message.get("round", 0))
+            if message.get("what") == "asked":
+                yes = {"t": "allow_assistant", "v": 1, "id": 2, "seen": seen, "client": message["client"]}
+                await page.send(json.dumps(yes))
+
+    async with connect(sim.address.replace("http", "ws") + "/api/v1/live", additional_headers=own) as page:
+        await page.send('{"t":"hello","v":1}')
+        await page.send('{"t":"visible","v":1,"id":1,"visible":true}')
+        answering = asyncio.create_task(answer_it())
+        yield
+        answering.cancel()
+
+
+async def test_the_assistant_walks(sim: Simulation, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ROSPIDER_KEY", ASSISTANT)
+
+    async def call(name: str, **arguments: object) -> str:
+        result = await assistant.call_tool(name, arguments)
+        text = "\n".join(part.text for part in result.content if isinstance(part, TextContent))
+        return f"refused: {text}" if result.is_error else text
+
+    async with Client(make_server()) as assistant:
+        assert "State: watching" in await call("get_state")
+        assert "not_allowed" in await call("request_control", reason="nobody sees this")
+        async with page_that_allows(sim):
+            assert "allowed" in await call("request_control", reason="to the door")
+            assert "stands" in await call("posture", to="stand")
+            assert "Estimated, not measured: 0.3" in await call("move", forward=0.1, seconds=3)
+            assert "s ago" in await call("take_picture")
+            assert "behind: not known" in await call("look_around")
+            assert "lies" in await call("posture", to="lie_down")
+            assert "refused" in await call("move", forward=0.1)
+            assert "latched" in await call("stop", reason="a cat")
+            assert "still stopped" in await call("get_state")
