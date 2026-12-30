@@ -24,6 +24,9 @@ password are new at every start. The robot is delivered calibrated.
 | `--fault NAME[:JOINT][@SECONDS]` | begins a fault that many seconds after the start; may be given several times |
 | `--folder DIR` | keeps settings, calibration, recordings and logs in `DIR`, and starts with those it finds there. Of the settings only `motion.program` is changed, by `--gait`. A folder belongs to one robot. Without this option all is deleted when all went well |
 
+In the package from pip the camera gives pictures and depth, not the table `features`, which `rospider-camera` computes. Your own
+program can compute on the pictures: see `own_gpu_code.py` in the examples of the client.
+
 While it runs, type `k1` or `k2` (the buttons of the board), `fault NAME [JOINT]`, `clear NAME [JOINT]` or `quit`.
 `--help` lists the faults. A program that ends by a mistake is named with the end of its log. Ctrl-C lets the robot lie down first; a second one ends it at once.
 The restart, update and power-off of the page are the work of the host's update service, which the simulator does not have.

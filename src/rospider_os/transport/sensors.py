@@ -86,7 +86,7 @@ class SensorServer[T]:
         self.last_request = clock.now()
         for kind, form in request.want.items():
             if form not in self._kinds.get(kind, ()):
-                raise Refusal("not_supported", f"{kind} as {form}")
+                raise Refusal("not_supported", f"This program does not offer {kind} as {form} here.")
         item = await self._wait_for(request)
         parts: list[Part] = []
         data: list[bytes] = []

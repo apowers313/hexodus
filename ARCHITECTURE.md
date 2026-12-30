@@ -2004,7 +2004,7 @@ Each scenario of the requirements was walked through this design before it was b
 | Q14 | Nano to Orin or Raspberry Pi: no change in walking, safety, web, tools, Python; two days | Only `boards/<name>/` | Trial 6; Orin and Pi untested |
 | Q15 | Another robot, legs or wheels | Legs: robot folder, perhaps other leg geometry. Page and client read joints and actions from the description. The made-up robot in `tests/robots/small/` is run at every change | Paper for legs. **Gap** for wheels: the interface has room, but limiter and player must be extended once |
 | Q16 | Another control board or servo family | Driver, its simulation, robot file. Wire timing is inside the driver | Paper |
-| Q17 | New Ubuntu or Python | Dockerfile and test list; three Python versions tested always | Paper |
+| Q17 | New Ubuntu or Python | Dockerfile and test list; `tools/check package` installs and walks on 3.12, 3.13 and 3.14 | Tested for Python; a new Ubuntu is paper |
 | Q18 | New ROS release or transport | `ros/` and Dockerfile; Fast DDS tested always, Zenoh before a release | Paper; trial 11 for loopback only |
 | Q19 | No GPU, or it fails | CPU version is always there; an error costs one call. A *hang* costs a restart of the camera program, up to 30 s | Paper |
 | Q20 | A comfort program is killed | systemd restarts it alone; web and bridge loss count as lost client. A client that needs scans must stop when they end; the Python example shows it | Paper |
@@ -2013,8 +2013,8 @@ Each scenario of the requirements was walked through this design before it was b
 | Q23 | Nobody watches the camera | Nothing is converted without a request; library stopped after 30 s | Paper; trial 5 |
 | Q24 | One slow viewer | Pictures are pulled; one JPEG for all | Paper |
 | Q25 | Driving from the page: press to serial port 100 ms, picture 300 ms, old data marked | 85 ms worst case (9.1); every value has its time | Trial 7 |
-| Q26 | Newcomer drives the simulator in 30 minutes | `pip install`, `python -m rospider_os.sim`; no container, no ROS. Linux only; Windows through its Linux subsystem | Paper |
-| Q27 | Safety code tested without a robot, with faults, in 15 minutes | Real guard and packets against the simulated board | Paper |
+| Q26 | Newcomer drives the simulator in 30 minutes | `pip install`, `python -m rospider_os.sim`; no container, no ROS. Linux only; Windows through its Linux subsystem | Tested by a program: installed in seconds, ready in 2 s; no new person has tried it yet |
+| Q27 | Safety code tested without a robot, with faults, in 15 minutes | Real guard and packets against the simulated board | Tested; `tests/sim`, `tests/guard` and `guard/tests` hold every fault of the list |
 | Q28 | A new sensor | New program with the sensor socket, one entry in the robot file; for a new kind one converter and one panel | Paper |
 | Q29 | Port scan: only SSH | Web on a socket file, name not answered while the page is off, ROS in a private network, firewall | Paper; checked by the board test |
 | Q30 | Guessing passwords; a foreign page calls the robot | No password until set; 10 a minute; origin check | Paper |

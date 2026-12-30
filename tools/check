@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# All checks, or those named:  tools/check [python] [cpp] [page] [contracts] [ros] [docs] [slow] [browsers]
-# Without a name: all but slow and browsers. "tools/check all" runs every one. Each stops at its first failure.
+# All checks, or those named:  tools/check [python] [cpp] [page] [contracts] [ros] [docs] [slow] [browsers] [package]
+# Without a name: all but slow, browsers and package. "tools/check all" runs every one. Each stops at its first failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dev=tools/dev
@@ -17,6 +17,11 @@ python() {
 slow() {
   compile build/dev
   $dev python -m pytest -rs -m slow
+}
+
+package() { # the Python packages, as a newcomer installs them, on every Python they are for
+  tools/wheels
+  $dev python tests/package.py
 }
 
 contracts() { $dev python -m pytest tests/test_messages.py tests/test_robotfile.py tests/test_settings.py tests/test_public.py; }
@@ -111,7 +116,7 @@ ros() {
 
 present() { # a part that is not in this tree is said to be missing, not passed over in silence
   case $1 in
-    page | browsers) [ -f page/package.json ] ;;
+    page | browsers | package) [ -f page/package.json ] ;;
     ros) [ -d ros ] ;;
     *) true ;;
   esac
@@ -119,12 +124,12 @@ present() { # a part that is not in this tree is said to be missing, not passed 
 
 case "${*:-default}" in
   default) set -- python contracts cpp page docs ros ;;
-  all) set -- python slow contracts cpp page docs ros browsers ;;
+  all) set -- python slow contracts cpp page docs ros browsers package ;;
 esac
 passed=
 for check in "$@"; do
   case $check in
-    python | slow | contracts | cpp | page | docs | ros | browsers) ;;
+    python | slow | contracts | cpp | page | docs | ros | browsers | package) ;;
     *)
       echo "Unknown check: $check" >&2
       exit 2
@@ -135,7 +140,7 @@ for check in "$@"; do
     continue
   fi
   echo "== $check"
-  bash -c "$(declare -f python slow contracts docs compile build cuda cpp page browsers ros); dev=$PWD/tools/dev jobs=$jobs; set -euo pipefail; $check"
+  bash -c "$(declare -f python slow contracts docs compile build cuda cpp page browsers package ros); dev=$PWD/tools/dev jobs=$jobs; set -euo pipefail; $check"
   passed="$passed $check"
 done
 echo "== passed:${passed:- nothing}"

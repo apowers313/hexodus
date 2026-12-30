@@ -25,6 +25,7 @@ jobs:
       - run: tools/check python contracts cpp page docs
       - run: cd page && npx playwright install --with-deps
       - run: tools/check browsers
+      - run: tools/check package
   sandbox:
     # Ubuntu 26.04 with ROS 2 and systemd: the ROS packages, the unit files, accounts and firewall.
     runs-on: ubuntu-24.04

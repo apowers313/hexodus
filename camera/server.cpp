@@ -156,8 +156,8 @@ void Server::take_line(Client& client, std::string_view line) {
     if (capture_ == nullptr) throw Refusal(error::switched_off, "");
     for (const auto& [kind, form] : request.want) {
       if (std::find(kinds_.begin(), kinds_.end(), kind) == kinds_.end() || !offers(kind, form)) {
-        std::string what = kind;
-        throw Refusal(error::not_supported, what.append(" as ").append(form));
+        std::string what = "This program does not offer ";
+        throw Refusal(error::not_supported, what.append(kind).append(" as ").append(form).append(" here."));
       }
     }
     capture_->ask();
