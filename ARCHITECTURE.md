@@ -431,7 +431,7 @@ RestartSec=200ms
 | `python -m rospider_os.lidar [--port DEVICE]` | the lidar program; without `--port` it opens `/dev/rospider/lidar` |
 | `python -m rospider_os.web [--loopback PORT]` | the web program: `api.sock` always, HTTPS on 8443 when `setup.json` says so (13.3), and with `--loopback` plain HTTP on 127.0.0.1, for the simulator |
 | `python -m rospider_os.mcp` | the assistant's tools, on standard input and output |
-| `rospider-camera --source aurora930, recorded or simulated --robot FILE --settings FILE --run FOLDER` | the camera program; for `recorded` also `--path FOLDER`. `FILE`s as for the guard. It serves the `[[sensor]]` that has the kind `color` |
+| `rospider-camera --source aurora930, recorded or simulated --robot FILE --settings FILE --run FOLDER` | the camera program; for `recorded` also `--path FOLDER` (format: [README](camera/sources/recorded/README.md)); for `aurora930` the same option names another place of the camera library than `/opt/rospider/camera`. `FILE`s as for the guard. It serves the `[[sensor]]` that has the kind `color` |
 | `python -m rospider_os.sim` | a whole simulated robot on a laptop |
 
 Five variables move the folders, for simulator and tests: `ROSPIDER_RUN` (`/run/rospider`), `ROSPIDER_ETC` (`/etc/rospider`), `ROSPIDER_VAR` (`/var/lib/rospider`), `ROSPIDER_ROBOTS`, a folder with robot files that is looked in before `robots/`, and `ROSPIDER_GUARD`, the path of the guard's program. Every program ends in good order at SIGTERM.
@@ -629,7 +629,7 @@ sequenceDiagram
 ```
 
 A GPU call that *hangs* is ended by the watchdog of the camera program after 5 s. After two such ends within 10 minutes the program starts with the CPU version and
-says so. Pictures do not leave the program on their way to the GPU, because GPU memory cannot be shared between programs on the Nano.
+says so; it remembers them in `camera-gpu-hung` in its run folder. A call into the camera library that hangs ends the program too, after 10 s, or 30 s while it opens or closes. Pictures do not leave the program on their way to the GPU, because GPU memory cannot be shared between programs on the Nano.
 
 ### 9.5 Start-up
 
@@ -1305,8 +1305,8 @@ trial, the few lines that fetch pictures become a program of their own and pass 
 (record [0014](docs/decisions/0014-camera-library-kept-apart.md)). Points in space are never computed there: that alone would be 82 MB/s (calculated).
 
 **The camera adapter is compiled on the robot.** The owner downloads library and headers; the project passes neither on. The lines that call the library are one small source file with a plain C interface of ours: open, start, next set, stop, close. A script in the board
-folder compiles it against the owner's download into `librospider_camera_aurora930.so`, in `/opt/rospider/camera/`, a folder only the administrator can write, which the camera's unit attaches read-only at the same path. The maker's library lies beside it. It is compiled inside the release's file tree or against an older C++ library than the release has, never a newer one. The script
-names the address and checksum of the version tried. The camera program loads this file if it is there, and otherwise says "camera library not installed".
+folder compiles it against the owner's download into `librospider_camera_aurora930.so`, in `/opt/rospider/camera/`, a folder only the administrator can write, which the camera's unit attaches read-only at the same path. The maker's library lies beside it. It is compiled inside the release's file tree or against an older C++ library than the release has, never a newer one. The compiler call is [camera/sources/aurora930/build](camera/sources/aurora930/build); its [README](camera/sources/aurora930/README.md)
+names the archive and checksum of the version tried. The camera program loads this file if it is there, and otherwise says "camera library not installed".
 
 **Lidar program.** It reads 47-byte packets and builds scans. Directions blocked by the robot's own body are marked "no value", not "far away".
 
