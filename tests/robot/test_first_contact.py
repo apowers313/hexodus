@@ -177,7 +177,8 @@ def test_listening_and_questions_move_nothing(person: Person, hardware: Hardware
     assert found["answers_in_order"] == 1
     packets = [line for line in person.lines() if "in" in line or "out" in line]
     assert packets == sorted(packets, key=lambda line: line["t"])
-    assert sum("out" in line for line in packets) == 24 * 6 + 2400 + 20 + 20
+    again = sum("lost_answer" in line for line in person.lines())
+    assert sum("out" in line for line in packets) == 24 * 6 + 2400 + 20 + 20 + again
 
 
 def test_moves_before_an_answer(person: Person, hardware: Hardware) -> None:

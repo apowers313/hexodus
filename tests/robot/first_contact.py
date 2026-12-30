@@ -512,7 +512,7 @@ def questions(robot: Robot) -> None:
         numbers = spread(times)
         result(robot, "reading_ms", numbers, f"A reading takes {numbers} ms. The design counts on at most 3.5.")
     nobody = next(n for n in range(30, 60) if n not in {j.servo for j in robot.joints})
-    numbers = spread([robot.ask(nobody, POSITION)[0] for _ in range(20)])
+    numbers = spread([robot.ask_once(nobody, POSITION)[0] for _ in range(20)])
     result(robot, "silent_servo_ms", numbers, f"A servo that is not there costs {numbers} ms.")
     present = [j for j in robot.joints if j.name not in silent][:3]
     order = 0
