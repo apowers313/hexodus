@@ -10,20 +10,29 @@ python() {
   $dev ruff check
   $dev ruff format --check
   $dev pyright
-  $dev python -m pytest -m "not slow"
+  compile build/dev # most of these tests run the guard and the camera program
+  $dev python -m pytest -rs -m "not slow"
 }
 
-slow() { $dev python -m pytest -m slow; }
+slow() {
+  compile build/dev
+  $dev python -m pytest -rs -m slow
+}
 
 contracts() { $dev python -m pytest tests/test_messages.py tests/test_robotfile.py tests/test_settings.py; }
 
 docs() { $dev python tools/check_docs.py; }
 
-build() { # folder, further arguments for cmake
+compile() { # folder, further arguments for cmake
   local folder=$1
   shift
   $dev cmake -S . -B "$folder" -G Ninja "$@" >/dev/null
   $dev cmake --build "$folder" -j $jobs
+}
+
+build() { # the same, and runs the tests in C++
+  compile "$@"
+  local folder=$1
   $dev ctest --test-dir "$folder" --output-on-failure -j $jobs
 }
 
@@ -126,7 +135,7 @@ for check in "$@"; do
     continue
   fi
   echo "== $check"
-  bash -c "$(declare -f python slow contracts docs build cuda cpp page browsers ros); dev=$PWD/tools/dev jobs=$jobs; set -euo pipefail; $check"
+  bash -c "$(declare -f python slow contracts docs compile build cuda cpp page browsers ros); dev=$PWD/tools/dev jobs=$jobs; set -euo pipefail; $check"
   passed="$passed $check"
 done
 echo "== passed:${passed:- nothing}"

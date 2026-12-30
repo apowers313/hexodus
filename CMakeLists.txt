@@ -1,4 +1,4 @@
-# Builds the C++ parts. By hand: tools/check cpp. In a wheel only the guard is built (pyproject.toml).
+# Builds the C++ parts. By hand: tools/check cpp. A wheel holds only the guard, and the page built before: tools/wheels.
 cmake_minimum_required(VERSION 3.22)
 project(rospider-os LANGUAGES CXX)
 
@@ -33,6 +33,10 @@ add_library(rospider_doctest INTERFACE)
 target_include_directories(rospider_doctest SYSTEM INTERFACE third_party/doctest)
 
 if(ROSPIDER_WHEEL)
+  if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/page/dist/index.html)
+    message(FATAL_ERROR "The page is not built, and a wheel without it would be of little use. Run: tools/wheels")
+  endif()
+  install(DIRECTORY page/dist/ DESTINATION rospider_os/page COMPONENT page)
   add_subdirectory(guard)
   return()
 endif()

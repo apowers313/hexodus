@@ -1,0 +1,12 @@
+#!/bin/sh
+# tools/wheels: makes the two Python packages for a laptop in dist/: rospider-os with the guard and the page, and
+# rospider-client. Needs tools/setup, a C++20 compiler and Node.js.
+set -eu
+cd "$(dirname "$0")/.."
+(
+  cd page
+  [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
+  npm run build
+)
+rm -f dist/rospider_*.whl
+for package in . client; do tools/dev uv build --wheel --out-dir dist "$package"; done
