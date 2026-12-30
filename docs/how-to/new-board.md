@@ -35,8 +35,8 @@ sudo host/install --board my-board --robot rospider --power lipo-3s --owner YOUR
 deploy/build-release --board my-board
 ```
 
-The first line names packages that are missing, before it changes anything. Then [add the release](own-release.md) and start the computer
-again.
+The first line names packages that are missing, before it changes anything. Then [add the release](own-release.md), switch the page on in [the setup file](setup-file.md), and start the
+computer again.
 
 ## 4. Prove it
 

@@ -52,9 +52,10 @@ and try again.
 
 ## A ROS program
 
-Put an executable file into `/etc/rospider/ros/`, for example `follow`, and start it:
+Put your program into `/etc/rospider/ros/`, for example as `follow`. A Python program needs `#!/usr/bin/env python3` as its first line. Then:
 
 ```console
+$ sudo chmod 755 /etc/rospider/ros/follow
 $ sudo systemctl start rospider-ros@follow
 ```
 

@@ -1974,7 +1974,7 @@ Expected time for "every change": 15 minutes.
 
 | Document | For whom | Kept true by |
 |---|---|---|
-| `README.md` | Anyone: what it is, a picture, the simulator in five commands, the state of each board | `tests/package.py` takes the same steps on every Python |
+| `README.md` | Anyone: what it is, a picture, the simulator in a few commands, the state of each board | `tests/package.py` takes the same steps on every Python |
 | `SAFETY.md` | Everyone who switches a robot on. Starts with section 10.6 | a test: each code in it exists, each reason to stop or lie down is in it, the numbers are those of the robot file |
 | `ARCHITECTURE.md` | Engineers | read at each release |
 | `docs/tutorials/`: simulator, Python, ROS 2, own gait | Newcomers | their programs run in `tests/test_docs.py` and `ros/simulated.py`. The clicks of the first one are covered by the tests of the page |
@@ -2139,7 +2139,7 @@ Everything that needs moving servos is open: step 0, the robot parts of steps 3 
 
 **First release: steps 1 to 11.** Left out of it on purpose: editing the settings file in the page, downloading recordings in the page, driving by gamepad, video better than JPEG, microphones, wheels, graph search.
 
-**Versions**: 0.1 after step 5, 0.2 after 7, 0.3 after 9, 0.4 after 10, 1.0 after 11. Each says what is missing.
+**Versions**: the first release is 0.1.0, because the steps that need moving servos are open. 1.0 follows when all 11 are done, on a robot too. Each release says what is missing.
 
 ---
 
