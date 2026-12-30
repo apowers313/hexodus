@@ -3,12 +3,15 @@
 import json
 import os
 import random
+import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 from mcap.reader import make_reader
 
+from rospider_os.paths import TREE
 from rospider_os.recorder.store import FREE, Item, Store
 
 SCHEMAS = {t: (t, b'{"type":"object"}') for t in ("/hello", "/state", "/event")}
@@ -90,6 +93,22 @@ def test_every_message_is_in_the_ring_once_and_in_order(tmp_path: Path, make: Ma
             assert summary.statistics
             span = summary.statistics.message_end_time - summary.statistics.message_start_time
             assert span < 65e9  # a clock that is set does not tear a file apart
+
+
+def test_the_reader_of_the_how_to(tmp_path: Path, make: Make, clock: Clock) -> None:
+    store = make()
+    store.head(Item("/hello", clock.now, b'{"joints":["a","b"]}'))
+    store.write([Item("/state", clock.now, b'{"now":50.0,"status":"ready","measured":[0.5,null]}')], clock.now)
+    store.close()
+    [path] = ring(tmp_path)
+    with path.open("rb") as file:
+        found = {m.name: m.metadata for m in make_reader(file).iter_metadata()}
+    assert found["rospider"] == {"format": "1"}
+    assert float(found["clock"]["offset"]) == clock.day
+    text = (TREE / "docs/how-to/recordings.md").read_text(encoding="ascii")
+    program = text.split("```python\n")[1].split("```")[0]
+    done = subprocess.run([sys.executable, "-c", program, path], capture_output=True, text=True, check=True)
+    assert done.stdout == "2027-01-15 08:00:50 ready {'a': 0.5, 'b': None}\n"
 
 
 def test_a_file_is_completed_when_nothing_follows(tmp_path: Path, make: Make, clock: Clock) -> None:

@@ -1,0 +1,957 @@
+{
+ "format": "1",
+ "topics": {
+  "/hello": {
+   "properties": {
+    "now": {
+     "minimum": 0,
+     "title": "Now",
+     "type": "number"
+    },
+    "t": {
+     "const": "hello",
+     "title": "T",
+     "type": "string"
+    },
+    "v": {
+     "maximum": 1,
+     "minimum": 1,
+     "title": "V",
+     "type": "integer"
+    },
+    "boot": {
+     "pattern": "^[0-9a-f-]{36}$",
+     "title": "Boot",
+     "type": "string"
+    },
+    "round": {
+     "maximum": 9007199254740991,
+     "minimum": 0,
+     "title": "Round",
+     "type": "integer"
+    },
+    "round_seconds": {
+     "exclusiveMinimum": 0,
+     "maximum": 1,
+     "title": "Round Seconds",
+     "type": "number"
+    },
+    "release": {
+     "title": "Release",
+     "type": "string"
+    },
+    "robot": {
+     "title": "Robot",
+     "type": "string"
+    },
+    "client": {
+     "maximum": 9007199254740991,
+     "minimum": 1,
+     "title": "Client",
+     "type": "integer"
+    },
+    "joints": {
+     "items": {
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "type": "string"
+     },
+     "maxItems": 64,
+     "title": "Joints",
+     "type": "array"
+    },
+    "offsets": {
+     "items": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "maxItems": 64,
+     "title": "Offsets",
+     "type": "array"
+    }
+   },
+   "required": [
+    "now",
+    "t",
+    "v",
+    "boot",
+    "round",
+    "round_seconds",
+    "release",
+    "robot",
+    "client",
+    "joints",
+    "offsets"
+   ],
+   "title": "GuardHello",
+   "type": "object"
+  },
+  "/state": {
+   "$defs": {
+    "Battery": {
+     "properties": {
+      "voltage": {
+       "default": null,
+       "title": "Voltage",
+       "type": "number"
+      },
+      "judged": {
+       "default": null,
+       "title": "Judged",
+       "type": "number"
+      },
+      "taken": {
+       "default": null,
+       "minimum": 0,
+       "title": "Taken",
+       "type": "number"
+      }
+     },
+     "title": "Battery",
+     "type": "object"
+    },
+    "ControlEnd": {
+     "properties": {
+      "now": {
+       "minimum": 0,
+       "title": "Now",
+       "type": "number"
+      },
+      "who": {
+       "$ref": "#/$defs/Party"
+      },
+      "reason": {
+       "pattern": "^[a-z][a-z0-9_]{0,39}$",
+       "title": "Reason",
+       "type": "string"
+      },
+      "by": {
+       "$ref": "#/$defs/Party",
+       "default": null,
+       "title": "By"
+      }
+     },
+     "required": [
+      "now",
+      "who",
+      "reason"
+     ],
+     "title": "ControlEnd",
+     "type": "object"
+    },
+    "Gamepad": {
+     "description": "Shown, never obeyed (section 10.1).",
+     "properties": {
+      "taken": {
+       "minimum": 0,
+       "title": "Taken",
+       "type": "number"
+      },
+      "axes": {
+       "items": {
+        "type": "number"
+       },
+       "maxItems": 8,
+       "title": "Axes",
+       "type": "array"
+      },
+      "buttons": {
+       "items": {
+        "type": "boolean"
+       },
+       "maxItems": 32,
+       "title": "Buttons",
+       "type": "array"
+      }
+     },
+     "required": [
+      "taken",
+      "axes",
+      "buttons"
+     ],
+     "title": "Gamepad",
+     "type": "object"
+    },
+    "Holder": {
+     "properties": {
+      "kind": {
+       "enum": [
+        "page",
+        "program",
+        "ros",
+        "assistant",
+        "button",
+        "guard"
+       ],
+       "title": "Kind",
+       "type": "string"
+      },
+      "name": {
+       "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
+       "title": "Name",
+       "type": "string"
+      },
+      "client": {
+       "maximum": 9007199254740991,
+       "minimum": 1,
+       "title": "Client",
+       "type": "integer"
+      },
+      "since": {
+       "minimum": 0,
+       "title": "Since",
+       "type": "number"
+      }
+     },
+     "required": [
+      "kind",
+      "name",
+      "client",
+      "since"
+     ],
+     "title": "Holder",
+     "type": "object"
+    },
+    "Party": {
+     "description": "Who: a kind and the name of a computer or program, never of a person.",
+     "properties": {
+      "kind": {
+       "enum": [
+        "page",
+        "program",
+        "ros",
+        "assistant",
+        "button",
+        "guard"
+       ],
+       "title": "Kind",
+       "type": "string"
+      },
+      "name": {
+       "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "name"
+     ],
+     "title": "Party",
+     "type": "object"
+    },
+    "Permission": {
+     "properties": {
+      "client": {
+       "maximum": 9007199254740991,
+       "minimum": 1,
+       "title": "Client",
+       "type": "integer"
+      },
+      "until": {
+       "minimum": 0,
+       "title": "Until",
+       "type": "number"
+      }
+     },
+     "required": [
+      "client",
+      "until"
+     ],
+     "title": "Permission",
+     "type": "object"
+    },
+    "Pose": {
+     "additionalProperties": false,
+     "description": "Height of the body above the floor in meters, roll and pitch in radians.",
+     "properties": {
+      "height": {
+       "default": null,
+       "title": "Height",
+       "type": "number"
+      },
+      "roll": {
+       "default": null,
+       "title": "Roll",
+       "type": "number"
+      },
+      "pitch": {
+       "default": null,
+       "title": "Pitch",
+       "type": "number"
+      }
+     },
+     "title": "Pose",
+     "type": "object"
+    },
+    "StopRecord": {
+     "properties": {
+      "round": {
+       "maximum": 9007199254740991,
+       "minimum": 0,
+       "title": "Round",
+       "type": "integer"
+      },
+      "now": {
+       "minimum": 0,
+       "title": "Now",
+       "type": "number"
+      },
+      "by": {
+       "$ref": "#/$defs/Party"
+      },
+      "reason": {
+       "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{0,200}$",
+       "title": "Reason",
+       "type": "string"
+      },
+      "part": {
+       "default": null,
+       "pattern": "^[a-z][a-z0-9_]{0,39}$",
+       "title": "Part",
+       "type": "string"
+      }
+     },
+     "required": [
+      "round",
+      "now",
+      "by",
+      "reason"
+     ],
+     "title": "StopRecord",
+     "type": "object"
+    },
+    "Warn": {
+     "properties": {
+      "code": {
+       "pattern": "^[a-z][a-z0-9_]{0,39}$",
+       "title": "Code",
+       "type": "string"
+      },
+      "part": {
+       "default": null,
+       "pattern": "^[a-z][a-z0-9_]{0,39}$",
+       "title": "Part",
+       "type": "string"
+      },
+      "value": {
+       "default": null,
+       "title": "Value",
+       "type": "number"
+      }
+     },
+     "required": [
+      "code"
+     ],
+     "title": "Warn",
+     "type": "object"
+    },
+    "WishInForce": {
+     "properties": {
+      "velocity": {
+       "maxItems": 3,
+       "minItems": 3,
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "title": "Velocity",
+       "type": "array"
+      },
+      "pose": {
+       "$ref": "#/$defs/Pose"
+      },
+      "joints": {
+       "patternProperties": {
+        "^[a-z][a-z0-9_]{0,39}$": {
+         "type": "number"
+        }
+       },
+       "title": "Joints",
+       "type": "object"
+      },
+      "within": {
+       "title": "Within",
+       "type": "number"
+      }
+     },
+     "required": [
+      "velocity",
+      "pose",
+      "joints",
+      "within"
+     ],
+     "title": "WishInForce",
+     "type": "object"
+    }
+   },
+   "properties": {
+    "now": {
+     "minimum": 0,
+     "title": "Now",
+     "type": "number"
+    },
+    "t": {
+     "const": "state",
+     "title": "T",
+     "type": "string"
+    },
+    "round": {
+     "maximum": 9007199254740991,
+     "minimum": 0,
+     "title": "Round",
+     "type": "integer"
+    },
+    "status": {
+     "enum": [
+      "watching",
+      "ready",
+      "moving",
+      "settling",
+      "stopped",
+      "lying_down",
+      "not_known"
+     ],
+     "title": "Status",
+     "type": "string"
+    },
+    "force": {
+     "enum": [
+      "holding",
+      "limp",
+      "mixed",
+      "not_known"
+     ],
+     "title": "Force",
+     "type": "string"
+    },
+    "posture": {
+     "enum": [
+      "standing",
+      "lying",
+      "other",
+      "not_known"
+     ],
+     "title": "Posture",
+     "type": "string"
+    },
+    "supply": {
+     "enum": [
+      "on",
+      "off",
+      "not_known"
+     ],
+     "title": "Supply",
+     "type": "string"
+    },
+    "tilt": {
+     "default": null,
+     "maxItems": 2,
+     "minItems": 2,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "title": "Tilt",
+     "type": "array"
+    },
+    "playing": {
+     "default": null,
+     "enum": [
+      "stand",
+      "lie_down",
+      "rest_limb",
+      "ending"
+     ],
+     "title": "Playing",
+     "type": "string"
+    },
+    "holder": {
+     "$ref": "#/$defs/Holder",
+     "default": null
+    },
+    "last_end": {
+     "$ref": "#/$defs/ControlEnd",
+     "default": null,
+     "title": "Last End"
+    },
+    "permission": {
+     "$ref": "#/$defs/Permission",
+     "default": null
+    },
+    "last_stop": {
+     "$ref": "#/$defs/StopRecord",
+     "default": null,
+     "title": "Last Stop"
+    },
+    "warnings": {
+     "items": {
+      "$ref": "#/$defs/Warn"
+     },
+     "title": "Warnings",
+     "type": "array"
+    },
+    "cannot": {
+     "patternProperties": {
+      "^[a-z][a-z0-9_]{0,39}$": {
+       "pattern": "^[a-z][a-z0-9_]{0,39}$",
+       "type": "string"
+      }
+     },
+     "title": "Cannot",
+     "type": "object"
+    },
+    "lie_down_in": {
+     "default": null,
+     "minimum": 0,
+     "title": "Lie Down In",
+     "type": "number"
+    },
+    "on_stand": {
+     "default": 0,
+     "minimum": 0,
+     "title": "On Stand",
+     "type": "number"
+    },
+    "battery": {
+     "$ref": "#/$defs/Battery"
+    },
+    "imu": {
+     "items": {
+      "maxItems": 7,
+      "minItems": 7,
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array"
+     },
+     "maxItems": 64,
+     "title": "Imu",
+     "type": "array"
+    },
+    "wish": {
+     "$ref": "#/$defs/WishInForce",
+     "default": null,
+     "title": "Wish"
+    },
+    "moved": {
+     "maxItems": 3,
+     "minItems": 3,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "title": "Moved",
+     "type": "array"
+    },
+    "gripped": {
+     "title": "Gripped",
+     "type": "boolean"
+    },
+    "commanded": {
+     "items": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "maxItems": 64,
+     "title": "Commanded",
+     "type": "array"
+    },
+    "measured": {
+     "items": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "maxItems": 64,
+     "title": "Measured",
+     "type": "array"
+    },
+    "taken": {
+     "items": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "maxItems": 64,
+     "title": "Taken",
+     "type": "array"
+    },
+    "temperature": {
+     "items": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "maxItems": 64,
+     "title": "Temperature",
+     "type": "array"
+    },
+    "voltage": {
+     "items": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "maxItems": 64,
+     "title": "Voltage",
+     "type": "array"
+    },
+    "health_taken": {
+     "items": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "maxItems": 64,
+     "title": "Health Taken",
+     "type": "array"
+    },
+    "holding": {
+     "items": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "maxItems": 64,
+     "title": "Holding",
+     "type": "array"
+    },
+    "gamepad": {
+     "$ref": "#/$defs/Gamepad",
+     "default": null
+    },
+    "counters": {
+     "patternProperties": {
+      "^[a-z][a-z0-9_]{0,39}$": {
+       "type": "integer"
+      }
+     },
+     "title": "Counters",
+     "type": "object"
+    }
+   },
+   "required": [
+    "now",
+    "t",
+    "round",
+    "status",
+    "force",
+    "posture",
+    "supply",
+    "warnings",
+    "cannot",
+    "battery",
+    "imu",
+    "moved",
+    "gripped",
+    "commanded",
+    "measured",
+    "taken",
+    "temperature",
+    "voltage",
+    "health_taken",
+    "holding",
+    "counters"
+   ],
+   "title": "State",
+   "type": "object"
+  },
+  "/event": {
+   "$defs": {
+    "Party": {
+     "description": "Who: a kind and the name of a computer or program, never of a person.",
+     "properties": {
+      "kind": {
+       "enum": [
+        "page",
+        "program",
+        "ros",
+        "assistant",
+        "button",
+        "guard"
+       ],
+       "title": "Kind",
+       "type": "string"
+      },
+      "name": {
+       "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "name"
+     ],
+     "title": "Party",
+     "type": "object"
+    }
+   },
+   "description": "Never skipped. `what` is a key of errors.EVENTS.",
+   "properties": {
+    "now": {
+     "minimum": 0,
+     "title": "Now",
+     "type": "number"
+    },
+    "t": {
+     "const": "event",
+     "title": "T",
+     "type": "string"
+    },
+    "round": {
+     "maximum": 9007199254740991,
+     "minimum": 0,
+     "title": "Round",
+     "type": "integer"
+    },
+    "what": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "What",
+     "type": "string"
+    },
+    "by": {
+     "$ref": "#/$defs/Party",
+     "default": null,
+     "title": "By"
+    },
+    "reason": {
+     "default": null,
+     "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{0,200}$",
+     "title": "Reason",
+     "type": "string"
+    },
+    "client": {
+     "default": null,
+     "maximum": 9007199254740991,
+     "minimum": 1,
+     "title": "Client",
+     "type": "integer"
+    },
+    "lease": {
+     "default": null,
+     "pattern": "^[0-9a-f]{6,32}$",
+     "title": "Lease",
+     "type": "string"
+    },
+    "part": {
+     "default": null,
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Part",
+     "type": "string"
+    },
+    "check": {
+     "default": null,
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Check",
+     "type": "string"
+    },
+    "warning": {
+     "default": null,
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Warning",
+     "type": "string"
+    },
+    "value": {
+     "default": null,
+     "title": "Value",
+     "type": "number"
+    },
+    "until": {
+     "default": null,
+     "minimum": 0,
+     "title": "Until",
+     "type": "number"
+    },
+    "offsets": {
+     "default": null,
+     "items": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "title": "Offsets",
+     "type": "array"
+    }
+   },
+   "required": [
+    "now",
+    "t",
+    "round",
+    "what"
+   ],
+   "title": "Event",
+   "type": "object"
+  },
+  "/scan": {
+   "type": "object",
+   "properties": {
+    "timestamp": {
+     "type": "object",
+     "properties": {
+      "sec": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "nsec": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    "frame_id": {
+     "type": "string"
+    },
+    "pose": {
+     "type": "object",
+     "properties": {
+      "position": {
+       "type": "object",
+       "properties": {
+        "x": {
+         "type": "number"
+        },
+        "y": {
+         "type": "number"
+        },
+        "z": {
+         "type": "number"
+        }
+       }
+      },
+      "orientation": {
+       "type": "object",
+       "properties": {
+        "x": {
+         "type": "number"
+        },
+        "y": {
+         "type": "number"
+        },
+        "z": {
+         "type": "number"
+        },
+        "w": {
+         "type": "number"
+        }
+       }
+      }
+     }
+    },
+    "start_angle": {
+     "type": "number"
+    },
+    "end_angle": {
+     "type": "number"
+    },
+    "ranges": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
+    },
+    "intensities": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
+    },
+    "number": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "taken": {
+     "type": "number"
+    },
+    "seconds": {
+     "type": "number"
+    }
+   }
+  }
+ }
+}

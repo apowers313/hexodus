@@ -1,5 +1,7 @@
 """What a common viewer needs to show our messages: a schema for each topic, and scans in a form it can draw.
 
+As a program it writes contracts/recording.json, all that a recording promises: python -m rospider_os.recorder.viewer
+
 State, events and the guard's `hello` are kept as they came. Viewers such as Lichtblick and Foxglove read JSON with a
 schema, but only simple ones: no references, no lists inside lists. A field left out of the schema is still in the file
 and shown as raw data.
@@ -12,7 +14,11 @@ from collections.abc import Sequence
 from typing import Any
 
 from rospider_os.messages.guard import Event, GuardHello, State
+from rospider_os.paths import TREE
+from rospider_os.recorder.store import FORMAT
 from rospider_os.transport import Answer
+
+TOPICS = {"/hello": GuardHello, "/state": State, "/event": Event}
 
 _NUMBER = {"type": "number"}
 _NUMBERS = {"type": "array", "items": _NUMBER}
@@ -65,7 +71,7 @@ def _simple(schema: dict[str, Any], all_types: dict[str, Any]) -> dict[str, Any]
 def schemas(scans: list[str]) -> dict[str, tuple[str, bytes]]:
     """Topic -> name and schema. `scans`: names of the sensors that give scans."""
     result = {f"/{name}": ("foxglove.LaserScan", _SCAN) for name in scans}
-    for topic, model in (("/hello", GuardHello), ("/state", State), ("/event", Event)):
+    for topic, model in TOPICS.items():
         full = model.model_json_schema()
         simple = _simple(full, full.get("$defs", {}))
         assert simple
@@ -99,3 +105,13 @@ def scan(answer: Answer, offset: float) -> bytes:
         "seconds": part.seconds,
     }
     return json.dumps(message, separators=(",", ":")).encode()
+
+
+def contract() -> str:
+    """The format number and every field, also those that viewers do not understand."""
+    topics = {topic: model.model_json_schema() for topic, model in TOPICS.items()} | {"/scan": _SCAN}
+    return json.dumps({"format": FORMAT, "topics": topics}, indent=1) + "\n"
+
+
+if __name__ == "__main__":
+    (TREE / "contracts/recording.json").write_text(contract(), encoding="ascii")

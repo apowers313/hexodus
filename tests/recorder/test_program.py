@@ -210,6 +210,11 @@ def test_what_a_fault_is(event: dict[str, Any], fault: bool) -> None:
     assert bool(recorder._faults) is fault  # pyright: ignore[reportPrivateUsage]
 
 
+def test_the_stored_contract_is_the_one_in_force() -> None:
+    """If this fails: tools/dev python -m rospider_os.recorder.viewer"""
+    assert (TREE / "contracts/recording.json").read_text(encoding="ascii") == viewer.contract()
+
+
 def test_schemas_use_only_what_viewers_understand() -> None:
     def check(schema: dict[str, Any], *, in_list: bool = False) -> None:
         assert set(schema) <= {"type", "properties", "items", "minimum"}

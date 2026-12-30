@@ -62,9 +62,20 @@ def _schema(channel: str, schema: dict[str, Any]) -> dict[str, str]:
 
 def public(read: Callable[[str], str]) -> dict[str, str]:
     """Every public name, and what is promised of it. read: the text of a file of that release."""
-    found = dict.fromkeys(json.loads(read("contracts/errors.json"))["errors"], "error code")
+    # A code of the same name may stand in several tables, so the others carry their kind.
+    codes = json.loads(read("contracts/errors.json"))
+    found = dict.fromkeys(codes["errors"], "error code")
+    for kind in ("reasons", "warnings", "events", "plan_checks"):
+        found |= {f"{kind} {code}": "code" for code in codes[kind]}
     for channel in SCHEMAS:
         found |= _schema(channel, json.loads(read(f"contracts/schemas/{channel}.json")))
+    recording = json.loads(read("contracts/recording.json"))
+    found["recording"] = f"format {recording['format']}"
+    for topic, schema in recording["topics"].items():
+        found |= {name.replace(f"{topic} {topic}", topic): text for name, text in _schema(topic, schema).items()}
+    for kind, file in (("robot file", "robotfile/model.py"), ("board file", "settings/model.py")):
+        types = _python(read(f"src/rospider_os/{file}"))
+        found |= {f"{kind} {name}": text for name, text in types.items() if not text.startswith(("def ", "@"))}
     web = json.loads(read("contracts/openapi.json"))
     for path, methods in web["paths"].items():
         for method, one in methods.items():
@@ -151,6 +162,12 @@ def test_a_change_must_be_named() -> None:
     ("file", "old", "new", "name"),
     [
         ("contracts/errors.json", '"stopped"', '"halted"', "stopped"),
+        ("contracts/errors.json", '"idle"', '"bored"', "reasons idle"),
+        ("contracts/errors.json", '"stood_up"', '"stands"', "events stood_up"),
+        ("contracts/recording.json", '"measured"', '"angles"', "/state.measured"),
+        ("contracts/recording.json", '"/scan"', '"/lidar"', "/scan"),
+        ("src/rospider_os/robotfile/model.py", "keep_within:", "within:", "robot file Joint.keep_within"),
+        ("src/rospider_os/settings/model.py", "    watchdog:", "    dog:", "board file BoardFile.watchdog"),
         ("contracts/schemas/live.in.json", '"seen"', '"known"', "live.in Arm.seen"),
         ("contracts/openapi.json", '"/api/v1/robot"', '"/api/v1/body"', "GET /api/v1/robot"),
         ("docs/interfaces/rospider_client/__init__.pyi", "def stand(", "def rise(", "rospider_client.Control.stand"),

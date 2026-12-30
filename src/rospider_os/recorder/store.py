@@ -28,6 +28,7 @@ from mcap.stream_reader import breakup_chunk
 from mcap.summary import Summary
 from mcap.writer import Writer
 
+FORMAT = "1"  # a higher number: a reader of the old files cannot read the new ones (docs/how-to/recordings.md)
 FILE_SECONDS = 60.0
 FAULT_SECONDS = 600.0  # how much is set aside
 AFTER_FAULT = 10.0  # seconds that still belong to a fault
@@ -199,6 +200,7 @@ class Store:
         for topic, (name, schema) in self._schemas.items():
             number = self._writer.register_schema(name, "jsonschema", schema)
             self._channels[topic] = self._writer.register_channel(topic, "json", number)
+        self._writer.add_metadata("rospider", {"format": FORMAT})
         self._writer.add_metadata("clock", {"offset": repr(self._offset)})  # log time minus the robot's `now`
         if self._head:
             self._add(self._head._replace(now=now))
