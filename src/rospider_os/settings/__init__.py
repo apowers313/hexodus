@@ -146,21 +146,25 @@ def load_calibration() -> CalibrationFile:
     return TomlFile(path).read(CalibrationFile) if path.exists() else CalibrationFile(format=1)
 
 
-def store_calibration(measured: CalibrationFile) -> None:
-    """Writes the whole file; it counts from the next start.
-
-    Raises FileRefused, and leaves the old file, when the robot could not start with it: a range outside the robot file,
-    or one that leaves no room for a stored motion.
-    """
+def calibration_text(measured: CalibrationFile) -> str:
     lines = ["format = 1"]
     for name, own in measured.joint.items():
         lines += [f"[joint.{name}]", f"range = {list(own.range)}", f"zero = {own.zero}"]
         lines += [f"offset = {own.offset}"] if own.offset is not None else []
     if tilt := measured.tilt:
         lines += ["[tilt]", f"acceleration = {list(tilt.acceleration)}", f"turn = {list(tilt.turn)}"]
+    return "\n".join(lines) + "\n"
+
+
+def store_calibration(measured: CalibrationFile) -> None:
+    """Writes the whole file; it counts from the next start.
+
+    Raises FileRefused, and leaves the old file, when the robot could not start with it: a range outside the robot file,
+    or one that leaves no room for a stored motion.
+    """
     new = calibration_path().with_name("calibration.toml.new")
     try:
-        _write_text(new, "\n".join(lines) + "\n")
+        _write_text(new, calibration_text(measured))
         join(calibration=new)
         new.replace(calibration_path())
     finally:
@@ -327,6 +331,7 @@ __all__ = [
     "Speed",
     "Tilt",
     "calibration_path",
+    "calibration_text",
     "check_calibration",
     "combine",
     "defaults",

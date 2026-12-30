@@ -1,8 +1,8 @@
 """The owner's file, the calibration and what becomes of both."""
 
 import json
+import re
 import stat
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -207,9 +207,19 @@ def test_calibration_is_stored_only_when_the_robot_can_start_with_it() -> None:
     assert [p.name for p in settings.calibration_path().parent.iterdir()] == ["calibration.toml"]
 
 
-def test_one_version_number() -> None:
-    project = tomllib.loads((TREE / "pyproject.toml").read_text(encoding="utf-8"))
-    assert project["project"]["version"] == __version__
+@pytest.mark.parametrize(
+    "file",
+    [
+        "pyproject.toml",
+        "client/pyproject.toml",
+        "ros/rospider_bridge/package.xml",
+        "ros/rospider_bridge/setup.py",
+        "ros/rospider_msgs/package.xml",
+    ],
+)
+def test_one_version_number(file: str) -> None:
+    text = (TREE / file).read_text(encoding="utf-8")
+    assert re.findall(r"""^ *(?:<version>|version ?= ?")([^<"]+)""", text, re.MULTILINE) == [__version__]
 
 
 def test_a_name_too_long_for_a_folder_is_no_folder() -> None:

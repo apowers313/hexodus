@@ -370,12 +370,8 @@ class Simulation:
                 turn=REST_TURN,
             ),
         )
-        lines = ["format = 1"]
-        for name, own in measured.joint.items():
-            lines += [f"[joint.{name}]", f"range = {list(own.range)}", f"zero = {own.zero}", f"offset = {own.offset}"]
-        if tilt := measured.tilt:
-            lines += ["[tilt]", f"acceleration = {list(tilt.acceleration)}", f"turn = {list(tilt.turn)}"]
-        (self.folder / "var/calibration.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        text = settings.calibration_text(measured)
+        (self.folder / "var/calibration.toml").write_text(text, encoding="utf-8")
 
     def _join(self) -> None:
         command = [sys.executable, "-m", "rospider_os.settings", "join"]
