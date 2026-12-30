@@ -1,0 +1,203 @@
+"""The walking program as it is started: against a guard made of a few lines, and against the real one."""
+
+import contextlib
+import json
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Generator, Iterator
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from rospider_client import Robot, Stopped
+from rospider_os import paths, settings
+from rospider_os.messages import parse
+from rospider_os.motion.rules import Rules
+from rospider_os.motion.trial import robot_for
+from rospider_os.sim import Simulation
+from rospider_os.sim.world import World
+
+ROBOT, _, STANDING = robot_for("rospider")
+NAMES = list(ROBOT.joints)
+LEASE = "0123456789abcdef"
+
+
+class Guard:
+    """The other end of motion.sock."""
+
+    def __init__(self, listener: socket.socket) -> None:
+        self._socket, _ = listener.accept()
+        self._socket.settimeout(10)
+        self._lines = self._socket.makefile("rb")
+        self.round, self.commanded = 100, STANDING.tolist()
+        assert json.loads(self._lines.readline())["t"] == "hello"
+
+    def hello(self, joints: list[str] = NAMES) -> None:
+        self.send(
+            {"t": "hello", "v": 1, "boot": "0" * 36, "round": self.round, "round_seconds": ROBOT.round_seconds}
+            | {"release": "x", "robot": "rospider", "client": 1, "joints": joints, "offsets": [None] * len(joints)}
+        )
+
+    def send(self, message: dict[str, Any]) -> None:
+        line = json.dumps(message | {"now": time.monotonic()})
+        parse("motion.sock.out", line, exact=True)
+        self._socket.sendall(line.encode() + b"\n")
+
+    def ask(self, plans: bool = True, **more: Any) -> None:
+        self.round += 1
+        n = len(NAMES)
+        message: dict[str, Any] = {
+            "t": "round",
+            "round": self.round,
+            "plans": plans,
+            "imu": [],
+            "last_plan": {"used": "first"},
+        }
+        message |= {"commanded": self.commanded, "measured": [None] * n, "taken": [None] * n}
+        if plans:
+            wish: dict[str, Any] = {"velocity": [0.1, 0, 0], "pose": {}, "joints": {}, "within": 0.1}
+            message |= {"lease": LEASE, "wish": wish}
+        self.send(message | more)
+
+    def plan(self) -> Any:
+        return parse("motion.sock.in", self._lines.readline(), exact=True)
+
+    def close(self) -> None:
+        self._lines.close()
+        self._socket.close()
+
+
+@pytest.fixture
+def folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for name in ("RUN", "ETC", "VAR"):
+        (tmp_path / name).mkdir()
+        monkeypatch.setenv(f"ROSPIDER_{name}", str(tmp_path / name))
+    settings.join_and_store()
+    return tmp_path
+
+
+@contextlib.contextmanager
+def program(**more: Any) -> Generator[subprocess.Popen[str]]:
+    command = [sys.executable, "-m", "rospider_os.motion"]
+    with subprocess.Popen(command, stderr=subprocess.PIPE, text=True, **more) as process:
+        try:
+            yield process
+        finally:
+            process.kill()
+
+
+@pytest.fixture
+def listener(folders: Path) -> Iterator[socket.socket]:
+    with socket.socket(socket.AF_UNIX) as listening:
+        listening.bind(str(folders / "RUN/motion.sock"))
+        listening.listen()
+        listening.settimeout(20)
+        yield listening
+
+
+def test_rounds_and_plans(listener: socket.socket) -> None:
+    rules = Rules(ROBOT)
+    with program() as process:
+        guard = Guard(listener)
+        guard.hello()
+        guard.ask(plans=False)
+        speed = 0.0
+        for _ in range(60):
+            guard.ask()
+            plan = guard.plan()
+            assert (plan.for_, plan.lease) == (guard.round + 1, LEASE)
+            rows = np.array([plan.q1, plan.q2, *(point.q for point in plan.ending)])
+            assert rules.broken(np.array(guard.commanded), rows, [point.s for point in plan.ending]) is None
+            guard.commanded, speed = plan.q1, plan.velocity_estimate[0]
+        assert speed > 0.05
+        # Two rounds at once: only the newest is answered.
+        guard.ask()
+        guard.ask()
+        while (plan := guard.plan()).for_ != guard.round + 1:
+            assert plan.for_ == guard.round
+        # A new time of plans begins at rest, though the round without plans was read together with the next.
+        guard.commanded = STANDING.tolist()
+        guard.ask(plans=False)
+        guard.ask(wish={"velocity": [0, 0, 0], "pose": {}, "joints": {}, "within": 0.1})
+        plan = guard.plan()
+        assert plan.done
+        assert np.array(plan.q1) == pytest.approx(STANDING, abs=1e-4)
+        # A guard that starts again is found again.
+        guard.close()
+        guard = Guard(listener)
+        guard.hello()
+        guard.ask()
+        assert guard.plan().for_ == guard.round + 1
+        process.send_signal(signal.SIGTERM)
+        assert process.wait(10) == 0
+        guard.close()
+
+
+def test_it_ends_when_the_guard_has_other_joints(listener: socket.socket) -> None:
+    with program() as process:
+        guard = Guard(listener)
+        guard.hello(NAMES[::-1])
+        assert process.wait(10) == 1
+        assert process.stderr is not None
+        assert "other joints" in process.stderr.read()
+        guard.close()
+
+
+def test_a_robot_that_does_not_walk(folders: Path) -> None:
+    (folders / "ETC/robot.toml").write_text('format = 1\nrobot = "small"\n')
+    settings.join_and_store()
+    with program() as process:
+        assert process.stderr is not None
+        assert "does not walk" in process.stderr.readline()
+        process.send_signal(signal.SIGTERM)
+        assert process.wait(10) == 0
+
+
+def _built() -> bool:
+    try:
+        return paths.guard_program().is_file()
+    except FileNotFoundError:
+        return False
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
+def test_it_walks_and_stops_on_the_simulated_robot() -> None:
+    with Simulation() as robot, Robot(robot.address, robot.key) as client:
+        world = robot.hardware.body
+        assert isinstance(world, World)
+
+        def place() -> tuple[float, float, float, float]:
+            with robot.hardware.lock:
+                (x, y, z), _, _, turned = world.place()
+            return float(x), float(y), float(z), float(turned)
+
+        with client.control("test") as control:
+            control.arm()
+            control.stand()
+            for velocity in ((0.15, 0.0, 0.0), (0.0, 0.1, 0.0), (0.0, 0.0, 0.5)):
+                x, y, _, turned = place()
+                moved = control.walk(*velocity, seconds=4)
+                x1, y1, z1, turned1 = place()
+                i = velocity.index(max(velocity))
+                went = (np.hypot(x1 - x, y1 - y), np.hypot(x1 - x, y1 - y), abs(turned1 - turned))[i]
+                assert went == pytest.approx(4 * velocity[i], rel=0.2), (velocity, moved)
+                assert z1 == pytest.approx(0.092, abs=0.01)
+            for pose in ((0.06, 0.0, 0.0), (0.12, 0.1, -0.05), (0.06, 0.15, 0.15), (0.09, 0.0, 0.0)):
+                control.pose(*pose)
+                assert place()[2] == pytest.approx(pose[0], abs=0.01)
+            threading.Timer(1.3, client.stop).start()
+            with pytest.raises(Stopped):
+                control.walk(0.15, seconds=4)
+        until = time.monotonic() + 3
+        while robot.witness.state["status"] != "stopped":
+            assert time.monotonic() < until
+            time.sleep(0.02)
+        counters = robot.witness.state["counters"]
+        assert counters["plans_refused"] == 0

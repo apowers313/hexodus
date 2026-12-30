@@ -1,0 +1,75 @@
+"""What a gait receives and returns (section 11.5). Published in docs/interfaces/rospider_motion/__init__.pyi."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+import numpy as np
+from numpy.typing import NDArray
+
+from rospider_os.robotfile import RobotDescription
+
+JointVector = NDArray[np.float64]  # radians, in the order of RobotDescription.joints
+
+
+@dataclass(frozen=True)
+class MotionSettings:
+    walk_speed: float  # m/s, the owner's limit
+
+
+@dataclass(frozen=True)
+class LastPlan:
+    used: Literal["first", "second", "ending", "refused", "none"]
+    error: str = ""  # the check that failed
+    joint: str = ""
+
+
+@dataclass(frozen=True)
+class Observation:
+    round: int
+    t: float  # seconds, never-jumping clock
+    commanded: JointVector
+    measured: JointVector  # nan: not known
+    taken: JointVector  # when each was measured
+    imu: NDArray[np.float64]  # n x 7: taken, 3 turn rates, 3 accelerations; n may be 0
+    last_plan: LastPlan
+
+
+@dataclass(frozen=True)
+class Wish:
+    """Complete: joints a client left out are already filled in."""
+
+    velocity: tuple[float, float, float]
+    pose: tuple[float, float, float]  # height, roll, pitch; nan: not asked for since arming, keep what the body has
+    joints: Mapping[str, float]
+    within: float
+
+
+@dataclass(frozen=True)
+class WayPoint:
+    seconds: float  # from the start of the ending, increasing, the last at most max_ending
+    joints: JointVector
+
+
+@dataclass(frozen=True)
+class Plan:
+    first: JointVector  # target for the coming round
+    second: JointVector  # used if the next plan is late
+    ending: Sequence[WayPoint]  # 2 to 5; the last one is rest on all feet
+    velocity_estimate: tuple[float, float, float]
+    done: bool  # the wish is reached and no target changes any more
+    gripped: bool = False  # the gripper holds something
+
+
+class Body(Protocol):
+    """No clock, no files, no sockets. After reset(), the same sequence of calls gives the same sequence of plans."""
+
+    def __init__(self, robot: RobotDescription, settings: MotionSettings) -> None: ...
+
+    def reset(self, now: Observation) -> None:
+        """At every arming and after every stand-up; take the present pose from now.commanded."""
+        ...
+
+    def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan:
+        """end_by: round in which the ending must be over."""
+        ...

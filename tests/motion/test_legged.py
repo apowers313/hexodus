@@ -1,0 +1,215 @@
+"""Our gait: how far it walks, that it can end at every moment, and what the guard may do to it."""
+
+import dataclasses
+import itertools
+import math
+import time
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+import pytest
+
+from rospider_os.motion import LastPlan, Wish, legged
+from rospider_os.motion.geometry import Array, Legs, pose_over, tilt
+from rospider_os.motion.trial import GaitFailed, Trial, carried, robot_for, sliding
+
+ROBOT, OWN, STANDING = robot_for("rospider")
+DT = ROBOT.round_seconds
+KEEP = (math.nan, math.nan, math.nan)
+
+
+def trial(seed: int = 0) -> Trial:
+    return Trial(legged.Body, ROBOT, OWN, STANDING, seed)
+
+
+def walking(test: Trial, *velocity: float, pose: tuple[float, float, float] = KEEP) -> Wish:
+    x, y, turn = velocity
+    return dataclasses.replace(test.still(), velocity=(x, y, turn), pose=pose)
+
+
+def way_of(test: Trial) -> Array:
+    """How the feet on the floor say the body went: x, y, turn."""
+    legs = Legs(ROBOT)
+    feet, _ = carried(legs.feet(np.array(test.rows)[:, legs.joints]), np.zeros((len(test.rows), 3)))
+    place, turned = np.zeros(2), 0.0
+    for before, after in itertools.pairwise(feet):
+        down = (np.abs(before[:, 2]) < 1e-3) & (np.abs(after[:, 2]) < 1e-3)
+        a, b = before[down, :2], after[down, :2]
+        p, q = a - a.mean(0), b - b.mean(0)
+        turn = -math.atan2(float((p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0]).sum()), float((p * q).sum()))
+        c, s = math.cos(turn), math.sin(turn)
+        step = a.mean(0) - np.array([[c, -s], [s, c]]) @ b.mean(0)
+        c, s = math.cos(turned), math.sin(turned)
+        place, turned = place + np.array([[c, -s], [s, c]]) @ step, turned + turn
+    return np.array([*place, turned])
+
+
+@pytest.mark.parametrize(
+    "velocity",
+    [(0.15, 0, 0), (-0.15, 0, 0), (0, 0.1, 0), (0, -0.1, 0), (0, 0, 0.5), (0, 0, -0.5), (0.05, 0, 0), (0.02, 0, 0)],
+)
+def test_it_goes_where_it_is_told(velocity: tuple[float, float, float]) -> None:
+    test = trial()
+    test.go(walking(test, *velocity), round(5 / DT))
+    test.look()
+    estimate = sum((np.array(plan.velocity_estimate) for plan in test.plans), np.zeros(3)) * DT
+    i = int(np.argmax(np.abs(velocity)))
+    assert 4.2 < estimate[i] / velocity[i] < 5.001  # seconds: the start takes a little
+    assert way_of(test) == pytest.approx(estimate, abs=0.005)
+
+
+def test_it_starts_and_brakes_gently() -> None:
+    test = trial()
+    test.go(walking(test, 0.15, 0, 0), 60)
+    test.go(walking(test, -0.15, 0, 0), 60)
+    speeds = np.array([plan.velocity_estimate[0] for plan in test.plans])
+    assert np.abs(np.diff(speeds)).max() <= 0.8 * DT + 1e-9
+
+
+def test_the_owners_speed_is_the_limit() -> None:
+    own = dataclasses.replace(OWN, walk_speed=0.06)
+    test = Trial(legged.Body, ROBOT, own, STANDING, 0)
+    test.go(walking(test, 0.15, 0.1, 0), 90)
+    speeds = np.array([plan.velocity_estimate for plan in test.plans])
+    assert np.hypot(speeds[:, 0], speeds[:, 1]).max() == pytest.approx(0.06, abs=1e-6)
+
+
+@pytest.mark.parametrize("velocity", [(0.15, 0, 0), (0.03, 0, 0), (0, 0.1, 0.0), (0, 0, 0.5)])
+def test_a_stop_at_every_moment_of_a_step(velocity: tuple[float, float, float]) -> None:
+    """The guard gives as long as the last ending: then all feet are down, though the wish still says walk."""
+    legs = Legs(ROBOT)
+    for rounds in range(1, 90):
+        test = trial(rounds)
+        wish = walking(test, *velocity)
+        test.go(wish, rounds)
+        assert test.plans[-1].ending[-1].seconds < 0.5
+        test.stop(wish)
+        feet = legs.feet(test.commanded[legs.joints])
+        height, roll, pitch = pose_over(feet)
+        assert np.abs((feet @ tilt(roll, pitch).T)[:, 2] + height).max() < 1e-3
+        test.look()
+
+
+def test_after_an_ending_it_is_at_rest_within_half_a_second() -> None:
+    test = trial()
+    test.go(walking(test, 0.15, 0, 0), 77)
+    still = dataclasses.replace(test.still(), pose=KEEP)
+    assert not test.plans[-1].done
+    test.go(still, round(0.5 / DT))
+    assert np.abs(np.diff(np.array(test.rows[-3:]), axis=0)).max() < 1e-4
+    assert test.go(still, 1).done
+
+
+def test_the_same_calls_give_the_same_plans() -> None:
+    first, second = trial(5), trial(6)
+    second.go(walking(second, 0.1, 0.05, 0.3), 40)  # another past
+    second.commanded, second.measured, second.round = first.commanded.copy(), first.measured.copy(), first.round
+    second.body.reset(second.observation())
+    first.measured = second.measured = STANDING.copy()
+    for test in (first, second):
+        test.plans.clear()
+        test.use(STANDING, LastPlan("first"))
+        test.go(walking(test, 0.12, 0, 0.2), 80)
+    for a, b in zip(first.plans, second.plans, strict=True):
+        assert np.array_equal(a.first, b.first)
+        assert np.array_equal(a.ending[-1].joints, b.ending[-1].joints)
+
+
+def test_a_pose_is_kept_reached_or_brought_near() -> None:
+    test = trial()
+    legs = Legs(ROBOT)
+    at_first = pose_over(legs.feet(test.commanded[legs.joints]))
+    assert test.go(test.still(), 1).done  # nothing was asked for
+    plan = test.go(dataclasses.replace(test.still(), pose=(0.10, 0.1, -0.05)), round(3 / DT))
+    assert plan.done
+    assert pose_over(legs.feet(test.commanded[legs.joints])) == pytest.approx((0.10, 0.1, -0.05), abs=1e-3)
+    assert at_first == pytest.approx((ROBOT.pose_limits["height"][0] + 0.03, 0, 0), abs=0.02)
+    test.look()
+
+
+def test_the_limb_moves_while_it_walks() -> None:
+    test = trial()
+    name = next(name for name, joint in ROBOT.joints.items() if joint.group == "limb")
+    wish = walking(test, 0.1, 0, 0)
+    wish = dataclasses.replace(wish, joints={**wish.joints, name: 0.4})
+    plan = test.go(wish, 60)
+    assert test.commanded[list(ROBOT.joints).index(name)] == pytest.approx(0.4)
+    assert plan.velocity_estimate[0] > 0.05
+    assert not plan.done
+
+
+def test_refused_plans_change_nothing_for_long() -> None:
+    """The guard refuses a plan and plays the one before; the gait goes on from there."""
+    test = trial()
+    wish = walking(test, 0.1, 0, 0)
+    test.go(wish, 50)
+    for _ in range(10):
+        held = test.plans[-1]
+        test.ask(wish)
+        test.use(held.second, LastPlan("refused", "speed"))
+        test.go(wish, 7)
+    assert test.go(wish, 60).velocity_estimate[0] == pytest.approx(0.1)
+    test.look()
+
+
+def test_narrower_limits_are_kept() -> None:
+    joints = {
+        name: dataclasses.replace(joint, limits=(max(joint.limits[0], -0.45), min(joint.limits[1], 0.45)))
+        if name == ROBOT.legs[0].joints[0]
+        else joint
+        for name, joint in ROBOT.joints.items()
+    }
+    test = Trial(legged.Body, dataclasses.replace(ROBOT, joints=joints), OWN, STANDING, 1)
+    test.run(1000)
+
+
+def test_random_wishes() -> None:
+    for seed in range(100, 103):
+        seen = trial(seed).run(1000)
+        assert seen.walked > 0.5
+        assert seen.margin > 0.01
+
+
+def test_a_plan_is_made_in_time() -> None:
+    """2 ms here; the Nano is about five times slower and has 33 ms."""
+    test = trial()
+    body, taken = test.body, list[float]()
+    for i in range(400):
+        turn = 0.3 if i // 40 % 2 else -0.2
+        wish = walking(test, 0.12, 0.03, turn, pose=(0.09, 0.05 * turn, 0.0))
+        now = test.observation()
+        start = time.thread_time()
+        plan = body.plan(now, wish, None)
+        taken.append(time.thread_time() - start)
+        test.use(plan.first, LastPlan("first"))
+    assert np.median(taken) < 0.002
+    assert np.percentile(taken, 95) < 0.004
+
+
+def test_a_robot_without_six_such_legs_is_refused() -> None:
+    small, own, _ = robot_for("small")
+    with pytest.raises(ValueError, match="legged"):
+        legged.Body(small, own)
+
+
+def _many(seed: int) -> str:
+    try:
+        trial(seed).run(10_000)
+    except GaitFailed as error:
+        return f"seed {seed}: {error}"
+    return ""
+
+
+@pytest.mark.slow
+def test_a_million_plans() -> None:
+    with ProcessPoolExecutor(6) as pool:
+        assert [found for found in pool.map(_many, range(1000, 1100)) if found] == []
+
+
+def test_sliding_is_seen() -> None:
+    feet = np.zeros((3, 6, 3))
+    feet[:, :, 0], feet[:, :, 1] = np.tile([-1, 0, 1], 2), np.repeat([-1, 1], 3)
+    feet[1:, :, 0] += 0.1  # all together: the body moved
+    assert sliding(feet).max() == pytest.approx(0, abs=1e-12)
+    feet[2, 0, 0] += 0.01
+    assert sliding(feet)[1] > 0.005
