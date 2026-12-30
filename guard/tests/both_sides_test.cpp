@@ -1,8 +1,11 @@
 // Rules that Python has too, tried with the same examples: tests/both_sides.json.
 #include <doctest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 
+#include "core/way_down.hpp"
 #include "world.hpp"
 
 using namespace rospider::guard;
@@ -41,5 +44,24 @@ TEST_CASE("plans are refused as in motion/rules.py, or later") {
     CHECK((fault ? json(fault->check) : json()) == example.at("guard"));
     if (fault && fault->joint) CHECK(robot.joints[*fault->joint].name == example.value("joint", ""));
     CHECK((example.at("guard").is_null() || !example.at("motion").is_null()));
+  }
+}
+
+TEST_CASE("legs stand where motion/geometry.py has them") {
+  const Robot robot = real_robot();
+  for (const json& example : examples("legs")) {
+    CAPTURE(example.dump());
+    const auto first = robot.find(example.at("leg").get<std::string>() + "_hip").value_or(0);
+    const Leg& leg = *std::ranges::find(robot.legs, first, [](const Leg& one) { return one.joints[0]; });
+    const auto place = example.at("foot").get<Place>();
+    Angles turned(robot.joints.size());
+    CHECK(reach(robot, leg, place, turned) == !example.at("angles").is_null());
+    if (example.at("angles").is_null()) continue;
+    Angles angles(robot.joints.size());
+    for (std::size_t i = 0; i < 3; ++i) {
+      angles[leg.joints.at(i)] = example.at("angles").at(i);
+      CHECK(std::abs(turned[leg.joints.at(i)] - angles[leg.joints.at(i)]) < 1e-5);
+    }
+    for (std::size_t i = 0; i < 3; ++i) CHECK(std::abs(foot(leg, angles).at(i) - place.at(i)) < 1e-6);
   }
 }

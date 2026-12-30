@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from rospider_os.motion.geometry import Array
+from rospider_os.motion.geometry import Array, Legs
 from rospider_os.motion.rules import Broken, Rules
 from rospider_os.paths import TREE
 from rospider_os.robotfile import describe, load_robot
@@ -27,3 +27,16 @@ def test_plans(example: dict[str, Any]) -> None:
     )
     broken = Rules(ROBOT).broken(angles({}), rows, [seconds for seconds, _ in ending])
     assert broken == (Broken(example["motion"], example.get("joint", "")) if example["motion"] else None)
+
+
+@pytest.mark.parametrize("example", EXAMPLES["legs"], ids=lambda e: f"{e['leg']} {e['angles']}")
+def test_legs(example: dict[str, Any]) -> None:
+    legs, i = Legs(ROBOT), [leg.name for leg in ROBOT.legs].index(example["leg"])
+    feet = np.tile(np.array(example["foot"]), (len(ROBOT.legs), 1))
+    turned = legs.angles(feet)[i]
+    if example["angles"] is None:
+        assert np.isnan(turned).any()
+        return
+    assert turned == pytest.approx(example["angles"], abs=1e-5)
+    angles = np.tile(np.array(example["angles"]), (len(ROBOT.legs), 1))
+    assert legs.feet(angles)[i] == pytest.approx(example["foot"], abs=1e-6)

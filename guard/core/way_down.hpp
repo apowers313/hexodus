@@ -3,11 +3,17 @@
 // hold a knee back.
 #pragma once
 
+#include <array>
 #include <vector>
 
 #include "core/robot.hpp"
 
 namespace rospider::guard {
+
+using Place = std::array<double, 3>;  // of a foot in the body; the formulas stand in 11.2
+Place foot(const Leg& leg, const Angles& angles);
+// Turns the leg so that its foot is there, knee up. False, and nothing changed: that would break a limit.
+bool reach(const Robot& robot, const Leg& leg, const Place& place, Angles& angles);
 
 // `from`: the present targets. `weak`: joints whose servos cannot be counted on; their legs neither step nor carry.
 // A robot whose file describes no legs gets the stored list alone.

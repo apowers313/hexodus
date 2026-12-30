@@ -15,7 +15,7 @@ constexpr double kPart = 0.4 / 3;   // seconds at least for each part of a step:
 constexpr double kCarried = 0.040;  // meters at least from the middle of the body to the edge of the feet that carry
 constexpr int kDirections = 72;
 
-using Place = std::array<double, 3>;  // of a foot in the body; the formulas stand in 11.2
+}  // namespace
 
 Place foot(const Leg& leg, const Angles& angles) {
   const double direction = leg.zero[0] + angles[leg.joints[0]];
@@ -26,7 +26,6 @@ Place foot(const Leg& leg, const Angles& angles) {
           leg.hip_at[2] + leg.lengths[1] * std::sin(upper) + leg.lengths[2] * std::sin(lower)};
 }
 
-// Turns the leg so that its foot is there, knee up. False, and nothing changed: that would break a limit.
 bool reach(const Robot& robot, const Leg& leg, const Place& place, Angles& angles) {
   const double x = place[0] - leg.hip_at[0];
   const double y = place[1] - leg.hip_at[1];
@@ -49,8 +48,6 @@ bool reach(const Robot& robot, const Leg& leg, const Place& place, Angles& angle
   angles = std::move(turned);
   return true;
 }
-
-}  // namespace
 
 std::vector<Step> way_down(const Robot& robot, const Angles& from, const JointSet& weak) {
   struct Foot {
