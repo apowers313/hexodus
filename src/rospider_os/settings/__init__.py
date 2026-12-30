@@ -4,6 +4,7 @@ Programs:           joined = load_joined(); robot = description(joined)
 Service at start:   python -m rospider_os.settings join
 """
 
+import math
 import os
 import sys
 from pathlib import Path
@@ -23,6 +24,7 @@ from rospider_os.settings.model import (
 from rospider_os.tomlfile import FileRefused, Mistake, TomlFile
 
 LEGGED = "legged"
+LEVEL_WITHIN = math.radians(10)  # how far from level the tilt sensor may be mounted; about 3 degrees were measured
 FALLBACK_BOARD = "laptop"  # needs nothing of the computer it runs on
 
 
@@ -121,11 +123,20 @@ def check_calibration(robot: RobotFile, measured: CalibrationFile, file: TomlFil
     known = {j.name: j for j in robot.joint}
     found: list[Mistake] = []
 
-    def wrong(joint: str, name: str, reason: str, allowed: str = "") -> None:
+    def mistake(path: tuple[str, ...], reason: str, allowed: str = "") -> None:
         if file:
-            found.append(file.mistake(("joint", joint, name), reason, allowed))
+            found.append(file.mistake(path, reason, allowed))
         else:
-            found.append(Mistake("calibration", None, f"joint.{joint}.{name}", reason, allowed))
+            found.append(Mistake("calibration", None, ".".join(path), reason, allowed))
+
+    def wrong(joint: str, name: str, reason: str, allowed: str = "") -> None:
+        mistake(("joint", joint, name), reason, allowed)
+
+    if tilt := measured.tilt:  # one measured on a slope would move the rule for a tilted body by as much
+        x, y, z = tilt.acceleration
+        if math.atan2(math.hypot(x, y), z) > LEVEL_WITHIN or z == 0:
+            reason = "was not measured on level ground"
+            mistake(("tilt", "acceleration"), reason, f"{math.degrees(LEVEL_WITHIN):.0f} degrees from level")
 
     for name, own in measured.joint.items():
         joint = known.get(name)

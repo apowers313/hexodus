@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import json
+import math
 import os
 import select
 import signal
@@ -516,6 +517,31 @@ def test_a_second_calibration_goes_on_with_the_first(
     with pytest.raises(script.GiveUp, match="cannot be read"):
         script.ranges(robot, tmp_path, axes)
     assert file.read_text() == "[joint.x\n"
+
+
+@pytest.mark.parametrize(("degrees", "level"), [(3, True), (45, False)])
+def test_the_tilt_sensor_is_not_measured_on_a_slope(
+    script: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, degrees: float, level: bool
+) -> None:
+    joints, axes = script.load(ROBOT_JSON)
+    port = script.Port("", tmp_path / "log")
+    robot = script.Robot(port, joints)
+    sample = (math.sin(math.radians(degrees)), 0.0, math.cos(math.radians(degrees)), 0.0, 0.0, 0.0)
+
+    def wait(_: float) -> None:
+        robot.imu.extend([(0.0, sample)] * 200)
+
+    def yes(*_: object) -> bool:
+        return True
+
+    def line(*_: object) -> str:
+        return ""
+
+    monkeypatch.setattr(script, "yes", yes)
+    monkeypatch.setattr(robot, "line", line)
+    monkeypatch.setattr(robot, "wait", wait)
+    assert bool(script.level(robot, axes)) == level
+    port.log.close()
 
 
 def test_a_large_movement_is_refused(script: Any) -> None:

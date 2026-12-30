@@ -189,6 +189,17 @@ def test_board_files(folder: Path) -> None:
     assert board.name == folder.name
 
 
+@pytest.mark.parametrize(("up", "level"), [((0.0, 0.9, 9.77), True), ((0.0, 6.93, 6.93), False), ((0, 0, -9.8), False)])
+def test_the_tilt_sensor_must_be_measured_on_level_ground(up: tuple[float, float, float], level: bool) -> None:
+    text = CALIBRATION.replace("[0.1, 0.0, 9.8]", str([float(v) for v in up]))
+    settings.calibration_path().write_text(text, encoding="utf-8")
+    if level:
+        assert settings.join().tilt
+        return
+    with pytest.raises(FileRefused, match=r"line 7: tilt\.acceleration was not measured on level ground"):
+        settings.join()
+
+
 def test_calibration_is_stored_only_when_the_robot_can_start_with_it() -> None:
     settings.calibration_path().write_text(CALIBRATION, encoding="utf-8")
     measured = settings.CalibrationFile.model_validate_json(

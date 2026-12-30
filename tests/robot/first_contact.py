@@ -57,6 +57,7 @@ SHORTEST = 0.1  # seconds for a movement
 FRESH = 1.0  # seconds: how old the measured position of a joint may be when it gets a target
 SUPPLY_ON = 9.0  # volts; about 3.4 are reported when only the USB cable feeds the board
 MARGIN = 0.03  # radians that a calibrated range stays away from the ends found by hand
+LEVEL_WITHIN = 10  # degrees
 OPENINGS = 100
 
 
@@ -899,6 +900,10 @@ def level(robot: Robot, axes: Sequence[str]) -> dict[str, list[float]]:
 
     acceleration, turn = body(means[:3], GRAVITY), body(means[3:], math.radians(1))
     result(robot, "tilt", [acceleration, turn], f"At rest: {acceleration} m/s2, {turn} rad/s.")
+    off = math.degrees(math.atan2(math.hypot(*acceleration[:2]), acceleration[2]))
+    if off > LEVEL_WITHIN:
+        print(f"    That is {off:.0f} degrees from level: too much for the ground. The tilt was NOT measured.")
+        return {}
     return {"acceleration": acceleration, "turn": turn}
 
 

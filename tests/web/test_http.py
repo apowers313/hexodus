@@ -328,6 +328,7 @@ async def test_calibrations_at_the_same_moment_lose_nothing(robot: Robot) -> Non
         ({"joints": {"lm_hip": JOINT}}, "joint_silent", "lm_hip"),  # its offset is not known
         ({"tilt": {"acceleration": [0, 0, 0], "turn": [0, 0, 0]}}, "outside_limits", "tilt"),
         ({"tilt": {"acceleration": [0, 0, 9.8], "turn": [0, 0, 2]}}, "outside_limits", "tilt"),
+        ({"tilt": {"acceleration": [0, 2.2, 9.5], "turn": [0, 0, 0]}}, "outside_limits", "tilt"),  # a slope
         ({"joints": {"lf_hip": {"range": [-0.4, 0.4]}}}, "bad_message", None),
     ],
 )

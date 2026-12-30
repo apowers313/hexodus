@@ -129,7 +129,7 @@ export function CalibrationScreen() {
     } catch (error) {
       setWrong(
         error instanceof Refused && error.code === 'outside_limits'
-          ? 'The robot moved. Lay it down and try again.'
+          ? "The robot moved or isn't level. Lay it down on level ground and try again."
           : said(error),
       );
     }

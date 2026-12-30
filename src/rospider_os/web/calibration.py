@@ -34,6 +34,9 @@ async def store(new: Calibration, offsets: dict[str, int | None], robot: RobotFi
             raise Refused(
                 "outside_limits", "The robot was not at rest while the tilt sensor was measured.", part="tilt"
             )
+        tilt = settings.Tilt(acceleration=new.tilt.acceleration, turn=new.tilt.turn)
+        if settings.check_calibration(robot, settings.CalibrationFile(format=1, tilt=tilt)):
+            raise Refused("outside_limits", "The robot was not level while the tilt sensor was measured.", part="tilt")
     measured: dict[str, settings.JointCalibration] = {}
     for name, joint in new.joints.items():
         if name not in {j.name for j in robot.joint}:
