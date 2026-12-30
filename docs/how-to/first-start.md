@@ -26,12 +26,12 @@ sudo systemctl stop rospider-guard
 sudo python3 tests/robot/first_contact.py
 ```
 
-Run it on the robot, in a copy of this repository, inside `tmux`. Any key stops it, and so does button K1. It writes a file with everything that was sent and received. **Please send us this
+Run both lines on the robot over SSH, in a copy of this repository (`git clone https://github.com/apowers313/rospider-os`), inside `tmux`. Any key stops it, and so does button K1. It writes a file with everything that was sent and received. **Please send us this
 file**: with it the simulator can be compared with a real robot. Afterward start the robot's programs again: `sudo systemctl start rospider.target`.
 
 ## 4. Calibrate
 
-Servos sit on their axes with a small error, and every robot differs a little. On the page: **Settings**, **Calibration**. The motors are off the whole time; you turn the joints.
+Servos sit on their axes with a small error, and every robot differs a little. On the page: **Settings**, **System check**, and there the line **Calibration**. The motors are off the whole time; you turn the joints.
 
 | Step | You do |
 |---|---|

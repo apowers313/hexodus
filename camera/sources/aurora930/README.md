@@ -5,7 +5,7 @@ library nor its headers on. `rospider-camera` reaches it through an adapter, a s
 `adapter.h`, which is compiled on the robot from `adapter.cpp`.
 
 ```sh
-camera/sources/aurora930/build LIBRARY_FOLDER /opt/rospider/camera
+sudo camera/sources/aurora930/build LIBRARY_FOLDER /opt/rospider/camera
 ```
 
 `LIBRARY_FOLDER` holds `include/deptrum/` and `lib/`. In the archive tried it is
@@ -13,7 +13,7 @@ camera/sources/aurora930/build LIBRARY_FOLDER /opt/rospider/camera
 
 | | |
 |---|---|
-| Version tried on a robot, with an earlier program of this project | library 1.1.19 for 64-bit ARM: 10 sets a second |
+| Version tried on a robot | library 1.1.19 for 64-bit ARM. Rates: [the Jetson Nano](../../../boards/jetson-nano/README.md) |
 | Archive | `deptrum-ros-driver-aurora930-aarch64-0.2.1001-source.tar.gz`, from the [manufacturer's shared folder](https://drive.google.com/drive/folders/1rrcmmeSR_RMuhvtFnmy8zZQXzp5e3sA0) |
 | SHA-256 of the archive | `0baa8ca2a595347aaa8041f871c8e85b6a74f2e78065b74e65e081825e2faaba` |
 

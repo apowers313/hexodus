@@ -54,6 +54,8 @@ On the Jetson Nano, where the compiler is in `/opt/cuda/bin`, name the type of i
 nvcc -gencode arch=compute_53,code=sm_53 -shared -Xcompiler -fPIC -o libmine_cuda.so mine.cu
 ```
 
+A warning that support for older types will be removed does no harm.
+
 ## 3. Run it on the pictures
 
 [own_gpu_code.py](../../client/examples/own_gpu_code.py) loads the library and calls it. With the simulator running, and its `export`
@@ -61,11 +63,11 @@ lines pasted:
 
 ```console
 $ ~/rospider/bin/python client/examples/own_gpu_code.py ./libmine_cuda.so
-picture 1: 0
-picture 2: 0
+picture 83: 0
+picture 84: 0
 ```
 
-It is 0 because nothing in the simulated room is so bright. Lower the 200 in `mine.cu`, and it counts.
+Ctrl-C ends it. It is 0 because nothing in the simulated room is so bright. Lower the 200 in `mine.cu`, and it counts.
 
 - Copying a picture to the graphics processor and back takes time. Small work is often faster on the ordinary processor.
 - `robot.camera.frames("gray")` gives a new picture when your code is ready for one, and leaves out those it was too slow for.

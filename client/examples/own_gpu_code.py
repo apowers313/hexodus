@@ -1,7 +1,7 @@
 """Your own CUDA code on every picture, in a program of your own.
 
 Gray is the brightness the camera delivers, never compressed. The library is yours, for example built with
-    nvcc -shared -fPIC -o libmine_cuda.so mine.cu
+    nvcc -shared -Xcompiler -fPIC -o libmine_cuda.so mine.cu
 from a file that has
     extern "C" int extract(const unsigned char* gray, int width, int height);
 Start it with the path of the library: python own_gpu_code.py ./libmine_cuda.so

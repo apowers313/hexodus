@@ -2,7 +2,7 @@
 
 For a release that you built yourself, or when the page does not work any more. You need SSH and the administrator's rights.
 
-1. Build it, on the robot or on another computer with the same type of processor: `deploy/build-release --board jetson-nano`. It takes about 10 minutes and 8 GB, and names tools that are missing.
+1. Build it, on the robot or on another computer with the same type of processor: `deploy/build-release --board jetson-nano`. It takes 8 GB and about 10 minutes, on the Nano itself 22, and names tools that are missing.
 2. Copy `rospider-os-VERSION-BOARD.squashfs` and `rospider-os-BOARD.list` from `build/release/` into one folder on the robot.
 3. Lay the robot down and turn off its motors.
 4. On the robot:

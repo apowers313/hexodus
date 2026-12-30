@@ -12,7 +12,8 @@ through a second partition, not with a card made from nothing. **Nobody has yet 
 - the Jetson Nano Developer Kit with 4 GB, revision B01, whose built-in memory holds the boot loader of JetPack 4. A ROSpider comes that way;
 - a new memory card of 32 GB or more, and a reader for it. **Keep the old card as it is**;
 - a computer with Linux, for about an hour;
-- a computer with 64-bit ARM and Ubuntu 26.04, as administrator, for the second part. Until the Nano itself runs this system, that can be a rented one.
+- a computer with 64-bit ARM and Ubuntu 26.04, as administrator, for the second part, with git, curl, mkosi 26, systemd-repart 257 or newer, e2fsprogs,
+  dosfstools and mtools. Until the Nano itself runs this system, that can be a rented one.
 
 There is nothing ready to download, because the system needs files of NVIDIA that we may not pass on. For the same reason do not give your card image to others.
 
@@ -30,7 +31,7 @@ They name tools that are missing. With the third line you accept NVIDIA's licens
 
 ## 2. Build system and card image
 
-Copy this folder, with `build/jetson-nano/` in it, to the ARM computer. There:
+Copy this folder, with its hidden folder `.git` and with `build/jetson-nano/`, to the ARM computer. There:
 
 ```sh
 deploy/build-release --board jetson-nano
@@ -56,11 +57,12 @@ $ ssh ubuntu@robot-7f3a.local
 ## 4. Add the camera
 
 The library of the depth camera belongs to its maker, so you download it yourself.
-[camera/sources/aurora930](../../camera/sources/aurora930/README.md) says from where, and has the one command that builds the connection to it. Until then everything but the camera works.
+[camera/sources/aurora930](../../camera/sources/aurora930/README.md) says from where, and has the one command that builds the connection to it. Run it on the robot, in a copy of this folder
+(`git clone https://github.com/apowers313/rospider-os`), as administrator. Until then everything but the camera works.
 
 ## 5. Use the graphics processor
 
-Once, on the robot:
+Once, on the robot, in the same copy:
 
 ```sh
 sudo boards/jetson-nano/gpu/build-compute
@@ -70,7 +72,7 @@ Until then the ordinary processor does the work. It gives the same results, more
 
 ## 6. Check it
 
-On the robot, in a copy of this folder:
+On the robot, in the same copy:
 
 ```sh
 sudo python3 tests/board/check.py

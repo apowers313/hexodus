@@ -24,12 +24,12 @@ Keep this terminal open. Address, key and password are new at every start. The `
 ## 2. Stand up and walk
 
 1. Open the address behind `Page:` in a browser on this computer, and type the password.
-2. The page asks for a name for this computer. Press **Continue**.
+2. The page shows what **STOP** does and where the robot has a button of its own. Press **Continue**.
 3. Hold the button **Hold to stand up** until it is full. The robot stands up. Its motors were off before, and it lay on its belly.
 4. Choose **Drive** at the side. Hold the key W: the robot walks for as long as you hold it. A and D go sideways, Q and E turn, S goes back.
 
-Let go, and the robot puts its feet down and stands. Leave the page alone for a while: the page says that the robot lies down soon. It does so
-whenever nobody is in control for 10 seconds. **Keep standing** prevents that.
+Let go, and the robot puts its feet down and stands. It stands as long as this page is in front of you. Close the page, or look at another tab, and
+nobody is in control any more: after 10 seconds the robot lies down. If you come back before that, **Keep standing** prevents it.
 
 ## 3. Stop it
 
@@ -48,6 +48,9 @@ cleared where it was pressed, with the second button:
 ```text
 k2
 ```
+
+Now nobody is in control, so the page counts down until the robot lies down. Press **Keep standing**. If you were too slow, choose **Home** and let it
+stand up again.
 
 ## 4. Cause trouble
 
@@ -72,7 +75,7 @@ Now empty the battery:
 fault battery-low
 ```
 
-After about ten seconds the robot lies down by itself and says that it wants to be charged. `--help` lists all faults, and
+After about ten seconds the robot lies down by itself and says that it wants to be charged. `clear battery-low` charges it. `--help` lists all faults, and
 [SAFETY.md](../../SAFETY.md) says what the robot does about each kind.
 
 ## 5. End

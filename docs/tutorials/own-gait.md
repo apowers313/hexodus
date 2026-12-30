@@ -93,7 +93,7 @@ Nobody has walked a real robot yet, with any gait. When you do, put it on a stan
    program = "lean"
    ```
 
-3. Lay the robot down, and press **Restart programs** on the page under **Settings**.
+3. Lay the robot down, and press **Restart programs** on the page under **Settings**, **System check**. The button is there only while the robot lies with its motors off.
 
 The gait runs there with the Python packages of the release, numpy among them, and no others. If it cannot be loaded, the page says that the walking program
 is missing. The robot then still stands up and lies down.

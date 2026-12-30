@@ -70,7 +70,10 @@ rate = 2.0
 
 ## 3. Try it in the simulator
 
+In the folder of this repository. git ignores `tmp/`.
+
 ```console
+$ mkdir -p tmp
 $ cp -r robots/rospider tmp/air-robot         # then add the lines above to tmp/air-robot/robot.toml
 $ ~/rospider/bin/python -m rospider_os.sim --robot tmp/air-robot/robot.toml
 ```

@@ -10,7 +10,9 @@ file, and the display of the robot names the line.
 
 - **With the card:** switch the robot off, put its card into a computer, open the drive `ROBOT-SETUP`.
 - **Over SSH:** `sudo mkdir -p /mnt/setup && sudo mount /dev/disk/by-label/ROBOT-SETUP /mnt/setup`, then `sudo nano /mnt/setup/setup.toml`, then
-  `sudo umount /mnt/setup`.
+  `sudo umount /mnt/setup`. Not tried on a robot.
+- **On a board without such a partition**, any but the Jetson Nano: the file is `/etc/rospider-host/setup/setup.toml`, and everything that this page
+  calls "beside the setup file" lies in that folder. Only the administrator can read it.
 
 Save it and start the robot again. Lay it down first.
 
@@ -46,7 +48,7 @@ The browser warns at the first visit, because the robot made its certificate its
 
 ## Programs on another computer
 
-1. On the page: **Settings**, **Program key**. It is shown once. Save it on your computer as `~/.config/rospider/key`, and let nobody else read that file: `chmod 600`.
+1. On the page: **Settings**, **Program key**. It is shown once. Save it on your computer as `~/.config/rospider/key` (`mkdir -p ~/.config/rospider` makes the folder), and let nobody else read that file: `chmod 600 ~/.config/rospider/key`.
 2. Copy `certificate.pem`, which lies beside the setup file, to `~/.config/rospider/certificate.pem`.
 3. In the program: `Robot("https://robot-7f3a.local:8443")`.
 

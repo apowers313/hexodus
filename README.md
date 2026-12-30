@@ -15,9 +15,12 @@ the simulator only. Read [SAFETY.md](SAFETY.md) before you let it near a robot.
 
 ## Start in five minutes, without a robot
 
-You need Linux with git, Python 3.12, 3.13 or 3.14, a C++20 compiler and Node.js 22 or newer. In this folder:
+You need Linux with git, curl, Python 3.12, 3.13 or 3.14, a C++20 compiler and Node.js 22 or newer. On Ubuntu 24.04 or newer,
+`sudo apt install git curl g++ python3-venv` brings all but [Node.js](https://nodejs.org), which is too old in Ubuntu 24.04. Then:
 
 ```sh
+git clone https://github.com/apowers313/rospider-os
+cd rospider-os
 tools/setup
 tools/wheels
 python3 -m venv ~/rospider
@@ -25,7 +28,7 @@ python3 -m venv ~/rospider
 ~/rospider/bin/python -m rospider_os.sim
 ```
 
-The first two lines fetch the tools into this folder and make the packages, because there are none to download yet.
+`tools/setup` and `tools/wheels` fetch the tools into this folder and make the packages, because there are none to download yet.
 The last line starts the robot and prints the address of the page and its password. Open the page, sign in, and hold the
 button **Hold to stand up** until the robot stands. Then choose **Drive** and hold the key W.
 

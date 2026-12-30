@@ -39,7 +39,7 @@ What happened:
 - `estimated` is worked out from the steps, not measured. A real robot slips.
 - At the end of the block control is given back.
 
-Start it again and press **STOP** on the page while it walks. The program ends with `rospider_client.errors.Stopped`. It cannot clear the stop: only a person can.
+Start it again and press **STOP** on the page while it walks. The program ends with `rospider_client.errors.Stopped`. It cannot clear the stop: only a person can. Press **Clear stop** before you go on.
 
 ## 3. React
 
@@ -69,6 +69,9 @@ The limb comes first for a reason. When the robot lies down, its motors let go, 
 Standing up does not move it. Then `nearest()` says `None`, "not known", and this program does not walk.
 
 The lidar sees one flat slice of the room. It does not see stairs, table edges or low things.
+
+The robot now lies in front of a wall, and `walk.py` does not look where it goes. End the simulator with Ctrl-C and start it anew before you run
+another program that walks. The three `export` lines are then new, too.
 
 ## Go on
 

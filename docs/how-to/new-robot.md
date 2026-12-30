@@ -9,6 +9,7 @@ A robot is described by two files, not by code: `robot.toml` (joints, limits, ho
 ## 1. Begin with a robot that works
 
 ```console
+$ mkdir -p tmp
 $ cp -r tests/robots/small tmp/my-robot
 $ ~/rospider/bin/python -m rospider_os.sim --robot tmp/my-robot/robot.toml
 ```
@@ -21,10 +22,11 @@ After each change:
 
 ```console
 $ ~/rospider/bin/python -m rospider_os.robotfile check tmp/my-robot/robot.toml
+tmp/my-robot/robot.toml, line 13: joint[1].speed is missing
 tmp/my-robot/robot.toml, line 20: joint[1].spead is not a known name
 ```
 
-It says nothing when all is well. Take the parts in this order:
+Here somebody wrote `spead` for `speed`. It says nothing when all is well. Take the parts in this order:
 
 1. **Joints**: `[[joint]]` with the number of the servo, its direction, and limits in radians. Begin with narrow limits.
 2. **The drawing**: `robot.urdf` with the same names of joints.

@@ -91,7 +91,7 @@ walking program, with a copy of this repository in `/srv/rospider-os`, `sudo sys
 BindReadOnlyPaths=/srv/rospider-os/src/rospider_os/motion:/opt/rospider/venv/lib/python3.14/site-packages/rospider_os/motion
 ```
 
-Then press **Restart programs** on the page. Your copy must be of the same version as the release. `sudo systemctl revert rospider-motion`
+Then press **Restart programs** on the page, under **Settings**, **System check**. Your copy must be of the same version as the release. `sudo systemctl revert rospider-motion`
 takes it away again.
 
 For the web program, use `rospider-web` and `web` in place of `motion`, and add the line `Environment=ROSPIDER_OWN_BUILD=1`. Page and log

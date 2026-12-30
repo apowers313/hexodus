@@ -2,11 +2,13 @@
 
 The robot keeps what its safety program said while a servo held, and one minute more: state 30 times a second, every scan, and events always. Pictures are not among them.
 
-**Where they are.** In `/var/lib/rospider/recordings/` on the robot, one file a minute, the oldest go first. `faults/` holds the ten minutes before each of the last five faults. Every account of the robot may read them. Copy them over SSH, for example `scp -r ROBOT:/var/lib/rospider/recordings .`
+**Where they are.** In `/var/lib/rospider/recordings/` on the robot, one file a minute, the oldest go first. `faults/` holds the ten minutes before each of the last five faults. Every account of the robot may read them. Copy them over SSH, for example `scp -r ROBOT:/var/lib/rospider/recordings .` The newest file is still being written, and most programs refuse it until its minute is over.
 
 **Look at them.** They are MCAP files. Open one in Lichtblick or Foxglove: scans are drawn, all numbers can be plotted.
 
-**Read them in a program.** `pip install mcap`, then:
+**Try it without a robot.** Start the simulator with `--folder tmp/robot`, and its recordings lie in `tmp/robot/var/recordings/`.
+
+**Read them in a program.** `pip install mcap`; the Python of the simulator has it already. Save this as `read.py`, and start it with the name of a file, `python read.py FILE.mcap`:
 
 ```python
 import json, sys, time

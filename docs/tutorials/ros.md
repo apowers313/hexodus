@@ -15,6 +15,9 @@ tools/setup --sandbox
 tools/check ros
 ```
 
+Ubuntu 24.04 and newer forbid the first line until you allow programs without administrator rights to set up such a place:
+`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`. That lasts until the computer restarts.
+
 The second line builds the bridge and tests it, which takes some minutes. From now on `tools/sandbox/ros COMMAND` runs a command
 there. It sees the project's folder as `/src`, and nothing of your own files outside it.
 
@@ -35,7 +38,7 @@ tools/sandbox/ros ros2 topic echo --once /battery_state
 
 ## 3. Walk a curve
 
-Save this as `tmp/curve.py` in the project's folder. git ignores `tmp/`.
+Make a folder `tmp` in the project's folder, if there is none; git ignores it. Save this in it as `curve.py`.
 
 ```python curve.py
 """Stand up, walk a curve for ten seconds, lie down."""
