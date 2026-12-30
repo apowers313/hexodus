@@ -1,4 +1,5 @@
-"""Runs the bridge against the whole simulated robot: real guard, walking program, lidar and camera program.
+"""Runs the bridge against the whole simulated robot: real guard, walking program, lidar and camera program. Then once
+more against one that lacks limb, gripper and camera.
 
 tools/dev python ros/simulated.py [ARGUMENTS OF PYTEST]
 
@@ -7,26 +8,43 @@ The simulator runs here and ROS in the sandbox; the sockets in /dev/shm are visi
 
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 from rospider_os import paths
 from rospider_os.sim.run import Simulation
 
+sys.path.append(str(paths.TREE / "tests/robots"))
+from parts import without
+
 INSIDE = """
 cd /src/ros/rospider_bridge
-export ROSPIDER_SIMULATED=$ROSPIDER_RUN ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST PYTHONPATH=/src/src:/src/client/src
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST PYTHONPATH=/src/src:/src/client/src
 . /opt/ros/lyrical/setup.sh
 . /src/build/ros/install/setup.sh
 ip link set lo up
-exec python3 -m pytest -p no:cacheprovider test/test_simulated.py "$@"
+exec python3 -m pytest -p no:cacheprovider "$@"
 """
 
 
-def main() -> int:
-    with Simulation() as robot:
+def test(robot: Simulation, file: str, *settings: str) -> int:
+    with robot:
         robot.wait()
-        settings = f"ROSPIDER_RUN={robot.run}"
-        enter = [str(paths.TREE / "tools/sandbox/enter"), "unshare", "--net", "env", settings]
-        return subprocess.run([*enter, "bash", "-c", INSIDE, "bash", *sys.argv[1:]], check=False).returncode
+        enter = [str(paths.TREE / "tools/sandbox/enter"), "unshare", "--net", "env", f"ROSPIDER_RUN={robot.run}"]
+        command = [*enter, *settings, "bash", "-c", INSIDE, "bash", f"test/{file}", *sys.argv[1:]]
+        return subprocess.run(command, check=False).returncode
+
+
+def main() -> int:
+    whole = Simulation()
+    failed = test(whole, "test_simulated.py", f"ROSPIDER_SIMULATED={whole.run}")
+    with tempfile.TemporaryDirectory(dir=paths.TREE / "build/ros") as name:  # the sandbox sees this folder as well
+        folder = Path(name)
+        robots = f"/src/{folder.relative_to(paths.TREE)}/robots"
+        lacking = Simulation(without(folder / "drawn", "limb", "gripper"), folder=folder)
+        return failed | test(
+            lacking, "test_parts_missing.py", f"ROSPIDER_ROBOTS={robots}", "ROSPIDER_PARTS_MISSING=yes"
+        )
 
 
 if __name__ == "__main__":
