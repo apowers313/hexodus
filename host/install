@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""host/install [--root FOLDER] --board NAME --robot NAME --power NAME [--owner ACCOUNT]
+
+Makes a Linux system the host of a robot: setup service, update service, accounts, SSH with keys only, firewall, names
+of the devices, limits of the board. Run it as administrator on the robot, or with --root on a system that is being
+built. It may be run again at any time, also after an update of this repository. The owner's files are never replaced.
+It adds no packages; what is missing is named before anything is changed.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+TREE = HERE.parent
+NEEDED = {
+    "curl": "curl",
+    "nc": "netcat-openbsd",
+    "netplan": "netplan.io",
+    "nft": "nftables",
+    "openssl": "openssl",
+    "ssh-keygen": "openssh-client",
+    "sshd": "openssh-server",
+    "systemd-run": "systemd",
+}
+FOLDERS = ("usr/local/sbin", "usr/local/bin", "usr/sbin", "usr/bin", "sbin", "bin")
+ENABLED = ["rospider-firewall.service", "rospider-setup.service", "rospider-update.socket", "systemd-timesyncd.service"]
+CONTROL = ["rospider-guard.service", "rospider-motion.service"]
+OTHERS = {
+    "web": "rospider-web.service",
+    "camera": "rospider-camera.service",
+    "ros_bridge": "rospider-ros-bridge.service",
+    "lidar": "rospider-lidar.service",
+    "recorder": "rospider-recorder.service",
+    "mcp": "rospider-mcp@.service",
+}
+DEVICE_OWNER = {"board": "rospider-guard", "lidar": "rospider-lidar"}
+
+
+def read(path: Path) -> dict[str, Any]:
+    return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def device_rules(robot: dict[str, Any], board: dict[str, Any]) -> str:
+    """Names under /dev/rospider/, each for the one account that opens it."""
+    lines = ["# Written by host/install from the files of robot and board."]
+    for name, device in robot.get("device", {}).items():
+        if name not in DEVICE_OWNER:
+            continue
+        if "usb" in device:
+            vendor, product = device["usb"].split(":")
+            which = f'ATTRS{{idVendor}}=="{vendor}", ATTRS{{idProduct}}=="{product}"'
+        elif port := board.get("ports", {}).get(device["port"]):
+            which = f'KERNEL=="{Path(port).name}"'
+        else:
+            print(f"Board {board['name']} has no port {device['port']}: /dev/rospider/{name} will not exist.")
+            continue
+        does = f'SYMLINK+="rospider/{name}", OWNER="{DEVICE_OWNER[name]}", GROUP="root", MODE="0600"'
+        lines.append(f'SUBSYSTEM=="tty", {which}, {does}, ENV{{ID_MM_DEVICE_IGNORE}}="1"')
+    return "\n".join(lines) + "\n"
+
+
+def limits(board: dict[str, Any], folder: Path) -> dict[str, str]:
+    """Core numbers, ceilings of memory and the libraries of the graphics unit, as additions to the release's units."""
+    run, found = board.get("run", {}), dict[str, list[str]]()
+    memory: dict[str, int] = run.get("memory_mib", {})
+    for unit in CONTROL:
+        if "control_core" in run:
+            found.setdefault(unit, []).append(f"CPUAffinity={run['control_core']}")
+    if "motion" in memory:
+        found.setdefault("rospider-motion.service", []).append(f"MemoryMax={memory['motion']}M")
+    for name, unit in OTHERS.items():
+        if cores := run.get("other_cores"):
+            found.setdefault(unit, []).append(f"CPUAffinity={' '.join(map(str, cores))}")
+        if name in memory:
+            found.setdefault(unit, []).append(f"MemoryMax={memory[name]}M")
+    if cores := run.get("other_cores"):
+        found.setdefault("rospider-ros@.service", []).append(f"CPUAffinity={' '.join(map(str, cores))}")
+    if name := board.get("compute", {}).get("host_libraries"):
+        where = [line for line in (folder / name).read_text().splitlines() if line and not line.startswith("#")]
+        if len(where) != 1 or not where[0].startswith("/"):
+            raise SystemExit(f"{folder / name} must name one folder")
+        found.setdefault("rospider-camera.service", []).extend(
+            [f"BindReadOnlyPaths=-{where[0]}:/opt/rospider/gpu", "BindReadOnlyPaths=-/opt/rospider/compute"]
+        )
+    head = "# Written by host/install from the file of the board.\n[Service]\n"
+    return {unit: head + "\n".join(lines) + "\n" for unit, lines in found.items()}
+
+
+def missing(root: Path) -> list[str]:
+    return [package for tool, package in NEEDED.items() if not any((root / f / tool).exists() for f in FOLDERS)]
+
+
+def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
+    board_folder = TREE / "boards" / board
+    board_file, robot_file = read(board_folder / "board.toml"), read(TREE / "robots" / robot / "robot.toml")
+    if power not in robot_file["power"]:
+        raise SystemExit(f"Robot {robot} has no power {power!r}, only {', '.join(robot_file['power'])}")
+
+    def write(path: str, text: str, mode: int = 0o644, *, replace: bool = True) -> None:
+        file = root / path
+        if file.exists() and not replace:
+            return
+        file.parent.mkdir(parents=True, exist_ok=True)
+        new = file.with_name(f".{file.name}.new")
+        new.write_text(text, encoding="utf-8")
+        new.chmod(mode)
+        new.replace(file)
+
+    package = root / "usr/lib/rospider-host/rospider_host"
+    for source in sorted((HERE / "rospider_host").glob("*.py")):
+        write(f"usr/lib/rospider-host/rospider_host/{source.name}", source.read_text())
+    for old in package.glob("*.py"):
+        if not (HERE / "rospider_host" / old.name).exists():
+            old.unlink()
+    for source in sorted((HERE / "files").rglob("*")):
+        if source.is_file():
+            owners = source.name in ("allowed-signers", "release-page")
+            write(str(source.relative_to(HERE / "files")), source.read_text(), replace=not owners)
+
+    write("etc/udev/rules.d/71-rospider.rules", device_rules(robot_file, board_file))
+    units = root / "etc/systemd/system"
+    for old in units.glob("rospider-*.d/50-board.conf"):
+        old.unlink()
+    for unit, text in limits(board_file, board_folder).items():
+        write(f"etc/systemd/system/{unit}.d/50-board.conf", text)
+    watchdog = board_file.get("watchdog", {})
+    if watchdog.get("hardware"):
+        text = f"# A computer that hangs starts again.\n[Manager]\nRuntimeWatchdogSec={watchdog.get('seconds', 16)}\n"
+        write("etc/systemd/system.conf.d/50-rospider.conf", text)
+    write("etc/rospider-host/host.json", json.dumps({"board": board, "owner": owner, "wifi": "wlan0"}) + "\n")
+    settings = f'format = 1\nrobot = "{robot}"\nboard = "{board}"\npower = "{power}"\n'
+    write("etc/rospider/robot.toml", settings, replace=False)
+    (root / "etc/rospider-host/setup").mkdir(mode=0o700, parents=True, exist_ok=True)
+    write("etc/rospider-host/setup/setup.toml", (HERE / "setup.toml").read_text(), 0o600, replace=False)
+    # From now on only this file counts. Whoever could log in with a key until now still can.
+    keys = root / "home" / owner / ".ssh/authorized_keys"
+    if keys.is_file():
+        write(f"etc/ssh/rospider/{owner}", keys.read_text(), replace=False)
+
+    subprocess.run(["systemctl", f"--root={root}", "enable", "--quiet", *ENABLED], check=True)
+
+
+def take_effect() -> None:
+    """On the running computer. The programs of the robot keep running until its next start."""
+    for command in (
+        ["systemd-sysusers", "rospider.conf"],
+        ["systemctl", "daemon-reload"],
+        ["systemd-tmpfiles", "--create", "rospider.conf"],
+        ["udevadm", "control", "--reload"],
+        ["udevadm", "trigger", "--subsystem-match=tty", "--subsystem-match=usb"],
+        ["sshd", "-t"],
+        ["systemctl", "try-reload-or-restart", "ssh.service"],
+        ["systemctl", "restart", "systemd-journald.service"],
+    ):
+        subprocess.run(command, check=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--root", type=Path, default=Path("/"), metavar="FOLDER")
+    for kind in ("board", "robot"):
+        names = sorted(file.parent.name for file in TREE.glob(f"{kind}s/*/{kind}.toml"))
+        parser.add_argument(f"--{kind}", required=True, choices=names)
+    parser.add_argument("--power", required=True, help="what feeds the servos, as named in the robot file")
+    parser.add_argument("--owner", default="ubuntu", help="the account that the keys of the setup file open")
+    given = parser.parse_args()
+    root = given.root.resolve()
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", given.owner):
+        parser.error("--owner is not the name of an account")
+    if root == Path("/") and os.geteuid() != 0:
+        parser.error("needs the administrator; or give --root")
+    if packages := missing(root):
+        print(f"These packages are missing: apt install {' '.join(packages)}", file=sys.stderr)
+        return 1
+    if root == Path("/") and not any(
+        file.is_file() and file.stat().st_size
+        for file in (root / "home" / given.owner / ".ssh/authorized_keys", root / "etc/ssh/rospider" / given.owner)
+    ):
+        print(f"{given.owner} has no SSH key here, and SSH with a password ends now. Add a key first.", file=sys.stderr)
+        return 1
+    install(root, given.board, given.robot, given.power, given.owner)
+    if root == Path("/"):
+        take_effect()
+        print("Done. Start the computer again.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

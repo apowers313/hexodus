@@ -1,0 +1,39 @@
+[Unit]
+Description=Robot: the guard, the only program that moves a servo
+PartOf=rospider.target
+After=rospider-settings.service
+# Never gives up restarting. Settings that could not be joined do not keep the guard from starting.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/opt/rospider/bin/rospider-guard --robot /run/rospider/robot.json --settings /run/rospider/settings.json --run /run/rospider --port /dev/rospider/board
+User=rospider-guard
+Group=rospider
+# Each socket belongs to the group of the one account that may connect. An owner of a file may give it to a group of its own.
+SupplementaryGroups=rospider-web rospider-ros rospider-motion rospider-watch
+ExecStartPost=/bin/sh -c 'cd /run/rospider && for who in web ros motion watch; do chgrp "rospider-$$who" "$$who.sock"; done'
+Restart=always
+RestartSec=200ms
+
+RootDirectory=/run/rospider/release
+MountAPIVFS=yes
+BindPaths=/run/rospider:/run/rospider:norbind
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/rospider
+PrivateNetwork=yes
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=50
+LimitMEMLOCK=infinity
+# Last to be ended when memory runs out.
+OOMScoreAdjust=-1000
+# Fed once per finished round. A guard that hangs writes no memory dump first.
+WatchdogSec=1
+WatchdogSignal=SIGKILL
+# Time to lie down before it ends.
+TimeoutStopSec=20
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

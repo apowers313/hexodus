@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Builds NVIDIA's GPU driver (nvgpu) and memory manager (nvmap) for the kernel that build-kernel has just built.
+# Needs git besides what build-kernel needs. Result: build/jetson-nano/packages/nvgpu-nano_<version>_arm64.deb
+set -euo pipefail
+. "$(dirname "$0")/../common.sh"
+name=$KERNEL-nano
+tree=$work/linux-$KERNEL
+[ -e "$tree/Module.symvers" ] || { echo "Run kernel/build-kernel first." >&2; exit 1; }
+compiler
+
+checkout() { # address, commit, folder
+  [ -d "$3/.git" ] || git init -q "$3"
+  git -C "$3" cat-file -e "$2^{commit}" 2>/dev/null || git -C "$3" fetch -q --depth 1 "$1" "$2"
+  git -C "$3" checkout -q -f "$2"
+  git -C "$3" clean -xfdq
+}
+gpu=$work/linux-nvgpu
+memory=$work/linux-nv-oot
+checkout "$NVGPU_URL" "$NVGPU_COMMIT" "$gpu"
+checkout "$NVOOT_URL" "$NVOOT_COMMIT" "$memory"
+git -C "$gpu" apply "$here"/kernel/gpu-patches/*.patch
+
+# NVIDIA's sources first try out what this kernel offers.
+probe=$work/conftest
+rm -rf "$probe"
+mkdir -p "$probe/nvidia"
+cp -a "$memory/scripts/conftest/." "$probe/nvidia/"
+make -s -j "$jobs" CC="${CROSS_COMPILE:-}gcc" -C "$tree" src="$probe/nvidia" obj="$probe/nvidia" \
+  NV_KERNEL_SOURCES="$tree" NV_KERNEL_OUTPUT="$tree" -f "$probe/nvidia/Makefile" > "$work/conftest.log" 2>&1 ||
+  { tail -n 30 "$work/conftest.log" >&2; exit 1; }
+
+common=(CONFIG_TEGRA_OOT_MODULE=m "srctree.nvconftest=$probe")
+make -s -j "$jobs" -C "$tree" M="$memory/drivers/video/tegra/nvmap" "${common[@]}" NVMAP_CONFIG_SCIIPC=n \
+  srctree.nvidia-oot="$memory" KCFLAGS="-I$probe -I$memory/include" modules
+# Left out: what only newer NVIDIA chips have.
+make -s -j "$jobs" -C "$tree" M="$gpu/drivers/gpu/nvgpu" "${common[@]}" srctree.nvidia="$memory" \
+  CONFIG_TEGRA_HOST1X_NEXT= CONFIG_TEGRA_NVMAP_NEXT= CONFIG_NVGPU_VPR= CONFIG_NVGPU_TEGRA_MC_UTILS= \
+  CONFIG_NVGPU_NVMEM_FUSE=n modules
+
+root=$work/nvgpu-nano
+rm -rf "$root"
+for module in "$memory/drivers/video/tegra/nvmap/nvmap.ko" "$gpu/drivers/gpu/nvgpu/nvgpu.ko"; do
+  install -D -m644 "$module" "$root/usr/lib/modules/$name/extramodules/${module##*/}"
+  "${CROSS_COMPILE:-}strip" --strip-debug "$root/usr/lib/modules/$name/extramodules/${module##*/}"
+done
+cp -r "$here/kernel/gpu-files/." "$root/"
+install -D -m644 "$here/kernel/COPYING" "$root/usr/share/doc/nvgpu-nano/COPYING"
+package "$root" nvgpu-nano "$GPU_DRIVER+$KERNEL-$KERNEL_REVISION" \
+  "NVIDIA's GPU driver and memory manager for the kernel linux-nano" "linux-nano (= $KERNEL-$KERNEL_REVISION)"

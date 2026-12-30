@@ -1,0 +1,30 @@
+[Unit]
+Description=Robot: camera pictures and what is computed from them
+PartOf=rospider.target
+After=rospider-guard.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/opt/rospider/bin/rospider-camera --source aurora930 --robot /run/rospider/robot.json --settings /run/rospider/settings.json --run /run/rospider
+User=rospider-camera
+Group=rospider-sensors
+SupplementaryGroups=rospider video render
+Environment=LD_LIBRARY_PATH=/opt/rospider/compute:/opt/rospider/gpu
+Restart=always
+RestartSec=3
+
+RootDirectory=/run/rospider/release
+MountAPIVFS=yes
+BindPaths=/run/rospider:/run/rospider:norbind
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+BindReadOnlyPaths=/opt/rospider/camera
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/rospider
+PrivateNetwork=yes
+NoNewPrivileges=yes
+WatchdogSec=30
+Nice=5
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

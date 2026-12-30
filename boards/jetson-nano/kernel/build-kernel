@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Builds the Nano's kernel from kernel.org's source, our patches, settings and device tree, as a Debian package.
+# Runs on x86-64 or arm64, without root. Needs: gcc, make, flex, bison, bc, libssl-dev, libelf-dev, xz, curl, dpkg-deb.
+# Result: build/jetson-nano/packages/linux-nano_<version>_arm64.deb, and the tree that build-gpu-driver needs.
+set -euo pipefail
+. "$(dirname "$0")/../common.sh"
+name=$KERNEL-nano
+tree=$work/linux-$KERNEL
+board=tegra210-p3448-0002-p3449-0000-b00
+source=$(fetch "$KERNEL_URL" "$KERNEL_SHA256")
+usb=$(fetch "$XUSB_URL" "$XUSB_SHA256")
+compiler
+
+rm -rf "$tree"
+tar -xJf "$source" -C "$work"
+cd "$tree"
+for patch in "$here"/kernel/patches/*.patch; do
+  patch -p1 -s < "$patch" || { echo "Does not fit Linux $KERNEL: ${patch##*/}" >&2; exit 1; }
+done
+echo -n -nano > localversion.20-board
+cp "$here/kernel/dts/$board.dts" arch/arm64/boot/dts/nvidia/
+echo "dtb-\$(CONFIG_ARCH_TEGRA_210_SOC) += $board.dtb" >> arch/arm64/boot/dts/nvidia/Makefile
+install -D -m644 "$usb" firmware/nvidia/tegra210/xusb.bin
+
+# Every setting we ask for must survive, so that a new kernel cannot drop one in silence.
+cp "$here/kernel/config" .config
+echo "CONFIG_EXTRA_FIRMWARE_DIR=\"firmware\"" >> .config
+make -s olddefconfig
+lost=$(grep '^CONFIG_' "$here/kernel/config" | grep -vxFf .config || true)
+[ -z "$lost" ] || { echo "Settings that Linux $KERNEL does not take over (change kernel/config):" >&2; echo "$lost" >&2; exit 1; }
+
+export KBUILD_BUILD_TIMESTAMP="$KERNEL_DATE 00:00:00 UTC" KBUILD_BUILD_USER=rospider-os KBUILD_BUILD_HOST=build
+make -s -j "$jobs" DTC_FLAGS=-@ Image modules "nvidia/$board.dtb"
+[ "$(make -s kernelrelease)" = "$name" ]
+
+root=$work/linux-nano
+rm -rf "$root"
+mkdir -p "$root/boot" "$root/usr/share/doc/linux-nano"
+make -s INSTALL_MOD_PATH="$root/usr" INSTALL_MOD_STRIP=1 DEPMOD=true modules_install
+rm -f "$root/usr/lib/modules/$name/build"
+cp arch/arm64/boot/Image "$root/boot/Image"
+cp "arch/arm64/boot/dts/nvidia/$board.dtb" "$root/boot/start.dtb"
+cp "$here/kernel/cmdline" "$root/boot/cmdline"
+cp .config "$root/boot/config-$name"
+cp "$here/kernel/COPYING" "$here/kernel/patches/README.md" "$root/usr/share/doc/linux-nano/"
+package "$root" linux-nano "$KERNEL-$KERNEL_REVISION" "Linux $KERNEL for the NVIDIA Jetson Nano, started with kexec"

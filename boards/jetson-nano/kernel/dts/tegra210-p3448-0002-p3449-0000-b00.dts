@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * NVIDIA Jetson Nano Developer Kit, B01 kit
+ *
+ * The B01 carrier (P3449-0000-B00) with the P3448-0000-B00 module reports:
+ *   nvidia,p3449-0000-b00+p3448-0000-b00 nvidia,jetson-nano nvidia,tegra210
+ *
+ * Mainline has no B01 tree. This is an overlay on the A02 kit tree, the same
+ * shape the 2GB kit (tegra210-p3541-0000.dts) uses. Keep nvidia,p3450-0000 in
+ * the fallback list so existing p3450-based matching keeps working.
+ *
+ * Known B01 differences from A02: a second camera connector (J49), the button
+ * header (J40) removed, and the power-select jumper (J48) moved. None of them
+ * affect display, PCIe/Ethernet, USB, SD or audio, which is why an overlay is
+ * appropriate rather than a full board file.
+ */
+/dts-v1/;
+
+#include "tegra210-p3450-0000.dts"
+
+/ {
+	model = "NVIDIA Jetson Nano Developer Kit B01";
+	compatible = "nvidia,p3449-0000-b00+p3448-0000-b00",
+		     "nvidia,jetson-nano",
+		     "nvidia,p3450-0000",
+		     "nvidia,tegra210";
+};
+// SPDX-License-Identifier: GPL-2.0
+// nvmap (NVIDIA's Tegra memory manager, linux-nv-oot) binds to this node; CUDA allocates through
+// /dev/nvmap. Same compatible as NVIDIA's L4T device trees. No carveout memory-region: nvmap then
+// allocates from system memory only (IOVMM heap), which is all CUDA needs on Tegra210.
+/ {
+	tegra-carveouts {
+		compatible = "nvidia,carveouts";
+		status = "okay";
+	};
+};
+// SPDX-License-Identifier: GPL-2.0
+// The bootloader (cboot) leaves its own device tree, with this boot's trained DRAM timings, in RAM at
+// 0x83100000 (U-Boot loads ours at 0x83000000, the ramdisk at 0x83200000). Keep the kernel off that
+// megabyte, or the allocator reuses it within minutes and the tables are lost.
+// "no-map" regions are not System RAM, so root can read them through /dev/mem.
+/ {
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		cboot-dt@83100000 {
+			reg = <0x0 0x83100000 0x0 0x100000>;
+			no-map;
+		};
+	};
+};
+/* Direct start from the vendor kernel: U-Boot does not fill these in for us. */
+/ {
+	memory@80000000 { reg = <0x0 0x80000000 0x0 0x7ee00000>, <0x1 0x00000000 0x0 0x7f200000>; };
+	reserved-memory {
+		/* the vendor kernel's crash log; kept as it is, and not used by this kernel */
+		crash-log@b0000000 { reg = <0x0 0xb0000000 0x0 0x200000>; no-map; };
+		/* the vendor kernel's protected video memory; keep off it, it may still be locked */
+		vendor-video@d7000000 { reg = <0x0 0xd7000000 0x0 0x19000000>; no-map; };
+	};
+};
+/*
+ * This module (P3448-0002) has built-in memory; its card slot is on the
+ * baseboard, on the third controller. Wiring read from the vendor device tree.
+ * The built-in memory (700b0600) stays off on purpose: it holds the start-up
+ * programs, and nothing here needs it.
+ */
+&{/i2c@7000d000/pmic@3c/regulators/ldo6} {
+	regulator-name = "VDDIO_SDMMC3";
+	regulator-min-microvolt = <1800000>;
+	regulator-max-microvolt = <3300000>;
+	status = "okay";
+};
+&{/mmc@700b0000} { status = "disabled"; };
+&{/mmc@700b0400} {
+	/delete-property/ non-removable;
+	/delete-property/ cap-sdio-irq;
+	/delete-property/ keep-power-in-suspend;
+	/delete-property/ wakeup-source;
+	cd-gpios = <&gpio TEGRA_GPIO(Y, 2) GPIO_ACTIVE_LOW>;
+	disable-wp;
+	vmmc-supply = <&vdd_3v3_sys>;
+	assigned-clocks = <&tegra_car TEGRA210_CLK_PLL_C4>, <&tegra_car TEGRA210_CLK_SDMMC3>;
+	assigned-clock-parents = <0>, <&tegra_car TEGRA210_CLK_PLL_C4_OUT2>;
+	assigned-clock-rates = <1000000000>, <200000000>;
+	vqmmc-supply = <&{/i2c@7000d000/pmic@3c/regulators/ldo6}>;
+};
+/* Power sensor of the module (5 V input, GPU, processor), as in the vendor device tree. */
+&{/host1x@50000000/i2c@546c0000} {
+	#address-cells = <1>; #size-cells = <0>;
+	power-sensor@40 {
+		compatible = "ti,ina3221"; reg = <0x40>; #address-cells = <1>; #size-cells = <0>;
+		input@0 { reg = <0>; label = "5V input"; shunt-resistor-micro-ohms = <5000>; };
+		input@1 { reg = <1>; label = "GPU"; shunt-resistor-micro-ohms = <5000>; };
+		input@2 { reg = <2>; label = "processor"; shunt-resistor-micro-ohms = <5000>; };
+	};
+};
+&fan { interrupts-extended = <&gpio TEGRA_GPIO(Z, 2) IRQ_TYPE_EDGE_FALLING>; pulses-per-revolution = <2>; };
+
+/* Second serial port of the 40-pin header (pins 8 and 10), through the driver that uses DMA: /dev/ttyTHS1 */
+/ { aliases { serial1 = &uartb; }; };
+&uartb { compatible = "nvidia,tegra30-hsuart"; reset-names = "serial"; status = "okay"; };

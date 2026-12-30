@@ -1,0 +1,26 @@
+[Unit]
+Description=Robot: lidar scans
+PartOf=rospider.target
+After=rospider-guard.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/opt/rospider/venv/bin/python -m rospider_os.lidar
+User=rospider-lidar
+Group=rospider-sensors
+SupplementaryGroups=rospider
+Restart=always
+RestartSec=3
+
+RootDirectory=/run/rospider/release
+MountAPIVFS=yes
+BindPaths=/run/rospider:/run/rospider:norbind
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/rospider
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

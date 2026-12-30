@@ -1,0 +1,5 @@
+[Unit]
+Description=Robot: all programs of the running release
+Wants=rospider-settings.service rospider-guard.service rospider-motion.service rospider-web.service
+Wants=rospider-ros-bridge.service rospider-camera.service rospider-lidar.service rospider-recorder.service
+Wants=rospider-mcp.socket

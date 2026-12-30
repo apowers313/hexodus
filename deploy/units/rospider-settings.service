@@ -1,0 +1,26 @@
+[Unit]
+Description=Robot: check and join the settings
+PartOf=rospider.target
+After=rospider-setup.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/rospider/venv/bin/python -m rospider_os.settings join
+ExecStart=/opt/rospider/bin/show-robot
+User=rospider-settings
+Group=rospider
+RemainAfterExit=yes
+
+RootDirectory=/run/rospider/release
+MountAPIVFS=yes
+BindPaths=/run/rospider:/run/rospider:norbind
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+BindReadOnlyPaths=/etc/rospider
+BindPaths=/var/lib/rospider
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/rospider /var/lib/rospider
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

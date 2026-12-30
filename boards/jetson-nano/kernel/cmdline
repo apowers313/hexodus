@@ -1,0 +1,1 @@
+rw rootwait rootfstype=ext4 console=tty0 panic=15 clk_ignore_unused pd_ignore_unused regulator_ignore_unused modprobe.blacklist=nouveau

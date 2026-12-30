@@ -1,0 +1,2 @@
+# The folder with the libraries of the GPU driver. The camera program sees it as /opt/rospider/gpu.
+/usr/lib/nvidia-l4t

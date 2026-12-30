@@ -1,0 +1,6 @@
+#!/bin/sh
+# ros COMMAND...: runs a command with ROS 2, our ROS packages and our Python packages.
+. /opt/ros/lyrical/setup.sh
+. /opt/rospider/ros/setup.sh
+for folder in /opt/rospider/venv/lib/python3*/site-packages; do export PYTHONPATH="$folder:$PYTHONPATH"; done
+exec "$@"

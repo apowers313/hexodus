@@ -1,0 +1,22 @@
+--- a/drivers/memory/tegra/mc.c
++++ b/drivers/memory/tegra/mc.c
+@@ -358,6 +358,19 @@
+ 	mc->reset.of_reset_n_cells = 1;
+ 	mc->reset.nr_resets = mc->soc->num_resets;
+ 
++	/*
++	 * A kernel that started this one with kexec may have left memory
++	 * clients blocked (it blocks the GPU when it powers it down). Their
++	 * drivers expect the state after a cold start, where none is.
++	 */
++	if (IS_ENABLED(CONFIG_ARCH_TEGRA_210_SOC) &&
++	    of_device_is_compatible(mc->dev->of_node, "nvidia,tegra210-mc")) {
++		unsigned int i;
++
++		for (i = 0; i < mc->soc->num_resets; i++)
++			mc->soc->reset_ops->unblock_dma(mc, &mc->soc->resets[i]);
++	}
++
+ 	err = reset_controller_register(&mc->reset);
+ 	if (err < 0)
+ 		return err;

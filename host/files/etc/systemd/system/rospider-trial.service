@@ -1,0 +1,7 @@
+[Unit]
+Description=Robot: judge the release on trial
+
+[Service]
+Type=exec
+Environment=PYTHONPATH=/usr/lib/rospider-host PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m rospider_host judge

@@ -1,0 +1,55 @@
+--- a/drivers/pci/controller/pci-tegra.c
++++ b/drivers/pci/controller/pci-tegra.c
+@@ -1479,19 +1479,6 @@
+ 		goto phys_put;
+ 	}
+ 
+-	/* request interrupt */
+-	err = platform_get_irq_byname(pdev, "intr");
+-	if (err < 0)
+-		goto phys_put;
+-
+-	pcie->irq = err;
+-
+-	err = request_irq(pcie->irq, tegra_pcie_isr, IRQF_SHARED, "PCIE", pcie);
+-	if (err) {
+-		dev_err(dev, "failed to register IRQ: %d\n", err);
+-		goto phys_put;
+-	}
+-
+ 	return 0;
+ 
+ phys_put:
+@@ -1733,8 +1720,6 @@
+ 
+ 	msi->irq = err;
+ 
+-	irq_set_chained_handler_and_data(msi->irq, tegra_pcie_msi_irq, pcie);
+-
+ 	/* Though the PCIe controller can address >32-bit address space, to
+ 	 * facilitate endpoints that support only 32-bit MSI target address,
+ 	 * the mask is set to 32-bit to make sure that MSI target address is
+@@ -2604,6 +2589,23 @@
+ 		goto pm_runtime_put;
+ 	}
+ 
++	/*
++	 * Only now is the controller powered. A kernel that started this one
++	 * with kexec may have left an interrupt pending, and its handler must
++	 * not read the registers before that.
++	 */
++	irq_set_chained_handler_and_data(pcie->msi.irq, tegra_pcie_msi_irq, pcie);
++	err = platform_get_irq_byname(pdev, "intr");
++	if (err < 0)
++		goto pm_runtime_put;
++	pcie->irq = err;
++	err = request_irq(pcie->irq, tegra_pcie_isr, IRQF_SHARED, "PCIE", pcie);
++	if (err) {
++		dev_err(dev, "failed to register IRQ: %d\n", err);
++		pcie->irq = 0;
++		goto pm_runtime_put;
++	}
++
+ 	host->ops = &tegra_pcie_ops;
+ 	host->map_irq = tegra_pcie_map_irq;
+ 

@@ -1,0 +1,12 @@
+[Unit]
+Description=Robot: update service, one request
+
+[Service]
+Type=exec
+Environment=PYTHONPATH=/usr/lib/rospider-host PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m rospider_host serve
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# Downloading and laying the robot down may take long. curl gives up by itself when nothing arrives.
+RuntimeMaxSec=2h

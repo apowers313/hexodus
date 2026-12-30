@@ -1,0 +1,2 @@
+# Depth camera Aurora 930: for members of the group video, not for everyone.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="3251", ATTR{idProduct}=="1930", MODE="0660", GROUP="video"

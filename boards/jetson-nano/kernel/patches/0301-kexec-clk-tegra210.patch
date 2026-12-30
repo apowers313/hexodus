@@ -1,0 +1,23 @@
+--- a/drivers/clk/tegra/clk-tegra210.c
++++ b/drivers/clk/tegra/clk-tegra210.c
+@@ -3790,6 +3790,20 @@
+ 			       &osc_freq, &pll_ref_freq) < 0)
+ 		return;
+ 
++	/*
++	 * A kernel that started this one with kexec may have left the CPUs on
++	 * the DFLL (source 15). Its driver resets the DFLL when it probes, which
++	 * would stop the CPUs. Move them to PLLP (source 4), which always runs.
++	 */
++	value = readl(clk_base + 0x368);	/* CCLKG_BURST_POLICY */
++	if (((value >> 4) & 0xf) == 15) {
++		tegra_clk_set_pllp_out_cpu(true);
++		fence_udelay(2, clk_base);
++		writel((value & ~0xf0) | (4 << 4), clk_base + 0x368);
++		fence_udelay(5, clk_base);
++		pr_info("tegra210: moved the CPUs from the DFLL to PLLP\n");
++	}
++
+ 	tegra_fixed_clk_init(tegra210_clks);
+ 	tegra210_pll_init(clk_base, pmc_base);
+ 	tegra210_periph_clk_init(np, clk_base, pmc_base);

@@ -1,0 +1,28 @@
+[Unit]
+Description=Robot: ROS 2 bridge
+PartOf=rospider.target
+After=rospider-guard.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/opt/rospider/bin/ros ros2 launch rospider_bridge robot.launch.py
+User=rospider-ros
+Group=rospider-ros
+SupplementaryGroups=rospider-sensors
+Environment=HOME=/tmp
+# Ends with success when ROS is switched off in the settings.
+Restart=on-failure
+RestartSec=2
+
+RootDirectory=/run/rospider/release
+MountAPIVFS=yes
+BindPaths=/run/rospider:/run/rospider:norbind
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/rospider
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

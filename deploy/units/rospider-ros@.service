@@ -1,0 +1,29 @@
+[Unit]
+Description=Robot: ROS program %i of the owner, from /etc/rospider/ros
+PartOf=rospider.target
+After=rospider-ros-bridge.service
+# The same private network as the bridge: nothing but loopback.
+JoinsNamespaceOf=rospider-ros-bridge.service
+
+[Service]
+Type=exec
+ExecStart=/opt/rospider/bin/ros /etc/rospider/ros/%i
+User=rospider-ros
+Group=rospider-ros
+SupplementaryGroups=rospider-sensors
+Environment=HOME=/tmp
+Restart=no
+MemoryMax=300M
+
+RootDirectory=/run/rospider/release
+MountAPIVFS=yes
+BindPaths=/run/rospider:/run/rospider:norbind
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+BindReadOnlyPaths=/etc/rospider
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/rospider
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

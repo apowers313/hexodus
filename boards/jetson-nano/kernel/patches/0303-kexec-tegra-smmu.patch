@@ -1,0 +1,18 @@
+--- a/drivers/iommu/tegra-smmu.c
++++ b/drivers/iommu/tegra-smmu.c
+@@ -1144,6 +1144,15 @@
+ 	dev_dbg(dev, "TLB lines: %u, mask: %#lx\n", smmu->soc->num_tlb_lines,
+ 		smmu->tlb_mask);
+ 
++	/*
++	 * A kernel that started this one with kexec may have left translation
++	 * switched on for some devices. Their page tables are gone; turn it off.
++	 */
++	smmu_writel(smmu, 0, SMMU_CONFIG);
++	for (unsigned int i = 0; i < soc->num_swgroups; i++)
++		smmu_writel(smmu, 0, soc->swgroups[i].reg);
++	smmu_flush(smmu);
++
+ 	value = SMMU_PTC_CONFIG_ENABLE | SMMU_PTC_CONFIG_INDEX_MAP(0x3f);
+ 
+ 	if (soc->supports_request_limit)
