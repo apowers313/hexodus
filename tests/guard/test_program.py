@@ -136,6 +136,39 @@ def test_walk_stop_clear_lie_down() -> None:
         assert page.state["posture"] == "lying"
 
 
+LATE_AT_THE_START = """
+import time
+from rospider_os.motion import legged
+
+class Body(legged.Body):
+    walked = False
+
+    def plan(self, now, wish, end_by):
+        plan, walks = super().plan(now, wish, end_by), any(wish.velocity)
+        if walks and not self.walked:  # asked half a round before it is due, this comes a sixth of a round too late
+            time.sleep(self._dt * 4 / 6)
+        self.walked = walks
+        return plan
+"""
+
+
+def test_a_late_first_step_is_no_refused_plan(tmp_path: Path) -> None:
+    """The robot waited where it stood; from there the second target of that plan is two steps away."""
+    (tmp_path / "__init__.py").write_text(LATE_AT_THE_START)
+    with (
+        Simulation(physics=False, programs={"guard", "motion"}, gait=tmp_path) as robot,
+        contextlib.closing(Page(robot)) as page,
+    ):
+        page.stand_up()
+        for _ in range(6):
+            page.walk(0.7)
+            page.until(lambda: page.state["status"] == "ready", velocity=[0.0, 0.0, 0.0])
+        counters = page.state["counters"]
+        assert counters["plans_missed"] >= 6
+        assert counters["plans_refused"] == 0
+        assert page.state["moved"][0] > 0.15
+
+
 def test_a_joint_that_other_software_left_outside_its_limits_comes_back_slowly() -> None:
     robot = simulated()  # its judge refuses every jump, at the end of the test
     servos = robot.hardware.body.servos
