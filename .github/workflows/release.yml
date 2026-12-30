@@ -1,0 +1,43 @@
+# Builds the release for the robots and keeps it for a maintainer, who compares it, signs it on an own computer with
+# deploy/sign-release, and publishes it. The signing key is never here, so nobody who breaks in here can sign.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 2 * *" # monthly: does it still build?
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { board: jetson-nano, runner: ubuntu-24.04-arm }
+          - { board: laptop, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo deploy/build-release --board ${{ matrix.board }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.board }}
+          path: |
+            build/release/*.squashfs
+            build/release/*.list
+            build/release/*.txt
+          if-no-files-found: error
+  image:
+    # The same steps as a container image, so that the way back of record 0009 stays open.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -f deploy/Dockerfile -t rospider-os .
+      - run: docker run --rm rospider-os /opt/rospider/venv/bin/python -c "import rospider_os.web, rospider_client"

@@ -1,0 +1,8 @@
+[Unit]
+Description=Tell the starter that the new system is up (switches its 60 s reset off)
+After=ssh.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/starter/watchdog.py off
+[Install]
+WantedBy=multi-user.target

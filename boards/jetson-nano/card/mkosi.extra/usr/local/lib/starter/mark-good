@@ -1,0 +1,17 @@
+#!/bin/bash
+# One minute after the start: if this system is healthy, notes its partition as the good one for the starter.
+set -eu
+sleep 60
+[ "$(systemctl is-system-running)" = running ] || { echo "Not healthy, so not marked:"; systemctl --failed --no-legend; exit 0; }
+ip -4 route show default | grep -q . || { echo "No network, so not marked"; exit 0; }
+here=$(sed -n 's/.*root=PARTLABEL=\(system-[ab]\).*/\1/p' /proc/cmdline)
+[ -n "$here" ] || { echo "Not started by the starter"; exit 0; }
+rescue=$(mktemp -d)
+mount /dev/disk/by-partlabel/rescue "$rescue"
+trap 'umount "$rescue"; rmdir "$rescue"' EXIT
+[ "$(cat "$rescue/good" 2> /dev/null)" != "$here" ] || { echo "$here is the good one already"; exit 0; }
+echo "$here" > "$rescue/good.new"
+sync "$rescue/good.new"
+mv "$rescue/good.new" "$rescue/good"
+sync "$rescue"
+echo "$here is now the good one"

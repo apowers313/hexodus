@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# card/put-on-spare: runs on the robot, as administrator. Writes build/jetson-nano/system to the system partition that
+# is NOT running, gives it what belongs to this robot, and lets the starter try it once at the next start. After a minute
+# in good health it becomes the good one; otherwise the start after that uses the system that runs now.
+set -euo pipefail
+. "$(dirname "$0")/../common.sh"
+stop() { echo "Nothing was changed: $*" >&2; exit 1; }
+new=$work/system
+for file in boot/Image boot/start.dtb boot/cmdline etc/rospider-host/host.json; do
+  [ -s "$new/$file" ] || stop "$new/$file is missing. Run card/build-system first"
+done
+here_now=$(findmnt -no PARTLABEL /)
+case $here_now in
+  system-a) spare=system-b ;;
+  system-b) spare=system-a ;;
+  *) stop "this computer runs from '$here_now', not from system-a or system-b" ;;
+esac
+# The spare must be a partition of the card that runs now, and nobody may be using it.
+device=$(readlink -f "/dev/disk/by-partlabel/$spare")
+card=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)")
+[ -b "$device" ] && [ -n "$card" ] || stop "there is no $spare"
+[ "$(lsblk -no PKNAME "$device")" = "$card" ] || stop "$device is on another card"
+! findmnt -n "$device" > /dev/null || stop "$device is in use"
+[ "$(blockdev --getsize64 "$device")" -gt $(($(du -sxB1 "$new" | cut -f1) + 1000000000)) ] || stop "$device is too small"
+
+mkfs.ext4 -q -F -L "$spare" "$device"
+to=$(mktemp -d)
+mount "$device" "$to"
+trap 'umount "$to"; rmdir "$to"' EXIT
+cp -a "$new/." "$to/"
+
+# What belongs to this robot is never part of the system that was built: network, keys, identity, settings, calibration.
+carry() { # path: a file or folder of the running system, when it is there
+  [ -e "$1" ] || return 0
+  mkdir -p "$to$(dirname "$1")"
+  cp -a "$1" "$to$(dirname "$1")/"
+}
+for file in /etc/netplan/*.yaml /etc/ssh/ssh_host_* /etc/ssh/rospider /etc/hostname /etc/hosts /etc/machine-id \
+  /etc/rospider /etc/rospider-host/allowed-signers /etc/rospider-host/release-page /etc/rospider-host/setup \
+  /etc/jetson-nano /opt/rospider /var/lib/rospider-host /var/lib/systemd/timesync /home/ubuntu; do
+  carry "$file"
+done
+mkdir -p "$to/var/lib/rospider"
+for file in /var/lib/rospider/*; do
+  [ "$file" = /var/lib/rospider/recordings ] || carry "$file" # they can be many gigabytes, and stay on the old system
+done
+sync -f "$to"
+
+rescue=$(mktemp -d)
+mount /dev/disk/by-partlabel/rescue "$rescue"
+echo "$here_now" > "$rescue/good.new"
+echo "$spare" > "$rescue/try.new"
+sync "$rescue/good.new" "$rescue/try.new"
+mv "$rescue/good.new" "$rescue/good"
+mv "$rescue/try.new" "$rescue/try"
+sync -f "$rescue"
+umount "$rescue"
+rmdir "$rescue"
+echo "$spare is written. It is tried once at the next start; $here_now stays the good one until it has proved healthy."

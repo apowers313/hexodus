@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# starter/make-tree FOLDER: lays out the starter, the content of the first partition. Needs curl and dpkg-deb. It runs
+# none of the arm64 programs, so any computer will do. FOLDER must be new.
+set -euo pipefail
+. "$(dirname "$0")/../common.sh"
+to=$1
+mkdir "$to"
+parts=$(mktemp -d "$work/starter-XXXXXX")
+for name in KEXEC BUSYBOX LIBC ZLIB; do
+  address=${name}_URL sum=${name}_SHA256
+  file=$(fetch "${!address}" "${!sum}")
+  dpkg-deb -x "$file" "$parts"
+done
+mkdir "$to"/{bin,sbin,lib,etc,proc,sys,dev,run,tmp,mnt}
+install -m755 "$parts/bin/busybox" "$to/bin/busybox"
+install -m755 "$parts/sbin/kexec" "$to/sbin/kexec"
+install -m755 "$here/starter/init" "$to/sbin/init"
+# The three libraries that kexec names.
+for library in ld-linux-aarch64.so.1 libc.so.6 libz.so.1; do
+  install -m755 "$parts/lib/aarch64-linux-gnu/$library" "$to/lib/$library"
+done
+rm -rf "${parts:?}"
+echo system-a > "$to/good"

@@ -1,0 +1,63 @@
+#!/bin/busybox sh
+# The first program on the card. The Nano's built-in memory loads its old kernel, which runs this as process 1 from the
+# first partition. It loads the kernel of the chosen system and hands the computer over to it. If anything fails, or the
+# new system does not switch the watchdog off within 60 s, the board resets and starts again.
+b=/bin/busybox
+say() { echo "starter: $*" > /dev/kmsg; }
+fail() {
+  say "FAILED: $*"
+  $b sleep 10
+  echo 1 > /proc/sys/kernel/sysrq
+  echo b > /proc/sysrq-trigger
+  $b sleep 60
+}
+[ -e /proc/version ] || $b mount -t proc proc /proc
+[ -d /sys/kernel ] || $b mount -t sysfs sysfs /sys
+[ -e /dev/kmsg ] || $b mount -t devtmpfs dev /dev
+say "running as process $$"
+echo 8 > /proc/sys/kernel/printk
+
+# /good names the good system, system-a or system-b. /try names one to try ONCE: the note is taken away before the try,
+# so the start after it uses the good one again. A system that proves healthy writes its own name into /good.
+system=$($b cat /good)
+if [ -s /try ]; then
+  try=$($b cat /try)
+  $b mount -o remount,rw / 2> /dev/null
+  $b mv /try /tried && $b sync && system=$try
+fi
+case $system in system-a | system-b) ;; *) system=system-a ;; esac
+say "system $system"
+
+part() { # the device of the partition with this name
+  for entry in /sys/class/block/*/uevent; do
+    $b grep -q "^PARTNAME=$system\$" $entry && $b sed -n 's#^DEVNAME=#/dev/#p' $entry && return
+  done
+}
+waited=0
+until device=$(part) && [ -b "$device" ]; do
+  waited=$((waited + 1))
+  [ $waited -gt 100 ] && fail "no $system"
+  $b sleep 0.2
+done
+$b mkdir -p /run
+$b mount -t tmpfs tmpfs /run && $b mkdir /run/system && $b mount -t ext4 -o ro "$device" /run/system || fail "mount $device"
+$b cp /run/system/boot/Image /run/Image && $b cp /run/system/boot/start.dtb /run/start.dtb &&
+  line="root=PARTLABEL=$system $($b cat /run/system/boot/cmdline)" || fail "read the kernel"
+$b umount /run/system
+/sbin/kexec -l /run/Image --dtb=/run/start.dtb --command-line="$line" || fail "load the kernel"
+[ "$($b cat /sys/kernel/kexec_loaded)" = 1 ] || fail "the kernel is not loaded"
+say "handing over"
+$b sync
+echo 1 > /proc/sys/kernel/sysrq
+echo u > /proc/sysrq-trigger
+$b sleep 1
+# The second watchdog on the chip resets the board in 60 s. The new system switches it off: starter-watchdog-off.service.
+set_word() { $b devmem "$1" 32 "$2"; }
+set_word 0x6000512C 0xC45A
+set_word 0x60005128 2
+set_word 0x60005060 0
+set_word 0x60005060 $((250000 | 1 << 31 | 1 << 30))
+set_word 0x60005120 $((5 | 60 << 4 | 1 << 15))
+set_word 0x60005128 1
+/sbin/kexec -e
+fail "the handover returned"

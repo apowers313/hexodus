@@ -1,0 +1,19 @@
+# Raspberry Pi 5. Not tested by anybody yet: README.md.
+format = 1
+name = "raspberry-pi"
+title = "Raspberry Pi 5"
+
+[ports]
+header-serial = "/dev/ttyAMA0"       # pins 8 and 10 of the 40-pin header, switched on in config.txt. Not tested
+
+[run]
+control_core = 3
+other_cores = [0, 1, 2]
+memory_mib = { motion = 150, web = 200, camera = 500, ros_bridge = 150, lidar = 60, recorder = 60, mcp = 80 }
+
+[compute]
+backend = "cpu"
+
+[watchdog]
+hardware = true
+seconds = 15                         # the most this chip can do

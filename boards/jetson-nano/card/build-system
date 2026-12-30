@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# card/build-system [--power NAME]: makes the Nano's complete system as a folder, build/jetson-nano/system.
+# Runs on an arm64 computer with Ubuntu 26.04 and mkosi 26, as administrator; the robot itself will do (3 minutes).
+# Before it: kernel/build-kernel, kernel/build-gpu-driver, gpu/get-parts, on any computer; copy build/jetson-nano over.
+# It writes to no card. After it: card/put-on-spare, or card/make-image.
+set -euo pipefail
+. "$(dirname "$0")/../common.sh"
+power=lipo-3s
+[ "${1:-}" != --power ] || power=$2
+[ "$(uname -m)" = aarch64 ] || { echo "This needs an arm64 computer, for example the robot" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "This needs the administrator" >&2; exit 1; }
+packages=("$work"/packages/linux-nano_"$KERNEL-$KERNEL_REVISION"_arm64.deb "$work"/packages/nvgpu-nano_*"$KERNEL-$KERNEL_REVISION"_arm64.deb)
+for file in "${packages[@]}" "$work/gpu-root/opt/cuda"; do
+  [ -e "$file" ] || { echo "$file is missing: see the head of this file" >&2; exit 1; }
+done
+output=$(mktemp -d "$work/system-XXXXXX")
+mkosi --directory "$here/card" --package-directory "$work/packages" --extra-tree "$work/gpu-root" \
+  --output-directory "$output" build
+"$here/../../host/install" --root "$output/system" --board jetson-nano --robot rospider --power "$power" --owner ubuntu
+if [ -e "$work/system" ]; then mv "$work/system" "$output/before"; fi
+mv "$output/system" "$work/system"
+rm -rf --one-file-system "${output:?}"
+echo "Built from Ubuntu's packages of $(sed -n '/^Snapshot: /{s///p;q}' "$here/card/mkosi.sandbox/etc/apt/sources.list.d/mkosi.sources"): $work/system"

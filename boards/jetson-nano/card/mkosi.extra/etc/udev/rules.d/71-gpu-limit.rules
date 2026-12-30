@@ -1,0 +1,2 @@
+# Limit for supplies of about 10 W; 921600000 is the rated maximum with a strong supply.
+ACTION=="add|change", SUBSYSTEM=="devfreq", KERNEL=="57000000.gpu", ATTR{max_freq}="614400000"

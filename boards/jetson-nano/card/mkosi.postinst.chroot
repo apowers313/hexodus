@@ -1,0 +1,21 @@
+#!/bin/bash
+# Run by mkosi inside the new system, after the packages and our files are in it.
+set -eu
+getent passwd ubuntu > /dev/null || useradd -m -s /bin/bash -u 1000 ubuntu
+for group in adm dialout sudo video plugdev render; do
+  getent group $group > /dev/null || groupadd -r $group
+  usermod -aG $group ubuntu
+done
+passwd -l ubuntu > /dev/null
+chmod 440 /etc/sudoers.d/90-owner
+visudo -cq
+find /etc/ssh -name 'ssh_host_*' -delete # every robot makes its own at its first start
+mkdir -p /mnt/rescue
+echo 'PARTLABEL=rescue /mnt/rescue ext4 noauto 0 2' > /etc/fstab
+for kernel in /usr/lib/modules/*; do depmod "${kernel##*/}"; done
+ldconfig
+systemctl enable ssh.socket sshd-keygen.service systemd-networkd systemd-resolved systemd-timesyncd avahi-daemon \
+  nano-power wake-gpu starter-watchdog-off mark-good
+# A start-up step that waits for the network or the clock alone took 34 s.
+systemctl mask systemd-networkd-wait-online.service systemd-time-wait-sync.service apt-daily.timer apt-daily-upgrade.timer
+ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf

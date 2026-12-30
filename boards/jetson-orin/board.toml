@@ -1,0 +1,21 @@
+# NVIDIA Jetson Orin Nano. Not tested by anybody yet: README.md.
+format = 1
+name = "jetson-orin"
+title = "NVIDIA Jetson Orin Nano"
+
+[ports]
+header-serial = "/dev/ttyTHS1"       # pins 8 and 10 of the 40-pin header. Not tested
+
+[run]
+control_core = 5
+other_cores = [0, 1, 2, 3, 4]
+memory_mib = { motion = 150, web = 200, camera = 700, ros_bridge = 200, lidar = 60, recorder = 60, mcp = 80 }
+
+[compute]
+backend = "cuda"
+toolkit = "12.6"
+host_libraries = "gpu-libraries.txt"
+
+[watchdog]
+hardware = true
+seconds = 16

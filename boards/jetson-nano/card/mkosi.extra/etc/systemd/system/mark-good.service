@@ -1,0 +1,9 @@
+[Unit]
+Description=Note this system as the good one once it is healthy
+After=multi-user.target
+[Service]
+# exec: does not hold up the start while it waits
+Type=exec
+ExecStart=/usr/local/lib/starter/mark-good
+[Install]
+WantedBy=multi-user.target

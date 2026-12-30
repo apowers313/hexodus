@@ -1,0 +1,2 @@
+# Wi-Fi power saving delays messages to the robot by up to 1 s, too long for driving. Off, always.
+ACTION=="add|move", SUBSYSTEM=="net", KERNEL=="wlan0", RUN+="/usr/sbin/iw dev wlan0 set power_save off"

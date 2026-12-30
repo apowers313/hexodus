@@ -1,0 +1,15 @@
+[Unit]
+Description=Switch the GPU on once, so that its firmware is loaded and the power limiter can control it
+# Through the driver's power file. If the first contact is opening nvhost-ctrl-gpu instead, the driver loads its firmware
+# inside open(), the kernel refuses that (error -40), and the driver crashes. So GPU programs start after this.
+After=systemd-modules-load.service local-fs.target
+# The programs of the release start with this one.
+Before=rospider-setup.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/bin/udevadm settle -t 20
+ExecStart=/bin/sh -c 'echo 1 > /dev/nvhost-power-gpu && test -e /sys/class/devfreq/57000000.gpu'
+TimeoutStartSec=40
+[Install]
+WantedBy=multi-user.target

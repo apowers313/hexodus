@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# card/make-image [SIZE]: makes the image of a whole new card from build/jetson-nano/system, as a file,
+# build/jetson-nano/card.img. It writes to no card. SIZE: default 29G, for a card of 32 GB.
+# Needs systemd-repart 257 or later, e2fsprogs, dosfstools, mtools, and the administrator, so that owners stay right.
+# The image holds NVIDIA's files: it is for your own robot, do not pass it on.
+set -euo pipefail
+. "$(dirname "$0")/../common.sh"
+size=${1:-29G}
+[ -e "$work/system/boot/start.dtb" ] || { echo "Run card/build-system first" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "This needs the administrator" >&2; exit 1; }
+source=$(mktemp -d "$work/image-XXXXXX")
+"$here/starter/make-tree" "$source/rescue"
+mkdir "$source/setup" "$source/system"
+cp "$here/../../host/setup.toml" "$source/setup/"
+mount --bind "$work/system" "$source/system"
+trap 'umount "$source/system"' EXIT
+systemd-repart --definitions "$here/card/repart.d" --copy-source "$source" --empty=create --size="$size" --offline=yes \
+  --dry-run=no "$source/card.img"
+umount "$source/system"
+trap - EXIT
+mv "$source/card.img" "$work/card.img"
+rm -rf --one-file-system "${source:?}"
+echo "Write $work/card.img to a card, for example with Raspberry Pi Imager. Then fill in setup.toml on its partition ROBOT-SETUP."
