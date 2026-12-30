@@ -1609,6 +1609,8 @@ cost small:
 - **Beside is not hidden.** A page that shares the screen with a terminal stays in control; only a
   motion control that is pressed is let go when the window loses focus.
 - **Every visible page counts down** to an automatic lie-down and offers "Keep standing".
+- **The page says why.** Back in front, it says until it is in control again: "You left this page, so it gave up
+  control. With nobody in control for 10 seconds, the robot lies down."
 - **The record has no hole.** Charts read the robot's own record, and a recording gets a marker
   when the robot lay down by itself during it.
 - A sign-in does not end while its page is open.

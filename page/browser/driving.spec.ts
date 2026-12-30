@@ -75,6 +75,7 @@ test.describe('driving', () => {
     await hide(page);
     await expect.poll(() => moving(server.robot.status)).toBe(false);
     await expect.poll(() => server.robot.holder).toBeUndefined();
+    await expect(page.getByText('You left this page, so it gave up control.')).toBeAttached();
   });
   test('Escape while walking is Stop', async ({ page, server }) => {
     await page.keyboard.down('d');
