@@ -162,7 +162,13 @@ void Health::add(const Reading& reading) {
 void Health::set_supply(Supply supply, Time now) {
   if (supply == supply_) return;
   if (supply == Supply::on) power_since_ = now;
+  const bool first = supply == Supply::on && supply_ == Supply::not_known;
   supply_ = supply;
+  // At the start servos answer before the battery is measured. Who answered had power, so that still counts.
+  if (first) {
+    for (JointHealth& joint : joints_) joint.failures = 0;
+    return;
+  }
   if (supply == Supply::off || supply == Supply::on) {
     for (JointHealth& joint : joints_) {  // servos without power forget their target, and may be others afterward
       joint.holding = supply == Supply::off ? std::optional(false) : std::nullopt;

@@ -7,6 +7,19 @@
 
 using namespace rospider::guard;
 
+TEST_CASE("what the servos said before the battery was first measured counts; after an outage it does not") {
+  const Robot robot = make_robot(test_robot(), test_settings());
+  Health health(robot);
+  for (JointIndex j = 0; j < robot.joints.size(); ++j) health.add(Reading{j, What::holding, 1.0, 1});
+  CHECK(health.force() == Force::holding);
+  health.set_supply(Supply::on, 1.5);
+  CHECK(health.force() == Force::holding);
+  health.set_supply(Supply::off, 2);
+  CHECK(health.force() == Force::limp);
+  health.set_supply(Supply::on, 3);
+  CHECK(health.force() == Force::not_known);
+}
+
 TEST_CASE("the limiter lets good targets pass and corrects others, saying so") {
   const Robot robot = make_robot(test_robot(), test_settings());
   Health health(robot);
