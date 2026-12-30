@@ -517,6 +517,19 @@ void Core::judge_joints(Time now) {
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const JointHealth& joint = health_.joint(j);
     if (joint.failures == 0) known_silent_.reset(j);
+    if (joint.failures > 0) {
+      unheard_.set(j);
+    } else if (unheard_[j]) {  // it answers again, but what it was told meanwhile did not arrive
+      unheard_.reset(j);
+      const bool rests = status_ == Status::settling || status_ == Status::watching || status_ == Status::stopped;
+      if (rests && joint.should_hold) {
+        to_pin_.set(j);  // no movement of its own: the next one begins where it is found
+      } else {
+        JointSet one;
+        one.set(j);
+        driver_.forget(one);  // sent again
+      }
+    }
     if (joint.failures >= kSilentReadings && !perhaps_no_supply && joint.answered && health_.supply() != Supply::off &&
         health_.force() != Force::limp) {
       // One that was silent before the lie-down began does not stop it: the others bring the robot down.

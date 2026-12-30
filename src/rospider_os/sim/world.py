@@ -18,7 +18,7 @@ STIFF = 40.0  # Nm/rad
 DAMPING = 0.4  # Nm s/rad
 ROTOR = 0.003  # kg m2, seen through the gears
 GEARS = 0.15  # Nm of friction, also in a limp servo: a folded limb stays, a standing robot drops
-JAMMED = 1000.0  # Nm s/rad in a blocked one
+JAMMED = 50.0  # Nm of friction in a blocked one. Damping would hurl the robot into the air when a moving joint jams
 HARD = (0.004, 1.0)  # contacts, as stiff as STEP allows; softer jaws would sink into what they hold
 
 # The furniture: shape, half sizes, place, color. x is ahead of the robot, z up; the robot starts at the origin.
@@ -43,6 +43,7 @@ class World(Body):
         self._q = np.array([int(j.qposadr[0]) for j in joints])
         self._v = np.array([int(j.dofadr[0]) for j in joints])
         self._force = np.maximum(model.actuator_forcerange[:, 1], 1e-6)
+        self._soft = model.dof_solimp[self._v, :2].copy()
         self._was_on = np.zeros(len(joints), dtype=bool)
         self._was_blocked = np.zeros(len(joints), dtype=bool)
         self._was_level = self.tilt
@@ -74,7 +75,8 @@ class World(Body):
             model.actuator_biasprm[:, 2] = np.where(on, -DAMPING, 0.0)
         if not np.array_equal(s.blocked, self._was_blocked):
             self._was_blocked = s.blocked.copy()
-            model.dof_damping[self._v] = np.where(s.blocked, JAMMED, 0.0)
+            model.dof_frictionloss[self._v] = np.where(s.blocked, JAMMED, GEARS)
+            model.dof_solimp[self._v, :2] = np.where(s.blocked[:, None], 0.9999, self._soft)
         if self.tilt != self._was_level:
             self._was_level = self.tilt
             model.opt.gravity[:] = -super().motion_sensor()[0]  # the ground tilts, seen from the ground
@@ -93,6 +95,31 @@ class World(Body):
         pitch = np.arcsin(np.clip(2 * (w * y - z * x), -1, 1))
         heading = np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
         return self.data.joint("root").qpos[:3].copy(), float(roll), float(pitch), float(heading)
+
+    def put_back(self) -> None:
+        """Hands that carry the robot, which should lie, and the loose block to where they began."""
+        for name in ("root", "block"):
+            joint, height = self.data.joint(name), self.data.joint("root").qpos[2]
+            joint.qpos[:], joint.qvel[:] = self.model.joint(name).qpos0, 0.0
+            if name == "root":
+                joint.qpos[2] = height  # the drawing begins inside the floor
+
+    def touches(self) -> dict[str, float]:
+        """What the robot touches besides the floor, and how hard, in N: "furniture at 1.6 0.9 + rf_upper_link"."""
+        found: dict[str, float] = {}
+        force, model = np.zeros(6), self.model
+        for i, contact in enumerate(self.data.contact[: self.data.ncon]):
+            names: list[str] = []
+            for shape in contact.geom:
+                name = str(model.body(model.geom_bodyid[shape]).name)
+                x, y, _ = model.geom_pos[shape]
+                names.append(name if name != "world" else f"furniture at {x:.1f} {y:.1f}")
+            if model.geom("floor").id in contact.geom or all(n == "block" or n.startswith("furn") for n in names):
+                continue
+            mujoco.mj_contactForce(model, self.data, i, force)
+            what = " + ".join(sorted(names))
+            found[what] = found.get(what, 0.0) + float(np.linalg.norm(force[:3]))
+        return found
 
     def distances(self, link: str, directions: Floats) -> Floats:
         """Meters to the next surface in directions given in the axes of `link`; -1: nothing. The hull and `link`
