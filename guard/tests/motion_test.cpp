@@ -242,6 +242,7 @@ TEST_CASE("lying down: feet that a walk left elsewhere step home one at a time, 
   json file;
   const std::string root = ROSPIDER_ROOT;
   const Robot spider = load_robot(root + "/robots/rospider/robot.json", root + "/does-not-exist.json", file);
+  const auto number = [&](const std::string& joint) { return spider.find(joint).value_or(kMaxJoints); };
   Angles home(spider.joints.size(), 0.0);
   for (const auto& [joint, angle] : spider.lie_down.front().joints) home[joint] = angle;
   const auto after = [](Angles angles, const Step& step) {
@@ -252,17 +253,17 @@ TEST_CASE("lying down: feet that a walk left elsewhere step home one at a time, 
   JointSet weak;
   std::vector<std::string> steps;  // in this order
   SUBCASE("all at home: the stored list alone") {}
-  SUBCASE("near enough") { from[*spider.find("lf_hip")] += 0.05; }
+  SUBCASE("near enough") { from[number("lf_hip")] += 0.05; }
   SUBCASE("the farthest first") {
-    from[*spider.find("lf_hip")] += 0.2;
-    from[*spider.find("rm_hip")] -= 0.3;
-    from[*spider.find("rr_lower")] += 0.15;  // outward and up: the body leans, and is brought level
+    from[number("lf_hip")] += 0.2;
+    from[number("rm_hip")] -= 0.3;
+    from[number("rr_lower")] += 0.15;  // outward and up: the body leans, and is brought level
     steps = {"rm", "lf", "rr"};
   }
   SUBCASE("a leg with a motor that is off neither steps nor carries") {
-    weak.set(*spider.find("lf_upper"));
-    for (const char* leg : {"lf", "rf", "lr", "rr"}) from[*spider.find(std::string(leg) + "_hip")] += 0.2;
-    from[*spider.find("lr_hip")] += 0.05;
+    weak.set(number("lf_upper"));
+    for (const char* leg : {"lf", "rf", "lr", "rr"}) from[number(std::string(leg) + "_hip")] += 0.2;
+    from[number("lr_hip")] += 0.05;
     // Were the right front foot lifted too, nothing would carry the front: the robot would tip.
     steps = {"lr", "rr"};
   }
@@ -271,7 +272,7 @@ TEST_CASE("lying down: feet that a walk left elsewhere step home one at a time, 
   REQUIRE(way.size() == spider.lie_down.size() + 3 * steps.size() + left);
   CHECK(way.front().seconds == spider.lie_down.front().seconds);
   Angles before = after(from, way.front());
-  CHECK(before[*spider.find("limb_elbow")] == doctest::Approx(-1.55));
+  CHECK(before[number("limb_elbow")] == doctest::Approx(-1.55));
   double seconds = 0;
   for (std::size_t i = 0; i < 3 * steps.size(); ++i) {
     const Angles now = after(before, way[1 + i]);

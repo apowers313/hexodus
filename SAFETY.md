@@ -25,7 +25,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 2. Know where the power switch is, and keep a hand near it.
 3. Know button **K1** on the control board: it stops. Holding **K2** for 2 seconds clears a stop.
 4. Clear the floor around it. Never let it walk on a table.
-5. Keep fingers, hair and cables away from the joints. Take care of children and animals.
+5. Keep fingers, hair and cables away from the joints. The limb moves too when the robot stands up or lies down. Take care of children and animals.
 6. Check the [calibration](docs/how-to/first-start.md) before it carries its own weight.
 7. Stay with the robot whenever its motors are on.
 
