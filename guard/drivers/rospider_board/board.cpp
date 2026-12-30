@@ -30,6 +30,7 @@ constexpr double kReleaseSeconds = 0.0006;
 constexpr double kReadSeconds = 0.0035;   // a good answer, with some reserve
 constexpr double kSilentSeconds = 0.005;  // the board's own limit for a servo that does not answer
 constexpr double kAnswerLate = 0.010;     // on top of that: reports in front of the answer, USB, our own delay
+constexpr int kLongestMove = 100;         // ms; safe to finish when the computer dies (rule 4)
 constexpr double kShowAgain = 10;         // a display line whose packet was lost must not stay wrong
 constexpr int kBrakes = 3;                // sets of targets that Stop may send without an answer (9.2)
 constexpr double kSupplyVolts = 4.5;      // below it no servo works, by its stored limit; 3.4 V come from USB alone
@@ -171,12 +172,15 @@ void RospiderBoard::send(std::uint8_t function, const Bytes& payload) {
 }
 
 void RospiderBoard::move(const SafeTargets& targets) {
-  const int milliseconds = std::clamp(static_cast<int>(std::lround(round_ * 1000)), 1, 100);
-  Bytes payload = {kMove, static_cast<std::uint8_t>(milliseconds), 0, 0};
+  // A servo that was forgotten may be somewhere else, so it gets the longest time that is safe, and does not jerk.
+  const int round = std::clamp(static_cast<int>(std::lround(round_ * 1000)), 1, kLongestMove);
+  Bytes usual = {kMove, static_cast<std::uint8_t>(round), 0, 0};
+  Bytes gentle = {kMove, static_cast<std::uint8_t>(kLongestMove), 0, 0};
   for (const SafeTargets::Target& target : targets.targets()) {
     Servo& servo = servos_[target.joint];
     const double exact = servo.zero_count + servo.direction * (target.angle + servo.zero) / kCount;
     const int count = std::clamp(static_cast<int>(std::lround(exact)), 0, 1000);
+    Bytes& payload = servo.count < 0 ? gentle : usual;
     // A target that stays is sent twice, in case the first packet was damaged, and then no more.
     if (count != servo.count) servo.repeats = 2;
     servo.count = count;
@@ -186,10 +190,12 @@ void RospiderBoard::move(const SafeTargets& targets) {
                    {servo.number, static_cast<std::uint8_t>(count % 256), static_cast<std::uint8_t>(count / 256)});
     ++payload[3];
   }
-  if (payload[3] == 0) return;
-  send(kServoBus, payload);
-  wire_free_ = std::max(wire_free_, clock_.now()) + kMoveSeconds * payload[3];
-  moved_ = true;
+  for (const Bytes& payload : {usual, gentle}) {
+    if (payload[3] == 0) continue;
+    send(kServoBus, payload);
+    wire_free_ = std::max(wire_free_, clock_.now()) + kMoveSeconds * payload[3];
+    moved_ = true;
+  }
 }
 
 void RospiderBoard::begin_round(const SafeTargets& targets, const ReadOrder& wanted) {

@@ -134,7 +134,8 @@ TEST_CASE("a round: moves in one packet, then one reading after the other") {
   const ReadOrder order = {{0, What::position}, {1, What::temperature}, {2, What::holding}};
   cable.driver->begin_round(cable.targets(angle), order);
   Bytes sent = cable.sent();
-  Bytes moves = {0x05, 16, 0x01, 50, 0, 4, 11, 0x58, 0x02, 12, 0x58, 0x02, 13, 0x58, 0x02, 14, 0x90, 0x01};
+  // Nobody knows yet where the servos are, so the first move takes the longest time, 100 ms instead of 50.
+  Bytes moves = {0x05, 16, 0x01, 100, 0, 4, 11, 0x58, 0x02, 12, 0x58, 0x02, 13, 0x58, 0x02, 14, 0x90, 0x01};
   Bytes expected = seal(moves);  // 600 for three joints, 400 for the one that turns the other way
   const Bytes ask = seal({5, 2, 0x05, 11});
   expected.insert(expected.end(), ask.begin(), ask.end());
@@ -156,14 +157,15 @@ TEST_CASE("a round: moves in one packet, then one reading after the other") {
 
   // The same targets once more, then they are not repeated.
   cable.clock.time += 0.05;
+  moves[3] = 50;
   cable.driver->begin_round(cable.targets(angle), {});
   CHECK(cable.sent() == seal(moves));
   cable.driver->begin_round(cable.targets(angle), {});
   CHECK(cable.sent().empty());
-  // A servo that went limp meanwhile gets it again.
+  // A servo that went limp or was moved meanwhile gets it again, and time to return without a jerk.
   cable.driver->forget(JointSet(0b0001));
   cable.driver->begin_round(cable.targets(angle), {});
-  CHECK(cable.sent() == seal({0x05, 7, 0x01, 50, 0, 1, 11, 0x58, 0x02}));
+  CHECK(cable.sent() == seal({0x05, 7, 0x01, 100, 0, 1, 11, 0x58, 0x02}));
 }
 
 TEST_CASE("an answer that is missing: new moves wait for it, then the newest go; a brake does not wait") {
