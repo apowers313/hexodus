@@ -29,6 +29,10 @@
     { "ask": { "t": "motors_off", "on_stand": true }, "answer": { "ok": true, "code": "*", "joints": "*", "drops": false } },
     { "ask": { "t": "motors_off", "code": "last" }, "answer": { "ok": true, "joints": "*" }, "then": { "force": "limp", "status": "stopped" } },
     { "ask": { "t": "clear_stop" }, "answer": { "ok": true, "lease": "*" } },
-    { "ask": { "t": "motors_off" }, "answer": { "ok": false, "error": "not_stopped" } }
+    { "ask": { "t": "motors_off" }, "answer": { "ok": false, "error": "not_stopped" } },
+    { "ask": { "t": "arm" }, "answer": { "ok": true }, "then": { "status": "ready" } },
+    { "ask": { "t": "stand" }, "answer": { "ok": true }, "then": { "status": "ready", "posture": "standing" } },
+    { "ask": { "t": "wish", "velocity": [0.1125, 0.1, 0] }, "answer": { "ok": true, "velocity": [0.09, 0.08, 0] } },
+    { "ask": { "t": "wish", "velocity": [0.1125, 0, 0.5] }, "answer": { "ok": true, "velocity": [0.09, 0, 0.4] } }
   ]
 }

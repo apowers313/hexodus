@@ -871,7 +871,7 @@ A plain rule such as "5 degrees off for 1 s" would never report a blocked leg at
 
 | Check | Where | On what |
 |---|---|---|
-| Body speed above the limit: reduced, keeping its direction. A joint or pose part outside its limits, or joint targets that together break a pair limit: refused with `outside_limits`, naming part and range | guard, on the wish | every wish; the answer says what was accepted |
+| Body speed above the limit: reduced, keeping its direction. Ahead, aside and turning each count as a part of their own limit, and the root of the sum of the squares may be 1 at most: a foot has one speed for all three. A joint or pose part outside its limits, or joint targets that together break a pair limit: refused with `outside_limits`, naming part and range | guard, on the wish | every wish; the answer says what was accepted |
 | Belongs to this lease; answers this or the last round | guard, on the plan | every plan |
 | Every joint inside its limits, at every point | guard, on the plan | targets and ending |
 | Neighboring joints inside their pair limits, for example two hips of the same side | guard, on the plan | as above; written as `a*q1 + b*q2 <= c` in the robot file |

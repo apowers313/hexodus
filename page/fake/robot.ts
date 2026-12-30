@@ -639,7 +639,7 @@ export class FakeRobot {
       if (at < allowed[0] - 1e-6 || at > allowed[1] + 1e-6) throw new No('outside_limits', { part: name, allowed });
     }
     const top = this.info.max_speed ?? [0, 0, 0];
-    const over = Math.max(1, ...velocity.map((v, k) => (v ? Math.abs(v) / (top[k] || Infinity) : 0)));
+    const over = Math.max(1, Math.hypot(...velocity.map((v, k) => (v ? v / (top[k] || Infinity) : 0))));
     const taken = velocity.map((v) => v / over) as [number, number, number];
     this.wish = { velocity: taken, joints, pose, ends: this.now + (message.within ?? LIMP_AT) };
     this.status = 'moving';

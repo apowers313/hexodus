@@ -122,9 +122,12 @@ TEST_CASE("a connection that closes ends its lease at once") {
 
 TEST_CASE("speeds are reduced in their direction, other parts are refused with their range") {
   Walking world;
-  json answer = world.page.ask({{"t", "wish"}, {"velocity", {0.4, 0.1, 0.0}}});
+  json answer = world.page.ask({{"t", "wish"}, {"velocity", {0.4, 0.0, 0.0}}});
   CHECK(answer["ok"] == true);
-  CHECK(answer["velocity"] == json{0.2, 0.05, 0.0});
+  CHECK(answer["velocity"] == json{0.2, 0.0, 0.0});
+  answer = world.page.ask({{"t", "wish"}, {"velocity", {0.3, 0.2, 0.0}}});  // both at once: each slower than alone
+  CHECK(answer["velocity"][0].get<double>() == doctest::Approx(0.12));
+  CHECK(answer["velocity"][1].get<double>() == doctest::Approx(0.08));
   answer = world.page.ask({{"t", "wish"}, {"pose", {{"height", 0.3}}}});
   CHECK(answer["error"] == "outside_limits");
   CHECK(answer["part"] == "height");

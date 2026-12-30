@@ -97,8 +97,7 @@ class Body:
         self._easy = np.array([self._pose_range[:, 0].mean(), 0.0, 0.0])
         self._middle = self._middle_places()
         self._around = float(np.hypot(self._middle[:, 0], self._middle[:, 1]).max())
-        self._most = np.array(robot.max_speed)
-        self._walk_speed = settings.walk_speed
+        self._most = np.clip(robot.max_speed, 1e-9, [settings.walk_speed, settings.walk_speed, math.inf])
         self._slowest = max(SHARES[0], AIR / robot.step_cycle)
         self._pairs = [
             (*(np.argwhere(self._leg_joints == self._names.index(name))[0] for name in pair.joints), pair)
@@ -387,8 +386,7 @@ class Body:
         key = (velocity.tobytes(), pose.tobytes())
         if self._fitted and self._fitted[0] == key:
             return self._fitted[1]
-        speed = np.clip(velocity, -self._most, self._most)
-        speed = speed * min(1.0, self._walk_speed / max(math.hypot(speed[0], speed[1]), 1e-9))
+        speed = velocity / max(1.0, float(np.linalg.norm(velocity / self._most)))  # as the guard limits it
         speed = speed * min(1.0, _speed_at(SHARES[1]) / max(self._foot_speed(speed), 1e-9))
         found = speed * 0.0, LIFTS[-1]
         for parts in (np.ones(1), np.linspace(0.9, 0.1, 9)):  # mostly the first is enough
