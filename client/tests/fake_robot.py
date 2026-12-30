@@ -58,6 +58,7 @@ class FakeRobot:
         self.urdf = urdf_text(robot)
         # faults and knobs
         self.answers = True  # False: commands get no answer
+        self.events_late = 0.0  # seconds by which the states overtake the events
         self.held: set[str] = set()  # sensors that send nothing
         self.missing: dict[str, str] = {}  # sensor -> error
         self.refuse: dict[str, dict[str, Any]] = {}  # command -> fields of its refusal
@@ -236,7 +237,11 @@ class FakeRobot:
 
     def event(self, what: str, **more: Any) -> None:
         for client in self.clients:
-            self._send(client, self._message("event", round=self.round, what=what, **more))
+            line = self._message("event", round=self.round, what=what, **more)
+            if self.events_late:
+                self.loop.call_later(self.events_late, self._send, client, line)
+            else:
+                self._send(client, line)
 
     def _message(self, t: str, **fields: Any) -> str:
         """One line to a client, checked against the contract. Fields that are None are left out."""

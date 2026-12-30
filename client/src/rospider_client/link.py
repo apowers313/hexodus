@@ -244,13 +244,18 @@ class Link:
             while True:
                 if lease:
                     lease.check()  # before `done`: a robot that was stopped also comes to rest
-                if done():
+                # A state can overtake the event that says why control ended. That reason is worth waiting for.
+                if not (lease and self._holder() != self.hello["client"]) and done():
                     return True
                 self.check()
                 rest = None if until is None else until - time.monotonic()
                 if rest is not None and rest <= 0:
                     return False
                 self._changed.wait(rest)
+
+    def _holder(self) -> int | None:
+        """The number of the client in control, by the newest state."""
+        return self.state.get("holder", {}).get("client")
 
     def check(self) -> None:
         """Raises when the connection is over."""

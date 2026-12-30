@@ -340,6 +340,16 @@ def test_no_reason_keeps_a_stop_from_working(standing: Control, robot: Robot, se
     assert len(served.last_stop["reason"]) == min(len(reason), 200)
 
 
+def test_why_control_ended_while_standing_up(robot: Robot, served: FakeRobot) -> None:
+    served.events_late = 0.2
+    with robot.control("test") as c:
+        c.arm()
+        threading.Timer(0.1, served.take_over).start()
+        with pytest.raises(ControlLost) as lost:
+            c.stand()
+        assert lost.value.reason == "taken_over"
+
+
 def test_a_page_takes_over_while_lying_down(standing: Control, served: FakeRobot) -> None:
     with later(0.1, served.take_over), pytest.raises(ControlLost) as lost:
         standing.lie_down()
