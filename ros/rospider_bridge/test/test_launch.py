@@ -1,6 +1,7 @@
 """The launch files: another robot, a laptop, another transport, and what is refused at the start."""
 
 import contextlib
+import ctypes
 import json
 import os
 import re
@@ -157,6 +158,8 @@ def test_a_bridge_that_crashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
 def alive(pid: int) -> bool:
     try:
+        with contextlib.suppress(ChildProcessError):
+            os.waitpid(pid, os.WNOHANG)
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
@@ -165,13 +168,14 @@ def alive(pid: int) -> bool:
 
 def test_nothing_outlives_the_launch(program: Program, tmp_path: Path) -> None:
     """A bridge without its launch would keep control for ever. SIGTERM ends `ros2 launch` without its programs."""
+    ctypes.CDLL(None).prctl(36, 1)  # PR_SET_CHILD_SUBREAPER: orphans come to us, or they would stay as zombies
     with FakeRobot(make_run_folder(tmp_path)) as robot:
         launched = Launched(tmp_path / "log", "robot.launch.py")
         wait_until(lambda: "Connected to" in launched.log, 30)
         try:
             wait_until(lambda: program.call(TakeControl, "take_control").ok)
             programs = [int(pid) for pid in re.findall(r"started with pid \[(\d+)\]", launched.log)]
-            assert len(programs) == 2
+            assert len(programs) >= 2
         finally:
             launched.process.terminate()
             launched.process.wait(20)

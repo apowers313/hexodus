@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from rospider_os import __version__, settings
+from rospider_os import __version__, paths, settings
 from rospider_os.paths import TREE
 from rospider_os.settings import FileRefused, __main__, reference
 from rospider_os.settings.model import BoardFile
@@ -210,3 +210,9 @@ def test_calibration_is_stored_only_when_the_robot_can_start_with_it() -> None:
 def test_one_version_number() -> None:
     project = tomllib.loads((TREE / "pyproject.toml").read_text(encoding="utf-8"))
     assert project["project"]["version"] == __version__
+
+
+def test_a_name_too_long_for_a_folder_is_no_folder() -> None:
+    """Before Python 3.14 the system's own complaint came through, and the programs did not start."""
+    with pytest.raises(FileNotFoundError, match="is not the name of a folder"):
+        paths.robot_dir("x" * 300)
