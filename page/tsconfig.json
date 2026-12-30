@@ -22,5 +22,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "fake", "tools", "tests", "browser", "*.ts"]
+  "include": ["src", "fake", "tools", "tests", "browser", "simulated", "*.ts"]
 }

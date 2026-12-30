@@ -6,7 +6,7 @@ import type { BodyPose, Speed } from '../robot/moves.ts';
 import { feed, type Reading } from '../robot/sensors.ts';
 import type { SensorIn } from '../contract/sensors.in.ts';
 import type { Session } from '../robot/session.ts';
-import { blind, busyMoving, type Fault, isDown } from '../robot/words.ts';
+import { blind, refusal, busyMoving, type Fault, isDown } from '../robot/words.ts';
 
 /** Choices of the moment. They are not kept. */
 export interface Choices {
@@ -79,7 +79,7 @@ export function ready({ view, state }: Pick<App, 'view' | 'state'>, action: Acti
     state.status !== 'stopped' &&
     !busyMoving(state) &&
     state.playing !== 'rest_limb' &&
-    state.cannot[action] === undefined
+    refusal(state, action) === undefined
   );
 }
 /** Why the motion controls are dimmed although the robot is ready; empty when they work. */

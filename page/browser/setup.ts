@@ -61,6 +61,12 @@ export const test = base.extend<Place & Options>({
     expect(wrong).toEqual([]);
   },
 });
+/** What the browser does when another tab is in front. */
+export const hide = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
 export const keepStanding = async (page: Page) => {
   await page.getByRole('button', { name: 'Keep standing' }).click();
   await expect(page.locator('.bar')).toContainText('Standing');

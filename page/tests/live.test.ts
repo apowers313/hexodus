@@ -57,6 +57,44 @@ describe('moving', () => {
     expect(line.robot.holder).toBeUndefined();
     expect(line.robot.status).toBe('watching');
   });
+  it('gives back control that arrives after the page was hidden', async () => {
+    line.robot.standNow();
+    await pass(300);
+    line.delay = 150;
+    void line.live.take();
+    await pass(100);
+    line.live.setVisible(false);
+    await pass(1000);
+    expect(line.live.view.inControl).toBe(false);
+    expect(line.robot.holder).toBeUndefined();
+    expect(line.robot.last_end?.reason).toBe('released');
+  });
+  it.each([100, 500])('does not stand up when the page is hidden %i ms after it asked', async (ms) => {
+    await pass(300);
+    line.delay = 200;
+    void line.live.stand();
+    await pass(ms);
+    line.live.setVisible(false);
+    await pass(3000);
+    expect(line.robot.playing).toBeUndefined();
+    expect(line.robot.posture).toBe('lying');
+    expect(line.robot.holder).toBeUndefined();
+  });
+  it('takes control from another only when it has seen that one', async () => {
+    line.robot.standNow();
+    await pass(300);
+    const laptop = { id: 99, kind: 'page' as const, name: 'Laptop', visible: true, tell: () => undefined };
+    line.robot.clients.set(99, laptop);
+    line.robot.answer(laptop, { v: 1, t: 'take', seen: line.robot.round });
+    void line.live.take(); // pressed at the same moment
+    await pass(20);
+    expect(line.robot.holder?.name).toBe('Laptop');
+    expect(line.live.view.note?.text).toBe('refused: held_by_other');
+    await pass(200);
+    void line.live.take();
+    await pass(20);
+    expect(line.robot.holder?.name).toBe('Desk');
+  });
   it('does nothing without control', async () => {
     line.robot.standNow();
     await pass(300);
@@ -163,16 +201,44 @@ describe('stop', () => {
     expect(line.live.view).toMatchObject({ clearing: '', inControl: true, panel: false });
     expect(line.robot.status).toBe('ready');
   });
-  it('wins over clearing', async () => {
+  it('wins over clearing, and nothing says otherwise in between', async () => {
     line.robot.standNow();
     line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
     await pass(300);
-    line.delay = 100;
+    line.delay = 150;
+    void line.live.clearStop(false);
+    await pass(50);
+    line.live.stop();
+    const seen = new Set<string>();
+    line.live.subscribe(() => {
+      const { stop, note, inControl, state } = line.live.view;
+      if (note) seen.add(note.text);
+      if (inControl) seen.add('in control');
+      if (!stop && state?.last_stop && state.last_stop.now < 1000.35) seen.add('confirmed by the old stop');
+    });
+    await pass(1000);
+    expect([...seen]).toEqual([]);
+    expect(line.live.view).toMatchObject({ stop: '', clearing: '', inControl: false });
+    expect(line.robot.status).toBe('stopped');
+  });
+  it('is confirmed although the stop with the button on the robot stays the one that counts', async () => {
+    line.robot.standNow();
+    line.robot.button();
+    await pass(300);
+    const { last_stop } = line.robot;
     void line.live.clearStop(false);
     line.live.stop();
+    line.robot.last_stop = last_stop;
     await pass(1000);
-    expect(line.robot.status).toBe('stopped');
-    expect(line.live.view.inControl).toBe(false);
+    expect(line.live.view.stop).toBe('');
+  });
+  it('is confirmed by a robot whose clock began anew', async () => {
+    await pass(300);
+    line.live.stop();
+    line.cut();
+    line.robot.now = 5;
+    await pass(3000);
+    expect(line.live.view.stop).toBe('');
   });
 });
 

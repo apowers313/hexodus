@@ -50,9 +50,11 @@ export function nameOf(party: Party): string {
 export function other(view: View): { name: string; kind: Party['kind'] } | null {
   const holder = view.state?.holder;
   if (!holder || holder.client === view.hello?.client) return null;
-  const sameComputer = holder.kind === 'page' && holder.name === view.hello?.name;
-  return { name: sameComputer ? 'Another window' : nameOf(holder), kind: holder.kind };
+  return { name: holderName(holder, view.hello?.name), kind: holder.kind };
 }
+/** `me`: the name of this computer. */
+const holderName = (holder: Party, me: string | undefined) =>
+  holder.kind === 'page' && holder.name === me ? 'Another window' : nameOf(holder);
 
 // ---------------------------------------------------------------- state
 
@@ -69,6 +71,14 @@ export const blind = (view: View) =>
   view.state.status === 'not_known';
 export const lost = (view: View) => view.link === 'lost' || view.link === 'trying';
 export const busyMoving = (state: State | undefined) => state?.playing === 'stand' || state?.status === 'lying_down';
+/**
+ * Why an action is refused, for whether its button is there. While another command waits for the servos or the last
+ * step ends, everything is refused for a moment: a button that went away then would take the user's hold with it.
+ */
+export function refusal(state: State | undefined, action: keyof State['cannot']) {
+  const why = state?.cannot[action];
+  return why === 'busy' && !busyMoving(state) ? undefined : why;
+}
 export const isDown = (state: State) => state.force === 'limp' || state.posture === 'lying';
 
 const DIRECTIONS = [
@@ -407,9 +417,10 @@ const REFUSED: Record<string, string> = {
 export function sentence(
   result: Pick<Result, 'error' | 'message' | 'part' | 'allowed' | 'holder'>,
   info?: RobotInfo,
+  me?: string,
 ): string {
   const { error = '', part, allowed, holder } = result;
-  if (error === 'held_by_other' && holder) return `${nameOf(holder)} is in control.`;
+  if (error === 'held_by_other' && holder) return `${holderName(holder, me)} is in control.`;
   if (info && part && jointOf(info, part)) {
     const title = jointTitle(info, part);
     if (error === 'outside_limits' && allowed)

@@ -38,8 +38,13 @@ export function Drive() {
   // without a fresh picture the robot goes only one step at a time
   const why = camera && seeing !== 'live' ? PAUSED : '';
   const step = choices.mode === 'step' || why !== '';
-  const steps = why ? 1 : choices.steps;
-  const run = view.motion?.run;
+  // the number is chosen and shown in Step mode only
+  const steps = step && !why ? choices.steps : 1;
+  const { motion: going } = view;
+  const run = going?.run;
+  // what was begun with a fresh picture, or a fresh scan, does not go on without it
+  const unseen =
+    going && (going.kind === 'steer' ? step || scanning !== 'live' : why !== '' && (run?.steps ?? Infinity) > 1);
   const { speed, keys } = choices;
   const angles = measured(info, state);
   const pose = shape && camera ? lookDown(info, shape, angles) : undefined;
@@ -85,6 +90,11 @@ export function Drive() {
     addEventListener('keydown', down);
     return () => removeEventListener('keydown', down);
   });
+  useEffect(() => {
+    if (!unseen) return;
+    live.letGo();
+    if (why) live.note(why);
+  }, [unseen, why, live]);
   // leaving the screen is letting go
   useEffect(() => () => live.letGo(), [live]);
 

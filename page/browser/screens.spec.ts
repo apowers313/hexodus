@@ -110,6 +110,20 @@ VIEWS.forEach(([path, state, text, first], i) => {
   });
 });
 
+test('Legs opens the warmest servo, or the one with a fault, and stays with it', async ({ page, open, server }) => {
+  const { robot } = server;
+  await open('/legs', 'standing');
+  const opened = page.locator('.cell[aria-current]');
+  const warmest = Math.max(...robot.temperature.slice(0, 18).map((c) => c ?? 0));
+  await expect(opened).toContainText(`${Math.round(warmest)} C`);
+  const name = await opened.getAttribute('aria-label');
+  robot.heat(name?.startsWith('Right rear hip') ? 'lf_hip' : 'rr_hip', 60);
+  await expect(page.getByRole('button', { name: /, 60 C/ })).toBeVisible();
+  expect(await opened.getAttribute('aria-label')).toBe(name);
+  robot.fail('rm_lower');
+  await expect(opened).toHaveAttribute('aria-label', /^Right middle knee/);
+});
+
 test('dark, light and more contrast all keep text readable', async ({ page, open }) => {
   await open('/settings/computer', 'lying');
   for (const look of ['Dark', 'Light']) {

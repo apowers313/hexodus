@@ -170,7 +170,7 @@ export interface NotNow {
   client: number;
 }
 /**
- * Page only: sent at the start and at each change.
+ * Page only: sent at the start, at each change, and at least once a second while no other message is sent.
  */
 export interface Visible {
   v: number;

@@ -48,6 +48,11 @@ function outside(event: PointerEvent) {
   if (x < box.left - 2 || x > box.right + 2 || y < box.top - 2 || y > box.bottom + 2) letGo();
 }
 
+/** One press of Enter is one click: a browser sends another click for every repeat of the key. */
+function onceEach(event: KeyboardEvent) {
+  if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) event.preventDefault();
+}
+
 export function listen(to: Live): () => void {
   live = to;
   const end = new AbortController();
@@ -56,6 +61,7 @@ export function listen(to: Live): () => void {
   addEventListener('pointercancel', letGo, { signal });
   addEventListener('pointermove', outside, { signal });
   addEventListener('keyup', letGo, { signal });
+  addEventListener('keydown', onceEach, { signal });
   addEventListener('contextmenu', letGo, { signal });
   addEventListener('blur', away, { signal });
   addEventListener('pagehide', away, { signal });

@@ -30,8 +30,8 @@ const seconds = (reading: Reading) => Math.round(reading.age ?? 0);
 export const cameraOf = (info: RobotInfo) => info.sensors.find((s) => s.kinds.includes('color'));
 /** Where on the robot the lidar stands, meters ahead and left. */
 const seatOf = (shape: Shape | undefined, item: Item) => (shape && place(shape, {}).get(item.head.frame)?.at) ?? [0, 0];
-export const nearestTo = ({ info, shape }: Pick<App, 'info' | 'shape'>, item: Item) =>
-  nearest(readScan(item), info, seatOf(shape, item));
+export const nearestTo = ({ info, shape, state }: Pick<App, 'info' | 'shape' | 'state'>, item: Item) =>
+  nearest(readScan(item), info.outline, item.head.frame, shape, measured(info, state));
 export const scannerOf = (info: RobotInfo) => info.sensors.find((s) => s.kinds.includes('scan'));
 
 // ---------------------------------------------------------------- where a walk leads

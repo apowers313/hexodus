@@ -23,6 +23,12 @@ interface Told {
   faultsBegan: (faults: Fault[]) => void;
 }
 
+/** The note that the connection is back must outlive the page that would show it. */
+function loadAnew() {
+  sessionStorage.setItem('back', 'yes');
+  location.reload();
+}
+
 export async function begin(told: Told): Promise<Session> {
   const info = await api.robot();
   const shape = await api.urdf().then(readUrdf, () => undefined);
@@ -32,17 +38,17 @@ export async function begin(told: Told): Promise<Session> {
   let mistakes: Mistake[] = [];
   let refused = false;
 
-  const live = new Live({
+  const live: Live = new Live({
     connect: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/v1/live`) as unknown as Socket,
     postStop: api.stop,
     signedOut: told.signedOut,
     onLostWhileMoving: told.lostWhileMoving,
-    sentence: (result) => sentence(result, info),
+    sentence: (result) => sentence(result, info, live.view.hello?.name),
     onRefusal: (result) => history.readRefusal(result, info),
     // after a restart the robot may be another one: calibrated, with other limits
     onBack: () =>
       void api.robot().then((now) => {
-        if (JSON.stringify(now) !== JSON.stringify(info) && !live.view.stop) location.reload();
+        if (JSON.stringify(now) !== JSON.stringify(info) && !live.view.stop) loadAnew();
       }, () => undefined), // prettier-ignore
     onEvent: (event) => history.readEvent(event, live.view, info),
     onState: (state) => {
@@ -59,7 +65,7 @@ export async function begin(told: Told): Promise<Session> {
       // the robot runs another release than the one this page came from
       if (release && release !== info.release && sessionStorage.getItem('reloadedFor') !== release) {
         sessionStorage.setItem('reloadedFor', release);
-        location.reload();
+        loadAnew();
       }
     },
   });
@@ -81,6 +87,8 @@ export async function begin(told: Told): Promise<Session> {
   });
   live.start();
   if (unconfirmed) live.stop();
+  if (sessionStorage.getItem('back')) live.note('Reconnected');
+  sessionStorage.removeItem('back');
   live.setVisible(!document.hidden);
   return {
     info,

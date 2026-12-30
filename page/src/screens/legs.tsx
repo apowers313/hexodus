@@ -1,5 +1,5 @@
 // The legs: every servo with its temperature, one of them in detail, and height and tilt of the body.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { JointInfo } from '../contract/http.ts';
 import { type BodyPart, type BodyPose, level, measured, moveBody } from '../robot/moves.ts';
 import { place } from '../robot/shape.ts';
@@ -9,7 +9,7 @@ import { LieButton, MotorsOffButton, NextStep } from '../ui/banner.tsx';
 import { BodyPicture } from '../ui/body.tsx';
 import { Mark, Move } from '../ui/buttons.tsx';
 import { MoveSign } from '../ui/signs.tsx';
-import { aged, HEALTH_PERIOD, heatText, servosOf } from '../ui/values.tsx';
+import { aged, HEALTH_PERIOD, heatText, servosOf, warmest } from '../ui/values.tsx';
 
 /** "Left front knee" on the row "Left front" is "Knee". */
 const short = (joint: JointInfo, leg: string) =>
@@ -192,7 +192,11 @@ export function Legs({ joint: wanted }: { joint: string }) {
   const app = useApp();
   const { info, go, faultList, view } = app;
   const servos = servosOf(app);
-  const one = servos.find((s) => s.joint.name === wanted) ?? servos[1] ?? servos[0];
+  // without a name in the address: one with a fault, or the one that was the warmest when the screen was opened
+  const [first, setFirst] = useState<string>();
+  if (first === undefined && app.state) setFirst(warmest(app)?.joint.name ?? '');
+  const named = (name: string | undefined) => servos.find((s) => s.joint.name === name);
+  const one = named(wanted) ?? named(faultList.flatMap((f) => f.parts).find(named)) ?? named(first) ?? servos[0];
   const columns = Math.max(0, ...info.legs.map((l) => l.joints.length));
   const hot = info.joints.some((j) => j.temperature);
   const cell = (name: string, title: string) => {

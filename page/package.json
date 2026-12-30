@@ -12,7 +12,8 @@
     "build": "vite build",
     "types": "node tools/types.ts",
     "check": "node tools/types.ts --check && tsc && eslint . && prettier --check . && vitest run && vite build",
-    "browsers": "vite build && playwright test"
+    "browsers": "vite build && playwright test",
+    "simulated": "PYTHONPATH=../host ../tools/dev python simulated/robot.py"
   },
   "dependencies": {
     "react": "^19.3.1",

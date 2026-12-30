@@ -82,6 +82,7 @@ const WAITS = [1000, 2000, 4000, 8000, 15000];
 const TOO_SLOW = 500;
 const OPEN = 1;
 
+const VOID: Result = { t: 'result', now: 0, ok: false };
 const EMPTY: View = {
   link: 'first',
   guardSilent: false,
@@ -128,6 +129,10 @@ export class Live {
   private stopNow = 0;
   private settlingFrom = 0;
   private visible = true;
+  /** what was asked for before the last Stop, or before the page was hidden, is void when its answer comes */
+  private era = 0;
+  /** requests to clear a stop that have no answer yet: until then "stopped" may still mean the old stop */
+  private clears = 0;
   private noteId = 0;
 
   constructor(outside: Outside) {
@@ -162,6 +167,7 @@ export class Live {
 
   /** Every press sends Stop, on both roads at once, whatever the page shows. */
   stop() {
+    this.era++;
     this.endMotion(false);
     this.restFrom = 0;
     if (this.view.clearing) this.set({ clearing: '' });
@@ -193,19 +199,24 @@ export class Live {
     this.endMotion(true);
   }
 
-  async take(fromOther = false): Promise<Result> {
+  /** Takes control, from another client only when this page shows that one: who presses second learns of the first. */
+  async take(): Promise<Result> {
+    const { state, hello } = this.view;
+    const { era } = this;
+    const fromOther = state?.holder !== undefined && state.holder.client !== hello?.client;
     const result = await this.command({ t: 'take', seen: this.seen(), from_other: fromOther });
     if (!result.ok) return this.refused(result);
-    this.hold(result);
-    return this.armIfStanding();
+    return this.hold(result, era) ? this.armIfStanding() : VOID;
   }
   async stand(onStand = false): Promise<Result> {
+    const { era } = this;
     if (!this.lease) {
       const taken = await this.command({ t: 'take', seen: this.seen() });
       if (!taken.ok) return this.refused(taken);
-      this.hold(taken);
+      if (!this.hold(taken, era)) return VOID;
     }
     const armed = await this.command({ t: 'arm', lease: this.lease, seen: this.seen(), on_stand: onStand });
+    if (era !== this.era) return VOID;
     if (!armed.ok) return this.refused(armed);
     const result = await this.command({ t: 'stand', lease: this.lease, seen: this.seen() });
     return result.ok ? result : this.refused(result);
@@ -220,14 +231,20 @@ export class Live {
   async clearStop(checksServos: boolean): Promise<Result | undefined> {
     if (this.view.clearing || this.view.stop) return undefined;
     this.set({ clearing: checksServos ? 'Checking servos...' : 'Clearing...', clearFailed: null });
+    const { era } = this;
+    this.clears++;
     const result = await this.command({ t: 'clear_stop', seen: this.seen() });
-    if (this.get().stop) return result; // Stop was pressed meanwhile, and wins
+    this.clears--;
+    if (era !== this.era) {
+      if (result.ok) this.hold(result, era);
+      return result; // Stop was pressed meanwhile, and wins; or the page was hidden
+    }
     if (!result.ok) {
       const text = result.error ? this.outside.sentence(result) : "Couldn't clear the stop. Try again.";
       this.set({ clearing: '', clearFailed: { text, part: result.part } });
       return result;
     }
-    this.hold(result);
+    this.hold(result, era);
     this.set({ clearing: '', panel: false });
     this.note('Stop cleared');
     return this.armIfStanding();
@@ -255,6 +272,8 @@ export class Live {
     if (visible === this.visible) return;
     this.visible = visible;
     if (!visible) {
+      this.era++;
+      if (this.view.clearing) this.set({ clearing: '' });
       this.endMotion(false);
       if (this.lease) this.send({ t: 'release', lease: this.lease });
       this.loseControl();
@@ -283,9 +302,8 @@ export class Live {
   private command(command: Command): Promise<Result> {
     const id = ++this.lastId;
     return new Promise((done) => {
-      const nothing: Result = { t: 'result', now: 0, ok: false };
       if (this.send(command, id)) this.waiting.set(id, { done, until: this.now() + 6000 });
-      else done(nothing);
+      else done(VOID);
     });
   }
   private refused(result: Result): Result {
@@ -298,10 +316,16 @@ export class Live {
     return result;
   }
 
-  private hold(result: Result) {
-    this.lease = result.lease ?? '';
-    this.leaseNow = result.now;
-    this.set({ inControl: this.lease !== '' });
+  /** Keeps the control that a command asked for in `era` has brought, or gives it back at once when that is over. */
+  private hold({ lease = '', now }: Result, era: number): boolean {
+    if (era !== this.era) {
+      this.send({ t: 'release', lease });
+      return false;
+    }
+    this.lease = lease;
+    this.leaseNow = now;
+    this.set({ inControl: lease !== '' });
+    return true;
   }
   private async armIfStanding(): Promise<Result> {
     const nothing: Result = { t: 'result', now: 0, ok: true };
@@ -364,7 +388,7 @@ export class Live {
       socket.onopen = socket.onmessage = socket.onclose = null;
       socket.close();
     }
-    for (const { done } of this.waiting.values()) done({ t: 'result', now: 0, ok: false });
+    for (const { done } of this.waiting.values()) done(VOID);
     this.waiting.clear();
     this.pings = [];
   }
@@ -385,7 +409,7 @@ export class Live {
     for (const [id, { done, until }] of this.waiting)
       if (now > until) {
         this.waiting.delete(id);
-        done({ t: 'result', now: 0, ok: false });
+        done(VOID);
       }
     if (this.view.stop) {
       const waited = now - this.stopAt;
@@ -474,6 +498,7 @@ export class Live {
         this.set({ link: 'on', hello: message, state: undefined, guardSilent: false, delay: 0, weak: false });
         if (this.view.stop) {
           this.stopAt = this.now();
+          this.stopNow = 0; // the clock of a computer that was restarted begins anew
           this.set({ stop: 'sent' });
           this.sendStop();
         }
@@ -514,7 +539,7 @@ export class Live {
     const stopping = state.status === 'settling' && latched === true;
     const change: Partial<View> = { state, stopping };
     // Confirmed by the robot's own state, never by the request alone.
-    if (this.view.stop && state.now > this.stopNow && (state.status === 'stopped' || stopping)) {
+    if (this.view.stop && !this.clears && state.now > this.stopNow && (state.status === 'stopped' || stopping)) {
       change.stop = '';
       change.guardSilent = false;
     }

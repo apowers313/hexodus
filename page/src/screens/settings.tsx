@@ -2,7 +2,7 @@
 import { type SubmitEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { CheckReport, SettingsReport, UpdateStatus } from '../contract/http.ts';
 import { api, Refused } from '../robot/api.ts';
-import { deg, isDown, lost } from '../robot/words.ts';
+import { deg, isDown, lost, sentence } from '../robot/words.ts';
 import { type App, useApp } from '../ui/app.ts';
 import { LieButton, TakeButton } from '../ui/banner.tsx';
 import { Button, LinkRow, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
@@ -328,13 +328,20 @@ function Update() {
     );
   const look = () => {
     setLooking(true);
+    setLooked(true);
     void api.updateCheck()
-      .then((r) => (r.ok ? setLooked(true) : live.note(r.message ?? "Couldn't look for an update.")), (e: unknown) => live.note(said(e)))
+      .then((r) => {
+        if (!r.ok) live.note(r.message ?? "Couldn't look for an update.");
+      }, (e: unknown) => live.note(said(e)))
       .finally(() => {
         setLooking(false);
         again();
       }); // prettier-ignore
   };
+  // the robot accepts the request at once and tells later what came of it
+  const searching = looking || doing === 'check';
+  const failed = looked && !searching && last?.action === 'check' && !last.ok;
+  const found = looked && !searching && last?.action === 'check' && last.ok;
   const goBack = previous && previous !== running && may && (
     <Button
       act={(el) =>
@@ -361,8 +368,8 @@ function Update() {
     </Button>
   );
   const lookButton = (
-    <Button look={newest ? '' : 'main'} busy={looking} act={look}>
-      {looking ? 'Looking...' : 'Look for update'}
+    <Button look={newest ? '' : 'main'} busy={searching} act={look}>
+      {searching ? 'Looking...' : 'Look for update'}
     </Button>
   );
   const installed = last && (last.action === 'install' || last.action === 'go_back') ? last : undefined;
@@ -407,7 +414,13 @@ function Update() {
   return (
     <>
       <h1>{installed?.version === running ? `Updated to ${running}` : `Version ${running}`}</h1>
-      <p>{looked || newest ? 'No newer version.' : 'This version runs now.'}</p>
+      {failed ? (
+        <p className="err" role="alert">
+          {sentence({ error: last.error })}
+        </p>
+      ) : (
+        <p>{found ? 'No newer version.' : 'This version runs now.'}</p>
+      )}
       <div className="two">
         {lookButton}
         {goBack}

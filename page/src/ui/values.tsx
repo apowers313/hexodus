@@ -42,7 +42,7 @@ export function heatText(app: App, i: number): string {
   return aged(`${Math.round(heat)} C`, state.now - (state.health_taken[i] ?? 0), HEALTH_PERIOD);
 }
 /** The warmest servo, measured by how near it is to its own limit. */
-function warmest(app: App) {
+export function warmest(app: App) {
   const heat = (i: number) => app.state?.temperature[i] ?? -Infinity;
   return servosOf(app).sort((a, b) => heat(b.i) - heat(a.i))[0];
 }

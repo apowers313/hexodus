@@ -1,7 +1,17 @@
 // The one banner under the bar, its open part, and the card with the action that works now. All three read the same rules.
 import { type ReactNode, useEffect, useState } from 'react';
 import type { State } from '../contract/live.out.ts';
-import { isDown, lost, other, type Sign as SignName, stopInfo, busyMoving, blind, sentence } from '../robot/words.ts';
+import {
+  isDown,
+  lost,
+  other,
+  type Sign as SignName,
+  stopInfo,
+  busyMoving,
+  blind,
+  refusal,
+  sentence,
+} from '../robot/words.ts';
 import { type App, ready, useApp } from './app.ts';
 import { Button, Hold, Open } from './buttons.tsx';
 import { Sign } from './signs.tsx';
@@ -26,7 +36,8 @@ export function StandButton({ look = 'main' }: { look?: string }) {
 }
 export function LieButton({ look }: { look?: string }) {
   const app = useApp();
-  if (app.state?.cannot.lie_down !== undefined && app.state.cannot.lie_down !== 'not_calibrated') return null;
+  const why = refusal(app.state, 'lie_down');
+  if (why !== undefined && why !== 'not_calibrated') return null;
   return (
     <Hold look={look} ask="Lie down" act={() => askStand(app, (s) => app.live.lieDown(s))}>
       Hold to lie down
@@ -37,7 +48,7 @@ export function LieButton({ look }: { look?: string }) {
 export function MotorsOffButton({ joints, title, text }: { joints?: string[]; title?: string; text?: string }) {
   const app = useApp();
   const { state, live, confirm } = app;
-  if (state?.status !== 'stopped' || isDown(state) || state.cannot.motors_off !== undefined) return null;
+  if (state?.status !== 'stopped' || isDown(state) || refusal(state, 'motors_off') !== undefined) return null;
   return (
     <Button look="danger" act={(el) =>
         void live.askMotorsOff(joints).then(({ ok, code }) => {
@@ -52,7 +63,7 @@ export function MotorsOffButton({ joints, title, text }: { joints?: string[]; ti
 }
 function ClearButton() {
   const { state, live, view } = useApp();
-  if (state?.cannot.clear_stop !== undefined && !view.clearing) return null;
+  if (refusal(state, 'clear_stop') !== undefined && !view.clearing) return null;
   return (
     <Button
       look="main"
@@ -67,7 +78,7 @@ export const KEEP_OPEN = 'Keep this page open. The robot lies down if you leave 
 export const TakeButton = ({ children = 'Take control', look = 'main' }: { children?: string; look?: string }) => {
   const { live } = useApp();
   return (
-    <Button look={look} act={() => void live.take(true)}>
+    <Button look={look} act={() => void live.take()}>
       {children}
     </Button>
   );
@@ -318,7 +329,7 @@ export function NextStep({ drive = false }: { drive?: boolean }) {
   if (state.status === 'stopped') {
     const stop = stopInfo(view, info, faultList);
     if (stop?.lieDownFirst) return <Card><LieButton look="main" /></Card>; // prettier-ignore
-    if (state.cannot.clear_stop !== undefined) return <Card text={stop?.body} />;
+    if (refusal(state, 'clear_stop') !== undefined) return <Card text={stop?.body} />;
     return <Card><ClearButton /></Card>; // prettier-ignore
   }
   if (banner?.short) return <Card text={banner.short} />;
@@ -344,10 +355,13 @@ export function NextStep({ drive = false }: { drive?: boolean }) {
     );
   if (isDown(state)) {
     const left = Number(info.joints.some((j) => !j.calibrated)) + Number(!info.tilt_calibrated);
-    const why = state.cannot.stand;
+    const why = refusal(state, 'stand');
     if (why === 'settings_refused') return <Card><Open to="/settings/check">Open system check</Open></Card>; // prettier-ignore
     const failed = faultList.find((f) => f.key.startsWith('motor_off'));
     if (failed) return <Card><Open to={failed.link}>{failed.view}</Open></Card>; // prettier-ignore
+    // somebody moved the legs, or standing up was stopped halfway: it can only lie down properly first
+    if (why === 'wrong_posture')
+      return <Card text="The legs are out of place. Lie down first, then stand up."><LieButton look="main" /></Card>; // prettier-ignore
     const stand = why === undefined || why === 'not_calibrated' ? <StandButton look={left ? '' : 'main'} /> : null;
     if (left)
       return (

@@ -50,6 +50,8 @@ export class FakeServer {
     t: 'status', ok: true, running: '0.4.1', good: '0.4.1', previous: '0.4.0', host: 1,
     newest: { version: '0.4.2', notes: 'Fixes video that pauses after some minutes. Walks more smoothly on carpet.', host: 1 },
   }; // prettier-ignore
+  /** the robot reaches the page with the releases */
+  internet = true;
   /** what a check of the system finds wrong, by the name of the item */
   wrong: Record<string, [text: string, fix: string]> = {};
   stopsReceived = 0;
@@ -356,8 +358,17 @@ export class FakeServer {
       }
       case 'GET update':
         return this.update;
-      case 'POST update/check':
+      case 'POST update/check': {
+        // accepted at once; the outcome is told later, by the status
+        const last = {
+          action: 'check' as const,
+          ok: this.internet,
+          ...(!this.internet && { error: 'no_internet', message: 'curl: (6)' }),
+        };
+        this.update = { ...this.update, doing: 'check' };
+        setTimeout(() => (this.update = { ...this.update, doing: undefined, last }), 1000);
         return { t: 'result', ok: true };
+      }
       case 'POST update/install':
         return act(() => this.install(String(body.version), 'install'));
       case 'POST update/go-back':

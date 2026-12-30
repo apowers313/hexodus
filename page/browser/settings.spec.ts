@@ -1,6 +1,6 @@
 import { PASSWORD } from '../fake/server.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, test } from './setup.ts';
+import { expect, hold, test } from './setup.ts';
 
 test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await open('/', 'lying', { first: true });
@@ -25,6 +25,22 @@ test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await page.getByRole('navigation', { name: 'Screens' }).getByText('Settings').click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByLabel('Password')).toBeVisible();
+});
+test('a robot that is slow to answer at first gets one connection from one page', async ({ page, server }) => {
+  const late: (() => void)[] = [];
+  let slow = true;
+  await page.route('**/api/v1/session', async (route) => {
+    if (slow) await new Promise<void>((done) => late.push(done));
+    await route.continue().catch(() => undefined); // the page may have given up on it
+  });
+  await page.goto(server.url);
+  await page.waitForTimeout(18_000); // the page asks again after 10 s without an answer
+  expect(late.length).toBe(2);
+  slow = false;
+  for (const answer of late) answer();
+  await expect(page.locator('#stop')).toBeVisible();
+  await page.waitForTimeout(3500);
+  expect(server.robot.clients.size).toBe(1);
 });
 test('calibrates from the first step to the restart', async ({ page, open, server }) => {
   const { robot } = server;
@@ -53,9 +69,20 @@ test('calibrates from the first step to the restart', async ({ page, open, serve
   expect(server.calibrated[1]).toMatchObject({
     tilt: { acceleration: [expect.closeTo(0.1), expect.closeTo(-0.05), expect.closeTo(9.81)] },
   });
+  const anew = page.waitForEvent('load'); // the robot is another one now: calibrated
   await page.getByRole('button', { name: 'Restart programs' }).click();
+  await anew;
+  await expect(page.locator('.toast')).toHaveText('Reconnected');
   await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
   await expect(page.getByText('not calibrated')).toHaveCount(0);
+});
+test('offers lying down when the legs are not where standing up begins', async ({ page, open, server }) => {
+  await open('/', 'lying');
+  server.robot.posture = 'other'; // limp, and somebody moved the legs
+  await expect(page.getByText('Lie down first')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toHaveCount(0);
+  await hold(page, 'Hold to lie down');
+  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible({ timeout: 15_000 });
 });
 test('takes a picture and keeps it', async ({ page, open }) => {
   await open('/camera', 'lying');
@@ -78,6 +105,19 @@ test('installs an update', async ({ page, open }) => {
   await expect(page.getByRole('heading', { name: 'Updating to 0.4.2' })).toBeVisible();
   await expect(page.getByRole('heading', { name: /0\.4\.2/ })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('progressbar')).toHaveCount(0, { timeout: 20_000 });
+});
+test('says what came of looking for an update, and not before it is known', async ({ page, open, server }) => {
+  server.update = { ...server.update, newest: undefined };
+  server.internet = false;
+  await open('/settings/update', 'lying');
+  const look = page.getByRole('button', { name: 'Look for update' });
+  await look.click();
+  await expect(page.getByText('Looking...')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'The release page could not be reached.' })).toBeVisible();
+  await expect(page.getByText('No newer version.')).toHaveCount(0);
+  server.internet = true;
+  await look.click();
+  await expect(page.getByText('No newer version.')).toBeVisible();
 });
 test('changes the password', async ({ page, open, server }) => {
   await open('/settings/password', 'lying');

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { api, Refused } from './robot/api.ts';
 import { begin, type Session } from './robot/session.ts';
-import { lost } from './robot/words.ts';
+import { lost, refusal } from './robot/words.ts';
 import { CalibrationScreen } from './screens/calibration.tsx';
 import { Camera } from './screens/camera.tsx';
 import { Drive } from './screens/drive.tsx';
@@ -28,8 +28,11 @@ export function Page() {
   const [phase, setPhase] = useState<'asking' | 'sign-in' | 'in'>('asking');
   const [trouble, setTrouble] = useState('');
   const current = useRef<Session>(undefined);
+  const entering = useRef(false);
 
   const enter = useCallback(async () => {
+    if (entering.current || current.current) return; // one session: a slow robot answers every question in the end
+    entering.current = true;
     const leave = () => {
       current.current?.end();
       current.current = undefined;
@@ -45,7 +48,6 @@ export function Page() {
         setPhase('sign-in');
         return;
       }
-      if (current.current) return;
       const made = await begin({
         signedOut: leave,
         lostWhileMoving: () => play('taken'),
@@ -60,6 +62,8 @@ export function Page() {
           ? error.message
           : "The robot doesn't answer. Trying again...",
       );
+    } finally {
+      entering.current = false;
     }
   }, []);
   useEffect(() => {
@@ -154,6 +158,13 @@ function Inside({ session }: { session: Session }) {
 
   useEffect(() => listen(live), [live]);
 
+  // whoever comes back to the page switches the drive keys on again
+  useEffect(() => {
+    const off = () => choose({ keys: false });
+    addEventListener('blur', off);
+    return () => removeEventListener('blur', off);
+  }, []);
+
   const close = useCallback(() => setPop(null), []);
   const go = useCallback(
     (to: string) => {
@@ -165,7 +176,7 @@ function Inside({ session }: { session: Session }) {
     [live, setPath],
   );
   // A question about the robot goes when the robot is no longer as it was.
-  const asIs = [state?.status, state?.posture, state?.force, view.link, view.stop, state?.cannot.clear_stop].join();
+  const asIs = [state?.status, state?.posture, state?.force, view.link, view.stop, refusal(state, 'clear_stop')].join();
   const [asked, setAsked] = useState<{ pop: Pop | null; asIs: string }>({ pop: null, asIs });
   if (asked.pop !== pop) setAsked({ pop, asIs });
   else if (pop?.ask && asked.asIs !== asIs) setPop(null);

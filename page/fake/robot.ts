@@ -94,6 +94,8 @@ export class FakeRobot {
   stalled = new Map<string, number | null>();
   stopHistory: { boot: string; now: number; time: string; by: Party; reason: string; part?: string }[] = [];
   onTrial = false;
+  /** a command waits for the servos to answer, and others are refused meanwhile */
+  waiting = false;
   checksFail = '';
 
   private readonly file: RobotFile;
@@ -443,6 +445,7 @@ export class FakeRobot {
   private why(action: string): string | undefined {
     const { status, supply } = this;
     if (status === 'not_known') return 'board_not_known';
+    if (this.waiting) return 'busy';
     if (action === 'lock') return this.isUp() && supply !== 'off' ? 'motors_on' : undefined;
     const tilted =
       this.tilt.some((v) => Math.abs(v) > this.info.max_tilt) ||
@@ -463,6 +466,7 @@ export class FakeRobot {
     if (this.hotLock) return 'locked_hot';
     if (this.emptyLock) return 'locked_battery';
     if (bare) return 'not_calibrated';
+    if (action === 'stand' && this.posture === 'other') return 'wrong_posture';
     if (action === 'joints') return this.isUp() ? undefined : 'wrong_posture';
     if (action === 'walk' || action === 'pose') {
       if (this.posture !== 'standing') return 'wrong_posture';
@@ -561,6 +565,7 @@ export class FakeRobot {
         return {};
       }
       case 'clear_stop':
+        if (this.status === 'stopped' && (this.last_stop?.round ?? 0) > message.seen) throw new No('newer_stop');
         this.must('clear_stop');
         if (this.checksFail)
           throw new No('joint_silent', {
