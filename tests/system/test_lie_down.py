@@ -1,6 +1,7 @@
 """Down and up on a floor with friction: the guard alone, without a walking program, and a body with weight."""
 
 import contextlib
+from typing import Any
 
 import numpy as np
 import pytest
@@ -18,6 +19,11 @@ NAMES = list(ROBOT.joints)
 STANDING = dict.fromkeys(NAMES, 0.0) | FILE.limb_pose["carry"] | FILE.pose_list.stand[-1].joints
 
 
+def body(robot: Simulation) -> Any:
+    """The simulated body, with what only the one with weight has."""
+    return robot.hardware.body
+
+
 def standing(
     pose: tuple[float, float, float], off: list[list[int]], friction: float, limb: dict[str, float] | None = None
 ) -> Simulation:
@@ -28,10 +34,10 @@ def standing(
     feet[:, 2] = 0.0
     angles[LEGS.joints] = LEGS.angles(into_body(feet, np.array(pose)))
     robot = Simulation(programs={"guard"})
-    world, servos = robot.hardware.body, robot.hardware.body.servos
-    world.model.geom_friction[:, 0] = friction  # type: ignore[attr-defined]
+    world, servos = body(robot), robot.hardware.body.servos
+    world.model.geom_friction[:, 0] = friction
     servos.angle[:] = angles
-    world._place()  # type: ignore[attr-defined]
+    world._place()
     for i in range(len(servos)):
         servos.hold(world.now, i)
     return robot
@@ -39,14 +45,14 @@ def standing(
 
 def feet_down(robot: Simulation) -> int:
     """How many feet press on the floor."""
-    world, force, down = robot.hardware.body, np.zeros(6), set[str]()
-    model, data = world.model, world.data  # type: ignore[attr-defined]
+    force, down = np.zeros(6), set[str]()
+    model, data = body(robot).model, body(robot).data
     with robot.hardware.lock:
         for i in range(data.ncon):
             mujoco.mj_contactForce(model, data, i, force)
             shapes = data.contact[i].geom
             if force[0] > 0.2 and model.geom("floor").id in shapes:
-                down.add(model.body(model.geom_bodyid[max(shapes)]).name.partition("_")[0])
+                down.add(str(model.body(model.geom_bodyid[max(shapes)]).name).partition("_")[0])
     return len(down & {leg.name for leg in ROBOT.legs})
 
 
@@ -84,7 +90,7 @@ def test_no_foot_catches_after_a_walk(
         begun, least = page.state["now"], 6
         while page.state.get("playing") == "lie_down":
             page.hear()
-            if robot.hardware.body.place()[0][2] > 0.03:  # type: ignore[attr-defined]
+            if body(robot).place()[0][2] > 0.03:
                 least = min(least, feet_down(robot))
         assert page.state["now"] - begun < 6.5
         lies(page, 5)
@@ -126,7 +132,7 @@ def test_standing_up_lifts_a_limb_that_sank() -> None:
     servos = robot.hardware.body.servos
     for name, angle in sunk.items():
         servos.angle[NAMES.index(name)] = servos.wanted[NAMES.index(name)] = angle
-    robot.hardware.body._place()  # type: ignore[attr-defined]
+    body(robot)._place()
     with robot, contextlib.closing(Page(robot)) as page:
         page.stand_up()
         page.rest(0.2)
