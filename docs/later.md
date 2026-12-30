@@ -63,3 +63,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
   - It moves by the measured angles of the joints, and shows where a joint is only ordered to be, or not known.
   - The shape comes from `robot.urdf` of each robot, so that other robots work too. Drawings of the maker only if their license allows it.
   - Load it only where it is shown, and measure what it costs a slow computer. The page must work without it.
+- Walk a distance, turn by an angle, and walk a number of steps, beside walking for a time. In the Python library, and from there for ROS and the assistant.
+  - Distance and angle first: the time follows from the speed. The answer says how far the robot went by calculation; a foot that slips is not noticed.
+  - One step means that every leg has moved once. The walking program has to count, and to come to rest after the last one.
