@@ -15,7 +15,6 @@ import pytest
 from tests.host.conftest import Computer
 
 from rospider_host import certificate, files, setup, setupfile
-from rospider_host.setupfile import Refused
 from rospider_os.messages.update import SetupResult
 
 PASSWORD, WIFI = "correct horse battery", "wifi # secret"
@@ -128,9 +127,30 @@ def test_not_text_and_missing(computer: Computer, folder: Path) -> None:
     assert "line 2: is not plain text" in result(computer).message
 
 
-def test_assistant_key_among_the_owners_keys_is_refused(laptop: str) -> None:
-    with pytest.raises(Refused, match="owner's rights"):
-        setupfile.read(f'format = 1\nssh_keys = ["{laptop}"]\nassistant_key = "{laptop}"\n'.encode())
+@pytest.mark.parametrize(
+    ("stored", "given", "line"),
+    [
+        ({}, 'ssh_keys = ["{key}"]\nassistant_key = "{key}"\n', 3),
+        ({"owner": 'from="*.example" {key}\n'}, 'assistant_key = "{key}"\n', 2),  # as somebody had it before us
+        ({"rospider-assistant": setup.ASSISTANT + " {key}\n"}, 'ssh_keys = ["{key}"]\n', 2),
+    ],
+    ids=["in one file", "the owner's was stored", "the assistant's was stored"],
+)
+def test_no_key_belongs_to_owner_and_assistant(
+    computer: Computer, folder: Path, laptop: str, helper: str, stored: dict[str, str], given: str, line: int
+) -> None:
+    ssh = computer.root / "etc/ssh/rospider"
+    ssh.mkdir(parents=True)
+    for name, text in stored.items():
+        (ssh / name).write_text(text.replace("{key}", laptop))
+    (folder / "setup.toml").write_text("format = 1\n" + given.replace("{key}", laptop))
+    assert not setup.apply(computer.place, folder)
+    assert f"line {line}:" in result(computer).message and "owner's rights" in result(computer).message
+    assert {file.name: file.read_text() for file in ssh.iterdir()} == {
+        name: text.replace("{key}", laptop) for name, text in stored.items()
+    }
+    (folder / "setup.toml").write_text("format = 1\n" + given.replace("{key}", helper, 1).replace("{key}", laptop))
+    assert setup.apply(computer.place, folder)
 
 
 # ---------------------------------------------------------------- applying

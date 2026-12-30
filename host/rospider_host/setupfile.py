@@ -143,11 +143,8 @@ def read(raw: bytes) -> tuple[Setup, str]:
         if reason := wrong_key(key):
             mistake(f"number {number} {reason}", "ssh_keys")
     assistant = get(str, None, "assistant_key")
-    if assistant:
-        if reason := wrong_key(assistant):
-            mistake(reason, "assistant_key")
-        elif assistant.split()[1] in {key.split()[1] for key in keys or [] if not wrong_key(key)}:
-            mistake("is also in ssh_keys, which would give the assistant the owner's rights", "assistant_key")
+    if assistant and (reason := wrong_key(assistant)):
+        mistake(reason, "assistant_key")
 
     wifi = None
     if get(dict, None, "wifi") is not None:
@@ -185,6 +182,14 @@ def wrong_key(key: object) -> str:
     except ToolFailed:
         return "is damaged. Copy the whole line from the file that ends in .pub"
     return ""
+
+
+def fingerprints(text: str) -> set[str]:
+    """Of all public keys in a text of lines, whatever stands before or after them."""
+    try:
+        return {line.split()[1] for line in run("ssh-keygen", "-l", "-f", "-", give=text).splitlines()}
+    except ToolFailed:  # there is no key in it
+        return set()
 
 
 class Blanks(NamedTuple):

@@ -120,7 +120,7 @@ def apply(place: Place, folder: Path) -> bool:
 
 
 def check(place: Place, setup: Setup, text: str) -> None:
-    """What only this robot can know: whether a password that is left out was given earlier."""
+    """What only this robot can know: what was given earlier, and stays when the file leaves it out."""
     wrong: list[Mistake] = []
     if setup.page and not setup.page_password and not (place.secrets / "web/password").exists():
         wrong.append(
@@ -129,8 +129,28 @@ def check(place: Place, setup: Setup, text: str) -> None:
     if setup.wifi and not setup.wifi.password and setup.wifi.network not in networks(place):
         line = setupfile.line_of(text, "wifi", "password") or setupfile.line_of(text, "wifi", "network")
         wrong.append(Mistake(line, "wifi.password is needed for a network this robot does not know yet"))
+    owners = stored(owner_keys(place)) if setup.ssh_keys is None else "\n".join(setup.ssh_keys)
+    assistants = stored(assistant_keys(place)) if setup.assistant_key is None else setup.assistant_key
+    if setupfile.fingerprints(owners) & setupfile.fingerprints(assistants):
+        name, other = "assistant_key", "an SSH key of the owner"
+        if not setup.assistant_key:
+            name, other = "ssh_keys", "the key of the assistant"
+        reason = f"{name} holds {other}, which would give the assistant the owner's rights"
+        wrong.append(Mistake(setupfile.line_of(text, name), reason))
     if wrong:
         raise Refused(wrong)
+
+
+def owner_keys(place: Place) -> Path:
+    return place.root / "etc/ssh/rospider" / place.settings().get("owner", "ubuntu")
+
+
+def assistant_keys(place: Place) -> Path:
+    return place.root / "etc/ssh/rospider/rospider-assistant"
+
+
+def stored(file: Path) -> str:
+    return file.read_text(encoding="utf-8", errors="replace") if file.exists() else ""
 
 
 def carry_out(place: Place, setup: Setup, before: dict[str, Any]) -> None:
@@ -142,9 +162,7 @@ def carry_out(place: Place, setup: Setup, before: dict[str, Any]) -> None:
         write(place.secrets / "web/password", hash_password(setup.page_password) + "\n", 0o600, "rospider-web")
         remove(place.secrets / "web/sessions.json")  # signs out every browser
     if setup.ssh_keys is not None:
-        owner = place.settings().get("owner", "ubuntu")
-        lines = "".join(" ".join(key.split()) + "\n" for key in setup.ssh_keys)
-        write(place.root / "etc/ssh/rospider" / owner, lines)
+        write(owner_keys(place), "".join(" ".join(key.split()) + "\n" for key in setup.ssh_keys))
     if setup.assistant_key is not None:
         assistant(place, setup.assistant_key)
     computer_name(place, name)
@@ -162,7 +180,7 @@ def hash_password(password: str) -> str:
 
 def assistant(place: Place, key: str) -> None:
     """Lets the assistant's SSH key in, and gives its program a key of its own for `web`. Or takes both away."""
-    door = place.root / "etc/ssh/rospider/rospider-assistant"
+    door = assistant_keys(place)
     secret, digest = place.secrets / "mcp/assistant-key", place.secrets / "web/assistant-key"
     if not key:
         for file in (door, digest, secret):
