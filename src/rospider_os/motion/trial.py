@@ -170,6 +170,7 @@ class Trial:
                 if late == 2:
                     self.ask(wish)
                     self.use(self._along(plan, 1), LastPlan("ending"))
+                self.use(self.ask(wish).first, LastPlan("first"))
             if rng.random() < 0.2:
                 self.stop(wish)
                 self.body.reset(self.observation())
@@ -257,7 +258,7 @@ def carried(feet: Array, centers: Array) -> tuple[Array, Array]:
         turned = np.swapaxes(tilt(roll, pitch), 1, 2)
         seen, center = feet @ turned, (centers[:, None] @ turned)[:, 0]
         seen[..., 2] -= seen[:, trio[0], 2, None]
-        below = seen[..., 2].min(1) < -DOWN / 3
+        below = seen[..., 2].min(1) < -DOWN / 15
         reach = (seen[..., :2] - center[:, None, :2]) @ around
         reach = np.where(seen[..., 2, None] > DOWN, -math.inf, reach)
         margin = np.where(flat | below, -math.inf, reach.max(1).min(1))

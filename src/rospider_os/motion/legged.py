@@ -45,6 +45,7 @@ POSE_RATE = np.array([0.04, 0.25, 0.25])  # m/s, rad/s, rad/s
 SPEED_USED = 0.85  # part of a joint's speed that walking may ask for; the rest is for changes
 ROOM = 0.02  # radians kept to the limits of a joint
 WALK_ROOM = 0.1  # radians that a steady walk keeps, so that starting and turning still fit
+LANDED = 1e-3  # meters: a foot below this height carries the robot
 SPARE = 0.015  # meters at least from the center of mass to the edge of what carries the robot
 AROUND = np.array([[math.cos(a), math.sin(a)] for a in np.linspace(0, 2 * math.pi, 72)]).T
 NOTHING = np.array([0.002, 0.002, 0.01])  # a slower wish than this is none
@@ -105,8 +106,7 @@ class Body:
             if all(self._names.index(name) in self._leg_joints for name in pair.joints)
         ]
         self._mode = _Mode.REST
-        self._last: Plan | None = None
-        self._before: Plan | None = None
+        self._sent: list[Plan] = []  # the last three, the newest first
 
     def _middle_places(self) -> Array:
         """Lower legs almost upright under a body at middle height, corner legs turned a little to the side."""
@@ -122,7 +122,7 @@ class Body:
     # ------------------------------------------------------------ what a Body is asked for
 
     def reset(self, now: Observation) -> None:
-        self._limb, self._last, self._before = Limb(self._robot), None, None
+        self._limb, self._sent = Limb(self._robot), []
         self._stay(_known(now))
         self._kept = self._stance.pose
         self._aimed: tuple[object, Array] | None = None
@@ -134,13 +134,13 @@ class Body:
     def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan:
         joints, velocity = _known(now), np.array(wish.velocity)
         velocity[np.abs(velocity) < NOTHING] = 0.0
-        off = self._last is not None and bool(
-            np.abs((joints - self._last.first)[self._leg_joints]).max() > SAME  # the guard sent something else
+        off = bool(self._sent) and bool(
+            np.abs((joints - self._sent[0].first)[self._leg_joints]).max() > SAME  # the guard sent something else
         )
         if end_by is None:
             self._halt = None
         elif self._halt is None:  # the limb stops where the ending has it
-            rest = self._last.ending[-1].joints if self._last else joints
+            rest = self._sent[0].ending[-1].joints if self._sent else joints
             self._halt = {self._names[i]: float(rest[i]) for i in self._others}
         if self._halt is not None:
             wish = replace(wish, joints=self._halt, within=self._dt)
@@ -176,9 +176,11 @@ class Body:
     def _take_over(self, joints: JointVector) -> None:
         """While walking the guard used another target than ours, for example the second of the plan before."""
         feet = self._legs.feet(joints[self._leg_joints])
-        down = self._stance.feet[:, 2] < 1e-6
+        down = self._stance.feet[:, 2] < LANDED
         pose = pose_over(feet[down])
-        self._stance = replace(self._stance, feet=from_body(feet, pose), pose=pose)
+        feet = from_body(feet, pose)
+        feet[down, 2] = 0.0
+        self._stance = replace(self._stance, feet=feet, pose=pose)
 
     def _end(self) -> None:
         if self._mode is not _Mode.ENDING:
@@ -192,10 +194,8 @@ class Body:
         times, places = np.zeros(1), start[None]
         late = 0.0  # how far along its way the robot is
         nearest = math.inf
-        # When our last plan came too late, the guard goes on with the one before.
-        for plan in (self._last, self._before if off else None):
-            if plan is None:
-                continue
+        # When our plans came too late, the guard goes on with one before; after two of them it plays its ending.
+        for plan in self._sent if off else self._sent[:1]:
             knots = np.array([0.0, dt, *(dt + point.seconds for point in plan.ending)])
             rows = np.array([plan.first, plan.second, *(point.joints for point in plan.ending)])[:, self._leg_joints]
             grid = np.arange(0.0, knots[-1] + dt, dt) if off else np.zeros(1)
@@ -379,7 +379,7 @@ class Body:
 
     def _stands(self, stance: _Stance) -> bool:
         """The feet on the floor carry the center of mass with something to spare."""
-        feet = stance.feet[stance.feet[:, 2] < 1e-3] - from_body(self._center, stance.pose)
+        feet = stance.feet[stance.feet[:, 2] < LANDED] - from_body(self._center, stance.pose)
         return bool((feet[:, :2] @ AROUND).max(0, initial=-1.0).min() > SPARE)
 
     def _fit(self, velocity: Array) -> tuple[Array, float]:
@@ -498,7 +498,7 @@ class Body:
         return slow and self._rules.broken(joints, rows, times) is None
 
     def _send(self, plan: Plan) -> Plan:
-        self._before, self._last = self._last, plan
+        self._sent = [plan, *self._sent[:2]]
         return plan
 
 
