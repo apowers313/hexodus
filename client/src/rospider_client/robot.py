@@ -1,0 +1,368 @@
+"""Robot and Control: reading, stopping and driving (section 12.2)."""
+
+import contextlib
+import math
+import threading
+import time
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
+from types import TracebackType
+from typing import Any, Self
+
+from rospider_client import model
+from rospider_client.errors import ConnectionLost, ControlLost, HeldByOther, OutOfLimits, Refused, RobotError
+from rospider_client.link import Lease, Link, find_address, find_key
+from rospider_client.model import Description, Event, Moved, State, Velocity
+from rospider_client.path import WITHIN, JointPath, check_joints, shortest
+from rospider_client.sensors import Camera, Lidar, Sensor
+
+PERIOD = 0.05  # seconds between two wishes of a waiting call
+ANSWER = 0.5  # seconds: a wish is not valid for longer
+STOP_ANSWER = 1.0
+SLOW_ANSWER = 10.0  # all joints are read first, or a movement settles
+INTERRUPTED = 2.0  # seconds the robot gets to come to rest after Ctrl-C
+ASSISTANT_ASKS = 65.0  # the robot answers after 60 s at the latest
+
+Pose = tuple[float, float, float]
+Wish = dict[str, object]
+
+
+class Robot:
+    """address: the argument, else ROSPIDER_ADDRESS, else the local socket.
+    key: the argument, else ROSPIDER_KEY, else the file ~/.config/rospider/key.
+    Reading needs no control. Several threads may read at once."""
+
+    description: Description
+
+    def __init__(self, address: str | None = None, key: str | None = None) -> None:
+        self._link = Link(find_address(address), find_key(key))
+        self._control: Control | None = None
+        try:
+            robot, urdf = self._link.http("GET", "robot").json(), self._link.http("GET", "robot/urdf").text
+            self.description = model.description(robot, urdf, self._link.hello["joints"])
+        except BaseException:
+            self._link.close()
+            raise
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, t: type[BaseException] | None, e: BaseException | None, tb: TracebackType | None) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Gives control back, if there is any, and ends the connection."""
+        try:
+            if self._control:
+                self._control.release()
+        finally:
+            self._link.close()
+
+    # ------------------------------------------------------------ reading
+
+    def state(self) -> State:
+        """The newest. It has seen every command that was answered before this call."""
+        link, answered = self._link, self._link.answered
+        link.check()  # an old state would mislead
+        link.wait(lambda: link.state["now"] > answered)
+        return model.state(link.state)
+
+    def states(self, rate: float = 10) -> Iterator[State]:
+        """`rate` a second, up to 30. The newest wins: a slow loop skips some."""
+        if not 0 < rate <= 30:
+            raise ValueError("rate is a number of states a second, above 0 and up to 30")
+        return self._states(1 / rate)
+
+    def _states(self, period: float) -> Iterator[State]:
+        link, half_round = self._link, self._link.hello["round_seconds"] / 2
+        last, due = -1, -math.inf
+
+        def is_due() -> bool:
+            return link.state["round"] != last and link.state["now"] >= due - half_round
+
+        while True:
+            try:
+                link.check()
+                link.wait(is_due)
+            except ConnectionLost:
+                if link.closed:
+                    return
+                raise
+            state = link.state
+            last, now = state["round"], state["now"]
+            due = due + period if due + period > now else now + period
+            yield model.state(state)
+
+    def events(self) -> Iterator[Event]:
+        """From now on; none is skipped."""
+        return self._link.events()
+
+    def now(self) -> float:
+        """The robot's clock; on the robot equal to time.monotonic()."""
+        return self._link.now()
+
+    # ------------------------------------------------------------ sensors
+
+    def sensor(self, name: str) -> Sensor:
+        if name not in self.description.sensors:
+            has = ", ".join(self.description.sensors) or "none"
+            raise Refused(f"This robot has no sensor {name}. It has: {has}.", "not_supported")
+        return Sensor(name, lambda: self._link.connect(f"sensors/{name}"), self.now)
+
+    @property
+    def camera(self) -> Camera:
+        """The sensor named "camera"."""
+        return Camera(self.sensor("camera"))
+
+    @property
+    def lidar(self) -> Lidar:
+        """The sensor named "scan"."""
+        return Lidar(self.sensor("scan"))
+
+    # ------------------------------------------------------------ stopping and driving
+
+    def stop(self, reason: str = "") -> None:
+        """Returns when the stop is latched, not when the robot is at rest. Needs no control; from any thread.
+
+        Raises ConnectionLost without an answer within 1 s: the robot may still be moving."""
+        until = time.monotonic() + STOP_ANSWER
+        try:
+            self._link.request({"t": "stop", "reason": reason}, STOP_ANSWER)
+        except ConnectionLost:
+            rest = until - time.monotonic()
+            if self._link.closed or rest <= 0:
+                raise
+            self._link.http("POST", "stop", {"reason": reason}, rest)  # the connection was dead already: a new one
+
+    def control(self, name: str) -> "Control":
+        """Takes control at once, or raises HeldByOther. `name` is what others see: the program, never a person.
+
+        A Control this Robot gave before ends; the robot settles first."""
+        if self._control:
+            self._control.release()
+        try:
+            self._link.request({"t": "take", "name": name}, SLOW_ANSWER)
+        except HeldByOther as held:
+            if held.holder == model.Party("program", name):
+                held.args = (f"{held} It may be an earlier connection of this program.",)
+            raise
+        return self._controlled()
+
+    def _controlled(self) -> "Control":
+        lease = self._link.lease
+        if lease is None:  # it ended while the answer was on its way
+            raise ConnectionLost("Control ended at once", "no_lease")
+        self._control = Control(self, self._link, lease)
+        return self._control
+
+
+class AssistantRobot(Robot):
+    """For the assistant's key, which cannot take control: the owner gives it on a page."""
+
+    def ask(self, reason: str) -> "Control":
+        """Asks on every open page, and waits up to a minute. The robot is armed then.
+
+        Raises Refused, code not_allowed, when the owner says no, does not answer, or has no page open."""
+        self._link.request({"t": "ask", "reason": reason}, ASSISTANT_ASKS)
+        self._link.wait(lambda: self._link.lease, SLOW_ANSWER)
+        return self._controlled()
+
+
+class Control:
+    """The right to drive. One movement at a time: a second call from another thread raises RobotError, code "busy"."""
+
+    def __init__(self, robot: Robot, link: Link, lease: Lease) -> None:
+        self._robot, self._link, self._lease = robot, link, lease
+        self._moving = threading.Lock()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, t: type[BaseException] | None, e: BaseException | None, tb: TracebackType | None) -> None:
+        self.release()
+
+    def release(self) -> None:
+        """The robot settles, and control is given back. Silent when control has ended already."""
+        if self._lease.ended:
+            return
+        with contextlib.suppress(RobotError):  # whatever goes wrong here ends control as well
+            given_back = self._link.request({"t": "release"}, SLOW_ANSWER, self._lease)["now"]
+            self._link.end_lease({"error": "no_lease", "reason": "released", "message": "Control was given back."})
+            self._link.wait(lambda: self._at_rest(given_back), SLOW_ANSWER)
+
+    def arm(self) -> None:
+        """Allows motion. Nothing moves yet."""
+        self._link.request({"t": "arm"}, SLOW_ANSWER, self._lease)
+
+    # ------------------------------------------------------------ 1 wait
+
+    def stand(self) -> None:
+        """Stands up. Already standing: returns at once."""
+        with self._movement(lambda: self._wish({})):
+            begun = self._link.request({"t": "stand"}, SLOW_ANSWER, self._lease)["now"]
+            self._link.wait(lambda: self._at_rest(begun), None, self._lease)
+            if self._link.state["posture"] != "standing":
+                raise Refused("The robot did not finish standing up. Lie down, then try again.", "wrong_posture")
+
+    def lie_down(self) -> None:
+        """Lowers the body and lets the servos go. Control ends with it. Ctrl-C does not interrupt it; stop() does."""
+
+        def finish() -> None:
+            try:
+                self._link.wait(lambda: self._down(begun), None, self._lease)
+            except ControlLost as end:
+                if end.reason != "lay_down":
+                    raise
+
+        begun = math.inf
+        with self._movement(lambda: finish() if begun < math.inf else None):
+            begun = self._link.request({"t": "lie_down"}, SLOW_ANSWER, self._lease)["now"]
+            finish()
+
+    def walk(self, forward: float = 0, left: float = 0, turn: float = 0, *, seconds: float) -> Moved:
+        """Walks for that time, then comes to rest. seconds=0: only comes to rest, and keeps control."""
+        going: Wish = {"velocity": [float(forward), float(left), float(turn)]}
+        with self._movement(self._rest):
+            before = self._link.state["moved"]
+            commanded = self._play(lambda t: going if t < seconds else {}, seconds)
+            return Moved(commanded, _seen_from(before, self._link.state["moved"]))
+
+    def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None:
+        """Body height above the floor and tilt. Ctrl-C does not interrupt it; stop() does."""
+        parts = {"height": height, "roll": roll, "pitch": pitch}
+        wish: Wish = {"pose": {k: float(v) for k, v in parts.items() if v is not None}}
+        with self._movement(lambda: self._settle(wish)):
+            self._settle(wish)
+
+    def move_joints(self, joints: Mapping[str, float], *, seconds: float) -> None:
+        """All arrive together, after `seconds`, or later if a joint would be too fast."""
+        with self._movement(self._rest):
+            self._move(joints, seconds)
+
+    def follow(self, path: Sequence[tuple[float, Mapping[str, float]]]) -> None:
+        """Points of (seconds from the start, targets), straight lines between. Refused before it starts if too fast."""
+        with self._movement(self._rest):
+            names = {name for _, targets in path for name in targets}
+            self._follow(JointPath(path, self._commanded(names), self._robot.description.joints))
+
+    def gripper(self, opening: float) -> bool:
+        """0 closed, 1 open. True: it holds something."""
+        joints = self._robot.description.joints
+        found = [(name, joint.opening) for name, joint in joints.items() if joint.opening]
+        if not found:
+            raise Refused("This robot has no gripper.", "not_supported")
+        name, (closed, wide) = found[0]
+        if not 0 <= opening <= 1:
+            raise OutOfLimits(f"The gripper opens from 0, closed, to 1, open; not to {opening:g}.", name, (0.0, 1.0))
+        with self._movement(self._rest):
+            self._move({name: closed + opening * (wide - closed)}, 0)
+            return bool(self._link.state["gripped"])
+
+    # ------------------------------------------------------------ 2 stream
+
+    def drive(
+        self,
+        forward: float = 0,
+        left: float = 0,
+        turn: float = 0,
+        *,
+        height: float | None = None,
+        roll: float | None = None,
+        pitch: float | None = None,
+        joints: Mapping[str, float] | None = None,
+        within: float = 0.1,
+    ) -> Velocity:
+        """One wish for the whole robot, valid for half a second: call it 5 to 30 times a second.
+
+        What is not named keeps its last target. `within`: seconds in which the joints get there.
+        Returns the speed the robot accepted."""
+        wish: Wish = {"velocity": [float(forward), float(left), float(turn)], "within": within}
+        if pose := {k: float(v) for k, v in (("height", height), ("roll", roll), ("pitch", pitch)) if v is not None}:
+            wish["pose"] = pose
+        if joints:
+            check_joints(joints, self._robot.description.joints)
+            wish["joints"] = {name: float(target) for name, target in joints.items()}
+        with self._movement(lambda: None):
+            return Velocity(*self._wish(wish).get("velocity", wish["velocity"]))
+
+    # ------------------------------------------------------------ how a movement is played
+
+    @contextlib.contextmanager
+    def _movement(self, interrupted: Callable[[], object]) -> Generator[None]:
+        """One at a time. After Ctrl-C `interrupted` ends it. Then KeyboardInterrupt goes on; control stays."""
+        if not self._moving.acquire(blocking=False):
+            raise Refused("Another call of this program is moving the robot.", "busy")
+        try:
+            yield
+        except KeyboardInterrupt:
+            with contextlib.suppress(RobotError):
+                interrupted()
+            raise
+        finally:
+            self._moving.release()
+
+    def _wish(self, wish: Wish) -> dict[str, Any]:
+        return self._link.request({"t": "wish", **wish}, ANSWER, self._lease)
+
+    def _play(self, wish_at: Callable[[float], Wish], seconds: float) -> Pose:
+        """Sends the wish for each moment, then the last one until the robot is at rest. Returns the way of the accepted
+        speeds, seen from the start."""
+        x = y = heading = 0.0
+        begun = time.monotonic()
+        passed = 0.0
+        while passed < seconds:
+            vx, vy, turn = self._wish(wish_at(passed)).get("velocity", (0.0, 0.0, 0.0))
+            self._link.wait(lambda: False, min(PERIOD, max(0.0, begun + seconds - time.monotonic())), self._lease)
+            now = time.monotonic() - begun
+            step, passed = now - passed, now
+            middle = heading + turn * step / 2
+            x += (vx * math.cos(middle) - vy * math.sin(middle)) * step
+            y += (vx * math.sin(middle) + vy * math.cos(middle)) * step
+            heading += turn * step
+        self._settle(wish_at(seconds))
+        return (x, y, heading)
+
+    def _settle(self, wish: Wish, limit: float = math.inf) -> None:
+        """Repeats a wish until the robot is at rest."""
+        until = time.monotonic() + limit
+        begun = self._wish(wish)["now"]
+        while not self._link.wait(lambda: self._at_rest(begun), PERIOD, self._lease) and time.monotonic() < until:
+            self._wish(wish)
+
+    def _rest(self) -> None:
+        self._settle({}, INTERRUPTED)
+
+    def _at_rest(self, since: float) -> bool:
+        state = self._link.state
+        return state["now"] > since and not state.get("playing") and state["status"] not in ("moving", "settling")
+
+    def _down(self, since: float) -> bool:
+        state = self._link.state
+        return self._at_rest(since) and state["status"] != "lying_down" and state["force"] == "limp"
+
+    def _commanded(self, names: set[str]) -> dict[str, float]:
+        """Where these joints are held now; for one that is not held, where it was measured."""
+        order, state = self._link.hello["joints"], self._link.state
+        found: dict[str, float] = {}
+        for name in names & set(order):
+            place = order.index(name)
+            angle = state["commanded"][place]
+            angle = state["measured"][place] if angle is None else angle
+            if angle is None:
+                raise Refused(f"Nobody knows where {name} is: it does not answer.", "joint_silent")
+            found[name] = angle
+        return found
+
+    def _move(self, targets: Mapping[str, float], seconds: float) -> None:
+        joints = self._robot.description.joints
+        check_joints(targets, joints)
+        start = self._commanded(set(targets))
+        self._follow(JointPath([(max(seconds, shortest(targets, start, joints), WITHIN), targets)], start, joints))
+
+    def _follow(self, path: JointPath) -> None:
+        self._play(lambda t: {"joints": path.at(t + WITHIN)}, path.seconds)
+
+
+def _seen_from(start: Sequence[float], end: Sequence[float]) -> Pose:
+    dx, dy, turned = (b - a for a, b in zip(start, end, strict=True))
+    c, s = math.cos(start[2]), math.sin(start[2])
+    return (c * dx + s * dy, c * dy - s * dx, turned)

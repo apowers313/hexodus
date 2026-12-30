@@ -61,7 +61,7 @@ ROSPIDER_WHEEL = true
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-src = ["src", "client/src", "tests"]
+src = ["src", "client/src", "client/tests", "tests"]
 extend-exclude = ["third_party", "tmp", "ros", "docs", "*.md"]
 
 [tool.ruff.lint]
@@ -70,7 +70,7 @@ select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "C4", "PTH", "RET", "RUF", "SI
 [tool.pyright]
 include = ["src", "client", "tests", "robots", "tools"]
 exclude = ["**/node_modules", "**/__pycache__", ".venv", "tmp", "build"]
-extraPaths = ["src", "client/src"]
+extraPaths = ["src", "client/src", "client/tests"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 venvPath = "."
@@ -78,6 +78,7 @@ venv = ".venv"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "client/tests"]
+pythonpath = ["client/tests"]  # fake_robot.py, also for the assistant's tools
 addopts = "--strict-markers -q --import-mode=importlib"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
