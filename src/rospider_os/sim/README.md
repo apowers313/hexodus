@@ -44,8 +44,9 @@ with Simulation(physics=False) as robot:  # ready when the block begins
 **The block fails when the guard broke a rule**, whatever the test is about: a target outside the limits in force, a pair of
 joints beyond its shared limit, a step larger than the joint's speed allows, a target for a limp servo whose position nobody
 had asked for or while the guard says that the robot is limp, and packets that must never be sent, such as one that changes
-a servo's number. `robot.hardware.late` is the longest time by which this computer was late; repeat a run in which it is
-more than a round.
+a servo's number. A test that fails also says by how much this computer was late
+(`robot.hardware.late`). A reading that comes 2.3 ms late already counts as a silent servo, so on an overloaded computer
+arming can be refused. Repeat such a run.
 
 ## The parts
 

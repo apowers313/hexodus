@@ -418,6 +418,11 @@ class Simulation:
     ) -> None:
         if problem:  # what the test found comes first; the judge adds to it
             problem.add_note(f"Logs of the simulated robot: {self.logs}")
+            rounds = self.witness.state.get("counters", {}).get("longest_round_us", 0) / 1000
+            problem.add_note(
+                f"This computer was late by up to {self.hardware.late * 1000:.0f} ms; longest round of the guard: "
+                f"{rounds:.0f} ms. A run that was late by more than a round does not count: repeat it"
+            )
             for violation in self.judge.violations:
                 problem.add_note(f"The guard broke a rule: {violation.text}")
             self.abandon()
