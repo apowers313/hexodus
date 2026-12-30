@@ -1,0 +1,165 @@
+"""The robot files, their compiled copies and drawings."""
+
+import importlib.util
+import math
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+import pytest
+
+from rospider_os import robotfile
+from rospider_os.paths import TREE
+from rospider_os.robotfile import Leg, RobotFile, __main__, as_json, describe, load, load_robot
+from rospider_os.tomlfile import FileRefused
+
+FILES = [*sorted(TREE.glob("robots/*/robot.toml")), *sorted(TREE.glob("tests/robots/*/robot.toml"))]
+FLOOR_TO_HIPS_LYING = 0.017  # meters: the belly of the ROSpider lies on the floor
+
+
+def foot(leg: Leg, a: float, b: float, c: float) -> tuple[float, float, float]:
+    """The formula in the documentation of Leg."""
+    direction, upper, lower = leg.zero[0] + a, leg.zero[1] + b, leg.zero[2] + b + c
+    l0, l1, l2 = leg.lengths
+    reach = l0 + l1 * math.cos(upper) + l2 * math.cos(lower)
+    x, y, z = leg.hip_at
+    return (
+        x + reach * math.cos(direction),
+        y + reach * math.sin(direction),
+        z + l1 * math.sin(upper) + l2 * math.sin(lower),
+    )
+
+
+@pytest.mark.parametrize("path", FILES, ids=str)
+def test_compiled_copy_is_current(path: Path) -> None:
+    """If this fails: tools/dev python -m rospider_os.robotfile compile PATH"""
+    robot = load(path)
+    assert path.with_suffix(".json").read_text(encoding="utf-8") == as_json(robot)
+    assert RobotFile.model_validate_json(as_json(robot)) == robot
+    assert "*" not in as_json(robot)
+
+
+@pytest.mark.parametrize("path", FILES, ids=str)
+def test_drawing_has_the_same_joints(path: Path) -> None:
+    robot, root = load(path), ET.parse(path.with_suffix(".urdf")).getroot()
+    drawn = {
+        j.get("name"): j.find("limit")
+        for j in root.iter("joint")
+        if j.get("type") != "fixed" and j.find("mimic") is None
+    }
+    links = {link.get("name") for link in root.iter("link")}
+    assert list(drawn) == [j.name for j in robot.joint] or set(drawn) == {j.name for j in robot.joint}
+    for joint in robot.joint:
+        limit = drawn[joint.name]
+        assert limit is not None
+        assert (float(limit.get("lower", "")), float(limit.get("upper", ""))) == joint.limits
+        assert float(limit.get("velocity", "")) == joint.speed
+    assert {s.frame for s in robot.sensor} <= links
+    assert "base_link" in links
+
+
+def test_drawing_of_the_rospider_is_current() -> None:
+    """If this fails: tools/dev python robots/rospider/make_urdf.py"""
+    folder = TREE / "robots/rospider"
+    spec = importlib.util.spec_from_file_location("make_urdf", folder / "make_urdf.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.draw(load_robot("rospider")) == robotfile.urdf_text("rospider")
+
+
+def test_drawing_and_leg_formula_agree() -> None:
+    robot = load_robot("rospider")
+    root = ET.fromstring(robotfile.urdf_text("rospider"))
+    joints = {j.get("name"): j for j in root.iter("joint")}
+
+    def numbers(joint: str, name: str) -> list[float]:
+        origin = joints[joint].find("origin")
+        assert origin is not None
+        return [float(n) for n in origin.get(name, "").split()]
+
+    for leg in robot.leg:
+        hip, upper, lower = leg.joints
+        assert numbers(hip, "xyz") == pytest.approx(leg.hip_at)
+        assert numbers(hip, "rpy")[2] == pytest.approx(leg.zero[0])
+        assert numbers(upper, "rpy")[1] == pytest.approx(-leg.zero[1])
+        assert numbers(lower, "rpy")[1] == pytest.approx(leg.zero[1] - leg.zero[2])
+        reached = [numbers(upper, "xyz")[0], numbers(lower, "xyz")[0], numbers(f"{leg.name}_foot_mount", "xyz")[0]]
+        assert reached == pytest.approx(leg.lengths)
+
+
+def test_rospider_stands_up_with_level_feet_that_do_not_slide() -> None:
+    robot = load_robot("rospider")
+    legs = describe(robot, "").legs
+    pose: dict[str, float] = {}
+    places: list[list[tuple[float, float, float]]] = []
+    for step in robot.pose_list.stand:
+        pose |= step.joints
+        places.append([foot(leg, *(pose[j] for j in leg.joints)) for leg in legs])
+    lifted, *on_floor = places
+    assert all(z > -FLOOR_TO_HIPS_LYING + 0.01 for _, _, z in lifted)
+    heights: list[float] = []
+    for feet in on_floor:
+        assert max(z for *_, z in feet) - min(z for *_, z in feet) < 1e-3
+        heights.append(-feet[0][2])
+        for now, before in zip(feet, on_floor[0], strict=True):
+            assert math.dist(now[:2], before[:2]) < 1e-3
+    assert heights == sorted(heights)
+    assert heights[0] == pytest.approx(FLOOR_TO_HIPS_LYING, abs=0.002)
+    assert robot.body.pose
+    assert robot.body.pose.height[0] < heights[-1] < robot.body.pose.height[1]
+
+
+def test_rospider_lies_down_the_same_way() -> None:
+    robot = load_robot("rospider")
+    legs = {j for leg in robot.leg for j in leg.joints}
+    up = [{k: v for k, v in s.joints.items() if k in legs} for s in robot.pose_list.stand[1:]]
+    down = [{k: v for k, v in s.joints.items() if k in legs} for s in robot.pose_list.lie_down]
+    hips = {k for k in legs if k.endswith("hip")}
+    assert [{k: v for k, v in s.items() if k not in hips} for s in down] == up[::-1]
+
+
+def test_actions_follow_from_the_file() -> None:
+    assert load_robot("rospider").actions() == ["walk", "pose", "stand", "lie_down", "joints", "gripper"]
+    assert load_robot("small").actions() == ["stand", "lie_down"]
+
+
+CHANGES = {
+    'format = 1': ('format = 2', "format"),
+    'name = "fl_lift"': ('name = "fl_swing"', "twice"),
+    'limits = [-0.8, 0.8]': ("limits = [0.8, -0.8]", "lowest value"),
+    'joints = ["fl_swing", "bl_swing"]': ('joints = ["fl_swing", "xx"]', "xx is not a joint"),
+    '"*_lift" = -0.4': ('"*_lift" = -1.4', "outside the limits"),
+    '"*_swing" = 0.0, "*_lift" = 0.6': ('"*_foot" = 0.0', "fits no joint"),
+    'battery = false': ("battery = true", "battery needs"),
+    'speed = 4.0': ("speed = -4.0", "more than 0"),
+    'driver = "rospider_board"': ('driver = "rospider_board"\nmotion = "legged"', "needs max_speed"),
+    'usb = "1a86:55d4"': ('usb = ', "cannot be understood"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("old", CHANGES)
+def test_mistake_is_told_with_its_line(old: str, tmp_path: Path) -> None:
+    text = (TREE / "tests/robots/small/robot.toml").read_text(encoding="utf-8")
+    new, said = CHANGES[old]
+    assert old in text
+    path = tmp_path / "robot.toml"
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    with pytest.raises(FileRefused) as refused:
+        load(path)
+    mistake = refused.value.mistakes[0]
+    assert said in str(mistake)
+    line = text[: text.index(old)].count("\n") + 1
+    if "motion" in new:  # what is missing is missing in [body]
+        line = text[: text.index("[body]")].count("\n") + 2
+    if "battery" in new:  # and here in the table, one line up
+        line -= 1
+    assert mistake.line == line
+    assert __main__.main(["check", str(path)]) == 1
+
+
+def test_command_line(tmp_path: Path) -> None:
+    path = tmp_path / "robot.toml"
+    path.write_bytes((TREE / "tests/robots/small/robot.toml").read_bytes())
+    assert __main__.main(["compile", str(path)]) == 0
+    assert (tmp_path / "robot.json").read_bytes() == (TREE / "tests/robots/small/robot.json").read_bytes()
+    assert __main__.main([]) == 2

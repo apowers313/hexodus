@@ -1,0 +1,15 @@
+{
+ "channels": ["ros.sock.in"],
+ "examples": [
+  {"name": "hello with a name", "error": null, "message": {"t": "hello", "v": 1, "name": "laptop"}},
+  {"name": "hello without states", "error": null, "message": {"t": "hello", "v": 1, "state": false}},
+  {"name": "take under a new name", "error": null, "message": {"t": "take", "v": 1, "seen": 88213, "name": "nav2"}},
+  {"name": "hello with a kind", "error": "bad_message", "message": {"t": "hello", "v": 1, "kind": "page", "name": "x"}},
+  {"name": "stop in the name of another", "error": "bad_message", "message": {"t": "stop", "v": 1, "by": {"kind": "page", "name": "x"}}},
+  {"name": "allow_assistant", "error": "not_allowed", "message": {"t": "allow_assistant", "v": 1, "seen": 88213, "client": 4}},
+  {"name": "motors_off", "error": "not_allowed", "message": {"t": "motors_off", "v": 1, "seen": 88213}},
+  {"name": "clear_stop", "error": "not_allowed", "message": {"t": "clear_stop", "v": 1, "seen": 88213}},
+  {"name": "end_permission", "error": "not_allowed", "message": {"t": "end_permission", "v": 1}},
+  {"name": "ask", "error": "not_allowed", "message": {"t": "ask", "v": 1, "reason": "x"}}
+ ]
+}

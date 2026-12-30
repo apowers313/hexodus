@@ -1,0 +1,11 @@
+#!/bin/sh
+# tools/sandbox/enter COMMAND...: runs a command in Ubuntu 26.04 with ROS 2 Lyrical. Needs no root.
+# The project is at /src. Made by tools/sandbox/setup in .tools/sandbox/root.
+root=$(cd "$(dirname "$0")/../.." && pwd)
+[ -d "$root/.tools/sandbox/root/usr" ] || { echo "tools/sandbox/enter: run tools/sandbox/setup first" >&2; exit 1; }
+exec env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 TERM=dumb PROJECT="$root" \
+  unshare --map-root-user --mount --pid --fork --kill-child sh -c '
+    inside="$PROJECT/.tools/sandbox/root"
+    mkdir -p "$inside/src"
+    mount --rbind /proc "$inside/proc" && mount --rbind /dev "$inside/dev" && mount --rbind "$PROJECT" "$inside/src" &&
+    exec chroot "$inside" "$@"' sh "$@"

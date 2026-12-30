@@ -1,0 +1,20 @@
+{
+ "channels": ["update.sock.in"],
+ "examples": [
+  {"name": "status", "error": null, "message": {"t": "status"}},
+  {"name": "check", "error": null, "message": {"t": "check"}},
+  {"name": "install", "error": null, "message": {"t": "install", "version": "1.3.0"}},
+  {"name": "go_back", "error": null, "message": {"t": "go_back"}},
+  {"name": "restart", "error": null, "message": {"t": "restart"}},
+  {"name": "power_off", "error": null, "message": {"t": "power_off"}},
+  {"name": "logs", "error": null, "message": {"t": "logs"}},
+  {"name": "unknown type", "error": "bad_message", "message": {"t": "format"}},
+  {"name": "unknown field", "error": "bad_message", "message": {"t": "status", "v": 1}},
+  {"name": "no version", "error": "bad_message", "message": {"t": "install"}},
+  {"name": "version with a path", "error": "bad_message", "message": {"t": "install", "version": "../1.0"}},
+  {"name": "version with two numbers", "error": "bad_message", "message": {"t": "install", "version": "1.3"}},
+  {"name": "version with a leading zero", "error": "bad_message", "message": {"t": "install", "version": "01.3.0"}},
+  {"name": "version with a line break", "error": "bad_message", "message": {"t": "install", "version": "1.3.0\n"}},
+  {"name": "not JSON", "error": "bad_message", "text": "status"}
+ ]
+}

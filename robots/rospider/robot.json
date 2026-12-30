@@ -1,0 +1,1241 @@
+{
+ "format": 1,
+ "name": "rospider",
+ "title": "ROSpider",
+ "driver": "rospider_board",
+ "motion": "legged",
+ "rounds_per_second": 30,
+ "device": {
+  "board": {
+   "usb": "1a86:55d4",
+   "imu_axes": [
+    "y",
+    "-x",
+    "z"
+   ]
+  },
+  "lidar": {
+   "port": "header-serial"
+  }
+ },
+ "joint": [
+  {
+   "name": "lf_hip",
+   "title": "Left front hip",
+   "kind": "position",
+   "number": 5,
+   "wire": {
+    "servo": 5,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -0.6,
+    0.6
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "forward",
+    "back"
+   ]
+  },
+  {
+   "name": "lf_upper",
+   "title": "Left front upper leg",
+   "kind": "position",
+   "number": 3,
+   "wire": {
+    "servo": 3,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -0.6,
+    1.9
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "down",
+    "up"
+   ]
+  },
+  {
+   "name": "lf_lower",
+   "title": "Left front knee",
+   "kind": "position",
+   "number": 1,
+   "wire": {
+    "servo": 1,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -1.5,
+    1.2
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "in",
+    "out"
+   ]
+  },
+  {
+   "name": "lm_hip",
+   "title": "Left middle hip",
+   "kind": "position",
+   "number": 11,
+   "wire": {
+    "servo": 11,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -0.6,
+    0.6
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "forward",
+    "back"
+   ]
+  },
+  {
+   "name": "lm_upper",
+   "title": "Left middle upper leg",
+   "kind": "position",
+   "number": 9,
+   "wire": {
+    "servo": 9,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -0.6,
+    1.9
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "down",
+    "up"
+   ]
+  },
+  {
+   "name": "lm_lower",
+   "title": "Left middle knee",
+   "kind": "position",
+   "number": 7,
+   "wire": {
+    "servo": 7,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -1.5,
+    1.2
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "in",
+    "out"
+   ]
+  },
+  {
+   "name": "lr_hip",
+   "title": "Left rear hip",
+   "kind": "position",
+   "number": 17,
+   "wire": {
+    "servo": 17,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -0.6,
+    0.6
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "forward",
+    "back"
+   ]
+  },
+  {
+   "name": "lr_upper",
+   "title": "Left rear upper leg",
+   "kind": "position",
+   "number": 15,
+   "wire": {
+    "servo": 15,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -0.6,
+    1.9
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "down",
+    "up"
+   ]
+  },
+  {
+   "name": "lr_lower",
+   "title": "Left rear knee",
+   "kind": "position",
+   "number": 13,
+   "wire": {
+    "servo": 13,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -1.5,
+    1.2
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "in",
+    "out"
+   ]
+  },
+  {
+   "name": "rf_hip",
+   "title": "Right front hip",
+   "kind": "position",
+   "number": 6,
+   "wire": {
+    "servo": 6,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -0.6,
+    0.6
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "back",
+    "forward"
+   ]
+  },
+  {
+   "name": "rf_upper",
+   "title": "Right front upper leg",
+   "kind": "position",
+   "number": 4,
+   "wire": {
+    "servo": 4,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -0.6,
+    1.9
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "down",
+    "up"
+   ]
+  },
+  {
+   "name": "rf_lower",
+   "title": "Right front knee",
+   "kind": "position",
+   "number": 2,
+   "wire": {
+    "servo": 2,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -1.5,
+    1.2
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "in",
+    "out"
+   ]
+  },
+  {
+   "name": "rm_hip",
+   "title": "Right middle hip",
+   "kind": "position",
+   "number": 12,
+   "wire": {
+    "servo": 12,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -0.6,
+    0.6
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "back",
+    "forward"
+   ]
+  },
+  {
+   "name": "rm_upper",
+   "title": "Right middle upper leg",
+   "kind": "position",
+   "number": 10,
+   "wire": {
+    "servo": 10,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -0.6,
+    1.9
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "down",
+    "up"
+   ]
+  },
+  {
+   "name": "rm_lower",
+   "title": "Right middle knee",
+   "kind": "position",
+   "number": 8,
+   "wire": {
+    "servo": 8,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -1.5,
+    1.2
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "in",
+    "out"
+   ]
+  },
+  {
+   "name": "rr_hip",
+   "title": "Right rear hip",
+   "kind": "position",
+   "number": 18,
+   "wire": {
+    "servo": 18,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -0.6,
+    0.6
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "back",
+    "forward"
+   ]
+  },
+  {
+   "name": "rr_upper",
+   "title": "Right rear upper leg",
+   "kind": "position",
+   "number": 16,
+   "wire": {
+    "servo": 16,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -0.6,
+    1.9
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "down",
+    "up"
+   ]
+  },
+  {
+   "name": "rr_lower",
+   "title": "Right rear knee",
+   "kind": "position",
+   "number": 14,
+   "wire": {
+    "servo": 14,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -1.5,
+    1.2
+   ],
+   "speed": 3.3,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "in",
+    "out"
+   ]
+  },
+  {
+   "name": "limb_yaw",
+   "title": "Base turn",
+   "kind": "position",
+   "number": 19,
+   "wire": {
+    "servo": 19,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -2.0,
+    2.0
+   ],
+   "speed": 2.0,
+   "group": "limb",
+   "direct": true,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "right",
+    "left"
+   ]
+  },
+  {
+   "name": "limb_shoulder",
+   "title": "Shoulder",
+   "kind": "position",
+   "number": 20,
+   "wire": {
+    "servo": 20,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -1.6,
+    1.5
+   ],
+   "speed": 2.0,
+   "group": "limb",
+   "direct": true,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 70.0,
+    "lie_down": 80.0
+   },
+   "words": [
+    "forward",
+    "back"
+   ]
+  },
+  {
+   "name": "limb_elbow",
+   "title": "Elbow",
+   "kind": "position",
+   "number": 21,
+   "wire": {
+    "servo": 21,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -1.88,
+    1.88
+   ],
+   "speed": 2.0,
+   "group": "limb",
+   "direct": true,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 55.0,
+    "lie_down": 65.0
+   },
+   "words": [
+    "forward",
+    "back"
+   ]
+  },
+  {
+   "name": "limb_wrist",
+   "title": "Wrist tilt",
+   "kind": "position",
+   "number": 22,
+   "wire": {
+    "servo": 22,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -1.75,
+    1.9
+   ],
+   "speed": 2.0,
+   "group": "limb",
+   "direct": true,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 55.0,
+    "lie_down": 65.0
+   },
+   "words": [
+    "forward",
+    "back"
+   ]
+  },
+  {
+   "name": "limb_roll",
+   "title": "Wrist turn",
+   "kind": "position",
+   "number": 23,
+   "wire": {
+    "servo": 23,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -1.88,
+    1.88
+   ],
+   "speed": 2.0,
+   "group": "limb",
+   "direct": true,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 55.0,
+    "lie_down": 65.0
+   },
+   "words": [
+    "right",
+    "left"
+   ]
+  },
+  {
+   "name": "gripper",
+   "title": "Gripper",
+   "kind": "position",
+   "number": 24,
+   "wire": {
+    "servo": 24,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -0.5,
+    0.74
+   ],
+   "speed": 2.0,
+   "group": "gripper",
+   "direct": true,
+   "keep_within": 0.1,
+   "blocked_at": 0.087,
+   "zero_within": 0.02,
+   "temperature": {
+    "warn": 55.0,
+    "lie_down": 65.0
+   },
+   "gripper": {
+    "closed": -0.5,
+    "open": 0.74,
+    "squeeze": 0.07
+   },
+   "words": [
+    "close",
+    "open"
+   ]
+  }
+ ],
+ "pair_limit": [
+  {
+   "joints": [
+    "lf_hip",
+    "lm_hip"
+   ],
+   "factors": [
+    1.0,
+    -1.0
+   ],
+   "max": 0.9
+  },
+  {
+   "joints": [
+    "lm_hip",
+    "lr_hip"
+   ],
+   "factors": [
+    1.0,
+    -1.0
+   ],
+   "max": 0.9
+  },
+  {
+   "joints": [
+    "rm_hip",
+    "rf_hip"
+   ],
+   "factors": [
+    1.0,
+    -1.0
+   ],
+   "max": 0.9
+  },
+  {
+   "joints": [
+    "rr_hip",
+    "rm_hip"
+   ],
+   "factors": [
+    1.0,
+    -1.0
+   ],
+   "max": 0.9
+  }
+ ],
+ "leg": [
+  {
+   "name": "lf",
+   "title": "Left front",
+   "joints": [
+    "lf_hip",
+    "lf_upper",
+    "lf_lower"
+   ],
+   "hip_at": [
+    0.0932,
+    0.051,
+    0.0012
+   ],
+   "lengths": [
+    0.045,
+    0.0771,
+    0.1246
+   ],
+   "zero": [
+    0.7854,
+    -0.389,
+    -1.4914
+   ]
+  },
+  {
+   "name": "lm",
+   "title": "Left middle",
+   "joints": [
+    "lm_hip",
+    "lm_upper",
+    "lm_lower"
+   ],
+   "hip_at": [
+    0.0,
+    0.0735,
+    0.0012
+   ],
+   "lengths": [
+    0.045,
+    0.0771,
+    0.1246
+   ],
+   "zero": [
+    1.5708,
+    -0.389,
+    -1.4914
+   ]
+  },
+  {
+   "name": "lr",
+   "title": "Left rear",
+   "joints": [
+    "lr_hip",
+    "lr_upper",
+    "lr_lower"
+   ],
+   "hip_at": [
+    -0.0932,
+    0.051,
+    0.0012
+   ],
+   "lengths": [
+    0.045,
+    0.0771,
+    0.1246
+   ],
+   "zero": [
+    2.3562,
+    -0.389,
+    -1.4914
+   ]
+  },
+  {
+   "name": "rf",
+   "title": "Right front",
+   "joints": [
+    "rf_hip",
+    "rf_upper",
+    "rf_lower"
+   ],
+   "hip_at": [
+    0.0932,
+    -0.051,
+    0.0012
+   ],
+   "lengths": [
+    0.045,
+    0.0771,
+    0.1246
+   ],
+   "zero": [
+    -0.7854,
+    -0.389,
+    -1.4914
+   ]
+  },
+  {
+   "name": "rm",
+   "title": "Right middle",
+   "joints": [
+    "rm_hip",
+    "rm_upper",
+    "rm_lower"
+   ],
+   "hip_at": [
+    0.0,
+    -0.0735,
+    0.0012
+   ],
+   "lengths": [
+    0.045,
+    0.0771,
+    0.1246
+   ],
+   "zero": [
+    -1.5708,
+    -0.389,
+    -1.4914
+   ]
+  },
+  {
+   "name": "rr",
+   "title": "Right rear",
+   "joints": [
+    "rr_hip",
+    "rr_upper",
+    "rr_lower"
+   ],
+   "hip_at": [
+    -0.0932,
+    -0.051,
+    0.0012
+   ],
+   "lengths": [
+    0.045,
+    0.0771,
+    0.1246
+   ],
+   "zero": [
+    -2.3562,
+    -0.389,
+    -1.4914
+   ]
+  }
+ ],
+ "body": {
+  "outline": [
+   [
+    0.111,
+    0.04
+   ],
+   [
+    0.111,
+    -0.04
+   ],
+   [
+    0.07,
+    -0.084
+   ],
+   [
+    -0.07,
+    -0.084
+   ],
+   [
+    -0.112,
+    -0.04
+   ],
+   [
+    -0.112,
+    0.04
+   ],
+   [
+    -0.07,
+    0.084
+   ],
+   [
+    0.07,
+    0.084
+   ]
+  ],
+  "max_ending": 0.9,
+  "step_cycle": 2.4,
+  "max_tilt": 0.61,
+  "posture_within": 0.35,
+  "max_speed": {
+   "x": 0.15,
+   "y": 0.1,
+   "turn": 0.5
+  },
+  "pose": {
+   "height": [
+    0.06,
+    0.125
+   ],
+   "roll": [
+    -0.15,
+    0.15
+   ],
+   "pitch": [
+    -0.15,
+    0.15
+   ]
+  }
+ },
+ "pose_list": {
+  "stand": [
+   {
+    "seconds": 1.5,
+    "joints": {
+     "lf_hip": 0.126,
+     "lf_upper": 1.85,
+     "lf_lower": -0.9,
+     "lm_hip": 0.0,
+     "lm_upper": 1.85,
+     "lm_lower": -0.9,
+     "lr_hip": -0.126,
+     "lr_upper": 1.85,
+     "lr_lower": -0.9,
+     "rf_hip": -0.126,
+     "rf_upper": 1.85,
+     "rf_lower": -0.9,
+     "rm_hip": 0.0,
+     "rm_upper": 1.85,
+     "rm_lower": -0.9,
+     "rr_hip": 0.126,
+     "rr_upper": 1.85,
+     "rr_lower": -0.9
+    }
+   },
+   {
+    "seconds": 0.6,
+    "joints": {
+     "lf_upper": 1.821,
+     "lf_lower": -1.19,
+     "lm_upper": 1.821,
+     "lm_lower": -1.19,
+     "lr_upper": 1.821,
+     "lr_lower": -1.19,
+     "rf_upper": 1.821,
+     "rf_lower": -1.19,
+     "rm_upper": 1.821,
+     "rm_lower": -1.19,
+     "rr_upper": 1.821,
+     "rr_lower": -1.19
+    }
+   },
+   {
+    "seconds": 0.7,
+    "joints": {
+     "lf_upper": 1.447,
+     "lf_lower": -1.077,
+     "lm_upper": 1.447,
+     "lm_lower": -1.077,
+     "lr_upper": 1.447,
+     "lr_lower": -1.077,
+     "rf_upper": 1.447,
+     "rf_lower": -1.077,
+     "rm_upper": 1.447,
+     "rm_lower": -1.077,
+     "rr_upper": 1.447,
+     "rr_lower": -1.077
+    }
+   },
+   {
+    "seconds": 0.6,
+    "joints": {
+     "lf_upper": 1.095,
+     "lf_lower": -0.904,
+     "lm_upper": 1.095,
+     "lm_lower": -0.904,
+     "lr_upper": 1.095,
+     "lr_lower": -0.904,
+     "rf_upper": 1.095,
+     "rf_lower": -0.904,
+     "rm_upper": 1.095,
+     "rm_lower": -0.904,
+     "rr_upper": 1.095,
+     "rr_lower": -0.904
+    }
+   },
+   {
+    "seconds": 0.6,
+    "joints": {
+     "lf_upper": 0.76,
+     "lf_lower": -0.677,
+     "lm_upper": 0.76,
+     "lm_lower": -0.677,
+     "lr_upper": 0.76,
+     "lr_lower": -0.677,
+     "rf_upper": 0.76,
+     "rf_lower": -0.677,
+     "rm_upper": 0.76,
+     "rm_lower": -0.677,
+     "rr_upper": 0.76,
+     "rr_lower": -0.677
+    }
+   }
+  ],
+  "lie_down": [
+   {
+    "seconds": 1.2,
+    "joints": {
+     "lf_hip": 0.126,
+     "lf_upper": 0.76,
+     "lf_lower": -0.677,
+     "lm_hip": 0.0,
+     "lm_upper": 0.76,
+     "lm_lower": -0.677,
+     "lr_hip": -0.126,
+     "lr_upper": 0.76,
+     "lr_lower": -0.677,
+     "rf_hip": -0.126,
+     "rf_upper": 0.76,
+     "rf_lower": -0.677,
+     "rm_hip": 0.0,
+     "rm_upper": 0.76,
+     "rm_lower": -0.677,
+     "rr_hip": 0.126,
+     "rr_upper": 0.76,
+     "rr_lower": -0.677,
+     "limb_yaw": 0.0,
+     "limb_shoulder": 0.92,
+     "limb_elbow": -1.55,
+     "limb_wrist": -1.47
+    }
+   },
+   {
+    "seconds": 0.6,
+    "joints": {
+     "lf_upper": 1.095,
+     "lf_lower": -0.904,
+     "lm_upper": 1.095,
+     "lm_lower": -0.904,
+     "lr_upper": 1.095,
+     "lr_lower": -0.904,
+     "rf_upper": 1.095,
+     "rf_lower": -0.904,
+     "rm_upper": 1.095,
+     "rm_lower": -0.904,
+     "rr_upper": 1.095,
+     "rr_lower": -0.904
+    }
+   },
+   {
+    "seconds": 0.6,
+    "joints": {
+     "lf_upper": 1.447,
+     "lf_lower": -1.077,
+     "lm_upper": 1.447,
+     "lm_lower": -1.077,
+     "lr_upper": 1.447,
+     "lr_lower": -1.077,
+     "rf_upper": 1.447,
+     "rf_lower": -1.077,
+     "rm_upper": 1.447,
+     "rm_lower": -1.077,
+     "rr_upper": 1.447,
+     "rr_lower": -1.077
+    }
+   },
+   {
+    "seconds": 0.8,
+    "joints": {
+     "lf_upper": 1.821,
+     "lf_lower": -1.19,
+     "lm_upper": 1.821,
+     "lm_lower": -1.19,
+     "lr_upper": 1.821,
+     "lr_lower": -1.19,
+     "rf_upper": 1.821,
+     "rf_lower": -1.19,
+     "rm_upper": 1.821,
+     "rm_lower": -1.19,
+     "rr_upper": 1.821,
+     "rr_lower": -1.19
+    }
+   }
+  ],
+  "rest_limb": [
+   {
+    "seconds": 1.5,
+    "joints": {
+     "limb_yaw": 0.0,
+     "limb_shoulder": 0.92,
+     "limb_elbow": -1.55,
+     "limb_wrist": -1.47
+    }
+   }
+  ]
+ },
+ "limb_pose": {
+  "carry": {
+   "limb_yaw": 0.0,
+   "limb_shoulder": 0.92,
+   "limb_elbow": -1.55,
+   "limb_wrist": -1.47,
+   "limb_roll": 0.0
+  },
+  "look_ahead": {
+   "limb_yaw": 0.0,
+   "limb_shoulder": 0.92,
+   "limb_elbow": -1.55,
+   "limb_wrist": -1.05,
+   "limb_roll": 0.0
+  },
+  "reach_forward": {
+   "limb_yaw": 0.0,
+   "limb_shoulder": -0.6,
+   "limb_elbow": -0.8,
+   "limb_wrist": -0.3,
+   "limb_roll": 0.0
+  },
+  "straight_up": {
+   "limb_yaw": 0.0,
+   "limb_shoulder": 0.0,
+   "limb_elbow": 0.0,
+   "limb_wrist": 0.0,
+   "limb_roll": 0.0
+  }
+ },
+ "sensor": [
+  {
+   "name": "scan",
+   "title": "Lidar",
+   "kinds": [
+    "scan"
+   ],
+   "socket": "lidar.sock",
+   "frame": "lidar_link",
+   "rate": 10.0,
+   "blind": [
+    [
+     2.094,
+     4.189
+    ]
+   ]
+  },
+  {
+   "name": "camera",
+   "title": "Camera",
+   "kinds": [
+    "color",
+    "gray",
+    "depth",
+    "features"
+   ],
+   "socket": "camera.sock",
+   "frame": "camera_color",
+   "rate": 10.0,
+   "blind": []
+  }
+ ],
+ "power": {
+  "lipo-3s": {
+   "battery": true,
+   "caution": 10.5,
+   "refuse_walk": 10.0,
+   "lie_down": 9.6,
+   "unlock": 11.1,
+   "power_off": 9.3
+  },
+  "bench-supply": {
+   "battery": false
+  }
+ },
+ "texts": {
+  "stop_button": "Button K1 on the control board",
+  "clear_button": "Button K2 on the control board, held for 2 seconds",
+  "supply_switch": "Power switch S1, on the right side of the robot"
+ }
+}

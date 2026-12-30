@@ -1,0 +1,230 @@
+<?xml version="1.0"?>
+<robot name="small">
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 0" />
+      <mass value="0.5" />
+      <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" />
+      <geometry>
+        <box size="0.12 0.08 0.03" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" />
+      <geometry>
+        <box size="0.12 0.08 0.03" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="fl_swing_link">
+    <inertial>
+      <origin xyz="0.01 0 0" />
+      <mass value="0.02" />
+      <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0.01 0 0" />
+      <geometry>
+        <box size="0.02 0.02 0.02" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.01 0 0" />
+      <geometry>
+        <box size="0.02 0.02 0.02" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="fl_swing" type="revolute">
+    <origin xyz="0.05 0.04 0" rpy="0 0 1.5708" />
+    <parent link="base_link" />
+    <child link="fl_swing_link" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.8" upper="0.8" effort="1" velocity="4" />
+  </joint>
+  <link name="fl_lift_link">
+    <inertial>
+      <origin xyz="0.035 0 0" />
+      <mass value="0.02" />
+      <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0.035 0 0" />
+      <geometry>
+        <box size="0.07 0.01 0.01" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.035 0 0" />
+      <geometry>
+        <box size="0.07 0.01 0.01" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="fl_lift" type="revolute">
+    <origin xyz="0.02 0 0" rpy="0 0 0" />
+    <parent link="fl_swing_link" />
+    <child link="fl_lift_link" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.0" upper="1.0" effort="1" velocity="4" />
+  </joint>
+  <link name="fr_swing_link">
+    <inertial>
+      <origin xyz="0.01 0 0" />
+      <mass value="0.02" />
+      <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0.01 0 0" />
+      <geometry>
+        <box size="0.02 0.02 0.02" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.01 0 0" />
+      <geometry>
+        <box size="0.02 0.02 0.02" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="fr_swing" type="revolute">
+    <origin xyz="0.05 -0.04 0" rpy="0 0 -1.5708" />
+    <parent link="base_link" />
+    <child link="fr_swing_link" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.8" upper="0.8" effort="1" velocity="4" />
+  </joint>
+  <link name="fr_lift_link">
+    <inertial>
+      <origin xyz="0.035 0 0" />
+      <mass value="0.02" />
+      <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0.035 0 0" />
+      <geometry>
+        <box size="0.07 0.01 0.01" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.035 0 0" />
+      <geometry>
+        <box size="0.07 0.01 0.01" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="fr_lift" type="revolute">
+    <origin xyz="0.02 0 0" rpy="0 0 0" />
+    <parent link="fr_swing_link" />
+    <child link="fr_lift_link" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.0" upper="1.0" effort="1" velocity="4" />
+  </joint>
+  <link name="bl_swing_link">
+    <inertial>
+      <origin xyz="0.01 0 0" />
+      <mass value="0.02" />
+      <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0.01 0 0" />
+      <geometry>
+        <box size="0.02 0.02 0.02" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.01 0 0" />
+      <geometry>
+        <box size="0.02 0.02 0.02" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="bl_swing" type="revolute">
+    <origin xyz="-0.05 0.04 0" rpy="0 0 1.5708" />
+    <parent link="base_link" />
+    <child link="bl_swing_link" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.8" upper="0.8" effort="1" velocity="4" />
+  </joint>
+  <link name="bl_lift_link">
+    <inertial>
+      <origin xyz="0.035 0 0" />
+      <mass value="0.02" />
+      <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0.035 0 0" />
+      <geometry>
+        <box size="0.07 0.01 0.01" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.035 0 0" />
+      <geometry>
+        <box size="0.07 0.01 0.01" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="bl_lift" type="revolute">
+    <origin xyz="0.02 0 0" rpy="0 0 0" />
+    <parent link="bl_swing_link" />
+    <child link="bl_lift_link" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.0" upper="1.0" effort="1" velocity="4" />
+  </joint>
+  <link name="br_swing_link">
+    <inertial>
+      <origin xyz="0.01 0 0" />
+      <mass value="0.02" />
+      <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0.01 0 0" />
+      <geometry>
+        <box size="0.02 0.02 0.02" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.01 0 0" />
+      <geometry>
+        <box size="0.02 0.02 0.02" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="br_swing" type="revolute">
+    <origin xyz="-0.05 -0.04 0" rpy="0 0 -1.5708" />
+    <parent link="base_link" />
+    <child link="br_swing_link" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.8" upper="0.8" effort="1" velocity="4" />
+  </joint>
+  <link name="br_lift_link">
+    <inertial>
+      <origin xyz="0.035 0 0" />
+      <mass value="0.02" />
+      <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0.035 0 0" />
+      <geometry>
+        <box size="0.07 0.01 0.01" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.035 0 0" />
+      <geometry>
+        <box size="0.07 0.01 0.01" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="br_lift" type="revolute">
+    <origin xyz="0.02 0 0" rpy="0 0 0" />
+    <parent link="br_swing_link" />
+    <child link="br_lift_link" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.0" upper="1.0" effort="1" velocity="4" />
+  </joint>
+</robot>

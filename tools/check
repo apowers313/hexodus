@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# All checks, or those named:  tools/check [python] [cpp] [page] [contracts] [ros] [docs] [slow]
+# Without a name: all but slow. "tools/check all" runs every one. Each stops at its first failure.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dev=tools/dev
+jobs=6
+
+python() {
+  $dev ruff check
+  $dev ruff format --check
+  $dev pyright
+  $dev python -m pytest -m "not slow"
+}
+
+slow() { $dev python -m pytest -m slow; }
+
+contracts() { $dev python -m pytest tests/test_messages.py tests/test_robotfile.py tests/test_settings.py; }
+
+docs() { $dev python tools/check_docs.py; }
+
+build() { # folder, further arguments for cmake
+  local folder=$1
+  shift
+  $dev cmake -S . -B "$folder" -G Ninja "$@" >/dev/null
+  $dev cmake --build "$folder" -j $jobs
+  $dev ctest --test-dir "$folder" --output-on-failure -j $jobs
+}
+
+cpp() {
+  local files
+  mapfile -t files < <(git ls-files --cached --others --exclude-standard \
+    '*.cpp' '*.hpp' '*.h' '*.cc' '*.cu' '*.cuh' ':!third_party' ':!contracts' ':!ros')
+  $dev clang-format --dry-run --Werror "${files[@]}"
+  build build/dev
+  build build/sanitize -DROSPIDER_SANITIZE=ON
+  # Only what the build compiles; clang-tidy cannot guess the options of the rest.
+  $dev python -c 'import json; print(*{e["file"] for e in json.load(open("build/dev/compile_commands.json"))
+    if not e["file"].endswith(".cu")}, sep="\0", end="\0")' |
+    xargs -0 -n 1 -P $jobs $dev clang-tidy -p build/dev --quiet
+}
+
+page() {
+  cd page
+  [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
+  npm run check # tsc, eslint, prettier, vitest and the build
+}
+
+ros() {
+  # In Ubuntu 26.04 with ROS 2 Lyrical: tools/setup --sandbox makes it.
+  tools/sandbox/enter bash -c '
+    set -eo pipefail
+    . /opt/ros/lyrical/setup.sh
+    export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+    log="--log-base build/ros/log"
+    colcon $log build --base-paths ros --build-base build/ros/build --install-base build/ros/install \
+      --parallel-workers 6
+    . build/ros/install/setup.sh
+    colcon $log test --base-paths ros --build-base build/ros/build --install-base build/ros/install \
+      --event-handlers console_direct+ --return-code-on-test-failure'
+}
+
+present() { # a part that is not in this tree is said to be missing, not passed over in silence
+  case $1 in
+    page) [ -f page/package.json ] ;;
+    ros) [ -d ros ] ;;
+    *) true ;;
+  esac
+}
+
+case "${*:-default}" in
+  default) set -- python contracts cpp page docs ros ;;
+  all) set -- python slow contracts cpp page docs ros ;;
+esac
+passed=
+for check in "$@"; do
+  case $check in
+    python | slow | contracts | cpp | page | docs | ros) ;;
+    *)
+      echo "Unknown check: $check" >&2
+      exit 2
+      ;;
+  esac
+  if ! present "$check"; then
+    echo "== $check: NOT IN THIS TREE"
+    continue
+  fi
+  echo "== $check"
+  bash -c "$(declare -f python slow contracts docs build cpp page ros); dev=$PWD/tools/dev jobs=$jobs; set -euo pipefail; $check"
+  passed="$passed $check"
+done
+echo "== passed:${passed:- nothing}"

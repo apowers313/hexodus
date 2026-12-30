@@ -1,0 +1,87 @@
+[build-system]
+requires = ["scikit-build-core>=1.2,<2"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "rospider-os"
+version = "0.1.0"
+description = "Open software stack for small walking robots: guard, gait, web page, Python, ROS 2, simulator"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "third_party/*/LICENSE*"]
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi",
+  "mcap",
+  "numpy",
+  "pydantic>=2.11",
+  "uvicorn",
+  "websockets",
+]
+
+[project.optional-dependencies]
+sim = ["mujoco", "Pillow"]          # python -m rospider_os.sim
+mcp = ["mcp", "httpx", "Pillow"]    # the assistant's tools stand on rospider-client, published beside this package
+
+[dependency-groups]
+dev = [
+  "httpx",
+  "jsonschema",
+  "mcp",
+  "mujoco",
+  "Pillow",
+  "pyright[nodejs]",
+  "pytest",
+  "pytest-asyncio",
+  "ruff",
+]
+
+# In the working tree nothing is installed: tools/dev puts src/ and client/src/ on PYTHONPATH,
+# and rospider_os.paths finds the guard in build/. Only a wheel compiles the guard into the package.
+[tool.uv]
+package = false
+required-version = ">=0.8"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.build-type = "Release"
+build.targets = ["rospider-guard"]
+install.components = ["guard"]
+wheel.py-api = "py3"
+sdist.exclude = [".tools", "tmp", "build", "docs", "page/node_modules"]
+
+[tool.scikit-build.wheel.packages]
+"rospider_os" = "src/rospider_os"
+"rospider_os/robots" = "robots"
+"rospider_os/boards" = "boards"
+
+[tool.scikit-build.cmake.define]
+ROSPIDER_WHEEL = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "client/src", "tests"]
+extend-exclude = ["third_party", "tmp", "ros", "docs", "*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "C4", "PTH", "RET", "RUF", "SIM", "S102", "S307", "S602"]
+
+[tool.pyright]
+include = ["src", "client", "tests", "robots", "tools"]
+exclude = ["**/node_modules", "**/__pycache__", ".venv", "tmp", "build"]
+extraPaths = ["src", "client/src"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "client/tests"]
+addopts = "--strict-markers -q --import-mode=importlib"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "slow: takes more than ten seconds; run by tools/check all, not by tools/check python",
+]
+filterwarnings = ["error"]

@@ -1,0 +1,10 @@
+#!/bin/sh
+# tools/dev COMMAND...: runs a command with the project's own tools. Without a command it starts a shell.
+# Python 3.14 with all packages, uv, cmake, ninja, clang-format and clang-tidy come from .tools/ and .venv/.
+root=$(cd "$(dirname "$0")/.." && pwd)
+[ -x "$root/.venv/bin/python" ] || { echo "tools/dev: run tools/setup first" >&2; exit 1; }
+export PATH="$root/.venv/bin:$root/.tools/uvenv/bin:$PATH"
+export PYTHONPATH="$root/src:$root/client/src${PYTHONPATH:+:$PYTHONPATH}"
+export UV_PYTHON_INSTALL_DIR="$root/.tools/python" UV_CACHE_DIR="$root/.tools/cache/uv"
+export PYRIGHT_PYTHON_CACHE_DIR="$root/.tools/cache/pyright" PYRIGHT_PYTHON_IGNORE_WARNINGS=1
+exec "${@:-${SHELL:-/bin/sh}}"

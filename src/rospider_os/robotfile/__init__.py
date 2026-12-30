@@ -1,0 +1,42 @@
+"""The robot file: robots/<name>/robot.toml, its JSON copy for the guard, and the drawing robot.urdf."""
+
+from pathlib import Path
+
+from rospider_os.paths import robot_dir
+from rospider_os.robotfile.description import Joint, Leg, PairLimit, RobotDescription, describe
+from rospider_os.robotfile.model import RobotFile
+from rospider_os.tomlfile import TomlFile
+
+
+def load(path: Path, shown: str | None = None) -> RobotFile:
+    """Reads and checks a robot.toml. Raises tomlfile.FileRefused."""
+    return TomlFile(path, shown).read(RobotFile)
+
+
+def load_robot(name: str) -> RobotFile:
+    """The robot of that name, from the release."""
+    return load(robot_dir(name) / "robot.toml", f"robots/{name}/robot.toml")
+
+
+def urdf_text(name: str) -> str:
+    """robot.urdf of that robot."""
+    return (robot_dir(name) / "robot.urdf").read_text(encoding="utf-8")
+
+
+def as_json(robot: RobotFile) -> str:
+    """robot.json: every value of the checked file, defaults filled in, names in pose lists written out."""
+    return robot.model_dump_json(indent=1, exclude_none=True) + "\n"
+
+
+__all__ = [
+    "Joint",
+    "Leg",
+    "PairLimit",
+    "RobotDescription",
+    "RobotFile",
+    "as_json",
+    "describe",
+    "load",
+    "load_robot",
+    "urdf_text",
+]

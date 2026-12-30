@@ -1,0 +1,5 @@
+clang-format==23.1.8
+clang-tidy==23.1.8
+cmake==4.5.2
+ninja==1.13.2
+uv==0.14.0

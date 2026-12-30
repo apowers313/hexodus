@@ -1,0 +1,52 @@
+"""Where things are: on the robot, in an installed package, and in the working tree."""
+
+import os
+from pathlib import Path
+
+PACKAGE = Path(__file__).parent
+TREE = PACKAGE.parents[1]  # the repository, when the package is used from it
+
+
+def run_dir() -> Path:
+    """Sockets and joined settings. In memory; the simulator uses a folder of its own."""
+    return Path(os.environ.get("ROSPIDER_RUN", "/run/rospider"))
+
+
+def etc_dir() -> Path:
+    """The owner's files."""
+    return Path(os.environ.get("ROSPIDER_ETC", "/etc/rospider"))
+
+
+def var_dir() -> Path:
+    """What the robot keeps: calibration, recordings, the last good settings."""
+    return Path(os.environ.get("ROSPIDER_VAR", "/var/lib/rospider"))
+
+
+def _data(kind: str, name: str) -> Path:
+    if not name or name.startswith(".") or "/" in name:
+        raise FileNotFoundError(f"{name!r} is not the name of a folder in {kind}/")
+    candidates = [PACKAGE / kind / name, TREE / kind / name, TREE / "tests" / kind / name]
+    for folder in candidates:
+        if folder.is_dir():
+            return folder
+    raise FileNotFoundError(f"There is no folder {kind}/{name}")
+
+
+def robot_dir(name: str) -> Path:
+    """The folder of a robot: robot.toml, robot.json, robot.urdf."""
+    return _data("robots", name)
+
+
+def board_dir(name: str) -> Path:
+    """The folder of a computer board: board.toml and more."""
+    return _data("boards", name)
+
+
+def guard_program() -> Path:
+    """The compiled guard: named by ROSPIDER_GUARD, inside the package, or built in the working tree."""
+    given = os.environ.get("ROSPIDER_GUARD")
+    candidates = [Path(given)] if given else [PACKAGE / "bin/rospider-guard", TREE / "build/dev/guard/rospider-guard"]
+    for program in candidates:
+        if program.is_file():
+            return program
+    raise FileNotFoundError(f"The guard is not built: {candidates[-1]} does not exist. Run: tools/check cpp")

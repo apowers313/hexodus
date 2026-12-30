@@ -1,0 +1,378 @@
+"""Messages of web.sock, ros.sock, watch.sock, service.sock and motion.sock (section 11.4)."""
+
+from typing import Annotated, Literal
+
+from pydantic import Field
+
+from rospider_os.messages.common import (
+    ClientNumber,
+    Code,
+    Id,
+    ImuSample,
+    JointName,
+    Joints,
+    Lease,
+    Maybe,
+    Measured,
+    Message,
+    Name,
+    One,
+    Party,
+    Reason,
+    Request,
+    Round,
+    Seconds,
+    Speaker,
+    Vector,
+)
+
+Status = Literal["watching", "ready", "moving", "settling", "stopped", "lying_down", "not_known"]
+Force = Literal["holding", "limp", "mixed", "not_known"]
+Posture = Literal["standing", "lying", "other", "not_known"]
+Supply = Literal["on", "off", "not_known"]
+Playing = Literal["stand", "lie_down", "rest_limb", "ending"]
+
+
+class Pose(Request):
+    """Height of the body above the floor in meters, roll and pitch in radians."""
+
+    height: Maybe[float] = None
+    roll: Maybe[float] = None
+    pitch: Maybe[float] = None
+
+
+# ---------------------------------------------------------------- to the guard
+
+
+class Command(Request):
+    """With an `id` every command is answered by one result. Without one, only a refusal is answered."""
+
+    v: One
+    id: Maybe[Id] = None
+
+
+class Hello(Command):
+    """First message of every connection but that of the web program."""
+
+    t: Literal["hello"]
+    name: Maybe[Name] = None
+    state: bool = True  # false: only `round`, no `state`
+
+
+class WebHello(Command):
+    """The web program says for whom this connection speaks. Without `kind` it is the shared one."""
+
+    t: Literal["hello"]
+    kind: Maybe[Speaker] = None
+    name: Maybe[Name] = None
+    state: bool = True
+
+
+class Take(Command):
+    t: Literal["take"]
+    seen: Round
+    from_other: bool = False  # page only
+    name: Maybe[Name] = None  # a new name for this connection; not for pages and the assistant
+
+
+class Release(Command):
+    t: Literal["release"]
+    lease: Lease
+
+
+class Keep(Command):
+    t: Literal["keep"]
+    lease: Lease
+    seen: Round
+
+
+class Arm(Command):
+    t: Literal["arm"]
+    lease: Lease
+    seen: Round
+    on_stand: bool = False  # page only
+
+
+class Wish(Command):
+    """One wish for the whole robot, valid for half a second."""
+
+    t: Literal["wish"]
+    lease: Lease
+    seen: Round
+    velocity: Maybe[Vector] = None  # m/s forward, m/s left, rad/s left. Left out: zero
+    pose: Maybe[Pose] = None
+    joints: Maybe[Annotated[dict[JointName, float], Field(max_length=64)]] = None
+    within: Annotated[float, Field(ge=0.033, le=0.5)] = 0.1
+
+
+class Stand(Command):
+    t: Literal["stand"]
+    lease: Lease
+    seen: Round
+
+
+class LieDown(Command):
+    t: Literal["lie_down"]
+    seen: Round
+    lease: Maybe[Lease] = None  # left out by a page when nobody is in control
+    on_stand: bool = False  # page only
+
+
+class MotorsOff(Command):
+    """Page only. Without `code` the result says what will happen and gives the code."""
+
+    t: Literal["motors_off"]
+    seen: Round
+    joints: Maybe[Annotated[list[JointName], Field(min_length=1, max_length=64)]] = None  # left out: all
+    on_stand: bool = False
+    code: Maybe[Annotated[str, Field(pattern=r"^[0-9a-f]{8}$")]] = None
+
+
+class ClearStop(Command):
+    t: Literal["clear_stop"]
+    seen: Round
+
+
+class AllowAssistant(Command):
+    t: Literal["allow_assistant"]
+    seen: Round
+    client: ClientNumber
+
+
+class EndPermission(Command):
+    t: Literal["end_permission"]
+
+
+class Stop(Command):
+    t: Literal["stop"]
+    reason: Reason = ""
+
+
+class WebStop(Stop):
+    by: Maybe[Party] = None  # for a Stop that came as an HTTP request
+
+
+class Lock(Command):
+    t: Literal["lock"]
+
+
+class WayPoint(Request):
+    s: Annotated[float, Field(gt=0, le=5)]  # seconds from the start of the ending
+    q: Joints
+
+
+class Plan(Request):
+    """The answer of the walking program to `round`. `for` is the round of `q1`: the one answered plus one."""
+
+    t: Literal["plan"]
+    v: One
+    for_: Annotated[int, Field(alias="for", ge=0, le=2**53 - 1)]
+    lease: Lease
+    q1: Joints
+    q2: Joints
+    ending: Annotated[list[WayPoint], Field(min_length=2, max_length=5)]
+    velocity_estimate: Vector
+    done: bool
+    gripped: bool = False
+
+
+# ---------------------------------------------------------------- from the guard
+
+
+class GuardMessage(Message):
+    now: Seconds  # the robot's never-jumping clock at sending
+
+
+class GuardHello(GuardMessage):
+    t: Literal["hello"]
+    v: One
+    boot: Annotated[str, Field(pattern=r"^[0-9a-f-]{36}$")]
+    round: Round
+    round_seconds: Annotated[float, Field(gt=0, le=1)]
+    release: str
+    robot: str
+    client: ClientNumber
+    joints: Annotated[list[JointName], Field(max_length=64)]  # the order of every joint array
+    offsets: Annotated[list[int | None], Field(max_length=64)]  # stored in the servos
+
+
+class RoundOnly(GuardMessage):
+    """Once a round to every connection that gets no `state`."""
+
+    t: Literal["round"]
+    round: Round
+
+
+class Holder(Party):
+    client: ClientNumber
+    since: Seconds
+
+
+class StopRecord(Message):
+    round: Round
+    now: Seconds
+    by: Party
+    reason: Reason
+    part: Maybe[JointName] = None
+
+
+class ControlEnd(Message):
+    now: Seconds
+    who: Party  # had control
+    reason: Code
+    by: Maybe[Party] = None
+
+
+class Warn(Message):
+    code: Code
+    part: Maybe[JointName] = None
+    value: Maybe[float] = None
+
+
+class Permission(Message):
+    client: ClientNumber
+    until: Seconds
+
+
+class Battery(Message):
+    voltage: Maybe[float] = None
+    judged: Maybe[float] = None  # mean of the last 10 s, which the rules use
+    taken: Maybe[Seconds] = None
+
+
+class Gamepad(Message):
+    """Shown, never obeyed (section 10.1)."""
+
+    taken: Seconds
+    axes: Annotated[list[float], Field(max_length=8)]  # -1 to 1
+    buttons: Annotated[list[bool], Field(max_length=32)]
+
+
+class WishInForce(Message):
+    velocity: Vector
+    pose: Pose
+    joints: dict[JointName, float]
+    within: float
+
+
+class State(GuardMessage):
+    t: Literal["state"]
+    round: Round
+    status: Status
+    force: Force
+    posture: Posture
+    supply: Supply
+    playing: Maybe[Playing] = None  # the stored motion the guard is playing
+    holder: Maybe[Holder] = None
+    last_end: Maybe[ControlEnd] = None  # why the last holder lost control
+    permission: Maybe[Permission] = None
+    last_stop: Maybe[StopRecord] = None
+    warnings: list[Warn]
+    cannot: dict[Code, Code]  # action -> error, for a client that held the lease and had armed
+    lie_down_in: Maybe[Seconds] = None  # seconds until the robot lies down by itself
+    on_stand: Seconds = 0  # seconds for which that confirmation still counts
+    battery: Battery
+    imu: Annotated[list[ImuSample], Field(max_length=64)]
+    wish: Maybe[WishInForce] = None
+    moved: Vector
+    gripped: bool
+    commanded: Measured
+    measured: Measured
+    taken: Measured
+    temperature: Measured
+    voltage: Measured
+    health_taken: Measured
+    holding: Annotated[list[bool | None], Field(max_length=64)]
+    gamepad: Maybe[Gamepad] = None
+    counters: dict[Code, int]
+
+
+class Event(GuardMessage):
+    """Never skipped. `what` is a key of errors.EVENTS."""
+
+    t: Literal["event"]
+    round: Round
+    what: Code
+    by: Maybe[Party] = None
+    reason: Maybe[Reason] = None
+    client: Maybe[ClientNumber] = None  # whom it concerns
+    lease: Maybe[Lease] = None  # control_given, only to that connection
+    part: Maybe[JointName] = None
+    check: Maybe[Code] = None  # plan_refused
+    warning: Maybe[Code] = None  # warning, warning_ended
+    value: Maybe[float] = None
+    until: Maybe[Seconds] = None  # permission_given
+    offsets: Maybe[list[int | None]] = None
+
+
+class Result(GuardMessage):
+    t: Literal["result"]
+    id: Maybe[Id] = None
+    ok: bool
+    # what was accepted
+    lease: Maybe[Lease] = None  # take, clear_stop
+    velocity: Maybe[Vector] = None  # wish: after reducing the speed
+    code: Maybe[str] = None  # motors_off, first answer
+    joints: Maybe[list[JointName]] = None  # motors_off: which let go
+    drops: Maybe[bool] = None  # motors_off: the body will drop
+    # why it was refused
+    error: Maybe[Code] = None
+    message: Maybe[str] = None  # a sentence; the web program fills it in from errors.ERRORS
+    part: Maybe[str] = None  # joint, height, roll, pitch or a field of the message
+    allowed: Maybe[tuple[float, float]] = None
+    holder: Maybe[Holder] = None  # held_by_other
+    reason: Maybe[Reason] = None  # no_lease, stopped
+    by: Maybe[Party] = None
+
+
+class LastPlan(Message):
+    used: Literal["first", "second", "ending", "refused", "none"]
+    error: Maybe[Code] = None
+    joint: Maybe[JointName] = None
+
+
+class MotionRound(GuardMessage):
+    """`round` on motion.sock: what the walking program needs for the next plan."""
+
+    t: Literal["round"]
+    round: Round
+    plans: bool  # the guard wants plans. At each change to true motion calls Body.reset()
+    lease: Maybe[Lease] = None  # goes back in the plan
+    commanded: Measured
+    measured: Measured
+    taken: Measured
+    imu: Annotated[list[ImuSample], Field(max_length=64)]
+    wish: Maybe[WishInForce] = None  # complete; there while `plans` is true
+    end_by: Maybe[Round] = None  # the ending must be over by this round
+    last_plan: LastPlan
+
+
+# ---------------------------------------------------------------- which message on which socket
+
+RosCommand = Annotated[
+    Hello | Take | Release | Keep | Arm | Wish | Stand | LieDown | Stop,
+    Field(discriminator="t"),
+]
+WebCommand = Annotated[
+    WebHello
+    | Take
+    | Release
+    | Keep
+    | AllowAssistant
+    | EndPermission
+    | Arm
+    | Wish
+    | Stand
+    | LieDown
+    | MotorsOff
+    | ClearStop
+    | WebStop,
+    Field(discriminator="t"),
+]
+WatchCommand = Annotated[Hello | Stop, Field(discriminator="t")]
+ServiceCommand = Annotated[Hello | Lock, Field(discriminator="t")]
+MotionCommand = Annotated[Hello | Plan, Field(discriminator="t")]
+
+ClientAnswer = Annotated[GuardHello | RoundOnly | State | Event | Result, Field(discriminator="t")]
+ServiceAnswer = Annotated[GuardHello | Result, Field(discriminator="t")]
+MotionAnswer = Annotated[GuardHello | MotionRound | Result, Field(discriminator="t")]

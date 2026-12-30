@@ -1,0 +1,21 @@
+# NVIDIA Jetson Nano Developer Kit, 4 GB, revision B01.
+format = 1
+name = "jetson-nano"
+title = "NVIDIA Jetson Nano"
+
+[ports]
+header-serial = "/dev/ttyTHS1"       # pins 8 and 10 of the 40-pin header
+
+[run]
+control_core = 3
+other_cores = [0, 1, 2]
+memory_mib = { motion = 150, web = 200, camera = 700, ros_bridge = 150, lidar = 60, recorder = 60, mcp = 80 }
+
+[compute]
+backend = "cuda"
+toolkit = "12.9"
+host_libraries = "gpu-libraries.txt"
+
+[watchdog]
+hardware = true
+seconds = 16                         # the chip knows 2, 16, 64 and 128; other values are rounded up

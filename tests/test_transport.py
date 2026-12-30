@@ -1,0 +1,241 @@
+"""Lines, sensor sockets, systemd messages."""
+
+import asyncio
+import os
+import socket
+import threading
+import time
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+
+from rospider_os import clock
+from rospider_os.messages import Refusal
+from rospider_os.messages.sensors import Form, Lens, Part, SensorRequest
+from rospider_os.transport import (
+    BlockingLines,
+    Lines,
+    LineServer,
+    LineTooLong,
+    Rate,
+    SensorReader,
+    SensorServer,
+    notify,
+)
+
+
+async def _echo(lines: Lines) -> None:
+    while (line := await lines.read()) is not None:
+        await lines.send(line + b"\n")
+
+
+async def test_lines_and_peer(tmp_path: Path) -> None:
+    peers: list[int] = []
+
+    async def handle(lines: Lines) -> None:
+        peers.append(lines.peer.uid)
+        await _echo(lines)
+
+    path = tmp_path / "a.sock"
+    path.touch()  # left over
+    server = LineServer(path, handle, limit=100, mode=0o600)
+    await server.start()
+    assert path.stat().st_mode & 0o777 == 0o600
+    client = await Lines.connect(path)
+    await client.send(b"one\ntw", b"o\n")
+    assert [await client.read(), await client.read()] == [b"one", b"two"]
+    assert peers == [os.getuid()]
+    await server.close()
+    assert await client.read() is None
+    assert not path.exists()
+    await client.close()
+
+
+async def test_a_line_that_is_too_long(tmp_path: Path) -> None:
+    seen = asyncio.Event()
+
+    async def handle(lines: Lines) -> None:
+        with pytest.raises(LineTooLong):
+            await lines.read()
+        seen.set()
+
+    server = LineServer(tmp_path / "a.sock", handle, limit=100)
+    await server.start()
+    for data in (b"x" * 5000, b"x" * 150 + b"\n"):
+        seen.clear()
+        client = await Lines.connect(tmp_path / "a.sock")
+        await client.send(data)
+        await asyncio.wait_for(seen.wait(), 5)
+        await client.close()
+    await server.close()
+
+
+async def test_seventeenth_connection_is_refused(tmp_path: Path) -> None:
+    server = LineServer(tmp_path / "a.sock", _echo, limit=100, refused=b"busy\n")
+    await server.start()
+    clients = [await Lines.connect(tmp_path / "a.sock") for _ in range(16)]
+    for client in clients:
+        await client.send(b"x\n")
+        assert await client.read() == b"x"
+    late = await Lines.connect(tmp_path / "a.sock")
+    assert await late.read() == b"busy"
+    assert await late.read() is None
+    for client in (late, *clients):
+        await client.close()
+    await server.close()
+
+
+async def test_offers_are_dropped_while_the_reader_is_slow(tmp_path: Path) -> None:
+    result: asyncio.Future[list[bool]] = asyncio.get_running_loop().create_future()
+
+    async def handle(lines: Lines) -> None:
+        result.set_result([lines.offer(b"x" * 60000 + b"\n") for _ in range(50)])
+        await lines.read()
+
+    server = LineServer(tmp_path / "a.sock", handle, limit=100)
+    await server.start()
+    client = await Lines.connect(tmp_path / "a.sock")
+    sent = await asyncio.wait_for(result, 5)
+    assert sent[0] and not sent[-1]
+    for _ in range(sum(sent)):
+        line = await client.read()
+        assert line and len(line) == 60000
+    await client.close()
+    await server.close()
+
+
+def test_blocking_lines(tmp_path: Path) -> None:
+    path = tmp_path / "m.sock"
+    with pytest.raises(FileNotFoundError):
+        BlockingLines(path)
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(path))
+    listener.listen()
+    client = BlockingLines(path, limit=100)
+    other, _ = listener.accept()
+    assert client.wait(0.01) == []
+    threading.Timer(0.05, other.sendall, [b"one\ntwo\nthr"]).start()
+    assert client.wait(5) == [b"one", b"two"]
+    start = time.monotonic()
+    assert client.wait(0.05) == []
+    assert time.monotonic() - start >= 0.05
+    other.sendall(b"ee\n")
+    assert client.wait(5) == [b"three"]
+    client.send(b"plan\n")
+    assert other.recv(100) == b"plan\n"
+    other.sendall(b"x" * 101)
+    with pytest.raises(LineTooLong):
+        client.wait(1)
+    other.close()
+    listener.close()
+    client.close()
+
+
+def test_rate() -> None:
+    rate = Rate(2, 1.0)
+    assert [rate.ok(t) for t in (0.0, 0.1, 0.2, 1.0, 1.05, 1.1)] == [True, True, False, True, False, True]
+
+
+LENS = Lens(fx=1, fy=1, cx=1, cy=1, distortion=[])
+
+
+class _Camera:
+    def __init__(self) -> None:
+        self.rendered = 0
+
+    def render(self, item: bytes, kind: str, form: Form) -> tuple[Part, bytes]:
+        self.rendered += 1
+        data = item if form == "raw" else b"jpeg of " + item
+        return Part.model_validate({"kind": kind, "as": form, "bytes": len(data), "lens": LENS}), data
+
+
+@pytest.fixture
+async def sensor(tmp_path: Path) -> AsyncIterator[tuple[SensorServer[bytes], _Camera, SensorReader]]:
+    camera = _Camera()
+    server = SensorServer(tmp_path / "camera.sock", "camera_color", {"color": ("raw", "jpeg")}, camera.render)
+    await server.start()
+    reader = await SensorReader.connect(tmp_path / "camera.sock")
+    yield server, camera, reader
+    await reader.close()
+    await server.close()
+
+
+type Sensor = tuple[SensorServer[bytes], _Camera, SensorReader]
+
+
+def _want(form: Form = "raw", **more: float) -> SensorRequest:
+    return SensorRequest.model_validate({"want": {"color": form}, "wait_ms": 50} | more)
+
+
+async def test_sensor_item(sensor: Sensor) -> None:
+    server, camera, reader = sensor
+    server.publish(b"one", clock.now())
+    first = await reader.ask(_want())
+    assert (first.item.number, first.data, first.item.frame) == (1, [b"one"], "camera_color")
+    assert first.item.parts[0].lens == LENS
+    second = await reader.ask(_want("jpeg"))
+    assert second.data == [b"jpeg of one"]
+    assert second.item.parts[0].lens is None
+    await reader.ask(_want())
+    assert camera.rendered == 2
+    assert server.last_request > 0
+
+
+async def test_sensor_waits_for_a_newer_item(sensor: Sensor) -> None:
+    server, _, reader = sensor
+    server.publish(b"one", clock.now())
+    with pytest.raises(Refusal, match="no_data"):
+        await reader.ask(_want(after=1))
+    asyncio.get_running_loop().call_later(0.05, server.publish, b"two", clock.now())
+    assert (await reader.ask(_want(after=1, wait_ms=2000))).data == [b"two"]
+    taken = clock.now() + 0.01
+    asyncio.get_running_loop().call_later(0.05, server.publish, b"three", taken + 0.001)
+    assert (await reader.ask(_want(taken_after=taken, wait_ms=2000))).data == [b"three"]
+
+
+async def test_sensor_forgets_numbers_of_an_earlier_start(sensor: Sensor) -> None:
+    server, _, reader = sensor
+    server.publish(b"one", clock.now())
+    assert (await reader.ask(_want(after=900))).item.number == 1
+
+
+async def test_sensor_hands_out_nothing_old(sensor: Sensor) -> None:
+    server, _, reader = sensor
+    server.publish(b"old", clock.now() - 2)
+    with pytest.raises(Refusal, match="no_data"):
+        await reader.ask(_want())
+
+
+async def test_sensor_errors_leave_the_connection_open(sensor: Sensor) -> None:
+    server, _, reader = sensor
+    server.fail("sensor_missing", "no camera on USB")
+    with pytest.raises(Refusal, match="sensor_missing: no camera"):
+        await reader.ask(_want())
+    with pytest.raises(Refusal, match="not_supported"):
+        await reader.ask(SensorRequest(want={"depth": "raw"}))
+    server.publish(b"back", clock.now())
+    assert (await reader.ask(_want())).data == [b"back"]
+
+
+async def test_sensor_program_ends(sensor: Sensor) -> None:
+    server, _, reader = sensor
+    asyncio.get_running_loop().call_later(0.05, lambda: asyncio.ensure_future(server.close()))
+    with pytest.raises(ConnectionError):
+        await reader.ask(_want(wait_ms=5000))
+
+
+def test_notify(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("NOTIFY_SOCKET", raising=False)
+    assert not notify("READY=1")
+    for address, bound in ((str(tmp_path / "n"), str(tmp_path / "n")), (f"@rospider-{os.getpid()}", None)):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as listener:
+            listener.bind(bound or "\0" + address[1:])
+            monkeypatch.setenv("NOTIFY_SOCKET", address)
+            assert notify("WATCHDOG=1")
+            assert listener.recv(100) == b"WATCHDOG=1"
+
+
+def test_clock() -> None:
+    assert abs(clock.now() - time.clock_gettime(time.CLOCK_MONOTONIC)) < 1
+    assert len(clock.boot_id()) == 36

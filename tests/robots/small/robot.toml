@@ -1,0 +1,114 @@
+# A made-up robot for tests: four legs with two joints, no walking, no limb, no sensor.
+# Whatever works with this file does not lean on facts of the ROSpider.
+format = 1
+name = "small"
+title = "Small test robot"
+driver = "rospider_board"
+rounds_per_second = 20
+
+[device.board]
+usb = "1a86:55d4"
+imu_axes = ["x", "y", "z"]
+
+[[joint]]
+name = "fl_swing"
+title = "Front left swing"
+number = 1
+kind = "position"
+wire = { servo = 1, zero_count = 500, direction = 1 }
+limits = [-0.8, 0.8]
+speed = 4.0
+group = "legs"
+
+[[joint]]
+name = "fl_lift"
+title = "Front left lift"
+number = 2
+kind = "position"
+wire = { servo = 2, zero_count = 500, direction = -1 }
+limits = [-1.0, 1.0]
+speed = 4.0
+group = "legs"
+
+[[joint]]
+name = "fr_swing"
+title = "Front right swing"
+number = 3
+kind = "position"
+wire = { servo = 3, zero_count = 500, direction = 1 }
+limits = [-0.8, 0.8]
+speed = 4.0
+group = "legs"
+
+[[joint]]
+name = "fr_lift"
+title = "Front right lift"
+number = 4
+kind = "position"
+wire = { servo = 4, zero_count = 500, direction = -1 }
+limits = [-1.0, 1.0]
+speed = 4.0
+group = "legs"
+
+[[joint]]
+name = "bl_swing"
+title = "Back left swing"
+number = 5
+kind = "position"
+wire = { servo = 5, zero_count = 500, direction = 1 }
+limits = [-0.8, 0.8]
+speed = 4.0
+group = "legs"
+
+[[joint]]
+name = "bl_lift"
+title = "Back left lift"
+number = 6
+kind = "position"
+wire = { servo = 6, zero_count = 500, direction = -1 }
+limits = [-1.0, 1.0]
+speed = 4.0
+group = "legs"
+
+[[joint]]
+name = "br_swing"
+title = "Back right swing"
+number = 7
+kind = "position"
+wire = { servo = 7, zero_count = 500, direction = 1 }
+limits = [-0.8, 0.8]
+speed = 4.0
+group = "legs"
+
+[[joint]]
+name = "br_lift"
+title = "Back right lift"
+number = 8
+kind = "position"
+wire = { servo = 8, zero_count = 500, direction = -1 }
+limits = [-1.0, 1.0]
+speed = 4.0
+group = "legs"
+
+[[pair_limit]]
+joints = ["fl_swing", "bl_swing"]
+factors = [1.0, -1.0]
+max = 1.2
+
+[body]
+outline = [[0.07, 0.05], [0.07, -0.05], [-0.07, -0.05], [-0.07, 0.05]]
+max_ending = 0.5
+
+[[pose_list.stand]]
+seconds = 0.5
+joints = { "*_swing" = 0.0, "*_lift" = 0.6 }
+[[pose_list.stand]]
+seconds = 0.5
+joints = { "*_lift" = -0.4 }
+
+[[pose_list.lie_down]]
+seconds = 0.5
+joints = { "*_swing" = 0.0, "*_lift" = 0.6 }
+
+[power.bench-supply]
+battery = false

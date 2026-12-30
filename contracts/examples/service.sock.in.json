@@ -1,0 +1,10 @@
+{
+ "channels": ["service.sock.in"],
+ "examples": [
+  {"name": "hello", "error": null, "message": {"t": "hello", "v": 1}},
+  {"name": "lock", "error": null, "message": {"t": "lock", "v": 1, "id": 1}},
+  {"name": "lock with more", "error": "bad_message", "message": {"t": "lock", "v": 1, "force": true}},
+  {"name": "stop", "error": "not_allowed", "message": {"t": "stop", "v": 1}},
+  {"name": "arm", "error": "not_allowed", "message": {"t": "arm", "v": 1, "lease": "7f3a91", "seen": 88213}}
+ ]
+}

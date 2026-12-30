@@ -1,0 +1,188 @@
+"""The owner's file, the calibration and what becomes of both."""
+
+import json
+import stat
+from pathlib import Path
+
+import pytest
+
+from rospider_os import settings
+from rospider_os.paths import TREE
+from rospider_os.settings import FileRefused, __main__, reference
+from rospider_os.settings.model import BoardFile
+
+OWNER = """\
+format = 1
+robot = "rospider"
+board = "jetson-nano"
+power = "lipo-3s"
+
+[limits]
+walk_speed = 0.12
+joints = { lf_hip = [-0.40, 0.40] }
+
+[recorder]
+keep_gib = 4
+"""
+CALIBRATION = """\
+format = 1
+[joint.lf_hip]
+range = [-0.35, 0.5]
+zero = 0.01
+offset = -5
+[tilt]
+acceleration = [0.1, 0.0, 9.8]
+turn = [0.0, 0.01, 0.0]
+"""
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for name in ("run", "etc", "var"):
+        (tmp_path / name).mkdir()
+        monkeypatch.setenv(f"ROSPIDER_{name.upper()}", str(tmp_path / name))
+    settings.owner_path().write_text(OWNER, encoding="utf-8")
+    return tmp_path
+
+
+def _refused(text: str) -> list[settings.Mistake]:
+    settings.owner_path().write_text(text, encoding="utf-8")
+    with pytest.raises(FileRefused) as refused:
+        settings.join()
+    return refused.value.mistakes
+
+
+def test_tightest_limit_holds() -> None:
+    settings.calibration_path().write_text(CALIBRATION, encoding="utf-8")
+    joined = settings.join()
+    assert joined.joint["lf_hip"].limits == (-0.35, 0.40)
+    assert joined.joint["lf_hip"].calibrated
+    assert joined.joint["lf_hip"].offset == -5
+    assert joined.joint["rf_hip"].limits == (-0.6, 0.6)
+    assert not joined.joint["rf_hip"].calibrated
+    assert joined.speed
+    assert (joined.speed.x, joined.speed.y, joined.speed.turn) == (0.12, 0.10, 0.5)
+    robot = settings.description(joined)
+    assert robot.joints["lf_hip"].limits == (-0.35, 0.40)
+    assert robot.max_speed == (0.12, 0.10, 0.5)
+    assert "<robot" in robot.urdf
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "line", "said"),
+    [
+        ("0.12", "0.2", 7, "at most 0.15"),
+        ("0.12", "-1.0", 7, "more than 0"),
+        ("-0.40", "-0.9", 8, "-0.6 to 0.6"),
+        ("lf_hip", "wing", 8, "no such joint"),
+        ("keep_gib = 4", "keep_gib = 400", 11, "at most 64"),
+        ("keep_gib = 4", 'keep_gib = "4"', 11, "number"),
+        ("keep_gib", "keep_gb", 11, "not a known name"),
+        ("[recorder]", "[recorders]", 10, "not a known name"),
+        ("rospider", "spider", 2, "does not know this robot"),
+        ("rospider", "../rospider", 2, "pattern"),
+        ("jetson-nano", "toaster", 3, "does not know this board"),
+        ("lipo-3s", "nuclear", 4, '"lipo-3s", "bench-supply"'),
+        ("format = 1", "format = 2", 1, "known values"),
+        ("[recorder]", '[motion]\nprogram = "dance"\n[recorder]', 11, "no folder gaits/dance"),
+        ("[recorder]", '[camera]\nmode = "on"\n[recorder]', 11, '"auto"'),
+        ('power = "lipo-3s"', 'power = "lipo-3s', 4, "cannot be understood"),
+        ('robot = "rospider"\n', "", None, "is missing"),
+        ("lf_hip = [-0.40, 0.40]", "lf_upper = [-0.4, 1.0]", 8, "stand needs lf_upper at 1.85"),
+    ],
+)
+def test_mistake(old: str, new: str, line: int | None, said: str) -> None:
+    mistakes = _refused(OWNER.replace(old, new, 1))
+    assert len(mistakes) == 1
+    assert mistakes[0].line == line
+    assert said in str(mistakes[0])
+
+
+def test_every_mistake_is_told_at_once() -> None:
+    assert len(_refused(OWNER.replace("0.12", "0.9").replace("lipo-3s", "x").replace("lf_hip", "wing"))) == 3
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "said"),
+    [
+        ("-0.35", "-0.7", "robot file"),
+        ("zero = 0.01", "zero = 0.03", "-0.02 to 0.02"),
+        ("lf_hip", "wing", "no such joint"),
+        ("range", "ranges", "not a known name"),
+        ("[-0.35, 0.5]", "[0.42, 0.5]", "leaves nothing"),
+    ],
+)
+def test_mistake_in_the_calibration(old: str, new: str, said: str) -> None:
+    settings.calibration_path().write_text(CALIBRATION.replace(old, new), encoding="utf-8")
+    with pytest.raises(FileRefused, match=said):
+        settings.join()
+
+
+def test_own_gait_is_found(home: Path) -> None:
+    (home / "etc/gaits/dance").mkdir(parents=True)
+    settings.owner_path().write_text(OWNER + '[motion]\nprogram = "dance"\n', encoding="utf-8")
+    assert settings.join().owner.motion.program == "dance"
+
+
+def test_after_a_mistake_the_last_good_settings_hold() -> None:
+    assert __main__.main(["join"]) == 0
+    assert settings.load_joined().refused == []
+    settings.owner_path().write_text(OWNER.replace("-0.40, 0.40", "-0.30, 0.90"), encoding="utf-8")
+    assert __main__.main(["join"]) == 0
+    joined = settings.load_joined()
+    assert joined.joint["lf_hip"].limits == (-0.40, 0.40)
+    (mistake,) = settings.mistakes(joined)
+    assert (mistake.line, mistake.path) == (8, "limits.joints.lf_hip")
+    assert __main__.main(["check"]) == 1
+    settings.owner_path().write_text(OWNER, encoding="utf-8")
+    assert __main__.main(["join"]) == 0
+    assert settings.load_joined().refused == []
+
+
+@pytest.mark.parametrize("text", [None, "", "robot = [", 'robot = "small"\npower = 3', "\udcff"])
+def test_without_good_settings_those_of_the_release_hold(text: str | None) -> None:
+    if text is None:
+        settings.owner_path().unlink()
+    else:
+        settings.owner_path().write_bytes(text.encode("utf-8", "surrogateescape"))
+    joined = settings.join_and_store()
+    assert joined.refused
+    assert joined.owner.robot == ("small" if text and "small" in text else "rospider")
+    assert not any(j.calibrated for j in joined.joint.values())
+
+
+def test_damaged_last_good_file_does_no_harm() -> None:
+    settings.last_good_path().write_text("{", encoding="utf-8")
+    settings.owner_path().write_text("x", encoding="utf-8")
+    assert settings.join_and_store().refused
+
+
+def test_joined_file_is_as_documented() -> None:
+    settings.join_and_store()
+    content = json.loads(settings.joined_path().read_text(encoding="utf-8"))
+    assert set(content) == {"format", "owner", "speed", "joint", "origins", "refused"}
+    assert content["origins"]["limits.walk_speed"] == str(settings.owner_path())
+    assert "ros.enabled" not in content["origins"]
+    assert not stat.S_IMODE(settings.joined_path().stat().st_mode) & 0o002
+
+
+def test_rows_for_the_page() -> None:
+    settings.calibration_path().write_text(CALIBRATION.replace("lf_hip", "rf_hip"), encoding="utf-8")
+    rows = {row.path: row for row in reference.rows(settings.join())}
+    assert rows["limits.walk_speed"].value == "0.12"
+    assert rows["ros.enabled"].origin == "default"
+    assert rows["limits.joints.lf_hip"].origin == str(settings.owner_path())
+    assert rows["limits.joints.rf_hip"].origin == "calibration"
+    assert rows["limits.joints.rm_hip"].origin == "robot file"
+
+
+def test_reference_page_is_current() -> None:
+    """If this fails: tools/dev python -m rospider_os.settings reference > docs/reference/settings.md"""
+    assert (TREE / "docs/reference/settings.md").read_text(encoding="utf-8") == reference.markdown()
+    assert all(s.text for s in reference.settings())
+
+
+@pytest.mark.parametrize("folder", sorted((TREE / "boards").glob("*/")), ids=str)
+def test_board_files(folder: Path) -> None:
+    board: BoardFile = settings.load_board(folder.name)
+    assert board.name == folder.name

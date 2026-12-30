@@ -1,0 +1,7 @@
+# Any Linux computer, x86 or arm64, with the simulator.
+format = 1
+name = "laptop"
+title = "Laptop or test server"
+
+[compute]
+backend = "cpu"

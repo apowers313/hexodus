@@ -1,0 +1,16 @@
+{
+ "channels": ["sensors.in"],
+ "examples": [
+  {"name": "two kinds", "error": null, "message": {"want": {"color": "jpeg", "depth": "raw"}, "after": 412, "wait_ms": 500}},
+  {"name": "newest", "error": null, "message": {"want": {"scan": "raw"}}},
+  {"name": "after a time", "error": null, "message": {"want": {"features": "table"}, "taken_after": 5123.9, "wait_ms": 0}},
+  {"name": "nothing wanted", "error": "bad_message", "message": {"want": {}}},
+  {"name": "no want", "error": "bad_message", "message": {"after": 3}},
+  {"name": "unknown form", "error": "bad_message", "message": {"want": {"color": "gif"}}},
+  {"name": "both kinds of after", "error": "bad_message", "message": {"want": {"color": "raw"}, "after": 1, "taken_after": 1.0}},
+  {"name": "wait too long", "error": "bad_message", "message": {"want": {"color": "raw"}, "wait_ms": 10001}},
+  {"name": "unknown field", "error": "bad_message", "message": {"want": {"color": "raw"}, "x": 1}},
+  {"name": "not JSON", "error": "bad_message", "text": "{"},
+  {"name": "after has a fraction", "error": "bad_message", "message": {"want": {"color": "raw"}, "after": 1.5}}
+ ]
+}

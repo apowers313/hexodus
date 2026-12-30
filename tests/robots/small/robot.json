@@ -1,0 +1,275 @@
+{
+ "format": 1,
+ "name": "small",
+ "title": "Small test robot",
+ "driver": "rospider_board",
+ "rounds_per_second": 20,
+ "device": {
+  "board": {
+   "usb": "1a86:55d4",
+   "imu_axes": [
+    "x",
+    "y",
+    "z"
+   ]
+  }
+ },
+ "joint": [
+  {
+   "name": "fl_swing",
+   "title": "Front left swing",
+   "kind": "position",
+   "number": 1,
+   "wire": {
+    "servo": 1,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -0.8,
+    0.8
+   ],
+   "speed": 4.0,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02
+  },
+  {
+   "name": "fl_lift",
+   "title": "Front left lift",
+   "kind": "position",
+   "number": 2,
+   "wire": {
+    "servo": 2,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -1.0,
+    1.0
+   ],
+   "speed": 4.0,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02
+  },
+  {
+   "name": "fr_swing",
+   "title": "Front right swing",
+   "kind": "position",
+   "number": 3,
+   "wire": {
+    "servo": 3,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -0.8,
+    0.8
+   ],
+   "speed": 4.0,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02
+  },
+  {
+   "name": "fr_lift",
+   "title": "Front right lift",
+   "kind": "position",
+   "number": 4,
+   "wire": {
+    "servo": 4,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -1.0,
+    1.0
+   ],
+   "speed": 4.0,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02
+  },
+  {
+   "name": "bl_swing",
+   "title": "Back left swing",
+   "kind": "position",
+   "number": 5,
+   "wire": {
+    "servo": 5,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -0.8,
+    0.8
+   ],
+   "speed": 4.0,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02
+  },
+  {
+   "name": "bl_lift",
+   "title": "Back left lift",
+   "kind": "position",
+   "number": 6,
+   "wire": {
+    "servo": 6,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -1.0,
+    1.0
+   ],
+   "speed": 4.0,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02
+  },
+  {
+   "name": "br_swing",
+   "title": "Back right swing",
+   "kind": "position",
+   "number": 7,
+   "wire": {
+    "servo": 7,
+    "zero_count": 500,
+    "direction": 1
+   },
+   "limits": [
+    -0.8,
+    0.8
+   ],
+   "speed": 4.0,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02
+  },
+  {
+   "name": "br_lift",
+   "title": "Back right lift",
+   "kind": "position",
+   "number": 8,
+   "wire": {
+    "servo": 8,
+    "zero_count": 500,
+    "direction": -1
+   },
+   "limits": [
+    -1.0,
+    1.0
+   ],
+   "speed": 4.0,
+   "group": "legs",
+   "direct": false,
+   "keep_within": 0.02,
+   "blocked_at": 0.087,
+   "zero_within": 0.02
+  }
+ ],
+ "pair_limit": [
+  {
+   "joints": [
+    "fl_swing",
+    "bl_swing"
+   ],
+   "factors": [
+    1.0,
+    -1.0
+   ],
+   "max": 1.2
+  }
+ ],
+ "leg": [],
+ "body": {
+  "outline": [
+   [
+    0.07,
+    0.05
+   ],
+   [
+    0.07,
+    -0.05
+   ],
+   [
+    -0.07,
+    -0.05
+   ],
+   [
+    -0.07,
+    0.05
+   ]
+  ],
+  "max_ending": 0.5,
+  "step_cycle": 1.0,
+  "max_tilt": 0.61,
+  "posture_within": 0.35
+ },
+ "pose_list": {
+  "stand": [
+   {
+    "seconds": 0.5,
+    "joints": {
+     "fl_swing": 0.0,
+     "fl_lift": 0.6,
+     "fr_swing": 0.0,
+     "fr_lift": 0.6,
+     "bl_swing": 0.0,
+     "bl_lift": 0.6,
+     "br_swing": 0.0,
+     "br_lift": 0.6
+    }
+   },
+   {
+    "seconds": 0.5,
+    "joints": {
+     "fl_lift": -0.4,
+     "fr_lift": -0.4,
+     "bl_lift": -0.4,
+     "br_lift": -0.4
+    }
+   }
+  ],
+  "lie_down": [
+   {
+    "seconds": 0.5,
+    "joints": {
+     "fl_swing": 0.0,
+     "fl_lift": 0.6,
+     "fr_swing": 0.0,
+     "fr_lift": 0.6,
+     "bl_swing": 0.0,
+     "bl_lift": 0.6,
+     "br_swing": 0.0,
+     "br_lift": 0.6
+    }
+   }
+  ],
+  "rest_limb": []
+ },
+ "limb_pose": {},
+ "sensor": [],
+ "power": {
+  "bench-supply": {
+   "battery": false
+  }
+ },
+ "texts": {}
+}

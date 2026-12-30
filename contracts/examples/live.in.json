@@ -1,0 +1,29 @@
+{
+ "channels": ["live.in"],
+ "examples": [
+  {"name": "hello with a rate", "error": null, "message": {"t": "hello", "v": 1, "name": "walk.py", "rate": 30}},
+  {"name": "hello without states", "error": null, "message": {"t": "hello", "v": 1, "rate": 0}},
+  {"name": "ask", "error": null, "message": {"t": "ask", "v": 1, "id": 1, "reason": "Look behind the sofa"}},
+  {"name": "not_now", "error": null, "message": {"t": "not_now", "v": 1, "client": 4}},
+  {"name": "visible", "error": null, "message": {"t": "visible", "v": 1, "visible": true}},
+  {"name": "allow_assistant", "error": null, "message": {"t": "allow_assistant", "v": 1, "id": 6, "seen": 88213, "client": 4}},
+  {"name": "motors_off, question", "error": null, "message": {"t": "motors_off", "v": 1, "id": 7, "seen": 88213}},
+  {"name": "motors_off, confirmed", "error": null, "message": {"t": "motors_off", "v": 1, "id": 8, "seen": 88213, "code": "09af3c1e"}},
+  {"name": "motors_off, one joint", "error": null, "message": {"t": "motors_off", "v": 1, "id": 8, "seen": 88213, "joints": ["lf_hip"], "on_stand": true}},
+  {"name": "clear_stop", "error": null, "message": {"t": "clear_stop", "v": 1, "id": 9, "seen": 88213}},
+  {"name": "take from another", "error": null, "message": {"t": "take", "v": 1, "id": 1, "seen": 88213, "from_other": true}},
+  {"name": "rate too high", "error": "bad_message", "message": {"t": "hello", "v": 1, "rate": 31}},
+  {"name": "hello with a kind", "error": "bad_message", "message": {"t": "hello", "v": 1, "kind": "page"}},
+  {"name": "ask without a reason", "error": "bad_message", "message": {"t": "ask", "v": 1}},
+  {"name": "not_now without client", "error": "bad_message", "message": {"t": "not_now", "v": 1}},
+  {"name": "visible is a text", "error": "bad_message", "message": {"t": "visible", "v": 1, "visible": "yes"}},
+  {"name": "stop in the name of another", "error": "bad_message", "message": {"t": "stop", "v": 1, "by": {"kind": "page", "name": "x"}}},
+  {"name": "end_permission", "error": "not_allowed", "message": {"t": "end_permission", "v": 1}},
+  {"name": "allow_assistant without client", "error": "bad_message", "message": {"t": "allow_assistant", "v": 1, "seen": 88213}},
+  {"name": "client is zero", "error": "bad_message", "message": {"t": "allow_assistant", "v": 1, "seen": 88213, "client": 0}},
+  {"name": "clear_stop without seen", "error": "bad_message", "message": {"t": "clear_stop", "v": 1}},
+  {"name": "motors_off without seen", "error": "bad_message", "message": {"t": "motors_off", "v": 1}},
+  {"name": "motors_off with no joints", "error": "bad_message", "message": {"t": "motors_off", "v": 1, "seen": 88213, "joints": []}},
+  {"name": "motors_off with an odd code", "error": "bad_message", "message": {"t": "motors_off", "v": 1, "seen": 88213, "code": "yes"}}
+ ]
+}

@@ -22,7 +22,7 @@
 
 ## Tools on the build server
 
-`tools/dev` puts cmake, ninja, clang-format, clang-tidy, uv and Python 3.14 from `.tools/` on the PATH. `.tools/sandbox/enter CMD` runs CMD in Ubuntu 26.04 with ROS 2 Lyrical, colcon, g++ 15, turbojpeg and systemd tools; the project is at `/src`. Needs no root. `.tools/` is ignored by git.
+`tools/dev` puts cmake, ninja, clang-format, clang-tidy, uv and Python 3.14 from `.tools/` on the PATH. `tools/sandbox/enter CMD` runs CMD in Ubuntu 26.04 with ROS 2 Lyrical, colcon, g++ 15, turbojpeg and systemd tools; the project is at `/src`. Needs no root. `.tools/` is ignored by git.
 
 ## Review focus (inputs the spec implies and tests easily forget)
 

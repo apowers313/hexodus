@@ -1,0 +1,30 @@
+"""python -m rospider_os.robotfile check FILE...    says what is wrong with robot files
+python -m rospider_os.robotfile compile FILE...  writes robot.json beside each, for the guard"""
+
+import sys
+from pathlib import Path
+
+from rospider_os.robotfile import as_json, load
+from rospider_os.tomlfile import FileRefused
+
+
+def main(arguments: list[str]) -> int:
+    if len(arguments) < 2 or arguments[0] not in ("check", "compile"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    failed = 0
+    for name in arguments[1:]:
+        path = Path(name)
+        try:
+            robot = load(path)
+        except FileRefused as refused:
+            print(refused, file=sys.stderr)
+            failed = 1
+            continue
+        if arguments[0] == "compile":
+            path.with_suffix(".json").write_text(as_json(robot), encoding="utf-8")
+    return failed
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

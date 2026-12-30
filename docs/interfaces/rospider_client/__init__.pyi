@@ -1,0 +1,179 @@
+"""The whole Python interface, section 12.2 of the architecture. Package rospider_client: no ROS, Python 3.11 or newer, needs httpx, websockets, numpy, Pillow.
+
+THREE LEVELS, one lease, one set of limits, one Stop.
+  1 WAIT    stand, lie_down, walk, pose, move_joints, follow, gripper: return when done. The package does the timing.
+  2 STREAM  drive: one wish for the whole robot. Valid 0.5 s. Call it 5 to 30 times a second. Limb and gripper joints, not legs.
+  3 INSIDE  an own gait (package rospider_os.motion, on the robot or in the simulator): called once in every round, all joints.
+Meters, radians, seconds. x forward, y left, z up. `taken` is seconds on the robot's never-jumping clock.
+"""
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from types import TracebackType
+from typing import Literal, NamedTuple, Self
+import numpy as np
+from numpy.typing import NDArray
+
+Floats = NDArray[np.float64]
+Kind = Literal["color", "gray", "depth"] | str       # any other word: a table the camera program computes, e.g. "features"
+
+class Velocity(NamedTuple):
+    forward: float                                   # m/s
+    left: float                                      # m/s
+    turn: float                                      # rad/s
+@dataclass(frozen=True)
+class Party:
+    kind: str                                        # page, program, ros, assistant, button, guard
+    name: str
+@dataclass(frozen=True)
+class Joint:
+    limits: tuple[float, float]                      # those in force: robot file, calibration, owner's file
+    speed: float
+    group: str                                       # "legs", "limb", "gripper"
+    direct: bool                                     # may stand in drive, move_joints, follow
+    opening: tuple[float, float] | None              # gripper only: angle when closed, angle when open
+@dataclass(frozen=True)
+class Description:                                   # GET robot
+    name: str
+    round_seconds: float
+    joints: Mapping[str, Joint]                      # in the order of every joint array
+    actions: frozenset[str]                          # walk, pose, stand, lie_down, joints, gripper: what this robot has
+    poses: Mapping[str, Mapping[str, float]]         # named limb poses
+    pose_limits: Mapping[str, tuple[float, float]]   # height, roll, pitch: lowest, highest
+    sensors: Mapping[str, Sequence[str]]             # name -> kinds
+    urdf: str
+@dataclass(frozen=True)
+class Battery:
+    voltage: float | None                            # None: not known
+@dataclass(frozen=True)
+class Joints:                                        # arrays in the order of Description.joints; nan: not known
+    commanded: Floats
+    measured: Floats
+    taken: Floats                                    # when each was measured
+    temperature: Floats
+    voltage: Floats
+@dataclass(frozen=True)
+class Imu:                                           # the samples since the state before; complete only at rate=30
+    taken: Floats                                    # n
+    gyro: Floats                                     # n x 3
+    acceleration: Floats                             # n x 3
+class Moved(NamedTuple):
+    commanded: tuple[float, float, float]            # x, y, turn
+    estimated: tuple[float, float, float]
+@dataclass(frozen=True)
+class Event:
+    round: int
+    taken: float
+    what: str                                        # stopped, stop_cleared, control_ended, plan_refused, ending_played, warning, ...
+    reason: str
+    by: Party | None
+@dataclass(frozen=True)
+class State:
+    round: int                                       # a jump shows skipped states
+    taken: float                                     # when the guard sent it
+    status: str                                      # watching, ready, moving, settling, stopped, lying_down, not_known
+    force: str
+    posture: str
+    holder: Party | None
+    last_stop: Event | None
+    warnings: Sequence[str]
+    cannot: Mapping[str, str]                        # action -> error code; an action that is not here is possible now
+    velocity: Velocity                               # accepted
+    moved: tuple[float, float, float]                # x, y, turn since the guard started: an estimate
+    gripped: bool                                    # the gripper holds something
+    battery: Battery
+    joints: Joints
+    imu: Imu
+
+class Lens(NamedTuple):
+    fx: float
+    fy: float
+    cx: float
+    cy: float
+    distortion: tuple[float, ...]
+@dataclass(frozen=True)
+class Frame:                                         # everything in it is from one exposure
+    number: int
+    taken: float
+    frame: str                                       # link in the URDF
+    color: NDArray[np.uint8]                         # h x w x 3. Asking for a part that was not requested raises AttributeError
+    gray: NDArray[np.uint8]                          # h x w
+    depth: NDArray[np.float32]                       # h x w, meters; nan: no value
+    lens: Mapping[str, Lens]                         # by kind
+    def table(self, kind: str) -> NDArray[np.void]: ...   # named columns
+    def save(self, path: str) -> None: ...           # the color picture; as it came when the name ends in .jpg
+class Camera:
+    def frame(self, *want: Kind, raw: bool = False, timeout: float = 10) -> Frame: ...            # default "color"; taken after the call
+    def frames(self, *want: Kind, raw: bool = False, timeout: float = 10) -> Iterator[Frame]: ...  # newest wins
+@dataclass(frozen=True)
+class Scan:
+    number: int
+    taken: float                                     # first ray
+    seconds: float                                   # first to last ray
+    angles: NDArray[np.float32]
+    ranges: NDArray[np.float32]                      # nan: no value
+    strength: NDArray[np.float32]
+    def nearest(self, start: float, end: float) -> float | None: ...   # None: not known
+class Lidar:
+    def scan(self, timeout: float = 2) -> Scan: ...
+    def scans(self, timeout: float = 2) -> Iterator[Scan]: ...
+@dataclass(frozen=True)
+class Item:
+    number: int
+    taken: float
+    info: Mapping[str, object]                       # the answer line of section 11.6
+    data: bytes
+class Sensor:                                        # a sensor for which this package has no class
+    def read(self, kind: str, form: str = "raw", timeout: float = 2) -> Item: ...
+    def stream(self, kind: str, form: str = "raw", timeout: float = 2) -> Iterator[Item]: ...
+
+class Robot:
+    """address: the argument, else ROSPIDER_ADDRESS, else the local socket. key: the argument, else ROSPIDER_KEY, else the key file."""
+    description: Description
+    camera: Camera                                   # the sensor named "camera"
+    lidar: Lidar                                     # the sensor named "scan"
+    def __init__(self, address: str | None = None, key: str | None = None) -> None: ...
+    def __enter__(self) -> Self: ...
+    def __exit__(self, t: type[BaseException] | None, e: BaseException | None, tb: TracebackType | None) -> None: ...
+    def close(self) -> None: ...
+    def state(self) -> State: ...
+    def states(self, rate: float = 10) -> Iterator[State]: ...       # up to 30; newest wins
+    def events(self) -> Iterator[Event]: ...                         # from now on; none skipped
+    def sensor(self, name: str) -> Sensor: ...
+    def now(self) -> float: ...                                      # the robot's clock; on the robot equal to time.monotonic()
+    def stop(self, reason: str = "") -> None: ...                    # returns when latched, not when at rest; needs no control; from any thread
+    def control(self, name: str) -> Control: ...                     # takes control at once, or raises HeldByOther
+
+class Control:
+    """One movement at a time: a second call from another thread raises RobotError with code "busy"."""
+    def __enter__(self) -> Self: ...
+    def __exit__(self, t: type[BaseException] | None, e: BaseException | None, tb: TracebackType | None) -> None: ...
+    def release(self) -> None: ...                                   # settles, gives control back; end of the with block calls it
+    def arm(self) -> None: ...
+    # 1 WAIT
+    def stand(self) -> None: ...                                     # already standing: returns at once
+    def lie_down(self) -> None: ...
+    def walk(self, forward: float = 0, left: float = 0, turn: float = 0, *, seconds: float) -> Moved: ...   # seconds=0: until at rest
+    def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None: ...
+    def move_joints(self, joints: Mapping[str, float], *, seconds: float) -> None: ...   # longer if a joint would be too fast
+    def follow(self, path: Sequence[tuple[float, Mapping[str, float]]]) -> None: ...      # refused before it starts if too fast
+    def gripper(self, opening: float) -> bool: ...                   # 0 closed, 1 open; True: it holds something
+    # 2 STREAM
+    def drive(self, forward: float = 0, left: float = 0, turn: float = 0, *,
+              height: float | None = None, roll: float | None = None, pitch: float | None = None,
+              joints: Mapping[str, float] | None = None, within: float = 0.1) -> Velocity: ...
+
+class RobotError(Exception):
+    code: str                                        # always the code of the web interface
+class HeldByOther(RobotError):
+    holder: Party
+class Refused(RobotError): ...                       # the robot cannot or may not do this now; code says why
+class NotArmed(Refused): ...
+class OutOfLimits(Refused):
+    joint: str                                       # or height, roll, pitch
+    allowed: tuple[float, float]
+class ControlLost(RobotError):                       # silent, idle, taken_over, lay_down, new_key, permission_ended, robot_restarted
+    reason: str
+    by: Party | None
+class Stopped(ControlLost): ...                      # latched: a person must clear it
+class ConnectionLost(RobotError): ...
+class NotSignedIn(RobotError): ...
