@@ -178,6 +178,7 @@ def test_random_use() -> None:
                     world.data.joint("root").qpos[:2] = 0  # type: ignore[attr-defined]
         did, seen = driven(), watched()
         on_time(robot)
+        assert robot.witness.state["counters"]["plans_missed"] <= 2 + MINUTES / 5
         records.check()
         happened = {e["what"] for e in robot.witness.events}
         assert not happened & {"stopped", "plan_refused"}, robot.witness.events[-20:]
