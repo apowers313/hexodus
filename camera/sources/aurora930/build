@@ -1,0 +1,15 @@
+#!/bin/sh
+# camera/sources/aurora930/build LIBRARY_FOLDER OUTPUT_FOLDER: compiles the adapter against the camera library that the
+# owner has downloaded (README.md), and puts the library beside it. CXX names the compiler (default: c++).
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+name=libdeptrum_stream_aurora900.so
+if [ ! -f "$1/include/deptrum/aurora900_series.h" ] || [ ! -e "$1/lib/$name" ]; then
+  echo "$0: $1 is not the camera library: it must hold include/deptrum/ and lib/$name" >&2
+  exit 1
+fi
+mkdir -p "$2"
+"${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -shared -fPIC -fvisibility=hidden -isystem "$1/include" \
+  -o "$2/librospider_camera_aurora930.so.new" "$here/adapter.cpp" -L"$1/lib" -l:"$name" -Wl,-rpath,'$ORIGIN' -Wl,-z,defs
+cp -P "$1/lib/$name"* "$2/"
+mv "$2/librospider_camera_aurora930.so.new" "$2/librospider_camera_aurora930.so"

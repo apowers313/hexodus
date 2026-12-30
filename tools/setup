@@ -1,5 +1,5 @@
 #!/bin/sh
-# tools/setup [--sandbox]: fetches the tools of this project into .tools/ and .venv/. Needs curl and tar, no root.
+# tools/setup [--sandbox]: fetches the tools of this project into .tools/ and .venv/. Needs curl, ar and tar, no root.
 # With --sandbox it also makes the Ubuntu 26.04 and ROS 2 sandbox of tools/sandbox/ (about 3 GB).
 # May be run again at any time.
 set -eu
@@ -7,8 +7,14 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 tools=$root/.tools
 version=0.14.0
 case $(uname -m) in
-  x86_64) name=uv-x86_64-unknown-linux-gnu sum=5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9 ;;
-  aarch64) name=uv-aarch64-unknown-linux-gnu sum=8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef ;;
+  x86_64)
+    name=uv-x86_64-unknown-linux-gnu sum=5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+    jpeg=amd64 jpeg_sum=40922c3c597c204626dda0dc853c30950e8df28611389a5211e475482d82ff5b
+    ;;
+  aarch64)
+    name=uv-aarch64-unknown-linux-gnu sum=8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef
+    jpeg=arm64 jpeg_sum=64679978a31bdcac82adbcec601b82fbd4ca1c02608b95b030489e90b8420b3e
+    ;;
   *) echo "tools/setup: this computer's processor type is not supported" >&2; exit 1 ;;
 esac
 export UV_PYTHON_INSTALL_DIR="$tools/python" UV_CACHE_DIR="$tools/cache/uv" UV_NO_MODIFY_PATH=1
@@ -21,6 +27,19 @@ if [ ! -x "$tools/uvenv/bin/uv" ]; then
   "$tools/download/$name/uv" python install 3.14.11 --no-bin
   "$tools/download/$name/uv" venv --python 3.14.11 --managed-python "$tools/uvenv"
   "$tools/download/$name/uv" pip install --python "$tools/uvenv/bin/python" --require-hashes -r "$root/tools/requirements.txt"
+fi
+
+# The JPEG library of the camera program, unpacked and not installed. A package is an "ar" archive.
+if [ ! -f "$tools/turbojpeg/lib64/libturbojpeg.a" ]; then
+  jpeg_version=3.2.2
+  package=libjpeg-turbo-official_${jpeg_version}_$jpeg.deb
+  mkdir -p "$tools/download/jpeg"
+  curl -fsSL -o "$tools/download/$package" \
+    "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$jpeg_version/$package"
+  echo "$jpeg_sum  $tools/download/$package" | sha256sum -c --quiet
+  ar p "$tools/download/$package" data.tar.xz | tar -xJ -C "$tools/download/jpeg"
+  rm -rf "$tools/turbojpeg"
+  mv "$tools/download/jpeg/opt/libjpeg-turbo" "$tools/turbojpeg"
 fi
 cd "$root"
 "$tools/uvenv/bin/uv" sync --frozen --all-extras --python 3.14.11 --managed-python

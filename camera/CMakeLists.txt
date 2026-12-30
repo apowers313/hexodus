@@ -1,0 +1,43 @@
+# rospider-camera. Both libraries are linked into the program, so that the camera maker's library, which brings copies
+# of its own, never meets them. The adapter for that library is compiled on the robot: sources/aurora930/README.md.
+set(jpeg_hint ${PROJECT_SOURCE_DIR}/.tools/turbojpeg)
+find_path(TURBOJPEG_INCLUDE turbojpeg.h HINTS ${jpeg_hint}/include)
+find_library(TURBOJPEG_LIBRARY NAMES libturbojpeg.a turbojpeg HINTS ${jpeg_hint}/lib64)
+if(NOT TURBOJPEG_INCLUDE OR NOT TURBOJPEG_LIBRARY)
+  message(FATAL_ERROR "The camera program needs libturbojpeg. Run tools/setup, or install libturbojpeg0-dev")
+endif()
+find_path(ZLIB_INCLUDE zlib.h)
+find_library(ZLIB_LIBRARY NAMES libz.a z)
+if(NOT ZLIB_INCLUDE OR NOT ZLIB_LIBRARY)
+  message(FATAL_ERROR "The camera program needs zlib. Install zlib1g-dev")
+endif()
+find_package(Threads REQUIRED)
+
+add_library(rospider_camera STATIC capture.cpp picture.cpp render.cpp request.cpp server.cpp watch.cpp
+  sources/aurora930/aurora930.cpp sources/recorded/recorded.cpp sources/simulated/simulated.cpp)
+target_include_directories(rospider_camera PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(rospider_camera SYSTEM PRIVATE ${TURBOJPEG_INCLUDE} ${ZLIB_INCLUDE})
+target_link_libraries(rospider_camera PUBLIC rospider_common rospider_json rospider_compute Threads::Threads
+  PRIVATE ${TURBOJPEG_LIBRARY} ${ZLIB_LIBRARY} ${CMAKE_DL_LIBS})
+
+add_executable(rospider-camera main.cpp)
+target_link_libraries(rospider-camera PRIVATE rospider_camera)
+set_target_properties(rospider-camera PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+install(TARGETS rospider-camera RUNTIME DESTINATION bin COMPONENT camera)
+
+# Takes the place of the adapter that is compiled on the robot.
+add_library(camera_adapter_stand_in MODULE tests/adapter_stand_in.cpp)
+target_link_libraries(camera_adapter_stand_in PRIVATE rospider_common)
+set_target_properties(camera_adapter_stand_in PROPERTIES OUTPUT_NAME rospider_camera_aurora930
+  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/adapter)
+
+add_executable(camera_test tests/camera_test.cpp)
+target_link_libraries(camera_test PRIVATE rospider_camera rospider_doctest)
+add_test(NAME camera COMMAND camera_test)
+
+# The program itself, asked over its socket by the Python side.
+find_program(PYTEST pytest HINTS ${PROJECT_SOURCE_DIR}/.venv/bin)
+if(PYTEST)
+  add_test(NAME camera_program COMMAND ${PYTEST} tests/camera WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+  set_tests_properties(camera_program PROPERTIES ENVIRONMENT "ROSPIDER_CAMERA=$<TARGET_FILE:rospider-camera>")
+endif()

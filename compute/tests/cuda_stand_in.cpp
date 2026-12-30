@@ -1,4 +1,6 @@
 // Takes the place of librospider_compute_cuda.so in the tests of the choice between both backends.
+#include <unistd.h>
+
 #include <cstdio>
 
 #include "../cuda/plugin.h"
@@ -23,6 +25,9 @@ int32_t open_gpu(rc_cuda** out, char* error) {
 
 int32_t features(rc_cuda* gpu, const rc_gray8* /*picture*/, int32_t threshold, int32_t max_count, rc_feature* out,
                  int32_t* count, char* error) {
+#ifdef STAND_IN_hangs
+  for (;;) (void)pause();
+#endif
   if (gpu->pictures++ > 0) {
     (void)std::snprintf(error, RC_CUDA_ERROR_SIZE, "the graphics processor fell off the bus");
     return 1;

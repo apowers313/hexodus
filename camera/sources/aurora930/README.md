@@ -1,0 +1,24 @@
+# Depth camera Aurora 930
+
+The camera needs a compiled library of its maker, Deptrum. It is not free software, so this project passes neither the
+library nor its headers on. `rospider-camera` reaches it through an adapter, a small library with the plain C interface
+`adapter.h`, which is compiled on the robot from `adapter.cpp`.
+
+```sh
+camera/sources/aurora930/build LIBRARY_FOLDER /opt/rospider/camera
+```
+
+`LIBRARY_FOLDER` holds `include/deptrum/` and `lib/`. In the archive tried it is
+`ext/deptrum-stream-aurora900-linux-aarch64-v1.1.19-18.04`.
+
+| | |
+|---|---|
+| Version tried on a robot, with an earlier program of this project | library 1.1.19 for 64-bit ARM: 10 sets a second |
+| Archive | `deptrum-ros-driver-aurora930-aarch64-0.2.1001-source.tar.gz`, from the [manufacturer's shared folder](https://drive.google.com/drive/folders/1rrcmmeSR_RMuhvtFnmy8zZQXzp5e3sA0) |
+| SHA-256 of the archive | `0baa8ca2a595347aaa8041f871c8e85b6a74f2e78065b74e65e081825e2faaba` |
+
+- Compile inside the release's file tree or with an older C++ library than the release has, never with a newer one.
+- The library needs `libgomp.so.1` in the release, and the right to open the USB device 3251:1930.
+- Without the adapter `rospider-camera` runs and answers every request with `not_installed`.
+- The adapter asks for color and depth at 640 by 400, with depth laid over color and in millimeters. It changes nothing
+  that is stored in the camera.

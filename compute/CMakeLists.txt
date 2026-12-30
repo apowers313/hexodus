@@ -15,8 +15,9 @@ install(TARGETS rospider-compute-check RUNTIME DESTINATION bin COMPONENT compute
 install(DIRECTORY pictures/ DESTINATION share/rospider/compute COMPONENT compute FILES_MATCHING PATTERN "*.pgm" PATTERN "*.txt")
 add_test(NAME compute_stored_results COMMAND rospider-compute-check ${CMAKE_CURRENT_SOURCE_DIR}/pictures)
 
-# Stand-ins for the CUDA part: one that fails after its first picture, one without a graphics processor, one too old.
-foreach(kind fails absent old)
+# Stand-ins for the CUDA part: one that fails after its first picture, one without a graphics processor, one too old,
+# and one that hangs, for tests/camera.
+foreach(kind fails absent old hangs)
   add_library(compute_cuda_${kind} MODULE tests/cuda_stand_in.cpp)
   target_link_libraries(compute_cuda_${kind} PRIVATE rospider_common)
   target_compile_definitions(compute_cuda_${kind} PRIVATE STAND_IN_${kind})

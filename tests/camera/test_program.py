@@ -1,0 +1,383 @@
+"""rospider-camera itself, asked over its socket."""
+
+import asyncio
+import io
+import json
+import os
+import signal
+import socket
+import subprocess
+import threading
+import time
+from collections.abc import AsyncIterator, Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+import pytest
+from PIL import Image
+
+from rospider_os import clock
+from rospider_os.compute import FEATURE
+from rospider_os.messages import Refusal
+from rospider_os.messages.sensors import SensorRequest
+from rospider_os.paths import TREE
+from rospider_os.transport import Lines, SensorReader
+
+BUILT = Path(os.environ.get("ROSPIDER_CAMERA", TREE / "build/dev/camera/rospider-camera"))
+pytestmark = pytest.mark.skipif(
+    "ROSPIDER_CAMERA" not in os.environ and not BUILT.is_file(), reason="not built; run: tools/check cpp"
+)
+SIZE = (64, 48)
+LENS = {"fx": 50.0, "fy": 51.0, "cx": 31.5, "cy": 23.5, "distortion": [0.1, 0.0, 0.0, 0.0, 0.0]}
+
+
+class Camera:
+    def __init__(self, folder: Path, source: str, *arguments: str, mode: str = "auto", **environment: str) -> None:
+        self.socket, self.log = folder / "camera.sock", folder / "log"
+        settings = folder / "settings.json"
+        settings.write_text(json.dumps({"owner": {"camera": {"mode": mode}}}))
+        robot = str(TREE / "robots/rospider/robot.json")
+        files = ("--robot", robot, "--settings", str(settings), "--run", str(folder))
+        self.command = [str(BUILT), "--source", source, *files, *arguments]
+        self.environment = os.environ | environment
+        self.start()
+
+    def start(self) -> None:
+        self.socket.unlink(missing_ok=True)
+        with self.log.open("a") as log:
+            self.process = subprocess.Popen(self.command, stderr=log, env=self.environment)
+        end = time.monotonic() + 10
+        while not self.socket.exists():
+            assert time.monotonic() < end, self.log.read_text()
+            time.sleep(0.01)
+
+    def end(self) -> int:
+        self.process.send_signal(signal.SIGTERM)
+        return self.process.wait(10)
+
+    async def reader(self) -> SensorReader:
+        return await SensorReader.connect(self.socket)
+
+
+type Start = Callable[..., Camera]
+
+
+@pytest.fixture
+def start(tmp_path: Path) -> Iterator[Start]:
+    started: list[Camera] = []
+
+    def make(source: str, *arguments: str, **more: str) -> Camera:
+        started.append(Camera(tmp_path, source, *arguments, **more))
+        return started[-1]
+
+    yield make
+    for camera in started:
+        if camera.process.poll() is None:
+            camera.process.kill()
+            camera.process.wait()
+
+
+def picture(number: int) -> npt.NDArray[np.uint8]:
+    """Soft colors with a bright square whose place tells the number."""
+    y, x = np.mgrid[0 : SIZE[1], 0 : SIZE[0]]
+    color = np.stack((x * 2, y * 2, x + y), axis=-1).astype(np.uint8)
+    color[18:30, 18 + 4 * number : 26 + 4 * number] = 250
+    return color
+
+
+def depth(number: int) -> npt.NDArray[np.uint16]:
+    y, x = np.mgrid[0 : SIZE[1], 0 : SIZE[0]]
+    return np.where(x < 5, 0, 300 + 257 * number + x * 40 + y).astype("<u2")
+
+
+def number_of(millimeters: npt.NDArray[np.uint16]) -> int:
+    return (int(millimeters[0, 5]) - 500) // 257
+
+
+@pytest.fixture
+def recording(tmp_path: Path) -> Path:
+    folder = tmp_path / "recording"
+    folder.mkdir()
+    (folder / "recording.json").write_text(json.dumps({"format": 1, "rate": 20.0, "lens": LENS}))
+    for number in range(3):
+        Image.fromarray(picture(number)).save(folder / f"{number:06}.jpg", quality=95, subsampling="4:2:0")
+        depth(number).tofile(folder / f"{number:06}.depth")
+    return folder
+
+
+def ask(want: dict[str, str], **more: Any) -> SensorRequest:
+    return SensorRequest.model_validate({"want": want, "wait_ms": 5000, **more})
+
+
+async def refused(reader: SensorReader, request: SensorRequest) -> str:
+    with pytest.raises(Refusal) as refusal:
+        await reader.ask(request)
+    return refusal.value.code
+
+
+async def test_all_kinds_of_one_exposure(start: Start, recording: Path) -> None:
+    reader = await start("recorded", "--path", str(recording)).reader()
+    want = {"color": "raw", "gray": "raw", "depth": "raw", "features": "table"}
+    seen: set[int] = set()
+    after = 0
+    for turn in range(6):
+        answer = await reader.ask(ask(want, after=after))
+        item, after = answer.item, answer.item.number
+        assert item.frame == "camera_color"
+        assert item.taken <= item.now <= clock.now()
+        assert [part.kind for part in item.parts] == list(want)  # in the order asked
+        color, gray, _, found = item.parts
+        assert (color.width, color.height, color.bytes, gray.bytes) == (*SIZE, 64 * 48 * 3, 64 * 48)
+        assert [part.lens is not None for part in item.parts] == [turn == 0, turn == 0, turn == 0, False]
+        if color.lens:
+            assert color.lens.model_dump() == LENS
+        rgb = np.frombuffer(answer.data[0], np.uint8).reshape(48, 64, 3)
+        brightness = np.frombuffer(answer.data[1], np.uint8).reshape(48, 64)
+        millimeters = np.frombuffer(answer.data[2], "<u2").reshape(48, 64)
+        number = number_of(millimeters)
+        seen.add(number)
+        assert np.array_equal(millimeters, depth(number))
+        assert np.abs(rgb.astype(int) - picture(number)).mean() < 4  # the same exposure as the depth
+        luma = np.asarray(Image.fromarray(picture(number)).convert("L")).astype(int)
+        assert np.abs(brightness - luma).mean() < 3
+        assert found.columns and [c.name for c in found.columns] == list(FEATURE.names or ())
+        table = np.frombuffer(answer.data[3], FEATURE)
+        assert len(table) == found.rows and len(table) >= 2 and found.by in ("cpu", "cuda")
+        assert np.abs(table["x"] - (21.5 + 4 * number)).max() < 9
+    assert seen == {0, 1, 2}
+    await reader.close()
+
+
+async def test_jpeg_and_png(start: Start, recording: Path) -> None:
+    reader = await start("recorded", "--path", str(recording)).reader()
+    answer = await reader.ask(ask({"depth": "png", "color": "jpeg", "gray": "raw"}))
+    far = np.asarray(Image.open(io.BytesIO(answer.data[0])))
+    number = number_of(far)
+    assert np.array_equal(far, depth(number))
+    jpeg = Image.open(io.BytesIO(answer.data[1]))
+    assert (jpeg.format, jpeg.size, jpeg.mode) == ("JPEG", SIZE, "RGB")
+    assert np.abs(np.asarray(jpeg).astype(int) - picture(number)).mean() < 5
+    await reader.close()
+
+
+async def test_readers_share_a_picture_and_never_get_an_old_one(start: Start, recording: Path) -> None:
+    camera = start("recorded", "--path", str(recording))
+    readers = [await camera.reader() for _ in range(3)]
+    first = await readers[0].ask(ask({"color": "jpeg"}))
+    answers = await asyncio.gather(*(r.ask(ask({"color": "jpeg"}, after=first.item.number)) for r in readers))
+    assert len({a.item.number for a in answers}) == 1
+    assert len({a.data[0] for a in answers}) == 1
+    await asyncio.sleep(0.5)  # this one is slow: it gets the newest, not the next
+    slow = await readers[0].ask(ask({"color": "jpeg"}, after=answers[0].item.number))
+    assert slow.item.number > answers[0].item.number + 5
+    assert slow.item.now - slow.item.taken < 0.3
+    moment = clock.now()
+    later = await readers[0].ask(ask({"color": "jpeg"}, taken_after=moment))
+    assert later.item.taken > moment
+    # A number from before a restart of the program.
+    assert (await readers[0].ask(ask({"color": "jpeg"}, after=10**9))).item.number > 0
+    assert await refused(readers[0], ask({"color": "jpeg"}, taken_after=clock.now() + 60, wait_ms=100)) == "no_data"
+    for reader in readers:
+        await reader.close()
+
+
+async def test_a_reader_that_stops_reading_delays_nobody(start: Start, recording: Path) -> None:
+    camera = start("recorded", "--path", str(recording))
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stuck:
+        stuck.connect(str(camera.socket))
+        stuck.settimeout(0.5)
+        # Asks again and again and never reads an answer, until its requests are no longer taken.
+        with pytest.raises(TimeoutError):
+            stuck.sendall(ask({"color": "raw", "depth": "raw"}).to_line() * 20000)
+        reader = await camera.reader()
+        after = 0
+        for _ in range(10):
+            answer = await asyncio.wait_for(reader.ask(ask({"gray": "raw"}, after=after)), 2)
+            after = answer.item.number
+        await reader.close()
+
+
+async def test_wrong_requests(start: Start, recording: Path) -> None:
+    camera = start("recorded", "--path", str(recording))
+    reader = await camera.reader()
+    assert await refused(reader, ask({"color": "png"})) == "not_supported"
+    assert await refused(reader, ask({"scan": "raw"})) == "not_supported"
+    assert (await reader.ask(ask({"gray": "raw"}))).data  # the connection stays open
+    lines = await Lines.connect(camera.socket)
+    for bad in (b"{", b"[]", b'{"want":{}}', b"\xff\xfe"):
+        await lines.send(bad + b"\n")
+        assert json.loads(await lines.read() or b"")["error"] == "bad_message"
+    await lines.send(b'{"want":{"gray":"raw"}' + b" " * 5000)
+    assert json.loads(await lines.read() or b"")["error"] == "bad_message"
+    assert await lines.read() is None  # closed
+    await lines.close()
+    await reader.close()
+
+
+async def test_a_17th_connection_is_refused(start: Start, recording: Path) -> None:
+    camera = start("recorded", "--path", str(recording))
+    many = [await Lines.connect(camera.socket) for _ in range(16)]
+    await many[-1].send(ask({"gray": "raw"}).to_line())
+    assert b"number" in (await many[-1].read() or b"")
+    extra = await Lines.connect(camera.socket)
+    assert json.loads(await extra.read() or b"")["error"] == "busy"
+    assert await extra.read() is None
+    await many.pop().close()
+    await asyncio.sleep(0.1)
+    reader = await camera.reader()
+    assert (await reader.ask(ask({"gray": "raw"}))).data
+    for lines in (*many, extra):
+        await lines.close()
+    await reader.close()
+
+
+async def test_switched_off_in_the_settings(start: Start, recording: Path) -> None:
+    camera = start("recorded", "--path", str(recording), mode="off")
+    reader = await camera.reader()
+    assert await refused(reader, ask({"color": "jpeg"})) == "switched_off"
+    await reader.close()
+    assert camera.end() == 0
+    assert not camera.socket.exists()
+
+
+async def test_a_damaged_recording_is_named(start: Start, recording: Path) -> None:
+    (recording / "000000.depth").write_bytes(b"123")
+    camera = start("recorded", "--path", str(recording))
+    reader = await camera.reader()
+    with pytest.raises(Refusal, match=r"000000\.depth.*another size") as refusal:
+        await reader.ask(ask({"color": "jpeg"}))
+    assert refusal.value.code == "sensor_missing"
+    await reader.close()
+
+
+async def test_without_the_camera_library(start: Start, tmp_path: Path) -> None:
+    camera = start("aurora930", "--path", str(tmp_path / "nothing"))
+    reader = await camera.reader()
+    assert await refused(reader, ask({"color": "jpeg"})) == "not_installed"
+    await reader.close()
+    assert camera.end() == 0
+
+
+async def _soon(reader: SensorReader, request: SensorRequest) -> bytes:
+    """The first part of an answer, once the camera is there."""
+    async with asyncio.timeout(10):
+        while True:
+            try:
+                return (await reader.ask(request)).data[0]
+            except Refusal as refusal:
+                assert refusal.code == "sensor_missing"
+                await asyncio.sleep(0.05)
+
+
+async def test_the_adapter_and_a_camera_that_comes_and_goes(start: Start, tmp_path: Path) -> None:
+    state = tmp_path / "camera"
+    state.write_text("missing")
+    camera = start("aurora930", "--path", str(BUILT.parent / "adapter"), CAMERA_STAND_IN=str(tmp_path))
+    reader = await camera.reader()
+    assert await refused(reader, ask({"depth": "raw"})) == "sensor_missing"
+    state.write_text("works")
+    assert set(np.frombuffer(await _soon(reader, ask({"depth": "raw"})), "<u2")) == {1234}
+    lens = (await reader.ask(ask({"gray": "raw"}))).item.parts[0].lens
+    assert lens and lens.distortion == [0.1, 0.2, 0.3, 0.4, 0.5]
+    state.write_text("silent")  # the library works, but no pictures come: 5 s
+    later = clock.now() + 0.3
+    assert await refused(reader, ask({"depth": "raw"}, taken_after=later, wait_ms=8000)) == "sensor_missing"
+    state.write_text("works")
+    assert await _soon(reader, ask({"depth": "raw"}))
+    await reader.close()
+    assert camera.end() == 0
+    log = camera.log.read_text()
+    assert log.count("stand-in: start") == log.count("stand-in: stop") == log.count("stand-in: close") >= 2
+
+
+@pytest.mark.slow
+async def test_a_graphics_processor_that_hangs(start: Start, recording: Path) -> None:
+    hanging = str(BUILT.parents[1] / "compute/cuda-hangs")
+    camera = start("recorded", "--path", str(recording), LD_LIBRARY_PATH=hanging)
+    for _ in range(2):
+        reader = await camera.reader()
+        assert (await reader.ask(ask({"color": "jpeg"}))).data
+        with pytest.raises(ConnectionError):  # 5 s, then the program ends itself
+            await reader.ask(ask({"features": "table"}))
+        await reader.close()
+        assert camera.process.wait(5) == 1
+        camera.start()  # as systemd does
+    reader = await camera.reader()
+    answer = await reader.ask(ask({"features": "table"}))
+    assert answer.item.parts[0].by == "cpu"
+    assert "hung twice" in camera.log.read_text()
+    await reader.close()
+
+
+async def test_the_simulator_sends_pictures(start: Start, tmp_path: Path) -> None:
+    """The lines and bytes of src/rospider_os/sim/README.md, in pieces of any size."""
+    camera = start("simulated")
+    reader = await camera.reader()
+    assert await refused(reader, ask({"color": "raw"})) == "sensor_missing"
+    y = np.arange(64 * 48, dtype=np.uint16).astype(np.uint8)
+    stop = threading.Event()
+
+    def simulator() -> None:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+            listener.bind(str(tmp_path / "camera-sim.sock"))
+            listener.listen(1)
+            link, _ = listener.accept()
+            with link:
+                for number in range(1000):
+                    if stop.is_set():
+                        return
+                    about = {"taken": clock.now(), "width": 64, "height": 48, "color": 4608, "depth": 6144}
+                    line = json.dumps(about | {"lens": LENS, "new": True}).encode() + b"\n"
+                    data = line + y.tobytes() + b"\x80" * 1536 + depth(number % 5).tobytes()
+                    for piece in (data[:100], data[100:500], data[500:5000], data[5000:]):
+                        link.sendall(piece)
+                        time.sleep(0.002)
+
+    thread = threading.Thread(target=simulator, daemon=True)
+    thread.start()
+    await _soon(reader, ask({"gray": "raw"}))
+    after = 0
+    for _ in range(20):
+        answer = await reader.ask(ask({"gray": "raw", "depth": "raw", "color": "raw"}, after=after))
+        after = answer.item.number
+        assert answer.data[0] == y.tobytes()
+        far = np.frombuffer(answer.data[1], "<u2").reshape(48, 64)
+        assert np.array_equal(far, depth(number_of(far)))
+        assert answer.data[2] == y.repeat(3).tobytes()  # gray, so red, green and blue are the brightness
+    stop.set()
+    await asyncio.to_thread(thread.join)
+    assert await refused(reader, ask({"gray": "raw"}, taken_after=clock.now(), wait_ms=3000)) == "sensor_missing"
+    await reader.close()
+
+
+@pytest.fixture
+async def systemd(tmp_path: Path) -> AsyncIterator[tuple[str, list[bytes]]]:
+    heard: list[bytes] = []
+    loop = asyncio.get_running_loop()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as listener:
+        listener.bind(str(tmp_path / "notify"))
+        listener.setblocking(False)
+        loop.add_reader(listener, lambda: heard.append(listener.recv(100)))
+        yield str(tmp_path / "notify"), heard
+        loop.remove_reader(listener)
+
+
+async def test_systemd_is_told(start: Start, recording: Path, systemd: tuple[str, list[bytes]]) -> None:
+    address, heard = systemd
+    camera = start("recorded", "--path", str(recording), NOTIFY_SOCKET=address)
+    await asyncio.sleep(2.5)  # nobody asks anything
+    assert heard[0] == b"READY=1"
+    assert heard.count(b"WATCHDOG=1") >= 2
+    assert await asyncio.to_thread(camera.end) == 0
+    await asyncio.sleep(0.1)
+    assert heard[-1] == b"STOPPING=1"
+    assert "The camera is started" not in camera.log.read_text()  # it was left alone
+
+
+@pytest.mark.parametrize("arguments", [[], ["--source"], ["--source", "webcam"], ["--port", "x"]])
+def test_wrong_use(arguments: list[str]) -> None:
+    ended = subprocess.run([BUILT, *arguments], capture_output=True, text=True, timeout=10)
+    assert ended.returncode == 2
+    assert "Usage" in ended.stderr
