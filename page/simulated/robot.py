@@ -91,7 +91,9 @@ def test(what: str, physics: bool) -> int:
             listen(hands, lambda c: hand(robot, c)),
         ]
         told = {"PAGE_ADDRESS": robot.address, "PAGE_PASSWORD": robot.password, "PAGE_HAND": str(hands)}
-        command = ["npx", "playwright", "test", "--config", "simulated/playwright.config.ts", what, *sys.argv[1:]]
+        command = ["npx", "playwright", "test", "--config", "simulated/playwright.config.ts", what]
+        # Each half keeps its own evidence: a run empties the folder of the one before.
+        command += ["--output", f"node_modules/.playwright-simulated/{what}", *sys.argv[1:]]
         code = subprocess.run(command, cwd=PAGE, env=os.environ | told, check=False).returncode
         for listener in listeners:
             listener.close()
