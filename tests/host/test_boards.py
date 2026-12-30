@@ -212,6 +212,30 @@ def test_a_new_system_is_written_beside_the_good_one_and_tried_once(card: Path) 
     assert not (card / "spare/var/lib/rospider/recordings").exists()
 
 
+@pytest.mark.parametrize("built, noted", [("0.2.0", "good 0.2.0\nprevious 0.1.0\n"), ("0.1.0", "good 0.1.0\n")])
+def test_a_new_system_starts_the_release_it_was_built_with(card: Path, built: str, noted: str) -> None:
+    """Not the one of the running system, which stays on the card as the previous one."""
+    ours = card / "work/system/var/lib/rospider-host"
+    (ours / "releases").mkdir(parents=True)
+    (ours / "release").write_text(f"good {built}\n")
+    (ours / f"releases/{built}.squashfs").write_text("new")
+    running = """mkdir /var/lib/rospider-host/releases
+        printf 'good 0.1.0\\nprevious 0.0.9\\n' > /var/lib/rospider-host/release
+        echo old > /var/lib/rospider-host/releases/0.1.0.squashfs"""
+    done = put_on_spare(card, running)
+    assert done.returncode == 0, done.stderr
+    there = card / "spare/var/lib/rospider-host"
+    assert (there / "release").read_text() == noted
+    assert (there / f"releases/{built}.squashfs").read_text() == "new"
+    assert (there / "releases/0.1.0.squashfs").exists()
+
+
+def test_a_new_system_without_a_release_keeps_the_running_one(card: Path) -> None:
+    done = put_on_spare(card, "echo good 0.1.0 > /var/lib/rospider-host/release")
+    assert done.returncode == 0, done.stderr
+    assert (card / "spare/var/lib/rospider-host/release").read_text() == "good 0.1.0\n"
+
+
 def test_a_system_from_before_the_host_services_can_be_replaced(card: Path) -> None:
     done = put_on_spare(card, "rmdir /run/rospider")
     assert done.returncode == 0, done.stderr

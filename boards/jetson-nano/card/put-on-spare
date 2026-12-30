@@ -55,6 +55,13 @@ for file in /etc/netplan/*.yaml /etc/ssh/ssh_host_* /etc/ssh/rospider /etc/hostn
   /etc/jetson-nano /opt/rospider /var/lib/rospider-host /var/lib/systemd/timesync /home/ubuntu; do
   carry "$file"
 done
+# A release that was built into the new system is the one to start, also when it has the same number as the running one.
+notes=var/lib/rospider-host
+if [ -s "$new/$notes/release" ]; then
+  running=$(sed -n 's/^good //p' "$to/$notes/release")
+  cp -a "$new/$notes/." "$to/$notes/"
+  [ -z "$running" ] || grep -qx "good $running" "$to/$notes/release" || echo "previous $running" >> "$to/$notes/release"
+fi
 mkdir -p "$to/var/lib/rospider"
 for file in /var/lib/rospider/*; do
   [ "$file" = /var/lib/rospider/recordings ] || carry "$file" # they can be many gigabytes, and stay on the old system
