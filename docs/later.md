@@ -20,8 +20,10 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 ## Building and publishing at GitHub
 
 - Try the automatic build. The workflow files exist and have never run, because the project is not published.
-- Proof of origin: let GitHub attest from which commit and by which workflow each file was built. `deploy/sign-release` checks that proof before a maintainer signs; the robot goes on checking the maintainer's signature, which works without the internet.
-- Build the whole system with kernel and graphics driver there too, not only the release with our programs. Sign it, and let `put-on-spare` refuse one without a signature unless the administrator insists.
+- Sign with GitHub's artifact attestations in place of a key of our own: no key to keep, to lose or to replace, and proof of which commit and workflow built a file. The robot accepts only files of our repository (compared by its number, not its name), of our release workflow, for a version tag. Publishing waits for a maintainer's approval, and releases are immutable.
+  - To find out: the smallest program that checks this on the robot; how the robot gets new root keys of Sigstore, which change a few times a year; that the check works without the internet when the proof lies beside the file.
+  - Decide before the first public release: robots in use trust what they were delivered with.
+- Build the whole system with kernel and graphics driver there too, not only the release with our programs. Sign it the same way, and let `put-on-spare` refuse one without a signature unless the administrator insists.
 
 ## Data of the owner
 
