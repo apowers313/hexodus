@@ -61,16 +61,16 @@ ROSPIDER_WHEEL = true
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-src = ["src", "client/src", "client/tests", "tests"]
+src = ["src", "client/src", "client/tests", "host", "tests"]
 extend-exclude = ["third_party", "tmp", "ros", "docs", "*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "C4", "PTH", "RET", "RUF", "SIM", "S102", "S307", "S602"]
 
 [tool.pyright]
-include = ["src", "client", "tests", "robots", "tools"]
+include = ["src", "client", "host", "deploy", "boards", "tests", "robots", "tools"]
 exclude = ["**/node_modules", "**/__pycache__", ".venv", "tmp", "build"]
-extraPaths = ["src", "client/src", "client/tests"]
+extraPaths = ["src", "client/src", "client/tests", "host"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 venvPath = "."

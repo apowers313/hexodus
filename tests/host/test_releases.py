@@ -1,0 +1,544 @@
+"""Releases on the card: starting, trying, going back, power cuts; and the update service in front of them.
+
+Not tested here: the request that switches the computer off, beyond that it is understood.
+"""
+
+import hashlib
+import http.server
+import json
+import re
+import socket
+import subprocess
+import tarfile
+import threading
+from collections.abc import Callable, Iterator
+from functools import partial
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+import pytest
+from tests.host.conftest import Computer
+
+from rospider_host import HOST, releases, trial, update
+from rospider_host.releases import UNITS, Failed, Notes, Releases
+from rospider_os.messages import Refusal, parse
+from rospider_os.messages.update import UpdateResult, UpdateStatus
+from rospider_os.paths import TREE
+
+EXAMPLES: list[dict[str, Any]] = json.loads((TREE / "contracts/examples/update.sock.in.json").read_text())["examples"]
+
+
+def make_release(folder: Path, version: str, **other: object) -> Path:
+    """A release as deploy/build-release leaves it, but a tar file inside. Returns the list."""
+    folder.mkdir(exist_ok=True)
+    file = folder / f"rospider-os-{version}-test-board.squashfs"
+    with tarfile.open(file, "w") as tar:
+        for unit in ("rospider.target", "rospider-guard.service", "rospider-mcp@.service", "strange.service"):
+            info = tarfile.TarInfo(f"{UNITS}/{unit}")
+            info.size = len(version)
+            tar.addfile(info, BytesIO(version.encode()))
+    data = file.read_bytes()
+    found: dict[str, object] = {
+        "name": "rospider-os",
+        "version": version,
+        "board": "test-board",
+        "host": HOST,
+        "size": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "made": "2026-12-30",
+        "notes": f"What is new in {version}",
+    }
+    listed = folder / f"rospider-os-{version}.list"
+    listed.write_text(json.dumps(found | other))
+    return listed
+
+
+def add(computer: Computer, *versions: str) -> Releases:
+    """On the card: the last is the good release, the one before it the previous, and the good one runs."""
+    found = Releases(computer.place)
+    for version in versions:
+        assert found.add(make_release(computer.root / "made", version)) == version
+    found.note(Notes(good=versions[-1], previous=versions[-2] if len(versions) > 1 else ""))
+    assert found.boot() == 0
+    computer.calls_file.write_text("")
+    return found
+
+
+def linked(computer: Computer) -> dict[str, Path]:
+    return {link.name: link for link in (computer.root / "run/systemd/system").glob("*")}
+
+
+def start_again(computer: Computer, found: Releases) -> int:
+    """The computer starts: what lay in memory is gone."""
+    if computer.place.release.exists():
+        computer.place.release.rename(computer.root / f"before-{len(list(computer.root.iterdir()))}")
+    for file in (computer.place.host_run / "running", computer.place.run / "on-trial", *linked(computer).values()):
+        file.unlink(missing_ok=True)
+    return found.boot()
+
+
+# ---------------------------------------------------------------- starting
+
+
+def test_boot_links_the_units_of_the_release_and_starts_them(computer: Computer) -> None:
+    found = Releases(computer.place)
+    assert found.boot() == 1  # nothing is there
+    found.add(make_release(computer.root / "made", "1.2.0"))
+    found.use("1.2.0")
+    assert found.notes() == Notes(good="1.2.0")
+    assert linked(computer).keys() == {"rospider.target", "rospider-guard.service", "rospider-mcp@.service"}
+    assert linked(computer)["rospider-guard.service"].read_text() == "1.2.0"
+    assert computer.calls()[-2:] == ["systemctl daemon-reload", "systemctl start --no-block rospider.target"]
+    assert found.running() == "1.2.0"
+    assert not found.on_trial()
+    calls = computer.calls()
+    assert found.boot() == 0  # again, by hand: nothing happens
+    assert computer.calls() == calls
+
+
+def test_stop_waits_for_every_program_and_takes_the_units_away(computer: Computer) -> None:
+    found = add(computer, "1.2.0")
+    found.stop()
+    stop = next(call for call in computer.calls() if call.startswith("systemctl stop"))
+    assert stop == "systemctl stop rospider.target rospider-guard.service rospider-mcp@*.service"
+    assert not linked(computer)
+    assert found.running() == ""
+
+
+def test_a_damaged_good_release_leaves_the_previous_one(computer: Computer) -> None:
+    found = add(computer, "1.1.0", "1.2.0")
+    found.file("1.2.0").write_bytes(b"damaged")
+    assert start_again(computer, found) == 0
+    assert found.running() == "1.1.0"
+
+
+# ---------------------------------------------------------------- the trial
+
+
+def test_a_trial_that_passes_becomes_the_good_one(computer: Computer) -> None:
+    found = add(computer, "1.1.0", "1.2.0")
+    found.add(make_release(computer.root / "made", "1.3.0"))
+    found.try_out("1.3.0")
+    assert found.notes() == Notes(good="1.2.0", previous="1.1.0", tried="1.3.0")
+    assert found.on_trial()
+    assert found.running() == "1.3.0"
+    assert computer.calls()[-1] == "systemctl start --no-block rospider-trial.service"
+    found.accept()
+    assert found.notes() == Notes(good="1.3.0", previous="1.2.0")
+    assert not found.on_trial()
+    assert {f.name for f in found.folder.iterdir()} == {"1.3.0.squashfs", "1.3.0.list", "1.2.0.squashfs", "1.2.0.list"}
+
+
+def test_a_trial_starts_once(computer: Computer) -> None:
+    """Power fails during the trial: the good release starts."""
+    found = add(computer, "1.2.0")
+    found.add(make_release(computer.root / "made", "1.3.0"))
+    found.try_out("1.3.0")
+    assert start_again(computer, found) == 0
+    assert found.running() == "1.2.0"
+    assert not found.on_trial()
+    assert found.notes() == Notes(good="1.2.0")
+    last = json.loads((computer.place.host_var / "last.json").read_text())
+    assert (last["action"], last["ok"], last["version"], last["error"]) == ("install", False, "1.3.0", "trial_failed")
+
+
+def test_a_trial_that_fails_goes_back(computer: Computer) -> None:
+    found = add(computer, "1.2.0")
+    found.add(make_release(computer.root / "made", "1.3.0"))
+    found.try_out("1.3.0")
+    found.give_up("The web program does not answer.")
+    assert found.running() == "1.2.0"
+    assert not found.on_trial()
+    assert not found.file("1.3.0").exists()
+
+
+def test_a_trial_that_cannot_be_started_goes_back(computer: Computer) -> None:
+    found = add(computer, "1.2.0")
+    found.add(make_release(computer.root / "made", "1.3.0"))
+    found.file("1.3.0").write_bytes(b"damaged")
+    found.try_out("1.3.0")
+    assert found.running() == "1.2.0"
+
+
+class PowerCut(BaseException):
+    pass
+
+
+@pytest.mark.parametrize("ending", ["accept", "give_up"])
+def test_a_power_cut_at_each_step_of_an_update_leaves_a_release_that_starts(computer: Computer, ending: str) -> None:
+    """Before the check has passed that is the old one, or the new one on trial. Never the new one for good."""
+    found = Releases(computer.place)
+    inner: dict[str, Callable[..., Any]] = {name: getattr(releases, name) for name in ("write", "remove", "run")}
+    number = 0
+    while True:
+        found.note(Notes(good="1.2.0"))
+        found.add(make_release(computer.root / "made", "1.2.0"))
+        assert start_again(computer, found) == 0
+        found.add(make_release(computer.root / "made", "1.3.0"))
+        passed, left = False, [number]
+
+        def step(name: str, left: list[int], *arguments: Any, **more: Any) -> Any:
+            if not left[0]:
+                raise PowerCut
+            left[0] -= 1
+            return inner[name](*arguments, **more)
+
+        with pytest.MonkeyPatch.context() as patch:
+            for name in inner:
+                patch.setattr(releases, name, partial(step, name, left))
+            try:
+                found.try_out("1.3.0")
+                if ending == "accept":
+                    passed = True
+                    found.accept()
+                else:
+                    found.give_up("why")
+            except PowerCut:
+                pass
+            else:
+                break
+        assert start_again(computer, found) == 0, f"step {number}"
+        if found.running() == "1.3.0":
+            assert found.on_trial() or passed, f"step {number}"
+        else:
+            assert not found.on_trial(), f"step {number}"
+        assert found.notes().good == "1.2.0" or passed, f"step {number}"
+        number += 1
+    assert number > 10
+
+
+# ---------------------------------------------------------------- the judge
+
+
+def guard_says(computer: Computer, version: str, **state: object) -> None:
+    examples = json.loads((TREE / "contracts/examples/service.sock.out.json").read_text())["examples"]
+    messages: dict[str, dict[str, Any]] = {}
+    for example in examples:
+        if message := example.get("message"):
+            messages.setdefault(message["t"], message)
+    hello = messages["hello"] | {"release": version}
+    now = messages["state"] | {"measured": [0.1, 0.2], **state}
+    computer.serve(computer.place.run / "watch.sock", lambda _: [hello, now])
+
+
+def web_answers(computer: Computer, status: str) -> None:
+    path = computer.place.run / "api.sock"
+    path.unlink(missing_ok=True)
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(path))
+    listener.listen()
+    computer.listeners.append(listener)
+
+    def accept() -> None:
+        while True:
+            try:
+                sock, _ = listener.accept()
+            except OSError:
+                return
+            with sock:
+                sock.recv(1000)
+                sock.sendall(f"HTTP/1.1 {status}\r\nContent-Length: 0\r\n\r\n".encode())
+
+    threading.Thread(target=accept, daemon=True).start()
+
+
+def lidar(computer: Computer, works: bool) -> None:
+    sensor = {"name": "scan", "kinds": ["scan"], "socket": "lidar.sock"}
+    (computer.place.run / "robot.json").write_text(json.dumps({"sensor": [sensor]}))
+    answer = {"number": 5, "now": 1.0, "taken": 1.0} if works else {"now": 1.0, "error": "sensor_missing"}
+    computer.serve(computer.place.run / "lidar.sock", lambda _: [answer])
+
+
+def test_the_check_of_a_trial(computer: Computer) -> None:
+    place = computer.place
+    assert "safety program does not answer" in trial.check(place, "1.3.0", [])
+    guard_says(computer, "1.2.0")
+    assert "release 1.2.0" in trial.check(place, "1.3.0", [])
+    guard_says(computer, "1.3.0", supply="on", measured=[0.1, None])
+    assert "Not every joint" in trial.check(place, "1.3.0", [])
+    guard_says(computer, "1.3.0", supply="off", measured=[None, None])
+    assert "web program" in trial.check(place, "1.3.0", [])
+    web_answers(computer, "500 Internal Server Error")
+    assert "web program" in trial.check(place, "1.3.0", [])
+    web_answers(computer, "401 Unauthorized")
+    assert trial.check(place, "1.3.0", []) == ""
+    lidar(computer, works=True)
+    trial.remember_sensors(place)
+    assert json.loads((place.host_var / "sensors.json").read_text()) == {"present": ["scan"]}
+    assert trial.check(place, "1.3.0", ["scan"]) == ""
+    lidar(computer, works=False)
+    assert "scan" in trial.check(place, "1.3.0", ["scan"])
+
+
+@pytest.mark.parametrize("well", [True, False])
+def test_the_judge(computer: Computer, monkeypatch: pytest.MonkeyPatch, well: bool) -> None:
+    for name, value in {"WITHIN": 0.5, "STEADY": 0.1, "EVERY": 0.02}.items():
+        monkeypatch.setattr(trial, name, value)
+    found = add(computer, "1.2.0")
+    assert trial.main(computer.place) == 0  # nothing to judge
+    found.add(make_release(computer.root / "made", "1.3.0"))
+    found.try_out("1.3.0")
+    guard_says(computer, "1.3.0" if well else "1.2.0")
+    web_answers(computer, "200 OK")
+    assert trial.main(computer.place) == (0 if well else 1)
+    assert found.notes().good == found.running() == ("1.3.0" if well else "1.2.0")
+
+
+# ---------------------------------------------------------------- the update service
+
+
+@pytest.mark.parametrize("example", EXAMPLES, ids=[e["name"] for e in EXAMPLES])
+def test_requests_are_understood_as_the_contract_says(example: dict[str, Any]) -> None:
+    line = example.get("text") or json.dumps(example["message"])
+    if example.get("error"):
+        with pytest.raises(Failed, match=example["error"]):
+            update.understand(line.encode())
+        with pytest.raises(Refusal):
+            parse("update.sock.in", line.encode())
+    else:
+        assert update.understand(line.encode()) == example["message"]
+
+
+def ask(computer: Computer, request: object, *, raw: bytes | None = None) -> UpdateStatus | UpdateResult:
+    """As the web program does, and with the web program's own reader. Returns when the work has ended."""
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        ours.sendall(raw if raw is not None else json.dumps(request).encode() + b"\n")
+        ours.shutdown(socket.SHUT_WR)
+        update.Service(computer.place, theirs).serve()
+        theirs.close()
+        with ours.makefile("rb") as lines:
+            answer = parse("update.sock.out", lines.readline())
+    assert isinstance(answer, UpdateStatus | UpdateResult)
+    return answer
+
+
+def result(computer: Computer, request: object, *, raw: bytes | None = None) -> UpdateResult:
+    found = ask(computer, request, raw=raw)
+    assert isinstance(found, UpdateResult)
+    return found
+
+
+def status(computer: Computer) -> UpdateStatus:
+    found = ask(computer, {"t": "status"})
+    assert isinstance(found, UpdateStatus)
+    return found
+
+
+def guard_locks(computer: Computer, error: str = "") -> list[dict[str, Any]]:
+    heard: list[dict[str, Any]] = []
+
+    def answer(message: dict[str, Any]) -> list[dict[str, Any]]:
+        heard.append(message)
+        if message["t"] == "hello":
+            return [{"t": "hello", "now": 1.0}, {"t": "round", "now": 1.0, "round": 3}]
+        return [{"t": "result", "now": 1.0, "id": 1, "ok": not error, **({"error": error} if error else {})}]
+
+    computer.serve(computer.place.run / "service.sock", answer)
+    return heard
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+def free_server(folder: Path) -> http.server.ThreadingHTTPServer:
+    for port in range(9000, 10000):
+        try:
+            return http.server.ThreadingHTTPServer(("127.0.0.1", port), partial(Quiet, directory=str(folder)))
+        except OSError:
+            continue
+    raise AssertionError("no port from 9000 to 9999 is free")
+
+
+@pytest.fixture
+def shop(computer: Computer, tmp_path: Path) -> Iterator[Callable[..., None]]:
+    """The project's release page, on this computer, with releases signed by a key made for this test."""
+    root, keys = tmp_path / "shop", tmp_path / "keys"
+    root.mkdir()
+    keys.mkdir()
+    for name in ("project", "stranger"):
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", keys / name], check=True)
+    public = (keys / "project.pub").read_text()
+    (computer.place.host_etc / "allowed-signers").write_text(f'rospider-os namespaces="rospider-os release" {public}')
+    server = free_server(root)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    (computer.place.host_etc / "release-page").write_text(f"http://127.0.0.1:{server.server_port}\n")
+
+    def offer(version: str, signer: str = "project", purpose: str = "rospider-os release", **other: object) -> None:
+        folder = root / f"download/v{version}"
+        folder.parent.mkdir(exist_ok=True)
+        made = folder / "rospider-os-test-board.list"
+        make_release(folder, version, **other).rename(made)
+        subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", keys / signer, "-n", purpose, made], check=True)
+        latest = root / "latest/download"
+        latest.mkdir(parents=True, exist_ok=True)
+        for file in (made, made.with_name(made.name + ".sig")):
+            (latest / file.name).write_bytes(file.read_bytes())
+
+    yield offer
+    server.shutdown()
+    server.server_close()
+
+
+def test_status_is_what_the_web_program_reads(computer: Computer) -> None:
+    add(computer, "1.1.0", "1.2.0")
+    now = status(computer)
+    assert (now.running, now.good, now.previous, now.host, now.trial) == ("1.2.0", "1.2.0", "1.1.0", HOST, None)
+
+
+@pytest.mark.parametrize("raw", [b"status\n", b"", b'{"t":"status"}', b'{"t":"status"' + b" " * 300 + b"}\n", b"[]\n"])
+def test_anything_else_is_refused(computer: Computer, raw: bytes) -> None:
+    assert result(computer, None, raw=raw).error == "bad_message"
+
+
+def test_check_and_install(computer: Computer, shop: Callable[..., None]) -> None:
+    found = add(computer, "1.2.0")
+    shop("1.3.0")
+    assert ask(computer, {"t": "check"}).ok
+    newest = status(computer).newest
+    assert newest
+    assert (newest.version, newest.host, newest.notes) == ("1.3.0", HOST, "What is new in 1.3.0")
+
+    heard = guard_locks(computer)
+    assert ask(computer, {"t": "install", "version": "1.3.0"}).ok
+    assert [message["t"] for message in heard] == ["hello", "lock"]
+    now = status(computer)
+    assert (now.running, now.good, now.trial, now.doing, now.step) == ("1.3.0", "1.2.0", "1.3.0", "install", "on_trial")
+    assert not list(computer.place.host_var.glob("incoming*"))
+    checked = next(call for call in computer.calls() if call.startswith("systemd-run"))
+    assert "User=rospider-settings" in checked
+    assert checked.endswith("-m rospider_os.settings check")
+    assert result(computer, {"t": "restart"}).error == "busy"
+    found.accept()
+    now = status(computer)
+    assert (now.good, now.previous, now.trial, now.doing) == ("1.3.0", "1.2.0", None, None)
+    assert now.last
+    assert (now.last.action, now.last.ok, now.last.version) == ("install", True, "1.3.0")
+
+
+REFUSED: list[tuple[str, dict[str, Any], str]] = [
+    ("signed by a stranger", {"signer": "stranger"}, "bad_signature"),
+    ("signed for another purpose", {"purpose": "file"}, "bad_signature"),
+    ("for another board", {"board": "other"}, "bad_signature"),
+    ("another project", {"name": "other"}, "bad_signature"),
+    ("needs a newer host", {"host": HOST + 1}, "needs_host"),
+    ("larger than the card", {"size": 10**15}, "no_space"),
+    ("a list that is no list", {"sha256": "../../etc"}, "bad_signature"),
+]
+
+
+@pytest.mark.parametrize(("name", "other", "code"), REFUSED, ids=[name for name, _, _ in REFUSED])
+def test_a_wrong_release_is_refused_at_once(
+    computer: Computer, shop: Callable[..., None], name: str, other: dict[str, Any], code: str
+) -> None:
+    add(computer, "1.2.0")
+    guard_locks(computer)
+    shop("1.3.0", **other)
+    assert result(computer, {"t": "install", "version": "1.3.0"}).error == code, name
+    assert not any(call.startswith("systemctl") for call in computer.calls())
+
+
+def test_another_signed_release_in_the_place_of_the_one_asked_for(
+    computer: Computer, shop: Callable[..., None], tmp_path: Path
+) -> None:
+    add(computer, "1.2.0")
+    guard_locks(computer)
+    shop("1.1.0")
+    (tmp_path / "shop/download/v1.1.0").rename(tmp_path / "shop/download/v1.3.0")
+    assert result(computer, {"t": "install", "version": "1.3.0"}).error == "bad_signature"
+
+
+def test_a_file_that_does_not_match_its_list_is_not_installed(computer: Computer, shop: Callable[..., None]) -> None:
+    found = add(computer, "1.2.0")
+    guard_locks(computer)
+    shop("1.3.0", sha256="0" * 64)
+    assert ask(computer, {"t": "install", "version": "1.3.0"}).ok
+    last = status(computer).last
+    assert last
+    assert last.error == "bad_signature"
+    assert found.running() == "1.2.0"
+    assert not found.file("1.3.0").exists()
+    assert not any(call.startswith("systemctl") for call in computer.calls())
+
+
+def test_settings_that_the_new_release_would_refuse(computer: Computer, shop: Callable[..., None]) -> None:
+    found = add(computer, "1.1.0", "1.2.0")
+    guard_locks(computer)
+    shop("1.3.0")
+    (computer.root / "calls.mistake").write_text("robot.toml, line 9: recorder.size is not a known name\n")
+    assert ask(computer, {"t": "install", "version": "1.3.0"}).ok
+    last = status(computer).last
+    assert last
+    assert last.error == "settings_refused"
+    assert "line 9" in (last.message or "")
+    back = result(computer, {"t": "go_back"})
+    assert back.error == "settings_refused"
+    assert "line 9" in (back.message or "")
+    assert found.running() == "1.2.0"
+
+
+@pytest.mark.parametrize("asked", [{"t": "install", "version": "1.3.0"}, {"t": "go_back"}, {"t": "restart"}])
+def test_nothing_happens_without_the_guards_yes(
+    computer: Computer, shop: Callable[..., None], asked: dict[str, str]
+) -> None:
+    add(computer, "1.1.0", "1.2.0")
+    shop("1.3.0")
+    assert result(computer, asked).error == "guard_silent"
+    guard_locks(computer, "motors_on")
+    assert result(computer, asked).error == "motors_on"
+    assert not any(call.startswith("systemctl") for call in computer.calls())
+
+
+def test_only_newer_releases_and_only_the_one_before(computer: Computer) -> None:
+    add(computer, "1.2.0")
+    for version in ("1.2.0", "1.1.9", "0.9.0"):
+        assert result(computer, {"t": "install", "version": version}).error == "not_newer"
+    assert result(computer, {"t": "go_back"}).error == "no_previous"
+
+
+def test_go_back(computer: Computer) -> None:
+    found = add(computer, "1.1.0", "1.2.0")
+    guard_locks(computer)
+    assert ask(computer, {"t": "go_back"}).ok
+    now = status(computer)
+    assert (now.running, now.good, now.doing) == ("1.1.0", "1.2.0", "go_back")
+    found.accept()
+    assert found.notes() == Notes(good="1.1.0")
+
+
+def test_the_programs_start_again_on_request(computer: Computer) -> None:
+    found = add(computer, "1.2.0")
+    guard_locks(computer)
+    assert ask(computer, {"t": "restart"}).ok
+    assert found.running() == "1.2.0"
+    done = [call.split()[1] for call in computer.calls() if call.startswith("systemctl")]
+    assert done == ["stop", "daemon-reload", "start"]
+
+
+def test_no_internet(computer: Computer) -> None:
+    add(computer, "1.2.0")
+    guard_locks(computer)
+    (computer.place.host_etc / "release-page").write_text("http://127.0.0.1:9\n")
+    assert result(computer, {"t": "install", "version": "1.3.0"}).error == "no_internet"
+    assert ask(computer, {"t": "check"}).ok
+    last = status(computer).last
+    assert last
+    assert last.error == "no_internet"
+
+
+def test_logs(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> None:
+    (computer.root / "tools/journalctl").write_text("#!/bin/sh\nseq 1 1000\n")
+    monkeypatch.setattr(update, "LONGEST_LOG", 100)
+    ours, theirs = socket.socketpair()
+    with ours, theirs, ours.makefile("rb") as lines:
+        ours.sendall(b'{"t":"logs"}\n')
+        update.Service(computer.place, theirs).serve()
+        theirs.close()
+        answer = json.loads(lines.readline())
+        text = lines.read()
+    assert len(text) == answer["bytes"] <= 100
+    assert re.fullmatch(rb"(\d+\n)+", text)
+    assert text.endswith(b"\n1000\n")

@@ -1,0 +1,138 @@
+"""Judges a release on trial: does it work here? Moves nothing and needs no internet (ARCHITECTURE.md, 15.1)."""
+
+import json
+import socket
+import time
+from pathlib import Path
+from typing import Any, cast
+
+from rospider_host.files import Place, read_json, write_json
+from rospider_host.releases import Releases
+
+WITHIN = 300.0  # seconds from the start of the trial to a passed check
+STEADY = 10.0  # all is well for so long without a break
+EVERY = 2.0
+LONGEST_LINE = 65536
+
+
+def main(place: Place) -> int:
+    releases = Releases(place)
+    version = releases.notes().tried
+    if not version or releases.running() != version:
+        print("No release is on trial.")
+        return 0
+    before = read_json(place.host_var / "sensors.json").get("present", [])
+    end, well_since, why = time.monotonic() + WITHIN, None, ""
+    while time.monotonic() < end:
+        wrong = check(place, version, before)
+        if wrong != why:
+            print(wrong or "All is well.")
+            why = wrong
+        if wrong:
+            well_since = None
+        elif well_since is None:
+            well_since = time.monotonic()
+        elif time.monotonic() - well_since >= STEADY:
+            releases.accept()
+            return 0
+        time.sleep(EVERY)
+    releases.give_up(why or "It did not stay well for ten seconds.")
+    return 1
+
+
+def check(place: Place, version: str, sensors_before: list[str]) -> str:
+    """What is wrong. Empty: nothing."""
+    try:
+        wrong = guard(place.run / "watch.sock", version)
+    except (OSError, ValueError) as error:
+        return f"The safety program does not answer: {error}"
+    if wrong:
+        return wrong
+    if not web(place.run / "api.sock"):
+        return "The web program does not answer."
+    if missing := [name for name in sensors_before if name not in sensors(place)]:
+        return f"These sensors sent data before and send none now: {', '.join(missing)}"
+    return ""
+
+
+def guard(path: Path, version: str) -> str:
+    with Line(path) as line:
+        line.send({"t": "hello", "v": 1, "name": "update service"})
+        hello, state = line.until("hello"), line.until("state")
+    if hello.get("release") != version:
+        return f"The safety program is of release {hello.get('release')}."
+    if state["supply"] != "off" and (not state["measured"] or None in state["measured"]):
+        return "Not every joint answers, though the servos may have power."
+    return ""
+
+
+def web(path: Path) -> bool:
+    """Any proper answer counts: without a key it is "Sign in first"."""
+    try:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(5)
+            sock.connect(str(path))
+            sock.sendall(b"GET /api/v1/robot HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            words = sock.recv(64).split()
+    except OSError:
+        return False
+    return len(words) > 1 and words[0].startswith(b"HTTP/1.") and words[1] < b"500"
+
+
+def sensors(place: Place) -> list[str]:
+    """Names of the sensors that deliver something now. robot.json is the description of the running robot."""
+    found: list[str] = []
+    for sensor in read_json(place.run / "robot.json").get("sensor", []):
+        try:
+            with Line(place.run / sensor["socket"], 12) as line:
+                line.send({"want": {sensor["kinds"][0]: "raw"}, "wait_ms": 5000})
+                if "number" in line.read():
+                    found.append(sensor["name"])
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+def remember_sensors(place: Place) -> None:
+    write_json(place.host_var / "sensors.json", {"present": sensors(place)})
+
+
+class Line:
+    """Lines of JSON over a socket file. Raises OSError or ValueError when the other side does not do its part."""
+
+    def __init__(self, path: Path, seconds: float = 5) -> None:
+        self._end = time.monotonic() + seconds
+        self._sock = socket.socket(socket.AF_UNIX)
+        self._sock.settimeout(seconds)
+        try:
+            self._sock.connect(str(path))
+        except OSError:
+            self._sock.close()
+            raise
+        self._file = self._sock.makefile("rb")
+
+    def __enter__(self) -> "Line":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self._file.close()
+        self._sock.close()
+
+    def send(self, message: dict[str, Any]) -> None:
+        self._sock.sendall(json.dumps(message).encode() + b"\n")
+
+    def read(self) -> dict[str, Any]:
+        if time.monotonic() > self._end:
+            raise TimeoutError("no answer in time")
+        found: Any = json.loads(self._file.readline(LONGEST_LINE + 1))
+        if not isinstance(found, dict):
+            raise ValueError("this is no message")
+        return cast(dict[str, Any], found)
+
+    def until(self, kind: str) -> dict[str, Any]:
+        while (found := self.read()).get("t") != kind:
+            pass
+        return found

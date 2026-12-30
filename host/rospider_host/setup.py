@@ -1,0 +1,300 @@
+"""The setup service: applies setup.toml at every start of the computer, whole or not at all (ARCHITECTURE.md, 13.1).
+
+A power cut at any point leads to the same steps again at the next start: the passwords leave the file only after
+everything they set is safely on the card.
+"""
+
+import base64
+import contextlib
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import sys
+from collections.abc import Generator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from rospider_host import certificate, setupfile
+from rospider_host.files import Place, ToolFailed, read_json, remove, run, wall_time, write, write_json
+from rospider_host.releases import Releases
+from rospider_host.setupfile import Mistake, Refused, Setup, Wifi
+
+LABEL = "ROBOT-SETUP"
+KEEP = {setupfile.NAME, "result.txt", "certificate.pem", "certificate-for-browsers.crt"}
+ASSISTANT = 'restrict,command="nc -N -U /run/rospider/mcp.sock"'
+PAGE_RULES = """add rule inet rospider input tcp dport 8443 accept
+add rule inet rospider input udp dport 5353 accept
+"""
+
+
+def main(place: Place) -> int:
+    before = netplan_file(place)
+    old = before.read_bytes() if before.exists() else b""
+    with setup_folder(place) as folder:
+        apply(place, folder)
+    if before.exists() and before.read_bytes() != old:
+        # The network has not started yet. Lets systemd see the units that netplan has just made for it.
+        run("systemctl", "daemon-reload")
+        run("systemctl", "start", "--no-block", f"netplan-wpa-{wifi_interface(place)}.service")
+    return 0
+
+
+@contextlib.contextmanager
+def setup_folder(place: Place) -> Generator[Path]:
+    """The small partition of the card this computer started from; never one of a USB stick.
+
+    A computer without such a partition has the folder /etc/rospider-host/setup, for the administrator only.
+    """
+    device = partition(place)
+    if device is None:
+        folder = place.host_etc / "setup"
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        yield folder
+        return
+    folder = place.host_run / "setup"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with contextlib.suppress(ToolFailed):  # after a power cut; what it cannot repair shows when mounting
+        run("fsck.fat", "-a", device)
+    try:
+        run("mount", "-t", "vfat", "-o", "nosuid,nodev,noexec,umask=077", device, folder)
+    except ToolFailed as error:
+        print(error, file=sys.stderr)  # the empty folder is then refused as a missing file
+        yield folder
+        return
+    try:
+        yield folder
+    finally:
+        os.sync()
+        run("umount", folder)
+
+
+def partition(place: Place) -> str | None:
+    """Reads the labels from the partitions themselves: so early in the start nothing else knows them yet."""
+    try:
+        root = Path(run("findmnt", "-n", "-o", "SOURCE", "/").strip()).name
+        found = run("blkid", "-c", "/dev/null", "-o", "device", "-t", f"LABEL={LABEL}").split()
+    except ToolFailed:
+        return None
+    blocks = place.root / "sys/class/block"
+    disk = (blocks / root).resolve().parent
+    return next(
+        (d for d in found if (blocks / Path(d).name).resolve().parent == disk and (blocks / root).exists()), None
+    )
+
+
+def apply(place: Place, folder: Path) -> bool:
+    """True when the file was applied. Everything else stays as it was before."""
+    file, state = folder / setupfile.NAME, place.host_var / "setup.json"
+    wrong: list[Mistake] = []
+    try:
+        raw = finish_erasing(place, file, file.read_bytes())
+        setup, text = setupfile.read(raw)
+        check(place, setup, text)
+        carry_out(place, setup, read_json(state))
+        erase(place, file, raw)
+        tidy(folder)
+    except OSError as error:
+        if isinstance(error, FileNotFoundError) and error.filename == str(file):
+            wrong = [Mistake(None, "the file is missing")]
+        else:
+            wrong = [Mistake(None, f"could not be applied: {error.strerror}")]
+            print(repr(error), file=sys.stderr)
+    except ToolFailed as error:
+        print(error, file=sys.stderr)  # may name a file, never a password: those go to a tool only over standard input
+        wrong = [Mistake(None, "could not be applied. The log says more")]
+    except Refused as refused:
+        wrong = refused.mistakes
+    now = read_json(state)
+    firewall(bool(now.get("page")))
+    tell(place, folder, now, wrong)
+    return not wrong
+
+
+def check(place: Place, setup: Setup, text: str) -> None:
+    """What only this robot can know: whether a password that is left out was given earlier."""
+    wrong: list[Mistake] = []
+    if setup.page and not setup.page_password and not (place.secrets / "web/password").exists():
+        wrong.append(
+            Mistake(setupfile.line_of(text, "page"), "page = true needs a page_password, and none was ever set")
+        )
+    if setup.wifi and not setup.wifi.password and setup.wifi.network not in networks(place):
+        line = setupfile.line_of(text, "wifi", "password") or setupfile.line_of(text, "wifi", "network")
+        wrong.append(Mistake(line, "wifi.password is needed for a network this robot does not know yet"))
+    if wrong:
+        raise Refused(wrong)
+
+
+def carry_out(place: Place, setup: Setup, before: dict[str, Any]) -> None:
+    """Every file in one step, and each only when it changes. The record of it all comes last."""
+    name = setup.name or before.get("name") or f"robot-{secrets.token_hex(2)}"
+    page = bool(before.get("page")) if setup.page is None else setup.page
+
+    if setup.page_password:
+        write(place.secrets / "web/password", hash_password(setup.page_password) + "\n", 0o600, "rospider-web")
+        remove(place.secrets / "web/sessions.json")  # signs out every browser
+    if setup.ssh_keys is not None:
+        owner = place.settings().get("owner", "ubuntu")
+        lines = "".join(" ".join(key.split()) + "\n" for key in setup.ssh_keys)
+        write(place.root / "etc/ssh/rospider" / owner, lines)
+    if setup.assistant_key is not None:
+        assistant(place, setup.assistant_key)
+    if setup.wifi:
+        wifi(place, setup.wifi)
+    computer_name(place, name)
+    certificate.ensure(place, name, released(place))
+    write_json(place.host_var / "setup.json", {"name": name, "page": page}, 0o600)
+
+
+def hash_password(password: str) -> str:
+    """The line that `web` reads (section 13.3)."""
+    salt = os.urandom(16)
+    n, r, p = 2**14, 8, 5
+    found = hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, maxmem=64 * 1024 * 1024, dklen=32)
+    return "$".join(["scrypt", str(n), str(r), str(p), *(base64.b64encode(b).decode() for b in (salt, found))])
+
+
+def assistant(place: Place, key: str) -> None:
+    """Lets the assistant's SSH key in, and gives its program a key of its own for `web`. Or takes both away."""
+    door = place.root / "etc/ssh/rospider/rospider-assistant"
+    secret, digest = place.secrets / "mcp/assistant-key", place.secrets / "web/assistant-key"
+    if not key:
+        for file in (door, digest, secret):
+            remove(file)
+        return
+    if not secret.exists():
+        write(secret, secrets.token_urlsafe(32) + "\n", 0o600, "rospider-mcp")
+    write(digest, hashlib.sha256(secret.read_text().strip().encode()).hexdigest() + "\n", 0o600, "rospider-web")
+    write(door, f"{ASSISTANT} {' '.join(key.split())}\n")
+
+
+def netplan_file(place: Place) -> Path:
+    return place.root / "etc/netplan/60-rospider-wifi.yaml"
+
+
+def networks(place: Place) -> dict[str, Any]:
+    """Those set by earlier setup files. The file holds JSON, which is YAML too: no reader for YAML is needed."""
+    interface = read_json(netplan_file(place)).get("network", {}).get("wifis", {})
+    return {name: point for one in interface.values() for name, point in one.get("access-points", {}).items()}
+
+
+def wifi(place: Place, given: Wifi) -> None:
+    """Added beside the earlier networks, so a mistyped one takes nothing away."""
+    points = networks(place)
+    if given.password:
+        points[given.network] = {"password": given.password}
+    interface: dict[str, Any] = {"dhcp4": True, "optional": True, "access-points": points}
+    if given.country:
+        interface["regulatory-domain"] = given.country
+    content = {"network": {"version": 2, "wifis": {wifi_interface(place): interface}}}
+    file = netplan_file(place)
+    old = file.read_bytes() if file.exists() else None
+    if write(file, json.dumps(content, indent=1, ensure_ascii=False) + "\n", 0o600):
+        try:
+            run("netplan", "generate")
+        except ToolFailed:
+            write(file, old, 0o600) if old else remove(file)
+            raise
+
+
+def wifi_interface(place: Place) -> str:
+    return place.settings().get("wifi", "wlan0")
+
+
+def computer_name(place: Place, name: str) -> None:
+    changed = write(place.root / "etc/hostname", name + "\n")
+    hosts = place.root / "etc/hosts"
+    old = hosts.read_text() if hosts.exists() else "127.0.0.1 localhost\n"
+    kept = [line for line in old.splitlines() if not re.match(r"127\.0\.1\.1\s", line)]
+    write(hosts, "\n".join([*kept, f"127.0.1.1 {name}"]) + "\n")
+    if (changed or socket.gethostname() != name) and os.geteuid() == 0:
+        socket.sethostname(name)
+
+
+def released(place: Place) -> datetime | None:
+    """The day on which the release in use was made: no clock can be right that shows less."""
+    try:
+        return datetime.strptime(Releases(place).good_list()["made"], "%Y-%m-%d").replace(tzinfo=UTC)
+    except (KeyError, ValueError):
+        return None
+
+
+def firewall(page: bool) -> None:
+    """rospider-firewall.service has closed everything but SSH. Opens the page's port and the robot's name."""
+    if page:
+        try:
+            run("nft", "-f", "-", give=PAGE_RULES)
+        except ToolFailed as error:
+            print(error, file=sys.stderr)
+
+
+def finish_erasing(place: Place, file: Path, raw: bytes) -> bytes:
+    """A power cut during the overwriting can leave a file that is no TOML any more. What it had to become is noted."""
+    note = read_json(place.host_var / "erasing.json")
+    if note:
+        blanks = setupfile.Blanks(note["text"].encode("latin-1"), [(a, b) for a, b in note["spans"]], b"")
+        if setupfile.half_erased(raw, blanks):
+            overwrite(file, blanks.same_length)
+            return blanks.same_length
+    return raw
+
+
+def erase(place: Place, file: Path, raw: bytes) -> None:
+    blanks = setupfile.blank(raw)
+    note = place.host_var / "erasing.json"
+    if blanks.spans:
+        write_json(note, {"text": blanks.same_length.decode("latin-1"), "spans": blanks.spans}, 0o600)
+        overwrite(file, blanks.same_length)
+        write(file, blanks.short)
+    remove(note)
+
+
+def overwrite(file: Path, content: bytes) -> None:
+    """In the same place on the card, as far as the card allows."""
+    with file.open("r+b") as stream:
+        stream.write(content)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def tidy(folder: Path) -> None:
+    """Text editors leave copies, which would still hold the passwords."""
+    for item in folder.iterdir():
+        if item.name in KEEP:
+            continue
+        if item.is_dir() and not item.is_symlink():
+            shutil.rmtree(item, ignore_errors=True)
+        else:
+            item.unlink()
+
+
+def tell(place: Place, folder: Path, state: dict[str, Any], wrong: list[Mistake]) -> None:
+    """The result beside the file, for `web` and the display, and in the system log."""
+    page = bool(state.get("page"))
+    write_json(
+        place.run / "setup.json",
+        {"format": 1, "page": page, "ok": not wrong, **({"message": str(wrong[0])[:400]} if wrong else {})},
+    )
+    now = wall_time()
+    lines = [
+        f"{now + ': ' if now else ''}The setup file was {'NOT applied. Nothing was changed' if wrong else 'applied'}."
+    ]
+    lines += [str(mistake) for mistake in wrong]
+    if wrong:
+        lines.append("Correct it and start the robot again. Until then its passwords, if it holds any, stay in it.")
+    if name := state.get("name"):
+        lines.append(f"Name of the robot: {name}")
+        lines.append(f"Web page: https://{name}.local:8443" if page else "Web page: off")
+        with contextlib.suppress(ToolFailed, OSError):
+            lines.append(f"Fingerprint of its certificate (SHA-256): {certificate.fingerprint(place)}")
+            write(folder / "certificate.pem", (certificate.folder(place) / "certificate.pem").read_bytes())
+            write(folder / "certificate-for-browsers.crt", certificate.signer(place))
+    print(*lines, sep="\n")
+    try:
+        write(folder / "result.txt", "\r\n".join(lines) + "\r\n")
+    except OSError as error:
+        print(f"result.txt cannot be written: {error.strerror}", file=sys.stderr)

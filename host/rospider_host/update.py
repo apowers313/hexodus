@@ -1,0 +1,337 @@
+"""The update service: one request from the web program, one answer (ARCHITECTURE.md, 15.1).
+
+systemd accepts the connection and starts this program for it, with the connection as standard input. An action is
+answered as soon as it is accepted; then the connection closes and the work goes on. A lock file lets one action work at
+a time, and tells `status` whether one does.
+"""
+
+import contextlib
+import fcntl
+import json
+import os
+import pwd
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import IO, Any
+
+from rospider_host import HOST, trial
+from rospider_host.files import Place, ToolFailed, read_json, run, write_json
+from rospider_host.releases import VERSION, Failed, Releases, copy, free, order
+
+LONGEST_REQUEST = 200
+LONGEST_LIST = 65536
+LONGEST_LOG = 50 * 1024 * 1024
+SPARE = 500 * 1000 * 1000  # stays free on the card
+REQUESTS: dict[str, set[str]] = {
+    name: {"t"} for name in ("status", "check", "go_back", "restart", "power_off", "logs")
+} | {"install": {"t", "version"}}
+
+
+def main(place: Place) -> int:
+    with socket.socket(fileno=os.dup(0)) as sock:
+        return Service(place, sock).serve()
+
+
+def understand(line: bytes) -> dict[str, str]:
+    found: dict[str, Any] = {}
+    try:
+        found = json.loads(line)
+        kind = found["t"]
+        right = found.keys() == REQUESTS[kind] and all(type(value) is str for value in found.values())
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        right = False
+    if not right or ("version" in found and not VERSION.fullmatch(found["version"])):
+        raise Failed("bad_message")
+    return found
+
+
+class Service:
+    def __init__(self, place: Place, sock: socket.socket) -> None:
+        self.place, self.sock = place, sock
+        self.releases = Releases(place)
+        self._lock: IO[bytes] | None = None
+        self._guard: trial.Line | None = None
+
+    def serve(self) -> int:
+        self.sock.settimeout(5)
+        try:
+            request = understand(self._line())
+        except (OSError, Failed):
+            self._answer({"t": "result", "ok": False, "error": "bad_message"})
+            return 0
+        kind = request["t"]
+        try:
+            if kind == "status":
+                self._answer(self.status())
+            elif kind == "logs":
+                self._logs()
+            else:
+                self._act(kind, request.get("version", ""))
+        except Failed as failed:
+            self._refuse(failed)
+        except (ToolFailed, OSError) as error:
+            print(repr(error), file=sys.stderr)
+            self._refuse(Failed("internal", str(error)))
+        return 0
+
+    def _line(self) -> bytes:
+        data = b""
+        while b"\n" not in data:
+            if len(data) > LONGEST_REQUEST:
+                raise Failed("bad_message")
+            piece = self.sock.recv(LONGEST_REQUEST + 1)
+            if not piece:
+                raise Failed("bad_message")
+            data += piece
+        line = data.partition(b"\n")[0]
+        if len(line) >= LONGEST_REQUEST:
+            raise Failed("bad_message")
+        return line
+
+    def _answer(self, message: dict[str, Any]) -> None:
+        with contextlib.suppress(OSError):  # whoever asked has gone; what was accepted is done all the same
+            self.sock.sendall(json.dumps(message).encode() + b"\n")
+
+    def _refuse(self, failed: Failed) -> None:
+        told = {"t": "result", "ok": False, "error": failed.code}
+        self._answer({**told, "message": failed.message} if failed.message else told)
+
+    def _accept(self) -> None:
+        self._answer({"t": "result", "ok": True})
+        self.sock.close()
+
+    # ---- without changing anything
+
+    def status(self) -> dict[str, Any]:
+        notes, var = self.releases.notes(), self.place.host_var
+        running = self.releases.running() or notes.good
+        found: dict[str, Any] = {
+            "t": "status",
+            "ok": True,
+            "running": running,
+            "good": notes.good or running,
+            "host": HOST,
+        }
+        if notes.previous:
+            found["previous"] = notes.previous
+        if newest := read_json(var / "newest.json"):
+            found["newest"] = newest
+        if last := read_json(var / "last.json"):
+            found["last"] = last
+        if trying := notes.trial or notes.tried:
+            found |= {"trial": trying, "doing": self.releases.trial_action(notes), "step": "on_trial"}
+        if self._busy():
+            found |= read_json(self.place.host_run / "doing.json")
+        return found
+
+    def _busy(self) -> bool:
+        try:
+            with (self.place.host_run / "lock").open("rb") as file:
+                fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except FileNotFoundError:
+            return False
+        except BlockingIOError:
+            return True
+        return False
+
+    def _logs(self) -> None:
+        """The newest lines, when there are too many."""
+        with tempfile.TemporaryFile(dir=self.place.host_run) as file:
+            command = [
+                "journalctl",
+                "--no-pager",
+                "-o",
+                "short-iso",
+                "--since",
+                "-7d",
+                "-u",
+                "rospider*",
+                "-n",
+                "400000",
+            ]
+            subprocess.run(command, stdout=file, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, check=False)
+            size = file.tell()
+            if size > LONGEST_LOG:
+                file.seek(size - LONGEST_LOG)
+                file.readline()
+            else:
+                file.seek(0)
+            self._answer({"t": "result", "ok": True, "bytes": size - file.tell()})
+            self.sock.settimeout(60)
+            try:
+                while piece := file.read(65536):
+                    self.sock.sendall(piece)
+            except OSError:
+                pass  # the reader has gone
+
+    # ---- actions
+
+    def _act(self, kind: str, version: str) -> None:
+        self.place.host_run.mkdir(parents=True, exist_ok=True)
+        with (self.place.host_run / "lock").open("ab") as self._lock:
+            try:
+                fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise Failed("busy") from None
+            notes = self.releases.notes()
+            if notes.trial or notes.tried:
+                raise Failed("busy")
+            self._doing(kind)
+            try:
+                match kind:
+                    case "check":
+                        self._check()
+                    case "install":
+                        self._install(version)
+                    case "go_back":
+                        self._go_back()
+                    case "restart":
+                        self._restart()
+                    case _:
+                        self._power_off()
+            finally:
+                if self._guard:
+                    self._guard.close()
+                (self.place.host_run / "doing.json").unlink(missing_ok=True)
+
+    def _doing(self, kind: str, step: str = "") -> None:
+        write_json(self.place.host_run / "doing.json", {"doing": kind, **({"step": step} if step else {})})
+
+    def _lock_guard(self) -> None:
+        """Only the guard knows whether a servo holds. The lock ends with this connection, or with the guard."""
+        try:
+            self._guard = trial.Line(self.place.run / "service.sock")
+            self._guard.send({"t": "hello", "v": 1, "name": "update service", "state": False})
+            self._guard.send({"t": "lock", "v": 1, "id": 1})
+            while (answer := self._guard.until("result")).get("id") != 1:
+                pass
+        except (OSError, ValueError):
+            raise Failed("guard_silent") from None
+        if not answer.get("ok"):
+            raise Failed(answer.get("error") or "motors_on")
+
+    def _later(self, action: str, version: str, failed: Exception) -> None:
+        """A failure after the answer: told by the next `status`."""
+        code = failed.code if isinstance(failed, Failed) else "internal"
+        message = failed.message if isinstance(failed, Failed) else str(failed)
+        self.releases.last(action, version, code, message)
+
+    def _check(self) -> None:
+        self._accept()
+        try:
+            found, _ = self._fetch_list(None)
+        except (Failed, ToolFailed, OSError) as error:
+            self._later("check", "", error)
+            return
+        notes = found.get("notes")
+        newest = {"version": found["version"], "notes": notes if isinstance(notes, str) else "", "host": found["host"]}
+        write_json(self.place.host_var / "newest.json", newest)
+        self.releases.last("check")
+
+    def _install(self, version: str) -> None:
+        good = self.releases.notes().good
+        if good and order(version) <= order(good):
+            raise Failed("not_newer")
+        self._lock_guard()
+        self._doing("install", "fetching")
+        found, data = self._fetch_list(version)
+        if free(self.place.host_var) < 2 * found["size"] + SPARE:
+            raise Failed("no_space")
+        self._accept()
+        try:
+            name = f"rospider-os-{version}-{found['board']}.squashfs"
+            with self._incoming() as folder:
+                file = self._fetch(f"download/v{version}/{name}", folder, found["size"])
+                self._doing("install", "checking")
+                self.releases.take(file, data, found)
+            if mistake := self.releases.settings_mistake(version):
+                raise Failed("settings_refused", mistake)
+            trial.remember_sensors(self.place)
+            self._doing("install", "starting")
+            self.releases.try_out(version)
+        except (Failed, ToolFailed, OSError) as error:
+            self._later("install", version, error)
+            self.releases.clean()
+
+    def _go_back(self) -> None:
+        version = self.releases.notes().previous
+        if not version or not self.releases.file(version).exists():
+            raise Failed("no_previous")
+        self._lock_guard()
+        self._doing("go_back", "checking")
+        if mistake := self.releases.settings_mistake(version):
+            raise Failed("settings_refused", mistake)
+        self._accept()
+        try:
+            trial.remember_sensors(self.place)
+            self._doing("go_back", "starting")
+            self.releases.try_out(version)
+        except (ToolFailed, OSError) as error:
+            self._later("go_back", version, error)
+
+    def _restart(self) -> None:
+        self._lock_guard()
+        self._accept()
+        version = self.releases.running()
+        try:
+            self.releases.stop()
+            self.releases.start(version, trial=False)
+        except (ToolFailed, OSError) as error:
+            self._later("restart", version, error)
+        else:
+            self.releases.last("restart", version)
+
+    def _power_off(self) -> None:
+        self._lock_guard()
+        self._accept()
+        run("systemctl", "poweroff", "--no-block")
+
+    # ---- fetching
+
+    def _fetch_list(self, version: str | None) -> tuple[dict[str, Any], bytes]:
+        name = f"rospider-os-{self.place.settings().get('board')}.list"
+        where = f"download/v{version}" if version else "latest/download"
+        with self._incoming() as folder:
+            data = self.place.host_run / "list"  # copies, because that account can change its own files at any time
+            signature = self.place.host_run / "list.sig"
+            for own in (data, signature):
+                copy(self._fetch(f"{where}/{name}{own.suffix}", folder, LONGEST_LIST), own)
+            content = data.read_bytes()
+            return self.releases.check_list(content, signature, version), content
+
+    def _incoming(self) -> tempfile.TemporaryDirectory[str]:
+        """A folder of the account that downloads. It can write nowhere else."""
+        folder = tempfile.TemporaryDirectory(dir=self.place.host_var, prefix="incoming-")
+        if os.geteuid() == 0:
+            account = pwd.getpwnam("rospider-fetch")
+            os.chown(folder.name, account.pw_uid, account.pw_gid)
+        return folder
+
+    def _fetch(self, what: str, folder: str, largest: int) -> Path:
+        page = (self.place.host_etc / "release-page").read_text(encoding="ascii").strip().rstrip("/")
+        if not re.match("https?://", page):
+            raise Failed("internal", "The file release-page on the host names no address.")
+        file = Path(folder) / what.rpartition("/")[2]
+        scheme = page.partition(":")[0]
+        command = ["curl", "--silent", "--show-error", "--fail", "--location", "--proto", f"={scheme}",
+            "--proto-redir", f"={scheme}", "--connect-timeout", "15", "--speed-time", "60", "--speed-limit", "1000",
+            "--max-filesize", str(largest), "--output", str(file), f"{page}/{what}"]  # fmt: skip
+        account = "rospider-fetch" if os.geteuid() == 0 else None
+        done = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            stdin=subprocess.DEVNULL,
+            env={"PATH": os.defpath, "HOME": folder},
+            user=account,
+            group=account,
+            extra_groups=[] if account else None,
+        )
+        if done.returncode:
+            raise Failed("no_internet", done.stderr.strip()[:300])
+        return file
