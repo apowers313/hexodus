@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from rospider_host.files import Place, write_json
 from rospider_host.update import Service
 from rospider_os.sim import Simulation
 from rospider_os.sim.__main__ import obey
+from rospider_os.sim.world import World
 
 RELEASE = "0.4.1"
 PAGE = Path(__file__).resolve().parent.parent
@@ -28,6 +30,29 @@ def turn(robot: Simulation, end: str) -> None:
     with robot.hardware.lock:
         for i, joint in enumerate(robot.robot.joint):
             servos.angle[i] = servos.wanted[i] = {"lower": joint.limits[0], "upper": joint.limits[1], "zero": 0.0}[end]
+
+
+def home(robot: Simulation) -> None:
+    """The robot lies without a stop where it began, and so does the loose block, whatever the test before left behind.
+    Else each test walks it on, until a leg presses against furniture and the guard rightly calls a knee blocked."""
+    for name in ("camera-missing", "lidar-silent"):
+        obey(robot, f"clear {name}")
+    state, end = robot.witness.state, time.monotonic() + 40
+    while state.get("force") != "limp" or state["status"] == "stopped":  # with nobody in control it lies down by itself
+        if time.monotonic() > end:
+            raise TimeoutError(f"The robot does not come to rest: {state}")
+        if state.get("status") == "stopped":
+            obey(robot, "k2")
+        time.sleep(0.1)
+        state = robot.witness.state
+    body = robot.hardware.body
+    if isinstance(body, World):
+        with robot.hardware.lock:
+            for name in ("root", "block"):
+                joint, height = body.data.joint(name), body.data.joint("root").qpos[2]
+                joint.qpos[:], joint.qvel[:] = body.model.joint(name).qpos0, 0.0
+                if name == "root":
+                    joint.qpos[2] = height  # the drawing begins inside the floor
 
 
 def restart(robot: Simulation) -> int:
@@ -48,10 +73,12 @@ def update_service(robot: Simulation, place: Place, connection: socket.socket) -
 
 
 def hand(robot: Simulation, connection: socket.socket) -> None:
-    """One line of a test: `turn lower`, or a command of the simulator."""
+    """One line of a test: `home`, `turn lower`, or a command of the simulator."""
     line = connection.recv(200).decode().strip()
     if line.startswith("turn "):
         turn(robot, line[5:])
+    elif line == "home":
+        home(robot)
     else:
         obey(robot, line)
     connection.sendall(b"done\n")

@@ -5,7 +5,7 @@ import { hold } from '../browser/setup.ts';
 
 export const { PAGE_ADDRESS = '', PAGE_PASSWORD = '', PAGE_HAND = '' } = process.env;
 
-/** What somebody does at the robot, or a fault: `turn lower`, `k1`, `fault camera-missing`. */
+/** What somebody does at the robot, or a fault: `home`, `turn lower`, `k1`, `fault camera-missing`. */
 export const atRobot = (line: string) =>
   new Promise<void>((done, failed) => {
     const socket = connect(PAGE_HAND, () => socket.write(`${line}\n`));
@@ -38,12 +38,13 @@ export async function lie(page: Page) {
   await expect(state(page)).toContainText('Lying down');
   await expect(state(page)).toContainText('Motors off', { timeout: 30_000 });
 }
-/** A page that has signed in to the lying robot. */
+/** A page that has signed in to the robot, which lies where it began: one fault fails one test, not all after it. */
 export const test = base.extend<{ entered: undefined }>({
   entered: [
     async ({ page }, use) => {
       const wrong: string[] = [];
       page.on('pageerror', (error) => wrong.push(error.message));
+      await atRobot('home');
       await enter(page);
       await use(undefined);
       expect(wrong).toEqual([]);
