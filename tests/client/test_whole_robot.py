@@ -79,9 +79,11 @@ def test_a_program_drives(sim: Simulation) -> None:
         assert robot.lidar.scan().ranges.size
         with Robot() as second, pytest.raises(HeldByOther):
             second.control("another")
-        threading.Timer(0.5, lambda: robot.stop("enough")).start()
+        stopping = threading.Timer(0.5, lambda: robot.stop("enough"))
+        stopping.start()
         with pytest.raises(Stopped) as stopped:
             c.walk(forward=0.1, seconds=10)
+        stopping.join()  # its answer may come after the walk has ended
         assert stopped.value.reason == "enough"
     with Robot() as robot, pytest.raises(Stopped):
         robot.control("again")
