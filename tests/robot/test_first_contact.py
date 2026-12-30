@@ -1,0 +1,357 @@
+"""The script for the first contact with the real robot, played against the simulated board by a simulated person."""
+
+import json
+import os
+import select
+import subprocess
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from rospider_os import robotfile, settings
+from rospider_os.settings import CalibrationFile, OwnerFile
+from rospider_os.sim.hardware import Hardware
+from rospider_os.tomlfile import TomlFile
+
+SCRIPT = Path(__file__).with_name("first_contact.py")
+ROBOT = robotfile.load_robot("rospider")
+JOINED = settings.combine(
+    ROBOT, OwnerFile(format=1, robot="rospider", board="laptop", power="lipo-3s"), CalibrationFile(format=1)
+)
+LISTEN, QUESTIONS, BACKLOG, MOVES, OPENING, LETTING_GO, SQUEEZE, POWER_ON, RANGES = range(1, 10)
+
+
+@pytest.fixture
+def hardware(tmp_path: Path) -> Iterator[Hardware]:
+    hardware = Hardware(ROBOT, robotfile.urdf_text("rospider"), JOINED, tmp_path, physics=False)
+    hardware.start()
+    yield hardware
+    hardware.close()
+
+
+class Person:
+    """Reads what the script says and types."""
+
+    def __init__(self, hardware: Hardware, folder: Path) -> None:
+        self.hardware, self.out = hardware, folder / "files"
+        self._fd, other = os.openpty()
+        # The system's own Python: the script must run where nothing is installed.
+        self._process = subprocess.Popen(
+            ["/usr/bin/python3", "-I", str(SCRIPT), "--port", str(hardware.board_path), "--out", str(self.out)],
+            stdin=other,
+            stdout=other,
+            stderr=other,
+        )
+        os.close(other)
+        self.text = ""  # everything it said
+        self._seen = 0
+
+    def until(self, *words: str, seconds: float = 20.0) -> str:
+        """Reads on until one of the words is said, and returns that word."""
+        end = time.monotonic() + seconds
+        while True:
+            places = [(at, word) for word in words if (at := self.text.find(word, self._seen)) >= 0]
+            if places:
+                at, word = min(places)
+                self._seen = at + len(word)
+                return word
+            left = end - time.monotonic()
+            assert left > 0, f"never said {words}; it said:\n{self.text[-3000:]}"
+            if select.select([self._fd], [], [], left)[0]:
+                try:
+                    data = os.read(self._fd, 65536)
+                except OSError:  # it has ended
+                    raise AssertionError(f"ended before {words}:\n{self.text[-3000:]}") from None
+                self.text += data.decode("ascii").replace("\r\n", "\n")
+
+    def type(self, text: str) -> None:
+        os.write(self._fd, text.encode())
+
+    def begin(self, step: int) -> None:
+        self.until('"q": end. ')
+        self.type(f"{step}\n")
+        self.until(f"Step {step} of 9", '"q": end. ')
+        self.until('"q": end. ')
+        self.type("\n")
+
+    def go(self) -> None:
+        self.until('"s" to leave it out: ')
+        self.type("go\n")
+
+    def answer(self, question: str, text: str = "") -> None:
+        self.until(question)
+        self.type(text + "\n")
+
+    def finish(self) -> dict[str, Any]:
+        """Ends the script as intended; the motors go limp first. Returns the results in the file."""
+        last = "All packets and results are in"
+        while (said := self.until('"q": end. ', '"s" to leave it out: ', last)) != last:
+            self.type("go\n" if "leave" in said else "q\n")
+        assert self._process.wait(10) == 0
+        with self.hardware.lock:
+            assert not self.hardware.board.judge.violations
+            assert not self.hardware.body.servos.on.any()
+        return {line["result"]: line["value"] for line in self.lines() if "result" in line}
+
+    def lines(self) -> list[dict[str, Any]]:
+        [file] = self.out.glob("*.jsonl")
+        return [json.loads(line) for line in file.read_text("ascii").splitlines()]
+
+    def turn(self, joint: str, angle: float) -> None:
+        """By hand, a limp joint."""
+        with self.hardware.lock:
+            servos = self.hardware.body.servos
+            i = servos.names.index(joint)
+            assert not servos.on[i], f"{joint} is not limp"
+            servos.angle[i] = angle
+
+    def close(self) -> None:
+        if self._process.poll() is None:
+            self._process.kill()
+            self._process.wait()
+        os.close(self._fd)
+
+
+@pytest.fixture
+def person(hardware: Hardware, tmp_path: Path) -> Iterator[Person]:
+    person = Person(hardware, tmp_path)
+    yield person
+    person.close()
+
+
+def moves(hardware: Hardware) -> int:
+    with hardware.lock:
+        return hardware.board.counts["moves"]
+
+
+@pytest.mark.slow
+def test_listening_and_questions_move_nothing(person: Person, hardware: Hardware) -> None:
+    person.begin(LISTEN)
+    person.until("Step 2 of 9")
+    person.until('"q": end. ')
+    person.type("\n")
+    person.until("Step 3 of 9")
+    assert moves(hardware) == 0
+    found = person.finish()
+    assert found["volts"] == pytest.approx(hardware.board.full, abs=0.1)
+    assert 100 < found["imu_rate"] < 125
+    assert found["servos"]["gripper"]["position"] == 500
+    assert found["servos"]["gripper"]["holding"] == 0
+    assert found["reading_ms"]["n"] == 2400
+    assert 2.4 < found["reading_ms"]["middle"] < 4
+    assert 5 < found["silent_servo_ms"]["middle"] < 7
+    assert found["answers_in_order"] == 1
+    packets = [line for line in person.lines() if "in" in line or "out" in line]
+    assert packets == sorted(packets, key=lambda line: line["t"])
+    assert sum("out" in line for line in packets) == 24 * 6 + 2400 + 20 + 20
+
+
+def test_moves_before_an_answer(person: Person, hardware: Hardware) -> None:
+    person.begin(BACKLOG)
+    person.until('"s" to leave it out: ')
+    time.sleep(0.3)
+    assert moves(hardware) == 0  # it waits for the word
+    person.type("yes\n")
+    person.go()
+    found = person.finish()
+    assert found["answer_proves_moves"] is True
+    assert 20 < found["answer_after_moves_ms"]["24"] - found["answer_after_moves_ms"]["0"] < 23
+    assert all(found["held_after_target"].values())
+    assert found["all_limp"] is True
+
+
+def test_how_a_servo_moves(person: Person) -> None:
+    person.begin(MOVES)
+    person.go()
+    found = person.finish()
+    assert found["movement_seen_ms"]["n"] == 6
+    assert 25 < found["movement_seen_ms"]["middle"] < 80
+    assert max(abs(e) for e in found["end_error_counts"]) <= 5
+
+
+@pytest.mark.slow
+def test_the_port_a_hundred_times(person: Person) -> None:
+    person.begin(OPENING)
+    person.go()
+    person.until("Motors that let go", seconds=90)
+    found = person.finish()
+    assert found["first_packet_ms"]["n"] == 100
+    assert (found["resets"], found["changed_holding"]) == (0, [])
+    assert sum("opened" in line for line in person.lines()) == 101
+
+
+def test_a_reset_by_opening_is_seen(person: Person, hardware: Hardware) -> None:
+    person.begin(OPENING)
+    person.go()
+    person.until("opened   3 times")
+    with hardware.lock:
+        hardware.board.reset()
+        hardware.board.servos.power(False)  # and it switches the servos off for a moment
+        hardware.board.judge.all_limp()
+        hardware.board.servos.power(True)
+    person.until("Motors that let go")
+    found = person.finish()
+    assert found["resets"] == 1
+    assert len(found["changed_holding"]) == 24
+
+
+@pytest.mark.slow
+def test_letting_go_and_taking_hold(person: Person) -> None:
+    person.begin(LETTING_GO)
+    person.go()
+    person.answer("(y/n): ", "y")
+    person.go()
+    person.answer("(y/n): ", "n")
+    person.until("press Enter. ")
+    person.turn("gripper", 0.2)
+    person.type("\n")
+    person.go()
+    person.answer("(y/n): ", "y")
+    for angle in (0.3, 0.1):
+        person.until("press Enter. ")
+        person.turn("gripper", angle)
+        person.type("\n")
+        person.go()
+    found = person.finish()
+    assert found["reports_when_held"] is True
+    assert found["order_0b"] == {"reports": False, "stiff_before": True, "loose": True}
+    assert found["order_0c"] == {"reports": True, "stiff": True, "moved": 0}
+    assert found["target_where_it_is"]["holding"] is True
+    assert max(abs(p) for _, p in found["target_where_it_is"]["path"]) < 0.01
+    assert found["target_nearby"]["path"][-1][1] == pytest.approx(0.1, abs=0.02)
+
+
+@pytest.mark.slow
+def test_squeezing(person: Person, hardware: Hardware) -> None:
+    hardware.fault("joint-blocked", "gripper")  # by the cloth between the jaws
+    person.begin(SQUEEZE)
+    person.go()
+    person.answer("(y/n): ", "n")
+    person.answer("(y/n): ", "y")
+    found = person.finish()
+    assert found["touched_at"] == pytest.approx(0, abs=0.01)
+    assert [s["press"] for s in found["squeeze"]] == [0.03, 0.05]
+    assert [s["behind"] for s in found["squeeze"]] == pytest.approx([0.03, 0.05], abs=0.005)
+
+
+def test_after_power_on(person: Person, hardware: Hardware) -> None:
+    person.begin(POWER_ON)
+    person.go()
+    person.until("press Enter. ")
+    with hardware.lock:
+        hardware.board.switch(False)
+    person.type("\n")
+    person.until("Switch it on again and press Enter. ")
+    with hardware.lock:
+        hardware.board.switch(True)
+    person.type("\n")
+    found = person.finish()
+    assert found["volts_when_off"] == pytest.approx(3.41)
+    assert not any(found["holding_after_power_on"].values())
+
+
+@pytest.mark.slow
+def test_ranges_by_hand(person: Person, tmp_path: Path) -> None:
+    person.begin(RANGES)
+    person.go()
+    person.go()
+    person.answer("Measure the zero points too?", "y")
+    first, second, third = ROBOT.joint[:3]
+    for joint, low, high, zero in (
+        (first, first.limits[0] - 0.1, 0.2, 0.01),  # turns further than the robot file allows
+        (second, -0.3, 0.25, 0.1),  # its horn sits wrong
+        (third, 0.0, 0.0, 0.0),  # not turned
+    ):
+        person.until(f"{joint.title} (servo {joint.wire['servo']})")
+        for angle in (low, high):
+            person.turn(joint.name, angle)
+            time.sleep(0.3)
+        person.answer("leave this joint out.")
+        person.until("zero pose and press Enter. ")
+        person.turn(joint.name, zero)
+        time.sleep(0.05)
+        person.type("\n")
+    for _ in ROBOT.joint[3:]:
+        person.answer("leave this joint out.", "s")
+    person.answer("leave it alone?", "y")
+    person.answer("press Enter. ")
+    person.until("joints are in")
+    person.finish()
+
+    file = person.out / "calibration.toml"
+    measured = TomlFile(file).read(CalibrationFile)
+    assert list(measured.joint) == [first.name]
+    assert not settings.check_calibration(ROBOT, measured)
+    own = measured.joint[first.name]
+    assert own.range == pytest.approx((first.limits[0], 0.2 - 0.01 - 0.03), abs=0.005)
+    assert own.zero == pytest.approx(0.01, abs=0.0025)
+    assert own.offset == person.hardware.body.servos.offset[0]
+    assert measured.tilt
+    assert measured.tilt.acceleration == pytest.approx((0.15, -0.10, 9.807), abs=0.02)
+    assert measured.tilt.turn == pytest.approx((-0.06, 0.04, -0.01), abs=0.002)
+
+
+def key(person: Person) -> None:
+    person.type("x")
+
+
+def button(person: Person) -> None:
+    person.hardware.press(1)
+
+
+@pytest.mark.parametrize("stop", [key, button])
+def test_a_key_or_the_button_stops(person: Person, hardware: Hardware, stop: Callable[[Person], None]) -> None:
+    person.begin(MOVES)
+    person.go()
+    person.until("ANY KEY STOPS")
+    until = time.monotonic() + 5
+    while moves(hardware) < 2:
+        assert time.monotonic() < until
+        time.sleep(0.005)
+    stop(person)
+    person.until("STOPPED")
+    sent = moves(hardware)
+    time.sleep(0.1)
+    here = hardware.angle("gripper")
+    time.sleep(0.5)
+    assert (moves(hardware), hardware.angle("gripper")) == (sent, here)
+    person.finish()
+
+
+def test_nothing_moves_without_supply(person: Person, hardware: Hardware) -> None:
+    with hardware.lock:
+        hardware.board.switch(False)
+    person.begin(BACKLOG)
+    person.go()
+    person.until("The servos have no power")
+    assert moves(hardware) == 0
+    person.finish()
+
+
+def test_a_large_movement_is_refused() -> None:
+    """The one function that sends targets, asked for too much."""
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location("first_contact", SCRIPT)
+    assert spec and spec.loader
+    module: Any = importlib.util.module_from_spec(spec)
+    sys.modules["first_contact"] = module
+    spec.loader.exec_module(module)
+    joints, axes = module.load(ROBOT_JSON)
+    assert axes == ["y", "-x", "z"]
+    robot = module.Robot(None, joints)  # without a port: anything sent would fail
+    with pytest.raises(module.GiveUp, match="not asked just before"):
+        robot.move({robot.gripper: 0.0}, 0.1)
+    robot.where[robot.gripper.servo] = time.monotonic(), 0.0
+    with pytest.raises(module.GiveUp, match="further"):
+        robot.move({robot.gripper: 0.2}, 0.1)
+    robot.where[robot.gripper.servo] = time.monotonic(), 0.7
+    with pytest.raises(module.GiveUp, match="limits"):
+        robot.move({robot.gripper: 0.78}, 0.1)
+
+
+ROBOT_JSON = SCRIPT.parents[2] / "robots/rospider/robot.json"
