@@ -769,7 +769,7 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 
 | | Stop | Lie down | Turn off motors |
 |---|---|---|---|
-| The robot | Body and limb come to rest; lifted feet go down; all servos hold | Sounds, lowers the belly to the floor, rests the limb, lets go | All servos, or the joints named, let go at once. With all of them **it drops** |
+| The robot | Body and limb come to rest; lifted feet go down; all servos hold | Sounds, rests the limb, sets feet that a walk left elsewhere under the body, lowers the belly to the floor, lets go | All servos, or the joints named, let go at once. With all of them **it drops** |
 | Who | Every page and program, always | The holder; a page when nobody holds the lease; the robot itself | A page, after a confirmation, when the robot is stopped, at rest and level |
 | Afterward | Latched until cleared | Disarmed, limp. A latched stop stays latched | Disarmed, limp. The stop stays latched |
 
@@ -824,11 +824,17 @@ stateDiagram-v2
    Which stop is latched decides only who may clear it: every Stop halts a lie-down, whoever stopped the robot before. K2 is refused like a page while the robot is tilted or still moves.
 6. **A latched stop survives a restart of the guard**; it is kept in memory in `/run/rospider/guard`, where only the guard can write. After a restart of the computer, section 9.5 applies.
 7. **A servo that let go from heat** comes back by itself when cooler (read). Until a person arms again, its target is kept equal to its measured position, so it does not jump.
-8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; its first pose draws in the feet. A wish with a speed or a pose is refused with
+8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed or a pose is refused with
    `wrong_posture` unless the posture is `standing`. Limb and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, `not_calibrated` and the lock of the update service included; a page can send
    `on_stand` with it.
 9. **A joint found outside its limits**, as when other software left it there or a calibration is narrower, comes inside only by lying down, whether asked for or not. It starts where it is and takes the whole time of the first stored pose, never faster than its own speed. A Stop holds it on the way.
 10. **A stand-up asked for by a program or ROS begins with a short sound.** Arming stays silent, because it moves nothing.
+11. **Before the body sinks, every foot is where the first pose of `lie_down` has it.** A walk leaves feet up to 6 cm away. Dragged there under load, two opposite feet could catch, carry the whole robot
+    and hold a knee back (seen in the simulator, at a friction of 0.7 and more). So the guard first levels the body while every foot stays where it stands, then lifts the feet over one by one, the farthest first: 0.4 s each, 2.4 s for all six.
+    Feet within 1 cm are not lifted. It works this out from the `leg` entries of the robot file and needs no walking program. A foot is lifted only when the others hold the middle of the body at least 4 cm inside their edge.
+    A leg with a motor that is off or silent does not count and does not step; a foot that must stay down because of that is drawn in over the floor and may still catch. A Stop holds the robot at once, also with a foot in the air.
+12. **Standing up ends with the limb.** While its motors were off it may have sunk, in front of the lidar for example. Once the body is up, the guard plays `rest_limb` at no more than half the speed of each joint, if a joint of it is farther from there
+    than its `keep_within`. The same rules hold as for the rest of the stand-up: `keep`, Stop, and an empty wish. `posture` is `standing` already. It does not happen when a servo of the limb is off, or the robot has no `rest_limb`.
 
 ### 10.4 Rules the robot follows by itself
 
@@ -1026,10 +1032,10 @@ max_tilt = 0.61
 max_speed = { x = 0.15, y = 0.10, turn = 0.5 }                 # both only with motion
 pose = { height = [0.060, 0.125], roll = [-0.15, 0.15], pitch = [-0.15, 0.15] }   # lowest, highest
 
-[[pose_list.lie_down]]               # played by the guard, without motion. The first pose draws in the feet
+[[pose_list.lie_down]]               # played by the guard, without motion. Feet elsewhere step to where the first pose has them, see 10.3
 seconds = 1.2                        # at least; longer when a joint would exceed its speed
 joints = { "*_upper" = 0.760, "*_lower" = -0.677 }   # a joint not named keeps its position
-# also pose_list.stand, and pose_list.rest_limb for a hot servo of the limb alone
+# also pose_list.stand, and pose_list.rest_limb: for a hot servo of the limb alone, and at the end of standing up
 
 [limb_pose]                          # named poses for page and programs
 straight_up = { limb_yaw = 0.0, limb_shoulder = 0.0, limb_elbow = 0.0, limb_wrist = 0.0, limb_roll = 0.0 }
@@ -1074,7 +1080,7 @@ stop_button = "Button K1 on the control board"
 - **`squeeze`** is how far the closed gripper presses on what it holds (11.5). It must be smaller than the tolerance of the rule for blocked joints and than `keep_within`.
 
 **What the guard reads.** `python -m rospider_os.robotfile compile` checks `robot.toml` and writes `robot.json` beside it: the same names and structure as JSON, every default filled in, optional parts that are not there left out, and `*` in pose lists written out into joint names. The copy is kept in the repository, and a test fails when it is not current. So the guard needs no second file parser,
-and what a release contains cannot be loosened later. The guard refuses to start with a file it cannot read, and ignores `title`, `words`, `texts`, `outline`, `leg`, `limb_pose` and `sensor`.
+and what a release contains cannot be loosened later. The guard refuses to start with a file it cannot read, and ignores `title`, `words`, `texts`, `outline`, `limb_pose` and `sensor`.
 
 ### 11.3 The core in C++
 
@@ -1108,6 +1114,7 @@ class Core : public EventSink {         // the rounds, the rules of 10.4 and the
 ```
 
 - None of these classes reads a clock, a file or a socket. Tests pass in time and events, so a day of heat passes in milliseconds. The program reads the time and waits in exactly one function.
+- `way_down()` puts the steps of 10.3, rule 11, before the stored list; the player then plays one list like any other.
 - The player goes through a plan **by position, not by clock**. After a pause of the computer it continues where it was and does not jump ahead.
 - After start-up the guard allocates no memory that grows, writes to no disk, and takes no lock. Log lines go to a pipe that never blocks; dropped lines are counted.
 

@@ -432,7 +432,7 @@ joints = { "*_upper" = 1.095, "*_lower" = -0.904 }
 seconds = 0.6
 joints = { "*_upper" = 0.760, "*_lower" = -0.677 }
 
-[[pose_list.lie_down]]               # draws in the feet and folds the limb
+[[pose_list.lie_down]]               # folds the limb; feet elsewhere step to where this pose has them
 seconds = 1.2
 joints = { lf_hip = 0.126, rf_hip = -0.126, lr_hip = -0.126, rr_hip = 0.126, "?m_hip" = 0.0, "*_upper" = 0.760, "*_lower" = -0.677, limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wrist = -1.47 }
 [[pose_list.lie_down]]
@@ -445,7 +445,7 @@ joints = { "*_upper" = 1.447, "*_lower" = -1.077 }
 seconds = 0.8
 joints = { "*_upper" = 1.821, "*_lower" = -1.190 }
 
-[[pose_list.rest_limb]]              # where the limb sinks to when its servos let go is not measured
+[[pose_list.rest_limb]]              # also at the end of standing up. Where the limb sinks to when its servos let go is not measured
 seconds = 1.5
 joints = { limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wrist = -1.47 }
 

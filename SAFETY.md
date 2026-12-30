@@ -34,7 +34,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 | | What it does | Use it |
 |---|---|---|
 | **Stop** | The feet come down, then everything holds. The body is almost at rest after 0.2 s, in the simulator. It stays stopped until a person clears it | whenever something is not right |
-| **Lie down** | The belly goes to the floor in a few seconds, then the motors let go | to end, and when servos are hot |
+| **Lie down** | After a walk the feet first step back under the body, one at a time. Then the belly goes to the floor and the motors let go. It takes up to 7 seconds after the sound | to end, and when servos are hot |
 | **Turn off motors** | Everything lets go at once, and the robot drops. Only possible after a Stop | when something is caught |
 
 A stop from button K1 can be cleared only at the robot, because the person who pressed it may have a hand under it.

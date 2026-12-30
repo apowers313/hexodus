@@ -319,6 +319,70 @@ TEST_CASE("standing up: keep stands in for the wish, silence halts it, an empty 
   }
 }
 
+TEST_CASE("standing up brings a limb that sank back to its resting pose, slowly, once the body is up") {
+  json file = test_robot();
+  file["joint"][3]["speed"] = 1.0;
+  World world(file);
+  world.start();
+  TestClient page = world.new_page();
+  world.run(2);
+  TestBoard::Servo& hand = world.board.servos[3];
+  const auto stands = [&] { return std::abs(world.board.servos[0].angle) < 0.01; };
+  const auto keep_until = [&](const std::function<bool()>& condition) {
+    for (int i = 0; i < 200 && !condition(); ++i) {
+      page.tell({{"t", "keep"}});
+      world.run(0.05);
+    }
+    return condition();
+  };
+  SUBCASE("it sank") {
+    hand.angle = 0.9;
+    world.run(1);
+    page.take();
+    page.arm();
+    REQUIRE(page.ask({{"t", "stand"}})["ok"] == true);
+    REQUIRE(keep_until([&] { return hand.angle < 0.89; }));
+    CHECK(stands());
+    CHECK(page.state()["posture"] == "standing");
+    CHECK(page.state()["playing"] == "stand");
+    SUBCASE("to the end") {
+      const auto moves = world.board.moves.size();
+      REQUIRE(keep_until([&] { return page.state()["status"] == "ready"; }));
+      CHECK(hand.angle == doctest::Approx(0.1));
+      double before = 0.9;
+      for (std::size_t i = moves; i < world.board.moves.size(); ++i) {
+        if (world.board.moves[i].joint != 3) continue;
+        CHECK(before - world.board.moves[i].angle < 0.08);  // half of its speed: 0.025 a round
+        before = world.board.moves[i].angle;
+      }
+      CHECK(page.events("stood_up").size() == 1);
+    }
+    SUBCASE("a stop halts it") {
+      page.tell({{"t", "stop"}});
+      world.run(0.2);
+      const double held = hand.angle;
+      CHECK(held > 0.2);
+      world.run(1);
+      CHECK(hand.angle == doctest::Approx(held));
+    }
+    SUBCASE("silence halts it") {
+      world.run(1);
+      CHECK(hand.angle > 0.2);
+      CHECK(page.state()["status"] == "watching");
+    }
+  }
+  SUBCASE("it rests already: no time is lost") {
+    hand.angle = 0.11;
+    world.run(1);
+    page.take();
+    page.arm();
+    REQUIRE(page.ask({{"t", "stand"}})["ok"] == true);
+    const Time begun = world.clock.time;
+    REQUIRE(keep_until([&] { return page.state()["status"] == "ready"; }));
+    CHECK(world.clock.time - begun < 1.3);
+  }
+}
+
 TEST_CASE("a program that stands the robot up is heard first") {
   World world;
   world.start();

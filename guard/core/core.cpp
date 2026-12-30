@@ -5,6 +5,7 @@
 #include <limits>
 #include <nlohmann/json.hpp>
 
+#include "core/way_down.hpp"
 #include "errors.hpp"
 
 namespace rospider::guard {
@@ -33,8 +34,9 @@ constexpr double kFlatFor = 300;
 constexpr double kLetGoEvery = 0.3;
 constexpr double kLetGoFor = 3;
 constexpr double kSupplyTold = 2.5;
-constexpr double kSupplyOn = 0.2;  // motion data so much newer than any servo's answer: the supply is on
-constexpr double kTiltCounts = 5;  // s without tilt data after which the last value refuses nothing any more
+constexpr double kSupplyOn = 0.2;   // motion data so much newer than any servo's answer: the supply is on
+constexpr double kTiltCounts = 5;   // s without tilt data after which the last value refuses nothing any more
+constexpr double kLimbSpeed = 0.5;  // part of a joint's speed at which a limb that sank comes back
 constexpr int kSilentReadings = 3;
 constexpr int kMessagesPerRound = 20;
 constexpr std::size_t kConnections = 16;  // for each socket
@@ -990,11 +992,13 @@ JointSet Core::advance_moving(Time now) {
       player_.next(rounds_.number());
       return all();
     }
+    const bool rose_now = !stood_up_;
+    stood_up_ = true;
+    if (rose_now && lift_limb()) return all();
     sound_until_ = 0;
     playing_ = Playing::nothing;
     player_.hold();
     status_ = Status::ready;
-    stood_up_ = true;
     authority_.forget_wish();
     wish_.joints = player_.targets();
     wish_told_.reset();
@@ -1028,6 +1032,24 @@ JointSet Core::advance_moving(Time now) {
     assistant_moves_.reset();
   }
   return all();
+}
+
+// While its servos were off the limb may have sunk, in front of the lidar for example. False: it rests, there is none,
+// or a servo of it is off.
+bool Core::lift_limb() {
+  std::vector<Step> list = robot_.rest_limb;
+  Angles from = player_.targets();
+  bool sank = false;
+  for (Step& step : list)
+    for (const auto& [j, angle] : step.joints) {
+      if (!known_[j]) return false;
+      const double way = std::abs(angle - from[j]);
+      sank = sank || way > robot_.joints[j].keep_within;
+      step.seconds = std::max(step.seconds, way / (kLimbSpeed * robot_.joints[j].speed));
+      from[j] = angle;
+    }
+  if (sank) player_.play(player_.list(list));
+  return sank;
 }
 
 JointSet Core::advance_ready() {
@@ -1116,7 +1138,10 @@ void Core::play_lying() {
   playing_ = Playing::lie_down;
   rest_limb_first_ = false;
   stood_up_ = false;
-  player_.play(player_.list(robot_.lie_down));
+  JointSet weak = ~known_;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+    if (health_.joint(j).failures >= kSilentReadings) weak.set(j);
+  player_.play(player_.list(way_down(robot_, player_.targets(), weak)));
 }
 
 JointSet Core::advance_lying(Time now) {
