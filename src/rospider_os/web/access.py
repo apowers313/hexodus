@@ -1,0 +1,245 @@
+"""Who is asking: password, signed-in browsers, program key and assistant's key (section 14)."""
+
+import asyncio
+import base64
+import hashlib
+import hmac
+import ipaddress
+import json
+import logging
+import os
+import secrets
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from pydantic import ValidationError
+from starlette.requests import HTTPConnection
+
+from rospider_os.messages import Message
+from rospider_os.messages.common import Name
+from rospider_os.transport import Rate
+from rospider_os.web import files
+from rospider_os.web.computer import clock_set
+from rospider_os.web.connections import Who
+from rospider_os.web.refused import Refused
+
+COOKIE = "rospider_browser"
+COOKIE_SECONDS = 400 * 86400  # the longest a browser allows; the robot itself ends it earlier
+DAY = 86400.0
+UNUSED = 90 * DAY
+TRIES, TRIES_SECONDS = 10, 60.0
+MAX_WAITING = 4  # password checks, the running one included
+MAX_BROWSERS = 100
+MAX_ADDRESSES = 1000
+SCRYPT_MEMORY = 64 * 1024 * 1024
+
+log = logging.getLogger(__name__)
+
+
+def hash_password(password: str) -> str:
+    """scrypt$N$r$p$SALT$HASH, the line of secrets/web/password (section 13.3)."""
+    salt = os.urandom(16)
+    n, r, p = 2**14, 8, 5
+    found = hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, maxmem=SCRYPT_MEMORY, dklen=32)
+    return "$".join(["scrypt", str(n), str(r), str(p), *(base64.b64encode(b).decode() for b in (salt, found))])
+
+
+def password_fits(password: str, stored: str) -> bool:
+    try:
+        name, n, r, p, salt, wanted = stored.split("$")
+        if name != "scrypt":
+            raise ValueError(name)
+        right = base64.b64decode(wanted, validate=True)
+        found = hashlib.scrypt(
+            password.encode(),
+            salt=base64.b64decode(salt, validate=True),
+            n=int(n), r=int(r), p=int(p), maxmem=SCRYPT_MEMORY, dklen=len(right),
+        )  # fmt: skip
+    except ValueError as error:
+        log.error("The stored password cannot be used: %s", type(error).__name__)
+        return False
+    return hmac.compare_digest(found, right)
+
+
+def _digest(secret: str) -> str:
+    """Keys and cookies are long and random, so a fast hash is enough."""
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+class _Browser(Message):
+    name: Name
+    used: float = 0  # wall clock; 0: only used while the clock was not set
+
+
+class _Browsers(Message):
+    format: int = 1
+    browsers: dict[str, _Browser]
+
+
+class Access:
+    def __init__(self, folder: Path) -> None:
+        self._folder = folder
+        self._password = self._read("password")
+        self._program_key = self._read("program-key")
+        self._assistant_key = self._read("assistant-key")
+        self._browsers = self._read_browsers()
+        self._changed = False
+        self._saving = asyncio.Lock()
+        self._tries: dict[str, Rate] = {}
+        self._waiting = 0
+        self._thread = ThreadPoolExecutor(1, "password")  # one check at a time for the whole robot
+
+    @property
+    def has_program_key(self) -> bool:
+        return bool(self._program_key)
+
+    @property
+    def has_assistant(self) -> bool:
+        return bool(self._assistant_key)
+
+    # ------------------------------------------------------------ who asks
+
+    def identify(self, connection: HTTPConnection) -> Who | None:
+        """None: neither a known browser nor a known key."""
+        scheme, _, key = connection.headers.get("authorization", "").partition(" ")
+        if scheme.lower() == "bearer":
+            digest = _digest(key.strip())
+            if self._program_key and hmac.compare_digest(digest, self._program_key):
+                return Who("program", "program")
+            if self._assistant_key and hmac.compare_digest(digest, self._assistant_key):
+                return Who("assistant", "Assistant")
+            return None
+        cookie = connection.cookies.get(COOKIE)
+        digest = _digest(cookie) if cookie else ""
+        browser = self._browsers.get(digest)
+        if browser is None or self._too_old(browser):
+            return None
+        self._use(digest)
+        return Who("page", browser.name, digest)
+
+    @staticmethod
+    def _too_old(browser: _Browser) -> bool:
+        """Never judged by a clock that nobody has set: after a start it may be wrong by years."""
+        return clock_set() and browser.used > 0 and time.time() - browser.used > UNUSED
+
+    def _use(self, digest: str) -> None:
+        browser = self._browsers.get(digest)
+        if browser and clock_set() and abs(time.time() - browser.used) > DAY:  # once a day spares the card
+            self._browsers[digest] = browser.model_copy(update={"used": time.time()})
+            self._changed = True
+
+    async def tidy(self, open_pages: set[str]) -> None:
+        """Now and then: an open page keeps its sign-in, an unused one runs out."""
+        for digest in open_pages:
+            self._use(digest)
+        for digest in [d for d, b in self._browsers.items() if self._too_old(b)]:
+            del self._browsers[digest]
+            self._changed = True
+        if self._changed:
+            await self._save_browsers()
+
+    # ------------------------------------------------------------ password
+
+    async def _check(self, address: str, password: str) -> bool:
+        if not self._password:
+            text = "No password is set. Set one in the setup file on the robot's card, then restart the robot."
+            raise Refused("not_signed_in", text)
+        if not self._rate(address).ok():
+            raise Refused("busy", "Too many tries. Try again in 1 minute.")
+        if self._waiting >= MAX_WAITING:
+            raise Refused("busy", "Too many sign-ins at the same time. Try again in a moment.")
+        self._waiting += 1
+        try:
+            loop = asyncio.get_running_loop()
+            return await loop.run_in_executor(self._thread, password_fits, password, self._password)
+        finally:
+            self._waiting -= 1
+
+    def _rate(self, address: str) -> Rate:
+        """One for each address; for IPv6 one for each network, because a computer has many addresses in it."""
+        try:
+            ip = ipaddress.ip_address(address.partition("%")[0])
+            if ip.version == 6:
+                address = str(ipaddress.ip_network((ip, 64), strict=False))
+        except ValueError:
+            pass  # the local socket has no address
+        rate = self._tries.pop(address, None) or Rate(TRIES, TRIES_SECONDS)
+        self._tries[address] = rate  # the latest stands last
+        if len(self._tries) > MAX_ADDRESSES:
+            del self._tries[next(iter(self._tries))]
+        return rate
+
+    async def sign_in(self, address: str, password: str, name: str, before: str = "") -> str:
+        """The new cookie. `before`: the sign-in of the same browser that it replaces."""
+        if not await self._check(address, password):
+            log.warning("A sign-in from %s had a wrong password", address or "the local socket")
+            raise Refused("not_signed_in", "Wrong password.")
+        self._browsers.pop(before, None)
+        if len(self._browsers) >= MAX_BROWSERS:
+            del self._browsers[min(self._browsers, key=lambda d: self._browsers[d].used)]
+        cookie = secrets.token_urlsafe(32)
+        self._browsers[_digest(cookie)] = _Browser(name=name, used=time.time() if clock_set() else 0)
+        await self._save_browsers()
+        return cookie
+
+    async def sign_out(self, browser: str) -> None:
+        self._browsers.pop(browser, None)
+        await self._save_browsers()
+
+    async def change_password(self, who: Who, current: str, new: str) -> None:
+        """Signs out all other browsers."""
+        if not await self._check(f"change by {who.browser}", current):
+            raise Refused("not_allowed", "Wrong password.")
+        stored = await asyncio.get_running_loop().run_in_executor(self._thread, hash_password, new)
+        await self._write("password", stored)
+        self._password = stored
+        self._browsers = {d: b for d, b in self._browsers.items() if d == who.browser}
+        await self._save_browsers()
+
+    async def rename(self, who: Who, name: str) -> None:
+        if browser := self._browsers.get(who.browser):
+            self._browsers[who.browser] = browser.model_copy(update={"name": name})
+            await self._save_browsers()
+
+    async def new_program_key(self) -> str:
+        key = secrets.token_urlsafe(32)
+        await self._write("program-key", _digest(key))
+        self._program_key = _digest(key)
+        return key
+
+    # ------------------------------------------------------------ files
+
+    def _read(self, name: str) -> str:
+        try:
+            return (self._folder / name).read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            return ""
+        except (OSError, UnicodeDecodeError) as error:
+            log.error("secrets/web/%s cannot be read: %s", name, error)
+            return ""
+
+    def _read_browsers(self) -> dict[str, _Browser]:
+        text = self._read("sessions.json")
+        try:
+            return dict(_Browsers.model_validate_json(text).browsers) if text else {}
+        except ValidationError:
+            log.error("secrets/web/sessions.json is damaged. Every browser must sign in again")
+            return {}
+
+    async def _write(self, name: str, text: str) -> None:
+        try:
+            await asyncio.to_thread(files.write, self._folder / name, text + "\n")
+        except OSError as error:
+            log.error("secrets/web/%s cannot be written: %s", name, error)
+            raise Refused("no_space", "The robot could not store this. Its card may be full or damaged.") from None
+
+    async def _save_browsers(self) -> None:
+        """A full card does not keep the owner out: the sign-in then lasts until this program restarts."""
+        async with self._saving:
+            self._changed = False
+            text = json.dumps({"format": 1, "browsers": {d: b.model_dump() for d, b in self._browsers.items()}})
+            try:
+                await self._write("sessions.json", text)
+            except Refused:
+                self._changed = True

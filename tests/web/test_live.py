@@ -1,0 +1,402 @@
+"""The WebSockets `live` and `sensors/{name}`, over real connections."""
+
+import asyncio
+import json
+from typing import Any
+
+import httpx
+import pytest
+from tests.web.fakes import ASSISTANT, KEY, PASSWORD, Robot, hear, say, until
+from websockets.asyncio.client import ClientConnection
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+
+from rospider_os import clock
+from rospider_os.messages import parse
+from rospider_os.web import live
+
+LEASE = "7f3a91"
+
+
+async def _closed(socket: ClientConnection) -> dict[str, Any]:
+    """The last line before the robot closed the connection."""
+    last: dict[str, Any] = {}
+    async with asyncio.timeout(5):
+        try:
+            while True:
+                last = json.loads(await socket.recv())
+        except ConnectionClosed:
+            return last
+
+
+async def _hello(socket: ClientConnection, **fields: Any) -> dict[str, Any]:
+    await say(socket, "hello", **fields)
+    return await hear(socket, "hello")
+
+
+async def test_hello_says_who_and_what(robot: Robot) -> None:
+    page = await robot.page("Laptop")
+    async with (
+        robot.connect(page=page) as a,
+        robot.connect(key=KEY) as b,
+        robot.connect(key=KEY) as c,
+        robot.connect(key=ASSISTANT) as d,
+    ):
+        found = [await _hello(a), await _hello(b, name="walk.py"), await _hello(c), await _hello(d, name="Owner")]
+    assert [(f["kind"], f["name"]) for f in found] == [
+        ("page", "Laptop"), ("program", "walk.py"), ("program", "program"), ("assistant", "Assistant"),
+    ]  # fmt: skip
+    assert len({f["client"] for f in found}) == 4
+    assert found[0]["interface"] == "1.0" and found[0]["joints"] == robot.guard.joints
+
+
+@pytest.mark.parametrize(("rate", "least", "most"), [(0, 0, 0), (10, 8, 12), (30, 26, 33)])
+async def test_rate_of_states(robot: Robot, rate: int, least: int, most: int) -> None:
+    async with robot.connect(key=KEY) as socket:
+        await _hello(socket, rate=rate)
+        counts = {"round": 0, "state": 0}
+        end = clock.now() + 1
+        while clock.now() < end:
+            counts[json.loads(await socket.recv())["t"]] += 1
+    assert least <= counts["state"] <= most, counts
+    assert 26 <= counts["round"] <= 33
+
+
+async def test_commands_reach_the_guard_as_they_are(robot: Robot) -> None:
+    robot.guard.answers = {
+        "take": {"lease": LEASE},
+        "wish": {"velocity": [0.1, 0, 0]},
+        "arm": {"ok": False, "error": "not_calibrated"},
+        "stand": {"ok": False, "error": "held_by_other", "holder": {
+            "kind": "page", "name": "Desktop", "client": 9, "since": 1.0}},
+    }  # fmt: skip
+    wish = {"lease": LEASE, "seen": 5, "velocity": [0.1, 0, 0], "joints": {"gripper": 0.1}, "within": 0.2}
+    async with robot.connect(key=KEY) as socket:
+        await _hello(socket)
+        await say(socket, "take", id=1, seen=5)
+        assert (await hear(socket, "result", id=1))["lease"] == LEASE
+        await say(socket, "wish", id=2, **wish)
+        assert (await hear(socket, "result", id=2))["velocity"] == [0.1, 0, 0]
+        await say(socket, "arm", id=3, lease=LEASE, seen=5)
+        refused = await hear(socket, "result", id=3)
+        assert refused["error"] == "not_calibrated" and "not calibrated" in refused["message"]
+        await say(socket, "stand", id=4, lease=LEASE, seen=5)
+        assert (await hear(socket, "result", id=4))["message"] == "Desktop is in control."
+    assert [kind for kind, _ in robot.guard.got] == ["program"] * 4
+    assert robot.guard.of("wish") == [{"t": "wish", "v": 1, "id": 2} | wish]
+    assert robot.guard.of("take") == [{"t": "take", "v": 1, "id": 1, "seen": 5}]
+
+
+async def test_a_message_that_is_wrong(robot: Robot) -> None:
+    async with robot.connect(key=KEY) as socket:
+        await _hello(socket)
+        for text, number, code in [
+            ('{"t":"wish","v":1,"id":7,"lease":"7f3a91"}', 7, "bad_message"),
+            ("nonsense", None, "bad_message"),
+            ('{"t":"end_permission","v":1,"id":8}', 8, "not_allowed"),
+            ('{"t":"hello","v":1,"id":9}', 9, "bad_message"),
+            ('{"t":"visible","v":1,"id":10,"visible":true}', 10, "not_allowed"),
+            ('{"t":"ask","v":1,"id":11,"reason":"x"}', 11, "not_allowed"),
+        ]:
+            await socket.send(text)
+            answer = await hear(socket, "result")
+            assert (answer.get("id"), answer["error"], answer["ok"]) == (number, code, False)
+        await socket.send("x" * 5000)
+        assert (await _closed(socket))["error"] == "bad_message"
+    assert not robot.guard.got
+
+
+async def test_stop_before_hello(robot: Robot) -> None:
+    async with robot.connect(key=KEY) as socket:
+        await say(socket, "stop", id=1, reason="Too close")
+        assert (await hear(socket, "result", id=1))["ok"]
+        await _hello(socket)
+    assert robot.guard.of("stop")[0]["by"] == {"kind": "program", "name": "program"}
+
+
+async def test_no_hello(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(live, "HELLO_WITHIN", 0.1)
+    async with robot.connect(key=KEY) as socket:
+        assert (await _closed(socket))["error"] == "bad_message"
+    async with robot.connect(key=KEY) as socket:
+        await say(socket, "take", seen=5)
+        assert (await _closed(socket))["error"] == "bad_message"
+
+
+async def test_who_may_connect(robot: Robot) -> None:
+    page = await robot.page()
+    for place in ("live", "sensors/camera"):
+        async with robot.connect(place) as socket:
+            assert (await _closed(socket))["error"] == "not_signed_in"
+        with pytest.raises(InvalidStatus) as refused:
+            await robot.connect(place, page=page, headers={"Origin": "http://evil.example"})
+        assert refused.value.response.status_code == 403
+        cookie = "; ".join(f"{name}={value}" for name, value in page.cookies.items())
+        async with robot.connect(place, headers={"Cookie": cookie}) as socket:
+            assert (await _closed(socket))["error"] == "not_allowed"
+    async with robot.connect("sensors/nose", key=KEY) as socket:
+        assert (await _closed(socket))["error"] == "not_supported"
+
+
+@pytest.mark.parametrize(
+    ("place", "key", "most"), [("live", KEY, 8), ("live", ASSISTANT, 2), ("sensors/camera", KEY, 4)]
+)
+async def test_most_connections(robot: Robot, place: str, key: str, most: int) -> None:
+    page = await robot.page()
+    sockets = [await robot.connect(place, key=key) for _ in range(most)]
+    async with robot.connect(place, key=key) as late:
+        assert (await _closed(late))["error"] == "busy"
+    async with robot.connect(page=page) as mine:
+        await _hello(mine)
+    await sockets.pop().close()
+    async with asyncio.timeout(5):
+        while True:  # the robot needs a moment to see that one has gone
+            async with robot.connect(place, key=key) as again:
+                await again.send('{"t":"hello","v":1}' if place == "live" else '{"want":{"color":"raw"},"wait_ms":0}')
+                if json.loads(await again.recv()).get("error") != "busy":
+                    break
+    for socket in sockets:
+        await socket.close()
+
+
+async def test_a_new_key_ends_every_connection_of_the_old_one(robot: Robot) -> None:
+    page = await robot.page()
+    async with (
+        robot.connect(key=KEY) as program,
+        robot.connect("sensors/camera", key=KEY) as pictures,
+        robot.connect(page=page) as own,
+    ):
+        await _hello(program)
+        await _hello(own)
+        assert (await page.post("program-key")).status_code == 200
+        last = await _closed(program)
+        assert (last["ok"], last["error"], last["reason"]) == (False, "not_signed_in", "new_key")
+        assert (await _closed(pictures))["error"] == "not_signed_in"
+        await until(lambda: len(robot.guard.open) == 2)  # the shared one and the page
+        await hear(own, "state")
+
+
+async def test_a_new_password_ends_the_pages_of_the_others(robot: Robot) -> None:
+    mine, other = await robot.page(), await robot.page("Laptop")
+    async with robot.connect(page=mine) as a, robot.connect(page=other) as b, robot.connect(key=KEY) as c:
+        for socket in (a, b, c):
+            await _hello(socket)
+        body = {"current": PASSWORD, "new": "another long password"}
+        assert (await mine.post("password", json=body)).status_code == 204
+        assert (await _closed(b))["reason"] == "new_key"
+        await hear(a, "state")
+        await hear(c, "state")
+        assert (await mine.post("logout")).status_code == 204
+        assert (await _closed(a))["error"] == "not_signed_in"
+
+
+async def test_when_a_client_goes_its_guard_connection_closes(robot: Robot) -> None:
+    socket = await robot.connect(key=KEY)
+    await _hello(socket)
+    assert len(robot.guard.open) == 2
+    socket.transport.abort()  # as when a program is killed
+    await until(lambda: len(robot.guard.open) == 1, seconds=1)
+
+
+async def test_when_the_guard_ends_every_client_is_told(robot: Robot) -> None:
+    async with robot.connect(key=KEY) as socket:
+        await _hello(socket)
+        await robot.guard.close()
+        assert (await _closed(socket))["error"] == "guard_silent"
+    async with robot.connect(key=KEY) as socket:
+        await say(socket, "hello")
+        assert (await _closed(socket))["error"] == "guard_silent"
+    await robot.guard.start()
+    async with robot.connect(key=KEY) as socket:
+        await _hello(socket)
+        await hear(socket, "state")
+
+
+async def test_a_bundle_after_a_gap_is_passed_on_slowly(robot: Robot) -> None:
+    """The guard disconnects a client with more than 20 messages in a round."""
+    async with robot.connect(key=KEY) as socket:
+        await _hello(socket)
+        start = robot.guard.round
+        for number in range(60):
+            await say(socket, "keep", id=number, lease=LEASE, seen=5)
+        await until(lambda: len(robot.guard.of("keep")) == 60)
+        assert [m["id"] for m in robot.guard.of("keep")] == list(range(60))
+        assert robot.guard.round - start >= 4
+
+
+async def test_a_slow_viewer_gets_the_newest_state_and_every_event(robot: Robot) -> None:
+    async with robot.connect(key=KEY, max_queue=1) as slow, robot.connect(key=KEY) as quick:
+        number = (await _hello(slow, rate=30))["client"]
+        await _hello(quick, rate=30)
+        for i in range(50):
+            await robot.guard.tell(number, t="event", round=i, what="warning", warning="servo_warm")
+        await asyncio.sleep(3)
+        await hear(quick, "state")
+        seen: list[int] = []
+        while len(seen) < 50:
+            seen.append((await hear(slow, "event"))["round"])
+        assert seen == list(range(50))
+
+
+def test_an_outbox_keeps_only_the_newest_state() -> None:
+    box = live.Outbox()
+    sent: list[str] = []
+
+    class Socket:
+        async def send_text(self, text: str) -> None:
+            sent.append(text)
+
+    async def run() -> None:
+        for i in range(5):
+            box.renew("state", f"state {i}")
+            box.renew("round", f"round {i}")
+            box.add(f"event {i}")
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.05):
+                await box.run(Socket())  # pyright: ignore[reportArgumentType]
+
+    asyncio.run(run())
+    assert sent == [*(f"event {i}" for i in range(5)), "state 4", "round 4"]
+
+
+# ---------------------------------------------------------------- the assistant's question
+
+
+class _Scene:
+    """Two visible pages and the assistant."""
+
+    def __init__(self, robot: Robot, sockets: list[ClientConnection], number: int) -> None:
+        self.robot, (self.one, self.two, self.assistant), self.number = robot, sockets, number
+
+    async def ask(self) -> None:
+        await say(self.assistant, "ask", id=1, reason="Look behind the sofa")
+        for page in (self.one, self.two):
+            asked = await hear(page, "event", what="asked")
+            assert (asked["client"], asked["reason"]) == (self.number, "Look behind the sofa")
+            assert asked["by"] == {"kind": "assistant", "name": "Assistant"}
+
+    async def ended(self, reason: str) -> None:
+        for page in (self.one, self.two):
+            assert (await hear(page, "event", what="ask_ended"))["reason"] == reason
+
+
+@pytest.fixture
+async def scene(robot: Robot) -> Any:
+    pages: list[httpx.AsyncClient] = [await robot.page("Desktop"), await robot.page("Laptop")]
+    async with (
+        robot.connect(page=pages[0]) as one,
+        robot.connect(page=pages[1]) as two,
+        robot.connect(key=ASSISTANT) as assistant,
+    ):
+        for socket in (one, two):
+            await _hello(socket)
+            await say(socket, "visible", id=1, visible=True)
+            await hear(socket, "result", id=1)
+        yield _Scene(robot, [one, two, assistant], (await _hello(assistant))["client"])
+
+
+async def test_the_owner_allows_it(scene: _Scene) -> None:
+    await scene.ask()
+    await say(scene.one, "allow_assistant", id=2, seen=5, client=scene.number)
+    await hear(scene.one, "result", id=2)
+    await scene.robot.guard.tell(
+        scene.number, t="event", round=6, what="control_given", client=scene.number, lease=LEASE
+    )
+    assert (await hear(scene.assistant, "event", what="control_given"))["lease"] == LEASE
+    assert (await hear(scene.assistant, "result", id=1))["ok"]
+    await scene.ended("allowed")
+    assert scene.robot.guard.of("allow_assistant") == [
+        {"t": "allow_assistant", "v": 1, "id": 2, "seen": 5, "client": scene.number}
+    ]
+
+
+async def test_the_owner_says_not_now(scene: _Scene) -> None:
+    await scene.ask()
+    await say(scene.assistant, "ask", id=9, reason="Again")
+    assert (await hear(scene.assistant, "result", id=9))["error"] == "busy"
+    await say(scene.two, "not_now", id=2, client=scene.number + 1)  # another question, long over
+    assert (await hear(scene.two, "result", id=2))["ok"]
+    await say(scene.two, "not_now", id=3, client=scene.number)
+    answer = await hear(scene.assistant, "result", id=1)
+    assert (answer["error"], answer["reason"]) == ("not_allowed", "not_now")
+    await scene.ended("not_now")
+
+
+async def test_nobody_answers(scene: _Scene, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(live, "QUESTION_SECONDS", 0.2)
+    await scene.ask()
+    answer = await hear(scene.assistant, "result", id=1)
+    assert (answer["error"], answer["reason"]) == ("not_allowed", "timeout")
+    await scene.ended("timeout")
+
+
+async def test_the_assistant_goes_and_a_page_comes_late(scene: _Scene) -> None:
+    await scene.ask()
+    page = await scene.robot.page("Third")
+    async with scene.robot.connect(page=page) as late:
+        await _hello(late)
+        await hear(late, "event", what="asked")
+        await scene.assistant.close()
+        assert (await hear(late, "event", what="ask_ended"))["reason"] == "gone"
+    await scene.ended("gone")
+
+
+async def test_without_a_visible_page_nobody_is_asked(scene: _Scene) -> None:
+    for page in (scene.one, scene.two):
+        await say(page, "visible", id=5, visible=False)
+        await hear(page, "result", id=5)
+    await say(scene.assistant, "ask", id=1, reason="x")
+    assert (await hear(scene.assistant, "result", id=1))["error"] == "not_allowed"
+
+
+async def test_permission_ends_three_seconds_after_the_last_page(
+    scene: _Scene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live, "UNSEEN_SECONDS", 0.5)
+    guard = scene.robot.guard
+    guard.fields = {"permission": {"client": scene.number, "until": clock.now() + 600}}
+    await say(scene.one, "visible", id=5, visible=False)
+    await hear(scene.one, "result", id=5)
+    await asyncio.sleep(0.8)
+    assert not guard.of("end_permission"), "one page is still visible"
+    gone = clock.now()
+    await scene.two.close()
+    await until(lambda: guard.of("end_permission"))
+    assert clock.now() - gone >= 0.45
+    guard.fields = {}
+
+
+# ---------------------------------------------------------------- sensors
+
+
+async def test_pictures_one_after_the_other(robot: Robot) -> None:
+    robot.camera.publish(b"one", clock.now())
+    async with robot.connect("sensors/camera", key=KEY) as socket:
+        await socket.send('{"want":{"color":"jpeg","depth":"raw"}}')
+        line = parse("sensors.out", await socket.recv(), exact=True)
+        assert [await socket.recv(), await socket.recv()] == [b"one color jpeg", b"one depth raw"]
+        await socket.send(json.dumps({"want": {"color": "raw"}, "after": line.number, "wait_ms": 50}))
+        assert json.loads(await socket.recv())["error"] == "no_data"
+        await socket.send('{"want":{}}')
+        assert json.loads(await socket.recv())["error"] == "bad_message"
+        robot.camera.publish(b"two", clock.now())
+        await socket.send(json.dumps({"want": {"color": "raw"}, "after": line.number}))
+        assert json.loads(await socket.recv())["number"] == 2
+        assert await socket.recv() == b"two color raw"
+
+
+async def test_the_camera_program_ends_and_comes_back(robot: Robot) -> None:
+    robot.camera.publish(b"one", clock.now())
+    request = '{"want":{"color":"raw"}}'
+    async with robot.connect("sensors/camera", key=KEY) as socket:
+        await socket.send(request)
+        await socket.recv()
+        assert await socket.recv() == b"one color raw"
+        await robot.camera.close()
+        for _ in range(2):
+            await socket.send(request)
+            assert json.loads(await socket.recv())["error"] == "sensor_missing"
+        await robot.camera.start()
+        robot.camera.publish(b"two", clock.now())
+        await socket.send(request)
+        assert json.loads(await socket.recv())["number"] == 2
+        assert await socket.recv() == b"two color raw"

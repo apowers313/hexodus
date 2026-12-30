@@ -1,0 +1,193 @@
+"""The system check: at every start for the log, and when the page asks (section 9.5). It moves nothing."""
+
+import asyncio
+import base64
+import re
+import shutil
+import tempfile
+import time
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+
+from rospider_os import clock, paths, settings
+from rospider_os.errors import WARNINGS
+from rospider_os.messages import Refusal
+from rospider_os.messages.guard import State
+from rospider_os.messages.http import CheckItem, CheckReport
+from rospider_os.robotfile import RobotFile
+from rospider_os.robotfile.model import Sensor
+from rospider_os.settings import Joined
+from rospider_os.web.computer import clock_set, read_only, wall_time
+from rospider_os.web.guard import Shared
+from rospider_os.web.refused import sentence
+from rospider_os.web.sensors import Sensors
+
+GIB = 1024**3
+LEAST_FREE = 2 * GIB  # the recorder stops there
+CERTIFICATE_DAYS = 60
+OLD_RELEASE_DAYS = 183
+HOST_UPDATE = "host-update"  # the host makes this file in /run/rospider when a newer system waits for the next start
+
+_GUARD_FIX = "Restart the robot. If that does not help, download the log."
+_CABLE = "Check the USB cable of the control board. If it stays silent, press the board's reset button."
+
+
+def _item(name: str, title: str, wrong: str | None, right: str, fix: str = "") -> CheckItem:
+    return CheckItem(name=name, title=title, ok=not wrong, text=wrong or right, fix=(fix or None) if wrong else None)
+
+
+def _not_checked(name: str, title: str, text: str) -> CheckItem:
+    return CheckItem(name=name, title=title, text=text)
+
+
+def guard_items(state: State, joints: list[str], robot: RobotFile, joined: Joined) -> Iterator[CheckItem]:
+    """What the state of the guard tells."""
+    titles = {joint.name: joint.title for joint in robot.joint}
+    codes = {warning.code for warning in state.warnings}
+    known = state.status != "not_known"
+    yield _item("board", "Control board", None if known else "The control board does not answer.", "Answers.", _CABLE)
+    if not known:
+        for name, title in (("supply", "Servo power"), ("joints", "Servos"), ("tilt", "Tilt sensor")):
+            yield _not_checked(name, title, "Not known while the control board is silent.")
+    else:
+        off = state.supply == "off"
+        where = robot.texts.get("supply_switch", "")
+        fix = f"Switch it on: {where}." if where else "Switch it on."
+        yield _item("supply", "Servo power", "The servos have no power." if off else None, "On.", fix)
+        silent = [titles.get(n, n) for n, angle in zip(joints, state.measured, strict=False) if angle is None]
+        if off:
+            yield _not_checked("joints", "Servos", "Not known without servo power.")
+        else:
+            text = f"No answer from: {', '.join(silent)}." if silent else None
+            yield _item("joints", "Servos", text, f"All {len(joints)} answer.", "Check the cables of these servos.")
+        yield _item(
+            "tilt", "Tilt sensor", WARNINGS["no_tilt"] if "no_tilt" in codes else None, "Sends its values.", _CABLE
+        )
+    missing = "motion_missing" in codes
+    yield _item("motion", "Walking program", WARNINGS["motion_missing"] if missing else None, "Runs.", _GUARD_FIX)
+    if robot.power[joined.owner.power].battery:
+        volts = state.battery.judged or state.battery.voltage
+        if volts is None or not known:
+            yield _not_checked("battery", "Battery", "The voltage is not known.")
+        else:
+            low = codes & {"battery_low", "battery_empty", "battery_flat"}
+            yield _item(
+                "battery", "Battery", f"Too low: {volts:.1f} V." if low else None, f"{volts:.1f} V.", "Charge it."
+            )
+
+
+def _calibration(joined: Joined, robot: RobotFile, state: State | None) -> CheckItem:
+    other = {w.part for w in state.warnings if w.code == "not_calibrated"} if state else set[str | None]()
+    wrong = [j.title for j in robot.joint if not joined.joint[j.name].calibrated or j.name in other]
+    parts = [f"{len(wrong)} joints ({', '.join(wrong[:3])}{', ...' if len(wrong) > 3 else ''})"] if wrong else []
+    parts += [] if joined.tilt else ["the tilt sensor"]
+    text = f"Not calibrated: {' and '.join(parts)}." if parts else None
+    return _item("calibration", "Calibration", text, "Complete.", "Calibrate them on the page.")
+
+
+def _settings(joined: Joined) -> CheckItem:
+    found = settings.mistakes(joined)
+    text = f"{found[0]}. The last good settings are in use, and the robot does not move." if found else None
+    return _item("settings", "Settings", text, "Without mistakes.", "Correct the file, then restart the programs.")
+
+
+def _storage(folder: Path) -> CheckItem:
+    title, broken = "Memory card", "The card may be damaged. Save what you need and replace it."
+    if read_only(folder):
+        return _item("storage", title, "It can only be read, not written.", "", broken)
+    try:
+        with tempfile.TemporaryFile(dir=folder) as file:
+            file.write(b"x")
+            file.flush()
+    except OSError as error:
+        return _item("storage", title, f"It cannot be written: {error.strerror}.", "", broken)
+    free = shutil.disk_usage(folder).free
+    text = f"Only {free / GIB:.1f} GB are free. Nothing is recorded." if free < LEAST_FREE else None
+    return _item("storage", title, text, f"{free / GIB:.1f} GB free.", "Delete files that you do not need.")
+
+
+def certificate_ends(pem: str) -> datetime:
+    """The end of its validity: the second of two times that follow each other. Raises ValueError."""
+    lines = pem.partition("-----BEGIN CERTIFICATE-----")[2].partition("-----END")[0]
+    found = re.search(
+        rb"\x30.(?:\x17\x0d\d{12}Z|\x18\x0f\d{14}Z)(\x17\x0d(\d{12})|\x18\x0f(\d{14}))Z", base64.b64decode(lines), re.S
+    )
+    if found is None:
+        raise ValueError("no certificate")
+    text = (found[3] or b"20" + found[2]).decode()
+    return datetime.strptime(text, "%Y%m%d%H%M%S").replace(tzinfo=UTC)
+
+
+def _certificate(path: Path) -> CheckItem:
+    try:
+        ends = certificate_ends(path.read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        return _item("certificate", "Certificate", "It cannot be read.", "", "Restart the robot: it makes a new one.")
+    if not clock_set():
+        return _not_checked("certificate", "Certificate", f"Valid to {ends:%Y-%m-%d}. The robot's clock is not set.")
+    days = (ends - datetime.now(UTC)).days
+    text = f"It ends in {max(days, 0)} days, on {ends:%Y-%m-%d}." if days < CERTIFICATE_DAYS else None
+    fix = "A start in its last 30 days makes a new one. Install that on your computers."
+    return _item("certificate", "Certificate", text, f"Valid to {ends:%Y-%m-%d}.", fix)
+
+
+def _release(made: float) -> CheckItem:
+    if not clock_set():
+        return _not_checked("release", "Release", "Its age is not known: the robot's clock is not set.")
+    days = int((time.time() - made) / 86400)
+    text = "It is older than 6 months." if days > OLD_RELEASE_DAYS else None
+    return _item("release", "Release", text, "Younger than 6 months.", "Look for an update.")
+
+
+def _host() -> CheckItem:
+    waits = (paths.run_dir() / HOST_UPDATE).exists()
+    text = "An update of the host system waits for the next start." if waits else None
+    return _item("host", "Host system", text, "No update waits.", "Restart the robot when it lies down.")
+
+
+def computer_items(certificate: Path | None) -> list[CheckItem]:
+    """Blocking: call it in a thread."""
+    set_ = clock_set()
+    items = [
+        _storage(paths.var_dir()),
+        _item("clock", "Clock", None if set_ else "The time is not set.", "Set.", "It is set from the internet."),
+        _release((paths.PACKAGE / "__init__.py").stat().st_mtime),
+        _host(),
+    ]
+    return items + ([_certificate(certificate)] if certificate else [])
+
+
+async def _sensor(sensors: Sensors, sensor: Sensor) -> CheckItem:
+    name = f"sensor_{sensor.name}"[:40]
+    try:
+        answer = await sensors.one(sensor.name, sensor.kinds[0])
+    except Refusal as refusal:
+        text = refusal.text or sentence(refusal.code)
+        if refusal.code == "switched_off":
+            return _not_checked(name, sensor.title, text)
+        return _item(name, sensor.title, text, "", "Check its cable, then restart the robot's programs.")
+    age = max(0.0, clock.now() - answer.item.taken)
+    return _item(name, sensor.title, None, f"Sends. The last item is {age:.1f} s old.")
+
+
+async def check(
+    shared: Shared, sensors: Sensors, robot: RobotFile, joined: Joined, certificate: Path | None
+) -> CheckReport:
+    try:
+        state = shared.state
+    except Refusal as refusal:
+        state, items = None, [_item("guard", "Safety program", refusal.text or sentence(refusal.code), "", _GUARD_FIX)]
+    else:
+        items = [_item("guard", "Safety program", None, "Answers.")]
+        items += guard_items(state, list(shared.offsets), robot, joined)
+    items += [_settings(joined), _calibration(joined, robot, state)]
+    items += await asyncio.gather(*(_sensor(sensors, sensor) for sensor in robot.sensor))
+    items += await asyncio.to_thread(computer_items, certificate)
+    return CheckReport(now=clock.now(), time=wall_time(), items=items)
+
+
+def as_text(report: CheckReport) -> str:
+    """For the log and the downloaded file."""
+    words = {True: "ok", False: "WRONG", None: "not checked"}
+    return "\n".join(f"{words[i.ok]:11} {i.title}: {i.text}{f' {i.fix}' if i.fix else ''}" for i in report.items)

@@ -1208,7 +1208,7 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 - A refused plan (failed check, joint) and an ending that is being played are events, so a recording can explain a fall. Accepted plans are not recorded.
 - `round` on `motion.sock` carries round, `now`, the `lease` that goes back in the plan (the last one also while the robot settles after its end), the arrays `commanded`, `measured` and `taken`, the new IMU samples, the wish completed with what a client left out, `end_by`, and `last_plan`: first, second, ending or refused; the failed check; the joint.
   `plans` is true while the guard wants plans: from arming until the robot has settled after the lease ended, except while the guard plays a pose list or has given up waiting for a plan.
-- **How a plan is played.** `q1` is sent at the start of round `for`, `q2` a round later, then the ending, which counts its seconds from there. After a Stop or silence the ending begins right after the target sent last, which may be `q1`. So a joint must reach the first way point within its `s` from `q1` as well as from `q2`. The `s` increase; the last is at most `max_ending`. Each step may be 0.001 rad longer than the speed allows, so numbers may be rounded to four decimals.
+- **How a plan is played.** `q1` is sent at the start of round `for`, `q2` a round later, then the ending, which counts its seconds from there. After a Stop or silence the ending begins right after the target sent last, which may be `q1`; it then takes up to one round longer where a joint could not reach the first way point in time from there. The `s` increase; the last is at most `max_ending`. Each step may be 0.001 rad longer than the speed allows, so numbers may be rounded to four decimals.
   With `end_by`, a plan must be at rest by that round: `for + 1 + s / round_seconds <= end_by`, where `s` is that of the first way point after which nothing changes; `for + 1` when all way points equal `q2`, and `for` when `q1` does too. A plan that comes a round late is used from `q2` on.
 - **When motion is asked.** `round` goes to motion once a round, half a round before the next targets are due, so that wishes and readings of the first half count at once; after a Stop or silence it goes at once, with a new round number. A plan answers it before the next round.
 - `stop` is acted on as soon as it is read, before any other waiting message. Each client may send 20 messages a round; one that sends more is disconnected. So nobody can bury a Stop.
@@ -1572,7 +1572,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 - **Slow work never runs in the loop that carries wishes and Stop.**
 - Every page is sent with `Content-Security-Policy: default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'`.
 
-"Page" is a browser that is signed in; "key" is a program with the program key. The assistant's key opens what section 12.4 lists and nothing else.
+"Page" is a browser that is signed in; "key" is a program with the program key, sent as `Authorization: Bearer KEY` with every request and WebSocket. The assistant's key opens what section 12.4 lists and nothing else.
 
 ```json
 {"error":{"code":"held_by_other","message":"The desktop is in control since 14:02.","holder":{"kind":"page","name":"Desktop"}}}
@@ -1726,6 +1726,8 @@ The setup service (host) and `web`, `mcp` and `guard` (release) meet in these fi
 | `web/sessions.json` | signed-in browsers; its layout is known to `web` alone. The setup service deletes it with a new password | `web` | `web` |
 | `web/certificate.pem`, `web/certificate-key.pem` | certificate of the robot and its key | setup service | `web` |
 | `mcp/assistant-key` | the assistant's key itself, for the variable `ROSPIDER_KEY` of `rospider-mcp@.service` | setup service | `mcp` |
+
+The host makes the empty file `/run/rospider/host-update` when a newer host system waits for the next start; the system check tells it.
 
 The folder `web/` belongs to the account of `web`, `mcp/` to that of `mcp`; nobody else may read them. A missing file means "none": no sign-in, no programs, no assistant.
 
@@ -1929,7 +1931,7 @@ Expected time for "every change": 15 minutes.
 **How-to pages that take the place of features**, because systemd or an existing program already does the work:
 
 - **Start your own Python program with the robot.** A unit file of about 12 lines to copy: `DynamicUser=yes`, `Restart=no`, `MemoryMax=`, own Python environment under `/srv`, the program key as a credential. `Restart=no`, because a restarted program would walk again by itself.
-- **Try a changed Python file on the robot.** A systemd override with `BindReadOnlyPaths=` over the package in the release, and a variable that makes page and log say "own build". Not for the guard.
+- **Try a changed Python file on the robot.** A systemd override with `BindReadOnlyPaths=` over the package in the release, and the variable `ROSPIDER_OWN_BUILD=1` for `web`, with which page and log say "own build". Not for the guard.
 - **Change the release by hand, including one you built yourself.** It is copied over SSH and named in `/var/lib/rospider/release`.
 - **Run the host script** when a release needs a newer host.
 - **Install the camera library**, and compile its adapter (11.6).

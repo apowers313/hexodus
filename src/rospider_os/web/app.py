@@ -1,0 +1,549 @@
+"""All addresses of the web program: /api/v1 and the page (section 12.3)."""
+
+import asyncio
+import json
+import logging
+import platform
+from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
+from pathlib import Path
+from typing import Annotated, Any, Literal, cast
+
+from fastapi import Depends, FastAPI, Query, Request, Response, Security, WebSocket
+from fastapi import Path as InPath
+from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.utils import get_openapi
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.security import APIKeyCookie, HTTPBearer
+from pydantic import ValidationError
+from pydantic.json_schema import models_json_schema
+from starlette.exceptions import HTTPException
+from starlette.requests import HTTPConnection
+from starlette.websockets import WebSocketDisconnect
+
+from rospider_os import __version__, paths, robotfile, settings
+from rospider_os.messages import Message, Refusal, explain
+from rospider_os.messages import http as bodies
+from rospider_os.messages.guard import State
+from rospider_os.messages.sensors import Form
+from rospider_os.messages.update import SetupResult, UpdateResult, UpdateStatus
+from rospider_os.settings import Joined, reference
+from rospider_os.web import INTERFACE, calibration, check, updates
+from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
+from rospider_os.web.computer import Computer
+from rospider_os.web.connections import Connections, Who
+from rospider_os.web.guard import Shared
+from rospider_os.web.live import Live
+from rospider_os.web.refused import Refused, error_body, refused_result
+from rospider_os.web.robot import own_build, robot_info
+from rospider_os.web.sensors import MEDIA, Sensors, sensor_error, usual_form
+from rospider_os.web.stops import StopList
+
+API = "/api/v1"
+MAX_BODY = 64 * 1024
+HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
+log = logging.getLogger(__name__)
+
+
+class Web:
+    """Everything the program holds while it runs. Settings are read once, at the start."""
+
+    def __init__(self, joined: Joined, setup: SetupResult | None = None) -> None:
+        run = paths.run_dir()
+        self.secrets = paths.etc_dir() / "secrets/web"
+        self.joined, self.setup = joined, setup
+        self.robot = robotfile.load_robot(joined.owner.robot)
+        self.info = robot_info(joined, self.robot)
+        self.urdf = robotfile.urdf_text(joined.owner.robot)
+        self.access = Access(self.secrets)
+        self.connections = Connections()
+        self.shared = Shared(run / "web.sock")
+        self.live = Live(run / "web.sock", self.shared)
+        self.sensors = Sensors(run, self.robot.sensor)
+        self.computer = Computer(self.info.board, paths.var_dir())
+        self.stops = StopList(paths.var_dir() / "stops.json")
+        self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot))
+        self.update_socket = run / "update.sock"
+
+    @property
+    def certificate(self) -> Path | None:
+        return self.secrets / "certificate.pem" if self.setup and self.setup.page else None
+
+    async def check(self) -> bodies.CheckReport:
+        return await check.check(self.shared, self.sensors, self.robot, self.joined, self.certificate)
+
+    async def log_file(self) -> AsyncIterator[bytes]:
+        """What somebody needs who is asked for help. It holds no secret: none is ever logged or in the settings."""
+        yield (await self._log_head()).encode("utf-8", "replace")
+        try:
+            async for piece in updates.log_text(self.update_socket):
+                yield piece
+        except Refusal as refusal:
+            yield f"Not available: {refusal.text or refusal.code}\n".encode()
+
+    async def _log_head(self) -> str:
+        report = await self.check()
+        calibrated = settings.calibration_path()
+        faults = paths.var_dir() / "recordings/faults"
+
+        def files() -> tuple[str, str]:
+            try:
+                text = calibrated.read_text(encoding="utf-8") if calibrated.exists() else "none"
+            except (OSError, UnicodeDecodeError) as error:
+                text = f"cannot be read: {error}"
+            try:
+                newest = str(max(faults.iterdir(), default="none"))
+            except OSError:
+                newest = "none"
+            return text, newest
+
+        measured, newest = await asyncio.to_thread(files)
+        rows = [f"{row.path} = {row.value}  ({row.origin})" for row in reference.rows(self.joined)]
+        stops = [
+            f"{s.time or f'{s.now:.1f} s after start {s.boot[:8]}'}  {s.by.kind} {s.by.name}: {s.reason} {s.part or ''}"
+            for s in self.stops.newest_first.stops
+        ]
+        parts = {
+            "Robot": [
+                f"ROSpider OS {__version__}{', own build' if own_build() else ''}",
+                f"Robot: {self.info.title}",
+                f"Board: {self.info.board}",
+                f"Kernel: {platform.release()} {platform.machine()}",
+            ],
+            "System check": [check.as_text(report)],
+            "Settings in use": rows,
+            "Calibration": [measured],
+            "Newest recording of a fault": [newest],
+            "Last stops, newest first": stops or ["none"],
+            "Log of the last 7 days": [],
+        }
+        return "".join(
+            f"== {title}\n" + "".join(f"{line}\n" for line in lines) + "\n" for title, lines in parts.items()
+        )
+
+
+# ---------------------------------------------------------------- who may do what
+
+_cookie = APIKeyCookie(name=COOKIE, scheme_name="page", description="A signed-in browser", auto_error=False)
+_bearer = HTTPBearer(scheme_name="key", description="Authorization: Bearer KEY", auto_error=False)
+
+
+def _web(connection: HTTPConnection) -> Web:
+    return connection.app.state.web
+
+
+def _own_address(connection: HTTPConnection) -> bool | None:
+    """Whether a browser sent this from the robot's own page. None: no browser."""
+    origin = connection.headers.get("origin")
+    if origin is None:
+        return None
+    scheme = "https" if connection.scope["scheme"] in ("https", "wss") else "http"
+    return origin.lower() == f"{scheme}://{connection.headers.get('host', '')}".lower()
+
+
+def _identify(connection: HTTPConnection) -> Who:
+    who = _web(connection).access.identify(connection)
+    if who is None:
+        raise Refused("not_signed_in")
+    return who
+
+
+def _checked_origin(request: Request, who: Who | None) -> None:
+    """A changing request of a browser comes from the page itself, or from a foreign page that must not do it."""
+    if request.method not in ("GET", "HEAD"):
+        own = _own_address(request)
+        if own is False or (own is None and who and who.kind == "page"):
+            raise Refused("not_allowed", "This request did not come from the robot's own page.")
+
+
+def _anybody(request: Request) -> None:
+    _checked_origin(request, None)
+
+
+async def _page(request: Request, _: Annotated[str | None, Security(_cookie)] = None) -> Who:
+    who = _identify(request)
+    if who.kind != "page":
+        raise Refused("not_allowed", "Only a signed-in page may do that.")
+    _checked_origin(request, who)
+    return who
+
+
+async def _reader(
+    request: Request, _: Annotated[str | None, Security(_cookie)] = None, __: Annotated[Any, Security(_bearer)] = None
+) -> Who:
+    """Page, program or assistant."""
+    who = _identify(request)
+    _checked_origin(request, who)
+    return who
+
+
+async def _page_or_program(who: Annotated[Who, Depends(_reader)]) -> Who:
+    if who.kind == "assistant":
+        raise Refused("not_allowed")
+    return who
+
+
+Page = Annotated[Who, Depends(_page)]
+PageOrProgram = Annotated[Who, Depends(_page_or_program)]
+Reader = Annotated[Who, Depends(_reader)]
+
+
+# ---------------------------------------------------------------- bodies
+
+
+async def _body[M: Message](request: Request, model: type[M]) -> M:
+    """Read only after the sign-in has been checked, and never more than fits. Raises Refused."""
+    data = bytearray()
+    async for piece in request.stream():
+        data += piece
+        if len(data) > MAX_BODY:
+            raise Refused("bad_message", "The request is too long.")
+    try:
+        return model.model_validate_json(bytes(data))
+    except ValidationError as error:
+        raise Refused("bad_message", explain(error)) from None
+
+
+def _takes(model: type[Message], required: bool = True) -> dict[str, Any]:
+    """The body in the OpenAPI file."""
+    schema = {"$ref": f"#/components/schemas/{model.__name__}"}
+    return {"requestBody": {"required": required, "content": {"application/json": {"schema": schema}}}}
+
+
+def _json(message: Message) -> Response:
+    return Response(message.model_dump_json(by_alias=True), media_type="application/json")
+
+
+def _address(request: Request) -> str:
+    return request.client.host if request.client else ""
+
+
+# ---------------------------------------------------------------- the addresses
+
+
+def create_app(web: Web) -> FastAPI:
+    app = FastAPI(
+        title="ROSpider OS",
+        version=INTERFACE,
+        openapi_url=None,
+        separate_input_output_schemas=False,
+        responses={"default": {"model": bodies.ErrorBody, "description": "Refused"}},
+    )
+    app.state.web = web
+    app.add_middleware(_Headers)
+    app.add_exception_handler(Refusal, _refused)
+    app.add_exception_handler(RequestValidationError, _wrong_address)
+    app.add_exception_handler(HTTPException, _no_such)
+    app.add_exception_handler(Exception, _own_mistake)
+    _access_routes(app, web)
+    _robot_routes(app, web)
+    _care_routes(app, web)
+    _sockets(app, web)
+    _page_files(app)
+    app.openapi = lambda: _openapi(app)
+    return app
+
+
+def _access_routes(app: FastAPI, web: Web) -> None:
+    access, connections = web.access, web.connections
+
+    @app.get(f"{API}/session", response_model=bodies.SessionInfo, dependencies=[Depends(_anybody)])
+    async def get_session(request: Request) -> Response:
+        """The robot's name, and whether this browser is signed in."""
+        who = access.identify(request)
+        if who is None or who.kind != "page":
+            return _json(bodies.SessionInfo(name=web.info.name, signed_in=False))
+        answer = _json(
+            bodies.SessionInfo(
+                name=web.info.name,
+                signed_in=True,
+                computer=who.name,
+                program_key=access.has_program_key,
+                assistant=access.has_assistant,
+            )
+        )
+        _set_cookie(request, answer, request.cookies[COOKIE])  # the browser counts anew
+        return answer
+
+    @app.post(f"{API}/login", status_code=204, openapi_extra=_takes(bodies.Login), dependencies=[Depends(_anybody)])
+    async def login(request: Request) -> Response:
+        """Signs this browser in; the answer sets the cookie."""
+        body = await _body(request, bodies.Login)
+        before = access.identify(request)
+        cookie = await access.sign_in(_address(request), body.password, body.name, before.browser if before else "")
+        answer = Response(status_code=204)
+        _set_cookie(request, answer, cookie)
+        return answer
+
+    @app.post(f"{API}/logout", status_code=204)
+    async def logout(who: Page) -> Response:
+        """Signs this browser out and closes its connections."""
+        await access.sign_out(who.browser)
+        connections.end(lambda w: w.browser == who.browser, Refused("not_signed_in"))
+        answer = Response(status_code=204)
+        answer.delete_cookie(COOKIE)
+        return answer
+
+    @app.post(f"{API}/computer-name", status_code=204, openapi_extra=_takes(bodies.ComputerName))
+    async def computer_name(who: Page, request: Request) -> None:
+        """The name under which the others see this browser's computer."""
+        await access.rename(who, (await _body(request, bodies.ComputerName)).name)
+
+    @app.post(f"{API}/password", status_code=204, openapi_extra=_takes(bodies.NewPassword))
+    async def password(who: Page, request: Request) -> None:
+        """A new password. Signs out all other browsers."""
+        body = await _body(request, bodies.NewPassword)
+        await access.change_password(who, body.current, body.new)
+        new = Refused("not_signed_in", "The password was changed. Sign in again.", reason="new_key")
+        connections.end(lambda w: w.kind == "page" and w.browser != who.browser, new)
+
+    @app.post(f"{API}/program-key", response_model=bodies.ProgramKey)
+    async def program_key(_: Page) -> Response:
+        """A new program key, shown once. The old one stops working at once."""
+        key = await access.new_program_key()
+        new = Refused("not_signed_in", "A new program key was made. The old one no longer works.", reason="new_key")
+        connections.end(lambda w: w.kind == "program", new)
+        return _json(bodies.ProgramKey(key=key))
+
+
+def _set_cookie(request: Request, answer: Response, value: str) -> None:
+    # Without https the robot listens for this computer only: the SSH tunnel and the simulator.
+    secure = request.url.scheme == "https"
+    answer.set_cookie(COOKIE, value, max_age=COOKIE_SECONDS, httponly=True, secure=secure, samesite="strict")
+
+
+def _robot_routes(app: FastAPI, web: Web) -> None:
+    @app.get(f"{API}/state", response_model=State)
+    async def get_state(_: Reader) -> Response:
+        """The newest state of the robot."""
+        return _json(web.shared.state)
+
+    @app.get(f"{API}/stops", response_model=bodies.Stops)
+    async def get_stops(_: Reader) -> Response:
+        """The last stops with their reasons, newest first."""
+        return _json(web.stops.newest_first)
+
+    @app.get(f"{API}/robot", response_model=bodies.RobotInfo)
+    async def get_robot(_: Reader) -> Response:
+        """What this robot is and has."""
+        return _json(web.info)
+
+    @app.get(f"{API}/robot/urdf", response_class=Response, responses={200: {"content": {"application/xml": {}}}})
+    async def get_urdf(_: Reader) -> Response:
+        """The drawing of the robot."""
+        return Response(web.urdf, media_type="application/xml")
+
+    @app.get(f"{API}/computer", response_model=bodies.ComputerInfo)
+    async def get_computer(_: PageOrProgram) -> Response:
+        """The computer in the robot."""
+        return _json(await asyncio.to_thread(web.computer.info))
+
+    @app.post(f"{API}/stop", status_code=204, openapi_extra=_takes(bodies.StopRequest, required=False))
+    async def stop(who: Reader, request: Request) -> None:
+        """Stop. Answered when the stop is latched, which is before the robot is at rest."""
+        reason = ""
+        if request.headers.get("content-length", "") != "0":
+            try:
+                reason = (await _body(request, bodies.StopRequest)).reason
+            except Refused as refused:
+                log.info("Stop with a body that is wrong, obeyed all the same: %s", refused.text)
+        await web.shared.stop(who.party, reason)
+
+    @app.get(
+        f"{API}/sensors/{{name}}/{{kind}}",
+        response_class=Response,
+        responses={
+            200: {
+                "description": "The bytes. The header Robot-Item holds the line that describes them.",
+                "content": {"application/octet-stream": {}, "image/jpeg": {}, "image/png": {}},
+                "headers": {"Robot-Item": {"schema": {"type": "string"}}},
+            }
+        },
+    )
+    async def get_sensor(
+        _: Reader,
+        name: Annotated[str, InPath(max_length=40)],
+        kind: Annotated[str, InPath(max_length=40)],
+        form: Annotated[Form | None, Query(alias="as")] = None,
+    ) -> Response:
+        """The newest item of a sensor. Left out, `as` is jpeg for color, table for computed kinds, else raw."""
+        answer = await web.sensors.one(name, kind, form)
+        media = MEDIA.get(form or usual_form(kind), "application/octet-stream")
+        return Response(answer.data[0], media_type=media, headers={"Robot-Item": answer.line.decode()})
+
+
+def _care_routes(app: FastAPI, web: Web) -> None:
+    @app.get(f"{API}/settings", response_model=bodies.SettingsReport)
+    async def get_settings(_: Page) -> Response:
+        """The settings in use with their origin, and the mistakes for which a file was refused."""
+        wrong = [
+            bodies.Mistake(file=m.file, line=m.line, path=m.path or None, reason=m.reason, allowed=m.allowed or None)
+            for m in settings.mistakes(web.joined)
+        ]
+        return _json(bodies.SettingsReport(values=reference.rows(web.joined), mistakes=wrong))
+
+    @app.get(f"{API}/check", response_model=bodies.CheckReport)
+    async def get_check(_: Page) -> Response:
+        """The system check, done now. It can take some seconds, because the sensors are asked."""
+        return _json(await web.check())
+
+    @app.get(f"{API}/logs", response_class=StreamingResponse, responses={200: {"content": {"text/plain": {}}}})
+    async def get_logs(_: Page) -> Response:
+        """Everything somebody needs who is asked for help, as one text file without secrets."""
+        name = {"Content-Disposition": 'attachment; filename="rospider-log.txt"'}
+        return StreamingResponse(web.log_file(), media_type="text/plain; charset=utf-8", headers=name)
+
+    @app.post(f"{API}/calibration", status_code=204, openapi_extra=_takes(bodies.Calibration))
+    async def post_calibration(_: Page, request: Request) -> None:
+        """Stores measured ranges and zero points. They count from the next start of the programs."""
+        body = await _body(request, bodies.Calibration)
+        calibration.check_state(web.shared.state)
+        await calibration.store(body, web.shared.offsets, web.robot)
+
+    @app.get(f"{API}/update", response_model=UpdateStatus)
+    async def get_update(_: Page) -> Response:
+        """The releases on the card, and how an action goes on."""
+        return _json(await updates.status(web.update_socket))
+
+    @app.post(f"{API}/update/install", response_model=UpdateResult, openapi_extra=_takes(bodies.InstallUpdate))
+    async def install(_: Page, request: Request) -> Response:
+        """Fetches, checks and tries a newer release."""
+        body = await _body(request, bodies.InstallUpdate)
+        return _json(await updates.act(web.update_socket, "install", body.version))
+
+    @app.post(f"{API}/update/{{action}}", response_model=UpdateResult)
+    async def update(_: Page, action: Literal["check", "go-back", "restart", "power-off"]) -> Response:
+        """Look for a release; try the one before; restart the programs; shut the computer down."""
+        known: dict[str, Literal["check", "go_back", "restart", "power_off"]] = {
+            "check": "check", "go-back": "go_back", "restart": "restart", "power-off": "power_off",
+        }  # fmt: skip
+        return _json(await updates.act(web.update_socket, known[action]))
+
+
+# ---------------------------------------------------------------- WebSockets
+
+
+def _sockets(app: FastAPI, web: Web) -> None:
+    @app.websocket(f"{API}/live")
+    async def live(socket: WebSocket) -> None:
+        await _serve(web, socket, "live", lambda who: web.live.talk(socket, who), refused_result)
+
+    @app.websocket(f"{API}/sensors/{{name}}")
+    async def sensors(socket: WebSocket, name: str) -> None:
+        await _serve(web, socket, "sensors", lambda _: web.sensors.talk(socket, name), sensor_error)
+
+
+async def _serve(
+    web: Web,
+    socket: WebSocket,
+    place: Literal["live", "sensors"],
+    talk: Callable[[Who], Any],
+    last_line: Callable[[Refusal], str],
+) -> None:
+    """A browser cannot read why a WebSocket was refused. So it is accepted, told, and closed."""
+    own = _own_address(socket)
+    if own is False:
+        await socket.close()  # before accepting, this is the answer 403
+        return
+    await socket.accept()
+    try:
+        try:
+            who = _identify(socket)
+            if who.kind == "page" and own is None:
+                raise Refused("not_allowed", "This connection did not come from the robot's own page.")
+            await web.connections.run(who, place, lambda: talk(who))
+        except Refusal as refusal:
+            async with asyncio.timeout(1):
+                await socket.send_text(last_line(refusal))
+        await socket.close()
+    except (WebSocketDisconnect, RuntimeError, TimeoutError) as error:
+        # Gone, or too slow for its last line. Starlette says RuntimeError when the client closed first.
+        log.debug("A WebSocket ended: %s", error)
+
+
+# ---------------------------------------------------------------- the page itself
+
+
+def _page_files(app: FastAPI) -> None:
+    @app.get("/{path:path}", include_in_schema=False)
+    async def page(path: str) -> Response:
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        folder = paths.page_dir().resolve()
+        file = (folder / path).resolve()
+        if not file.is_relative_to(folder):
+            raise HTTPException(404)
+        if file.is_file():
+            kept = "public, max-age=31536000, immutable" if path.startswith("assets/") else "no-cache"
+            return FileResponse(file, headers={"Cache-Control": kept})
+        start = folder / "index.html"
+        if "." in path.rpartition("/")[2] or not start.is_file():
+            raise HTTPException(404)
+        return FileResponse(start, headers={"Cache-Control": "no-cache"})  # a screen of the page
+
+
+type _Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
+type _Send = Callable[[MutableMapping[str, Any]], Awaitable[None]]
+
+
+class _Headers:
+    """Puts the rules for the browser on every answer."""
+
+    def __init__(self, app: Any) -> None:
+        self._app = app
+
+    async def __call__(self, scope: MutableMapping[str, Any], receive: _Receive, send: _Send) -> None:
+        async def with_headers(message: MutableMapping[str, Any]) -> None:
+            if message["type"] == "http.response.start":
+                headers = cast("list[tuple[bytes, bytes]]", list(message.get("headers", [])))
+                known = {name.lower() for name, _ in headers}
+                more = HEADERS if b"cache-control" in known else HEADERS | {"Cache-Control": "no-store"}
+                message["headers"] = headers + [(k.lower().encode(), v.encode()) for k, v in more.items()]
+            await send(message)
+
+        await self._app(scope, receive, with_headers if scope["type"] == "http" else send)
+
+
+# ---------------------------------------------------------------- refusals
+
+
+async def _refused(_: Request, error: Exception) -> Response:
+    assert isinstance(error, Refusal)
+    code, body = error_body(error)
+    return Response(body.model_dump_json(), code, media_type="application/json")
+
+
+async def _no_such(_: Request, error: Exception) -> Response:
+    assert isinstance(error, HTTPException)
+    body = error_body(Refused("not_supported", "The robot has no such address."))[1]
+    return Response(body.model_dump_json(), error.status_code, media_type="application/json")
+
+
+async def _wrong_address(_: Request, error: Exception) -> Response:
+    assert isinstance(error, RequestValidationError)
+    first = error.errors()[0]
+    status, body = error_body(Refused("bad_message", f"{first['loc'][-1]}: {first['msg']}"))
+    return Response(body.model_dump_json(), status, media_type="application/json")
+
+
+async def _own_mistake(_: Request, __: Exception) -> Response:
+    status, body = error_body(Refused("internal"))  # uvicorn writes the traceback to the log
+    return Response(body.model_dump_json(), status, media_type="application/json")
+
+
+# ---------------------------------------------------------------- OpenAPI
+
+
+def _openapi(app: FastAPI) -> dict[str, Any]:
+    """FastAPI does not see the bodies, because we read them ourselves after the sign-in."""
+    made = get_openapi(title=app.title, version=app.version, routes=app.routes, separate_input_output_schemas=False)
+    taken = [bodies.Login, bodies.ComputerName, bodies.NewPassword, bodies.StopRequest, bodies.Calibration]
+    models = [(model, "validation") for model in (*taken, bodies.InstallUpdate)]
+    _, more = models_json_schema(cast("Any", models), ref_template="#/components/schemas/{model}")
+    made["components"]["schemas"] |= more["$defs"]
+    made["components"]["schemas"] = dict(sorted(made["components"]["schemas"].items()))
+    return json.loads(json.dumps(made))

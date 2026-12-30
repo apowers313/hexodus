@@ -1,0 +1,190 @@
+"""Password, signed-in browsers and keys, without a server."""
+
+import asyncio
+import base64
+import hashlib
+import json
+import stat
+import time
+from pathlib import Path
+
+import pytest
+from starlette.requests import HTTPConnection
+from tests.web.fakes import KEY, PASSWORD
+
+from rospider_os.messages import Refusal
+from rospider_os.web import access as module
+from rospider_os.web.access import COOKIE, Access, hash_password, password_fits
+
+
+def _asks(**headers: str) -> HTTPConnection:
+    pairs = [(name.encode(), value.encode()) for name, value in headers.items()]
+    return HTTPConnection({"type": "http", "headers": pairs})
+
+
+def _browser(cookie: str) -> HTTPConnection:
+    return _asks(cookie=f"{COOKIE}={cookie}")
+
+
+def test_password_line_is_the_one_of_the_setup_service(password_line: str) -> None:
+    """Section 13.3: scrypt$16384$8$5$SALT$HASH."""
+    name, n, r, p, salt, found = password_line.split("$")
+    assert (name, n, r, p) == ("scrypt", "16384", "8", "5")
+    raw = base64.b64decode(salt), base64.b64decode(found)
+    assert (len(raw[0]), len(raw[1])) == (16, 32)
+    assert hashlib.scrypt(PASSWORD.encode(), salt=raw[0], n=16384, r=8, p=5, maxmem=2**26, dklen=32) == raw[1]
+    assert password_fits(PASSWORD, password_line)
+    assert not password_fits(PASSWORD + "x", password_line)
+    assert hash_password(PASSWORD) != password_line
+
+
+@pytest.mark.parametrize("line", ["", "x", "md5$1$1$1$AAAA$AAAA", "scrypt$16384$8$5$?$?", "scrypt$3$8$5$AAAA$AAAA"])
+def test_a_damaged_password_file_lets_nobody_in(line: str) -> None:
+    assert not password_fits("", line)
+
+
+async def test_sign_in_is_kept_over_a_restart(secrets: Path) -> None:
+    cookie = await Access(secrets).sign_in("192.168.1.2", PASSWORD, "Desktop")
+    again = Access(secrets)
+    who = again.identify(_browser(cookie))
+    assert who and (who.kind, who.name) == ("page", "Desktop")
+    assert again.identify(_browser(cookie + "x")) is None
+    file = secrets / "sessions.json"
+    assert cookie not in file.read_text() and stat.S_IMODE(file.stat().st_mode) == 0o600
+    await again.sign_out(who.browser)
+    assert again.identify(_browser(cookie)) is None and Access(secrets).identify(_browser(cookie)) is None
+
+
+async def test_keys(secrets: Path) -> None:
+    access = Access(secrets)
+    who = access.identify(_asks(authorization=f"Bearer {KEY}"))
+    assert who and who.kind == "program"
+    for wrong in (f"Bearer {KEY}x", f"Basic {KEY}", "Bearer", "Bearer ", KEY):
+        assert access.identify(_asks(authorization=wrong)) is None
+    new = await access.new_program_key()
+    assert access.identify(_asks(authorization=f"Bearer {KEY}")) is None
+    assert Access(secrets).identify(_asks(authorization=f"Bearer {new}"))
+    assert new not in (secrets / "program-key").read_text()
+
+
+async def test_without_files_nobody_gets_in(folders: Path) -> None:
+    access = Access(folders / "etc/secrets/web")
+    with pytest.raises(Refusal, match="No password is set"):
+        await access.sign_in("", "", "x")
+    empty_hash = hashlib.sha256(b"").hexdigest()
+    assert access.identify(_asks(authorization="Bearer ")) is None
+    assert access.identify(_asks(authorization=f"Bearer {empty_hash}")) is None
+
+
+async def test_ten_tries_a_minute_for_each_address(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def quick(given: str, _: str) -> bool:
+        return given == PASSWORD
+
+    monkeypatch.setattr(module, "password_fits", quick)
+    access = Access(secrets)
+    for _ in range(10):
+        with pytest.raises(Refusal, match="Wrong password"):
+            await access.sign_in("192.168.1.66", "guess", "x")
+    with pytest.raises(Refusal, match="Too many tries"):
+        await access.sign_in("192.168.1.66", PASSWORD, "x")
+    await access.sign_in("192.168.1.2", PASSWORD, "x")  # the owner's computer is not slowed
+    for i in range(10):
+        with pytest.raises(Refusal, match="Wrong password"):
+            await access.sign_in(f"2001:db8::{i}", "guess", "x")
+    with pytest.raises(Refusal, match="Too many tries"):
+        await access.sign_in("2001:db8::ffff", "guess", "x")  # the same network
+
+
+async def test_only_a_few_password_checks_wait(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def slow(_: str, __: str) -> bool:
+        time.sleep(0.05)
+        return True
+
+    monkeypatch.setattr(module, "password_fits", slow)
+    access = Access(secrets)
+    tries = [access.sign_in(f"10.0.0.{i}", PASSWORD, "x") for i in range(10)]
+    found = await asyncio.gather(*tries, return_exceptions=True)
+    assert sum(isinstance(f, str) for f in found) == 4
+    assert all(isinstance(f, str) or (isinstance(f, Refusal) and f.code == "busy") for f in found)
+
+
+async def test_new_password_signs_out_the_others(secrets: Path) -> None:
+    access = Access(secrets)
+    mine, other = [await access.sign_in("", PASSWORD, name) for name in ("Desktop", "Laptop")]
+    who = access.identify(_browser(mine))
+    assert who
+    with pytest.raises(Refusal, match="not_allowed: Wrong"):
+        await access.change_password(who, "wrong", "another long password")
+    await access.change_password(who, PASSWORD, "another long password")
+    for now in (access, Access(secrets)):
+        assert now.identify(_browser(mine)) and not now.identify(_browser(other))
+    with pytest.raises(Refusal, match="Wrong password"):
+        await access.sign_in("", PASSWORD, "x")
+    await access.sign_in("", "another long password", "x")
+
+
+def _used(folder: Path, days_ago: float | None) -> None:
+    file = folder / "sessions.json"
+    data = json.loads(file.read_text())
+    for browser in data["browsers"].values():
+        browser["used"] = 0 if days_ago is None else time.time() - days_ago * 86400
+    file.write_text(json.dumps(data))
+
+
+async def test_a_sign_in_ends_90_days_after_its_last_use(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(module, "clock_set", lambda: True)
+    cookie = await Access(secrets).sign_in("", PASSWORD, "Desktop")
+    _used(secrets, 91)
+    assert Access(secrets).identify(_browser(cookie)) is None
+    _used(secrets, 89)
+    access = Access(secrets)
+    assert access.identify(_browser(cookie))
+    await access.tidy(set())
+    assert time.time() - json.loads((secrets / "sessions.json").read_text())["browsers"].popitem()[1]["used"] < 10
+
+
+async def test_an_open_page_keeps_its_sign_in(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(module, "clock_set", lambda: True)
+    cookie = await Access(secrets).sign_in("", PASSWORD, "Desktop")
+    _used(secrets, 89)
+    access = Access(secrets)
+    now = time.time()
+    await access.tidy({hashlib.sha256(cookie.encode()).hexdigest()})
+    monkeypatch.setattr(time, "time", lambda: now + 80 * 86400)
+    await access.tidy(set())
+    assert access.identify(_browser(cookie))
+
+
+async def test_a_clock_that_jumps_by_years_signs_nobody_out(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    is_set, now = False, 1000.0  # started in 1970
+    monkeypatch.setattr(module, "clock_set", lambda: is_set)
+    monkeypatch.setattr(time, "time", lambda: now)
+    access = Access(secrets)
+    cookie = await access.sign_in("", PASSWORD, "Desktop")
+    is_set, now = True, 1.8e9
+    await access.tidy(set())
+    assert access.identify(_browser(cookie))
+    await access.tidy(set())
+    now += 91 * 86400  # from the moment the clock was right, the 90 days count
+    assert access.identify(_browser(cookie)) is None
+
+
+async def test_a_full_card_does_not_keep_the_owner_out(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def full(*_: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    access = Access(secrets)
+    monkeypatch.setattr(module.files, "write", full)
+    cookie = await access.sign_in("", PASSWORD, "Desktop")
+    assert access.identify(_browser(cookie))
+    with pytest.raises(Refusal, match="no_space"):
+        await access.new_program_key()
+    assert access.identify(_asks(authorization=f"Bearer {KEY}")), "the old key still works"
+    monkeypatch.undo()
+    await access.tidy(set())
+    assert Access(secrets).identify(_browser(cookie)), "stored later"
+
+
+def test_damaged_sessions(secrets: Path) -> None:
+    (secrets / "sessions.json").write_text('{"format":1,"browsers":{"a"')
+    assert Access(secrets).identify(_browser("x")) is None

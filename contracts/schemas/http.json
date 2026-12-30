@@ -851,6 +851,10 @@
      "title": "Release",
      "type": "string"
     },
+    "own_build": {
+     "title": "Own Build",
+     "type": "boolean"
+    },
     "interface": {
      "title": "Interface",
      "type": "string"

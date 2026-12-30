@@ -1,0 +1,401 @@
+"""Every address of /api/v1, over a real connection."""
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.routing import APIRoute
+from tests.web.fakes import ASSISTANT, KEY, OWNER_FILE, PASSWORD, Robot, until
+
+from rospider_os import clock, errors, paths, settings
+from rospider_os.messages import HTTP, http
+from rospider_os.messages.sensors import SensorItem
+from rospider_os.web import openapi
+from rospider_os.web.__main__ import spare_the_battery
+from rospider_os.web.app import Web, create_app
+
+NEW = "another long password"
+# What the table of section 12.3 says: who besides a signed-in page.
+PROGRAM_TOO = {"GET /computer"}
+ASSISTANT_TOO = {
+    "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "POST /stop", "GET /sensors/{name}/{kind}",
+}  # fmt: skip
+ANYBODY = {"GET /session", "POST /login"}
+
+
+def _code(answer: httpx.Response) -> str:
+    body = http.ErrorBody.model_validate_json(answer.content)
+    assert body.error.message.endswith((".", ")")) or answer.status_code == 400
+    known = errors.ERRORS[body.error.code].http
+    assert answer.status_code == known or answer.status_code in (404, 405)
+    return body.error.code
+
+
+def _routes(robot: Robot) -> list[tuple[str, str]]:
+    prefix = "/api/v1"
+    return [
+        (method, route.path.removeprefix(prefix))
+        for route in create_app(robot.web).routes
+        if isinstance(route, APIRoute) and route.path.startswith(prefix)
+        for method in route.methods or ()
+    ]
+
+
+async def test_who_may_do_what(robot: Robot) -> None:
+    clients = {"nobody": robot.client(), "program": robot.client(KEY), "assistant": robot.client(ASSISTANT)}
+    routes = _routes(robot)
+    assert {f"{m} {p}" for m, p in routes} >= PROGRAM_TOO | ASSISTANT_TOO | ANYBODY
+    for method, path in routes:
+        name = f"{method} {path}"
+        if name in ANYBODY:
+            continue
+        address = path[1:].format(name="camera", kind="color", action="restart")
+        for who, client in clients.items():
+            answer = await client.request(method, address)
+            allowed = who != "nobody" and (name in ASSISTANT_TOO or (who == "program" and name in PROGRAM_TOO))
+            wanted = "" if allowed else "not_signed_in" if who == "nobody" else "not_allowed"
+            code = _code(answer) if answer.is_error else ""
+            assert code == wanted or (allowed and code == "no_data"), (name, who, code)
+    assert not robot.updates.got
+
+
+async def test_session(robot: Robot) -> None:
+    client = robot.client()
+    assert (await client.get("session")).json() == {"name": robot.web.info.name, "signed_in": False}
+    wrong = await client.post("login", json={"password": "guess", "name": "x"})
+    assert (wrong.status_code, _code(wrong)) == (401, "not_signed_in")
+    assert wrong.json()["error"]["message"] == "Wrong password."
+    page = await robot.page("Desktop")
+    cookie = (await page.get("session")).headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=strict" in cookie and "max-age=" in cookie
+    assert (await page.get("session")).json() == {
+        "name": robot.web.info.name, "signed_in": True, "computer": "Desktop", "program_key": True, "assistant": True,
+    }  # fmt: skip
+    assert (await page.post("computer-name", json={"name": "Workbench"})).status_code == 204
+    assert (await page.get("session")).json()["computer"] == "Workbench"
+    assert (await page.post("logout")).status_code == 204
+    assert _code(await page.get("state")) == "not_signed_in"
+
+
+async def test_a_foreign_page_can_change_nothing(robot: Robot) -> None:
+    page = await robot.page()
+    for origin in ("https://robot", "http://evil.example", "http://robot:81", "null"):
+        for address, body in (("stop", None), ("login", {"password": PASSWORD, "name": "x"}), ("program-key", None)):
+            assert _code(await page.post(address, json=body, headers={"Origin": origin})) == "not_allowed"
+    del page.headers["Origin"]
+    assert _code(await page.post("stop")) == "not_allowed"
+    assert (await page.get("state")).status_code == 200
+    assert not robot.guard.of("stop")
+
+
+async def test_state_and_robot(robot: Robot) -> None:
+    program = robot.client(KEY, origin=None)
+    state = (await program.get("state")).json()
+    assert state["t"] == "state" and len(state["measured"]) == 24
+    info = http.RobotInfo.model_validate_json((await program.get("robot")).content)
+    assert info.round_seconds == pytest.approx(1 / 30) and info.battery and info.battery.lie_down == 9.6
+    assert [j.name for j in info.joints] == robot.guard.joints and "walk" in info.actions
+    assert {s.name for s in info.sensors} == {"scan", "camera"} and not info.tilt_calibrated
+    urdf = await program.get("robot/urdf")
+    assert urdf.text.startswith("<") and "xml" in urdf.headers["content-type"]
+    computer = http.ComputerInfo.model_validate_json((await program.get("computer")).content)
+    assert computer.title == "Laptop or test server" and computer.memory[0] < computer.memory[1]
+
+
+async def test_own_build_is_said(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert robot.web.info.own_build is None
+    monkeypatch.setenv("ROSPIDER_OWN_BUILD", "1")
+    assert Web(settings.load_joined()).info.own_build
+
+
+async def test_stop(robot: Robot) -> None:
+    page = await robot.page("Laptop")
+    assert (await page.post("stop", json={"reason": "stop_button"})).status_code == 204
+    assert (await robot.client(KEY).post("stop")).status_code == 204
+    assert (await robot.client(ASSISTANT).post("stop", content=b"not JSON")).status_code == 204, "Stop is obeyed"
+    by = [(stop["by"], stop["reason"]) for stop in robot.guard.of("stop")]
+    assert by == [
+        ({"kind": "page", "name": "Laptop"}, "stop_button"),
+        ({"kind": "program", "name": "program"}, ""),
+        ({"kind": "assistant", "name": "Assistant"}, ""),
+    ]
+
+
+async def test_a_stop_that_nobody_confirms_is_an_error(robot: Robot) -> None:
+    program = robot.client(KEY)
+    robot.guard.silent = True
+    assert _code(await program.post("stop")) == "guard_silent"
+    await robot.guard.close()
+    await until(lambda: not robot.web.shared.round)
+    assert _code(await program.post("stop")) == "guard_silent"
+    assert _code(await program.get("state")) == "guard_silent"
+    robot.guard.silent = False
+    await robot.guard.start()
+    await until(lambda: robot.web.shared.round)
+    assert (await program.post("stop")).status_code == 204
+
+
+async def test_a_guard_that_hangs_is_noticed(robot: Robot) -> None:
+    robot.guard.hangs = True
+    await until(lambda: not robot.web.shared.round)
+    assert _code(await robot.client(KEY).get("state")) == "guard_silent"
+
+
+async def test_the_list_of_stops(robot: Robot) -> None:
+    stop: dict[str, Any] = {"round": 90, "now": clock.now() - 5, "by": {"kind": "guard", "name": "guard"}}
+    stop |= {"reason": "joint_blocked", "part": "lf_hip"}
+    robot.guard.fields = {"last_stop": stop}
+    program = robot.client(KEY)
+    await until(lambda: robot.web.stops.newest_first.stops)
+    robot.guard.fields = {"last_stop": stop | {"now": stop["now"] + 2, "reason": "Too close", "part": "lf_upper"}}
+    await until(lambda: len(robot.web.stops.newest_first.stops) == 2)
+    found = http.Stops.model_validate_json((await program.get("stops")).content).stops
+    assert [(s.reason, s.part, s.boot) for s in found] == [
+        ("Too close", "lf_upper", clock.boot_id()),
+        ("joint_blocked", "lf_hip", clock.boot_id()),
+    ]
+    file = paths.var_dir() / "stops.json"
+    await until(lambda: file.exists() and len(json.loads(file.read_text())["stops"]) == 2)
+    assert Web(settings.load_joined()).stops.newest_first.stops == found
+
+
+async def test_sensors(robot: Robot) -> None:
+    robot.camera.publish(b"one", clock.now())
+    program = robot.client(KEY)
+    answer = await program.get("sensors/camera/color")
+    assert (answer.content, answer.headers["content-type"]) == (b"one color jpeg", "image/jpeg")
+    item = SensorItem.model_validate_json(answer.headers["robot-item"])
+    assert item.number == 1 and item.parts[0].bytes == len(answer.content)
+    raw = await program.get("sensors/camera/gray?as=raw")
+    assert (raw.content, raw.headers["content-type"]) == (b"one gray raw", "application/octet-stream")
+    for address, code in {
+        "sensors/scan/scan": "sensor_missing",
+        "sensors/nose/color": "not_supported",
+        "sensors/camera/scan": "not_supported",
+        "sensors/camera/color?as=bmp": "bad_message",
+        "sensors/..%2Fapi/color": "not_supported",
+    }.items():
+        assert _code(await program.get(address)) == code, address
+    robot.camera.fail("not_installed", "no library")
+    failed = await program.get("sensors/camera/color")
+    assert failed.json()["error"] == {"code": "not_installed", "message": "no library"}
+
+
+@pytest.mark.parametrize("body", [b"", b"[]", b"{", b'{"password":1,"name":"x"}', b'{"password":"x","name":"x","a":1}'])
+async def test_wrong_bodies(robot: Robot, body: bytes) -> None:
+    assert _code(await robot.client().post("login", content=body)) == "bad_message"
+
+
+async def test_a_long_body_is_not_read(robot: Robot) -> None:
+    answer = await robot.client().post("login", content=b"x" * 200_000)
+    assert _code(answer) == "bad_message" and "too long" in answer.text
+
+
+async def test_password_and_key(robot: Robot) -> None:
+    mine, other = await robot.page(), await robot.page("Laptop")
+    assert _code(await mine.post("password", json={"current": "x", "new": NEW})) == "not_allowed"
+    assert _code(await mine.post("password", json={"current": PASSWORD, "new": "short"})) == "bad_message"
+    assert (await mine.post("password", json={"current": PASSWORD, "new": NEW})).status_code == 204
+    assert (await mine.get("state")).status_code == 200
+    assert _code(await other.get("state")) == "not_signed_in"
+    key = (await mine.post("program-key")).json()["key"]
+    assert _code(await robot.client(KEY).get("state")) == "not_signed_in"
+    assert (await robot.client(key).get("state")).status_code == 200
+
+
+async def test_settings(robot: Robot) -> None:
+    page = await robot.page()
+    report = http.SettingsReport.model_validate_json((await page.get("settings")).content)
+    rows = {row.path: row for row in report.values}
+    assert rows["robot"].origin.endswith("robot.toml") and rows["recorder.keep_gib"].origin == "default"
+    assert not report.mistakes
+
+
+async def test_a_wrong_line_in_the_settings_is_shown(robot: Robot) -> None:
+    """The page still opens and says file and line."""
+    settings.owner_path().write_text(OWNER_FILE + "[limits]\nwalk_speed = 99.0\n")
+    robot.web.joined = settings.join_and_store()
+    page = await robot.page()
+    report = http.SettingsReport.model_validate_json((await page.get("settings")).content)
+    assert [(m.line, m.path) for m in report.mistakes] == [(6, "limits.walk_speed")]
+    assert report.mistakes[0].file.endswith("robot.toml") and report.mistakes[0].allowed
+    assert report.values, "the last good ones"
+    check = http.CheckReport.model_validate_json((await page.get("check")).content)
+    item = next(i for i in check.items if i.name == "settings")
+    assert item.ok is False and "line 6" in item.text
+
+
+JOINT = {"range": [-0.4, 0.4], "zero": 0.01}
+
+
+async def _stopped(robot: Robot, force: str = "limp") -> None:
+    robot.guard.fields = {"status": "stopped", "force": force}
+    await until(lambda: robot.web.shared.state.status == "stopped" and robot.web.shared.state.force == force)
+
+
+async def test_calibration(robot: Robot) -> None:
+    page = await robot.page()
+    body = {"joints": {"lf_hip": JOINT}}
+    assert _code(await page.post("calibration", json=body)) == "not_stopped"
+    await _stopped(robot, "holding")
+    assert _code(await page.post("calibration", json=body)) == "motors_on"
+    await _stopped(robot)
+    robot.guard.offsets[0] = -5
+    offsets = list(robot.guard.offsets)
+    shared = next(number for number, (_, hello) in robot.guard.open.items() if hello.state)
+    await robot.guard.tell(shared, t="event", round=1, what="offsets", offsets=offsets)
+    await until(lambda: robot.web.shared.offsets["lf_hip"] == -5)
+    assert (await page.post("calibration", json=body)).status_code == 204
+    tilt = {"acceleration": [0.1, 0.0, 9.8], "turn": [0.0, 0.01, 0.0]}
+    assert (await page.post("calibration", json={"tilt": tilt})).status_code == 204
+    stored = settings.load_calibration()
+    own = stored.joint["lf_hip"]
+    assert (own.range, own.zero, own.offset) == ((-0.4, 0.4), 0.01, -5) and stored.tilt
+    joined = settings.join_and_store()
+    assert joined.joint["lf_hip"].calibrated and joined.tilt and not joined.refused
+
+
+@pytest.mark.parametrize(
+    ("body", "code", "part"),
+    [
+        ({"joints": {"lf_hip": JOINT | {"range": [-3, 3]}}}, "outside_limits", "lf_hip"),
+        ({"joints": {"lf_hip": JOINT | {"zero": 0.5}}}, "outside_limits", "lf_hip"),
+        ({"joints": {"lf_hip": JOINT | {"range": [0.3, 0.2]}}}, "outside_limits", "lf_hip"),
+        ({"joints": {"lf_upper": JOINT | {"range": [0.0, 0.01]}}}, "outside_limits", "lf_upper"),  # no room to stand up
+        ({"joints": {"nose": JOINT}}, "not_supported", "nose"),
+        ({"joints": {"lm_hip": JOINT}}, "joint_silent", "lm_hip"),  # its offset is not known
+        ({"tilt": {"acceleration": [0, 0, 0], "turn": [0, 0, 0]}}, "outside_limits", "tilt"),
+        ({"tilt": {"acceleration": [0, 0, 9.8], "turn": [0, 0, 2]}}, "outside_limits", "tilt"),
+        ({"joints": {"lf_hip": {"range": [-0.4, 0.4]}}}, "bad_message", None),
+    ],
+)
+async def test_a_wrong_calibration_is_not_stored(robot: Robot, body: dict[str, Any], code: str, part: str) -> None:
+    page = await robot.page()
+    await _stopped(robot)
+    robot.web.shared.offsets["lm_hip"] = None
+    answer = await page.post("calibration", json=body)
+    assert (_code(answer), answer.json()["error"].get("part")) == (code, part), answer.text
+    assert not settings.calibration_path().exists()
+
+
+async def test_updates(robot: Robot) -> None:
+    page = await robot.page()
+    robot.updates.answer = {"t": "status", "ok": True, "running": "0.1.0", "good": "0.1.0", "host": 1}
+    assert (await page.get("update")).json() == robot.updates.answer
+    robot.updates.answer = {"t": "result", "ok": True}
+    for action in ("check", "go-back", "restart", "power-off"):
+        assert (await page.post(f"update/{action}")).json() == robot.updates.answer
+    assert (await page.post("update/install", json={"version": "1.3.0"})).status_code == 200
+    assert _code(await page.post("update/install", json={"version": "../1"})) == "bad_message"
+    assert _code(await page.post("update/format")) == "bad_message"
+    assert [r["t"] for r in robot.updates.got] == ["status", "check", "go_back", "restart", "power_off", "install"]
+    assert robot.updates.got[-1] == {"t": "install", "version": "1.3.0"}
+    robot.updates.answer = {"t": "result", "ok": False, "error": "motors_on"}
+    assert _code(await page.post("update/restart")) == "motors_on"
+    await robot.updates.close()
+    assert _code(await page.get("update")) == "not_supported"
+
+
+async def test_the_log_file(robot: Robot, secrets: Path) -> None:
+    page = await robot.page()
+    robot.updates.log = b"guard: ready\n" * 20_000
+    robot.guard.fields = {
+        "last_stop": {"round": 9, "now": 1.0, "by": {"kind": "page", "name": "Laptop"}, "reason": "stop_button"}
+    }
+    fault = paths.var_dir() / "recordings/faults/00000124-20261230T141101Z-joint_blocked"
+    fault.mkdir(parents=True)
+    await until(lambda: robot.web.stops.newest_first.stops)
+    answer = await page.get("logs")
+    text = answer.text
+    assert text.endswith("guard: ready\n") and text.count("guard: ready") == 20_000
+    assert "attachment" in answer.headers["content-disposition"]
+    for part in ("ROSpider OS 0.1.0", "Kernel: ", 'robot = "rospider"', "Laptop: stop_button", str(fault)):
+        assert part in text, part
+    for name in ("password", "program-key", "assistant-key", "sessions.json"):
+        assert (secrets / name).read_text().strip() not in text
+    assert PASSWORD not in text and KEY not in text
+    await robot.updates.close()
+    assert "Not available" in (await page.get("logs")).text
+
+
+async def test_the_check_names_what_is_wrong(robot: Robot) -> None:
+    page = await robot.page()
+    n = len(robot.guard.joints)
+    robot.camera.publish(b"x", clock.now())
+    robot.guard.fields = {
+        "measured": [None, *[0.0] * (n - 1)],
+        "warnings": [{"code": "no_tilt"}, {"code": "motion_missing"}, {"code": "battery_low"}],
+    }
+    await until(lambda: robot.web.shared.state.warnings)
+    (paths.run_dir() / "host-update").touch()
+    items = {i.name: i for i in http.CheckReport.model_validate_json((await page.get("check")).content).items}
+    wrong = {name for name, item in items.items() if item.ok is False}
+    assert wrong - {"clock", "storage"} == {
+        "joints", "tilt", "motion", "battery", "calibration", "sensor_scan", "host",
+    }  # fmt: skip
+    assert "Left front hip" in items["joints"].text and items["sensor_camera"].ok
+    assert all(items[name].fix for name in wrong)
+    await robot.guard.close()
+    await until(lambda: not robot.web.shared.round)
+    items = {i.name: i for i in http.CheckReport.model_validate_json((await page.get("check")).content).items}
+    assert items["guard"].ok is False and "board" not in items
+
+
+async def test_the_page_is_served(robot: Robot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    built = tmp_path / "page"
+    (built / "assets").mkdir(parents=True)
+    (built / "index.html").write_text("<!doctype html><title>x</title>")
+    (built / "assets/a-1f.js").write_text("1")
+    (tmp_path / "secret.txt").write_text("secret")
+    monkeypatch.setattr(paths, "page_dir", lambda: built)
+    client = robot.client()
+    for address in ("http://robot/", "http://robot/drive"):
+        answer = await client.get(address)
+        assert answer.text.startswith("<!doctype") and answer.headers["cache-control"] == "no-cache"
+        assert answer.headers["content-security-policy"] == (
+            "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'"
+        )
+    script = await client.get("http://robot/assets/a-1f.js")
+    assert "javascript" in script.headers["content-type"] and "immutable" in script.headers["cache-control"]
+    for address in ("..%2fsecret.txt", "assets/%2e%2e/%2e%2e/secret.txt", "none.js", "api/v2/state", "api/v1/nothing"):
+        assert (await client.get(f"http://robot/{address}")).status_code == 404, address
+    assert (await client.get("session")).headers["cache-control"] == "no-store"
+
+
+async def test_openapi_file_is_current(folders: Path) -> None:
+    """If this fails: tools/dev python -m rospider_os.web.openapi"""
+    text = openapi.text()
+    assert (paths.TREE / "contracts/openapi.json").read_text(encoding="ascii") == text
+    schemas = json.loads(text)["components"]["schemas"]
+    of_messages = {name for name in HTTP if name not in ("UpdateStatus",)}
+    assert of_messages <= set(schemas)
+    assert schemas["SessionInfo"]["required"] == ["name", "signed_in"]
+    refs = {part.split('"')[0] for part in text.split("#/components/schemas/")[1:]}
+    assert refs <= set(schemas)
+
+
+async def test_a_flood_of_sign_ins_does_not_delay_stop(robot: Robot) -> None:
+    program, stranger = robot.client(KEY), robot.client()
+    flood = [asyncio.create_task(stranger.post("login", json={"password": "guess", "name": "x"})) for _ in range(40)]
+    await asyncio.sleep(0.05)
+    times: list[float] = []
+    for _ in range(10):
+        start = clock.now()
+        assert (await program.post("stop")).status_code == 204
+        times.append(clock.now() - start)
+    assert sorted(times)[5] < 0.2
+    await asyncio.gather(*flood)
+
+
+async def test_a_flat_battery_is_seen_by_the_shared_connection(robot: Robot) -> None:
+    task = asyncio.create_task(spare_the_battery(robot.web))
+    await asyncio.sleep(0.1)
+    assert not robot.updates.got
+    robot.guard.fields = {"warnings": [{"code": "battery_flat"}]}
+    await until(lambda: robot.updates.got)
+    await asyncio.sleep(0.2)
+    assert robot.updates.got == [{"t": "power_off"}]
+    task.cancel()

@@ -1,0 +1,218 @@
+"""python -m rospider_os.web [--loopback PORT]
+
+Listens on /run/rospider/api.sock always; with HTTPS on port 8443 when the setup file switched the page on; and with
+--loopback in plain HTTP on 127.0.0.1, for the simulator.
+"""
+
+import argparse
+import asyncio
+import contextlib
+import logging
+import os
+import signal
+import socket
+import sys
+from collections.abc import Generator
+from pathlib import Path
+
+import uvicorn
+
+from rospider_os import paths, settings
+from rospider_os.messages import Refusal
+from rospider_os.messages.guard import State
+from rospider_os.messages.update import SetupResult
+from rospider_os.transport import notify
+from rospider_os.web import check, display, updates
+from rospider_os.web.app import Web, create_app
+from rospider_os.web.computer import addresses
+
+TIDY_SECONDS = 60.0
+DISPLAY_SECONDS = 3.0
+FIRST_CHECK_SECONDS = 20.0  # after the start: by then every program should run
+FLAT_AGAIN_SECONDS = 60.0
+UNSENT = 32 * 1024  # bytes: more would be old before a slow viewer gets it
+
+log = logging.getLogger(__name__)
+
+
+class Server(uvicorn.Server):
+    """Several of them run in one loop, so the signals are ours."""
+
+    def __init__(self, config: uvicorn.Config) -> None:
+        super().__init__(config)
+        self.open = asyncio.Event()
+
+    @contextlib.contextmanager
+    def capture_signals(self) -> Generator[None]:
+        yield
+
+    async def startup(self, sockets: list[socket.socket] | None = None) -> None:
+        await super().startup(sockets)
+        self.open.set()
+
+
+def make_server(web: Web, certificate: Path | None = None) -> Server:
+    key = certificate.with_name("certificate-key.pem") if certificate else None
+    config = uvicorn.Config(
+        create_app(web),
+        lifespan="off",
+        log_config=None,
+        access_log=False,
+        proxy_headers=False,  # nobody stands before us, so nobody may say who is calling
+        server_header=False,
+        ws_max_size=64 * 1024,
+        ws_per_message_deflate=False,  # pictures do not shrink, and the processor is small
+        timeout_graceful_shutdown=2,
+        ssl_certfile=certificate,
+        ssl_keyfile=key,
+    )
+    return Server(config)
+
+
+def local_listener(path: Path) -> socket.socket:
+    """Every account of the computer may connect, and still needs the key or the password."""
+    path.unlink(missing_ok=True)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(str(path))
+    path.chmod(0o666)
+    return listener
+
+
+def _network(address: str, port: int) -> socket.socket:
+    family = socket.AF_INET6 if ":" in address else socket.AF_INET
+    listener = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if family == socket.AF_INET6:
+            listener.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NOTSENT_LOWAT, UNSENT)
+        listener.bind((address, port))
+    except OSError:
+        listener.close()
+        raise
+    return listener
+
+
+def _secure_listeners() -> list[socket.socket]:
+    found = [_network("0.0.0.0", display.PORT)]
+    try:
+        found.append(_network("::", display.PORT))
+    except OSError as error:
+        log.info("No IPv6: %s", error)
+    return found
+
+
+def read_setup() -> SetupResult | None:
+    """What the setup service says about the setup file. Without it the page stays off."""
+    try:
+        return SetupResult.model_validate_json((paths.run_dir() / "setup.json").read_bytes())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        log.error("setup.json cannot be read, so the page stays off: %s", error)
+        return None
+
+
+# ---------------------------------------------------------------- what goes on beside the requests
+
+
+async def _tidy(web: Web) -> None:
+    while True:
+        await web.access.tidy(web.connections.browsers())
+        await asyncio.sleep(TIDY_SECONDS)
+
+
+async def _show(web: Web) -> None:
+    while True:
+        found = list((await asyncio.to_thread(addresses)).values())
+        for text in display.lines(web.info.name, found, web.setup):
+            with contextlib.suppress(Refusal):  # the guard is away: it is shown when it is back
+                await web.shared.show(text)
+            await asyncio.sleep(DISPLAY_SECONDS)
+
+
+async def _alive() -> None:
+    while True:
+        notify("WATCHDOG=1")
+        await asyncio.sleep(1)
+
+
+async def _first_check(web: Web) -> None:
+    await asyncio.sleep(FIRST_CHECK_SECONDS)
+    log.info("System check:\n%s", check.as_text(await web.check()))
+    await asyncio.Event().wait()
+
+
+async def spare_the_battery(web: Web) -> None:
+    """The guard judges the battery; only the host can shut the computer down (section 10.4)."""
+    flat = asyncio.Event()
+
+    def look(state: State, _: str) -> None:
+        if any(warning.code == "battery_flat" for warning in state.warnings):
+            flat.set()
+
+    web.shared.on_state.append(look)
+    while True:
+        await flat.wait()
+        log.warning("The battery is almost flat. The computer shuts down")
+        try:
+            await updates.act(web.update_socket, "power_off")
+        except Refusal as refusal:
+            log.error("The computer was not shut down: %s", refusal)
+        await asyncio.sleep(FLAT_AGAIN_SECONDS)
+        flat.clear()
+
+
+async def serve(loopback: int | None = None) -> None:
+    """Until SIGTERM or SIGINT."""
+    web = Web(settings.load_joined(), read_setup())
+    local = paths.run_dir() / "api.sock"
+    listeners = [local_listener(local)] + ([_network("127.0.0.1", loopback)] if loopback is not None else [])
+    servers = [(make_server(web), listeners)]
+    if certificate := web.certificate:
+        try:
+            secure = make_server(web, certificate)
+            secure.config.load()
+            servers.append((secure, _secure_listeners()))
+        except OSError as error:  # ssl.SSLError is one of them
+            log.error("The page cannot be opened to the network: %s", error)
+
+    loop = asyncio.get_running_loop()
+
+    def end() -> None:
+        for server, _ in servers:
+            server.should_exit = True
+
+    for number in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(number, end)
+
+    async def ready() -> None:
+        for server, _ in servers:
+            await server.open.wait()
+        notify("READY=1")
+        log.info("Ready: %s%s", local, f" and http://127.0.0.1:{loopback}" if loopback is not None else "")
+
+    beside = [web.shared.run(), _tidy(web), _show(web), _alive(), _first_check(web), spare_the_battery(web)]
+    async with asyncio.TaskGroup() as group:
+        tasks = [group.create_task(work) for work in (*beside, ready())]
+        try:
+            await asyncio.gather(*(server.serve(sockets) for server, sockets in servers))
+        finally:
+            for task in tasks:
+                task.cancel()
+    local.unlink(missing_ok=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="python -m rospider_os.web", description=__doc__)
+    parser.add_argument("--loopback", type=int, metavar="PORT", help="also plain HTTP on 127.0.0.1, for the simulator")
+    chosen = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s", stream=sys.stderr)
+    logging.getLogger("uvicorn").setLevel(logging.WARNING)
+    os.umask(0o077)
+    asyncio.run(serve(chosen.loopback))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

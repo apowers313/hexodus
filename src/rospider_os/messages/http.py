@@ -149,6 +149,7 @@ class RobotInfo(Message):
     name: Name  # of this robot, for example robot-7f3a
     title: str  # of its model
     release: Version
+    own_build: Maybe[bool] = None  # true: files of the release have been replaced by the owner's (section 18)
     interface: str
     board: str
     round_seconds: float
