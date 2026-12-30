@@ -1,4 +1,4 @@
-"""The whole Python interface, section 12.2 of the architecture. Package rospider_client: no ROS, Python 3.11 or newer, needs httpx, websockets, numpy, Pillow.
+"""The whole Python interface, section 12.2 of the architecture. Package rospider_client: no ROS, Python 3.12 or newer, needs httpx, websockets, numpy, Pillow.
 
 THREE LEVELS, one lease, one set of limits, one Stop.
   1 WAIT    stand, lie_down, walk, pose, move_joints, follow, gripper: return when done. The package does the timing.
@@ -37,6 +37,7 @@ class Description:                                   # GET robot
     round_seconds: float
     joints: Mapping[str, Joint]                      # in the order of every joint array
     actions: frozenset[str]                          # walk, pose, stand, lie_down, joints, gripper: what this robot has
+    max_speed: Velocity | None                       # a faster walk is slowed down to this. None: it does not walk
     poses: Mapping[str, Mapping[str, float]]         # named limb poses
     pose_limits: Mapping[str, tuple[float, float]]   # height, roll, pitch: lowest, highest
     sensors: Mapping[str, Sequence[str]]             # name -> kinds
@@ -59,13 +60,27 @@ class Imu:                                           # the samples since the sta
 class Moved(NamedTuple):
     commanded: tuple[float, float, float]            # x, y, turn
     estimated: tuple[float, float, float]
+    speed: Velocity                                  # accepted: less than asked for where that was too fast
+@dataclass(frozen=True)
+class Warn:                                          # something that is wrong now
+    code: str                                        # servo_warm, battery_low, ...
+    part: str | None                                 # the joint, where it is about one
+    value: float | None                              # measured: degrees Celsius, volts
+@dataclass(frozen=True)
+class ControlEnd:
+    taken: float
+    who: Party                                       # had control
+    reason: str
+    by: Party | None
 @dataclass(frozen=True)
 class Event:
     round: int
     taken: float
     what: str                                        # stopped, stop_cleared, control_ended, plan_refused, ending_played, warning, ...
-    reason: str
+    reason: str                                      # also the code of a warning, and of the check that a plan failed
     by: Party | None
+    part: str | None                                 # the joint it is about
+    value: float | None                              # of a warning
 @dataclass(frozen=True)
 class State:
     round: int                                       # a jump shows skipped states
@@ -73,10 +88,14 @@ class State:
     status: str                                      # watching, ready, moving, settling, stopped, lying_down, not_known
     force: str
     posture: str
+    supply: str                                      # of the servos: on, off, not_known
+    tilt: tuple[float, float] | None                 # roll, pitch of the body. None: not known
     holder: Party | None
+    last_end: ControlEnd | None                      # why the last client in control lost it
     last_stop: Event | None
-    warnings: Sequence[str]
-    cannot: Mapping[str, str]                        # action -> error code; an action that is not here is possible now
+    warnings: Sequence[Warn]
+    cannot: Mapping[str, str]                        # of arm, walk, pose, joints, stand and lie_down those refused now, also to a client in control -> error code
+    lie_down_in: float | None                        # seconds until the robot lies down by itself. None: it will not
     velocity: Velocity                               # accepted
     moved: tuple[float, float, float]                # x, y, turn since the guard started: an estimate
     gripped: bool                                    # the gripper holds something
@@ -124,6 +143,7 @@ class Item:
     info: Mapping[str, object]                       # the answer line of section 11.6
     data: bytes
 class Sensor:                                        # a sensor for which this package has no class
+    # One key has at most 4 sensor connections, and a stream or a call that waits has one each. A fifth raises Refused, code busy
     def read(self, kind: str, form: str = "raw", timeout: float = 2) -> Item: ...
     def stream(self, kind: str, form: str = "raw", timeout: float = 2) -> Iterator[Item]: ...
 
@@ -142,7 +162,8 @@ class Robot:
     def sensor(self, name: str) -> Sensor: ...
     def now(self) -> float: ...                                      # the robot's clock; on the robot equal to time.monotonic()
     def stop(self, reason: str = "") -> None: ...                    # returns when latched, not when at rest; needs no control; from any thread
-    def control(self, name: str) -> Control: ...                     # takes control at once, or raises HeldByOther
+    # Takes control. Raises HeldByOther; Stopped; Refused, code busy, while the robot settles or lies down, as it does 10 s after the last program ended
+    def control(self, name: str) -> Control: ...                     # name: 1 to 40 printable characters
 
 class Control:
     """One movement at a time: a second call from another thread raises RobotError with code "busy"."""

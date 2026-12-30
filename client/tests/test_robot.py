@@ -17,6 +17,8 @@ import httpx
 import numpy as np
 import pytest
 from PIL import Image
+from websockets.sync.client import connect
+from websockets.sync.connection import Connection
 
 from fake_robot import KEY, FakeRobot
 from rospider_client import (
@@ -32,6 +34,7 @@ from rospider_client import (
     Refused,
     Robot,
     RobotError,
+    Sensor,
     Stopped,
 )
 
@@ -71,6 +74,7 @@ def until(done: Callable[[], object], seconds: float = 5) -> None:
 
 
 def test_state_and_description(robot: Robot, served: FakeRobot) -> None:
+    assert robot.description.max_speed == (0.15, 0.1, 0.5)
     about = robot.description
     assert list(about.joints) == served.names
     assert about.actions == {"walk", "pose", "stand", "lie_down", "joints", "gripper"}
@@ -184,6 +188,7 @@ def test_a_speed_above_the_limit_is_reduced(standing: Control) -> None:
     assert accepted.left == pytest.approx(0.12)
     way = standing.walk(forward=1.0, seconds=0.4)
     assert way.commanded[0] == pytest.approx(0.06, abs=0.02)
+    assert way.speed == pytest.approx((0.15, 0, 0))
 
 
 def test_standing_twice_is_nothing(standing: Control) -> None:
@@ -702,6 +707,20 @@ def test_a_missing_sensor(robot: Robot, served: FakeRobot) -> None:
     assert no.value.code == "sensor_missing"
     with pytest.raises(Refused, match="no sensor nose"):
         robot.sensor("nose")
+
+
+def test_a_sensor_connection_too_many_says_so_though_the_question_finds_it_closed(served: FakeRobot) -> None:
+    @contextlib.contextmanager
+    def slowly() -> Generator[Connection]:
+        address = f"ws{os.environ['ROSPIDER_ADDRESS'][4:]}/api/v1/sensors/gas"
+        with connect(address, additional_headers={"Authorization": f"Bearer {KEY}"}) as connection:
+            time.sleep(0.2)
+            yield connection
+
+    served.full = True
+    with pytest.raises(Refused) as no:
+        Sensor("gas", slowly, served.now).read("gas")
+    assert no.value.code == "busy"
 
 
 def test_a_sensor_without_a_class(robot: Robot) -> None:

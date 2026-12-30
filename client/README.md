@@ -1,7 +1,7 @@
 # rospider-client
 
 Drive a robot that runs [rospider-os](https://github.com/apowers313/rospider-os), or its simulator, from Python. It needs
-no ROS, and runs on the robot or on any other Linux computer with Python 3.11 or newer.
+no ROS, and runs on the robot or on any other Linux computer with Python 3.12 or newer.
 
 ```python
 from rospider_client import Robot
@@ -35,6 +35,9 @@ simulator and an SSH tunnel.
 When a program dies or falls silent, the robot settles by itself. After `ControlLost` or `ConnectionLost` the package never
 takes control again on its own. `robot.stop()` works without control and from every thread. It asks a program to act, so it
 is **not an emergency stop**. A stop is cleared by a person: on the page, or with a button on the robot.
+
+A walk that is too fast is slowed down: `robot.description.max_speed` says to what, and `walk()` returns the speed it had. A key
+can have 4 sensor connections at a time, one for each stream; a fifth is refused with the code `busy`.
 
 Meters, radians and seconds; x forward, y left, z up. Every time named `taken` is on the robot's own clock, `robot.now()`.
 

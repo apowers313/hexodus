@@ -1,7 +1,7 @@
 """The way of a newcomer, on every Python we promise: python tests/package.py
 
 Installs the wheels of dist/ (tools/wheels) into empty environments, starts the simulator there, asks for the page, runs
-the first ten lines and an own gait, and ends it as Ctrl-C does. The client alone is also tried on Python 3.11.
+the first ten lines and an own gait, and ends it as Ctrl-C does.
 """
 
 import os
@@ -63,7 +63,6 @@ def main() -> int:
         raise SystemExit("There are no packages in dist/; tools/wheels makes them.")
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
-        run(installed("3.11", folder / "client", str(client)), "-c", "import rospider_client")
         for version in PYTHONS:
             place = folder / version
             try_it(installed(version, place, f"{robot}[sim]", str(client)), place)

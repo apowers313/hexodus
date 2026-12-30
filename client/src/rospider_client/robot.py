@@ -151,8 +151,9 @@ class Robot:
             self._link.http("POST", "stop", {"reason": reason}, rest)  # the connection was dead already: a new one
 
     def control(self, name: str) -> "Control":
-        """Takes control at once, or raises HeldByOther. `name` is what others see: the program, never a person.
+        """Takes control. `name` is what others see: the program, never a person.
 
+        Raises HeldByOther, Stopped, or Refused with code "busy" while the robot settles or lies down.
         A Control this Robot gave before ends; the robot settles first."""
         if self._control:
             self._control.release()
@@ -252,8 +253,8 @@ class Control:
             before = self._link.state["moved"]
             if self._announced and seconds > 0:
                 self._begin(going)
-            commanded = self._play(lambda t: going if t < seconds else {}, seconds)
-            return Moved(commanded, _seen_from(before, self._link.state["moved"]))
+            commanded, speed = self._play(lambda t: going if t < seconds else {}, seconds)
+            return Moved(commanded, _seen_from(before, self._link.state["moved"]), speed)
 
     def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None:
         """Body height above the floor and tilt. Ctrl-C does not interrupt it; stop() does."""
@@ -333,10 +334,10 @@ class Control:
     def _wish(self, wish: Wish) -> dict[str, Any]:
         return self._link.request({"t": "wish", **wish}, ANSWER, self._lease)
 
-    def _play(self, wish_at: Callable[[float], Wish], seconds: float) -> Pose:
+    def _play(self, wish_at: Callable[[float], Wish], seconds: float) -> tuple[Pose, Velocity]:
         """Sends the wish for each moment, then the last one until the robot is at rest. Returns the way of the accepted
-        speeds, seen from the start."""
-        x = y = heading = 0.0
+        speeds, seen from the start, and the last of them."""
+        x = y = heading = vx = vy = turn = 0.0
         begun = time.monotonic()
         passed = 0.0
         while passed < seconds:
@@ -349,7 +350,7 @@ class Control:
             y += (vx * math.sin(middle) + vy * math.cos(middle)) * step
             heading += turn * step
         self._settle(wish_at(seconds))
-        return (x, y, heading)
+        return (x, y, heading), Velocity(vx, vy, turn)
 
     def _begin(self, wish: Wish) -> None:
         """Repeats a wish until the robot moves, so that the sound before does not count as walking."""

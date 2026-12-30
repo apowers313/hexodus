@@ -14,6 +14,7 @@ import pytest
 import rospider_client
 from rospider_client import (
     ConnectionLost,
+    ControlEnd,
     ControlLost,
     Frame,
     HeldByOther,
@@ -24,6 +25,7 @@ from rospider_client import (
     Refused,
     RobotError,
     Stopped,
+    Warn,
     model,
 )
 from rospider_client.errors import CLASSES, from_answer
@@ -170,8 +172,18 @@ def test_a_state_with_everything() -> None:
     assert state.holder == Party("page", "Desktop")
     assert state.last_stop
     assert (state.last_stop.what, state.last_stop.reason, state.last_stop.taken) == ("stopped", "joint_blocked", 4800.0)
-    assert state.warnings == ("servo_warm", "battery_low")
+    assert state.warnings == (Warn("servo_warm", "lf_upper", 71.0), Warn("battery_low", None, None))
     assert state.velocity.forward == 0.1
+    assert (state.last_stop.part, state.supply, state.tilt, state.lie_down_in) == ("lf_hip", "on", (0.02, -0.01), 7.5)
+    assert state.last_end == ControlEnd(4900.0, Party("program", "walk.py"), "taken_over", Party("page", "Desktop"))
+    assert state.cannot == {"walk": "locked_hot"}, "no program may turn off the motors at any time"
+
+
+def test_events_say_what_they_are_about() -> None:
+    found = {p.id: model.event(p.values[0]) for p in _examples("live.out") if "event" in p.id}
+    warning, refused = found["event warning"], found["event plan_refused"]
+    assert (warning.reason, warning.part, warning.value) == ("servo_warm", "lf_hip", 71.0)
+    assert (refused.reason, refused.part, refused.value) == ("speed", "lf_hip", None)
 
 
 def test_a_frame_can_be_made_from_stored_values() -> None:

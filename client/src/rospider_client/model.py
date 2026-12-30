@@ -46,6 +46,7 @@ class Description:
     round_seconds: float
     joints: Mapping[str, Joint]  # in the order of every joint array
     actions: frozenset[str]  # walk, pose, stand, lie_down, joints, gripper: what this robot has
+    max_speed: Velocity | None  # a faster walk is slowed down to this. None: it does not walk
     poses: Mapping[str, Mapping[str, float]]  # named limb poses
     pose_limits: Mapping[str, tuple[float, float]]  # height, roll, pitch: lowest, highest
     sensors: Mapping[str, Sequence[str]]  # name -> kinds
@@ -82,6 +83,24 @@ class Moved(NamedTuple):
 
     commanded: tuple[float, float, float]
     estimated: tuple[float, float, float]
+    speed: Velocity  # accepted: less than asked for where that was too fast
+
+
+@dataclass(frozen=True)
+class Warn:
+    """Something that is wrong now."""
+
+    code: str  # servo_warm, battery_low, ...
+    part: str | None  # the joint, where it is about one
+    value: float | None  # measured: degrees Celsius, volts
+
+
+@dataclass(frozen=True)
+class ControlEnd:
+    taken: float
+    who: Party  # had control
+    reason: str
+    by: Party | None
 
 
 @dataclass(frozen=True)
@@ -89,8 +108,10 @@ class Event:
     round: int
     taken: float
     what: str  # stopped, stop_cleared, control_ended, plan_refused, ending_played, warning, ...
-    reason: str
+    reason: str  # also the code of a warning, and of the check that a plan failed
     by: Party | None
+    part: str | None  # the joint it is about
+    value: float | None  # of a warning
 
 
 @dataclass(frozen=True, eq=False)
@@ -100,10 +121,15 @@ class State:
     status: str  # watching, ready, moving, settling, stopped, lying_down, not_known
     force: str
     posture: str
+    supply: str  # of the servos: on, off, not_known
+    tilt: tuple[float, float] | None  # roll, pitch of the body. None: not known
     holder: Party | None
+    last_end: ControlEnd | None  # why the last client in control lost it
     last_stop: Event | None
-    warnings: Sequence[str]
-    cannot: Mapping[str, str]  # action -> error code; an action that is not here is possible now
+    warnings: Sequence[Warn]
+    # Of arm, walk, pose, joints, stand and lie_down those refused now, also to a client in control -> error code
+    cannot: Mapping[str, str]
+    lie_down_in: float | None  # seconds until the robot lies down by itself. None: it will not
     velocity: Velocity  # accepted
     moved: tuple[float, float, float]  # x, y, turn since the guard started: an estimate
     gripped: bool  # the gripper holds something
@@ -116,7 +142,14 @@ class State:
 
 
 def party(data: Any) -> Party | None:
-    return Party(str(data["kind"]), str(data["name"])) if data else None
+    return _party(data) if data else None
+
+
+def _party(data: Mapping[str, Any]) -> Party:
+    return Party(str(data["kind"]), str(data["name"]))
+
+
+NOT_FOR_PROGRAMS = {"clear_stop", "motors_off", "lock"}  # no program may ask for these at any time
 
 
 def _floats(values: Iterable[float | None]) -> Floats:
@@ -124,24 +157,29 @@ def _floats(values: Iterable[float | None]) -> Floats:
 
 
 def event(data: Mapping[str, Any]) -> Event:
-    """An event of `live`. A warning and a failed check of a plan stand in `reason`."""
+    """An event of `live`."""
     reason = data.get("reason") or data.get("warning") or data.get("check") or ""
-    return Event(data["round"], data["now"], data["what"], reason, party(data.get("by")))
+    by, part, value = party(data.get("by")), data.get("part"), data.get("value")
+    return Event(data["round"], data["now"], data["what"], reason, by, part, value)
 
 
 def state(data: Mapping[str, Any]) -> State:
     imu = np.array(data["imu"], np.float64).reshape(-1, 7)
-    status, wish = data["status"], data.get("wish")
+    status, wish, tilt, end = data["status"], data.get("wish"), data.get("tilt"), data.get("last_end")
     return State(
         round=data["round"],
         taken=data["now"],
         status=status if status in STATUSES else "not_known",
         force=data["force"],
         posture=data["posture"],
+        supply=data["supply"],
+        tilt=(tilt[0], tilt[1]) if tilt else None,
         holder=party(data.get("holder")),
+        last_end=ControlEnd(end["now"], _party(end["who"]), end["reason"], party(end.get("by"))) if end else None,
         last_stop=event({**data["last_stop"], "what": "stopped"}) if data.get("last_stop") else None,
-        warnings=tuple(w["code"] for w in data["warnings"]),
-        cannot=data["cannot"],
+        warnings=tuple(Warn(w["code"], w.get("part"), w.get("value")) for w in data["warnings"]),
+        cannot={action: code for action, code in data["cannot"].items() if action not in NOT_FOR_PROGRAMS},
+        lie_down_in=data.get("lie_down_in"),
         velocity=Velocity(*(wish["velocity"] if wish else (0.0, 0.0, 0.0))),
         moved=(data["moved"][0], data["moved"][1], data["moved"][2]),
         gripped=data["gripped"],
@@ -172,6 +210,7 @@ def description(robot: Mapping[str, Any], urdf: str, order: Sequence[str]) -> De
         round_seconds=robot["round_seconds"],
         joints={name: joints[name] for name in order},
         actions=frozenset(robot["actions"]),
+        max_speed=Velocity(*robot["max_speed"]) if robot.get("max_speed") else None,
         poses=robot["poses"],
         pose_limits={part: pair(limits) for part, limits in robot["pose_limits"].items()},
         sensors={s["name"]: tuple(s["kinds"]) for s in robot["sensors"]},

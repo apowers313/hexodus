@@ -26,6 +26,7 @@ from rospider_client.errors import (
 )
 from rospider_client.model import (
     Battery,
+    ControlEnd,
     Description,
     Event,
     Floats,
@@ -36,6 +37,7 @@ from rospider_client.model import (
     Party,
     State,
     Velocity,
+    Warn,
 )
 
 if TYPE_CHECKING:
@@ -61,6 +63,7 @@ __all__ = [
     "Camera",
     "ConnectionLost",
     "Control",
+    "ControlEnd",
     "ControlLost",
     "Description",
     "Event",
@@ -87,4 +90,5 @@ __all__ = [
     "State",
     "Stopped",
     "Velocity",
+    "Warn",
 ]

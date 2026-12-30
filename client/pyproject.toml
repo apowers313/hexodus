@@ -9,7 +9,7 @@ description = "Drive a rospider-os robot, or its simulator, from Python. No ROS 
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
   "httpx>=0.28",
   "numpy",
@@ -17,7 +17,6 @@ dependencies = [
   "websockets>=15",
 ]
 classifiers = [
-  "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",

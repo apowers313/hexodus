@@ -158,7 +158,10 @@ class Sensor:
         until = time.monotonic() + timeout
         while (rest := until - time.monotonic()) > 0:
             wait = min(rest, LONGEST_WAIT)
-            connection.send(json.dumps({**request, "wait_ms": math.ceil(wait * 1000)}))
+            with contextlib.suppress(
+                OSError, WebSocketException
+            ):  # closed already: the last line, read below, says why
+                connection.send(json.dumps({**request, "wait_ms": math.ceil(wait * 1000)}))
             line = json.loads(connection.recv(timeout=wait + GRACE))
             if "error" not in line:
                 return line

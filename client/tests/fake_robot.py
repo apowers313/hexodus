@@ -61,6 +61,7 @@ class FakeRobot:
         self.events_late = 0.0  # seconds by which the states overtake the events
         self.held: set[str] = set()  # sensors that send nothing
         self.missing: dict[str, str] = {}  # sensor -> error
+        self.full = False  # refuse further sensor connections
         self.refuse: dict[str, dict[str, Any]] = {}  # command -> fields of its refusal
         self.interface = "1.0"
         self.max_speed = 0.15
@@ -456,6 +457,7 @@ class FakeRobot:
             "board": "laptop",
             "round_seconds": ROUND,
             "max_tilt": 0.6,
+            "max_speed": (self.max_speed, 0.1, 0.5),
             "tilt_calibrated": True,
             "joints": [_given(j) for j in joints],
             "legs": [],
@@ -529,6 +531,10 @@ class FakeRobot:
     async def _sensor(self, socket: WebSocket) -> None:
         await socket.accept()
         name = socket.path_params["name"]
+        if self.full:
+            await socket.send_text(SensorError(now=self.now(), error="busy").model_dump_json())
+            await socket.close()
+            return
         self.sensor_connections += 1
         with_lens: set[str] = set()
         try:
