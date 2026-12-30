@@ -59,3 +59,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Progressive Web App: install the page from the browser, so that it opens in a window of its own from an icon.
   - The browser has to trust the certificate of the robot first.
   - After an update of the robot the installed page must never go on running as an old version.
+- Babylon.js: a model of the robot in three dimensions on the page, which moves as the real one does and can be turned and enlarged with the mouse.
+  - It moves by the measured angles of the joints, and shows where a joint is only ordered to be, or not known.
+  - The shape comes from `robot.urdf` of each robot, so that other robots work too. Drawings of the maker only if their license allows it.
+  - Load it only where it is shown, and measure what it costs a slow computer. The page must work without it.
