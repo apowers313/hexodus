@@ -4,12 +4,13 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import suppress
-from typing import Any
+from typing import Any, ClassVar, Self
 
 import httpx
 import pytest
 from tests.web.fakes import until
 from websockets.asyncio.client import ClientConnection, connect
+from websockets.exceptions import ConnectionClosed
 
 from rospider_os import clock, paths
 from rospider_os.sim import Simulation
@@ -73,13 +74,16 @@ class Client:
     async def close(self) -> None:
         for task in self._tasks:
             task.cancel()
-            with suppress(asyncio.CancelledError):
+            with suppress(asyncio.CancelledError, ConnectionClosed):
                 await task
         await self._socket.close()
 
 
 class Page:
+    all: ClassVar[list[Self]] = []  # to close them in the end
+
     def __init__(self, robot: Simulation) -> None:
+        self.all.append(self)
         self._robot = robot
         self.http = httpx.AsyncClient(
             base_url=f"{robot.address}/api/v1/", headers={"Origin": robot.address}, timeout=30
@@ -107,6 +111,9 @@ async def robot() -> AsyncIterator[Simulation]:
     try:
         yield robot
     finally:
+        for page in Page.all:
+            await page.http.aclose()
+        Page.all.clear()
         await asyncio.to_thread(robot.close)
 
 
