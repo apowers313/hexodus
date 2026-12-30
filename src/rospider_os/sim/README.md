@@ -88,7 +88,8 @@ must accept that.
 **Compared with one real robot, feet in the air (2026-12-30):** the times of the servo wire, questions left open, how fast
 a joint follows and how far short of its target it stops. Given the commands of that walk, the simulated joints are 100 ms
 behind the last target, as the real ones were. Heat, the force of the servos, their stiffness and the friction of gears and
-feet are starting values that nobody has measured.
+feet are starting values that nobody has measured. One servo of that robot got hot while it stood 3 counts short of its
+target, and others did not; why is unknown. A test can ask for it: `robot.hardware.body.servos.strained[i] = True`.
 
 ## The simulated camera: format for `rospider-camera --source simulated`
 

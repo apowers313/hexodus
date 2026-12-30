@@ -207,6 +207,22 @@ def test_heat_lets_go_and_comes_back(wire: Wire) -> None:
     assert servos.on[i]
 
 
+def test_only_a_strained_servo_gets_hot_short_of_its_target(wire: Wire) -> None:
+    """limb_yaw of a robot, 3 counts short: 38 to 54 C in 55 s, then let go, and 42 C after 35 s."""
+    servos, i, still = wire.board.servos, wire.board.servos.index[GRIPPER], wire.board.servos.index[HIP]
+    servos.short[[i, still]] = 3 * COUNT
+    servos.temperature[[i, still]] = 38.0
+    servos.strained[i] = True
+    for number in (GRIPPER, HIP):
+        wire.move({number: wire.position(number) + 3}, 0.1)
+    wire.wait(55)
+    assert servos.temperature[i] == pytest.approx(54, abs=2)
+    assert servos.temperature[still] < 38
+    wire.send(5, bytes((Sub.RELEASE, GRIPPER)))
+    wire.wait(35)
+    assert servos.temperature[i] == pytest.approx(42, abs=2)
+
+
 def test_a_blocked_joint_gets_hot(wire: Wire) -> None:
     servos, i = wire.board.servos, wire.board.servos.index[GRIPPER]
     wire.position(GRIPPER)

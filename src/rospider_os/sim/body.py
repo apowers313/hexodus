@@ -26,7 +26,13 @@ LAG = 0.020  # seconds. Walking, a joint was 100 ms behind the target last sent,
 TOP_SPEED = 3.3  # rad/s, measured by others
 SHORT = 3 * COUNT  # friction stops a servo 0 to this far short of its target: 1.6 counts on average in single moves
 
-# Heat. None of it is measured: only its size and direction are plausible.
+# Heat of a servo that stands short of its target and strains, for `strained`. limb_yaw rose from 38 to 54 C in 55 s and
+# cooled as fast when let go (2026-12-30; both numbers are fitted to that). THE CAUSE IS NOT CONFIRMED: other joints of
+# the same robot stood 3 and 9 counts short and stayed cool.
+STRAIN = 0.67  # degrees C a second
+STRAIN_COOLS = 60.0  # seconds
+
+# Heat apart from that. None of it is measured: only its size and direction are plausible.
 ROOM = 25.0  # degrees C
 HEAT = 150.0  # degrees C above the room, at the end, under full load
 WARMING = 900.0  # seconds
@@ -65,6 +71,7 @@ class Servos:
         self.silent = np.zeros(n, dtype=bool)
         self.powered = True
         self.temperature = np.full(n, ROOM + 5)
+        self.strained = np.zeros(n, dtype=bool)  # a test may say so: these get hot while they hold short of the target
         self.heated_to = np.full(n, np.nan)  # a fault: this temperature is reached soon, whatever the load
         # Stored in the servo.
         self.offset = [stored_offset(i) for i in range(n)]
@@ -157,6 +164,9 @@ class Servos:
     def warm(self, seconds: float) -> None:
         aim = ROOM + HEAT * self.load**2
         change = (aim - self.temperature) * min(seconds / WARMING, 1.0)
+        short = self.on & (np.abs(self._target - self.angle) > 1.5 * COUNT)
+        strain = (STRAIN * short - (self.temperature - ROOM) / STRAIN_COOLS) * seconds
+        change = np.where(self.strained, strain, change)
         forced = np.clip(self.heated_to - self.temperature, -HEATER * seconds, HEATER * seconds)
         self.temperature += np.where(np.isnan(self.heated_to), change, forced)
         self._too_hot |= self.temperature >= self.switch_off
