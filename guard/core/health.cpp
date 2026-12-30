@@ -232,7 +232,7 @@ void Health::board_returned(Time now) {
   }
 }
 
-ReadOrder Health::order(Time now, std::optional<Time> since, const JointSet& moving) {
+ReadOrder Health::order(Time now, std::optional<Time> since, const JointSet& urgent, const JointSet& moving) {
   ReadOrder order;
   order.reserve(kMostReadings);
   const std::size_t count = joints_.size();
@@ -250,7 +250,7 @@ ReadOrder Health::order(Time now, std::optional<Time> since, const JointSet& mov
   for (JointIndex j = 0; j < count; ++j) {
     double weight = age(j, What::position);
     if (moving[j]) weight *= 4;  // a leg that walks is about 0.2 s old at most, a joint at rest 0.6 s (8.1)
-    if (since && joints_[j].taken <= *since) weight += 1e6;
+    if (urgent[j] || (since && joints_[j].taken <= *since)) weight += 1e6;
     positions.emplace_back(weight, j);
     values.emplace_back(age(j, What::temperature), j);
     values.emplace_back(age(j, What::voltage) / 2, j + count);  // shown only, so half as often

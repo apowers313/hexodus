@@ -334,7 +334,7 @@ void Core::begin_round(Time now, bool at_once) {
 
   std::optional<Time> since;
   if (waiting_) since = waiting_->reads_from;
-  const ReadOrder order = health_.order(now, since, moving);
+  const ReadOrder order = health_.order(now, since, to_pin_, moving);
   if ((at_once || status_ == Status::settling) && !safe.targets().empty()) {
     driver_.brake(safe);
     driver_.begin_round({}, order);
@@ -960,15 +960,18 @@ JointSet Core::advance(Time now) {
     case Status::watching:
     case Status::stopped:
       for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
-        const auto& measured = health_.joint(j).position;
+        const JointHealth& joint = health_.joint(j);
+        const auto& measured = joint.position;
         if (!to_pin_[j] || !measured) continue;
+        // Something may push it: only a reading of the last round tells where it is, or the last one of a silent servo.
+        if (now - joint.taken > 1.5 * robot_.round_seconds && joint.failures < kSilentReadings) continue;
         const double target = player_.targets()[j];
         player_.set_target(
             j, std::clamp(*measured, std::min(target, robot_.joints[j].low), std::max(target, robot_.joints[j].high)));
         pinned_.set(j);
         known_.set(j);
+        to_pin_.reset(j);
       }
-      to_pin_.reset();
       return pinned_;
     case Status::not_known:
       break;

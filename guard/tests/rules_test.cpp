@@ -245,6 +245,26 @@ TEST_CASE("a blocked joint: stop, name it, and hold it where it is") {
   CHECK(world.board.servos[0].goal == doctest::Approx(world.board.servos[0].angle).epsilon(0.01));
 }
 
+TEST_CASE("a blocked joint that is pushed is held where it is now, not where it was read some rounds before") {
+  json file = test_robot();
+  file["pose_list"]["lie_down"][0]["seconds"] = 6.0;
+  Walking world(file);
+  TestBoard::Servo& servo = world.board.servos[0];
+  servo.blocked = true;
+  servo.angle += 0.3;
+  REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+  world.run(1.6);  // just before the sum of errors is judged
+  REQUIRE(world.status() == "lying_down");
+  world.board.answers_lost = true;  // nobody knows yet where something pushes it
+  servo.angle += 0.3;
+  REQUIRE(world.until([&] { return world.status() == "stopped"; }, 0.5));
+  CHECK(world.page.state()["last_stop"]["reason"] == "joint_blocked");
+  world.run(0.2);
+  world.board.answers_lost = false;
+  world.run(0.5);
+  CHECK(servo.goal == doctest::Approx(servo.angle).epsilon(0.01));
+}
+
 TEST_CASE("a leg that follows with its ordinary delay is not blocked") {
   Walking world;
   world.walk(20);

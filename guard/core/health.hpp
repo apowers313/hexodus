@@ -92,8 +92,8 @@ class Health {
   void ask_again();               // the board is silent: whether the servos hold must be read again
   void board_returned(Time now);  // nothing could be read meanwhile, so ages count from now
 
-  // What to read in this round. `since`: every position older than that is urgent.
-  ReadOrder order(Time now, std::optional<Time> since, const JointSet& moving);
+  // What to read in this round. Urgent are the positions of `urgent`, and every one older than `since`.
+  ReadOrder order(Time now, std::optional<Time> since, const JointSet& urgent, const JointSet& moving);
 
   const JointHealth& joint(JointIndex j) const { return joints_[j]; }
   Supply supply() const { return supply_; }
