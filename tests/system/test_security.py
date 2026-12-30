@@ -3,6 +3,7 @@
 Whose files are whose is read from the units and the lists of accounts and folders: a test has one account only.
 """
 
+import contextlib
 import hashlib
 import json
 import os
@@ -292,8 +293,11 @@ def test_malformed_websockets(running: Computer, name: str, path: str) -> None:
         sock.connect(str(running.run / "web/api.sock"))
         sock.sendall(ask.encode())
         assert b" 101 " in sock.recv(4096)
-        sock.sendall(FRAMES[name])
-        assert sock.recv(4096)  # an answer or the end, never silence
+        # An answer or the end, never silence. The end may come before everything is sent.
+        with contextlib.suppress(ConnectionError):
+            sock.sendall(FRAMES[name])
+        with contextlib.suppress(ConnectionError):
+            assert sock.recv(4096)
     time_line = running.log(WEB).removeprefix(before)
     assert "UTF-8" not in time_line, time_line
     well(running)
