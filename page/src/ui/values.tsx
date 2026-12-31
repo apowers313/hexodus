@@ -313,7 +313,7 @@ function useAbout(topic: Topic): About {
         'Connection',
         view.link === 'on' ? `${view.delay} ms` : 'No connection',
         'The time for a message to reach the robot and come back. Driving needs less than 500 ms.',
-        'Measured twice a second. The worst of the last 5 s is shown.',
+        'Measured twice a second. The middle one of the last 5 s is shown: a single late answer is normal.',
         ...CHECK,
       ];
     case 'faults':

@@ -27,8 +27,9 @@ export interface View {
   state?: State;
   /** the state came to rest because of a stop, not because a wish ended */
   stopping: boolean;
-  /** worst time for a message and its answer in the last 5 s, milliseconds */
+  /** the usual time for a message and its answer in the last 5 s, milliseconds */
   delay: number;
+  /** driving is hampered: answers usually take long, or the connection broke off more than once in half a minute */
   weak: boolean;
   /** what became of a press on Stop that the robot has not confirmed */
   stop: '' | 'sent' | 'wait' | 'fail';
@@ -75,12 +76,16 @@ export interface Outside {
 }
 
 export const TICK = 50;
-const SILENCE = 1000; // no message for this long: the connection is lost
+const SILENCE = 1000; // no message for this long: the page says that the connection is lost
+const KEPT = 3000; // and for this long: a new one is opened. The robot keeps control for this page as long.
 const STILL_SENDING = 500;
 const NOT_CONFIRMED = 2000;
 const REST = 3000; // the longest time an ending can take, with room
 const WAITS = [1000, 2000, 4000, 8000, 15000];
-const TOO_SLOW = 500;
+const TOO_SLOW = 500; // the robot has come to rest by then
+const WEAK = 300; // of the half second for which a wish counts, little is left
+const BREAKS = 30_000;
+const PAUSED = 'The robot paused: for a moment it heard nothing from this page. Press again.';
 const OPEN = 1;
 
 const VOID: Result = { t: 'result', now: 0, ok: false };
@@ -114,6 +119,12 @@ export class Live {
   private attempt = 0;
   private openedAt = 0;
   private heardAt = 0;
+  /** when the page last ran: what waited while the browser was busy did not wait for the connection */
+  private awakeAt = 0;
+  /** when the connection was silent for so long that a walk ended */
+  private breaks: number[] = [];
+  /** the panel as it was before the connection was silent */
+  private panelBefore = false;
   private everConnected = false;
   private lease = '';
   private leaseNow = 0;
@@ -188,7 +199,7 @@ export class Live {
   /** Something is pressed. False when it cannot start now. */
   move(motion: Motion): boolean {
     if (!this.lease || this.view.stop || this.view.motion || this.view.link !== 'on') return false;
-    if (this.view.delay > TOO_SLOW) return false;
+    if (this.view.weak && this.view.delay > TOO_SLOW) return false;
     this.restFrom = 0;
     this.set({ motion });
     this.sendWish();
@@ -213,7 +224,7 @@ export class Live {
     const { state, hello } = this.view;
     const { era } = this;
     const fromOther = state?.holder !== undefined && state.holder.client !== hello?.client;
-    const result = await this.command({ t: 'take', seen: this.seen(), from_other: fromOther });
+    const result = await this.again(() => ({ t: 'take', seen: this.seen(), from_other: fromOther }));
     if (!result.ok) return this.refused(result);
     return this.hold(result, era) ? this.armIfStanding() : VOID;
   }
@@ -248,8 +259,12 @@ export class Live {
     if (this.view.clearing || this.view.stop) return undefined;
     this.set({ clearing: checksServos ? 'Checking servos...' : 'Clearing...', clearFailed: null });
     const { era } = this;
+    const stop = this.view.state?.last_stop?.round;
     this.clears++;
-    const result = await this.command({ t: 'clear_stop', seen: this.seen() });
+    const result = await this.again(
+      () => ({ t: 'clear_stop', seen: this.seen() }),
+      () => this.view.state?.last_stop?.round === stop, // of a newer one the person has not read yet
+    );
     this.clears--;
     if (era !== this.era) {
       if (result.ok) this.hold(result, era);
@@ -257,7 +272,7 @@ export class Live {
     }
     if (!result.ok) {
       const text = result.error ? this.outside.sentence(result) : "Couldn't clear the stop. Try again.";
-      this.set({ clearing: '', clearFailed: { text, part: result.part } });
+      this.set({ clearing: '', clearFailed: { text, part: result.part }, panel: true });
       return result;
     }
     this.hold(result, era);
@@ -306,7 +321,9 @@ export class Live {
     this.lost();
   }
   retry() {
-    if (this.view.link === 'lost') this.open();
+    if (this.view.link !== 'lost') return;
+    if (this.socket) this.lost();
+    this.open();
   }
 
   // ---------------------------------------------------------------- inside
@@ -329,6 +346,16 @@ export class Live {
       if (this.send(command, id)) this.waiting.set(id, { done, until: this.now() + 6000 });
       else done(VOID);
     });
+  }
+  /** Moves nothing: what was only held up on its way is asked again, with what the page knows now. */
+  private async again(command: () => Command, still = () => true): Promise<Result> {
+    const { era } = this;
+    for (let tries = 1; ; tries++) {
+      const seen = this.seen();
+      const result = await this.command(command());
+      if (result.error !== 'too_old' || tries === 3 || era !== this.era || !still()) return result;
+      if (seen === this.seen()) await new Promise((done) => setTimeout(done, 2 * TICK));
+    }
   }
   private refused(result: Result): Result {
     if (result.error === 'no_lease') this.loseControl();
@@ -354,7 +381,7 @@ export class Live {
     const nothing: Result = { t: 'result', now: 0, ok: true };
     const state = this.view.state;
     if (!this.lease || state?.posture !== 'standing' || state.force === 'limp') return nothing;
-    this.arming ??= this.command({ t: 'arm', lease: this.lease, seen: this.seen() }).then((result) => {
+    this.arming ??= this.again(() => ({ t: 'arm', lease: this.lease, seen: this.seen() })).then((result) => {
       this.arming = undefined;
       return result.ok ? result : this.refused(result);
     });
@@ -388,6 +415,13 @@ export class Live {
       this.restFrom = this.now();
       this.sendWish();
     }
+  }
+
+  /** The robot has come to rest although something is pressed. Only a new press moves it again. */
+  private pause() {
+    if (!this.view.motion) return;
+    this.endMotion(true);
+    this.note(PAUSED);
   }
 
   private sendStop() {
@@ -443,19 +477,40 @@ export class Live {
     this.waiting.clear();
     this.pings = [];
   }
+  /** The socket stays: after a short gap everything that waited arrives on it, and this page still has control. */
+  private silent() {
+    this.panelBefore = this.view.panel;
+    this.restFrom = 0;
+    this.retryAt = this.heardAt + KEPT;
+    this.noLink();
+  }
   private lost() {
     this.drop();
     this.lease = '';
     this.restFrom = 0;
     this.retryAt = this.now() + (WAITS[Math.min(this.tries++, WAITS.length - 1)] ?? 0);
+    this.noLink({ inControl: false, clearing: '', asked: null });
+  }
+  private noLink(more: Partial<View> = {}) {
     const stop = this.view.stop ? 'fail' : '';
     // what to do about a robot that may still move is told without a click
     const { state } = this.view;
     const panel = this.view.panel || (this.view.link === 'on' && state !== undefined && state.force !== 'limp');
-    this.set({ link: 'lost', inControl: false, motion: null, clearing: '', asked: null, stop, panel });
+    this.set({ link: 'lost', motion: null, stop, panel, ...more });
+  }
+
+  /** Every time the page runs. Time in which the browser did nothing is not counted as silence of the robot. */
+  private awake() {
+    const now = this.now();
+    const slept = now - this.awakeAt - TICK;
+    this.awakeAt = now;
+    if (slept <= TICK) return;
+    this.heardAt = Math.min(now, this.heardAt + slept);
+    for (const ping of this.pings) if (!ping.took) ping.at = Math.min(now, ping.at + slept);
   }
 
   private tick() {
+    this.awake();
     const now = this.now();
     for (const [id, { done, until }] of this.waiting)
       if (now > until) {
@@ -470,15 +525,19 @@ export class Live {
       if (now - this.stopSentAt >= STILL_SENDING) this.sendStop();
     }
     if (this.view.link === 'lost') {
-      if (now >= this.retryAt) this.open();
+      if (now >= this.retryAt) this.retry();
       return;
     }
     if (this.view.link !== 'on') {
       if (now - this.openedAt > 4000) this.lost();
       return;
     }
+    if (now - this.heardAt > TOO_SLOW) {
+      if ((this.breaks.at(-1) ?? -Infinity) < this.heardAt) this.breaks.push(now);
+      this.pause();
+    }
     if (now - this.heardAt > SILENCE) {
-      this.lost();
+      this.silent();
       return;
     }
     this.measure(now);
@@ -504,13 +563,14 @@ export class Live {
       if (id !== undefined) this.send({ t: 'visible', visible: this.visible }, id);
     }
     this.pings = this.pings.filter((p) => now - p.at < 5000);
-    const late = this.pings.map((p) => p.took || now - p.at);
-    const delay = Math.round(Math.max(0, ...late));
-    const missing = this.pings.filter((p) => !p.took && now - p.at > TOO_SLOW).length;
-    const weak = delay >= 200 || (this.pings.length >= 5 && missing / this.pings.length >= 0.2);
+    this.breaks = this.breaks.filter((at) => now - at < BREAKS);
+    // The middle one: a Wi-Fi sends a message again now and then, and that single one says nothing about the others.
+    const took = this.pings.map((p) => p.took || now - p.at).filter((t, i) => this.pings[i]?.took || t > TOO_SLOW);
+    const delay = Math.round(took.sort((x, y) => x - y)[took.length >> 1] ?? 0);
+    const weak = (took.length >= 5 && delay >= WEAK) || this.breaks.length > 1;
     // Not normal: every change. Normal: only a coarse one, so that nothing is drawn anew for a millisecond.
     if (weak !== this.view.weak || Math.abs(delay - this.view.delay) >= 10) this.set({ delay, weak });
-    if (delay > TOO_SLOW && this.view.motion) this.endMotion(true);
+    if (weak && delay > TOO_SLOW) this.pause();
   }
 
   private sendWish() {
@@ -531,7 +591,9 @@ export class Live {
   }
 
   private read(message: LiveOut) {
+    this.awake();
     this.heardAt = this.now();
+    if (this.view.link === 'lost') this.set({ link: 'on', panel: this.panelBefore || this.view.stop !== '' });
     switch (message.t) {
       case 'hello': {
         const back = this.everConnected;
@@ -597,6 +659,7 @@ export class Live {
         change.panel = true;
     }
     this.set(change);
+    if (before?.status === 'moving' && !stopping && ['settling', 'watching'].includes(state.status)) this.pause();
     if (this.restFrom && this.now() - this.restFrom > (state.status === 'moving' ? REST : 200)) this.restFrom = 0;
     if (this.lease && state.now > this.leaseNow && state.holder?.client !== hello?.client) this.loseControl();
     this.outside.onState?.(state);
@@ -628,6 +691,13 @@ export class Live {
     const { motion } = this.view;
     if (motion) {
       if (result.error === 'not_armed' && this.armFor(motion)) return; // its wish goes on, and counts from then on
+      const doing = this.view.state;
+      if (result.error === 'busy' && (doing?.status === 'settling' || (doing?.status === 'moving' && !doing.playing)))
+        return; // the last step ends first
+      if (result.error === 'too_old') {
+        this.pause();
+        return;
+      }
       this.endMotion(false);
       this.refused(result);
     }

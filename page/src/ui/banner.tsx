@@ -63,12 +63,12 @@ export function MotorsOffButton({
     </Button>
   ); // prettier-ignore
 }
-function ClearButton() {
+function ClearButton({ look = 'main' }: { look?: string }) {
   const { state, live, view } = useApp();
   if (refusal(state, 'clear_stop') !== undefined && !view.clearing) return null;
   return (
     <Button
-      look="main"
+      look={look}
       busy={view.clearing !== ''}
       act={() => void live.clearStop(state?.last_stop?.reason === 'tilted' || view.clearFailed?.part !== undefined)}
     >
@@ -109,7 +109,7 @@ interface Banner {
   acts?: ReactNode;
   /** open and without a way to close it */
   fixed?: boolean;
-  /** the button on the line itself */
+  /** the button on the line itself, while the details are closed */
   inline?: ReactNode;
   link?: string;
   more?: number;
@@ -170,7 +170,12 @@ export function bannerNow(app: App): Banner | null {
   if (view.stopping) return { key: 'stopping', icon: 'spin', look: 'dark', title: 'Stopping...' };
 
   const failed = view.clearFailed && <p className="err">{view.clearFailed.text}</p>;
-  const hot = isDown(state) && state.cannot.stand === 'locked_hot' ? hottest(app, state) : undefined;
+  // Who stopped it may close the details, go to another page or load this one again: the way on stays in sight. Where the
+  // stop cannot be cleared yet, the sentence that says what to do does.
+  const clears = refusal(state, 'clear_stop') === undefined;
+  const inline = state.status === 'stopped' ? <ClearButton look="main inline" /> : undefined;
+  const stuck = state.status === 'stopped' && !clears;
+  const hot = isDown(state) && !stuck && state.cannot.stand === 'locked_hot' ? hottest(app, state) : undefined;
   if (hot?.joint.temperature) {
     const at = Math.round(hot.heat);
     const cool = hot.joint.temperature[1] - COOLER;
@@ -179,7 +184,7 @@ export function bannerNow(app: App): Banner | null {
       ? `You can stand up again in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
       : 'You can stand up again when it has cooled.';
     return {
-      key: 'hot', icon: 'warning', look: 'dark', title: `${hot.joint.title} overheated`, short: when,
+      key: 'hot', icon: 'warning', look: 'dark', title: `${hot.joint.title} overheated`, short: when, inline,
       body: (
         <>
           <p>The robot lay down to protect it. {when}</p>
@@ -202,7 +207,9 @@ export function bannerNow(app: App): Banner | null {
       state.last_stop && state.last_stop.reason !== 'restarted'
         ? clock(history.timeOf(state.last_stop.now))
         : undefined;
+    const lies = stop.lieDownFirst && refusal(state, 'lie_down') === undefined;
     return {
+      fixed: lies || !clears, inline,
       key: `stop ${stop.title}`, icon: stop.red ? 'warning' : 'octagon', look: stop.red ? 'red' : 'dark', title: stop.title, time: at,
       body: (
         <>
@@ -211,8 +218,11 @@ export function bannerNow(app: App): Banner | null {
           {failed}
         </>
       ),
-      acts: stop.lieDownFirst ? (
-        <LieButton look="main" />
+      acts: lies ? (
+        <>
+          <LieButton look="main" />
+          <MotorsOffButton />
+        </>
       ) : (
         <>
           <ClearButton />
@@ -305,7 +315,7 @@ export function BannerLine({ banner, open }: { banner: Banner | null; open: bool
       ) : (
         <div className="msgmain">{inner}</div>
       )}
-      {banner.inline}
+      {!open && banner.inline}
     </div>
   );
 }
@@ -366,12 +376,8 @@ function Next({ drive }: { drive: boolean }) {
   if (silent) return <Card title={silent.title} text={silent.more}><Open to={silent.link}>{silent.view}</Open></Card>; // prettier-ignore
   if (bodyUnknown(view)) return null;
   if (busyMoving(state)) return <Card title={<><Sign name="spin" />{state.playing === 'stand' ? 'Standing up...' : 'Lying down...'}</>} />; // prettier-ignore
-  if (state.status === 'stopped') {
-    const stop = stopInfo(view, info, faultList);
-    if (stop?.lieDownFirst) return <Card><LieButton look="main" /></Card>; // prettier-ignore
-    if (refusal(state, 'clear_stop') !== undefined) return <Card text={stop?.body} />;
-    return <Card><ClearButton /><FreeButton /></Card>; // prettier-ignore
-  }
+  // the banner has the button, or says what to do first
+  if (state.status === 'stopped') return app.controls.freesHand() ? <Card><FreeButton /></Card> : null; // prettier-ignore
   if (banner?.short) return <Card text={banner.short} />;
   const by = other(view);
   if (by)

@@ -143,7 +143,7 @@ export const SCENARIOS: Record<string, (server: FakeServer) => void> = {
   },
   slow: (server) => {
     server.robot.standNow();
-    server.delay = 120;
+    server.delay = 170;
   },
   tooSlow: (server) => {
     server.robot.standNow();

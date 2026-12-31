@@ -467,7 +467,16 @@ void Core::expire(Time now) {
   for (const ClientNumber number : silent) drop(number, now);
   if (authority_.permission && now >= authority_.permission->until) end_permission(reason::permission_ended, now);
   const auto over = authority_.over(now, status_ == Status::moving);
-  if (!over.empty()) lose_control(over, std::nullopt, now);
+  if (over.empty()) return;
+  if (status_ == Status::moving && authority_.holder && authority_.holder->who.kind == "page" &&
+      authority_.over(now, false).empty()) {
+    // A Wi-Fi holds a message up now and then. The robot comes to rest as always, and only the next press moves it
+    // again; but the person is still there, and need not take control anew.
+    armed_ = false;
+    settle(over, std::nullopt, now);
+    return;
+  }
+  lose_control(over, std::nullopt, now);
 }
 
 // ---------------------------------------------------------------- the rules of 10.4
