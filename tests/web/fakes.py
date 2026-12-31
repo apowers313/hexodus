@@ -2,12 +2,12 @@
 
 import asyncio
 import json
-from collections.abc import Callable
 from typing import Any
 
 import httpx
 from websockets.asyncio.client import ClientConnection, connect, unix_connect
 
+from patience import HANG, happens
 from rospider_os import clock, paths
 from rospider_os.messages import MAX_TO_GUARD, parse
 from rospider_os.messages.guard import GuardHello, RoundOnly, State, WebHello
@@ -19,6 +19,7 @@ KEY = "program-key-of-the-tests"
 ASSISTANT = "assistant-key-of-the-tests"
 OWNER_FILE = 'format = 1\nrobot = "rospider"\nboard = "laptop"\npower = "lipo-3s"\n'
 ROUND = 1 / 30
+until = happens
 
 
 class Guard:
@@ -137,7 +138,7 @@ class Robot:
             transport=httpx.AsyncHTTPTransport(uds=str(self.socket)),
             base_url="http://robot/api/v1/",
             headers=headers,
-            timeout=10,
+            timeout=HANG,
         )
         self._clients.append(client)
         return client
@@ -167,21 +168,13 @@ class Robot:
             await client.aclose()
 
 
-async def until(true: Callable[[], object], seconds: float = 5) -> None:
-    for _ in range(int(seconds * 100)):
-        if true():
-            return
-        await asyncio.sleep(0.01)
-    raise TimeoutError
-
-
 async def say(socket: ClientConnection, t: str, **fields: Any) -> None:
     await socket.send(json.dumps({"t": t, "v": 1} | fields))
 
 
-async def hear(socket: ClientConnection, t: str, seconds: float = 5, **fields: Any) -> dict[str, Any]:
+async def hear(socket: ClientConnection, t: str, **fields: Any) -> dict[str, Any]:
     """The next message of that type with those fields."""
-    async with asyncio.timeout(seconds):
+    async with asyncio.timeout(HANG):
         while True:
             message = json.loads(await socket.recv())
             parse("live.out", json.dumps(message), exact=True)

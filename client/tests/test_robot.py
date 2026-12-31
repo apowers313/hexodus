@@ -83,17 +83,17 @@ def test_state_and_description(robot: Robot, served: FakeRobot) -> None:
 
 
 @pytest.mark.parametrize(("rate", "rounds"), [(30, 30), (10, 10), (20, 20)])
-def test_states_come_at_the_rate_asked(
-    robot: Robot, monkeypatch: pytest.MonkeyPatch, rate: float, rounds: int
-) -> None:
+def test_states_come_at_the_rate_asked(robot: Robot, monkeypatch: pytest.MonkeyPatch, rate: float, rounds: int) -> None:
     """A second of the robot, whose rounds go on when the reader waits."""
     link = robot._link  # pyright: ignore[reportPrivateUsage]
-    monkeypatch.setattr(link, "_take_in", lambda _: None)
+
+    def nothing(_: object) -> None: ...
 
     def wait(done: Callable[[], object]) -> None:
         while not done():
             link.state = {**link.state, "round": link.state["round"] + 1, "now": link.state["now"] + ROUND}
 
+    monkeypatch.setattr(link, "_take_in", nothing)
     monkeypatch.setattr(link, "wait", wait)
     states = robot.states(rate)
     seen = [next(states) for _ in range(rounds + 1)]

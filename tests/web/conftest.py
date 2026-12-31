@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from tests.web.fakes import ASSISTANT, KEY, OWNER_FILE, PASSWORD, Guard, Robot, UpdateService, until
 
+from patience import HANG
 from rospider_os import paths, settings
 from rospider_os.messages.sensors import Form, Part
 from rospider_os.transport import SensorServer
@@ -62,7 +63,7 @@ async def robot(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator
     server = make_server(web)
     listener = local_listener(paths.web_socket(), web.door)
     tasks = [asyncio.create_task(web.shared.run()), asyncio.create_task(server.serve([listener]))]
-    await asyncio.wait_for(server.open.wait(), 5)
+    await asyncio.wait_for(server.open.wait(), HANG)
     robot = Robot(web, guard, updates, camera)
     await until(lambda: web.shared.round)
     yield robot

@@ -22,7 +22,8 @@ from tests.system.weak import weak_network
 from tests.web.fakes import KEY, PASSWORD, Guard, hear, say, until
 from websockets.asyncio.client import connect
 
-from rospider_os import clock, paths, settings
+from patience import HANG
+from rospider_os import paths, settings
 from rospider_os.messages.update import SetupResult
 from rospider_os.web import check, computer, display, door
 from rospider_os.web.__main__ import make_server, read_setup
@@ -79,7 +80,7 @@ async def test_the_program_starts_and_ends_in_good_order(secrets: Path, page: bo
     )  # fmt: skip
     try:
         loop = asyncio.get_running_loop()
-        async with asyncio.timeout(20):
+        async with asyncio.timeout(HANG):
             while await loop.sock_recv(systemd, 100) != b"READY=1":
                 pass
         key = {"Authorization": f"Bearer {KEY}"}
@@ -92,7 +93,7 @@ async def test_the_program_starts_and_ends_in_good_order(secrets: Path, page: bo
             await hear(live, "state")
             await until(lambda: guard.of("show"))
             program.send_signal(signal.SIGTERM)
-            async with asyncio.timeout(10):
+            async with asyncio.timeout(HANG):
                 assert await program.wait() == 0
         assert not paths.web_socket().exists()
         assert program.stderr
@@ -186,10 +187,11 @@ async def test_what_a_slow_viewer_sees_is_never_old(secrets: Path, secure: bool)
                 close_timeout=0.2,
             ) as live:  # fmt: skip
                 await say(live, "hello", rate=30)
-                ages = [clock.now() - (await hear(live, "state"))["now"] for _ in range(50)]
+                behind = [web.shared.round - (await hear(live, "state"))["round"] for _ in range(50)]
         plain.should_exit = True
         await task
-    assert max(ages) < 0.6, ages  # Q24: no queue older than 0.5 s, and the relay holds a little
+    # In rounds of the guard, which are as late as the rest. Q24: no queue older than 0.5 s; the relay holds a little.
+    assert max(behind) < 18, behind
 
 
 @pytest.mark.parametrize(("days", "ok"), [(825, True), (30, False)])
