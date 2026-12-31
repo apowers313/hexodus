@@ -702,6 +702,19 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
   triangle of a Warning, so nobody has to tell colors apart. "?" with a dashed outline means that there is no
   fresh value. The scale below has both pairs of limits marked and says what happens there. The choice
   stays until the page is closed.
+- **"Model" above the drawing** shows the robot in three dimensions, for the question that the flat drawing
+  leaves open: how does it stand or lie just now? It is a third way to show the same body, so it stands beside
+  the other two and not in the navigation. The page always begins with the drawing.
+  - It is made from the boxes, cylinders and spheres of `robot.urdf` and moves by the *measured* angles. The
+    body leans as the tilt sensor says. The floor lies level under the lowest part; one square is 5 cm.
+  - A part is striped when a joint between it and the body is only ordered to be there: not measured, or
+    not for 1.8 s. When the order is not known either, the part is left out. A line below names the servos.
+    Without the tilt the body is drawn level, and the line says so. With no joint known: "No data".
+  - Dragging turns it, the wheel enlarges it, a click on a part opens the same screen as in the drawing. Buttons do the same
+    for the keyboard, and "First view" goes back. No key belongs to it, because keys drive the robot. It
+    never turns by itself and does not glide, so there is nothing to switch off for reduced motion.
+  - Its program is fetched when it is opened, and it draws only when something changed. When the browser has no WebGL or the file does
+    not arrive, one sentence says so above the usual drawing.
 - **One card shows the action that works now**, never a list of steps:
 
 | The robot | The card |
@@ -1782,6 +1795,7 @@ Versions were read from the public registries on 2026-12-29 and confirmed by a s
 | Pictures | a second WebSocket: the page asks for the next picture and gets the newest JPEG, as the stack design does | an endless MJPEG stream leaks connections in Safari; a slow viewer delays nobody; pictures never share a line with state |
 | One schema | Pydantic models in the robot's web program are the source; FastAPI writes OpenAPI 3.1, and the JSON Schemas of the live messages stand beside it; openapi-typescript writes the browser's types; the assistant's tools read the same models | all three use the same schema dialect, so nothing is converted |
 | Body drawing, scan, top-down picture | a flat drawing with real buttons, made from the robot's description; plain canvas code for the scan | no library; the older ROS drawing libraries are stale |
+| Model in three dimensions | Babylon.js 9 (Apache-2.0), only the modules that are named in `scene.ts`, with a small shader of our own | the owner's choice. The usual material would add its shaders to what is fetched |
 | Charts | small line charts in our own canvas code, fed from the robot's record and then live | no chart library |
 | Recordings | the stack's recorder; MCAP files, offered for download | one open format that the open viewer Lichtblick reads on a desktop. The page shows a table of contents, so that nobody downloads to find out what a file holds |
 | HTTPS | a certificate that each robot makes for itself | section 5, row 1 |
@@ -1899,7 +1913,6 @@ zero changed files in the web interface for a new robot or board.
 | Saved motions, and editing walking styles | no screen needs them yet; the arm's poses stay | asked for |
 | Repeating a movement from the log | it would start motion with nothing pressed | never |
 | A button that pauses the live picture | a paused picture looks like a failed camera; Take picture gives a still | never, unless asked |
-| A 3-D view of the body | serves none of the jobs of section 2, and would show commanded angles as a moving robot | a job needs it |
 | Video better than single JPEGs (H.264 over WebRTC from a media server) | raising the camera's rate matters more | the JPEG path is measured and found too slow. Before that step, name the measure of "paused": the browser reports each frame it shows, to be compared with a frame count the robot sends |
 | Comparing sensors side by side; a chart library; a second data cache | no requirement asks for it; color and depth already stand side by side on the Camera page | asked for |
 | Search | ten entries need none | asked for |
