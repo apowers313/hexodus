@@ -368,7 +368,7 @@ sunlight are tests by name.
 | 16 | Light or dark | Apple: no switch inside the app. QGroundControl and a usability study: let people choose | Follow the system; offer Auto, Light and Dark; one "More contrast" look that the system setting switches on and that a person in the sun can switch on by hand in Settings, This computer |
 | 17 | Does the lidar cover the rear | It is blind behind, 120 to 240 degrees | The blind sector is drawn as "Blind spot", and walking backward is by steps or slow only |
 | 18 | May a page turn off the motors at any time | One view: yes, for a caught finger. Another: only after Stop | Only after Stop, which is always one press away. On an edge the robot refuses it, because it would fall |
-| 19 | The Esc key | Esc as Stop (safety practice; Spot's keyboard example); or Esc closes what is open (the W3C dialog pattern: "Closes the dialog"). NVDA uses Esc to change its mode | Motion decides. While the robot moves, Esc is Stop. At rest it closes what is open; with nothing open it is Stop on the page in control. Stop is also the first stop of the Tab order |
+| 19 | The Esc key | Esc as Stop (safety practice; Spot's keyboard example); or Esc closes what is open (the W3C dialog pattern: "Closes the dialog"). NVDA uses Esc to change its mode | Motion and control decide. While the robot moves, or anybody but this page is in control, Esc is Stop: a program may pause and go on at any moment. At rest it closes what is open; with nothing open it is Stop on the page in control. Stop is also the first stop of the Tab order |
 | 20 | A page that is hidden | Keep control while the tab is in the background, for long sessions; or give it up, as Spot does for a backgrounded app and BlueOS and Cockpit do out of focus | A hidden page lets go of every motion control and gives up control. The cost to long sessions is taken away in other ways (section 12.8) |
 | 21 | Where a chart's data comes from | Kept in the browser; or read from the robot | From the recorder's ring on the robot first, then live, so the rise that caused a fault is on the chart when it is opened |
 | 22 | Deleted recordings | A trash kept 30 days; or none, because deleting must free space | No trash. "Deleted" with "Undo" stays until the next action or until the page is left; then the space is free |
@@ -605,9 +605,11 @@ Rules:
   Stop cannot leave the window, also at 400% zoom.
 - Keyboard: Stop is the first stop of the Tab order on every screen, and a "Skip to content" link
   follows it. Esc and Space send Stop whenever the robot moves, whoever moves it, for a second after, and as long as the page does not
-  know. At rest, Esc closes a pop-over or dialog
+  know. They also do so whenever somebody else is in control (a program, the assistant, another computer), even while the robot pauses and
+  while something is open: it may go on at any moment, and a Stop key must never seem to work and do nothing. At rest,
+  with this page or nobody in control, Esc closes a pop-over or dialog
   that is open; with nothing open it sends Stop on the page in control, and on any page while a
-  Stop is unconfirmed or the connection is lost. The tooltip reads "Stop (Esc)". At rest Space
+  Stop is unconfirmed or the connection is lost. The tooltip reads "Stop (Esc)". Then Space
   does nothing.
 - Stop is not shown before sign-in.
 
@@ -669,6 +671,8 @@ that people do not learn to ignore the place. It shows one thing, the highest of
   the earlier one is done.
 - **Changing screens never moves the robot and never gives or takes control.** Leaving Drive while
   an arrow is pressed counts as letting go.
+- **Every screen has its own browser title**, such as "Sounds - robot-7f3a - ROSpider OS", and one main heading. Where the screen
+  shows none, because the navigation names it, the heading is only read out.
 - **Landmarks and headings** mark the bar, the navigation and the content. The body drawing is
   one stop of the Tab order. Inside it Up and Down go from part to part, Left and Right also to each servo.
 
@@ -717,8 +721,9 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
   - A part is striped when a joint between it and the body is only ordered to be there: not measured, or
     not for 1.8 s. When the order is not known either, the part is left out. A line below names the servos.
     Without the tilt the body is drawn level, and the line says so. With no joint known: "No data".
-  - Dragging turns it, the wheel enlarges it, a click on a part opens the same screen as in the drawing. Buttons do the same
-    for the keyboard, and "First view" goes back. No key belongs to it, because keys drive the robot. It
+  - Dragging turns it, the wheel enlarges it, a click on a part opens the same screen as in the drawing. One row of buttons does it
+    for the keyboard: "Rotate", "From above" or "From the side", "Zoom in", "Zoom out", and "First view", which goes back. The model is only
+    as high as the window leaves room for, so that this row is in sight at 1366 x 640, under a banner too. No key belongs to it, because keys drive the robot. It
     never turns by itself and does not glide, so there is nothing to switch off for reduced motion.
   - Its program is fetched when it is opened, and it draws only when something changed. When the browser has no WebGL or the file does
     not arrive, one sentence says so above the usual drawing.
@@ -729,6 +734,8 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 |---|---|
 | motors off | "Hold to stand up" |
 | standing | "Drive" and "Hold to lie down" |
+| motors on, neither standing nor moving, as after a stop while it stood up | "Lie down first, then stand up.", "Hold to lie down" |
+| standing, this page not in control, over a connection too slow to drive | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router.", "Hold to lie down" |
 | another computer moves it | "Laptop is driving", "Take control" |
 | the assistant is in control | "Assistant is in control until 14:30", "Take control" |
 | stopped, banner closed | "Clear stop" |
@@ -820,7 +827,7 @@ its button; on another screen it says where the button is. "All keys", or "?", s
 - **Everything ends** with: STOP, a right click, a key with Ctrl, Cmd or Alt, another window in front, a hidden page, another screen,
   a changed window size, a lost or slow connection, lost control. No release is needed for that, and nothing goes on by itself
   afterward. The next press of a key works at once: the keys stay on. "Keys" is a switch for those who want none.
-- **Space is STOP** while the robot moves or has moved within the last second, and else does nothing. It never presses a
+- **Space is STOP** while the robot moves or has moved within the last second, and whenever somebody else is in control. Else it does nothing. It never presses a
   button that moves the robot; Enter does. A click with the mouse leaves the keyboard on no button, and the page itself
   never puts it on one that moves the robot.
 - **Other keyboards**: a letter counts as printed on the button; where the keys give other letters (Cyrillic, Greek), by its
@@ -922,6 +929,7 @@ same page, because the camera shows what the gripper reaches for.
  [Turn off arm motors...]     only while stopped
 ```
 
+- "Hold to lie down" stands beside the speed, above the hints, and in a low window the two pictures are lower: so it is in sight at 1366 x 640.
 - The group "Arm and camera" is the one of Drive, with the same keys. Walking and body keys say here that they are on Drive.
 - The picture shows the robot from the side of its arm: right is where the arm points, so the arm is never seen shortened.
 - **The picture follows the measured angles, and every servo of the arm is a button in it**, with its number, as on Legs. The two

@@ -32,6 +32,7 @@ function colorsOf(el: HTMLElement): Colors {
 }
 const TURN = Math.PI / 6;
 const CLOSER = 1.25;
+const HALF = Math.PI; // more than there is: up or down to the end
 
 export function Model({ lit, setLit, fail }: ModelProps) {
   const app = useApp();
@@ -53,6 +54,7 @@ export function Model({ lit, setLit, fail }: ModelProps) {
   const [first, setFirst] = useState<Eye>();
   if (!first && model && wide) setFirst(firstEye(model, wide));
   const eye = own ?? first;
+  const high = !!eye && eye.above > 1;
 
   const [colors, setColors] = useState<Colors>();
   const lost = useEffectEvent(fail);
@@ -171,10 +173,10 @@ export function Model({ lit, setLit, fail }: ModelProps) {
       </div>
       {model && notes(info, model).map((note) => <p key={note}>{note}</p>)}
       <div className="two" role="group" aria-label="View of the model">
-        <Button act={() => look((eye) => turned(eye, TURN, 0))}>Rotate left</Button>
-        <Button act={() => look((eye) => turned(eye, -TURN, 0))}>Rotate right</Button>
-        <Button act={() => look((eye) => turned(eye, 0, TURN / 2))}>From higher</Button>
-        <Button act={() => look((eye) => turned(eye, 0, -TURN / 2))}>From lower</Button>
+        <Button act={() => look((eye) => turned(eye, TURN, 0))}>Rotate</Button>
+        <Button act={() => look((eye) => turned(eye, 0, high ? -HALF : HALF))}>
+          {high ? 'From the side' : 'From above'}
+        </Button>
         <Button act={() => look((eye, first) => nearer(eye, CLOSER, first))}>Zoom in</Button>
         <Button act={() => look((eye, first) => nearer(eye, 1 / CLOSER, first))}>Zoom out</Button>
         <Button

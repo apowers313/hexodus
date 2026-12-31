@@ -13,7 +13,7 @@ import {
   refusal,
   sentence,
 } from '../robot/words.ts';
-import { type App, ready, useApp } from './app.ts';
+import { type App, ready, slow, useApp } from './app.ts';
 import { Button, Hold, Open } from './buttons.tsx';
 import { Sign } from './signs.tsx';
 
@@ -404,10 +404,17 @@ function Next({ drive }: { drive: boolean }) {
     if (why === undefined) return <Card><StandButton /></Card>; // prettier-ignore
     return <Card text={sentence({ error: why }, info)} />;
   }
-  if (state.posture !== 'standing') return <Card><LieButton look="main" /></Card>; // prettier-ignore
+  // standing up was stopped halfway
+  if (state.posture !== 'standing') return <Card text="Lie down first, then stand up."><LieButton look="main" /></Card>; // prettier-ignore
   const waits = !view.inControl && banner?.inline !== undefined;
+  const text =
+    !view.inControl && slow(view)
+      ? `${slow(view)}. Move closer to the robot or your Wi-Fi router.`
+      : waits
+        ? 'Nobody is in control. Press "Keep standing", above, to take control.'
+        : undefined;
   return (
-    <Card text={waits ? 'Nobody is in control. Press "Keep standing", above, to take control.' : undefined}>
+    <Card text={text}>
       {!drive && ready(app) && (
         <Open to="/drive" look="main">
           Drive

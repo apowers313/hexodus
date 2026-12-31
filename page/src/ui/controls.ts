@@ -268,13 +268,14 @@ export class Controls {
 
   /**
    * Something moves, or did within the last second: by the robot's own report, whoever moves it, or because a control of
-   * this page is on. Esc and Space both ask this and nothing else.
+   * this page is on. While somebody else is in control it may move at any moment, so a pause counts as moving. Esc and
+   * Space both ask this and nothing else.
    */
   moving(): boolean {
     const { view } = this.robot;
     if (view.link !== 'on' || !view.state || this.motion || view.stop) return true; // not known is not at rest
     if (view.state.status === 'stopped') return false;
-    return this.robotMoves(view.state) || this.now() - this.movedAt < 1000;
+    return this.robotMoves(view.state) || other(view) !== null || this.now() - this.movedAt < 1000;
   }
   private robotMoves = (state: State | undefined) =>
     state !== undefined && (['moving', 'settling', 'lying_down'].includes(state.status) || state.playing !== undefined);

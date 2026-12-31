@@ -10,6 +10,14 @@ test('after a reload the place of the controls says how to get them', async ({ p
   await page.reload();
   await expect(card).toContainText('Nobody is in control.');
 });
+test('over a connection too slow to drive, the place of the controls says so', async ({ page, open }) => {
+  for (const path of ['/drive', '/']) {
+    await open(path, 'tooSlow');
+    const card = page.locator('.next');
+    await expect(card).toContainText('Connection too slow to drive. Move closer to the robot or your Wi-Fi router.');
+    await expect(card).not.toContainText('Press "Keep standing"');
+  }
+});
 test('a robot that was halted while it stood up is not said to have its motors off', async ({ page, open, server }) => {
   const { robot } = server;
   await open('/', 'lying');
@@ -23,6 +31,7 @@ test('a robot that was halted while it stood up is not said to have its motors o
   await expect(page.locator('.bar .st')).toHaveText('Motors on');
   expect(robot.posture).toBe('lying');
   await expect(page.getByRole('button', { name: 'Hold to lie down' })).toBeVisible();
+  await expect(page.locator('.next')).toContainText('Lie down first, then stand up.');
   await expect(page.locator('.parts')).not.toContainText('Motors off');
 });
 test('the robot stops for a blocked joint: what to do is in sight, on every page', async ({ page, open, server }) => {
