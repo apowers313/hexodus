@@ -73,6 +73,29 @@ it.each([
   const state = view.state && { ...view.state, warnings: [{ code, part }] };
   expect(faultsNow({ ...view, state }, line.robot.info, { mistakes: [] })[0]?.more).toBe(more);
 });
+it('names every servo whose motor is off, not only the first', async () => {
+  await words('standing');
+  const { view } = line.live;
+  const warnings = ['rm_hip', 'rm_upper', 'rm_lower'].map((part) => ({ code: 'motor_off', part }));
+  const state = view.state && { ...view.state, warnings };
+  const faults = faultsNow({ ...view, state }, line.robot.info, { mistakes: [] });
+  expect(faults.map((f) => f.more)).toEqual(['Check servos 12, 10 and 8 before standing up.']);
+});
+it('tells the number with a refusal, a failed leg and an exchanged servo', async () => {
+  await words('legFailed');
+  const { info } = line.robot;
+  expect(sentence({ error: 'joint_silent', part: 'lm_hip' }, info)).toBe(
+    "Left middle hip doesn't respond. Check the cable of servo 11.",
+  );
+  const { view } = line.live;
+  const state = view.state && { ...view.state, posture: 'lying' as const, force: 'limp' as const };
+  const failed = faultsNow(view, info, { mistakes: [] });
+  expect(stopInfo({ ...view, state }, info, failed)?.body).toBe(failed[0]?.more);
+  const other = view.state && { ...view.state, warnings: [{ code: 'servo_exchanged', part: 'rr_lower' }] };
+  expect(faultsNow({ ...view, state: other }, info, { mistakes: [] })[0]?.title).toBe(
+    'Right rear knee (servo 14) has another servo',
+  );
+});
 it('names the servo that stopped the robot by its number', async () => {
   await words('blocked');
   const { view } = line.live;

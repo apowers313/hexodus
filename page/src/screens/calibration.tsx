@@ -4,10 +4,11 @@ import type { JointInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import { api, Refused } from '../robot/api.ts';
 import { isMeasured, jointsOf, raw, type Spans, tiltOf, widen } from '../robot/calibration.ts';
-import { deg, isDown, jointOf, other } from '../robot/words.ts';
+import { deg, isDown, jointOf, numbered, other } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
 import { LieButton, NextStep } from '../ui/banner.tsx';
 import { BodyDrawing, LimbDrawing } from '../ui/body.tsx';
+import { ServoNumber } from '../ui/servo.tsx';
 import { Button } from '../ui/buttons.tsx';
 import { RestartButton, said } from './settings.tsx';
 
@@ -106,7 +107,7 @@ export function CalibrationScreen() {
       const off = part === undefined ? undefined : joints[part]?.zero;
       setWrong(
         joint && off !== undefined
-          ? `${joint.title} is ${deg(Math.abs(off)) || 1} deg off. Correct it, then set the pose again.`
+          ? `${numbered(joint)} is ${deg(Math.abs(off)) || 1} deg off. Correct it, then set the pose again.`
           : said(error),
       );
     }
@@ -195,7 +196,10 @@ export function CalibrationScreen() {
                   <tr key={leg.title}>
                     <td>{leg.title}</td>
                     {leg.joints.map((j) => (
-                      <td key={j.name}>{cell(j)}</td>
+                      <td key={j.name}>
+                        <ServoNumber joint={j} />
+                        {cell(j)}
+                      </td>
                     ))}
                   </tr>
                 ))}
@@ -212,6 +216,7 @@ export function CalibrationScreen() {
                     <tr>
                       {three.map((j) => (
                         <th key={j.name} scope="col">
+                          <ServoNumber joint={j} />
                           {j.title}
                         </th>
                       ))}
@@ -243,7 +248,7 @@ export function CalibrationScreen() {
         <p>Turn all legs and the limb until they look like this.</p>
         {info.legs.length > 0 && (
           <div className="zeropic">
-            <BodyDrawing info={info} />
+            <BodyDrawing info={info} legsOnly />
           </div>
         )}
         {others.length > 0 && (

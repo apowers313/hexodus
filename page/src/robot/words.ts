@@ -43,6 +43,15 @@ const servoIn = (info: RobotInfo, name: string | undefined) => {
   const servo = jointOf(info, name)?.servo;
   return servo === undefined ? lower(jointTitle(info, name)) : `servo ${servo}`;
 };
+/** Several of them: "servos 5, 3 and 1". */
+function servosIn(info: RobotInfo, names: string[]): string {
+  const numbers = names.flatMap((name) => jointOf(info, name)?.servo ?? []);
+  if (names.length < 2 || numbers.length < names.length) return names.map((name) => servoIn(info, name)).join(', ');
+  return `servos ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)}`;
+}
+/** "Left front knee (servo 1)", where the title comes first. */
+export const numbered = (joint: { title: string; servo?: number }) =>
+  joint.servo === undefined ? joint.title : `${joint.title} (servo ${joint.servo})`;
 /** Joints that may be moved one by one: the limb and its gripper. */
 export const isLimb = (info: RobotInfo, joint: string) => jointOf(info, joint)?.direct === true;
 export const linkOf = (info: RobotInfo, joint: string) => `/${isLimb(info, joint) ? 'limb' : 'legs'}/${joint}`;
@@ -243,7 +252,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         break;
       }
       case 'servo_exchanged':
-        add(code, 'caution', several ? `${list.length} servos are not those that were calibrated` : `${title} has another servo`,
+        add(code, 'caution', several ? `${list.length} servos are not those that were calibrated` : `${joint ? numbered(joint) : title} has another servo`,
           'The robot moves all the same. Calibrate again for exact angles.', { link: '/calibration', view: 'Calibrate' }); // prettier-ignore
         break;
       case 'motor_off': {
@@ -252,7 +261,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
           code + title,
           'warning',
           `${leg ? leg.title + ' leg' : title} failed`,
-          `Check ${servoIn(info, first?.part)} before standing up.`,
+          `Check ${servosIn(info, parts)} before standing up.`,
           at,
         );
         break;
@@ -352,7 +361,7 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
     return {
       red: true,
       title: `Stopped: ${lower(failed.title)}`,
-      body: down ? 'Check it before standing up.' : 'The robot is standing without it and may fall.',
+      body: down ? failed.more : 'The robot is standing without it and may fall.',
       link: down ? { to: failed.link, label: failed.view } : undefined,
       lieDownFirst: !down,
     };
@@ -450,7 +459,8 @@ export function sentence(
       return `${title} can't go that far. Its limits are ${deg(allowed[0])} and ${deg(allowed[1])} deg.`;
     if (error === 'locked_hot') return `${title} is too hot. Let it cool first.`;
     if (error === 'joint_moving') return `${title} is still moving. Let it come to rest, then try again.`;
-    if (error === 'joint_silent' || error === 'part_missing') return `${title} doesn't respond. Check its cable.`;
+    if (error === 'joint_silent' || error === 'part_missing')
+      return `${title} doesn't respond. Check the cable of ${servoIn(info, part)}.`;
   }
   const known = (errors.errors as Record<string, { text: string }>)[error]?.text;
   return REFUSED[error] ?? result.message ?? known ?? "That didn't work. Try again.";

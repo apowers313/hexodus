@@ -121,9 +121,16 @@ function Hand({ from: [x, y], to, half }: { from: Dot; to: Dot; half: number }) 
 
 // ---------------------------------------------------------------- from above
 
-export function BodyDrawing({ info, here, ...marks }: { info: RobotInfo; here?: [number, number] } & Marks) {
+/** `legsOnly`: without arm and camera. */
+export function BodyDrawing({
+  info,
+  here,
+  legsOnly,
+  ...marks
+}: { info: RobotInfo; here?: [number, number]; legsOnly?: boolean } & Marks) {
   const { k, legs, arm, tip, camera, scanner } = useAbove(info);
   const { lit = '', bad, looks } = marks;
+  const whole = !looks && !legsOnly;
   const isLit = (part: string) => (lit === part || (lit === 'legs' && part.includes('-')) ? 'lit' : '');
   const bones = arm.filter((s) => !jointOf(info, s.joint)?.opening);
   const [base, wrist] = [bones[0]?.at, bones.at(-1)?.at];
@@ -145,7 +152,7 @@ export function BodyDrawing({ info, here, ...marks }: { info: RobotInfo; here?: 
           <circle className="lid2" r={12} />
         </g>
       )}
-      {!looks && base && wrist && (
+      {whole && base && wrist && (
         <g className={`part ${isLit('limb')}`}>
           {/* From above its servos lie over each other, so they are drawn from the side only. */}
           <circle className={`turn ${armLevel}`} cx={base[0]} cy={base[1]} r={25} />
@@ -154,7 +161,7 @@ export function BodyDrawing({ info, here, ...marks }: { info: RobotInfo; here?: 
           <path className="bone2" d={path(bones.map((s) => s.at))} />
         </g>
       )}
-      {!looks && camera && (
+      {whole && camera && (
         <g className={`part ${isLit('camera')}`} transform={`translate(${camera.join(' ')})`}>
           <rect className="cbody" x={-38} y={-9.5} width={76} height={19} rx={5} />
           <circle className="lens" cx={-24} r={5} />

@@ -856,8 +856,8 @@ same page, because the camera shows what the gripper reaches for.
  Settings >   Log >   Developer details >
 ```
 
-The drawing, poses and gripper are in the main pane, and the camera tile and the joints in the side
-pane, all on screen together.
+The drawing, the poses and the details of the chosen servo are in the main pane, and the camera tile and the
+joints in the side pane. In a window 900 pixels high the values of a servo that was clicked are on screen.
 
 - **The drawing follows the measured angles.** It looks at right angles to where the arm reaches: when the base
   turns, the robot below it turns in the picture, and the word at the right end says where the arm points. So the six
@@ -1319,7 +1319,7 @@ values.
 | level again | "Stopped: robot is level again" | "Make sure all six feet are on the ground, then clear the stop." | Clear stop; Hold to lie down; Turn off motors... |
 | tilted before, and the tilt sensor fell silent | red: "Stopped: robot was tilted" | "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level." | Clear stop; Hold to lie down; Turn off motors... |
 | servo check failed | red: "Stopped: servo 7 didn't respond" | "Check servo 7, then clear the stop." | Clear stop; View servo; Hold to lie down; Turn off motors... |
-| a leg failed | red: "Stopped: right middle leg failed" | "The robot is standing on five legs and may fall." Once lying: "Check the right middle leg before standing up." | Hold to lie down. Once lying: Clear stop; View leg |
+| a leg failed | red: "Stopped: right middle leg failed" | "The robot is standing on five legs and may fall." Once lying: "Check servo 8 before standing up." | Hold to lie down. Once lying: Clear stop; View leg |
 | a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Something may be pressing against servo 14. Move the robot free, then clear the stop." | Clear stop; View leg; Hold to lie down; Turn off motors... |
 | a servo is silent | red: "Stopped: left middle hip isn't responding" | "Check the cable of servo 11." | Hold to lie down; View leg |
 
@@ -1408,7 +1408,7 @@ events are shown in the computer's own time.
 | Servo hot, a leg | "Left front knee overheated". "The robot lay down to protect it. You can stand up again in about 6 minutes." With a progress bar, "71 C, ready at 65 C". If a stop is also in force: "The robot is also stopped." [Clear stop] |
 | Servo hot, the end of the limb | "Wrist motor overheated (66 C). The limb is resting." |
 | The same fault a third time in an hour | in its details: "Third time in an hour. Turn off the robot and check the leg." |
-| Another servo than the one calibrated | "Left front knee has another servo". "The robot moves all the same. Calibrate again for exact angles." [Calibrate] |
+| Another servo than the one calibrated | "Left front knee (servo 1) has another servo". "The robot moves all the same. Calibrate again for exact angles." [Calibrate] |
 | The assistant asks | "Assistant wants to move the robot". "It can stand up, walk and lie down. Its reason: 'walk to the kitchen door'" [Not now] [Allow for 10 minutes] |
 | Command refused | short note: "The limb can't reach 31 cm. Its limit is 28 cm." |
 | A dimmed control, clicked | short note: "Set the speed to Slow to walk backward" |

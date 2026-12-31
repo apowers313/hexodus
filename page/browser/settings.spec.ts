@@ -62,7 +62,7 @@ test('calibrates from the first step to the restart', async ({ page, open, serve
   robot.measured[2] = 0.07;
   await page.waitForTimeout(300);
   await page.getByRole('button', { name: 'Set pose' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Left front knee is 4 deg off' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Left front knee (servo 1) is 4 deg off' })).toBeVisible();
   robot.measured[2] = 0.005;
   await page.waitForTimeout(300);
   await page.getByRole('button', { name: 'Set pose' }).click();

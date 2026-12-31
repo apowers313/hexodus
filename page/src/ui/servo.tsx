@@ -104,6 +104,10 @@ export function ServoCard({ joint, i }: { joint: JointInfo; i: number }) {
   );
 }
 
+/** The number in a circle, as in the drawings. */
+export const ServoNumber = ({ joint: { servo } }: { joint: JointInfo }) =>
+  servo === undefined ? null : <i className="no">{servo}</i>;
+
 /** The number of a servo and its temperature, or its angle where it tells no temperature. A click shows it in detail. */
 export function ServoCell({ joint, i, selected }: { joint: JointInfo; i: number; selected: boolean }) {
   const app = useApp();
@@ -124,7 +128,7 @@ export function ServoCell({ joint, i, selected }: { joint: JointInfo; i: number;
       aria-current={selected ? 'true' : undefined}
       onClick={() => go(linkOf(info, joint.name))}
     >
-      {joint.servo !== undefined && <i className="no">{joint.servo}</i>}
+      <ServoNumber joint={joint} />
       {value}
       {fault && <Mark level={fault.level} word={false} />}
     </button>

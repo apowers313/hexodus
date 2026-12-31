@@ -386,16 +386,23 @@ async def test_the_check_names_what_is_wrong(robot: Robot) -> None:
     robot.camera.publish(b"x", clock.now())
     silent = {"code": "part_missing", "part": "lf_hip"}  # its last angle is still in the state
     robot.guard.fields = {
-        "warnings": [silent, {"code": "no_tilt"}, {"code": "motion_missing"}, {"code": "battery_low"}]
+        "warnings": [
+            silent,
+            {"code": "no_tilt"},
+            {"code": "motion_missing"},
+            {"code": "battery_low"},
+            {"code": "servo_exchanged", "part": "rr_lower"},
+        ]
     }
     await until(lambda: robot.web.shared.state.warnings)
     (paths.run_dir() / "host-update").touch()
     items = {i.name: i for i in http.CheckReport.model_validate_json((await page.get("check")).content).items}
     wrong = {name for name, item in items.items() if item.ok is False}
     assert wrong - {"clock", "storage"} == {
-        "joints", "tilt", "motion", "battery", "sensor_scan", "host",
+        "joints", "tilt", "motion", "battery", "sensor_scan", "host", "calibration",
     }  # fmt: skip
     assert "Left front hip (servo 5)" in items["joints"].text and items["sensor_camera"].ok
+    assert "Right rear knee (servo 14)" in items["calibration"].text
     assert all(items[name].fix for name in wrong)
     await robot.guard.close()
     await until(lambda: not robot.web.shared.round)
