@@ -1,6 +1,6 @@
 // A robot that is only a program: it answers like the real one and moves like it, for development and tests of the page.
 // It follows the rules of the guard as far as the page can see them. It is no model of physics.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import type { RobotInfo } from '../src/contract/http.ts';
 import type { LiveIn, Wish } from '../src/contract/live.in.ts';
 import type {
@@ -13,7 +13,7 @@ import type {
   State,
   StopRecord,
 } from '../src/contract/live.out.ts';
-import { place, readUrdf, type Shape } from '../src/robot/shape.ts';
+import { type Drawn, place, readUrdf, type Shape, withModel } from '../src/robot/shape.ts';
 import { isFree, look, type Stand, turn } from './room.ts';
 
 interface Keyframe {
@@ -68,6 +68,9 @@ const det = (a: number[], b: number[], c: number[]) => {
 export class FakeRobot {
   readonly shape: Shape;
   readonly urdf: string;
+  /** what it looks like; a robot without model.json has only the simple shapes */
+  readonly drawn: Drawn | undefined;
+  readonly looks: Shape;
   readonly dt: number;
   readonly clients = new Map<number, Client>();
   readonly boot = Math.random().toString(16).slice(2, 10);
@@ -138,6 +141,9 @@ export class FakeRobot {
     this.file = JSON.parse(readFileSync(new URL('robot.json', folder), 'utf8')) as RobotFile;
     this.urdf = readFileSync(new URL('robot.urdf', folder), 'utf8');
     this.shape = readUrdf(this.urdf);
+    const model = new URL('model.json', folder);
+    this.drawn = existsSync(model) ? (JSON.parse(readFileSync(model, 'utf8')) as Drawn) : undefined;
+    this.looks = this.drawn ? withModel(this.shape, this.drawn) : this.shape;
     const { file } = this;
     this.dt = 1 / file.rounds_per_second;
     const power = Object.values(file.power).find((p) => p.battery) ?? { battery: false };

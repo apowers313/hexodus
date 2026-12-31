@@ -25,7 +25,8 @@ NEW = "another long password"
 # What the table of section 12.3 says: who besides a signed-in page.
 PROGRAM_TOO = {"GET /computer", "POST /display", "GET /media", "GET /media/{name}", "GET /media/{name}/cover"}
 ASSISTANT_TOO = {
-    "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "POST /stop", "GET /sensors/{name}/{kind}",
+    "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "GET /robot/model", "POST /stop",
+    "GET /sensors/{name}/{kind}",
     "POST /media/picture", "GET /video", "POST /video", "POST /video/end", "GET /meters",
 }  # fmt: skip
 ANYBODY = {"GET /session", "POST /login", "POST /setup"}
@@ -111,6 +112,10 @@ async def test_state_and_robot(robot: Robot) -> None:
     assert {s.name for s in info.sensors} == {"scan", "camera"}
     urdf = await program.get("robot/urdf")
     assert urdf.text.startswith("<") and "xml" in urdf.headers["content-type"]
+    model = await program.get("robot/model")
+    assert model.headers["content-encoding"] == "gzip" and len({p.get("servo") for p in model.json()["parts"]}) == 25
+    plain = await program.get("robot/model", headers={"Accept-Encoding": "identity"})
+    assert "content-encoding" not in plain.headers and plain.json() == model.json()
     computer = http.ComputerInfo.model_validate_json((await program.get("computer")).content)
     assert computer.title == "Laptop or test server" and computer.memory[0] < computer.memory[1]
 

@@ -25,6 +25,12 @@ def urdf_text(name: str) -> str:
     return (robot_dir(name) / "robot.urdf").read_text(encoding="utf-8")
 
 
+def model_text(name: str) -> str | None:
+    """model.json of that robot: what it looks like, for people. A robot can do without."""
+    path = robot_dir(name) / "model.json"
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
 def as_json(robot: RobotFile, urdf: str) -> str:
     """robot.json: every value of the checked file, defaults filled in, names in pose lists written out.
 

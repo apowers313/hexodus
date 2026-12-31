@@ -3,7 +3,18 @@
 // at 0, x is ahead of the robot, y to its left, z up.
 import type { RobotInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
-import { inward, mul, outward, place, type Place, rolled, type Shape, type Vec, type Visual } from './shape.ts';
+import {
+  childOf,
+  inward,
+  mul,
+  outward,
+  place,
+  type Place,
+  rolled,
+  type Shape,
+  type Vec,
+  type Visual,
+} from './shape.ts';
 import { jointOf, linkOf, servoOf, upper } from './words.ts';
 
 /** `ordered`: nobody has measured it of late, but the servo was told to be there. */
@@ -32,7 +43,8 @@ function sureOf(info: RobotInfo, state: State, joint: string): [Sure, number] {
   return typeof told === 'number' ? ['ordered', told] : ['unknown', 0];
 }
 /** Half of the height of a shape as it is turned now. */
-function rise({ form, half, turn: [, , z] }: Visual): number {
+function rise({ form, half, mesh, turn: [, , z] }: Visual): number {
+  if (mesh) return -mesh.points.reduce((low, p) => Math.min(low, z[0] * p[0] + z[1] * p[1] + z[2] * p[2]), 0);
   if (form === 'sphere') return half[2];
   if (form === 'cylinder') return half[2] * Math.abs(z[2]) + half[0] * Math.hypot(z[0], z[1]);
   return half[0] * Math.abs(z[0]) + half[1] * Math.abs(z[1]) + half[2] * Math.abs(z[2]);
@@ -133,6 +145,10 @@ export function belongings(info: RobotInfo, shape: Shape): Map<string, Belongs> 
   return out;
 }
 
+/** A servo belongs to the joint that it turns, though it is screwed to the link before. */
+export const belongsTo = (own: Map<string, Belongs>, shape: Shape, { servo, link }: Visual): Belongs | undefined =>
+  own.get(servo === undefined ? link : childOf(shape, servo));
+
 // ---------------------------------------------------------------- the eye
 
 /** From where somebody looks. `around`: 0 from ahead of the robot, a quarter turn from its left. */
@@ -188,19 +204,42 @@ export function seenAt(eye: Eye, wide: number, point: Vec): [number, number] | u
   const k = -z * Math.tan(HALF_VIEW);
   return z < 0 ? [x / (k * wide), y / k] : undefined;
 }
-/** The link that is seen at this place of the picture. */
-export function linkAt(model: Model, eye: Eye, wide: number, [x, y]: readonly [number, number]): string | undefined {
+/** How far along `way` it meets the outside of a triangle. */
+function meets(from: Vec, way: Vec, a: Vec, b: Vec, c: Vec): number {
+  const less = (p: Vec, q: Vec): Vec => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+  const cross = (p: Vec, q: Vec): Vec => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+  const dot = (p: Vec, q: Vec) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const [ab, ac, to] = [less(b, a), less(c, a), less(from, a)];
+  const out = cross(ab, ac);
+  const down = -dot(way, out);
+  if (down <= 0) return Infinity;
+  const aside = cross(to, way);
+  const [u, v] = [dot(ac, aside) / down, -dot(ab, aside) / down];
+  return u >= 0 && v >= 0 && u + v <= 1 ? dot(to, out) / down : Infinity;
+} // prettier-ignore
+/** The part that is seen at this place of the picture. */
+export function partAt(model: Model, eye: Eye, wide: number, [x, y]: readonly [number, number]): Part | undefined {
   const from = eyePlace(eye);
   const k = Math.tan(HALF_VIEW);
   const way = outward({ at: [0, 0, 0], turn: from.turn }, [x * k * wide, y * k, -1]);
-  let found: { link: string; far: number } | undefined;
-  for (const { link, half, ...at } of model.parts) {
+  let found: { part: Part; far: number } | undefined;
+  for (const part of model.parts) {
+    const { half, mesh, ...at } = part;
     const a = inward(at, from.at);
     const d = inward({ at: [0, 0, 0], turn: at.turn }, way);
     // between the two planes of each pair at once is within the box
     const pairs = ([0, 1, 2] as const).map((n) => [(-half[n] - a[n]) / d[n], (half[n] - a[n]) / d[n]].sort((p, q) => p - q));
     const [into, out] = [Math.max(...pairs.map((p) => p[0] ?? 0)), Math.min(...pairs.map((p) => p[1] ?? 0))];
-    if (into <= out && into > 0 && into < (found?.far ?? Infinity)) found = { link, far: into };
+    if (into > out || into <= 0 || into >= (found?.far ?? Infinity)) continue;
+    let far = into;
+    if (mesh) {
+      far = Infinity;
+      for (const face of mesh.faces) {
+        const [p, q, r] = face.map((n) => mesh.points[n]);
+        if (p && q && r) far = Math.min(far, meets(a, d, p, q, r));
+      }
+    }
+    if (far < (found?.far ?? Infinity)) found = { part, far };
   }
-  return found?.link;
+  return found?.part;
 } // prettier-ignore

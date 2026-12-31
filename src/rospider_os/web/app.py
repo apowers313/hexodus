@@ -1,6 +1,7 @@
 """All addresses of the web program: /api/v1 and the page (section 12.3)."""
 
 import asyncio
+import gzip
 import json
 import logging
 import platform
@@ -70,6 +71,8 @@ class Web:
         self.info = robot_info(joined, self.robot)
         self.short = address.is_short()
         self.urdf = robotfile.urdf_text(joined.owner.robot)
+        model = robotfile.model_text(joined.owner.robot)
+        self.model = gzip.compress(model.encode(), mtime=0) if model else b""  # a quarter of the way over a weak Wi-Fi
         self.access = Access(self.secrets)
         self.connections = Connections()
         self.door = Door()
@@ -468,6 +471,15 @@ def _robot_routes(app: FastAPI, web: Web) -> None:
     async def get_urdf(_: Reader) -> Response:
         """The drawing of the robot."""
         return Response(web.urdf, media_type="application/xml")
+
+    @app.get(f"{API}/robot/model", response_class=Response, responses={200: {"content": {"application/json": {}}}})
+    async def get_model(_: Reader, request: Request) -> Response:
+        """What the robot looks like, part by part, for the page: its form may change. Not every robot has one."""
+        if not web.model:
+            raise HTTPException(404)
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            return Response(web.model, media_type="application/json", headers={"Content-Encoding": "gzip"})
+        return Response(gzip.decompress(web.model), media_type="application/json")
 
     @app.get(f"{API}/computer", response_model=bodies.ComputerInfo)
     async def get_computer(_: PageOrProgram) -> Response:

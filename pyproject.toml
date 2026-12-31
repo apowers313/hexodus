@@ -51,7 +51,7 @@ wheel.py-api = "py3"
 sdist.include = ["page/dist"]
 sdist.exclude = [".tools", "tmp", "build", "docs", "page/node_modules"]
 # Of a board only its description, as in the release: the rest makes the system of its card.
-wheel.exclude = ["rospider_os/robots/*/make_urdf.py", "rospider_os/boards/*/*", "!rospider_os/boards/*/board.toml"]
+wheel.exclude = ["rospider_os/robots/*/make_*.py", "rospider_os/boards/*/*", "!rospider_os/boards/*/board.toml"]
 
 [tool.scikit-build.wheel.packages]
 "rospider_os" = "src/rospider_os"

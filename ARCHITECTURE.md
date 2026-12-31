@@ -1724,6 +1724,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET state`, `GET stops` | state; last stops with reasons | page or key |
 | `GET robot` | name, `round_seconds`, joints (limits in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, battery thresholds, largest tilt, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named arm poses and their titles where the name does not serve, sensors with their kinds, release and interface version | page or key |
 | `GET robot/urdf` | the drawing | page or key |
+| `GET robot/model` | what the robot looks like, part by part, for the page; its form may change | page or key |
 | `GET computer` | the board: temperature, load, memory, storage, time since its start, whether the clock is set, network with the strength of the Wi-Fi in dBm and in `bars` from 1 to 4 | page or key |
 | `GET meters` | for finding a fault: processor with each core, clock, memory, GPU, temperatures with the points where the computer slows down and switches off, its supply, card, network, USB, rate and age of the sensors, counters and lost answers of the guard, processor time, memory and restarts of our programs. What the computer cannot tell is absent. Measured when asked, at most once a second (8.5) | page or key; assistant |
 | `POST display` | a text of up to 18 characters on the second line of the small display, for `seconds` in place of name and address; an empty one ends it | page or key |
@@ -2096,7 +2097,7 @@ camera/            C++ program; sources/aurora930, sources/recorded, sources/sim
 compute/           C header, CPU version, cuda/, Python wrapper, stored pictures
 page/              TypeScript, React, Vite
 ros/               rospider_msgs, rospider_bridge, launch files. The only folder with ROS in it
-robots/rospider/   robot.toml; made from it: robot.json, robot.urdf
+robots/rospider/   robot.toml; made from it: robot.json, robot.urdf, model.json (what the page draws)
 boards/jetson-nano/  jetson-orin/  raspberry-pi/  laptop/
 host/              setup service, network service, update service
 deploy/            Dockerfile, systemd units of the release, release scripts

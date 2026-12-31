@@ -518,6 +518,9 @@ export class FakeServer {
         return robot.info;
       case 'GET robot/urdf':
         return robot.urdf;
+      case 'GET robot/model':
+        if (!robot.drawn) throw new Wrong('not_found');
+        return robot.drawn;
       case 'GET state':
         return robot.state();
       case 'GET stops':

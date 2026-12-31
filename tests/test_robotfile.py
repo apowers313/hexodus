@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import math
+from collections.abc import Callable
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -103,14 +104,14 @@ def test_drawing_has_the_same_joints(path: Path) -> None:
     assert "base_link" in links
 
 
-def test_drawing_of_the_rospider_is_current() -> None:
-    """If this fails: tools/dev python robots/rospider/make_urdf.py"""
-    folder = TREE / "robots/rospider"
-    spec = importlib.util.spec_from_file_location("make_urdf", folder / "make_urdf.py")
+@pytest.mark.parametrize(("script", "text"), [("make_urdf", robotfile.urdf_text), ("make_model", robotfile.model_text)])
+def test_drawing_of_the_rospider_is_current(script: str, text: Callable[[str], str | None]) -> None:
+    """If this fails: tools/dev python robots/rospider/make_urdf.py, or make_model.py"""
+    spec = importlib.util.spec_from_file_location(script, TREE / f"robots/rospider/{script}.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module.draw(load_robot("rospider")) == robotfile.urdf_text("rospider")
+    assert module.draw(load_robot("rospider")) == text("rospider")
 
 
 def test_drawing_and_leg_formula_agree() -> None:
