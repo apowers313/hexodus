@@ -313,9 +313,14 @@ def side_load(_: Marks) -> None:
             raise RuntimeError(f"{version} was not kept: {releases.notes()} {run('journalctl', '-b', '-n', '60')}")
 
     before = releases.notes()
-    text = said(False, unsigned)
-    if "not signed" not in text or releases.notes() != before or releases.file("1.1.0").exists():
+    there = Path("/home/ubuntu/.cache/rospider-side-load")
+    if "not signed" not in (text := said(False, unsigned)):
         raise RuntimeError(f"without a signature: {text}")
+    (work / f"{signed.name}.sigstore.json").write_text("{}")
+    if "not this project's" not in (text := said(False, unsigned)) or there.exists():
+        raise RuntimeError(f"with a wrong signature: {text}")
+    if releases.notes() != before or releases.file("1.1.0").exists():
+        raise RuntimeError(f"it was put there: {releases.notes()}")
 
     cut_off_when(lambda: releases.notes().tried == own or releases.notes().trial == own, "--unsigned", unsigned)
     kept(own)
@@ -324,7 +329,6 @@ def side_load(_: Marks) -> None:
     if "is the good one already" not in said(False, "--unsigned", unsigned):
         raise RuntimeError("a second run does not say that it is there")
 
-    there = Path("/home/ubuntu/.cache/rospider-side-load")
     cut_off_when(lambda: there.exists(), signed)
     wait_until(lambda: not run("pidof", "tar", check=False))
     said(True, signed)

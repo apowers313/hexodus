@@ -42,7 +42,9 @@ def main() -> int:
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(f"{given.list} is not the list of a release: {error!r}")
     signature = given.list.with_name(given.list.name + ".sigstore.json")
-    files = [given.list, release, *([signature] if signature.exists() and not given.unsigned else [])]
+    if not given.unsigned and not signature.exists():
+        parser.error(f"{given.list} is not signed: {signature.name} is not beside it. For an own build: --unsigned")
+    files = [given.list, release, *([] if given.unsigned else [signature])]
     if gone := [str(file) for file in files if not file.is_file()]:
         parser.error(f"missing: {', '.join(gone)}")
 
@@ -63,7 +65,7 @@ def main() -> int:
     name = about["version"] + (f"-own.{about['sha256'][:8]}" if given.unsigned else "")
     listed = shlex.quote(f"{THERE}/{given.list.name}")
     done = there(
-        f"{HOST} add {word}{listed} && rm -rf {THERE} && {{ {USE} {shlex.quote(name)} ||"
+        f"{HOST} add {word}{listed}; said=$?; rm -rf {THERE}; [ $said = 0 ] && {{ {USE} {shlex.quote(name)} ||"
         " { sudo journalctl -q -o cat -n 3 -t rospider-side-load; exit 1; }; }"
     )
     if done:
