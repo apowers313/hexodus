@@ -13,11 +13,11 @@ BASE = {"clock", "errors", "files", "messages", "meters", "paths", "robotfile", 
 # What each part may import of rospider_os besides itself.
 ALLOWED: dict[str, set[str]] = {
     "clock": set(),
-    "errors": {"paths"},
+    "errors": set(),
     "files": set(),
     "paths": set(),
     "tomlfile": set(),
-    "messages": {"paths"},
+    "messages": {"errors", "paths"},  # the errors only for the files in contracts/
     "meters": {"clock", "messages"},
     "robotfile": {"paths", "tomlfile"},
     "settings": {"files", "messages", "paths", "robotfile", "tomlfile"},
@@ -30,6 +30,13 @@ ALLOWED: dict[str, set[str]] = {
     "lidar": BASE,
     "recorder": BASE,
     "sim": BASE | {"motion", "selfcheck", "web", "lidar", "recorder", "mcp"},  # starts the whole robot
+}
+# What the Python library will take over: these files use nothing of ours but each other.
+SHARED = {
+    "clock",
+    "errors",
+    *(f"messages.{name}" for name in ("channels", "common", "guard", "live", "sensors")),
+    *(f"transport.{name}" for name in ("lines", "sensors")),
 }
 # Libraries with one home.
 HOMES = {"rclpy": set[str](), "fastapi": {"web"}, "uvicorn": {"web", "sim"}, "mujoco": {"sim"}, "mcp": {"mcp"}}
@@ -63,6 +70,17 @@ def test_imports(path: Path) -> None:
     for library, homes in HOMES.items():
         if any(name.split(".")[0] == library for name in imports):
             assert part in homes, f"{library} does not belong in {part}"
+
+
+@pytest.mark.parametrize("name", sorted(SHARED))
+def test_what_the_library_will_take_needs_nothing_else(name: str) -> None:
+    """Each import is written down to the file, because a package may load more than the library will have."""
+    path = SOURCE / f"{name.replace('.', '/')}.py"
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "rospider_os":
+            module = node.module.removeprefix("rospider_os").removeprefix(".")
+            found = {module} if module in SHARED else {f"{module}.{n.name}".removeprefix(".") for n in node.names}
+            assert found <= SHARED
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: str(p.relative_to(SOURCE)))

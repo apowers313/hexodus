@@ -2,18 +2,14 @@
 
 import asyncio
 import contextlib
-import os
 import select
 import socket
 import struct
 import time
-from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Self
 
-from rospider_os.messages import MAX_FROM_GUARD
-
-MAX_CONNECTIONS = 16
+from rospider_os.messages.common import MAX_FROM_GUARD
 
 
 class LineTooLong(Exception):
@@ -69,69 +65,6 @@ class Lines:
         self._writer.close()
         with contextlib.suppress(ConnectionError):  # the other side was faster
             await self._writer.wait_closed()
-
-
-class LineServer:
-    """Listens on a path and closes each connection when `handle` returns."""
-
-    def __init__(
-        self,
-        path: Path,
-        handle: Callable[[Lines], Awaitable[None]],
-        limit: int,
-        *,
-        mode: int = 0o660,
-        refused: bytes = b"",  # for a connection beyond MAX_CONNECTIONS, before it is closed
-    ) -> None:
-        self._path, self._handle, self._limit = path, handle, limit
-        self._mode, self._refused = mode, refused
-        self._open: set[asyncio.Task[None]] = set()
-        self._server: asyncio.Server | None = None
-
-    async def start(self) -> None:
-        listener = self._bind()
-        self._server = await asyncio.start_unix_server(self._connected, sock=listener, limit=self._limit)
-
-    def _bind(self) -> socket.socket:
-        self._path.parent.mkdir(parents=True, exist_ok=True)  # on the robot the host has made it, for this account
-        self._path.unlink(missing_ok=True)  # left over from a program that was killed
-        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        old = os.umask(0o777 & ~self._mode)
-        try:
-            listener.bind(str(self._path))
-        finally:
-            os.umask(old)
-        return listener
-
-    async def _connected(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        task = asyncio.current_task()
-        assert task
-        self._open.add(task)
-        lines = Lines(reader, writer, self._limit)
-        try:
-            if len(self._open) > MAX_CONNECTIONS:
-                await lines.send(self._refused)
-            else:
-                await self._handle(lines)
-        except (ConnectionError, asyncio.CancelledError):
-            pass  # gone while we answered, or we end
-        finally:
-            self._open.discard(task)
-            await lines.close()
-
-    async def close(self) -> None:
-        if self._server is None:
-            return
-        self._server.close()
-        tasks = list(self._open)
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        await self._server.wait_closed()
-        self._remove()
-
-    def _remove(self) -> None:
-        self._path.unlink(missing_ok=True)
 
 
 class Rate:
