@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { walk } from '../src/robot/moves.ts';
+import type { Motion } from '../src/robot/live.ts';
 import { Line, pass } from './line.ts';
 
 let line: Line;
 const wishes = () => line.sent.filter((m) => m.t === 'wish');
-const forward = () => walk(line.robot.info, 'forward', 'Fast');
+const forward = (): Motion => ({ doing: 'Walking forward', next: () => ({ velocity: [0.15, 0, 0] }) });
 
 async function inControl() {
   line.robot.standNow();
@@ -116,17 +116,6 @@ describe('moving', () => {
     expect(line.live.view.motion).toBeNull();
     expect(line.live.view.inControl).toBe(false);
     expect(line.lostWhileMoving).toBe(1);
-  });
-  it('walks a number of steps by itself and is dead for a second after them', async () => {
-    await inControl();
-    line.live.move(walk(line.robot.info, 'forward', 'Slow', 3));
-    await pass(1500);
-    expect(line.live.view.step).toBe(2);
-    await pass(1700);
-    expect(line.live.view.motion).toBeNull();
-    expect(line.live.move(forward())).toBe(false);
-    await pass(1000);
-    expect(line.live.move(forward())).toBe(true);
   });
   it('ends when the connection becomes slower than half a second', async () => {
     await inControl();

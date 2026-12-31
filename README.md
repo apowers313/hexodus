@@ -3,7 +3,7 @@
 Free software that walks a small six-legged robot, shows what its camera and lidar see, and lets your own programs drive it.
 It has a web page, a Python package, ROS 2, tools for an AI assistant, and a simulator, so that you can try all of it without a robot.
 
-![The page while the simulated robot walks: camera picture, lidar map and the drive keys](docs/images/drive.png)
+![The page while the simulated robot walks: camera picture, lidar map, the robot from the side, and the controls with their keys](docs/images/drive.png)
 
 *The page, with the simulated robot walking.*
 

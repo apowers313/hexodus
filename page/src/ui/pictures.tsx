@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type { RobotInfo } from '../contract/http.ts';
 import type { Path } from '../robot/live.ts';
+import { chain } from '../robot/hand.ts';
 import { measured } from '../robot/moves.ts';
 import { fromAbove } from '../robot/drawing.ts';
 import { depthAt, type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
@@ -98,23 +99,32 @@ function usePicture(item: Item | undefined): string | undefined {
   const jpeg = item?.parts.get('color')?.bytes;
   useEffect(() => {
     if (!jpeg) return;
-    const made = URL.createObjectURL(new Blob([jpeg], { type: 'image/jpeg' }));
-    // shown only once it is decoded, so that the picture never blinks
-    const ahead = new Image();
-    let gone = false;
-    ahead.onload = () => {
-      if (!gone) setUrl((old) => (old && setTimeout(() => URL.revokeObjectURL(old), 1000), made));
-    };
-    ahead.src = made;
+    let made = '';
+    let shown = false;
+    // Not at once: what goes on when a page is left may draw once more, and a picture begun then is one that Safari
+    // sends for as a farewell of the page, which the rules of the robot forbid. No timer runs on a page that is left.
+    const soon = setTimeout(() => {
+      made = URL.createObjectURL(new Blob([jpeg], { type: 'image/jpeg' }));
+      // shown only once it is decoded, so that the picture never blinks
+      const ahead = new Image();
+      ahead.onload = () => {
+        if (!made) return;
+        shown = true;
+        const now = made;
+        setUrl((old) => (old && setTimeout(() => URL.revokeObjectURL(old), 1000), now));
+      };
+      ahead.src = made;
+    }, 0);
     return () => {
-      gone = true;
-      if (!ahead.complete) URL.revokeObjectURL(made);
+      clearTimeout(soon);
+      if (!shown) URL.revokeObjectURL(made);
+      made = '';
     };
   }, [jpeg]);
   return jpeg && url;
 }
 
-export function CameraPicture({ reading, children }: { reading: Reading; children?: ReactNode }) {
+export function CameraPicture({ reading, path, children }: { reading: Reading; path?: Path; children?: ReactNode }) {
   const { info, shape, state, view } = useApp();
   const camera = cameraOf(info);
   const health = healthOf(reading, blind(view));
@@ -128,9 +138,9 @@ export function CameraPicture({ reading, children }: { reading: Reading; childre
         <>
           <img src={url} alt="Live video from the robot" />
           <svg className="over" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-            {view.motion?.path && health === 'live' && shape && reading.item && camera && (
+            {path && health === 'live' && shape && reading.item && camera && (
               <FloorPath
-                path={view.motion.path}
+                path={path}
                 shape={shape}
                 angles={measured(info, state)}
                 item={reading.item}
@@ -296,12 +306,13 @@ function AroundPath({ path }: { path: Path }) {
 interface AroundProps {
   reading: Reading;
   zoom?: number;
-  /** walking on a curve that the mouse draws */
-  steer?: { start: (el: HTMLElement, path: Path) => boolean; turn: (path: Path) => void; hint: boolean };
+  /** the way it walks, or would walk */
+  path?: Path;
+  /** walking on a curve that the mouse draws; both tell whether it goes on */
+  steer?: { start: (path: Path) => boolean; turn: (path: Path) => boolean; hint: boolean; on: boolean };
 }
-export function AroundPicture({ reading, zoom = 1, steer }: AroundProps) {
+export function AroundPicture({ reading, zoom = 1, path, steer }: AroundProps) {
   const { info, shape, view } = useApp();
-  const box = useRef<HTMLDivElement>(null);
   const drawing = useRef<SVGSVGElement>(null);
   const from = useRef<{ x: number; y: number; going: boolean } | null>(null);
   const health = healthOf(reading, blind(view));
@@ -319,9 +330,6 @@ export function AroundPicture({ reading, zoom = 1, steer }: AroundProps) {
     watch.observe(el);
     return () => watch.disconnect();
   }, [size, nothing]);
-  useEffect(() => {
-    if (!view.motion) from.current = null;
-  }, [view.motion]);
   const curve = (e: PointerEvent): Path => {
     const r = drawing.current?.getBoundingClientRect();
     if (!r) return [0, 0, 0];
@@ -337,8 +345,7 @@ export function AroundPicture({ reading, zoom = 1, steer }: AroundProps) {
   const corner = (a: number) => `${(-Math.sin(a) * R).toFixed(1)} ${(-Math.cos(a) * R).toFixed(1)}`;
   return (
     <div
-      ref={box}
-      className={`aroundbox ${steer ? 'steer' : ''} ${view.motion?.kind === 'steer' ? 'pressed' : ''}`}
+      className={`aroundbox ${steer ? 'steer' : ''} ${steer?.on ? 'pressed' : ''}`}
       onPointerDown={(e) => {
         if (steer && !e.button && !(e.target as Element).closest('button'))
           from.current = { x: e.clientX, y: e.clientY, going: false };
@@ -347,11 +354,17 @@ export function AroundPicture({ reading, zoom = 1, steer }: AroundProps) {
         const f = from.current;
         if (!steer || !f) return;
         if (!(e.buttons & 1)) from.current = null;
-        else if (f.going) steer.turn(curve(e));
+        else if (f.going) {
+          if (!steer.turn(curve(e))) from.current = null;
+        }
         // walking begins with the drag, not with a click
         else if (Math.hypot(e.clientX - f.x, e.clientY - f.y) > 8) {
-          if (box.current && steer.start(box.current, curve(e))) f.going = true;
-          else from.current = null;
+          if (!steer.start(curve(e))) {
+            from.current = null;
+            return;
+          }
+          f.going = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
         }
       }}
       onPointerUp={() => (from.current = null)}
@@ -410,8 +423,9 @@ export function AroundPicture({ reading, zoom = 1, steer }: AroundProps) {
               />
             ))}
             <path d={outlinePath(info, 1000)} />
+            <ArmFromAbove />
           </g>
-          <g data-path="around">{view.motion?.path && <AroundPath path={view.motion.path} />}</g>
+          <g data-path="around">{path && <AroundPath path={path} />}</g>
           {(scanner?.blind ?? []).map(([a, b]) => (
             <text
               key={a}
@@ -432,10 +446,21 @@ export function AroundPicture({ reading, zoom = 1, steer }: AroundProps) {
           </p>
         </div>
       )}
-      {steer?.hint && !nothing && <p className="steertext">Drag to steer</p>}
+      {steer?.hint && !nothing && <p className="steertext">Drag to walk</p>}
       <p className="low">Lidar can't see stairs or low objects.</p>
     </div>
   );
+}
+/** Which way the arm points, and how far. */
+function ArmFromAbove() {
+  const { controls, info, state } = useApp();
+  const { hand } = controls;
+  if (!hand) return null;
+  const angles = measured(info, state);
+  const { r } = chain(hand, angles).tip;
+  const turn = angles[hand.yaw] ?? 0;
+  const at = (far: number) => `${-1000 * (hand.y + far * Math.sin(turn))} ${-1000 * (hand.x + far * Math.cos(turn))}`;
+  return <path className="armtop" d={`M${at(0)}L${at(r)}`} />;
 }
 function ScanPoints({ points: list, item }: { points: [number, number][]; item: Item | undefined }) {
   const { shape } = useApp();

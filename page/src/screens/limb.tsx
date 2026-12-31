@@ -1,37 +1,26 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { JointInfo } from '../contract/http.ts';
-import { angle, atLimit, measured, poseNow, poseTitle, toPose, turnJoint } from '../robot/moves.ts';
+import { angle } from '../robot/moves.ts';
 import { bodyUnknown, deg, isDown, upper } from '../robot/words.ts';
 import { ready, slow, useApp } from '../ui/app.ts';
 import { MotorsOffButton, NextStep } from '../ui/banner.tsx';
-import { LimbPicture } from '../ui/body.tsx';
-import { Move, Seg } from '../ui/buttons.tsx';
+import { Act, ArmGroup, Strip, useControls } from '../ui/groups.tsx';
 import { cameraOf, CameraTile } from '../ui/pictures.tsx';
-import { ServoCard, ServoCell } from '../ui/servo.tsx';
+import { ServoCell, ServoMore, ServoNow } from '../ui/servo.tsx';
+import { SidePicture } from '../ui/side.tsx';
 import { limbOf } from '../ui/values.tsx';
 
 export function Limb({ joint: wanted }: { joint: string }) {
   const app = useApp();
-  const { info, view, state, live, choices, choose, faultList } = app;
+  const { info, view, state, faultList } = app;
+  const [controls] = useControls();
   const go = ready(app, 'joints') && !slow(view);
   const limb = limbOf(app);
   const named = (name: string | undefined) => limb.find((l) => l.joint.name === name);
   const shown = named(wanted) ?? named(faultList.flatMap((f) => f.parts).find(named)) ?? limb[0];
-  const now = () => live.get().state;
-  const target = view.motion?.kind.startsWith('pose:') ? view.motion.kind.slice(5) : undefined;
-  const here = poseNow(info, state);
-  useEffect(() => () => live.letGo(), [live]);
+  const [pose, setPose] = useState('');
+  useEffect(() => () => { controls.letGoAll(); }, [controls]); // prettier-ignore
 
-  const turn = (joint: JointInfo, way: 1 | -1, text: string, name: string, stop: string) => (
-    <Move
-      name={name}
-      kind={`joint:${joint.name}:${way}`}
-      why={atLimit(info, joint.name, way, angle(info, state, joint.name)) ? stop : ''}
-      motion={(once) => turnJoint(info, joint.name, way, once, now)}
-    >
-      {text}
-    </Move>
-  );
   const opened = (joint: JointInfo) => {
     const [closed, open] = joint.opening ?? [0, 1];
     const at = angle(info, state, joint.name);
@@ -40,47 +29,17 @@ export function Limb({ joint: wanted }: { joint: string }) {
       : `${Math.round((100 * (at - closed)) / (open - closed))}% open`;
   };
   return (
-    <div className="cols">
+    <div className="cols limb">
       <div>
-        <div className="limbpic">
-          {bodyUnknown(view) ? (
-            <p className="noscan">No data</p>
-          ) : (
-            <LimbPicture angles={measured(info, state)} target={target} selected={shown?.joint.name} />
-          )}
-        </div>
+        <section className="limbpic pane">
+          <h2>Robot from the side</h2>
+          <SidePicture point={go ? pose : ''} selected={shown?.joint.name} />
+        </section>
         {go ? (
-          <section className="card">
-            <div>
-              <Seg
-                label="How to move"
-                now={choices.mode}
-                choose={(mode) => choose({ mode })}
-                list={[
-                  { value: 'press', text: 'Continuous' },
-                  { value: 'step', text: 'Step' },
-                ]}
-              />
-            </div>
-            {Object.keys(info.poses).length > 0 && (
-              <>
-                <h3>Poses</h3>
-                <div className="pads">
-                  {Object.keys(info.poses).map((pose) => (
-                    <Move
-                      key={pose}
-                      name={poseTitle(info, pose)}
-                      kind={`pose:${pose}`}
-                      why={here === pose && !view.motion ? 'The arm is in this pose' : ''}
-                      motion={(once) => toPose(info, pose, once, now)}
-                    >
-                      {poseTitle(info, pose)}
-                    </Move>
-                  ))}
-                </div>
-              </>
-            )}
-          </section>
+          <div className="armctl">
+            <ArmGroup point={setPose} />
+            <Strip />
+          </div>
         ) : (
           <NextStep drive />
         )}
@@ -93,13 +52,18 @@ export function Limb({ joint: wanted }: { joint: string }) {
             />
           </div>
         )}
-        {shown && <ServoCard joint={shown.joint} i={shown.i} />}
       </div>
       <div>
         {cameraOf(info) && (
           <div className="campic">
             <CameraTile />
           </div>
+        )}
+        {/* beside the controls, so that the values of a servo are in sight also in a low window */}
+        {shown && (
+          <section className="card">
+            <ServoNow joint={shown.joint} i={shown.i} />
+          </section>
         )}
         <div className={`tablebox ${go ? 'limbtable' : ''}`}>
           <table>
@@ -118,13 +82,9 @@ export function Limb({ joint: wanted }: { joint: string }) {
                 const words = joint.words ?? ['less', 'more'];
                 // the button for left stands at the left
                 const [one, two] = words[1] === 'left' ? ([1, -1] as const) : ([-1, 1] as const);
-                const button = (way: 1 | -1) => {
-                  const word = words[way > 0 ? 1 : 0];
-                  const stop = joint.opening
-                    ? `The gripper is ${way > 0 ? 'open' : 'closed'}`
-                    : `At its limit, ${at === undefined ? '?' : deg(at)} deg`;
-                  return turn(joint, way, upper(word), `${joint.title}, ${word}`, stop);
-                };
+                const button = (way: 1 | -1) => (
+                  <Act id={`joint:${joint.name}:${way}`}>{upper(words[way > 0 ? 1 : 0])}</Act>
+                );
                 return (
                   <tr key={joint.name}>
                     <td>{joint.title}</td>
@@ -146,6 +106,11 @@ export function Limb({ joint: wanted }: { joint: string }) {
             </tbody>
           </table>
         </div>
+        {shown && (
+          <section className="card">
+            <ServoMore joint={shown.joint} i={shown.i} />
+          </section>
+        )}
       </div>
     </div>
   );

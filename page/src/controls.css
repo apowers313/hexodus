@@ -1,0 +1,576 @@
+/* The controls of walking, body and arm, on Drive and on Arm. The rules for narrow and low windows stand last. */
+.drive {
+  height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+}
+.pics {
+  min-height: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: 4fr;
+  grid-auto-columns: 3fr;
+  gap: 1px;
+  background: var(--line);
+}
+.pics .pane,
+.limbpic.pane {
+  grid-area: auto;
+  min-width: 0;
+  border: 0;
+  background: var(--panel);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.pics h2,
+.limbpic h2 {
+  background: var(--ground);
+}
+.limbpic.pane {
+  border: 1px solid var(--line);
+}
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 6px 14px;
+  font-size: 14px;
+  border-top: 1px solid var(--line);
+}
+.strip p {
+  flex: 1;
+}
+.strip .b:not(.hold) {
+  gap: 8px;
+  min-height: 44px;
+}
+.lbl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.group .lbl {
+  gap: 5px;
+  max-width: 184px;
+}
+.group .seg button {
+  min-height: 34px;
+  min-width: 30px;
+  padding: 0 6px;
+}
+.drive .ctl {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 14px 12px;
+  max-width: 1180px;
+}
+.group {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.group h2 {
+  color: var(--ink);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.group h2 span {
+  font-weight: 400;
+  color: var(--soft);
+  font-size: 13px;
+  margin-left: 6px;
+}
+.g3,
+.g4,
+.g6 {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  grid-auto-rows: 56px;
+  gap: 8px;
+}
+.g4 {
+  grid-template-columns: repeat(4, 56px);
+}
+.g6 {
+  grid-template-columns: repeat(6, 58px);
+}
+.g6 .go {
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px;
+}
+.goes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 388px;
+}
+.goes > span {
+  flex: 1 1 60px;
+  display: grid;
+}
+/* five positions: the key stands over the name */
+.goes:has(> :nth-child(5)) .go {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px;
+  text-align: center;
+  font-size: 12.5px;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  flex: none;
+}
+kbd svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+/* the letters stay, and go pale while the keys do nothing */
+.nokeys .mv kbd,
+.nokeys .go kbd {
+  opacity: 0.3;
+}
+.mv {
+  position: relative;
+}
+.mv kbd {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  border-color: #ffffff80;
+  background: #0003;
+}
+.group .mvs {
+  width: 22px;
+  height: 22px;
+  margin: 10px 4px 0 auto;
+}
+.group .mv small {
+  line-height: 1;
+  margin-top: 1px;
+  white-space: nowrap;
+}
+.g3 .mvs {
+  width: 26px;
+  height: 26px;
+}
+.thin {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mv:hover {
+  filter: brightness(1.15);
+}
+.b.go {
+  position: relative;
+  min-height: 44px;
+  padding: 4px 7px;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.1;
+}
+.b.go.here {
+  background: var(--wash);
+}
+.b.go.here::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.b.go.going {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.runbox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  max-width: 184px;
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.runbox .b {
+  min-height: 34px;
+  padding: 0 9px;
+}
+
+/* where the camera looks */
+.look {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  max-width: calc(100% - 16px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  background: var(--amber);
+  color: #000;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.look ~ .cap {
+  top: auto;
+  bottom: 0;
+}
+.wayon {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 400;
+}
+.wayon i {
+  font-style: normal;
+}
+.wayon svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* the robot from the side */
+.side {
+  position: relative;
+  min-height: 0;
+  height: 100%;
+}
+.side svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.legline.far {
+  opacity: 0.35;
+}
+.side .legline {
+  stroke-width: 6;
+}
+.deckside {
+  fill: var(--metal2);
+  stroke: var(--metal-line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.deckside.lit {
+  stroke: var(--accent);
+  stroke-width: 5;
+}
+.lidarside {
+  fill: var(--metal-line);
+}
+.side .arm circle {
+  fill: var(--panel);
+  stroke: var(--metal-line);
+  stroke-width: 3;
+}
+.side .arm circle.end {
+  fill: var(--amber);
+  stroke: var(--ink);
+}
+.side .arm .eyeside {
+  fill: var(--ink);
+}
+.reach {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 5;
+}
+.dashed {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-dasharray: 7 6;
+  stroke-linejoin: round;
+}
+.dashed.barred {
+  stroke: #b97a00;
+}
+.handle {
+  fill: var(--accent);
+  fill-opacity: 0.15;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.handle.lit,
+.handle:has(+ .grab:hover) {
+  fill-opacity: 0.45;
+}
+.bodygrip {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.bodygrip:has(+ .grab:hover) {
+  stroke-width: 5;
+}
+.grab {
+  fill: transparent;
+  stroke: none;
+  cursor: grab;
+}
+.grab.line {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 48;
+  stroke-linecap: round;
+}
+.side .rt {
+  font-size: 12.5px;
+  fill: var(--soft);
+}
+.side p {
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  max-width: calc(100% - 16px);
+  font-size: 14px;
+  pointer-events: none;
+}
+.side .limit {
+  background: var(--amber);
+  color: #000;
+  border-radius: 4px;
+  padding: 3px 9px;
+  font-weight: 600;
+}
+.side .draghint {
+  font-size: 13px;
+  color: var(--soft);
+}
+.me .armtop {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 70;
+  stroke-linecap: round;
+}
+
+/* Arm */
+.armctl {
+  display: grid;
+  gap: 10px;
+}
+.armctl .strip {
+  padding: 6px 0;
+  flex-wrap: wrap;
+}
+.armctl .strip p {
+  flex: 1 1 260px;
+}
+.limbtable .mv {
+  width: 72px;
+}
+@media (max-width: 1150px) {
+  .limbtable .mv {
+    width: 58px;
+  }
+  .limbtable td:not(.act),
+  .limbtable th {
+    padding-inline: 8px;
+  }
+}
+/* the drawing and the camera stay in sight while the joints under them are scrolled */
+.cols.limb {
+  align-items: stretch;
+}
+.cols.limb > div {
+  align-content: start;
+}
+.cols.limb .limbpic,
+.cols.limb .campic {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+main:has(.limbpic) {
+  scroll-padding-top: 290px;
+}
+
+/* all keys */
+.board {
+  display: grid;
+  gap: 5px;
+}
+.board > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.kc {
+  width: 80px;
+  min-height: 52px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.1;
+  padding: 3px 5px;
+}
+.kc kbd {
+  display: block;
+  width: max-content;
+  margin-bottom: 2px;
+}
+.kc.walk {
+  background: var(--wash);
+}
+.kc.body {
+  background: color-mix(in srgb, var(--amber) 22%, var(--panel));
+}
+.kc.stops {
+  background: var(--red);
+  color: #fff;
+}
+/* in the middle also after the window has changed its size */
+#pop:has(.board) {
+  width: min(860px, calc(100vw - 16px));
+  left: 0 !important;
+  right: 0;
+  margin-inline: auto;
+}
+
+@media (max-width: 1000px), (max-height: 600px) {
+  .drive {
+    height: auto;
+    grid-template-rows: auto;
+  }
+  /* the pictures stay in sight while the buttons under them are scrolled */
+  .pics {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: 190px;
+    border-bottom: 1px solid var(--line);
+  }
+  .pics .cam,
+  .pics .aroundbox {
+    height: 100%;
+  }
+  .pics .facts,
+  .pics .low {
+    display: none;
+  }
+  .pics .pane h2 {
+    font-size: 12.5px;
+    padding: 2px 8px;
+  }
+  .cols.limb {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    padding-top: 0;
+  }
+  .cols.limb > div {
+    display: contents;
+  }
+  .cols.limb > div > * {
+    grid-column: 1 / -1;
+  }
+  .cols.limb .limbpic,
+  .cols.limb .campic {
+    grid-column: auto;
+    order: -1;
+    height: 190px;
+  }
+  .cols.limb:not(:has(.campic)) .limbpic {
+    grid-column: 1 / -1;
+  }
+  .limbpic h2 {
+    font-size: 12.5px;
+    padding: 2px 8px;
+  }
+  main:has(.pics, .limbpic) {
+    scroll-padding-top: 200px;
+  }
+  .strip,
+  .drive .ctl {
+    flex-wrap: wrap;
+  }
+  .strip p {
+    flex: 1 1 260px;
+  }
+  .drive .ctl {
+    justify-content: flex-start;
+    gap: 14px 24px;
+  }
+  /* one line, so that it leaves the picture free: the arrow says what the words said */
+  .look {
+    left: 4px;
+    top: 4px;
+    max-width: calc(100% - 8px);
+    font-size: 12.5px;
+    line-height: 1.1;
+    padding: 2px 4px 2px 6px;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .wayon i,
+  .look kbd {
+    display: none;
+  }
+  .look .go {
+    min-height: 32px;
+    padding: 2px 6px;
+    flex: none;
+  }
+}
+/* a window zoomed in so far that three pictures beside each other show nothing */
+@media (max-width: 560px) {
+  .pics {
+    grid-auto-columns: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    height: 150px;
+  }
+  .pics .pane:not(:first-child) {
+    display: none;
+  }
+  .goes,
+  .g6 {
+    max-width: 100%;
+  }
+  .g6 {
+    grid-template-columns: repeat(auto-fill, 58px);
+  }
+}
+@media (max-height: 400px) {
+  .pics,
+  .cols.limb .limbpic,
+  .cols.limb .campic {
+    position: static;
+  }
+  main:has(.pics, .limbpic) {
+    scroll-padding-top: 0;
+  }
+}

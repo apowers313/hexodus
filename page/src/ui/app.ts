@@ -2,20 +2,14 @@
 import { createContext, type ReactNode, useContext, useEffect, useReducer } from 'react';
 import type { State } from '../contract/live.out.ts';
 import type { View } from '../robot/live.ts';
-import type { BodyPose, Speed } from '../robot/moves.ts';
 import { feed, type Reading } from '../robot/sensors.ts';
 import type { SensorIn } from '../contract/sensors.in.ts';
 import type { Session } from '../robot/session.ts';
+import type { Controls } from './controls.ts';
 import { bodyUnknown, refusal, busyMoving, type Fault, isDown } from '../robot/words.ts';
 
 /** Choices of the moment. They are not kept. */
 export interface Choices {
-  mode: 'press' | 'step';
-  steps: number;
-  speed: Speed;
-  keys: boolean;
-  steered: boolean;
-  body: BodyPose | null;
   /** what the drawing on Home shows */
   home: 'parts' | 'heat';
 }
@@ -27,6 +21,7 @@ export interface Pop {
   label: string;
 }
 export interface App extends Session {
+  controls: Controls;
   view: View;
   state: State | undefined;
   faultList: Fault[];

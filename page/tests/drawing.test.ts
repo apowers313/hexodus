@@ -3,8 +3,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
-import { armSide, type Dot, fromAbove } from '../src/robot/drawing.ts';
+import { type Dot, fromAbove } from '../src/robot/drawing.ts';
+import { handOf } from '../src/robot/hand.ts';
 import { readUrdf } from '../src/robot/shape.ts';
+import { armSpots } from '../src/ui/side.tsx';
 import { ROSPIDER, SMALL } from './line.ts';
 
 const load = (folder: URL) => ({
@@ -54,36 +56,27 @@ describe('from above', () => {
 });
 
 describe('the arm from the side', () => {
-  const at = (angles: Record<string, number>) => armSide(info, shape, angles);
+  const hand = handOf(info, shape);
+  /** 480 pixels for a meter is what the screen Arm has in a window of 1280 x 720 */
+  const at = (angles: Record<string, number>, k = 480) =>
+    armSpots(info, shape, hand, angles, (x, y) => {
+      const turn = angles.limb_yaw ?? 0;
+      return (x - (hand?.x ?? 0)) * Math.cos(turn) + (y - (hand?.y ?? 0)) * Math.sin(turn);
+    }, (r, z) => [r * k, -z * k]).map((s) => s.at); // prettier-ignore
   it('has the lengths of the specification', () => {
-    const dots = at({}).spots.map((s) => s.at);
-    const steps = dots.slice(1).map((d, i) => far(d, dots[i] ?? [0, 0]));
-    [0.043, 0.08, 0.0806, 0.0495].forEach((length, i) => expect(steps[i]).toBeCloseTo(length, 3));
+    const [, shoulder, elbow, wrist] = at({}, 100_000);
+    if (!shoulder || !elbow || !wrist) throw new Error();
+    expect(far(shoulder, elbow) / 1e5).toBeCloseTo(0.08, 3);
+    expect(far(elbow, wrist) / 1e5).toBeCloseTo(0.0806, 3);
   });
   it.each(Object.keys(info.poses))(
     'keeps all six servos apart in the pose %s, wherever the base has turned',
     (pose) => {
       for (const turn of [0, 0.7, Math.PI / 2, -2]) {
-        const { spots } = at({ ...info.poses[pose], limb_yaw: turn });
-        expect(spots).toHaveLength(6);
-        expect(closest(spots.map((s) => s.at))).toBeGreaterThan(0.029);
+        const dots = at({ ...info.poses[pose], limb_yaw: turn });
+        expect(dots).toHaveLength(6);
+        expect(closest(dots)).toBeGreaterThan(24); // a button is 24 pixels wide
       }
     },
   );
-  it('says where the arm points', () => {
-    expect(at({}).heading).toBeCloseTo(0);
-    expect(at({ limb_yaw: Math.PI / 2 }).heading).toBeCloseTo(Math.PI / 2);
-    expect(at({ limb_yaw: -1 }).heading).toBeCloseTo(-1);
-  });
-  it('keeps every pose inside the picture', () => {
-    for (const pose of Object.values(info.poses)) {
-      const { spots, box } = at(pose);
-      for (const {
-        at: [x, y],
-      } of spots) {
-        expect(x > box[0] && x < box[0] + box[2]).toBe(true);
-        expect(y > box[1] && y < box[1] + box[3]).toBe(true);
-      }
-    }
-  });
 });

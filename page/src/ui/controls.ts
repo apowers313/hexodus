@@ -1,0 +1,803 @@
+// What is pressed, and the one wish that follows from it. Walking, body and arm go in one message, twenty times a second,
+// through the one motion that live.ts keeps going: control, Stop, silence and a slow connection are its matter.
+// No drawing and no mouse here: press.ts says what is pressed.
+import type { RobotInfo } from '../contract/http.ts';
+import type { State } from '../contract/live.out.ts';
+import type { Motion, Path, Wish } from '../robot/live.ts';
+import {
+  type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, mix, slide, standing, wayTo, worse,
+} from '../robot/hand.ts'; // prettier-ignore
+import { angle, poseNow, poseTitle } from '../robot/moves.ts';
+import type { Session } from '../robot/session.ts';
+import { deg, isDown, jointTitle, other } from '../robot/words.ts';
+import { ready, slow } from './app.ts';
+
+export type Speed = 'Slow' | 'Normal' | 'Fast';
+type Axis =
+  'x' | 'y' | 'turn' | 'height' | 'roll' | 'pitch' | 'out' | 'up' | 'base' | 'tilt' | 'wrist' | `joint:${string}`;
+interface Act {
+  key: string;
+  name: string;
+  axis: Axis;
+  way: 1 | -1;
+  doing: string;
+}
+const A = (key: string, name: string, axis: Axis, way: 1 | -1, doing = 'Moving the arm'): Act => ({ key, name, axis, way, doing }); // prettier-ignore
+const BODY = 'Moving the body';
+/** Everything that moves while it is pressed. */
+export const ACTS: Record<string, Act> = {
+  'walk-turn-left': A('q', 'Turn left', 'turn', 1, 'Turning left'),
+  'walk-forward': A('w', 'Walk forward', 'x', 1, 'Walking forward'),
+  'walk-turn-right': A('e', 'Turn right', 'turn', -1, 'Turning right'),
+  'walk-left': A('a', 'Step left', 'y', 1, 'Stepping left'),
+  'walk-back': A('s', 'Walk backward', 'x', -1, 'Walking backward'),
+  'walk-right': A('d', 'Step right', 'y', -1, 'Stepping right'),
+  'body-up': A('r', 'Raise the body', 'height', 1, BODY),
+  'body-down': A('f', 'Lower the body', 'height', -1, BODY),
+  'body-forward': A('ArrowUp', 'Tilt the body forward', 'pitch', 1, BODY),
+  'body-back': A('ArrowDown', 'Tilt the body back', 'pitch', -1, BODY),
+  'body-left': A('ArrowLeft', 'Tilt the body left', 'roll', -1, BODY),
+  'body-right': A('ArrowRight', 'Tilt the body right', 'roll', 1, BODY),
+  'arm-out': A('i', 'Hand out', 'out', 1),
+  'arm-in': A('k', 'Hand in', 'out', -1),
+  'arm-left': A('j', 'Turn the arm left', 'base', 1),
+  'arm-right': A('l', 'Turn the arm right', 'base', -1),
+  'arm-up': A('y', 'Hand up', 'up', 1),
+  'arm-down': A('h', 'Hand down', 'up', -1),
+  'arm-tilt-up': A('t', 'Tilt the hand up', 'tilt', -1),
+  'arm-tilt-down': A('g', 'Tilt the hand down', 'tilt', 1),
+  'arm-roll-left': A('u', 'Turn the wrist left', 'wrist', 1),
+  'arm-roll-right': A('o', 'Turn the wrist right', 'wrist', -1),
+};
+/** Everything that goes to its end by itself after one press; the same press again cancels it. */
+export const GOES: Record<string, string> = { 'grip-open': 'n', 'grip-close': 'm', 'body-level': 'x' };
+export const goPose = (pose: string) => `go-${pose}`;
+/** The keys 7 8 9 0 and - take the stored positions in the order of the robot's description. */
+export const digitOf = (info: RobotInfo, pose: string) => '7890-'[Object.keys(info.poses).indexOf(pose)] ?? '';
+export const keysOf = (info: RobotInfo): Map<string, string> =>
+  new Map([
+    ...Object.entries(ACTS).map(([id, { key }]) => [key, id] as const),
+    ...Object.entries(GOES).map(([id, key]) => [key, id] as const),
+    ...Object.keys(info.poses).flatMap((p) => (digitOf(info, p) ? [[digitOf(info, p), goPose(p)] as const] : [])),
+  ]);
+
+export const SHARE: Record<Speed, number> = { Slow: 0.5, Normal: 0.75, Fast: 1 };
+const HAND: Record<Speed, number> = { Slow: 0.04, Normal: 0.07, Fast: 0.12 }; // meters a second
+const TURN: Record<Speed, number> = { Slow: 15 * DEG, Normal: 30 * DEG, Fast: 60 * DEG };
+const BODY_RATE = { height: 0.025, roll: 10 * DEG, pitch: 10 * DEG };
+const POSE_RATE = 40 * DEG;
+const GRIP_RATE = 0.8;
+const DRAG = 0.12;
+const ROOM = 350; // milliseconds that the arm's target may be ahead of the arm
+const LEAST = (id: string) => (id.startsWith('walk') ? 600 : 200); // a press lasts at least this long
+const SHORT = 250;
+const STEP = 1000;
+/** A second press on the same control this soon is a double click, not a change of mind. */
+const TWICE = 600;
+/** What is pressed this soon after a stop was meant for the time before it. */
+const MEANT_BEFORE = 500;
+const PARTS = ['height', 'roll', 'pitch'] as const;
+const FULL: Path = [1, 0.6, 1.3]; // how a walk at full speed is drawn
+
+const CLOSE = 'The hand is close to the floor: walking slowly';
+const PAUSED = 'Video paused: one step at a time';
+const REST = 'The arm waits until the feet are down';
+const FIRST = 'The robot must stand still once before that';
+
+const drawn = (ways: Path): Path => ways.map((v, k) => v * (FULL[k] ?? 1) * (v < 0 && k === 0 ? 0.7 : 1)) as Path;
+/** The way that one walking button leads. */
+export const pathOf = (id: string): Path =>
+  drawn((['x', 'y', 'turn'] as const).map((a) => (ACTS[id]?.axis === a ? ACTS[id].way : 0)) as Path);
+export const isWalk = (id: string) => id.startsWith('walk');
+const isBody = (id: string) => id.startsWith('body');
+const isArm = (id: string) => id.startsWith('arm') || id.startsWith('joint');
+type Line = 'arm' | 'grip' | 'level';
+interface Held {
+  since: number;
+  up: number;
+  from: string;
+  steps: number;
+  /** pressed while the video was paused: one step and no more */
+  blind: boolean;
+}
+interface Going {
+  id: string;
+  since: number;
+  /** what is left of the way, for the arm */
+  way: Angles[];
+  late: number;
+}
+export type Drag = { what: 'hand'; r: number; z: number } | { what: 'body'; to: Partial<Body> };
+
+/** What the page shows of it. */
+export interface Shown {
+  /** the controls that are on */
+  on: readonly string[];
+  limit: string;
+  run: { step: number; steps: number } | null;
+  /** the stored position the arm goes to */
+  pose: string;
+  dragging: Drag['what'] | '';
+  /** what holds now: with Shift it is Fast */
+  speed: Speed;
+  steps: number;
+  keys: boolean;
+  /** this window has the keyboard */
+  focus: boolean;
+  /** somebody has dragged the hand or the body, or walked by dragging, so the hint for it goes */
+  dragged: boolean;
+  steered: boolean;
+}
+type Choice = Pick<Shown, 'speed' | 'steps' | 'keys' | 'focus' | 'dragged' | 'steered'>;
+
+export class Controls {
+  private chosen: Choice = { speed: 'Slow', steps: 1, keys: true, focus: true, dragged: false, steered: false };
+  shown: Shown = { on: [], limit: '', run: null, pose: '', dragging: '', ...this.chosen };
+  readonly hand: Hand | undefined;
+  /** fresh pictures; a screen without a camera or a lidar says true */
+  seeing = true;
+  scanning = true;
+  /** where body and arm are led to at this moment, for the drawing */
+  body: Body | undefined;
+  arm: Angles | undefined;
+
+  readonly robot: Session['live'];
+  private readonly info: RobotInfo;
+  private readonly shape: Session['shape'];
+  private readonly now: () => number;
+  private readonly watchers = new Set<() => void>();
+  private readonly joints: string[];
+  private readonly grip: string | undefined;
+  private motion: Motion | null = null;
+  private held = new Map<string, Held>();
+  private readonly going = new Map<Line, Going>();
+  private run: { id: string; steps: number; since: number; step: number } | null = null;
+  private drag: Drag | null = null;
+  private steering: Path | null = null;
+  private shift = false;
+  private wantF = 0;
+  private tickAt = 0;
+  private armAt = -Infinity;
+  private armFrom = 0;
+  private rate = 0;
+  private movedAt = -Infinity;
+  private limited = '';
+  private limitAt = 0;
+  /** the last two states show the arm at the same place */
+  private still = false;
+  private seen: { state: State; q: Angles | undefined } | undefined;
+  private around: Around | undefined;
+  /** the gripper was closing when the robot was stopped */
+  private pinch = false;
+  private opens: '' | 'asked' | 'cleared' = '';
+  /** a new stop, or leaving the window, ends the wait for the gripper */
+  private asks = 0;
+  private stoppedAt = -Infinity;
+  private seenStatus: State['status'] | undefined;
+  /** what was canceled last: the second click of a double one must not begin it anew */
+  private canceled = { id: '', at: -Infinity };
+
+  constructor({ live, info, shape }: Pick<Session, 'live' | 'info' | 'shape'>, now = () => performance.now()) {
+    this.robot = live;
+    this.info = info;
+    this.shape = shape;
+    this.now = now;
+    this.hand = handOf(info, shape);
+    const direct = info.joints.filter((j) => j.direct);
+    this.joints = direct.filter((j) => !j.opening).map((j) => j.name);
+    this.grip = direct.find((j) => j.opening)?.name;
+  }
+  /** Follows the robot until the page is left. */
+  start() {
+    const end = this.robot.subscribe(() => {
+      this.follow();
+    });
+    return () => {
+      end();
+      this.letGoAll();
+    };
+  }
+  readonly subscribe = (watcher: () => void) => {
+    this.watchers.add(watcher);
+    return () => void this.watchers.delete(watcher);
+  };
+  readonly get = () => this.shown;
+
+  // ---------------------------------------------------------------- what the robot says
+
+  private get state() {
+    return this.robot.view.state;
+  }
+  /** Angles of the arm, as they were sent to the servos last. */
+  angles(): Angles | undefined {
+    const all = Object.fromEntries(
+      [...this.joints, ...(this.grip ? [this.grip] : [])].map((n) => [n, angle(this.info, this.state, n)]),
+    );
+    return Object.values(all).every((v) => v !== undefined) ? (all as Angles) : undefined;
+  }
+  /** Height and tilt of the body: as led there, else from the legs. While it walks the last ones at rest count. */
+  bodyNow = () => this.body ?? this.around?.body;
+  /** Height and tilt as the robot has them. */
+  standsNow = () => this.around?.body;
+  /** Where the arm is led to, or is. */
+  armNow = () => this.arm ?? this.angles();
+
+  private follow() {
+    const { view } = this.robot;
+    const { state } = view;
+    if (this.motion && view.motion !== this.motion) {
+      this.pinch ||= this.going.get('grip')?.id === 'grip-close';
+      this.motion = null; // Stop, no control, no connection, refused or too slow: whatever was on is off
+      this.forget();
+      if (slow(view)) this.robot.note(slow(view));
+    }
+    if (state && state !== this.seen?.state) {
+      const q = this.angles();
+      const before = this.seen?.q;
+      this.still = !!q && !!before && this.joints.every((n) => Math.abs((q[n] ?? 0) - (before[n] ?? 0)) < 1e-4);
+      this.seen = { state, q };
+      if (this.shape && state.posture === 'standing')
+        this.around = standing(this.shape, this.info, this.legs(state)) ?? this.around; // prettier-ignore
+      else this.around = undefined;
+      if (this.robotMoves(state)) this.movedAt = this.now();
+      if (state.status === 'stopped' && this.seenStatus !== 'stopped') this.stoppedAt = this.now();
+      this.seenStatus = state.status;
+      if (!view.stop && state.status !== 'stopped' && state.status !== 'settling') this.pinch = false;
+      this.atRest(state);
+    }
+    if (view.stop) this.noOpening();
+    if (this.opens === 'cleared' && state?.status !== 'stopped') {
+      this.opens = '';
+      this.go('grip-open');
+    }
+    if (this.arm && this.now() - this.armAt > 400) this.arm = undefined;
+    this.show();
+  }
+  private legs = (state: State): Angles =>
+    Object.fromEntries(this.info.joints.map((j, i) => [j.name, state.commanded[i] ?? state.measured[i] ?? NaN]));
+  /** At rest the robot's own numbers count again. */
+  private atRest(state: State) {
+    if (this.motion || !this.body || !this.around || state.status !== 'ready' || this.robot.resting) return;
+    const { body } = this.around;
+    const off = (k: (typeof PARTS)[number]) => Math.abs((this.body?.[k] ?? 0) - body[k]);
+    if (off('height') > 0.004 || off('roll') + off('pitch') > 1.5 * DEG)
+      this.robot.note('The legs do not reach farther');
+    this.body = undefined;
+  }
+
+  /**
+   * Something moves, or did within the last second: by the robot's own report, whoever moves it, or because a control of
+   * this page is on. Esc and Space both ask this and nothing else.
+   */
+  moving(): boolean {
+    const { view } = this.robot;
+    if (view.link !== 'on' || !view.state || this.motion || view.stop) return true; // not known is not at rest
+    if (view.state.status === 'stopped') return false;
+    return this.robotMoves(view.state) || this.now() - this.movedAt < 1000;
+  }
+  private robotMoves = (state: State | undefined) =>
+    state !== undefined && (['moving', 'settling', 'lying_down'].includes(state.status) || state.playing !== undefined);
+
+  /** Why nothing can move now; empty when it can. */
+  private blocked(id: string): string {
+    const { view } = this.robot;
+    const { state } = view;
+    if (view.link !== 'on' || !state) return 'No connection';
+    if (view.stop || state.status === 'stopped' || view.stopping) return 'The robot is stopped. Clear the stop first.';
+    const by = other(view);
+    if (!view.inControl) return by ? `${by.name} is in control` : 'This page is not in control';
+    if (slow(view)) return slow(view);
+    if (id === 'grip-open' && isDown(state) && state.cannot.gripper === undefined) return '';
+    if (!ready({ view, state }, isWalk(id) ? 'walk' : isBody(id) ? 'pose' : 'joints'))
+      return isDown(state) ? 'The robot must stand for that' : 'The robot is busy. Try again in a moment.';
+    // before the page knows where feet and floor are it cannot keep the hand off them
+    if (!this.around && (isBody(id) || (this.hand && !id.startsWith('grip'))) && !isWalk(id)) return FIRST;
+    return '';
+  }
+  /** What a control turns: its joint, if it is one joint, and which way. */
+  private jointOf(id: string): [string, 1 | -1] | undefined {
+    const { axis = '', way = 1 } = this.act(id) ?? {};
+    const name = axis === 'base' ? this.hand?.yaw : axis === 'wrist' ? this.hand?.roll : axis.startsWith('joint:') ? axis.slice(6) : undefined; // prettier-ignore
+    return name === undefined ? undefined : [name, way];
+  }
+  act(id: string): Act | undefined {
+    const [, name = '', way] = /^joint:(.*):(-?1)$/.exec(id) ?? [];
+    const joint = this.info.joints.find((j) => j.name === name);
+    if (!joint) return ACTS[id];
+    const to = Number(way) > 0 ? 1 : -1;
+    return A('', `${joint.title}, ${joint.words?.[to > 0 ? 1 : 0] ?? (to > 0 ? 'more' : 'less')}`, `joint:${name}`, to);
+  }
+  /** Why this one control does nothing now although the robot is ready: it is at its end. */
+  atEnd(id: string): string {
+    const act = this.act(id);
+    if (!act) return '';
+    const { axis, way } = act;
+    if (axis === 'height' || axis === 'roll' || axis === 'pitch') {
+      const limits = this.info.pose_limits[axis];
+      const at = this.bodyNow()?.[axis];
+      if (!limits || at === undefined) return 'No data';
+      // where the robot itself says it is, a servo's smallest step off the end is the end
+      const slack = this.body ? 1e-4 : axis === 'height' ? 0.002 : 0.5 * DEG;
+      if (way > 0 ? at < limits[1] - slack : at > limits[0] + slack) return '';
+      return axis === 'height' ? `The body is at its ${way > 0 ? 'highest' : 'lowest'}` : 'The body tilts no farther';
+    }
+    const [name, to] = this.jointOf(id) ?? [];
+    if (name === undefined || to === undefined) return '';
+    const joint = this.info.joints.find((j) => j.name === name);
+    const at = this.armNow()?.[name];
+    if (!joint || at === undefined) return 'No data';
+    if (joint.opening) return this.gripAtEnd(to, at);
+    if (to > 0 ? at < joint.limits[1] - 0.005 : at > joint.limits[0] + 0.005) return '';
+    return `${joint.title} is at its limit, ${deg(at)} deg`;
+  }
+  private gripAtEnd(way: 1 | -1, at: number): string {
+    const [closed, open] = this.info.joints.find((j) => j.name === this.grip)?.opening ?? [0, 0];
+    if (way < 0 && this.state?.gripped) return 'The gripper is holding something';
+    const [end, from] = way > 0 ? [open, closed] : [closed, open];
+    return (end - at) * Math.sign(end - from) < 0.01 ? `The gripper is ${way > 0 ? 'open' : 'closed'}` : '';
+  }
+  /** Why a button is dimmed. */
+  why(id: string): string {
+    if (id.startsWith('grip'))
+      return this.gripAtEnd(id === 'grip-open' ? 1 : -1, this.armNow()?.[this.grip ?? ''] ?? NaN);
+    if (id === 'body-level') return this.leans() ? '' : 'The body is level';
+    return this.atEnd(id);
+  }
+  leans = () => {
+    const body = this.bodyNow();
+    return !!body && Math.abs(body.roll) + Math.abs(body.pitch) > 0.3 * DEG;
+  };
+
+  // ---------------------------------------------------------------- what is pressed
+
+  setShift(shift: boolean) {
+    this.shift = shift;
+    this.show();
+  }
+  choose(change: Partial<Choice>) {
+    if (change.steps && this.wasCanceled(this.canceled.id)) return; // it stands where Cancel stood
+    this.chosen = { ...this.chosen, ...change };
+    this.show();
+  }
+  /** What was begun with a fresh picture, or a fresh scan, does not go on without it. */
+  see(seeing: boolean, scanning: boolean) {
+    this.seeing = seeing;
+    this.scanning = scanning;
+  }
+  setFocus(focus: boolean) {
+    this.choose({ focus });
+  }
+  /** Why a key does nothing on this screen. */
+  whyNotHere(id: string, screen: string): string {
+    const on = screen === '/drive' || (screen === '/arm' && !isWalk(id) && !isBody(id));
+    const why = on && this.blocked(id);
+    if (why) return why;
+    return isWalk(id)
+      ? 'Walking is on Drive'
+      : isBody(id)
+        ? 'Moving the body is on Drive'
+        : 'The arm is on Drive and on Arm';
+  }
+  press(id: string, from: string, steps = 1): boolean {
+    const now = this.now();
+    const no = this.blocked(id) || this.atEnd(id);
+    if (no) {
+      this.robot.note(no);
+      return false;
+    }
+    if (this.wasCanceled(id) || this.endsRun(id)) return false;
+    if (isArm(id)) this.going.delete('arm');
+    if (this.jointOf(id)?.[0] === this.grip) this.going.delete('grip');
+    if (isBody(id)) this.going.delete('level');
+    this.held.set(id, { since: now, up: 0, from, steps, blind: !this.seeing });
+    return this.begin();
+  }
+  /**
+   * A short press still lasts its least time, so that it is a small step that can be seen. `clicked`: the mouse was let go
+   * on the button; only then a short press begins a run of steps.
+   */
+  letGo(id: string, from: string, clicked = true) {
+    const held = this.held.get(id);
+    if (!held || held.up || held.from !== from) return;
+    const now = this.now();
+    if (now - held.since < SHORT && held.steps > 1 && clicked && isWalk(id)) {
+      this.held.delete(id);
+      this.run = { id, steps: held.steps, since: now, step: 1 };
+    } else held.up = now;
+    this.show();
+  }
+  /** The one way in which everything ends that is no release. */
+  letGoAll(why?: string) {
+    const some = this.motion !== null;
+    this.forget();
+    if (this.robot.view.motion) this.robot.letGo();
+    this.motion = null;
+    if (some && why) this.robot.note(why);
+    this.show();
+  }
+  private noOpening() {
+    this.opens = '';
+    this.asks++;
+  }
+  private forget() {
+    this.held.clear();
+    this.going.clear();
+    this.run = null;
+    this.drag = null;
+    this.steering = null;
+    this.noOpening();
+    this.limit('');
+  }
+  private wasCanceled = (id: string) => this.canceled.id === id && this.now() - this.canceled.at < TWICE;
+  /** Any other control ends a run of steps and does its own; the same one again only ends it, or is a double click. */
+  private endsRun(id: string): boolean {
+    if (!this.run) return false;
+    const same = this.run.id === id;
+    if (!same || this.now() - this.run.since >= TWICE) this.cancelRun();
+    return same;
+  }
+  cancelRun() {
+    if (!this.run) return;
+    this.canceled = { id: this.run.id, at: this.now() };
+    this.run = null;
+    this.robot.note('Steps canceled');
+    this.show();
+  }
+  /** Stopped while the jaws hold something, or while they were closing: Open then clears the stop first. */
+  freesHand = () => {
+    const { view } = this.robot;
+    return (
+      view.state?.status === 'stopped' && !view.stop && this.grip !== undefined && (view.state.gripped || this.pinch)
+    );
+  };
+  /** Clears the stop, then opens the gripper and moves nothing else. */
+  private async clearAndOpen() {
+    if (this.opens) return;
+    this.opens = 'asked';
+    const ask = ++this.asks;
+    const { state, clearFailed } = this.robot.view;
+    const result = await this.robot.clearStop(state?.last_stop?.reason === 'tilted' || clearFailed?.part !== undefined);
+    if (ask !== this.asks) return;
+    this.opens = result?.ok && this.robot.view.inControl ? 'cleared' : '';
+    this.follow();
+  }
+
+  /** What goes by itself: a stored position, the gripper, Level. */
+  go(id: string) {
+    const line: Line = id.startsWith('go-') ? 'arm' : id.startsWith('grip') ? 'grip' : 'level';
+    const now = this.now();
+    const on = this.going.get(line);
+    if (on?.id === id) {
+      if (now - on.since < TWICE) return;
+      this.going.delete(line);
+      this.canceled = { id, at: now };
+      this.robot.note('Canceled');
+      this.show();
+      return;
+    }
+    if (this.wasCanceled(id)) return;
+    if (id === 'grip-open' && this.freesHand() && now - this.stoppedAt > MEANT_BEFORE) {
+      void this.clearAndOpen();
+      return;
+    }
+    const from = this.arm ?? this.angles();
+    const pose = this.info.poses[id.slice(3)];
+    const here = line === 'arm' && poseNow(this.info, this.state) === id.slice(3) && !this.going.get('arm');
+    const no = this.blocked(id) || (!from ? 'No data' : line === 'arm' ? here && `The arm is at ${poseTitle(this.info, id.slice(3))} already` : this.why(id)); // prettier-ignore
+    if (no || !from) {
+      this.robot.note(no || 'No data');
+      return;
+    }
+    this.endsRun(id);
+    if (line === 'arm' && pose) {
+      const found = wayTo(this.hand, from, pose, this.around);
+      if (!found.way) {
+        this.robot.note(found.why ?? '');
+        return;
+      }
+      for (const h of [...this.held.keys()]) if (isArm(h)) this.held.delete(h);
+      if (this.drag?.what !== 'body') this.drag = null;
+      this.going.set('arm', { id, since: now, way: found.way, late: 0 });
+    } else this.going.set(line, { id, since: now, way: [], late: 0 });
+    this.begin();
+  }
+
+  /** Dragging a part in a drawing: it follows the pointer until the button is let go. */
+  dragTo(drag: Drag, first = false): boolean {
+    if (!this.drag) {
+      if (!first) return false; // it has ended although the mouse button is still down
+      const no = this.blocked(drag.what === 'body' ? 'body-drag' : 'arm-drag');
+      if (no) {
+        this.robot.note(no);
+        return false;
+      }
+      if (drag.what === 'body') this.going.delete('level');
+      else this.going.delete('arm');
+    }
+    this.drag = drag;
+    this.chosen.dragged = true;
+    return this.motion !== null || this.begin();
+  }
+  /** Walking on a curve that the mouse draws on the lidar picture. */
+  steer(path: Path, first = false): boolean {
+    if (!this.steering) {
+      if (!first) return false;
+      const no = this.blocked('walk-drag') || (this.seeing ? '' : PAUSED);
+      if (no) {
+        this.robot.note(no);
+        return false;
+      }
+      this.run = null;
+    }
+    this.steering = path;
+    this.chosen.steered = true;
+    return this.motion !== null || this.begin();
+  }
+  get isSteering() {
+    return this.steering !== null;
+  }
+  /** The mouse button is up. */
+  endDrag() {
+    this.drag = this.steering = null;
+    this.show();
+  }
+
+  // ---------------------------------------------------------------- the wish
+
+  private begin(): boolean {
+    if (!this.motion) {
+      const motion: Motion = { doing: '', next: () => this.next() };
+      this.tickAt = this.now() - 50;
+      this.motion = motion; // before move(), which asks for the first wish at once
+      if (!this.robot.move(motion)) {
+        this.motion = null;
+        this.forget();
+        this.robot.note('The robot is busy. Try again in a moment.');
+        this.show();
+        return false;
+      }
+    }
+    this.show();
+    return true;
+  }
+  private limit(text: string) {
+    this.limited = text;
+    this.limitAt = this.now();
+  }
+  /** What is on, for the page. */
+  private show() {
+    const on = [...this.held.keys(), ...(this.run ? [this.run.id] : []), ...[...this.going.values()].map((g) => g.id)]; // prettier-ignore
+    const next: Shown = {
+      on,
+      limit: this.now() - this.limitAt < 1500 ? this.limited : '',
+      run: this.run && { step: this.run.step, steps: this.run.steps },
+      pose: this.going.get('arm')?.id.slice(3) ?? '',
+      dragging: this.drag?.what ?? '',
+      ...this.chosen,
+      speed: this.speedNow(),
+    };
+    if (JSON.stringify(next) === JSON.stringify(this.shown)) return;
+    this.shown = next;
+    for (const watcher of this.watchers) watcher();
+  }
+
+  private speedNow = (): Speed => (this.shift ? 'Fast' : this.chosen.speed);
+  /** Backward, and with the hand close to the floor, it walks slowly whatever is chosen. */
+  private share(slowly: boolean): number {
+    const q = this.angles();
+    const low = !!q && !!this.hand && !!this.around && handLow(this.hand, q, this.around.body);
+    if (low && (!this.limited || this.limited === CLOSE)) this.limit(CLOSE);
+    return slowly || low ? SHARE.Slow : SHARE[this.speedNow()];
+  }
+
+  /** The wish of this moment; null when nothing is on any more. */
+  private next(): Wish | null {
+    const now = this.now();
+    const dt = between((now - this.tickAt) / 1000, [0.01, 0.1]);
+    this.tickAt = now;
+    this.movedAt = now;
+    this.unseen();
+    const axis = new Map<Axis, number>();
+    const add = (a: Axis, way: number) => axis.set(a, (axis.get(a) ?? 0) + way);
+    let since = now;
+    for (const [id, h] of this.held) {
+      const act = this.act(id);
+      const over = h.blind && isWalk(id) && now - h.since >= LEAST(id);
+      if (over && !h.up) this.robot.note(PAUSED);
+      if (!act || over || (h.up && now - h.since >= LEAST(id)) || this.atEnd(id)) {
+        this.held.delete(id);
+        continue;
+      }
+      add(act.axis, act.way);
+      if (isWalk(id)) since = Math.min(since, h.since);
+    }
+    if (this.run) {
+      this.run.step = Math.floor((now - this.run.since) / STEP) + 1;
+      const act = this.act(this.run.id);
+      if (this.run.step > this.run.steps || !act) this.run = null;
+      else add(act.axis, act.way);
+    }
+    const wish: Wish = {};
+    const path = this.walk(axis, since, wish);
+    const pose = this.lead(axis, dt);
+    if (pose) wish.pose = pose;
+    const joints = this.reach(axis, dt, now);
+    if (joints) wish.joints = joints;
+    if (now - this.limitAt > 1500) this.limit('');
+    this.show();
+    if (!this.shown.on.length && !this.drag && !this.steering) {
+      this.motion = null;
+      return null;
+    }
+    // whoever walks sees that first, whatever else moves
+    const ids = [...this.shown.on.filter(isWalk), ...this.shown.on];
+    const doing = this.steering ? 'Walking forward' : (ids.map((id) => this.act(id)?.doing).find(Boolean) ?? (this.going.get('level') || this.drag?.what === 'body' ? BODY : 'Moving the arm')); // prettier-ignore
+    this.robot.showMotion(doing, path);
+    return wish;
+  }
+  private unseen() {
+    if (!this.seeing) {
+      let some = this.run !== null || this.steering !== null;
+      this.run = this.steering = null;
+      for (const [id, h] of this.held) if (isWalk(id) && !h.blind) some = this.held.delete(id) || some;
+      if (some) this.robot.note(PAUSED);
+    }
+    if (!this.scanning && this.steering) {
+      this.steering = null;
+      this.robot.note('Lidar paused: use the buttons or keys to walk');
+    }
+  }
+
+  private walk(axis: Map<Axis, number>, since: number, wish: Wish): Path | undefined {
+    const top = this.info.max_speed ?? [0, 0, 0];
+    const ways = (['x', 'y', 'turn'] as const).map((a) => Math.sign(axis.get(a) ?? 0)) as Path;
+    const parts = this.steering ? (this.steering.map((v, k) => between(v / (FULL[k] ?? 1), [-1, 1])) as Path) : ways;
+    if (!parts.some(Boolean)) return undefined;
+    // every walk begins slowly, so a short press is the same small step at every speed
+    const share = this.share(parts[0] < 0 || (!this.steering && this.now() - since < SHORT));
+    wish.velocity = parts.map((v, k) => v * share * (top[k] ?? 0)) as Path;
+    return this.steering ?? drawn(ways);
+  }
+
+  private lead(axis: Map<Axis, number>, dt: number): Partial<Body> | undefined {
+    const drag = this.drag?.what === 'body' ? this.drag.to : undefined;
+    const level = this.going.get('level');
+    if (!level && !drag && !PARTS.some((k) => axis.has(k))) return undefined;
+    const was = this.bodyNow();
+    if (!was || !this.around) return undefined;
+    const to = { ...was };
+    for (const k of PARTS) {
+      const limits = this.info.pose_limits[k];
+      if (!limits) continue;
+      const most = BODY_RATE[k] * dt;
+      const goal = level && k !== 'height' ? 0 : drag?.[k];
+      const by = goal === undefined ? Math.sign(axis.get(k) ?? 0) * most : between(goal - was[k], [-most, most]);
+      to[k] = by ? between(was[k] + by, limits) : was[k];
+    }
+    this.body = to;
+    const q = this.armNow();
+    const hits = this.hand && q ? worse(this.hand, q, q, this.around, to, was) : '';
+    if (hits) {
+      this.body = was;
+      this.limit(`${hits}. Raise the hand first.`);
+      this.going.delete('level'); // it must not go on by itself once the hand is raised
+    }
+    const { body } = this.around;
+    if (level && ((Math.abs(body.roll) + Math.abs(body.pitch) < 0.3 * DEG && !this.body.roll && !this.body.pitch) || this.now() - level.since > 3000)) this.going.delete('level'); // prettier-ignore
+    const pose = this.body;
+    return Object.fromEntries(PARTS.filter((k) => this.info.pose_limits[k]).map((k) => [k, pose[k]]));
+  }
+
+  private reach(axis: Map<Axis, number>, dt: number, now: number): Angles | undefined {
+    const drag = this.drag?.what === 'hand' ? this.drag : undefined;
+    const [way, grip] = [this.going.get('arm'), this.going.get('grip')];
+    const jogs = [...axis.keys()].some((a) => a in { out: 1, up: 1, tilt: 1, base: 1, wrist: 1 } || a.startsWith('joint:')); // prettier-ignore
+    if (!drag && !way && !grip && !jogs) return undefined;
+    const at = this.angles();
+    if (!at) return undefined;
+    const { hand, around } = this;
+    if (!this.arm) {
+      this.arm = { ...at }; // from where it was sent last, so that a new press never jumps
+      if (hand) this.wantF = chain(hand, at).f;
+    }
+    if (now - this.armAt > 120) {
+      this.armFrom = now;
+      this.rate = 0;
+    }
+    this.armAt = now;
+    const before = this.arm;
+    let q = { ...before };
+    const speed = this.speedNow();
+    const title = (n: string) => jointTitle(this.info, n);
+    const one = (name: string | undefined, by: number) => {
+      const joint = this.info.joints.find((j) => j.name === name);
+      if (!joint || !by) return;
+      const to = { ...q, [joint.name]: between((q[joint.name] ?? 0) + by, joint.limits) };
+      const hits = hand && around && !joint.opening ? worse(hand, to, q, around) : '';
+      if (hits) this.limit(hits);
+      else q = to;
+    };
+    if (hand && around && (axis.has('out') || axis.has('up') || axis.has('tilt') || drag)) {
+      const { tip, f } = chain(hand, q);
+      const step = { r: Math.sign(axis.get('out') ?? 0) * HAND[speed] * dt, z: Math.sign(axis.get('up') ?? 0) * HAND[speed] * dt };
+      if (drag) {
+        const far = Math.hypot(drag.r - tip.r, drag.z - tip.z);
+        const k = Math.min(1, (DRAG * dt) / Math.max(far, 1e-9));
+        [step.r, step.z] = [(drag.r - tip.r) * k, (drag.z - tip.z) * k];
+      }
+      const tilt = Math.sign(axis.get('tilt') ?? 0) * TURN[speed] * dt;
+      if (tilt) this.wantF = f + tilt;
+      const next = slide(hand, title, q, step, this.wantF, around, dt);
+      if (next.q) q = next.q;
+      let { why } = next;
+      if (tilt) {
+        const now = chain(hand, q).f;
+        if (!why && Math.abs(now - this.wantF) > 0.6 * Math.abs(tilt))
+          why = `${title(hand.tilts[2])} is at its limit${tilt < 0 ? '. Raise the hand to look farther up.' : ''}`;
+        this.wantF = now;
+      }
+      if (why) this.limit(why + (step.z < 0 && !why.startsWith('The hand') ? '. Lower the body to get farther down.' : ''));
+    } // prettier-ignore
+    one(hand?.yaw, Math.sign(axis.get('base') ?? 0) * TURN[speed] * dt);
+    one(hand?.roll, Math.sign(axis.get('wrist') ?? 0) * 1.5 * TURN[speed] * dt);
+    for (const [a, by] of axis)
+      if (a.startsWith('joint:')) {
+        const name = a.slice(6);
+        const opens = this.info.joints.find((j) => j.name === name)?.opening;
+        one(name, Math.sign(by) * dt * (opens ? GRIP_RATE * Math.sign(opens[1] - opens[0]) : TURN[speed]));
+        if (hand) this.wantF = chain(hand, q).f;
+      }
+    if (way) q = this.along(way, q, dt);
+    q = this.notFarAhead(q, before, at, dt, now);
+    if (grip && this.grip) q = this.jaws(grip, this.grip, q, at, dt, now);
+    this.arm = q;
+    const sent = Object.keys(q).filter((n) => q[n] !== before[n] || q[n] !== at[n] || (n === this.grip ? grip : way));
+    return sent.length ? Object.fromEntries(sent.map((n) => [n, q[n] ?? 0])) : undefined;
+  }
+  private along(way: Going, q: Angles, dt: number): Angles {
+    const [to] = way.way;
+    if (!to) return q;
+    const far = Math.max(1e-9, ...this.joints.map((n) => Math.abs((to[n] ?? 0) - (q[n] ?? 0))));
+    const k = Math.min(1, (POSE_RATE * dt) / far);
+    const next = { ...q, ...Object.fromEntries(this.joints.map((n) => [n, mix(q[n] ?? 0, to[n] ?? 0, k)])) };
+    // it was clear when it began; since then the body may have come down, or tilted
+    const hits = this.hand && this.around ? worse(this.hand, next, q, this.around) : '';
+    if (hits) {
+      this.going.delete('arm');
+      this.limit(hits);
+      return q;
+    }
+    if (k === 1) {
+      if (way.way.length > 1) way.way.shift();
+      else if (poseNow(this.info, this.state) === way.id.slice(3) || ++way.late > 20) {
+        this.going.delete('arm');
+        if (this.hand) this.wantF = chain(this.hand, next).f;
+      }
+    }
+    return next;
+  }
+  /**
+   * The robot holds its arm still while its feet come down. A target that ran on meanwhile would make the arm swing after
+   * it at full speed. So it is never far ahead of the angles the robot reports: back along the way it came, all joints alike.
+   */
+  private notFarAhead(q: Angles, before: Angles, at: Angles, dt: number, now: number): Angles {
+    const off = (a: Angles, b: Angles) => Math.max(0, ...this.joints.map((n) => Math.abs((a[n] ?? 0) - (b[n] ?? 0))));
+    this.rate = Math.max(10 * DEG, this.rate * 0.9, off(q, before) / dt);
+    const { delay } = this.robot.view;
+    const waits = this.still && now - this.armFrom > ROOM + delay;
+    const room = this.rate * (waits ? 0.05 : (ROOM + delay) / 1000);
+    const most = off(q, at);
+    if (most <= room) return q;
+    if (waits && !this.limited) this.limit(REST);
+    return { ...q, ...Object.fromEntries(this.joints.map((n) => [n, mix(at[n] ?? 0, q[n] ?? 0, room / most)])) };
+  }
+  private jaws(grip: Going, name: string, q: Angles, at: Angles, dt: number, now: number): Angles {
+    const [closed, open] = this.info.joints.find((j) => j.name === name)?.opening ?? [0, 0];
+    const closes = grip.id === 'grip-close';
+    const to = closes ? closed : open;
+    const next = (q[name] ?? 0) + between(to - (q[name] ?? 0), [-GRIP_RATE * dt, GRIP_RATE * dt]);
+    if (Math.abs((at[name] ?? 0) - to) < 0.01 || (closes && this.state?.gripped) || now - grip.since > 3500)
+      this.going.delete('grip');
+    return { ...q, [name]: next };
+  }
+}

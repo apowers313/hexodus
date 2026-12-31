@@ -30,6 +30,7 @@ test.describe('driving', () => {
   });
   test('a held key goes on in spite of key repeat, and ends with the key', async ({ page, server }) => {
     const { robot } = server;
+    await expect(page.locator('.cam img')).toBeVisible(); // without a picture it is one step
     await page.keyboard.down('w');
     for (let i = 0; i < 20; i++) {
       await page.keyboard.down('w'); // Playwright sends these as repeats
@@ -100,9 +101,8 @@ test.describe('driving', () => {
     await page.waitForTimeout(300);
     expect(server.robot.status).toBe('ready');
   });
-  test('Step mode makes one step for a click', async ({ page, server }) => {
+  test('a click is one step', async ({ page, server }) => {
     const { robot } = server;
-    await page.getByRole('button', { name: 'Step', exact: true }).click();
     await page.getByRole('button', { name: 'Walk forward' }).click();
     await expect.poll(() => robot.status).toBe('moving');
     await expect.poll(() => robot.status).toBe('ready');
@@ -110,11 +110,10 @@ test.describe('driving', () => {
     expect(robot.stand.y).toBeLessThan(0.15);
   });
   test('a run of steps can be canceled', async ({ page, server }) => {
-    await page.getByRole('button', { name: 'Step', exact: true }).click();
     await page.getByRole('button', { name: '10', exact: true }).click();
     await page.getByRole('button', { name: 'Walk forward' }).click();
     await expect(page.getByText('Step 2 of 10')).toBeVisible();
-    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect.poll(() => server.robot.status).toBe('ready');
     expect(server.robot.stand.y).toBeLessThan(0.3);
   });
@@ -159,7 +158,6 @@ test.describe('driving', () => {
   test('a camera that stalls ends a run of steps', async ({ page, server }) => {
     const { robot } = server;
     await expect(page.locator('.cam img')).toBeVisible();
-    await page.getByRole('button', { name: 'Step', exact: true }).click();
     await page.getByRole('button', { name: '10', exact: true }).click();
     await page.getByRole('button', { name: 'Walk forward' }).click();
     await expect(page.getByText('Step 2 of 10')).toBeVisible();
@@ -182,14 +180,12 @@ test.describe('driving', () => {
     expect(robot.status).toBe('ready');
     await page.mouse.up();
   });
-  test('Enter on an arrow is one step, however long it is held and whatever Step mode was set to', async ({
+  test('Enter on an arrow is one step, however long it is held and however many a click makes', async ({
     page,
     server,
   }) => {
     const { robot } = server;
-    await page.getByRole('button', { name: 'Step', exact: true }).click();
     await page.getByRole('button', { name: '10', exact: true }).click();
-    await page.getByRole('button', { name: 'Continuous', exact: true }).click();
     await page.getByRole('button', { name: 'Walk forward' }).focus();
     for (let i = 0; i < 60; i++) {
       await page.keyboard.down('Enter');
@@ -200,18 +196,17 @@ test.describe('driving', () => {
     expect(robot.stand.y).toBeGreaterThan(0.03);
     expect(robot.stand.y).toBeLessThan(0.15);
   });
-  test('the drive keys are off after the window lost the focus', async ({ page, server }) => {
-    const keys = page.getByRole('switch', { name: 'Keyboard control' });
-    await expect(keys).toBeChecked();
-    await page.evaluate(() => dispatchEvent(new Event('blur')));
-    await expect(keys).not.toBeChecked();
-    await page.keyboard.down('w');
-    await page.waitForTimeout(300);
-    expect(server.robot.status).toBe('ready');
-    await page.keyboard.up('w');
-    await keys.click();
+  test('after the window lost the focus a new press of a key works again', async ({ page, server }) => {
     await page.keyboard.down('w');
     await expect.poll(() => server.robot.status).toBe('moving');
+    await page.evaluate(() => dispatchEvent(new Event('blur')));
+    await expect.poll(() => server.robot.status).toBe('ready');
+    await expect(page.getByText('Click this page to use the keys again.')).toBeVisible();
+    await page.evaluate(() => dispatchEvent(new Event('focus')));
+    await page.keyboard.up('w');
+    await page.keyboard.down('w');
+    await expect.poll(() => server.robot.status).toBe('moving');
+    await expect(page.getByRole('switch', { name: 'Keyboard control' })).toBeChecked();
   });
   test('changing the screen lets go', async ({ page, server }) => {
     await page.keyboard.down('w');
@@ -400,7 +395,7 @@ test('moves the arm and the body', async ({ page, open, server }) => {
   await expect.poll(() => Math.abs((robot.measured[robot.index('limb_shoulder')] ?? 0) - before)).toBeGreaterThan(0.05);
   await page.mouse.up();
   await expect.poll(() => robot.status).toBe('ready');
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Legs').click();
+  await page.getByRole('navigation', { name: 'Screens' }).getByText('Drive').click();
   const height = robot.stand.height;
   await holdMouse(page, 'Lower the body');
   await expect.poll(() => robot.stand.height).toBeLessThan(height - 0.004);

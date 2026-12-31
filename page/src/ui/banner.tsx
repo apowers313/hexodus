@@ -66,6 +66,16 @@ function ClearButton() {
     </Button>
   );
 }
+/** The jaws hold something, or were closing when it was stopped: one press clears the stop and opens them, nothing else. */
+function FreeButton() {
+  const { controls } = useApp();
+  if (!controls.freesHand()) return null;
+  return (
+    <button type="button" className="b" data-go="grip-open" aria-keyshortcuts="N">
+      <kbd>N</kbd> <b>Clear stop and open gripper</b>
+    </button>
+  );
+}
 export const KEEP_OPEN = 'Keep this page open. The robot lies down if you leave it.';
 export const TakeButton = ({ children = 'Take control', look = 'main' }: { children?: string; look?: string }) => {
   const { live } = useApp();
@@ -192,6 +202,7 @@ export function bannerNow(app: App): Banner | null {
       ) : (
         <>
           <ClearButton />
+          <FreeButton />
           {stop.link && <Open to={stop.link.to}>{stop.link.label}</Open>}
           {!isDown(state) && state.cannot.clear_stop !== 'tilted' && <LieButton />}
           {state.cannot.clear_stop !== 'tilted' && <MotorsOffButton />}
@@ -338,7 +349,7 @@ function Next({ drive }: { drive: boolean }) {
     const stop = stopInfo(view, info, faultList);
     if (stop?.lieDownFirst) return <Card><LieButton look="main" /></Card>; // prettier-ignore
     if (refusal(state, 'clear_stop') !== undefined) return <Card text={stop?.body} />;
-    return <Card><ClearButton /></Card>; // prettier-ignore
+    return <Card><ClearButton /><FreeButton /></Card>; // prettier-ignore
   }
   if (banner?.short) return <Card text={banner.short} />;
   const by = other(view);

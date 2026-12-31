@@ -49,8 +49,19 @@ function Chart({ joint, app }: { joint: JointInfo; app: App }) {
   );
 }
 
+interface One {
+  joint: JointInfo;
+  i: number;
+}
 /** One servo in detail; the same for the legs and the arm. */
-export function ServoCard({ joint, i }: { joint: JointInfo; i: number }) {
+export const ServoCard = (one: One) => (
+  <section className="card">
+    <ServoNow {...one} />
+    <ServoMore {...one} />
+  </section>
+);
+/** Its values now. */
+export function ServoNow({ joint, i }: One) {
   const app = useApp();
   const { state, view, info, faultList } = app;
   const dead = bodyUnknown(view) || !state;
@@ -73,9 +84,8 @@ export function ServoCard({ joint, i }: { joint: JointInfo; i: number }) {
     ['Motor', dead || typeof state.holding[i] !== 'boolean' ? 'No data' : state.holding[i] ? 'On' : 'Off'],
   ];
   const fault = faultList.find((f) => f.parts.includes(joint.name));
-  const leg = info.legs.find((l) => l.joints.includes(joint.name));
   return (
-    <section className="card">
+    <>
       <h2>
         {servoOf(info, joint.name)} {fault && <Mark level={fault.level} />}
       </h2>
@@ -87,6 +97,17 @@ export function ServoCard({ joint, i }: { joint: JointInfo; i: number }) {
           </div>
         ))}
       </div>
+    </>
+  );
+}
+/** Its last ten minutes and its limits. */
+export function ServoMore({ joint }: One) {
+  const app = useApp();
+  const { state, view, info } = app;
+  const dead = bodyUnknown(view) || !state;
+  const leg = info.legs.find((l) => l.joints.includes(joint.name));
+  return (
+    <>
       {!dead && joint.temperature && <Chart joint={joint} app={app} />}
       <p className="soft">
         Moves between {deg(joint.limits[0])} and {deg(joint.limits[1])} deg.
@@ -100,7 +121,7 @@ export function ServoCard({ joint, i }: { joint: JointInfo; i: number }) {
           />
         </div>
       )}
-    </section>
+    </>
   );
 }
 

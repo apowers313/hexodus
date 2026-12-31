@@ -55,6 +55,16 @@ const LIMP_AT = 0.5; // seconds of silence after which control ends
 const NOBODY = 10;
 const near = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
+const det = (a: number[], b: number[], c: number[]) => {
+  const [x = 0, y = 0, z = 0] = a;
+  const at = (v: number[], k: number) => v[k] ?? 0;
+  return (
+    x * (at(b, 1) * at(c, 2) - at(b, 2) * at(c, 1)) -
+    y * (at(b, 0) * at(c, 2) - at(b, 2) * at(c, 0)) +
+    z * (at(b, 0) * at(c, 1) - at(b, 1) * at(c, 0))
+  );
+};
+
 export class FakeRobot {
   readonly shape: Shape;
   readonly urdf: string;
@@ -324,7 +334,7 @@ export class FakeRobot {
     }
     if (!this.isUp()) return;
     const pace = Math.min(1, Math.abs(vx) / (top[0] || 1) + Math.abs(vy) / (top[1] || 1) + Math.abs(w) / (top[2] || 1));
-    const base = this.endOf('stand');
+    const base = this.legsUnder(this.lean());
     this.info.joints.forEach((j, i) => {
       if (!this.holding[i] || this.silent.has(j.name)) return;
       let at = this.commanded[i] ?? this.measured[i] ?? 0;
@@ -335,20 +345,72 @@ export class FakeRobot {
       if (leg >= 0 && this.posture === 'standing') {
         // three legs swing while the other three push
         const swing = Math.sin(this.phase * Math.PI + (leg % 2 ? Math.PI : 0));
-        const sunk = (0.094 - (this.wish?.pose.height ?? this.height)) * 10;
-        this.height = this.wish?.pose.height ?? this.height;
-        if (part === 0) at = (base[j.name] ?? 0) + 0.18 * swing * pace;
-        if (part === 1) at = (base[j.name] ?? 0) - 0.25 * Math.max(0, swing) * pace + sunk;
-        if (part === 2) at = (base[j.name] ?? 0) - sunk * 0.3;
+        at = base[j.name] ?? 0;
+        if (part === 0) at += 0.18 * swing * pace;
+        if (part === 1) at -= 0.25 * Math.max(0, swing) * pace;
       }
       this.commanded[i] = at;
       this.measured[i] = at + (Math.random() - 0.5) * 0.003;
     });
-    const pose = this.wish?.pose;
-    if (pose?.roll !== undefined || pose?.pitch !== undefined) this.tilt = [pose.roll ?? 0, pose.pitch ?? 0];
     this.settle();
   }
-  private height = 0.094;
+  /** Height, roll and pitch of the body over the feet, on the way to what was asked for. */
+  private body: [number, number, number] | undefined;
+  private lean(): [number, number, number] {
+    const pose = this.posture === 'standing' ? this.wish?.pose : undefined;
+    if (this.posture !== 'standing') this.body = undefined; // it stands up as at first
+    this.body ??= [-Math.min(...this.feet(this.endOf('stand')).map((p) => p[2])), 0, 0];
+    if (!pose) return this.body;
+    const [h, roll, pitch] = this.body;
+    const go = (at: number, to = at, rate = 0) => at + near(to - at, -rate * this.dt, rate * this.dt);
+    this.body = [go(h, pose.height, 0.1), go(roll, pose.roll, 0.6), go(pitch, pose.pitch, 0.6)];
+    if (pose.roll !== undefined || pose.pitch !== undefined) this.tilt = [this.body[1], this.body[2]];
+    return this.body;
+  }
+  private feet(angles: Record<string, number>): [number, number, number][] {
+    const places = place(this.shape, angles);
+    return this.info.legs.map((leg) => {
+      const last = this.shape.joints.find((j) => j.name === leg.joints.at(-1))?.child;
+      const foot = this.shape.joints.filter((j) => j.parent === last).at(-1)?.child ?? last ?? '';
+      return places.get(foot)?.at ?? [0, 0, 0];
+    });
+  }
+  private legs: { of: string; at: Record<string, number> } | undefined;
+  /** Leg angles that leave the feet where they stand while the body goes there. Newton's way, all legs at once. */
+  private legsUnder(body: [number, number, number]): Record<string, number> {
+    const of = String(body);
+    if (this.legs?.of === of) return this.legs.at;
+    const level = this.endOf('stand');
+    const flat = -Math.min(...this.feet(level).map((p) => p[2]));
+    const [h, roll, pitch] = body;
+    const goal = this.feet(level).map((p) => [
+      p[0],
+      p[1],
+      p[2] + flat - h + p[0] * Math.sin(pitch) - p[1] * Math.sin(roll),
+    ]);
+    let at = { ...(this.legs?.at ?? level) };
+    const three = this.info.legs.every((leg) => leg.joints.length === 3);
+    for (let round = 0; round < 6 && three; round++) {
+      const now = this.feet(at);
+      const moved = [0, 1, 2].map((k) => this.feet({ ...at, ...Object.fromEntries(this.info.legs.map((l) => [l.joints[k] ?? '', (at[l.joints[k] ?? ''] ?? 0) + 1e-4] as const)) })); // prettier-ignore
+      const next = { ...at };
+      this.info.legs.forEach((leg, i) => {
+        const v = [0, 1, 2].map((r) => (goal[i]?.[r] ?? 0) - (now[i]?.[r] ?? 0));
+        const m = moved.map((feet) => [0, 1, 2].map((r) => ((feet[i]?.[r] ?? 0) - (now[i]?.[r] ?? 0)) / 1e-4));
+        const [a = [], b = [], c = []] = m;
+        const size = det(a, b, c);
+        if (Math.abs(size) < 1e-7) return; // the leg is stretched out
+        [det(v, b, c), det(a, v, c), det(a, b, v)].forEach((d, k) => {
+          const name = leg.joints[k] ?? '';
+          const limits = this.info.joints[this.index(name)]?.limits ?? [0, 0];
+          next[name] = Math.max(limits[0], Math.min(limits[1], (at[name] ?? 0) + near(d / size, -0.2, 0.2)));
+        });
+      });
+      at = next;
+    }
+    this.legs = { of, at };
+    return at;
+  }
 
   // ---------------------------------------------------------------- the rules
 

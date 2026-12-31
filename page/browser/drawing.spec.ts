@@ -32,8 +32,9 @@ for (const [screen, group, first, last] of [
           await expect(page.getByRole('heading', { name: new RegExp(`^Servo ${n},`) })).toBeVisible();
         }
         await expect(servo).toHaveAttribute('aria-current', 'true');
-        // what a click shows can be seen without scrolling; the arm's buttons leave no room for it in a low window
-        if (screen === '/legs' || height === 900) await expect(page.locator('.figs')).toBeInViewport({ ratio: 1 });
+        // what a click shows can be seen without scrolling, and on Arm the controls beside it too
+        await expect(page.locator('.figs')).toBeInViewport({ ratio: 1 });
+        if (screen === '/arm') await expect(page.locator('.g6')).toBeInViewport({ ratio: 1 });
         await expect(page.locator('.cell[aria-current]')).toHaveAccessibleName(new RegExp(`, servo ${n},`));
       }
     });
@@ -104,9 +105,9 @@ test('the servos of the arm stay apart when its base has turned, and the picture
 }) => {
   const { robot } = server;
   await open('/arm', 'lying');
-  await expect(page.locator('.side .way')).toHaveText('Front');
+  await expect(page.locator('.side .rt')).toHaveText('Front');
   robot.measured[robot.index('limb_yaw')] = Math.PI / 2;
-  await expect(page.locator('.side .way')).toHaveText('Left');
+  await expect(page.locator('.side .rt')).toHaveText('Left');
   await page.getByRole('button', { name: 'Servo 24, gripper' }).click();
   await expect(page.getByRole('heading', { name: 'Servo 24, gripper' })).toBeVisible();
 });

@@ -1,9 +1,8 @@
-// The two drawings of the robot: from above, front up, and its arm from the side. Every servo is a circle with its
-// number at the place of its joint. A picture is a drawing with a real button on each part.
+// The robot from above, front up; from the side it is in side.tsx. Every servo is a circle with its number at the place
+// of its joint. A picture is a drawing with a real button on each part.
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useRef, useState } from 'react';
 import type { RobotInfo } from '../contract/http.ts';
-import { armSide, type Dot, fromAbove, type Spot } from '../robot/drawing.ts';
-import { direction } from '../robot/sensors.ts';
+import { type Dot, fromAbove, type Spot } from '../robot/drawing.ts';
 import { type Fault, jointOf, linkOf, lost, servoOf, upper } from '../robot/words.ts';
 import { type App, useApp } from './app.ts';
 import { Mark } from './buttons.tsx';
@@ -66,7 +65,7 @@ function classOf(joint: string, { bad, on, selected, looks }: Marks): string {
   return `sv ${own ?? `${on?.(joint) ? 'on' : ''} ${level ? `bad ${level}` : ''}`} ${selected === joint ? 'sel' : ''}`;
 }
 /** The servos of a leg or of the arm, one after the other. `r`: of a circle. `down`: texts stand below a straight leg. */
-function Servos({ spots, r, down = false, ...marks }: { spots: Spot[]; r: number; down?: boolean } & Marks) {
+export function Servos({ spots, r, down = false, ...marks }: { spots: Spot[]; r: number; down?: boolean } & Marks) {
   const { info } = useApp();
   const mean = (i: 0 | 1) => spots.reduce((sum, s) => sum + s.at[i], 0) / spots.length;
   const [mx, my] = [mean(0), mean(1)];
@@ -186,82 +185,6 @@ export function Where({ info }: { info: RobotInfo }) {
   );
 }
 
-// ---------------------------------------------------------------- the arm from the side
-
-const R_ARM = 14; // of a servo, millimeters
-const mm = ([x, y]: Dot): Dot => [x * 1000, y * 1000];
-export function LimbDrawing({ angles, target, ...marks }: { angles: Record<string, number>; target?: string } & Marks) {
-  const { info, shape } = useApp();
-  if (!shape) return null;
-  const { places, spots, tip, heading, flat, box } = armSide(info, shape, angles);
-  const servos = spots.map((s) => ({ ...s, at: mm(s.at) }));
-  const bones = servos.filter((s) => !jointOf(info, s.joint)?.opening).map((s) => s.at);
-  const ghost = target === undefined ? undefined : armSide(info, shape, { ...angles, ...info.poses[target] });
-  const grip = info.joints.find((j) => j.direct && j.opening);
-  const [closed, open] = grip?.opening ?? [0, 1];
-  const part = grip ? ((angles[grip.name] ?? closed) - closed) / (open - closed) : 0;
-  const eyeAt = places.get(info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
-  const eye = eyeAt && mm(flat(eyeAt.at));
-  const far = (a: Dot, b: Dot) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const holds = eye && [...bones].sort((a, b) => far(a, eye) - far(b, eye))[0];
-  const wrist = bones.at(-1);
-  const end = tip && mm(tip);
-  const lean = wrist && end ? (Math.atan2(end[1] - wrist[1], end[0] - wrist[0]) * 180) / Math.PI : 0;
-  const legs = info.legs.map((leg) => {
-    const joints = leg.joints.flatMap((n) => shape.joints.find((s) => s.name === n) ?? []);
-    const foot = shape.joints.find((s) => s.parent === joints.at(-1)?.child);
-    return [...joints, ...(foot ? [foot] : [])].flatMap((j) => {
-      const found = places.get(j.child);
-      return found ? [mm(flat(found.at))] : [];
-    });
-  });
-  const ground = Math.max(16, ...[...places.values()].map((p) => -p.at[2] * 1000));
-  const deck = info.outline.map(([x, y]) => flat([x, y, 0])[0] * 1000);
-  const [back, front] = [Math.min(...deck), Math.max(...deck)];
-  const foot = bones[0];
-  const [x, y, w, h] = box.map((v) => v * 1000) as [number, number, number, number];
-  return (
-    <svg
-      viewBox={[x, y, w, h].map((v) => v.toFixed(0)).join(' ')}
-      role="img"
-      aria-label="The arm from the side"
-      className="side"
-    >
-      <path className="ground" d={`M-900 ${ground + 2}H900`} />
-      {legs.map((leg, i) => leg.length > 0 && <path key={i} className="legline" d={path(leg)} />)}
-      <rect className="trunk" x={back} y={-14} width={front - back} height={28} rx={6} />
-      {foot && <rect className="post" x={foot[0] - 16} y={foot[1]} width={32} height={Math.max(0, -14 - foot[1])} />}
-      <text className="way" x={x + w - 12} y={ground - 10} textAnchor="end">
-        {Math.abs(heading) < Math.PI / 8 ? 'Front' : upper(direction(heading))}
-      </text>
-      {ghost && (
-        <path
-          className="ghost"
-          d={path([...ghost.spots.map((s) => mm(s.at)), ...(ghost.tip ? [mm(ghost.tip)] : [])])}
-        />
-      )}
-      <g className="arm">
-        {eye && holds && <path className="legline" d={path([holds, eye])} />}
-        {wrist && end && <Hand from={wrist} to={end} half={4 + part * 16} />}
-        <path className="bone" d={path(bones)} />
-        <path className="bone2" d={path(bones)} />
-        {eye && (
-          <rect
-            className="eye"
-            x={-12}
-            y={-6}
-            width={24}
-            height={14}
-            rx={3}
-            transform={`translate(${eye.map((v) => v.toFixed(1)).join(' ')}) rotate(${lean.toFixed(1)})`}
-          />
-        )}
-      </g>
-      <Servos spots={servos} r={R_ARM} {...marks} />
-    </svg>
-  );
-}
-
 // ---------------------------------------------------------------- pictures: a drawing with buttons
 
 interface Stop {
@@ -276,7 +199,13 @@ interface Stop {
   label?: { at: Dot; side: 'left' | 'right'; text: ReactNode };
 }
 const pc = (v: number, of: number) => `${((v / of) * 100).toFixed(2)}%`;
-const servoStop = (app: App, { joint, at: [x, y] }: Spot, r: number, part: string, { bad, looks }: Marks): Stop => {
+export const servoStop = (
+  app: App,
+  { joint, at: [x, y] }: Spot,
+  r: number,
+  part: string,
+  { bad, looks }: Marks,
+): Stop => {
   const level = looks ? undefined : bad?.get(joint);
   const says = [servoOf(app.info, joint), level && upper(level), looks?.get(joint)?.spoken];
   return {
@@ -288,7 +217,7 @@ const servoStop = (app: App, { joint, at: [x, y] }: Spot, r: number, part: strin
     servo: [x, y],
   };
 };
-function Picture({
+export function Picture({
   name,
   look,
   box,
@@ -383,7 +312,7 @@ function Picture({
   );
 }
 /** Which servos hold and which have a fault, for a drawing. */
-function useMarks() {
+export function useMarks() {
   const { info, state, view, faultList } = useApp();
   const bad = new Map<string, Fault['level']>();
   for (const f of [...faultList].reverse()) for (const p of f.parts) bad.set(p, f.level);
@@ -489,32 +418,6 @@ export function BodyPicture({
         {base && line('limb', [base[0] + 25, base[1]])}
         {camera && line('camera', [camera[0] + 34, camera[1] - 9])}
       </svg>
-    </Picture>
-  );
-}
-
-/** The arm from the side with a button on every servo. */
-export function LimbPicture({
-  angles,
-  target,
-  selected,
-  looks,
-}: {
-  angles: Record<string, number>;
-  target?: string;
-  selected?: string;
-  looks?: Map<string, Look>;
-}) {
-  const app = useApp();
-  const { info, shape } = app;
-  const { bad, on } = useMarks();
-  if (!shape) return null;
-  const { spots, box } = armSide(info, shape, angles);
-  const [x, y, w, h] = box;
-  const stops = spots.map((s) => servoStop(app, s, R_ARM / 1000, s.joint, { bad, looks }));
-  return (
-    <Picture name="The arm from the side" look="sidebox" box={[x, y, w, h]} stops={stops} selected={selected}>
-      <LimbDrawing angles={angles} target={target} bad={bad} on={on} selected={selected} looks={looks} />
     </Picture>
   );
 }

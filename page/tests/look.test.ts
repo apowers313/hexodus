@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
 import { readUrdf } from '../src/robot/shape.ts';
 import { type App, AppContext } from '../src/ui/app.ts';
-import { BodyDrawing, LimbDrawing } from '../src/ui/body.tsx';
+import { BodyDrawing, LimbRow } from '../src/ui/body.tsx';
 import { ROSPIDER } from './line.ts';
 
 const { info } = new FakeRobot(ROSPIDER);
@@ -14,7 +14,7 @@ const shape = readUrdf(readFileSync(new URL('robot.urdf', ROSPIDER), 'utf8'));
 const looks = new Map(info.joints.map((j) => [j.name, { color: 'rgb(1 2 3)', text: `${j.servo}00` }]));
 it.each([
   ['the robot from above', createElement(BodyDrawing, { info, looks }), 1, 18],
-  ['the arm from the side', createElement(LimbDrawing, { angles: {}, looks }), 19, 24],
+  ['the row of the arm', createElement(LimbRow, { looks }), 19, 24],
 ])('%s takes its looks from outside', (_, drawing, first, last) => {
   const app = { info, shape } as unknown as App;
   const html = renderToStaticMarkup(createElement(AppContext, { value: app }, drawing));

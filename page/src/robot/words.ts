@@ -1,5 +1,5 @@
 // Every sentence the page makes from the robot's state. No drawing and no connection here.
-import errors from '../../../contracts/errors.json';
+import errors from '../../../contracts/errors.json' with { type: 'json' };
 import type { Calibration, RobotInfo } from '../contract/http.ts';
 import type { Event, Party, Result, State } from '../contract/live.out.ts';
 import type { View } from './live.ts';

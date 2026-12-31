@@ -41,6 +41,12 @@ export const SCENARIOS: Record<string, (server: FakeServer) => void> = {
     server.keep('picture');
   },
   standing: ({ robot }) => robot.standNow(),
+  aside: ({ robot }) => {
+    robot.standNow();
+    robot.info.poses['aside'] = { ...robot.info.poses['look_ahead'], limb_yaw: 0.8 };
+    robot.poseNow('aside');
+    delete robot.info.poses['aside'];
+  },
   warm: ({ robot }) => {
     robot.standNow();
     robot.heat('lf_lower', 71);
