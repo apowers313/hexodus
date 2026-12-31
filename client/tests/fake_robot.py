@@ -421,6 +421,12 @@ class FakeRobot:
                 return Response(self._info().model_dump_json(), media_type="application/json")
             if path == "robot/urdf":
                 return Response(self.urdf, media_type="application/xml")
+            if path == "meters":
+                meters = {
+                    "load": 0.3, "cores": [0.3], "memory": [2e9, 4e9], "gpu": {"load": 0.4, "asleep": False},
+                    "programs": {"guard": {"load": 0.05, "memory": 8e6, "runs": 60.0, "restarts": 0}},
+                }  # fmt: skip
+                return Response(json.dumps(meters), media_type="application/json")
             assert path == "stop"
             body = await request.json()
             self.stops_by_http.append(body["reason"])

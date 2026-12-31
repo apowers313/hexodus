@@ -279,6 +279,8 @@ TEST_CASE("a servo silent three times in a row: stop and name it; twice does not
   world.page.tell({{"t", "keep"}});
   world.run(1);
   CHECK(world.status() == "ready");
+  CHECK(world.page.state()["lost"][2].get<int>() >= 1);  // counted also when it is no fault
+  CHECK(world.page.state()["lost"][1] == 0);
   world.board.servos[2].silent = true;
   world.page.tell({{"t", "keep"}});
   REQUIRE(world.until([&] { return world.status() == "stopped"; }, 2));

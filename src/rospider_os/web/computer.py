@@ -13,6 +13,7 @@ from pathlib import Path
 
 from rospider_os import clock
 from rospider_os.messages.http import ComputerInfo, NetworkInfo
+from rospider_os.meters import cores, share, temperatures, text
 
 SIOCGIFADDR, SIOCGIWESSID = 0x8915, 0x8B1B
 TIME_ERROR = 5
@@ -35,25 +36,6 @@ def wall_time(at: float | None = None) -> str | None:
         return None
     now = datetime.now(UTC).timestamp() - (0 if at is None else clock.now() - at)
     return datetime.fromtimestamp(now, UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
-
-
-def _read(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8", errors="replace").strip()
-    except OSError:
-        return ""
-
-
-def _temperature(folder: Path = Path("/sys/class/thermal")) -> float | None:
-    found: list[float] = []
-    for zone in folder.glob("thermal_zone*"):
-        if "pmic" in _read(zone / "type").lower():
-            continue  # power chips report a fixed value there, not a temperature
-        try:
-            found.append(int(_read(zone / "temp")) / 1000)
-        except ValueError:
-            continue
-    return max((t for t in found if 0 < t < 150), default=None)
 
 
 def addresses() -> dict[str, str]:
@@ -84,23 +66,23 @@ def network_of(address: str) -> str:
 
 def own_networks() -> set[str]:
     """The IPv6 networks in which this computer stands, the one of the cable or the Wi-Fi itself (fe80::) included."""
-    found = [line.split()[0] for line in _read(Path("/proc/net/if_inet6")).splitlines()]
+    found = [line.split()[0] for line in text(Path("/proc/net/if_inet6")).splitlines()]
     return {network_of(str(ipaddress.IPv6Address(int(digits, 16)))) for digits in found}
 
 
 def _wifi_name(interface: str) -> str | None:
-    text = ctypes.create_string_buffer(33)
-    request = bytearray(struct.pack("16sPHH4x", interface.encode()[:15], ctypes.addressof(text), 32, 0))
+    name = ctypes.create_string_buffer(33)
+    request = bytearray(struct.pack("16sPHH4x", interface.encode()[:15], ctypes.addressof(name), 32, 0))
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             fcntl.ioctl(sock, SIOCGIWESSID, request)
     except OSError:
         return None  # no Wi-Fi, or a kernel without this question
-    return text.value.decode("utf-8", "replace") or None
+    return name.value.decode("utf-8", "replace") or None
 
 
 def _signal(interface: str) -> int | None:
-    for line in _read(Path("/proc/net/wireless")).splitlines():
+    for line in text(Path("/proc/net/wireless")).splitlines():
         words = line.split()
         if words and words[0] == f"{interface}:" and len(words) > 3:
             return int(float(words[3]))
@@ -125,23 +107,21 @@ class Computer:
         self._load = 0.0
 
     def _share(self) -> float:
-        ticks = [int(word) for word in _read(Path("/proc/stat")).split("\n", 1)[0].split()[1:9]]
-        now = (sum(ticks) - ticks[3] - ticks[4], sum(ticks))  # without idle and waiting for the card
+        now = cores(text(Path("/proc/stat")))[0]
         with self._lock:
-            busy, everything = now[0] - self._before[0], now[1] - self._before[1]
-            if everything > 0:
-                self._before, self._load = now, min(1.0, max(0.0, busy / everything))
+            if now[1] > self._before[1]:
+                self._before, self._load = now, share(self._before, now)
             return self._load
 
     def info(self) -> ComputerInfo:
-        memory = dict(line.split(":", 1) for line in _read(Path("/proc/meminfo")).splitlines())
+        memory = dict(line.split(":", 1) for line in text(Path("/proc/meminfo")).splitlines())
         disk = shutil.disk_usage(self._folder)
         return ComputerInfo(
             now=clock.now(),
             title=self._title,
-            up=float(_read(Path("/proc/uptime")).split()[0]),
+            up=float(text(Path("/proc/uptime")).split()[0]),
             clock_set=clock_set(),
-            temperature=_temperature(),
+            temperature=max(temperatures().values(), default=None),
             load=self._share(),
             memory=(int(memory["MemAvailable"].split()[0]) * 1024, int(memory["MemTotal"].split()[0]) * 1024),
             storage=(disk.free, disk.total),

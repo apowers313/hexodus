@@ -147,7 +147,7 @@ def test_state_topics(bridge: Launched, robot: FakeRobot, program: Program) -> N
     assert odom[-1].header.frame_id == "odom" and odom[-1].child_frame_id == "base_link"
     assert battery[-1].voltage == pytest.approx(11.4) and math.isnan(battery[-1].percentage)
     notes = {s.name: s for s in tell[-1].status}
-    assert notes.keys() >= {"guard", "bridge", "sensor scan", "sensor camera"}
+    assert notes.keys() >= {"guard", "bridge", "computer", "sensor scan", "sensor camera"}
     assert notes["sensor camera"].message == "Not asked, because nobody listens."
 
 

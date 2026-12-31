@@ -160,6 +160,7 @@ class Robot:
     def states(self, rate: float = 10) -> Iterator[State]: ...       # up to 30; newest wins
     def events(self) -> Iterator[Event]: ...                         # from now on; none skipped
     def sensor(self, name: str) -> Sensor: ...
+    def meters(self) -> Mapping[str, Any]: ...                       # GET meters: for finding a fault; docs/reference/web.md
     def now(self) -> float: ...                                      # the robot's clock; on the robot equal to time.monotonic()
     def stop(self, reason: str = "") -> None: ...                    # returns when latched, not when at rest; needs no control; from any thread
     # Takes control. Raises HeldByOther; Stopped; Refused, code busy, while the robot settles or lies down, as it does 10 s after the last program ended

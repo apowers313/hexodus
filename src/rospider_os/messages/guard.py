@@ -289,6 +289,8 @@ class State(GuardMessage):
     holding: Annotated[list[bool | None], Field(max_length=64)]
     gamepad: Maybe[Gamepad] = None
     counters: dict[Code, int]
+    # by joint: readings that the servo did not answer since the guard started
+    lost: Maybe[Annotated[list[int], Field(max_length=64)]] = None
 
 
 class Event(GuardMessage):

@@ -3,6 +3,10 @@
   "type": "object",
   "properties": {}
  },
+ "get_meters": {
+  "type": "object",
+  "properties": {}
+ },
  "take_picture": {
   "type": "object",
   "properties": {}

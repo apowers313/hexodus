@@ -75,6 +75,65 @@ class ComputerInfo(Message):
     network: Maybe[NetworkInfo] = None
 
 
+class GpuMeters(Message):
+    """The graphics processor. It has no memory of its own: it shares that of the computer."""
+
+    load: Annotated[float, Field(ge=0, le=1)]
+    clock: Maybe[tuple[float, float]] = None  # Hz: now, and the most it may have
+    asleep: bool  # switched off because nobody uses it. It is not woken to be measured
+
+
+class NetworkMeters(Message):
+    received: float  # bytes a second
+    sent: float
+    errors: int  # broken or lost packets since the start of the computer
+    again: int  # how often the connection was lost and made again since then
+
+
+class SensorMeters(Message):
+    """Both are left out while nobody reads the sensor over this interface."""
+
+    rate: Maybe[float] = None  # items a second
+    age: Maybe[float] = None  # seconds since the newest one was taken
+
+
+class ProgramMeters(Message):
+    load: float  # 1: one core is busy
+    memory: int  # bytes that it holds itself, without files that it has read
+    memory_limit: Maybe[int] = None  # with more it is ended
+    runs: Seconds  # since its start
+    restarts: Maybe[int] = None  # seen since the web program started; it looks once a minute
+
+
+class Meters(Message):
+    """GET meters: for finding a fault. Read only when somebody asks. What this computer cannot tell is left out."""
+
+    now: Seconds
+    up: Seconds  # since the start of the computer
+    load: Annotated[float, Field(ge=0, le=1)]  # share of all cores in use
+    cores: list[float]  # the same for each
+    clock: Maybe[tuple[float, float]] = None  # Hz of the processor: now, and the most it may have at this moment
+    slowed: Maybe[bool] = None  # it may have less than before: too hot, or the supply is weak
+    memory: tuple[int, int]  # bytes: available, all
+    temperature: Maybe[float] = None  # degrees Celsius, the hottest place
+    temperatures: dict[str, float]  # by place
+    slows_at: Maybe[float] = None  # degrees Celsius
+    off_at: Maybe[float] = None  # there the computer switches itself off
+    gpu: Maybe[GpuMeters] = None
+    input_voltage: Maybe[float] = None  # volts that reach the computer, not the servos
+    input_power: Maybe[float] = None  # watts that the computer takes
+    storage: Maybe[tuple[int, int]] = None  # bytes: free, all
+    written: Maybe[int] = None  # bytes written to the card since the start of the computer
+    writing: Maybe[float] = None  # bytes a second
+    network: dict[str, NetworkMeters]  # by interface
+    usb_again: Maybe[int] = None  # how often a USB device appeared anew since the start of the computer
+    programs: dict[str, ProgramMeters]  # ours. Empty where systemd does not run them
+    battery_lowest: Maybe[float] = None  # volts, of the last minute
+    sensors: dict[str, SensorMeters] = Field(default_factory=dict)  # imu: the motion sensor
+    counters: dict[Code, int] = Field(default_factory=dict)  # those of GET state
+    lost: dict[JointName, int] = Field(default_factory=dict)  # answers that a servo did not give, as in GET state
+
+
 class ProgramKey(Message):
     """Answer of POST program-key: shown once."""
 

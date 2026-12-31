@@ -15,6 +15,7 @@ from rospider_os.messages.sensors import Form, SensorError, SensorRequest
 from rospider_os.robotfile.model import Sensor
 from rospider_os.transport import Answer, SensorReader
 from rospider_os.web.connections import first
+from rospider_os.web.meters import Seen
 from rospider_os.web.refused import Refused, sentence
 
 USUAL: Mapping[str, Form] = {"color": "jpeg", "gray": "raw", "depth": "raw", "scan": "raw"}
@@ -34,8 +35,8 @@ def sensor_error(refusal: Refusal) -> str:
 
 
 class Sensors:
-    def __init__(self, sensors: list[Sensor]) -> None:
-        self._known = {sensor.name: sensor for sensor in sensors}
+    def __init__(self, sensors: list[Sensor], seen: Seen) -> None:
+        self._known, self._seen = {sensor.name: sensor for sensor in sensors}, seen
 
     def _sensor(self, name: str) -> Sensor:
         """Only names of the robot file: nothing a client sends becomes a file name."""
@@ -43,11 +44,15 @@ class Sensors:
             raise Refused("not_supported", "This robot has no sensor of that name.")
         return self._known[name]
 
-    async def _ask(self, reader: SensorReader, request: SensorRequest) -> Answer:
+    async def _ask(self, name: str, reader: SensorReader, request: SensorRequest) -> Answer:
+        pace = self._seen.sensors[name]
+        pace.asked(clock.now())
         try:
-            return await reader.ask(request)
+            answer = await reader.ask(request)
         except ConnectionError:
             raise _not_running() from None
+        pace.add(answer.item.number, answer.item.taken)
+        return answer
 
     async def _connect(self, sensor: Sensor) -> SensorReader:
         try:
@@ -63,7 +68,7 @@ class Sensors:
         reader = await self._connect(sensor)
         try:
             request = SensorRequest(want={kind: form or usual_form(kind)}, wait_ms=FIRST_WAIT_MS)
-            return await self._ask(reader, request)
+            return await self._ask(name, reader, request)
         finally:
             await reader.close()
 
@@ -86,7 +91,7 @@ class Sensors:
                     request = parse("sensors.in", text)
                     if reader is None:
                         reader = await self._connect(sensor)
-                    answer = await self._ask(reader, request)
+                    answer = await self._ask(sensor.name, reader, request)
                 except Refusal as refusal:
                     if refusal.code == "sensor_missing" and reader:
                         await reader.close()  # perhaps its program has ended: the next request connects anew

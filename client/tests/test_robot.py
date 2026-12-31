@@ -88,6 +88,11 @@ def test_state_and_description(robot: Robot, served: FakeRobot) -> None:
     assert state.imu.acceleration[0].tolist() == [0.0, 0.0, 9.8]
 
 
+def test_meters(robot: Robot) -> None:
+    meters = robot.meters()
+    assert meters["gpu"]["load"] == 0.4 and meters["programs"]["guard"]["restarts"] == 0
+
+
 @pytest.mark.parametrize(("rate", "rounds"), [(30, 30), (10, 10), (20, 20)])
 def test_states_come_at_the_rate_asked(robot: Robot, rate: float, rounds: int) -> None:
     states = robot.states(rate)

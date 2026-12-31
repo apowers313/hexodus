@@ -111,6 +111,7 @@ void Health::add(const Reading& reading) {
   JointHealth& joint = joints_[reading.joint];
   asked_[reading.joint].at(static_cast<std::size_t>(reading.what)) = reading.taken;
   if (!reading.value) {
+    if (supply_ != Supply::off) ++joint.lost_answers;
     // An answer that is late tells of the board, the line or this computer, not of the servo. Only when that goes on
     // does it count: then nobody knows what the servo does.
     if (!joint.lost_since) joint.lost_since = reading.taken;

@@ -46,7 +46,7 @@ from trajectory_msgs.msg import JointTrajectoryPoint
 from rospider_bridge import convert
 from rospider_bridge.drive import SETTLE, Driver, Movement, Outcome, Tolerance, View, sentence
 from rospider_bridge.guard import Guard
-from rospider_bridge.sensors import Stream, Topic
+from rospider_bridge.sensors import Stream, Topic, heard
 from rospider_client.errors import OutOfLimits, Refused
 from rospider_client.path import JointPath, shortest
 from rospider_os import __version__, errors, paths, settings
@@ -64,6 +64,7 @@ from rospider_os.messages.guard import (
     Stop,
     Take,
 )
+from rospider_os.meters import Reader as MeterReader
 from rospider_os.robotfile import load_robot
 from rospider_os.settings.model import Joined
 
@@ -108,6 +109,7 @@ class Bridge:
         self._driver = Driver(self._robot, self._hint)
         self._clock = convert.WallClock()
         self._walked = convert.Walked()
+        self._meters = MeterReader(None)
         self._guard = Guard(paths.guard_socket("ros"), f"ROS on {socket.gethostname()}"[:40], self._heard)
         self._hints: dict[str, float] = {}
         self._senders: dict[bytes, float] = {}  # who sent cmd_vel, and when
@@ -323,7 +325,9 @@ class Bridge:
             for stream in self._streams:  # a camera has two: what is wrong counts most, not known counts least
                 both = sensors.get(stream.name), stream.problem
                 sensors[stream.name] = max(both, key=lambda p: (bool(p), p is not None))
-            message = convert.diagnostics(self._driver.state, self._names, sensors, notes)
+            # Measured only while somebody listens. This program sees neither the card nor the network of the computer.
+            meters = await asyncio.to_thread(self._meters.read) if heard(self._diagnostics) else None
+            message = convert.diagnostics(self._driver.state, self._names, sensors, notes, meters)
             self._diagnostics.publish(self._stamped_now(message))
             if self._driver.state is None:
                 self._show_control(None)

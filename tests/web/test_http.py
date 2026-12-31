@@ -22,6 +22,7 @@ NEW = "another long password"
 PROGRAM_TOO = {"GET /computer"}
 ASSISTANT_TOO = {
     "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "POST /stop", "GET /sensors/{name}/{kind}",
+    "GET /meters",
 }  # fmt: skip
 ANYBODY = {"GET /session", "POST /login"}
 

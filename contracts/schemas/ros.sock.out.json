@@ -809,6 +809,14 @@
      "title": "Counters",
      "type": "object",
      "additionalProperties": false
+    },
+    "lost": {
+     "items": {
+      "type": "integer"
+     },
+     "maxItems": 64,
+     "title": "Lost",
+     "type": "array"
     }
    },
    "required": [

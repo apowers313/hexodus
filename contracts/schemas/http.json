@@ -348,6 +348,41 @@
    "title": "Gamepad",
    "type": "object"
   },
+  "GpuMeters": {
+   "description": "The graphics processor. It has no memory of its own: it shares that of the computer.",
+   "properties": {
+    "load": {
+     "maximum": 1,
+     "minimum": 0,
+     "title": "Load",
+     "type": "number"
+    },
+    "clock": {
+     "maxItems": 2,
+     "minItems": 2,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "title": "Clock",
+     "type": "array"
+    },
+    "asleep": {
+     "title": "Asleep",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "load",
+    "asleep"
+   ],
+   "title": "GpuMeters",
+   "type": "object"
+  },
   "Holder": {
    "properties": {
     "kind": {
@@ -645,6 +680,180 @@
    "title": "Login",
    "type": "object"
   },
+  "Meters": {
+   "description": "GET meters: for finding a fault. Read only when somebody asks. What this computer cannot tell is left out.",
+   "properties": {
+    "now": {
+     "minimum": 0,
+     "title": "Now",
+     "type": "number"
+    },
+    "up": {
+     "minimum": 0,
+     "title": "Up",
+     "type": "number"
+    },
+    "load": {
+     "maximum": 1,
+     "minimum": 0,
+     "title": "Load",
+     "type": "number"
+    },
+    "cores": {
+     "items": {
+      "type": "number"
+     },
+     "title": "Cores",
+     "type": "array"
+    },
+    "clock": {
+     "maxItems": 2,
+     "minItems": 2,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "title": "Clock",
+     "type": "array"
+    },
+    "slowed": {
+     "title": "Slowed",
+     "type": "boolean"
+    },
+    "memory": {
+     "maxItems": 2,
+     "minItems": 2,
+     "prefixItems": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "integer"
+      }
+     ],
+     "title": "Memory",
+     "type": "array"
+    },
+    "temperature": {
+     "title": "Temperature",
+     "type": "number"
+    },
+    "temperatures": {
+     "additionalProperties": {
+      "type": "number"
+     },
+     "title": "Temperatures",
+     "type": "object"
+    },
+    "slows_at": {
+     "title": "Slows At",
+     "type": "number"
+    },
+    "off_at": {
+     "title": "Off At",
+     "type": "number"
+    },
+    "gpu": {
+     "$ref": "#/$defs/GpuMeters",
+     "title": "Gpu"
+    },
+    "input_voltage": {
+     "title": "Input Voltage",
+     "type": "number"
+    },
+    "input_power": {
+     "title": "Input Power",
+     "type": "number"
+    },
+    "storage": {
+     "maxItems": 2,
+     "minItems": 2,
+     "prefixItems": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "integer"
+      }
+     ],
+     "title": "Storage",
+     "type": "array"
+    },
+    "written": {
+     "title": "Written",
+     "type": "integer"
+    },
+    "writing": {
+     "title": "Writing",
+     "type": "number"
+    },
+    "network": {
+     "additionalProperties": {
+      "$ref": "#/$defs/NetworkMeters"
+     },
+     "title": "Network",
+     "type": "object"
+    },
+    "usb_again": {
+     "title": "Usb Again",
+     "type": "integer"
+    },
+    "programs": {
+     "additionalProperties": {
+      "$ref": "#/$defs/ProgramMeters"
+     },
+     "title": "Programs",
+     "type": "object"
+    },
+    "battery_lowest": {
+     "title": "Battery Lowest",
+     "type": "number"
+    },
+    "sensors": {
+     "additionalProperties": {
+      "$ref": "#/$defs/SensorMeters"
+     },
+     "title": "Sensors",
+     "type": "object"
+    },
+    "counters": {
+     "patternProperties": {
+      "^[a-z][a-z0-9_]{0,39}$": {
+       "type": "integer"
+      }
+     },
+     "title": "Counters",
+     "type": "object",
+     "additionalProperties": false
+    },
+    "lost": {
+     "patternProperties": {
+      "^[a-z][a-z0-9_]{0,39}$": {
+       "type": "integer"
+      }
+     },
+     "title": "Lost",
+     "type": "object",
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "now",
+    "up",
+    "load",
+    "cores",
+    "memory",
+    "temperatures",
+    "network",
+    "programs"
+   ],
+   "title": "Meters",
+   "type": "object"
+  },
   "Mistake": {
    "properties": {
     "file": {
@@ -697,6 +906,34 @@
     "addresses"
    ],
    "title": "NetworkInfo",
+   "type": "object"
+  },
+  "NetworkMeters": {
+   "properties": {
+    "received": {
+     "title": "Received",
+     "type": "number"
+    },
+    "sent": {
+     "title": "Sent",
+     "type": "number"
+    },
+    "errors": {
+     "title": "Errors",
+     "type": "integer"
+    },
+    "again": {
+     "title": "Again",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "received",
+    "sent",
+    "errors",
+    "again"
+   ],
+   "title": "NetworkMeters",
    "type": "object"
   },
   "NewPassword": {
@@ -827,6 +1064,38 @@
     "key"
    ],
    "title": "ProgramKey",
+   "type": "object"
+  },
+  "ProgramMeters": {
+   "properties": {
+    "load": {
+     "title": "Load",
+     "type": "number"
+    },
+    "memory": {
+     "title": "Memory",
+     "type": "integer"
+    },
+    "memory_limit": {
+     "title": "Memory Limit",
+     "type": "integer"
+    },
+    "runs": {
+     "minimum": 0,
+     "title": "Runs",
+     "type": "number"
+    },
+    "restarts": {
+     "title": "Restarts",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "load",
+    "memory",
+    "runs"
+   ],
+   "title": "ProgramMeters",
    "type": "object"
   },
   "RobotInfo": {
@@ -1084,6 +1353,21 @@
     "rate"
    ],
    "title": "SensorInfo",
+   "type": "object"
+  },
+  "SensorMeters": {
+   "description": "Both are left out while nobody reads the sensor over this interface.",
+   "properties": {
+    "rate": {
+     "title": "Rate",
+     "type": "number"
+    },
+    "age": {
+     "title": "Age",
+     "type": "number"
+    }
+   },
+   "title": "SensorMeters",
    "type": "object"
   },
   "SessionInfo": {
@@ -1484,6 +1768,14 @@
      "title": "Counters",
      "type": "object",
      "additionalProperties": false
+    },
+    "lost": {
+     "items": {
+      "type": "integer"
+     },
+     "maxItems": 64,
+     "title": "Lost",
+     "type": "array"
     }
    },
    "required": [
