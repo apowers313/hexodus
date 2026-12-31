@@ -35,7 +35,7 @@ Your own things are in a few places on the robot. Copy them from time to time:
 | `/etc/rospider/robot.toml` | settings |
 | `/etc/rospider/gaits/`, `/etc/rospider/ros/` | own gaits and ROS programs |
 | `/var/lib/rospider/web/calibration.toml` | what is level, if you set it |
-| `/var/lib/rospider/web/page.toml` | below which charge the robot warns, if you set it on the page |
+| `/var/lib/rospider/web/page.toml` | below which charge the robot warns, and its chimes, if you set them on the page |
 | `/var/lib/rospider/recordings/media/` | pictures and videos; **Media** on the page downloads them too |
 | `/srv/` | own programs, if you put them there |
 

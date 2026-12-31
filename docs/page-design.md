@@ -640,7 +640,7 @@ that people do not learn to ignore the place. It shows one thing, the highest of
   connection lost; control taken away while a motion control was pressed; a Caution; a Warning.
   Each plays once, except the second, which is clearly unlike the first.
 - The first click or key of any kind, "Sign in" included, switches sound on. Settings, This computer,
-  has a "Sound" switch; it silences nothing else.
+  has a "Sound" switch; it silences nothing else. The chimes of the robot itself are under Settings, Sounds.
 
 ## 8. Navigation
 
@@ -1168,8 +1168,14 @@ PASSWORD AND ACCESS
   description and the file that set it are in its explanation. All of it comes from one schema.
 - Limits are one list, shown read-only wherever else they appear. The page never changes a limit:
   the stack allows that only in the owner's file, where it can be made tighter, never looser.
-- "Warn when the battery is below (%)" is the one setting of the robot that is changed on the page: it warns, and
-  limits nothing. It counts after "Restart programs", and the page says so until then.
+- "Warn when the battery is below (%)" and the chimes are the only settings of the robot that are changed on the page: they warn, and
+  limit nothing. They count after "Restart programs", and the page says so until then.
+- **Sounds** has one block for each situation in which the robot plays a chime: "The robot is ready", "It lies down to sleep", "It is
+  about to move", "Battery is low", "It has to lie down now", "Something is wrong". Each has a switch, a list of chimes, "Hear it here",
+  "Hear it on the robot" and, once it was changed, "Back to the original". The list has every chime that fits into the time before the
+  movement, and "Own notes": a field that says while one types what is wrong. A choice is stored at once and counts after "Restart
+  programs". When "It is about to move", "It has to lie down now" or "Something is wrong" is off, one sentence says what then happens without a sound.
+  "Hear it here" plays a sound file made in the page, because an iPad in silent mode plays files but no tones of a page.
 - Step 2: a number is a field that can be typed, with steppers beside it. "Show: changed" filters to
   the values that differ from their defaults. Applying a change restarts the
   robot's programs, so "Apply" is dimmed while the robot stands and answers "Lie down first".
