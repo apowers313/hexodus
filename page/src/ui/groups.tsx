@@ -286,7 +286,7 @@ export function allKeys(info: RobotInfo) {
         <div className="board">
           <div>
             <span className="kc stops"><kbd>Esc</kbd>STOP</span>
-            <span className="kc stops"><kbd>Space</kbd>STOP while the robot moves</span>
+            <span className="kc stops"><kbd>Space</kbd>STOP while it moves or another has control</span>
             <span className="kc"><kbd>Shift</kbd>Fast while held</span>
           </div>
           {ROWS.map((row) => <div key={row[0]}>{row.map(cap)}</div>)}

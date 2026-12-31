@@ -9,8 +9,10 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 
 - **Nobody can stop the robot when its computer loses power or hangs.** The servos then keep holding their last position until they get too hot or the
   battery is empty. Then the robot drops. The control board has no time limit of its own. The Jetson Nano restarts itself after a hang, which takes a minute or more. That was seen on the bench, never while the robot stood.
-- **Stop is not an emergency stop.** The button on the page, the Esc key and button K1 on the board all ask a program to act. The only stop in hardware is the
+- **Stop is not an emergency stop.** The button on the page, the Esc and Space keys and button K1 on the board all ask a program to act. The only stop in hardware is the
   power switch, and it lets the robot fall.
+- **STOP on the page always works; the keys have a second use.** Esc and Space stop the robot while it moves, and at any time while a program, the assistant or another
+  computer is in control, also in a pause. When the robot rests and nobody else is in control, Esc closes what is open on the page, and Space does nothing.
 - **Never hold button K2 on the control board.** On the robot we tried, the board then moved the legs by itself for 9 seconds. The software cannot switch that off. It now holds the legs against it, which was tried only in the simulator. The power switch ends it, and the robot drops.
 - **The control board itself can hang.** Then only its reset button or the power switch brings it back.
 - **After a Stop the servos hold with force.** A trapped finger stays trapped until somebody turns the motors off. On the page: **Show details**, then **Turn off motors**.

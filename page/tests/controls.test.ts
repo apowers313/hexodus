@@ -581,6 +581,21 @@ describe('something moves', () => {
     line.cut();
     expect(c.moving()).toBe(true);
   });
+  it('or may at any moment, because somebody else is in control while the robot pauses', async () => {
+    await pass(2000);
+    const asSeen = (holder: { client: number; kind: 'program'; name: string }, status: 'ready' | 'stopped') => {
+      const { view } = line.live;
+      if (!view.state) throw new Error('no state');
+      const live = Object.create(line.live, {
+        view: { value: { ...view, state: { ...view.state, holder, status } } },
+      }) as Live;
+      return new Controls({ live, info: line.robot.info, shape: undefined }, () => Date.now() + 60_000).moving();
+    };
+    const program = { client: 99, kind: 'program', name: 'patrol' } as const;
+    expect(asSeen(program, 'ready')).toBe(true);
+    expect(asSeen(program, 'stopped')).toBe(false);
+    expect(asSeen({ ...program, client: line.live.view.hello?.client ?? 0 }, 'ready')).toBe(false);
+  });
   it('is not denied before the robot has told how it is', () => {
     const live = Object.create(line.live, { view: { value: { ...line.live.view, state: undefined } } }) as Live;
     const early = new Controls({ live, info: line.robot.info, shape: undefined }, () => Date.now());

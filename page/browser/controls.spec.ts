@@ -467,13 +467,13 @@ test.describe('on Drive', () => {
 
 for (const pop of [false, true])
   for (const key of ['Escape', ' '])
-    for (const what of ['lies down', 'walks for a program'])
+    for (const what of ['lies down', 'walks for a program', 'pauses while the assistant is in control'])
       test(`${key === ' ' ? 'Space' : key} stops a robot that ${what}${pop ? ', also with something open' : ''}`, async ({
         page,
         open,
         server,
       }) => {
-        await open('/drive', what === 'lies down' ? 'standing' : 'program');
+        await open('/drive', what === 'lies down' ? 'standing' : what.startsWith('walks') ? 'program' : 'assistant');
         if (pop) await page.keyboard.press('?');
         if (pop) await expect(page.getByRole('dialog')).toBeVisible();
         if (what === 'lies down') {
@@ -481,7 +481,12 @@ for (const pop of [false, true])
           const { lease = '' } = server.robot.answer(other, { v: 1, t: 'take', seen: server.robot.round });
           server.robot.answer(other, { v: 1, t: 'lie_down', lease, seen: server.robot.round } as never);
           await expect(page.locator('.bar .st')).toContainText('Lying down');
-        } else await expect(page.locator('.bar .st')).toContainText('Walking forward');
+        } else if (what.startsWith('walks')) await expect(page.locator('.bar .st')).toContainText('Walking forward');
+        else {
+          await expect(page.locator('.bar .who')).toBeVisible();
+          await page.waitForTimeout(1100); // longer than a movement counts after its end
+          await expect(page.locator('.bar .st')).toHaveText('Standing');
+        }
         await page.keyboard.press(key);
         await expect.poll(() => server.robot.status).toBe('stopped');
       });

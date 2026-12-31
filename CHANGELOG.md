@@ -15,12 +15,12 @@ The first release, 0.1.0.
 - A web page to drive, see and update the robot. Its drawings show every servo where it is, with its number.
   - **Drive** has walking, body and arm side by side, each control with its key, and several work together. A short press is one small step.
   - Stored positions of the arm and the gripper go there after one click. The hand moves out, in, up and down, and stops before it hits a leg, the body, the lidar or the floor. Camera and open jaws count too, also while the legs walk. With the hand low under a strongly tilted body the robot walks only after the hand is raised.
-  - Hand, body and walking can also be dragged in the pictures. Space is STOP while the robot moves, like Esc.
+  - Hand, body and walking can also be dragged in the pictures. Space is STOP while the robot moves, like Esc. Both also stop it whenever a program, the assistant or another computer is in control, even while it pauses.
   - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
   - Home shows the temperature of every servo in color, under **Temperatures**.
   - The one action that works now stands at the top of **Home**, in sight in a low window too. A click on the state or on a value of a servo says what it means.
   - A picture or video has its own address: reload and bookmarks show it again. An address that names nothing says so.
-  - Home shows the robot in three dimensions, under **Model**: as its joints are measured, to be turned and enlarged with the mouse or with buttons. A click on a part opens it.
+  - Home shows the robot in three dimensions, under **Model**: as its joints are measured, to be turned and enlarged with the mouse or with buttons, which stay in sight in a low window. A click on a part opens it.
   - A click on a servo in the drawing selects that servo. Back leaves **Legs** at once.
   - Its address is the name of the robot alone: `robot-7f3a.local`. The address with `:8443` still works. A robot with an older system on its card keeps that one.
   - It can be installed as an app from Chrome, Edge and Safari, and from Firefox on Windows. **Settings** shows how.
