@@ -1,10 +1,12 @@
 """The robot file: robots/<name>/robot.toml, its JSON copy for the guard, and the drawing robot.urdf."""
 
+import json
 from pathlib import Path
 
 from rospider_os.paths import robot_dir
 from rospider_os.robotfile.description import Joint, Leg, PairLimit, RobotDescription, describe
 from rospider_os.robotfile.model import RobotFile
+from rospider_os.robotfile.shape import shape
 from rospider_os.tomlfile import TomlFile
 
 
@@ -23,9 +25,14 @@ def urdf_text(name: str) -> str:
     return (robot_dir(name) / "robot.urdf").read_text(encoding="utf-8")
 
 
-def as_json(robot: RobotFile) -> str:
-    """robot.json: every value of the checked file, defaults filled in, names in pose lists written out."""
-    return robot.model_dump_json(indent=1, exclude_none=True) + "\n"
+def as_json(robot: RobotFile, urdf: str) -> str:
+    """robot.json: every value of the checked file, defaults filled in, names in pose lists written out.
+
+    `shape` is added from robot.urdf, one line for each link: what the arm must not touch.
+    """
+    text = robot.model_dump_json(indent=1, exclude_none=True)
+    lines = ",\n".join("  " + json.dumps(link) for link in shape(robot, urdf))
+    return text.removesuffix("\n}") + (f',\n "shape": [\n{lines}\n ]' if lines else "") + "\n}\n"
 
 
 __all__ = [

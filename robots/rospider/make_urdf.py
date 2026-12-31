@@ -1,6 +1,7 @@
 """Draws robots/rospider/robot.urdf from robot.toml and the simple shapes below.
 
     tools/dev python robots/rospider/make_urdf.py
+    tools/dev python -m rospider_os.robotfile compile robots/rospider/robot.toml  # the guard has the shapes from there
 
 Joints, limits and leg lengths come from robot.toml. Shapes, masses and the places of limb and sensors stand here; they
 are ours, simplified from the maker's drawings and weights. None of them is measured on a robot.

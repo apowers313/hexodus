@@ -65,3 +65,21 @@ TEST_CASE("legs stand where motion/geometry.py has them") {
     for (std::size_t i = 0; i < 3; ++i) CHECK(std::abs(foot(leg, angles).at(i) - place.at(i)) < 1e-6);
   }
 }
+
+TEST_CASE("the arm is near what MuJoCo says it is near") {
+  const Robot robot = real_robot();
+  OwnBody body(robot);
+  Angles stands(robot.joints.size());
+  for (const Step& step : robot.stand)
+    for (const auto& [joint, angle] : step.joints) stands[joint] = angle;
+  for (const json& example : examples("arm")) {
+    CAPTURE(example.at("name").get<std::string>());
+    Angles angles = stands;
+    for (const auto& [name, angle] : example.at("angles").items())
+      angles.at(robot.find(name).value_or(kMaxJoints)) = angle;
+    std::vector<std::string> near;
+    for (const std::size_t part : body.near(angles, kRoomForOrder)) near.push_back(robot.parts[part]);
+    std::ranges::sort(near);
+    CHECK(json(near) == example.at("parts"));
+  }
+}

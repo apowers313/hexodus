@@ -330,8 +330,9 @@ class Simulation:
             self._robot_dir = self.folder / "robots" / robot.name
             self._robot_dir.mkdir(exist_ok=True)
             shutil.copy(given, self._robot_dir / "robot.toml")
-            shutil.copy(given.with_name("robot.urdf"), self._robot_dir / "robot.urdf")
-            (self._robot_dir / "robot.json").write_text(robotfile.as_json(robot), encoding="utf-8")
+            urdf = given.with_name("robot.urdf").read_text(encoding="utf-8")
+            (self._robot_dir / "robot.urdf").write_text(urdf, encoding="utf-8")
+            (self._robot_dir / "robot.json").write_text(robotfile.as_json(robot, urdf), encoding="utf-8")
         else:
             robot = robotfile.load_robot(given)
             self._robot_dir = paths.robot_dir(given)

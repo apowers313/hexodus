@@ -628,6 +628,7 @@ TOO_LOW = (
 )
 _REFUSED = {
     "outside_limits": "A joint is beyond its range, so the robot refuses to move.",
+    "own_body": "The arm is in the way. Let the robot lie down, which folds it, then check again.",
     "held_by_other": "Somebody else is in control of the robot. They must release it first.",
     "stopped": "The robot is stopped. Clear the stop first.",
     "part_missing": "A part of the robot does not answer.",

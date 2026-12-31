@@ -22,7 +22,8 @@ def main(arguments: list[str]) -> int:
             failed = 1
             continue
         if arguments[0] == "compile":
-            path.with_suffix(".json").write_text(as_json(robot), encoding="utf-8")
+            urdf = path.with_name("robot.urdf").read_text(encoding="utf-8")
+            path.with_suffix(".json").write_text(as_json(robot, urdf), encoding="utf-8")
     return failed
 
 

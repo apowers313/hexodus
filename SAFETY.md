@@ -66,6 +66,7 @@ These rules cannot be switched off. The names are those that programs and logs u
 | a servo does not answer (`joint_silent`) | stops. About 30 seconds later it lies down once, for `no_temperature`: wait for that before you look at a cable |
 | the body tilts by more than 35 degrees (`tilted`) | stops, and does nothing else until it is level |
 | the walking program fails (`walking_silent`) | brings the feet down and stops |
+| the walking program would bring arm and body together (`own_body`) | the same |
 | the safety program finds a mistake of its own (`own_fault`) | stops |
 | the control board falls silent (`board_silent`) | says that its state is not known. It cannot do more |
 | the computer has restarted while the servos held (`restarted`) | stays stopped until a person looks |
@@ -86,7 +87,7 @@ Known gaps:
 - When every answer of the control board is lost, the robot moves on for a little more than a second before that is noticed.
 
 Limits of joints and speeds are checked by the safety program for every command, whoever sends it: page, Python, ROS, assistant or an own gait. A settings file can
-make them tighter, never looser. How this works: [section 10 of the architecture](ARCHITECTURE.md#10-control-ownership-and-safety).
+make them tighter, never looser. It also refuses what would bring the arm into a leg, the body or the lidar (`own_body`). It does not know the floor, nor what the gripper holds. How this works: [section 10 of the architecture](ARCHITECTURE.md#10-control-ownership-and-safety).
 
 Before a movement that no page ordered, the robot plays a chime: [which one means what](docs/how-to/sounds.md). **The owner can turn each of
 them off, and then the robot moves without a warning.** It still waits as long before it moves. Leave them on where others are near the robot.

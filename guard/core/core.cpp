@@ -1242,7 +1242,8 @@ JointSet Core::advance_moving(Time now) {
   if (used_ == Player::Used::ending) played_ending_ = true;
   if (misses_ >= 3) {
     gave_up_plans_ = true;
-    latch(guard_itself(), std::string(reason::walking_silent), std::nullopt, now);
+    const bool own = plan_fault_ && plan_fault_->check == plan_check::own_body;
+    latch(guard_itself(), std::string(own ? reason::own_body : reason::walking_silent), std::nullopt, now);
     return all();
   }
   // `done` is believed only when nothing changes any more, and when the plan answers the present wish.

@@ -66,7 +66,7 @@ frame = "base_link"
 rate = 2.0
 ```
 
-`frame` is the link of `robot.urdf` where the sensor sits; `rate` is how often it measures in a second.
+`frame` is the link of `robot.urdf` where the sensor sits. Give a link of its own a box under `collision`, and the arm keeps off it; `rate` is how often it measures in a second.
 
 ## 3. Try it in the simulator
 

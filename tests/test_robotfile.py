@@ -1,17 +1,19 @@
 """The robot files, their compiled copies and drawings."""
 
 import importlib.util
+import json
 import math
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest
+from tests.robots.drawn import Drawn
 
 from rospider_os import robotfile
 from rospider_os.paths import TREE
 from rospider_os.robotfile import Leg, RobotFile, __main__, as_json, describe, load, load_robot
 from rospider_os.robotfile.model import Power
-from rospider_os.sim.engine import mujoco
+from rospider_os.robotfile.shape import shape
 from rospider_os.tomlfile import FileRefused
 
 FILES = [*sorted(TREE.glob("robots/*/robot.toml")), *sorted(TREE.glob("tests/robots/*/robot.toml"))]
@@ -35,9 +37,51 @@ def foot(leg: Leg, a: float, b: float, c: float) -> tuple[float, float, float]:
 def test_compiled_copy_is_current(path: Path) -> None:
     """If this fails: tools/dev python -m rospider_os.robotfile compile PATH"""
     robot = load(path)
-    assert path.with_suffix(".json").read_text(encoding="utf-8") == as_json(robot)
-    assert RobotFile.model_validate_json(as_json(robot)) == robot
-    assert "*" not in as_json(robot)
+    text = as_json(robot, path.with_suffix(".urdf").read_text(encoding="utf-8"))
+    assert path.with_suffix(".json").read_text(encoding="utf-8") == text
+    data = json.loads(text)
+    data.pop("shape", None)
+    assert RobotFile.model_validate_json(json.dumps(data)) == robot
+    assert "*" not in text
+
+
+def test_the_guard_gets_every_solid_of_the_drawing() -> None:
+    robot, urdf = load_robot("rospider"), robotfile.urdf_text("rospider")
+    links = shape(robot, urdf)
+    boxes = [box for link in links for box in link["boxes"]]
+    assert len(boxes) == len(list(ET.fromstring(urdf).iter("collision")))
+    assert {box["part"] for box in boxes} == {"", "body", "scan", *(leg.name for leg in robot.leg)}
+    assert links[0]["link"] == "base_link"
+    assert all(link["on"] < i for i, link in enumerate(links) if i)  # each after the one it hangs on
+
+
+def test_shapes_of_other_drawings() -> None:
+    """Fixed joints that are turned, gears, round things, and a file that nobody measures here."""
+    robot = load_robot("rospider")
+    urdf = """<robot name="x">
+      <link name="base"/>
+      <link name="mast">
+        <collision><origin rpy="0 0 1.5707963"/><geometry><cylinder radius="0.01" length="0.2"/></geometry></collision>
+        <collision><geometry><mesh filename="a.stl"/></geometry></collision>
+      </link>
+      <link name="turn"/>
+      <link name="hand">
+        <collision><origin xyz="0 0 0.1"/><geometry><sphere radius="0.02"/></geometry></collision>
+      </link>
+      <joint name="m" type="fixed">
+        <origin xyz="1 0 0" rpy="0 0 1.5707963"/><parent link="base"/><child link="mast"/>
+      </joint>
+      <joint name="limb_yaw" type="revolute"><parent link="mast"/><child link="turn"/><axis xyz="0 0 2"/></joint>
+      <joint name="gear" type="revolute">
+        <mimic joint="limb_yaw" multiplier="-0.5"/><parent link="turn"/><child link="hand"/>
+      </joint></robot>"""
+    base, turn, hand = shape(robot, urdf)
+    (mast,) = base["boxes"]
+    assert (mast["part"], mast["at"], mast["half"]) == ("body", [1, 0, 0], [0.01, 0.01, 0.1])
+    assert mast["turned"] == pytest.approx([-1, 0, 0, 0, -1, 0, 0, 0, 1], abs=1e-5)
+    assert (turn["on"], turn["joint"], turn["axis"], turn["at"]) == (0, "limb_yaw", [0, 0, 1], [1, 0, 0])
+    assert (hand["on"], hand["joint"], hand["factor"]) == (1, "limb_yaw", -0.5)
+    assert hand["boxes"][0] | {"turned": 0} == {"part": "", "at": [0, 0, 0.1], "half": [0.02] * 3, "turned": 0}
 
 
 @pytest.mark.parametrize("path", FILES, ids=str)
@@ -129,29 +173,15 @@ def test_the_gripper_opens_as_far_as_was_measured() -> None:
 
 def test_the_folded_arm_stays_as_far_from_the_legs_as_the_robot_file_says() -> None:
     """The comment on `carry`, for the worst places of a front leg. It was wrong once the gripper opened wider."""
-    folder = TREE / "robots/rospider"
-    options = '<mujoco><compiler fusestatic="false" discardvisual="true"/></mujoco></robot>'  # every part by itself
-    model = mujoco.MjModel.from_xml_string(
-        (folder / "robot.urdf").read_text(encoding="utf-8").replace("</robot>", options)
-    )
-    data, robot = mujoco.MjData(model), load_robot("rospider")
-    links = [model.body(model.geom_bodyid[shape]).name for shape in range(model.ngeom)]
-    arm = [n for n, link in enumerate(links) if link.startswith(("limb", "gripper", "camera"))]
-    leg = [n for n, link in enumerate(links) if link.startswith("rf_")]
+    robot = load_robot("rospider")
+    drawn = Drawn()
     jaws = next(j.gripper for j in robot.joint if j.gripper)
 
     def apart(gripper: float, hip: float, upper: float, lower: float) -> str:
         angles = robot.limb_pose["carry"] | {"gripper": gripper, "rf_hip": hip, "rf_upper": upper, "rf_lower": lower}
-        for joint in ET.parse(folder / "robot.urdf").iter("joint"):
-            name, follows = str(joint.get("name")), joint.find("mimic")
-            if follows is not None:
-                angles[name] = angles[str(follows.get("joint"))] * float(follows.get("multiplier", 1))
-        for name, angle in angles.items():
-            data.qpos[model.joint(name).qposadr[0]] = angle
-        mujoco.mj_kinematics(model, data)
-        return f"{1000 * min(mujoco.mj_geomDistance(model, data, a, b, 1.0, None) for a in arm for b in leg):.0f} mm"
+        return f"{1000 * drawn.apart(angles)['rf']:.0f} mm"
 
-    text = (folder / "robot.toml").read_text(encoding="utf-8")
+    text = (TREE / "robots/rospider/robot.toml").read_text(encoding="utf-8")
     text = text[text.index("# carry: folded") : text.index("[limb_pose]")]
     assert f"{apart(jaws.closed, 0.58, 2.04, -1.4)} from the legs wherever the gait has them" in text
     assert f"{apart(jaws.closed, 0.6, 2.04, 1.2)} from a leg anywhere inside its limits" in text
@@ -211,7 +241,8 @@ def test_the_charge_begins_where_the_robot_must_lie_down_and_rises_to_100() -> N
 
 def test_command_line(tmp_path: Path) -> None:
     path = tmp_path / "robot.toml"
-    path.write_bytes((TREE / "tests/robots/small/robot.toml").read_bytes())
+    for name in ("robot.toml", "robot.urdf"):
+        (tmp_path / name).write_bytes((TREE / "tests/robots/small" / name).read_bytes())
     assert __main__.main(["compile", str(path)]) == 0
     assert (tmp_path / "robot.json").read_bytes() == (TREE / "tests/robots/small/robot.json").read_bytes()
     assert __main__.main([]) == 2

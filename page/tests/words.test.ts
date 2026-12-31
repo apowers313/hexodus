@@ -105,6 +105,7 @@ it('names the servo that stopped the robot by its number', async () => {
     return stopInfo({ ...view, state: view.state && { ...view.state, last_stop: stop } }, line.robot.info, [])?.body;
   };
   expect(said('joint_silent')).toBe('Standing with motors on. Check the cable of servo 11.');
+  expect(said('own_body')).toBe('Standing with motors on. Fold the arm, then go on.');
   expect(said('joint_blocked')).toContain('Something may be pressing against servo 11.');
 });
 it('says every situation of the fake robot in plain sentences', async () => {
@@ -121,6 +122,10 @@ it('turns a refusal into a sentence with its part and limits', () => {
   expect(sentence({ error: 'outside_limits', part: 'lf_lower', allowed: [-0.5, 0.5] }, info)).toBe(
     "Left front knee can't go that far. Its limits are -29 and 29 deg.",
   );
+  const hits = (part: string) => sentence({ error: 'own_body', part }, info);
+  expect(hits('lf')).toBe('The arm would hit the left front leg. Go another way, or fold it first.');
+  expect(hits('scan')).toContain('hit the lidar.');
+  expect(hits('body')).toContain("hit the robot's body.");
   expect(sentence({ error: 'held_by_other', holder: { kind: 'page', name: 'Laptop', client: 2, since: 1 } })).toBe(
     'Laptop is in control.',
   );

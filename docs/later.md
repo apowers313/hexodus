@@ -18,8 +18,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).
 
-- The arm can be steered into a leg, the body or the lidar by a program. The controls of the page look out for that; the safety program knows only the limits of each joint.
-
 ## Switching off
 
 - On the robot, for what an emulated computer [cannot show](../ARCHITECTURE.md#171-cutting-the-power): switch it off in the middle of a start, while it writes a new system, and during a trial. Above all, whether the old kernel in the built-in memory still opens the first partition when the power went while a note was written there. And see how long a full check of the card takes. The starter allows 180 s.
