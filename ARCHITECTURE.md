@@ -285,7 +285,7 @@ recorder; `client/examples/record_pictures.py` is a short one that saves sets in
 flowchart LR
   door["door<br/>sockets, message<br/>size and rate"]
   auth["authority<br/>lease, grant, age"]
-  rules["rules<br/>states, faults"]
+  rules["class Core: rules,<br/>states, faults<br/>core.cpp, commands.cpp,<br/>state.cpp"]
   player["player<br/>plans, endings,<br/>pose lists"]
   limiter["limiter<br/>last check"]
   driver["board driver<br/>wire plan, packets"]
