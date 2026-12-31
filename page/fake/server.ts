@@ -73,7 +73,7 @@ export class FakeServer {
   ];
   /** the Wi-Fi the robot is in */
   wifi: string | undefined = 'home-wifi';
-  tried: Partial<SetupInfo> = {};
+  setUpTried: Partial<SetupInfo> = {};
   update: UpdateStatus = {
     t: 'status', ok: true, running: '0.4.1', good: '0.4.1', previous: '0.4.0', host: 1,
     newest: { version: '0.4.2', notes: 'Fixes video that pauses after some minutes. Walks more smoothly on carpet.', host: 1 },
@@ -610,7 +610,7 @@ export class FakeServer {
         networks: this.wifiList,
         network: '',
         password_kept: false,
-        ...this.tried,
+        ...this.setUpTried,
       };
     if (what !== 'POST setup') throw new Wrong('not_signed_in');
     if (this.setup === 'closed') throw new Wrong('not_allowed', 'Setup is closed. Switch the robot off and on.');
@@ -630,7 +630,7 @@ export class FakeServer {
       } catch (error) {
         const failed =
           error instanceof Wrong && error.detail.code === 'wifi_not_found' ? 'not_found' : 'wrong_password';
-        this.tried = { failed, network: String(body.network), password_kept: true };
+        this.setUpTried = { failed, network: String(body.network), password_kept: true };
         setTimeout(() => (this.dark = false), 3000);
       }
     }, 200);
