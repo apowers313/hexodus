@@ -55,25 +55,55 @@ OwnBody::OwnBody(const Robot& robot)
       least_(robot.parts.size(), kRoomToWalk) {
   for (std::size_t i = 0; i < robot.boxes.size(); ++i) {
     const Box& box = robot.boxes[i];
-    (box.part ? rest_ : arm_).push_back(i);
+    std::vector<Group>& groups = box.part ? rest_ : arm_;
+    if (groups.empty() || groups.back().link != box.on) groups.push_back({box.on, i, i, {}, 0, false});
+    groups.back().end = i + 1;
     if (box.part && robot.links[box.on].joint) swings_[*box.part] = true;
     round_.push_back(std::hypot(box.half[0], box.half[1], box.half[2]));
   }
+  for (std::vector<Group>* groups : {&arm_, &rest_})
+    for (Group& group : *groups) {
+      const auto count = static_cast<double>(group.end - group.first);
+      for (std::size_t i = group.first; i < group.end; ++i)
+        for (std::size_t k = 0; k < 3; ++k) group.middle.at(k) += robot.boxes[i].at.at(k) / count;
+      for (std::size_t i = group.first; i < group.end; ++i) {
+        const Vec& at = robot.boxes[i].at;
+        const double away = std::hypot(at[0] - group.middle[0], at[1] - group.middle[1], at[2] - group.middle[2]);
+        group.radius = std::max(group.radius, away + round_[i]);
+      }
+    }
+}
+
+void OwnBody::place(Group& group) {
+  if (group.placed) return;
+  group.placed = true;
+  const Placed& on = links_[group.link];
+  for (std::size_t i = group.first; i < group.end; ++i)
+    boxes_[i] = {moved(on.at, on.turned, robot_.boxes[i].at), times(on.turned, robot_.boxes[i].turned)};
 }
 
 // Meters between two boxes, less than 0 when one is inside the other: the widest gap between their shadows on any of
-// the 15 lines that can part two boxes. Near two corners it is a little less than the true distance, never more.
-double OwnBody::between(std::size_t a, std::size_t b) {
+// the 15 lines that can part two boxes. Near two corners it is a little less than the true distance, never more. How
+// far beyond `enough` they are does not matter.
+double OwnBody::between(std::size_t a, std::size_t b, double enough) {
   const Placed& p = boxes_[a];
   const Placed& q = boxes_[b];
   const Vec& ph = robot_.boxes[a].half;
   const Vec& qh = robot_.boxes[b].half;
   const Vec away = {q.at[0] - p.at[0], q.at[1] - p.at[1], q.at[2] - p.at[2]};
-  const double apart = round_[a] + round_[b] + kRoomToWalk;
-  if (dot(away, away) >= apart * apart) return kRoomToWalk;
+  const double apart = round_[a] + round_[b] + enough;
+  if (dot(away, away) >= apart * apart) return enough;
+  // In the axes of each box: where the other is. Most of them are far from the ball round it.
+  Vec d{};
+  Vec e{};
+  for (std::size_t i = 0; i < 3; ++i) {
+    d.at(i) = dot(away, column(p.turned, i));
+    e.at(i) = dot(away, column(q.turned, i));
+    if (std::abs(d.at(i)) - ph.at(i) - round_[b] >= enough || std::abs(e.at(i)) - qh.at(i) - round_[a] >= enough)
+      return enough;
+  }
   ++compared_;
-  // In the axes of the first box: where the second is, and how it is turned.
-  const Vec d = {dot(away, column(p.turned, 0)), dot(away, column(p.turned, 1)), dot(away, column(p.turned, 2))};
+  // How the second is turned in the axes of the first.
   std::array<Vec, 3> r{};
   std::array<Vec, 3> size{};
   for (std::size_t i = 0; i < 3; ++i)
@@ -84,11 +114,10 @@ double OwnBody::between(std::size_t a, std::size_t b) {
   double gap = -std::numeric_limits<double>::infinity();
   for (std::size_t i = 0; i < 3; ++i) gap = std::max(gap, std::abs(d.at(i)) - ph.at(i) - dot(size.at(i), qh));
   for (std::size_t k = 0; k < 3; ++k) {
-    const double there = d[0] * r[0].at(k) + d[1] * r[1].at(k) + d[2] * r[2].at(k);
-    gap = std::max(gap,
-                   std::abs(there) - qh.at(k) - size[0].at(k) * ph[0] - size[1].at(k) * ph[1] - size[2].at(k) * ph[2]);
+    gap = std::max(
+        gap, std::abs(e.at(k)) - qh.at(k) - size[0].at(k) * ph[0] - size[1].at(k) * ph[1] - size[2].at(k) * ph[2]);
   }
-  if (gap >= kRoomToWalk) return kRoomToWalk;
+  if (gap >= enough) return enough;
   for (std::size_t i = 0; i < 3; ++i)
     for (std::size_t k = 0; k < 3; ++k) {
       const double square = 1 - r.at(i).at(k) * r.at(i).at(k);
@@ -102,7 +131,7 @@ double OwnBody::between(std::size_t a, std::size_t b) {
                           qh.at(k1) * size.at(i).at(k2) + qh.at(k2) * size.at(i).at(k1);
       gap = std::max(gap, (there - both) / std::sqrt(square));
     }
-  return std::min(gap, kRoomToWalk);
+  return std::min(gap, enough);
 }
 
 const OwnBody::Rooms& OwnBody::rooms(const Angles& angles) {
@@ -119,18 +148,28 @@ const OwnBody::Rooms& OwnBody::rooms(const Angles& angles) {
     placed.at = moved(on.at, on.turned, link.at);
     placed.turned = times(times(on.turned, link.turned), turn(link.axis, link.factor * angles[*link.joint]));
   }
-  for (std::size_t i = 0; i < boxes_.size(); ++i) {
-    const Box& box = robot_.boxes[i];
-    const Placed& on = links_[box.on];
-    boxes_[i] = {moved(on.at, on.turned, box.at), times(on.turned, box.turned)};
-  }
-  std::ranges::fill(rooms_, kRoomToWalk);
-  for (const std::size_t a : arm_)
-    for (const std::size_t b : rest_) {
-      if (robot_.links[robot_.boxes[a].on].on == robot_.boxes[b].on) continue;  // what it is mounted on
-      double& room = rooms_[robot_.boxes[b].part.value_or(0)];
-      room = std::min(room, between(a, b));
+  for (std::vector<Group>* groups : {&arm_, &rest_})
+    for (Group& group : *groups) group.placed = false;
+  for (std::size_t part = 0; part < rooms_.size(); ++part) rooms_[part] = enough(part);
+  for (Group& arm : arm_) {
+    const Placed& at = links_[arm.link];
+    const Vec middle = moved(at.at, at.turned, arm.middle);
+    for (Group& rest : rest_) {
+      if (robot_.links[arm.link].on == rest.link) continue;  // what it is mounted on
+      const Placed& there = links_[rest.link];
+      const Vec other = moved(there.at, there.turned, rest.middle);
+      const Vec away = {other[0] - middle[0], other[1] - middle[1], other[2] - middle[2]};
+      const double apart = arm.radius + rest.radius + kRoomToWalk;
+      if (dot(away, away) >= apart * apart) continue;
+      place(arm);
+      place(rest);
+      for (std::size_t a = arm.first; a < arm.end; ++a)
+        for (std::size_t b = rest.first; b < rest.end; ++b) {
+          double& room = rooms_[robot_.boxes[b].part.value_or(0)];
+          room = between(a, b, room);
+        }
     }
+  }
   return rooms_;
 }
 
@@ -159,7 +198,7 @@ std::vector<std::size_t> OwnBody::near(const Angles& angles, double room) {
   const Rooms& now = rooms(angles);
   std::vector<std::size_t> parts;
   for (std::size_t part = 0; part < now.size(); ++part)
-    if (now[part] < room) parts.push_back(part);
+    if (now[part] < std::min(room, enough(part))) parts.push_back(part);
   return parts;
 }
 

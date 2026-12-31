@@ -95,6 +95,9 @@ export function SidePicture({ point, selected }: { point: string; selected?: str
     name, across: wide([[a[0], a[1]], [a[0], b[1]], [b[0], a[1]], [b[0], b[1]]]), up: [a[2] + 0.01, b[2] - 0.01] as Point,
   }));
   const deck: Point = solids[0]?.up ?? [-0.02, 0.03];
+  const ofBody = ({ name }: { name: string }) => name === solids[0]?.name;
+  // drawn twice, first with lines and then without: so only the line round all of them is seen
+  const side = [box(now, hull, deck), ...solids.filter(ofBody).map((s) => box(now, s.across, s.up))].join('');
 
   const bones = (q: Record<string, number>) => {
     if (!hand) return undefined;
@@ -169,8 +172,9 @@ export function SidePicture({ point, selected }: { point: string; selected?: str
             {legs.map((leg, i) => (
               <path key={info.legs[i]?.name} className={`legline ${behind(leg[0], yaw) ? 'far' : ''}`} d={line(leg.map((p) => now.to(along(p[0], p[1]), p[2] + across(p))))} />
             ))}
-            <path className={`deckside ${shown.dragging === 'body' ? 'lit' : ''}`} d={box(now, hull, deck)} />
-            {solids.map((s, i) => <path key={i} className={s.name === solids[0]?.name ? 'deckside' : 'lidarside'} d={box(now, s.across, s.up)} />)}
+            <path className={`deckside ${shown.dragging === 'body' ? 'lit' : ''}`} d={side} />
+            <path className="deckside" style={{ stroke: 'none' }} d={side} />
+            {solids.filter((s) => !ofBody(s)).map((s, i) => <path key={i} className="lidarside" d={box(now, s.across, s.up)} />)}
             <text className="rt" x={cos > -0.35 ? w - 8 : 8} y={y0 - 8} textAnchor={cos > -0.35 ? 'end' : 'start'}>{Math.abs(cos) > 0.35 ? 'Front' : upper(direction(yaw))}</text>
             {target && <path className="dashed" d={box(lean(target), hull, deck)} />}
             {arm && (

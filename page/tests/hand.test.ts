@@ -218,8 +218,8 @@ describe('the hand', () => {
     const { hand, around, angles, info } = all();
     const [yaw, s, e, w] = [hand.yaw, ...hand.tilts];
     // the hand hangs beside the front left leg, low; the other side of the robot is the goal
-    const low = { ...angles, [yaw]: 1.3, [s]: -0.9, [e]: -1.0, [w]: -0.6 };
-    const found = wayTo(hand, low, { ...info.poses.look_ahead, [yaw]: -1.3, [s]: -0.9, [e]: -1.0, [w]: -0.6 }, around);
+    const low = { ...angles, [yaw]: 1.3, [s]: -0.8, [e]: -1.0, [w]: -0.6 };
+    const found = wayTo(hand, low, { ...info.poses.look_ahead, [yaw]: -1.3, [s]: -0.8, [e]: -1.0, [w]: -0.6 }, around);
     expect(found.way).toHaveLength(2);
     expect(found.way?.[0]?.[s]).toBe(0);
     const roof = {

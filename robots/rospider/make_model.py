@@ -2,8 +2,9 @@
 
     tools/dev python robots/rospider/make_model.py
 
-robot.urdf stays the simple drawing: boxes for the safety program, for ROS and for the simulator. This one is for people
-who look at the robot: every sheet part, and each of the 24 servos as a part of its own with the name of its joint.
+This one is for people who look at the robot: every sheet part, and each of the 24 servos as a part of its own with the
+name of its joint. make_urdf.py puts boxes round these parts, for the safety program, for ROS and for the simulator: run
+it too after a change here.
 
 Where the numbers are from: the parts were measured in the maker's published robot model (github.com/Hiwonder/ROSpider,
 MIT License, Copyright (c) 2026 Hiwonder) and written down as outlines, thicknesses and places in the ROSpider spec
@@ -20,6 +21,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from math import atan2, cos, hypot, pi, radians, sin
 from pathlib import Path
+from typing import TypedDict
 
 from rospider_os.robotfile import RobotFile, load
 
@@ -203,12 +205,23 @@ def leaning(link: str, along: Flat, side: float, right: bool) -> Frame:
 # ---------------------------------------------------------------- the model
 
 
+class Joint(TypedDict):
+    name: str
+    parent: str
+    child: str
+    at: list[float]
+    rpy: list[float]
+    axis: list[int]
+    moves: str
+    factor: int
+
+
 @dataclass
 class Model:
     """Solids by link, look and servo."""
 
     parts: dict[tuple[str, str, str], Solid] = field(default_factory=dict[tuple[str, str, str], Solid])
-    joints: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
+    joints: list[Joint] = field(default_factory=list[Joint])
 
     def put(self, frame: Frame, look: str, solids: Iterable[Solid], servo: str = "") -> None:
         mine = self.parts.setdefault((frame.link, look, servo), Solid())
@@ -711,7 +724,7 @@ def gripper(model: Model) -> None:
 
         def joint(name: str, parent: str, at: Vec, lean: float, k: int = k, side: str = side) -> None:
             """Turns with the gripper by the angle of its servo, outward or, for the finger, back again."""
-            made: dict[str, object] = {
+            made: Joint = {
                 "name": f"look_{side}_{name}_joint",
                 "parent": parent,
                 "child": f"look_{side}_{name}",
@@ -733,13 +746,17 @@ def gripper(model: Model) -> None:
     model.put(Frame("look_left_gear", lambda p: p), "bright", [disc("x", -3.7, 1.2, (0, 0), 9.6)])
 
 
+def model(robot: RobotFile) -> Model:
+    made = Model()
+    body(made)
+    legs(made, robot)
+    arm(made)
+    gripper(made)
+    return made
+
+
 def draw(robot: RobotFile) -> str:
-    model = Model()
-    body(model)
-    legs(model, robot)
-    arm(model)
-    gripper(model)
-    return model.text()
+    return model(robot).text()
 
 
 if __name__ == "__main__":
