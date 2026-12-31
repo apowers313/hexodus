@@ -147,7 +147,7 @@ def test_standing_up_lifts_a_limb_that_sank() -> None:
 
 
 def test_standing_up_brings_joints_inside_their_limits() -> None:
-    """As a robot was found that somebody had carried: the arm at 103 degrees, the limit then 86; an upper leg 0.1 beyond."""
+    """As a robot was found that somebody had carried: the arm at 103 degrees, limit then 86; a leg 0.1 beyond."""
     found = {"limb_shoulder": 1.95, "lf_upper": 2.13}
     robot = Simulation(physics=False, programs={"guard"})  # with weight the limp arm sinks
     servos = robot.hardware.body.servos

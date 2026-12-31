@@ -33,8 +33,8 @@ constexpr double kLetGoEvery = 0.3;
 constexpr double kLetGoFor = 3;
 constexpr double kHoldAgain = 1;  // longer than the time between two readings of a joint at rest
 constexpr double kSupplyTold = 2.5;
-constexpr double kSupplyOn = 0.2;   // motion data so much newer than any servo's answer: the supply is on
-constexpr double kTiltCounts = 5;   // s without tilt data after which the last value refuses nothing any more
+constexpr double kSupplyOn = 0.2;  // motion data so much newer than any servo's answer: the supply is on
+constexpr double kTiltCounts = 5;  // s without tilt data after which the last value refuses nothing any more
 constexpr int kSilentReadings = 3;
 constexpr int kMessagesPerRound = 20;
 constexpr std::size_t kConnections = 16;  // for each socket
@@ -1174,6 +1174,7 @@ void Core::begin_lying(std::string_view why, double seconds, bool limb_only, Tim
   // A joint that was silent or held back catches up now. What it missed before is not a fault of this movement.
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) health_.clear_errors(j);
   nobody_since_.reset();
+  nobody_sounded_ = false;  // so that its end does not silence the melody of this
   off_code_.reset();
   status_ = Status::lying_down;
   phase_ = LyingPhase::sound;

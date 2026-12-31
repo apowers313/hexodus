@@ -1006,6 +1006,17 @@ TEST_CASE("who comes back while it plays its melody ends it") {
   CHECK(world.status() == "watching");
 }
 
+TEST_CASE("heat while it already plays because nobody is in control: the melody begins again, whole") {
+  Walking world;
+  world.page.ask({{"t", "release"}});
+  REQUIRE(world.until([&] { return !world.board.sounds.empty(); }, 20));
+  world.board.servos[1].temperature = 81;
+  REQUIRE(world.until([&] { return world.status() == "watching" && world.page.state()["force"] == "limp"; }, 20));
+  const std::vector<double> all = world.board.pitches();
+  REQUIRE(all.size() > kSleepTones.size());
+  CHECK(std::vector<double>(all.end() - kSleepTones.size(), all.end()) == kSleepTones);
+}
+
 TEST_CASE("a stop ends the melody") {
   Walking world;
   world.board.servos[1].temperature = 81;
