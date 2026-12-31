@@ -136,7 +136,12 @@ def test_the_change_log_names_every_change_since_the_last_release() -> None:
     if not tags:
         pytest.skip("there is no release yet to compare with")
     last = tags[0]
-    old = public(lambda path: _git("show", f"{last}:{path}"))
+    # A file may have had another name then: git finds it by its content.
+    moved = {
+        new: before
+        for _, before, new in map(str.split, _git("diff", "-M", "--diff-filter=R", "--name-status", last).splitlines())
+    }
+    old = public(lambda path: _git("show", f"{last}:{moved.get(path, path)}"))
     since = log.split(f"\n## {last.lstrip('v')}")[0]
     assert mistakes(old, now, last, _git("show", f"{last}:CHANGELOG.md"), since) == []
 
