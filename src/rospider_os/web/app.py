@@ -69,7 +69,7 @@ class Web:
         self.live = Live(paths.guard_socket("web"), self.shared)
         self.sensors = Sensors(self.robot.sensor)
         self.computer = Computer(self.info.board, own)
-        self.own_text = ("", 0.0)  # what somebody put on the display, and until when
+        self.own_text: tuple[str, float] = ("", 0.0)  # what somebody put on the display, and until when
         self.stops = StopList(own / "stops.json")
         self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot, self.shared.cleared))
         self.update_socket = paths.run_dir() / "update.sock"

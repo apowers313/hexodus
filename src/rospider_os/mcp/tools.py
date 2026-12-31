@@ -210,11 +210,9 @@ def _describe(state: State) -> str:
     ]
     if state.tilt:
         roll, pitch = (round(math.degrees(angle)) for angle in state.tilt)
-        ways = [
-            pitch and f"{abs(pitch)} degrees {'forward' if pitch > 0 else 'back'}",
-            roll and f"{abs(roll)} degrees {'right' if roll > 0 else 'left'}",
-        ]
-        lines.append(f"Tilt of the body: {', '.join(way for way in ways if way) or 'level'}.")
+        ways = [(pitch, "forward" if pitch > 0 else "back"), (roll, "right" if roll > 0 else "left")]
+        leaning = ", ".join(f"{abs(angle)} degrees {way}" for angle, way in ways if angle)
+        lines.append(f"Tilt of the body: {leaning or 'level'}.")
     for code in dict.fromkeys(state.cannot.values()):
         names = [ACTIONS[action] for action, why in state.cannot.items() if why == code and action in ACTIONS]
         if names:
