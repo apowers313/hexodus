@@ -59,7 +59,7 @@ test('Stop wins over clearing the stop before it', async ({ page }) => {
   await lie(page);
 });
 
-test('a second window learns who has control', async ({ page, browser }) => {
+test('a second computer learns who has control', async ({ page, browser }) => {
   await stand(page);
   const context = await browser.newContext();
   const second = await context.newPage();
@@ -67,9 +67,9 @@ test('a second window learns who has control', async ({ page, browser }) => {
   await second.getByLabel('Password').fill(PAGE_PASSWORD);
   await second.keyboard.press('Enter');
   await button(second, 'Continue').click();
-  await expect(second.getByText('Another window is in control')).toBeVisible();
+  await expect(second.getByRole('heading', { name: /^\w+ computer( \d+)? is in control$/ })).toBeVisible();
   await button(second, 'Take control').click();
-  await expect(page.getByText('Another window is in control')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^\w+ computer( \d+)? is in control$/ })).toBeVisible();
   await lie(second);
   await context.close();
 });
