@@ -5,6 +5,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 ## Before the robot walks on the floor
 
 - A check that the robot does by itself on the floor, one leg at a time while five carry it, in place of turning joints by hand on a stand.
+- Walk faster than 0.15 m/s. First measure on a robot, on the stand: how fast a leg servo turns at 10 V, and how far each hip turns before parts or cables touch. With 4.4 rad/s and 0.75 rad about 0.20 m/s is possible (calculated, [ARCHITECTURE.md](../ARCHITECTURE.md) 11.4). Then change `speed`, `limits` and `max_speed` in the robot file and the time in the air in the gait, and try it on the floor in small steps with the owner's `limits.walk_speed`.
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).
 

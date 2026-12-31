@@ -1327,6 +1327,9 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
   | 0.15, 0.10, 0 | 0.09, 0.06, 0 |
   | 0.15, 0.10, 0.5 | 0.08, 0.05, 0.27 |
 
+  **Two numbers that nobody has measured hold it at 0.15 m/s** (calculated): the speed of a leg servo, 3.3 rad/s, of which the gait uses 85 % in the air, and the range of the hips, 0.6 rad to each side, of which the way of the body in an ending must stay free. A higher `max_speed` alone makes it slower,
+  because the gait then breaks off steps. With 4.4 rad/s and 0.28 s in the air it could walk with about 0.17 m/s, with hips that turn 0.75 rad as well about 0.20 m/s; with wider hips alone no faster.
+
   Over a strongly tilted body at its highest it is slower still, down to 0.03 m/s, and part of the tilt is given up while it walks.
 - **The gripper may press on what it holds.** When the closing gripper no longer follows, motion sets its own target once to the measured position plus the squeeze and reports `gripped`; this counts as `done`. The ending carries the same target. The guard's rule for blocked joints stays
   unchanged; it does not fire, because the squeeze is smaller than its tolerance. When the thing no longer resists, because it slipped out or is soft, the gripper closes on. A gripper closes with at most 1 rad/s, and its target stays within 0.15 rad of the last reading; before `gripped` is known, the ending
