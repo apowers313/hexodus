@@ -1,9 +1,12 @@
 """host/install on a folder, and the unit files of host and release: hardening, accounts, and systemd's own check."""
 
 import json
+import os
 import re
+import runpy
 import shutil
 import subprocess
+import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -112,6 +115,34 @@ def test_what_is_missing_is_named_before_anything_changes(root: Path) -> None:
     assert not (root / "etc").exists()
     (root / "usr/lib/systemd/system/systemd-timesyncd.service").write_text("[Install]\nWantedBy=sysinit.target\n")
     assert "no power" in install(root, "--power", "steam").stderr
+
+
+def test_a_file_that_a_power_cut_left_empty_is_written_again(root: Path) -> None:
+    assert install(root, "--power", "lipo-3s").returncode == 0
+    owners = ("etc/rospider/robot.toml", "etc/rospider-host/allowed-signers", "etc/rospider-host/setup/setup.toml")
+    before = content(root)
+    for file in owners:
+        (root / file).write_text("")
+    assert install(root, "--power", "lipo-3s").returncode == 0
+    assert content(root) == before
+
+
+def test_everything_is_on_the_card_before_the_computer_may_be_switched_off(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    program = runpy.run_path(str(TREE / "host/install"))
+    kept: list[dict[str, str]] = []
+    monkeypatch.setattr(os, "sync", lambda: kept.append(content(root)))
+    words = ["install", "--root", str(root), "--board", "jetson-nano", "--robot", "rospider", "--power", "lipo-3s"]
+    monkeypatch.setattr(sys, "argv", words)
+    assert program["main"]() == 0
+    assert kept[-1:] == [content(root)]
+
+
+def test_a_new_card_gets_its_ssh_keys_at_any_start() -> None:
+    """Ubuntu makes them in the first start only, and a cut can end that one before they are written."""
+    unit = TREE / "boards/jetson-nano/card/mkosi.extra/etc/systemd/system/sshd-keygen.service.d/any-start.conf"
+    assert lines(unit) == {"ConditionFirstBoot": [""]}
 
 
 def test_only_a_system_of_its_maker_gets_automatic_updates(root: Path) -> None:

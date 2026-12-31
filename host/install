@@ -120,7 +120,7 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
 
     def write(path: str, text: str, mode: int = 0o644, *, replace: bool = True) -> None:
         file = root / path
-        if file.exists() and not replace:
+        if not replace and file.exists() and file.stat().st_size:  # an empty one is what a power cut left
             return
         file.parent.mkdir(parents=True, exist_ok=True)
         new = file.with_name(f".{file.name}.new")
@@ -229,7 +229,9 @@ def main() -> int:
         add_release(root, given.release)
     if root == Path("/"):
         take_effect()
-        print("Done. Start the computer again.")
+    os.sync()  # the message below invites to use the power switch
+    if root == Path("/"):
+        print("Done. Start the computer again: with the power switch, or sudo systemctl reboot.")
     return 0
 
 

@@ -125,6 +125,16 @@ def test_only_releases_that_cannot_be_started_are_a_fault(computer: Computer) ->
     assert start_again(computer, found) == 1
 
 
+@pytest.mark.parametrize("left", [None, b"", bytes(12), b"\xff\xfe\x00"])
+def test_the_newest_release_starts_when_nothing_says_which_is_good(computer: Computer, left: bytes | None) -> None:
+    found = add(computer, "1.2.0", "1.10.0")
+    (found.folder / "2.0.0.squashfs").write_bytes(b"without its list, so not complete")
+    note = computer.place.host_var / "release"
+    note.unlink() if left is None else note.write_bytes(left)
+    assert start_again(computer, found) == 0
+    assert (found.running(), found.notes()) == ("1.10.0", Notes(good="1.10.0", previous="1.2.0"))
+
+
 def test_use_keeps_the_way_back_and_waits_for_its_turn(computer: Computer) -> None:
     found = add(computer, "1.1.0", "1.2.0")
     with pytest.raises(Failed, match="good one already"):
@@ -167,6 +177,7 @@ def test_a_trial_starts_once(computer: Computer) -> None:
     assert found.notes() == Notes(good="1.2.0")
     last = json.loads((computer.place.host_var / "last.json").read_text())
     assert (last["action"], last["ok"], last["version"], last["error"]) == ("install", False, "1.3.0", "trial_failed")
+    assert "switched off or restarted" in last["message"]  # the release may be a good one
 
 
 def test_a_trial_that_fails_goes_back(computer: Computer) -> None:
@@ -312,6 +323,19 @@ def test_the_check_of_a_trial(computer: Computer) -> None:
     assert trial.check(place, "1.3.0", ["scan"]) == ""
     lidar(computer, works=False)
     assert "scan" in trial.check(place, "1.3.0", ["scan"])
+
+
+def test_a_new_system_is_healthy_only_with_robot_programs_that_answer(computer: Computer) -> None:
+    """Units that crash and start again for ever never count as failed for systemd."""
+    assert trial.healthy(computer.place) == ""  # a system without a release: SSH is all it has
+    found = add(computer, "1.2.0")
+    assert "safety program" in trial.healthy(computer.place)
+    guard_says(computer, "1.2.0", supply="off", measured=[None, None])
+    assert "web program" in trial.healthy(computer.place)
+    web_answers(computer, "401 Unauthorized")
+    assert trial.healthy(computer.place) == ""
+    found.stop()
+    assert "No release runs" in trial.healthy(computer.place)
 
 
 def test_a_program_that_sends_a_byte_now_and_then_holds_nobody_up(tmp_path: Path) -> None:
