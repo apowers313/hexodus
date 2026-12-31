@@ -246,6 +246,7 @@ void read_wish(Fields& fields, Command& command) {
   if (!command.leg.empty() && command.leg.size() != 3) throw Wrong("leg");
   if (const json* within = fields.find("within")) command.within = real(*within, "within");
   if (!(command.within >= 0.033 && command.within <= 0.5)) throw Wrong("within");
+  if (fields.find("gait") != nullptr) command.gait = fields.text("gait", is_joint_name);
   if (const json* until = fields.find("until")) {
     Fields parts(*until);
     Until& to = command.until.emplace();

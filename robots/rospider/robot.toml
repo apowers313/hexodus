@@ -431,6 +431,27 @@ max_tilt = 0.61                      # 35 degrees
 max_speed = { x = 0.15, y = 0.10, turn = 0.5 }            # not measured
 pose = { height = [0.060, 0.125], roll = [-0.15, 0.15], pitch = [-0.15, 0.15] }  # not measured
 
+# Ways to set the feet that a walk may ask for by name; without a name the speed decides. Names as in the literature.
+# max_speed: calculated from the legs, at the height at which the robot stands. A faster wish is slowed down to it.
+
+[[gait]]
+name = "wave"
+title = "Wave"
+text = "One foot in the air at a time, from the rear leg to the front leg: the steadiest gait and the slowest."
+max_speed = { x = 0.03, y = 0.02, turn = 0.14 }
+
+[[gait]]
+name = "ripple"
+title = "Ripple"
+text = "Two feet in the air, one on each side, half a step apart: faster than wave, and four feet still carry the robot."
+max_speed = { x = 0.08, y = 0.05, turn = 0.35 }
+
+[[gait]]
+name = "tripod"
+title = "Tripod"
+text = "Three feet in the air, then the other three: the fastest gait, with quick short steps when it walks slowly."
+max_speed = { x = 0.15, y = 0.10, turn = 0.5 }
+
 # ---------------------------------------------------------------- stored motions, played by the guard
 # Feet stay 137 mm outward of their hips while the body rises from the belly (hips 17 mm above the floor) to a height of
 # 94 mm. # not measured

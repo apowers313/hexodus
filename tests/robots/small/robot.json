@@ -222,6 +222,7 @@
   "max_tilt": 0.61,
   "posture_within": 0.35
  },
+ "gait": [],
  "pose_list": {
   "stand": [
    {

@@ -5,6 +5,7 @@ Service at start:   python -m rospider_os.settings join
 """
 
 import contextlib
+import dataclasses
 import json
 import math
 import sys
@@ -474,12 +475,14 @@ def _as_mistakes(rows: list[dict[str, str | int]]) -> list[Mistake]:
 def description(joined: Joined) -> RobotDescription:
     """The robot with the limits in force."""
     robot, speed = robotfile.load_robot(joined.owner.robot), joined.speed
-    return robotfile.describe(
+    described = robotfile.describe(
         robot,
         robotfile.urdf_text(joined.owner.robot),
         {name: joint.limits for name, joint in joined.joint.items()},
         (speed.x, speed.y, speed.turn) if speed else None,
     )
+    # an own walking program has its own ways to set the feet
+    return described if joined.owner.motion.program == LEGGED else dataclasses.replace(described, gaits={})
 
 
 __all__ = [

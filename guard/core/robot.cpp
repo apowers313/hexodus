@@ -166,6 +166,10 @@ Robot read_robot(const json& file) {
       const auto range = body.at("pose").at(parts[i]).get<std::array<double, 2>>();
       robot.pose.at(i) = {range[0], range[1]};
     }
+    for (const json& entry : file.value("gait", json::array())) {
+      Gait& gait = robot.gaits.emplace_back(Gait{entry.at("name").get<std::string>(), {}});
+      for (std::size_t i = 0; i < 3; ++i) gait.max_speed.at(i) = number(entry.at("max_speed"), axes[i]);
+    }
   }
   const json& lists = file.at("pose_list");
   robot.stand = steps(robot, lists, "stand");
@@ -239,6 +243,9 @@ void join(Robot& robot, const json& file, const json& settings) {
         robot.max_speed.at(i) = speed;
       }
     }
+    // An own walking program has its own ways to set the feet, and nobody has told us their names.
+    const json own = settings.at("owner").value("motion", json::object());
+    if (own.value("program", "legged") != "legged") robot.gaits.clear();
   }
   if (settings.contains("tilt")) {
     // One measured on a slope would move the rule for a tilted body by as much.

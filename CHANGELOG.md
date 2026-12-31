@@ -46,6 +46,7 @@ The first release, 0.1.0.
 - A text of your own on the small display: `display()`, `POST display` (`DisplayText`), or the page.
 - Walk a distance, turn by an angle or walk a number of steps: `walk` with `meters`, `radians` or `steps`, the ROS action `walk` (`Walk`), and `move` of the assistant with `meters`, `degrees` or `steps`. The answer is calculated from the legs: a foot that slips is not noticed.
   - A walk that ends early says how far it came: `moved` of `RobotError`. When the gait cannot go on, the code is `walk_ended`.
+  - A walk can name its gait: `wave` has one foot in the air at a time, `ripple` two, `tripod` three. Python: `gait` of `Control.walk` and `Control.drive`, with `Description.gaits` and `Gait`; ROS: `gait` of the action `Walk` and the parameter `gait` for `cmd_vel`; the assistant: `gait` of `move`; messages: `gait` of a wish and `gaits` in `GET robot` (`GaitInfo`). One that is too slow for the speed walks slower and says so. Without a name the robot chooses as before.
   - For programs that send messages themselves: `until` (`Until`) of a wish, `walked` (`Walked`) in the state. For own gaits: `coasts` and `steps` of `Plan`.
 - **Check servos** in the settings of the page: the robot tries all its servos by itself on the floor, legs and arm, and says for each whether it needs attention. It stores no correction. Never tried on a real robot.
 - A wish may name one `leg`, which then moves alone while the others stand; own gaits see it as `Wish.leg`.

@@ -195,6 +195,7 @@ json Core::state(Time now) {
     state["wish"] = {
         {"velocity", numbers(wish_.velocity)}, {"pose", pose}, {"joints", joints}, {"within", r4(wish_.within)}};
     if (wish_.until) state["wish"]["until"] = as_json(*wish_.until);
+    if (wish_.gait) state["wish"]["gait"] = *wish_.gait;
     if (const json leg = leg_wished(); !leg.empty()) state["wish"]["leg"] = leg;
   }
 
@@ -276,6 +277,7 @@ void Core::tell_motion(Time now) {
                          {"joints", named},
                          {"within", r4(wish_.within)}};
       if (wish_.until && !settling) message["wish"]["until"] = as_json(*wish_.until);
+      if (wish_.gait && !settling) message["wish"]["gait"] = *wish_.gait;
       if (const json leg = leg_wished(); !settling && !leg.empty()) message["wish"]["leg"] = leg;
       if (settling && end_by_) message["end_by"] = *end_by_;
       if (!settling && !wish_told_) wish_told_ = rounds_.number();

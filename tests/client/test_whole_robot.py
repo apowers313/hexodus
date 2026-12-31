@@ -102,6 +102,9 @@ def test_a_program_drives(sim: Simulation) -> None:
         way = c.walk(forward=0.1, seconds=3)
         assert way.commanded[0] == pytest.approx(0.3, abs=0.03)
         assert way.estimated[0] == pytest.approx(0.3, abs=0.08)
+        for gait, does in robot.description.gaits.items():
+            way = c.walk(forward=0.15, steps=2, gait=gait)
+            assert way.speed.forward == pytest.approx(does.max_speed.forward)
         c.pose(roll=0.05)
         c.move_joints({"limb_yaw": 0.5}, seconds=1)
         place = list(robot.description.joints).index("limb_yaw")

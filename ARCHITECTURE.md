@@ -1117,6 +1117,12 @@ max_tilt = 0.61
 max_speed = { x = 0.15, y = 0.10, turn = 0.5 }                 # both only with motion
 pose = { height = [0.060, 0.125], roll = [-0.15, 0.15], pitch = [-0.15, 0.15] }   # lowest, highest
 
+[[gait]]                             # one that a walk may ask for by name (11.4); only with motion
+name = "wave"
+title = "Wave"
+text = "One foot in the air at a time, from the rear leg to the front leg: the steadiest gait and the slowest."
+max_speed = { x = 0.03, y = 0.02, turn = 0.14 }
+
 [[pose_list.lie_down]]               # played by the guard, without motion. Feet elsewhere step to where the first pose has them, see 10.3
 seconds = 1.2                        # at least; longer when a joint would exceed its speed, or an arm joint half of its speed
 joints = { "*_upper" = 0.760, "*_lower" = -0.677 }   # a joint not named keeps its position
@@ -1298,6 +1304,8 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 **A walk with an end of its own** is a wish with `until`: `{"number":7,"unit":"meters","amount":0.5}`. The unit is `meters` (length of the way), `radians` (angle turned) or `steps` (in one step every leg moves once); the amount is above 0, and the direction is that of `velocity`. The walking program ends the walk there (11.5). The guard passes `until` on, and `walked` back in the state: `number`, `gone` in the same unit, `reached`, and `done` once the feet are at rest.
 The client repeats the wish as for every walk until it reads `done` with its number, so silence, lease, Stop and all limits hold unchanged. A new walk has a new number; the same number goes on with the walk before. Then the client sends a wish without `until`.
 
+**A walk with a gait of its own** is a wish with `gait`: `wave`, `ripple` or `tripod`, those of the robot file. Without it the walking program chooses by the speed, as ever. The guard slows the speed down to what this gait can do, and the answer's `velocity` says so; it passes the name on, also in the state. A name that the robot does not have, and any name while an own walking program walks, is refused with `not_supported`, part `gait`. The gait may change with every wish.
+
 `leg` names the three joints of one leg, with their angles: that leg moves alone and slowly while the others stand. It is for the self-check. It follows the rules of a pose (the robot must stand), and its angles the limits of joints and of pairs; together with a speed it is refused with `not_supported`. Unlike a pose it is not kept: as soon as a wish does not name it, or no wish comes, the foot goes back to where it stood.
 The guard learns nothing new for it. Every plan on the way is checked as ever and ends with six feet on the floor, so silence and Stop put the foot down within a second. `legged` sends such a foot at most 4 cm below the floor; what presses too long is stopped as a blocked joint. An own gait may ignore `leg`; then nothing moves.
 
@@ -1367,6 +1375,7 @@ class Wish:                            # complete: joints a client left out are 
     within: float
     until: Until | None = None         # where the walk ends by itself: number, unit, amount. A gait need not look at it
     leg: Mapping[str, float]           # three joints of one leg that moves alone; empty: all stand
+    gait: str | None = None            # one of ours by name; None: the body chooses. An own gait is never asked for one
 @dataclass(frozen=True)
 class Plan:
     first: JointVector                 # target for the coming round
@@ -1416,6 +1425,17 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
   | 0.15, 0, 0.5 | 0.09, 0, 0.31 |
   | 0.15, 0.10, 0 | 0.09, 0.06, 0 |
   | 0.15, 0.10, 0.5 | 0.08, 0.05, 0.27 |
+
+  **Three members of this family have names**, for a wish with `gait`. Their speeds are those of the robot file, calculated at the height it stands up to; lower or higher, and slantwise, the legs may do less, and `walking` in the state says how much.
+
+  | Gait | Feet in the air at a time | Ahead, aside, turn at most |
+  |---|---|---|
+  | `wave` | one | 0.03, 0.02, 0.14 |
+  | `ripple` | two | 0.08, 0.05, 0.35 |
+  | `tripod` | three | 0.15, 0.10, 0.5 |
+
+  Without a name it is the steadiest that does the speed. To the side that costs height: at 0.03 m/s the robot then lifts its feet 12 mm, with `ripple` or `tripod` 25 mm (calculated). So on carpet one of these may walk farther; nobody has tried it on a robot.
+  **Changing the gait needs no waiting for a phase**: the share of the step that a foot is in the air runs from one gait to the other within a second, and every member on the way keeps three feet or more on the floor. Tests change it at every moment of a step.
 
   **Two numbers that nobody has measured hold it at 0.15 m/s** (calculated): the speed of a leg servo, 3.3 rad/s, of which the gait uses 85 % in the air, and the range of the hips, 0.6 rad to each side, of which the way of the body in an ending must stay free. A higher `max_speed` alone makes it slower,
   because the gait then breaks off steps. With 4.4 rad/s and 0.28 s in the air it could walk with about 0.17 m/s, with hips that turn 0.75 rad as well about 0.20 m/s; with wider hips alone no faster.
@@ -1592,6 +1612,7 @@ the Zenoh transport lacks them.
 - **The bridge plays `follow_joint_trajectory` and `gripper_cmd`** by stepping through the path, and merges them with `cmd_pose` and a fresh `cmd_vel` into one wish. When `cmd_vel` goes silent, velocity is left out. A path that is too fast for a joint is refused before it starts.
   ROS does not tell the bridge that the program behind an action has died; such a path runs to its end unless it is canceled or the robot is stopped. When the lease ends, for any reason, the bridge ends all actions with an error and drops their paths; it accepts a new one only while it holds the lease. `gripper_cmd` reports `gripped` as `stalled`. The two actions for the arm exist only when the robot has an arm or a gripper.
 - **`walk` takes the place of `cmd_vel`** until its end (`until`, 11.4), beside paths of the arm and `cmd_pose`. A `cmd_vel` or a newer goal ends it as `replaced`, a cancel lets the robot come to rest. A goal that makes no sense or takes more than 10 minutes fails with a sentence. Like a path it goes on when only the program behind it has died. Nav2's own actions for a distance and an angle know neither steps nor walking sideways.
+- **The gait**: field `gait` of the goal of `walk`; for `cmd_vel` the parameter `gait` of the node, which may change at any time. Empty: the robot chooses.
 - **All ROS programs together are one client.** `cmd_vel` is obeyed after `take_control`. When two programs send `cmd_vel` within one second, the bridge refuses both and says why. A program that only announces the topic does not count.
 - A `cmd_vel` with a time stamp older than 0.3 s, a `cmd_pose` older than 0.5 s, or one in the future, is dropped, with a hint about clocks. Why a wish was refused, with the range allowed, stands in the log and for 5 s in `diagnostics`. The bridge adds the round number it received to this and to services without fields, so the rules of freshness and silence hold as for everybody, and it sends `keep`. It works out its own offset between the robot's clock and wall-clock time, on the robot and on a laptop.
 - **There is no service to clear a stop, none to turn off the motors, and no topic for raw joints.** ROS does not say who calls, so these stay with the page.
@@ -1669,7 +1690,8 @@ class Control:
     def stand(self) -> None: ...
     def lie_down(self) -> None: ...
     def walk(self, forward: float = 0, left: float = 0, turn: float = 0, *, seconds: float | None = None,
-             meters: float | None = None, radians: float | None = None, steps: int | None = None) -> Moved: ...    # one of the four
+             meters: float | None = None, radians: float | None = None, steps: int | None = None,    # one of the four
+             gait: str | None = None) -> Moved: ...                  # by name; None: the robot chooses
     def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None: ...
     def move_joints(self, joints: Mapping[str, float], *, seconds: float) -> None: ...   # longer if a joint would be too fast
     def follow(self, path: Sequence[tuple[float, Mapping[str, float]]]) -> None: ...      # refused before it starts if too fast
@@ -1677,7 +1699,8 @@ class Control:
     # 2 STREAM
     def drive(self, forward: float = 0, left: float = 0, turn: float = 0, *,
               height: float | None = None, roll: float | None = None, pitch: float | None = None,
-              joints: Mapping[str, float] | None = None, within: float = 0.1) -> Velocity: ...
+              joints: Mapping[str, float] | None = None, within: float = 0.1,
+              gait: str | None = None) -> Velocity: ...
 ```
 
 **What the package promises**
@@ -1688,6 +1711,7 @@ class Control:
   `lie_down()` and a pose that has begun are finished; `stop()` ends them.
 - **`walk` ends after a time, a way, an angle or a number of steps.** `estimated` in its answer is calculated from the movement of the legs; feet that slip are not noticed. No amount, two, zero, one without end, or a speed that does not lead there raises `ValueError`; a walk of more than 10 minutes at the asked speed raises `OutOfLimits`. That is as long as a permission of the assistant, and the most that `lie_down_after` allows. Steps count with the longest cycle, 2.4 s, so at most 250.
   A walk that ends early raises as before, and `moved` of the error says how far it came, without the last centimeter or two of coming to rest. When the gait cannot go on, the code is `walk_ended`.
+- **`gait`** of `walk` and `drive` is a name from `description.gaits`, which also tells what it is and how fast. One that is too slow for the speed walks as fast as it can, and the returned speed says so. Another name raises `Refused`, code `not_supported`.
 - End a `drive` loop with `walk(seconds=0)`: it returns when the robot is at rest and keeps control. When streaming a path, send the point that lies `within` ahead, or the joints lag by that time.
 - Leaving the `with` block, or `release()`, gives control back. `lie_down()` returns normally although control ends with it; leaving the block afterward is silent, and standing up again needs a new `control()`.
 - `control()` again on the same `Robot` gives a new `Control` and ends the old one; the robot settles first. When the holder has the same name and computer, the message of `HeldByOther` says "an earlier connection of this program".

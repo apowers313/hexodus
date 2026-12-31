@@ -249,3 +249,12 @@ def test_command_line(tmp_path: Path) -> None:
     assert __main__.main(["compile", str(path)]) == 0
     assert (tmp_path / "robot.json").read_bytes() == (TREE / "tests/robots/small/robot.json").read_bytes()
     assert __main__.main([]) == 2
+
+
+def test_a_gait_by_name_is_no_faster_than_the_robot() -> None:
+    robot = load_robot("rospider")
+    assert describe(robot, "", max_speed=(0.05, 0.1, 0.5)).gaits["tripod"] == (0.05, 0.1, 0.5)
+    given = robot.model_dump()
+    given["gait"][0]["max_speed"]["y"] = 0.11
+    with pytest.raises(ValueError, match="faster than max_speed"):
+        RobotFile.model_validate(given)

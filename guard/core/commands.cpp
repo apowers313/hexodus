@@ -385,10 +385,17 @@ void Core::take(Client& client, const Command& command, Time now) {
 
 Core::Refusal Core::check_wish(const Command& command, WishInForce& wish) {
   std::array<double, 3> velocity = command.velocity.value_or(std::array<double, 3>{});
+  std::array<double, 3> most = robot_.max_speed;
+  if (command.gait) {
+    const auto gait = std::ranges::find(robot_.gaits, *command.gait, &Gait::name);
+    if (gait == robot_.gaits.end()) return {error::not_supported, "gait", {}, {}};
+    for (std::size_t i = 0; i < 3; ++i) most.at(i) = std::min(most.at(i), gait->max_speed.at(i));
+  }
+  wish.gait = command.gait;
   // Each speed takes its part of what the legs can do: with all three at once, each is slower than alone (11.4).
   double asked = 0;
   for (std::size_t i = 0; i < 3; ++i)
-    if (velocity.at(i) != 0) asked = std::hypot(asked, velocity.at(i) / robot_.max_speed.at(i));
+    if (velocity.at(i) != 0) asked = std::hypot(asked, velocity.at(i) / most.at(i));
   for (double& part : velocity) part /= std::max(asked, 1.0);  // slower, in the same direction
   wish.velocity = velocity;
 

@@ -15,7 +15,7 @@ from parts import without
 
 from rospider_os.motion import LastPlan, Plan, Wish, legged
 from rospider_os.motion.geometry import Legs, from_body, pose_over, tilt
-from rospider_os.motion.trial import GaitFailed, Trial, robot_for, sliding
+from rospider_os.motion.trial import GaitFailed, Trial, carried, robot_for, sliding
 
 ROBOT, OWN, STANDING = robot_for("rospider")
 DT = ROBOT.round_seconds
@@ -271,6 +271,76 @@ def test_no_foot_strays_however_often_a_walk_begins() -> None:
         feet = legs.feet(test.commanded[legs.joints])
         away = (from_body(feet, pose_over(feet)) - middle)[:, :2]
         assert np.hypot(*away.T).max() < 0.06
+
+
+DIRECTIONS = [(math.cos(a), math.sin(a), 0.0) for a in np.arange(12) * math.pi / 6] + [
+    (0.0, 0.0, 1.0),
+    (0.0, 0.0, -1.0),
+]
+
+
+@pytest.mark.parametrize(("gait", "lifted"), [("wave", 1), ("ripple", 2), ("tripod", 3)])
+@pytest.mark.parametrize("direction", DIRECTIONS)
+def test_a_gait_by_name_does_the_speeds_of_the_robot_file(
+    gait: str, lifted: int, direction: tuple[float, float, float]
+) -> None:
+    legs = Legs(ROBOT)
+    for part in (0.3, 0.6, 1.0):
+        test = trial()
+        asked = np.array(direction) * ROBOT.gaits[gait] * part
+        x, y, turn = asked.tolist()
+        test.go(dataclasses.replace(walking(test, x, y, turn), gait=gait), 200)
+        test.look()
+        aims, along = np.array(test.plans[-1].aims), int(np.argmax(np.abs(asked)))
+        slower = aims[along] / asked[along]
+        assert aims == pytest.approx(asked * slower, abs=1e-6)
+        assert slower == pytest.approx(1) or (0.7 < slower < 1 and part == 1 and np.count_nonzero(asked.round(6)) > 1)
+        level, _ = carried(legs.feet(np.array(test.rows)[80:, legs.joints]), np.array(test.centers)[80:])
+        assert (level[..., 2] > 0.004).sum(1).max() == lifted
+
+
+def test_a_gait_by_name_walks_slower_where_it_cannot_do_the_speed() -> None:
+    test = trial()
+    test.go(dataclasses.replace(walking(test, 0.15, 0, 0), gait="wave"), 200)
+    aims = test.plans[-1].aims
+    assert aims and 0.03 <= aims[0] < 0.05
+    assert test.plans[-1].velocity_estimate[0] == pytest.approx(aims[0], rel=0.05)
+
+
+def test_the_gait_changes_at_every_moment_of_a_step() -> None:
+    names = [None, *ROBOT.gaits]
+    for i, before in enumerate(names):
+        test = trial()
+        for rounds in range(1, 76, 6):  # 75 rounds are longer than any step
+            for gait in (before, names[(i + 1 + rounds // 6 % 3) % 4]):
+                test.go(dataclasses.replace(walking(test, 0.08, 0.04, 0.2), gait=gait), rounds)
+        test.look()
+
+
+class AnyGait(Trial):
+    """Wishes at random, and each may name another gait."""
+
+    def _next(self, last: Wish) -> Wish:
+        gait = last.gait if self._rng.random() < 0.5 else [None, *ROBOT.gaits][self._rng.integers(4)]
+        return dataclasses.replace(super()._next(last), gait=gait)
+
+
+def _any_gait(seed: int, plans: int = 10_000) -> str:
+    try:
+        seen = AnyGait(legged.Body, ROBOT, OWN, STANDING, seed).run(plans)
+    except GaitFailed as error:
+        return f"seed {seed}: {error}"
+    return "" if seen.margin > 0.01 else f"seed {seed}: margin {seen.margin}"
+
+
+def test_random_wishes_with_any_gait() -> None:
+    assert [_any_gait(seed, 1000) for seed in range(3)] == [""] * 3
+
+
+@pytest.mark.slow
+def test_three_hundred_thousand_plans_with_any_gait() -> None:
+    with ProcessPoolExecutor(5) as pool:
+        assert not [text for text in pool.map(_any_gait, range(30)) if text]
 
 
 def work(doing: Callable[[], object]) -> tuple[int, int]:

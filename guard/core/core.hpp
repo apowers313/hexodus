@@ -110,6 +110,7 @@ class Core final : public EventSink {
     std::vector<std::pair<JointIndex, double>> leg;  // the leg that moves alone. Empty: all stand
     double within = 0.1;
     std::optional<Until> until;
+    std::optional<std::string> gait;  // none: the walking program chooses
     bool operator==(const WishInForce&) const = default;
   };
   enum class Playing : std::uint8_t { nothing, stand, lie_down, rest_limb, ending };

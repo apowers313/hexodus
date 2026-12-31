@@ -62,6 +62,7 @@ struct Command {
   std::optional<std::vector<std::string>> joints;       // motors_off
   double within = 0.1;
   std::optional<Until> until;
+  std::optional<std::string> gait;
   std::int64_t client = 0;
   std::string reason, text;
   std::optional<Party> by;

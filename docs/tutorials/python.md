@@ -37,6 +37,7 @@ What happened:
 - `arm()` allows motion. Nothing moves yet.
 - `stand()` and `walk()` return when the movement is done. The speed is in meters a second.
 - `walk()` can also end after a way, an angle or a number of steps: `c.walk(forward=0.10, meters=0.5)`, `c.walk(turn=0.5, radians=1.57)`, `c.walk(forward=0.10, steps=3)`. In one step every leg moves once.
+- The robot chooses its gait by the speed. `c.walk(forward=0.02, seconds=5, gait="wave")` chooses another: `wave` has one foot in the air at a time, `ripple` two, `tripod` three. `robot.description.gaits` says how fast each one is; a faster walk is slowed down. `drive()` takes `gait` too.
 - `estimated` is worked out from the steps, not measured. A real robot slips.
 - At the end of the block control is given back.
 

@@ -145,7 +145,7 @@ def _wish(wish: guard.WishInForce) -> Wish:
         math.nan if part is None else part for part in (wish.pose.height, wish.pose.roll, wish.pose.pitch)
     )
     until = Until(wish.until.number, wish.until.unit, wish.until.amount) if wish.until else None
-    return Wish(wish.velocity, (height, roll, pitch), wish.joints, wish.within, until, wish.leg or {})
+    return Wish(wish.velocity, (height, roll, pitch), wish.joints, wish.within, until, wish.leg or {}, wish.gait)
 
 
 def _end(_number: int, _frame: FrameType | None) -> None:

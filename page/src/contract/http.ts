@@ -148,6 +148,15 @@ export interface ErrorDetail {
   by?: Party;
 }
 /**
+ * A way to set the feet that a walk may ask for by name. Without a name the robot chooses by the speed.
+ */
+export interface GaitInfo {
+  name: string;
+  title: string;
+  text: string;
+  max_speed: [number, number, number];
+}
+/**
  * Shown, never obeyed (section 10.1).
  */
 export interface Gamepad {
@@ -359,6 +368,7 @@ export interface RobotInfo {
   board: string;
   round_seconds: number;
   max_speed?: [number, number, number];
+  gaits: GaitInfo[];
   max_tilt: number;
   lie_down_after: number;
   battery?: BatteryLimits;
@@ -597,6 +607,7 @@ export interface WishInForce {
      */
     [k: string]: number;
   };
+  gait?: string;
 }
 /**
  * Where a walk ends by itself. The walking program decides that; a new walk has a new number.

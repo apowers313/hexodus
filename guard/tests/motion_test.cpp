@@ -334,6 +334,36 @@ TEST_CASE("the speed that the gait walks up to is passed on while the robot walk
   CHECK_FALSE(world.page.state().contains("walking"));
 }
 
+json with_a_gait() {
+  json file = test_robot();
+  file["gait"].push_back({{"name", "wave"}, {"max_speed", {{"x", 0.04}, {"y", 0.02}, {"turn", 0.1}}}});
+  return file;
+}
+
+TEST_CASE("a gait by name is passed on to motion, and a faster walk is slowed down to it") {
+  Walking world(with_a_gait());
+  const json fast = {0.2, 0.0, 0.0};
+  const json answer = world.page.ask({{"t", "wish"}, {"velocity", fast}, {"gait", "wave"}});
+  CHECK(answer["velocity"][0].get<double>() == doctest::Approx(0.04));
+  world.wish_for(world.page, 0.2, {{"velocity", fast}, {"gait", "wave"}});
+  CHECK(world.rounds_for_motion.back()["wish"]["gait"] == "wave");
+  CHECK(world.page.state()["wish"]["gait"] == "wave");
+  world.wish_for(world.page, 0.2, {{"velocity", fast}});
+  CHECK_FALSE(world.rounds_for_motion.back()["wish"].contains("gait"));
+  CHECK(world.page.state()["wish"]["velocity"] == fast);
+
+  const json refused = world.page.ask({{"t", "wish"}, {"velocity", fast}, {"gait", "gallop"}});
+  CHECK(refused["error"] == "not_supported");
+  CHECK(refused["part"] == "gait");
+}
+
+TEST_CASE("an own walking program has no gaits by name") {
+  json settings = test_settings();
+  CHECK(make_robot(with_a_gait(), settings).gaits.size() == 1);
+  settings["owner"]["motion"] = {{"program", "my-gait"}};
+  CHECK(make_robot(with_a_gait(), settings).gaits.empty());
+}
+
 TEST_CASE("a line on motion.sock that is no plan gets a result, and the plan counts as malformed") {
   Walking world;
   world.run(0.02);

@@ -74,6 +74,11 @@ using Tune = std::vector<Note>;  // empty: silence
 enum class Chime : std::uint8_t { must_lie_down, something_wrong, about_to_move, sleep, battery_low, ready, trial };
 constexpr std::array kChimes = {"must_lie_down", "something_wrong", "about_to_move", "sleep", "battery_low", "ready"};
 
+struct Gait {
+  std::string name;
+  std::array<double, 3> max_speed{};  // forward, left, turn
+};
+
 struct Robot {
   std::string name, driver;
   bool walks = false;  // a body model exists for it
@@ -87,6 +92,7 @@ struct Robot {
   double max_ending = 0, step_cycle = 0, max_tilt = 0, posture_within = 0;
   std::array<double, 3> max_speed{};  // forward, left, turn
   std::array<Range, 3> pose{};        // height, roll, pitch
+  std::vector<Gait> gaits;            // that a wish may name. Empty with an own walking program
   std::vector<Step> stand, lie_down, rest_limb;
   JointSet carrying;  // the joints that bear the body: those that standing up moves
   JointSet grippers;
