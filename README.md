@@ -1,3 +1,8 @@
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo/lockup/horizontal/svg/color-on-dark/hexodus-lockup-color-on-dark.svg">
+    <img src="brand/logo/lockup/horizontal/svg/color-on-light/hexodus-lockup-color-on-light.svg" alt="Hexodus" width="320">
+</picture>
+
 # ROSpider OS
 
 Free software that walks a small six-legged robot, shows what its camera and lidar see, and lets your own programs drive it.

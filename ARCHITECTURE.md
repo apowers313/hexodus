@@ -2090,6 +2090,7 @@ host/              setup service, network service, update service
 deploy/            Dockerfile, systemd units of the release, release scripts
 contracts/         made from messages/ and errors.py: schemas/, errors.json, errors.hpp; written by hand: examples/
 docs/              tutorials/, how-to/, reference/, decisions/, interfaces/ (Python); README.md lists the pages
+brand/             the logo: files for every use, the colors, and README.md, the guide to using them; made by page/tools/brand.ts
 tests/             tests of the shared parts; whole-system scenarios, named after section 19; board/ and robot/, run on a robot;
                    robots/small/, a made-up robot
 tools/             setup, dev, check, wheels, reference.py (writes docs/reference/); sandbox/ with Ubuntu 26.04 and ROS 2 for tests without root
