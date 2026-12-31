@@ -177,7 +177,7 @@ export function usePartRows(): PartRow[] {
         : heat === undefined
           ? `${Math.round(computer.load * 100)}% load`
           : `${Math.round(heat)} C`,
-    to: '/settings/check',
+    to: '/computer',
   });
   if (computer?.network ?? !computer)
     rows.push({
@@ -348,7 +348,8 @@ function useAbout(topic: Topic): About {
         computer.temperature === undefined ? computer.title : `${Math.round(computer.temperature)} C`,
         `${computer.title}. ${free.toFixed(1)} GB of storage are free, and ${Math.round(100 * (1 - computer.memory[0] / Math.max(1, computer.memory[1])))}% of the memory is used.`,
         'Read every 5 s.',
-        ...CHECK,
+        '/computer',
+        'Computer',
       ];
     }
     case 'network':

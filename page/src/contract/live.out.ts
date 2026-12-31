@@ -69,6 +69,7 @@ export interface State {
      */
     [k: string]: number;
   };
+  lost?: number[];
 }
 export interface Holder {
   kind: 'page' | 'program' | 'ros' | 'assistant' | 'button' | 'guard';

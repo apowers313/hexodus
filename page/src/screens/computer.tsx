@@ -1,0 +1,158 @@
+// The robot's computer: a few meters for everybody, and below them all that helps to find a fault.
+import { useEffect, useState } from 'react';
+import type { Meters } from '../contract/http.ts';
+import { api } from '../robot/api.ts';
+import { type Meter, mainMeters, moreMeters } from '../robot/meters.ts';
+import { blind } from '../robot/words.ts';
+import { useApp, useFeed } from '../ui/app.ts';
+import { Mark } from '../ui/buttons.tsx';
+import { scannerOf } from '../ui/pictures.tsx';
+import { said } from './settings.tsx';
+
+const EVERY = 2; // seconds
+const LONG = 300;
+const GAP = 12; // seconds: over a longer hole no line is drawn
+
+/** Measured only while this screen is in front. */
+function useMeters(): [Meters | undefined, string] {
+  const { history, info } = useApp();
+  const [now, setNow] = useState<Meters>();
+  const [wrong, setWrong] = useState('');
+  useEffect(() => {
+    let ended = false;
+    const ask = () => {
+      if (document.hidden) return;
+      api.meters().then(
+        (m) => {
+          if (ended) return;
+          for (const { key, track } of [...mainMeters(m), ...moreMeters(m, info).flatMap((g) => g.meters)])
+            if (track !== undefined) history.readMeter(key, m.now, track);
+          setNow(m);
+          setWrong('');
+        },
+        (error: unknown) => {
+          if (!ended) setWrong(said(error));
+        },
+      );
+    };
+    ask();
+    const timer = setInterval(ask, EVERY * 1000);
+    return () => {
+      ended = true;
+      clearInterval(timer);
+    };
+  }, [history, info]);
+  return [now, wrong];
+}
+
+function Bar({ share }: { share: number }) {
+  return (
+    <svg className="bar100" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+      <rect className="all" width="100" height="8" />
+      <rect className="now" width={Math.max(0, Math.min(100, share * 100))} height="8" />
+    </svg>
+  );
+}
+/** The last minutes. What it shows stands as numbers in the explanation. */
+function Trend({ meter, now }: { meter: Meter; now: number }) {
+  const list = useApp().history.meters.get(meter.key) ?? [];
+  if (meter.track === undefined) return null;
+  const values = list.map(([, v]) => v);
+  const [low, high] = [meter.most === undefined ? Math.min(...values) : 0, meter.most ?? Math.max(...values)];
+  const y = (v: number) => (high > low ? 22 - (20 * (Math.min(v, high) - low)) / (high - low) : 12);
+  const d = list.map(([t, v], i) => {
+    const hole = t - (list[i - 1]?.[0] ?? -Infinity) > GAP;
+    return `${hole ? 'M' : 'L'}${(100 - (100 * (now - t)) / LONG).toFixed(1)} ${y(v).toFixed(1)}`;
+  });
+  return (
+    <svg className="trend" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+      <path d={d.join('')} />
+    </svg>
+  );
+}
+function Explain({ meter }: { meter: Meter }) {
+  const list = useApp().history.meters.get(meter.key) ?? [];
+  const [first, last] = [list[0], list.at(-1)];
+  const minutes = first && last ? Math.round((last[0] - first[0]) / 60) : 0;
+  return (
+    <>
+      <h2>
+        {meter.name}
+        <b>{meter.value}</b>
+      </h2>
+      {meter.odd && (
+        <p className="odd">
+          <Mark level="caution" word={false} />
+          {meter.odd}
+        </p>
+      )}
+      <p>{meter.what}</p>
+      <p>
+        <b>Normal:</b> {meter.normal}
+      </p>
+      <p className="how">
+        {meter.from}
+        {meter.track !== undefined && ` The line shows the last ${minutes > 1 ? `${minutes} minutes` : 'minutes'}, as long as this page was open.`}
+      </p>
+    </>
+  ); // prettier-ignore
+}
+function MeterButton({ meter, now, large }: { meter: Meter; now: number; large?: boolean }) {
+  const { pop } = useApp();
+  return (
+    <button
+      type="button"
+      className={large ? 'meter' : 'line meterline'}
+      aria-label={`${meter.name}: ${meter.value}.${meter.odd ? ` ${meter.odd}.` : ''} What this means.`}
+      onClick={(e) =>
+        pop({ near: e.currentTarget, ask: false, label: meter.name, body: <Explain meter={meter} /> })
+      }
+    >
+      <span>{meter.name}</span>
+      {meter.odd && (
+        <em className="odd">
+          <Mark level="caution" word={false} />
+          {meter.odd}
+        </em>
+      )}
+      <Trend meter={meter} now={now} />
+      {!large && meter.share !== undefined && <Bar share={meter.share} />}
+      <b>{meter.value}</b>
+      {large && meter.share !== undefined && <Bar share={meter.share} />}
+    </button>
+  ); // prettier-ignore
+}
+
+export function ComputerScreen() {
+  const { info, view, computer } = useApp();
+  const [meters, wrong] = useMeters();
+  const [more, setMore] = useState(false);
+  // the lidar runs anyway, and one scan a second costs little; the camera is not started for its meter
+  useFeed(more ? scannerOf(info)?.name : undefined, { scan: 'raw' }, 1000);
+  if (!meters || blind(view)) return <p className="noscan">{blind(view) ? 'No data' : wrong || 'Measuring...'}</p>;
+  return (
+    <div className="computer">
+      <h1>{computer()?.title ?? "Robot's computer"}</h1>
+      {wrong && <p role="alert">{wrong}</p>}
+      <div className="meters">
+        {mainMeters(meters).map((m) => (
+          <MeterButton key={m.key} meter={m} now={meters.now} large />
+        ))}
+      </div>
+      <details open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
+        <summary>More, for finding a fault</summary>
+        <div className="groups">
+          {more &&
+            moreMeters(meters, info).map((group) => (
+              <section className="block" key={group.name}>
+                <h2>{group.name}</h2>
+                {group.meters.map((m) => (
+                  <MeterButton key={m.key} meter={m} now={meters.now} />
+                ))}
+              </section>
+            ))}
+        </div>
+      </details>
+    </div>
+  ); // prettier-ignore
+}

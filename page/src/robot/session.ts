@@ -73,7 +73,13 @@ export async function begin(told: Told): Promise<Session> {
 
   const askComputer = () => {
     if (lost(live.view) || document.hidden) return;
-    void api.computer().then((c) => (computer = c), () => (computer = undefined)); // prettier-ignore
+    void api.computer().then((c) => {
+      computer = c;
+      // these have a line already when somebody comes to look
+      history.readMeter('load', c.now, c.load);
+      history.readMeter('memory', c.now, 1 - c.memory[0] / Math.max(1, c.memory[1]));
+      if (c.temperature !== undefined) history.readMeter('temperature', c.now, c.temperature);
+    }, () => (computer = undefined)); // prettier-ignore
   };
   askComputer();
   const timer = setInterval(askComputer, 5000);

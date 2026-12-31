@@ -658,6 +658,7 @@ export function Settings({ tab }: { tab: string }) {
               {path === 'update' && news && <span>{news}</span>}
             </button>
           ))}
+          <LinkRow label="Robot's computer" to="/computer" />
           <LinkRow label="Calibration" to="/calibration" />
         </div>
         <div>

@@ -24,6 +24,7 @@ export interface SeenFault extends Fault {
 const KEEP = 500;
 const EVERY = 5; // seconds between two points of a chart
 const LONG = 600;
+const METER_LONG = 300;
 
 export class History {
   log: Entry[] = [];
@@ -31,6 +32,8 @@ export class History {
   ended: SeenFault[] = [];
   /** for each joint: seconds of the robot's clock and degrees Celsius */
   readonly heat = new Map<string, [number, number][]>();
+  /** for each meter of the computer that is drawn as a line: seconds of the robot's clock and its value */
+  readonly meters = new Map<string, [number, number][]>();
   /** smallest difference seen between the computer's clock and the robot's, milliseconds */
   private behind = Infinity;
   private boot: string | undefined;
@@ -66,6 +69,14 @@ export class History {
     if (/ 0(\.0)? /.test(what)) return false;
     this.add({ at: this.timeOf(state.now), text: what, kind: 'move', from: done.who, result: 'Finished' });
     return true;
+  }
+  readMeter(key: string, now: number, value: number) {
+    const list = this.meters.get(key) ?? [];
+    if (now < (list.at(-1)?.[0] ?? 0)) list.length = 0; // the robot has started anew
+    if (now === list.at(-1)?.[0]) return;
+    list.push([now, value]);
+    while (now - (list[0]?.[0] ?? now) > METER_LONG) list.shift();
+    this.meters.set(key, list);
   }
   readEvent(event: Event, view: View, info: RobotInfo) {
     const entry = eventEntry(event, view, info, this.timeOf(event.now));

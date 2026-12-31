@@ -37,6 +37,7 @@ export const api = {
   robot: () => read<Http.RobotInfo>('robot'),
   urdf: async () => (await ask('robot/urdf', {}, 10)).text(),
   computer: () => read<Http.ComputerInfo>('computer'),
+  meters: () => read<Http.Meters>('meters'),
   stops: () => read<Http.Stops>('stops'),
   settings: () => read<Http.SettingsReport>('settings'),
   check: () => read<Http.CheckReport>('check', 60),
