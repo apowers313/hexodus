@@ -151,14 +151,14 @@ async def test_stand_walk_stop_turn_off_and_calibrate(robot: Simulation) -> None
     await live.becomes(status="stopped")
     stop = (await page.http.get("stops")).json()["stops"][0]
     assert stop["by"] == {"kind": "page", "name": "Desktop"} and stop["reason"] == "stop_button"
-    assert (await page.http.post("calibration", json={})).json()["error"]["code"] == "motors_on"
+    level = {"tilt": {"acceleration": [0.0, 0.0, 9.81], "turn": [0.0, 0.0, 0.0]}}
+    assert (await page.http.post("calibration", json=level)).json()["error"]["code"] == "motors_on"
 
     question = await live.ask("motors_off")
     assert question["ok"] and question["drops"] and len(question["joints"]) == 24, question
     assert (await live.ask("motors_off", code=question["code"]))["ok"]
     await live.becomes(force="limp")
-    body = {"joints": {"lf_hip": {"range": [-0.4, 0.4], "zero": 0.01}}}
-    assert (await page.http.post("calibration", json=body)).status_code == 204
+    assert (await page.http.post("calibration", json=level)).status_code == 204
     report = {item["name"]: item for item in (await page.http.get("check")).json()["items"]}
     for name in ("guard", "board", "supply", "joints", "tilt", "motion", "battery", "settings", "calibration"):
         assert report[name]["ok"], report[name]

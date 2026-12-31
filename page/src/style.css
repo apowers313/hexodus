@@ -1661,7 +1661,7 @@ div.line:hover {
   background: linear-gradient(90deg, #16263a, #eef4f8);
 }
 
-/* Limb and Legs: two columns */
+/* Arm and Legs: two columns */
 .cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1820,6 +1820,81 @@ td.act {
   stroke: var(--accent);
   stroke-width: 5;
 }
+.sv.over rect {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+/* temperatures: the color of a servo, and its number beside it */
+.sv.unknown rect {
+  fill: none;
+  stroke-dasharray: 4 3;
+}
+.deg text,
+.armrow text {
+  fill: var(--ink);
+  stroke: none;
+  font-size: 15px;
+  font-weight: 600;
+}
+.armrow .nm {
+  font-size: 13px;
+  font-weight: 400;
+}
+.deg path {
+  stroke: none;
+}
+.deg.caution path {
+  fill: var(--amber);
+}
+.deg.caution text {
+  fill: #000;
+}
+.deg.warning path {
+  fill: var(--red);
+}
+.deg.warning text {
+  fill: #fff;
+}
+.heat {
+  display: grid;
+  gap: 8px;
+}
+.armrow {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 14px;
+}
+.heatlegend svg {
+  display: block;
+  width: 100%;
+}
+.heatlegend path {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.heatlegend text {
+  fill: var(--ink);
+  font-size: 13px;
+}
+.heatlegend p {
+  font-size: 14px;
+  margin: 4px 0 0;
+}
+.taken {
+  display: grid;
+  gap: 8px;
+}
+.taken img {
+  width: 100%;
+  border-radius: 6px;
+}
+.taken p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .figs {
   display: flex;
   flex-wrap: wrap;
@@ -1963,7 +2038,7 @@ td.act {
   height: 100%;
 }
 
-/* Settings and Calibration */
+/* Settings, and screens of one sheet */
 .settings {
   display: grid;
   grid-template-columns: clamp(210px, 20vw, 260px) minmax(0, 680px);
@@ -2018,60 +2093,10 @@ td.act {
   user-select: all;
   -webkit-user-select: all;
 }
-.steps {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  width: 100%;
-}
-.steps li {
-  position: relative;
-  padding: 0 0 20px 44px;
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-}
-.steps li:last-child {
-  padding-bottom: 0;
-}
-.steps li:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  left: 14px;
-  top: 34px;
-  bottom: 4px;
-  width: 2px;
-  background: var(--line);
-}
-.steps h2 {
-  color: var(--ink);
-  font-size: 17px;
-  line-height: 30px;
-}
-.steps h2 i {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 2px solid var(--accent);
-  display: grid;
-  place-content: center;
-  font-size: 15px;
-}
-.steps .later {
-  opacity: 0.65;
-}
-.steps .now h2 i,
-.steps .past h2 i {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.calib {
+.single {
   padding: 16px 20px;
 }
-.calib .job {
+.single .job {
   max-width: 720px;
 }
 
@@ -2195,27 +2220,8 @@ td.act {
     padding: 4px 8px;
   }
 }
-.zeropic {
-  width: min(420px, 100%);
-  aspect-ratio: 500 / 344;
-}
-.calib .tablebox {
-  width: 100%;
-}
-.calib .job td {
-  height: 38px;
-}
-.calib .next {
-  width: 100%;
-}
 .soft {
   color: var(--soft);
-}
-.plainrows td {
-  font-weight: 400 !important;
-}
-.plainrows table {
-  table-layout: fixed;
 }
 .filter {
   margin-bottom: 14px;

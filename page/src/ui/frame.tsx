@@ -20,7 +20,7 @@ function entries(app: App): [name: string, path: string][] {
     ['Home', '/'],
     info.actions.includes('walk') && ['Drive', '/drive'],
     camera !== undefined && [camera.title, '/camera'],
-    info.joints.some((j) => j.direct) && ['Limb', '/limb'],
+    info.joints.some((j) => j.direct) && ['Arm', '/arm'],
     info.joints.some((j) => !j.direct) && [servosName(app), '/legs'],
     scanner !== undefined && [scanner.title, '/lidar'],
     ...more.map((s): [string, string] => [s.title, `/sensors/${s.name}`]),
@@ -38,9 +38,7 @@ function NavItems() {
     <button
       type="button"
       key={to}
-      aria-current={
-        (here === '/calibration' ? '/settings' : here === '/sensors' ? app.path : here) === to ? 'page' : undefined
-      }
+      aria-current={(here === '/limb' ? '/arm' : here === '/sensors' ? app.path : here) === to ? 'page' : undefined}
       onClick={() => app.go(to)}
     >
       {name}

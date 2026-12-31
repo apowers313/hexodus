@@ -3,7 +3,7 @@ import type { ComputerInfo, Mistake, RobotInfo } from '../contract/http.ts';
 import { api } from './api.ts';
 import { History } from './history.ts';
 import { Live, type Socket } from './live.ts';
-import { feed } from './sensors.ts';
+import { feed, SCAN } from './sensors.ts';
 import { readUrdf, type Shape } from './shape.ts';
 import { type Fault, faultsNow, lost, sentence } from './words.ts';
 
@@ -58,7 +58,7 @@ export async function begin(told: Told): Promise<Session> {
       if (!wrong) mistakes = [];
       refused = wrong;
       const scan = info.sensors.find((s) => s.kinds.includes('scan'));
-      faults = faultsNow(live.view, info, { mistakes, scanAge: scan && feed(scan.name).silentFor() });
+      faults = faultsNow(live.view, info, { mistakes, scanLacks: scan && feed(scan.name, SCAN).lacking() });
       const { began } = history.readFaults(faults);
       if (began.length) told.faultsBegan(began);
       const release = live.view.hello?.release;

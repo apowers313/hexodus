@@ -16,6 +16,8 @@ export interface Choices {
   keys: boolean;
   steered: boolean;
   body: BodyPose | null;
+  /** what the drawing on Home shows */
+  home: 'parts' | 'heat';
 }
 export interface Pop {
   near: HTMLElement | null;
@@ -53,14 +55,14 @@ export function useFeed(name: string | undefined, want: SensorIn['want'], every:
   const wanted = JSON.stringify(want);
   useEffect(() => {
     if (name === undefined) return;
-    const stop = feed(name).watch({ want: JSON.parse(wanted) as SensorIn['want'], every, tell: again });
+    const stop = feed(name, JSON.parse(wanted) as SensorIn['want']).watch({ every, tell: again });
     const timer = setInterval(again, 500);
     return () => {
       stop();
       clearInterval(timer);
     };
   }, [name, wanted, every]);
-  return name === undefined ? { rate: 0 } : feed(name).reading();
+  return name === undefined ? { rate: 0 } : feed(name, want).reading();
 }
 /** Milliseconds between two pictures: a page that is not in control asks for two a second. */
 export const pictureEvery = (view: View) => (view.inControl ? 60 : 500);

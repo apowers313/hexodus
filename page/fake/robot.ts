@@ -138,7 +138,7 @@ export class FakeRobot {
         name: j.name, title: j.title, servo: j.number, limits: j.limits, speed: j.speed, group: j.group, direct: j.direct,
         ...(j.gripper && { opening: [j.gripper.closed, j.gripper.open] as [number, number] }),
         ...(j.temperature && { temperature: [j.temperature.warn, j.temperature.lie_down] as [number, number] }),
-        ...(j.words && { words: j.words }), zero: 0,
+        ...(j.words && { words: j.words }),
       })),
       legs: file.leg.map(({ name, title, joints, hip_at }) => ({ name, title, joints, hip_at })),
       actions: ['stand', 'lie_down', ...(walks ? (['walk'] as const) : []), ...(body.pose ? (['pose'] as const) : []), ...(file.joint.some((j) => j.direct) ? (['joints'] as const) : []), ...(file.joint.some((j) => j.gripper) ? (['gripper'] as const) : [])],

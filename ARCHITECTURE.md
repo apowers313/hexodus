@@ -26,7 +26,7 @@ Contents: 1 goals; 2 words; 3 the design in brief; 4 context; 5 layers; 6 compon
 **What the software does.** It lets one owner, and the owner's programs, drive a small robot, see what it senses, and stop it. There is one password
 and no user accounts; the owner may use several computers at once. The owner's page runs in a browser on a computer. There is no
 page for phones or tablets and no command line tool. The first robot
-is the Hiwonder ROSpider: 18 leg servos, a 6-servo limb with gripper and depth camera, a 2-D lidar (a turning distance
+is the Hiwonder ROSpider: 18 leg servos, a 6-servo arm with gripper and depth camera, a 2-D lidar (a turning distance
 sensor), an IMU (motion sensor), a battery, buttons, a small display and a buzzer. Servos, IMU and battery sit behind a control board that is
 reached over USB serial. The first computer is a Jetson Nano with 4 GB of memory.
 
@@ -206,7 +206,7 @@ flowchart TB
   end
   subgraph core["Core: no ROS, no network"]
     guard["guard<br/>lease, limits, states,<br/>health, wire"]
-    motion["motion<br/>gait, posture, limb"]
+    motion["motion<br/>gait, posture, arm"]
   end
   subgraph sensors["Sensors"]
     camera["camera<br/>pictures, features"]
@@ -240,12 +240,12 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 | Component | One responsibility | Hides | Depends on | Tested by |
 |---|---|---|---|---|
 | **guard** (C++20, program) | Decides which joint targets reach the servos, and when | Lease rules, limits, wire timing, packets | Linux, a JSON reader; nothing else | Real program against the simulated board, with faults; state table line by line; random input |
-| **motion** (Python, program round a library) | Turns a wish into joint targets with a safe ending | Gait, leg geometry, limb and gripper | Robot file, numpy | Library without clock or socket: every plan in all directions, speeds and step phases must pass the guard's checks |
+| **motion** (Python, program round a library) | Turns a wish into joint targets with a safe ending | Gait, leg geometry, arm and gripper | Robot file, numpy | Library without clock or socket: every plan in all directions, speeds and step phases must pass the guard's checks |
 | **camera** (C++, program) | Delivers color, gray, depth and computed tables, only when asked | Closed library, its threads, GPU or CPU | Camera library or a recorded or simulated source; compute library | Recorded pictures; library missing; library killed |
 | **compute library** (C interface, C++, CUDA) | Runs one named computation on one picture | CUDA version, memory handling, absence of a GPU | Nothing for the CPU part | CPU result against CUDA result on recorded pictures |
 | **lidar** (Python, program) | Turns packets into scans | Serial protocol, angle direction | Serial port | Recorded bytes, damaged bytes |
 | **ros-bridge** (Python, program) | Presents the robot as standard ROS 2 | ROS release, transport, message types | ROS 2, the sockets, the path function of `rospider_client` | Started against a simulated robot |
-| **web** (Python FastAPI, TypeScript page) | Lets the owner and programs in, shows live data, runs the system check and the guided calibration | Sign-in, HTTP, browser rules | The sockets | Interface tests without a browser; a few tests in Chromium, Firefox and WebKit |
+| **web** (Python FastAPI, TypeScript page) | Lets the owner and programs in, shows live data, runs the system check | Sign-in, HTTP, browser rules | The sockets | Interface tests without a browser; a few tests in Chromium, Firefox and WebKit |
 | **mcp** (Python, started on demand) | Offers a few honest tools | MCP version | Python client | Tool by tool, with and without permission |
 | **Python client** (library) | Makes ten-line programs possible | HTTP and connection details, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow` | Example programs run in every build |
 | **recorder** (Python, program) | Keeps the last minutes of small data | File format | The sockets, `mcap` package | Full card, damaged end of file |
@@ -453,18 +453,18 @@ number without a servo 4.9 ms (measured on a robot, 2026-12-30). A sound servo l
 | Round of 33.3 ms | Moves | Readings | Sum | Left |
 |---|---|---|---|---|
 | Walking | 18, 18.0 ms | 5, 10.7 ms | 28.7 ms | 4.6 ms |
-| Walking and limb moving | 24, 24.0 ms | 3, 6.4 ms | 30.4 ms | 2.9 ms |
+| Walking and arm moving | 24, 24.0 ms | 3, 6.4 ms | 30.4 ms | 2.9 ms |
 | Two servos silent while walking | 18, 18.0 ms | 3 good and 2 silent, 16.2 ms | 34.2 ms | none: one reading is dropped |
 | Standing still | 0 | 12, 25.7 ms | 25.7 ms | 7.6 ms |
 
-So 30 rounds a second is the plan. While walking, each leg position is about 0.2 s old at most and that of a resting limb joint about 0.6 s (measured on the simulated wire): the limb is read less often, but never left out, and one reading in five is a temperature, a voltage or whether a servo holds.
+So 30 rounds a second is the plan. While walking, each leg position is about 0.2 s old at most and that of a resting arm joint about 0.6 s (measured on the simulated wire): the arm is read less often, but never left out, and one reading in five is a temperature, a voltage or whether a servo holds.
 **If a reading takes more than 3.5 ms in reality, five no longer fit**; the driver then reads less, and trial 1 in section 20 decides the final rate.
 
 ### 8.2 Streams
 
 | From, to | Content | Rate | Size | Load |
 |---|---|---|---|---|
-| Client to web to guard | Wish for body, limb and gripper | 10 to 30/s | 235 B | up to 7 kB/s |
+| Client to web to guard | Wish for body, arm and gripper | 10 to 30/s | 235 B | up to 7 kB/s |
 | Guard to motion | Complete wish, joints, IMU samples, fate of the last plan | 30/s | 1.5 kB | 45 kB/s |
 | Motion to guard | Plan: 2 targets, 2 to 5 way points | 30/s | 1 to 1.5 kB | 45 kB/s |
 | Guard to control board | Moves (63 or 81 B), readings (7 B each) | 30 rounds/s | about 100 B | 3 kB/s |
@@ -581,7 +581,7 @@ sequenceDiagram
 30 ms until a servo reacts, rounded up. Slowing at 1.5 m/s2 takes 100 ms more. So the body rests after about **165 ms**, and the feet are down after about 0.6 s. An
 answer still missing from the board normally holds back new moves; Stop may override this for at most three sets of targets.
 
-Why not faster: the robot tips at 3 to 4 m/s2, and at 1.3 to 1.7 m/s2 when its center of mass is 30 mm off (calculated). With the limb far
+Why not faster: the robot tips at 3 to 4 m/s2, and at 1.3 to 1.7 m/s2 when its center of mass is 30 mm off (calculated). With the arm far
 out, the speed limit falls to 0.10 m/s and slowing to 1.0 m/s2; the rest time stays the same.
 
 ### 9.3 Lost connection
@@ -734,7 +734,7 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 - **Freshness.** The guard sends its round number 30 times a second. `take`, `arm`, `stand`, `lie_down`, `clear_stop`, `motors_off`, `allow_assistant`, `keep` and `wish` return the newest number their sender has seen (`seen`). Such a command is refused with `too_old` when that round is more
   than 0.5 s ago, or larger than the present one. A wish is valid until 0.45 s after its arrival, and never longer than 0.5 s after *that round*. No common clock is needed, and an old command that was stuck in the network does nothing. Clearing
   a stop is also refused, with `newer_stop`, when the present stop was latched after round `seen`: its sender has not seen that stop. Stop itself never needs `seen`.
-- **Losing it.** While the body or the limb moves: when the wish expires. While the robot stands still, the message `keep` holds the lease: it ends after 3 s without any message, and 5 minutes after the last other command of
+- **Losing it.** While the body or the arm moves: when the wish expires. While the robot stands still, the message `keep` holds the lease: it ends after 3 s without any message, and 5 minutes after the last other command of
   this client. This one rule holds for page, program, ROS and assistant. `keep` never renews a wish. Always: when the connection closes, on Stop, when the robot has lain down, or when a page takes over. A page also gives it up when it is hidden.
 - **Standing up** is a movement without a wish, because the guard plays a stored list. Meanwhile a `keep` younger than 0.5 s stands in for the wish; without it the robot holds where it is, and lies down after the usual 10 s. An empty wish (no speed, pose or joint) also ends the standing up, but control stays; any other wish is refused with `busy`.
   A lie-down that has begun is finished unless somebody presses Stop.
@@ -770,7 +770,7 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 
 | | Stop | Lie down | Turn off motors |
 |---|---|---|---|
-| The robot | Body and limb come to rest; lifted feet go down; all servos hold | Sounds, rests the limb, sets feet that a walk left elsewhere under the body, lowers the belly to the floor, lets go | All servos, or the joints named, let go at once. With all of them **it drops** |
+| The robot | Body and arm come to rest; lifted feet go down; all servos hold | Sounds, rests the arm, sets feet that a walk left elsewhere under the body, lowers the belly to the floor, lets go | All servos, or the joints named, let go at once. With all of them **it drops** |
 | Who | Every page and program, always | The holder; a page when nobody holds the lease; the robot itself | A page, after a confirmation, when the robot is stopped, at rest and level |
 | Afterward | Latched until cleared | Disarmed, limp. A latched stop stays latched | Disarmed, limp. The stop stays latched |
 
@@ -815,7 +815,7 @@ stateDiagram-v2
 
 1. **No target is sent while limp or disarmed.** By the maker's examples a target makes a limp servo hold again (read, not tried). While limp, the driver only reads. Exceptions: an ending, also the stored one of 9.6; lying down; and what 10.4 does with a joint far from its target.
 2. **Arming** reads all joints first. A joint within its `keep_within` of the last target keeps that target (0.02 rad, about 1.2 degrees, unless the robot file says more); otherwise the measured position becomes the
-   target. Always taking the measurement would let the body sag a little with every arming. All joints answer, and stand inside their limits, or arming is refused and the joint named. A limp joint must be read twice at the same place, because the limb still falls for a moment after a lie-down, and a target where it was would pull it back with full force.
+   target. Always taking the measurement would let the body sag a little with every arming. All joints answer, and stand inside their limits, or arming is refused and the joint named. A limp joint must be read twice at the same place, because the arm still falls for a moment after a lie-down, and a target where it was would pull it back with full force.
 3. **In Settling, whatever the cause, a plan may improve the ending but not lengthen it.** The latest end time is fixed when Settling begins, and motion receives it as `end_by`.
 4. **A person's Stop is respected longer than others.** After it the robot does not lie down merely because nobody is there. Only heat and battery may move it, after 5 s of
    sound. If a person stops *that* lie-down, perhaps because a hand is caught, the robot holds and does not try again by itself. It says when the servos will probably let go,
@@ -826,15 +826,15 @@ stateDiagram-v2
 6. **A latched stop survives a restart of the guard**; it is kept in memory in `/run/rospider/guard`, where only the guard can write. After a restart of the computer, section 9.5 applies.
 7. **A servo that let go from heat** comes back by itself when cooler (read). Until a person arms again, its target is kept equal to its measured position, so it does not jump.
 8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed or a pose is refused with
-   `wrong_posture` unless the posture is `standing`. Limb and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, the lock of the update service included.
+   `wrong_posture` unless the posture is `standing`. Arm and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, the lock of the update service included.
 9. **A joint found outside its limits**, as when other software left it there or a calibration is narrower, comes inside only by lying down, whether asked for or not. It starts where it is and takes the whole time of the first stored pose, never faster than its own speed. A Stop holds it on the way.
 10. **A stand-up asked for by a program or ROS begins with a short sound.** Arming stays silent, because it moves nothing.
 11. **Before the body sinks, every foot is where the first pose of `lie_down` has it.** A walk leaves feet up to 6 cm away. Dragged there under load, two opposite feet could catch, carry the whole robot
     and hold a knee back (seen in the simulator, at a friction of 0.7 and more). So the guard first levels the body while every foot stays where it stands, then lifts the feet over one by one, the farthest first: 0.4 s each, 2.4 s for all six.
     Feet within 1 cm are not lifted. A joint farther from its target than `blocked_at` counts where it is found, because its foot may be braced against the floor. It works this out from the `leg` entries of the robot file and needs no walking program. A foot is lifted only when the others hold the middle of the body at least 4 cm inside their edge.
     A leg with a motor that is off or silent does not count and does not step; a foot that must stay down because of that is drawn in over the floor and may still catch. A Stop holds the robot at once, also with a foot in the air.
-12. **Standing up ends with the limb.** While its motors were off it may have sunk, in front of the lidar for example. Once the body is up, the guard plays `rest_limb` at no more than half the speed of each joint, if a joint of it is farther from there
-    than its `keep_within`. The same rules hold as for the rest of the stand-up: `keep`, Stop, and an empty wish. `posture` is `standing` already. It does not happen when a servo of the limb is off, or the robot has no `rest_limb`.
+12. **Standing up ends with the arm.** While its motors were off it may have sunk, in front of the lidar for example. Once the body is up, the guard plays `rest_limb` at no more than half the speed of each joint, if a joint of it is farther from there
+    than its `keep_within`. The same rules hold as for the rest of the stand-up: `keep`, Stop, and an empty wish. `posture` is `standing` already. It does not happen when a servo of the arm is off, or the robot has no `rest_limb`.
 
 ### 10.4 Rules the robot follows by itself
 
@@ -844,8 +844,8 @@ After such a halt the 10 s without anybody in control begin again, so the robot 
 
 | Condition | Action |
 |---|---|
-| A servo 15 C below its stored switch-off limit (70 C; 55 C for the four at the end of the limb) | Warn, refuse new walking |
-| A servo 5 C below that limit (80 C; 65 C) | Lie down; lock until 15 C cooler. For a hot limb servo alone: rest the limb first |
+| A servo 15 C below its stored switch-off limit (70 C; 55 C for the four at the end of the arm) | Warn, refuse new walking |
+| A servo 5 C below that limit (80 C; 65 C) | Lie down; lock until 15 C cooler. For a hot arm servo alone: rest the arm first |
 | No temperature of a servo for 5 s | Refuse walking; after 30 s lie down. Time in which the board was silent or the supply off does not count: nothing could be read, and nothing may move when it returns |
 | Battery below 10.0 V, judged over 10 s | Refuse new walking |
 | Battery below 9.6 V, judged over 10 s | Lie down; lock until 11.1 V or more over 10 s |
@@ -891,14 +891,14 @@ corrections stored in the servos give. So a robot stands and walks without a cal
 **The rule for a tilted body works without a calibration.** The reading of the sensor is then used as it comes. On the one robot tried it read 2.3 degrees at rest on a box, turn rates included, and nobody knows how level the box was. So on that robot the stop at 35 degrees (10.4) comes at 33 to 37 degrees if the box was level.
 What another robot's sensor reads is not known. The limit stays the same: the outermost pose of the body is 12 degrees from level, which leaves room for an error of 20 degrees before a stop comes for nothing. A stop that comes late by a few degrees is accepted.
 
-**A calibration is for repairs**, for example after a servo was replaced, and for a more exact tilt reading. It can only make the ranges tighter. A damaged file is refused like any other mistake in the settings, and the robot does not move (13.2).
+**Setting level is for repairs**: after the control board was replaced, or for a more exact tilt reading. The page takes the rest values of the tilt sensor on level ground, with a stop latched and the motors off, so no program can arm meanwhile.
+`web` writes them to `calibration.toml`; they count from the next start. Values that are more than 10 degrees from level are refused: measured on a slope, they would move the 35 degrees of 10.4 by as much.
 
-**Calibration moves nothing by itself.** It runs on the page with a stop latched and the motors off, so no program can arm meanwhile. The robot is on a stand; the owner turns each joint by hand to both ends and into the
-drawn zero pose, and the page records the measured positions from the ordinary state messages. A calibration may cover single joints; the others stay. The rest values of the tilt sensor are taken on level ground with motors off.
-`web` writes `calibration.toml`; it counts from the next start. Ranges outside the robot file are refused, and so is a zero point further from the robot file than the tolerance named there (0.02 rad), because a wrong zero point would
-move the real limits. Rest values of the tilt sensor that are more than 10 degrees from level are refused too: measured on a slope, they would move the 35 degrees of 10.4 by as much.
+**The page does not measure joints.** Until 2026-12-31 its owner could turn every joint by hand to both ends and into a drawn pose. That gained one degree at most, could only narrow the ranges, and looked like a step somebody must take. Ranges and zero points measured
+on a terminal (`tests/robot/first_contact.py`) can still stand in `calibration.toml`, for single joints or all. They count only inside the ranges of the robot file; a zero point further from it than the tolerance named there (0.02 rad) is refused, because a wrong one would
+move the real limits. A damaged file is refused like any other mistake in the settings, and the robot does not move (13.2).
 
-The file also holds, for each joint, the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most and the range only inward. This catches most exchanged servos. Without a calibration nothing is compared.
+For each such joint the file also holds the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most and the range only inward. This catches most exchanged servos. Without such joints nothing is compared.
 
 ### 10.6 What stays unsafe
 
@@ -1041,7 +1041,7 @@ pose = { height = [0.060, 0.125], roll = [-0.15, 0.15], pitch = [-0.15, 0.15] } 
 [[pose_list.lie_down]]               # played by the guard, without motion. Feet elsewhere step to where the first pose has them, see 10.3
 seconds = 1.2                        # at least; longer when a joint would exceed its speed
 joints = { "*_upper" = 0.760, "*_lower" = -0.677 }   # a joint not named keeps its position
-# also pose_list.stand, and pose_list.rest_limb: for a hot servo of the limb alone, and at the end of standing up
+# also pose_list.stand, and pose_list.rest_limb: for a hot servo of the arm alone, and at the end of standing up
 
 [limb_pose]                          # named poses for page and programs
 straight_up = { limb_yaw = 0.0, limb_shoulder = 0.0, limb_elbow = 0.0, limb_wrist = 0.0, limb_roll = 0.0 }
@@ -1235,7 +1235,7 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 **The other messages.**
 
 - `motors_off` may name joints; without names it means all.
-- `hello` and an event `offsets` carry the offset read from each servo; `web` stores it with a calibration.
+- `hello` and an event `offsets` carry the offset read from each servo.
 - A refused plan (failed check, joint) and an ending that is being played are events, so a recording can explain a fall. Accepted plans are not recorded.
 - `round` on `motion.sock` carries round, `now`, the `lease` that goes back in the plan (the last one also while the robot settles after its end), the arrays `commanded`, `measured` and `taken`, the new IMU samples, the wish completed with what a client left out, `end_by`, and `last_plan`: first, second, ending or refused; the failed check; the joint.
   `plans` is true while the guard wants plans: from arming until the robot has settled after the lease ended, except while the guard plays a pose list or has given up waiting for a plan.
@@ -1282,7 +1282,7 @@ class Body(Protocol):
     def reset(self, now: Observation) -> None: ...
     def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan: ...
 
-class Limb:                            # limb and gripper planning, free for every gait
+class Limb:                            # arm and gripper planning, free for every gait
     def __init__(self, robot: RobotDescription) -> None: ...
     def plan(self, now: Observation, wish: Wish, ending: Sequence[float]) -> Plan: ...
     # way points at exactly these seconds; leg joints: held where they are
@@ -1292,9 +1292,9 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
 
 - **When it is called.** Our program calls `reset()` each time `plans` (11.4) becomes true, so at every arming and after every stand-up, and `plan()` only while it is true. In `reset()` the Body takes its present pose from `commanded`.
 - **An own gait** is a folder `/etc/rospider/gaits/<name>/` with a class `Body`, chosen with `motion.program` in the settings. Our motion program loads it, so socket, timing and memory locking stay ours, and the same limits hold. A copy of `legged` is a valid start. This is the
-  supported way to control all joints directly. Programs may stream targets for limb and gripper joints as part of a wish; leg joints are moved only by a gait.
-- **Limb and gripper planning is a class of its own**, `Limb`. Our gait calls it and an own gait can call the same, so MoveIt and the limb buttons go on working. It is called inside `plan`, because limb and legs share the wire and the center of mass.
-  The gait chooses the times of the ending, within `end_by`, and fills in the legs. In `legged` the limb waits, at most 0.4 s, while the feet come down at the end of a walk, because it could move the center of mass off the feet that carry.
+  supported way to control all joints directly. Programs may stream targets for arm and gripper joints as part of a wish; leg joints are moved only by a gait.
+- **Arm and gripper planning is a class of its own**, `Limb`. Our gait calls it and an own gait can call the same, so MoveIt and the arm buttons go on working. It is called inside `plan`, because arm and legs share the wire and the center of mass.
+  The gait chooses the times of the ending, within `end_by`, and fills in the legs. In `legged` the arm waits, at most 0.4 s, while the feet come down at the end of a walk, because it could move the center of mass off the feet that carry.
 - **`rospider_os.motion.check`** is the test our gait must pass; the function `check` raises `GaitFailed`. It runs on any `Body`, for the robot of the settings or the one given:
   limits; every round of every ending, played from the first and from the second target (feet that are down stay down and do not slide, lifted ones come down, the center of mass stays above them, and the body does not tilt, rise or sink suddenly); each direction of walking, with `velocity_estimate` compared to the way of the feet; every joint of a wish. A pose whose parts are each in range but which the legs cannot reach is led by the gait to the nearest one they can; `check` tests this too. The command also says how long a plan takes on the computer it runs on.
 - **While the robot settles** (`end_by` is given) the wish has no speed, and its joints are those where the ending leaves them. In the last round of an ending the guard asks for no plan, because none could be at rest in time.
@@ -1469,12 +1469,12 @@ the Zenoh transport lacks them.
 
 - **Only two types are ours**, `ControlState` and `TakeControl`. A released type is never edited; a changed one gets a new name.
 - **The bridge plays `follow_joint_trajectory` and `gripper_cmd`** by stepping through the path, and merges them with `cmd_pose` and a fresh `cmd_vel` into one wish. When `cmd_vel` goes silent, velocity is left out. A path that is too fast for a joint is refused before it starts.
-  ROS does not tell the bridge that the program behind an action has died; such a path runs to its end unless it is canceled or the robot is stopped. When the lease ends, for any reason, the bridge ends both actions with an error and drops their paths; it accepts a new one only while it holds the lease. `gripper_cmd` reports `gripped` as `stalled`. The two actions exist only when the robot has a limb or a gripper.
+  ROS does not tell the bridge that the program behind an action has died; such a path runs to its end unless it is canceled or the robot is stopped. When the lease ends, for any reason, the bridge ends both actions with an error and drops their paths; it accepts a new one only while it holds the lease. `gripper_cmd` reports `gripped` as `stalled`. The two actions exist only when the robot has an arm or a gripper.
 - **All ROS programs together are one client.** `cmd_vel` is obeyed after `take_control`. When two programs send `cmd_vel` within one second, the bridge refuses both and says why. A program that only announces the topic does not count.
 - A `cmd_vel` with a time stamp older than 0.3 s, a `cmd_pose` older than 0.5 s, or one in the future, is dropped, with a hint about clocks. Why a wish was refused, with the range allowed, stands in the log and for 5 s in `diagnostics`. The bridge adds the round number it received to this and to services without fields, so the rules of freshness and silence hold as for everybody, and it sends `keep`. It works out its own offset between the robot's clock and wall-clock time, on the robot and on a laptop.
 - **There is no service to clear a stop, none to turn off the motors, and no topic for raw joints.** ROS does not say who calls, so these stay with the page.
 - Publishing on `joint_states` or `control_state` from another program does nothing to the robot; nothing that moves it listens there.
-- **Nav2** needs `cmd_vel`, `odom`, `/tf` and `scan`. **MoveIt 2** needs `joint_states`, `robot_description` and the two actions. The limb action's result reports "stopped" or "refused, outside limits" in the
+- **Nav2** needs `cmd_vel`, `odom`, `/tf` and `scan`. **MoveIt 2** needs `joint_states`, `robot_description` and the two actions. The arm action's result reports "stopped" or "refused, outside limits" in the
   standard error fields.
 - **Network.** Bridge and ROS programs on the robot share a private network that contains nothing but loopback. The unit template `rospider-ros@.service` starts a program inside it, with `Restart=no` and `MemoryMax=`; [a how-to](docs/how-to/own-program.md#a-ros-program) shows it. So neither a transport's open port nor a wrong setting reaches the outside.
 - **From a laptop:** the launch file `laptop.launch.py` forwards the sockets through SSH, for which `host/install` puts the owner's account into the groups `rospider-ros` and `rospider-sensors`, and starts the same bridge *on the laptop*. Its argument `prefix` is used as namespace and frame prefix. RViz there sees ordinary topics, with no ROS traffic between the machines.
@@ -1490,7 +1490,7 @@ One plain package, `rospider_client`, without ROS, for Python 3.12 or newer. It 
 | Level | Calls | Timing | When the program is late or dies |
 |---|---|---|---|
 | 1 Wait | `stand`, `lie_down`, `walk`, `pose`, `move_joints`, `follow`, `gripper`: return when done or raise an error. For beginners, scripts, notebooks | the package | The robot begins to settle at once when the program dies, and after at most half a second when it is late; feet are down about 0.6 s later |
-| 2 Stream | `drive(...)`: one wish for the whole robot, body speed, height and tilt, limb and gripper joints | the caller, 5 to 30 times a second. The newest wins; at most one is used per round | The same. `ControlLost`, reason `silent`. A loop slower than twice a second uses `walk(seconds=...)` |
+| 2 Stream | `drive(...)`: one wish for the whole robot, body speed, height and tilt, arm and gripper joints | the caller, 5 to 30 times a second. The newest wins; at most one is used per round | The same. `ControlLost`, reason `silent`. A loop slower than twice a second uses `walk(seconds=...)` |
 | 3 Own gait | the class `Body` of `rospider_os.motion` (11.5), for all joints. Try it with `python -m rospider_os.sim --gait DIR`; on the robot only `motion` is restarted | called once in every round | The guard plays the stored ending |
 
 ```python
@@ -1574,7 +1574,7 @@ class Control:
 - `frame()`, `scan()` and `read()` return the first item taken after the call. `raw=True` asks for color and depth without JPEG and PNG; gray is never compressed.
 - The data classes are frozen dataclasses. They can be made from stored values, for replay and tests.
 - The root link of the URDF is `base_link`, and its joints have the names of `description.joints`.
-- **`Scan.nearest` leaves out the robot itself**: legs and limb that stand in the plane of the lidar. `scan.own` marks these rays, and `scan.ranges` keeps what was measured. The rule is that of the page, worked out from the drawing and the joint angles of the moment; `tests/own_body.json` holds both to it. The assistant's `look_around` uses it too.
+- **`Scan.nearest` leaves out the robot itself**: legs and arm that stand in the plane of the lidar. `scan.own` marks these rays, and `scan.ranges` keeps what was measured. The rule is that of the page, worked out from the drawing and the joint angles of the moment; `tests/own_body.json` holds both to it. The assistant's `look_around` uses it too.
 - What is not known is nan or `None`. A sensor that stays silent for longer than `timeout` raises Python's own `TimeoutError`.
 - `RobotError.code` is always the code of the web interface. An unknown code becomes `Refused`.
 - The key is required on every path, the local socket and the SSH tunnel included. It comes from the argument, else from `ROSPIDER_KEY`, else from `~/.config/rospider/key`, readable by the owner only; without one the package raises `NotSignedIn`.
@@ -1582,7 +1582,7 @@ class Control:
 
 An `async` version, classes for recording and replay, and a transform function are left out; each can be added without breaking anything (`description.urdf` serves any kinematics library).
 
-**Programs for `client/examples/`**, each run in every build: first ten lines; keep distance; notebook, cell by cell; stream limb targets; walk and move the limb; record joints, IMU and pictures on one time line; color and depth of one exposure; record pictures; own GPU code on gray pictures; tell
+**Programs for `client/examples/`**, each run in every build: first ten lines; keep distance; notebook, cell by cell; stream arm targets; walk and move the arm; record joints, IMU and pictures on one time line; color and depth of one exposure; record pictures; own GPU code on gray pictures; tell
 somebody when the robot stops; read a sensor without a class; center every joint of any robot; react to errors; log what was accepted, for learning; own gait. 
 
 ### 12.3 Web interface
@@ -1597,14 +1597,14 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `POST password` | changes the password, given the current one; signs out all other browsers | page |
 | `POST program-key` | makes a new program key, shown once; it replaces the old one | page |
 | `GET state`, `GET stops` | state; last stops with reasons | page or key |
-| `GET robot` | name, `round_seconds`, joints (limits and zero point in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, battery thresholds, largest tilt, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named limb poses, sensors with their kinds, release and interface version | page or key |
+| `GET robot` | name, `round_seconds`, joints (limits in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, battery thresholds, largest tilt, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named arm poses, sensors with their kinds, release and interface version | page or key |
 | `GET robot/urdf` | the drawing | page or key |
 | `GET computer` | the board: temperature, load, memory, storage, time since its start, whether the clock is set, network | page or key |
 | `POST stop` | Stop | page or key |
 | `GET sensors/{name}/{kind}?as=...` | one item; the body is its bytes, the answer line of 11.6 stands in the header `Robot-Item` | page or key |
 | `GET settings` | settings with their origin, secrets left out; the line and reason of a mistake | page |
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
-| `POST calibration` | stores measured ranges, zero points and the tilt sensor's rest values, for all joints or single ones; refused unless stopped with motors off | page |
+| `POST calibration` | stores the tilt sensor's rest values; refused unless stopped with motors off | page |
 | `GET update`; `POST update/check`, `install`, `go-back`, `restart`, `power-off` | state of releases; look for a new one; the actions of section 15.1 | page |
 | WebSocket `live` | In: the messages of `web.sock` (11.4) and three of its own (below): take with optional `from_other`, release, allow_assistant, arm, keep, wish, stand, lie_down, motors_off, clear_stop, stop. Out: hello, round, state, event, result | page or key; who may send what is in 10.1 |
 | WebSocket `sensors/{name}` | the request line of 11.6; the answer is one text message with the line and one binary message per part | page or key |
@@ -1745,14 +1745,14 @@ Later layers win over earlier ones, except that limits can only get tighter:
 |---|---|---|
 | Defaults | in the settings model | release |
 | Board file, robot file | in the release | release |
-| Calibration (10.5) | `/var/lib/rospider/web/calibration.toml` | `web`, from the guided page |
+| Calibration (10.5) | `/var/lib/rospider/web/calibration.toml` | `web`: the tilt sensor. Joints: by hand, on a terminal |
 | Owner's file | `/etc/rospider/robot.toml` | owner |
 | Secrets | `/etc/rospider/secrets/`, one file per use | setup service; `web` for password, program key and sign-in cookies |
 
 - A mistake is refused with file, line, reason and allowed range. Unknown names are mistakes. Nothing is guessed. The last good settings stay in use, as a whole, so that page and sensors work; page and system log name the line. **The guard refuses to arm until it is corrected**, because the refused file may hold a limit the owner has just tightened.
   **So a limit that was meant to become tighter is not tighter yet**, and the page shows a Caution.
 - **Limits are checked twice, by different code**: when the layers are joined (Python) and when the guard starts (C++, against the limits built into the release). If they disagree, the guard watches and does not arm.
-- No limit is a ROS parameter, a web request or a tool argument. The measured joint ranges of a calibration are the one thing the page can store, and they count only inside the robot file's ranges. Settings are read at start. After a change the owner presses "Restart programs" on the page, which works only while every motor is off, or the servo supply is off, or restarts the programs over SSH, with the robot lying down.
+- No limit is a ROS parameter, a web request or a tool argument. The page stores nothing but the rest values of the tilt sensor. Settings are read at start. After a change the owner presses "Restart programs" on the page, which works only while every motor is off, or the servo supply is off, or restarts the programs over SSH, with the robot lying down.
 - **Secrets** are the hashes of the password, the program key and the sign-in cookies, the assistant's key, the certificate key and the SSH keys. Without an assistant's key there is no assistant. They are never in the release, the repository, logs, recordings, state messages or downloaded logs. All but the owner's password and public keys are made on the robot.
 - **SSH and network** settings belong to the host, are not on the page, and are changed with the host's own tools: `sshd -t` tests an SSH configuration before use, and `netplan try` returns to the old network unless it is confirmed within 2 minutes. A network in the setup file is added
   beside the earlier ones, so a mistyped one takes nothing away.
@@ -1958,10 +1958,10 @@ The two GPU driver trees are fetched from the account of the volunteer project t
 | Libraries | Gait: random wishes, 1,000,000 plans, each passing the guard's own checks; three feet always down; every ending has all feet down. Leg geometry forward and back. Settings: every kind of mistake | every change, seconds |
 | Guard alone | Every line of the state table and of section 10.4 with artificial time; a gait that says `done` while its targets change; K1 pressed during another stop; random bytes into sockets and packet reader, under memory checkers | every change |
 | **Guard against the simulated board** | The real program, real packets over a pseudo serial port, true wire timing. Faults: silent servo, damaged and lost packet, silent board, heat, low battery, short voltage dip, blocked joint, servo supply off, board reset, port that disappears and returns | every change |
-| Every door | 1,000,000 random commands through web, Python, ROS, assistant and sockets. Two clients interleaved. Stop in mid-movement, clear, let another client walk: the limb stays. Take over during a ROS path, take control again from ROS: nothing moves. Late, reordered and bundled wishes | every night; a small part on every change |
+| Every door | 1,000,000 random commands through web, Python, ROS, assistant and sockets. Two clients interleaved. Stop in mid-movement, clear, let another client walk: the arm stays. Take over during a ROS path, take control again from ROS: nothing moves. Late, reordered and bundled wishes | every night; a small part on every change |
 | Killing, freezing, shutting down | Each program at random moments of a walk, 1,000 times; the guard while it plays the stored ending; an orderly shutdown while walking and while stopped; a computer restart while standing; walking at 25 rounds a second | every night |
 | Whole system simulated | Newcomer's tutorial, example programs, page in Chromium, Firefox and WebKit, ROS with Fast DDS. Grip an object, then walk 10 s without a stop. A flood of sign-ins and a log download during a walk: no wish and no Stop is late. The last published client against the new server | every change; ROS with Zenoh once before a release |
-| Another robot | `tests/robots/small/robot.toml`: other joint names and number, no limb, camera or lidar. Guard, `web`, Python package, page and bridge start with it on the simulated board; it stands up, lies down, stops and lists its joints. No walking | every change |
+| Another robot | `tests/robots/small/robot.toml`: other joint names and number, no arm, camera or lidar. Guard, `web`, Python package, page and bridge start with it on the simulated board; it stands up, lies down, stops and lists its joints. No walking | every change |
 | Compute | CPU against stored results; CUDA against CPU | CPU always; CUDA on the board |
 | Contracts, layers, secrets | Section 15.3; the stand-ins for the guard in the tests of page, client and ROS bridge give its answers (`tests/guard_answers.json`); the import table of section 5, a search for secrets and private names in release and repository | every change |
 | Setup file | Every kind of mistake, Windows line ends and byte order mark, a damaged file, power cut at each step; no password found afterward in any file or log | in a virtual machine |
@@ -2139,9 +2139,9 @@ Every step runs in simulation first and leaves something that works. The first t
 | 6 | Release, systemd units, host scripts, Nano folder with its board test, setup service. Trials 6, 7, 10. The automatic build also starts the release under systemd on an ordinary arm64 Ubuntu 24.04 machine with the simulated board | Port scan; power cut while the setup file is applied |
 | 7 | Sign-in, program key, minimal page: state, arrows, Stop, system check, calibration; update service with `restart` and `power_off` only. Trial 9 | A stranger drives the simulator |
 | 8 | Lidar program, recorder, log and its download | A fall can be explained |
-| 9 | ROS bridge with state, `cmd_vel`, scan, limb actions; RViz from a laptop. Trial 11 | Nav2 and MoveIt messages accepted |
+| 9 | ROS bridge with state, `cmd_vel`, scan, arm actions; RViz from a laptop. Trial 11 | Nav2 and MoveIt messages accepted |
 | 10 | Camera program, JPEG, compute library on the CPU, then CUDA. Trial 5. Load in `web` with gray and with raw color at 10 a second. If it is too high, `rospider_client` may later read the camera's socket directly on the robot, behind the same Python calls | Same features on CPU and GPU |
-| 11 | Limb from the page, assistant tools; install, check and return of releases | Permission tests; power cut during an update |
+| 11 | Arm from the page, assistant tools; install, check and return of releases | Permission tests; power cut during an update |
 | 12 | Second computer board | Files changed outside `boards/`: none |
 
 Steps 7 to 10 each end with trial 7 repeated, because each adds a heavy program.
@@ -2163,7 +2163,7 @@ Work goes on with the recommendation until an answer comes.
 
 1. **Is a robot that nobody can stop when its computer loses power acceptable?** Software cannot close this gap. *Recommendation:* yes for the first release, with a hand near the power switch and soft ground; then a small
    separate circuit on the servo supply, or new control board firmware with a time limit, as a project of its own.
-2. **May Stop take 200 ms instead of 150 ms until rest?** The alternative is walking at 0.08 m/s or less when the limb is stretched out. *Recommendation:* yes.
+2. **May Stop take 200 ms instead of 150 ms until rest?** The alternative is walking at 0.08 m/s or less when the arm is stretched out. *Recommendation:* yes.
 3. **Shall the leg servos store narrower limits of their own, once the true joint ranges are measured?** They would be the only barrier that works without the computer. But they stay in the servo, and a wrong one stops a leg for good. *Recommendation:* yes, later,
    by a separate tool with the robot software stopped.
 4. **Will the owner copy the two GPU driver trees into the project's account?** `boards/jetson-nano/versions.env` fetches them from somebody else's. *Recommendation:* yes, before the first release: fork both, and change the two addresses there; the commits stay.

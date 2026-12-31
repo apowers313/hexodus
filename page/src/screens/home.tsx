@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useApp } from '../ui/app.ts';
 import { NextStep } from '../ui/banner.tsx';
 import { BodyPicture } from '../ui/body.tsx';
-import { LinkRow } from '../ui/buttons.tsx';
+import { LinkRow, Seg } from '../ui/buttons.tsx';
+import { Temperatures } from '../ui/heat.tsx';
 import { PartsList } from '../ui/values.tsx';
 
 export const timeText = (at: number) => {
@@ -13,13 +14,27 @@ export const timeText = (at: number) => {
 };
 
 export function Home() {
-  const { faultList, history } = useApp();
+  const { faultList, history, info, choices, choose } = useApp();
+  const warm = info.legs.length > 0 && info.joints.some((j) => j.temperature);
   const [lit, setLit] = useState('');
   const seen = history.ended.length + faultList.length;
   return (
     <div className="home">
       <div className="left">
-        <BodyPicture lit={lit} setLit={setLit} />
+        {warm && (
+          <div>
+            <Seg
+              label="What the drawing shows"
+              now={choices.home}
+              choose={(home) => choose({ home })}
+              list={[
+                { value: 'parts', text: 'Parts' },
+                { value: 'heat', text: 'Temperatures' },
+              ]}
+            />
+          </div>
+        )}
+        {warm && choices.home === 'heat' ? <Temperatures /> : <BodyPicture lit={lit} setLit={setLit} />}
         <NextStep />
       </div>
       <div className="right">

@@ -45,7 +45,7 @@ export function MotorsOffButton({ joints, title, text }: { joints?: string[]; ti
     <Button look="danger" act={(el) =>
         void live.askMotorsOff(joints).then(({ ok, code }) => {
           if (!ok || !code) return;
-          const all = { title: 'Turn off motors?', text: 'The robot will drop to the floor and the limb will fall. Use this only if something is caught.' };
+          const all = { title: 'Turn off motors?', text: 'The robot will drop to the floor and the arm will fall. Use this only if something is caught.' };
           confirm(el, { title: title ?? all.title, text: text ?? all.text, yes: 'Turn off motors', red: true }, () => void live.motorsOff(code, joints));
         })
       }>

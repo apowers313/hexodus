@@ -10,7 +10,7 @@ import { pictureEvery } from '../ui/app.ts';
 import { press, stepOnce } from '../ui/press.ts';
 import { MoveSign } from '../ui/signs.tsx';
 import { speedText, tiltText, useExplain } from '../ui/values.tsx';
-import { direction } from '../robot/sensors.ts';
+import { direction, SCAN } from '../robot/sensors.ts';
 import { blind } from '../robot/words.ts';
 
 const WAYS: { way: Walk; key: string; name: string }[] = [
@@ -30,7 +30,7 @@ export function Drive() {
   const camera = cameraOf(info);
   const scanner = scannerOf(info);
   const video = useFeed(camera?.name, { color: 'jpeg' }, pictureEvery(view));
-  const scan = useFeed(scanner?.name, { scan: 'raw' }, 100);
+  const scan = useFeed(scanner?.name, SCAN, 100);
   const seeing = healthOf(video, blind(view));
   const scanning = healthOf(scan, blind(view));
 

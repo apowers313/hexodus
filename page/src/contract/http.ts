@@ -17,25 +17,10 @@ export interface BatteryLimits {
   unlock: number;
 }
 /**
- * POST calibration. Joints that are left out stay as they are.
+ * POST calibration.
  */
 export interface Calibration {
-  joints?: {
-    [k: string]: JointCalibration;
-  };
-  tilt?: TiltCalibration;
-}
-/**
- * In uncorrected angles u = measured + zero in force: `zero` is u in the drawn zero pose, `range` is u - `zero`.
- *
- * The web program adds the offset that the servo stores.
- *
- * This interface was referenced by `Calibration`'s JSON-Schema definition
- * via the `patternProperty` "^[a-z][a-z0-9_]{0,39}$".
- */
-export interface JointCalibration {
-  range: [number, number];
-  zero: number;
+  tilt: TiltCalibration;
 }
 export interface TiltCalibration {
   acceleration: [number, number, number];
@@ -140,7 +125,6 @@ export interface JointInfo {
   opening?: [number, number];
   temperature?: [number, number];
   words?: [string, string];
-  zero: number;
 }
 export interface LastAction {
   action: 'check' | 'install' | 'go_back' | 'restart' | 'power_off' | 'logs';

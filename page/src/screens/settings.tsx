@@ -1,11 +1,12 @@
 // Settings: what belongs to the whole robot, to signing in, and to this computer. The page shows limits and never changes one.
 import { type SubmitEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { CheckReport, SettingsReport, UpdateStatus } from '../contract/http.ts';
+import type { State } from '../contract/live.out.ts';
 import { api, Refused } from '../robot/api.ts';
-import { deg, isDown, lost, sentence } from '../robot/words.ts';
+import { deg, isDown, lost, sentence, tiltOf } from '../robot/words.ts';
 import { type App, useApp } from '../ui/app.ts';
 import { LieButton, TakeButton } from '../ui/banner.tsx';
-import { Button, LinkRow, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
+import { Button, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
 import { type Look, look, setLook } from '../ui/look.ts';
 import { setSound, soundOn } from '../ui/sound.ts';
 import { Sign } from '../ui/signs.tsx';
@@ -96,7 +97,7 @@ const SERIOUS = new Set(['guard', 'board', 'joints', 'settings', 'motion', 'batt
 const WHERE: Record<string, string> = {
   joints: '/legs',
   settings: '/settings/robot',
-  calibration: '/calibration',
+  calibration: '/settings/level',
   release: '/settings/update',
   host: '/settings/update',
 };
@@ -174,6 +175,78 @@ function Check() {
   ); // prettier-ignore
 }
 
+// ---------------------------------------------------------------- the tilt sensor: what is level
+
+const LEVEL_MS = 2000;
+function Level() {
+  const { state, live, view, go } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState('');
+  const [saved, setSaved] = useState(false);
+  const measure = async () => {
+    setBusy(true);
+    setWrong('');
+    const samples: State['imu'] = [];
+    let round = 0;
+    const end = live.subscribe(() => {
+      const now = live.get().state;
+      if (!now || now.round === round) return;
+      round = now.round;
+      samples.push(...now.imu);
+    });
+    await new Promise((done) => setTimeout(done, LEVEL_MS));
+    end();
+    try {
+      if (samples.length < 10)
+        throw new Refused('no_data', {
+          message: "The tilt sensor doesn't send enough. Check the cable of the control board.",
+        });
+      await api.calibrate({ tilt: tiltOf(samples) });
+      setSaved(true);
+    } catch (error) {
+      setWrong(
+        error instanceof Refused && error.code === 'outside_limits'
+          ? "The robot moved or isn't level. Lay it down on level ground and try again."
+          : said(error),
+      );
+    }
+    setBusy(false);
+  };
+  const limp = state?.status === 'stopped' && isDown(state) && !lost(view);
+  return (
+    <>
+      <h1>Tilt sensor</h1>
+      <p>
+        The robot works without this. After the control board was replaced, or when Home shows a tilt on level ground,
+        the robot can measure again what is level.
+      </p>
+      {saved ? (
+        <>
+          <p role="status">Level is saved. The robot uses it after its programs restart.</p>
+          <RestartButton look="main" accepted={() => go('/')} />
+        </>
+      ) : (
+        <>
+          <p>Lay the robot on level ground, press Stop, and turn off its motors.</p>
+          {wrong && (
+            <p className="err" role="alert">
+              {wrong}
+            </p>
+          )}
+          <Button
+            look="main"
+            busy={busy}
+            why={limp ? '' : 'Only while it is stopped with its motors off'}
+            act={() => void measure()}
+          >
+            {busy ? 'Measuring...' : 'Set level'}
+          </Button>
+        </>
+      )}
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- safety rules and limits
 
 function Rules() {
@@ -201,7 +274,7 @@ function Rules() {
         {b && rule(`Battery under ${b.lie_down.toFixed(1)} V`, 'Lies down')}
         {heat && rule(`A leg servo at ${heat[0]} C`, 'No walking')}
         {heat && rule(`A leg servo at ${heat[1]} C`, 'Lies down')}
-        {armHeat && rule(`A limb servo at ${armHeat[1]} C`, 'Rests the limb, then lies down')}
+        {armHeat && rule(`An arm servo at ${armHeat[1]} C`, 'Rests the arm, then lies down')}
         {rule(`Tilted past ${deg(info.max_tilt)} deg`, 'Stops')}
         {rule('A joint is blocked', 'Stops')}
         {rule("A servo doesn't respond", 'Stops')}
@@ -639,6 +712,7 @@ const TABS: [path: string, name: string, show: () => ReactNode][] = [
   ['password', 'Password', () => <Password />],
   ['key', 'Program key', () => <Key />],
   ['computer', 'This computer', () => <ThisComputer />],
+  ['level', 'Tilt sensor', () => <Level />],
   ['logs', 'Download logs', () => <Logs />],
   ['stop', 'About Stop', () => <Stop />],
 ];
@@ -658,7 +732,6 @@ export function Settings({ tab }: { tab: string }) {
               {path === 'update' && news && <span>{news}</span>}
             </button>
           ))}
-          <LinkRow label="Calibration" to="/calibration" />
         </div>
         <div>
           <Button act={(el) =>

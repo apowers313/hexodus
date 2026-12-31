@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { direction } from '../robot/sensors.ts';
+import { direction, SCAN } from '../robot/sensors.ts';
 import { blind } from '../robot/words.ts';
 import { useApp, useFeed } from '../ui/app.ts';
 import { Button, Row } from '../ui/buttons.tsx';
@@ -11,7 +11,7 @@ export function Lidar() {
   const app = useApp();
   const { info, view } = app;
   const [zoom, setZoom] = useState(1);
-  const reading = useFeed(scannerOf(info)?.name, { scan: 'raw' }, 100);
+  const reading = useFeed(scannerOf(info)?.name, SCAN, 100);
   const health = healthOf(reading, blind(view));
   const live = (text: string) => (health === 'live' ? text : health === 'paused' ? 'Paused' : 'No data');
   const near = reading.item && nearestTo(app, reading.item);
