@@ -8,7 +8,7 @@ import pytest
 from rospider_os import robotfile, settings
 from rospider_os.settings import CalibrationFile, JointCalibration, OwnerFile
 from rospider_os.sim.board import BUFFER, UNANSWERED, Board, Gamepad
-from rospider_os.sim.body import COUNT, Body
+from rospider_os.sim.body import COUNT, TOOTH, Body
 from rospider_os.sim.packets import Function, Parser, Sub, packet
 
 ROBOT = robotfile.load_robot("rospider")
@@ -111,6 +111,35 @@ def test_a_servo_cuts_a_target_to_the_limits_stored_in_it(wire: Wire) -> None:
     wire.move({ELBOW: servos.counts(i)}, 0.1)
     wire.wait(0.5)
     assert servos.counts(i) == pytest.approx(50, abs=4)
+
+
+@pytest.mark.parametrize("tooth", [0, 1])
+def test_a_joint_ends_at_its_own_metal_wherever_its_horn_sits(wire: Wire, tooth: int) -> None:
+    servos = wire.board.servos
+    knee, hip = servos.names.index("lf_lower"), servos.names.index("lf_hip")
+    servos.mount(knee, tooth * TOOTH)
+    for i, target, end in ((knee, 2.05, 1.9), (knee, -2.05, -1.6), (hip, -1.5, -0.9), (hip, 0.6, None)):
+        servos.move(wire.t, i, servos.counts_at(i, target), 1.0)
+        wire.wait(1.5)
+        assert servos.angle[i] == pytest.approx(target if end is None else end, abs=4 * COUNT)
+        assert (servos.load[i] > 0.9) == (end is not None)
+        inside = servos.angle[i] * 0.95
+        servos.move(wire.t, i, servos.counts_at(i, inside), 0.1)  # nothing is wound up
+        wire.wait(0.3)
+        assert servos.angle[i] == pytest.approx(inside, abs=4 * COUNT)
+        assert servos.load[i] < 0.2
+
+
+def test_a_cable_holds_a_joint_early(wire: Wire) -> None:
+    servos = wire.board.servos
+    i = servos.names.index("lf_lower")
+    servos.tie(i, 1.0)
+    servos.move(wire.t, i, servos.counts_at(i, 1.2), 0.5)
+    wire.wait(1)
+    assert servos.angle[i] == 1.0
+    servos.tie(i, None)
+    wire.wait(1)
+    assert servos.angle[i] == pytest.approx(1.2, abs=4 * COUNT)
 
 
 def test_silence_costs_five_milliseconds(wire: Wire) -> None:

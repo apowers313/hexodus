@@ -10,6 +10,7 @@ import time
 import tty
 from collections.abc import Iterator
 from fcntl import ioctl
+from math import radians
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,7 @@ import pytest
 from patience import HANG, until
 from rospider_os import clock, robotfile, settings
 from rospider_os.settings import CalibrationFile, OwnerFile
+from rospider_os.sim.body import Body
 from rospider_os.sim.camera import SOCKET
 from rospider_os.sim.hardware import FAULTS, Hardware
 from rospider_os.sim.packets import Function, Parser, Sub, packet
@@ -111,6 +113,9 @@ def test_faults_begin_and_end(plain: Hardware) -> None:
         plain.fault(name)
         plain.clear(name)
     assert plain.board.battery == plain.board.full
+    assert (plain.body.servos.ends == Body(ROBOT).servos.ends).all()
+    plain.fault("cable-short", "limb_elbow")
+    assert plain.body.servos.ends[plain.check("cable-short", "limb_elbow")][1] == pytest.approx(1.9 - radians(10))
     with pytest.raises(ValueError, match="There is no fault 'x'"):
         plain.fault("x")
     with pytest.raises(ValueError, match="'knee' is not a joint"):

@@ -76,6 +76,18 @@ def test_a_blocked_leg_stays_behind(world: World) -> None:
     assert world.servos.load[i] > 0.9
 
 
+def test_a_joint_of_a_raised_leg_ends_at_its_metal_or_at_a_cable(world: World) -> None:
+    _stand(world)
+    knee = world.servos.names.index("lf_lower")
+    _go(world, {"lf_upper": 1.3}, 1.0)
+    for target, end in ((2.05, 1.9), (0.0, 0.0), (1.2, 0.8), (1.2, 1.2)):
+        world.servos.tie(knee, 0.8 if end == 0.8 else None)
+        _go(world, {"lf_lower": target}, 1.0)
+        world.advance(world.now + 0.5)
+        assert world.servos.angle[knee] == pytest.approx(end, abs=0.03)
+        assert (world.servos.load[knee] > 0.9) == (abs(target - end) > 0.1)
+
+
 def test_a_joint_that_jams_in_mid_swing_stays_there_and_the_body_does_not_leap(world: World) -> None:
     _stand(world)
     hip = world.servos.names.index("rr_hip")

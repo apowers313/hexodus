@@ -161,7 +161,13 @@ def test_heat_lies_it_down_on_five_legs_and_the_motor_that_is_off_stays_off() ->
         while page.state.get("playing") == "lie_down":
             page.hear()
             assert not robot.hardware.body.servos.on[NAMES.index("lf_lower")]
-        lies(page)
+        page.until(lambda: page.state["force"] == "limp" and page.state["status"] == "stopped")
+        # The limp knee swings to where its metal ends it, farther than counts as lying. The others are in place.
+        at = dict(zip(NAMES, robot.hardware.body.servos.angle, strict=True))
+        assert at["lf_lower"] == pytest.approx(-1.6, abs=0.05)
+        for leg in ROBOT.legs:
+            assert at[leg.joints[1]] == pytest.approx(1.821, abs=0.35), leg.name
+            assert leg.name == "lf" or at[leg.joints[2]] == pytest.approx(-1.190, abs=0.35), leg.name
 
 
 def test_standing_up_lifts_a_limb_that_sank() -> None:

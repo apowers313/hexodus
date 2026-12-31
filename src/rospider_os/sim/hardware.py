@@ -28,6 +28,7 @@ OF_ONE_SERVO = {
     "servo-hot": "a servo warms by 3 C a second to the temperature at which the robot must lie down",
     "servo-exchanged": "a servo with another stored offset",
     "joint-blocked": "something holds a joint where it is",
+    "cable-short": "a cable holds a joint 10 degrees before its upper limit, or where it is, if that is farther",
     "horn-off": "a servo is mounted one tooth (14 degrees) off. Begin it before the robot moves",
 }
 FAULTS = OF_ONE_SERVO | {
@@ -232,6 +233,8 @@ class Hardware:
                 servos.offset[i] += 9 if on else -9
             case "joint-blocked":
                 servos.blocked[i] = on
+            case "cable-short":
+                servos.tie(i, self.robot.joint[i].limits[1] - radians(10) if on else None)
             case "horn-off":
                 servos.mount(i, TOOTH if on else -TOOTH)
             case "lifted":
