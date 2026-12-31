@@ -8,7 +8,7 @@ Cutting power drops the robot. Holding for ever overheats the servos until they 
 
 ## Decision
 
-Stop brings body and limb to rest, puts lifted feet down and holds, latched until it is cleared on a page, also a stop made with button K1. Lying down or turning off the motors does not clear it. Clearing moves nothing and gives control to the page that cleared. Heat or low battery lead to lying down from every state in which servos hold, after a sound, played by the guard from stored poses. Mere absence makes the robot lie down after 10 s, but never after a person's Stop. After a restart in mid-step the stored ending is played once, after a sound. A robot found standing with its servos holding after a restart of the computer is treated as stopped by a person. An orderly shutdown lies the robot down first.
+Stop brings body and limb to rest, puts lifted feet down and holds, latched until it is cleared on a page, also a stop made with button K1. Lying down or turning off the motors does not clear it. Clearing moves nothing and gives control to the page that cleared. Heat or low battery lead to lying down from every state in which servos hold, after a sound, played by the guard from stored poses. Mere absence makes the robot lie down after 60 s, or what the owner has set, but never after a person's Stop. After a restart in mid-step the stored ending is played once, after a sound. A robot found standing with its servos holding after a restart of the computer is treated as stopped by a person. An orderly shutdown lies the robot down first.
 
 ## Rejected
 

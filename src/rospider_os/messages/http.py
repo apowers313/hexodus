@@ -222,6 +222,7 @@ class RobotInfo(Message):
     round_seconds: float
     max_speed: Maybe[Vector] = None
     max_tilt: float  # radians
+    lie_down_after: float  # seconds that it stands with nobody in control
     battery: Maybe[BatteryLimits] = None
     joints: list[JointInfo]
     legs: list[LegInfo]

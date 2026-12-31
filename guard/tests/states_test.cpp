@@ -334,14 +334,14 @@ TEST_CASE("silence while walking: the ending, then watching, then a sound and ly
   const Time rest = world.clock.time;
   REQUIRE(world.until([&] { return world.status() == "lying_down"; }));
   CHECK(world.clock.time - rest == doctest::Approx(12).epsilon(0.02));
-  REQUIRE(world.board.sounds.size() == 1);
+  CHECK(world.board.pitches() == sleep_tones());
   CHECK(world.board.sounds[0].first - rest == doctest::Approx(10).epsilon(0.02));
-  CHECK(world.board.sounds[0].second == Sound{0.1, 2});  // once a second until it moves
+  CHECK(world.board.sounds.back().first - world.board.sounds[0].first < 1);  // over before it moves
   REQUIRE(world.until([&] { return world.status() == "watching"; }));
   CHECK(world.page.state()["force"] == "limp");
   world.run(30);
   CHECK(world.status() == "watching");
-  CHECK(world.board.sounds.size() == 1);
+  CHECK(world.board.pitches() == sleep_tones());
 }
 
 TEST_CASE("stop in mid-movement: a round of its own at once, end fixed, latched, cleared by a page that gets control") {
@@ -545,8 +545,8 @@ TEST_CASE("a program that stands the robot up is heard first") {
   ros.arm();
   const auto moves = world.board.moves.size();
   CHECK(ros.ask({{"t", "stand"}})["ok"] == true);
-  REQUIRE(world.board.sounds.size() == 1);
   world.run(0.4);
+  CHECK(world.board.pitches() == heard_tones());
   for (std::size_t i = moves; i < world.board.moves.size(); ++i)
     CHECK(world.board.moves[i].angle == doctest::Approx(world.board.servos[world.board.moves[i].joint].angle));
 }
@@ -721,8 +721,8 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
     world.start();
     page = world.new_page();
     REQUIRE(world.until([&] { return page.state()["status"] == "settling"; }));
-    CHECK(world.board.sounds.back().second == Sound{0.1, 1});
     REQUIRE(world.until([&] { return page.state()["status"] == "watching"; }, 3));
+    CHECK(world.board.pitches() == heard_tones());
     CHECK(world.board.servos[0].goal == doctest::Approx(0));
     CHECK(page.events("ending_played").back()["reason"] == "robot_restarted");
     const auto moves = world.board.moves.size();

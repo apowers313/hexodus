@@ -148,7 +148,8 @@ def test_the_lidar_sees_the_room(world: World) -> None:
 
 
 def test_the_camera_sees_the_block(world: World) -> None:
-    # limb_wrist a little up from the resting pose: the block stands in the middle of the picture.
+    # Folded, the camera looks level over the block. This pose looks 30 degrees down, at it.
+    _go(world, robotfile.load_robot("rospider").limb_pose["look_down"], 2.0)
     eye = Eye(world, "camera", threading.Lock())
     try:
         taken, view = eye.look()

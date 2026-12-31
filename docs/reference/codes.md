@@ -74,7 +74,7 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `supply_off` | The servos lost their power. |
 | `stopped` | The robot was stopped. |
 | `closed` | The connection closed. |
-| `nobody` | Nobody was in control for 10 seconds. |
+| `nobody` | Nobody was in control for a while. |
 | `hot` | A servo was too hot. |
 | `battery` | The battery was too low. |
 | `no_temperature` | The temperature of a servo was not known for 30 seconds. |

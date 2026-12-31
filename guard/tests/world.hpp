@@ -23,6 +23,10 @@ class HandClock final : public Clock {
   Time time = 1000;
 };
 
+// What the guard plays: before it lies down, and before other movements that no page asked for.
+inline std::vector<double> sleep_tones() { return {1319, 1568, 2093, 2637, 2093, 1568, 1047}; }
+inline std::vector<double> heard_tones() { return {1568, 2093}; }
+
 json test_robot();     // leg_a, leg_b, leg_c and hand; 20 rounds a second
 json test_settings();  // with a calibration for each servo, and with the battery "pack"
 
@@ -57,6 +61,12 @@ class TestBoard final : public BoardDriver {
   void forget(const JointSet& joints) override;
   void let_go(const JointSet& joints, const LimpPermit& permit) override;
   void sound(Sound sound) override { sounds.emplace_back(clock_.now(), sound); }
+  std::vector<double> pitches() const {
+    std::vector<double> all;
+    all.reserve(sounds.size());
+    for (const auto& [time, sound] : sounds) all.push_back(sound.pitch);
+    return all;
+  }
   void show(std::string_view line1, std::string_view line2) override {
     lines = {std::string(line1), std::string(line2)};
   }

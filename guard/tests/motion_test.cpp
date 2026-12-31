@@ -143,6 +143,16 @@ TEST_CASE("a stored list is slowed where a joint is too fast, and starts from wh
   CHECK(player.targets()[1] == doctest::Approx(0.1));
 }
 
+TEST_CASE("a stored list moves the limb at half its speed: people stand near, and a camera hangs on it") {
+  const Robot tiny = robot();
+  Player player(tiny);
+  player.set_target(3, -1.0);
+  player.play(player.list({{0.1, {{3, 1.0}}}}));
+  int rounds = 0;
+  while (!player.finished()) player.next(++rounds);
+  CHECK(rounds == 20);  // 2 rad at 2 of its 4 rad/s
+}
+
 TEST_CASE("a refused plan is an event, counts as missing, and motion hears why") {
   Walking world;
   world.walk(1);
@@ -319,7 +329,7 @@ TEST_CASE("lying down: feet that a walk left elsewhere step home one at a time, 
   REQUIRE(way.size() == spider.lie_down.size() + 3 * steps.size() + left);
   CHECK(way.front().seconds == spider.lie_down.front().seconds);
   Angles before = after(from, way.front());
-  CHECK(before[number("limb_elbow")] == doctest::Approx(-1.55));
+  CHECK(before[number("limb_elbow")] == doctest::Approx(-1.833));
   double seconds = 0;
   for (std::size_t i = 0; i < 3 * steps.size(); ++i) {
     const Angles now = after(before, way[1 + i]);

@@ -69,8 +69,8 @@ TEST_CASE("a hot leg servo: rest, sound, lie down, locked until 15 C cooler") {
   CHECK(world.status() == "settling");
   CHECK(world.page.state()["last_end"]["reason"] == "hot");
   REQUIRE(world.until([&] { return world.status() == "lying_down"; }));
-  CHECK(world.board.sounds.back().second == Sound{0.1, 2});
   REQUIRE(world.until([&] { return world.status() == "watching"; }));
+  CHECK(world.board.pitches() == sleep_tones());
   CHECK(world.page.state()["force"] == "limp");
   CHECK(warns(world.page, "servo_hot", "leg_b"));
   world.page.lease.clear();
@@ -205,7 +205,7 @@ TEST_CASE("a flat battery while lying: sound and warning after 5 minutes; never 
   CHECK_FALSE(warns(page, "battery_flat"));
   world.run(12, 0.01);
   CHECK(warns(page, "battery_flat") == !bench);
-  CHECK(world.board.sounds.size() == (bench ? 0 : 1));
+  CHECK(world.board.pitches() == (bench ? std::vector<double>{} : sleep_tones()));
 }
 
 TEST_CASE("servo supply off: said, control ends, arming refused, nothing jumps when it returns") {
@@ -532,7 +532,7 @@ TEST_CASE("told to end: rest, 2 s of sound, down, limp, gone") {
   }
   world.core->end(world.clock.time);
   REQUIRE(world.until([&] { return world.core->ended(); }, 20));
-  CHECK(world.board.sounds.back().second == Sound{0.1, stopped ? 5 : 2});
+  CHECK(world.board.sounds.size() == (stopped ? 3 : 1) * sleep_tones().size());  // for 5 s, or for 2
   CHECK(world.page.state()["force"] == "limp");
   CHECK(world.page.state()["posture"] == "lying");
   CHECK(world.page.state()["last_end"]["reason"] == (stopped ? "stopped" : "shutting_down"));
@@ -571,12 +571,14 @@ TEST_CASE("heat moves a robot that a person stopped, after 5 s of sound; stopped
   world.run(0.5);
   world.board.servos[1].temperature = 82;
   REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 3));
-  CHECK(world.board.sounds.back().second == Sound{0.1, 5});
   CHECK(world.page.state()["lie_down_in"].get<double>() > 4);
   const Time begin = world.clock.time;
   REQUIRE(world.until([&] { return world.page.state().contains("playing"); }));
   CHECK(world.clock.time - begin == doctest::Approx(5).epsilon(0.03));
   world.page.tell({{"t", "stop"}});
+  world.run(0.05);
+  world.board.sounds.clear();  // silent from then on: see the end
+
   SUBCASE("the guard goes on") {}
   SUBCASE("the guard restarts") {
     world.run(0.1);
@@ -585,6 +587,7 @@ TEST_CASE("heat moves a robot that a person stopped, after 5 s of sound; stopped
   }
   world.run(60);
   CHECK(world.status() == "stopped");
+  CHECK(world.board.sounds.empty());
   CHECK(world.page.state()["force"] == "holding");
   // Asked for, it goes down.
   world.page.lease.clear();
@@ -1040,15 +1043,91 @@ TEST_CASE("the robot is heard before it moves by itself or for a program, never 
     ros.take();
     ros.arm();
     REQUIRE(ros.ask({{"t", "stand"}})["ok"] == true);
-    CHECK(world.board.sounds.size() == (sounds ? 1 : 0));
     for (int i = 0; i < 80; ++i) {
       ros.tell({{"t", "keep"}});
       world.run(0.05);
     }
+    CHECK(world.board.pitches() == (sounds ? heard_tones() : std::vector<double>{}));
+    world.board.sounds.clear();
     REQUIRE(ros.ask({{"t", "lie_down"}})["ok"] == true);
-    CHECK(world.board.sounds.size() == (sounds ? 2 : 0));
     const double goal = world.board.servos[1].goal;
     world.run(0.4);
     CHECK(world.board.servos[1].goal == goal);  // the time to step back stays, with or without a sound
+    world.run(1);
+    CHECK(world.board.pitches() == (sounds ? sleep_tones() : std::vector<double>{}));
   }
+}
+
+TEST_CASE("alone it stands for the time of the owner's setting: 60 s without one") {
+  json settings = test_settings();
+  double after = 60;
+  SUBCASE("left out") { settings["owner"].erase("lie_down_after"); }
+  SUBCASE("90 s") { settings["owner"]["lie_down_after"] = after = 90; }
+  Walking world(test_robot(), settings);
+  world.page.ask({{"t", "release"}});
+  REQUIRE(world.until([&] { return world.page.state().contains("lie_down_in"); }, 5));
+  CHECK(world.page.state()["lie_down_in"].get<double>() == doctest::Approx(after + 2).epsilon(0.01));
+  world.run(after - 1);
+  CHECK(world.status() == "watching");
+  CHECK(world.board.sounds.empty());
+  world.run(4);
+  CHECK(world.status() == "lying_down");
+}
+
+TEST_CASE("a time alone that the settings may not hold is a mistake in them") {
+  for (const double after : {0.0, 9.0, 601.0}) {
+    json settings = test_settings();
+    settings["owner"]["lie_down_after"] = after;
+    const Robot robot = make_robot(test_robot(), settings);
+    CHECK(robot.settings_refused);
+    CHECK(robot.lie_down_after == 60);
+  }
+}
+
+TEST_CASE("who comes back while it plays its melody ends it") {
+  Walking world;
+  world.page.ask({{"t", "release"}});
+  REQUIRE(world.until([&] { return !world.board.sounds.empty(); }, 20));
+  world.page.take();
+  world.run(0.1);
+  const auto played = world.board.sounds.size();
+  CHECK(played < sleep_tones().size());
+  world.run(3);
+  CHECK(world.board.sounds.size() == played);
+  CHECK(world.status() == "watching");
+}
+
+TEST_CASE("heat while it already plays because nobody is in control: the melody begins again, whole") {
+  Walking world;
+  world.page.ask({{"t", "release"}});
+  REQUIRE(world.until([&] { return !world.board.sounds.empty(); }, 20));
+  world.board.servos[1].temperature = 81;
+  REQUIRE(world.until([&] { return world.status() == "watching" && world.page.state()["force"] == "limp"; }, 20));
+  const std::vector<double> all = world.board.pitches();
+  REQUIRE(all.size() > sleep_tones().size());
+  CHECK(std::vector<double>(all.end() - sleep_tones().size(), all.end()) == sleep_tones());
+}
+
+TEST_CASE("a stop ends the melody") {
+  Walking world;
+  world.board.servos[1].temperature = 81;
+  REQUIRE(world.until([&] { return !world.board.sounds.empty(); }, 20));
+  world.page.tell({{"t", "stop"}});
+  world.run(1.5);  // the robot would try again later
+  CHECK(world.status() == "stopped");
+  CHECK(world.board.sounds.size() < sleep_tones().size());
+}
+
+TEST_CASE("the melody keeps its time and no round waits for it") {
+  Walking world;
+  world.page.ask({{"t", "release"}});
+  REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 20));
+  REQUIRE(world.board.pitches() == sleep_tones());
+  const auto& notes = world.board.sounds;
+  for (std::size_t i = 1; i < notes.size(); ++i) {
+    const double apart = notes[i].first - notes[i - 1].first;
+    CHECK(apart > 0.09);  // one ends before the next begins: the board plays one at a time, in steps of 30 ms
+    CHECK(notes[i - 1].second.seconds + 0.03 <= apart + 0.005);
+  }
+  CHECK(world.page.state()["counters"]["rounds_late"] == 0);
 }

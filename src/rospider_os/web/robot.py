@@ -39,6 +39,7 @@ def robot_info(joined: Joined, robot: RobotFile) -> RobotInfo:
         round_seconds=robot.round_seconds,
         max_speed=(joined.speed.x, joined.speed.y, joined.speed.turn) if joined.speed else None,
         max_tilt=body.max_tilt,
+        lie_down_after=joined.owner.lie_down_after,
         battery=battery,
         joints=[
             JointInfo(

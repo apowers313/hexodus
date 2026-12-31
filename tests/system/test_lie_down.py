@@ -1,6 +1,7 @@
 """Down and up on a floor with friction: the guard alone, without a walking program, and a body with weight."""
 
 import contextlib
+import itertools
 from typing import Any
 
 import numpy as np
@@ -146,8 +147,8 @@ def test_standing_up_lifts_a_limb_that_sank() -> None:
 
 
 def test_standing_up_brings_joints_inside_their_limits() -> None:
-    """As a robot was found that somebody had carried: the arm at 103 degrees, limit 86; an upper leg 0.1 beyond."""
-    found = {"limb_shoulder": 1.8, "lf_upper": 2.13}
+    """As a robot was found that somebody had carried: the arm at 103 degrees, limit then 86; a leg 0.1 beyond."""
+    found = {"limb_shoulder": 1.95, "lf_upper": 2.13}
     robot = Simulation(physics=False, programs={"guard"})  # with weight the limp arm sinks
     servos = robot.hardware.body.servos
     for name, angle in found.items():
@@ -158,6 +159,27 @@ def test_standing_up_brings_joints_inside_their_limits() -> None:
         for name in found:
             low, high = next(joint.limits for joint in FILE.joint if joint.name == name)
             assert low < robot.hardware.angle(name) < high, name
+
+
+def test_left_alone_it_plays_its_melody_and_lies_down() -> None:
+    robot = Simulation(physics=False, programs={"guard"}, owner="lie_down_after = 10")
+    with robot, contextlib.closing(Page(robot)) as page:
+        page.stand_up()
+        sounds = robot.hardware.board.sounds
+        assert sounds == []  # what a page asks is silent
+        lease, page.lease = page.lease, ""
+        assert page.ask("release", lease=lease)["ok"]
+        begun = page.state["now"]
+        page.until(lambda: page.state.get("playing") == "lie_down", 15)
+        assert 11.5 < page.state["now"] - begun < 13
+        assert [s.pitch for s in sounds] == [1319, 1568, 2093, 2637, 2093, 1568, 1047]
+        assert all(s.times == 1 and s.off > 0 for s in sounds)  # none goes on for ever
+        starts = [s.time for s in sounds]
+        for note, following in itertools.pairwise(sounds):
+            assert note.time + note.on < following.time + 0.01, "the board cuts a tone off when the next one comes"
+        assert np.diff(starts) == pytest.approx([0.1, 0.1, 0.1, 0.2, 0.15, 0.15], abs=0.05)
+        page.until(lambda: page.state["force"] == "limp")
+        assert len(sounds) == 7
 
 
 def test_an_arm_servo_that_rests_short_of_its_target_stays_cool() -> None:

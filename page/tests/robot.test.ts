@@ -5,7 +5,17 @@ import type { LiveIn } from '../src/contract/live.in.ts';
 import type { LiveHelloAnswer, State } from '../src/contract/live.out.ts';
 import { History } from '../src/robot/history.ts';
 import { Live, type View } from '../src/robot/live.ts';
-import { atLimit, floorInView, measured, moveBody, poseNow, toPose, turnJoint, walk } from '../src/robot/moves.ts';
+import {
+  atLimit,
+  floorInView,
+  lookDown,
+  measured,
+  moveBody,
+  poseNow,
+  toPose,
+  turnJoint,
+  walk,
+} from '../src/robot/moves.ts';
 import { depthAt, nearest, readScan } from '../src/robot/sensors.ts';
 import { place, readUrdf } from '../src/robot/shape.ts';
 import { tiltOf } from '../src/robot/words.ts';
@@ -78,8 +88,11 @@ describe('shape', () => {
     const camera = places.get(r.info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
     expect(camera?.at[2]).toBeGreaterThan(0.1);
     expect(r.stand.height).toBeCloseTo(0.094, 2);
-    // the camera looks down at the floor in front of the robot
-    expect(floorInView(r.info, readUrdf(r.urdf), angles)).toBeGreaterThan(0);
+    // folded, the camera looks level; to see the floor in front of the robot there is a pose
+    const shape = readUrdf(r.urdf);
+    expect(floorInView(r.info, shape, angles)).toBeUndefined();
+    expect(lookDown(r.info, shape, angles)).toBe('look_down');
+    expect(floorInView(r.info, shape, { ...angles, ...r.info.poses.look_down })).toBeGreaterThan(0);
   });
   it('reads a robot of another kind', () => {
     const small = new FakeRobot(SMALL);
@@ -90,7 +103,7 @@ describe('shape', () => {
 
 describe('sensors', () => {
   const r = robot();
-  r.poseNow('carry');
+  r.poseNow('look_down');
   const item = (name: string) => {
     const sensor = r.info.sensors.find((s) => s.name === name);
     const made = sensor && r.item(sensor);

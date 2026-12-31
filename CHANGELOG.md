@@ -9,14 +9,15 @@ marks what goes in the next minor release.
 The first release, 0.1.0.
 
 - A safety program that checks every movement, stops the robot, and lets it lie down before servos get too hot or the battery is empty.
-- Walking, an arm with gripper, and own gaits.
+- Walking, an arm with gripper, and own gaits. Without other orders the arm is folded, with the camera level ahead.
 - A web page to drive, see and update the robot. Its drawings show every servo where it is, with its number.
   - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
   - Home shows the temperature of every servo in color, under **Temperatures**.
   - A click on a servo in the drawing selects that servo. Back leaves **Legs** at once.
   - The part with the gripper is called the arm. Names in programs stay: `limb_yaw`, `rest_limb`, `limb_controller/follow_joint_trajectory`.
 - Nothing has to be calibrated. **Set level** on the page is there for repairs. It replaced a calibration by hand: `JointCalibration`, `Calibration.joints` and `JointInfo.zero` are gone.
-- Short beeps before the robot moves without an order from the page, and none for what the page asks. `sounds = false` in the owner's settings silences them.
+- A robot that stands with nobody in control lies down after 60 seconds. `lie_down_after` in the owner's settings changes that: 10 to 600.
+- A short melody before the robot lies down by itself, two notes before any other movement that the page did not ask for, and none for what the page asks. `sounds = false` in the owner's settings silences them.
 - The charge of the battery in percent, the strength of the Wi-Fi and the tilt of the body on every screen of the page, and a screen with all sensors. For programs: `charge` of `Battery`, `bars` of `NetworkInfo`, `Computer` with `computer()`, and the topic `imu/data`. [Which value is where](docs/reference/sensors.md).
 - Pictures and videos are kept on the robot. The page takes them, shows them in one list, plays, downloads and deletes them; programs and the assistant can take them too. A video lasts as long as you choose, or until you end it, and goes on when the page is closed. Pictures that an earlier version kept in the browser no longer appear.
 - A text of your own on the small display: `display()`, `POST display` (`DisplayText`), or the page.

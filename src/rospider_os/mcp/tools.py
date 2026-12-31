@@ -193,7 +193,7 @@ class Assistant:
             return "You were not in control."
         self._control.release()
         self._control = None
-        return "Control was given back. Standing without anybody in control, the robot lies down after 10 seconds."
+        return "Control was given back. Standing without anybody in control, the robot lies down after a while."
 
     def stop(self, reason: str) -> str:
         self.robot().stop(reason)

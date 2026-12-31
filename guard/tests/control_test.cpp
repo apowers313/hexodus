@@ -214,7 +214,7 @@ TEST_CASE("the assistant: allowed by a page, heard before it moves, 10 s at most
   const Time begin = world.clock.time;
   const json walk = {{"velocity", {0.1, 0.0, 0.0}}};
   world.wish_for(assistant, 0.9, walk);
-  CHECK(world.board.sounds.back().second == Sound{0.1, 1});
+  CHECK(world.board.pitches() == heard_tones());
   CHECK(world.status() == "ready");
   world.wish_for(assistant, 0.3, walk);
   CHECK(world.status() == "moving");

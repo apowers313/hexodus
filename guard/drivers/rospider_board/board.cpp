@@ -254,10 +254,10 @@ void RospiderBoard::forget(const JointSet& joints) {
 }
 
 void RospiderBoard::sound(Sound sound) {
-  constexpr unsigned kPitch = 1900;
+  const auto pitch = static_cast<unsigned>(std::lround(std::clamp(sound.pitch, 100.0, 5000.0)));
   const auto on = static_cast<unsigned>(std::lround(std::clamp(sound.seconds * 1000, 1.0, 990.0)));
   Bytes payload;
-  for (const unsigned value : {kPitch, on, 1000 - on, static_cast<unsigned>(std::clamp(sound.times, 1, 10))}) {
+  for (const unsigned value : {pitch, on, 1000 - on, 1U}) {  // the pause after it must not be 0, or it never ends
     payload.push_back(static_cast<std::uint8_t>(value & 0xFFU));
     payload.push_back(static_cast<std::uint8_t>(value >> 8U));
   }

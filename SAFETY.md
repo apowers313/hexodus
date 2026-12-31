@@ -36,7 +36,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 | | What it does | Use it |
 |---|---|---|
 | **Stop** | The feet come down, then everything holds. The body is almost at rest after 0.2 s, in the simulator. It stays stopped until a person clears it | whenever something is not right |
-| **Lie down** | After a walk the feet first step back under the body, one at a time. Then the belly goes to the floor and the motors let go. It takes up to 7 seconds. The robot beeps first unless a page asked | to end, and when servos are hot |
+| **Lie down** | After a walk the feet first step back under the body, one at a time. Then the belly goes to the floor and the motors let go. It takes up to 11 seconds, the longest when the arm was stretched out to the side. The robot plays a few notes first unless a page asked | to end, and when servos are hot |
 | **Turn off motors** | Everything lets go at once, and the robot drops. Only possible after a Stop | when something is caught |
 
 Whoever clears a stop looks first: somebody may have a hand under the robot. It is cleared on the page, also a stop from button K1.
@@ -58,7 +58,7 @@ These rules cannot be switched off. The names are those that programs and logs u
 
 | When | It |
 |---|---|
-| nobody has been in control for 10 seconds (`nobody`) | lies down, after beeps (`sounds = false` in the settings silences them) |
+| nobody has been in control for 60 seconds (`nobody`; the settings can say 10 to 600) | lies down, after a few notes (`sounds = false` in the settings silences them) |
 | the program or page in control sends nothing for half a second (`silent`) | sets its feet down and stands; then the rule above |
 | a joint does not go where it should (`joint_blocked`) | stops |
 | a servo does not answer (`joint_silent`) | stops |

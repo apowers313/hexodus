@@ -133,6 +133,7 @@ export class FakeRobot {
       name: 'robot-7f3a', title: file.title, release: '0.4.1', interface: '1.0', board: 'Jetson Nano', round_seconds: this.dt,
       ...(top && { max_speed: [top.x, top.y, top.turn] as [number, number, number] }),
       max_tilt: body.max_tilt,
+      lie_down_after: NOBODY,
       ...(power.battery && { battery: { caution: power.caution, refuse_walk: power.refuse_walk ?? 0, lie_down: power.lie_down ?? 0, unlock: power.unlock ?? 0 } }),
       joints: file.joint.map((j) => ({
         name: j.name, title: j.title, servo: j.number, limits: j.limits, speed: j.speed, group: j.group, direct: j.direct,

@@ -269,7 +269,7 @@ function Rules() {
       <p>The robot does these by itself. They can't be switched off here.</p>
       <div className="lines rules">
         {rule('No command for 0.5 s', 'Stands still')}
-        {rule('Nobody in control for 10 s', 'Lies down')}
+        {rule(`Nobody in control for ${info.lie_down_after} s`, 'Lies down')}
         {b && rule(`Battery under ${b.refuse_walk.toFixed(1)} V`, 'No walking')}
         {b && rule(`Battery under ${b.lie_down.toFixed(1)} V`, 'Lies down')}
         {heat && rule(`A leg servo at ${heat[0]} C`, 'No walking')}

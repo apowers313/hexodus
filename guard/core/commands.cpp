@@ -453,7 +453,7 @@ void Core::wish(Client& client, const Command& command, Time now) {
     } else if (status_ == Status::ready) {  // from rest: people hear it first
       if (!assistant_waits_) {
         assistant_waits_ = now + kAssistantSound;
-        sound(kAssistantSound, now);
+        play(kHeard, now);
       }
       assistant_wish_ = wish;
       return accept();
@@ -491,7 +491,7 @@ void Core::stand(Client& client, const Command& command, Time now) {
   authority_.wish(now, rounds_.start_of(command.seen).value_or(0));
   sound_until_ = 0;
   if (client.who.kind != "page") {
-    sound(kSoundShort, now);
+    play(kHeard, now);
     sound_until_ = now + kSoundShort;
   }
   event(event::standing_up, {{"by", {{"kind", client.who.kind}, {"name", client.who.name}}}}, now);

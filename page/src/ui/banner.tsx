@@ -313,11 +313,13 @@ const until = (app: App) => {
     : ` until ${new Date(app.history.timeOf(end)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
 };
 export function NextStep({ drive = false }: { drive?: boolean }) {
-  const { view } = useApp();
+  const { view, info } = useApp();
   return (
     <>
       {view.left && (
-        <Card text="You left this page, so it gave up control. With nobody in control for 10 seconds, the robot lies down." />
+        <Card
+          text={`You left this page, so it gave up control. With nobody in control for ${info.lie_down_after} seconds, the robot lies down.`}
+        />
       )}
       <Next drive={drive} />
     </>

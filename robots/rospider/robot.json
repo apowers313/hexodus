@@ -581,8 +581,8 @@
     "direction": 1
    },
    "limits": [
-    -1.6,
-    1.5
+    -2.0,
+    1.8
    ],
    "speed": 2.0,
    "group": "limb",
@@ -610,8 +610,8 @@
     "direction": 1
    },
    "limits": [
-    -1.88,
-    1.88
+    -1.9,
+    1.9
    ],
    "speed": 2.0,
    "group": "limb",
@@ -639,7 +639,7 @@
     "direction": 1
    },
    "limits": [
-    -1.75,
+    -1.72,
     1.9
    ],
    "speed": 2.0,
@@ -668,8 +668,8 @@
     "direction": 1
    },
    "limits": [
-    -1.88,
-    1.88
+    -1.86,
+    1.82
    ],
    "speed": 2.0,
    "group": "limb",
@@ -1088,10 +1088,15 @@
      "rr_hip": 0.126,
      "rr_upper": 0.76,
      "rr_lower": -0.677,
-     "limb_yaw": 0.0,
-     "limb_shoulder": 0.92,
-     "limb_elbow": -1.55,
-     "limb_wrist": -1.47
+     "limb_shoulder": 1.658,
+     "limb_elbow": -1.833,
+     "limb_wrist": -1.396
+    }
+   },
+   {
+    "seconds": 0.1,
+    "joints": {
+     "limb_yaw": 0.0
     }
    },
    {
@@ -1150,16 +1155,28 @@
    {
     "seconds": 1.5,
     "joints": {
-     "limb_yaw": 0.0,
-     "limb_shoulder": 0.92,
-     "limb_elbow": -1.55,
-     "limb_wrist": -1.47
+     "limb_shoulder": 1.658,
+     "limb_elbow": -1.833,
+     "limb_wrist": -1.396
+    }
+   },
+   {
+    "seconds": 0.1,
+    "joints": {
+     "limb_yaw": 0.0
     }
    }
   ]
  },
  "limb_pose": {
   "carry": {
+   "limb_yaw": 0.0,
+   "limb_shoulder": 1.658,
+   "limb_elbow": -1.833,
+   "limb_wrist": -1.396,
+   "limb_roll": 0.0
+  },
+  "look_down": {
    "limb_yaw": 0.0,
    "limb_shoulder": 0.92,
    "limb_elbow": -1.55,

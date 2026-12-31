@@ -36,14 +36,14 @@ ASSISTANT = "assistant-key-of-the-tests"
 WISH = 0.5  # seconds after the last wish in which the ending begins (Q1)
 ENDING = 0.9 + 0.15  # its longest time, and the servos behind it
 HALT = 0.3  # seconds in which everything but a step comes to rest: a joint slows down, the servos follow
-ALONE = 10 + 2  # seconds without anybody, and of sound
+ALONE = 10 + 2  # seconds without anybody, as the owner of this robot has it, and of sound
 SILENT = 0.25 + 0.1  # seconds: the board counts as silent, and everybody has heard it
 ALL = {"guard", "motion", "web"}
 
 
 @contextlib.contextmanager
 def _robot(*more: str, physics: bool = False, before: Callable[[Simulation], object] = id) -> Generator[Any]:
-    robot = Simulation(physics=physics, programs=ALL | set(more))
+    robot = Simulation(physics=physics, programs=ALL | set(more), owner="lie_down_after = 10")
     (robot.folder / "etc/secrets/web/assistant-key").write_text(hashlib.sha256(ASSISTANT.encode()).hexdigest() + "\n")
     before(robot)
     with robot, watched(robot) as joints:

@@ -157,7 +157,7 @@ json Core::state(Time now) {
   for (const Action action : kActions)
     if (const auto why = refuse(action)) state["cannot"][std::string(text(action))] = why.code;
   if (nobody_since_)
-    state["lie_down_in"] = r3(std::max(0.0, *nobody_since_ + 12 - now));
+    state["lie_down_in"] = r3(std::max(0.0, *nobody_since_ + robot_.lie_down_after + kSoundAlone - now));
   else if (status_ == Status::lying_down && phase_ == LyingPhase::sound)
     state["lie_down_in"] = r3(std::max(0.0, phase_until_ - now));
 

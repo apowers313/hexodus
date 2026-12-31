@@ -1217,6 +1217,10 @@
      "title": "Max Tilt",
      "type": "number"
     },
+    "lie_down_after": {
+     "title": "Lie Down After",
+     "type": "number"
+    },
     "battery": {
      "$ref": "#/$defs/BatteryLimits",
      "title": "Battery"
@@ -1353,6 +1357,7 @@
     "board",
     "round_seconds",
     "max_tilt",
+    "lie_down_after",
     "joints",
     "legs",
     "actions",
