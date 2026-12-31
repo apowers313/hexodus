@@ -111,6 +111,13 @@ TEST_CASE("narrower settings count, looser ones do not") {
     CHECK(make_robot(test_robot(), settings).settings_disagree);
     CHECK_FALSE(make_robot(test_robot(), settings).level_acceleration.has_value());
   }
+  settings["tilt"]["acceleration"] = {0.0, 0.0, 9.81};
+  for (const auto& [turn, at_rest] : {std::pair{json{0.0, -0.35, 0.0}, true}, std::pair{json{0.6, 0.0, 0.0}, false},
+                                      std::pair{json{-0.3, 0.3, 0.0}, false}}) {
+    settings["tilt"]["turn"] = turn;
+    CHECK(make_robot(test_robot(), settings).settings_disagree == !at_rest);
+    CHECK(make_robot(test_robot(), settings).level_turn.has_value() == at_rest);
+  }
   settings = test_settings();
   settings["joint"]["leg_a"]["limits"] = {-0.5, 0.5};  // the stored motions need 0.7
   CHECK(make_robot(test_robot(), settings).settings_disagree);

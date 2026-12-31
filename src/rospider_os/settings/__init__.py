@@ -31,6 +31,7 @@ from rospider_os.tomlfile import FileRefused, Mistake, TomlFile
 LEGGED = "legged"
 _storing = threading.Lock()
 LEVEL_WITHIN = math.radians(10)  # how far from level the tilt sensor may be mounted; about 3 degrees were measured
+TURN_AT_REST = 0.35  # rad/s, more than any fault of the sensor at rest. The judged tilt moves by half a second of it
 FALLBACK_BOARD = "laptop"  # needs nothing of the computer it runs on
 
 
@@ -183,6 +184,8 @@ def check_calibration(robot: RobotFile, measured: CalibrationFile, file: TomlFil
         if math.atan2(math.hypot(x, y), z) > LEVEL_WITHIN or z == 0:
             reason = "was not measured on level ground"
             mistake(("tilt", "acceleration"), reason, f"{math.degrees(LEVEL_WITHIN):.0f} degrees from level")
+        if not math.hypot(*tilt.turn) <= TURN_AT_REST:
+            mistake(("tilt", "turn"), "was not measured at rest", f"{TURN_AT_REST} rad/s")
 
     for name, own in measured.joint.items():
         joint = known.get(name)

@@ -16,6 +16,7 @@ namespace rospider::guard {
 
 constexpr double kRounding = 1e-3;  // radians by which rounded numbers in a message may miss a limit of speed
 constexpr double kLevelWithin = 10 * std::numbers::pi / 180;  // how far from level the tilt sensor may be mounted
+constexpr double kTurnAtRest = 0.35;  // rad/s, 20 degrees; as wrong as such a sensor may be. Moves the tilt by 10
 
 struct Joint {
   std::string name;

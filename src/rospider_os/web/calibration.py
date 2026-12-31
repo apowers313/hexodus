@@ -11,7 +11,6 @@ from rospider_os.web.refused import Refused
 
 GRAVITY = 9.81
 GRAVITY_WITHIN = 1.5  # m/s2
-AT_REST = 0.35  # rad/s, more than any fault of the sensor at rest
 
 
 def check_state(state: State) -> None:
@@ -27,7 +26,7 @@ def check_state(state: State) -> None:
 async def store(new: Calibration, robot: RobotFile) -> None:
     """It counts from the next start of the programs. What the file says about joints stays."""
     up = math.hypot(*new.tilt.acceleration)
-    if abs(up - GRAVITY) > GRAVITY_WITHIN or max(map(abs, new.tilt.turn)) > AT_REST:
+    if abs(up - GRAVITY) > GRAVITY_WITHIN or math.hypot(*new.tilt.turn) > settings.TURN_AT_REST:
         raise Refused("outside_limits", "The robot was not at rest while the tilt sensor was measured.", part="tilt")
     tilt = settings.Tilt(acceleration=new.tilt.acceleration, turn=new.tilt.turn)
     if settings.check_calibration(robot, settings.CalibrationFile(format=1, tilt=tilt)):

@@ -205,9 +205,12 @@ void join(Robot& robot, const json& file, const json& settings) {
     const auto up = vector3(settings.at("tilt"), "acceleration");
     if (!up || !((*up)[2] > std::cos(kLevelWithin) * std::hypot((*up)[0], (*up)[1], (*up)[2]))) {
       disagree("the tilt sensor was not measured on level ground");
+    } else if (const auto turn = vector3(settings.at("tilt"), "turn");
+               turn && !(std::hypot((*turn)[0], (*turn)[1], (*turn)[2]) <= kTurnAtRest)) {
+      disagree("the tilt sensor was not measured at rest");
     } else {
       robot.level_acceleration = up;
-      robot.level_turn = vector3(settings.at("tilt"), "turn");
+      robot.level_turn = turn;
     }
   }
   if (settings.contains("refused") && !settings.at("refused").empty()) {

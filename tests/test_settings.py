@@ -259,6 +259,17 @@ def test_the_tilt_sensor_must_be_measured_on_level_ground(up: tuple[float, float
         settings.join()
 
 
+@pytest.mark.parametrize(("turn", "at_rest"), [((0.0, 0.35, 0.0), True), ((0.6, 0, 0), False), ((0.3, -0.3, 0), False)])
+def test_the_tilt_sensor_must_be_measured_at_rest(turn: tuple[float, float, float], at_rest: bool) -> None:
+    measured = settings.CalibrationFile(format=1, tilt=settings.Tilt(acceleration=(0, 0, 9.8), turn=turn))
+    if at_rest:
+        settings.store_calibration(measured)
+        assert settings.join().tilt
+        return
+    with pytest.raises(FileRefused, match=r"tilt\.turn was not measured at rest"):
+        settings.store_calibration(measured)
+
+
 def test_calibration_is_stored_only_when_the_robot_can_start_with_it() -> None:
     settings.calibration_path().write_text(CALIBRATION, encoding="utf-8")
     measured = settings.CalibrationFile.model_validate_json(
