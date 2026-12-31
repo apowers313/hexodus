@@ -9,16 +9,17 @@ import pytest
 from rospider_os.paths import TREE
 
 SOURCE = TREE / "src/rospider_os"
-BASE = {"clock", "errors", "messages", "paths", "robotfile", "settings", "tomlfile", "transport"}
+BASE = {"clock", "errors", "files", "messages", "paths", "robotfile", "settings", "tomlfile", "transport"}
 # What each part may import of rospider_os besides itself.
 ALLOWED: dict[str, set[str]] = {
     "clock": set(),
     "errors": {"paths"},
+    "files": set(),
     "paths": set(),
     "tomlfile": set(),
     "messages": {"paths"},
     "robotfile": {"paths", "tomlfile"},
-    "settings": {"messages", "paths", "robotfile", "tomlfile"},
+    "settings": {"files", "messages", "paths", "robotfile", "tomlfile"},
     "transport": {"clock", "messages"},
     "compute": {"paths"},
     "motion": BASE,

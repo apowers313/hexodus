@@ -1,13 +1,14 @@
 """The owner's file, the calibration and what becomes of both."""
 
 import json
+import os
 import re
 import stat
 from pathlib import Path
 
 import pytest
 
-from rospider_os import __version__, paths, settings
+from rospider_os import __version__, files, paths, settings
 from rospider_os.paths import TREE
 from rospider_os.settings import FileRefused, __main__, reference
 from rospider_os.settings.model import BoardFile
@@ -119,6 +120,39 @@ def test_mistake_in_the_calibration(old: str, new: str, said: str) -> None:
     settings.calibration_path().write_text(CALIBRATION.replace(old, new), encoding="utf-8")
     with pytest.raises(FileRefused, match=said):
         settings.join()
+
+
+@pytest.mark.parametrize("left", [b"", bytes(200), CALIBRATION.encode()[:40], b"\xff\xfe"])
+def test_a_damaged_calibration_does_not_keep_the_robot_from_moving(left: bytes) -> None:
+    settings.calibration_path().write_bytes(left)
+    joined = settings.join_and_store()
+    assert joined.refused == [] and not any(joint.calibrated for joint in joined.joint.values())
+    assert settings.calibration_damaged()
+    assert __main__.main(["check"]) == 0
+    settings.store_calibration(settings.CalibrationFile(format=1))
+    assert not settings.calibration_damaged()
+
+
+def test_what_is_stored_is_on_the_card_under_its_name(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The content first, then the name: a cut between the two leaves the old file, one after them the new."""
+    steps: list[str] = []
+    sync, replace = os.fsync, Path.replace
+
+    def synced(file: int) -> None:
+        steps.append("sync " + Path(f"/proc/self/fd/{file}").readlink().name)
+        sync(file)
+
+    def renamed(new: Path, path: Path) -> Path:
+        steps.append(f"rename to {Path(path).name}")
+        return replace(new, path)
+
+    monkeypatch.setattr(os, "fsync", synced)
+    monkeypatch.setattr(Path, "replace", renamed)
+    settings.store_calibration(settings.CalibrationFile(format=1))
+    assert steps[-2:] == ["rename to calibration.toml", "sync web"]
+    steps.clear()
+    files.write(home / "password", "x")
+    assert steps == ["sync password.new", "rename to password", f"sync {home.name}"]
 
 
 def test_own_gait_is_found(home: Path) -> None:

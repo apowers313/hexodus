@@ -396,6 +396,9 @@ async def test_the_check_names_what_is_wrong(robot: Robot) -> None:
         "joints", "tilt", "motion", "battery", "sensor_scan", "host",
     }  # fmt: skip
     assert "Left front hip" in items["joints"].text and items["sensor_camera"].ok
+    settings.calibration_path().write_bytes(bytes(9))
+    items = {i.name: i for i in http.CheckReport.model_validate_json((await page.get("check")).content).items}
+    assert items["calibration"].ok is False and "damaged" in items["calibration"].text
     assert all(items[name].fix for name in wrong)
     await robot.guard.close()
     await until(lambda: not robot.web.shared.round)

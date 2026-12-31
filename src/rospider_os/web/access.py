@@ -15,11 +15,10 @@ from pathlib import Path
 from pydantic import ValidationError
 from starlette.requests import HTTPConnection
 
-from rospider_os import clock
+from rospider_os import clock, files
 from rospider_os.messages import Message
 from rospider_os.messages.common import Name
 from rospider_os.transport import Rate
-from rospider_os.web import files
 from rospider_os.web.computer import clock_set, network_of, own_networks
 from rospider_os.web.connections import Who
 from rospider_os.web.refused import Refused
