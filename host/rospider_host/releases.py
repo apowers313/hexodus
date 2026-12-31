@@ -68,6 +68,7 @@ class Notes:
     trial: str = ""  # to be started once
     tried: str = ""  # was started; not yet judged
     highest: str = field(default="", compare=False)  # no release that is there, but a limit
+    anew: str = field(default="", compare=False)  # the previous one, on trial because somebody installs it again
 
     def names(self) -> set[str]:
         return {self.good, self.previous, self.trial, self.tried} - {""}
@@ -101,13 +102,17 @@ class Releases:
         fits = found.pop("sha256", "") == self.list(version).get("sha256")
         return found if fits and found.get("signed") is (OWN not in version) else {}
 
+    def limits(self, version: str) -> bool:
+        """Whether the page may install nothing below it: any but an own build, also from before origins were noted."""
+        return bool(version) and self.origin(version).get("signed", OWN not in version)
+
     def highest(self) -> str:
         notes = self.notes()
-        good = {version for version in (notes.good, notes.previous) if self.origin(version).get("signed")}
+        good = {version for version in (notes.good, notes.previous) if self.limits(version)}
         return max((good | {notes.highest}) - {""}, key=order, default="")
 
     def mark_good(self, version: str, previous: str = "") -> None:
-        signed = {version} if self.origin(version).get("signed") else set[str]()
+        signed = {version} if self.limits(version) else set[str]()
         highest = max((signed | {self.highest()}) - {""}, key=order, default="")
         self.note(Notes(good=version, previous=previous, highest=highest))
 
@@ -314,12 +319,12 @@ class Releases:
         """The newest complete releases on the card, for when nothing says which one is good."""
         there = [file.stem for file in self.folder.glob("*.squashfs") if VERSION.fullmatch(file.stem)]
         newest = sorted((v for v in there if self.list(v)), key=order, reverse=True)
-        signed = [version for version in newest if self.origin(version).get("signed")]
+        signed = [version for version in newest if self.limits(version)]
         return Notes(*newest[:2], highest=signed[0] if signed else "")
 
-    def try_out(self, version: str) -> None:
-        """Ends the running programs and starts this release once."""
-        notes = replace(self.notes(), trial=version, tried="")
+    def try_out(self, version: str, anew: bool = False) -> None:
+        """Ends the running programs and starts this release once. `anew`: also the previous one is an update then."""
+        notes = replace(self.notes(), trial=version, tried="", anew=version if anew else "")
         self.note(notes)
         try:
             self.stop()
@@ -329,12 +334,12 @@ class Releases:
             self.give_up(f"It cannot be started: {error}")
 
     def trial_action(self, notes: Notes) -> str:
-        return "go_back" if (notes.tried or notes.trial) == notes.previous else "install"
+        return "go_back" if (notes.tried or notes.trial) == notes.previous != notes.anew else "install"
 
     def failed(self, notes: Notes, why: str = "") -> Notes:
         """The trial is over. First the result, so that a power cut between the two loses nothing."""
         self.last(self.trial_action(notes), notes.tried or notes.trial, "trial_failed", why)
-        after = replace(notes, trial="", tried="")
+        after = replace(notes, trial="", tried="", anew="")
         try:
             self.note(after)
         except OSError as error:  # then this is said and done once more at the next start

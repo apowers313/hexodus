@@ -250,7 +250,7 @@ class Service:
                 raise Failed("settings_refused", mistake)
             trial.remember_sensors(self.place)
             self._doing("install", "starting")
-            self.releases.try_out(version)
+            self.releases.try_out(version, anew=True)
         except (Failed, ToolFailed, OSError) as error:
             self._later("install", version, error)
             self.releases.clean()

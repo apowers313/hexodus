@@ -748,6 +748,45 @@ def test_an_own_build_then_the_signed_one_and_back(computer: Computer, shop: Cal
     assert found.running() == "1.3.0"
 
 
+def test_an_own_build_makes_way_for_the_signed_one_of_before(computer: Computer, shop: Callable[..., None]) -> None:
+    """An update to the previous release is no going back: the way back to the own build stays."""
+    found = add(computer, "1.3.0")
+    guard_locks(computer)
+    shop("1.3.0")
+    own = add_own(computer, "1.3.0")
+    found.use(own)
+    found.accept()
+    before = found.notes()
+    assert before == Notes(good=own, previous="1.3.0")
+    for passes in (False, True):
+        assert ask(computer, {"t": "install", "version": "1.3.0"}).ok
+        now = status(computer)
+        assert (now.doing, now.trial, now.previous) == ("install", "1.3.0", "1.3.0")
+        found.accept() if passes else found.give_up("why")
+        assert found.notes() == (Notes(good="1.3.0", previous=own) if passes else before)
+        now = status(computer)
+        assert now.last and (now.last.action, now.last.ok) == ("install", passes)
+    assert ask(computer, {"t": "go_back"}).ok
+    assert status(computer).doing == "go_back"
+
+
+def test_a_release_from_before_origins_were_recorded_is_a_limit_too(
+    computer: Computer, shop: Callable[..., None]
+) -> None:
+    found = add(computer, "1.2.0")
+    guard_locks(computer)
+    (found.folder / "1.2.0.origin").unlink()
+    for version in ("1.1.0", "1.3.0"):
+        shop(version)
+    assert found.highest() == "1.2.0"
+    assert result(computer, {"t": "install", "version": "1.1.0"}).error == "not_newer"
+    assert ask(computer, {"t": "install", "version": "1.3.0"}).ok
+    (computer.place.host_var / "release").unlink()
+    found.file("1.3.0").unlink()
+    assert start_again(computer, found) == 0
+    assert (found.running(), found.highest()) == ("1.2.0", "1.2.0")
+
+
 def test_after_going_back_nothing_older_than_the_highest_is_taken(
     computer: Computer, shop: Callable[..., None]
 ) -> None:
