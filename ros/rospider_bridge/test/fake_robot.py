@@ -243,9 +243,9 @@ class FakeGuard:
             t="state", now=now, round=self.round, status=self.status, force="holding", posture=self.posture,
             supply="on", tilt=(0.0, 0.1), playing=self.playing[0] if self.playing else None, holder=self.holder,
             last_end=self.last_end, last_stop=self.last_stop, warnings=[g.Warn(code="battery_low")], cannot=self.cannot,
-            battery=g.Battery(voltage=11.4, charge=48, taken=now), gripped=gripped, gamepad=self.gamepad, lie_down_in=None,
-            imu=[(now - k * 0.0088, 0.0, 0.0, 0.1, 0.0, 0.0, 9.8) for k in (3, 2, 1, 0)], moved=tuple(self.moved),
-            commanded=list(self.commanded.values()), measured=list(self.measured.values()),
+            battery=g.Battery(voltage=11.4, charge=48, taken=now), gripped=gripped, gamepad=self.gamepad,
+            lie_down_in=None, imu=[(now - k * 0.0088, 0.0, 0.0, 0.1, 0.0, 0.0, 9.8) for k in (3, 2, 1, 0)],
+            moved=tuple(self.moved), commanded=list(self.commanded.values()), measured=list(self.measured.values()),
             taken=list(self.taken.values()), temperature=[41.0] * len(self.names), voltage=nothing,
             health_taken=nothing, holding=nothing, counters={"rounds_late": 0},
         )  # fmt: skip
