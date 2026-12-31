@@ -359,12 +359,18 @@ class Robot:
         self.holds = True  # until the opposite is known
         states = self.holding(self.joints)
         if None in states.values():
-            self.volts = None
-            self.wait(3.0, lambda _: self.volts is not None)
-            if self.volts is not None and self.volts < SUPPLY_ON:
+            volts = self.supply()
+            if volts is not None and volts < SUPPLY_ON:
                 states.update(dict.fromkeys(states, False))
         self.holds = any(value is not False for value in states.values())
         return states
+
+    def supply(self) -> float | None:
+        """What the board reports from now on. None: nothing. The first report may have been on its way before."""
+        for _ in range(2):
+            self.volts = None
+            self.wait(3.0, lambda _: self.volts is not None)
+        return self.volts
 
     # ---------------------------------------------------------------- orders
 
@@ -461,11 +467,11 @@ def those(states: dict[str, bool | None], what: bool | None) -> str:
 
 
 def ready_to_move(robot: Robot) -> None:
-    robot.wait(1.5, lambda p: p[2] == BATTERY)
-    if robot.volts is None or robot.volts < SUPPLY_ON:
-        raise GiveUp(f"The servos have no power (the board reports {robot.volts} V).")
-    if robot.volts < CHARGED:
-        raise GiveUp(f"The battery is too low ({robot.volts} V). Charge it first.")
+    volts = robot.supply()
+    if volts is None or volts < SUPPLY_ON:
+        raise GiveUp(f"The servos have no power (the board reports {volts} V).")
+    if volts < CHARGED:
+        raise GiveUp(f"The battery is too low ({volts} V). Charge it first.")
     for joint in robot.joints:
         _, value = robot.ask(joint.servo, TEMPERATURE)
         if value is not None and value >= joint.warm:
@@ -722,10 +728,8 @@ def after_power_on(robot: Robot) -> None:
         the computer off too. You will switch the servos off and on. Legs and arm go limp: hold the arm.""",
     )
     robot.line("    Hold the arm, switch the robot off at its power switch, and press Enter. ")
-    for _ in range(2):  # the first may have been on its way before the switch
-        robot.volts = None
-        robot.wait(3.0, lambda _: robot.volts is not None)
-    result(robot, "volts_when_off", robot.volts, f"The board now reports {robot.volts} V.")
+    volts = robot.supply()
+    result(robot, "volts_when_off", volts, f"The board now reports {volts} V.")
     robot.line("    Switch it on again and press Enter. Keep holding the arm. ")
     robot.wait(1.0)
     robot.sent.clear()
