@@ -113,6 +113,12 @@ def test_both_systems_get_the_same_room() -> None:
     assert sizes[0] == sizes[1] == ["14G", "14G"]
 
 
+def test_desktops_show_the_partition_of_the_setup_file_as_a_drive() -> None:
+    """They hide one of the type `esp`. This is the type of an ordinary data partition."""
+    text = (NANO / "card/repart.d/20-setup.conf").read_text()
+    assert re.findall(r"^Type=(.*)$", text, re.MULTILINE) == ["EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"]
+
+
 def test_actions_are_pinned_by_commit() -> None:
     for file in (TREE / ".github/workflows").glob("*.yml"):
         for line in re.findall(r"uses: .*", file.read_text()):
