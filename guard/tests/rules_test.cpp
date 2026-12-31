@@ -243,6 +243,31 @@ TEST_CASE("servos that lost their power for a moment get no target from before")
   world.stand_up(world.page);
 }
 
+TEST_CASE("a lie-down that the guard began ends with a short loss of power, and does not begin again") {
+  double gap = 0;
+  bool warm = false;
+  SUBCASE("0.05 s, battery") { gap = 0.05; }
+  SUBCASE("0.3 s, battery") { gap = 0.3; }
+  SUBCASE("0.9 s, battery") { gap = 0.9; }
+  SUBCASE("0.3 s, a warm servo") { gap = 0.3, warm = true; }
+  SUBCASE("0.9 s, a warm servo") { gap = 0.9, warm = true; }
+  Walking world;
+  if (warm)
+    world.board.servos[1].temperature = 82;
+  else
+    world.board.volts = 9.2;
+  REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 20));
+  world.board.power = Supply::off;
+  world.run(gap);
+  world.lay();
+  const auto moves = world.board.moves.size();
+  world.board.power = Supply::on;
+  world.run(10);
+  CHECK(world.board.moves.size() == moves);
+  CHECK(world.status() == "watching");
+  CHECK(world.page.state()["force"] == "limp");
+}
+
 TEST_CASE("servos that kept their power although none answered for a moment are held where they stand") {
   Walking world;
   world.board.no_imu = true;

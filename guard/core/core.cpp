@@ -195,7 +195,10 @@ void Core::reading(const Reading& reading) {
   }
   mute_.reset();
   // What a servo did not answer meanwhile says nothing about it, and whether it still holds must be asked anew.
-  if (std::exchange(power_doubted_, false)) health_.ask_again();
+  if (std::exchange(power_doubted_, false)) {
+    health_.ask_again();
+    look_until_ = reading.taken + kFirstLook;
+  }
   const JointHealth& joint = health_.joint(reading.joint);
   if (reading.what == What::holding) {
     int& limp = limp_unasked_[reading.joint];
@@ -239,6 +242,7 @@ void Core::supply(Supply supply) {
 void Core::doubt_power(Time now) {
   if (health_.supply() == Supply::off) return;
   power_doubted_ = true;
+  look_until_ = now + kSupplyTold;
   out_.log("servos and motion sensor fell silent together: as if their power was gone");
   power_lost(now);
 }
@@ -597,6 +601,8 @@ std::string_view Core::must_lie(Time now, bool& limb_only) const {
 }
 
 void Core::judge_lying(Time now) {
+  // After a doubt about their power it waits until the servos have said whether they hold: limp ones stay limp.
+  if (now < look_until_ && (power_doubted_ || health_.force() == Force::not_known)) return;
   if (!holds()) {
     if (ending_program_ && status_ != Status::lying_down) ended_ = true;
     return;
