@@ -197,7 +197,8 @@ test('the worker can be taken away by a release that has none', async ({ page })
     'index.html': without,
     'worker.js': readFileSync(new URL('../tools/no-worker.js', import.meta.url), 'utf8'),
   };
-  await page.goto(server.url);
+  // The open page may load itself anew at this moment, and one of the two loads is then broken off.
+  await expect(() => page.goto(server.url)).toPass();
   await expect.poll(() => registrations(page)).toBe(0);
   await server.close();
   await expect(page.goto(server.url)).rejects.toThrow();
