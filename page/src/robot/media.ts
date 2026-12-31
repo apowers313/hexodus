@@ -1,6 +1,6 @@
 // Pictures and videos on the robot, and the video that is being recorded now.
 import type { MediaFile, VideoState } from '../contract/http.ts';
-import { api } from './api.ts';
+import { api, Refused } from './api.ts';
 
 export interface Recorded extends VideoState {
   /** performance.now() when it was told */
@@ -13,10 +13,14 @@ export class Recorder {
     this.state = state && { ...state, at: performance.now() };
   }
   ask() {
-    return api.video().then(
-      (state) => this.tell(state),
-      () => this.tell(undefined),
-    );
+    const before = this.state;
+    const tell = (state: VideoState | undefined) => {
+      if (this.state === before) this.tell(state); // else a button has told something newer meanwhile
+    };
+    // Without an answer of the robot the video goes on, as far as anybody knows.
+    return api.video().then(tell, (e: unknown) => {
+      if (!(e instanceof Refused && e.code === 'no_answer')) tell(undefined);
+    });
   }
   /** Seconds that the video is long now; undefined: none is being recorded. */
   seconds(): number | undefined {
@@ -35,7 +39,7 @@ export function clock(seconds: number): string {
 export const megabytes = (bytes: number) =>
   bytes < 1e8 ? `${(bytes / 1e6).toFixed(bytes < 1e7 ? 2 : 1)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
 
-/** "Today 14:05", "29 Dec 2026, 14:05"; pictures stay for months, so a weekday would mislead */
+/** "14:05:09" today, else "29 Dec 2026, 14:05:09"; pictures stay for months, so a weekday would mislead */
 export function whenText(time: string | undefined): string {
   if (!time) return 'Time not set';
   const day = new Date(time);
@@ -60,7 +64,7 @@ export function fileName(robot: string, file: MediaFile): string {
 }
 /** Why a video ended that nobody ended. */
 export function endedText({ last }: VideoState): string {
-  if (last?.why === 'no_space') return "The last video ended: the robot's storage is almost full.";
+  if (last?.why === 'no_space') return "The last video ended: the robot's storage was almost full.";
   if (last?.why === 'failed') return 'The last video ended because of a fault. What was recorded until then is kept.';
   return '';
 }

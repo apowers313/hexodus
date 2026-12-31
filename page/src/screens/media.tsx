@@ -57,12 +57,13 @@ export function Media({ name }: { name: string }) {
     if (!first) return;
     const what = gone.length > 1 ? `these ${gone.length}` : `this ${kindText(first).toLowerCase()}`;
     confirm(near, { title: `Delete ${what}?`, text: "It is deleted from the robot and can't be brought back.", yes: 'Delete', red: true }, () => {
-      void Promise.all(gone.map((f) => api.deleteMedia(f.name)))
-        .then(() => live.note('Deleted'), (e: unknown) => setTrouble(messageOf(e)))
-        .then(() => {
-          setTicked([]);
-          return load();
-        });
+      void Promise.allSettled(gone.map((f) => api.deleteMedia(f.name))).then(async (results) => {
+        const failed = results.find((r) => r.status === 'rejected');
+        if (!failed) live.note('Deleted');
+        setTicked([]);
+        await load();
+        if (failed) setTrouble(messageOf(failed.reason)); // after the list, which takes older troubles away
+      });
     });
   }; // prettier-ignore
 

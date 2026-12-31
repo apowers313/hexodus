@@ -70,7 +70,7 @@ test('says why a video ended, and why nothing was taken', async ({ page, open, s
   await button(page, 'Record video').click();
   await expect(button(page, 'End video')).toBeVisible();
   server.endVideo('no_space');
-  await expect(page.getByText("The last video ended: the robot's storage is almost full.")).toBeVisible();
+  await expect(page.getByText("The last video ended: the robot's storage was almost full.")).toBeVisible();
   server.mediaFails = 'recorder_missing';
   await button(page, 'Take picture').click();
   await expect(page.getByText('The recorder is not running. Try again in a moment.')).toBeVisible();
@@ -85,4 +85,33 @@ test('several are deleted at once', async ({ page, open, server }) => {
   await yes(page);
   await expect(inMedia(page)).toHaveCount(2);
   expect(server.media.map((f) => f.name.slice(0, 14))).toEqual(['video-000003-2', 'picture-000002']);
+});
+
+test('a deletion that fails says so, and the others are still deleted', async ({ page, open, server }) => {
+  await open('/media', 'media');
+  await page.route('**/api/v1/media/picture-000004-*', (route) =>
+    route.request().method() === 'DELETE'
+      ? route.fulfill({ status: 507, json: { error: { code: 'no_space', message: 'The card cannot be written.' } } })
+      : route.fallback(),
+  );
+  await page.getByRole('checkbox', { name: 'All' }).check();
+  await button(page, 'Delete 4...').click();
+  await yes(page);
+  await expect(inMedia(page)).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Pictures and videos' }).getByRole('alert')).toHaveText(
+    'The card cannot be written.',
+  );
+  expect(server.media).toHaveLength(1);
+});
+
+test('a video is still shown as recorded while the connection is bad', async ({ page, open }) => {
+  await open('/camera', 'lying');
+  await button(page, 'Record video').click();
+  const item = button(page, /^Recording video, 0:\d\d$/);
+  await expect(item).toBeVisible();
+  const asked = page.waitForEvent('requestfailed', (request) => request.url().endsWith('/api/v1/video'));
+  await page.route('**/api/v1/video', (route) => route.abort());
+  await asked;
+  await page.waitForTimeout(500);
+  await expect(item).toBeVisible();
 });
