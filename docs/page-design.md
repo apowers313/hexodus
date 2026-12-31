@@ -712,8 +712,10 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
   lies down each knee is above the leg's second servo. Buttons would also move under the mouse.
 - The arm is one part here, in the pose it is carried in: from above two of its servos lie exactly over
   each other. Its servos are drawn from the side, on its own screen. The camera hangs over it, and a click there opens the camera.
-- **"Temperatures" above the drawing** shows every servo in the color of its temperature, from blue (20 C)
-  over yellow to red (80 C), with the number beside it. The arm lies below the body as a row of its servos.
+- **Every temperature stands on a patch of its color**, on every screen and in every sentence: from blue (20 C or colder)
+  over nearly white (50 C) to red (80 C or hotter), the same for a servo and for the computer. Limits are marks and signs,
+  never the color. Lines over time and bars have the color of their value.
+- **"Temperatures" above the drawing** shows every servo in the color of its temperature, with the number beside it. The arm lies below the body as a row of its servos.
   From the first limit on, the number stands on the yellow diamond of a Caution, from the second on the red
   triangle of a Warning, so nobody has to tell colors apart. "?" with a dashed outline means that there is no
   fresh value. The scale below has both pairs of limits marked and says what happens there. The choice

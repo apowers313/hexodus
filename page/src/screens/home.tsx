@@ -5,6 +5,7 @@ import { BodyPicture } from '../ui/body.tsx';
 import { LinkRow, Seg } from '../ui/buttons.tsx';
 import { Temperatures } from '../ui/heat.tsx';
 import { ModelBox } from '../ui/model-box.tsx';
+import { temps } from '../ui/temp.tsx';
 import { PartsList } from '../ui/values.tsx';
 import { Open } from '../ui/buttons.tsx';
 import { api } from '../robot/api.ts';
@@ -88,7 +89,7 @@ export function Home() {
           <section className="block">
             <h2>Recent activity</h2>
             {history.log.slice(0, 2).map((e, i) => (
-              <LinkRow key={`${e.at} ${i}`} label={e.text} value={timeText(e.at)} to="/log" />
+              <LinkRow key={`${e.at} ${i}`} label={temps(e.text)} value={timeText(e.at)} to="/log" />
             ))}
           </section>
         )}

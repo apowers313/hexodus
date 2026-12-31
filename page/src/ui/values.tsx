@@ -19,6 +19,7 @@ import {
 import { type App, useApp, useFeed } from './app.ts';
 import { Mark, Open } from './buttons.tsx';
 import { EndVideo } from './video.tsx';
+import { temps } from './temp.tsx';
 import { cameraOf, nearestTo, scannerOf } from './pictures.tsx';
 
 export type Topic =
@@ -233,7 +234,7 @@ export function PartsList({ lit, setLit }: { lit: string; setLit: (part: string)
             aria-label={`${name}: ${value}. What this means.`}
             onClick={(e) => ask(topic, e.currentTarget)}
           >
-            <span>{value}</span>
+            <span>{temps(value)}</span>
           </button>
           {level && <Mark level={level} />}
         </li>
@@ -258,12 +259,12 @@ function Explain({ topic }: { topic: Topic }) {
     <>
       <h2>
         {title}
-        <b>{dark && topic !== 'state' ? NONE : value}</b>
+        <b>{dark && topic !== 'state' ? NONE : temps(value)}</b>
       </h2>
       {dark ? (
         <p>{blind(app.view) ? 'The robot is not responding.' : 'The control board does not answer.'}</p>
       ) : (
-        what && <div>{what}</div>
+        what && <div>{typeof what === 'string' ? temps(what) : what}</div>
       )}
       {!dark && how && <p className="how">{how}</p>}
       {to && <Open to={to}>{`Open ${name ?? title}`}</Open>}
@@ -317,7 +318,7 @@ function useAbout(topic: Topic): About {
         ...CHECK,
       ];
     case 'faults':
-      return ['Faults', faultCount(faultList), faultList.map((f) => <p key={f.key}><b>{upper(f.level)}:</b> {`${f.title}. ${f.more}`}</p>), undefined, '/faults']; // prettier-ignore
+      return ['Faults', faultCount(faultList), faultList.map((f) => <p key={f.key}><b>{upper(f.level)}:</b> {temps(`${f.title}. ${f.more}`)}</p>), undefined, '/faults']; // prettier-ignore
     case 'video':
       return [
         'Video',

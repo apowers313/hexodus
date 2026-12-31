@@ -155,7 +155,7 @@ export const Row = ({ label, children }: { label: string; children: ReactNode })
     <span>{children}</span>
   </div>
 );
-export function LinkRow({ label, value, to }: { label: string; value?: ReactNode; to: string }) {
+export function LinkRow({ label, value, to }: { label: ReactNode; value?: ReactNode; to: string }) {
   const { go } = useApp();
   return (
     <button type="button" className="line" onClick={() => go(to)}>

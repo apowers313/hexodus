@@ -6,6 +6,7 @@ import { isDown, upper } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
 import { Button, Hold } from '../ui/buttons.tsx';
 import { Sign } from '../ui/signs.tsx';
+import { temps } from '../ui/temp.tsx';
 import { timeText } from './home.tsx';
 import { short } from './legs.tsx';
 import { LieFirst } from './settings.tsx';
@@ -47,7 +48,7 @@ function Servos({ servos }: { servos: Servo[] }) {
                       {s.result === 'attention' && <Sign name="caution" />}
                       {WORDS[s.result]}
                     </span>
-                    {s.result === 'attention' && <p>{s.text}</p>}
+                    {s.result === 'attention' && <p>{temps(s.text)}</p>}
                   </li>
                 ))}
               </ul>
@@ -67,14 +68,14 @@ function Result({ check }: { check: SelfCheck }) {
   return (
     <>
       <h2>Last check{check.time && `, ${timeText(Date.parse(check.time))}`}</h2>
-      {check.ended && <p>{check.ended}</p>}
+      {check.ended && <p>{temps(check.ended)}</p>}
       <p role="status">
         {[failed > 0 && `${failed} failed`, `${passed} passed`, missed > 0 && `${missed} not checked`]
           .filter(Boolean)
           .join(', ')}
       </p>
       {check.notes.map((note) => (
-        <p key={note}>{note}</p>
+        <p key={note}>{temps(note)}</p>
       ))}
       {passed > 0 && (
         <p className="soft">
