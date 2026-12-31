@@ -291,11 +291,11 @@ class Core final : public EventSink {
     Time seen_at = 0;
   };
   std::vector<Spared> spared_;
-  JointSet mute_;                  // said to be silent since a servo or the motion sensor was last heard
-  bool power_doubted_ = false;     // until a servo answers again
-  Time look_until_ = 0;            // how long to wait at most to learn whether they still hold
-  JointSet unheard_;               // did not answer the last time it was asked
-  JointSet known_silent_;          // since they last answered this was acted on
+  JointSet mute_;               // said to be silent since a servo or the motion sensor was last heard
+  bool power_doubted_ = false;  // until a servo answers again
+  Time look_until_ = 0;         // how long to wait at most to learn whether they still hold
+  JointSet unheard_;            // did not answer the last time it was asked
+  JointSet known_silent_;       // since they last answered this was acted on
 
   bool board_heard_ = false;  // since the start or the last silence
   bool started_ = false;      // the first look at all joints is over

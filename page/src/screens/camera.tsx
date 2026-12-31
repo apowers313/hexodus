@@ -12,12 +12,6 @@ import { RecordVideo } from '../ui/video.tsx';
 const CENTER: [number, number] = [0.5, 0.5];
 const COLOR = { color: 'jpeg' } as const;
 const DEPTH = { depth: 'raw' } as const;
-interface Taken {
-  url: string;
-  file: string;
-  /** Media has it too */
-  kept: boolean;
-}
 
 export function Camera() {
   const app = useApp();
