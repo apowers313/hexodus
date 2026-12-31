@@ -133,7 +133,6 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     if (isLeft(id)) leftAt = performance.now();
     controls.letGo(id, `key ${place}`);
   };
-  const stepsOf = (id: string) => (isWalk(id) && controls.seeing ? controls.shown.steps : 1);
   const mousedown = (e: MouseEvent) => {
     // a mouse click leaves the keyboard on no button, so that Space can never press it again
     if (!within(e.target, BUTTON)) return;
@@ -144,7 +143,7 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     const el = within(e.target, '[data-act]');
     const id = el?.dataset['act'];
     if (!el || !id || e.button || button) return;
-    if (controls.press(id, 'mouse', stepsOf(id))) button = { el, id };
+    if (controls.press(id, 'mouse', isWalk(id) && controls.seeing ? controls.shown.steps : 1)) button = { el, id };
   };
   const pointermove = (e: PointerEvent) => {
     // the release never came, as after something of the system lay over the page
@@ -158,8 +157,8 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     const goes = within(e.target, '[data-go]')?.dataset['go'];
     const act = within(e.target, '[data-act]')?.dataset['act'];
     if (goes) controls.go(goes);
-    // Enter, or a screen reader: a press without a release
-    else if (act && e.detail === 0 && controls.press(act, 'click', stepsOf(act))) controls.letGo(act, 'click');
+    // Enter, or a screen reader: a press without a release is one step
+    else if (act && e.detail === 0 && controls.press(act, 'click')) controls.letGo(act, 'click');
   };
   const contextmenu = (e: MouseEvent) => {
     forget(); // an open menu may keep the release of a key from the page

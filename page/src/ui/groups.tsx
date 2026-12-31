@@ -136,12 +136,12 @@ export function BodyGroup() {
       <div className="g4">
         {height ? <Act id="body-up" word="raise" /> : <i />}
         <i />
-        {pitch ? <Act id="body-forward" word="front" /> : <i />}
+        {pitch ? <Act id="body-forward" word="tilt front" /> : <i />}
         <i />
         {height ? <Act id="body-down" word="lower" /> : <i />}
-        {roll ? <Act id="body-left" word="left" /> : <i />}
-        {pitch ? <Act id="body-back" word="back" /> : <i />}
-        {roll && <Act id="body-right" word="right" />}
+        {roll ? <Act id="body-left" word="tilt left" /> : <i />}
+        {pitch ? <Act id="body-back" word="tilt back" /> : <i />}
+        {roll && <Act id="body-right" word="tilt right" />}
       </div>
       {(roll ?? pitch) && (
         <div className="goes">
@@ -243,7 +243,7 @@ export function Strip() {
           <b>Click this page to use the keys again.</b>
         ) : (
           <>
-            <b>Hold</b> a key or a button to move, let go to stop. <kbd>Shift</kbd> fast. <kbd>Esc</kbd> <kbd>Space</kbd>{' '}
+            <b>Hold</b> a key or a button to move, let go to stop. <kbd>Shift</kbd> fast. <kbd>Esc</kbd> or <kbd>Space</kbd>{' '}
             STOP
           </>
         )}

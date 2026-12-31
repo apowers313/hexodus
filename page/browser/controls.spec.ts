@@ -244,6 +244,18 @@ test.describe('on Drive', () => {
       });
   }
 
+  test('the keyboard comes to no button that moves the robot by itself', async ({ page, server }) => {
+    const wishes = listen(server);
+    await page.keyboard.press('?');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Enter'); // closes it
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await ended(server, wishes);
+    expect(wishes.filter(moves)).toEqual([]);
+    await expect(page.locator('[data-act]:focus, [data-go]:focus')).toHaveCount(0);
+  });
+
   /** One key as another keyboard layout reports it. */
   const send = (page: Page, type: 'keydown' | 'keyup', key: string, code: string) =>
     page.evaluate(
@@ -312,14 +324,6 @@ test.describe('on Drive', () => {
       await expect(page.locator('.pressed')).toHaveCount(0);
       await ended(server, wishes);
     }
-  });
-  test('Enter on a walking button makes as many steps as a click', async ({ page, server }) => {
-    await page.getByRole('button', { name: '3', exact: true }).click();
-    await act(page, 'walk-forward').focus();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('.runbox')).toContainText('of 3');
-    await page.keyboard.press(' ');
-    await expect.poll(() => server.robot.status).toBe('stopped');
   });
   test('a drag ends when the mouse comes back with its button up', async ({ page, server }) => {
     const wishes = listen(server);

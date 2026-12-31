@@ -235,7 +235,7 @@ export function Frame({ children, start = false }: { children: ReactNode; start?
   useEffect(() => {
     main.current?.scrollTo(0, 0);
   }, [path]);
-  // When the control that had the keyboard is gone, the next step gets it; not after a mouse click, which leaves it nowhere.
+  // When the control that had the keyboard is gone, the next step gets it, but nothing that moves the robot; not after a mouse click, which leaves it nowhere.
   const had = useRef<Element | null>(null);
   useEffect(() => {
     const forget = () => (had.current = null);
@@ -248,7 +248,7 @@ export function Frame({ children, start = false }: { children: ReactNode; start?
       return;
     }
     if (!had.current || had.current.isConnected || !document.hasFocus()) return;
-    const next = document.querySelector<HTMLElement>('.panel .b, .ctl .mv:not(.off), .next .b');
+    const next = document.querySelector<HTMLElement>('.panel .b, .strip button, .next .b');
     if (next && !next.closest('[inert]')) {
       next.focus({ preventScroll: true });
       had.current = null;
