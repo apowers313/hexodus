@@ -749,11 +749,11 @@ void Core::judge_nobody(Time now) {
   }
   const Time since = nobody_since_.value_or(now);
   nobody_since_ = since;
-  if (!nobody_sounded_ && now - since >= robot_.lie_down_after) {
+  if (!nobody_sounded_ && now - since >= lie_down_after_) {
     nobody_sounded_ = true;
     play(Chime::sleep, now, kSoundAlone);
   }
-  if (now - since >= robot_.lie_down_after + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
+  if (now - since >= lie_down_after_ + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
 }
 
 // ---------------------------------------------------------------- stop, lease, permission

@@ -111,4 +111,7 @@ Robot make_robot(const nlohmann::json& file, const nlohmann::json& settings);
 // [[at, hertz, seconds], ...]. Throws when it is no such list, or when the buzzer or the ear could not follow.
 Tune read_tune(const nlohmann::json& notes);
 
+// Seconds that a robot may be told to stand with nobody in control.
+constexpr bool may_stand_alone(double seconds) { return seconds >= 10 && seconds <= 600; }
+
 }  // namespace rospider::guard

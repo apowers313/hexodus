@@ -203,7 +203,7 @@ void join(Robot& robot, const json& file, const json& settings) {
   if (settings.at("owner").at("robot") != robot.name) throw std::runtime_error("they are for another robot");
   robot.power = power(file.at("power").at(settings.at("owner").at("power").get<std::string>()));
   const double alone = settings.at("owner").value("lie_down_after", robot.lie_down_after);
-  if (!(alone >= 10 && alone <= 600)) throw std::runtime_error("lie_down_after must be 10 to 600");
+  if (!may_stand_alone(alone)) throw std::runtime_error("lie_down_after must be 10 to 600");
   robot.lie_down_after = alone;
   const json warning = settings.at("owner").value("battery_warning", json(robot.battery_warning));
   if (!warning.is_number_integer() || warning < 5 || warning > 50)

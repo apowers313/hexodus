@@ -39,6 +39,7 @@ constexpr auto kTypes = std::to_array<std::pair<std::string_view, Type>>({
     {"stop", Type::stop},
     {"show", Type::show},
     {"try_chime", Type::try_chime},
+    {"lie_down_after", Type::lie_down_after},
     {"lock", Type::lock},
     {"plan", Type::plan},
 });
@@ -378,6 +379,10 @@ Command read(Door door, Type type, Fields& fields) {
         throw Wrong("notes");
       }
       if (command.notes.empty()) throw Wrong("notes");
+      break;
+    case Type::lie_down_after:
+      command.seconds = real(fields.need("seconds"), "seconds");
+      if (!may_stand_alone(command.seconds)) throw Wrong("seconds");
       break;
     case Type::plan:
       command.lease = fields.text("lease", is_lease);

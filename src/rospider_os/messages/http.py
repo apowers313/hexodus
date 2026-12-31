@@ -266,7 +266,7 @@ class RobotInfo(Message):
     round_seconds: float
     max_speed: Maybe[Vector] = None
     max_tilt: float  # radians
-    lie_down_after: float  # seconds that it stands with nobody in control
+    lie_down_after: float  # seconds that it stands with nobody in control; what counts now
     battery: Maybe[BatteryLimits] = None
     joints: list[JointInfo]
     legs: list[LegInfo]
@@ -437,6 +437,12 @@ class SetBatteryWarning(Request):
     """POST settings/battery-warning."""
 
     percent: Annotated[int, Field(ge=5, le=50)]
+
+
+class SetLieDownAfter(Request):
+    """POST settings/lie-down-after."""
+
+    seconds: Annotated[float, Field(ge=10, le=600)]
 
 
 class TiltCalibration(Request):

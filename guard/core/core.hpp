@@ -254,6 +254,7 @@ class Core final : public EventSink {
   Rounds rounds_;
   std::map<ClientNumber, Client> clients_;
   Notes::Found found_;
+  double lie_down_after_ = robot_.lie_down_after;  // the page may set another one while this runs
 
   Status status_ = Status::not_known;
   bool stopped_ = false;                 // a stop is latched

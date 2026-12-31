@@ -325,6 +325,25 @@ async def test_the_battery_warning_is_set_on_the_page_and_counts_after_a_restart
     assert settings.join_and_store().owner.battery_warning == 25
 
 
+async def test_the_time_to_lie_down_is_set_on_the_page_and_counts_at_once(robot: Robot) -> None:
+    page = await robot.page()
+    for wrong in (9.9, 601, "20", None):
+        assert _code(await page.post("settings/lie-down-after", json={"seconds": wrong})) == "bad_message"
+    for client in (robot.client(KEY), robot.client(ASSISTANT)):
+        assert _code(await client.post("settings/lie-down-after", json={"seconds": 20})) == "not_allowed"
+    assert (await page.post("settings/lie-down-after", json={"seconds": 300})).status_code == 204
+    assert robot.guard.of("lie_down_after")[-1]["seconds"] == 300
+    now = http.RobotInfo.model_validate_json((await page.get("robot")).content)
+    assert now.lie_down_after == 300 and settings.join_and_store().owner.lie_down_after == 300
+
+    # A guard that starts again has read an older file. It hears it anew, without anybody asking.
+    told = len(robot.guard.of("lie_down_after"))
+    for lines, _ in list(robot.guard.open.values()):
+        await lines.close()
+    await until(lambda: len(robot.guard.of("lie_down_after")) > told)
+    assert robot.guard.of("lie_down_after")[-1]["seconds"] == 300
+
+
 TILT = {"acceleration": [0.1, 0.0, 9.8], "turn": [0.0, 0.01, 0.0]}
 
 

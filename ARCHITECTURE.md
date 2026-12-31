@@ -1260,6 +1260,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `allow_assistant`; `end_permission`; `lock` | `seen`, `client`; nothing; nothing |
 | `stop` | `reason`?; on `web.sock` also `by`?, for a Stop that came over HTTP |
 | `try_chime` | `notes`: a list of [when it begins, hertz, seconds]; plays them once. Only `web` may, for a signed-in page. `not_supported` with `sounds = false`, `busy` while a chime of the robot plays |
+| `lie_down_after` | `seconds`, 10 to 600: how long the robot stands with nobody in control. Only `web` may, when the owner has set it on the page. It counts at once and until the guard ends; `web` tells it again to each guard that starts. A time that is over already still leaves the 2 seconds of the melody |
 | `show` | `text`: at most 18 ASCII characters for the second line of the robot's display. The guard writes the first line, the state, itself, and clears the second when this connection closes |
 | `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`?, `walked`?, `walking`? |
 
@@ -1739,6 +1740,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET chimes`; `POST chimes` | when the robot is heard, with which notes, and the chimes to choose from; another one for a situation, `{"situation":"ready","chime":"C6:0.2 G6:0.4"}` or `"off"`. Counts from the next start | page |
 | `POST chimes/check`, `POST chimes/play` | the notes of a chime or what is wrong with it; lets the robot play it once, `busy` while it plays one of its own | page |
 | `POST settings/battery-warning` | below which charge the robot warns, `{"percent":10}`; counts from the next start | page |
+| `POST settings/lie-down-after` | how long the robot stands with nobody in control, `{"seconds":60}`; counts at once | page |
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
 | `POST calibration` | stores the tilt sensor's rest values; refused unless stopped with motors off | page |
 | `GET self-check`; `POST self-check`, `self-check/end` | how the check of the servos goes on, or what the last one found; start it (lying, nobody in control); end it in order | page |
@@ -1896,7 +1898,7 @@ Later layers win over earlier ones, except that limits can only get tighter:
 | Board file, robot file | in the release | release |
 | Calibration (10.5) | `/var/lib/rospider/web/calibration.toml` | `web`: the tilt sensor. Joints: by hand, on a terminal |
 | Owner's file | `/etc/rospider/robot.toml` | owner |
-| Set on the page | `/var/lib/rospider/web/page.toml`: only `battery_warning` and `[chimes]`, each only while it differs from the owner's file. A damaged one is ignored | `web` |
+| Set on the page | `/var/lib/rospider/web/page.toml`: only `battery_warning`, `lie_down_after` and `[chimes]`, each only while it differs from the owner's file. A damaged one is ignored | `web` |
 | Secrets | `/etc/rospider/secrets/`, one file per use | setup service; `web` for password, program key and sign-in cookies |
 
 - A mistake is refused with file, line, reason and allowed range. Unknown names are mistakes. Nothing is guessed. The last good settings stay in use, as a whole, so that page and sensors work; page and system log name the line. **The guard refuses to arm until it is corrected**, because the refused file may hold a limit the owner has just tightened.

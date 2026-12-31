@@ -460,6 +460,12 @@ export interface SetChime {
   chime: string;
 }
 /**
+ * POST settings/lie-down-after.
+ */
+export interface SetLieDownAfter {
+  seconds: number;
+}
+/**
  * POST setup, only while the robot has no password. On a network `code` and `password`; the answer signs in.
  * On the robot's own Wi-Fi `password` and the Wi-Fi to join; the answer comes before the robot leaves.
  */

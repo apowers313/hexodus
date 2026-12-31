@@ -62,7 +62,7 @@ test('sets below which charge the robot warns', async ({ page, open, server }) =
   await open('/settings/robot', 'lying');
   const field = page.getByLabel('Warn when the battery is below (%)');
   await expect(field).toHaveValue('10');
-  const save = page.getByRole('button', { name: 'Save' });
+  const save = page.getByRole('button', { name: 'Save' }).first();
   for (const wrong of ['4', '51', '10.5', '']) {
     await field.fill(wrong);
     await save.click();
@@ -77,6 +77,24 @@ test('sets below which charge the robot warns', async ({ page, open, server }) =
   await expect(page.locator('.toast')).toHaveText('Reconnected');
   await expect(field).toHaveValue('25');
   await expect(page.getByText('Saved: 25%.')).toHaveCount(0);
+});
+test('sets how long the robot stands with nobody in control, and it counts at once', async ({ page, open, server }) => {
+  await open('/settings/robot', 'lying');
+  const field = page.getByLabel('Lie down when nobody is in control for (seconds)');
+  const save = page.locator('form', { has: field }).getByRole('button', { name: 'Save' });
+  await expect(field).toHaveValue('10');
+  for (const wrong of ['9', '601']) {
+    await field.fill(wrong);
+    await save.click();
+    await expect(page.locator('form .err')).toHaveText('Enter a number from 10 to 600.');
+  }
+  expect(server.robot.info.lie_down_after).toBe(10);
+  await field.fill('300');
+  await save.click();
+  await expect(page.getByText('Saved. The robot now lies down after 300 s.')).toBeVisible();
+  expect(server.robot.info.lie_down_after).toBe(300);
+  await page.getByRole('button', { name: 'Safety rules' }).click();
+  await expect(page.getByText('Nobody in control for 300 s')).toBeVisible();
 });
 test('chooses a chime, turns one off, and hears it here and on the robot', async ({ page, open, server }) => {
   await page.addInitScript(() => {
@@ -197,13 +215,13 @@ test('what is used comes first: buttons over the check, the settings file closed
   for (const name of ['Check system', 'Restart programs', 'Shut down...'])
     await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Safety rules' }).click();
-  await expect(page.getByText('the time before it lies down, are set in the')).toBeVisible();
+  await expect(page.getByText('The time before it lies down is set on the page Robot settings.')).toBeVisible();
   const joint = page.getByText('Left front hip (servo 5)');
   await expect(joint).toBeHidden();
   await page.getByText('How far each joint moves').click();
   await expect(joint).toBeVisible();
   await page.getByRole('button', { name: 'Robot settings' }).click();
-  await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(2);
   await expect(page.getByText('speed.x')).toBeHidden();
   await page.getByText("All settings in the robot's settings file").click();
   await expect(page.getByText('They are changed in the file /etc/rospider/robot.toml')).toBeVisible();

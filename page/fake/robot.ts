@@ -250,7 +250,8 @@ export class FakeRobot {
     }
     const alone = this.isUp() && !this.holder && !this.play && this.status !== 'stopped' && this.status !== 'settling';
     if (!alone) this.nobodySince = now;
-    else if (now - this.nobodySince > NOBODY) this.beginLieDown({ kind: 'guard', name: 'guard' }, 'nobody');
+    else if (now - this.nobodySince > this.info.lie_down_after)
+      this.beginLieDown({ kind: 'guard', name: 'guard' }, 'nobody');
   }
   private isUp = () => this.holding.some(Boolean);
   private stands = () => this.posture === 'standing' && this.isUp();
@@ -782,7 +783,7 @@ export class FakeRobot {
       ...(this.playing && { playing: this.playing }), ...(holder && { holder }), ...(this.last_end && { last_end: this.last_end }),
       ...(this.permission && { permission: this.permission }), ...(this.last_stop && { last_stop: this.last_stop }),
       warnings: this.warnings(), cannot,
-      ...(alone && waited > 1 && { lie_down_in: Math.max(0, NOBODY - waited) }),
+      ...(alone && waited > 1 && { lie_down_in: Math.max(0, this.info.lie_down_after - waited) }),
       battery: this.info.battery ? { voltage: this.volts, judged: this.volts, ...(this.charge() !== undefined && { charge: this.charge() }), taken: now - 0.3 } : {},
       imu: Array.from({ length: 5 }, (_, i) => [now - i * 0.02, 0.01, -0.02, 0, 0.1, -0.05, 9.81] as [number, number, number, number, number, number, number]),
       ...(this.wish && this.status === 'moving' && { wish: { velocity: this.wish.velocity, pose: this.wish.pose, joints: { ...this.armNow(), ...this.wish.joints }, within: 0.5 } }),

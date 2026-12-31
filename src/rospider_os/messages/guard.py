@@ -196,6 +196,13 @@ class TryChime(Command):
     notes: Annotated[list[tuple[NoteBegin, Hertz, NoteSeconds]], Field(min_length=1, max_length=32)]
 
 
+class LieDownAfter(Command):
+    """The shared connection of the web program only: the owner set this on the page. It counts until the guard ends."""
+
+    t: Literal["lie_down_after"]
+    seconds: Annotated[float, Field(ge=10, le=600)]  # that the robot stands with nobody in control
+
+
 class Lock(Command):
     t: Literal["lock"]
 
@@ -422,7 +429,8 @@ WebCommand = Annotated[
     | ClearStop
     | WebStop
     | Show
-    | TryChime,
+    | TryChime
+    | LieDownAfter,
     Field(discriminator="t"),
 ]
 WatchCommand = Annotated[Hello | Stop, Field(discriminator="t")]

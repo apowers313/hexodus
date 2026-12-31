@@ -36,7 +36,7 @@ The first release, 0.1.0.
   - The part with the gripper is called the arm. Names in programs stay: `limb_yaw`, `rest_limb`, `limb_controller/follow_joint_trajectory`.
 - A robot with a servo that does not answer stops, lies down once and lets go. You can also ask it to lie down. A calibration of the tilt sensor that was not taken at rest is refused.
 - Nothing has to be calibrated. **Set level** on the page is there for repairs. It replaced a calibration by hand: `JointCalibration`, `Calibration.joints` and `JointInfo.zero` are gone.
-- A robot that stands with nobody in control lies down after 60 seconds. `lie_down_after` in the owner's settings changes that: 10 to 600.
+- A robot that stands with nobody in control lies down after 60 seconds. Set another time under **Settings**, **Robot settings**, or as `lie_down_after` in the owner's settings: 10 to 600. What is set on the page counts at once.
 - The robot warns when its battery is below 10 percent. Set another percentage under **Settings**, **Robot settings**, or as `battery_warning` in the owner's settings: 5 to 50. When it refuses to walk and lies down for its battery does not change with it.
 - Six chimes, one for each situation: ready after switching on, lies down to sleep, about to move, battery low, has to lie down now, something is wrong. What the page asks for stays silent. [What they mean](docs/how-to/sounds.md).
   - Change each one or turn it off, under **Settings**, **Sounds**, or in the table `[chimes]` of the owner's settings: `ready`, `sleep`, `about_to_move`, `battery_low`, `must_lie_down`, `something_wrong`. `sounds = false` silences all.

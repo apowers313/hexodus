@@ -162,12 +162,14 @@ Core::Refusal Core::check_kind(const Client& client, const Command& command) con
   Refusal no = {error::not_allowed, {}, {}, {}};
   const auto field = [](const char* name) { return Refusal{error::not_allowed, name, {}, {}}; };
   if (client.door == Door::web && !client.speaks)
-    return command.type == Type::show || command.type == Type::try_chime || command.type == Type::end_permission
+    return command.type == Type::show || command.type == Type::try_chime || command.type == Type::lie_down_after ||
+                   command.type == Type::end_permission
                ? Refusal{}
                : no;
   switch (command.type) {
     case Type::show:
     case Type::try_chime:
+    case Type::lie_down_after:
       return no;
     case Type::take:
       if (command.from_other && !page) return field("from_other");
@@ -303,6 +305,14 @@ void Core::command(Client& client, const Command& command, Time now) {
       return;
     case Type::try_chime:
       try_chime(client, command, now);
+      return;
+    case Type::lie_down_after:
+      lie_down_after_ = command.seconds;
+      // Not without its melody, also when the new time is over already, or when the old one was.
+      if (nobody_since_) nobody_since_ = std::max(*nobody_since_, now - lie_down_after_);
+      if (nobody_sounded_ && chime_ == Chime::sleep) silence();
+      nobody_sounded_ = false;
+      done(client, command, now);
       return;
     case Type::lock:
       if (const auto why = refuse(Action::lock)) {

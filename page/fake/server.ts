@@ -548,6 +548,9 @@ export class FakeServer {
       case 'POST settings/battery-warning':
         this.batteryWarning = Number(body.percent);
         return;
+      case 'POST settings/lie-down-after':
+        robot.info = { ...robot.info, lie_down_after: Number(body.seconds) };
+        return;
       case 'GET chimes':
         return chimes(this.chimesNow, this.chimes, this.sounds);
       case 'POST chimes':

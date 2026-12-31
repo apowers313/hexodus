@@ -18,6 +18,7 @@ from rospider_os.messages.guard import (
     EndPermission,
     Event,
     GuardHello,
+    LieDownAfter,
     Result,
     Show,
     State,
@@ -103,6 +104,8 @@ class Shared:
         self.boot = ""
         self.joints: list[str] = []  # in the order of all lists with one value a joint
         self.cleared = 0  # how often a stop was, or may have been, cleared
+        self.lie_down_after: float | None = None  # every guard hears it: its own file may be older
+        self._telling: asyncio.Task[None] | None = None
         self.on_state: list[Callable[[State, str], None]] = []  # with the line as it came
 
     @property
@@ -140,6 +143,7 @@ class Shared:
             self._lines, self.boot, self.joints = lines, hello.boot, hello.joints
             self.cleared += 1  # perhaps while we were not connected
             log.info("Connected to the guard")
+            self._telling = asyncio.create_task(self.tell_lie_down_after())
             while True:
                 self._take(await read(lines))
         finally:
@@ -212,6 +216,13 @@ class Shared:
 
     async def show(self, text: str) -> None:
         await self.ask(Show, t="show", text=text)
+
+    async def tell_lie_down_after(self) -> None:
+        if self.lie_down_after is not None:
+            try:
+                await self.ask(LieDownAfter, t="lie_down_after", seconds=self.lie_down_after)
+            except Refused as refused:  # there is none now; the next one hears it
+                log.warning("The guard was not told when the robot lies down: %s", refused)
 
     async def try_chime(self, notes: Notes) -> None:
         await self.ask(TryChime, t="try_chime", notes=notes)

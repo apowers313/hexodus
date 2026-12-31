@@ -1013,6 +1013,43 @@
     ]
    }
   },
+  "/api/v1/settings/lie-down-after": {
+   "post": {
+    "summary": "Post Lie Down After",
+    "description": "How long the robot stands with nobody in control before it lies down by itself. It counts at once.",
+    "operationId": "post_lie_down_after_api_v1_settings_lie_down_after_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetLieDownAfter"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
   "/api/v1/chimes": {
    "get": {
     "summary": "Get Chimes",
@@ -3350,6 +3387,23 @@
     "title": "SetChime",
     "type": "object"
    },
+   "SetLieDownAfter": {
+    "additionalProperties": false,
+    "description": "POST settings/lie-down-after.",
+    "properties": {
+     "seconds": {
+      "maximum": 600,
+      "minimum": 10,
+      "title": "Seconds",
+      "type": "number"
+     }
+    },
+    "required": [
+     "seconds"
+    ],
+    "title": "SetLieDownAfter",
+    "type": "object"
+   },
    "SetUp": {
     "additionalProperties": false,
     "description": "POST setup, only while the robot has no password. On a network `code` and `password`; the answer signs in.\nOn the robot's own Wi-Fi `password` and the Wi-Fi to join; the answer comes before the robot leaves.",
@@ -3697,6 +3751,9 @@
      },
      "walked": {
       "$ref": "#/components/schemas/Walked"
+     },
+     "walking": {
+      "$ref": "#/components/schemas/Walking"
      },
      "gripped": {
       "type": "boolean",
@@ -4249,6 +4306,34 @@
     ],
     "title": "Walked",
     "description": "How far the walk with this number is, by calculation: a foot that slips is not noticed."
+   },
+   "Walking": {
+    "properties": {
+     "velocity": {
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array",
+      "maxItems": 3,
+      "minItems": 3,
+      "title": "Velocity"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "velocity"
+    ],
+    "title": "Walking",
+    "description": "The walk that goes on, as the gait does it."
    },
    "Warn": {
     "properties": {

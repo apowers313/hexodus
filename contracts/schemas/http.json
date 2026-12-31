@@ -1807,6 +1807,23 @@
    "title": "SetChime",
    "type": "object"
   },
+  "SetLieDownAfter": {
+   "additionalProperties": false,
+   "description": "POST settings/lie-down-after.",
+   "properties": {
+    "seconds": {
+     "maximum": 600,
+     "minimum": 10,
+     "title": "Seconds",
+     "type": "number"
+    }
+   },
+   "required": [
+    "seconds"
+   ],
+   "title": "SetLieDownAfter",
+   "type": "object"
+  },
   "SetUp": {
    "additionalProperties": false,
    "description": "POST setup, only while the robot has no password. On a network `code` and `password`; the answer signs in.\nOn the robot's own Wi-Fi `password` and the Wi-Fi to join; the answer comes before the robot leaves.",
