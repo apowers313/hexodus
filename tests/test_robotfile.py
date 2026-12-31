@@ -10,6 +10,7 @@ import pytest
 from rospider_os import robotfile
 from rospider_os.paths import TREE
 from rospider_os.robotfile import Leg, RobotFile, __main__, as_json, describe, load, load_robot
+from rospider_os.robotfile.model import Power
 from rospider_os.tomlfile import FileRefused
 
 FILES = [*sorted(TREE.glob("robots/*/robot.toml")), *sorted(TREE.glob("tests/robots/*/robot.toml"))]
@@ -155,6 +156,18 @@ def test_mistake_is_told_with_its_line(old: str, tmp_path: Path) -> None:
         line -= 1
     assert mistake.line == line
     assert __main__.main(["check", str(path)]) == 1
+
+
+def test_the_charge_begins_where_the_robot_must_lie_down_and_rises_to_100() -> None:
+    robot = load_robot("rospider")
+    battery = robot.power["lipo-3s"]
+    assert battery.charge and battery.charge[0] == (battery.lie_down, 0) and battery.drop
+    given = battery.model_dump()
+    for wrong in ([(9.5, 0), (12.6, 100)], [(9.6, 0), (12.6, 90)], [(9.6, 0), (11.5, 50), (11.4, 60), (12.6, 100)]):
+        with pytest.raises(ValueError, match="charge must rise"):
+            Power.model_validate(given | {"charge": wrong})
+    with pytest.raises(ValueError, match="only a battery"):
+        Power.model_validate({"battery": False, "drop": {"holding": 0.1, "walking": 0.4}})
 
 
 def test_command_line(tmp_path: Path) -> None:

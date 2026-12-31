@@ -227,6 +227,10 @@ def test_a_setup_file_that_cannot_be_read_leaves_the_page_off(folders: Path) -> 
     assert read_setup() is None
 
 
+def test_wifi_strength_in_words() -> None:
+    assert [computer.bars(dbm) for dbm in (-40, -60, -61, -67, -68, -75, -76, -95)] == [4, 4, 3, 3, 2, 2, 1, 1]
+
+
 def test_computer(tmp_path: Path) -> None:
     here = computer.Computer("Test", tmp_path)
     first, second = here.info(), here.info()

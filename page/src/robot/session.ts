@@ -71,12 +71,14 @@ export async function begin(told: Told): Promise<Session> {
   });
   void api.stops().then((stops) => history.readStops(stops, live.view.hello?.name), () => undefined); // prettier-ignore
 
+  let asking = false; // over a weak Wi-Fi an answer may take longer than the time to the next question
   const askComputer = () => {
-    if (lost(live.view) || document.hidden) return;
-    void api.computer().then((c) => (computer = c), () => (computer = undefined)); // prettier-ignore
+    if (asking || lost(live.view) || document.hidden) return;
+    asking = true;
+    void api.computer().then((c) => (computer = c), () => (computer = undefined)).finally(() => (asking = false)); // prettier-ignore
   };
   askComputer();
-  const timer = setInterval(askComputer, 5000);
+  const timer = setInterval(askComputer, 2000);
   const seen = () => live.setVisible(!document.hidden);
   document.addEventListener('visibilitychange', seen);
   // a Stop that nobody confirmed goes on after the page was loaded anew

@@ -56,6 +56,8 @@ export class FakeServer {
   /** what a check of the system finds wrong, by the name of the item */
   wrong: Record<string, [text: string, fix: string]> = {};
   stopsReceived = 0;
+  /** texts for the small display */
+  displayed: string[] = [];
   calibrated: Calibration[] = [];
 
   private readonly names = new Map<string, string>();
@@ -352,8 +354,11 @@ export class FakeServer {
           load: 0.34,
           memory: [2.1e9, 4e9],
           storage: [18e9, 29e9],
-          network: { name: 'home-wifi', signal: -54, addresses: ['192.0.2.50'] },
+          network: { name: 'home-wifi', signal: -54, bars: 4, addresses: ['192.0.2.50'] },
         };
+      case 'POST display':
+        this.displayed.push(String(body['text']));
+        return undefined;
       case 'POST stop':
         this.stopsReceived++;
         if (this.guardSilent) throw new Wrong('guard_silent');

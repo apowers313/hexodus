@@ -18,7 +18,7 @@ from typing import Any, cast
 
 import uvicorn
 
-from rospider_os import paths, settings
+from rospider_os import clock, paths, settings
 from rospider_os.messages import Refusal
 from rospider_os.messages.guard import State
 from rospider_os.messages.update import SetupResult
@@ -106,12 +106,13 @@ async def _tidy(web: Web) -> None:
         await asyncio.sleep(TIDY_SECONDS)
 
 
-async def _show(web: Web) -> None:
+async def show_address(web: Web) -> None:
     while True:
         found = list((await asyncio.to_thread(addresses)).values())
         for text in display.lines(web.info.name, found, web.setup):
+            own, until = web.own_text  # sent again each time, because a guard that restarts has forgotten it
             with contextlib.suppress(Refusal):  # the guard is away: it is shown when it is back
-                await web.shared.show(text)
+                await web.shared.show(own if clock.now() < until else text)
             await asyncio.sleep(DISPLAY_SECONDS)
 
 
@@ -188,7 +189,11 @@ async def serve(loopback: int | None = None) -> None:
         notify("READY=1")
         log.info("Ready: %s%s", local, f" and http://127.0.0.1:{loopback}" if loopback is not None else "")
 
-    beside = [_alive, web.shared.run, *(partial(work, web) for work in (_tidy, _show, _first_check, spare_the_battery))]
+    beside = [
+        _alive,
+        web.shared.run,
+        *(partial(work, web) for work in (_tidy, show_address, _first_check, spare_the_battery)),
+    ]
     async with asyncio.TaskGroup() as group:
         tasks = [group.create_task(ready()), *(group.create_task(_lasting(work)) for work in beside)]
         try:

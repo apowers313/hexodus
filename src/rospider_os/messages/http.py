@@ -57,7 +57,8 @@ class SessionInfo(Message):
 
 class NetworkInfo(Message):
     name: Maybe[str] = None  # of the Wi-Fi network
-    signal: Maybe[int] = None  # dBm
+    signal: Maybe[int] = None  # dBm, as the Wi-Fi card receives the access point. Left out: no Wi-Fi
+    bars: Maybe[Annotated[int, Field(ge=1, le=4)]] = None  # the same in words: 1 weak, 2 fair, 3 good, 4 strong
     addresses: list[str]
 
 
@@ -73,6 +74,13 @@ class ComputerInfo(Message):
     memory: tuple[int, int]  # bytes: available, all
     storage: tuple[int, int]  # bytes: free, all
     network: Maybe[NetworkInfo] = None
+
+
+class DisplayText(Request):
+    """POST display: the second line of the robot's small display, in place of its name and address."""
+
+    text: Annotated[str, Field(pattern=r"^[ -~]{0,18}$")]  # empty: ends the text before
+    seconds: Annotated[float, Field(gt=0, le=3600)] = 10  # then name and address return
 
 
 class ProgramKey(Message):

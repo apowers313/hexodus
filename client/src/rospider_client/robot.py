@@ -12,7 +12,7 @@ from typing import Any, Self
 from rospider_client import model
 from rospider_client.errors import ConnectionLost, ControlLost, HeldByOther, OutOfLimits, Refused, RobotError
 from rospider_client.link import Lease, Link, find_address, find_key
-from rospider_client.model import Description, Event, Moved, State, Velocity
+from rospider_client.model import Computer, Description, Event, Moved, State, Velocity
 from rospider_client.own_body import OwnBody
 from rospider_client.path import WITHIN, JointPath, check_joints, shortest
 from rospider_client.sensors import Camera, Lidar, Sensor
@@ -104,6 +104,15 @@ class Robot:
     def now(self) -> float:
         """The robot's clock; on the robot equal to time.monotonic()."""
         return self._link.now()
+
+    def computer(self) -> Computer:
+        """Temperature, load, memory, storage and Wi-Fi of the computer in the robot. Not for the assistant's key."""
+        return model.computer(self._link.http("GET", "computer").json())
+
+    def display(self, text: str, seconds: float = 10) -> None:
+        """Up to 18 plain characters on the small display, in place of name and address, which then return. "" ends it.
+        Needs no control. Not for the assistant's key."""
+        self._link.http("POST", "display", {"text": text, "seconds": seconds})
 
     # ------------------------------------------------------------ sensors
 

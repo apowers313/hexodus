@@ -22,7 +22,8 @@ json test_robot() {
                 {"seconds": 0.5, "joints": {"leg_a": 0.0, "leg_b": 0.0, "leg_c": 0.0}}],
       "lie_down": [{"seconds": 1.0, "joints": {"leg_a": 0.7, "leg_b": 0.7, "leg_c": 0.7, "hand": 0.1}}],
       "rest_limb": [{"seconds": 0.5, "joints": {"hand": 0.1}}]},
-    "power": {"pack": {"battery": true, "refuse_walk": 10.0, "lie_down": 9.6, "unlock": 11.1, "power_off": 9.3},
+    "power": {"pack": {"battery": true, "refuse_walk": 10.0, "lie_down": 9.6, "unlock": 11.1, "power_off": 9.3,
+                       "charge": [[9.6, 0], [11.0, 10], [11.5, 50], [12.6, 100]], "drop": {"holding": 0.1, "walking": 0.4}},
               "bench": {"battery": false}}})");
   for (const char* name : {"leg_a", "leg_b", "leg_c", "hand"}) {
     const bool hand = std::string(name) == "hand";

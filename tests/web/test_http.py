@@ -4,6 +4,7 @@ import asyncio
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -11,15 +12,15 @@ from fastapi.routing import APIRoute
 from tests.web.fakes import ASSISTANT, KEY, OWNER_FILE, PASSWORD, Robot, until
 
 from rospider_os import clock, errors, paths, settings
-from rospider_os.messages import HTTP, http
+from rospider_os.messages import HTTP, Refusal, http
 from rospider_os.messages.sensors import SensorItem
-from rospider_os.web import openapi
-from rospider_os.web.__main__ import spare_the_battery
+from rospider_os.web import __main__, openapi
+from rospider_os.web.__main__ import show_address, spare_the_battery
 from rospider_os.web.app import Web, create_app
 
 NEW = "another long password"
 # What the table of section 12.3 says: who besides a signed-in page.
-PROGRAM_TOO = {"GET /computer"}
+PROGRAM_TOO = {"GET /computer", "POST /display"}
 ASSISTANT_TOO = {
     "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "POST /stop", "GET /sensors/{name}/{kind}",
 }  # fmt: skip
@@ -54,7 +55,7 @@ async def test_who_may_do_what(robot: Robot) -> None:
             continue
         address = path[1:].format(name="camera", kind="color", action="restart")
         for who, client in clients.items():
-            answer = await client.request(method, address)
+            answer = await client.request(method, address, json={"text": "Hello"} if path == "/display" else None)
             allowed = who != "nobody" and (name in ASSISTANT_TOO or (who == "program" and name in PROGRAM_TOO))
             wanted = "" if allowed else "not_signed_in" if who == "nobody" else "not_allowed"
             code = _code(answer) if answer.is_error else ""
@@ -103,6 +104,30 @@ async def test_state_and_robot(robot: Robot) -> None:
     assert urdf.text.startswith("<") and "xml" in urdf.headers["content-type"]
     computer = http.ComputerInfo.model_validate_json((await program.get("computer")).content)
     assert computer.title == "Laptop or test server" and computer.memory[0] < computer.memory[1]
+
+
+async def test_a_text_on_the_display_stays_for_its_time(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(__main__, "DISPLAY_SECONDS", 0.05)
+    task = asyncio.create_task(show_address(robot.web))
+    shown = lambda: [m["text"] for m in robot.guard.of("show")]  # noqa: E731
+    await until(lambda: len(shown()) > 1)
+    program = robot.client(KEY)
+    assert (await program.post("display", json={"text": "Hello", "seconds": 0.5})).status_code == 204
+    await asyncio.sleep(0.3)
+    assert shown()[-3:] == ["Hello"] * 3, "name and address wait, and a guard that restarted gets the text again"
+    await until(lambda: shown()[-1] != "Hello")
+    assert (await program.post("display", json={"text": "Again", "seconds": 60})).status_code == 204
+    assert (await program.post("display", json={"text": ""})).status_code == 204
+    await until(lambda: shown()[-1] not in ("Again", ""))
+    for wrong in ({"text": "x" * 19}, {"text": "Gr\u00fc\u00dfe"}, {"text": "x", "seconds": 0}, {}):
+        assert (await program.post("display", json=wrong)).status_code == 400
+    with monkeypatch.context() as away:
+        away.setattr(robot.web.shared, "show", AsyncMock(side_effect=Refusal("guard_silent")))
+        assert (await program.post("display", json={"text": "Lost", "seconds": 60})).is_error
+    before = len(shown())
+    await until(lambda: len(shown()) > before + 2)
+    assert "Lost" not in shown(), "a text that was refused does not hide name and address"
+    task.cancel()
 
 
 async def test_own_build_is_said(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:

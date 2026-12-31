@@ -22,6 +22,7 @@ from websockets.sync.connection import Connection
 
 from fake_robot import KEY, FakeRobot
 from rospider_client import (
+    Battery,
     ConnectionLost,
     Control,
     ControlLost,
@@ -86,6 +87,15 @@ def test_state_and_description(robot: Robot, served: FakeRobot) -> None:
     assert np.isnan(state.joints.measured[0])
     assert state.joints.commanded.shape == (len(about.joints),)
     assert state.imu.acceleration[0].tolist() == [0.0, 0.0, 9.8]
+
+
+def test_battery_computer_and_display(robot: Robot, served: FakeRobot) -> None:
+    assert robot.state().battery == Battery(voltage=11.4, charge=48)
+    computer = robot.computer()
+    assert (computer.temperature, computer.load, computer.memory) == (61.0, 0.3, (2e9, 4e9))
+    assert (computer.wifi, computer.signal, computer.bars) == ("home", -54, 4)
+    robot.display("Hello", seconds=3)
+    assert served.displayed == [("Hello", 3)]
 
 
 @pytest.mark.parametrize(("rate", "rounds"), [(30, 30), (10, 10), (20, 20)])

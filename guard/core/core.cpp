@@ -228,7 +228,15 @@ void Core::imu(const ImuSample& sample) {
     if (list->size() < 64) list->push_back(sample);
 }
 
-void Core::battery(double volts, Time taken) { health_.battery.add(volts, taken); }
+void Core::battery(double volts, Time taken) {
+  const auto& speed = wish_.velocity;
+  const bool walks = armed_ && status_ == Status::moving && std::ranges::any_of(speed, [](double v) { return v != 0; });
+  const Power& power = robot_.power;
+  health_.battery.add(volts, taken,
+                      walks                               ? power.drop_walking
+                      : health_.force() == Force::holding ? power.drop_holding
+                                                          : 0);
+}
 
 void Core::supply(Supply supply) {
   const Supply before = health_.supply();

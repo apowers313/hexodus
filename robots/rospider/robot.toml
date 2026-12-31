@@ -491,6 +491,12 @@ refuse_walk = 10.0
 lie_down = 9.6
 unlock = 11.1
 power_off = 9.3
+# Volts at rest -> percent. The middle of two sources, which differ by at most 5 points: the measured curve of ten lithium polymer
+# cells (Chen and Rincon-Mora 2006, https://rincon-mora.gatech.edu/publicat/jrnls/tec05_batt_mdl.pdf, equation 2; they were
+# charged to 4.1 V, counted here as 92 percent) and a table of the trade (https://voltagebasics.com/lithium-polymer-battery-voltage-chart/).
+# 0 is lie_down. Not measured on this pack; what the board shows for a full one is not known either.
+charge = [[9.6, 0], [10.55, 4], [10.83, 6], [11.02, 9], [11.16, 18], [11.24, 26], [11.32, 34], [11.41, 44], [11.52, 53], [11.66, 62], [11.84, 72], [12.05, 81], [12.3, 90], [12.6, 100]]
+drop = { holding = 0.15, walking = 0.40 }  # volts lost under load, measured on one robot on the floor
 
 [power.bench-supply]
 battery = false

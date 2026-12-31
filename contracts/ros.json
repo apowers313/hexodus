@@ -9,6 +9,7 @@
   "commanded_joint_states": "sensor_msgs/msg/JointState",
   "commanded_pose": "geometry_msgs/msg/PoseStamped",
   "imu/data_raw": "sensor_msgs/msg/Imu",
+  "imu/data": "sensor_msgs/msg/Imu",
   "battery_state": "sensor_msgs/msg/BatteryState",
   "odom": "nav_msgs/msg/Odometry",
   "tf": "tf2_msgs/msg/TFMessage",

@@ -119,6 +119,13 @@ class Sensor(FileModel):
     )  # radians, counterclockwise from ahead: what the robot's own body hides
 
 
+class Drop(FileModel):
+    """Volts that the battery loses while the servos hold, and while the robot walks."""
+
+    holding: Annotated[float, Field(ge=0, le=3)]
+    walking: Annotated[float, Field(ge=0, le=3)]
+
+
 class Power(FileModel):
     """Volts, each judged over 10 s (10.4). A supply that is not a battery has none."""
 
@@ -128,6 +135,8 @@ class Power(FileModel):
     lie_down: float | None = None
     unlock: float | None = None
     power_off: float | None = None
+    charge: list[Range] | None = None  # volts at rest and percent, both rising from (lie_down, 0) to 100
+    drop: Drop | None = None
 
     @model_validator(mode="after")
     def _complete(self) -> Self:
@@ -135,8 +144,15 @@ class Power(FileModel):
         values = [v for v in needed if v is not None]
         if self.battery and (len(values) < len(needed) or values != sorted(values)):
             raise ValueError("a battery needs power_off < lie_down < refuse_walk < unlock")
-        if not self.battery and values:
-            raise ValueError("only a battery has thresholds")
+        if not self.battery and (values or self.charge or self.drop):
+            raise ValueError("only a battery has thresholds, a charge and a drop")
+        if self.charge is not None and (
+            len(self.charge) < 2
+            or self.charge[0] != (self.lie_down, 0)
+            or self.charge[-1][1] != 100
+            or any(a[0] >= b[0] or a[1] >= b[1] for a, b in pairwise(self.charge))
+        ):
+            raise ValueError("charge must rise from [lie_down, 0] to [volts, 100]")
         return self
 
 

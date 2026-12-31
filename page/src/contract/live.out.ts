@@ -108,6 +108,7 @@ export interface Warn {
 export interface Battery {
   voltage?: number;
   judged?: number;
+  charge?: number;
   taken?: number;
 }
 export interface WishInForce {

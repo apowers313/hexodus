@@ -82,8 +82,23 @@ def test_battery_says_what_is_not_measured() -> None:
     battery = convert.battery(state(), True)
     assert battery.voltage == pytest.approx(11.4) and battery.present
     assert all(map(math.isnan, (battery.percentage, battery.current, battery.charge, battery.temperature)))
+    assert convert.battery(state(battery={"voltage": 11.4, "charge": 48}), True).percentage == pytest.approx(0.48)
     assert math.isnan(convert.battery(state(BARE), True).voltage)
     assert not convert.battery(state(), False).present
+
+
+def test_tilt_becomes_an_orientation_without_heading() -> None:
+    samples = [(10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 9.8)]
+    level = convert.tilt(state(tilt=[0.0, 0.0], imu=samples))
+    assert level and (level.orientation.w, level.orientation_covariance[8]) == (1.0, 1e6)
+    roll, pitch = 0.3, -0.5
+    turned = convert.tilt(state(tilt=[roll, pitch], imu=samples))
+    assert turned
+    q = turned.orientation
+    assert math.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x**2 + q.y**2)) == pytest.approx(roll)
+    assert math.asin(2 * (q.w * q.y - q.z * q.x)) == pytest.approx(pitch)
+    assert math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y**2 + q.z**2)) == pytest.approx(0)
+    assert convert.tilt(state(BARE)) is None
 
 
 def test_walked_distance_turns_with_the_robot_and_grows_uncertain() -> None:

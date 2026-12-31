@@ -20,6 +20,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `GET /api/v1/robot` | What this robot is and has. | page or program key |
 | `GET /api/v1/robot/urdf` | The drawing of the robot. | page or program key |
 | `GET /api/v1/computer` | The computer in the robot. | page or program key |
+| `POST /api/v1/display` | Shows a text on the robot's small display for some seconds, in place of its name and address. | page or program key |
 | `POST /api/v1/stop` | Stop. Answered when the stop is latched, which is before the robot is at rest. | page or program key |
 | `GET /api/v1/sensors/{name}/{kind}` | The newest item of a sensor. Left out, `as` is jpeg for color, table for computed kinds, else raw. | page or program key |
 | `GET /api/v1/settings` | The settings in use with their origin, and the mistakes for which a file was refused. | page |

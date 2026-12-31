@@ -5,6 +5,7 @@ export type Http = unknown;
 export interface Battery {
   voltage?: number;
   judged?: number;
+  charge?: number;
   taken?: number;
 }
 /**
@@ -58,6 +59,7 @@ export interface ComputerInfo {
 export interface NetworkInfo {
   name?: string;
   signal?: number;
+  bars?: number;
   addresses: string[];
 }
 /**
@@ -78,6 +80,16 @@ export interface ControlEnd {
 export interface Party {
   kind: 'page' | 'program' | 'ros' | 'assistant' | 'button' | 'guard';
   name: string;
+}
+/**
+ * POST display: the second line of the robot's small display, in place of its name and address.
+ */
+export interface DisplayText {
+  text: string;
+  /**
+   * @default 10
+   */
+  seconds?: number;
 }
 /**
  * Body of every refused request.

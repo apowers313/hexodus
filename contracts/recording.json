@@ -105,6 +105,13 @@
        "title": "Judged",
        "type": "number"
       },
+      "charge": {
+       "default": null,
+       "maximum": 100,
+       "minimum": 0,
+       "title": "Charge",
+       "type": "integer"
+      },
       "taken": {
        "default": null,
        "minimum": 0,
