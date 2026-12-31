@@ -458,7 +458,7 @@ data it uses, how it is calculated, and how old it is.
 | Camera | frames per second, measured; live picture; which pictures it offers; age of the last picture; where it points |
 | Lidar | nearest object, distance and direction; turns per second, measured; what it cannot see |
 | Tilt sensor | tilt forward and sideways; heading; turn rate |
-| Battery | voltage as the safety program judges it (over 10 s); the two levels it is judged against; charger plugged in or not. No percentage until one has been measured |
+| Battery | voltage as the safety program judges it (over 10 s); the two levels it is judged against; charge in percent, about; charger plugged in or not |
 | Computer | temperature; processor load; memory; free storage, also as hours of recording; board model |
 | Network | signal; network name; address |
 | Program | state; since when; restarts today; memory; what it holds or serves; last lines of its log |
@@ -559,7 +559,9 @@ dialog or sheet covers it.
 | State | always | shape and word: "Standing"; section 11.2 | its explanation |
 | Who is in control | only when it is not this computer | mark and "Laptop", "Program gait-test" or "Assistant" | its explanation |
 | Connection | always | signal mark; the delay as a number only from 200 ms: "420 ms", amber | its explanation |
-| Battery | always | mark and "11.4 V" | its explanation |
+| Battery | always | meter and "43%"; volts while no percentage is known | its explanation, with the volts |
+| Wi-Fi | while the robot uses it; not on a window under 480 wide | arcs, one to four; no text | its explanation, with name and dBm |
+| Tilt | while it is known; not in the bar of two lines | small level and "2 deg" | its explanation, with both directions |
 | Faults | only when one is active | shape of the worst level, and the count | the list of active faults |
 | Recording | only while one runs | mark and "02:14" | its explanation |
 | Stop | always | "STOP" | nothing; it acts |
@@ -690,7 +692,7 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 | stopped, banner open; no connection | no card: the banner has the actions |
 
 - **The parts list** has one value a row and no "OK": Legs "58 C" (the warmest servo), Limb "Rest",
-  Camera "11 fps", Lidar "0.42 m ahead", Tilt "2 deg", Battery "11.4 V", Computer "61 C", Network
+  Camera "11 fps", Lidar "0.42 m ahead", Tilt "2 deg", Battery "43%, 11.4 V", Computer "61 C", Network
   "Strong". Limits are in each explanation: "Walking stops at 10.0 V."
 - Below it: "Faults" ("1 active"; else how many "since this page opened", because the page knows no others), "Robot details", and "Recent activity", the last
   two lines of the log.
@@ -1501,8 +1503,8 @@ Times and thresholds are the stack's where it gives one, and starting values oth
 
 ### 12.3 Low battery
 
-Voltage is judged over 10 s, so a dip under load triggers nothing. The bar shows the same number
-the rule uses.
+Voltage is judged over 10 s, so a dip under load triggers nothing. The explanation and the messages show the same
+volts the rule uses.
 
 | Level | When | The robot | The page |
 |---|---|---|---|
@@ -1511,7 +1513,7 @@ the rule uses.
 | Warning | under 9.6 V for 10 s | sounds, lies down, motors off until 11.1 V or more over 10 s | "Battery empty" in the bar; "Charge the battery" in the banner; the robot's buzzer |
 | Warning, lying | under 9.3 V for 5 minutes | sounds, shuts its computer down | "Computer is off. Now use the power switch." |
 
-No percentage is shown until one has been measured on this pack. "Servo power off" is a different
+The percentage is about right, not exact, and 0% is where the robot has lain down for it. "Servo power off" is a different
 state and is never shown as an empty battery.
 
 ### 12.4 Overheating servo

@@ -862,6 +862,8 @@ After such a halt the 10 s without anybody in control begin again, so the robot 
 | Guard restarted while walking | Section 9.6 |
 | The guard is told to end, by a shutdown or a restart of its service | If servos hold: end the lease, play the ending, sound 2 s (5 s after a person's Stop), lie down from the stored list, let go, exit. If all are limp, the supply is off or the board is silent: exit at once. Just after a start it first finds out which of these holds |
 
+**The charge** is worked out by the guard alone, so that everybody shows the same number. It rules nothing: the rules use the volts. How: [sensors](docs/reference/sensors.md#how-the-charge-is-worked-out).
+
 The robot file alone says what is fitted. A joint without a temperature entry has no temperature rule, and the page shows this as a Caution. An expected part that is missing refuses arming.
 
 Because a missing `motion` latches nothing while the robot stands still, restarting `motion` alone is enough to try a changed gait.
@@ -1070,6 +1072,8 @@ refuse_walk = 10.0
 lie_down = 9.6
 unlock = 11.1
 power_off = 9.3
+charge = [[9.6, 0], [11.52, 53], [12.6, 100]]  # shortened: volts at rest -> percent, from 0 at lie_down
+drop = { holding = 0.15, walking = 0.40 }       # volts lost under load; both may be left out
 [power.bench-supply]
 battery = false
 
@@ -1224,7 +1228,7 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 
 **State** says what the robot does and what it can do now:
 
-- `status` (`watching`, `ready`, `moving`, `settling`, `stopped`, `lying_down`, `not_known`), `force`, `posture`, `supply`; `tilt`, roll and pitch as the guard judges them; `playing` while a stored motion runs; `holder`; `last_end` (why the holder before lost control); `permission`; `last_stop`; `warnings` with code, joint and value; `battery`; the new IMU samples; the `wish` in force; the `gamepad`.
+- `status` (`watching`, `ready`, `moving`, `settling`, `stopped`, `lying_down`, `not_known`), `force`, `posture`, `supply`; `tilt`, roll and pitch as the guard judges them; `playing` while a stored motion runs; `holder`; `last_end` (why the holder before lost control); `permission`; `last_stop`; `warnings` with code, joint and value; `battery` with `voltage`, `judged` (mean of 10 s) and `charge` (percent, about; left out while it is not known); the new IMU samples; the `wish` in force; the `gamepad`.
 - `lie_down_in`: seconds until the robot lies down by itself.
 - Values per joint, as arrays in the order that `hello` gives: `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`. Limits and targets use angles corrected by the calibration, everywhere outside the driver.
 - `gripped`: the gripper holds something, as motion last reported it; false when it is limp.
@@ -1450,7 +1454,8 @@ the Zenoh transport lacks them.
 | `commanded_joint_states` | topic | `sensor_msgs/JointState` | once a round | reliable 5 | ros-bridge |
 | `commanded_pose` | topic | `geometry_msgs/PoseStamped`: height and tilt in force. The height is not a number until one was asked for after arming | on change | reliable 1, kept | ros-bridge |
 | `imu/data_raw` | topic | `sensor_msgs/Imu`, no orientation | about 114/s | reliable 10 | ros-bridge |
-| `battery_state` | topic | `sensor_msgs/BatteryState`; what is not measured is "not a number" | 1/s | reliable 1, kept | ros-bridge |
+| `imu/data` | topic | `sensor_msgs/Imu` with roll and pitch as the guard judges them; the heading is not known, so its uncertainty is huge | once a round | reliable 5 | ros-bridge |
+| `battery_state` | topic | `sensor_msgs/BatteryState`, `percentage` from 0 to 1; what is not measured is "not a number" | 1/s | reliable 1, kept | ros-bridge |
 | `odom` | topic | `nav_msgs/Odometry`, an estimate from `moved`; the uncertainty grows with the distance | once a round | reliable 5 | ros-bridge |
 | `/tf`, `/tf_static` | topic | `tf2_msgs/TFMessage`: `odom` to `base_link`, joints, sensors | once a round; once | ROS defaults | ros-bridge; `robot_state_publisher` |
 | `robot_description` | topic | `std_msgs/String` | once | reliable 1, kept | `robot_state_publisher` |
@@ -1599,7 +1604,8 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET state`, `GET stops` | state; last stops with reasons | page or key |
 | `GET robot` | name, `round_seconds`, joints (limits and zero point in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, battery thresholds, largest tilt, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named limb poses, sensors with their kinds, release and interface version | page or key |
 | `GET robot/urdf` | the drawing | page or key |
-| `GET computer` | the board: temperature, load, memory, storage, time since its start, whether the clock is set, network | page or key |
+| `GET computer` | the board: temperature, load, memory, storage, time since its start, whether the clock is set, network with the strength of the Wi-Fi in dBm and in `bars` from 1 to 4 | page or key |
+| `POST display` | a text of up to 18 characters on the second line of the small display, for `seconds` in place of name and address; an empty one ends it | page or key |
 | `POST stop` | Stop | page or key |
 | `GET sensors/{name}/{kind}?as=...` | one item; the body is its bytes, the answer line of 11.6 stands in the header `Robot-Item` | page or key |
 | `GET settings` | settings with their origin, secrets left out; the line and reason of a mistake | page |

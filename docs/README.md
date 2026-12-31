@@ -41,6 +41,7 @@ New here? Begin with the first tutorial. None of the four needs a robot.
 |---|---|
 | Python | [`rospider_client`](interfaces/rospider_client/__init__.pyi) for programs, [`rospider_os.motion`](interfaces/rospider_motion/__init__.pyi) for gaits, [15 examples](../client/examples) |
 | [ROS 2](reference/ros.md) | topics, services, actions |
+| [Sensors, display, lights, buttons](reference/sensors.md) | what the robot has, and where to read it |
 | [Web interface](reference/web.md) | for programs in other languages |
 | [Tools of the assistant](reference/assistant-tools.md) | |
 | [Settings](reference/settings.md) | what `/etc/rospider/robot.toml` may hold |
