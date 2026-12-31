@@ -10,6 +10,7 @@ A mistake in it is told with its line, and the robot does not move until it is c
 | `robot` |  | a name | must be given | Name of the folder in robots/ that describes this robot. |
 | `board` |  | a name | must be given | Name of the folder in boards/ for the computer in it. |
 | `power` |  | a name | must be given | What feeds the servos; the robot file lists the names. A battery has thresholds of voltage. |
+| `sounds` |  | true, false | true | Whether the robot beeps before it moves without an order from the page, and when a battery is empty. Without them it waits as long, in silence. The control board itself also beeps below 9.6 V. |
 | `limits.walk_speed` | m/s | tighter than the robot file | robot file | Highest speed of the body forward, back and sideways. |
 | `limits.turn_speed` | rad/s | tighter than the robot file | robot file | Highest turning speed of the body. |
 | `limits.joints` | rad | tighter than the robot file | robot file | Lowest and highest angle of single joints. |

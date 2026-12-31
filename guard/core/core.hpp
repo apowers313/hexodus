@@ -142,10 +142,15 @@ class Core final : public EventSink {
   std::optional<JointIndex> still_moving(Waiting& waiting) const;
   void finish_waiting(Time now);
   void cancel_waiting(const Refusal& why, Time now);
-  // Holds every joint where it is (10.3, rule 2). One outside its limits is taken only to lie down.
+  // Holds every joint where it is (10.3, rule 2). One outside its limits is taken only to lie down, or to stand up from
+  // lying (rule 9).
   bool adopt_targets(Refusal& why, bool to_lie_down, Time now);
   void arm(const Holder& holder, Time now);
   void wake(JointIndex joint);
+  JointSet spare(Time now);
+  double told(JointIndex joint) const;  // the target as the servo gets it
+  std::optional<JointIndex> outside() const;
+  double notice() const { return lying_by_ && lying_by_->kind == "page" ? 0 : kSoundShort; }  // before a lie-down
   void forget(const JointSet& joints);
   bool must_come_down() const;
   void begin_lying(std::string_view reason, double sound, bool limb_only, Time now);
@@ -206,6 +211,8 @@ class Core final : public EventSink {
   bool wants_plans() const;
   Posture posture() const;
   bool in_posture(const std::vector<Step>& list) const;
+  static constexpr double kSoundShort = 0.5;  // s of sound before a movement that no page asked for
+
   JointSet all() const;
   JointSet told_to_hold() const;
   std::string_view line_of_status() const;
@@ -273,8 +280,17 @@ class Core final : public EventSink {
   JointSet to_pin_, pinned_;       // joints far from their target: to be held, and held, where they are
   std::vector<int> limp_unasked_;  // readings in a row
   Time hold_again_until_ = 0;      // something moved a joint at rest: until then all targets are sent again
-  JointSet unheard_;               // did not answer the last time it was asked
-  JointSet known_silent_;          // since they last answered this was acted on
+  struct Spared {                  // an arm joint at rest (10.3, rule 13)
+    double asked = 0;              // its target
+    Time since = 0;                // when that last changed
+    double by = 0;                 // how far from it the servo is told to stay instead
+    bool tried = false;            // once for each target
+    double seen = 0;               // the last reading but one, or the last
+    Time seen_at = 0;
+  };
+  std::vector<Spared> spared_;
+  JointSet unheard_;       // did not answer the last time it was asked
+  JointSet known_silent_;  // since they last answered this was acted on
 
   bool board_heard_ = false;  // since the start or the last silence
   bool started_ = false;      // the first look at all joints is over

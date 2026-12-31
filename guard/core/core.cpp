@@ -24,7 +24,9 @@ constexpr double kLevelFor = 2;
 constexpr double kNobody = 10;
 constexpr double kSoundAlone = 2;   // before the robot moves by itself
 constexpr double kSoundPerson = 5;  // the same after a person's stop
-constexpr double kSoundShort = 0.5;
+constexpr double kBeep = 0.1;       // one for each second of those
+constexpr double kSpareAfter = 1;   // at rest, after which a servo should have arrived
+constexpr double kSame = 1e-4;      // radians: rounding on the way to the walking program and back
 constexpr double kAssistantMoves = 10;
 constexpr double kHelloWithin = 5;
 constexpr double kNotesCount = 5;  // how old a walk may be that a restarted guard finishes
@@ -64,7 +66,8 @@ Core::Core(const Robot& robot, BoardDriver& driver, Outbox& out, Notes& notes, S
       player_(robot),
       limiter_(robot),
       found_(notes.read(robot.joints.size())),
-      limp_unasked_(robot.joints.size()) {
+      limp_unasked_(robot.joints.size()),
+      spared_(robot.joints.size()) {
   rounds_.set_first(found_.round);
   if (found_.stop) {  // at once, so that a stop in the first moments is weighed against it
     stopped_ = true;
@@ -300,17 +303,18 @@ void Core::begin_round(Time now, bool at_once) {
   pass_on_assistant(now);
   check_waiting(now);
   const Angles before = player_.targets();
-  const JointSet joints = advance(now) & known_;
-  const Angles wanted = player_.targets();
+  JointSet joints = advance(now) & known_;
+  joints |= spare(now);
+  Angles wanted = player_.targets();
+  for (JointIndex j = 0; j < wanted.size(); ++j) wanted[j] = told(j);
 
   JointSet changed;
-  const SafeTargets safe =
-      limiter_.check({rounds_.number(), player_.targets(), joints}, health_, rounds_.number(), changed);
+  const SafeTargets safe = limiter_.check({rounds_.number(), wanted, joints}, health_, rounds_.number(), changed);
   JointSet moving;
   for (const SafeTargets::Target& target : safe.targets()) {
     health_.told_to_hold(target.joint, now);
-    player_.set_target(target.joint, target.angle);
-    moving[target.joint] = std::abs(target.angle - before[target.joint]) > 1e-6;
+    if (changed[target.joint]) player_.set_target(target.joint, target.angle);
+    moving[target.joint] = std::abs(player_.targets()[target.joint] - before[target.joint]) > 1e-6;
   }
   if (changed.any()) {
     JointIndex first = 0;
@@ -738,7 +742,7 @@ void Core::settled(Time now) {
   const bool lie = lie_when_settled_;
   hold_everything();
   status_ = stopped_ ? Status::stopped : Status::watching;
-  if (lie && !stopped_) begin_lying("", kSoundShort, false, now);
+  if (lie && !stopped_) begin_lying("", notice(), false, now);
 }
 
 // ---------------------------------------------------------------- commands that wait
@@ -827,7 +831,7 @@ void Core::finish_waiting(Time now) {
     case Waiting::For::lie_down:
       why = refuse(Action::lie_down);
       if (why || !adopt_targets(why, true, now)) break;
-      begin_lying("", kSoundShort, false, now);
+      begin_lying("", notice(), false, now);
       break;
     case Waiting::For::clear_stop:
       why = refuse(Action::clear_stop);
@@ -858,6 +862,7 @@ void Core::finish_waiting(Time now) {
 
 bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   Angles angles = player_.targets();
+  const bool lying = posture() == Posture::lying && !robot_.stand.empty();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const Joint& joint = robot_.joints[j];
     const auto& measured = health_.joint(j).position;
@@ -865,10 +870,12 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
       why = {error::joint_silent, joint.name, {}, {}};
       return false;
     }
-    if (!known_[j] || std::abs(angles[j] - *measured) > joint.keep_within) angles[j] = *measured;
+    // One that was spared keeps its target, or the arm would sink a little with every arming.
+    if (!known_[j] || (std::abs(angles[j] - *measured) > joint.keep_within && !spared_[j].tried)) angles[j] = *measured;
     if (to_lie_down) continue;  // from where it is: the way down leads inside
     const double inside = std::clamp(angles[j], joint.low, joint.high);
     if (std::abs(angles[j] - inside) > joint.keep_within) {
+      if (lying) continue;  // so does standing up from there
       why = {error::outside_limits, joint.name, Range{joint.low, joint.high}, {}};
       return false;
     }
@@ -889,6 +896,60 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
     health_.clear_errors(j);  // they belong to the targets before
   }
   return true;
+}
+
+// A joint that is held beyond its limits. Only standing up and lying down bring it inside (10.3, rule 9).
+std::optional<JointIndex> Core::outside() const {
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const double target = player_.targets()[j];
+    if (known_[j] && (target < robot_.joints[j].low - kSame || target > robot_.joints[j].high + kSame)) return j;
+  }
+  return std::nullopt;
+}
+
+double Core::told(JointIndex joint) const {
+  const Joint& j = robot_.joints[joint];
+  const double target = player_.targets()[joint];
+  return std::clamp(target + spared_[joint].by, std::min(target, j.low), std::max(target, j.high));
+}
+
+// A servo that stands a count or two short of its target pushes for ever and gets hot. At rest an arm joint is told to
+// stay where it stands. Only the servo learns that: for everybody else the target remains what was asked for, and the
+// distance is measured from there. So the arm cannot creep, however often this happens: a joint is never told to be
+// farther than `keep_within` from what was asked for. If its load draws it down farther, it gets its target back, and
+// keeps it until another one is asked for.
+JointSet Core::spare(Time now) {
+  JointSet send;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    if (!robot_.spared[j]) continue;
+    Spared& spared = spared_[j];
+    const JointHealth& joint = health_.joint(j);
+    const double target = player_.targets()[j];
+    if (!known_[j] || !joint.should_hold || joint.holding != true || !joint.position) {
+      spared = {target, now};
+      continue;
+    }
+    if (std::abs(target - spared.asked) > kSame) {  // on its way: `by` stays, so that the step is as planned
+      spared.asked = target;
+      spared.since = now;
+      spared.tried = false;
+      continue;
+    }
+    if (!spared.tried) spared.by = 0;  // what is left from the target before
+    send.set(j);                       // the driver sends only what is new
+    if (now - spared.since < kSpareAfter || joint.taken <= spared.since || joint.taken == spared.seen_at) continue;
+    const double off = *joint.position - target;
+    const bool rests = spared.seen_at > spared.since && std::abs(*joint.position - spared.seen) < kSame;
+    spared.seen = *joint.position;
+    spared.seen_at = joint.taken;
+    if (spared.tried) {
+      if (std::abs(off) > robot_.joints[j].keep_within) spared.by = 0;
+    } else if (rests && std::abs(off) > kRounding && std::abs(off) <= robot_.joints[j].keep_within) {
+      spared.by = off;
+      spared.tried = true;
+    }
+  }
+  return send;
 }
 
 // The servo may be limp: its next target must reach it, even if it is the one it had.
@@ -1238,7 +1299,9 @@ void Core::end(Time now) {
   }
 }
 
-void Core::sound(double seconds, Time /*now*/) { driver_.sound({seconds}); }
+void Core::sound(double seconds, Time /*now*/) {
+  if (robot_.sounds) driver_.sound({kBeep, std::max(1, static_cast<int>(std::lround(seconds)))});
+}
 
 // ---------------------------------------------------------------- posture
 
@@ -1270,7 +1333,7 @@ Posture Core::posture() const {
 }
 
 bool Core::wants_plans() const {
-  if (!robot_.walks || gave_up_plans_ || last_plan_lease_.empty()) return false;
+  if (!robot_.walks || gave_up_plans_ || last_plan_lease_.empty() || outside()) return false;
   // In the last round of an ending no plan could be at rest in time: it would be for the round after.
   if (status_ == Status::settling) return !restart_ending_ && (!end_by_ || rounds_.number() < *end_by_);
   return armed_ && (status_ == Status::ready || (status_ == Status::moving && playing_ == Playing::nothing));

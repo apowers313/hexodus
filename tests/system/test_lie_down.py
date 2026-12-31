@@ -11,6 +11,7 @@ from tests.motion.test_geometry import LEGS, ROBOT
 from rospider_os.motion.geometry import into_body
 from rospider_os.robotfile import load_robot
 from rospider_os.sim import Simulation
+from rospider_os.sim.body import COUNT
 from rospider_os.sim.engine import mujoco
 
 pytestmark = pytest.mark.skipif(GUARD is None, reason="the guard is not built: tools/check cpp")
@@ -142,3 +143,32 @@ def test_standing_up_lifts_a_limb_that_sank() -> None:
         rests = FILE.limb_pose["carry"]
         for name in sunk:
             assert abs(robot.hardware.angle(name) - rests[name]) < 0.05, name
+
+
+def test_standing_up_brings_joints_inside_their_limits() -> None:
+    """As a robot was found that somebody had carried: the arm at 103 degrees, limit 86; an upper leg 0.1 beyond."""
+    found = {"limb_shoulder": 1.8, "lf_upper": 2.13}
+    robot = Simulation(physics=False, programs={"guard"})  # with weight the limp arm sinks
+    servos = robot.hardware.body.servos
+    for name, angle in found.items():
+        servos.angle[NAMES.index(name)] = servos.wanted[NAMES.index(name)] = angle
+    with robot, contextlib.closing(Page(robot)) as page:
+        page.stand_up()  # the simulator also judges the speed of every step
+        page.rest(0.2)
+        for name in found:
+            low, high = next(joint.limits for joint in FILE.joint if joint.name == name)
+            assert low < robot.hardware.angle(name) < high, name
+
+
+def test_an_arm_servo_that_rests_short_of_its_target_stays_cool() -> None:
+    robot = Simulation(programs={"guard", "motion"})
+    servos, i = robot.hardware.body.servos, NAMES.index("limb_yaw")
+    servos.short[i], servos.strained[i] = 3 * COUNT, True
+    with robot, contextlib.closing(Page(robot)) as page:
+        page.stand_up()
+        page.until(lambda: abs(robot.hardware.angle("limb_yaw") - 0.3) < 4 * COUNT, joints={"limb_yaw": 0.3})
+        page.rest(2)
+        begin, place = servos.temperature[i], robot.hardware.angle("limb_yaw")
+        page.rest(20)  # it warmed by 6 degrees in this time
+        assert servos.temperature[i] < begin + 1
+        assert abs(robot.hardware.angle("limb_yaw") - place) < COUNT

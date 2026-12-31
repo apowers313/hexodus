@@ -40,8 +40,10 @@ struct Gamepad {
 };
 enum class Supply : std::uint8_t { on, off, not_known };  // of the servos
 enum class Fault : std::uint8_t { bad_checksum, bytes_lost };
-struct Sound {
+struct Sound {  // short beeps, one a second
   double seconds;
+  int times;
+  bool operator==(const Sound&) const = default;
 };
 
 class EventSink {  // what the driver tells the guard

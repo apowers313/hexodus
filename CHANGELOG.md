@@ -16,6 +16,7 @@ The first release, 0.1.0.
   - **Take picture** gives a file in the downloads of the browser. A click on a servo in the drawing selects that servo. Back leaves **Legs** at once.
   - The part with the gripper is called the arm. Names in programs stay: `limb_yaw`, `rest_limb`, `limb_controller/follow_joint_trajectory`.
 - Nothing has to be calibrated. **Set level** on the page is there for repairs. It replaced a calibration by hand: `JointCalibration`, `Calibration.joints` and `JointInfo.zero` are gone.
+- Short beeps before the robot moves without an order from the page, and none for what the page asks. `sounds = false` in the owner's settings silences them.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - Updates that go back by themselves when the new release does not work.

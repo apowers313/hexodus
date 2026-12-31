@@ -94,7 +94,7 @@ programs. The host system starts it. Everything a computer board differs in stan
 2. **Silence stops.** A wish is valid for half a second, measured so that a delayed wish counts as old.
 3. **Every plan ends at rest.** The guard checks that to the end before the first target is sent. That all feet are then on the floor is the duty of the gait; it is tested, not checked by the guard.
 4. **Every target is safe to hold.** While walking, no target asks for more than 100 ms of motion, because the servos keep it if the computer dies.
-5. **Nothing resumes by itself.** After a stop, restart or reconnection the robot does not continue. It may finish a step or lie down to protect itself, and sounds first.
+5. **Nothing resumes by itself.** After a stop, restart or reconnection the robot does not continue. It may finish a step or lie down to protect itself, and beeps first.
 6. **Heat and battery outrank waiting.** From every state in which servos hold, the robot can lie down without the walking program.
 7. **A sender never waits for a receiver.** Live data has no queue; the newest value replaces the older one.
 8. **What is not measured is called "not known"** or "commanded", never presented as measured.
@@ -602,7 +602,7 @@ sequenceDiagram
   W->>G: wishes with the old lease and round 500
   G-->>W: refused: lease ended
   Note over G: 10 s without anyone in control
-  G->>B: sound for 2 s
+  G->>B: beeps for 2 s
   G->>B: lie down, then let the servos go
   P->>W: reconnected
   W-->>P: what happened, in one sentence. Nothing resumes
@@ -683,7 +683,7 @@ sequenceDiagram
   G2->>V: what was going on?
   alt walking less than 5 s ago, every joint within its keep_within of the last target (10.3), no person's stop
     G2->>V: delete the notes on this ending
-    G2->>B: sound 0.5 s, then the stored ending: feet down
+    G2->>B: a beep, 0.5 s later the stored ending: feet down
   else anything does not fit
     Note over G2: hold still
   end
@@ -762,7 +762,7 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 - **Never hold button K2.** On the one robot we tried, holding it for about 2 s made the control board move the legs by itself, like a walk, for 9 s, against the targets of the guard (2026-12-30).
   The guard ignores K2 and cannot switch this off. It holds against it by sending its own targets again (section 10.4), which was tried only in the simulator. The published firmware does not show it; the board probably runs another version. Nobody has tried a long press of K1.
 - **Permission for the assistant** is given on any page, for 10 minutes. It ends early on Stop, on a take-over, and 3 s after the last visible page of the owner is
-  gone. It also ends when the robot has lain down, because the assistant cannot arm. The page that allows it takes the lease, whoever had it, arms the robot and hands the lease over. One movement lasts at most 10 s and is announced by a sound. The guard sees to both: the first wish of the assistant that would move the robot from rest is accepted, but the guard sounds for 1 s before it passes it on; and after 10 s in `moving` its wishes count as empty until one is empty.
+  gone. It also ends when the robot has lain down, because the assistant cannot arm. The page that allows it takes the lease, whoever had it, arms the robot and hands the lease over. One movement lasts at most 10 s and is announced by a beep, 1 s ahead. The guard sees to both: the first wish of the assistant that would move the robot from rest is accepted, but the guard sounds for 1 s before it passes it on; and after 10 s in `moving` its wishes count as empty until one is empty.
 - **Gamepad.** In the first release it is only *shown* (state and the ROS topic `joy`); it does not drive. The board may go on repeating the last report of a gamepad that is
   switched off, which nobody has tested. Driving needs that test, a button that must be held, and an entry in the settings.
 
@@ -770,7 +770,7 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 
 | | Stop | Lie down | Turn off motors |
 |---|---|---|---|
-| The robot | Body and arm come to rest; lifted feet go down; all servos hold | Sounds, rests the arm, sets feet that a walk left elsewhere under the body, lowers the belly to the floor, lets go | All servos, or the joints named, let go at once. With all of them **it drops** |
+| The robot | Body and arm come to rest; lifted feet go down; all servos hold | Beeps unless a page asked, rests the arm, sets feet that a walk left elsewhere under the body, lowers the belly to the floor, lets go | All servos, or the joints named, let go at once. With all of them **it drops** |
 | Who | Every page and program, always | The holder; a page when nobody holds the lease; the robot itself | A page, after a confirmation, when the robot is stopped, at rest and level |
 | Afterward | Latched until cleared | Disarmed, limp. A latched stop stays latched | Disarmed, limp. The stop stays latched |
 
@@ -815,7 +815,7 @@ stateDiagram-v2
 
 1. **No target is sent while limp or disarmed.** By the maker's examples a target makes a limp servo hold again (read, not tried). While limp, the driver only reads. Exceptions: an ending, also the stored one of 9.6; lying down; and what 10.4 does with a joint far from its target.
 2. **Arming** reads all joints first. A joint within its `keep_within` of the last target keeps that target (0.02 rad, about 1.2 degrees, unless the robot file says more); otherwise the measured position becomes the
-   target. Always taking the measurement would let the body sag a little with every arming. All joints answer, and stand inside their limits, or arming is refused and the joint named. A limp joint must be read twice at the same place, because the arm still falls for a moment after a lie-down, and a target where it was would pull it back with full force.
+   target. Always taking the measurement would let the body sag a little with every arming. All joints answer, and stand inside their limits, or arming is refused and the joint named; rule 9 says when one may be outside. A limp joint must be read twice at the same place, because the arm still falls for a moment after a lie-down, and a target where it was would pull it back with full force.
 3. **In Settling, whatever the cause, a plan may improve the ending but not lengthen it.** The latest end time is fixed when Settling begins, and motion receives it as `end_by`.
 4. **A person's Stop is respected longer than others.** After it the robot does not lie down merely because nobody is there. Only heat and battery may move it, after 5 s of
    sound. If a person stops *that* lie-down, perhaps because a hand is caught, the robot holds and does not try again by itself. It says when the servos will probably let go,
@@ -827,14 +827,18 @@ stateDiagram-v2
 7. **A servo that let go from heat** comes back by itself when cooler (read). Until a person arms again, its target is kept equal to its measured position, so it does not jump.
 8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed or a pose is refused with
    `wrong_posture` unless the posture is `standing`. Arm and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, the lock of the update service included.
-9. **A joint found outside its limits**, as when other software left it there or a calibration is narrower, comes inside only by lying down, whether asked for or not. It starts where it is and takes the whole time of the first stored pose, never faster than its own speed. A Stop holds it on the way.
-10. **A stand-up asked for by a program or ROS begins with a short sound.** Arming stays silent, because it moves nothing.
+9. **A joint found outside its limits**, as when other software left it there or a calibration is narrower, comes inside only by standing up or lying down, whether asked for or not. It starts where it is and takes the whole time of the first stored pose, never faster than its own speed. Arming accepts it only when the posture is `lying`: from there a limp robot can stand up but has nothing to lie down for. Until it is inside, every other movement is refused with `outside_limits` and the joint named. A Stop holds it on the way.
+10. **What a page orders is silent; every other movement from rest is announced by beeps**, listed in 10.4. Arming stays silent too, because it moves nothing.
 11. **Before the body sinks, every foot is where the first pose of `lie_down` has it.** A walk leaves feet up to 6 cm away. Dragged there under load, two opposite feet could catch, carry the whole robot
     and hold a knee back (seen in the simulator, at a friction of 0.7 and more). So the guard first levels the body while every foot stays where it stands, then lifts the feet over one by one, the farthest first: 0.4 s each, 2.4 s for all six.
     Feet within 1 cm are not lifted. A joint farther from its target than `blocked_at` counts where it is found, because its foot may be braced against the floor. It works this out from the `leg` entries of the robot file and needs no walking program. A foot is lifted only when the others hold the middle of the body at least 4 cm inside their edge.
     A leg with a motor that is off or silent does not count and does not step; a foot that must stay down because of that is drawn in over the floor and may still catch. A Stop holds the robot at once, also with a foot in the air.
 12. **Standing up ends with the arm.** While its motors were off it may have sunk, in front of the lidar for example. Once the body is up, the guard plays `rest_limb` at no more than half the speed of each joint, if a joint of it is farther from there
     than its `keep_within`. The same rules hold as for the rest of the stand-up: `keep`, Stop, and an empty wish. `posture` is `standing` already. It does not happen when a servo of the arm is off, or the robot has no `rest_limb`.
+13. **At rest an arm servo may stay where it stands.** A servo often stops a few counts short of its target, goes on pushing and gets hot: one that stood 3 counts short rose from 40 to 61 C in 172 s (measured on a robot, 2026-12-31).
+    So after 1 s at rest, when two readings agree and lie within `keep_within` of the target, the servo is told to stay there. Clients, plans and the state keep the target that was asked for, and the distance is always measured from that one. It is done once for each target.
+    If the joint then sinks farther than `keep_within`, it gets its target back for good. So an arm that sinks under its own weight never gets farther than `keep_within` (1.2 degrees) below what was asked for, plus what it hangs below any target, however often it is moved, stopped or armed.
+    Not for the joints that carry the body, which would sink, and not for a gripper, which has to press.
 
 ### 10.4 Rules the robot follows by itself
 
@@ -849,7 +853,7 @@ After such a halt the 10 s without anybody in control begin again, so the robot 
 | No temperature of a servo for 5 s | Refuse walking; after 30 s lie down. Time in which the board was silent or the supply off does not count: nothing could be read, and nothing may move when it returns |
 | Battery below 10.0 V, judged over 10 s | Refuse new walking |
 | Battery below 9.6 V, judged over 10 s | Lie down; lock until 11.1 V or more over 10 s |
-| Lying with motors off, battery below 9.3 V for 5 minutes, `power` is a battery, supply not off | Sound, and the warning `battery_flat`; when `web` sees that warning it sends `power_off` (15.1). The pack must not be charged below 9 V (hardware specification) |
+| Lying with motors off, battery below 9.3 V for 5 minutes, `power` is a battery, supply not off | Two beeps, and the warning `battery_flat`; when `web` sees that warning it sends `power_off` (15.1). The pack must not be charged below 9 V (hardware specification) |
 | The driver reports that the servo supply is off | "Servo supply off"; arming refused |
 | No tilt data for 0.5 s while the servo supply is on | Refuse new walking; name it |
 | A joint far from its target. Each reading is compared with the target valid when it was read, summed over one step cycle or 1 s, whichever is longer. The sum starts anew when a lie-down or arming begins. A joint held in the middle of a swing of few degrees is not found | Stop; name the joint; set its target to where a reading of the last round finds it; offer to turn off this joint's motor |
@@ -858,15 +862,27 @@ After such a halt the 10 s without anybody in control begin again, so the robot 
 | A plan missing: one round / two rounds / three rounds | Second target of the last plan / its ending begins / stop latched, "walking program silent". This counts only while the robot moves by plans, not while the guard plays a stored list. While it stands without motion connected, nothing is latched and walking is refused |
 | Body tilted more than 35 degrees | Stop. Until the body has been level for 2 s, requests to clear the stop, lie down or turn off the motors are refused: on an edge the robot would fall. Clearing then checks first that every servo answers. When the tilt sensor has been silent for 5 s, its last value refuses nothing any more: a person looks, and clearing the stop says that the robot stands level. New walking stays refused, and until then the robot does not lie down merely because nobody is there |
 | Board silent for 0.25 s | State "not known", never "stopped". Port present but silent: reopen once. Port gone: look for it every 2 s and open it when it appears. The last targets may not have arrived: they are forgotten, and the next movement begins where the joints are found |
-| Servos hold, nobody in control for 10 s, no person's stop, not tilted | Sound for 2 s, lie down |
+| Servos hold, nobody in control for 10 s, no person's stop, not tilted | Beep for 2 s, lie down |
 | Guard restarted while walking | Section 9.6 |
-| The guard is told to end, by a shutdown or a restart of its service | If servos hold: end the lease, play the ending, sound 2 s (5 s after a person's Stop), lie down from the stored list, let go, exit. If all are limp, the supply is off or the board is silent: exit at once. Just after a start it first finds out which of these holds |
+| The guard is told to end, by a shutdown or a restart of its service | If servos hold: end the lease, play the ending, beep for 2 s (5 s after a person's Stop), lie down from the stored list, let go, exit. If all are limp, the supply is off or the board is silent: exit at once. Just after a start it first finds out which of these holds |
 
 The robot file alone says what is fitted. A joint without a temperature entry has no temperature rule, and the page shows this as a Caution. An expected part that is missing refuses arming.
 
 Because a missing `motion` latches nothing while the robot stands still, restarting `motion` alone is enough to try a changed gait.
 
 A plain rule such as "5 degrees off for 1 s" would never report a blocked leg at 0.15 m/s, because each part of a step lasts only 0.4 to 0.9 s (calculated). Hence the sum over a cycle.
+
+**Every sound that the guard makes.** Each beep lasts 0.1 s, one in each second of the lead time. The owner's setting `sounds = false` silences all of them; the lead times stay.
+
+| When | Lead time | What it tells people nearby |
+|---|---|---|
+| The robot lies down by itself: nobody in control, heat, battery, no temperature, end of the guard | 2 s; 5 s after a person's Stop | it moves now though nobody ordered it: hands away |
+| A program, ROS or the assistant asks to lie down, or a restarted guard finishes a step | 0.5 s | the same, for a movement that somebody far away or nobody ordered |
+| A program or ROS asks to stand up | 0.5 s | a robot that lay still rises |
+| First movement of the assistant from rest | 1 s | the same: no person holds a button |
+| Flat battery while lying | none | nothing moves: charge it, the computer goes off |
+
+The control board beeps by itself when one of its buttons is pressed and below 9.6 V. The guard cannot turn that off.
 
 ### 10.5 How limits are enforced
 
@@ -1310,6 +1326,9 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
   | 0.15, 0, 0.5 | 0.09, 0, 0.31 |
   | 0.15, 0.10, 0 | 0.09, 0.06, 0 |
   | 0.15, 0.10, 0.5 | 0.08, 0.05, 0.27 |
+
+  **Two numbers that nobody has measured hold it at 0.15 m/s** (calculated): the speed of a leg servo, 3.3 rad/s, of which the gait uses 85 % in the air, and the range of the hips, 0.6 rad to each side, of which the way of the body in an ending must stay free. A higher `max_speed` alone makes it slower,
+  because the gait then breaks off steps. With 4.4 rad/s and 0.28 s in the air it could walk with about 0.17 m/s, with hips that turn 0.75 rad as well about 0.20 m/s; with wider hips alone no faster.
 
   Over a strongly tilted body at its highest it is slower still, down to 0.03 m/s, and part of the tilt is given up while it walks.
 - **The gripper may press on what it holds.** When the closing gripper no longer follows, motion sets its own target once to the measured position plus the squeeze and reports `gripped`; this counts as `done`. The ending carries the same target. The guard's rule for blocked joints stays

@@ -102,12 +102,12 @@ during all of them.
 |---|---|---|
 | Names of the stopping actions | Stop, Lie down, Turn off motors | button labels |
 | What Stop does | Body and arm come to rest (about 0.2 s by calculation), lifted feet go down, all servos hold. From every signed-in page, always, no control needed, no confirmation. Latched until it is cleared on a page; clearing moves nothing and gives control to the page that cleared. Stop ends the present control | "Clear stop", one click |
-| After a Stop on a page | The robot does not lie down merely because nothing is in control. Only heat or low battery may lie it down, after 5 s of sound | Section 12.8: Stop is also how to leave the robot standing |
+| After a Stop on a page | The robot does not lie down merely because nothing is in control. Only heat or low battery may lie it down, after 5 s of beeps | Section 12.8: Stop is also how to leave the robot standing |
 | The robot's own button | Stops the robot. It is small and out of reach on a robot that moves. A stop made with it is cleared like any other | "Stopped at the robot" |
-| Lie down | Sounds, lowers the belly, rests the arm, lets go. From whatever is in control, or the robot itself; from any page when nothing is in control or after a Stop, which stays in force | Section 11.1 |
+| Lie down | Beeps unless a page asked, lowers the belly, rests the arm, lets go. From whatever is in control, or the robot itself; from any page when nothing is in control or after a Stop, which stays in force | Section 11.1 |
 | Turn off motors | All motors, or those of one leg or the arm, let go at once; with all of them the robot drops. From a signed-in page only, after a confirmation, when the robot is stopped, at rest and level. Not a program or the assistant. The robot never chooses it while it stands | The banner after Stop |
 | Lost client | A command is valid for 0.5 s. Then the robot stands still with all feet down, control ends, nothing is latched. While it stands, control also ends after 3 s without any message, when its page is hidden, and 5 minutes after its last command. The page sends a small message ten times a second to hold control while the robot stands; while the robot stands up, 0.5 s without it halts the robot where it is. A returning client gets nothing back | Section 12.1 |
-| Nothing in control | Motors on with nothing in control for 10 s, and no Stop from a page: sound for 2 s, then lie down | A countdown on every page |
+| Nothing in control | Motors on with nothing in control for 10 s, and no Stop from a page: beeps for 2 s, then lie down | A countdown on every page |
 | Taking control | A page takes free control as part of standing up, "Keep standing" and "Clear stop", and may take it from anything else; the robot stands still first. Every client sees what is in control, since when, and why the last one lost it. The requirements ask that every page shows a change within 1 s | Sections 11.4 and 12.5 |
 | Allowing motion | Holding control moves nothing by itself; a separate request (`arm`) allows motion. It reads all joints first and is refused, with the joint named, if one does not answer | The page never shows this word. It sends the request together with taking control when the robot stands, and with standing up when it lies (judgment). "On a stand" travels with it (section 11.7) |
 | Programs | All programs of the owner sign in with one program key. A program may take control when it is free, never from another; it may Stop; it may not clear a stop, turn off the motors or allow the assistant | Section 12.7 |
@@ -1267,7 +1267,7 @@ the assistant's tools and in the documentation. Section 11.8 has the rules for e
 | | Stop | Lie down | Turn off motors |
 |---|---|---|---|
 | Button | **STOP** | **Hold to lie down** | **Turn off motors...** |
-| The robot | body and arm come to rest; lifted feet are set down; then everything holds | sounds, lowers the belly to the floor, rests the arm, then switches the motors off | switches every motor off at once; the body drops and the arm falls |
+| The robot | body and arm come to rest; lifted feet are set down; then everything holds | lowers the belly to the floor, rests the arm, then switches the motors off | switches every motor off at once; the body drops and the arm falls |
 | When to use | anything unexpected; before touching the robot; to leave it standing while looking away | end of a session; low battery; warm servo | something is caught |
 | How | one press, never a question | hold for one second; Stop interrupts it | only while stopped, at rest and level; one click and a dialog |
 | From where | every signed-in page; a program; the assistant; the button on the robot | the page in control, any page when nothing is in control or after a stop; a program or the assistant in control; the robot by itself | a signed-in page; never a program or the assistant |
