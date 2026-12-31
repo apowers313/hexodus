@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <numbers>
 
 #include "world.hpp"
@@ -22,13 +23,17 @@ namespace {
 
 struct Heard final : EventSink {
   void heard(Time) override { ++packets; }
-  void reading(const Reading& reading) override { readings.push_back(reading); }
+  void reading(const Reading& reading) override {
+    readings.push_back(reading);
+    if (then) then();
+  }
   void imu(const ImuSample& sample) override { samples.push_back(sample); }
   void battery(double value, Time) override { volts.push_back(value); }
   void supply(Supply supply) override { supplies.push_back(supply); }
   void stop_button(Time) override { ++stops; }
   void gamepad(const Gamepad& pad) override { pads.push_back(pad); }
   void fault(Fault) override { ++faults; }
+  std::function<void()> then;  // what the guard does at once
   int packets = 0, faults = 0;
   std::vector<Reading> readings;
   std::vector<ImuSample> samples;
@@ -189,6 +194,46 @@ TEST_CASE("an answer that is missing: new moves wait for it, then the newest go;
     for (int i = 0; i < 5; ++i) cable.driver->brake(cable.targets(0.15 + 0.01 * i));
     CHECK(cable.sent().size() == 3 * 21);  // at most three sets
   }
+}
+
+TEST_CASE("targets that wait for an answer do not reach servos that were given up meanwhile") {
+  Cable cable;
+  cable.driver->begin_round(cable.targets(0.0), {});
+  cable.driver->begin_round({}, {{0, What::position}});
+  cable.sent();
+  cable.driver->begin_round(cable.targets(0.1), {});  // waits for the answer
+  CHECK(cable.sent().empty());
+  JointSet limp = ~JointSet{};
+  std::size_t still = 0;
+  SUBCASE("all") {}
+  SUBCASE("one of them: the others get theirs, or they would miss a step") {
+    limp = JointSet(0b0001);
+    still = 3;
+  }
+  bool lost = false;
+  SUBCASE("the answer comes") {}
+  SUBCASE("it does not") { lost = true; }
+  cable.heard.then = [&] { cable.driver->forget(limp); };
+  if (lost) {
+    cable.clock.time = cable.driver->deadline() + 0.001;
+    cable.driver->on_data(cable.heard);
+  } else {
+    cable.answer(seal({5, 4, 11, 0x05, 0xFF, 0}));
+  }
+  REQUIRE(cable.heard.readings.size() == 1);
+  const Bytes sent = cable.sent();
+  CHECK(sent.size() == (still == 0 ? 0 : 9 + 3 * still));
+  if (still > 0) CHECK(sent[8] == 12);
+}
+
+TEST_CASE("a battery report that no pack can give is not passed on") {
+  Cable cable;
+  cable.answer(seal({0, 3, 0x04, 0xFF, 0xFF}));
+  cable.answer(seal({0, 3, 0x04, 0x21, 0x4E}));  // 20.001 V
+  CHECK(cable.heard.volts.empty());
+  CHECK(cable.heard.supplies.empty());
+  cable.answer(seal({0, 3, 0x04, 0xE0, 0x2E}));
+  CHECK(cable.heard.volts == std::vector<double>{12.0});
 }
 
 TEST_CASE("reports: battery, supply, motion, buttons, gamepad") {

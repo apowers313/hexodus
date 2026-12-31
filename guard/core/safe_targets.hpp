@@ -15,6 +15,9 @@ class SafeTargets {
   };
   SafeTargets() = default;  // empty: sends no move
   const std::vector<Target>& targets() const { return targets_; }
+  void leave_out(const JointSet& joints) {
+    std::erase_if(targets_, [&](const Target& target) { return joints[target.joint]; });
+  }
 
  private:
   friend class Limiter;

@@ -1026,6 +1026,7 @@ Rules every driver obeys, checked by a shared test set:
   short of time drops a reading before it skips moves. An answer that is lost holds moves back for its own time only, about 15 ms: a robot that froze in mid-step would make up the whole way in one jump
   when answers return. So while every answer is lost, moves go out without proof, until the guard stops the robot after a little more than 1 s (10.4).
 - **One press of button K1 is one Stop**, whichever of its reports arrives first: pressed, held, released or click.
+- **A battery report above 20 V is dropped**, like such a report of a servo: no pack for these servos gives that, and one damaged report would lift the lock of an empty battery.
 - **`supply` is worked out here**, because the signs differ from board to board. On the ROSpider, about 3.4 V without IMU data means that the board runs from USB alone.
 - `velocity` is reserved, not built. A wheel cannot "hold its last target": its safe value is zero, and its board needs a time limit of its own. The type exists now so that a wheeled
   robot does not change this interface.
