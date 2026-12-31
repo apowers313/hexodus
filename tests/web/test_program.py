@@ -25,10 +25,12 @@ from websockets.asyncio.client import connect
 from patience import HANG
 from rospider_os import paths, settings
 from rospider_os.messages.update import SetupResult
-from rospider_os.web import check, computer, display, door
+from rospider_os.web import __main__ as program_file
+from rospider_os.web import address, check, computer, display, door
 from rospider_os.web.__main__ import make_server, read_setup
 from rospider_os.web.app import Web
 from rospider_os.web.door import network_listener
+from rospider_os.web.robot import robot_name
 
 MOST = 10  # connections in the test of HTTPS
 
@@ -169,6 +171,57 @@ async def _use(web: Web, port: int, trusted: ssl.SSLContext) -> None:
             await plain.get(f"http://localhost:{port}/api/v1/session")
 
 
+@pytest.mark.parametrize("short", [False, True])
+async def test_one_robot_has_one_address(secrets: Path, monkeypatch: pytest.MonkeyPatch, short: bool) -> None:
+    """With a host that sends 443 and 80 here, and with an older one that does not."""
+    trusted = ssl.create_default_context(cafile=await asyncio.to_thread(_certificate, secrets, 825))
+    (paths.run_dir() / "setup.json").write_text('{"format":1,"page":true,"ok":true}')
+    if short:
+        (paths.run_dir() / "short-address").touch()
+    monkeypatch.setattr(address, "PORT", port := _free_port())
+    with socket.create_server(("127.0.0.1", port)):  # another one, then
+        monkeypatch.setattr(address, "PLAIN_PORT", plain := _free_port())
+    here = {"0.0.0.0": "127.0.0.1", "::": "::1"}
+
+    def listen(at: str, port: int, to: door.Door) -> door.Listener:
+        return network_listener(here[at], port, to)
+
+    monkeypatch.setattr(program_file, "network_listener", listen)
+    guard = Guard(list(settings.join_and_store().joint))
+    await guard.start()
+    task = asyncio.create_task(program_file.serve())
+    name = robot_name()
+    try:
+        async with httpx.AsyncClient(verify=trusted) as client:
+
+            async def ask(host: str, path: str = "") -> httpx.Response:
+                return await client.get(f"https://localhost:{port}/{path}", headers={"Host": host})
+
+            async with asyncio.timeout(20):
+                while True:
+                    with contextlib.suppress(httpx.ConnectError):
+                        await ask("localhost")
+                        break
+                    await asyncio.sleep(0.05)
+            old = await ask(f"{name}.local:{port}", "settings/this?x=1")
+            assert (old.status_code == 307) is short
+            assert old.headers.get("location") == (f"https://{name}.local/settings/this" if short else None)
+            for host in (f"{name}.local", f"10.0.0.7:{port}"):
+                assert (await ask(host)).status_code != 307
+            assert (await ask(f"{name}.local:{port}", "api/v1/session")).status_code == 200  # programs keep working
+            if short:
+                answer = await client.get(f"http://127.0.0.1:{plain}/api/v1/session", headers={"Host": "elsewhere.org"})
+                assert (answer.status_code, answer.content) == (307, b"")
+                assert answer.headers["location"] == f"https://{name}.local/" and "set-cookie" not in answer.headers
+            else:
+                with pytest.raises(httpx.ConnectError):
+                    await client.get(f"http://127.0.0.1:{plain}/")
+    finally:
+        signal.raise_signal(signal.SIGTERM)
+        await task
+        await guard.close()
+
+
 @pytest.mark.parametrize("secure", [False, True])
 async def test_what_a_slow_viewer_sees_is_never_old(secrets: Path, secure: bool) -> None:
     async with _open_to_the_network(secrets) as (web, port, trusted):
@@ -215,9 +268,28 @@ def test_display() -> None:
     applied = SetupResult(format=1, page=True, ok=True)
     assert display.lines("robot-7f3a", ["10.0.0.7"], applied) == ["robot-7f3a", "10.0.0.7:8443"]
     assert display.lines("robot-7f3a", ["192.168.100.123"], applied) == ["robot-7f3a", "192.168.100.123", "port 8443"]
+    assert display.lines("robot-7f3a", ["192.168.100.123"], applied, short=True) == [
+        "robot-7f3a.local",
+        "192.168.100.123",
+    ]
+    twice = display.lines("robot-7f3a", ["10.0.0.7"], applied, short=True, renamed="robot-7f3a-2")
+    assert twice == ["name used twice", "now robot-7f3a-2", "robot-7f3a.local", "10.0.0.7"]
     assert display.lines("robot-7f3a", ["10.0.0.7"], None) == ["robot-7f3a", "10.0.0.7", "Web page: off"]
     wrong = SetupResult(format=1, page=False, ok=False, message="setup.toml, line 4: the password is too short")
     assert display.lines("r" * 40, [], wrong) == ["setup.toml line 4", "r" * 18, "Web page: off"]
+
+
+def test_the_name_that_the_network_gave(folders: Path) -> None:
+    file = paths.run_dir() / "name-in-network"
+    assert address.renamed("robot-7f3a") == ""
+    for text, other in (
+        ('s "robot-7f3a"\n', ""),
+        ('s "Robot-7F3A"\n', ""),
+        ('s "robot-7f3a-2"\n', "robot-7f3a-2"),
+        ("nonsense", ""),
+    ):
+        file.write_text(text)
+        assert address.renamed("robot-7f3a") == other
 
 
 def test_a_setup_file_that_cannot_be_read_leaves_the_page_off(folders: Path) -> None:

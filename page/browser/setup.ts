@@ -12,11 +12,25 @@ interface Place {
 interface Options {
   folder: string;
 }
+/** `again`: the address of a server that was closed, as a robot that is switched on again has it. */
+export async function serve(
+  folder = '../../robots/rospider/',
+  options: ConstructorParameters<typeof FakeServer>[1] = { open: true },
+  again?: number,
+): Promise<FakeServer> {
+  for (;;) {
+    try {
+      // Port 0: a free one of the system's choice, never one between 9000 and 9999 that a simulated robot will listen at.
+      return await new FakeServer(new URL(folder, import.meta.url), options).listen(again ?? 0);
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'EADDRINUSE') throw error;
+    }
+  }
+}
 export const test = base.extend<Place & Options>({
   folder: ['../../robots/rospider/', { option: true }],
   server: async ({ folder }, use) => {
-    // Port 0: a free one of the system's choice, never one between 9000 and 9999 that a simulated robot will listen at.
-    const server = await new FakeServer(new URL(folder, import.meta.url), { open: true }).listen(0);
+    const server = await serve(folder);
     await use(server);
     await server.close();
   },

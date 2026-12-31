@@ -1,7 +1,8 @@
 """python -m rospider_os.web [--loopback PORT]
 
-Listens on /run/rospider/web/api.sock always; with HTTPS on port 8443 when the setup file switched the page on; and with
---loopback in plain HTTP on 127.0.0.1, for the simulator.
+Listens on /run/rospider/web/api.sock always; with HTTPS on port 8443 when the setup file switched the page on, and then
+on port 8080 to send a browser there that came without https, if the host has the short address; and with --loopback in
+plain HTTP on 127.0.0.1, for the simulator.
 """
 
 import argparse
@@ -17,13 +18,14 @@ from pathlib import Path
 from typing import Any, cast
 
 import uvicorn
+from fastapi.responses import RedirectResponse
 
 from rospider_os import clock, paths, settings
 from rospider_os.messages import Refusal
 from rospider_os.messages.guard import State
 from rospider_os.messages.update import SetupResult
 from rospider_os.transport import notify
-from rospider_os.web import check, display, updates
+from rospider_os.web import address, check, display, updates
 from rospider_os.web.app import Web, create_app
 from rospider_os.web.computer import addresses
 from rospider_os.web.door import Door, Protocol, local_listener, network_listener
@@ -56,10 +58,10 @@ class Server(uvicorn.Server):
         self.open.set()
 
 
-def make_server(web: Web, certificate: Path | None = None) -> Server:
+def make_server(web: Web, certificate: Path | None = None, app: Any = None) -> Server:
     key = certificate.with_name("certificate-key.pem") if certificate else None
     config = uvicorn.Config(
-        create_app(web),
+        app or create_app(web),
         http=cast("Any", partial(Protocol, web.door)),
         lifespan="off",
         log_config=None,
@@ -77,10 +79,10 @@ def make_server(web: Web, certificate: Path | None = None) -> Server:
     return Server(config)
 
 
-def _secure_listeners(door: Door) -> list[socket.socket]:
-    found: list[socket.socket] = [network_listener("0.0.0.0", display.PORT, door)]
+def _listeners(port: int, door: Door) -> list[socket.socket]:
+    found: list[socket.socket] = [network_listener("0.0.0.0", port, door)]
     try:
-        found.append(network_listener("::", display.PORT, door))
+        found.append(network_listener("::", port, door))
     except OSError as error:
         log.info("No IPv6: %s", error)
     return found
@@ -110,7 +112,9 @@ async def _tidy(web: Web) -> None:
 async def show_address(web: Web) -> None:
     while True:
         found = list((await asyncio.to_thread(addresses)).values())
-        for text in display.lines(web.info.name, found, web.setup):
+        for text in display.lines(
+            web.info.name, found, web.setup, short=web.short, renamed=address.renamed(web.info.name)
+        ):
             own, until = web.own_text  # sent again each time, because a guard that restarts has forgotten it
             with contextlib.suppress(Refusal):  # the guard is away: it is shown when it is back
                 await web.shared.show(own if clock.now() < until else text)
@@ -171,7 +175,10 @@ async def serve(loopback: int | None = None) -> None:
         try:
             secure = make_server(web, certificate)
             secure.config.load()
-            servers.append((secure, _secure_listeners(web.door)))
+            servers.append((secure, _listeners(address.PORT, web.door)))
+            if web.short:
+                plain = make_server(web, app=RedirectResponse(f"{address.of(web.info.name, web.short)}/", 307))
+                servers.append((plain, _listeners(address.PLAIN_PORT, web.door)))
         except OSError as error:  # ssl.SSLError is one of them
             log.error("The page cannot be opened to the network: %s", error)
 

@@ -68,6 +68,17 @@ Make a release on GitHub for the tag, with the change log as its text. Add for e
 
 Put it on your own robot from the page before you tell others. Then publish the Python packages that `tools/wheels` makes in `dist/`.
 
+## Take away the program that the page leaves in browsers
+
+The page leaves one small program in every browser, `page/public/worker.js`. It only says that the robot does not answer. If it ever does harm:
+
+1. Copy `page/tools/no-worker.js` over `page/public/worker.js`. Browsers look at that address by themselves, take the new file, and it removes itself. A file that is
+   just missing would not do that.
+2. Take the lines with `serviceWorker.register` out of `page/src/ui/install.ts`.
+3. Keep the file in all later releases: a browser may come back after years.
+
+A person can do the same in one browser: on the page "does not answer", open "The robot is on, and this page stays".
+
 ## Replace a signing key
 
 **The key in use is lost.** Sign the next release with the spare. Make a new spare, and change `allowed-signers` in the repository.

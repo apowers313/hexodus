@@ -1,0 +1,10 @@
+[Unit]
+Description=Robot: look now and then under which name the network knows it
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

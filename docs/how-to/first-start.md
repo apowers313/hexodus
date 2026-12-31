@@ -5,6 +5,11 @@ At the end the robot stands on its own feet. Plan half an hour. Nothing has to b
 **Nobody has done this with a real robot yet.** The page and all its steps were tried with the simulated robot. Be ready for surprises, keep a hand near the power
 switch, and [tell us](../../CONTRIBUTING.md#report-a-fault).
 
+## Before the first start: give it a name
+
+In the [setup file](setup-file.md#the-first-time) choose a `name`, for example `robot-one`, and switch the page on. Then you know the address of its page before
+it has ever run: `robot-one.local`.
+
 ## 1. Put it on a stand
 
 This is advice. The software does not ask for it, and stands up on the floor too. But only on a stand can a wrongly mounted leg or a mistake of ours do no harm.
@@ -13,7 +18,7 @@ The body lies on something firm, such as a box, and all feet hang free. Nothing 
 
 ## 2. Look before anything moves
 
-Switch the robot on, open the page and sign in ([how](setup-file.md#open-the-page)). Nothing moves at a start. Then look:
+Switch the robot on, type its name and `.local` into the browser, and sign in. [If the page does not open](setup-file.md#open-the-page). Nothing moves at a start. Then look:
 
 - **Settings**, **System check**: every line should be good.
 - **Legs**: every servo shows an angle and a temperature. Turn a joint gently by hand, and its number changes. If a servo is missing, check its cable.

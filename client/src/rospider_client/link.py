@@ -45,7 +45,7 @@ def find_address(given: str | None) -> Address:
         return Address("http://localhost", text, None)
     parts = urlsplit(text)
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.path.strip("/"):
-        raise ValueError(f"{text} is not an address like https://robot-7f3a.local:8443")
+        raise ValueError(f"{text} is not an address like https://robot-7f3a.local")
     url = f"{parts.scheme}://{parts.netloc}"
     if parts.scheme == "https":
         return Address(url, None, _trust())
