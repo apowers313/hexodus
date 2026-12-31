@@ -890,6 +890,7 @@ void Core::check_waiting(Time now) {
     for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
       const JointHealth& joint = health_.joint(j);
       if (joint.taken > *waiting_->reads_from) continue;
+      if (waiting_->what == Waiting::For::lie_down && does_without(j)) continue;
       if (!missing || joint.failures >= kSilentReadings) missing = j;
       if (joint.failures >= kSilentReadings) break;
     }
@@ -982,6 +983,11 @@ void Core::finish_waiting(Time now) {
   }
 }
 
+// A robot that some servos hold up comes down on those that answer, as when it lies down by itself.
+bool Core::does_without(JointIndex joint) const {
+  return health_.joint(joint).failures >= kSilentReadings && health_.force() != Force::limp;
+}
+
 bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   Angles angles = player_.targets();
   const bool lying = posture() == Posture::lying && !robot_.stand.empty();
@@ -989,6 +995,7 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
     const Joint& joint = robot_.joints[j];
     const auto& measured = health_.joint(j).position;
     if (!measured) {
+      if (to_lie_down && does_without(j)) continue;
       why = {error::joint_silent, joint.name, {}, {}};
       return false;
     }
@@ -1004,8 +1011,11 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
     angles[j] = inside;
   }
   player_.hold();
-  for (JointIndex j = 0; j < robot_.joints.size(); ++j) player_.set_target(j, angles[j]);
   known_ = all();
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    player_.set_target(j, angles[j]);
+    known_[j] = health_.joint(j).position.has_value();
+  }
   will_.off.reset();
   tilted_ = false;
   note_stop();
@@ -1013,6 +1023,7 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   to_pin_.reset();
   pinned_.reset();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    if (!known_[j]) continue;
     if (health_.joint(j).holding != true) wake(j);
     health_.told_to_hold(j, now);
     health_.clear_errors(j);  // they belong to the targets before

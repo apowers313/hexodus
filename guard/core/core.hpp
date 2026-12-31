@@ -146,6 +146,7 @@ class Core final : public EventSink {
   // Holds every joint where it is (10.3, rule 2). One outside its limits is taken only to lie down, or to stand up from
   // lying (rule 9).
   bool adopt_targets(Refusal& why, bool to_lie_down, Time now);
+  bool does_without(JointIndex joint) const;
   void arm(const Holder& holder, Time now);
   void wake(JointIndex joint);
   JointSet spare(Time now);
@@ -202,9 +203,9 @@ class Core final : public EventSink {
     const Refusal why = refuse_by_state(action);
     return why ? why : refuse_by_rules(action);
   }
-  Refusal refuse_by_state(Action action) const;  // before the lease and the age of a command are looked at
-  Refusal refuse_by_rules(Action action) const;  // after that
-  Refusal refuse_holding() const;                // reasons not to make limp servos hold
+  Refusal refuse_by_state(Action action) const;    // before the lease and the age of a command are looked at
+  Refusal refuse_by_rules(Action action) const;    // after that
+  Refusal refuse_holding(bool to_lie_down) const;  // reasons not to make limp servos hold
 
   // state.cpp: what clients are told
   void answer(ClientNumber client, const std::optional<std::int64_t>& id, nlohmann::json more, Time now);

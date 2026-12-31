@@ -1399,6 +1399,57 @@ TEST_CASE("a servo that never answers does not keep the guard from noticing that
   CHECK(world.until([&] { return world.page.state()["holding"][0] == false; }, 5));
 }
 
+TEST_CASE("a standing robot lies down for a person although a servo is silent") {
+  const Folder folder("silent");
+  Walking world(test_robot(), test_settings(), folder.path);
+  world.page.tell({{"t", "stop"}});
+  world.run(0.5);
+  world.board.servos[1].silent = true;
+  world.run(1);
+  SUBCASE("after the board was silent") {
+    world.board.silent = true;
+    world.run(0.4);
+    world.board.silent = false;
+    world.run(1);
+  }
+  SUBCASE("after a restart of the guard, which never heard that servo") {
+    world.start();
+    world.page = world.new_page();
+    world.run(5);
+    const auto clear = world.page.next_id;
+    world.page.ask({{"t", "clear_stop"}});
+    world.run(5);
+    CHECK(world.page.result(clear)["error"] == "part_missing");
+  }
+  world.page.lease.clear();
+  const auto id = world.page.next_id;
+  world.page.ask({{"t", "lie_down"}});
+  REQUIRE(world.until([&] { return !world.page.result(id).is_null(); }));
+  CHECK(world.page.result(id)["ok"] == true);
+  REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }));
+  CHECK(world.board.servos[0].angle == doctest::Approx(0.7).epsilon(0.05));
+  CHECK(world.board.servos[2].angle == doctest::Approx(0.7).epsilon(0.05));
+  world.run(120);
+  CHECK(world.page.events("lying_down").size() == 1);
+}
+
+TEST_CASE("limp servos do not take hold for a lie-down while one is silent") {
+  World world;
+  world.board.servos[0].angle = 0.2;
+  world.start();
+  TestClient page = world.new_page();
+  SUBCASE("it never answered") { world.board.servos[1].silent = true; }
+  SUBCASE("it fell silent") {}
+  world.run(4);
+  world.board.servos[1].silent = true;
+  world.run(1);
+  const auto id = page.next_id;
+  page.ask({{"t", "lie_down"}});
+  world.run(5);
+  CHECK(page.result(id)["ok"] == false);
+  CHECK(world.board.moves.empty());
+}
+
 TEST_CASE("a servo that falls silent before the robot stands up: refused, and nothing moves") {
   World world;
   world.start();

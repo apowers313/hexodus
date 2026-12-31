@@ -68,13 +68,14 @@ Core::Refusal Core::refuse_by_state(Action action) const {
   }
 }
 
-Core::Refusal Core::refuse_holding() const {
+Core::Refusal Core::refuse_holding(bool to_lie_down) const {
   if (robot_.settings_refused || robot_.settings_disagree) return {error::settings_refused, {}, {}, {}};
   if (on_trial_) return {error::on_trial, {}, {}, {}};
   if (counts_as_tilted(rounds_.started())) return {error::tilted, {}, {}, {}};
   if (health_.supply() == Supply::off) return {error::supply_off, {}, {}, {}};
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
-    if (!health_.joint(j).answered) return {error::part_missing, robot_.joints[j].name, {}, {}};
+    if (!health_.joint(j).answered && !(to_lie_down && does_without(j)))
+      return {error::part_missing, robot_.joints[j].name, {}, {}};
   if (health_.supply() == Supply::not_known) return {error::part_missing, {}, {}, {}};
   return {};
 }
@@ -93,14 +94,14 @@ Core::Refusal Core::refuse_by_rules(Action action) const {
   const Posture posture = this->posture();
   switch (action) {
     case Action::arm:
-      if (auto why = refuse_holding()) return why;
+      if (auto why = refuse_holding(false)) return why;
       break;
     case Action::lie_down:
       if (counts_as_tilted(now)) return {error::tilted, {}, {}, {}};
       if (health_.supply() == Supply::off) return {error::supply_off, {}, {}, {}};
       if (robot_.lie_down.empty()) return {error::not_supported, {}, {}, {}};
       if (health_.force() == Force::limp && posture == Posture::lying) return {};
-      if (health_.force() != Force::holding) return lock_ ? Refusal{error::busy, {}, {}, {}} : refuse_holding();
+      if (health_.force() != Force::holding) return lock_ ? Refusal{error::busy, {}, {}, {}} : refuse_holding(true);
       return {};  // neither heat nor an empty battery is a reason to stay up
     case Action::clear_stop:
       if (counts_as_tilted(now)) return {error::tilted, {}, {}, {}};
@@ -591,7 +592,7 @@ void Core::allow_assistant(Client& client, const Command& command, Time now) {
   if (waiting_ || status_ == Status::lying_down || lock_ || playing_ == Playing::stand)
     why.code = error::busy;
   else
-    why = refuse_holding();
+    why = refuse_holding(false);
   if (!why && locked_hot_.any()) {
     JointIndex hot = 0;
     while (!locked_hot_[hot]) ++hot;
