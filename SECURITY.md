@@ -29,6 +29,7 @@ The newest release only. There is no release yet.
 - **Set the robot up soon after you switch it on.** Until it has a password, somebody who can read its display could choose one first. You would notice: your own is refused. The card helps.
 - **Whoever has your SSH key has the robot.** The account is an administrator.
 - **Keep the robot in your home network.** Do not forward its port to the internet.
+- **The length of the password is what protects it.** One address gets 10 tries a minute, but a device in your network can take many addresses and then try several a second. The four words that the page suggests hold against that; a well-known text of 15 characters may not. You can still sign in meanwhile, only later.
 - **Whoever breaks into the page can drive the robot**, within its limits. Button K1 still stops it.
 
 ## Who could disturb the first setup
@@ -39,7 +40,7 @@ The newest release only. There is no release yet.
 | A neighbor copies the robot's Wi-Fi | With a password, no computer can join the copy. Without one, a false page could ask for both passwords | The real page shows the code of the display and says so first |
 | A neighbor jams the radio | Setup is delayed | A robot that has a password never opens a Wi-Fi |
 | Somebody in the room records the radio and reads the display | Can later work out both passwords that were sent over the robot's Wi-Fi | Accepted: it needs sight of the display in that hour. Use a cable if that matters |
-| Somebody on your network guesses codes | 10 tries a minute against 150,000,000,000 codes | Nothing of note |
+| Somebody on your network guesses codes | 10 tries a minute from each address, for an hour, against 150,000,000,000 codes | Nothing of note |
 | Somebody on your network sits between you and the robot at the first visit | You pass the browser's warning as told; code and new password can be read | Accepted, as for every sign-in before you [trust the certificate](docs/how-to/setup-file.md#let-the-browser-trust-the-robot) |
 | Another web page in your browser sends the form | Refused: it comes from elsewhere | Nothing |
 | A child switches the robot off and on | Before setup there is a new code. Afterward nothing happens | Nothing. This is why the robot has no reset |

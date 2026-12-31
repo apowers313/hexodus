@@ -10,6 +10,7 @@ import logging
 import os
 import secrets
 import time
+from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -30,7 +31,6 @@ COOKIE_SECONDS = 400 * 86400  # the longest a browser allows; the robot itself e
 DAY = 86400.0
 UNUSED = 90 * DAY
 TRIES, TRIES_SECONDS = 10, 60.0
-MAX_WAITING = 4  # password checks, the running one included
 MAX_BROWSERS = 100
 MAX_ADDRESSES = 1000
 SCRYPT_MEMORY = 64 * 1024 * 1024
@@ -88,8 +88,8 @@ class Access:
         self._changed = False
         self._saving = asyncio.Lock()
         self._tries: dict[str, Rate] = {}
-        self._waiting = 0
-        self._thread = ThreadPoolExecutor(1, "password")  # one check at a time for the whole robot
+        self._thread = ThreadPoolExecutor(1, "password")
+        self._turn = asyncio.Lock()  # one check at a time for the whole robot, in the order in which they came
         self._ahead: float | None = None  # the wall clock, when it was first seen right, minus the robot's clock
 
     @property
@@ -157,21 +157,19 @@ class Access:
 
     # ------------------------------------------------------------ password
 
-    async def _check(self, address: str, password: str) -> bool:
+    async def _check(self, address: str, password: str, gone: Callable[[], Awaitable[bool]] | None = None) -> bool:
+        """Nobody is refused because others are waiting: many addresses would then keep the owner out. How many can
+        wait is limited by the open connections (door.py), because nothing is checked for somebody who has gone."""
         if not self.has_password:
             text = "No password is set. Set one in the setup file on the robot's card, then restart the robot."
             raise Refused("not_signed_in", text)
-        self.count_try(address)
-        if self._waiting >= MAX_WAITING:
-            raise Refused("busy", "Too many sign-ins at the same time. Try again in a moment.")
-        self._waiting += 1
-        try:
-            loop = asyncio.get_running_loop()
+        async with self._turn:
+            if gone and await gone():
+                raise Refused("busy")
+            self.count_try(address)
             stored = self._password
-            fits = await loop.run_in_executor(self._thread, password_fits, password, stored)
+            fits = await asyncio.get_running_loop().run_in_executor(self._thread, password_fits, password, stored)
             return fits and stored == self._password  # it may have been changed meanwhile
-        finally:
-            self._waiting -= 1
 
     def count_try(self, address: str) -> None:
         """Of a password, or of the code of the first setup. Raises Refused."""
@@ -190,9 +188,17 @@ class Access:
             del self._tries[next(iter(self._tries))]
         return rate
 
-    async def sign_in(self, address: str, password: str, name: str, before: str = "") -> str:
-        """The new cookie. `before`: the sign-in of the same browser that it replaces."""
-        if not await self._check(address, password):
+    async def sign_in(
+        self,
+        address: str,
+        password: str,
+        name: str,
+        before: str = "",
+        gone: Callable[[], Awaitable[bool]] | None = None,
+    ) -> str:
+        """The new cookie. `before`: the sign-in of the same browser that it replaces. `gone`: whether whoever asks
+        waits no longer."""
+        if not await self._check(address, password, gone):
             log.warning("A sign-in from %s had a wrong password", address or "the local socket")
             raise Refused("not_signed_in", "Wrong password.")
         return await self.let_in(name, before)

@@ -314,7 +314,10 @@ def _access_routes(app: FastAPI, web: Web) -> None:
         """Signs this browser in; the answer sets the cookie."""
         body = await _body(request, bodies.Login)
         before = access.identify(request)
-        cookie = await access.sign_in(_address(request), body.password, body.name, before.browser if before else "")
+        replaced = before.browser if before else ""
+        cookie = await access.sign_in(
+            _address(request), body.password, body.name, replaced, gone=request.is_disconnected
+        )
         answer = Response(status_code=204)
         _set_cookie(request, answer, cookie)
         return answer
