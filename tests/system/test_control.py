@@ -541,13 +541,14 @@ def test_ready_is_heard_once_after_the_computer_has_started() -> None:
     ready = [hertz for _, hertz, _ in parse(SITUATIONS["ready"].versions[0])]
     with _robot() as (robot, _), Live(robot) as page:
         sounds = robot.hardware.board.sounds
-        until(lambda: len(sounds) >= len(ready), 10)
+        until(lambda: len(sounds) >= len(ready))
         starts = robot.programs["guard"].starts
         robot.kill("guard")
-        until(lambda: robot.programs["guard"].starts > starts and _state(robot).get("status") == "watching", 10)
+        until(lambda: robot.programs["guard"].starts > starts and _state(robot).get("status") == "watching")
+        _whole(robot)
         # A new guard would have said it before this: the web program that asks for it is what "ready" waits for.
-        until(lambda: page.http.post("chimes/play", json={"chime": "C5:0.1"}).status_code == 204, 10)
-        until(lambda: sounds[-1].pitch == 523, 10)
+        until(lambda: page.http.post("chimes/play", json={"chime": "C5:0.1"}).status_code == 204)
+        until(lambda: sounds[-1].pitch == 523)
         assert [sound.pitch for sound in sounds] == [*ready, 523]
 
 

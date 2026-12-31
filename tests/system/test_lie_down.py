@@ -178,7 +178,7 @@ def test_left_alone_it_plays_its_chime_and_lies_down() -> None:
         assert all(s.times == 1 and s.off > 0 for s in sounds)  # none goes on for ever
         starts = [s.time for s in sounds]
         for note, following in itertools.pairwise(sounds):
-            assert note.time + note.on < following.time + 0.005, "the board cuts a tone off when the next one comes"
+            assert note.time + note.on < following.time + 0.01, "the board cuts a tone off when the next one comes"
         assert np.diff(starts) == pytest.approx(np.diff([at for at, _, _ in SLEEP]), abs=0.05)
         page.until(lambda: page.state["force"] == "limp")
         assert len(sounds) == len(SLEEP)

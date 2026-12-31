@@ -32,8 +32,7 @@ void block(Walking& world) {
   REQUIRE(world.page.state()["last_stop"]["reason"] == "joint_blocked");
 }
 
-const json kTrial = {{"t", "try_chime"}, {"notes", {{0.0, 1000, 0.5}, {2.4, 2000, 0.5}}}};
-const std::vector<double> kTrialTones = {1000, 2000};
+json trial() { return {{"t", "try_chime"}, {"notes", {{0.0, 1000, 0.5}, {2.4, 2000, 0.5}}}}; }
 
 }  // namespace
 
@@ -241,9 +240,9 @@ TEST_CASE("battery low: when the warning begins, again after 5 minutes, and neve
   }
   SUBCASE("another chime lasts beyond the 5 minutes") {
     world.run(begin + 299 - world.clock.time);
-    CHECK(world.join(Door::web).ask(kTrial)["ok"] == true);
+    CHECK(world.join(Door::web).ask(trial())["ok"] == true);
     world.run(6);
-    CHECK(world.board.pitches() == low + kTrialTones + low);
+    CHECK(world.board.pitches() == low + std::vector<double>{1000, 2000} + low);
   }
 }
 
@@ -354,21 +353,21 @@ TEST_CASE("a chime on trial: for the web program only, and never against one of 
   Walking world;
   TestClient web = world.join(Door::web);
   SUBCASE("alone, and again before it has ended") {
-    CHECK(web.ask(kTrial)["ok"] == true);
+    CHECK(web.ask(trial())["ok"] == true);
     world.run(0.3);
-    CHECK(web.ask(kTrial)["ok"] == true);
+    CHECK(web.ask(trial())["ok"] == true);
     world.run(4);
-    CHECK(world.board.pitches() == std::vector<double>{1000} + kTrialTones);
+    CHECK(world.board.pitches() == std::vector<double>{1000, 1000, 2000});
   }
   SUBCASE("others may not") {
-    CHECK(world.page.ask(kTrial)["error"] == "not_allowed");
-    CHECK(world.join(Door::web, "assistant", "Assistant").ask(kTrial)["error"] == "not_allowed");
-    CHECK(world.join(Door::ros).ask(kTrial)["error"] == "not_allowed");
+    CHECK(world.page.ask(trial())["error"] == "not_allowed");
+    CHECK(world.join(Door::web, "assistant", "Assistant").ask(trial())["error"] == "not_allowed");
+    CHECK(world.join(Door::ros).ask(trial())["error"] == "not_allowed");
     world.run(1);
     CHECK(world.board.sounds.empty());
   }
   SUBCASE("a chime of the robot cuts it off") {
-    CHECK(web.ask(kTrial)["ok"] == true);
+    CHECK(web.ask(trial())["ok"] == true);
     world.run(0.1);
     world.board.pull = {8, 0, 5};
     world.run(5);
@@ -378,10 +377,10 @@ TEST_CASE("a chime on trial: for the web program only, and never against one of 
     world.board.pull = {8, 0, 5};
     const auto all = world.tones(Chime::something_wrong);
     REQUIRE(world.until([&] { return world.board.sounds.size() == all.size(); }));
-    CHECK(web.ask(kTrial)["error"] == "busy");
+    CHECK(web.ask(trial())["error"] == "busy");
     world.run(0.3);
     CHECK(world.board.pitches() == all);
-    CHECK(web.ask(kTrial)["ok"] == true);
+    CHECK(web.ask(trial())["ok"] == true);
   }
 }
 
@@ -389,7 +388,7 @@ TEST_CASE("without sounds none is tried") {
   json settings = test_settings();
   settings["owner"]["sounds"] = false;
   Walking world(test_robot(), settings);
-  CHECK(world.join(Door::web).ask(kTrial)["error"] == "not_supported");
+  CHECK(world.join(Door::web).ask(trial())["error"] == "not_supported");
   block(world);
   world.run(3);
   CHECK(world.board.sounds.empty());

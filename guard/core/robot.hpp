@@ -51,7 +51,7 @@ struct Range {
 
 struct Note {
   double at = 0;  // seconds after the begin of the chime
-  Sound sound;
+  Sound sound{};
 };
 using Tune = std::vector<Note>;  // empty: silence
 // What the robot says with its buzzer. When two fall together the earlier in this list is heard. The last one is not of
