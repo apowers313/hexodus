@@ -17,6 +17,8 @@ The first release, 0.1.0.
 - Updates that go back by themselves when the new release does not work.
 - A simulator that runs all of it on a laptop.
 - A complete system for the Jetson Nano, made from files.
+- The robot is switched off with its power switch, without a shutdown. [What a power cut can cost](docs/how-to/first-start.md#6-switch-it-off). On a Jetson Nano this needs a system built after 2026-12-31.
+- A damaged calibration file no longer keeps the robot from moving; the system check names it.
 
 Known limits:
 

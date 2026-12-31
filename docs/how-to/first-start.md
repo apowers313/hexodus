@@ -64,3 +64,22 @@ On a floor with some grip, such as a thin carpet, with two meters of room to eac
 1. Stand up. The body rises evenly and stays level. Wait half a minute and look at the temperatures of the servos.
 2. Press **STOP**, clear the stop, and lie down.
 3. Stand up again and walk, slowly and only a few steps. Then turn, and walk backward.
+
+## 6. Switch it off
+
+Let the robot lie down, then turn the power switch. You do not have to shut anything down first. Without lying down it drops about 8 cm and the arm falls: keep your hands away.
+
+What a power cut can cost, at any moment:
+
+| | |
+|---|---|
+| Recordings | about the last 2 seconds |
+| The log that **Download logs** gives you | about the last 10 seconds |
+| Password, keys, settings and calibration | nothing, once the page says that they are stored |
+| An update that is still being tried | the update: the robot starts what it had before, and you install it again |
+| A file that you have just changed over SSH | the change, unless you ran `sync` after it |
+
+Only the memory card itself can do worse: some cards damage their own data when the power fails while they write. The robot looks for that at every start and repairs what it can. A second card with the
+same system is the best protection, and a [copy of your own files](repair.md#start-again-on-a-new-card).
+
+**Shut down...** under **Settings** is there for two cases: you leave the robot connected to a charger or supply and want its computer off, or you want to take the card out without turning the switch.

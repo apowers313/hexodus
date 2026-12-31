@@ -10,6 +10,12 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).
 
+## Switching off
+
+- Tests that cut the power of an emulated computer: start the Nano's kernel with an Ubuntu disk in QEMU, do something, end QEMU hard, start again and look. Tried by hand on 2026-12-31, about a minute for each start. The present tests stop a program between two steps, and cannot see content that never reached the card.
+- On the robot: switch it off in the middle of a start, while it writes a new system, and during a trial; and see how long a full check of the card takes. The starter allows 180 s.
+- Measure whether falls from standing harm gears or arm.
+
 ## Documentation before the first public release
 
 - Somebody who does not know the project follows the pages from an empty memory card to a standing robot, without help. Every place where they stop is a mistake of the page.
