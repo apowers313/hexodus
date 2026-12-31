@@ -43,6 +43,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## The page
 
+- After **Clear stop** the page asks for the whole robot again. If the motors of one part had been turned off on purpose, that switches them on again. Found by reading; not run.
 - Larger text set in the browser changes nothing, because every size in `page/src/style.css` and `page/src/controls.css` is in px. Larger text means zoom (Ctrl and +) until then. Sizes in rem alone are not enough: the heights of bar, buttons and pictures are fixed too, and have to grow with the text.
 
 ## Building and publishing at GitHub
