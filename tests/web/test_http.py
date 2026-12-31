@@ -447,7 +447,7 @@ async def test_the_page_is_served(robot: Robot, monkeypatch: pytest.MonkeyPatch,
     (tmp_path / "secret.txt").write_text("secret")
     monkeypatch.setattr(paths, "page_dir", lambda: built)
     client = robot.client()
-    for address in ("http://robot/", "http://robot/drive"):
+    for address in ("http://robot/", "http://robot/drive", "http://robot/media/video-000001-20261231T073246Z.webm"):
         answer = await client.get(address)
         assert answer.text.startswith("<!doctype") and answer.headers["cache-control"] == "no-cache"
         assert answer.headers["content-security-policy"] == (

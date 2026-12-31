@@ -299,6 +299,7 @@ test('without what the browser kept, only comfort is lost', async ({ page, serve
   await page.reload();
   await expect(page.locator('.bar')).toContainText('Motors off'); // signed in still
   await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(`${server.url}/settings/computer`); // where the reader was
   await workerReady(page);
 });
 

@@ -1,4 +1,4 @@
-import { expect, hide, hold, holdMouse, keepStanding, middle, shows, test } from './setup.ts';
+import { expect, hide, hold, holdMouse, keepStanding, middle, shows, tap, test } from './setup.ts';
 
 test.describe('driving', () => {
   test.beforeEach(async ({ page, open }) => {
@@ -122,7 +122,7 @@ test.describe('driving', () => {
   test('a run of steps can be canceled', async ({ page, server }) => {
     await page.getByRole('button', { name: '10', exact: true }).click();
     const last = await shows(page, 'Step 10 of 10');
-    await page.getByRole('button', { name: 'Walk forward' }).click();
+    await tap(page.getByRole('button', { name: 'Walk forward' }));
     await expect(page.getByText('Step 2 of 10')).toBeVisible();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect.poll(() => server.robot.status).toBe('ready');
@@ -171,7 +171,7 @@ test.describe('driving', () => {
     await expect(page.locator('.cam img')).toBeVisible();
     await page.getByRole('button', { name: '10', exact: true }).click();
     const last = await shows(page, 'Step 10 of 10');
-    await page.getByRole('button', { name: 'Walk forward' }).click();
+    await tap(page.getByRole('button', { name: 'Walk forward' }));
     await expect(page.getByText('Step 2 of 10')).toBeVisible();
     robot.stalled.set('camera', robot.now);
     await expect.poll(() => robot.status).toBe('ready');
@@ -299,9 +299,7 @@ test.describe('Stop', () => {
 test('stands up after a second of pressing, not before, and lies down', async ({ page, open, server }) => {
   const { robot } = server;
   await open('/', 'lying');
-  await holdMouse(page, 'Hold to stand up');
-  await page.waitForTimeout(100);
-  await page.mouse.up();
+  await tap(page.getByRole('button', { name: 'Hold to stand up' }), 100);
   await page.waitForTimeout(1200);
   expect(robot.playing).toBeUndefined();
   await hold(page, 'Hold to stand up');
