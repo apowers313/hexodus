@@ -31,7 +31,7 @@ from rospider_os.messages.update import SetupResult, UpdateResult, UpdateStatus
 from rospider_os.meters import Reader as MeterReader
 from rospider_os.settings import Joined, reference
 from rospider_os.transport import Answer
-from rospider_os.web import INTERFACE, address, calibration, check, meters, updates
+from rospider_os.web import INTERFACE, address, calibration, check, chimes, meters, updates
 from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
 from rospider_os.web.computer import Computer
 from rospider_os.web.connections import Connections, Who
@@ -480,11 +480,20 @@ def _care_routes(app: FastAPI, web: Web) -> None:
     async def get_settings(_: Page) -> Response:
         """The settings in use with their origin, and the mistakes for which a file was refused."""
         percent = await asyncio.to_thread(settings.battery_warning, web.joined)
-        wrong = [
-            bodies.Mistake(file=m.file, line=m.line, path=m.path or None, reason=m.reason, allowed=m.allowed or None)
-            for m in settings.mistakes(web.joined)
-        ]
-        return _json(bodies.SettingsReport(values=reference.rows(web.joined), mistakes=wrong, battery_warning=percent))
+        wrong, ignored = (
+            [
+                bodies.Mistake(
+                    file=m.file, line=m.line, path=m.path or None, reason=m.reason, allowed=m.allowed or None
+                )
+                for m in found
+            ]
+            for found in (settings.mistakes(web.joined), settings.ignored(web.joined))
+        )
+        return _json(
+            bodies.SettingsReport(
+                values=reference.rows(web.joined), mistakes=wrong, ignored=ignored, battery_warning=percent
+            )
+        )
 
     @app.post(f"{API}/settings/battery-warning", status_code=204, openapi_extra=_takes(bodies.SetBatteryWarning))
     async def post_battery_warning(_: Page, request: Request) -> None:
@@ -495,6 +504,26 @@ def _care_routes(app: FastAPI, web: Web) -> None:
         except OSError:
             text = "The robot could not store that. Its card may be full or damaged."
             raise Refused("no_space", text) from None
+
+    @app.get(f"{API}/chimes", response_model=bodies.Chimes)
+    async def get_chimes(_: Page) -> Response:
+        """When the robot is heard and with which notes, and the chimes to choose from."""
+        return _json(await asyncio.to_thread(chimes.report, web.joined))
+
+    @app.post(f"{API}/chimes", status_code=204, openapi_extra=_takes(bodies.SetChime))
+    async def post_chime(_: Page, request: Request) -> None:
+        """Another chime for a situation, or none. It counts from the next start of the programs."""
+        await asyncio.to_thread(chimes.store, await _body(request, bodies.SetChime))
+
+    @app.post(f"{API}/chimes/check", response_model=bodies.Chime, openapi_extra=_takes(bodies.ChimeText))
+    async def check_chime(_: Page, request: Request) -> Response:
+        """The notes of a chime, or what is wrong with it. Nothing is stored or heard."""
+        return _json(chimes.read(await _body(request, bodies.ChimeText)))
+
+    @app.post(f"{API}/chimes/play", status_code=204, openapi_extra=_takes(bodies.ChimeText))
+    async def play_chime(_: Page, request: Request) -> None:
+        """Lets the robot play a chime once. Refused while it plays one of its own; one of its own cuts it off."""
+        await chimes.play(await _body(request, bodies.ChimeText), web.joined, web.shared)
 
     @app.get(f"{API}/check", response_model=bodies.CheckReport)
     async def get_check(_: Page) -> Response:
@@ -679,6 +708,8 @@ def _openapi(app: FastAPI) -> dict[str, Any]:
         bodies.DisplayText,
         bodies.NewVideo,
         bodies.SetBatteryWarning,
+        bodies.SetChime,
+        bodies.ChimeText,
     ]
     models = [(model, "validation") for model in (*taken, bodies.InstallUpdate)]
     _, more = models_json_schema(cast("Any", models), ref_template="#/components/schemas/{model}")

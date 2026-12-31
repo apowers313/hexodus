@@ -13,7 +13,7 @@ SHORTEST, LONGEST_NOTE = 0.03, 0.99  # seconds: the buzzer counts in steps of 30
 LOWEST, HIGHEST = 100, 5000  # hertz that the buzzer is given
 MOST_NOTES = 24
 
-Notes = list[tuple[float, int, float]]  # when it begins, hertz, seconds
+Notes = list[tuple[float, float, float]]  # when it begins, hertz, seconds
 
 
 class Situation(NamedTuple):
@@ -104,6 +104,10 @@ def parse(text: str, longest: float = LONGEST) -> Notes:
     if seconds_of(notes) > longest:
         raise WrongChime(f"lasts {seconds_of(notes):.2f} seconds, and {longest:g} are the most here")
     return notes
+
+
+def originals() -> dict[str, Notes]:
+    return {name: parse(situation.versions[0]) for name, situation in SITUATIONS.items()}
 
 
 def seconds_of(notes: Notes) -> float:

@@ -199,8 +199,7 @@ TEST_CASE("battery low: when the warning begins, again after 5 minutes, and neve
   world.board.volts = 9.9;
   REQUIRE(world.until([&] { return !world.board.sounds.empty(); }));
   const Time begin = world.clock.time;
-  const json warnings = page.state()["warnings"];
-  CHECK(std::ranges::any_of(warnings, [](const json& w) { return w["code"] == "battery_low"; }));
+  CHECK(page.state()["warnings"].dump().find("battery_") != std::string::npos);
   const auto low = world.tones(Chime::battery_low);
   SUBCASE("a long time") {
     world.run(295);
@@ -227,8 +226,32 @@ TEST_CASE("battery low: when the warning begins, again after 5 minutes, and neve
   }
 }
 
+TEST_CASE("the owner's level of the battery warning is heard, and its next level not at once again") {
+  json settings = test_settings();
+  settings["owner"]["battery_warning"] = 50;
+  World world(test_robot(), settings);
+  world.board.volts = 10.5;
+  world.start();
+  world.start_motion();
+  TestClient page = world.new_page();
+  const auto warns = [&](const std::string& code) {
+    return page.state()["warnings"].dump().find('"' + code + '"') != std::string::npos;
+  };
+  world.run(1);
+  world.board.sounds.clear();
+  REQUIRE(world.until([&] { return warns("battery_warning"); }, 1200));
+  world.run(2);
+  CHECK(world.board.pitches() == world.tones(Chime::battery_low));
+  world.board.volts = 9.9;
+  REQUIRE(world.until([&] { return warns("battery_low"); }));
+  world.run(2);
+  CHECK(world.board.pitches() == world.tones(Chime::battery_low));
+}
+
 TEST_CASE("battery low is not said between the chime of a movement and the movement") {
-  Walking world;
+  json robot = test_robot();
+  robot["power"]["pack"].erase("charge");  // only the voltage warns, judged over 10 s
+  Walking world(robot);
   world.page.ask({{"t", "release"}});  // it lies down 12 s later; the battery is judged over 10 s
   world.run(0.6);
   world.board.volts = 9.9;

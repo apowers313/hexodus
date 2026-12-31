@@ -43,6 +43,46 @@ export interface CheckReport {
   items: CheckItem[];
 }
 /**
+ * `notes`: when each begins, hertz, seconds. A wrong one has no notes, and says what is wrong.
+ */
+export interface Chime {
+  chime: string;
+  notes: [number, number, number][];
+  seconds: number;
+  problem?: string;
+}
+/**
+ * One situation in which the robot is heard.
+ */
+export interface ChimeRow {
+  name: string;
+  title: string;
+  longest: number;
+  now: string;
+  next: Chime;
+  original: string;
+  problem?: string;
+}
+/**
+ * POST chimes/check and chimes/play: notes as "C7:0.21 -:0.03 C6:0.42", short enough for `situation`.
+ */
+export interface ChimeText {
+  chime: string;
+  situation?: string;
+}
+/**
+ * GET chimes.
+ */
+export interface Chimes {
+  sounds: boolean;
+  situations: ChimeRow[];
+  library: LibraryChime[];
+}
+export interface LibraryChime {
+  title: string;
+  chime: Chime;
+}
+/**
  * GET computer: the page asks every few seconds. What this computer cannot tell is left out.
  */
 export interface ComputerInfo {
@@ -384,6 +424,13 @@ export interface SetBatteryWarning {
   percent: number;
 }
 /**
+ * POST chimes: what is heard from the next start of the programs. "off": nothing.
+ */
+export interface SetChime {
+  situation: string;
+  chime: string;
+}
+/**
  * One setting in GET settings. `value` is JSON text of any shape, so it is a string here.
  */
 export interface SettingRow {
@@ -402,6 +449,7 @@ export interface SettingsReport {
   values: SettingRow[];
   mistakes: Mistake[];
   battery_warning: number;
+  ignored: Mistake[];
 }
 export interface State {
   now: number;

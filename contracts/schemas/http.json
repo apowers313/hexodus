@@ -129,6 +129,144 @@
    "title": "CheckReport",
    "type": "object"
   },
+  "Chime": {
+   "description": "`notes`: when each begins, hertz, seconds. A wrong one has no notes, and says what is wrong.",
+   "properties": {
+    "chime": {
+     "title": "Chime",
+     "type": "string"
+    },
+    "notes": {
+     "items": {
+      "maxItems": 3,
+      "minItems": 3,
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array"
+     },
+     "title": "Notes",
+     "type": "array"
+    },
+    "seconds": {
+     "title": "Seconds",
+     "type": "number"
+    },
+    "problem": {
+     "title": "Problem",
+     "type": "string"
+    }
+   },
+   "required": [
+    "chime",
+    "notes",
+    "seconds"
+   ],
+   "title": "Chime",
+   "type": "object"
+  },
+  "ChimeRow": {
+   "description": "One situation in which the robot is heard.",
+   "properties": {
+    "name": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Name",
+     "type": "string"
+    },
+    "title": {
+     "title": "Title",
+     "type": "string"
+    },
+    "longest": {
+     "title": "Longest",
+     "type": "number"
+    },
+    "now": {
+     "title": "Now",
+     "type": "string"
+    },
+    "next": {
+     "$ref": "#/$defs/Chime"
+    },
+    "original": {
+     "title": "Original",
+     "type": "string"
+    },
+    "problem": {
+     "title": "Problem",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "title",
+    "longest",
+    "now",
+    "next",
+    "original"
+   ],
+   "title": "ChimeRow",
+   "type": "object"
+  },
+  "ChimeText": {
+   "additionalProperties": false,
+   "description": "POST chimes/check and chimes/play: notes as \"C7:0.21 -:0.03 C6:0.42\", short enough for `situation`.",
+   "properties": {
+    "chime": {
+     "maxLength": 1000,
+     "title": "Chime",
+     "type": "string"
+    },
+    "situation": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Situation",
+     "type": "string"
+    }
+   },
+   "required": [
+    "chime"
+   ],
+   "title": "ChimeText",
+   "type": "object"
+  },
+  "Chimes": {
+   "description": "GET chimes.",
+   "properties": {
+    "sounds": {
+     "title": "Sounds",
+     "type": "boolean"
+    },
+    "situations": {
+     "items": {
+      "$ref": "#/$defs/ChimeRow"
+     },
+     "title": "Situations",
+     "type": "array"
+    },
+    "library": {
+     "items": {
+      "$ref": "#/$defs/LibraryChime"
+     },
+     "title": "Library",
+     "type": "array"
+    }
+   },
+   "required": [
+    "sounds",
+    "situations",
+    "library"
+   ],
+   "title": "Chimes",
+   "type": "object"
+  },
   "ComputerInfo": {
    "description": "GET computer: the page asks every few seconds. What this computer cannot tell is left out.",
    "properties": {
@@ -641,6 +779,23 @@
     "hip_at"
    ],
    "title": "LegInfo",
+   "type": "object"
+  },
+  "LibraryChime": {
+   "properties": {
+    "title": {
+     "title": "Title",
+     "type": "string"
+    },
+    "chime": {
+     "$ref": "#/$defs/Chime"
+    }
+   },
+   "required": [
+    "title",
+    "chime"
+   ],
+   "title": "LibraryChime",
    "type": "object"
   },
   "Login": {
@@ -1501,6 +1656,28 @@
    "title": "SetBatteryWarning",
    "type": "object"
   },
+  "SetChime": {
+   "additionalProperties": false,
+   "description": "POST chimes: what is heard from the next start of the programs. \"off\": nothing.",
+   "properties": {
+    "situation": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Situation",
+     "type": "string"
+    },
+    "chime": {
+     "maxLength": 1000,
+     "title": "Chime",
+     "type": "string"
+    }
+   },
+   "required": [
+    "situation",
+    "chime"
+   ],
+   "title": "SetChime",
+   "type": "object"
+  },
   "SettingRow": {
    "description": "One setting in GET settings. `value` is JSON text of any shape, so it is a string here.",
    "properties": {
@@ -1562,12 +1739,20 @@
     "battery_warning": {
      "title": "Battery Warning",
      "type": "integer"
+    },
+    "ignored": {
+     "items": {
+      "$ref": "#/$defs/Mistake"
+     },
+     "title": "Ignored",
+     "type": "array"
     }
    },
    "required": [
     "values",
     "mistakes",
-    "battery_warning"
+    "battery_warning",
+    "ignored"
    ],
    "title": "SettingsReport",
    "type": "object"

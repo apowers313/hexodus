@@ -5,7 +5,7 @@ python -m rospider_os.settings reference      prints the list of all settings"""
 import sys
 from pathlib import Path
 
-from rospider_os.settings import join, join_and_store, mistakes, reference
+from rospider_os.settings import ignored, join, join_and_store, mistakes, reference
 from rospider_os.tomlfile import FileRefused
 
 
@@ -13,13 +13,17 @@ def main(arguments: list[str]) -> int:
     match arguments:
         case ["check"] | ["check", _]:
             try:
-                join(Path(arguments[1]) if len(arguments) > 1 else None)
+                joined = join(Path(arguments[1]) if len(arguments) > 1 else None)
             except FileRefused as refused:
                 print(refused, file=sys.stderr)
                 return 1
-            print("The settings are right.")
+            wrong = ignored(joined)
+            for mistake in wrong:
+                print(mistake, file=sys.stderr)
+            print("The original chimes are played instead." if wrong else "The settings are right.")
         case ["join"]:
-            for mistake in mistakes(join_and_store()):
+            joined = join_and_store()
+            for mistake in (*mistakes(joined), *ignored(joined)):
                 print(mistake, file=sys.stderr)
         case ["reference"]:
             print(reference.markdown(), end="")

@@ -34,6 +34,10 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `GET /api/v1/media/{name}/cover` | A picture to show in a list: the picture itself, or the first one of a video. | page or program key |
 | `GET /api/v1/settings` | The settings in use with their origin, and the mistakes for which a file was refused. | page |
 | `POST /api/v1/settings/battery-warning` | Below which charge the robot warns. It counts from the next start of the programs, and rules nothing else. | page |
+| `GET /api/v1/chimes` | When the robot is heard and with which notes, and the chimes to choose from. | page |
+| `POST /api/v1/chimes` | Another chime for a situation, or none. It counts from the next start of the programs. | page |
+| `POST /api/v1/chimes/check` | The notes of a chime, or what is wrong with it. Nothing is stored or heard. | page |
+| `POST /api/v1/chimes/play` | Lets the robot play a chime once. Refused while it plays one of its own; one of its own cuts it off. | page |
 | `GET /api/v1/check` | The system check, done now. It can take some seconds, because the sensors are asked. | page |
 | `GET /api/v1/logs` | Everything somebody needs who is asked for help, as one text file without secrets. | page |
 | `POST /api/v1/calibration` | Stores what the tilt sensor reads on level ground. It counts from the next start of the programs. | page |

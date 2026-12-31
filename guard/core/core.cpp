@@ -1375,7 +1375,10 @@ void Core::tell_condition(Time now) {
   if (stopped_) ready_due_ = false;  // it started with a fault, or somebody wanted it still
   // Nor between the chime of a movement and the movement.
   if (now < tune_until_ || nobody_sounded_ || status_ == Status::lying_down) return;
-  if (warnings_.contains({warning::battery_low, std::nullopt}) && now - low_told_.value_or(-kLowAgain) >= kLowAgain) {
+  // The owner's level, or the one at which it refuses to walk: the same chime, and the same 5 minutes.
+  const bool low = warnings_.contains({warning::battery_warning, std::nullopt}) ||
+                   warnings_.contains({warning::battery_low, std::nullopt});
+  if (low && now - low_told_.value_or(-kLowAgain) >= kLowAgain) {
     low_told_ = now;
     play(Chime::battery_low, now);
     return;

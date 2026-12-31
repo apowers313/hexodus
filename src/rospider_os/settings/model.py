@@ -1,11 +1,13 @@
 """Every setting an owner can write, and the two files beside it: calibration and board (section 13.2)."""
 
-from typing import Annotated, Literal
+import json
+from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 from pydantic.config import JsonDict
 
 from rospider_os.robotfile.model import Id, Positive, Range, Vector
+from rospider_os.settings.chimes import SITUATIONS, Notes, originals
 from rospider_os.tomlfile import FileModel
 
 
@@ -29,6 +31,31 @@ class Limits(FileModel):
         dict[Id, Range],
         Field(description="Lowest and highest angle of single joints.", json_schema_extra=unit("rad")),
     ] = Field(default_factory=dict[Id, Range])
+
+
+def _as_text(value: Any) -> str:
+    """What is no text, as `ready = false`, is a wrong chime like another one and not a reason to refuse the file."""
+    return value if isinstance(value, str) else json.dumps(value)
+
+
+Chime = Annotated[str, BeforeValidator(_as_text)]  # chimes.py reads it
+
+
+def _heard(name: str, when: str) -> Any:
+    situation = SITUATIONS[name]
+    allowed: JsonDict = {"allowed": f'"off", or notes for at most {situation.longest:g} s'}
+    return Field(default=situation.versions[0], description=when, json_schema_extra=allowed)
+
+
+class Chimes(FileModel):
+    ready: Chime = _heard("ready", "After the computer was switched on, when the robot can be used.")
+    sleep: Chime = _heard("sleep", "Nobody has been in control for a while, or the robot shuts down: it lies down.")
+    about_to_move: Chime = _heard("about_to_move", "A program or the assistant is about to move the robot.")
+    battery_low: Chime = _heard("battery_low", "The battery is low. Again every 5 minutes.")
+    must_lie_down: Chime = _heard(
+        "must_lie_down", "A servo is too hot, or the battery is empty. Again and again until the robot lies down."
+    )
+    something_wrong: Chime = _heard("something_wrong", "The robot has stopped by itself, for example at a blocked leg.")
 
 
 class Ros(FileModel):
@@ -77,9 +104,8 @@ class OwnerFile(FileModel):
     sounds: Annotated[
         bool,
         Field(
-            description="Whether the robot plays a few notes before it moves without an order from the page, and when "
-            "a battery is empty. Without them it waits as long, in silence. The control board itself also beeps "
-            "below 9.6 V."
+            description="Whether the robot plays its chimes. Without them it waits as long before it moves, in "
+            "silence. The control board itself also beeps below 9.6 V."
         ),
     ] = True
     lie_down_after: Annotated[
@@ -100,6 +126,7 @@ class OwnerFile(FileModel):
             json_schema_extra=unit("%"),
         ),
     ] = 10
+    chimes: Chimes = Chimes()
     limits: Annotated[Limits, Field(description="May be tighter than the robot file, never looser.")] = Limits()
     ros: Ros = Ros()
     motion: Motion = Motion()
@@ -117,7 +144,8 @@ class PageFile(FileModel):
     """/var/lib/rospider/web/page.toml: what the owner has set on the page. It counts before the owner's file."""
 
     format: Literal[1]
-    battery_warning: BatteryWarning
+    battery_warning: BatteryWarning | None = None
+    chimes: dict[str, Chime] = Field(default_factory=dict[str, Chime])
 
 
 class Tilt(FileModel):
@@ -187,9 +215,13 @@ class Joined(FileModel):
     speed: Speed | None = None  # left out where the robot does not walk
     joint: dict[str, JointInForce]  # every joint, in the order of the robot file
     tilt: Tilt | None = None
+    chimes: dict[str, Notes] = Field(default_factory=originals)  # an empty one: silence
     origins: dict[str, str] = Field(
         default_factory=dict[str, str]
     )  # setting -> file that set it; the others are defaults
     refused: list[dict[str, str | int]] = Field(
         default_factory=list[dict[str, str | int]]
     )  # mistakes: file, line, path, reason, allowed. Not empty: no arming
+    ignored: list[dict[str, str | int]] = Field(
+        default_factory=list[dict[str, str | int]]
+    )  # the same for chimes that cannot be played: the originals are, and the robot moves

@@ -981,6 +981,156 @@
     ]
    }
   },
+  "/api/v1/chimes": {
+   "get": {
+    "summary": "Get Chimes",
+    "description": "When the robot is heard and with which notes, and the chimes to choose from.",
+    "operationId": "get_chimes_api_v1_chimes_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Chimes"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Post Chime",
+    "description": "Another chime for a situation, or none. It counts from the next start of the programs.",
+    "operationId": "post_chime_api_v1_chimes_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetChime"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
+  "/api/v1/chimes/check": {
+   "post": {
+    "summary": "Check Chime",
+    "description": "The notes of a chime, or what is wrong with it. Nothing is stored or heard.",
+    "operationId": "check_chime_api_v1_chimes_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChimeText"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Chime"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
+  "/api/v1/chimes/play": {
+   "post": {
+    "summary": "Play Chime",
+    "description": "Lets the robot play a chime once. Refused while it plays one of its own; one of its own cuts it off.",
+    "operationId": "play_chime_api_v1_chimes_play_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChimeText"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
   "/api/v1/check": {
    "get": {
     "summary": "Get Check",
@@ -1339,6 +1489,145 @@
     ],
     "title": "CheckReport",
     "description": "GET check."
+   },
+   "Chime": {
+    "properties": {
+     "chime": {
+      "type": "string",
+      "title": "Chime"
+     },
+     "notes": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 3,
+       "minItems": 3
+      },
+      "type": "array",
+      "title": "Notes"
+     },
+     "seconds": {
+      "type": "number",
+      "title": "Seconds"
+     },
+     "problem": {
+      "type": "string",
+      "title": "Problem"
+     }
+    },
+    "type": "object",
+    "required": [
+     "chime",
+     "notes",
+     "seconds"
+    ],
+    "title": "Chime",
+    "description": "`notes`: when each begins, hertz, seconds. A wrong one has no notes, and says what is wrong."
+   },
+   "ChimeRow": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "title": "Name"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "longest": {
+      "type": "number",
+      "title": "Longest"
+     },
+     "now": {
+      "type": "string",
+      "title": "Now"
+     },
+     "next": {
+      "$ref": "#/components/schemas/Chime"
+     },
+     "original": {
+      "type": "string",
+      "title": "Original"
+     },
+     "problem": {
+      "type": "string",
+      "title": "Problem"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "title",
+     "longest",
+     "now",
+     "next",
+     "original"
+    ],
+    "title": "ChimeRow",
+    "description": "One situation in which the robot is heard."
+   },
+   "ChimeText": {
+    "additionalProperties": false,
+    "description": "POST chimes/check and chimes/play: notes as \"C7:0.21 -:0.03 C6:0.42\", short enough for `situation`.",
+    "properties": {
+     "chime": {
+      "maxLength": 1000,
+      "title": "Chime",
+      "type": "string"
+     },
+     "situation": {
+      "default": null,
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "title": "Situation",
+      "type": "string"
+     }
+    },
+    "required": [
+     "chime"
+    ],
+    "title": "ChimeText",
+    "type": "object"
+   },
+   "Chimes": {
+    "properties": {
+     "sounds": {
+      "type": "boolean",
+      "title": "Sounds"
+     },
+     "situations": {
+      "items": {
+       "$ref": "#/components/schemas/ChimeRow"
+      },
+      "type": "array",
+      "title": "Situations"
+     },
+     "library": {
+      "items": {
+       "$ref": "#/components/schemas/LibraryChime"
+      },
+      "type": "array",
+      "title": "Library"
+     }
+    },
+    "type": "object",
+    "required": [
+     "sounds",
+     "situations",
+     "library"
+    ],
+    "title": "Chimes",
+    "description": "GET chimes."
    },
    "ComputerInfo": {
     "properties": {
@@ -1853,6 +2142,23 @@
      "hip_at"
     ],
     "title": "LegInfo"
+   },
+   "LibraryChime": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "chime": {
+      "$ref": "#/components/schemas/Chime"
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "chime"
+    ],
+    "title": "LibraryChime"
    },
    "Login": {
     "additionalProperties": false,
@@ -2706,6 +3012,28 @@
     "title": "SetBatteryWarning",
     "type": "object"
    },
+   "SetChime": {
+    "additionalProperties": false,
+    "description": "POST chimes: what is heard from the next start of the programs. \"off\": nothing.",
+    "properties": {
+     "situation": {
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "title": "Situation",
+      "type": "string"
+     },
+     "chime": {
+      "maxLength": 1000,
+      "title": "Chime",
+      "type": "string"
+     }
+    },
+    "required": [
+     "situation",
+     "chime"
+    ],
+    "title": "SetChime",
+    "type": "object"
+   },
    "SettingRow": {
     "properties": {
      "path": {
@@ -2766,13 +3094,21 @@
      "battery_warning": {
       "type": "integer",
       "title": "Battery Warning"
+     },
+     "ignored": {
+      "items": {
+       "$ref": "#/components/schemas/Mistake"
+      },
+      "type": "array",
+      "title": "Ignored"
      }
     },
     "type": "object",
     "required": [
      "values",
      "mistakes",
-     "battery_warning"
+     "battery_warning",
+     "ignored"
     ],
     "title": "SettingsReport",
     "description": "GET settings. With mistakes, `values` are the last good ones."
