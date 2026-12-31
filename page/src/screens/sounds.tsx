@@ -10,6 +10,7 @@ import { LieFirst, mayRestart, RestartButton, said, useAsked } from './settings.
 const OFF = 'off';
 /** What happens without a warning when one of these is off. The robot waits as long as before all the same. */
 const UNHEARD: Record<string, string> = {
+  sleep: 'Off: when nobody is in control for a while, the robot lies down without a sound before it.',
   must_lie_down: 'Off: when it is too hot or its battery is empty, the robot lies down without a sound before it.',
   about_to_move: 'Off: when a program or the assistant moves the robot, it starts without a sound before it.',
   something_wrong: 'Off: when the robot stops by itself because something is wrong, only the page says so.',

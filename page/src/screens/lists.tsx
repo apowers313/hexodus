@@ -105,7 +105,7 @@ export function Faults() {
         one && (
           <>
             <Mark level={one.level} />
-            <h1>{one.title}</h1>
+            <h2>{one.title}</h2>
             {one.more && <p>{one.more}</p>}
             {one.times > 2 && <p>It came {one.times} times. Turn off the robot and check the part.</p>}
             <Facts list={[['Time', when(one)], ...one.facts, ['Times seen', String(one.times)]]} />
@@ -175,7 +175,7 @@ export function Log() {
       detail={
         one && (
           <>
-            <h1>{one.text}</h1>
+            <h2>{one.text}</h2>
             {one.more && <p>{one.more}</p>}
             <Facts
               list={[

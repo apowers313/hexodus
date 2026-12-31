@@ -73,6 +73,20 @@ test.describe('with WebGL', () => {
     }
   }); // prettier-ignore
 
+  for (const [width, height] of [[1366, 640], [1280, 600], [1024, 724], [1920, 1000]] as const)
+    test(`its controls are one row in sight at ${width} x ${height}, under a banner too`, async ({ page, open }) => {
+      await page.setViewportSize({ width, height });
+      for (const state of ['lying', 'standing']) { // the second with "Lying down in", and a card of two lines
+        await open('/', state);
+        await press(page, 'Model');
+        await expect(canvas(page)).toBeVisible();
+        const buttons = page.getByRole('group', { name: 'View of the model' }).getByRole('button');
+        for (const button of await buttons.all()) await expect(button).toBeInViewport({ ratio: 1 });
+        expect(new Set(await buttons.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top))).size).toBe(1);
+        expect((await canvas(page).boundingBox())?.height).toBeGreaterThan(159);
+      }
+    }); // prettier-ignore
+
   test('buttons, mouse and wheel turn and enlarge it, and First view goes back', async ({ page, open }) => {
     await open('/', 'lying');
     await press(page, 'Model');
@@ -83,7 +97,7 @@ test.describe('with WebGL', () => {
       expect(seen.has(now)).toBe(false);
       seen.add(now);
     };
-    for (const name of ['Rotate left', 'From higher', 'Zoom in']) {
+    for (const name of ['Rotate', 'From above', 'From the side', 'Zoom in']) {
       await page.getByRole('button', { name }).focus();
       await page.keyboard.press('Enter');
       await other();
@@ -162,7 +176,7 @@ test.describe('with WebGL', () => {
     await keepStanding(page);
     await press(page, 'Model');
     await expect.poll(() => draws(page)).toBeGreaterThan(0);
-    await page.getByRole('button', { name: 'Rotate left' }).focus();
+    await page.getByRole('button', { name: 'Rotate' }).focus();
     const label = page.locator('.modelview .ahead');
     const place = await label.getAttribute('style');
     for (const key of ['ArrowLeft', 'ArrowUp', '+', '-']) await page.keyboard.press(key);

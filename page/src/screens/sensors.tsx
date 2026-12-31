@@ -51,7 +51,7 @@ export function Sensors() {
   return (
     <div className="single stack">
       <section className="job">
-        <h1>Body</h1>
+        <h2 className="big">Body</h2>
         <div className="lines">
           <Value label="Tilt" topic="tilt">{body?.tilt ? tiltWords(body.tilt) : NONE}</Value>
           <Value label="Turning" about="How fast the body turns: around the axis that points forward, the one that points left, and the one that points up. Measured by the motion sensor on the control board.">
@@ -71,7 +71,7 @@ export function Sensors() {
         <Open to="/legs">Open servos</Open>
       </section>
       <section className="job">
-        <h1>Computer</h1>
+        <h2 className="big">Computer</h2>
         <div className="lines">
           <Value label="Network" topic="network">{computer ? networkText(computer.network) : NONE}</Value>
         </div>
@@ -88,7 +88,7 @@ function Display() {
   const [wrong, setWrong] = useState('');
   return (
     <section className="job">
-      <h1>Display on the robot</h1>
+      <h2 className="big">Display on the robot</h2>
       <p id="display-rule">
         Your text takes the place of name and address for one minute. Up to 18 letters, digits and signs, without
         accents.

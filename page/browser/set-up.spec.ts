@@ -35,6 +35,18 @@ for (const [width, height] of [
     expect(await layout(page)).toEqual([]);
   });
 
+test('a suggested password can be read whole in a narrow window', async ({ page, server }) => {
+  await begin(page, server, 'code');
+  for (const width of [320, 390, 640, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.getByRole('button', { name: 'Suggest one' }).click();
+    const field = page.getByLabel('Password for this robot');
+    // one of usual length, and where a window has the usual width of a small device a long one with wide letters
+    await field.fill(width < 390 ? 'parsley-pecan-ticket-measure' : 'mushroom-mushroom-mushroom-mushroom');
+    expect(await field.evaluate((el) => el.scrollWidth - el.clientWidth), `at ${width}`).toBeLessThanOrEqual(0);
+    expect(await layout(page), `at ${width}`).toEqual([]);
+  }
+});
 test('with the code on the display, a password is chosen and this computer is signed in', async ({ page, server }) => {
   await begin(page, server, 'code');
   const [code, password] = [page.getByLabel('Code'), page.getByLabel('Password for this robot')];

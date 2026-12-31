@@ -31,11 +31,13 @@ import { type App, AppContext, type Choices, type Pop, useApp } from './ui/app.t
 import { Button, Open } from './ui/buttons.tsx';
 import { KEEP_OPEN } from './ui/banner.tsx';
 import { Controls } from './ui/controls.ts';
-import { Frame, PopOver } from './ui/frame.tsx';
+import { entryName, Frame, PopOver } from './ui/frame.tsx';
 import { allKeys } from './ui/groups.tsx';
 import { listen } from './ui/press.ts';
 import { cameraOf, scannerOf } from './ui/pictures.tsx';
 import { play } from './ui/sound.ts';
+
+const titleOf = (robot: string) => `${robot} - ROSpider OS`;
 
 export function Page() {
   const [session, setSession] = useState<Session>();
@@ -58,7 +60,7 @@ export function Page() {
     try {
       const about = await api.session();
       setRobot(about.name);
-      document.title = `${about.name} - ROSpider OS`;
+      document.title = titleOf(about.name);
       setTrouble('');
       if (!about.signed_in) {
         setPhase(about.setup ?? 'sign-in');
@@ -276,10 +278,26 @@ function Inside({ session }: { session: Session }) {
     [session, controls, view, state, faultList, path, go, choices, confirm, signOut],
   );
   const known = path === '/settings' ? '/settings/check' : path;
+  const [, screen = '', part = ''] = known.split('/');
+  const title =
+    screen === 'settings'
+      ? TABS.find(([tab]) => tab === part)?.[1]
+      : screen === 'computer'
+        ? 'Computer'
+        : entryName(app, known);
+  useEffect(() => {
+    if (title) document.title = `${title} - ${titleOf(info.name)}`;
+    return () => {
+      document.title = titleOf(info.name);
+    };
+  }, [title, info]);
+  // these begin with a heading that everybody sees; the others are known by their place in the navigation
+  const headed = ['settings', 'computer'].includes(screen) || (screen === 'sensors' && part);
   return (
     <AppContext value={app}>
       {used ? (
         <Frame>
+          {title && !headed && <h1 className="sr">{title}</h1>}
           <Screen path={known} />
         </Frame>
       ) : (

@@ -19,8 +19,8 @@ What you order on a page is silent. If the robot was switched on and plays no ch
 
 **Back to the original** brings back what the robot was delivered with.
 
-If you turn off "It has to lie down now", "It is about to move" or "Something is wrong", the robot moves or stops without a sound. It still
-waits as long before it moves.
+If you turn off "It lies down to sleep", "It has to lie down now", "It is about to move" or "Something is wrong", the robot moves or stops
+without a sound. It still waits as long before it moves.
 
 ## Your own notes
 

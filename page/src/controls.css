@@ -391,6 +391,14 @@ kbd svg {
 .armctl .strip p {
   flex: 1 1 260px;
 }
+/* what ends the work stands beside the speed, over the hints, and the pictures give way to it in a low window */
+.armctl .strip :is(p, .b:not(.hold)) {
+  order: 1;
+}
+.cols.limb .limbpic,
+.cols.limb .campic {
+  height: clamp(190px, 100dvh - 420px, 280px);
+}
 .limbtable .mv {
   width: 72px;
 }

@@ -47,7 +47,7 @@ const ago = (seconds: number) => `${Math.max(0, seconds).toFixed(1)} s old.`;
 
 export const servosOf = (app: App) => app.info.joints.flatMap((joint, i) => (joint.direct ? [] : [{ joint, i }]));
 export const limbOf = (app: App) => app.info.joints.flatMap((joint, i) => (joint.direct ? [{ joint, i }] : []));
-export const servosName = (app: App) => (app.info.legs.length ? 'Legs' : 'Servos');
+export const servosName = (app: Pick<App, 'info'>) => (app.info.legs.length ? 'Legs' : 'Servos');
 /** The board reads the health of one servo after the other; a full turn takes about this long. */
 export const HEALTH_PERIOD = 1.6;
 export function heatText(app: App, i: number): string {

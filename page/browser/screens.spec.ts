@@ -45,7 +45,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'mistake', 'Settings file has an error in line 12.'],
   ['/drive', 'lying', 'Hold to stand up'],
   ['/drive', 'standing', 'Arm and camera', keepStanding],
-  ['/drive', 'standing', 'STOP while the robot moves', all(keepStanding, click('All keys ?'))],
+  ['/drive', 'standing', 'STOP while it moves or another has control', all(keepStanding, click('All keys ?'))],
   ['/drive', 'aside', /Camera looks \d+ deg left/, keepStanding],
   ['/drive', 'standing', 'Walking forward', all(keepStanding, (page) => holdMouse(page, 'Walk forward'))],
   ['/drive', 'standing', 'Step 1 of 10', all(keepStanding, click('10'), click('Walk forward'))],
@@ -369,6 +369,35 @@ test('Home shows what can be done now under a banner too', async ({ page, open }
   await open('/', 'standing');
   await expect(page.getByRole('button', { name: 'Keep standing' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hold to lie down' })).toBeInViewport({ ratio: 1 });
+});
+
+test('Arm shows the way to end in a low window too', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1366, height: 640 });
+  await open('/arm', 'standing');
+  await keepStanding(page);
+  await expect(page.getByRole('button', { name: 'Hold to lie down' })).toBeInViewport({ ratio: 1 });
+});
+test('every screen has its own title and one main heading', async ({ page, open, server }) => {
+  const { name } = server.robot.info;
+  for (const [path, title, heading = title] of [
+    ['/', 'Home'],
+    ['/drive', 'Drive'],
+    ['/camera', 'Camera'],
+    ['/arm', 'Arm'],
+    ['/legs', 'Legs'],
+    ['/lidar', 'Lidar'],
+    ['/sensors', 'Sensors'],
+    ['/media', 'Media'],
+    ['/faults', 'Faults'],
+    ['/log', 'Log'],
+    ['/computer', 'Computer'],
+    ['/settings', 'System check'],
+    ['/settings/sounds', 'Sounds'],
+  ] as const) {
+    await open(path, 'warm');
+    await expect(page).toHaveTitle(`${title} - ${name} - ROSpider OS`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText([heading]);
+  }
 });
 
 test('Tilt, Battery and Network open the screen that shows them, and the battery tells where its warning is set', async ({

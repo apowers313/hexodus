@@ -141,7 +141,7 @@ export function Media({ name }: { name: string }) {
       {!one && files.length > 0 && <p className="detail">This robot has no such picture or video</p>}
       {one && (
         <section className="detail" aria-label="Chosen">
-          <h1>{`${kindText(one)} ${whenText(one.time)}`}</h1>
+          <h2>{`${kindText(one)} ${whenText(one.time)}`}</h2>
           <Shown key={one.name} file={one} recording={one.name === now} />
           {one.name !== now && (
             <>

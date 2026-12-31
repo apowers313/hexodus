@@ -13,7 +13,7 @@ import { cameraOf, scannerOf } from './pictures.tsx';
 export const STOPS_HERE = 'Stop (Esc)';
 
 /** The entries this robot has, in the fixed order. */
-function entries(app: App): [name: string, path: string][] {
+function entries(app: Pick<App, 'info'>): [name: string, path: string][] {
   const { info } = app;
   const camera = cameraOf(info);
   const scanner = scannerOf(info);
@@ -34,11 +34,17 @@ function entries(app: App): [name: string, path: string][] {
   ];
   return list.filter((e) => e !== false);
 }
+/** The entry that an address belongs to. */
+function entryOf(path: string): string {
+  const first = `/${path.split('/')[1] ?? ''}`;
+  return first === '/limb' ? '/arm' : first === '/computer' ? '/sensors' : first === '/sensors' ? path : first;
+}
+/** The name of an entry of the navigation, for the title of the browser and for who hears the page. */
+export const entryName = (app: Pick<App, 'info'>, path: string) =>
+  entries(app).find(([, to]) => to === entryOf(path))?.[0] ?? '';
 function NavItems() {
   const app = useApp();
-  const first = `/${app.path.split('/')[1] ?? ''}`;
-  const here =
-    first === '/limb' ? '/arm' : first === '/computer' ? '/sensors' : first === '/sensors' ? app.path : first;
+  const here = entryOf(app.path);
   return entries(app).map(([name, to]) => (
     <button type="button" key={to} aria-current={here === to ? 'page' : undefined} onClick={() => app.go(to)}>
       {name}

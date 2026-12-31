@@ -40,6 +40,10 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Each page that says "nobody has tried this on a robot": try it, or leave it out.
 - One reader checks all pages for language, length and order.
 
+## The page
+
+- Larger text set in the browser changes nothing, because every size in `page/src/style.css` and `page/src/controls.css` is in px. Larger text means zoom (Ctrl and +) until then. Sizes in rem alone are not enough: the heights of bar, buttons and pictures are fixed too, and have to grow with the text.
+
 ## Building and publishing at GitHub
 
 - Try the automatic build. The workflow files exist and have never run, because the project is not published.
