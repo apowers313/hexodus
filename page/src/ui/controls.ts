@@ -74,12 +74,15 @@ const SHORT = 250;
 const STEP = 1000;
 /** A second press on the same control this soon is a double click, not a change of mind. */
 const TWICE = 600;
+/** What is pressed this soon after a stop was meant for the time before it. */
+const MEANT_BEFORE = 500;
 const PARTS = ['height', 'roll', 'pitch'] as const;
 const FULL: Path = [1, 0.6, 1.3]; // how a walk at full speed is drawn
 
 export const CLOSE = 'The hand is close to the floor: walking slowly';
 export const PAUSED = 'Video paused: one step at a time';
 const REST = 'The arm waits until the feet are down';
+const FIRST = 'The robot must stand still once before that';
 
 const drawn = (ways: Path): Path => ways.map((v, k) => v * (FULL[k] ?? 1) * (v < 0 && k === 0 ? 0.7 : 1)) as Path;
 /** The way that one walking button leads. */
@@ -169,6 +172,10 @@ export class Controls {
   private opens: '' | 'asked' | 'cleared' = '';
   /** a new stop, or leaving the window, ends the wait for the gripper */
   private asks = 0;
+  private stoppedAt = -Infinity;
+  private seenStatus: State['status'] | undefined;
+  /** what was canceled last: the second click of a double one must not begin it anew */
+  private canceled = { id: '', at: -Infinity };
 
   constructor({ live, info, shape }: Pick<Session, 'live' | 'info' | 'shape'>, now = () => performance.now()) {
     this.robot = live;
@@ -233,6 +240,8 @@ export class Controls {
         this.around = standing(this.shape, this.info, this.legs(state)) ?? this.around; // prettier-ignore
       else this.around = undefined;
       if (this.robotMoves(state)) this.movedAt = this.now();
+      if (state.status === 'stopped' && this.seenStatus !== 'stopped') this.stoppedAt = this.now();
+      this.seenStatus = state.status;
       if (!view.stop && state.status !== 'stopped' && state.status !== 'settling') this.pinch = false;
       this.atRest(state);
     }
@@ -281,6 +290,8 @@ export class Controls {
     if (id === 'grip-open' && isDown(state) && state.cannot.gripper === undefined) return '';
     if (!ready({ view, state }, isWalk(id) ? 'walk' : isBody(id) ? 'pose' : 'joints'))
       return isDown(state) ? 'The robot must stand for that' : 'The robot is busy. Try again in a moment.';
+    // before the page knows where feet and floor are it cannot keep the hand off them
+    if (!this.around && (isBody(id) || (this.hand && !id.startsWith('grip'))) && !isWalk(id)) return FIRST;
     return '';
   }
   /** What a control turns: its joint, if it is one joint, and which way. */
@@ -344,6 +355,7 @@ export class Controls {
     this.show();
   }
   choose(change: Partial<Choice>) {
+    if (change.steps && this.wasCanceled(this.canceled.id)) return; // it stands where Cancel stood
     this.chosen = { ...this.chosen, ...change };
     this.show();
   }
@@ -373,7 +385,7 @@ export class Controls {
       this.robot.note(no);
       return false;
     }
-    if (this.endsRun(id)) return false;
+    if (this.wasCanceled(id) || this.endsRun(id)) return false;
     if (isArm(id)) this.going.delete('arm');
     if (this.jointOf(id)?.[0] === this.grip) this.going.delete('grip');
     if (isBody(id)) this.going.delete('level');
@@ -413,6 +425,7 @@ export class Controls {
     this.noOpening();
     this.limit('');
   }
+  private wasCanceled = (id: string) => this.canceled.id === id && this.now() - this.canceled.at < TWICE;
   /** Any other control ends a run of steps and does its own; the same one again only ends it, or is a double click. */
   private endsRun(id: string): boolean {
     if (!this.run) return false;
@@ -422,6 +435,7 @@ export class Controls {
   }
   cancelRun() {
     if (!this.run) return;
+    this.canceled = { id: this.run.id, at: this.now() };
     this.run = null;
     this.robot.note('Steps canceled');
     this.show();
@@ -453,11 +467,13 @@ export class Controls {
     if (on?.id === id) {
       if (now - on.since < TWICE) return;
       this.going.delete(line);
+      this.canceled = { id, at: now };
       this.robot.note('Canceled');
       this.show();
       return;
     }
-    if (id === 'grip-open' && this.freesHand()) {
+    if (this.wasCanceled(id)) return;
+    if (id === 'grip-open' && this.freesHand() && now - this.stoppedAt > MEANT_BEFORE) {
       void this.clearAndOpen();
       return;
     }
@@ -741,6 +757,13 @@ export class Controls {
     const far = Math.max(1e-9, ...this.joints.map((n) => Math.abs((to[n] ?? 0) - (q[n] ?? 0))));
     const k = Math.min(1, (POSE_RATE * dt) / far);
     const next = { ...q, ...Object.fromEntries(this.joints.map((n) => [n, mix(q[n] ?? 0, to[n] ?? 0, k)])) };
+    // it was clear when it began; since then the body may have come down, or tilted
+    const hits = this.hand && this.around ? worse(this.hand, next, q, this.around) : '';
+    if (hits) {
+      this.going.delete('arm');
+      this.limit(hits);
+      return q;
+    }
     if (k === 1) {
       if (way.way.length > 1) way.way.shift();
       else if (poseNow(this.info, this.state) === way.id.slice(3) || ++way.late > 20) {
