@@ -606,7 +606,7 @@ _WHY = {  # a stop, a warning or a refusal of the guard that names a servo
     "joint_silent": "It does not answer. Check the plugs of its cable and of the servo before it.",
     "part_missing": "It does not answer. Check the plugs of its cable and of the servo before it.",
     "locked_hot": "It is too hot. Let it cool down for 15 minutes, then check again.",
-    "outside_limits": "It says that it is beyond its range while the robot lies. Let the robot stand up and lie down, then "
+    "outside_limits": "It says that it is beyond its range while the robot lies. Let it stand up and lie down, then "
     "check again. If it says so again, its horn may be mounted one tooth off: compare this leg with the others.",
 }
 STANDING_UP = "Standing up"
