@@ -19,6 +19,7 @@ from mcp_types import TextContent
 from websockets.asyncio.client import connect
 
 from mcp import Client
+from patience import HANG, until
 from rospider_client import ConnectionLost, HeldByOther, OutOfLimits, Robot, Stopped
 from rospider_os import paths
 from rospider_os.mcp.tools import make_server
@@ -50,17 +51,16 @@ def sim(monkeypatch: pytest.MonkeyPatch) -> Iterator[Simulation]:
     with simulation as robot:
         for name in ("ROSPIDER_ADDRESS", "ROSPIDER_KEY"):
             monkeypatch.setenv(name, robot.env[name])
-        until = time.monotonic() + 20
-        while "motion_missing" in {w["code"] for w in robot.witness.state["warnings"]}:
-            assert time.monotonic() < until, robot.last_words()
-            time.sleep(0.05)
+        until(lambda: "motion_missing" not in {w["code"] for w in robot.witness.state["warnings"]})
         yield robot
 
 
 @pytest.mark.parametrize("name", EVERYWHERE)
 def test_example(sim: Simulation, tmp_path: Path, name: str) -> None:
     command = [sys.executable, str(EXAMPLES / f"{name}.py")]
-    done = subprocess.run(command, env=sim.env, cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False)
+    done = subprocess.run(
+        command, env=sim.env, cwd=tmp_path, capture_output=True, text=True, timeout=2 * HANG, check=False
+    )
     assert done.returncode == 0, done.stderr
 
 
@@ -149,7 +149,7 @@ async def page_that_allows(sim: Simulation) -> AsyncGenerator[None]:
     async with connect(sim.address.replace("http", "ws") + "/api/v1/live", additional_headers=own) as page:
         await page.send('{"t":"hello","v":1}')
         tasks = [asyncio.create_task(answer_it()), asyncio.create_task(stay())]
-        await asyncio.wait_for(noticed.wait(), 5)
+        await asyncio.wait_for(noticed.wait(), HANG)
         yield
         for task in tasks:
             task.cancel()

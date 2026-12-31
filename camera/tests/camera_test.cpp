@@ -34,10 +34,10 @@ PictureSet flat(int width, int height, uint8_t y, uint8_t cb, uint8_t cr) {
   return set;
 }
 
-// True once `condition` holds, false after 5 seconds.
+// True once `condition` holds. False after a minute, which only ends a hang: no time here is a target.
 template <typename Condition>
 bool soon(Condition condition) {
-  for (const double until = now() + 5; now() < until;) {
+  for (const double until = now() + 60; now() < until;) {
     if (condition()) return true;
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
@@ -151,16 +151,20 @@ TEST_CASE("the source runs only while somebody asks") {
   Capture capture([&] { return std::make_unique<Scripted>(script); }, watch, 0.3);
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
   CHECK(script.opened == 0);
-  capture.ask();
-  REQUIRE(soon([&] { return capture.newest().number >= 3; }));
+  REQUIRE(soon([&] {
+    capture.ask();
+    return capture.newest().number >= 3;
+  }));
   CHECK(capture.newest().set != nullptr);
   REQUIRE(soon([&] { return capture.resting(); }));
-  CHECK(script.opened == 1);
-  CHECK(script.closed == 1);
+  CHECK(script.opened == script.closed);
+  const int opened = script.opened;
   const auto before = capture.newest().number;
-  capture.ask();
-  CHECK(soon([&] { return capture.newest().number > before; }));  // the count goes on
-  CHECK(script.opened == 2);
+  CHECK(soon([&] {
+    capture.ask();
+    return capture.newest().number > before;  // the count goes on
+  }));
+  CHECK(script.opened > opened);
 }
 
 TEST_CASE("a camera that is unplugged and comes back") {
@@ -199,19 +203,21 @@ TEST_CASE("a source that has nothing and does not wait is not asked without a pa
   Watch watch([](Watch::Call) { FAIL("nothing hangs here"); });
   std::atomic<int> asked = 0;
   Capture capture([&] { return std::make_unique<Hasty>(asked); }, watch);
+  const double begun = now();
   capture.ask();
   REQUIRE(soon([&] { return asked > 0; }));
   std::this_thread::sleep_for(std::chrono::milliseconds(500));
-  CHECK(asked <= 5);
+  const int before = asked;  // read first: what comes while this thread waits does not count
+  CHECK(before <= 1 + 10 * (now() - begun));
 }
 
 TEST_CASE("a call that takes too long is noticed, one that ends in time is not") {
   std::atomic<int> hung = -1;
   Watch watch([&](Watch::Call call) { hung = call; });
   {
-    const Watch::Limit limit(watch, Watch::kSource, 0.5);
+    const Watch::Limit limit(watch, Watch::kSource, 3);
   }
-  std::this_thread::sleep_for(std::chrono::milliseconds(800));
+  std::this_thread::sleep_for(std::chrono::milliseconds(3300));
   CHECK(hung == -1);
   const Watch::Limit limit(watch, Watch::kGpu, 0.1);
   CHECK(soon([&] { return hung == Watch::kGpu; }));

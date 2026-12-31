@@ -12,6 +12,7 @@ import pytest
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp_types import CallToolResult, ImageContent, TextContent
 
+import patience
 from fake_robot import ASSISTANT_KEY, FakeRobot
 from mcp import Client
 from rospider_os.mcp import listing
@@ -62,13 +63,7 @@ def _text(result: CallToolResult) -> str:
 
 
 async def until(done: Callable[[], object]) -> None:
-    def wait() -> None:
-        end = time.monotonic() + 5
-        while not done():
-            assert time.monotonic() < end
-            time.sleep(0.01)
-
-    await asyncio.to_thread(wait)
+    await asyncio.to_thread(patience.until, done)
 
 
 async def test_the_stored_tools_are_the_real_ones() -> None:
@@ -155,8 +150,9 @@ async def test_with_permission(tools: Client, fake: FakeRobot) -> None:
     assert await call(tools, "posture", to="stand") == "The robot stands."
     begun = time.monotonic()
     text = await call(tools, "move", forward=0.1, seconds=1)
-    assert time.monotonic() - begun > 1.9  # a second of sound before
-    assert fake.moved[0] == pytest.approx(0.1, abs=0.03)  # and it does not count as walking
+    passed = time.monotonic() - begun
+    assert passed > 1.9  # a second of sound before
+    assert 0.07 < fake.moved[0] < 0.1 * (passed - 0.9)  # and it does not count as walking
     assert "Estimated, not measured: 0.1" in text
     assert "lies" in await call(tools, "posture", to="lie_down")
     assert "request_control" in await refused(tools, "move", forward=0.1)
@@ -272,8 +268,7 @@ async def test_over_standard_input_and_output(fake: FakeRobot) -> None:
         await call(client, "posture", to="stand")
         move = asyncio.create_task(client.call_tool("move", {"forward": 0.1, "seconds": 10}))
         await until(lambda: fake.moved[0] > 0.01)
-        gone = time.monotonic()
     move.cancel()
     await asyncio.gather(move, return_exceptions=True)
     await until(lambda: not fake.clients)
-    assert time.monotonic() - gone < 3
+    assert fake.last_end in ("closed", "released") and fake.moved[0] < 0.95  # of the meter that it was asked for

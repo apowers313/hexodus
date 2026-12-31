@@ -9,17 +9,11 @@ from pathlib import Path
 
 import pytest
 
+from patience import HANG, until
 from rospider_client import Control, ControlLost, Refused, Robot, Stopped
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.sim.world import World
-
-
-def _until(true: Callable[[], object], seconds: float) -> None:
-    end = time.monotonic() + seconds
-    while not true():
-        assert time.monotonic() < end, "it did not happen"
-        time.sleep(0.02)
 
 
 def _world(robot: Simulation) -> World:
@@ -45,8 +39,8 @@ def test_it_stands_up_and_ends_in_order() -> None:
             assert max(abs(roll), abs(pitch)) < 0.02
             robot.witness.events.clear()
             robot.kill("guard")
-            _until(lambda: _happened(robot, "offsets"), 5)
-            _until(lambda: robot.witness.state["force"] == "holding", 5)  # it stands through the restart
+            until(lambda: _happened(robot, "offsets"))
+            until(lambda: robot.witness.state["force"] == "holding")  # it stands through the restart
         robot.close(orderly=True)
         assert not world.servos.on.any()
 
@@ -82,7 +76,7 @@ def test_the_guard_answers_a_fault(fault: str, joint: str, what: str, reason: st
                 control.arm()
                 control.stand()
                 robot.hardware.fault(fault, joint)
-                _until(lambda: _happened(robot, what, reason), 40)
+                until(lambda: _happened(robot, what, reason))
         except (ControlLost, Stopped):
             pass  # giving back what the guard has taken
         robot.hardware.clear(fault, joint)
@@ -114,7 +108,7 @@ def test_a_blocked_joint_and_an_exchanged_servo() -> None:
         robot.hardware.clear("joint-blocked", "lf_upper")
         robot.hardware.fault("servo-exchanged", "gripper")
         robot.kill("guard")
-        _until(lambda: _happened(robot, "warning", "servo_exchanged"), 5)
+        until(lambda: _happened(robot, "warning", "servo_exchanged"))
 
 
 @pytest.mark.slow
@@ -156,7 +150,7 @@ def test_the_command() -> None:
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
         try:
             _drive(process)
-            assert process.wait(30) == 0
+            assert process.wait(HANG) == 0
         finally:
             process.kill()
 

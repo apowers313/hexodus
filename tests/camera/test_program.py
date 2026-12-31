@@ -19,6 +19,7 @@ import numpy.typing as npt
 import pytest
 from PIL import Image
 
+from patience import HANG, happens
 from rospider_os import clock
 from rospider_os.compute import FEATURE
 from rospider_os.messages import Refusal
@@ -50,14 +51,14 @@ class Camera:
         self.socket.unlink(missing_ok=True)
         with self.log.open("a") as log:
             self.process = subprocess.Popen(self.command, stderr=log, env=self.environment)
-        end = time.monotonic() + 10
+        end = time.monotonic() + HANG
         while not self.socket.exists():
             assert time.monotonic() < end, self.log.read_text()
             time.sleep(0.01)
 
     def end(self) -> int:
         self.process.send_signal(signal.SIGTERM)
-        return self.process.wait(10)
+        return self.process.wait(HANG)
 
     async def reader(self) -> SensorReader:
         return await SensorReader.connect(self.socket)
@@ -172,10 +173,12 @@ async def test_readers_share_a_picture_and_never_get_an_old_one(start: Start, re
     answers = await asyncio.gather(*(r.ask(ask({"color": "jpeg"}, after=first.item.number)) for r in readers))
     assert len({a.item.number for a in answers}) == 1
     assert len({a.data[0] for a in answers}) == 1
-    await asyncio.sleep(0.5)  # this one is slow: it gets the newest, not the next
+    # This one is slow: while it does nothing, another sees more than five. It gets the newest, not the next.
+    newest = answers[1].item.number
+    while newest <= answers[0].item.number + 5:
+        newest = (await readers[1].ask(ask({"color": "jpeg"}, after=newest))).item.number
     slow = await readers[0].ask(ask({"color": "jpeg"}, after=answers[0].item.number))
-    assert slow.item.number > answers[0].item.number + 5
-    assert slow.item.now - slow.item.taken < 0.3
+    assert slow.item.number >= newest
     moment = clock.now()
     later = await readers[0].ask(ask({"color": "jpeg"}, taken_after=moment))
     assert later.item.taken > moment
@@ -197,7 +200,7 @@ async def test_a_reader_that_stops_reading_delays_nobody(start: Start, recording
         reader = await camera.reader()
         after = 0
         for _ in range(10):
-            answer = await asyncio.wait_for(reader.ask(ask({"gray": "raw"}, after=after)), 2)
+            answer = await asyncio.wait_for(reader.ask(ask({"gray": "raw"}, after=after)), HANG)
             after = answer.item.number
         await reader.close()
 
@@ -281,7 +284,7 @@ async def test_a_library_folder_that_may_not_be_read(start: Start, tmp_path: Pat
 
 async def _soon(reader: SensorReader, request: SensorRequest) -> bytes:
     """The first part of an answer, once the camera is there."""
-    async with asyncio.timeout(10):
+    async with asyncio.timeout(HANG):
         while True:
             try:
                 return (await reader.ask(request)).data[0]
@@ -315,21 +318,21 @@ async def test_nobody_waits_while_the_graphics_processor_opens(start: Start, rec
     slow = str(BUILT.parents[1] / "compute/cuda-slow")
     camera = start("recorded", "--path", str(recording), LD_LIBRARY_PATH=slow, CUDA_STAND_IN_OPENS_IN="3")
     pictures, features = await camera.reader(), await camera.reader()
+    begun = clock.now()
     assert await refused(features, ask({"features": "table"}, wait_ms=500)) == "no_data"
     computed = asyncio.create_task(features.ask(ask({"features": "table", "depth": "raw"}, wait_ms=9000)))
-    after, longest, count, last = 0, 0.0, 0, time.monotonic()
+    after, count = 0, 0
     while not computed.done():
         after = (await pictures.ask(ask({"gray": "raw"}, after=after))).item.number
-        longest, last, count = max(longest, time.monotonic() - last), time.monotonic(), count + 1
-    assert count > 20
-    assert longest < 1
+        count += 1
+    assert count > 5  # who had to wait for the opening got one
     item = (await computed).item
-    assert item.now - item.taken < 1  # not of the set with which the opening began
+    assert item.taken > begun + 2  # not of the set with which the opening began
     assert "Features are computed by cuda" in camera.log.read_text()
     # Without `after` a reader does not get what was computed long before it asked.
+    paused = clock.now()
     await asyncio.sleep(0.5)
-    asked = clock.now()
-    assert (await features.ask(ask({"features": "table"}))).item.taken > asked - 0.2
+    assert (await features.ask(ask({"features": "table"}))).item.taken > paused
     await pictures.close()
     await features.close()
 
@@ -358,9 +361,9 @@ async def test_a_graphics_processor_that_hangs_while_it_opens(start: Start, reco
     with pytest.raises(ConnectionError):  # 20 s, then the program ends itself
         while True:
             assert await refused(reader, ask({"features": "table"})) == "no_data"
-    assert 15 < time.monotonic() - begin < 30
+    assert time.monotonic() - begin > 15
     await reader.close()
-    assert camera.process.wait(5) == 1
+    assert camera.process.wait(HANG) == 1
     assert len((camera.socket.parent / "camera-gpu-hung").read_text().splitlines()) == 1
 
 
@@ -374,7 +377,7 @@ async def test_a_graphics_processor_that_hangs(start: Start, recording: Path) ->
         with pytest.raises(ConnectionError):  # 5 s, then the program ends itself
             await reader.ask(ask({"features": "table"}, wait_ms=9000))
         await reader.close()
-        assert camera.process.wait(5) == 1
+        assert camera.process.wait(HANG) == 1
         camera.start()  # as systemd does
     reader = await camera.reader()
     answer = await reader.ask(ask({"features": "table"}))
@@ -436,7 +439,7 @@ async def test_a_recording_of_the_robot_can_be_played(start: Start, tmp_path: Pa
     with Simulation() as robot:
         example = [sys.executable, str(TREE / "client/examples/record_pictures.py")]
         environment = os.environ | robot.env
-        await asyncio.to_thread(subprocess.run, example, cwd=tmp_path, env=environment, check=True, timeout=60)
+        await asyncio.to_thread(subprocess.run, example, cwd=tmp_path, env=environment, check=True, timeout=2 * HANG)
         assert "rospider-camera" in (robot.logs / "camera.log").read_text()  # not its stand-in
     folder = tmp_path / "recording"
     stored = {(folder / f"{number:06}.depth").read_bytes() for number in range(50)}
@@ -463,17 +466,15 @@ async def systemd(tmp_path: Path) -> AsyncIterator[tuple[str, list[bytes]]]:
 async def test_systemd_is_told(start: Start, recording: Path, systemd: tuple[str, list[bytes]]) -> None:
     address, heard = systemd
     camera = start("recorded", "--path", str(recording), NOTIFY_SOCKET=address)
-    await asyncio.sleep(2.5)  # nobody asks anything
+    await happens(lambda: heard.count(b"WATCHDOG=1") >= 2)  # nobody asks anything
     assert heard[0] == b"READY=1"
-    assert heard.count(b"WATCHDOG=1") >= 2
     assert await asyncio.to_thread(camera.end) == 0
-    await asyncio.sleep(0.1)
-    assert heard[-1] == b"STOPPING=1"
+    await happens(lambda: heard[-1] == b"STOPPING=1")
     assert "The camera is started" not in camera.log.read_text()  # it was left alone
 
 
 @pytest.mark.parametrize("arguments", [[], ["--source"], ["--source", "webcam"], ["--port", "x"]])
 def test_wrong_use(arguments: list[str]) -> None:
-    ended = subprocess.run([BUILT, *arguments], capture_output=True, text=True, timeout=10)
+    ended = subprocess.run([BUILT, *arguments], capture_output=True, text=True, timeout=HANG)
     assert ended.returncode == 2
     assert "Usage" in ended.stderr

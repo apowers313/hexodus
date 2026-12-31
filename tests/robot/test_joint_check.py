@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from test_first_contact import JOINED, ROBOT, ROBOT_JSON, Person
 
+from patience import until
 from rospider_os import robotfile
 from rospider_os.sim.hardware import Hardware
 
@@ -68,7 +69,7 @@ def holding(hardware: Hardware) -> list[str]:
 @pytest.mark.slow
 def test_all_good(begin: Callable[..., Person], hardware: Hardware) -> None:
     person = begin("--all")
-    person.until("Part 4 of 4", seconds=90)
+    person.until("Part 4 of 4")
     person.until("ALL SIX LEGS move at once", "KEEP HANDS AWAY")
     person.until("hold it for", "KEEP HANDS AWAY")
     person.go()  # the arm goes limp: this is always asked
@@ -125,10 +126,7 @@ def test_one_lost_answer_is_asked_for_again(begin: Callable[..., Person], hardwa
     with hardware.lock:
         board = hardware.board
         board.lost, before = 1.0, board.counts["bad"]
-    until = time.monotonic() + 5
-    while board.counts["bad"] == before:
-        assert time.monotonic() < until
-        time.sleep(0.002)
+    until(lambda: board.counts["bad"] != before)
     with hardware.lock:
         board.lost = 0.0
     skip(person, 3)

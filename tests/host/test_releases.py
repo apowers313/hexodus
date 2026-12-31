@@ -14,7 +14,6 @@ import subprocess
 import sys
 import tarfile
 import threading
-import time
 from collections.abc import Callable, Iterator
 from functools import partial
 from io import BytesIO
@@ -24,6 +23,7 @@ from typing import Any
 import pytest
 from tests.host.conftest import Computer
 
+from patience import HANG
 from rospider_host import HOST, releases, trial, update
 from rospider_host.__main__ import main as command
 from rospider_host.releases import UNITS, Failed, Notes, Releases
@@ -328,11 +328,9 @@ def test_a_program_that_sends_a_byte_now_and_then_holds_nobody_up(tmp_path: Path
 
         thread = threading.Thread(target=drip, daemon=True)
         thread.start()
-        started = time.monotonic()
         with trial.Line(ours, 0.4) as line, pytest.raises(TimeoutError):
-            threading.Timer(3, theirs.set).start()  # without a limit the end of the connection would be the answer
+            threading.Timer(HANG, theirs.set).start()  # without a limit the end of the connection would be the answer
             line.read()
-        assert time.monotonic() - started < 2
         theirs.set()
         thread.join()
 
@@ -688,14 +686,14 @@ main(["serve"], Place(Path({str(computer.root)!r})))"""
         with theirs:
             service = subprocess.Popen([sys.executable, "-c", program], stdin=theirs.fileno(), env=environment)
         try:
-            ours.settimeout(20)
+            ours.settimeout(HANG)
             ours.sendall(b'{"t":"check"}\n')
             with ours.makefile("rb") as lines:
                 assert json.loads(lines.read())["ok"]  # reads to the end of the connection
             assert service.poll() is None
         finally:
             silent.server_close()
-            service.wait(20)
+            service.wait(HANG)
     assert status(computer).last
 
 

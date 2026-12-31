@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from patience import HANG
 from rospider_os import clock
 from rospider_os.messages import Refusal
 from rospider_os.messages.sensors import Form, Lens, Part, SensorRequest
@@ -60,7 +61,7 @@ async def test_a_line_that_is_too_long(tmp_path: Path) -> None:
         seen.clear()
         client = await Lines.connect(tmp_path / "a.sock")
         await client.send(data)
-        await asyncio.wait_for(seen.wait(), 5)
+        await asyncio.wait_for(seen.wait(), HANG)
         await client.close()
     await server.close()
 
@@ -90,7 +91,7 @@ async def test_offers_are_dropped_while_the_reader_is_slow(tmp_path: Path) -> No
     server = LineServer(tmp_path / "a.sock", handle, limit=100)
     await server.start()
     client = await Lines.connect(tmp_path / "a.sock")
-    sent = await asyncio.wait_for(result, 5)
+    sent = await asyncio.wait_for(result, HANG)
     assert sent[0] and not sent[-1]
     for _ in range(sum(sent)):
         line = await client.read()
@@ -110,12 +111,12 @@ def test_blocking_lines(tmp_path: Path) -> None:
     other, _ = listener.accept()
     assert client.wait(0.01) == []
     threading.Timer(0.05, other.sendall, [b"one\ntwo\nthr"]).start()
-    assert client.wait(5) == [b"one", b"two"]
+    assert client.wait(HANG) == [b"one", b"two"]
     start = time.monotonic()
     assert client.wait(0.05) == []
     assert time.monotonic() - start >= 0.05
     other.sendall(b"ee\n")
-    assert client.wait(5) == [b"three"]
+    assert client.wait(HANG) == [b"three"]
     client.send(b"plan\n")
     assert other.recv(100) == b"plan\n"
     other.sendall(b"x" * 101)
@@ -182,10 +183,10 @@ async def test_sensor_waits_for_a_newer_item(sensor: Sensor) -> None:
     with pytest.raises(Refusal, match="no_data"):
         await reader.ask(_want(after=1))
     asyncio.get_running_loop().call_later(0.05, server.publish, b"two", clock.now())
-    assert (await reader.ask(_want(after=1, wait_ms=2000))).data == [b"two"]
+    assert (await reader.ask(_want(after=1, wait_ms=10_000))).data == [b"two"]
     taken = clock.now() + 0.01
     asyncio.get_running_loop().call_later(0.05, server.publish, b"three", taken + 0.001)
-    assert (await reader.ask(_want(taken_after=taken, wait_ms=2000))).data == [b"three"]
+    assert (await reader.ask(_want(taken_after=taken, wait_ms=10_000))).data == [b"three"]
 
 
 async def test_sensor_forgets_numbers_of_an_earlier_start(sensor: Sensor) -> None:
@@ -244,12 +245,12 @@ async def test_a_sensor_program_that_hangs_or_sends_nonsense_counts_as_gone(
     async def nonsense(lines: Lines) -> None:
         assert await lines.read()
         await lines.send(sent)
-        await asyncio.sleep(5)
+        await asyncio.sleep(2 * HANG)
 
     server = LineServer(tmp_path / "lidar.sock", nonsense, 4096)
     await server.start()
     reader = await SensorReader.connect(tmp_path / "lidar.sock")
-    async with asyncio.timeout(2):
+    async with asyncio.timeout(HANG):
         with pytest.raises(ConnectionError):
             await reader.ask(SensorRequest(want={"scan": "raw"}, wait_ms=50))
     await reader.close()
@@ -268,5 +269,6 @@ def test_notify(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_clock() -> None:
-    assert abs(clock.now() - time.clock_gettime(time.CLOCK_MONOTONIC)) < 1
+    before = time.clock_gettime(time.CLOCK_MONOTONIC)
+    assert before <= clock.now() <= time.clock_gettime(time.CLOCK_MONOTONIC)
     assert len(clock.boot_id()) == 36
