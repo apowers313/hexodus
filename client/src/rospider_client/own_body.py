@@ -10,7 +10,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 Array = NDArray[np.float64]
-SELF = 0.08  # meters: so near to the lidar, or to the middle line of a part, is the robot itself
+SELF = 0.085  # meters: so near to the lidar, or to the middle line of a part, is the robot itself
 
 
 class OwnBody:

@@ -11,7 +11,7 @@
   ],
   "things": [[0, 0.09], [0.3, 0.12], [1.1, 0.26], [-1.94, 0.3]],
   "real": {
-    "what": "Six moments of a ROSpider that walked on 2026-12-31: its measured angles, and only those hits on its own legs that lie more than 0.05 m from the middle line of a part.",
+    "what": "Moments of a ROSpider: its measured angles, and only those hits on its own legs that lie more than 0.05 m from the middle line of a part. It walked in six, on 2026-12-31. In the last, of 2026-12-30, it stood, and the hits lie up to 0.084 m from that line.",
     "moments": [
       {
         "angles": {
@@ -90,6 +90,18 @@
         },
         "own": [
           [1.953, 0.109], [1.94, 0.101], [1.928, 0.1], [1.915, 0.135], [1.903, 0.112]
+        ]
+      },
+      {
+        "angles": {
+          "lf_hip": 0.121, "lf_upper": 0.754, "lf_lower": -0.687, "lm_hip": 0.004, "lm_upper": 0.762,
+          "lm_lower": -0.683, "lr_hip": -0.13, "lr_upper": 0.758, "lr_lower": -0.683, "rf_hip": -0.117,
+          "rf_upper": 0.75, "rf_lower": -0.687, "rm_hip": -0.004, "rm_upper": 0.75, "rm_lower": -0.687, "rr_hip": 0.126,
+          "rr_upper": 0.758, "rr_lower": -0.687, "limb_yaw": 0.004, "limb_shoulder": 0.913, "limb_elbow": -1.592,
+          "limb_wrist": -1.483, "limb_roll": 0.0, "gripper": 0.0
+        },
+        "own": [
+          [-1.635, 0.16], [-1.647, 0.16], [-1.66, 0.161]
         ]
       }
     ]

@@ -62,7 +62,7 @@ def test_parts_of_the_real_robot_are_thick(served: FakeRobot) -> None:
     given = json.loads((TREE / "tests/own_body.json").read_text(encoding="ascii"))["real"]["moments"]
     outline = json.loads((TREE / "robots/rospider/robot.json").read_text(encoding="ascii"))["body"]["outline"]
     body = OwnBody(outline, served.urdf)
-    assert [all(own(body, *moment["own"], **moment["angles"])) for moment in given] == [True] * 6
+    assert [all(own(body, *moment["own"], **moment["angles"])) for moment in given] == [True] * 7
 
 
 def test_a_link_behind_a_joint_that_follows_another() -> None:

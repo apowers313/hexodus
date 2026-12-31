@@ -109,7 +109,7 @@ describe('sensors', () => {
     const { real } = JSON.parse(readFileSync('../tests/own_body.json', 'utf8')) as {
       real: { moments: { angles: Record<string, number>; own: [number, number][] }[] };
     };
-    expect(real.moments).toHaveLength(6);
+    expect(real.moments).toHaveLength(7);
     for (const { angles, own } of real.moments)
       expect(nearest({ points: own }, r.info.outline, 'lidar_link', r.shape, angles)).toBeUndefined();
   });
