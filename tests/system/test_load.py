@@ -117,7 +117,11 @@ def all_came(seen: dict[str, int], found: dict[str, int]) -> None:
     """The page (user.py waits until it has some of each) got no errors, and the recorder about all that was made."""
     fine = {"hello", "event", "round", "state"} | {f"{s} {what}" for s in SENSORS for what in ("ok", "of", "no_data")}
     assert not seen.keys() - fine, seen
-    assert found["/hello"] == 1 and found["/state"] > seen["round"] / 2 and found["/scan"] > seen["scan of"] / 2, found
+    assert (
+        found["/hello"] == found["files"]
+        and found["/state"] > seen["round"] / 2
+        and found["/scan"] > seen["scan of"] / 2
+    ), found
 
 
 def recorded(folder: Path) -> dict[str, int]:
@@ -139,6 +143,7 @@ def recorded(folder: Path) -> dict[str, int]:
                 found[channel.topic] = found.get(channel.topic, 0) + 1
                 if found[channel.topic] % 20 == 1:
                     judges[schema.data].validate(json.loads(message.data))
+        found["files"] = found.get("files", 0) + 1
     return found
 
 
