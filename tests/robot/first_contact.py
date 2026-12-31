@@ -722,8 +722,9 @@ def after_power_on(robot: Robot) -> None:
         the computer off too. You will switch the servos off and on. Legs and arm go limp: hold the arm.""",
     )
     robot.line("    Hold the arm, switch the robot off at its power switch, and press Enter. ")
-    robot.volts = None
-    robot.wait(3.0, lambda _: robot.volts is not None)
+    for _ in range(2):  # the first may have been on its way before the switch
+        robot.volts = None
+        robot.wait(3.0, lambda _: robot.volts is not None)
     result(robot, "volts_when_off", robot.volts, f"The board now reports {robot.volts} V.")
     robot.line("    Switch it on again and press Enter. Keep holding the arm. ")
     robot.wait(1.0)
