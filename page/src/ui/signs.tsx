@@ -1,5 +1,4 @@
 import type { Sign as Name } from '../robot/words.ts';
-import type { Walk } from '../robot/moves.ts';
 
 const PATHS: Record<Name, React.ReactNode> = {
   spin: <path d="M8 1.8a6.2 6.2 0 1 1-6.2 6.2" fill="none" stroke="currentColor" strokeWidth="2.4" />,
@@ -73,16 +72,40 @@ const ROUND = (
     <path d="M3 2.5V11H11.5Z" fill="currentColor" />
   </>
 );
-const TURNED: Record<Walk, string> = {
-  forward: '',
-  right: 'rotate(90 12 12)',
-  back: 'rotate(180 12 12)',
-  left: 'rotate(-90 12 12)',
-  'turn-left': '',
-  'turn-right': 'matrix(-1 0 0 1 24 0)',
-};
-export const MoveSign = ({ way }: { way: Walk }) => (
+const HAND = <path className="thin" d="M3 12h7M10 12l4-5h7M10 12l4 5h7" />;
+const BAR = <rect x="3" y="15" width="18" height="6" rx="1.5" fill="currentColor" />;
+const PLATE = <rect x="2" y="10" width="20" height="5" rx="1.5" fill="currentColor" />;
+const line = (d: string) => <path className="thin" d={d} />;
+const turned = (sign: React.ReactNode, transform: string) => <g transform={transform}>{sign}</g>;
+const MIRROR = 'matrix(-1 0 0 1 24 0)';
+const RISE = 'M12 1L18 8H14V13H10V8H6Z';
+/** What each control does, drawn as people see it: the hand and the body from the side. */
+const ACT: Record<string, React.ReactNode> = {
+  'walk-forward': UP,
+  'walk-back': turned(UP, 'rotate(180 12 12)'),
+  'walk-left': turned(UP, 'rotate(-90 12 12)'),
+  'walk-right': turned(UP, 'rotate(90 12 12)'),
+  'walk-turn-left': ROUND,
+  'walk-turn-right': turned(ROUND, MIRROR),
+  'body-up': <>{BAR}<path d={RISE} fill="currentColor" /></>,
+  'body-down': turned(<>{BAR}<path d={RISE} fill="currentColor" /></>, 'rotate(180 12 12)'),
+  'body-forward': <>{turned(PLATE, 'rotate(22 12 12)')}{line('M19 3v5M16.5 6L19 8.5 21.5 6')}</>,
+  'body-back': <>{turned(PLATE, 'rotate(-22 12 12)')}{line('M5 3v5M2.5 6L5 8.5 7.5 6')}</>,
+  'body-left': turned(PLATE, 'rotate(-22 12 12)'),
+  'body-right': turned(PLATE, 'rotate(22 12 12)'),
+  'arm-out': line('M3 12h16M13 6l6 6-6 6'),
+  'arm-in': line('M21 12H5M11 6l-6 6 6 6'),
+  'arm-up': line('M12 21V5M6 11l6-6 6 6'),
+  'arm-down': line('M12 3v16M6 13l6 6 6-6'),
+  'arm-left': ROUND,
+  'arm-right': turned(ROUND, MIRROR),
+  'arm-tilt-up': turned(HAND, 'rotate(-35 6 12)'),
+  'arm-tilt-down': turned(HAND, 'rotate(35 6 12)'),
+  'arm-roll-left': line('M4 15a8 8 0 0 1 16 0M4 15l-2-4M4 15l4-2'),
+  'arm-roll-right': turned(line('M4 15a8 8 0 0 1 16 0M4 15l-2-4M4 15l4-2'), MIRROR),
+}; // prettier-ignore
+export const ActSign = ({ id }: { id: string }) => (
   <svg className="mvs" viewBox="0 0 24 24" aria-hidden="true">
-    <g transform={TURNED[way] || undefined}>{way.startsWith('turn') ? ROUND : UP}</g>
+    {ACT[id]}
   </svg>
 );

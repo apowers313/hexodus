@@ -5,7 +5,7 @@ import type { LiveIn } from '../src/contract/live.in.ts';
 import type { LiveHelloAnswer, State } from '../src/contract/live.out.ts';
 import { History } from '../src/robot/history.ts';
 import { Live, type View } from '../src/robot/live.ts';
-import { atLimit, floorInView, measured, moveBody, poseNow, toPose, turnJoint, walk } from '../src/robot/moves.ts';
+import { floorInView, lookDown, measured, poseNow } from '../src/robot/moves.ts';
 import { depthAt, nearest, readScan } from '../src/robot/sensors.ts';
 import { place, readUrdf } from '../src/robot/shape.ts';
 import { tiltOf } from '../src/robot/words.ts';
@@ -18,54 +18,15 @@ const robot = () => {
 };
 const view = (change: Partial<View>): View => ({ ...new Live({} as never).view, link: 'on', ...change });
 
-describe('moves', () => {
-  it('walks in the robot axes: ahead x, left y, counterclockwise', () => {
-    const { info } = robot();
-    const of = (way: Parameters<typeof walk>[1]) => walk(info, way, 'Fast').next(0)?.velocity;
-    const [x = 0, y = 0, turn = 0] = info.max_speed ?? [];
-    expect(of('forward')).toEqual([x, 0, 0]);
-    expect(of('left')).toEqual([0, y, 0]);
-    expect(of('turn-right')).toEqual([0, 0, -turn]);
-    expect(walk(info, 'forward', 'Slow').next(0)?.velocity?.[0]).toBeCloseTo(x / 2);
-  });
-  it('turns a joint only as far as its limit', () => {
-    const r = robot();
-    const name = 'limb_shoulder';
-    const motion = turnJoint(r.info, name, 1, false, () => r.state());
-    const limit = r.info.joints[r.index(name)]?.limits[1] ?? 0;
-    let last = -Infinity;
-    for (let ms = 200; ms < 60_000; ms += 100) {
-      const at = motion?.next(ms)?.joints?.[name];
-      if (at === undefined) break;
-      expect(at).toBeGreaterThanOrEqual(last);
-      expect(at).toBeLessThanOrEqual(limit + 1e-9);
-      last = at;
-    }
-    expect(last).toBeGreaterThan(limit - 0.1);
-    expect(atLimit(r.info, name, 1, limit)).toBe(true);
-    expect(atLimit(r.info, name, -1, limit)).toBe(false);
-  });
-  it('knows the pose of the arm and reaches another one', () => {
+describe('stored positions', () => {
+  it('knows the one the arm is in, and which one shows the way ahead', () => {
     const r = robot();
     r.poseNow('carry');
     expect(poseNow(r.info, r.state())).toBe('carry');
-    const motion = toPose(r.info, 'look_ahead', false, () => r.state());
-    const end = Object.entries(r.info.poses.look_ahead ?? {});
-    for (let ms = 0; ms < 20_000; ms += 100) {
-      const next = motion?.next(ms);
-      if (!next) break;
-      for (const [joint, at] of Object.entries(next.joints ?? {}))
-        r.measured[r.index(joint)] = r.commanded[r.index(joint)] = at;
-    }
-    for (const [joint, at] of end) expect(r.measured[r.index(joint)]).toBeCloseTo(at, 1);
-  });
-  it('keeps the body inside what the robot allows', () => {
-    const { info } = robot();
-    const [low = 0] = info.pose_limits.height ?? [];
-    let told = { height: 0.094, roll: 0, pitch: 0 };
-    const motion = moveBody(info, told, 'height', -1, false, (pose) => (told = pose));
-    for (let ms = 0; ms < 30_000 && motion.next(ms); ms += 100);
-    expect(told.height).toBeCloseTo(low);
+    const shape = readUrdf(r.urdf);
+    const angles = { ...measured(r.info, r.state()), ...r.info.poses.straight_up };
+    expect(floorInView(r.info, shape, angles)).toBeUndefined();
+    expect(lookDown(r.info, shape, angles)).toBe('look_ahead');
   });
 });
 
@@ -78,8 +39,8 @@ describe('shape', () => {
     const camera = places.get(r.info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
     expect(camera?.at[2]).toBeGreaterThan(0.1);
     expect(r.stand.height).toBeCloseTo(0.094, 2);
-    // the camera looks down at the floor in front of the robot
-    expect(floorInView(r.info, readUrdf(r.urdf), angles)).toBeGreaterThan(0);
+    // the camera sees the floor in front of the robot
+    expect(floorInView(r.info, readUrdf(r.urdf), angles)).toBeDefined();
   });
   it('reads a robot of another kind', () => {
     const small = new FakeRobot(SMALL);
@@ -230,7 +191,9 @@ describe('history', () => {
     r.now = 5000;
     history.readState(r.state(), view({ hello: { boot: 'a' } as LiveHelloAnswer }), r.info);
     r.now = 10;
+    const before = Date.now();
     history.readState(r.state(), view({ hello: { boot: 'b' } as LiveHelloAnswer }), r.info);
-    expect(Math.abs(history.timeOf(10) - Date.now())).toBeLessThan(1000);
+    expect(history.timeOf(10)).toBeGreaterThanOrEqual(before - 1);
+    expect(history.timeOf(10)).toBeLessThanOrEqual(Date.now() + 1);
   });
 });

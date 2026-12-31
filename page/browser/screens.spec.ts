@@ -44,10 +44,11 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/camera', 'noBoard', 'Distance at center'],
   ['/', 'mistake', 'Settings file has an error in line 12.'],
   ['/drive', 'lying', 'Hold to stand up'],
-  ['/drive', 'standing', 'Keyboard control', keepStanding],
+  ['/drive', 'standing', 'Arm and camera', keepStanding],
+  ['/drive', 'standing', 'STOP while the robot moves', all(keepStanding, click('All keys ?'))],
+  ['/drive', 'aside', /Camera looks \d+ deg left/, keepStanding],
   ['/drive', 'standing', 'Walking forward', all(keepStanding, (page) => holdMouse(page, 'Walk forward'))],
-  ['/drive', 'standing', 'Press a key to step', all(keepStanding, click('Step'))],
-  ['/drive', 'standing', 'Step 1 of 10', all(keepStanding, click('Step'), click('10'), click('Walk forward'))],
+  ['/drive', 'standing', 'Step 1 of 10', all(keepStanding, click('10'), click('Walk forward'))],
   ['/drive', 'videoPaused', 'Video paused.', keepStanding],
   ['/drive', 'noVideo', 'No video'],
   ['/drive', 'other', 'Laptop is driving'],
@@ -266,9 +267,10 @@ for (const parts of [['camera'], ['scan'], ['scan', 'camera']])
     await open('/drive', 'standing');
     await keepStanding(page);
     const width = async (what: string) => (await page.locator(what).boundingBox())?.width ?? 0;
-    expect(await page.locator('.drive .pane').count()).toBe(parts.includes('camera') ? 1 : 2);
-    if (parts.includes('camera')) expect(await width('.pane.aro')).toBeCloseTo(await width('.drive'), 0);
-    if (parts.includes('scan')) await expect(page.locator('.pane.aro .body')).toBeVisible();
+    expect(await page.locator('.drive .pane').count()).toBe(3 - parts.length);
+    let sum = 0;
+    for (const pane of await page.locator('.drive .pane').all()) sum += (await pane.boundingBox())?.width ?? 0;
+    expect(Math.abs(sum - (await width('.drive')))).toBeLessThan(4); // the lines between them
     expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   });
 

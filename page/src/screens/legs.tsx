@@ -1,14 +1,11 @@
-// The legs: every servo with its temperature, one of them in detail, and height and tilt of the body.
-import { useEffect, useState } from 'react';
+// The legs: every servo with its temperature, and one of them in detail.
+import { useState } from 'react';
 import type { JointInfo } from '../contract/http.ts';
-import { type BodyPart, type BodyPose, level, measured, moveBody } from '../robot/moves.ts';
-import { place } from '../robot/shape.ts';
 import { bodyUnknown, deg, isDown, upper, lower } from '../robot/words.ts';
-import { type App, ready, slow, useApp } from '../ui/app.ts';
+import { type App, ready, useApp } from '../ui/app.ts';
 import { LieButton, MotorsOffButton, NextStep } from '../ui/banner.tsx';
 import { BodyPicture } from '../ui/body.tsx';
-import { Mark, Move } from '../ui/buttons.tsx';
-import { MoveSign } from '../ui/signs.tsx';
+import { LinkRow, Mark } from '../ui/buttons.tsx';
 import { aged, HEALTH_PERIOD, heatText, servosOf, warmest } from '../ui/values.tsx';
 
 /** "Left front knee" on the row "Left front" is "Knee". */
@@ -112,82 +109,6 @@ function Servo({ joint, i }: { joint: JointInfo; i: number }) {
   );
 }
 
-function Body() {
-  const app = useApp();
-  const { info, shape, state, choices, choose, live } = app;
-  const angles = measured(info, state);
-  const { height, roll, pitch } = info.pose_limits;
-  // before the page has moved the body, its height is how far the feet are below it
-  const feet =
-    shape && info.legs.length
-      ? -Math.min(...[...place(shape, angles).values()].map((p) => p.at[2]))
-      : (height?.[0] ?? 0);
-  const inside = height ? Math.min(height[1], Math.max(height[0], feet)) : feet;
-  const body: BodyPose = choices.body ?? { height: inside, roll: 0, pitch: 0 };
-  const tell = (pose: BodyPose) => choose({ body: pose });
-  const pad = (part: BodyPart, way: 1 | -1, arrow: 'forward' | 'back' | 'left' | 'right', name: string) => {
-    const limits = info.pose_limits[part];
-    if (!limits) return null;
-    const at = way > 0 ? body[part] >= limits[1] - 1e-4 : body[part] <= limits[0] + 1e-4;
-    return (
-      <Move
-        name={name}
-        kind={`body:${part}:${way}`}
-        why={at ? 'This is its limit' : ''}
-        motion={(once) => moveBody(info, body, part, way, once, tell)}
-      >
-        <MoveSign way={arrow} />
-      </Move>
-    );
-  };
-  const lean = [
-    pitch && deg(body.pitch) !== 0 && `${Math.abs(deg(body.pitch))} deg ${body.pitch > 0 ? 'forward' : 'back'}`,
-    roll && deg(body.roll) !== 0 && `${Math.abs(deg(body.roll))} deg ${body.roll > 0 ? 'right' : 'left'}`,
-  ];
-  const leans = lean.filter(Boolean).join(', ');
-  useEffect(() => () => live.letGo(), [live]);
-  return (
-    <section className="card">
-      <h2>Body</h2>
-      {height && (
-        <div className="ctlrow">
-          <span>
-            Height<b>{Math.round(body.height * 1000)} mm</b>
-          </span>
-          <div className="pads">
-            {pad('height', -1, 'back', 'Lower the body')}
-            {pad('height', 1, 'forward', 'Raise the body')}
-          </div>
-        </div>
-      )}
-      {(roll ?? pitch) && (
-        <div className="ctlrow">
-          <span>
-            Tilt<b>{leans || 'Level'}</b>
-          </span>
-          <div className="pads">
-            {pad('roll', -1, 'left', 'Tilt left')}
-            {pad('pitch', 1, 'forward', 'Tilt forward')}
-            {pad('pitch', -1, 'back', 'Tilt back')}
-            {pad('roll', 1, 'right', 'Tilt right')}
-            <Move
-              name="Level the body"
-              kind="body:level"
-              why={leans ? '' : 'The body is level'}
-              motion={() => level(info, body, tell)}
-            >
-              Level
-            </Move>
-          </div>
-        </div>
-      )}
-      <div>
-        <LieButton />
-      </div>
-    </section>
-  );
-}
-
 export function Legs({ joint: wanted }: { joint: string }) {
   const app = useApp();
   const { info, go, faultList, view } = app;
@@ -224,15 +145,15 @@ export function Legs({ joint: wanted }: { joint: string }) {
       </td>
     );
   };
-  const canPose = ready(app, 'pose') && !slow(view) && info.actions.includes('pose');
   return (
     <div className="cols">
       <div>
         {info.legs.length > 0 && <BodyPicture selected={one?.joint.name} />}
-        {canPose ? (
-          <Body />
-        ) : ready(app) ? (
+        {ready(app) ? (
           <section className="card">
+            {info.actions.includes('pose') && (
+              <LinkRow label="Move the body" value="Height and tilt are on Drive" to="/drive" />
+            )}
             <div>
               <LieButton />
             </div>

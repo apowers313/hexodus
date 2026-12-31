@@ -10,14 +10,11 @@ export type Wish = Partial<Omit<WishInForce, 'within'>>;
 /** How a walk is drawn: ahead, left and turning, at full speed about 1, 0.6 and 1.3. */
 export type Path = [number, number, number];
 
-/** What a pressed control asks for. `next` gives the wish after `ms` of pressing; null when it has arrived. */
+/** What the pressed controls ask for. `next` gives the wish of this moment; null when nothing is on any more. */
 export interface Motion {
-  kind: string;
   doing: string;
   path?: Path;
-  /** a run of steps that goes on without a press */
-  run?: { steps: number; ms: number };
-  next: (ms: number, path?: Path) => Wish | null;
+  next: () => Wish | null;
 }
 
 export interface View {
@@ -40,9 +37,6 @@ export interface View {
   clearFailed: { text: string; part?: string } | null;
   inControl: boolean;
   motion: Motion | null;
-  step: number;
-  /** for a second after a run of steps every motion control is dead */
-  finished: boolean;
   /** this page gave up control because it was hidden, and has not had it since */
   left: boolean;
   asked: { client: number; reason: string } | null;
@@ -97,8 +91,6 @@ const EMPTY: View = {
   clearFailed: null,
   inControl: false,
   motion: null,
-  step: 0,
-  finished: false,
   left: false,
   asked: null,
   note: null,
@@ -124,7 +116,6 @@ export class Live {
   private pings: { id: number; at: number; took: number }[] = [];
   private pingAt = 0;
   private keepAt = 0;
-  private motionAt = 0;
   /** after a control is let go the zero wish is repeated until the robot rests */
   private restFrom = 0;
   private stopAt = 0;
@@ -182,22 +173,25 @@ export class Live {
     this.sendStop();
   }
 
-  /** The control that is pressed. False when it cannot start now. */
+  /** Something is pressed. False when it cannot start now. */
   move(motion: Motion): boolean {
-    if (!this.lease || this.view.stop || this.view.motion || this.view.finished || this.view.link !== 'on')
-      return false;
+    if (!this.lease || this.view.stop || this.view.motion || this.view.link !== 'on') return false;
     if (this.view.delay > TOO_SLOW) return false;
-    this.motionAt = this.now();
     this.restFrom = 0;
-    this.set({ motion, step: motion.run ? 1 : 0 });
+    this.set({ motion });
     this.sendWish();
     return true;
   }
-  /** The curve of a walk that is steered with the mouse. */
-  steer(path: Path) {
-    if (this.view.motion) this.set({ motion: { ...this.view.motion, path } });
+  /** What it is called now, and the way it walks. */
+  showMotion(doing: string, path: Path | undefined) {
+    const { motion } = this.view;
+    if (!motion || (motion.doing === doing && String(motion.path) === String(path))) return;
+    this.set({ motion: Object.assign(motion, { doing, path }) });
   }
-  /** Let go. After a run of steps every motion control is dead for a second. */
+  /** The zero wish still goes out, until the robot rests. */
+  get resting() {
+    return this.restFrom > 0;
+  }
   letGo() {
     this.endMotion(true);
   }
@@ -343,16 +337,13 @@ export class Live {
     this.lease = '';
     this.restFrom = 0;
     const moving = this.view.motion !== null;
-    if (this.view.inControl || moving) this.set({ inControl: false, motion: null, step: 0 });
+    if (this.view.inControl || moving) this.set({ inControl: false, motion: null });
     if (moving) this.outside.onLostWhileMoving?.();
   }
 
   private endMotion(rest: boolean) {
-    const motion = this.view.motion;
-    if (!motion) return;
-    const finished = (motion.run?.steps ?? 1) > 1;
-    this.set({ motion: null, step: 0, finished });
-    if (finished) setTimeout(() => this.set({ finished: false }), 1000);
+    if (!this.view.motion) return;
+    this.set({ motion: null });
     if (rest && this.lease) {
       this.restFrom = this.now();
       this.sendWish();
@@ -406,7 +397,7 @@ export class Live {
     // what to do about a robot that may still move is told without a click
     const { state } = this.view;
     const panel = this.view.panel || (this.view.link === 'on' && state !== undefined && state.force !== 'limp');
-    this.set({ link: 'lost', inControl: false, motion: null, step: 0, clearing: '', asked: null, stop, panel });
+    this.set({ link: 'lost', inControl: false, motion: null, clearing: '', asked: null, stop, panel });
   }
 
   private tick() {
@@ -472,16 +463,7 @@ export class Live {
     const motion = this.view.motion;
     let wish: Wish = {};
     if (motion) {
-      const ms = now - this.motionAt;
-      if (motion.run) {
-        const step = Math.floor(ms / motion.run.ms) + 1;
-        if (step > motion.run.steps) {
-          this.endMotion(true);
-          return;
-        }
-        if (step !== this.view.step) this.set({ step });
-      }
-      const next = motion.next(ms, motion.path);
+      const next = motion.next();
       if (!next) {
         this.endMotion(true);
         return;

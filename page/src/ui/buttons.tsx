@@ -1,9 +1,8 @@
 // The kinds of button. A tap is a small rectangle, press-and-hold a pill with a ring, "moves while pressed" a dark ridged block.
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import type { Motion } from '../robot/live.ts';
 import { readable } from '../robot/words.ts';
 import { useApp } from './app.ts';
-import { letGo, onLetGo, press, stepOnce } from './press.ts';
+import { onLetGo } from './press.ts';
 import { Sign } from './signs.tsx';
 
 type Click = (el: HTMLButtonElement) => void;
@@ -112,44 +111,6 @@ export function Hold({
   );
 }
 
-interface MoveProps {
-  children: ReactNode;
-  name: string;
-  /** makes the motion at the moment of the press; `once` is a single bounded step */
-  motion: (once: boolean) => Motion | undefined;
-  /** kind of the motion while it lasts, to show the press */
-  kind: string;
-  why?: string;
-  look?: string;
-  shortcut?: string;
-}
-/** Moves the robot only while it is pressed; in Step mode one click is one step. */
-export function Move({ children, name, motion, kind, why, look = '', shortcut }: MoveProps) {
-  const { live, view, choices } = useApp();
-  const step = choices.mode === 'step';
-  const off = why !== undefined && why !== '';
-  return (
-    <button
-      type="button"
-      className={`mv ${look} ${off ? 'off' : ''} ${view.motion?.kind === kind && !view.motion.run ? 'pressed' : ''}`}
-      aria-label={name}
-      title={shortcut && name}
-      aria-keyshortcuts={shortcut}
-      aria-disabled={off || undefined}
-      data-move={kind}
-      onPointerDown={(e) => {
-        if (!off && !step && !e.button && e.isPrimary) press(e.currentTarget, motion(false));
-      }}
-      onClick={(e) => {
-        if (off) live.note(why);
-        else if (step || e.detail === 0) stepOnce(motion(true));
-      }}
-    >
-      {children}
-    </button>
-  );
-}
-
 interface Choice<T> {
   value: T;
   text: string;
@@ -172,7 +133,6 @@ export function Seg<T extends string | number>(props: {
           aria-disabled={why ? true : undefined}
           className={why ? 'off' : ''}
           onClick={() => {
-            letGo();
             if (why) live.note(why);
             else props.choose(value);
           }}

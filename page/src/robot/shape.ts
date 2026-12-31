@@ -14,10 +14,14 @@ interface UrdfJoint {
   /** the joint that moves this one: itself, or the one that it follows */
   moves: string;
   factor: number;
+  /** nothing moves here */
+  fixed: boolean;
 }
 export interface Shape {
   root: string;
   joints: UrdfJoint[]; // parents first
+  /** what is drawn as a box or a round disc: its middle in the link, and half of its length, width and height */
+  solids: { link: string; at: Vec; half: Vec }[];
 }
 export interface Place {
   at: Vec;
@@ -58,7 +62,7 @@ function numbers(text: string | undefined, otherwise: Vec): Vec {
   return v.length === 3 && v.every(Number.isFinite) ? (v as Vec) : otherwise;
 }
 
-/** Reads the joints of our own robot.urdf, which a script writes; the rest of the file does not matter here. */
+/** Reads the joints and the boxes of our own robot.urdf, which a script writes; the rest of the file does not matter here. */
 export function readUrdf(text: string): Shape {
   const rest: UrdfJoint[] = [];
   for (const [, head = '', body = ''] of text.matchAll(/<joint\s([^>]*)>([\s\S]*?)<\/joint>/g)) {
@@ -73,6 +77,7 @@ export function readUrdf(text: string): Shape {
       axis: numbers(pick('axis', 'xyz'), [1, 0, 0]),
       moves: pick('mimic', 'joint') ?? name,
       factor: Number(pick('mimic', 'multiplier') ?? 1),
+      fixed: head.includes('type="fixed"'),
     });
   }
   const children = new Set(rest.map((j) => j.child));
@@ -87,7 +92,16 @@ export function readUrdf(text: string): Shape {
         reached.add(j.child);
       }
   }
-  return { root, joints };
+  const solids: Shape['solids'] = [];
+  for (const [, link = '', inside = ''] of text.matchAll(/<link name="([^"]*)">([\s\S]*?)<\/link>/g))
+    for (const [, body = ''] of inside.matchAll(/<collision>([\s\S]*?)<\/collision>/g)) {
+      const at = numbers(/<origin xyz="([^"]*)"/.exec(body)?.[1], [0, 0, 0]);
+      const size = numbers(/<box size="([^"]*)"/.exec(body)?.[1], [0, 0, 0]);
+      const [, r = '0', length = '0'] = /<cylinder radius="([^"]*)" length="([^"]*)"/.exec(body) ?? [];
+      const half: Vec = size[0] ? [size[0] / 2, size[1] / 2, size[2] / 2] : [Number(r), Number(r), Number(length) / 2];
+      if (half[0]) solids.push({ link, at, half });
+    }
+  return { root, joints, solids };
 }
 
 /** Every link with these joint angles; a joint that is not named stands at 0. A joint sits at its child link. */
@@ -101,5 +115,3 @@ export function place(shape: Shape, angles: Record<string, number>): Map<string,
   }
   return out;
 }
-
-export const childOf = (shape: Shape, joint: string) => shape.joints.find((j) => j.name === joint)?.child ?? '';
