@@ -1016,6 +1016,7 @@ def main() -> int:
     may_hold = "MOTORS MAY STILL HOLD: support the arm, then switch the robot off at its power switch."
     for one in (signal.SIGHUP, signal.SIGTERM):
         signal.signal(one, ended_from_outside)
+    signal.signal(signal.SIGINT, signal.default_int_handler)  # started in the background, a program ignores Ctrl-C
     try:
         while number < len(steps):
             name, step = steps[number]

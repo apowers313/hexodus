@@ -42,7 +42,7 @@ constexpr double kSupplyOn = 0.2;  // motion data so much newer than any servo's
 constexpr double kTiltCounts = 5;  // s without tilt data after which the last value refuses nothing any more
 constexpr int kSilentReadings = 3;
 constexpr double kMotionGone = 0.025;   // s; the board sends motion data every 0.01 s while it has the servo supply
-constexpr double kMotionLate = 0.015;   // s; of 96,000 samples on a robot none came more than 0.0125 s after the last
+constexpr double kMotionLate = 0.015;   // s; of 192,798 samples on a robot none came more than 0.0145 s after the last
 constexpr double kAnswerWithin = 0.02;  // s; the driver gives up a question before that
 constexpr int kMessagesPerRound = 20;
 constexpr std::size_t kConnections = 16;  // for each socket
@@ -317,6 +317,10 @@ void Core::answered_first(const Reading& reading) {
   const bool missed = motion_missed_ || reading.taken - motion_last_ > kMotionLate;
   const bool holds = reading.value && health_.joint(j).holding != false;
   if (holds) fell_silent_.reset(j);
+  // A sound servo leaves a question open now and then, and without power the board would have no motion data. So while
+  // that flows, one silent servo decides nothing: the next is asked. Two in a row may have lost their power all the
+  // same.
+  if (missed && !reading.value && reading.taken - motion_last_ <= kMotionLate && asked_.count() == 1) return;
   if (missed && !holds && !power_doubted_) {
     doubt_power(reading.taken);
   } else if (missed) {
@@ -538,10 +542,11 @@ void Core::finish_start(Time now) {
   }
   const bool in_time = found_.ending && now - found_.walked < kNotesCount && now >= found_.walked;
   if (!in_time || person_stopped() || !holds()) return;
-  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
-    const auto& position = health_.joint(j).position;
-    if (!position || std::abs(*position - found_.ending->from[j]) > robot_.joints[j].keep_within) return;
-  }
+  const Angles& from = found_.ending->from;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+    if (!stands_at(j, from[j], health_.joint(j).holding == true)) return;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+    if (health_.joint(j).holding == true) limiter_.resume(j, from[j]);
   // The feet may be in the air: finish the step (9.6). The notes go first, so it is played at most once.
   notes_.round(rounds_.number(), now, std::nullopt);
   out_.log("the guard was restarted while the robot walked; it finishes the step");
@@ -999,6 +1004,14 @@ bool Core::does_without(JointIndex joint) const {
   return health_.joint(joint).failures >= kSilentReadings && health_.force() != Force::limp;
 }
 
+// A servo that holds gives way under its load, on a floor by 0.07 rad. Were it told to stay there, it would give way
+// from there again, and the robot would sink with every arming. Only beyond `blocked_at` something else moved it.
+bool Core::stands_at(JointIndex joint, double target, bool holds) const {
+  const Joint& j = robot_.joints[joint];
+  const auto& position = health_.joint(joint).position;
+  return position && std::abs(*position - target) <= (holds ? std::max(j.keep_within, j.blocked_at) : j.keep_within);
+}
+
 bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   Angles angles = player_.targets();
   const bool lying = posture() == Posture::lying && !robot_.stand.empty();
@@ -1010,8 +1023,8 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
       why = {error::joint_silent, joint.name, {}, {}};
       return false;
     }
-    // One that was spared keeps its target, or the arm would sink a little with every arming.
-    if (!known_[j] || (std::abs(angles[j] - *measured) > joint.keep_within && !spared_[j].tried)) angles[j] = *measured;
+    const bool holds = health_.joint(j).should_hold && health_.joint(j).holding != false && !to_pin_[j];
+    if (!known_[j] || !stands_at(j, angles[j], holds)) angles[j] = *measured;
     if (to_lie_down) continue;  // from where it is: the way down leads inside
     const double inside = std::clamp(angles[j], joint.low, joint.high);
     if (std::abs(angles[j] - inside) > joint.keep_within) {

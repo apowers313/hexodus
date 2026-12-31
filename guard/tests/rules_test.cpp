@@ -455,6 +455,41 @@ TEST_CASE("interrupted motion data does not stop servos that say that they hold"
   CHECK(world.page.state()["counters"]["plans_missed"] == 0);
 }
 
+TEST_CASE("after a pause in motion data one question left open does not count as lost power, two do") {
+  bool walks = false;
+  int open = 1;
+  SUBCASE("lying down") {}
+  SUBCASE("walking") { walks = true; }
+  SUBCASE("two servos silent, lying down") { open = 2; }
+  Walking world;
+  const auto go = [&](double seconds) { walks ? world.walk(seconds) : world.run(seconds); };
+  if (walks) {
+    world.walk(0.7);
+  } else {
+    REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+    world.run(0.3);
+  }
+  world.board.no_imu = true;
+  world.run(0.02);
+  world.board.no_imu = false;
+  const int before = world.board.asked_before_round;
+  REQUIRE(world.until([&] { return world.board.asked_before_round > before; }, 0.1));
+  for (int j = 0; j < open; ++j) world.board.servos[static_cast<std::size_t>(j)].silent = true;
+  world.run(0.005 * open);  // one answer each
+  for (auto& servo : world.board.servos) servo.silent = false;
+  go(0.5);
+  if (open == 2) {  // too much for chance: perhaps they are not awake yet, and the next target would throw them
+    CHECK(world.status() == "watching");
+    CHECK(world.page.state()["last_end"]["reason"] == "supply_off");
+    return;
+  }
+  CHECK(world.status() == (walks ? "moving" : "lying_down"));
+  CHECK_FALSE(world.page.state().contains("last_end"));
+  if (walks) return;
+  REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }, 5));
+  CHECK(world.page.state()["posture"] == "lying");
+}
+
 TEST_CASE("a lie-down that the guard began ends with a short loss of power, and does not begin again") {
   double gap = 0;
   bool warm = false;

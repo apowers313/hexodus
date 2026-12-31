@@ -34,7 +34,7 @@ from typing import Any
 TREE = Path(__file__).resolve().parents[2]
 RUN = Path("/run/rospider")
 OWNERS = {"board": "rospider-guard", "lidar": "rospider-lidar"}
-Found = Iterator[tuple[str, str]]  # a point, and what is wrong with it ("" is nothing)
+Found = Iterator[tuple[str, str | None]]  # a point, and what is wrong with it: "" is nothing, None is not checked
 
 
 def ask(*command: str) -> str:
@@ -217,7 +217,7 @@ def rhythm(states: list[dict[str, Any]], legs: int) -> Found:
     yield f"oldest temperature (Q4): {oldest:.1f} s", over(oldest, 5)
     walking = [s for s in known if s["status"] == "moving"]
     if not walking:
-        yield "ages of positions: not measured, nobody walked", ""
+        yield "ages of positions: nobody walked meanwhile", None
         return
     for name, part, most in (("leg", slice(legs), 0.25), ("limb", slice(legs, None), 0.75)):
         oldest = max(s["now"] - min(s["taken"][part], default=s["now"]) for s in walking)
@@ -269,7 +269,7 @@ def check_killed(board: dict[str, Any], robot: dict[str, Any]) -> Found:
     for name, most in (("lidar", 10), ("camera", 30), ("web", 10)):
         unit = f"rospider-{name}.service"
         if ask("systemctl", "is-active", unit) != "active" or not works(name):
-            yield f"{name} killed: not measured, it does not work", ""
+            yield f"{name} killed: it did not work before", None
             continue
         ask("systemctl", "kill", "--signal=KILL", unit)
         killed = time.monotonic()
@@ -291,6 +291,10 @@ CHECKS: tuple[Callable[[dict[str, Any], dict[str, Any]], Found], ...] = (
 )
 
 
+def verdict(wrong: str | None) -> str:
+    return "not checked" if wrong is None else "FAILED" if wrong else "ok"
+
+
 def main() -> int:
     arguments = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     arguments.add_argument("--minutes", type=float, default=1)
@@ -306,13 +310,15 @@ def main() -> int:
     board = tomllib.loads((TREE / "boards" / name / "board.toml").read_text())
     robot = tomllib.loads((TREE / "robots" / robot_name / "robot.toml").read_text())
     print(f"{board['title']}, kernel {platform.release()}, robot {robot_name}")
-    failed = 0
+    failed = unknown = 0
     times = partial(check_times, minutes=given.minutes)
     for check in (*CHECKS, times, *([check_killed] if given.kill else [])):
         for point, wrong in check(board, robot):
-            print(f"{'FAILED' if wrong else 'ok':7}{point}{': ' + wrong if wrong else ''}")
+            print(f"{verdict(wrong):13}{point}{': ' + wrong if wrong else ''}")
             failed += bool(wrong)
-    print(f"{failed} failed" if failed else "All good")
+            unknown += wrong is None
+    print((f"{failed} failed" if failed else "Nothing failed" if unknown else "All good"), end="")
+    print(f", {unknown} not checked" if unknown else "")
     return 1 if failed else 0
 
 

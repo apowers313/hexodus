@@ -371,6 +371,7 @@ def play(robot: Check, parts: Sequence[Part]) -> tuple[list[str], list[str]] | N
         return None
     for one in (signal.SIGHUP, signal.SIGTERM):
         signal.signal(one, f.ended_from_outside)
+    signal.signal(signal.SIGINT, signal.default_int_handler)  # started in the background, a program ignores Ctrl-C
     try:
         wrong, there = run(robot, parts)
         return wrong, release(robot, there)

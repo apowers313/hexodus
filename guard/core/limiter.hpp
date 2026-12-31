@@ -24,6 +24,10 @@ class Limiter {
   // A target that is not is brought there and its joint noted in `changed`: a fault of our own software.
   SafeTargets check(const Targets& targets, const Health& health, RoundNumber now, JointSet& changed);
 
+  void resume(JointIndex joint, double target) {  // a guard before this one sent it, and the servo holds it
+    last_[joint] = target;
+    known_.set(joint);
+  }
   void forget(const JointSet& joints) { known_ &= ~joints; }  // the servo let go: its last target counts no more
 
  private:
