@@ -9,9 +9,13 @@ marks what goes in the next minor release.
 The first release, 0.1.0.
 
 - A safety program that checks every movement, stops the robot, and lets it lie down before servos get too hot or the battery is empty.
-- Walking, a limb with gripper, and own gaits.
+- Walking, an arm with gripper, and own gaits.
 - A web page to drive, see and update the robot.
-- Nothing has to be calibrated. A calibration on the page is there for repairs.
+  - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
+  - Home shows the temperature of every servo in color, under **Temperatures**.
+  - **Take picture** gives a file in the downloads of the browser. A click on a servo in the drawing selects that servo. Back leaves **Legs** at once.
+  - The part with the gripper is called the arm. Names in programs stay: `limb_yaw`, `rest_limb`, `limb_controller/follow_joint_trajectory`.
+- Nothing has to be calibrated. **Set level** on the page is there for repairs. It replaced a calibration by hand: `JointCalibration`, `Calibration.joints` and `JointInfo.zero` are gone.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - Updates that go back by themselves when the new release does not work.

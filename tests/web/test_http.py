@@ -278,7 +278,7 @@ async def test_a_wrong_line_in_the_settings_is_shown(robot: Robot) -> None:
     assert item.ok is False and "line 6" in item.text
 
 
-JOINT = {"range": [-0.4, 0.4], "zero": 0.01}
+TILT = {"acceleration": [0.1, 0.0, 9.8], "turn": [0.0, 0.01, 0.0]}
 
 
 async def _stopped(robot: Robot, force: str = "limp") -> None:
@@ -287,55 +287,34 @@ async def _stopped(robot: Robot, force: str = "limp") -> None:
 
 
 async def test_calibration(robot: Robot) -> None:
+    joint = settings.JointCalibration(range=(-0.4, 0.4), zero=0.01, offset=-5)  # made by hand once: it stays
+    settings.store_calibration(settings.CalibrationFile(format=1, joint={"lf_hip": joint}))
     page = await robot.page()
-    body = {"joints": {"lf_hip": JOINT}}
+    body = {"tilt": TILT}
     assert _code(await page.post("calibration", json=body)) == "not_stopped"
     await _stopped(robot, "holding")
     assert _code(await page.post("calibration", json=body)) == "motors_on"
     await _stopped(robot)
-    robot.guard.offsets[0] = -5
-    offsets = list(robot.guard.offsets)
-    shared = next(number for number, (_, hello) in robot.guard.open.items() if hello.state)
-    await robot.guard.tell(shared, t="event", round=1, what="offsets", offsets=offsets)
-    await until(lambda: robot.web.shared.offsets["lf_hip"] == -5)
     assert (await page.post("calibration", json=body)).status_code == 204
-    tilt = {"acceleration": [0.1, 0.0, 9.8], "turn": [0.0, 0.01, 0.0]}
-    assert (await page.post("calibration", json={"tilt": tilt})).status_code == 204
     stored = settings.load_calibration()
-    own = stored.joint["lf_hip"]
-    assert (own.range, own.zero, own.offset) == ((-0.4, 0.4), 0.01, -5) and stored.tilt
+    assert stored.joint == {"lf_hip": joint} and stored.tilt and stored.tilt.acceleration == (0.1, 0.0, 9.8)
     joined = settings.join_and_store()
     assert joined.joint["lf_hip"].calibrated and joined.tilt and not joined.refused
-
-
-async def test_calibrations_at_the_same_moment_lose_nothing(robot: Robot) -> None:
-    page = await robot.page()
-    await _stopped(robot)
-    names = [joint.name for joint in robot.web.robot.joint if joint.name.endswith("_hip")][:4]
-    sent = [page.post("calibration", json={"joints": {name: JOINT}}) for name in names]
-    assert [answer.status_code for answer in await asyncio.gather(*sent)] == [204] * 4
-    assert set(settings.load_calibration().joint) == set(names)
 
 
 @pytest.mark.parametrize(
     ("body", "code", "part"),
     [
-        ({"joints": {"lf_hip": JOINT | {"range": [-3, 3]}}}, "outside_limits", "lf_hip"),
-        ({"joints": {"lf_hip": JOINT | {"zero": 0.5}}}, "outside_limits", "lf_hip"),
-        ({"joints": {"lf_hip": JOINT | {"range": [0.3, 0.2]}}}, "outside_limits", "lf_hip"),
-        ({"joints": {"lf_upper": JOINT | {"range": [0.0, 0.01]}}}, "outside_limits", "lf_upper"),  # no room to stand up
-        ({"joints": {"nose": JOINT}}, "not_supported", "nose"),
-        ({"joints": {"lm_hip": JOINT}}, "joint_silent", "lm_hip"),  # its offset is not known
         ({"tilt": {"acceleration": [0, 0, 0], "turn": [0, 0, 0]}}, "outside_limits", "tilt"),
         ({"tilt": {"acceleration": [0, 0, 9.8], "turn": [0, 0, 2]}}, "outside_limits", "tilt"),
         ({"tilt": {"acceleration": [0, 2.2, 9.5], "turn": [0, 0, 0]}}, "outside_limits", "tilt"),  # a slope
-        ({"joints": {"lf_hip": {"range": [-0.4, 0.4]}}}, "bad_message", None),
+        ({}, "bad_message", None),
+        ({"tilt": TILT, "joints": {"lf_hip": {"range": [-0.4, 0.4], "zero": 0.0}}}, "bad_message", None),
     ],
 )
 async def test_a_wrong_calibration_is_not_stored(robot: Robot, body: dict[str, Any], code: str, part: str) -> None:
     page = await robot.page()
     await _stopped(robot)
-    robot.web.shared.offsets["lm_hip"] = None
     answer = await page.post("calibration", json=body)
     assert (_code(answer), answer.json()["error"].get("part")) == (code, part), answer.text
     assert not settings.calibration_path().exists()

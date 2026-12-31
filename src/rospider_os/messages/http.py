@@ -114,7 +114,6 @@ class JointInfo(Message):
     opening: Maybe[Range] = None  # gripper: angle when closed, angle when open
     temperature: Maybe[Range] = None  # warn, lie down
     words: Maybe[tuple[str, str]] = None  # toward smaller and toward larger angles
-    zero: float  # in force, radians. A new calibration adds it to `measured` to get the uncorrected angle
 
 
 class LegInfo(Message):
@@ -224,26 +223,15 @@ class CheckReport(Message):
     items: list[CheckItem]
 
 
-class JointCalibration(Request):
-    """In uncorrected angles u = measured + zero in force: `zero` is u in the drawn zero pose, `range` is u - `zero`.
-
-    The web program adds the offset that the servo stores.
-    """
-
-    range: Range
-    zero: float
-
-
 class TiltCalibration(Request):
     acceleration: Vector  # mean at rest on level ground, m/s2
     turn: Vector  # mean at rest, rad/s
 
 
 class Calibration(Request):
-    """POST calibration. Joints that are left out stay as they are."""
+    """POST calibration."""
 
-    joints: Annotated[dict[JointName, JointCalibration], Field(max_length=64)] = Field(default_factory=dict)
-    tilt: Maybe[TiltCalibration] = None
+    tilt: TiltCalibration
 
 
 class InstallUpdate(Request):

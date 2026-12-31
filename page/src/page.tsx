@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncE
 import { api, Refused } from './robot/api.ts';
 import { begin, type Session } from './robot/session.ts';
 import { lost, refusal } from './robot/words.ts';
-import { CalibrationScreen } from './screens/calibration.tsx';
 import { Camera } from './screens/camera.tsx';
 import { Drive } from './screens/drive.tsx';
 import { Home } from './screens/home.tsx';
@@ -96,7 +95,9 @@ function usePath(): [string, (to: string) => void] {
   );
   const go = useCallback((to: string) => {
     if (to === location.pathname) return;
-    history.pushState(null, '', to);
+    // choosing another servo on Legs is no step: Back leaves the screen, and does not go through every servo looked at
+    if (to.startsWith('/legs/') && location.pathname.startsWith('/legs')) history.replaceState(null, '', to);
+    else history.pushState(null, '', to);
     dispatchEvent(new PopStateEvent('popstate'));
   }, []);
   return [path, go];
@@ -108,8 +109,8 @@ function Screen({ path }: { path: string }) {
   const lacks =
     screen === 'drive' && !info.actions.includes('walk')
       ? 'This robot does not walk'
-      : screen === 'limb' && !info.joints.some((j) => j.direct)
-        ? 'This robot has no limb'
+      : (screen === 'arm' || screen === 'limb') && !info.joints.some((j) => j.direct)
+        ? 'This robot has no arm'
         : screen === 'camera' && !cameraOf(info)
           ? 'This robot has no camera'
           : screen === 'lidar' && !scannerOf(info)
@@ -121,7 +122,8 @@ function Screen({ path }: { path: string }) {
       return <Drive />;
     case 'camera':
       return <Camera />;
-    case 'limb':
+    case 'arm':
+    case 'limb': // as the address was called before
       return <Limb />;
     case 'legs':
       return <Legs joint={rest} />;
@@ -137,8 +139,6 @@ function Screen({ path }: { path: string }) {
       return <Log />;
     case 'settings':
       return <Settings tab={rest} />;
-    case 'calibration':
-      return <CalibrationScreen />;
     default:
       return <Home />;
   }
@@ -149,7 +149,7 @@ function Inside({ session }: { session: Session }) {
   const view = useSyncExternalStore(live.subscribe, live.get);
   const [path, setPath] = usePath();
   const [choices, choose] = useReducer((old: Choices, change: Partial<Choices>) => ({ ...old, ...change }), {
-    mode: 'press', steps: 1, speed: 'Slow', keys: true, steered: false, body: null,
+    mode: 'press', steps: 1, speed: 'Slow', keys: true, steered: false, body: null, home: 'parts',
   }); // prettier-ignore
   const [pop, setPop] = useState<Pop | null>(null);
   const seenKey = `used ${info.name}`;
@@ -166,14 +166,21 @@ function Inside({ session }: { session: Session }) {
   }, []);
 
   const close = useCallback(() => setPop(null), []);
+  const leave = useCallback(() => {
+    setPop(null);
+    live.letGo();
+    live.setPanel(false);
+  }, [live]);
+  useEffect(() => {
+    addEventListener('popstate', leave); // the browser's Back and Forward, and every step of our own
+    return () => removeEventListener('popstate', leave);
+  }, [leave]);
   const go = useCallback(
     (to: string) => {
-      setPop(null);
-      live.letGo();
-      live.setPanel(false);
+      leave(); // also when it is this screen already
       setPath(to);
     },
-    [live, setPath],
+    [leave, setPath],
   );
   // A question about the robot goes when the robot is no longer as it was.
   const asIs = [state?.status, state?.posture, state?.force, view.link, view.stop, refusal(state, 'clear_stop')].join();

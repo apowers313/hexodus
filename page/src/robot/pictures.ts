@@ -1,4 +1,4 @@
-// Pictures taken on this page. They are kept in this browser and nowhere else.
+// Pictures taken on this page: a file for the person, and a copy in this browser that Media shows.
 export interface Picture {
   id: number;
   name: string;
@@ -25,6 +25,22 @@ async function inStore<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore)
     base.close();
   }
 }
+/** "robot-7f3a 2026-12-31 14-05-09.jpg", in the time of this computer */
+export function fileName(name: string, at: number): string {
+  const day = new Date(at);
+  const two = (n: number) => String(n).padStart(2, '0');
+  const date = [day.getFullYear(), two(day.getMonth() + 1), two(day.getDate())].join('-');
+  const time = [day.getHours(), day.getMinutes(), day.getSeconds()].map(two).join('-');
+  return `${name.replace(/[^\w -]/g, '')} ${date} ${time}.jpg`;
+}
+/** Puts a file into the downloads of this browser. */
+export function download(url: string, file: string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file;
+  link.click();
+}
+
 // Bytes and not a Blob: one browser cannot keep a Blob in a private window.
 type Kept = Omit<Picture, 'jpeg'> & { bytes: ArrayBuffer };
 export const keepPicture = (bytes: ArrayBuffer) =>

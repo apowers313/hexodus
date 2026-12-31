@@ -79,7 +79,7 @@ WantedBy=multi-user.target
 
 Two hints:
 
-- Positions of the limb in `/tf` can be 0.4 s late while the robot walks. Wait up to 0.5 s for them.
+- Positions of the arm in `/tf` can be 0.4 s late while the robot walks. Wait up to 0.5 s for them.
 - When the robot learns the time of day after a start, its clock jumps. Restart ROS programs that keep old positions.
 
 ## A changed file of ours

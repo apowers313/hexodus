@@ -1,6 +1,6 @@
 // Media, Faults and Log: a list, and the chosen entry beside it.
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { deletePicture, listPictures, type Picture, renamePicture } from '../robot/pictures.ts';
+import { deletePicture, fileName, listPictures, type Picture, renamePicture } from '../robot/pictures.ts';
 import type { Entry } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
 import { Button, Mark, Open, Seg } from '../ui/buttons.tsx';
@@ -74,9 +74,6 @@ export function Media() {
     setNaming(undefined);
     if (name.trim()) void renamePicture(picture, name.trim().slice(0, 80)).then(load);
   };
-  const file =
-    one &&
-    `${one.name.replace(/[^\w -]/g, '')} ${new Date(one.at).toISOString().slice(0, 19).replaceAll(':', '-')}.jpg`;
   return (
     <ListDetail
       none={list ? 'Nothing saved yet' : 'Loading...'}
@@ -123,7 +120,7 @@ export function Media() {
             <div className="shot">{url && <img src={url} alt={`Taken at ${timeText(one.at)}`} />}</div>
             <div className="two">
               {url && (
-                <a className="b main" href={url} download={file}>
+                <a className="b main" href={url} download={fileName(one.name, one.at)}>
                   <b>Download</b>
                 </a>
               )}

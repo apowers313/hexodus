@@ -418,10 +418,10 @@ def _care_routes(app: FastAPI, web: Web) -> None:
 
     @app.post(f"{API}/calibration", status_code=204, openapi_extra=_takes(bodies.Calibration))
     async def post_calibration(_: Page, request: Request) -> None:
-        """Stores measured ranges and zero points. They count from the next start of the programs."""
+        """Stores what the tilt sensor reads on level ground. It counts from the next start of the programs."""
         body = await _body(request, bodies.Calibration)
         calibration.check_state(web.shared.state)
-        await calibration.store(body, web.shared.offsets, web.robot)
+        await calibration.store(body, web.robot)
 
     @app.get(f"{API}/update", response_model=UpdateStatus)
     async def get_update(_: Page) -> Response:

@@ -5,7 +5,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 ## Before the robot walks on the floor
 
 - A check that the robot does by itself on the floor, one leg at a time while five carry it, in place of turning joints by hand on a stand.
-- A limb servo that rests one or two counts short of its target goes on pushing and warms up: measured 6 degrees in 26 s against 2 on target. At rest its target could become the place where it stands. Not for the legs, which would sink.
+- An arm servo that rests one or two counts short of its target goes on pushing and warms up: measured 6 degrees in 26 s against 2 on target. At rest its target could become the place where it stands. Not for the legs, which would sink.
 - Standing up is refused while a leg rests beyond its limit; only lying down brings it inside. Seen on a robot: an upper leg at 122 degrees, limit 117. Standing up should bring it inside as well, slowly.
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).

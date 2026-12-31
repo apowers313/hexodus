@@ -25,7 +25,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `GET /api/v1/settings` | The settings in use with their origin, and the mistakes for which a file was refused. | page |
 | `GET /api/v1/check` | The system check, done now. It can take some seconds, because the sensors are asked. | page |
 | `GET /api/v1/logs` | Everything somebody needs who is asked for help, as one text file without secrets. | page |
-| `POST /api/v1/calibration` | Stores measured ranges and zero points. They count from the next start of the programs. | page |
+| `POST /api/v1/calibration` | Stores what the tilt sensor reads on level ground. It counts from the next start of the programs. | page |
 | `GET /api/v1/update` | The releases on the card, and how an action goes on. | page |
 | `POST /api/v1/update/install` | Fetches, checks and tries a newer release. | page |
 | `POST /api/v1/update/{action}` | Look for a release; try the one before; restart the programs; shut the computer down. | page |

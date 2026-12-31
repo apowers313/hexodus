@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { type Client, FakeRobot } from '../fake/robot.ts';
 import type { LiveIn } from '../src/contract/live.in.ts';
 import type { LiveHelloAnswer, State } from '../src/contract/live.out.ts';
-import { isMeasured, jointsOf, tiltOf, widen } from '../src/robot/calibration.ts';
 import { History } from '../src/robot/history.ts';
 import { Live, type View } from '../src/robot/live.ts';
 import { atLimit, floorInView, measured, moveBody, poseNow, toPose, turnJoint, walk } from '../src/robot/moves.ts';
 import { depthAt, nearest, readScan } from '../src/robot/sensors.ts';
 import { place, readUrdf } from '../src/robot/shape.ts';
+import { tiltOf } from '../src/robot/words.ts';
 import { ROSPIDER, SMALL } from './line.ts';
 
 const robot = () => {
@@ -45,7 +45,7 @@ describe('moves', () => {
     expect(atLimit(r.info, name, 1, limit)).toBe(true);
     expect(atLimit(r.info, name, -1, limit)).toBe(false);
   });
-  it('knows the pose of the limb and reaches another one', () => {
+  it('knows the pose of the arm and reaches another one', () => {
     const r = robot();
     r.poseNow('carry');
     expect(poseNow(r.info, r.state())).toBe('carry');
@@ -195,26 +195,10 @@ describe('the fake robot', () => {
   });
 });
 
-describe('calibration', () => {
-  const { info } = robot();
-  it('measures a joint when it was turned to both ends', () => {
-    const joint = info.joints[0];
-    if (!joint) throw new Error();
-    let spans = widen({}, { [joint.name]: 0.1 });
-    expect(isMeasured(joint, spans)).toBe(false);
-    spans = widen(widen(spans, { [joint.name]: joint.limits[0] }), { [joint.name]: joint.limits[1] });
-    expect(spans[joint.name]).toEqual(joint.limits);
-    expect(isMeasured(joint, spans)).toBe(true);
-    expect(widen(spans, { [joint.name]: 0 })).toBe(spans);
-  });
-  it('sends ranges from the zero point on', () => {
-    expect(jointsOf({ a: [-1, 2] }, { a: 0.5 })).toEqual({ a: { range: [-1.5, 1.5], zero: 0.5 } });
-  });
-  it('takes turning first and acceleration second, as the robot sends them', () => {
-    expect(tiltOf([[1, 0.1, 0.2, 0.3, 1, 2, 9], [2, 0.3, 0.2, 0.1, 3, 2, 11]])).toEqual({
-      turn: [0.2, 0.2, 0.2], acceleration: [2, 2, 10],
-    }); // prettier-ignore
-  });
+it('takes turning first and acceleration second, as the robot sends them', () => {
+  expect(tiltOf([[1, 0.1, 0.2, 0.3, 1, 2, 9], [2, 0.3, 0.2, 0.1, 3, 2, 11]])).toEqual({
+    turn: [0.2, 0.2, 0.2], acceleration: [2, 2, 10],
+  }); // prettier-ignore
 });
 
 describe('history', () => {

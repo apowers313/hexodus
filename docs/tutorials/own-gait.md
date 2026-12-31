@@ -9,7 +9,7 @@ leans into its curves, let it be checked, and see it in the simulator. You need 
 A gait is a class named `Body`. In every round, the walking program calls `plan(now, wish, end_by)`:
 
 - `now` is what the robot measured: joints and motion sensor.
-- `wish` is what somebody wants: a speed, a pose of the body, targets for the joints of the limb.
+- `wish` is what somebody wants: a speed, a pose of the body, targets for the joints of the arm.
 - The answer is a `Plan`: targets for this round and the next, **and an ending**, a list of way points that brings the robot to a safe rest from here.
 
 The ending is what makes this safe to play with. A separate program, the guard, checks every plan before any servo sees it. When your code

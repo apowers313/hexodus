@@ -52,7 +52,6 @@ def robot_info(joined: Joined, robot: RobotFile) -> RobotInfo:
                 opening=(joint.gripper.closed, joint.gripper.open) if joint.gripper else None,
                 temperature=(joint.temperature.warn, joint.temperature.lie_down) if joint.temperature else None,
                 words=joint.words,
-                zero=joined.joint[joint.name].zero,
             )
             for joint in robot.joint
         ],

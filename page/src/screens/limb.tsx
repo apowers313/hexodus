@@ -68,7 +68,7 @@ export function Limb() {
                       key={pose}
                       name={readable(pose)}
                       kind={`pose:${pose}`}
-                      why={here === pose && !view.motion ? 'The limb is in this pose' : ''}
+                      why={here === pose && !view.motion ? 'The arm is in this pose' : ''}
                       motion={(once) => toPose(info, pose, once, now)}
                     >
                       {readable(pose)}
@@ -85,8 +85,8 @@ export function Limb() {
           <div>
             <MotorsOffButton
               joints={limb.map((l) => l.joint.name)}
-              title="Turn off the limb's motors?"
-              text="The limb will fall."
+              title="Turn off the arm's motors?"
+              text="The arm will fall."
             />
           </div>
         )}

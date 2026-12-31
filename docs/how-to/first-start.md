@@ -9,7 +9,7 @@ switch, and [tell us](../../CONTRIBUTING.md#report-a-fault).
 
 This is advice. The software does not ask for it, and stands up on the floor too. But only on a stand can a wrongly mounted leg or a mistake of ours do no harm.
 
-The body lies on something firm, such as a box, and all feet hang free. Nothing is within reach of legs and limb. The robot must not be able to tip from the stand.
+The body lies on something firm, such as a box, and all feet hang free. Nothing is within reach of legs and arm. The robot must not be able to tip from the stand.
 
 ## 2. Look before anything moves
 

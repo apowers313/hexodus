@@ -131,7 +131,7 @@ class Assistant:
             near = scan.nearest(middle - half, middle + half)
             lines.append(f"{name}: {'not known' if near is None else f'{near:.2f} m'}")
         if scan.own.any():
-            lines.append("The robot's own legs or limb are in the way in places. What is behind them is not seen.")
+            lines.append("The robot's own legs or arm are in the way in places. What is behind them is not seen.")
         return "\n".join(lines)
 
     def request_control(self, reason: str) -> str:

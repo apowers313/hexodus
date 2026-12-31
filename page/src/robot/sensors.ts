@@ -19,42 +19,57 @@ export interface Reading {
 }
 type Want = SensorIn['want'];
 interface Watcher {
-  want: Want;
   /** shortest time between two items, milliseconds */
   every: number;
   tell: () => void;
 }
+/**
+ * Milliseconds without an answer after which the connection counts as dead. The robot answers within one second, if only
+ * to say that it has nothing. After a gap in the Wi-Fi an old connection can stay silent for minutes where a new one works.
+ */
+const SILENT = 3000;
+const AGAIN = 1000;
 
 const url = (name: string) => `${location.origin.replace(/^http/, 'ws')}/api/v1/sensors/${name}`;
 
+/** One sensor in one form. It keeps itself going as long as somebody watches and the page is visible. */
 class Feed {
   private readonly name: string;
+  private readonly want: Want;
   private readonly watchers = new Set<Watcher>();
   private socket: WebSocket | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private guard: ReturnType<typeof setInterval> | undefined;
   private item: Item | undefined;
   private arrivedAt = 0;
   private times: number[] = [];
   private error: string | undefined;
+  /** when the robot said for the first and for the last time that it has nothing, since the last item */
+  private refused: [number, number] | undefined;
   private coming: { head: SensorItem; parts: Item['parts'] } | undefined;
   private lenses = new Map<string, Part['lens']>();
   private askedAt = 0;
-  private watchedFrom = 0;
-  private answered = true;
+  private openAt = 0;
+  private heardAt = 0;
+  private waiting = false;
 
-  constructor(name: string) {
+  constructor(name: string, want: Want) {
     this.name = name;
+    this.want = want;
+    document.addEventListener('visibilitychange', () => this.check());
   }
 
   watch(watcher: Watcher) {
     this.watchers.add(watcher);
     if (this.watchers.size === 1) {
-      this.watchedFrom = performance.now();
-      this.open();
+      this.guard = setInterval(() => this.check(), 500);
+      this.check();
     }
     return () => {
       this.watchers.delete(watcher);
-      if (this.watchers.size === 0) this.close();
+      if (this.watchers.size) return;
+      clearInterval(this.guard);
+      this.rest();
     };
   }
   reading(): Reading {
@@ -65,66 +80,84 @@ class Feed {
     const age = Math.max(0, head.now - head.taken) + (now - this.arrivedAt) / 1000;
     return { item: this.item, age, rate, error: this.error };
   }
-
-  /** Seconds without an item while somebody watches; undefined while nobody does. */
-  silentFor(): number | undefined {
-    if (this.watchers.size === 0) return undefined;
-    return this.reading().age ?? (performance.now() - this.watchedFrom) / 1000;
+  /**
+   * For how many seconds the robot has been saying that this sensor gives nothing. Silence of the connection, or a page
+   * that the browser holds back, says nothing about the sensor.
+   */
+  lacking(): number {
+    return this.refused ? (this.refused[1] - this.refused[0]) / 1000 : 0;
   }
-  /** Opens a new connection, for a picture that has stalled. */
-  again() {
+
+  /** Opens, opens anew or closes the connection, as things are now. */
+  check() {
     if (this.watchers.size === 0) return;
-    clearTimeout(this.timer);
-    const socket = this.socket;
-    this.socket = undefined;
-    socket?.close();
-    this.coming = undefined;
-    this.open();
+    const now = performance.now();
+    if (document.hidden) {
+      if (this.socket) this.rest();
+    } else if (!this.socket) {
+      if (now >= this.openAt) this.open();
+    } else if (this.waiting && now - this.heardAt > SILENT) {
+      this.drop();
+      this.open();
+    }
   }
-
   private open() {
     const socket = new WebSocket(url(this.name));
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
-    this.answered = true;
+    this.waiting = true;
+    this.heardAt = performance.now();
     this.lenses.clear();
-    socket.onopen = () => this.ask();
+    socket.onopen = () => {
+      this.waiting = false;
+      this.ask();
+    };
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => this.read(data);
     socket.onclose = () => {
-      if (this.socket === socket) this.timer = setTimeout(() => this.open(), 1000);
+      if (this.socket !== socket) return;
+      this.drop();
+      this.openAt = performance.now() + AGAIN;
     };
   }
-  private close() {
+  private drop() {
     clearTimeout(this.timer);
-    const socket = this.socket;
+    const { socket } = this;
     this.socket = undefined;
-    socket?.close();
     this.coming = undefined;
+    if (!socket) return;
+    socket.onopen = socket.onmessage = socket.onclose = null;
+    socket.close();
+  }
+  /** Nobody looks: nothing is asked for, and what was seen last is not shown later as if it were new. */
+  private rest() {
+    this.drop();
+    this.openAt = 0;
     this.item = undefined;
+    this.error = undefined;
+    this.refused = undefined;
     this.times = [];
   }
   private ask() {
     clearTimeout(this.timer);
-    if (this.socket?.readyState !== WebSocket.OPEN || !this.answered || this.watchers.size === 0) return;
-    this.askedAt = performance.now();
-    this.answered = false;
-    const want: Want = Object.fromEntries([...this.watchers].flatMap((w) => Object.entries(w.want)));
+    if (this.socket?.readyState !== WebSocket.OPEN || this.waiting) return;
+    this.askedAt = this.heardAt = performance.now();
+    this.waiting = true;
     const after = this.item && { after: this.item.head.number };
-    this.socket.send(JSON.stringify({ want, ...after, wait_ms: 1000 } satisfies SensorIn));
+    this.socket.send(JSON.stringify({ want: this.want, ...after, wait_ms: 1000 } satisfies SensorIn));
   }
-  private next() {
-    this.answered = true;
-    const every = Math.min(...[...this.watchers].map((w) => w.every));
-    this.timer = setTimeout(() => this.ask(), Math.max(0, this.askedAt + every - performance.now()));
+  private next(milliseconds: number) {
+    this.waiting = false;
+    this.timer = setTimeout(() => this.ask(), milliseconds);
   }
   private read(data: string | ArrayBuffer) {
+    const now = (this.heardAt = performance.now());
     if (typeof data === 'string') {
       const head = JSON.parse(data) as SensorOut;
       if ('error' in head) {
         this.error = head.error;
+        this.refused = [this.refused?.[0] ?? now, now];
         // a sensor that is missing or switched off is asked again now and then, not all the time
-        this.answered = true;
-        this.timer = setTimeout(() => this.ask(), head.error === 'no_data' ? 100 : 2000);
+        this.next(head.error === 'no_data' ? 100 : AGAIN);
         this.tell();
       } else this.coming = { head, parts: new Map() };
       return;
@@ -140,9 +173,11 @@ class Feed {
     this.coming = undefined;
     this.item = { head, parts };
     this.error = undefined;
-    this.arrivedAt = performance.now();
-    this.times = [...this.times.filter((t) => this.arrivedAt - t < 5000), this.arrivedAt];
-    this.next();
+    this.refused = undefined;
+    this.arrivedAt = now;
+    this.times = [...this.times.filter((t) => now - t < 5000), now];
+    const every = Math.min(...[...this.watchers].map((w) => w.every));
+    this.next(Math.max(0, this.askedAt + every - now));
     this.tell();
   }
   private tell() {
@@ -151,11 +186,13 @@ class Feed {
 }
 
 const feeds = new Map<string, Feed>();
-export function feed(name: string): Feed {
-  let found = feeds.get(name);
-  if (!found) feeds.set(name, (found = new Feed(name)));
+export function feed(name: string, want: Want): Feed {
+  const key = `${name} ${JSON.stringify(want)}`;
+  let found = feeds.get(key);
+  if (!found) feeds.set(key, (found = new Feed(name, want)));
   return found;
 }
+export const SCAN: Want = { scan: 'raw' };
 
 // ---------------------------------------------------------------- what is in the bytes
 

@@ -52,24 +52,15 @@
   },
   "Calibration": {
    "additionalProperties": false,
-   "description": "POST calibration. Joints that are left out stay as they are.",
+   "description": "POST calibration.",
    "properties": {
-    "joints": {
-     "maxProperties": 64,
-     "patternProperties": {
-      "^[a-z][a-z0-9_]{0,39}$": {
-       "$ref": "#/$defs/JointCalibration"
-      }
-     },
-     "title": "Joints",
-     "type": "object",
-     "additionalProperties": false
-    },
     "tilt": {
-     "$ref": "#/$defs/TiltCalibration",
-     "title": "Tilt"
+     "$ref": "#/$defs/TiltCalibration"
     }
    },
+   "required": [
+    "tilt"
+   ],
    "title": "Calibration",
    "type": "object"
   },
@@ -404,36 +395,6 @@
    "title": "InstallUpdate",
    "type": "object"
   },
-  "JointCalibration": {
-   "additionalProperties": false,
-   "description": "In uncorrected angles u = measured + zero in force: `zero` is u in the drawn zero pose, `range` is u - `zero`.\n\nThe web program adds the offset that the servo stores.",
-   "properties": {
-    "range": {
-     "maxItems": 2,
-     "minItems": 2,
-     "prefixItems": [
-      {
-       "type": "number"
-      },
-      {
-       "type": "number"
-      }
-     ],
-     "title": "Range",
-     "type": "array"
-    },
-    "zero": {
-     "title": "Zero",
-     "type": "number"
-    }
-   },
-   "required": [
-    "range",
-    "zero"
-   ],
-   "title": "JointCalibration",
-   "type": "object"
-  },
   "JointInfo": {
    "properties": {
     "name": {
@@ -516,10 +477,6 @@
      ],
      "title": "Words",
      "type": "array"
-    },
-    "zero": {
-     "title": "Zero",
-     "type": "number"
     }
    },
    "required": [
@@ -528,8 +485,7 @@
     "limits",
     "speed",
     "group",
-    "direct",
-    "zero"
+    "direct"
    ],
    "title": "JointInfo",
    "type": "object"

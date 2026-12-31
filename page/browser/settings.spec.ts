@@ -45,36 +45,19 @@ test('a robot that is slow to answer at first gets one connection from one page'
   await page.waitForTimeout(3500);
   expect(server.robot.clients.size).toBe(1);
 });
-test('calibrates from the first step to the restart', async ({ page, open, server }) => {
-  const { robot } = server;
-  await open('/calibration', 'lying');
-  await page.getByRole('button', { name: 'Start' }).click();
-  await expect(page.getByText('0 of 24 measured')).toBeVisible();
-  expect(robot.status).toBe('stopped');
-  await page.getByRole('button', { name: 'Continue' }).click({ force: true }); // dimmed, and says why
-  await expect(page.getByText('Measure all joints first').first()).toBeVisible();
-  for (const end of [0, 1, 2]) {
-    robot.info.joints.forEach((j, i) => (robot.measured[i] = end === 2 ? 0 : (j.limits[end] ?? 0)));
-    await page.waitForTimeout(400);
-  }
-  await expect(page.getByText('24 of 24 measured')).toBeVisible();
-  await page.getByRole('button', { name: 'Continue' }).click();
-  robot.measured[2] = 0.07;
-  await page.waitForTimeout(300);
-  await page.getByRole('button', { name: 'Set pose' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Left front knee is 4 deg off' })).toBeVisible();
-  robot.measured[2] = 0.005;
-  await page.waitForTimeout(300);
-  await page.getByRole('button', { name: 'Set pose' }).click();
-  await page.getByRole('button', { name: 'Set level' }).click();
-  await expect(page.getByText('The calibration is saved.')).toBeVisible();
-  expect(server.calibrated).toHaveLength(2);
-  expect(server.calibrated[1]).toMatchObject({
-    tilt: { acceleration: [expect.closeTo(0.1), expect.closeTo(-0.05), expect.closeTo(9.81)] },
-  });
-  const anew = page.waitForEvent('load'); // the joints have other zero points now
+test('measures what is level, and turns no joint', async ({ page, open, server }) => {
+  await open('/settings', 'lying');
+  await page.getByRole('navigation', { name: 'Settings' }).getByText('Tilt sensor').click();
+  const button = page.getByRole('button', { name: 'Set level' });
+  await button.click({ force: true }); // dimmed, and says why
+  await expect(page.getByText('Only while it is stopped with its motors off').first()).toBeVisible();
+  await page.locator('#stop').click();
+  await button.click();
+  await expect(page.getByText('Level is saved.')).toBeVisible();
+  expect(server.calibrated).toMatchObject([
+    { tilt: { acceleration: [expect.closeTo(0.1), expect.closeTo(-0.05), expect.closeTo(9.81)] } },
+  ]);
   await page.getByRole('button', { name: 'Restart programs' }).click();
-  await anew;
   await expect(page.locator('.toast')).toHaveText('Reconnected');
   await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
 });

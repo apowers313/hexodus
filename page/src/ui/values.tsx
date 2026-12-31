@@ -1,7 +1,7 @@
 // The rows with one value for each part, and what a click on a value explains: what it is, what it is made from, how old it is.
 import type { ReactNode } from 'react';
 import { limbWords } from '../robot/moves.ts';
-import { direction } from '../robot/sensors.ts';
+import { direction, SCAN } from '../robot/sensors.ts';
 import {
   blind,
   bodyUnknown,
@@ -89,7 +89,7 @@ const leaning = (tilt: readonly [number, number]) => {
 };
 export function useNearest(every = 1000): { text: string; age?: number; rate: number } {
   const app = useApp();
-  const reading = useFeed(scannerOf(app.info)?.name, { scan: 'raw' }, every);
+  const reading = useFeed(scannerOf(app.info)?.name, SCAN, every);
   if (blind(app.view) || !reading.item || (reading.age ?? 99) > 10) return { text: NONE, rate: 0 };
   // An item grows older until the next one is asked for.
   if ((reading.age ?? 0) > 1 + every / 1000) return { text: 'Paused', age: reading.age, rate: 0 };
@@ -132,10 +132,10 @@ export function usePartRows(): PartRow[] {
   if (limb.length)
     rows.push({
       topic: 'limb',
-      name: 'Limb',
+      name: 'Arm',
       value: limbText(app),
       level: level(limb.map((s) => s.joint.name)),
-      to: '/limb',
+      to: '/arm',
       part: 'limb',
     });
   const camera = cameraOf(info);
@@ -305,11 +305,11 @@ function useAbout(topic: Topic): About {
     }
     case 'limb':
       return [
-        'Limb',
+        'Arm',
         limbText(app),
-        'The pose of the limb on top. It carries the gripper and the camera.',
+        'The pose of the arm on top. It carries the gripper and the camera.',
         ago(0.1),
-        '/limb',
+        '/arm',
       ];
     case 'camera':
       return ['Camera', 'Not in use', 'The camera runs only while a screen shows its picture.', undefined, '/camera'];

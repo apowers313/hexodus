@@ -1,5 +1,5 @@
 // The robot from above, front up, drawn from its description. Units are millimeters.
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, useRef, useState } from 'react';
 import type { RobotInfo } from '../contract/http.ts';
 import { place } from '../robot/shape.ts';
 import { type Fault, lost, upper } from '../robot/words.ts';
@@ -7,12 +7,14 @@ import { useApp } from './app.ts';
 import { Mark } from './buttons.tsx';
 
 const FOOT = 130;
-const SERVOS = [0, 45, 113];
+/** Where the servos sit along a leg. The first stands far enough out to be seen beside the deck, and to be clicked. */
+const SERVOS = [16, 58, 113];
+export const JAW = 'M-5 76 L-15 86 L-9 108 L-5 107 L-8 88 L0 80 L8 88 L5 107 L9 108 L15 86 L5 76Z';
 /** Where the drawing begins and how large it is; the parts with a name are placed for this size. */
 const BOX = [-250, -172, 500, 344] as const;
 const HIT: Record<string, [number, number, number, number]> = {
-  'left-front': [-250, -172, 184, 112], 'left-middle': [-250, -52, 168, 104], 'left-rear': [-250, 60, 184, 112],
-  'right-front': [66, -172, 184, 112], 'right-middle': [84, -52, 166, 104], 'right-rear': [66, 60, 184, 112],
+  'left-front': [-250, -172, 192, 112], 'left-middle': [-250, -52, 182, 104], 'left-rear': [-250, 60, 192, 112],
+  'right-front': [58, -172, 192, 112], 'right-middle': [68, -52, 182, 104], 'right-rear': [58, 60, 192, 112],
   lidar: [-58, -172, 116, 88], limb: [-58, -80, 116, 112], camera: [-58, 38, 116, 74],
 }; // prettier-ignore
 
@@ -49,22 +51,56 @@ export function legsOf(info: RobotInfo, k = scaleOf(info)): Leg[] {
 export const outlinePath = (info: RobotInfo, k = scaleOf(info)) =>
   `M${info.outline.map(([x, y]) => `${(-y * k).toFixed(1)} ${(-x * k).toFixed(1)}`).join('L')}Z`;
 
-const Servo = ({ x, look }: { x: number; look: string }) => (
-  <g className={`sv ${look}`}>
-    <rect x={x - 13} y={-9.5} width={27} height={19} rx={2.5} />
+/** What a servo is drawn with when the drawing shows temperatures. */
+export interface Heat {
+  /** none: there is no fresh value */
+  color?: string;
+  /** the number beside it */
+  text: string;
+  level?: Fault['level'];
+}
+export const Servo = ({ x, look, heat }: { x: number; look: string; heat?: Heat }) => (
+  <g className={`sv ${look} ${heat && !heat.color ? 'unknown' : ''}`}>
+    <rect x={x - 13} y={-9.5} width={27} height={19} rx={2.5} style={heat?.color ? { fill: heat.color } : undefined} />
     <circle cx={x} cy={0} r={5} />
   </g>
 );
+
+/** The temperature beside a servo; from the first limit on it stands on the sign of the level, a diamond or a triangle. */
+export const Degrees = ({ x, y, heat }: { x: number; y: number; heat?: Heat }) => (
+  <g className={`deg ${heat?.level ?? ''}`} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}>
+    {heat?.level && <path d={heat.level === 'warning' ? 'M0-19 L22 12 H-22Z' : 'M0-17 L19 0 L0 17 L-19 0Z'} />}
+    <text y={5} textAnchor="middle">
+      {heat?.text}
+    </text>
+  </g>
+);
+
+/** The servo of a leg that a place in the drawing points at; none where the place is not at a servo. */
+function servoAt(leg: Leg, x: number, y: number): string | undefined {
+  const turn = (leg.angle * Math.PI) / 180;
+  const far = SERVOS.slice(0, leg.joints.length).map((s) =>
+    Math.hypot(leg.x + Math.cos(turn) * s - x, leg.y + Math.sin(turn) * s - y),
+  );
+  const least = Math.min(...far);
+  return least < 30 ? leg.joints[far.indexOf(least)] : undefined;
+}
 
 export interface Marks {
   /** level by the name of the joint */
   bad?: Map<string, Fault['level']>;
   on?: (joint: string) => boolean;
   selected?: string;
+  /** the servo under the mouse */
+  over?: string;
   lit?: string;
+  /** temperatures by the name of the joint, instead of what else the servos show */
+  heats?: Map<string, Heat>;
 }
 export function BodyDrawing({
   info,
+  heats,
+  over,
   bad,
   on,
   selected,
@@ -78,7 +114,7 @@ export function BodyDrawing({
   const look = (joint: string | undefined) =>
     joint === undefined
       ? ''
-      : `${on?.(joint) ? 'on' : ''} ${bad?.has(joint) ? `bad ${bad.get(joint) ?? ''}` : ''} ${selected === joint ? 'sel' : ''}`;
+      : `${on?.(joint) ? 'on' : ''} ${bad?.has(joint) ? `bad ${bad.get(joint) ?? ''}` : ''} ${selected === joint ? 'sel' : ''} ${over === joint ? 'over' : ''}`;
   const isLit = (part: string) => (lit === part || (lit === 'legs' && part.includes('-')) ? 'lit' : '');
   return (
     <svg className="body" viewBox={here ? '-108 -118 216 236' : BOX.join(' ')} aria-hidden="true">
@@ -89,9 +125,9 @@ export function BodyDrawing({
           transform={`translate(${leg.x} ${leg.y}) rotate(${leg.angle})`}
         >
           <circle className="foot" cx={FOOT} cy={0} r={8} />
-          <path className="link" d="M4-6 H42 V6 H4Z M46-7.5 L112-5 V5 L46 7.5Z" />
+          <path className="link" d="M4-6 H54 V6 H4Z M58-7.5 L112-5 V5 L46 7.5Z" />
           {SERVOS.slice(0, leg.joints.length).map((x, i) => (
-            <Servo key={x} x={x} look={look(leg.joints[i])} />
+            <Servo key={x} x={x} look={look(leg.joints[i])} heat={heats?.get(leg.joints[i] ?? '')} />
           ))}
         </g>
       ))}
@@ -119,7 +155,7 @@ export function BodyDrawing({
           <path className="tick" d="M0-107v8" />
         </g>
       )}
-      {limb.length > 0 && (
+      {limb.length > 0 && !heats && (
         <g className={`part ${isLit('limb')}`}>
           <circle className="turn" cx={0} cy={-50} r={25} />
           <path className="link" d="M-9-50h18l-2 52h-14z M-7 2h14l-1 42h-12z" />
@@ -135,10 +171,24 @@ export function BodyDrawing({
               />
             ))}
           </g>
-          <path className="jaw" d="M-5 76 L-15 86 L-9 108 L-5 107 L-8 88 L0 80 L8 88 L5 107 L9 108 L15 86 L5 76Z" />
+          <path className="jaw" d={JAW} />
         </g>
       )}
-      {camera && (
+      {heats &&
+        legs.flatMap((leg) =>
+          leg.joints.slice(0, SERVOS.length).map((joint, i) => {
+            const turn = (leg.angle * Math.PI) / 180;
+            // on the side of the leg where its name does not stand
+            const side = (leg.slot.endsWith('front') ? 25 : -25) * Math.sign(Math.cos(turn));
+            const along = (SERVOS[i] ?? 0) + (i ? 0 : 10); // the first number stands clear of the deck
+            const [x, y] = [
+              Math.cos(turn) * along - Math.sin(turn) * side,
+              Math.sin(turn) * along + Math.cos(turn) * side,
+            ];
+            return <Degrees key={joint} x={leg.x + x} y={leg.y + y} heat={heats.get(joint)} />;
+          }),
+        )}
+      {camera && !heats && (
         <g className={`part ${isLit('camera')}`}>
           <rect className="cbody" x={-32} y={50} width={64} height={19} rx={5} />
           <circle className="lens" cx={-20} cy={59.5} r={5} />
@@ -169,13 +219,16 @@ export function BodyPicture({
   selected,
   lit,
   setLit,
+  heats,
 }: {
   selected?: string;
+  heats?: Map<string, Heat>;
   lit?: string;
   setLit?: (part: string) => void;
 }) {
   const { info, state, view, faultList, go } = useApp();
   const [at, setAt] = useState(0);
+  const [over, setOver] = useState<string>();
   const box = useRef<HTMLDivElement>(null);
   const bad = new Map<string, Fault['level']>();
   for (const f of [...faultList].reverse()) for (const p of f.parts) bad.set(p, f.level);
@@ -183,18 +236,28 @@ export function BodyPicture({
     const levels = parts.flatMap((p) => bad.get(p) ?? []);
     return levels.includes('warning') ? 'warning' : levels[0];
   };
-  const limb = info.joints.filter((j) => j.direct).map((j) => j.name);
-  const camera = info.sensors.find((s) => s.kinds.includes('color'));
-  const scanner = info.sensors.find((s) => s.kinds.includes('scan'));
+  // temperatures are about servos: of the arm in a row of its own, and none about the sensors
+  const limb = heats ? [] : info.joints.filter((j) => j.direct).map((j) => j.name);
+  const camera = heats ? undefined : info.sensors.find((s) => s.kinds.includes('color'));
+  const scanner = heats ? undefined : info.sensors.find((s) => s.kinds.includes('scan'));
+  const legs = legsOf(info);
   const parts = [
-    ...legsOf(info).map((l) => ({ id: l.slot, name: l.title, spoken: `${l.title} leg`, to: `/legs/${l.joints.find((j) => bad.has(j)) ?? l.joints[Math.min(1, l.joints.length - 1)] ?? ''}`, level: worst(l.joints) })),
+    ...legs.map((l) => ({ id: l.slot, name: l.title, spoken: `${l.title} leg${heats ? `, ${l.joints.map((j) => heats.get(j)?.text).join(', ')} C` : ''}`, to: `/legs/${l.joints.find((j) => bad.has(j)) ?? l.joints[Math.min(1, l.joints.length - 1)] ?? ''}`, level: heats ? undefined : worst(l.joints) })),
     ...(scanner ? [{ id: 'lidar', name: scanner.title, spoken: scanner.title, to: '/lidar', level: worst([scanner.name]) }] : []),
-    ...(limb.length ? [{ id: 'limb', name: 'Limb', spoken: 'Limb', to: '/limb', level: worst(limb) }] : []),
+    ...(limb.length ? [{ id: 'limb', name: 'Arm', spoken: 'Arm', to: '/arm', level: worst(limb) }] : []),
     ...(camera ? [{ id: 'camera', name: camera.title, spoken: camera.title, to: '/camera', level: worst([camera.name]) }] : []),
   ]; // prettier-ignore
   // the names of the parts on the deck stand beside it
   const edge = Math.max(...info.outline.map(([, y]) => Math.abs(y))) * scaleOf(info) + 6;
   const on = (joint: string) => !lost(view) && state?.holding[info.joints.findIndex((j) => j.name === joint)] === true;
+  /** The servo under the mouse, of the leg whose button the mouse is on. */
+  const pointed = (id: string, e: MouseEvent) => {
+    const r = box.current?.getBoundingClientRect();
+    const leg = legs.find((l) => l.slot === id);
+    if (!r || !leg) return undefined;
+    const [x, y] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+    return servoAt(leg, BOX[0] + x * BOX[2], BOX[1] + y * BOX[3]);
+  };
   const move = (e: KeyboardEvent) => {
     if (!e.key.startsWith('Arrow')) return;
     e.preventDefault();
@@ -210,7 +273,15 @@ export function BodyPicture({
       ref={box}
       onKeyDown={move}
     >
-      <BodyDrawing info={info} bad={bad} on={on} selected={selected} lit={lit} />
+      <BodyDrawing
+        info={info}
+        bad={heats ? undefined : bad}
+        heats={heats}
+        on={on}
+        selected={selected}
+        over={over}
+        lit={lit}
+      />
       <svg className="body leaders" viewBox={BOX.join(' ')} aria-hidden="true">
         {limb.length > 0 && <path d={`M27-50H${edge}`} />}
         {camera && <path d={`M34 60H${edge}`} />}
@@ -230,14 +301,21 @@ export function BodyPicture({
               width: pc(w, BOX[2]),
               height: pc(h, BOX[3]),
             }}
-            onClick={() => go(to)}
+            onClick={(e) => {
+              const servo = e.detail ? pointed(id, e) : undefined; // a key has no place
+              go(servo ? `/legs/${servo}` : to);
+            }}
+            onPointerMove={(e) => setOver(pointed(id, e))}
             onFocus={() => {
               setAt(i);
               setLit?.(id);
             }}
             onBlur={() => setLit?.('')}
             onPointerEnter={() => setLit?.(id)}
-            onPointerLeave={() => setLit?.('')}
+            onPointerLeave={() => {
+              setOver(undefined);
+              setLit?.('');
+            }}
           >
             <span className="lab" style={id === 'limb' || id === 'camera' ? { left: pc(edge + 4 - x, w) } : undefined}>
               {name}
@@ -250,7 +328,7 @@ export function BodyPicture({
   );
 }
 
-// ---------------------------------------------------------------- the limb from the side, front at the right
+// ---------------------------------------------------------------- the arm from the side, front at the right
 
 export function LimbDrawing({ angles, target }: { angles: Record<string, number>; target?: string }) {
   const { info, shape } = useApp();
@@ -306,7 +384,7 @@ export function LimbDrawing({ angles, target }: { angles: Record<string, number>
     <svg
       viewBox={`${(-width * 0.44).toFixed(0)} ${(-top).toFixed(0)} ${width.toFixed(0)} ${height.toFixed(0)}`}
       role="img"
-      aria-label="The limb from the side"
+      aria-label="The arm from the side"
     >
       <path className="ground" d={`M-900 ${-floor * 1000 + 2}H900`} />
       {legs.map((leg, i) => (

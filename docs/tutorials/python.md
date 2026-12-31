@@ -64,8 +64,8 @@ with Robot() as robot, robot.control("approach") as c:
 `drive()` is a wish that holds for half a second. The loop repeats it with every turn of the lidar, about ten times a second. If your program crashes or hangs, the
 wishes end, and the robot stands still by itself.
 
-`nearest()` says `None` when it is not known what is ahead, for example because the limb is in front of the lidar. Then this program does not walk.
-Standing up ends with the limb folded, out of the way. Keep that in mind when your program moves the limb.
+`nearest()` says `None` when it is not known what is ahead, for example because the arm is in front of the lidar. Then this program does not walk.
+Standing up ends with the arm folded, out of the way. Keep that in mind when your program moves the arm.
 
 The lidar sees one flat slice of the room. It does not see stairs, table edges or low things.
 
@@ -75,6 +75,6 @@ another program that walks. The three `export` lines are then new, too.
 ## Go on
 
 - [client/README.md](../../client/README.md): the three ways to move the robot, and how a program finds a real one.
-- [client/examples](../../client/examples): complete programs, from streaming the limb to recording pictures.
+- [client/examples](../../client/examples): complete programs, from streaming the arm to recording pictures.
 - [Every call](../interfaces/rospider_client/__init__.pyi) with its arguments.
 - [Start your own program with the robot](../how-to/own-program.md).

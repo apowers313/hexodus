@@ -366,7 +366,7 @@ test('the connection is lost and comes back', async ({ page, open, server }) => 
 });
 test('opens and closes the gripper from its row of the table', async ({ page, open, server }) => {
   const { robot } = server;
-  await open('/limb', 'standing');
+  await open('/arm', 'standing');
   await keepStanding(page);
   await expect(page.getByRole('row', { name: 'Gripper' }).getByRole('button')).toHaveText(['Close', 'Open']);
   const at = () => robot.measured[robot.index('gripper')] ?? 0;
@@ -381,9 +381,9 @@ test('opens and closes the gripper from its row of the table', async ({ page, op
     await expect.poll(() => robot.status).toBe('ready');
   }
 });
-test('moves the limb and the body', async ({ page, open, server }) => {
+test('moves the arm and the body', async ({ page, open, server }) => {
   const { robot } = server;
-  await open('/limb', 'standing');
+  await open('/arm', 'standing');
   await keepStanding(page);
   const before = robot.measured[robot.index('limb_shoulder')] ?? 0;
   await holdMouse(page, 'Shoulder, back');
