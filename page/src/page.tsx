@@ -264,7 +264,6 @@ function Inside({ session }: { session: Session }) {
           <FirstUse done={() => {
               localStorage.setItem(seenKey, 'yes');
               setUsed(true);
-              go('/');
             }}
           />
         </Frame>

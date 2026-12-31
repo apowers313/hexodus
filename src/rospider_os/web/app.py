@@ -612,7 +612,9 @@ def _page_file(path: str) -> tuple[Path, str] | None:
     if file.is_file():
         return file, "public, max-age=31536000, immutable" if path.startswith("assets/") else "no-cache"
     start = folder / "index.html"
-    return None if "." in path.rpartition("/")[2] or not start.is_file() else (start, "no-cache")
+    # The screen of a picture or video is named after its file.
+    missing = "." in path.rpartition("/")[2] and not path.startswith("media/")
+    return None if missing or not start.is_file() else (start, "no-cache")
 
 
 type _Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
