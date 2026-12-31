@@ -108,6 +108,7 @@ class Core final : public EventSink {
     std::array<std::optional<double>, 3> pose;
     Angles joints;  // of the joints that may be moved directly
     double within = 0.1;
+    std::optional<Until> until;
     bool operator==(const WishInForce&) const = default;
   };
   enum class Playing : std::uint8_t { nothing, stand, lie_down, rest_limb, ending };
@@ -156,6 +157,8 @@ class Core final : public EventSink {
   void forget(const JointSet& joints);
   bool must_come_down() const;
   void begin_lying(std::string_view reason, double sound, bool limb_only, Time now);
+  bool far_from_target(JointIndex joint) const;
+  JointSet read_on_their_way(Time now) const;
   void play_lying();
   void let_go(const JointSet& joints, Time now);
   void repeat_let_go(Time now);
@@ -258,6 +261,7 @@ class Core final : public EventSink {
   bool gave_up_plans_ = false;
   bool played_ending_ = false;
   WishInForce wish_;
+  std::optional<Walked> walked_;
   std::optional<RoundNumber> wish_told_;  // the round in which motion heard of the present wish
   std::string settle_reason_;
   std::optional<Party> settle_by_;
@@ -268,6 +272,7 @@ class Core final : public EventSink {
 
   LyingPhase phase_ = LyingPhase::sound;
   Time phase_until_ = 0;
+  Time lying_since_ = 0;
   std::string lying_reason_;  // empty: somebody asked
   std::optional<Party> lying_by_;
   bool rest_limb_first_ = false;

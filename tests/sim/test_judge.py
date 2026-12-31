@@ -34,6 +34,16 @@ def test_the_first_target_of_a_stop_need_not_wait_for_its_round(wire: Wire) -> N
     assert not texts(wire)
 
 
+@pytest.mark.parametrize("seconds", [0.033, 0.067])
+def test_two_steps_need_the_time_of_two_rounds(wire: Wire, seconds: float) -> None:
+    """A set of targets that waited for an answer was replaced by the next."""
+    hold_all(wire)
+    wire.wait(0.067)
+    wire.move({YAW: 500 + int(2.0 * 0.0667 / COUNT)}, seconds)
+    wire.wait(0.1)
+    assert ("rad from the last target" in texts(wire)) == (seconds == 0.033)
+
+
 @pytest.mark.parametrize("seconds", [0.0, 0.101, 30.0])
 def test_a_target_far_ahead(wire: Wire, seconds: float) -> None:
     hold_all(wire)
@@ -68,6 +78,24 @@ def test_a_joint_let_go_stays_limp_until_the_guard_arms(wire: Wire) -> None:
         wire.wait(0.1)
         judge.guard_is(wire.t, "ready")
     assert texts(wire) == "gripper should be limp and got a target; the guard was ready"
+
+
+def test_what_counts_also_on_a_late_computer(wire: Wire) -> None:
+    """Only what the packets say by themselves, not when they came or where a limp joint was by then."""
+    judge = wire.board.judge
+    hold_all(wire)
+    wire.move({YAW: 700}, 0.033)
+    wire.wait(0.1)
+    assert [v.certain for v in judge.violations if "rad from the last target" in v.text] == [True]
+    judge.violations.clear()
+    _let_go_and_wake(wire)
+    wire.send(5, bytes((Sub.RELEASE, GRIPPER)))
+    wire.wait(1.0)
+    wire.move({GRIPPER: 700}, 0.033)
+    wire.wait(1.0)
+    said = [v.text for v in judge.violations]
+    assert any("from where the limp joint is" in t for t in said) and any("nobody had asked" in t for t in said)
+    assert not any(v.certain for v in judge.violations)
 
 
 @pytest.mark.parametrize("status", ["", "watching"])

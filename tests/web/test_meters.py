@@ -24,6 +24,16 @@ def test_pace_of_a_sensor() -> None:
     assert pace.meters(51.0).rate == pytest.approx(10)
 
 
+def test_a_sensor_program_that_starts_again_between_two_pictures() -> None:
+    """Each time somebody asks for one picture, and each time it has the number 1."""
+    pace = Pace()
+    for start in (100.0, 104.0, 700.0):
+        pace.add(1, start)
+        assert pace.meters(start + 0.1).age == pytest.approx(0.1)
+    pace.add(2, 700.5)
+    assert pace.meters(700.5).rate == pytest.approx(2)
+
+
 def test_a_sensor_at_rest_is_not_a_silent_one() -> None:
     pace = Pace()
     pace.asked(9.9)

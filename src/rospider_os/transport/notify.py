@@ -1,5 +1,6 @@
 """Messages to systemd: READY=1, WATCHDOG=1, STATUS=... (sd_notify without a library)."""
 
+import asyncio
 import os
 import socket
 
@@ -14,3 +15,10 @@ def notify(message: str) -> bool:
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_CLOEXEC) as sender:
         sender.sendto(message.encode(), address)
     return True
+
+
+async def alive() -> None:
+    """For systemd's watchdog (WatchdogSec in the unit): as long as the loop of this program turns. Never returns."""
+    while True:
+        notify("WATCHDOG=1")
+        await asyncio.sleep(1)

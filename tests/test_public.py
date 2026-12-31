@@ -85,7 +85,7 @@ def public(read: Callable[[str], str]) -> dict[str, str]:
         found |= {f"{package.replace('_motion', '_os.motion')}.{name}": text for name, text in names.items()}
     for kind, names in json.loads(read("contracts/ros.json")).items():
         found |= {name: f"{kind} {text}" for name, text in names.items()}
-    for file in ("msg/ControlState.msg", "srv/TakeControl.srv"):
+    for file in ("msg/ControlState.msg", "srv/TakeControl.srv", "action/Walk.action"):
         lines = [line.split("#")[0].split() for line in read(f"ros/rospider_msgs/{file}").splitlines()]
         found |= {f"{file.split('/')[1].split('.')[0]}.{line[1]}": line[0] for line in lines if len(line) > 1}
     for name, schema in json.loads(read("contracts/tools.json")).items():

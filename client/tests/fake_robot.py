@@ -80,6 +80,9 @@ class FakeRobot:
         self.pose: dict[str, float] = {}
         self.velocity = [0.0, 0.0, 0.0]
         self.moved = [0.0, 0.0, 0.0]
+        self.until: dict[str, Any] | None = None
+        self.walked: dict[str, Any] | None = None
+        self.gives_up_at = math.inf  # of an order: the gait cannot go on
         self.sound_until = 0.0
         self.lease: str | None = None
         self.holder: Client | None = None
@@ -198,6 +201,7 @@ class FakeRobot:
         self.moved[0] += (vx * math.cos(heading) - vy * math.sin(heading)) * ROUND
         self.moved[1] += (vx * math.sin(heading) + vy * math.cos(heading)) * ROUND
         self.moved[2] += turn * ROUND
+        self._count(vx, vy, turn)
         for name, target in self.target.items():
             step = self.joint[name].speed * ROUND
             self.q[name] += max(-step, min(step, target - self.q[name]))
@@ -206,6 +210,16 @@ class FakeRobot:
             self.status = "stopped" if self.last_stop else "watching"
         elif still:
             self.status = "ready"
+
+    def _count(self, vx: float, vy: float, turn: float) -> None:
+        if not (self.until and self.walked) or self.walked["done"] or self.status != "moving":
+            return
+        rates = {"meters": math.hypot(vx, vy), "radians": abs(turn), "steps": 5.0}  # steps a second
+        self.walked["gone"] += rates[self.until["unit"]] * ROUND
+        reached = self.walked["gone"] >= self.until["amount"]
+        if reached or self.walked["gone"] >= self.gives_up_at:
+            self.walked |= {"reached": reached, "done": True}
+            self.velocity = [0.0, 0.0, 0.0]
 
     def _played(self) -> None:
         if self.playing == "stand":
@@ -276,6 +290,7 @@ class FakeRobot:
             "battery": {"voltage": 11.4, "charge": 48},
             "imu": [[now - 0.02, 0.0, 0.1, 0.0, 0.0, 0.0, 9.8], [now - 0.01, 0.0, 0.1, 0.0, 0.0, 0.0, 9.8]],
             "moved": self.moved,
+            "walked": self.walked,
             "gripped": self.holds_something,
             "commanded": list(self.q.values()),
             "measured": [None, *list(self.q.values())[1:]],
@@ -365,7 +380,12 @@ class FakeRobot:
         fast = math.hypot(velocity[0], velocity[1])
         if fast > self.max_speed:
             velocity = [v * self.max_speed / fast for v in velocity]
-        self.velocity, self.wish_until = velocity, self.now() + 0.45
+        until = m.get("until")
+        if until and until != self.until:
+            self.walked = {"number": until["number"], "gone": 0.0, "reached": False, "done": False}
+        self.until = until
+        over = until and self.walked and self.walked["done"]
+        self.velocity, self.wish_until = [0.0] * 3 if over else velocity, self.now() + 0.45
         if client.party["kind"] == "assistant" and self.status == "ready" and any(velocity):
             self.sound_until = self.sound_until or self.now() + 1  # announced first; the state stays "ready" meanwhile
         else:

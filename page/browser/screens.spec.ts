@@ -63,7 +63,10 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/arm', 'wrist', 'Servo 22, wrist tilt', keepStanding],
   ['/arm/gripper', 'lying', 'Servo 24, gripper'],
   ['/arm', 'other', 'Take control'],
-  ['/arm', 'stopped', 'Turn off motors...'],
+  ['/arm', 'stopped', 'Turn off arm motors...'],
+  ['/legs', 'stopped', "Turn off this leg's motors..."],
+  ['/', 'blocked', 'Move the robot free, then clear the stop.'],
+  ['/drive', 'standing', 'Nobody is in control.'],
   ['/legs', 'lying', 'Moves between'],
   ['/legs/rm_lower', 'standing', 'Right middle knee', keepStanding],
   ['/legs/lf_lower', 'warm', 'Caution', keepStanding],
@@ -109,7 +112,7 @@ VIEWS.forEach(([path, state, text, first], i) => {
     await open(path, state);
     await first?.(page);
     await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
-    if (path === '/' && state === 'standing' && !first) return; // it lies down meanwhile
+    if (state === 'standing' && !first) return; // it lies down meanwhile
     for (const [width, height] of [
       [1440, 856],
       [1024, 724],

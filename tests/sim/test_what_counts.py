@@ -33,6 +33,29 @@ def test_a_failure_on_a_late_computer_does_not_count() -> None:
     assert isinstance(found.value.__cause__, AssertionError)
 
 
+@pytest.mark.parametrize("asserts", [False, True])
+def test_a_broken_limit_counts_on_a_late_computer(asserts: bool) -> None:
+    """Whatever the test itself found, and also when it found nothing."""
+    robot = Simulation(physics=False, programs=set())
+    hip = robot.board.servos.number[0]
+    with pytest.raises((AssertionError, SimulationFailed)) as found, robot:
+        _late(robot)
+        with robot.hardware.lock:
+            robot.judge.move(time.monotonic(), [(hip, 1000)], 0.033)
+        assert not asserts
+    assert not isinstance(found.value, ComputerTooLate)
+    told = [str(found.value), *getattr(found.value, "__notes__", [])]
+    assert any("is outside" in line for line in told) and not any("does not count" in line for line in told)
+
+
+def test_what_a_delay_explains_is_excused() -> None:
+    robot = Simulation(physics=False, programs=set())
+    with pytest.raises(ComputerTooLate, match="should be limp"), robot:
+        _late(robot)
+        robot.judge.read(time.monotonic(), robot.board.servos.index[5])
+        robot.judge.hold(time.monotonic(), robot.board.servos.index[5])
+
+
 def test_a_failure_on_a_late_computer_is_repeated(tmp_path: Path) -> None:
     """tests/conftest.py, in a pytest of its own."""
     (tmp_path / "conftest.py").write_bytes((Path(__file__).parents[1] / "conftest.py").read_bytes())
@@ -48,6 +71,7 @@ def test_a_failure_on_a_late_computer_is_repeated(tmp_path: Path) -> None:
     done = subprocess.run(command, capture_output=True, text=True, check=False)
     assert "1 failed, 2 passed, 1 skipped" in done.stdout, done.stdout
     assert "NOT CHECKED: this computer was too late, every time: test_it.py::test_always" in done.stdout
+    assert "4 failures excused because this computer was late; 1 tests NOT CHECKED" in done.stdout
 
 
 def test_a_wake_at_the_very_end_fails() -> None:
@@ -87,6 +111,15 @@ def test_a_program_that_cannot_run_fails_the_test() -> None:
         while not robot.programs["broken"].crashes:
             time.sleep(0.02)
         robot.programs["broken"].end(0)  # the test knows
+
+
+def test_a_program_that_cannot_run_fails_the_test_on_a_late_computer_too() -> None:
+    robot = _with_a_broken_program()
+    with pytest.raises(SimulationFailed, match="mistake of its own: broken") as found, robot:
+        _late(robot)
+        while not robot.programs["broken"].crashes:
+            time.sleep(0.02)
+    assert not isinstance(found.value, ComputerTooLate)
 
 
 def test_what_a_killed_simulator_left_in_memory_goes() -> None:

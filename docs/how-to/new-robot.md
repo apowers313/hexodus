@@ -29,7 +29,8 @@ tmp/my-robot/robot.toml, line 20: joint[1].spead is not a known name
 Here somebody wrote `spead` for `speed`. It says nothing when all is well. Take the parts in this order:
 
 1. **Joints**: `[[joint]]` with the number of the servo, its direction, and limits in radians. Begin with narrow limits.
-2. **The drawing**: `robot.urdf` with the same names of joints.
+2. **The drawing**: `robot.urdf` with the same names of joints. The page draws its boxes, cylinders and spheres; of a link that has only a file with a drawing
+   (`mesh`) it shows the shapes under `collision`.
 3. **`pose_list.stand` and `pose_list.lie_down`**: poses one after the other. The safety program plays them itself, so the robot can
    lie down without a gait. With `[[leg]]` entries it also lets the feet step to where the first pose of `lie_down` has them; without, it draws them in over the floor.
 4. **`[power]`**: at which voltages it refuses to walk and lies down. This protects the battery. Take the numbers from its data sheet. With `charge` (volts at rest and percent) and `drop` (volts lost under load) it also tells how full the battery is and warns when it gets low; both may be left out.

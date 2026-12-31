@@ -37,7 +37,17 @@ export function LieButton({ look }: { look?: string }) {
   );
 }
 /** Turns off all motors, or those of one part. The robot itself asks for a second message. */
-export function MotorsOffButton({ joints, title, text }: { joints?: string[]; title?: string; text?: string }) {
+export function MotorsOffButton({
+  children = 'Turn off motors...',
+  joints,
+  title,
+  text,
+}: {
+  children?: string;
+  joints?: string[];
+  title?: string;
+  text?: string;
+}) {
   const app = useApp();
   const { state, live, confirm } = app;
   if (state?.status !== 'stopped' || isDown(state) || refusal(state, 'motors_off') !== undefined) return null;
@@ -49,7 +59,7 @@ export function MotorsOffButton({ joints, title, text }: { joints?: string[]; ti
           confirm(el, { title: title ?? all.title, text: text ?? all.text, yes: 'Turn off motors', red: true }, () => void live.motorsOff(code, joints));
         })
       }>
-      Turn off motors...
+      {children}
     </Button>
   ); // prettier-ignore
 }
@@ -155,7 +165,8 @@ export function bannerNow(app: App): Banner | null {
       ),
       acts: <Button busy={view.link === 'trying'} act={() => app.live.retry()}>Retry</Button>,
     }; // prettier-ignore
-  if (!state || busyMoving(state)) return null;
+  if (!state) return null;
+  if (busyMoving(state)) return faultList[0]?.level === 'warning' ? faultBanner(faultList) : null;
   if (view.stopping) return { key: 'stopping', icon: 'spin', look: 'dark', title: 'Stopping...' };
 
   const failed = view.clearFailed && <p className="err">{view.clearFailed.text}</p>;
@@ -185,6 +196,8 @@ export function bannerNow(app: App): Banner | null {
   }
   const stop = stopInfo(view, info, faultList);
   if (stop) {
+    // while it is stopped, nothing else on the screen says that it should lie down
+    const heavy = faultList.find((f) => /^(servo_hot|battery_empty)/.test(f.key));
     const at =
       state.last_stop && state.last_stop.reason !== 'restarted'
         ? clock(history.timeOf(state.last_stop.now))
@@ -194,6 +207,7 @@ export function bannerNow(app: App): Banner | null {
       body: (
         <>
           <p>{stop.body}</p>
+          {heavy && <p>{`${heavy.title}. ${heavy.more}`}</p>}
           {failed}
         </>
       ),
@@ -215,22 +229,18 @@ export function bannerNow(app: App): Banner | null {
       key: 'battery', icon: 'warning', look: 'red', title: 'Charge the battery', short: 'You can stand up again when the battery is charged.',
       body: <p>The robot lay down to protect it. You can stand up again at {info.battery?.unlock ?? '?'} V. Do not charge a pack that reads below 9 V.</p>,
     }; // prettier-ignore
-  if (state.lie_down_in !== undefined && !state.holder)
-    return {
-      key: 'countdown',
-      icon: 'clock',
-      look: 'strong',
-      title: `Lying down in ${Math.ceil(state.lie_down_in)} s`,
-      inline: <TakeButton look="main inline">Keep standing</TakeButton>,
-    };
+  const alone = state.lie_down_in !== undefined && !state.holder ? Math.ceil(state.lie_down_in) : undefined;
   const asked = view.asked;
   if (asked && !view.motion)
     return {
       key: 'asked', icon: 'assistant', look: 'strong', title: 'Assistant wants to move the robot', fixed: true,
       body: (
-        <p>
-          It can stand up, walk and lie down. {asked.reason && <>Its reason: <span className="quote">'{asked.reason}'</span></>}
-        </p>
+        <>
+          <p>
+            It can stand up, walk and lie down. {asked.reason && <>Its reason: <span className="quote">'{asked.reason}'</span></>}
+          </p>
+          {alone !== undefined && <p>With nobody in control, the robot lies down in {alone} s.</p>}
+        </>
       ),
       acts: (
         <>
@@ -239,13 +249,24 @@ export function bannerNow(app: App): Banner | null {
         </>
       ),
     }; // prettier-ignore
-  const [first, ...rest] = faultList;
-  if (first)
+  if (alone !== undefined)
     return {
-      key: first.key, icon: first.level, look: first.level === 'warning' ? 'red' : 'caution', title: `${first.title}. ${first.more}`.trim(),
-      link: rest.length ? '/faults' : first.link, more: rest.length,
-    }; // prettier-ignore
-  return null;
+      key: 'countdown',
+      icon: 'clock',
+      look: 'strong',
+      title: `Lying down in ${alone} s`,
+      inline: (
+        <TakeButton look="main inline">{state.posture === 'standing' ? 'Keep standing' : 'Take control'}</TakeButton>
+      ),
+    };
+  return faultBanner(faultList);
+}
+function faultBanner([first, ...rest]: App['faultList']): Banner | null {
+  if (!first) return null;
+  return {
+    key: first.key, icon: first.level, look: first.level === 'warning' ? 'red' : 'caution', title: `${first.title}. ${first.more}`.trim(),
+    link: rest.length ? '/faults' : first.link, more: rest.length,
+  }; // prettier-ignore
 }
 export const isOpen = (app: App, banner: Banner | null) =>
   banner !== null && banner.body !== undefined && (banner.fixed === true || app.view.panel);
@@ -384,14 +405,15 @@ function Next({ drive }: { drive: boolean }) {
     return <Card text={sentence({ error: why }, info)} />;
   }
   if (state.posture !== 'standing') return <Card><LieButton look="main" /></Card>; // prettier-ignore
+  const waits = !view.inControl && banner?.inline !== undefined;
   return (
-    <Card>
+    <Card text={waits ? 'Nobody is in control. Press "Keep standing", above, to take control.' : undefined}>
       {!drive && ready(app) && (
         <Open to="/drive" look="main">
           Drive
         </Open>
       )}
-      {!view.inControl && !banner?.inline && !drive && <TakeButton />}
+      {!view.inControl && !waits && !drive && <TakeButton />}
       <LieButton />
     </Card>
   );

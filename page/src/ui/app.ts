@@ -1,5 +1,5 @@
 // What every screen can reach: the robot as it is now, and the few things the page itself remembers.
-import { createContext, type ReactNode, useContext, useEffect, useReducer } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useReducer, useRef } from 'react';
 import type { State } from '../contract/live.out.ts';
 import type { View } from '../robot/live.ts';
 import { feed, type Reading } from '../robot/sensors.ts';
@@ -11,7 +11,7 @@ import { bodyUnknown, refusal, busyMoving, type Fault, isDown } from '../robot/w
 /** Choices of the moment. They are not kept. */
 export interface Choices {
   /** what the drawing on Home shows */
-  home: 'parts' | 'heat';
+  home: 'parts' | 'heat' | 'model';
 }
 export interface Pop {
   near: HTMLElement | null;
@@ -48,15 +48,21 @@ export function useApp(): App {
 export function useFeed(name: string | undefined, want: SensorIn['want'], every: number): Reading {
   const [, again] = useReducer((n: number) => n + 1, 0);
   const wanted = JSON.stringify(want);
+  const watcher = useRef({ every, tell: again });
+  // Another pace goes on with the same connection. Watching anew would begin without a picture, and a key pressed in that
+  // moment, just after taking control, would count as pressed without one: a single step.
+  useEffect(() => {
+    watcher.current.every = every;
+  }, [every]);
   useEffect(() => {
     if (name === undefined) return;
-    const stop = feed(name, JSON.parse(wanted) as SensorIn['want']).watch({ every, tell: again });
+    const stop = feed(name, JSON.parse(wanted) as SensorIn['want']).watch(watcher.current);
     const timer = setInterval(again, 500);
     return () => {
       stop();
       clearInterval(timer);
     };
-  }, [name, wanted, every]);
+  }, [name, wanted]);
   return name === undefined ? { rate: 0 } : feed(name, want).reading();
 }
 /** Milliseconds between two pictures: a page that is not in control asks for two a second. */

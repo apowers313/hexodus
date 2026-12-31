@@ -57,6 +57,9 @@ class Found:
     warmest: int | None = None
 
 
+Part = tuple[str, Callable[[], None]]
+
+
 def turned(angle: float) -> str:
     return f"{math.degrees(angle):.1f}"
 
@@ -312,14 +315,8 @@ class Check(f.Robot):
         return [j for j in self.joints if states[j.name]]
 
 
-def run(robot: Check) -> tuple[list[str], bool]:
+def run(robot: Check, parts: Sequence[Part]) -> tuple[list[str], bool]:
     """All parts. Returns what was not good, and whether the person is still there."""
-    parts: list[tuple[str, Callable[[], None]]] = [
-        ("Read all servos", robot.read_all),
-        ("Each joint alone", robot.each_alone),
-        ("Each leg, one joint at a time", robot.leg_by_leg),
-        ("All legs together", robot.stand),
-    ]
     wrong: list[str] = []
     there = True
     try:
@@ -365,6 +362,30 @@ def release(robot: Check, there: bool) -> list[str]:
     return [j.title for j in still]
 
 
+def play(robot: Check, parts: Sequence[Part]) -> tuple[list[str], list[str]] | None:
+    """Opens the port, does all parts and lets go. Returns what was not good and what may still hold."""
+    try:
+        robot.port.open()
+    except OSError as error:
+        print(f"{robot.port.path} cannot be opened: {error.strerror}. Another program may hold it.")
+        return None
+    for one in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(one, f.ended_from_outside)
+    try:
+        wrong, there = run(robot, parts)
+        return wrong, release(robot, there)
+    finally:
+        robot.port.close()
+
+
+def goodbye(still: list[str], log: Path) -> None:
+    if still:
+        print(f"MOTORS MAY STILL HOLD: {', '.join(still)}. Support the arm before you switch the robot off.")
+    print(f"Everything sent and received is in {log}")
+    print("The robot's programs are still stopped. Start them with: systemctl start rospider.target")
+    print("If motors hold then, it plays a few notes and lies down by itself after a minute. Keep hands away.")
+
+
 def main() -> int:
     here = Path(__file__).resolve().parents
     parser = argparse.ArgumentParser(description="Moves every joint of a robot on a stand and says whether it is good.")
@@ -383,18 +404,18 @@ def main() -> int:
     port.note(clock="monotonic", day=time.time())
     print("Every joint of the robot is moved. The body lies on a stand, all feet in the air, and the gripper is empty.")
     print("ANY KEY stops while motors work. Keep one hand near the power switch.")
-    try:
-        port.open()
-    except OSError as error:
-        print(f"{given.port} cannot be opened: {error.strerror}. Another program may hold it.")
+    done = play(
+        robot,
+        [
+            ("Read all servos", robot.read_all),
+            ("Each joint alone", robot.each_alone),
+            ("Each leg, one joint at a time", robot.leg_by_leg),
+            ("All legs together", robot.stand),
+        ],
+    )
+    if done is None:
         return 2
-    for one in (signal.SIGHUP, signal.SIGTERM):
-        signal.signal(one, f.ended_from_outside)
-    try:
-        wrong, there = run(robot)
-        still = release(robot, there)
-    finally:
-        port.close()
+    wrong, still = done
     robot.table()
     legs = {j.title for j in robot.legs} & set(still)
     if legs:
@@ -402,11 +423,7 @@ def main() -> int:
     port.note(result="wrong", value=wrong)
     port.flush()
     print("\nAll good." if not wrong else "\nNOT ALL GOOD:\n" + "\n".join(f"  - {text}" for text in wrong))
-    if still:
-        print(f"MOTORS MAY STILL HOLD: {', '.join(still)}. Support the arm before you switch the robot off.")
-    print(f"Everything sent and received is in {log}")
-    print("The robot's programs are still stopped. Start them with: systemctl start rospider.target")
-    print("If motors hold then, it plays a few notes and lies down by itself after a minute. Keep hands away.")
+    goodbye(still, log)
     return 1 if wrong else 0
 
 

@@ -47,6 +47,23 @@ class Pose(Request):
     pitch: Maybe[float] = None
 
 
+class Until(Request):
+    """Where a walk ends by itself. The walking program decides that; a new walk has a new number."""
+
+    number: Id
+    unit: Literal["meters", "radians", "steps"]  # a step: every leg has moved once
+    amount: Annotated[float, Field(gt=0)]
+
+
+class Walked(Request):
+    """How far the walk with this number is, by calculation: a foot that slips is not noticed."""
+
+    number: Id
+    gone: Annotated[float, Field(ge=0)]  # in the unit of the order
+    reached: bool
+    done: bool  # it is over, and the feet are at rest
+
+
 # ---------------------------------------------------------------- to the guard
 
 
@@ -108,6 +125,7 @@ class Wish(Command):
     pose: Maybe[Pose] = None
     joints: Maybe[Annotated[dict[JointName, float], Field(max_length=64)]] = None
     within: Annotated[float, Field(ge=0.033, le=0.5)] = 0.1
+    until: Maybe[Until] = None  # left out: walk as long as wishes come
 
 
 class Stand(Command):
@@ -191,6 +209,7 @@ class Plan(Request):
     velocity_estimate: Vector
     done: bool
     gripped: bool = False
+    walked: Maybe[Walked] = None
 
 
 # ---------------------------------------------------------------- from the guard
@@ -272,6 +291,7 @@ class WishInForce(Message):
     pose: Pose
     joints: dict[JointName, float]
     within: float
+    until: Maybe[Until] = None
 
 
 class State(GuardMessage):
@@ -294,6 +314,7 @@ class State(GuardMessage):
     imu: Annotated[list[ImuSample], Field(max_length=64)]
     wish: Maybe[WishInForce] = None
     moved: Vector
+    walked: Maybe[Walked] = None  # the last walk with an `until`
     gripped: bool
     commanded: Measured
     measured: Measured

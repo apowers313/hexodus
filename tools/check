@@ -98,7 +98,13 @@ browsers() { # the page in Chromium, Firefox and WebKit, or only in $BROWSER: on
   cd page
   [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
   npx playwright install ${BROWSER:-}
-  npm run browsers -- ${BROWSER:+--project=$BROWSER} # builds the page first
+  local display=
+  if command -v xvfb-run >/dev/null; then
+    display="xvfb-run -a"
+  elif [ -z "${DISPLAY:-}" ]; then
+    echo "== NOT CHECKED: the model of the robot in Firefox, which has WebGL only with a display, because there is no xvfb-run here"
+  fi
+  $display npm run browsers -- ${BROWSER:+--project=$BROWSER} # builds the page first
   npm run simulated -- ${BROWSER:+--project=$BROWSER}
 }
 

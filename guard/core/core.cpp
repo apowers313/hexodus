@@ -21,6 +21,7 @@ constexpr double kReopenAfter = 1;
 constexpr double kPortEvery = 2;
 constexpr double kFirstLook = 3;  // the longest wait for joints that do not answer, at the start and before arming
 constexpr double kAtRest = 0.01;  // radians between two readings of a limp joint that rests
+constexpr double kArrives = 0.2;  // after its last new target; a joint at full speed is about 0.1 s behind
 constexpr double kLevelFor = 2;
 constexpr double kSoundPerson = 5;  // the same after a person's stop
 constexpr double kSpareAfter = 1;   // at rest, after which a servo should have arrived
@@ -433,7 +434,7 @@ void Core::begin_round(Time now, bool at_once) {
 
   std::optional<Time> since;
   if (waiting_) since = waiting_->reads_from;
-  const ReadOrder order = health_.order(now, since, to_pin_, moving);
+  const ReadOrder order = health_.order(now, since, to_pin_ | read_on_their_way(now), moving);
   if ((at_once || status_ == Status::settling) && !safe.targets().empty()) {
     driver_.brake(safe);
     driver_.begin_round({}, order);
@@ -1322,11 +1323,30 @@ void Core::begin_lying(std::string_view why, double seconds, bool limb_only, Tim
   off_code_.reset();
   status_ = Status::lying_down;
   phase_ = LyingPhase::sound;
+  lying_since_ = now;
   phase_until_ = now + seconds;
   rest_limb_first_ = limb_only;
   const Chime chime = why.empty() ? Chime::about_to_move : by_heat(why) ? Chime::must_lie_down : Chime::sleep;
   if (seconds > 0) play(chime, now, seconds);
   event(event::lying_down, more, now);
+}
+
+bool Core::far_from_target(JointIndex joint) const {
+  const auto& position = health_.joint(joint).position;
+  return position && std::abs(*position - player_.targets()[joint]) > robot_.joints[joint].blocked_at;
+}
+
+// Before a lie-down: joints that seem far from their targets, but were read while they were still on their way. By now
+// they have gone on, and a target where they were would throw them back. So they are read once more, at rest.
+JointSet Core::read_on_their_way(Time now) const {
+  JointSet joints;
+  if (status_ != Status::lying_down || phase_ != LyingPhase::sound || now - lying_since_ > kFirstLook) return joints;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const JointHealth& joint = health_.joint(j);
+    joints[j] = known_[j] && joint.should_hold && joint.holding != false && joint.failures < kSilentReadings &&
+                far_from_target(j) && joint.taken < lying_since_ + kArrives;
+  }
+  return joints;
 }
 
 // Which stored list comes next. A robot that lies already only rests its limb: the list would first raise the body.
@@ -1338,8 +1358,7 @@ void Core::play_lying() {
     for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
       const JointHealth& joint = health_.joint(j);
       if (!joint.position) continue;
-      const bool far = std::abs(*joint.position - player_.targets()[j]) > robot_.joints[j].blocked_at;
-      if (known_[j] && joint.should_hold && joint.holding != false && !far) continue;
+      if (known_[j] && joint.should_hold && joint.holding != false && !far_from_target(j)) continue;
       if (will_.off[j]) continue;  // a person turned it off, perhaps to free something: the others bring the robot down
       if (joint.holding != true) wake(j);
       player_.set_target(j, *joint.position);
@@ -1363,9 +1382,8 @@ void Core::play_lying() {
 
 JointSet Core::advance_lying(Time now) {
   if (phase_ == LyingPhase::sound) {
-    if (now < phase_until_) {  // who holds goes on holding; who is limp waits until it has a target where it is
-      return told_to_hold();
-    }
+    // Who holds goes on holding; who is limp waits until it has a target where it is.
+    if (now < phase_until_ || read_on_their_way(now).any()) return told_to_hold();
     phase_ = LyingPhase::motion;
     play_lying();
     return all();  // first every joint takes hold where it is

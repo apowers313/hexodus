@@ -118,6 +118,13 @@ export function useNearest(every = 1000): { text: string; age?: number; rate: nu
 export const limbText = (app: App) =>
   bodyUnknown(app.view) || !app.state ? NONE : isDown(app.state) ? 'Motors off' : limbWords(app.info, app.state);
 
+/** What the camera does. Whether another page looks through it the robot does not say. */
+export function cameraText({ recorder, faultList, info, view }: App): string {
+  const seconds = recorder.seconds();
+  if (blind(view) || faultList.some((f) => f.parts.includes(cameraOf(info)?.name ?? ''))) return NONE;
+  return seconds === undefined ? 'Not in use' : `Recording video, ${clock(seconds)}`;
+}
+
 // ---------------------------------------------------------------- the rows on Home
 
 interface PartRow {
@@ -158,7 +165,7 @@ export function usePartRows(): PartRow[] {
     rows.push({
       topic: 'camera',
       name: camera.title,
-      value: blind(view) ? NONE : 'Not in use',
+      value: cameraText(app),
       level: level([camera.name]),
       to: '/camera',
       part: 'camera',
@@ -353,7 +360,13 @@ function useAbout(topic: Topic): About {
         '/arm',
       ];
     case 'camera':
-      return ['Camera', 'Not in use', 'The camera runs only while a screen shows its picture.', undefined, '/camera'];
+      return [
+        'Camera',
+        cameraText(app),
+        'The camera runs only while a screen shows its picture or a video is recorded.',
+        undefined,
+        '/camera',
+      ];
     case 'lidar': {
       const dark = scannerOf(info)?.blind?.length ? ', or anything in its blind spot' : '';
       return [

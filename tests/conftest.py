@@ -46,7 +46,15 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
 
 def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
     repeated: list[str] = terminalreporter.config.stash.get(REPEATED, None) or []
+    if not repeated:
+        return
     for name in repeated:
         terminalreporter.write_line(f"This computer was too late, so this failure did not count: {name}")
-    if unknown := [r.nodeid for r in terminalreporter.getreports("skipped") if UNKNOWN in str(r.longrepr)]:
+    unknown = [r.nodeid for r in terminalreporter.getreports("skipped") if UNKNOWN in str(r.longrepr)]
+    if unknown:
         terminalreporter.write_line(f"{UNKNOWN}: {', '.join(unknown)}")
+    terminalreporter.write_sep(
+        "=",
+        f"{len(repeated)} failures excused because this computer was late; {len(unknown)} tests NOT CHECKED",
+        red=True,
+    )

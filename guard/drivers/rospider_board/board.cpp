@@ -119,6 +119,7 @@ void RospiderBoard::close() {
   asked_.reset();
   wanted_.clear();
   held_back_.reset();
+  dropped_ = 0;
   unproven_ = 0;
   wire_free_ = 0;
   stop_down_ = false;
@@ -172,9 +173,17 @@ void RospiderBoard::send(std::uint8_t function, const Bytes& payload) {
   [[maybe_unused]] const ssize_t written = ::write(fd_, bytes.data(), bytes.size());
 }
 
+// The limiter counts these targets as sent, so the next set may be one step farther from what the servos know.
+void RospiderBoard::drop_held_back() {
+  if (held_back_) ++dropped_;
+  held_back_.reset();
+}
+
 void RospiderBoard::move(const SafeTargets& targets) {
   // A servo that was forgotten may be somewhere else, so it gets the longest time that is safe, and does not jerk.
-  const int round = std::clamp(static_cast<int>(std::lround(round_ * 1000)), 1, kLongestMove);
+  // After sets that never left, the way is several steps long and gets the time of as many rounds.
+  const int round = std::clamp(static_cast<int>(std::lround((1 + dropped_) * round_ * 1000)), 1, kLongestMove);
+  dropped_ = 0;
   Bytes usual = {kMove, static_cast<std::uint8_t>(round), 0, 0};
   Bytes gentle = {kMove, static_cast<std::uint8_t>(kLongestMove), 0, 0};
   for (const SafeTargets::Target& target : targets.targets()) {
@@ -205,7 +214,8 @@ void RospiderBoard::begin_round(const SafeTargets& targets, const ReadOrder& wan
   moved_ = wire_free_ > clock_.now();
   wanted_.assign(wanted.begin(), wanted.end());
   if (asked_ && !targets.targets().empty()) {
-    held_back_ = targets;  // instead of older ones: nobody needs yesterday's target
+    drop_held_back();  // nobody needs yesterday's target
+    held_back_ = targets;
     moved_ = true;
   } else {
     move(targets);
@@ -215,12 +225,12 @@ void RospiderBoard::begin_round(const SafeTargets& targets, const ReadOrder& wan
 
 void RospiderBoard::brake(const SafeTargets& targets) {
   if (fd_ < 0) return;
+  drop_held_back();
   if (asked_ && unproven_ >= kBrakes) {
     held_back_ = targets;
     return;
   }
   if (asked_) ++unproven_;
-  held_back_.reset();
   move(targets);
   if (asked_) asked_->until = std::max(asked_->until, wire_free_ + kSilentSeconds + kAnswerLate);
 }
@@ -239,7 +249,7 @@ void RospiderBoard::ask_next() {
 }
 
 void RospiderBoard::let_go(const JointSet& joints, const LimpPermit& /*permit*/) {
-  held_back_.reset();
+  drop_held_back();
   forget(joints);
   for (JointIndex j = 0; j < servos_.size(); ++j) {
     if (!joints[j]) continue;

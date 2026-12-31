@@ -50,6 +50,7 @@ All names are relative, so a robot can have a prefix. Sensors and actions that a
 
 | Name | Type |
 |---|---|
+| `walk` | `rospider_msgs/action/Walk` |
 | `limb_controller/follow_joint_trajectory` | `control_msgs/action/FollowJointTrajectory` |
 | `gripper_controller/gripper_cmd` | `control_msgs/action/ParallelGripperCommand` |
 
@@ -101,4 +102,24 @@ string name     # of the program, at most 40 characters, shown to everybody. Emp
 bool ok
 string reason   # why not: a code of contracts/errors.json, a colon and a sentence
 string holder   # who is in control instead: kind and name
+```
+
+`rospider_msgs/action/Walk`:
+
+```text
+# Walks a distance, turns by an angle or walks a number of steps, and comes to rest. Needs control, and a robot that
+# stands. Every way here is calculated from the movement of the legs: feet that slip are not noticed.
+geometry_msgs/Twist velocity  # linear x and y, angular z: direction and speed. Too fast is reduced, as for cmd_vel
+# Where it ends. One of the three is above 0, the others are 0. At this speed it may take 10 minutes at most.
+float64 meters
+float64 radians
+uint32 steps                  # in one step every leg moves once
+---
+string error_string           # empty when it arrived, else a code of contracts/errors.json, a colon and a sentence
+float64 gone                  # in the unit of the goal, also when it ended early
+float64 x                     # where it is, seen from where it began: meters forward, meters to the left, radians
+float64 y
+float64 turn
+---
+float64 gone
 ```

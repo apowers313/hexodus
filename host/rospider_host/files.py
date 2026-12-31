@@ -28,7 +28,8 @@ class Place:
         self.release = self.run / "release"  # where the running release is mounted
 
     def settings(self) -> dict[str, Any]:
-        """host.json, written by host/install: `board`, `owner` (the account of the owner), `wifi` (interface)."""
+        """host.json, written by host/install: `board`, `card` (true: it has the partition of the setup file),
+        `owner` (the account of the owner), `wifi` (interface)."""
         return read_json(self.host_etc / "host.json")
 
 

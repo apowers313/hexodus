@@ -15,6 +15,19 @@ factory, and must first get the number of the old one.
 
 A new servo stands on its axis with an error of up to one degree. The robot walks with that, and nothing has to be set by hand.
 
+### Is a knee or a hip one tooth off?
+
+A servo fits onto its axis in steps of 14.4 degrees. This script turns knees and hips to where metal meets metal and compares the six legs. **It has run only in the simulator.** The robot lies on its
+belly, on the floor or on a box, with the arm folded and 25 cm free all round. Stand by with a hand on the power switch. Any key stops it, and so does button K1: the raised leg then goes limp and falls.
+
+```sh
+sudo systemctl stop rospider-guard
+sudo python3 tests/robot/joint_ends.py --joint lf_knee
+```
+
+`--knees` and `--hips` take all six. With `--box 60`, for a box 60 mm high under the belly, a knee shows both of its ends. Upper legs are not measured: their ends lie outside what a servo can report.
+Afterward: `sudo systemctl start rospider.target`.
+
 ## Set level
 
 Only after the control board was replaced, or when **Home** shows a tilt although the robot lies on level ground:

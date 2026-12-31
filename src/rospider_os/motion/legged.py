@@ -75,6 +75,8 @@ class _Stance:
     phase: float = 0.0  # of the clock, in cycles
     share: float = SHARES[0]
     skips: Sequence[bool] = ()  # stays down this once
+    lifts: Sequence[int] = ()  # how often each leg was lifted since the order of steps came
+    flies: Sequence[bool] = ()  # in the air: not a matter of height, which is small just after lifting. Empty: none
 
 
 class Body:
@@ -135,7 +137,8 @@ class Body:
 
     def reset(self, now: Observation) -> None:
         self._limb, self._sent = Limb(self._robot), []
-        self._stay(_known(now))
+        self._counting: int | None = None  # the order whose steps are counted
+        self._stay(_known(now), [0] * len(self._order))
         self._kept = self._stance.pose
         self._aimed: tuple[object, Array] | None = None
         self._fitted: tuple[object, tuple[Array, float]] | None = None
@@ -145,6 +148,9 @@ class Body:
     def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan:
         joints, velocity = _known(now), np.array(wish.velocity)
         velocity[np.abs(velocity) < NOTHING] = 0.0
+        self._count(wish)
+        if self._all_stepped():
+            velocity[:] = 0.0
         off = bool(self._sent) and bool(
             np.abs((joints - self._sent[0].first)[self._leg_joints]).max() > SAME  # the guard sent something else
         )
@@ -157,25 +163,43 @@ class Body:
             plan, arrived = self._follow_ending(now, joints, wish, end_by, off)
             if end_by is not None or not arrived:
                 return plan
-            self._stay(joints)
+            self._stay(joints, self._stance.lifts)
+            if self._all_stepped():
+                velocity[:] = 0.0
         elif off and self._mode is _Mode.WALK:
             self._take_over(joints)
         elif off:
-            self._stay(joints)
+            self._stay(joints, self._stance.lifts)
         plan = self._go(now, joints, wish, velocity)
         if plan is None:  # what is wished for cannot be done from here
             self._end()
             plan, _ = self._follow_ending(now, joints, wish, None, off)
         return plan
 
+    # ------------------------------------------------------------ steps
+
+    def _count(self, wish: Wish) -> None:
+        until = wish.until if wish.until and wish.until.unit == "steps" else None
+        if until and until.number != self._counting:
+            self._stance = replace(self._stance, lifts=[0] * len(self._order))
+        self._counting, self._most_lifts = (until.number, until.amount) if until else (None, math.inf)
+
+    def _steps(self) -> int:
+        """How often every leg has moved: lifted, and down again."""
+        flies = self._stance.flies or [False] * len(self._order)
+        return min(n - flying for n, flying in zip(self._stance.lifts, flies, strict=True))
+
+    def _all_stepped(self) -> bool:
+        return self._steps() >= self._most_lifts
+
     # ------------------------------------------------------------ rest and ending
 
-    def _stay(self, joints: JointVector) -> None:
+    def _stay(self, joints: JointVector, lifts: Sequence[int]) -> None:
         """All feet are down, with these joints."""
         self._joints = joints[self._leg_joints]
         feet = self._legs.feet(self._joints)
         pose = pose_over(feet)
-        self._stance = _Stance(from_body(feet, pose), pose, np.zeros(3), feet[:, :2])
+        self._stance = _Stance(from_body(feet, pose), pose, np.zeros(3), feet[:, :2], lifts=lifts)
         self._mode = _Mode.REST
         self._aimed = None
 
@@ -230,8 +254,9 @@ class Body:
         if rest[0] < 1.5 * dt and rest[1] > 2.5 * dt:
             rest[0] = 2 * dt
         rows = _between(times, places, np.array([dt, 2 * dt, *(2 * dt + t for t in rest)]))
+        # One more round as before, to the second target of the last plan. Then straight to the way point at rest.
         slowing = max(1, round(ENDING[0][0] / dt))
-        speed = self._stance.velocity * max(0.0, 1 - (self._braked + 0.5) / slowing)
+        speed = self._stance.velocity * (1.0 if self._braked == 0 else 0.5 if self._braked <= slowing else 0.0)
         self._braked += 1
         return self._send(self._joined(now, joints, wish, rows, rest, speed, reached=arrived)), arrived
 
@@ -304,15 +329,27 @@ class Body:
             place + turned - rank * (share - was.share) / LAG
             for place, (rank, _) in zip(before, self._order, strict=True)
         ]
-        lifts = [place >= 1.0 for place in after]
+        turns = [place >= 1.0 for place in after]
+        lifts = [turn and n < self._most_lifts for turn, n in zip(turns, was.lifts, strict=True)]
+        stays = [turn and not lift for turn, lift in zip(turns, lifts, strict=True)]  # it has made all its steps
+        after = [place - stay for place, stay in zip(after, stays, strict=True)]
+        lifted = [n + lift for n, lift in zip(was.lifts, lifts, strict=True)]
         flew = [place < was.share and not skips for place, skips in zip(before, was.skips, strict=True)]
 
         # how fast the body goes: no foot on the floor may be left behind too far before its turn comes
         aim = goal * min(1.0, _speed_at(share) / max(asked, 1e-9))
         aims, feet, part = self._foot_speeds(aim), was.feet.tolist(), 1.0
+        flies = [lift or (flown and place < share) for lift, flown, place in zip(lifts, flew, after, strict=True)]
+        rest = 0.0  # seconds until the last foot is down for good, when the number of steps is given
+        if self._most_lifts < math.inf:
+            for leg, n in enumerate(lifted):
+                to_come = self._most_lifts - n + share - after[leg] % 1.0
+                rest = max(rest, to_come * cycle if n < self._most_lifts or flies[leg] else 0.0)
         for leg, (x, y, _) in enumerate(feet):
-            if not (lifts[leg] or (flew[leg] and after[leg] < share)):
+            if not flies[leg]:
                 (middle_x, middle_y), left = self._middles[leg], (1 - after[leg]) * cycle
+                if lifted[leg] >= self._most_lifts:
+                    left = rest
                 part = min(part, _longest(x - middle_x, y - middle_y, aims[leg][0] * left, aims[leg][1] * left, STRAY))
         change = aim * part - was.velocity
         x, y, turn = change.tolist()
@@ -350,9 +387,11 @@ class Body:
                 left = (1 - s1) / max(1 - s0, 1e-12)
                 z = max(lift * _up(s1) + (z - lift * _up(s0)) * left, 0.0)
             feet[leg], landing[leg] = (x, y, z), (land_x, land_y)
-        skips = [skips and place < share for skips, place in zip(was.skips, after, strict=True)]
+        skips = [(skip or stay) and place < share for skip, stay, place in zip(was.skips, stays, after, strict=True)]
         phase = (was.phase + turned) % 1.0
-        return _Stance(np.array(feet), self._lean(was.pose, pose), velocity, np.array(landing), phase, share, skips)
+        return _Stance(
+            np.array(feet), self._lean(was.pose, pose), velocity, np.array(landing), phase, share, skips, lifted, flies
+        )
 
     def _begin(self, stance: _Stance, goal: Array, pace: Array) -> _Stance:
         """From rest: chooses which foot lifts first, so that none is left behind too far, and the worst goes first."""
@@ -501,7 +540,8 @@ class Body:
             row[self._leg_joints] = angles
         done = reached and plan.done and bool(np.abs(legs - joints[self._leg_joints]).max() < SAME)
         x, y, turn = velocity.tolist()
-        return replace(plan, velocity_estimate=(x, y, turn), done=done)
+        coasts = self._dt + self._ending_times[0] / 2  # see _follow_ending
+        return replace(plan, velocity_estimate=(x, y, turn), done=done, coasts=coasts, steps=self._steps())
 
     def _allowed(self, joints: JointVector, plan: Plan, room: float) -> bool:
         rows = self._rules.rounded(np.array([plan.first, plan.second, *(point.joints for point in plan.ending)]))

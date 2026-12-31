@@ -120,6 +120,9 @@
      "default": false,
      "title": "Gripped",
      "type": "boolean"
+    },
+    "walked": {
+     "$ref": "#/$defs/Walked"
     }
    },
    "required": [
@@ -134,6 +137,39 @@
     "done"
    ],
    "title": "Plan",
+   "type": "object"
+  },
+  "Walked": {
+   "additionalProperties": false,
+   "description": "How far the walk with this number is, by calculation: a foot that slips is not noticed.",
+   "properties": {
+    "number": {
+     "maximum": 9007199254740991,
+     "minimum": 0,
+     "title": "Number",
+     "type": "integer"
+    },
+    "gone": {
+     "minimum": 0,
+     "title": "Gone",
+     "type": "number"
+    },
+    "reached": {
+     "title": "Reached",
+     "type": "boolean"
+    },
+    "done": {
+     "title": "Done",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "number",
+    "gone",
+    "reached",
+    "done"
+   ],
+   "title": "Walked",
    "type": "object"
   },
   "WayPoint": {

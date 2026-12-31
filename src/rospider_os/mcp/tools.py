@@ -25,6 +25,7 @@ from rospider_client import (
     State,
     Stopped,
 )
+from rospider_client.order import slowed, walk_end, walk_rate
 from rospider_client.robot import AssistantRobot
 from rospider_os import __version__
 from rospider_os.errors import ERRORS, REASONS, WARNINGS
@@ -32,6 +33,8 @@ from rospider_os.messages.http import LONGEST_VIDEO
 from rospider_os.meters import flat
 
 LONGEST = 10.0  # seconds of walking in one call; the guard ends it then as well
+GENTLY = 0.5  # of these for speeding up and coming to rest, when the way is given and not the time
+MOST_STEPS = 12  # in that time, when it walks fast
 ACTIONS = {"walk": "to walk", "stand": "to stand up", "lie_down": "to lie down"}  # what the assistant has a tool for
 SAME_SPEED = 0.001  # m/s or rad/s: less is rounding
 DIRECTIONS = (
@@ -50,7 +53,8 @@ something on the robot for the owner, who sees that a video is being recorded. Y
 To move the robot, first call request_control with a reason the owner understands. The owner is asked on a page and may
 say no. The permission lasts 10 minutes. It ends on any stop, when the owner takes control, when the robot has
 lain down, and when no page is open. Then ask again, or leave it.
-A move lasts at most 10 seconds. Distances walked are estimates: look again after each move.
+A move lasts at most 10 seconds. Give its end as a distance, an angle, steps or seconds. Where it went is calculated
+from the legs: slipping feet are not noticed, so look again after each move.
 The robot sees nothing behind it, and no stairs or table edges.
 Only a person can clear a stop. stop asks software to act; it is not an emergency stop."""
 
@@ -60,7 +64,11 @@ MOVES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world
 
 Speed = Annotated[float, Field(allow_inf_nan=False)]
 # Told to the assistant, but checked by us: the answer to a wrong one is then a sentence, not that of the checker.
-Duration = Annotated[float, Field(allow_inf_nan=False, json_schema_extra={"exclusiveMinimum": 0, "maximum": LONGEST})]
+Duration = Annotated[
+    float | None, Field(allow_inf_nan=False, json_schema_extra={"exclusiveMinimum": 0, "maximum": LONGEST})
+]
+Amount = Annotated[float | None, Field(allow_inf_nan=False, json_schema_extra={"exclusiveMinimum": 0})]
+Steps = Annotated[int | None, Field(json_schema_extra={"minimum": 1, "maximum": MOST_STEPS})]
 VideoLength = Annotated[float, Field(allow_inf_nan=False, json_schema_extra={"minimum": 1, "maximum": LONGEST_VIDEO})]
 
 
@@ -161,16 +169,47 @@ class Assistant:
         self._control = self.robot().ask(reason)
         return "The owner allowed it, for 10 minutes. The robot is armed. " + _describe(self.robot().state())
 
-    def move(self, forward: float, left: float, turn: float, seconds: float) -> str:
+    def move(
+        self,
+        forward: float,
+        left: float,
+        turn: float,
+        seconds: float | None,
+        meters: float | None = None,
+        degrees: float | None = None,
+        steps: int | None = None,
+    ) -> str:
         """turn: degrees a second."""
-        if not 0 < seconds <= LONGEST:
-            raise ToolError(f"A move lasts more than 0 and at most {LONGEST:g} seconds, not {seconds:g}.")
-        control, asked = self.control(), (forward, left, math.radians(turn))
-        moved = control.walk(*asked, seconds=seconds)
+        ends = {"seconds": seconds, "meters": meters, "degrees": degrees, "steps": steps}
+        given = [name for name, end in ends.items() if end is not None]
+        if len(given) > 1:
+            raise ToolError(f"A move has one end. Give one of {', '.join(given)}.")
+        asked = (forward, left, math.radians(turn))
+        if given and given != ["seconds"]:
+            radians = None if degrees is None else math.radians(degrees)
+            robot = self.robot().description
+            fastest = robot.max_speed or (0.0, 0.0, 0.0)
+            unit, amount = walk_end(asked, {"meters": meters, "radians": radians, "steps": steps}, fastest, math.inf)
+            most = MOST_STEPS if unit == "steps" else (LONGEST - GENTLY) * walk_rate(slowed(asked, fastest), unit)
+            if amount > most:
+                most = math.degrees(most) if unit == "radians" else most
+                raise ToolError(
+                    f"That takes longer than the {LONGEST:g} seconds of one move. At this speed at most "
+                    f"{math.floor(most * 100) / 100:g} {given[0]}. Divide it into several moves."
+                )
+            moved = self.control().walk(*asked, meters=meters, radians=radians, steps=steps)
+            walked = f"Walked {ends[given[0]]:g} {given[0]}"
+        else:
+            seconds = 2.0 if seconds is None else seconds
+            if not 0 < seconds <= LONGEST:
+                raise ToolError(f"A move lasts more than 0 and at most {LONGEST:g} seconds, not {seconds:g}.")
+            moved = self.control().walk(*asked, seconds=seconds)
+            walked = f"Walked for {seconds:g} s"
         way, speed = moved.estimated, moved.speed
         text = (
-            f"Walked for {seconds:g} s and stands still. Estimated, not measured: {way[0]:.2f} m forward, "
-            f"{way[1]:.2f} m to the left, turned {math.degrees(way[2]):.0f} degrees to the left."
+            f"{walked} and stands still. Calculated, not measured, so slipping feet are not noticed: "
+            f"{way[0]:.2f} m forward, {way[1]:.2f} m to the left, "
+            f"turned {math.degrees(way[2]):.0f} degrees to the left."
         )
         if math.dist(asked, speed) > SAME_SPEED:
             text += (
@@ -246,7 +285,17 @@ def _describe(state: State) -> str:
 
 
 def _explain(error: Exception) -> str:
-    """One text for the assistant: what happened, and what it can do."""
+    """One text for the assistant: what happened, how far a walk came, and what it can do."""
+    text, moved = _reasoned(error), error.moved if isinstance(error, RobotError) else None
+    if moved and any(moved):
+        text += (
+            f" Until then it had walked, by calculation: {moved[0]:.2f} m forward, {moved[1]:.2f} m to the left, "
+            f"turned {math.degrees(moved[2]):.0f} degrees to the left."
+        )
+    return text
+
+
+def _reasoned(error: Exception) -> str:
     match error:
         case Stopped():
             return f"The robot was stopped by {_who(error.by)}. {_reason(error.reason)} A person must clear the stop."
@@ -349,13 +398,21 @@ def make_server() -> MCPServer[None]:
         forward: Speed = 0,
         left: Speed = 0,
         turn: Speed = 0,
-        seconds: Duration = 2,
+        seconds: Duration = None,
+        meters: Amount = None,
+        degrees: Amount = None,
+        steps: Steps = None,
     ) -> str:
         """Walks for at most 10 seconds, after a sound, and returns when the robot stands still. It must stand first.
 
         forward, left: meters a second; backward and right are negative. 0.1 is usual; what is too fast is reduced.
-        turn: degrees a second, to the left; 15 is usual. The distance in the answer is an estimate."""
-        return await or_else(lambda: session.move(forward, left, turn, seconds), session.release_control)
+        turn: degrees a second, to the left; 15 is usual.
+        Then one end: seconds, 2 if none is given; meters, the way; degrees, the angle turned; or steps, in each of
+        which every leg moves once. meters needs forward or left, degrees needs turn. All are above 0.
+        The answer says how far it came by calculation. Feet that slip are not noticed."""
+        return await or_else(
+            lambda: session.move(forward, left, turn, seconds, meters, degrees, steps), session.release_control
+        )
 
     @server.tool(annotations=MOVES)
     async def posture(to: Literal["stand", "lie_down"]) -> str:

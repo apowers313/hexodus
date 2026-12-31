@@ -12,6 +12,8 @@ export function onLetGo(end: () => void) {
 
 /** Whatever can move the robot, or lets it move. Space never presses it. */
 const MOVERS = '[data-act], [data-go], .hold, .panel .b, .msg .b, .next .b, #pop .main, #pop .red';
+/** The light buttons begin with the press, as their keys do. The banner's "Clear stop and open gripper" is a click. */
+const GOES_AT_ONCE = '.go[data-go]';
 const BUTTON = 'button, [role="switch"]';
 const within = (target: EventTarget | null, what: string) =>
   target instanceof Element ? target.closest<HTMLElement>(what) : null;
@@ -140,6 +142,8 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
   const pointerdown = (e: PointerEvent) => {
+    const goes = within(e.target, GOES_AT_ONCE)?.dataset['go'];
+    if (goes && !e.button && !button) controls.go(goes);
     const el = within(e.target, '[data-act]');
     const id = el?.dataset['act'];
     if (!el || !id || e.button || button) return;
@@ -154,7 +158,8 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     if (x < box.left - 2 || x > box.right + 2 || y < box.top - 2 || y > box.bottom + 2) release(false);
   };
   const click = (e: MouseEvent) => {
-    const goes = within(e.target, '[data-go]')?.dataset['go'];
+    // the press of the mouse has begun it already
+    const goes = (e.detail === 0 || !within(e.target, GOES_AT_ONCE)) && within(e.target, '[data-go]')?.dataset['go'];
     const act = within(e.target, '[data-act]')?.dataset['act'];
     if (goes) controls.go(goes);
     // Enter, or a screen reader: a press without a release is one step

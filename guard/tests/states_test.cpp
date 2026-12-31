@@ -1,6 +1,8 @@
 // Every arrow of the state table (10.3), and its finer rules.
 #include <doctest.h>
 
+#include <cmath>
+
 #include "errors.hpp"
 #include "world.hpp"
 
@@ -1016,5 +1018,31 @@ TEST_CASE("an arm that sinks under its own weight never gets farther from where 
       }
     }
     CHECK(world.goal() >= 0.5 - within - 1e-6);
+  }
+}
+
+// Every target is at most one step from the one before.
+void no_jump(const World& world, std::vector<TestBoard::Servo> before) {
+  for (const TestBoard::Move& move : world.board.moves) {
+    CAPTURE(move.joint);
+    // Plans and stored lists turn the hand by at most 0.1 rad a round; here the lists turn the legs no faster.
+    CHECK(std::abs(move.angle - before[move.joint].goal) < 0.105);
+    before[move.joint].goal = move.angle;
+  }
+}
+
+TEST_CASE("a lie-down right after a movement does not throw a joint back to where it was read on its way") {
+  for (int phase = 0; phase < 20; ++phase) {
+    CAPTURE(phase);
+    Walking world;
+    world.board.readings_in_round = 1;  // so a reading is some rounds old, as with 24 servos on one wire
+    const auto before = world.board.servos;
+    world.board.moves.clear();
+    world.wish_for(world.page, 0.2 + 0.05 * phase, {{"joints", {{"hand", 0.9}}}});
+    REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+    REQUIRE(world.until([&] { return world.page.state().value("playing", "") == "lie_down"; }, 2));
+    world.board.readings_in_round = 5;
+    REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }));
+    no_jump(world, before);
   }
 }

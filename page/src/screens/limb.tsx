@@ -49,7 +49,9 @@ export function Limb({ joint: wanted }: { joint: string }) {
               joints={limb.map((l) => l.joint.name)}
               title="Turn off the arm's motors?"
               text="The arm will fall."
-            />
+            >
+              Turn off arm motors...
+            </MotorsOffButton>
           </div>
         )}
       </div>

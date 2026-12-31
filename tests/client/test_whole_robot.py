@@ -185,9 +185,13 @@ async def test_the_assistant_walks(sim: Simulation, monkeypatch: pytest.MonkeyPa
             assert "The owner allowed it" in await call("request_control", reason="to the door")
             assert "The robot stands." in await call("posture", to="stand")
             text = await call("move", forward=0.1, seconds=3)
-            way = re.search(r"Estimated, not measured: ([\d.]+) m forward", text)
+            way = re.search(r"not noticed: ([\d.]+) m forward", text)
             assert way, text
             assert float(way[1]) == pytest.approx(0.3, abs=0.08)
+            # From rest with a second of sound before, and by an angle: the walking program ends both.
+            text = await call("move", forward=0.1, meters=0.2)
+            assert text.startswith("Walked 0.2 meters") and "not noticed: 0.20 m forward" in text, text
+            assert "turned 45 degrees" in await call("move", turn=20, degrees=45)
             assert "s ago" in await call("take_picture")
             assert "behind: not known" in await call("look_around")
             assert "The robot lies" in await call("posture", to="lie_down")

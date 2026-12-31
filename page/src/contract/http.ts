@@ -520,6 +520,7 @@ export interface State {
   imu: [number, number, number, number, number, number, number][];
   wish?: WishInForce;
   moved: [number, number, number];
+  walked?: Walked;
   gripped: boolean;
   commanded: (number | null)[];
   measured: (number | null)[];
@@ -561,6 +562,24 @@ export interface WishInForce {
     [k: string]: number;
   };
   within: number;
+  until?: Until;
+}
+/**
+ * Where a walk ends by itself. The walking program decides that; a new walk has a new number.
+ */
+export interface Until {
+  number: number;
+  unit: 'meters' | 'radians' | 'steps';
+  amount: number;
+}
+/**
+ * How far the walk with this number is, by calculation: a foot that slips is not noticed.
+ */
+export interface Walked {
+  number: number;
+  gone: number;
+  reached: boolean;
+  done: boolean;
 }
 /**
  * One line of GET stops, newest first.

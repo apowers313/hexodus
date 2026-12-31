@@ -10,7 +10,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).
 
 - The arm can be steered into a leg, the body or the lidar by a program. The controls of the page look out for that; the safety program knows only the limits of each joint.
-- In a million hostile commands to the safety program, one joint once got a target two steps on instead of one. The cause is not known.
 
 ## Switching off
 
@@ -18,6 +17,12 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - On the robot: switch it off in the middle of a start, while it writes a new system, and during a trial; and see how long a full check of the card takes. The starter allows 180 s.
 - Measure whether falls from standing harm gears or arm.
 - A loss of servo power below about 10 ms, or one of a few servos only while they move, can pass the guard unnoticed. If servos let go in so short a time, they are sent back to their last targets: by up to about 0.2 rad in the simulator. Find out on the stand whether a real servo lets go that fast, and whether motion data stops and returns together with the power of the servos.
+
+## To measure on the robot
+
+- How long the camera needs from the exposure to the picture in the computer: a running clock in the picture. Until it is subtracted in `camera/sources/aurora930/adapter.cpp`, `taken` of a picture is the time of its arrival.
+- How long `ros2 launch` needs until the ROS bridge runs, on a busy computer. Then the bridge can have a watchdog of systemd like the other programs. Until then a bridge that hangs loses control, so the robot settles, but only **Restart programs** or the administrator starts it again.
+- Whether the walking program is ever silent for more than a moment under full load. After 10 s systemd ends it.
 
 ## Documentation before the first public release
 
@@ -66,13 +71,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - A stop to hold in the hand that needs no network: every button of the wireless gamepad stops, none drives. Try first, on a stand, whether the control board itself reacts to the gamepad.
 - Build a release for the Jetson on another computer or at GitHub, so that the robot need not run for it.
 - Build only our own programs anew for a quick trial, without the packages of Ubuntu.
-- Babylon.js: a model of the robot in three dimensions on the page, which moves as the real one does and can be turned and enlarged with the mouse.
-  - It moves by the measured angles of the joints, and shows where a joint is only ordered to be, or not known.
-  - The shape comes from `robot.urdf` of each robot, so that other robots work too. Drawings of the maker only if their license allows it.
-  - Load it only where it is shown, and measure what it costs a slow computer. The page must work without it.
-- Walk a distance, turn by an angle, and walk a number of steps, beside walking for a time. In the Python library, and from there for ROS and the assistant.
-  - Distance and angle first: the time follows from the speed. The answer says how far the robot went by calculation; a foot that slips is not noticed.
-  - One step means that every leg has moved once. The walking program has to count, and to come to rest after the last one.
 - **Media** renews its list by itself when another page or a program has added a picture.
 - More meters, each left out for a reason:
   - Memory that the GPU uses: only the administrator may read it, and it is part of the computer's memory.

@@ -19,7 +19,7 @@ from rospider_os.recorder import viewer
 from rospider_os.recorder.media import Media, serve
 from rospider_os.recorder.store import Item, Store
 from rospider_os.robotfile import load_robot
-from rospider_os.transport import Lines, LineTooLong, SensorReader, notify
+from rospider_os.transport import Lines, LineTooLong, SensorReader, alive, notify
 
 TAIL = 60.0  # seconds after the last servo has let go
 FLUSH = 2.0  # seconds between two writes: what a power cut can cost
@@ -147,6 +147,7 @@ async def run() -> None:
     media = Media(paths.media_dir(), camera, store.room)
     notify("READY=1")
     async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(alive())  # also while a slow card holds up its thread: a new start would not make it faster
         tasks.create_task(recorder.keep())
         tasks.create_task(recorder.watch())
         tasks.create_task(serve(media))

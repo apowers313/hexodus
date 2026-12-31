@@ -35,7 +35,8 @@ def main(arguments: list[str], place: Place) -> int:
         case ["serve"]:
             return update.main(place)
         case ["add", file]:
-            print(f"Release {Releases(place).add(Path(file))} is on this computer.")
+            version = Releases(place).add(Path(file))
+            print(f"Release {version} is on this computer. Use it before you switch the robot off, or add it again.")
         case ["use", version] if VERSION.fullmatch(version):
             trial.remember_sensors(place)
             Releases(place).use(version)

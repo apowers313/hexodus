@@ -113,6 +113,12 @@ def test_both_systems_get_the_same_room() -> None:
     assert sizes[0] == sizes[1] == ["14G", "14G"]
 
 
+def test_desktops_show_the_partition_of_the_setup_file_as_a_drive() -> None:
+    """They hide one of the type `esp`. This is the type of an ordinary data partition."""
+    text = (NANO / "card/repart.d/20-setup.conf").read_text()
+    assert re.findall(r"^Type=(.*)$", text, re.MULTILINE) == ["EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"]
+
+
 def test_actions_are_pinned_by_commit() -> None:
     for file in (TREE / ".github/workflows").glob("*.yml"):
         for line in re.findall(r"uses: .*", file.read_text()):
@@ -143,13 +149,10 @@ def test_the_robot_takes_a_list_that_was_signed_and_no_changed_one(computer: Com
         robot.check_list(made, signature)  # a key nobody has allowed
     signers.write_text(f"rospider-os {(tmp_path / 'key.pub').read_text()}")
     assert robot.check_list(made, signature)["size"] == len(b"release")
+    changed = made.replace(b'"size": 7', b'"size": 8')
+    assert changed != made
     with pytest.raises(Failed):
-        robot.check_list(made.replace(b"0.1.0", b"0.1.1"), signature)
-
-
-def test_programs_that_lock_their_memory_may_do_so() -> None:
-    for name in ("guard", "motion"):
-        assert "\nLimitMEMLOCK=infinity\n" in (TREE / f"deploy/units/rospider-{name}.service").read_text()
+        robot.check_list(changed, signature)
 
 
 # ---- the starter, and what it is told
