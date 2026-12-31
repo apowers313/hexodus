@@ -46,7 +46,7 @@ struct Ranges {
 class Encoder {
  public:
   Encoder(int width, int height) : width_(width), height_(height) {
-    vpx_codec_enc_cfg_t config{};
+    vpx_codec_enc_cfg_t config{};  // NOLINT(bugprone-invalid-enum-default-initialization): filled by the next line
     check(vpx_codec_enc_config_default(vpx_codec_vp8_cx(), &config, 0), "The video library cannot start");
     config.g_w = static_cast<unsigned>(width);
     config.g_h = static_cast<unsigned>(height);
