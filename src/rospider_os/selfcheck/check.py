@@ -162,7 +162,7 @@ class Check:
         if not self._robot.leg:
             await self._leave(halt=False)
             return
-        self.doing = "Standing up"
+        self.doing = STANDING_UP
         await self._part("stand", self._stand())
         for number, leg in enumerate(self._robot.leg):
             self.doing = f"{leg.title} leg"
@@ -455,6 +455,8 @@ class Check:
             if stop and stop.round >= self._taken:
                 if stop.part in self.found:
                     self._note(str(stop.part), _WHY.get(stop.reason, "The robot stopped because of this servo."))
+                    if self.doing == STANDING_UP and stop.reason == "joint_blocked":
+                        self._note(str(stop.part), TOO_LOW)
                 who = "The robot stopped by itself" if stop.by.kind == "guard" else "Somebody stopped the robot"
                 raise Problem(f"{who}. Clear the stop, then start again.")
             for warning in now.warnings:
@@ -602,6 +604,11 @@ _WHY = {  # a stop, a warning or a refusal of the guard that names a servo
     "part_missing": "It does not answer. Check the plugs of its cable and of the servo before it.",
     "locked_hot": "It is too hot. Let it cool down for 15 minutes, then check again.",
 }
+STANDING_UP = "Standing up"
+TOO_LOW = (
+    "If nothing is in the way, a horn of this leg may be mounted one tooth too low, so that this leg alone carries the "
+    "robot. Compare it with the other legs."
+)
 _REFUSED = {
     "held_by_other": "Somebody else is in control of the robot. They must release it first.",
     "stopped": "The robot is stopped. Clear the stop first.",

@@ -11,6 +11,7 @@ from rospider_os.messages import MAX_FROM_GUARD, parse
 from rospider_os.messages.guard import GuardHello, WebHello
 from rospider_os.selfcheck import Check
 from rospider_os.sim import Simulation
+from rospider_os.sim.body import TOOTH
 from rospider_os.transport import Lines
 
 pytestmark = pytest.mark.slow
@@ -98,6 +99,17 @@ def test_an_upper_leg_one_tooth_off_and_a_large_stored_correction() -> None:
         assert wrong(check) == {"rf_upper", "lr_lower"}
         assert "one tooth off: the leg points about 14 degrees higher" in " ".join(check.found["rf_upper"].said)
         assert "-44" in " ".join(check.found["lr_lower"].said)
+
+
+def test_a_leg_one_tooth_too_low_stops_the_robot_while_it_stands_up() -> None:
+    """It alone would carry the robot."""
+    robot = simulated()
+    robot.hardware.body.servos.mount(robot.hardware.check("horn-off", "lm_upper"), -TOOTH)
+    with robot:
+        check = run(robot)
+        assert "stopped by itself" in check.ended
+        assert {name[:2] for name in wrong(check)} == {"lm"}
+        assert "one tooth too low" in " ".join(said for found in check.found.values() for said in found.said)
 
 
 @pytest.mark.parametrize(
