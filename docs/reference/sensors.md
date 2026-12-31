@@ -16,8 +16,8 @@ for programs and degrees on the page. "--" means: not there, and the last table 
 | Lidar | Lidar, Drive | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
 | Camera: color, gray, depth, features | Camera, Drive | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
 | Wi-Fi: name, dBm, bars from 1 to 4 | bar, Home, Sensors | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
-| Computer: temperature, load, memory, storage | Home, Robot's computer | `GET computer` | `Robot.computer()` | `diagnostics`, `computer`, without storage | `get_meters` | -- |
-| All meters of computer, sensors and programs, for finding a fault | Robot's computer | `GET meters` | `Robot.meters()` | `diagnostics`, `computer`: without card and network | `get_meters` | -- |
+| Computer: temperature, load, memory, storage | Home, Computer | `GET computer` | `Robot.computer()` | `diagnostics`, `computer`, without storage | `get_meters` | -- |
+| All meters of computer, sensors and programs, for finding a fault | Computer | `GET meters` | `Robot.meters()` | `diagnostics`, `computer`: without card and network | `get_meters` | -- |
 | Gamepad of the kit. Shown, never obeyed | Sensors, while it is on | `state.gamepad` | -- | `joy` | -- | -- |
 
 ## What shows, sounds or is pressed

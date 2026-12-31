@@ -579,7 +579,7 @@ Rules:
   shorten.
 - **When the page is zoomed** so far that less than about 500 pixels of height or 1024 of width are
   left, the bar takes two lines, the columns follow each other, and the navigation is one "Menu"
-  button in the bar. The scrolling area keeps the control that has keyboard focus clear of the
+  button in the bar. Its entries stand in three columns, all in sight at 200% zoom. The scrolling area keeps the control that has keyboard focus clear of the
   fixed parts.
 
 ### 7.2 Stop
@@ -652,8 +652,9 @@ that people do not learn to ignore the place. It shows one thing, the highest of
   They stand in a rail at the left.
 - **Every object has its own address** (for example `/legs/left-front/servo-7`), so the browser's
   back button works, a page can be bookmarked, and a fault can link to its part. Choosing one servo after
-  the other on Legs is no step: Back leaves the screen. Back also closes an open pop-over and lets go of
+  the other on Legs, or one picture after the other in Media, is no step: Back leaves the screen. Back also closes an open pop-over and lets go of
   what is pressed.
+- **An address that names nothing says so**, "This robot has no such page", with a button to Home. It never shows another screen instead.
 - **Nothing the page links to takes the user off the page.** Help and the guide open in a sheet
   inside the page; downloads start without leaving it. Leaving the page costs control (section
   12.8).
@@ -695,14 +696,15 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
   corner hips. Measured angles would hide servos just when somebody looks for one: on a robot that
   lies down each knee is above the leg's second servo. Buttons would also move under the mouse.
 - The arm is one part here, in the pose it is carried in: from above two of its servos lie exactly over
-  each other. Its servos are drawn from the side, on its own screen.
+  each other. Its servos are drawn from the side, on its own screen. The camera hangs over it, and a click there opens the camera.
 - **"Temperatures" above the drawing** shows every servo in the color of its temperature, from blue (20 C)
   over yellow to red (80 C), with the number beside it. The arm lies below the body as a row of its servos.
   From the first limit on, the number stands on the yellow diamond of a Caution, from the second on the red
   triangle of a Warning, so nobody has to tell colors apart. "?" with a dashed outline means that there is no
   fresh value. The scale below has both pairs of limits marked and says what happens there. The choice
   stays until the page is closed.
-- **One card shows the action that works now**, never a list of steps:
+- **One card shows the action that works now**, never a list of steps. It stands above the drawing, so that it is in sight in a low window
+  and under a banner:
 
 | The robot | The card |
 |---|---|
@@ -715,7 +717,8 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 
 - **The parts list** has one value a row and no "OK": Legs "58 C" (the warmest servo), Arm "Rest",
   Camera "11 fps", Lidar "0.42 m ahead", Tilt "2 deg", Battery "43%, 11.4 V", Computer "61 C", Network
-  "Strong". Limits are in each explanation: "Walking stops at 10.0 V."
+  "Strong". Limits are in each explanation: "Walking stops at 10.0 V." Each row opens the screen that shows the part;
+  for tilt, battery and network that is Sensors.
 - Below it: "Faults" ("1 active"; else how many "since this page opened", because the page knows no others), "Robot details", and "Recent activity", the last
   two lines of the log.
 - State rolls up: a hot servo marks its leg and the Legs row, and the explanation names the servo.
@@ -852,8 +855,7 @@ Purpose: watch, choose which pictures to see, take a picture, see where the came
  [Take picture]
  [Record video]  (o) Until I end it  ( ) For a time [30] seconds
 -----------------------------------------------------
- Arm   Lowered                                    >
- {Lowered}  {Look at gripper}  {Rest}
+ Aim the camera   Lowered                         >
 -----------------------------------------------------
  Last pictures   14:07  14:02  13:55               >
  Settings >   Log >   Developer details >
@@ -870,7 +872,7 @@ The picture fills the main pane, and the side pane holds the rest.
 - The depth scale runs from dark (near) to light (far), with no red, and is labeled at both ends.
   The exact distance at a point is fetched when the user clicks it; with keys, the arrow keys move
   the measuring point.
-- The buttons for the arm's stored positions are on Drive and on Arm.
+- The arm aims the camera. Its buttons are on Drive and on Arm; the row "Aim the camera" says in which position it is and opens Arm.
 - Take picture keeps the picture on the robot, shows it, and offers "Open in Media" and "Download".
 - Color and depth are asked for apart, depth at most 5 times a second, and once a second when only the
   distance at the center is shown: a depth picture has half a megabyte, and would fill the Wi-Fi.
@@ -945,7 +947,7 @@ SERVOS   Show: legs v   Sort: nearest its limit v
 ```
 -----------------------------------------------------
  Servo 7, left front knee
- 58 C     11.3 V
+ 58 C     11.3 V              (a click on a value explains it)
  Commanded 512    Measured 510    Motor On
  +---------------------------------------------------+
  | Temperature, last 10 min. Lines at 70 and 80 C.   |
@@ -997,6 +999,7 @@ Purpose: pictures and videos as things: take, look at, download, delete.
  [ ] (small picture)  Picture          Time not set  |  [Download]  [Delete...]
 ```
 
+- The address names the chosen one, so it is still there after a reload. Choosing one after the other is no step for Back.
 - Both lie on the robot, so every computer sees the same list, newest first. The robot numbers them,
   so the order is right although its clock was not set.
 - A video goes on when the page is closed. The bar shows it on every screen (section 7.1). Only one is
@@ -1169,6 +1172,9 @@ PASSWORD AND ACCESS
   move the robot." Page and sensors go on with the earlier settings.
 - Every setting shows its range, unit, default, and what restarts, before it is changed; its
   description and the file that set it are in its explanation. All of it comes from one schema.
+- **What is used stands first, the rest in one closed section** whose first line says how it is changed: "All settings in the robot's
+  settings file" under the battery warning, "How far each joint moves" at the end of Safety rules. "Check system", "Restart programs" and
+  "Shut down..." stand above the list of the check.
 - Limits are one list, shown read-only wherever else they appear. The page never changes a limit:
   the stack allows that only in the owner's file, where it can be made tighter, never looser.
 - "Warn when the battery is below (%)" and the chimes are the only settings of the robot that are changed on the page: they warn, and
@@ -1270,10 +1276,11 @@ nervous double click does nothing. Section 11.3 has every text.
 ### 9.16 The robot's computer
 
 Purpose: see at a glance whether the computer is well, and find out which part is not. Opened from Computer on Home and
-from the settings.
+from Sensors, whose entry stays lit in the navigation. It is not a setting, so Settings does not list it: "This computer" there is the person's own.
 
 ```
 -----------------------------------------------------------------
+ Computer
  Jetson Nano
  [Processor 34%]  [Memory 48%]  [GPU 12%]  [Temperature 61 C]
   line, bar        line, bar     line, bar  line, bar
@@ -1417,6 +1424,8 @@ values.
 | "No data" | question mark | the control board is silent | the power switch; the robot drops |
 | "Reconnecting...", "No connection" | spinner; crossed signal | the page cannot reach the robot | Retry; the power switch, and the robot drops |
 
+- A click on the state says what it means in one sentence, such as "The robot lies on its belly, and its joints move freely."
+- The word for a movement stays until the feet are down.
 - The state reaches the page 10 times a second. Older than 1 s it is replaced by "No data", or by "No
   connection" if the page has lost the robot.
 - How long the robot has stood and which servo is nearest its limit are in the explanations.

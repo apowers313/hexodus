@@ -18,6 +18,8 @@ The first release, 0.1.0.
   - Hand, body and walking can also be dragged in the pictures. Space is STOP while the robot moves, like Esc.
   - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
   - Home shows the temperature of every servo in color, under **Temperatures**.
+  - The one action that works now stands at the top of **Home**, in sight in a low window too. A click on the state or on a value of a servo says what it means.
+  - A picture or video has its own address: reload and bookmarks show it again. An address that names nothing says so.
   - A click on a servo in the drawing selects that servo. Back leaves **Legs** at once.
   - Its address is the name of the robot alone: `robot-7f3a.local`. The address with `:8443` still works. A robot with an older system on its card keeps that one.
   - It can be installed as an app from Chrome, Edge and Safari, and from Firefox on Windows. **Settings** shows how.
