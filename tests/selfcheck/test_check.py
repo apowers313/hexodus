@@ -101,15 +101,15 @@ def test_an_upper_leg_one_tooth_off_and_a_large_stored_correction() -> None:
         assert "-44" in " ".join(check.found["lr_lower"].said)
 
 
-def test_a_leg_one_tooth_too_low_stops_the_robot_while_it_stands_up() -> None:
-    """It alone would carry the robot."""
+def test_a_leg_one_tooth_too_low_is_named_before_anything_moves() -> None:
+    """Its servo is beyond its range while the robot lies. If not, it stops the robot while it stands up."""
     robot = simulated()
     robot.hardware.body.servos.mount(robot.hardware.check("horn-off", "lm_upper"), -TOOTH)
     with robot:
         check = run(robot)
-        assert "stopped by itself" in check.ended
-        assert {name[:2] for name in wrong(check)} == {"lm"}
-        assert "one tooth too low" in " ".join(said for found in check.found.values() for said in found.said)
+        assert "beyond its range" in check.ended
+        assert wrong(check) == {"lm_upper"}
+        assert "one tooth off" in " ".join(check.found["lm_upper"].said)
 
 
 @pytest.mark.parametrize(

@@ -434,7 +434,10 @@ class Check:
                 if message.id is not None:
                     self._results[message.id] = message
                 elif not message.ok and message.error != "no_lease":
-                    raise Problem(f"The robot refused a movement: {message.message or message.error}.")
+                    if message.part in self.found:
+                        self._note(str(message.part), _WHY.get(message.error or "", "The robot could not use it."))
+                    why = message.message or _REFUSED.get(message.error or "", f"The robot refused: {message.error}.")
+                    raise Problem(why)
             elif isinstance(message, Event) and message.what == "control_ended" and self._lease:
                 self._lease = ""
         now = self._now
@@ -603,6 +606,8 @@ _WHY = {  # a stop, a warning or a refusal of the guard that names a servo
     "joint_silent": "It does not answer. Check the plugs of its cable and of the servo before it.",
     "part_missing": "It does not answer. Check the plugs of its cable and of the servo before it.",
     "locked_hot": "It is too hot. Let it cool down for 15 minutes, then check again.",
+    "outside_limits": "It says that it is beyond its range while the robot lies. Let the robot stand up and lie down, then "
+    "check again. If it says so again, its horn may be mounted one tooth off: compare this leg with the others.",
 }
 STANDING_UP = "Standing up"
 TOO_LOW = (
@@ -610,6 +615,7 @@ TOO_LOW = (
     "robot. Compare it with the other legs."
 )
 _REFUSED = {
+    "outside_limits": "A joint is beyond its range, so the robot refuses to move.",
     "held_by_other": "Somebody else is in control of the robot. They must release it first.",
     "stopped": "The robot is stopped. Clear the stop first.",
     "part_missing": "A part of the robot does not answer.",
