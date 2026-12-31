@@ -18,6 +18,7 @@ from tests.system.driving import ROUND, WALK, Cable, Joints, Live, Ros, Talk, Wa
 
 from rospider_client import ControlLost, Robot, RobotError
 from rospider_os import clock, paths
+from rospider_os.settings.chimes import SITUATIONS, parse
 from rospider_os.sim import Simulation
 from rospider_os.sim.world import World
 
@@ -534,6 +535,20 @@ def _works(robot: Simulation, name: str) -> bool:
             client.camera.frame()
         return True
     return False
+
+
+def test_ready_is_heard_once_after_the_computer_has_started() -> None:
+    ready = [hertz for _, hertz, _ in parse(SITUATIONS["ready"].versions[0])]
+    with _robot() as (robot, _), Live(robot) as page:
+        sounds = robot.hardware.board.sounds
+        until(lambda: len(sounds) >= len(ready), 10)
+        starts = robot.programs["guard"].starts
+        robot.kill("guard")
+        until(lambda: robot.programs["guard"].starts > starts and _state(robot).get("status") == "watching", 10)
+        # A new guard would have said it before this: the web program that asks for it is what "ready" waits for.
+        until(lambda: page.http.post("chimes/play", json={"chime": "C5:0.1"}).status_code == 204, 10)
+        until(lambda: sounds[-1].pitch == 523, 10)
+        assert [sound.pitch for sound in sounds] == [*ready, 523]
 
 
 @slow
