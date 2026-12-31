@@ -28,7 +28,7 @@ from rospider_os.transport import notify
 from rospider_os.web import address, check, display, first_setup, updates
 from rospider_os.web.app import Web, create_app, create_setup_app
 from rospider_os.web.computer import addresses, has_wifi
-from rospider_os.web.door import Door, Protocol, local_listener, network_listener
+from rospider_os.web.door import Door, Protocol, WebSocketProtocol, local_listener, network_listener
 
 TIDY_SECONDS = 60.0
 DISPLAY_SECONDS = 3.0
@@ -64,6 +64,7 @@ def make_server(web: Web, certificate: Path | None = None, app: Any = None) -> S
     config = uvicorn.Config(
         app or create_app(web),
         http=cast("Any", partial(Protocol, web.door)),
+        ws=WebSocketProtocol,
         lifespan="off",
         log_config=None,
         access_log=False,

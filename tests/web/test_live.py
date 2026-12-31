@@ -4,6 +4,7 @@ import asyncio
 import json
 from contextlib import suppress
 from itertools import pairwise
+from socket import SO_SNDBUF, SOL_SOCKET
 from typing import Any
 
 import httpx
@@ -15,7 +16,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 from patience import HANG
 from rospider_os import clock
 from rospider_os.messages import parse
-from rospider_os.web import live
+from rospider_os.web import __main__, live
 from rospider_os.web.connections import Who
 
 LEASE = "7f3a91"
@@ -334,6 +335,30 @@ async def test_a_client_that_stops_reading_is_let_go(robot: Robot) -> None:
                     await robot.guard.tell(number, t="event", round=1, what="warning", reason="x" * 200)
                     await asyncio.sleep(0)
         await until(lambda: number not in robot.guard.open)
+
+
+@pytest.fixture
+def quick_pings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(__main__, "PING_SECONDS", 1)
+    monkeypatch.setattr(__main__, "PONG_SECONDS", 1)
+
+
+@pytest.mark.usefixtures("quick_pings")  # before the robot, which begins with them
+@pytest.mark.parametrize("place", ["live", "sensors/camera"])
+async def test_a_client_that_stands_still_gives_its_place_back(robot: Robot, place: str) -> None:
+    """A frozen tab, or a program at a breakpoint: what waits for it does not leave, and its connection stays open."""
+    robot.camera.publish(bytes(1_000_000), clock.now())
+    async with robot.connect(place, page=await robot.page(), max_queue=1, ping_interval=None) as socket:
+        if place == "live":
+            await _hello(socket, rate=30)
+        else:
+            await socket.send('{"want":{"color":"raw"},"wait_ms":0}')
+        socket.transport.pause_reading()
+        for guest in robot.web.door.guests.values():
+            guest.setsockopt(SOL_SOCKET, SO_SNDBUF, 4096)
+        assert robot.web.connections.browsers()
+        await until(lambda: not robot.web.connections.browsers())
+        socket.transport.abort()
 
 
 # ---------------------------------------------------------------- the assistant's question

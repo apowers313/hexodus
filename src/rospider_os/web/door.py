@@ -18,6 +18,7 @@ from typing import Any
 
 import h11
 from uvicorn.protocols.http.h11_impl import H11Protocol
+from uvicorn.protocols.websockets.websockets_sansio_impl import WebSocketsSansIOProtocol
 
 from rospider_os import clock
 from rospider_os.messages.common import Speaker
@@ -129,6 +130,14 @@ class Protocol(H11Protocol):
     def connection_lost(self, exc: Exception | None) -> None:
         super().connection_lost(exc)
         self._unset_keepalive_if_required()  # the library leaves it when the visitor was cut off, and it holds all this
+
+
+class WebSocketProtocol(WebSocketsSansIOProtocol):
+    def keepalive_timeout(self) -> None:
+        """A client that does not answer has gone or stands still. The library waits until it has taken what is on its
+        way to it, which may be never; so its connection ends here."""
+        super().keepalive_timeout()
+        self.transport.abort()
 
 
 def local_listener(path: Path, door: Door) -> Listener:
