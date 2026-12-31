@@ -56,7 +56,7 @@ def test_the_real_gh_and_our_part_refuse_everything_else(computer: Computer) -> 
         "another workflow": real(computer, bundle, {"workflow": ".github/workflows/release.yml"}),
         "a branch and not the tag": real(computer, bundle, {"ref": "refs/tags/v{version}"}),
         "a false owner": real(computer, bundle, {}, hint="somebody/cli"),
-        "the service for private repositories": real(computer, other_service, {}),
+        "a signature of another kind": real(computer, other_service, {}),
         "not in the public log": real(computer, json.dumps(not_logged), {}),
         "no signature": real(computer, "", {}),
     }.items():
@@ -64,6 +64,51 @@ def test_the_real_gh_and_our_part_refuse_everything_else(computer: Computer) -> 
     # gh compares names only, and so accepts this one.
     clone = real(computer, bundle, {"repositories": ["1518876204"]})
     assert clone == "Signed by GitHub, but built from cli/cli, which is not this project."
+
+
+def test_the_delivered_keys_do_not_hold_those_of_the_service_for_private_repositories(tmp_path: Path) -> None:
+    """It writes no public log. gh is asked for just what that service has signed here, so only the keys are missing."""
+    if not GH.exists():
+        pytest.skip("needs tools/setup")
+    [archive] = GH.glob("*.tar.gz")
+    (tmp_path / "it.sigstore.json").write_text(SIGNED.read_text().splitlines()[0])
+    command = ["unshare", "--map-root-user", "--net", GH / "gh", "attestation", "verify", archive, "--owner", "cli",
+        "--bundle", tmp_path / "it.sigstore.json", "--predicate-type", "https://in-toto.io/attestation/release/v0.2",
+        "--cert-identity", "https://dotcom.releases.github.com",
+        "--custom-trusted-root", TREE / "host/files/usr/lib/rospider-host/trusted-root.jsonl"]  # fmt: skip
+    done = subprocess.run(command, capture_output=True, text=True)
+    assert done.returncode == 1 and 'no custom verifier found for issuer "GitHub, Inc."' in done.stderr, done.stderr
+
+
+def test_the_renewed_keys_are_used_until_others_are_delivered(computer: Computer) -> None:
+    bundle = SIGNED.read_text().splitlines()[1]
+    delivered = computer.place.lib / "trusted-root.jsonl"
+    newer = delivered.read_text()
+    log = json.loads(bundle)["verificationMaterial"]["tlogEntries"][0]["logId"]["keyId"]
+    root = json.loads(newer)
+    older = json.dumps({**root, "tlogs": [one for one in root["tlogs"] if one["logId"]["keyId"] != log]}) + "\n"
+
+    delivered.write_text(older)
+    assert real(computer, bundle, {}) == origin.NOT_OURS
+    origin.renew(computer.place, newer)
+    assert isinstance(real(computer, bundle, {}), dict)
+
+    origin.renew(computer.place, older)  # long ago
+    assert real(computer, bundle, {}) == origin.NOT_OURS
+    delivered.write_text(newer)  # by a newer host/install, or a newer system
+    assert isinstance(real(computer, bundle, {}), dict)
+    origin.renew(computer.place, newer)
+    assert len(list(computer.place.host_var.glob("trusted-root*"))) == 1
+
+
+def test_keys_that_cannot_be_read_are_not_the_fault_of_the_signature(computer: Computer) -> None:
+    bundle = SIGNED.read_text().splitlines()[1]
+    keys = computer.place.lib / "trusted-root.jsonl"
+    for damaged in ("", "half", "half\n"):
+        keys.write_text(damaged)
+        assert "cannot check signatures" in str(real(computer, bundle, {}))
+    keys.unlink()
+    assert "cannot check signatures" in str(real(computer, bundle, {}))
 
 
 OURS = "https://github.com/apowers313/hexodus"

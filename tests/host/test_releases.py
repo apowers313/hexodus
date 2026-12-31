@@ -25,7 +25,7 @@ import pytest
 from tests.host.conftest import STAND_IN, Computer
 
 from patience import HANG
-from rospider_host import HOST, releases, trial, update
+from rospider_host import HOST, origin, releases, trial, update
 from rospider_host.__main__ import main as command
 from rospider_host.releases import UNITS, Failed, Notes, Releases
 from rospider_os.messages import Refusal, parse
@@ -816,7 +816,7 @@ def test_the_keys_of_sigstore_are_renewed_or_the_last_ones_stay(
     shop("1.3.0")
     if roots is not None:
         (computer.place.lib / "roots").write_text("".join(json.dumps(root) + "\n" for root in roots))
-    file = computer.place.host_var / "trusted-root.jsonl"
+    file = origin.renewed(computer.place)
     for before in (None, "last good"):
         if before:
             file.write_text(json.dumps({"tlogs": [before]}))
