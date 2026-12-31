@@ -129,10 +129,11 @@ def forward(speed: float) -> TwistStamped:
 
 def test_state_topics(bridge: Launched, robot: FakeRobot, program: Program) -> None:
     joints, commanded = program.listen("joint_states", JointState), program.listen("commanded_joint_states", JointState)
+    tilt = program.listen("imu/data", Imu)
     imu, odom = program.listen("imu/data_raw", Imu), program.listen("odom", Odometry)
     battery = program.listen("battery_state", BatteryState, kept=True)
     joy, tell = program.listen("joy", Joy), program.listen("diagnostics", DiagnosticArray)
-    wait_until(lambda: len(joints) > 60 and battery and tell and len(imu) > 100 and len(odom) > 30)
+    wait_until(lambda: len(joints) > 60 and battery and tell and tilt and len(imu) > 100 and len(odom) > 30)
     robot.guard.gamepad = g.Gamepad(taken=time.monotonic(), axes=[0.5], buttons=[True, False])
     wait_until(lambda: joy)
     assert list(joy[-1].buttons) == [1, 0]
@@ -145,7 +146,8 @@ def test_state_topics(bridge: Launched, robot: FakeRobot, program: Program) -> N
     assert stamps == sorted(stamps) and abs(stamps[-1] - time.time()) < 1
     assert imu[-1].orientation_covariance[0] == -1 and imu[-1].header.frame_id == "imu_link"
     assert odom[-1].header.frame_id == "odom" and odom[-1].child_frame_id == "base_link"
-    assert battery[-1].voltage == pytest.approx(11.4) and math.isnan(battery[-1].percentage)
+    assert battery[-1].voltage == pytest.approx(11.4) and battery[-1].percentage == pytest.approx(0.48)
+    assert tilt[-1].orientation.y == pytest.approx(math.sin(0.05)) and tilt[-1].header.frame_id == "imu_link"
     notes = {s.name: s for s in tell[-1].status}
     assert notes.keys() >= {"guard", "bridge", "sensor scan", "sensor camera"}
     assert notes["sensor camera"].message == "Not asked, because nobody listens."

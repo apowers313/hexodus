@@ -13,6 +13,12 @@
      "title": "Judged",
      "type": "number"
     },
+    "charge": {
+     "maximum": 100,
+     "minimum": 0,
+     "title": "Charge",
+     "type": "integer"
+    },
     "taken": {
      "minimum": 0,
      "title": "Taken",

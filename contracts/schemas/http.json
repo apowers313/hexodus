@@ -13,6 +13,12 @@
      "title": "Judged",
      "type": "number"
     },
+    "charge": {
+     "maximum": 100,
+     "minimum": 0,
+     "title": "Charge",
+     "type": "integer"
+    },
     "taken": {
      "minimum": 0,
      "title": "Taken",
@@ -250,6 +256,29 @@
     "reason"
    ],
    "title": "ControlEnd",
+   "type": "object"
+  },
+  "DisplayText": {
+   "additionalProperties": false,
+   "description": "POST display: the second line of the robot's small display, in place of its name and address.",
+   "properties": {
+    "text": {
+     "pattern": "^[ -~]{0,18}$",
+     "title": "Text",
+     "type": "string"
+    },
+    "seconds": {
+     "default": 10,
+     "exclusiveMinimum": 0,
+     "maximum": 3600,
+     "title": "Seconds",
+     "type": "number"
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "title": "DisplayText",
    "type": "object"
   },
   "ErrorBody": {
@@ -683,6 +712,12 @@
     },
     "signal": {
      "title": "Signal",
+     "type": "integer"
+    },
+    "bars": {
+     "maximum": 4,
+     "minimum": 1,
+     "title": "Bars",
      "type": "integer"
     },
     "addresses": {

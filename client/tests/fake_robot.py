@@ -88,6 +88,7 @@ class FakeRobot:
         self.clients: list[Client] = []
         self.received: list[dict[str, Any]] = []
         self.stops_by_http: list[str] = []
+        self.displayed: list[tuple[str, float]] = []
         self.sensor_connections = 0
         self._numbers = 0
         self._ready = threading.Event()
@@ -262,11 +263,12 @@ class FakeRobot:
             "force": self.force,
             "posture": self.posture,
             "supply": "on",
+            "tilt": [-0.05, 0.1],
             "playing": self.playing,
             "last_stop": self.last_stop,
             "warnings": [{"code": "battery_low"}],
             "cannot": {"stand": "stopped"} if self.last_stop else {},
-            "battery": {"voltage": 11.4},
+            "battery": {"voltage": 11.4, "charge": 48},
             "imu": [[now - 0.02, 0.0, 0.1, 0.0, 0.0, 0.0, 9.8], [now - 0.01, 0.0, 0.1, 0.0, 0.0, 0.0, 9.8]],
             "moved": self.moved,
             "gripped": self.holds_something,
@@ -421,8 +423,18 @@ class FakeRobot:
                 return Response(self._info().model_dump_json(), media_type="application/json")
             if path == "robot/urdf":
                 return Response(self.urdf, media_type="application/xml")
-            assert path == "stop"
+            if path == "computer":
+                about: dict[str, Any] = {
+                    "title": "Test", "up": 60.0, "clock_set": True, "temperature": 61.0, "load": 0.3,
+                    "memory": [2e9, 4e9], "storage": [18e9, 29e9],
+                    "network": {"name": "home", "signal": -54, "bars": 4, "addresses": []},
+                }  # fmt: skip
+                return Response(json.dumps(about), media_type="application/json")
             body = await request.json()
+            if path == "display":
+                self.displayed.append((body["text"], body["seconds"]))
+                return Response(status_code=204)
+            assert path == "stop"
             self.stops_by_http.append(body["reason"])
             self._stop({"kind": "program", "name": "program"}, body["reason"])
             return Response(status_code=204)

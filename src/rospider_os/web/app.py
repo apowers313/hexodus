@@ -20,7 +20,7 @@ from starlette.exceptions import HTTPException
 from starlette.requests import HTTPConnection
 from starlette.websockets import WebSocketDisconnect
 
-from rospider_os import __version__, paths, robotfile, settings
+from rospider_os import __version__, clock, paths, robotfile, settings
 from rospider_os.messages import Message, Refusal, explain
 from rospider_os.messages import http as bodies
 from rospider_os.messages.guard import State
@@ -69,6 +69,7 @@ class Web:
         self.live = Live(paths.guard_socket("web"), self.shared)
         self.sensors = Sensors(self.robot.sensor)
         self.computer = Computer(self.info.board, own)
+        self.own_text_until = 0.0  # as long as the display shows a text of somebody else
         self.stops = StopList(own / "stops.json")
         self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot, self.shared.cleared))
         self.update_socket = paths.run_dir() / "update.sock"
@@ -355,6 +356,13 @@ def _robot_routes(app: FastAPI, web: Web) -> None:
         """The computer in the robot."""
         return _json(await asyncio.to_thread(web.computer.info))
 
+    @app.post(f"{API}/display", status_code=204, openapi_extra=_takes(bodies.DisplayText))
+    async def display(_: PageOrProgram, request: Request) -> None:
+        """Shows a text on the robot's small display for some seconds, in place of its name and address."""
+        body = await _body(request, bodies.DisplayText)
+        web.own_text_until = clock.now() + body.seconds if body.text else 0.0
+        await web.shared.show(body.text)
+
     @app.post(f"{API}/stop", status_code=204, openapi_extra=_takes(bodies.StopRequest, required=False))
     async def stop(who: Reader, request: Request) -> None:
         """Stop. Answered when the stop is latched, which is before the robot is at rest."""
@@ -567,7 +575,14 @@ async def _own_mistake(_: Request, __: Exception) -> Response:
 def _openapi(app: FastAPI) -> dict[str, Any]:
     """FastAPI does not see the bodies, because we read them ourselves after the sign-in."""
     made = get_openapi(title=app.title, version=app.version, routes=app.routes, separate_input_output_schemas=False)
-    taken = [bodies.Login, bodies.ComputerName, bodies.NewPassword, bodies.StopRequest, bodies.Calibration]
+    taken = [
+        bodies.Login,
+        bodies.ComputerName,
+        bodies.NewPassword,
+        bodies.StopRequest,
+        bodies.Calibration,
+        bodies.DisplayText,
+    ]
     models = [(model, "validation") for model in (*taken, bodies.InstallUpdate)]
     _, more = models_json_schema(cast("Any", models), ref_template="#/components/schemas/{model}")
     made["components"]["schemas"] |= more["$defs"]
