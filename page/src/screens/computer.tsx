@@ -20,20 +20,25 @@ function useMeters(): [Meters | undefined, string] {
   const [wrong, setWrong] = useState('');
   useEffect(() => {
     let ended = false;
+    let asking = false; // over a weak Wi-Fi an answer may take longer than the time to the next question
     const ask = () => {
-      if (document.hidden) return;
-      api.meters().then(
-        (m) => {
-          if (ended) return;
-          for (const { key, track } of [...mainMeters(m), ...moreMeters(m, info).flatMap((g) => g.meters)])
-            if (track !== undefined) history.readMeter(key, m.now, track);
-          setNow(m);
-          setWrong('');
-        },
-        (error: unknown) => {
-          if (!ended) setWrong(said(error));
-        },
-      );
+      if (document.hidden || asking) return;
+      asking = true;
+      void api
+        .meters()
+        .then(
+          (m) => {
+            if (ended) return;
+            for (const { key, track } of [...mainMeters(m), ...moreMeters(m, info).flatMap((g) => g.meters)])
+              if (track !== undefined) history.readMeter(key, m.now, track);
+            setNow(m);
+            setWrong('');
+          },
+          (error: unknown) => {
+            if (!ended) setWrong(said(error));
+          },
+        )
+        .finally(() => (asking = false));
     };
     ask();
     const timer = setInterval(ask, EVERY * 1000);
