@@ -142,7 +142,7 @@ class Check:
             await self._leave(problem.halt)
         except (ConnectionError, TimeoutError, LineTooLong):
             self.ended = "The safety program stopped answering. The robot settles by itself."
-        self._judge()
+        await asyncio.to_thread(self._judge)  # it computes too long for a program that answers pages meanwhile
         self.doing, self.left = "", 0
 
     async def _course(self) -> None:
