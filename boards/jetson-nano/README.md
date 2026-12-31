@@ -8,7 +8,8 @@
 | Release, from `deploy/build-release` | Built on the robot in 22 minutes, 189 MB |
 | Whole system, from `card/build-system` and `card/put-on-spare` | Built on the robot in 6 minutes, written in 1.5. All programs run 25 s after the start. `tests/board/check.py`: all good |
 | Whole new card from `card/make-image` | The partitions were made in a file on an x86 computer, with smaller sizes for the two systems. No card was made |
-| New starter, `starter/init` | An earlier version with the same steps is in use |
+| New starter, `starter/init`, which takes the other system when one cannot be read | Tried in a test on a computer. An earlier version, without that, is in use |
+| Check of the file system at every start, SSH keys after a first start that was cut off | Tried with this kernel in an emulated computer. Not on the robot |
 
 Measured with four busy processes beside all readers, 60 s:
 
@@ -69,9 +70,13 @@ sudo boards/jetson-nano/card/put-on-spare
 sudo systemctl reboot
 ```
 
-It works only while the running system is the good one, because it erases the other. A minute after a healthy start that is so; `journalctl -u mark-good` tells it. It writes to the partition that is not running, and copies network, keys, settings, releases and calibration. Recordings stay on the old partition. The new system is tried once. If it is healthy for a minute, it becomes the good one. Otherwise the next start uses the old one; switch the robot off and on if it hangs longer than two minutes.
+It works only while the running system is the good one, because it erases the other. A minute after a healthy start that is so, at most ten when the network is late; `journalctl -u mark-good` tells it. It writes to the partition that is not running, and copies network, keys, settings, releases and calibration. Recordings stay on the old partition. The new system is tried once. If it is healthy after a minute, it becomes the good one. Otherwise the next start uses the old one, also when you switched the robot off before that minute was over. If it hangs longer than five minutes, switch the robot off and on.
 
-To choose by hand: `sudo mount /mnt/rescue`, then write `system-a` or `system-b` into `/mnt/rescue/good`.
+To choose by hand, in one go. **Never switch the robot off while `/mnt/rescue` is mounted**: the old kernel in the Nano's built-in memory may then refuse the card.
+
+```sh
+sudo sh -c 'mount /mnt/rescue; echo system-a > /mnt/rescue/good; umount /mnt/rescue'
+```
 
 ## The GPU part of our own programs
 

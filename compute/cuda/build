@@ -11,3 +11,4 @@ mkdir -p "$1"
 "${NVCC:-nvcc}" ${CXX:+-ccbin "$CXX"} -std=c++17 -O3 -shared -Xcompiler -fPIC,-fvisibility=hidden \
   -Wno-deprecated-gpu-targets -gencode "arch=compute_$arch,code=sm_$arch" \
   -o "$1/librospider_compute_cuda.so" "$here/features.cu"
+sync "$1/librospider_compute_cuda.so" "$1" # the power switch may be next

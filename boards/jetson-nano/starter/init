@@ -1,7 +1,7 @@
 #!/bin/busybox sh
 # The first program on the card. The Nano's built-in memory loads its old kernel, which runs this as process 1 from the
 # first partition. It loads the kernel of the chosen system and hands the computer over to it. If anything fails, or the
-# new system does not switch the watchdog off within 60 s, the board resets and starts again.
+# new system does not switch the watchdog off within 180 s, the board resets and starts again.
 b=/bin/busybox
 say() { echo "starter: $*" > /dev/kmsg; }
 fail() {
@@ -26,38 +26,47 @@ if [ -s /try ]; then
   $b mv /try /tried && $b sync && system=$try
 fi
 case $system in system-a | system-b) ;; *) system=system-a ;; esac
-say "system $system"
 
 part() { # the device of the partition with this name
   for entry in /sys/class/block/*/uevent; do
-    $b grep -q "^PARTNAME=$system\$" $entry && $b sed -n 's#^DEVNAME=#/dev/#p' $entry && return
+    $b grep -q "^PARTNAME=$1\$" $entry && $b sed -n 's#^DEVNAME=#/dev/#p' $entry && return
   done
 }
-waited=0
-until device=$(part) && [ -b "$device" ]; do
-  waited=$((waited + 1))
-  [ $waited -gt 100 ] && fail "no $system"
-  $b sleep 0.2
-done
+load() { # reads the kernel of this system and gets it ready to take over. False when anything of that fails
+  say "system $1"
+  waited=0
+  until device=$(part "$1") && [ -b "$device" ]; do
+    waited=$((waited + 1))
+    [ $waited -gt 100 ] && say "no $1" && return 1
+    $b sleep 0.2
+  done
+  $b mount -t ext4 -o ro "$device" /run/system || { say "cannot open $device"; return 1; }
+  $b cp /run/system/boot/Image /run/Image && $b cp /run/system/boot/start.dtb /run/start.dtb &&
+    line=$($b cat /run/system/boot/cmdline) && [ -n "$line" ] || { say "cannot read the kernel of $1"; line=; }
+  $b umount /run/system
+  [ -n "$line" ] &&
+    /sbin/kexec -l /run/Image --dtb=/run/start.dtb --command-line="root=PARTLABEL=$1 $line" &&
+    [ "$($b cat /sys/kernel/kexec_loaded)" = 1 ]
+}
 $b mkdir -p /run
-$b mount -t tmpfs tmpfs /run && $b mkdir /run/system && $b mount -t ext4 -o ro "$device" /run/system || fail "mount $device"
-$b cp /run/system/boot/Image /run/Image && $b cp /run/system/boot/start.dtb /run/start.dtb &&
-  line="root=PARTLABEL=$system $($b cat /run/system/boot/cmdline)" || fail "read the kernel"
-$b umount /run/system
-/sbin/kexec -l /run/Image --dtb=/run/start.dtb --command-line="$line" || fail "load the kernel"
-[ "$($b cat /sys/kernel/kexec_loaded)" = 1 ] || fail "the kernel is not loaded"
+$b mount -t tmpfs tmpfs /run && $b mkdir -p /run/system || fail "no memory for the kernel"
+other=system-a
+[ $system = system-b ] || other=system-b
+# A system that a power cut has damaged leaves the other one. /good stays: only a healthy system writes its name there.
+load $system || load $other || fail "neither system can be started"
 say "handing over"
 $b sync
 echo 1 > /proc/sys/kernel/sysrq
 echo u > /proc/sysrq-trigger
 $b sleep 1
-# The second watchdog on the chip resets the board in 60 s. The new system switches it off: starter-watchdog-off.service.
+# The second watchdog on the chip resets the board in 180 s, which leaves a new system time to repair its file system. The
+# system switches it off: starter-watchdog-off.service. The number must stay below 256.
 set_word() { $b devmem "$1" 32 "$2"; }
 set_word 0x6000512C 0xC45A
 set_word 0x60005128 2
 set_word 0x60005060 0
 set_word 0x60005060 $((250000 | 1 << 31 | 1 << 30))
-set_word 0x60005120 $((5 | 60 << 4 | 1 << 15))
+set_word 0x60005120 $((5 | 180 << 4 | 1 << 15))
 set_word 0x60005128 1
 /sbin/kexec -e
 fail "the handover returned"
