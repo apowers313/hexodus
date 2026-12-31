@@ -385,6 +385,18 @@
       "within": {
        "title": "Within",
        "type": "number"
+      },
+      "leg": {
+       "default": null,
+       "maxProperties": 3,
+       "minProperties": 3,
+       "patternProperties": {
+        "^[a-z][a-z0-9_]{0,39}$": {
+         "type": "number"
+        }
+       },
+       "title": "Leg",
+       "type": "object"
       }
      },
      "required": [

@@ -58,6 +58,8 @@ class SelfCheck:
             raise Refused("held_by_other", text, holder=state.holder)
         if state.status == "stopped":
             raise Refused("stopped", "The robot is stopped. Clear the stop first.")
+        if state.status == "settling":
+            raise Refused("busy", "The robot is still coming to rest. Try again in a moment.")
         if state.posture != "lying":
             raise Refused("wrong_posture", "The robot must lie on the floor. Let it lie down first.")
         lines, hello = await connect(self._guard, WebHello(t="hello", v=1, kind="program", name=NAME))
@@ -80,15 +82,17 @@ class SelfCheck:
         finally:
             await close()  # without a connection there is no control: the robot settles and lies down
             self._last = self._report(check, running=False)
-            self._check = None
+            try:
+                await asyncio.to_thread(
+                    files.write, self._path, self._last.model_dump_json(indent=1, exclude_none=True)
+                )
+            except OSError as error:
+                log.warning("The result of the self-check cannot be stored: %s", error)
+            self._check = None  # last, so that a page that hears of the end can count on what is stored
         log.info("The self-check is over. %s", check.ended or "All servos were tried")
         for servo in self._last.servos:
             if servo.result == "attention":
                 log.warning("Self-check, %s: %s", servo.title, servo.text)
-        try:
-            await asyncio.to_thread(files.write, self._path, self._last.model_dump_json(indent=1, exclude_none=True))
-        except OSError as error:
-            log.warning("The result of the self-check cannot be stored: %s", error)
 
     def _report(self, check: Check, *, running: bool) -> bodies.SelfCheck:
         return bodies.SelfCheck(

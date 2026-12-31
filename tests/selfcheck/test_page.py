@@ -45,6 +45,7 @@ def test_it_ends_when_no_page_looks_and_when_somebody_presses_stop() -> None:
         page.http.post("stop").raise_for_status()
         until(lambda: not asked(page)["running"], 3)
         assert "Somebody stopped the robot" in str(asked(page)["ended"])
+        until(lambda: page.state["status"] == "stopped")
         assert page.http.post("self-check").json()["error"]["code"] == "stopped"
 
 

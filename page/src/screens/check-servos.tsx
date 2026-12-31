@@ -43,13 +43,14 @@ function Result({ check }: { check: SelfCheck }) {
       <h2>Last check{check.time && `, ${timeText(Date.parse(check.time))}`}</h2>
       {check.ended && <p>{check.ended}</p>}
       <p role="status">
-        {[
-          bad.length > 0 && `${bad.length} ${bad.length > 1 ? 'need' : 'needs'} attention`,
-          `${good} good`,
-          missed.length > 0 && `${missed.length} not checked`,
-        ]
-          .filter(Boolean)
-          .join(', ')}
+        {check.servos.length > 0 &&
+          [
+            bad.length > 0 && `${bad.length} ${bad.length > 1 ? 'need' : 'needs'} attention`,
+            `${good} good`,
+            missed.length > 0 && `${missed.length} not checked`,
+          ]
+            .filter(Boolean)
+            .join(', ')}
       </p>
       {check.notes.map((note) => (
         <p key={note}>{note}</p>
@@ -144,7 +145,7 @@ export function CheckServos() {
       ) : (
         <p>{state?.status === 'stopped' ? 'Clear the stop first.' : 'The robot must lie down first.'}</p>
       )}
-      {check.servos.length > 0 && <Result check={check} />}
+      {(check.servos.length > 0 || check.ended) && <Result check={check} />}
     </>
   ); // prettier-ignore
 }
