@@ -110,16 +110,44 @@ def test_the_gripper_holds_what_it_closes_on_and_opens_again() -> None:
     assert servos.commanded[GRIPPER] == pytest.approx(OPEN)
 
 
-def test_the_gripper_closes_on_when_the_thing_is_gone() -> None:
+def test_the_gripper_closes_on_when_the_thing_gives_way_at_once() -> None:
     servos = Servos(OPEN + 0.4 * (CLOSED - OPEN))
+    while not servos.go(wish({GRIPPER: CLOSED}), 1).gripped:
+        assert servos.round < 100
+    servos.thing = OPEN + 0.5 * (CLOSED - OPEN)  # soft
     assert servos.go(wish({GRIPPER: CLOSED}), 60).gripped
-    servos.thing = OPEN + 0.42 * (CLOSED - OPEN)  # a soft thing gives way: held further in
-    assert servos.go(wish({GRIPPER: CLOSED}), 60).gripped
+    assert (servos.commanded[GRIPPER] - servos.thing) * CLOSING == pytest.approx(GRIP.squeeze)
+
+
+@pytest.mark.parametrize(
+    "order", [CLOSED, OPEN + 0.6 * (CLOSED - OPEN)]
+)  # the page's target ends a little past the thing
+def test_the_gripper_stays_when_the_thing_slips_out_until_it_gets_an_order(order: float) -> None:
+    """Every wish names the angle asked for last. A walk or a pose, however much later, closed the jaws on a finger."""
+    servos = Servos(OPEN + 0.4 * (CLOSED - OPEN))
+    assert servos.go(wish({GRIPPER: order}), 60).gripped
+    held = servos.commanded[GRIPPER]
     servos.thing = CLOSED
-    plan = servos.go(wish({GRIPPER: CLOSED}), 60)
-    assert plan.done
-    assert not plan.gripped
+    assert not servos.go(wish({GRIPPER: order}), 60).gripped
+    other = {GRIPPER: order, LIMB[0]: STANDING[LIMB[0]] + 0.3}  # an order for the arm
+    assert servos.go(wish(other, 0.3), 60).done
+    assert servos.commanded[LIMB[0]] == pytest.approx(STANDING[LIMB[0]] + 0.3)
+    assert servos.commanded[GRIPPER] == held
+    servos.go(wish(other | {GRIPPER: (held + CLOSED) / 2}), 2)  # an order for the gripper: as gripper() sends it
+    assert servos.go(wish(other | {GRIPPER: CLOSED}), 60).done
     assert servos.commanded[GRIPPER] == pytest.approx(CLOSED)
+
+
+def test_empty_jaws_that_were_pressed_apart_do_not_close_again() -> None:
+    servos = Servos()
+    servos.go(wish({GRIPPER: CLOSED}), 60)
+    servos.thing = CLOSED + 0.2 * (OPEN - CLOSED)  # a finger
+    assert servos.go(wish({GRIPPER: CLOSED}), 60).gripped
+    yielded = servos.commanded[GRIPPER]
+    assert (yielded - servos.thing) * CLOSING == pytest.approx(GRIP.squeeze)
+    servos.thing = CLOSED
+    assert not servos.go(wish({GRIPPER: CLOSED}), 60).gripped
+    assert servos.commanded[GRIPPER] == yielded
 
 
 def test_the_gripper_closes_slower_than_it_opens() -> None:

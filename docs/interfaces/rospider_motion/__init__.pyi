@@ -72,6 +72,7 @@ class Wish:                                          # complete: joints a client
     joints: Mapping[str, float]
     within: float
     until: Until | None = None
+    leg: Mapping[str, float] = ...                   # three joints of one leg that moves alone; empty: all stand
 @dataclass(frozen=True)
 class WayPoint:
     seconds: float                                   # from the start of the ending, increasing, the last at most max_ending

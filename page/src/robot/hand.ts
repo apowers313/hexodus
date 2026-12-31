@@ -55,8 +55,14 @@ interface Corner {
 }
 
 const MARGIN = 0.01; // meters around the robot's own boxes
-const LEG_ROOM: [number, number][] = [[0.035, 0.035], [0.035, 0.045], [0.045, 0.055]]; // prettier-ignore
+// Meters from the line of a leg at the beginning and end of hip, upper and lower leg. A leg is 26 mm thick and swings while
+// it walks, so its line grows thicker to the foot. For the middle line of the arm, and for the corners of what it is made of.
+type Room = [number, number][];
+const LEG_ROOM: Room = [[0.035, 0.035], [0.035, 0.045], [0.045, 0.055]]; // prettier-ignore
+const CORNER_ROOM: Room = [[0.015, 0.02], [0.02, 0.045], [0.045, 0.04]]; // prettier-ignore
+const MOST_ROOM = Math.max(...LEG_ROOM.flat(), ...CORNER_ROOM.flat()) ** 2;
 const FLOOR = 0.004;
+const KEPT = 0.101; // radians of roll and pitch together that a walk leaves alone; leaning back counts double
 const LOW = 0.03; // with the hand lower than this over the floor the robot walks slowly
 
 /** The arm of this robot, if it is built as the page can lead it: a base that turns, three joints that tilt, all upright at 0. */
@@ -232,8 +238,9 @@ function cornersOf(hand: Hand, q: Angles): Vec[] {
     return [hand.x + r * cos - aside * sin, hand.y + r * sin + aside * cos, from.z + far * Math.cos(f) + over * Math.sin(f)];
   });
 } // prettier-ignore
-export const handLow = (hand: Hand, q: Angles, body: Body) =>
-  Math.min(...cornersOf(hand, q).map((p) => overFloor(p, body))) < LOW;
+export const lowest = (hand: Hand, q: Angles, body: Body) =>
+  Math.min(...cornersOf(hand, q).map((p) => overFloor(p, body)));
+export const handLow = (hand: Hand, q: Angles, body: Body) => lowest(hand, q, body) < LOW;
 
 /** What the arm would touch, and how deep. */
 export function touches(hand: Hand, q: Angles, around: Around, body: Body = around.body): Map<string, number> {
@@ -241,7 +248,12 @@ export function touches(hand: Hand, q: Angles, around: Around, body: Body = arou
   const see = (part: string, deep: number) => {
     if (deep > (deepest.get(part) ?? 0)) deepest.set(part, deep);
   };
-  const legs = hand.legs.map((leg, i) => legLines(leg, around.feet[i] ?? leg.hip, around.body, body));
+  const lines = hand.legs.flatMap((leg, i) =>
+    legLines(leg, around.feet[i] ?? leg.hip, around.body, body).map(([a, b], k) => {
+      const d: Vec = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      return { part: `The hand would hit the ${leg.title}`, k, a, d, long: d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1 };
+    }),
+  );
   const solid = (p: Vec, less: number) => {
     for (const { name, low, high } of hand.boxes) {
       const aside = Math.min(p[0] - low[0], high[0] - p[0], p[1] - low[1], high[1] - p[1]);
@@ -249,18 +261,23 @@ export function touches(hand: Hand, q: Angles, around: Around, body: Body = arou
     }
     see('The hand is at the floor', FLOOR - overFloor(p, body));
   };
-  for (const p of cornersOf(hand, q)) solid(p, MARGIN);
+  const swing = (p: Vec, room: Room) => {
+    for (const { part, k, a, d, long } of lines) {
+      const [x, y, z] = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+      const t = Math.max(0, Math.min(1, (x * d[0] + y * d[1] + z * d[2]) / long));
+      const far = (x - t * d[0]) ** 2 + (y - t * d[1]) ** 2 + (z - t * d[2]) ** 2;
+      if (far > MOST_ROOM) continue; // this runs a thousand times for one step of a hand that is barred
+      const [thick, end] = room[k] ?? [0, 0];
+      see(part, mix(thick, end, t) - Math.sqrt(far));
+    }
+  };
+  for (const p of cornersOf(hand, q)) {
+    solid(p, MARGIN);
+    swing(p, CORNER_ROOM);
+  }
   for (const p of pointsOf(hand, q)) {
     solid(p, 0);
-    legs.forEach((lines, i) => {
-      lines.forEach(([a, b], k) => {
-        const d: Vec = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        const v: Vec = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
-        const t = between((v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1), [0, 1]);
-        const [thick, end] = LEG_ROOM[k] ?? [0, 0]; // a leg swings while it walks, so its line grows thicker to the foot
-        see(`The hand would hit the ${hand.legs[i]?.title ?? 'leg'}`, mix(thick, end, t) - Math.hypot(v[0] - t * d[0], v[1] - t * d[1], v[2] - t * d[2]));
-      });
-    });
+    swing(p, LEG_ROOM);
   }
   return deepest;
 } // prettier-ignore
@@ -271,6 +288,21 @@ export function worse(hand: Hand, to: Angles, from: Angles, around: Around, body
   if (!now.size) return '';
   const was = touches(hand, from, around, before);
   return [...now].find(([part, deep]) => deep > (was.get(part) ?? 0) + 1e-6)?.[0] ?? '';
+}
+/**
+ * What a walk would bring the hand into, deeper than now, by the way it leads the body. The legs cannot walk in every pose
+ * they can stand in: a walk leads a body that leans more than KEPT toward level and toward the middle of its height, how
+ * far depends on the walk. So all the way is looked at. test_legged.py holds the gait to it.
+ */
+export function sinks(hand: Hand, q: Angles, around: Around, body: Body, middle: number): string {
+  if (Math.abs(body.roll) + Math.max(body.pitch, -2 * body.pitch) <= KEPT) return '';
+  const height = Math.min(body.height, middle);
+  for (const roll of [body.roll, 0])
+    for (const pitch of [body.pitch, 0]) {
+      const hits = worse(hand, q, q, around, { height, roll, pitch }, body);
+      if (hits) return hits;
+    }
+  return '';
 }
 
 // ---------------------------------------------------------------- how the hand goes

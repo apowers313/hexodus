@@ -5,7 +5,7 @@ import type { RobotInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import type { Motion, Path, Wish } from '../robot/live.ts';
 import {
-  type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, mix, slide, standing, wayTo, worse,
+  type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, mix, sinks, slide, standing, wayTo, worse,
 } from '../robot/hand.ts'; // prettier-ignore
 import { angle, poseNow, poseTitle } from '../robot/moves.ts';
 import type { Session } from '../robot/session.ts';
@@ -80,6 +80,7 @@ const PARTS = ['height', 'roll', 'pitch'] as const;
 const FULL: Path = [1, 0.6, 1.3]; // how a walk at full speed is drawn
 
 const CLOSE = 'The hand is close to the floor: walking slowly';
+const LEVELS = 'Walking levels the body a little. Raise the hand first.';
 const PAUSED = 'Video paused: one step at a time';
 const REST = 'The arm waits until the feet are down';
 const FIRST = 'The robot must stand still once before that';
@@ -654,6 +655,16 @@ export class Controls {
     const ways = (['x', 'y', 'turn'] as const).map((a) => Math.sign(axis.get(a) ?? 0)) as Path;
     const parts = this.steering ? (this.steering.map((v, k) => between(v / (FULL[k] ?? 1), [-1, 1])) as Path) : ways;
     if (!parts.some(Boolean)) return undefined;
+    const q = this.armNow();
+    const body = this.bodyNow();
+    const [low, high] = this.info.pose_limits.height ?? [];
+    if (q && body && this.hand && this.around && low !== undefined && high !== undefined) {
+      if (sinks(this.hand, q, this.around, body, (low + high) / 2)) {
+        this.limit(LEVELS);
+        this.run = null;
+        return undefined;
+      }
+    }
     // every walk begins slowly, so a short press is the same small step at every speed
     const share = this.share(parts[0] < 0 || (!this.steering && this.now() - since < SHORT));
     wish.velocity = parts.map((v, k) => v * share * (top[k] ?? 0)) as Path;

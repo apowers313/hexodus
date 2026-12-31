@@ -50,7 +50,7 @@ from rospider_bridge.guard import Guard
 from rospider_bridge.sensors import Stream, Topic, heard
 from rospider_client.errors import OutOfLimits, Refused
 from rospider_client.order import walk_end
-from rospider_client.path import JointPath, shortest
+from rospider_client.path import WITHIN, JointPath, shortest
 from rospider_os import __version__, errors, paths, settings
 from rospider_os.messages import Refusal, explain
 from rospider_os.messages.guard import (
@@ -653,7 +653,8 @@ class Bridge:
             slowly = command.velocity and 0 < command.velocity[0] < joint.speed
             speed = command.velocity[0] if slowly else joint.speed
             needed = shortest({name: target}, start, self._robot.joints) if name in start else 0.0
-            path = self._path([(max(needed * joint.speed / speed, self._robot.round_seconds), {name: target})], [name])
+            # Long enough that another angle goes first: motion takes the same one again for no order
+            path = self._path([(max(needed * joint.speed / speed, 2 * WITHIN), {name: target})], [name])
         except NotAPath as error:
             self.node.get_logger().warning(f"{GRIPPER}: {error}")
             return Outcome("bad_path"), result

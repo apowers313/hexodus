@@ -223,3 +223,14 @@ def test_it_carries_a_block(close: Callable[[Control], None]) -> None:
         assert robot.witness.state["gripped"]
         distance = world.data.joint("block").qpos[:3] - world.data.body("gripper_tip").xpos
         assert float(abs(distance).max()) < 0.04
+        jaws = [joint.name for joint in robot.robot.joint].index("gripper")
+        held = robot.witness.state["commanded"][jaws]
+        with robot.hardware.lock:  # a person takes it out
+            block.qpos[:3] = [1.0, 1.0, 0.05]
+            block.qvel[:] = 0
+        until(lambda: not robot.witness.state["gripped"])
+        control.pose(height=0.10)  # says nothing about the gripper
+        control.walk(forward=0.05, seconds=2)
+        assert robot.witness.state["commanded"][jaws] == pytest.approx(held, abs=1e-3)
+        assert not control.gripper(0.0)
+        assert robot.witness.state["commanded"][jaws] == pytest.approx(-0.5, abs=1e-3)

@@ -3,17 +3,20 @@ import { FakeRobot } from '../fake/robot.ts';
 import type { RobotInfo } from '../src/contract/http.ts';
 import {
   type Angles,
+  type Body,
   chain,
   DEG,
   handOf,
   legLines,
+  lowest,
+  sinks,
   slide,
   standing,
   touches,
   wayTo,
   worse,
 } from '../src/robot/hand.ts';
-import { outward, place, type Place, readUrdf } from '../src/robot/shape.ts';
+import { inward, outward, place, type Place, readUrdf } from '../src/robot/shape.ts';
 import { ROSPIDER, SMALL } from './line.ts';
 
 const made = (folder = ROSPIDER) => {
@@ -151,6 +154,57 @@ describe('the hand', () => {
             }
           }
   });
+  it('stops before camera or jaws are inside a leg, led one joint after the other from straight up', () => {
+    const { hand, around, angles, info, shape } = all();
+    const legs = info.legs.flatMap((leg) => leg.joints.map((n) => shape.joints.find((j) => j.name === n)?.child ?? ''));
+    const moving = shape.solids.filter((s) => /^(limb_(wrist|roll)|gripper|camera)/.test(s.link));
+    const walls = shape.solids.filter((s) => legs.includes(s.link));
+    expect([moving.length, walls.length].every((n) => n > 5)).toBe(true);
+    /** how deep any point of the hand lies in the box of a leg, as both are drawn */
+    const deepest = (q: Angles) => {
+      const places = place(shape, q);
+      const grid = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1];
+      let deep = 0;
+      for (const { link, at, half } of moving)
+        for (const x of grid)
+          for (const y of grid)
+            for (const z of grid) {
+              const own: [number, number, number] = [at[0] + x * half[0], at[1] + y * half[1], at[2] + z * half[2]];
+              const p = outward(places.get(link) as Place, own);
+              for (const w of walls) {
+                const seen = inward(places.get(w.link) as Place, p);
+                deep = Math.max(
+                  deep,
+                  Math.min(...([0, 1, 2] as const).map((i) => w.half[i] - Math.abs(seen[i] - w.at[i]))),
+                );
+              }
+            }
+      return deep;
+    };
+    const joints = [hand.yaw, ...hand.tilts, hand.roll ?? ''];
+    for (const [gripper, ...goal] of [
+      [-0.45, 1.21, -1.12, -1.31, -0.52, -1.79], // the camera would be 8 mm inside the left front leg
+      [1.06, -1.28, -0.67, -1.52, -1.11, -0.08], // the left jaw 15 mm inside the right front hip
+      [0.81, 1.07, -0.69, -1.69, 0.19, 0.63],
+      [1.2, -1.81, -0.7, -1.82, -0.47, -0.11],
+      [0.63, 1.58, -1.19, -1.39, -0.38, -1.3],
+    ] as [number, ...number[]][]) {
+      let q: Angles = { ...angles, ...info.poses.straight_up, gripper };
+      let why = '';
+      joints.forEach((n, i) => {
+        const steps = Math.ceil(Math.abs((goal[i] ?? 0) - (q[n] ?? 0)) / (0.75 * DEG)) || 1;
+        const by = ((goal[i] ?? 0) - (q[n] ?? 0)) / steps;
+        for (let k = 0; k < steps; k++) {
+          const to = { ...q, [n]: (q[n] ?? 0) + by };
+          const hits = worse(hand, to, q, around);
+          why ||= hits;
+          if (!hits) q = to;
+        }
+      });
+      expect(why, goal.join(' ')).toMatch(/^The hand would hit the (left|right) (front|middle) leg$/);
+      expect(deepest(q), goal.join(' ')).toBeLessThan(0.001);
+    }
+  });
   it('finds a way from every stored position to every other, and touches nothing on it', () => {
     const { hand, around, angles, info } = all();
     for (const [one, from] of Object.entries(info.poses))
@@ -163,8 +217,8 @@ describe('the hand', () => {
     const { hand, around, angles, info } = all();
     const [yaw, s, e, w] = [hand.yaw, ...hand.tilts];
     // the hand hangs beside the front left leg, low; the other side of the robot is the goal
-    const low = { ...angles, [yaw]: 1.2, [s]: -0.9, [e]: -1.0, [w]: -0.6 };
-    const found = wayTo(hand, low, { ...info.poses.look_ahead, [yaw]: -1.2, [s]: -0.9, [e]: -1.0, [w]: -0.6 }, around);
+    const low = { ...angles, [yaw]: 1.3, [s]: -0.9, [e]: -1.0, [w]: -0.6 };
+    const found = wayTo(hand, low, { ...info.poses.look_ahead, [yaw]: -1.3, [s]: -0.9, [e]: -1.0, [w]: -0.6 }, around);
     expect(found.way).toHaveLength(2);
     expect(found.way?.[0]?.[s]).toBe(0);
     const roof = {
@@ -185,6 +239,37 @@ describe('the hand', () => {
     expect([...touches(hand, at(0.2), around).keys()].length).toBeGreaterThan(0);
     expect(worse(hand, at(0.25), at(0.2), around)).not.toBe('');
     expect(worse(hand, at(0.15), at(0.2), around)).toBe('');
+  });
+});
+describe('a walk from a strongly tilted body', () => {
+  const { hand, around, angles } = all();
+  const reach = (over: number, body: Body) => {
+    let q: Angles = { ...angles, ...all().info.poses.reach_forward };
+    for (let k = 0; k < 2000; k++) {
+      const next = slide(hand, (n) => n, q, { r: 0, z: -0.002 }, 90 * DEG, { ...around, body }, DT);
+      if (!next.q || lowest(hand, next.q, body) < over) break;
+      q = next.q;
+    }
+    return q;
+  };
+  it('is barred where the hand would come to the floor when the body goes back toward level', () => {
+    const back = { height: 0.125, roll: 0, pitch: -0.15 };
+    // also with the hand higher than the page calls close to the floor
+    for (const over of [0.006, 0.035]) expect(sinks(hand, reach(over, back), around, back, 0.0925)).toBe('The hand is at the floor'); // prettier-ignore
+    expect(sinks(hand, { ...angles, ...all().info.poses.look_ahead }, around, back, 0.0925)).toBe('');
+  });
+  it('is free with the arm in every stored position, however the body stands', () => {
+    for (const [name, pose] of Object.entries(all().info.poses))
+      for (const height of [0.06, 0.0925, 0.125])
+        for (const roll of [-0.15, 0, 0.15])
+          for (const pitch of [-0.15, 0, 0.15])
+            expect(sinks(hand, { ...angles, ...pose }, around, { height, roll, pitch }, 0.0925), `${name} ${height} ${roll} ${pitch}`).toBe(''); // prettier-ignore
+  });
+  it('is free from a body that a walk leaves as it is', () => {
+    for (const pitch of [0, 0.1, -0.05]) {
+      const body = { height: 0.11, roll: 0, pitch };
+      expect(sinks(hand, reach(0.006, body), around, body, 0.0925)).toBe('');
+    }
   });
 });
 describe('height and tilt', () => {

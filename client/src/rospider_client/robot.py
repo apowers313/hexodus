@@ -385,7 +385,8 @@ class Control:
         if not 0 <= opening <= 1:
             raise OutOfLimits(f"The gripper opens from 0, closed, to 1, open; not to {opening:g}.", name, (0.0, 1.0))
         with self._movement(self._rest):
-            self._move({name: closed + opening * (wide - closed)}, 0)
+            # Long enough that another angle goes first: motion takes the same one again for no order
+            self._move({name: closed + opening * (wide - closed)}, 2 * WITHIN)
             return bool(self._link.state["gripped"])
 
     # ------------------------------------------------------------ 2 stream
@@ -404,7 +405,8 @@ class Control:
     ) -> Velocity:
         """One wish for the whole robot, valid for half a second: call it 5 to 30 times a second.
 
-        What is not named keeps its last target. `within`: seconds in which the joints get there.
+        What is not named keeps its last target. When a thing slipped out of the gripper, the same angle again does not
+        move it; another one does. `within`: seconds in which the joints get there.
         Returns the speed the robot accepted."""
         wish: Wish = {"velocity": [float(forward), float(left), float(turn)], "within": within}
         if pose := {k: float(v) for k, v in (("height", height), ("roll", roll), ("pitch", pitch)) if v is not None}:
