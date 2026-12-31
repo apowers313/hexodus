@@ -50,7 +50,6 @@ test.describe('driving', () => {
   for (const [what, event] of [
     ['loses the focus', 'blur'],
     ['is resized', 'resize'],
-    ['goes away', 'pagehide'],
   ] as const)
     test(`the wish ends when the window ${what}`, async ({ page, server }) => {
       await page.keyboard.down('w');
@@ -61,6 +60,16 @@ test.describe('driving', () => {
       await page.waitForTimeout(300);
       expect(server.robot.status).toBe('ready');
     });
+  test('the wish ends when the page goes away, and control goes back', async ({ page, server }) => {
+    await page.keyboard.down('w');
+    await expect.poll(() => server.robot.status).toBe('moving');
+    await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+    await expect.poll(() => moving(server.robot.status)).toBe(false);
+    await expect.poll(() => server.robot.holder).toBeUndefined();
+    await page.keyboard.down('w'); // still the same press, now only a repeat
+    await page.waitForTimeout(300);
+    expect(moving(server.robot.status)).toBe(false);
+  });
   test('a hold outlives a moment in which the robot is busy', async ({ page, server }) => {
     await holdMouse(page, 'Hold to lie down');
     await page.waitForTimeout(300);
