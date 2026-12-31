@@ -18,7 +18,7 @@ export function Lidar() {
   return (
     <div className="view" onWheel={(e) => setZoom((z) => Math.min(2, Math.max(0, z - Math.sign(e.deltaY))))}>
       <AroundPicture reading={reading} zoom={ZOOM[zoom]} />
-      <aside className="side">
+      <aside>
         <div className="two">
           <Button act={() => setZoom(zoom - 1)} why={zoom ? '' : 'This is the widest view'}>
             Zoom out

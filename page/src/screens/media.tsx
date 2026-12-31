@@ -11,12 +11,11 @@ import { RecordVideo } from '../ui/video.tsx';
 const kindText = (file: MediaFile) => (file.kind === 'video' ? 'Video' : 'Picture');
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** `name`: the one to show first, from the address */
+/** `name`: the one that is shown, from the address; without one the newest */
 export function Media({ name }: { name: string }) {
-  const { live, confirm, info, recorder } = useApp();
+  const { live, confirm, info, recorder, go } = useApp();
   const [list, setList] = useState<MediaList>();
   const [trouble, setTrouble] = useState('');
-  const [chosen, setChosen] = useState(name);
   const [ticked, setTicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const load = useCallback(
@@ -25,8 +24,12 @@ export function Media({ name }: { name: string }) {
         (now) => {
           setList(now);
           setTrouble('');
+          return now.files;
         },
-        (e: unknown) => setTrouble(messageOf(e)),
+        (e: unknown) => {
+          setTrouble(messageOf(e));
+          return undefined;
+        },
       ),
     [],
   );
@@ -37,16 +40,17 @@ export function Media({ name }: { name: string }) {
   }, [load, now]);
 
   const files = list?.files ?? [];
-  const one = files.find((f) => f.name === chosen) ?? files[0];
+  const one = name ? files.find((f) => f.name === name) : files[0];
+  const show = (file: MediaFile) => go(`/media/${file.name}`);
   const picked = files.filter((f) => ticked.includes(f.name) && f.name !== now);
   const take = () => {
     setBusy(true);
     void api
       .takePicture()
       .then(
-        (file) => {
-          setChosen(file.name);
-          return load();
+        async (file) => {
+          await load();
+          show(file);
         },
         (e: unknown) => setTrouble(messageOf(e)),
       )
@@ -61,7 +65,8 @@ export function Media({ name }: { name: string }) {
         const failed = results.find((r) => r.status === 'rejected');
         if (!failed) live.note('Deleted');
         setTicked([]);
-        await load();
+        const [left] = (await load()) ?? [];
+        if (left && gone.some((f, i) => f === one && results[i]?.status === 'fulfilled')) show(left);
         if (failed) setTrouble(messageOf(failed.reason)); // after the list, which takes older troubles away
       });
     });
@@ -119,7 +124,7 @@ export function Media({ name }: { name: string }) {
                       }
                     />
                   </label>
-                  <button type="button" onClick={() => setChosen(f.name)}>
+                  <button type="button" onClick={() => show(f)}>
                     <img src={coverUrl(f.name)} alt="" loading="lazy" width={80} height={50} />
                     <span>{f.name === now ? 'Video, being recorded' : kindText(f)}</span>
                     <span className="soft">{f.seconds === undefined ? '' : clock(f.seconds)}</span>
@@ -133,6 +138,7 @@ export function Media({ name }: { name: string }) {
           !trouble && <p className="none">{list ? 'Nothing saved yet' : 'Loading...'}</p>
         )}
       </section>
+      {!one && files.length > 0 && <p className="detail">This robot has no such picture or video</p>}
       {one && (
         <section className="detail" aria-label="Chosen">
           <h1>{`${kindText(one)} ${whenText(one.time)}`}</h1>

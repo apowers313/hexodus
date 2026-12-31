@@ -355,7 +355,7 @@ export class FakeServer {
     };
     try {
       if (!path.startsWith('/api/')) {
-        const file = extname(path) ? path.slice(1) : 'index.html';
+        const file = extname(path) && !path.startsWith('/media/') ? path.slice(1) : 'index.html'; // as web/app.py does
         this.asked.add(file);
         let bytes: Buffer | string | undefined =
           this.files[file] ?? (await readFile(new URL(file, DIST)).catch(() => undefined));

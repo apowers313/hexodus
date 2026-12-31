@@ -1,5 +1,5 @@
 // Pictures and videos: the robot keeps them, the page takes, shows, downloads and deletes them.
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, plays, test } from './setup.ts';
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
@@ -114,4 +114,50 @@ test('a video is still shown as recorded while the connection is bad', async ({ 
   await asked;
   await page.waitForTimeout(500);
   await expect(item).toBeVisible();
+});
+
+test('the address names the picture that is shown, and Back leaves Media', async ({ page, open, server }) => {
+  await open('/', 'media');
+  await page.getByRole('navigation', { name: 'Screens' }).getByText('Media').click();
+  const heading = page.getByRole('region', { name: 'Chosen' }).getByRole('heading');
+  await inMedia(page).nth(0).getByRole('checkbox').check();
+  await inMedia(page).nth(3).getByRole('button').click();
+  const third = server.media[3]?.name ?? '';
+  await expect(page).toHaveURL(`${server.url}/media/${third}`);
+  await expect(heading).toHaveText('Picture Time not set');
+  await expect(inMedia(page).nth(0).getByRole('checkbox')).toBeChecked(); // looking at one keeps what is ticked
+  await page.reload();
+  await expect(heading).toHaveText('Picture Time not set');
+  await inMedia(page).nth(2).getByRole('button').click();
+  await page.goBack();
+  await expect(page).toHaveURL(`${server.url}/`);
+  await page.goto(`${server.url}/media/${third}`);
+  await button(page, 'Delete...').click();
+  await yes(page);
+  await expect(page).toHaveURL(`${server.url}/media/${server.media[0]?.name}`);
+  await page.goto(`${server.url}/media/${third}`);
+  await expect(page.getByText('This robot has no such picture or video')).toBeVisible();
+});
+
+test('on Camera each answer stands under its button, and a row leads to aiming', async ({ page, open }) => {
+  await open('/camera', 'lying');
+  await button(page, 'Take picture').click();
+  await button(page, 'Record video').click();
+  const place = async (text: Locator) => {
+    const box = await text.boundingBox();
+    if (!box) throw new Error('not shown');
+    return box.y;
+  };
+  const order = [
+    button(page, 'Take picture'),
+    page.getByText('Picture saved on the robot'),
+    button(page, 'Open in Media'),
+    page.getByText('Recording video,'),
+  ];
+  for (const text of order) await expect(text).toBeVisible();
+  const ys: number[] = [];
+  for (const text of order) ys.push(await place(text));
+  expect(ys).toEqual([...ys].sort((a, b) => a - b));
+  await page.getByRole('button', { name: /^Aim the camera/ }).click();
+  await expect(page).toHaveURL(/\/arm$/);
 });

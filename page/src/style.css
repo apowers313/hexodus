@@ -397,8 +397,9 @@ i {
 
 .menulist {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 2px 8px;
+  width: 100%;
 }
 main {
   grid-area: main;
@@ -1069,6 +1070,8 @@ canvas {
   margin: 0;
   display: grid;
   place-content: center;
+  justify-items: center;
+  gap: 14px;
   font-size: 16px;
   font-weight: 600;
 }
@@ -1125,9 +1128,6 @@ canvas {
   text-decoration: underline;
   text-underline-offset: 3px;
   font-size: 14px;
-}
-.menulist {
-  width: 100%;
 }
 
 /* ---------- first contact ---------- */
@@ -1583,7 +1583,7 @@ div.line:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(250px, 24vw, 340px);
 }
-.view > .side {
+.view > aside {
   border-left: 1px solid var(--line);
   padding: 16px;
   display: grid;
@@ -1797,17 +1797,18 @@ td.act {
   flex-wrap: wrap;
   gap: 6px 26px;
 }
-.figs div {
+.figs .val {
   display: grid;
+  text-align: left;
 }
-.figs span {
+.figs i {
   font-size: 13px;
+  font-style: normal;
   color: var(--soft);
 }
-.figs b,
-.figs b span {
+.figs span {
   font-size: 18px;
-  color: var(--ink);
+  font-weight: 700;
 }
 .chart {
   width: 100%;
@@ -1943,6 +1944,14 @@ td.act {
 }
 .media .shot {
   aspect-ratio: 8 / 5;
+  width: 100%;
+  max-height: max(200px, calc(100dvh - 330px)); /* the buttons under it stay in the window */
+}
+@media (min-width: 961px) {
+  .media .detail {
+    position: sticky;
+    top: 16px;
+  }
 }
 .media .shot img {
   object-fit: contain;
@@ -2187,13 +2196,13 @@ td.act {
     height: 240px;
   }
   .pane.aro,
-  .view > .side {
+  .view > aside {
     border: 0;
   }
-  .menulist {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    width: 100%;
+  #pop:has(.menulist) {
+    width: min(560px, calc(100vw - 16px));
+    max-height: calc(100dvh - 90px);
+    padding: 44px 8px 8px;
   }
   .menulist button {
     min-height: 36px;
@@ -2367,7 +2376,10 @@ td.act {
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
-.computer summary {
+details[open] > * + * {
+  margin-top: 10px;
+}
+summary {
   min-height: 44px;
   display: list-item;
   align-content: center;

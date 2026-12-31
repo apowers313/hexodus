@@ -33,7 +33,7 @@ export function Camera() {
         {show !== 'depth' && <CameraPicture reading={video} />}
         {show !== 'color' && <DepthPicture reading={depth} every={every} at={at} setAt={setAt} />}
       </div>
-      <aside className="side">
+      <aside>
         {deep && (
           <div>
             <Seg
@@ -67,7 +67,7 @@ export function Camera() {
           </Row>
         </div>
         <div className="lines">
-          {info.joints.some((j) => j.direct) && <LinkRow label="Arm" value={limbText(app)} to="/arm" />}
+          {info.joints.some((j) => j.direct) && <LinkRow label="Aim the camera" value={limbText(app)} to="/arm" />}
           <LinkRow label="Media" to="/media" />
         </div>
       </aside>
