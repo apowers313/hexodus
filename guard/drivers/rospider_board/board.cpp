@@ -33,6 +33,7 @@ constexpr double kAnswerLate = 0.010;     // on top of that: reports in front of
 constexpr int kLongestMove = 100;         // ms; safe to finish when the computer dies (rule 4)
 constexpr double kShowAgain = 10;         // a display line whose packet was lost must not stay wrong
 constexpr int kBrakes = 3;                // sets of targets that Stop may send without an answer (9.2)
+constexpr double kMostVolts = 20;         // more than any pack for these servos has: a damaged report
 constexpr double kSupplyVolts = 4.5;      // below it no servo works, by its stored limit; 3.4 V come from USB alone
 
 constexpr std::array<std::uint8_t, kWhats> kReads = {kReadPosition, kReadTemperature, kReadVoltage,
@@ -259,6 +260,7 @@ void RospiderBoard::let_go(const JointSet& joints, const LimpPermit& /*permit*/)
 }
 
 void RospiderBoard::forget(const JointSet& joints) {
+  if (held_back_) held_back_->leave_out(joints);  // a target from before would make a limp servo hold again
   for (JointIndex j = 0; j < servos_.size(); ++j)
     if (joints[j]) servos_[j].count = -1;
 }
@@ -345,6 +347,7 @@ void RospiderBoard::on_stop_button(std::uint8_t event, EventSink& out) {
 void RospiderBoard::on_battery(int millivolts, EventSink& out) {
   const Time now = clock_.now();
   const double volts = millivolts / 1000.0;
+  if (volts > kMostVolts) return;
   if (volts >= kSupplyVolts) {
     out.supply(Supply::on);
     out.battery(volts, now);
@@ -373,7 +376,7 @@ void RospiderBoard::on_answer(std::span<const std::uint8_t> payload, EventSink& 
         break;
       }
       case What::voltage:
-        if (raw >= 2000 && raw <= 20000) value = raw / 1000.0;
+        if (raw >= 2000 && raw <= 1000 * kMostVolts) value = raw / 1000.0;
         break;
       case What::temperature:
         if (raw >= 1 && raw <= 150) value = raw;

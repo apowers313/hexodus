@@ -148,6 +148,7 @@ class Core final : public EventSink {
   // Holds every joint where it is (10.3, rule 2). One outside its limits is taken only to lie down, or to stand up from
   // lying (rule 9).
   bool adopt_targets(Refusal& why, bool to_lie_down, Time now);
+  bool does_without(JointIndex joint) const;
   void arm(const Holder& holder, Time now);
   void wake(JointIndex joint);
   JointSet spare(Time now);
@@ -206,9 +207,9 @@ class Core final : public EventSink {
     const Refusal why = refuse_by_state(action);
     return why ? why : refuse_by_rules(action);
   }
-  Refusal refuse_by_state(Action action) const;  // before the lease and the age of a command are looked at
-  Refusal refuse_by_rules(Action action) const;  // after that
-  Refusal refuse_holding() const;                // reasons not to make limp servos hold
+  Refusal refuse_by_state(Action action) const;    // before the lease and the age of a command are looked at
+  Refusal refuse_by_rules(Action action) const;    // after that
+  Refusal refuse_holding(bool to_lie_down) const;  // reasons not to make limp servos hold
 
   // state.cpp: what clients are told
   void answer(ClientNumber client, const std::optional<std::int64_t>& id, nlohmann::json more, Time now);
@@ -306,6 +307,7 @@ class Core final : public EventSink {
   };
   std::optional<OffCode> off_code_;
   JointSet letting_go_;
+  JointSet released_;  // told to let go, and no target since
   Time let_go_again_ = 0;
   int let_go_tries_ = 0;
   JointSet known_;                 // joints with a last target
@@ -329,6 +331,7 @@ class Core final : public EventSink {
   JointSet fell_silent_;                   // the same for a single servo
   std::optional<JointIndex> asked_first_;  // this servo must answer before the next round
   Time asked_at_ = 0;
+  int unanswered_ = 0;     // such questions since the last round
   JointSet asked_;         // since the last round
   JointSet unheard_;       // did not answer the last time it was asked
   JointSet known_silent_;  // since they last answered this was acted on

@@ -28,7 +28,10 @@ struct JointHealth {
   std::optional<Time> lost_since;  // the first of the answers in a row that got lost or came too late
   bool answered = false;           // ever, since the guard started
   bool should_hold = false;        // a target was sent and it was not told to let go
-  bool warm = false;               // above the lower limit, and until it is a little below it
+  bool let_go = false;             // it was told to, and has got no target since
+  // Told to let go and silent since: it counts as limp until it says that it holds.
+  bool taken_as_limp() const { return let_go && failures >= 3; }
+  bool warm = false;  // above the lower limit, and until it is a little below it
 
   void forget_silence() {
     failures = 0;

@@ -31,6 +31,7 @@ The first release, 0.1.0.
   - Two computers of one kind get two names: "Linux computer" and "Linux computer 2".
   - Display and system check say when another computer in the network has the same name.
   - The part with the gripper is called the arm. Names in programs stay: `limb_yaw`, `rest_limb`, `limb_controller/follow_joint_trajectory`.
+- A robot with a servo that does not answer stops, lies down once and lets go. You can also ask it to lie down. A calibration of the tilt sensor that was not taken at rest is refused.
 - Nothing has to be calibrated. **Set level** on the page is there for repairs. It replaced a calibration by hand: `JointCalibration`, `Calibration.joints` and `JointInfo.zero` are gone.
 - A robot that stands with nobody in control lies down after 60 seconds. `lie_down_after` in the owner's settings changes that: 10 to 600.
 - The robot warns when its battery is below 10 percent. Set another percentage under **Settings**, **Robot settings**, or as `battery_warning` in the owner's settings: 5 to 50. When it refuses to walk and lies down for its battery does not change with it.

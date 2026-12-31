@@ -285,14 +285,18 @@ std::optional<JointIndex> Core::doubtful(Time now) const {
   return silent;
 }
 
-// True: the round waits, for some milliseconds, until that servo has answered. When nothing comes it goes on: the rules
-// for a silent board and for silent servos are part of it.
+// True: the round waits, for some milliseconds, until that servo has answered. When nothing comes to three questions it
+// goes on: a stop is part of it, and so are the rules for a silent board and for silent servos. The next round asks
+// again.
 bool Core::ask_first(Time now) {
   if (!started_ || now - std::max(board_last_, port_since_) > kBoardSilent || now - next_round_ > kBoardSilent) {
     asked_first_.reset();
     return false;
   }
   if (asked_first_ && now < asked_at_ + kAnswerWithin) return true;
+  if (asked_first_) ++unanswered_;
+  asked_first_.reset();
+  if (unanswered_ >= kSilentReadings) return false;
   asked_first_ = doubtful(now);
   if (!asked_first_) return false;
   asked_at_ = now;
@@ -303,7 +307,10 @@ bool Core::ask_first(Time now) {
 void Core::answered_first(const Reading& reading) {
   const JointIndex j = reading.joint;
   asked_first_.reset();
-  if (reading.lost) return;  // it is asked again
+  if (reading.lost) {  // it is asked again
+    ++unanswered_;
+    return;
+  }
   asked_.set(j);
   const bool missed = motion_missed_ || reading.taken - motion_last_ > kMotionLate;
   const bool holds = reading.value && health_.joint(j).holding != false;
@@ -392,6 +399,7 @@ void Core::begin_round(Time now, bool at_once) {
   round_at_once_ = false;
   in_round_ = true;
   asked_.reset();
+  unanswered_ = 0;
   rounds_.begin(now);
   for (auto& [number, client] : clients_) client.messages = 0;
 
@@ -410,6 +418,7 @@ void Core::begin_round(Time now, bool at_once) {
   JointSet moving;
   for (const SafeTargets::Target& target : safe.targets()) {
     health_.told_to_hold(target.joint, now);
+    released_.reset(target.joint);
     if (changed[target.joint]) player_.set_target(target.joint, target.angle);
     moving[target.joint] = std::abs(player_.targets()[target.joint] - before[target.joint]) > 1e-6;
   }
@@ -625,6 +634,15 @@ void Core::judge_joints(Time now) {
       unheard_.set(j);
     } else if (unheard_[j]) {  // it answers again, but what it was told meanwhile did not arrive
       unheard_.reset(j);
+      if (released_[j] && !joint.should_hold) {
+        JointSet one;
+        one.set(j);
+        driver_.let_go(one, LimpPermit{});
+        letting_go_.set(j);
+        let_go_again_ = now + kLetGoEvery;
+        let_go_tries_ = 0;
+        continue;
+      }
       const bool rests = status_ == Status::settling || status_ == Status::watching || status_ == Status::stopped;
       // One that only gives way a little under the weight keeps its target, or the robot would sink with each lost
       // answer.
@@ -689,6 +707,10 @@ void Core::judge_lying(Time now) {
     if (ending_program_ && status_ != Status::lying_down) ended_ = true;
     return;
   }
+  // What still holds was told a moment ago to let go: there is nothing to lie down.
+  JointSet hold;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) hold[j] = health_.joint(j).holding != false;
+  if (status_ != Status::lying_down && letting_go_.any() && (hold & ~letting_go_).none()) return;
   bool limb_only = false;
   const auto why = must_lie(now, limb_only);
   const bool asked = waiting_ && waiting_->what == Waiting::For::lie_down;  // it comes down for that
@@ -877,6 +899,7 @@ void Core::check_waiting(Time now) {
     for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
       const JointHealth& joint = health_.joint(j);
       if (joint.taken > *waiting_->reads_from) continue;
+      if (waiting_->what == Waiting::For::lie_down && does_without(j)) continue;
       if (!missing || joint.failures >= kSilentReadings) missing = j;
       if (joint.failures >= kSilentReadings) break;
     }
@@ -969,6 +992,11 @@ void Core::finish_waiting(Time now) {
   }
 }
 
+// A robot that some servos hold up comes down on those that answer, as when it lies down by itself.
+bool Core::does_without(JointIndex joint) const {
+  return health_.joint(joint).failures >= kSilentReadings && health_.force() != Force::limp;
+}
+
 bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   Angles angles = player_.targets();
   const bool lying = posture() == Posture::lying && !robot_.stand.empty();
@@ -976,6 +1004,7 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
     const Joint& joint = robot_.joints[j];
     const auto& measured = health_.joint(j).position;
     if (!measured) {
+      if (to_lie_down && does_without(j)) continue;
       why = {error::joint_silent, joint.name, {}, {}};
       return false;
     }
@@ -991,8 +1020,11 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
     angles[j] = inside;
   }
   player_.hold();
-  for (JointIndex j = 0; j < robot_.joints.size(); ++j) player_.set_target(j, angles[j]);
   known_ = all();
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    player_.set_target(j, angles[j]);
+    known_[j] = health_.joint(j).position.has_value();
+  }
   will_.off.reset();
   tilted_ = false;
   note_stop();
@@ -1000,6 +1032,7 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   to_pin_.reset();
   pinned_.reset();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    if (!known_[j]) continue;
     if (health_.joint(j).holding != true) wake(j);
     health_.told_to_hold(j, now);
     health_.clear_errors(j);  // they belong to the targets before
@@ -1282,6 +1315,7 @@ void Core::begin_lying(std::string_view why, double seconds, bool limb_only, Tim
     lose_control(why, std::nullopt, now);
   }
   cancel_waiting({error::busy, {}, {}, {}}, now);
+  if (why.empty() && std::exchange(will_.no_lying, false)) note_stop();  // somebody asked for it
   hold_everything();
   // A joint that was silent or held back catches up now. What it missed before is not a fault of this movement.
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) health_.clear_errors(j);
@@ -1384,6 +1418,7 @@ void Core::let_go(const JointSet& joints, Time now) {
   health_.told_to_let_go(joints);
   limiter_.forget(joints);
   letting_go_ = joints;
+  released_ |= joints;
   let_go_again_ = now + kLetGoEvery;
   let_go_tries_ = 0;
   to_pin_ &= ~joints;
@@ -1484,6 +1519,7 @@ bool Core::in_posture(const std::vector<Step>& list) const {
     for (const auto& [joint, angle] : step.joints)
       if (robot_.carrying[joint]) last[joint] = angle;
   for (const auto& [joint, angle] : last) {
+    if (health_.joint(joint).failures >= kSilentReadings) continue;  // where it is now it does not say
     const auto& position = health_.joint(joint).position;
     if (!position || std::abs(*position - angle) > robot_.posture_within) return false;
     any = true;
@@ -1494,13 +1530,23 @@ bool Core::in_posture(const std::vector<Step>& list) const {
 Posture Core::posture() const {
   if (stood_up_) {  // after a silence of the board not before every one of these servos said that it still holds
     for (JointIndex j = 0; j < robot_.joints.size(); ++j)
-      if (robot_.carrying[j] && !health_.joint(j).holding) return Posture::not_known;
+      if (robot_.carrying[j] && (!health_.joint(j).holding || health_.joint(j).taken_as_limp()))
+        return Posture::not_known;
     return Posture::standing;
   }
-  for (JointIndex j = 0; j < robot_.joints.size(); ++j)
-    if (robot_.carrying[j] && !health_.joint(j).position) return Posture::not_known;
+  // The last reading of a silent servo may be from before the robot lay down. While most of them answer, those tell
+  // whether it lies.
+  std::size_t silent = 0;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    if (!robot_.carrying[j]) continue;
+    if (health_.joint(j).failures >= kSilentReadings)
+      ++silent;
+    else if (!health_.joint(j).position)
+      return Posture::not_known;
+  }
+  if (2 * silent >= robot_.carrying.count() && silent > 0) return Posture::not_known;
   if (in_posture(robot_.lie_down)) return Posture::lying;
-  if (in_posture(robot_.stand)) return Posture::standing;
+  if (in_posture(robot_.stand)) return silent > 0 ? Posture::not_known : Posture::standing;
   return Posture::other;
 }
 

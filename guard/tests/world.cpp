@@ -107,6 +107,7 @@ void TestBoard::send(const SafeTargets& targets) {
 
 void TestBoard::begin_round(const SafeTargets& targets, const ReadOrder& wanted) {
   send(targets);
+  if (targets.targets().empty() && wanted.size() == 1) ++asked_before_round;
   answers_.clear();
   for (const Wanted& what : wanted) {
     if (static_cast<int>(answers_.size()) >= readings_in_round) break;
@@ -145,7 +146,7 @@ void TestBoard::let_go(const JointSet& joints, const LimpPermit& /*permit*/) {
   forget(joints);
   if (silent) return;
   for (JointIndex j = 0; j < servos.size(); ++j)
-    if (joints[j]) servos[j].holding = false;
+    if (joints[j] && !servos[j].silent) servos[j].holding = false;  // a silent one does not obey either
 }
 
 void TestBoard::forget(const JointSet& joints) {

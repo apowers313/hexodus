@@ -81,6 +81,7 @@ class TestBoard final : public BoardDriver {
   bool answers_lost = false;  // the servos answer, but it does not arrive in time
   std::array<double, 3> pull = {0, 0, 9.81};
   int opens = 0, brakes = 0, readings_in_round = 5;
+  int asked_before_round = 0;  // rounds of the driver that hold one question and nothing else
 
  private:
   void send(const SafeTargets& targets);
