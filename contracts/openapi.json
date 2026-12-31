@@ -378,6 +378,39 @@
     ]
    }
   },
+  "/api/v1/robot/model": {
+   "get": {
+    "summary": "Get Model",
+    "description": "What the robot looks like, part by part, for the page: its form may change. Not every robot has one.",
+    "operationId": "get_model_api_v1_robot_model_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   }
+  },
   "/api/v1/computer": {
    "get": {
     "summary": "Get Computer",

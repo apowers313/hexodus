@@ -5,12 +5,14 @@ import { History } from './history.ts';
 import { Live, type Socket } from './live.ts';
 import { Recorder } from './media.ts';
 import { hold, isSilent } from './sensors.ts';
-import { readUrdf, type Shape } from './shape.ts';
+import { readUrdf, type Shape, withModel } from './shape.ts';
 import { type Fault, faultsNow, lost, sentence } from './words.ts';
 
 export interface Session {
   info: RobotInfo;
   shape: Shape | undefined;
+  /** the same with every part as it looks; a robot without such a drawing keeps the simple shapes. Asked for once */
+  look: () => Promise<Shape | undefined>;
   live: Live;
   history: History;
   recorder: Recorder;
@@ -47,6 +49,7 @@ export async function begin(told: Told): Promise<Session> {
     return new Promise(() => undefined);
   }
   const shape = await api.urdf().then(readUrdf, () => undefined);
+  let look: Promise<Shape | undefined> | undefined;
   const history = new History();
   const recorder = new Recorder();
   let faults: Fault[] = [];
@@ -127,6 +130,14 @@ export async function begin(told: Told): Promise<Session> {
   return {
     info,
     shape,
+    look: () =>
+      (look ??= api.model().then(
+        (drawn) => shape && withModel(shape, drawn),
+        () => {
+          look = undefined; // the next one who opens the model asks again
+          return shape;
+        },
+      )),
     live,
     history,
     recorder,

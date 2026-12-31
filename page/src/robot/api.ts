@@ -1,5 +1,6 @@
 // Requests to the robot under /api/v1.
 import type * as Http from '../contract/http.ts';
+import type { Drawn } from './shape.ts';
 
 export class Refused extends Error {
   readonly code: string;
@@ -47,6 +48,7 @@ export const api = {
   session: () => read<Http.SessionInfo>('session'),
   robot: () => read<Http.RobotInfo>('robot'),
   urdf: async () => (await ask('robot/urdf', {}, 10)).text(),
+  model: () => read<Drawn>('robot/model', 30),
   computer: () => read<Http.ComputerInfo>('computer'),
   meters: () => read<Http.Meters>('meters'),
   stops: () => read<Http.Stops>('stops'),

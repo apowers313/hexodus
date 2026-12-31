@@ -721,7 +721,10 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 - **"Model" above the drawing** shows the robot in three dimensions, for the question that the flat drawing
   leaves open: how does it stand or lie just now? It is a third way to show the same body, so it stands beside
   the other two and not in the navigation. The page always begins with the drawing.
-  - It is made from the boxes, cylinders and spheres of `robot.urdf` and moves by the *measured* angles. The
+  - It shows every visible part in its true size and place, from the `model.json` of the robot: sheets, boards, camera, lidar, gripper,
+    and each servo as a part of its own, darker than the metal around it. A click on a servo opens that servo, also where it is screwed
+    to the link before the one that it turns. A robot without that file is drawn from the boxes, cylinders and spheres of `robot.urdf`.
+  - It moves by the *measured* angles. The
     body leans as the tilt sensor says. The floor lies level under the lowest part; one square is 5 cm.
   - A part is striped when a joint between it and the body is only ordered to be there: not measured, or
     not for 1.8 s. When the order is not known either, the part is left out. A line below names the servos.
