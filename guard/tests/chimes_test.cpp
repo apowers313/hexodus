@@ -140,6 +140,27 @@ TEST_CASE("something is wrong: once, for a stop by the robot itself, never for o
   }
 }
 
+TEST_CASE("what is wrong is heard whole, also when a program at once moves the robot again") {
+  json settings = test_settings();
+  settings["chimes"]["something_wrong"] = {{0.0, 1000, 0.1}, {2.5, 1100, 0.1}};
+  Walking world(test_robot(), settings);
+  const auto makes = world.motion_makes;
+  world.motion_makes = nullptr;
+  for (int i = 0; i < 100 && world.status() != "stopped"; ++i) world.walk(0.05);
+  world.motion_makes = makes;
+  const auto id = world.page.next_id;
+  world.page.ask({{"t", "clear_stop"}});
+  REQUIRE(world.until([&] { return world.status() != "stopped"; }));  // it asks every servo first
+  world.page.tell({{"t", "release"}, {"lease", world.page.result(id)["lease"]}});
+  TestClient program = world.join(Door::ros);
+  program.take();
+  REQUIRE(program.ask({{"t", "lie_down"}})["ok"] == true);
+  REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 1));
+  REQUIRE(world.board.pitches() == std::vector<double>{1000});
+  world.run(5);
+  CHECK(world.board.pitches() == std::vector<double>{1000, 1100});
+}
+
 TEST_CASE("tilted while it says that it goes to sleep: that ends, and what is wrong is heard whole") {
   Walking world;
   world.page.ask({{"t", "release"}});
