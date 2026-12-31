@@ -589,3 +589,26 @@ test('the hand is led from the drawing of Arm too, and one joint by its button',
   await page.mouse.up();
   await ended(server, wishes);
 });
+
+test('a light button begins with the press of the mouse, and its click does nothing more', async ({
+  page,
+  open,
+  server,
+}) => {
+  const { robot } = server;
+  await open('/drive', 'standing');
+  await keepStanding(page);
+  const at = () => robot.measured[robot.index('gripper')] ?? 0;
+  const [closed, wide] = robot.info.joints[robot.index('gripper')]?.opening ?? [0, 0];
+  await expect(page.getByText('Open, Close, Level and positions: one press.')).toBeVisible();
+  for (const [name, end] of [
+    ['Open', wide],
+    ['Close', closed],
+  ] as const) {
+    await holdMouse(page, name);
+    await expect.poll(at).toBeCloseTo(end, 1); // the mouse is still down
+    await page.mouse.up();
+    await expect(page.locator('.going')).toHaveCount(0);
+    expect(at()).toBeCloseTo(end, 1);
+  }
+});

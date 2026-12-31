@@ -10,12 +10,15 @@ function ListDetail({
   tools,
   filter,
   none,
+  from,
   rows,
   detail,
 }: {
   tools?: ReactNode;
   filter?: ReactNode;
   none: string;
+  /** from when on the list counts */
+  from?: string;
   rows: { key: string; inner: ReactNode; on: boolean; pick: () => void }[];
   detail: ReactNode;
 }) {
@@ -24,6 +27,7 @@ function ListDetail({
       {tools && <div className="tools">{tools}</div>}
       <section className="list">
         {filter && <div className="filter">{filter}</div>}
+        {rows.length > 0 && from && <p className="soft filter">{from}</p>}
         {rows.length ? (
           <div className="lines">
             {rows.map((r) => (
@@ -69,6 +73,11 @@ export function Faults() {
   return (
     <ListDetail
       none={filter === 'now' ? 'No active faults' : 'No faults since this page opened'}
+      from={
+        filter === 'all'
+          ? `Since this page opened at ${timeText(history.since)}. For earlier faults, download the logs under Log.`
+          : undefined
+      }
       tools={
         <Seg
           label="Show"
@@ -126,6 +135,7 @@ export function Log() {
   return (
     <ListDetail
       none="Nothing happened since this page opened"
+      from={`Since this page opened at ${timeText(history.since)}. Before that, only stops are listed. The logs you can download hold the last 7 days.`}
       tools={
         <>
           <Seg

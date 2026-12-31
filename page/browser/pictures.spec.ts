@@ -64,8 +64,7 @@ test('a lidar that sends nothing is a fault as long as it lasts', async ({ page,
   server.robot.stalled.set('scan', server.robot.now);
   await expect(page.locator('.bar .fl')).toBeVisible();
   await page.getByRole('navigation', { name: 'Screens' }).getByText('Faults').click();
-  // another screen does not ask for scans, and so knows nothing of the lidar
-  await expect(page.locator('.bar .fl')).toHaveCount(0);
+  await expect(page.locator('.lines')).toContainText("Lidar isn't sending data"); // also where nobody draws it
   await page.getByRole('navigation', { name: 'Screens' }).getByText('Home').click();
   await expect(page.locator('.bar .fl')).toBeVisible();
   server.robot.stalled.delete('scan');

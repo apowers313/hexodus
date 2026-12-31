@@ -1,6 +1,6 @@
 // The frame every screen shares: the bar with Stop, the banner, the navigation, pop-overs and announcements.
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { blind, faultCount, lost, other, stateWords } from '../robot/words.ts';
+import { blind, faultCount, lost, other, stateWords, stopInfo } from '../robot/words.ts';
 import { clock } from '../robot/media.ts';
 import { type App, type Pop, useApp } from './app.ts';
 import { BannerLine, bannerNow, BannerPanel, isOpen } from './banner.tsx';
@@ -164,26 +164,33 @@ export function PopOver({ pop, close }: { pop: Pop; close: () => void }) {
   );
 }
 
+/** Said once: a number that changes in the text does not say it again. */
+function useSaid(key: string, text: string): string {
+  const [said, setSaid] = useState({ key, text });
+  if (said.key !== key) setSaid({ key, text });
+  return said.text;
+}
 /** What a screen reader says at once, and what it says when it has time. */
 function Announcements() {
-  const { view, faultList } = useApp();
+  const { view, faultList, info } = useApp();
   const link = lost(view);
   const failed = view.stop === 'fail';
-  const stopped = view.state?.status === 'stopped' && !view.stop;
+  const stop = view.stop ? null : stopInfo(view, info, faultList);
+  const stopped = stop !== null;
   const warning = faultList.find((f) => f.level === 'warning');
+  const caution = faultList.find((f) => f.level === 'caution');
   const [words] = [stateWords(view)[1]];
   const [key, text] = failed
     ? ['failed', 'Robot may still be moving. If it moves, turn off its power switch. The robot will drop.']
     : link
       ? ['lost', 'Connection lost']
-      : stopped
-        ? ['stopped', 'Stopped']
+      : stop
+        ? [stop.title, stop.title]
         : warning
           ? [warning.key, `Warning: ${warning.title}. ${warning.more}`]
           : ['', ''];
-  // said once: a number that changes in the text does not say it again
-  const [loud, setLoud] = useState({ key, text });
-  if (loud.key !== key) setLoud({ key, text });
+  const loud = useSaid(key, text);
+  const soft = useSaid(caution?.key ?? '', caution ? `Caution: ${caution.title}. ${caution.more}` : '');
   useEffect(() => {
     if (!failed) return;
     play('unconfirmed');
@@ -199,10 +206,13 @@ function Announcements() {
   return (
     <>
       <div className="sr" role="alert">
-        {loud.text}
+        {loud}
       </div>
       <div className="sr" role="status">
         {view.note?.text ?? words}
+      </div>
+      <div className="sr" role="status">
+        {soft}
       </div>
     </>
   );

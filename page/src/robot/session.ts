@@ -4,7 +4,7 @@ import { api } from './api.ts';
 import { History } from './history.ts';
 import { Live, type Socket } from './live.ts';
 import { Recorder } from './media.ts';
-import { feed, SCAN } from './sensors.ts';
+import { isSilent } from './sensors.ts';
 import { readUrdf, type Shape } from './shape.ts';
 import { type Fault, faultsNow, lost, sentence } from './words.ts';
 
@@ -73,8 +73,7 @@ export async function begin(told: Told): Promise<Session> {
       if (wrong && !refused) void api.settings().then((s) => (mistakes = s.mistakes), () => undefined); // prettier-ignore
       if (!wrong) mistakes = [];
       refused = wrong;
-      const scan = info.sensors.find((s) => s.kinds.includes('scan'));
-      faults = faultsNow(live.view, info, { mistakes, scanLacks: scan && feed(scan.name, SCAN).lacking() });
+      faults = faultsNow(live.view, info, { mistakes, silent: info.sensors.filter(isSilent).map((s) => s.name) });
       const { began } = history.readFaults(faults);
       if (began.length) told.faultsBegan(began);
       const release = live.view.hello?.release;
