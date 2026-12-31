@@ -1,0 +1,20 @@
+{
+ "channels": ["recorder.sock.in"],
+ "examples": [
+  {"name": "list", "error": null, "message": {"t": "list"}},
+  {"name": "picture", "error": null, "message": {"t": "picture"}},
+  {"name": "video until its end is asked for", "error": null, "message": {"t": "video"}},
+  {"name": "video of 30 seconds", "error": null, "message": {"t": "video", "seconds": 30}},
+  {"name": "end_video", "error": null, "message": {"t": "end_video"}},
+  {"name": "video_state", "error": null, "message": {"t": "video_state"}},
+  {"name": "delete", "error": null, "message": {"t": "delete", "name": "picture-000007-20261230T211405Z.jpg"}},
+  {"name": "delete a video from before the clock was set", "error": null, "message": {"t": "delete", "name": "video-000008-no-date.webm"}},
+  {"name": "a video longer than half an hour", "error": "bad_message", "message": {"t": "video", "seconds": 1801}},
+  {"name": "a video of no time", "error": "bad_message", "message": {"t": "video", "seconds": 0}},
+  {"name": "delete without a name", "error": "bad_message", "message": {"t": "delete"}},
+  {"name": "delete another file", "error": "bad_message", "message": {"t": "delete", "name": "../00000001-20261230T211405Z.mcap"}},
+  {"name": "delete with a wrong ending", "error": "bad_message", "message": {"t": "delete", "name": "picture-000007-20261230T211405Z.webm"}},
+  {"name": "unknown type", "error": "bad_message", "message": {"t": "rename"}},
+  {"name": "not JSON", "error": "bad_message", "text": "list"}
+ ]
+}

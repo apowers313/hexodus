@@ -210,10 +210,21 @@ class Store:
         when = max(0, round((item.now + self._offset) * 1e9))
         self._writer.add_message(self._channels[item.topic], when, item.data, when)
 
+    def room(self) -> int:
+        """Bytes that other things may still take without a loss for the recordings: these keep room to grow."""
+        return self._free(self._folder) - FREE - max(0, self._keep - self._total())
+
+    def _total(self) -> int:
+        sizes = dict[int, int]()
+        for path in self._folder.rglob("*.mcap"):
+            with contextlib.suppress(FileNotFoundError):  # called from another thread too, while old ones go
+                about = path.stat()
+                sizes[about.st_ino] = about.st_size
+        return sum(sizes.values())
+
     def _make_room(self) -> None:
         """The oldest go first. A file that is also set aside frees nothing, so the next one goes too."""
-        sizes = {s.st_ino: s.st_size for s in (p.stat() for p in self._folder.rglob("*.mcap"))}
-        total = sum(sizes.values())
+        total = self._total()
         for path in self._ring():
             if total <= self._keep:
                 return

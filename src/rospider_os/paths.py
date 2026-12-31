@@ -22,6 +22,16 @@ def web_socket() -> Path:
     return run_dir() / "web/api.sock"
 
 
+def recorder_socket() -> Path:
+    """The recorder for the web program: pictures and videos."""
+    return run_dir() / "recorder/recorder.sock"
+
+
+def media_dir() -> Path:
+    """Pictures and videos of the owner. The recorder writes there, the web program reads."""
+    return var_dir() / "recordings/media"
+
+
 def sensor_socket(name: str) -> Path:
     """The `socket` of a sensor in the robot file: lidar.sock lies in the folder sensors/lidar/."""
     return run_dir() / "sensors" / Path(name).stem / name
@@ -73,3 +83,10 @@ def guard_program() -> Path:
         if program.is_file():
             return program
     raise FileNotFoundError(f"The guard is not built: {candidates[-1]} does not exist. Run: tools/check cpp")
+
+
+def video_program() -> Path | None:
+    """The compiled rospider-video: named by ROSPIDER_VIDEO, in the release, or built in the working tree."""
+    given = os.environ.get("ROSPIDER_VIDEO")
+    places = [Path(given)] if given else [Path("/opt/rospider/bin"), TREE / "build/dev/camera"]
+    return next((p for place in places if (p := place if given else place / "rospider-video").is_file()), None)

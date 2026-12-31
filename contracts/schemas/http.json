@@ -645,6 +645,66 @@
    "title": "Login",
    "type": "object"
   },
+  "MediaFile": {
+   "description": "A picture or video on the robot. `time` is left out when the clock was not set.",
+   "properties": {
+    "name": {
+     "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+     "title": "Name",
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "picture",
+      "video"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "bytes": {
+     "title": "Bytes",
+     "type": "integer"
+    },
+    "time": {
+     "title": "Time",
+     "type": "string"
+    },
+    "seconds": {
+     "minimum": 0,
+     "title": "Seconds",
+     "type": "number"
+    }
+   },
+   "required": [
+    "name",
+    "kind",
+    "bytes"
+   ],
+   "title": "MediaFile",
+   "type": "object"
+  },
+  "MediaList": {
+   "description": "GET media, newest first.",
+   "properties": {
+    "files": {
+     "items": {
+      "$ref": "#/$defs/MediaFile"
+     },
+     "title": "Files",
+     "type": "array"
+    },
+    "room": {
+     "title": "Room",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "files",
+    "room"
+   ],
+   "title": "MediaList",
+   "type": "object"
+  },
   "Mistake": {
    "properties": {
     "file": {
@@ -720,6 +780,20 @@
     "new"
    ],
    "title": "NewPassword",
+   "type": "object"
+  },
+  "NewVideo": {
+   "additionalProperties": false,
+   "description": "POST video. Without `seconds` it goes on until POST video/end, and for half an hour at most.",
+   "properties": {
+    "seconds": {
+     "maximum": 1800.0,
+     "minimum": 1,
+     "title": "Seconds",
+     "type": "number"
+    }
+   },
+   "title": "NewVideo",
    "type": "object"
   },
   "Newest": {
@@ -1769,6 +1843,77 @@
     "host"
    ],
    "title": "UpdateStatus",
+   "type": "object"
+  },
+  "VideoEnd": {
+   "properties": {
+    "name": {
+     "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+     "title": "Name",
+     "type": "string"
+    },
+    "why": {
+     "enum": [
+      "asked",
+      "time",
+      "no_space",
+      "failed"
+     ],
+     "title": "Why",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "why"
+   ],
+   "title": "VideoEnd",
+   "type": "object"
+  },
+  "VideoNow": {
+   "properties": {
+    "name": {
+     "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+     "title": "Name",
+     "type": "string"
+    },
+    "seconds": {
+     "minimum": 0,
+     "title": "Seconds",
+     "type": "number"
+    },
+    "longest": {
+     "minimum": 0,
+     "title": "Longest",
+     "type": "number"
+    },
+    "waiting": {
+     "title": "Waiting",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "name",
+    "seconds",
+    "longest",
+    "waiting"
+   ],
+   "title": "VideoNow",
+   "type": "object"
+  },
+  "VideoState": {
+   "description": "GET video, and the answer of POST video and POST video/end.",
+   "properties": {
+    "video": {
+     "$ref": "#/$defs/VideoNow",
+     "title": "Video"
+    },
+    "last": {
+     "$ref": "#/$defs/VideoEnd",
+     "title": "Last"
+    }
+   },
+   "title": "VideoState",
    "type": "object"
   },
   "Warn": {
