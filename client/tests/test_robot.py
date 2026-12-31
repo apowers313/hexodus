@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 import numpy as np
 import pytest
+from fastapi import Request, Response
 from PIL import Image
 from websockets.sync.client import connect
 from websockets.sync.connection import Connection
@@ -719,6 +720,22 @@ def test_pictures_and_videos_on_the_robot(robot: Robot, served: FakeRobot, tmp_p
         robot.download("picture-000009-no-date.jpg", str(tmp_path / "none"))
     assert refused.value.code == "not_found"
     assert not (tmp_path / "none").exists()
+
+
+def test_a_download_refused_once_is_not_taken_for_done(
+    robot: Robot, served: FakeRobot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = robot.take_picture().name
+    answer = served._media  # pyright: ignore[reportPrivateUsage]
+    refusals = [Response('{"error":{"code":"recorder_missing","message":"Try again."}}', 503)]
+
+    async def once(path: str, request: Request) -> Response:
+        return refusals.pop() if refusals else await answer(path, request)
+
+    monkeypatch.setattr(served, "_media", once)
+    with pytest.raises(Refused) as refused:
+        robot.download(name, str(tmp_path / "picture.jpg"))
+    assert refused.value.code == "recorder_missing"
 
 
 def test_a_missing_sensor(robot: Robot, served: FakeRobot) -> None:
