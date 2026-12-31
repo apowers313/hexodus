@@ -14,7 +14,6 @@ export function Limb() {
   const { info, view, state, live, choices, choose, faultList } = app;
   const go = ready(app, 'joints') && !slow(view);
   const limb = limbOf(app);
-  const grip = limb.find(({ joint }) => joint.opening);
   const now = () => live.get().state;
   const target = view.motion?.kind.startsWith('pose:') ? view.motion.kind.slice(5) : undefined;
   const here = poseNow(info, state);
@@ -78,17 +77,6 @@ export function Limb() {
                 </div>
               </>
             )}
-            {grip && (
-              <>
-                <h3>
-                  {grip.joint.title}, {opened(grip.joint)}
-                </h3>
-                <div className="pads">
-                  {turn(grip.joint, 1, 'Open', 'Open gripper', 'The gripper is open')}
-                  {turn(grip.joint, -1, 'Close', 'Close gripper', 'The gripper is closed')}
-                </div>
-              </>
-            )}
           </section>
         ) : (
           <NextStep drive />
@@ -124,13 +112,15 @@ export function Limb() {
               {limb.map(({ joint, i }) => {
                 const at = angle(info, state, joint.name);
                 const words = joint.words ?? ['less', 'more'];
-                const own = joint !== grip?.joint; // the gripper has its buttons beside the poses
                 // the button for left stands at the left
                 const [one, two] = words[1] === 'left' ? ([1, -1] as const) : ([-1, 1] as const);
-                const button = (way: 1 | -1) =>
-                  own &&
-                  turn(joint, way, upper(words[way > 0 ? 1 : 0]), `${joint.title}, ${words[way > 0 ? 1 : 0]}`, stop);
-                const stop = `At its limit, ${at === undefined ? '?' : deg(at)} deg`;
+                const button = (way: 1 | -1) => {
+                  const word = words[way > 0 ? 1 : 0];
+                  const stop = joint.opening
+                    ? `The gripper is ${way > 0 ? 'open' : 'closed'}`
+                    : `At its limit, ${at === undefined ? '?' : deg(at)} deg`;
+                  return turn(joint, way, upper(word), `${joint.title}, ${word}`, stop);
+                };
                 const fault = faultList.find((f) => f.parts.includes(joint.name));
                 return (
                   <tr key={joint.name}>

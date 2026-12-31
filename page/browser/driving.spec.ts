@@ -364,6 +364,23 @@ test('the connection is lost and comes back', async ({ page, open, server }) => 
   server.dark = false;
   await expect(page.locator('.bar')).toContainText('Standing', { timeout: 15_000 });
 });
+test('opens and closes the gripper from its row of the table', async ({ page, open, server }) => {
+  const { robot } = server;
+  await open('/limb', 'standing');
+  await keepStanding(page);
+  await expect(page.getByRole('row', { name: 'Gripper' }).getByRole('button')).toHaveText(['Close', 'Open']);
+  const at = () => robot.measured[robot.index('gripper')] ?? 0;
+  for (const [name, way] of [
+    ['Gripper, open', 1],
+    ['Gripper, close', -1],
+  ] as const) {
+    const before = at();
+    await holdMouse(page, name);
+    await expect.poll(() => way * (at() - before)).toBeGreaterThan(0.05);
+    await page.mouse.up();
+    await expect.poll(() => robot.status).toBe('ready');
+  }
+});
 test('moves the limb and the body', async ({ page, open, server }) => {
   const { robot } = server;
   await open('/limb', 'standing');
