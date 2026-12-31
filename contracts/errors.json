@@ -101,6 +101,10 @@
    "http": 409,
    "text": "The robot is not in the right posture for that. Lie down or stand up first."
   },
+  "walk_ended": {
+   "http": 409,
+   "text": "The walk ended before its goal."
+  },
   "motors_on": {
    "http": 409,
    "text": "The motors must be off for that. Lie down first."

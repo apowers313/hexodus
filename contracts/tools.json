@@ -65,10 +65,54 @@
     "type": "number"
    },
    "seconds": {
-    "default": 2,
+    "anyOf": [
+     {
+      "type": "number"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
     "exclusiveMinimum": 0,
-    "maximum": 10.0,
-    "type": "number"
+    "maximum": 10.0
+   },
+   "meters": {
+    "anyOf": [
+     {
+      "type": "number"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "exclusiveMinimum": 0
+   },
+   "degrees": {
+    "anyOf": [
+     {
+      "type": "number"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "exclusiveMinimum": 0
+   },
+   "steps": {
+    "anyOf": [
+     {
+      "type": "integer"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "maximum": 12,
+    "minimum": 1
    }
   }
  },

@@ -29,6 +29,7 @@ inline constexpr std::string_view joint_silent = "joint_silent";
 inline constexpr std::string_view joint_moving = "joint_moving";
 inline constexpr std::string_view on_trial = "on_trial";
 inline constexpr std::string_view wrong_posture = "wrong_posture";
+inline constexpr std::string_view walk_ended = "walk_ended";
 inline constexpr std::string_view motors_on = "motors_on";
 inline constexpr std::string_view guard_silent = "guard_silent";
 inline constexpr std::string_view no_data = "no_data";

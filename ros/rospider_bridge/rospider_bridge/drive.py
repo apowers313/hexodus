@@ -8,11 +8,13 @@ import asyncio
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
+from rospider_client.order import Pose as Place
+from rospider_client.order import seen_from
 from rospider_client.path import WITHIN, JointPath
 from rospider_os import errors
-from rospider_os.messages.guard import Keep, Pose, Result, State, Wish
+from rospider_os.messages.guard import Keep, Pose, Result, State, Until, Wish
 from rospider_os.robotfile import RobotDescription
 
 # A cmd_vel counts for so long. Shorter than the 0.45 s for which the guard believes a wish, so that silence
@@ -125,6 +127,38 @@ class Movement:
             self.end(Outcome("goal_tolerance", f"{worst} is {where} {late}"))
 
 
+@dataclass
+class Walk:
+    """One action that walks to an end of its own. The walking program watches for that end."""
+
+    velocity: tuple[float, float, float]
+    unit: Literal["meters", "radians", "steps"]
+    amount: float
+    done: asyncio.Future[Outcome]
+    feedback: Callable[[float], None] | None = None
+    until: Until | None = field(default=None, init=False)  # its number is that of the round in which it began
+    gone: float = field(default=0.0, init=False)
+    way: Place = field(default=(0.0, 0.0, 0.0), init=False)
+    _began: Place = field(default=(0.0, 0.0, 0.0), init=False)
+
+    def end(self, outcome: Outcome) -> None:
+        if not self.done.done():
+            self.done.set_result(outcome)
+
+    def step(self, state: State) -> None:
+        if self.until is None:
+            self.until = Until(number=state.round, unit=self.unit, amount=self.amount)
+            self._began = state.moved
+        self.way = seen_from(self._began, state.moved)
+        if state.walked is None or state.walked.number != self.until.number:
+            return
+        self.gone = state.walked.gone
+        if self.feedback:
+            self.feedback(self.gone)
+        if state.walked.done:
+            self.end(Outcome() if state.walked.reached else Outcome("walk_ended", sentence("walk_ended")))
+
+
 class Speed(NamedTuple):
     velocity: tuple[float, float, float]
     at: float  # when it came
@@ -142,6 +176,7 @@ class Driver:
         self.standing_up = False  # asked for and not answered yet: a wish would end it
         self.movements: dict[str, Movement] = {}  # controller -> what it plays
         self._speed: Speed | None = None
+        self._walk: Walk | None = None  # in place of a cmd_vel
         self._pose: Pose | None = None
         self._sent: dict[int, Wish] = {}  # wishes without an answer
         self._last: Wish | None = None
@@ -155,7 +190,13 @@ class Driver:
 
     def drive(self, velocity: tuple[float, float, float], at: float) -> None:
         if self.state:
+            self._stop_walk(Outcome("replaced", "A cmd_vel took its place"))
             self._speed = Speed(velocity, at, self.state.round)
+
+    def walk(self, walk: Walk) -> None:
+        """Takes the place of the last cmd_vel and of a walk before."""
+        self._stop_walk(Outcome("replaced", "A newer goal took its place"))
+        self._speed, self._walk = None, walk
 
     def pose(self, pose: Pose) -> None:
         self._pose = pose
@@ -187,14 +228,23 @@ class Driver:
         if movement := self.movements.pop(controller, None):
             movement.end(outcome)
 
+    def _stop_walk(self, outcome: Outcome) -> None:
+        if self._walk:
+            self._walk.end(outcome)
+        self._walk = None
+
+    def _stop_all(self, outcome: Outcome) -> None:
+        self._stop_walk(outcome)
+        for controller in list(self.movements):
+            self.stop_playing(controller, outcome)
+
     # ------------------------------------------------------------ what the guard says
 
     def lost(self, code: str) -> None:
         """Control is gone. Nothing of what was asked before may move the robot later."""
         self.lease = self._speed = self._pose = self._last = None
         self._sent.clear()
-        for controller in list(self.movements):
-            self.stop_playing(controller, Outcome(code, sentence(code)))
+        self._stop_all(Outcome(code, sentence(code)))
 
     def disconnected(self) -> None:
         self.state = self.client = None
@@ -223,8 +273,7 @@ class Driver:
                 self.stop_playing(controller, Outcome(code, text))
         else:
             self._speed = self._pose = None
-            for controller in list(self.movements):
-                self.stop_playing(controller, Outcome(code, text))
+            self._stop_all(Outcome(code, text))
         return True
 
     def step(self, state: State, number: int) -> Wish | Keep | None:
@@ -238,8 +287,7 @@ class Driver:
             return None
         if state.playing:  # a stored motion. What was asked for before is out of date when it ends
             self._speed = self._pose = None
-            for controller in list(self.movements):
-                self.stop_playing(controller, Outcome("busy", sentence("busy")))
+            self._stop_all(Outcome("busy", sentence("busy")))
         wish = None if state.playing or self.standing_up else self._wish(state, number)
         if wish:
             self._sent[number], self._last, self._wished = wish, wish, state.now
@@ -257,13 +305,13 @@ class Driver:
             if self._speed or self._pose:
                 self._log(f"cmd_vel and cmd_pose do nothing now. {sentence('not_armed')}")
             self._speed = self._pose = None
-            for controller in list(self.movements):
-                self.stop_playing(controller, Outcome("not_armed", sentence("not_armed")))
+            self._stop_all(Outcome("not_armed", sentence("not_armed")))
             return None
         speed = self._allowed("walk", self._speed, state)
         if speed and state.now - speed.at > FRESH:
             speed = None
         self._speed = speed
+        walk = self._walking(state)
         pose = self._pose = self._allowed("pose", self._pose, state)
         targets = self._targets(state)
         wish = Wish(
@@ -273,12 +321,13 @@ class Driver:
             lease=self.lease,
             # An old cmd_vel stays old for the guard too: its round goes with it.
             seen=speed.seen if speed else state.round,
-            velocity=speed.velocity if speed else None,
+            velocity=walk.velocity if walk else speed.velocity if speed else None,
+            until=walk.until if walk else None,
             pose=pose,
             joints=targets or None,
             within=WITHIN,
         )
-        if targets or pose or (speed and any(speed.velocity)):
+        if targets or pose or walk or (speed and any(speed.velocity)):
             return wish
         # Nothing to do. While the robot still moves, control needs wishes; at rest `keep` is enough.
         said = self._last is not None and not (self._last.joints or self._last.pose or any(self._last.velocity or ()))
@@ -291,6 +340,15 @@ class Driver:
             self._log(f"cmd_{'vel' if action == 'walk' else 'pose'} does nothing now. {sentence(state.cannot[action])}")
             return None
         return asked
+
+    def _walking(self, state: State) -> Walk | None:
+        if self._walk and (code := state.cannot.get("walk")):
+            self._stop_walk(Outcome(code, sentence(code)))
+        if self._walk and not self._walk.done.done():  # it may have been canceled
+            self._walk.step(state)
+        if self._walk and self._walk.done.done():
+            self._walk = None
+        return self._walk
 
     def _targets(self, state: State) -> dict[str, float]:
         if self.movements and (code := state.cannot.get("joints")):

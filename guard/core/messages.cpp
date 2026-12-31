@@ -204,6 +204,16 @@ Plan plan(Fields& fields, const std::string& lease) {
   if (!fields.need("done").is_boolean()) throw Wrong("done");
   plan.done = fields.yes("done", false);
   plan.gripped = fields.yes("gripped", false);
+  if (const json* walked = fields.find("walked")) {
+    Fields parts(*walked);
+    Walked& to = plan.walked.emplace();
+    to.number = parts.whole("number", 0, kBig);
+    to.gone = real(parts.need("gone"), "walked");
+    if (to.gone < 0 || !parts.need("reached").is_boolean() || !parts.need("done").is_boolean()) throw Wrong("walked");
+    to.reached = parts.yes("reached", false);
+    to.done = parts.yes("done", false);
+    parts.done();
+  }
   return plan;
 }
 
@@ -225,6 +235,15 @@ void read_wish(Fields& fields, Command& command) {
   }
   if (const json* within = fields.find("within")) command.within = real(*within, "within");
   if (!(command.within >= 0.033 && command.within <= 0.5)) throw Wrong("within");
+  if (const json* until = fields.find("until")) {
+    Fields parts(*until);
+    Until& to = command.until.emplace();
+    to.number = parts.whole("number", 0, kBig);
+    to.unit = parts.text("unit", [](std::string_view t) { return t == "meters" || t == "radians" || t == "steps"; });
+    to.amount = real(parts.need("amount"), "until");
+    if (to.amount <= 0) throw Wrong("until");
+    parts.done();
+  }
 }
 
 void read_joints(Fields& fields, Command& command) {

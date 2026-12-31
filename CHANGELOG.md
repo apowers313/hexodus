@@ -31,6 +31,9 @@ The first release, 0.1.0.
 - The charge of the battery in percent, the strength of the Wi-Fi and the tilt of the body on every screen of the page, and a screen with all sensors. For programs: `charge` of `Battery`, `bars` of `NetworkInfo`, `Computer` with `computer()`, and the topic `imu/data`. [Which value is where](docs/reference/sensors.md).
 - Pictures and videos are kept on the robot. The page takes them, shows them in one list, plays, downloads and deletes them; programs and the assistant can take them too. A video lasts as long as you choose, or until you end it, and goes on when the page is closed. Pictures that an earlier version kept in the browser no longer appear.
 - A text of your own on the small display: `display()`, `POST display` (`DisplayText`), or the page.
+- Walk a distance, turn by an angle or walk a number of steps: `walk` with `meters`, `radians` or `steps`, the ROS action `walk` (`Walk`), and `move` of the assistant with `meters`, `degrees` or `steps`. The answer is calculated from the legs: a foot that slips is not noticed.
+  - A walk that ends early says how far it came: `moved` of `RobotError`. When the gait cannot go on, the code is `walk_ended`.
+  - For programs that send messages themselves: `until` (`Until`) of a wish, `walked` (`Walked`) in the state. For own gaits: `coasts` and `steps` of `Plan`.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - Meters for finding a fault: processor, memory, GPU, temperatures, supply, card, network, sensors, lost answers of each servo (`lost`) and all programs, on the page, as `GET meters`, `Robot.meters`, `get_meters`, and as `computer` in the ROS diagnostics.

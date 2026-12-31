@@ -90,6 +90,7 @@ export interface Wish {
    * @default 0.1
    */
   within?: number;
+  until?: Until;
 }
 /**
  * Height of the body above the floor in meters, roll and pitch in radians.
@@ -98,6 +99,14 @@ export interface Pose {
   height?: number;
   roll?: number;
   pitch?: number;
+}
+/**
+ * Where a walk ends by itself. The walking program decides that; a new walk has a new number.
+ */
+export interface Until {
+  number: number;
+  unit: 'meters' | 'radians' | 'steps';
+  amount: number;
 }
 export interface Stand {
   v: number;

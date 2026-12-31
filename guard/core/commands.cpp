@@ -410,6 +410,7 @@ Core::Refusal Core::check_wish(const Command& command, WishInForce& wish) const 
     return {error::outside_limits, robot_.joints[joint].name, range, {}};
   }
   wish.within = command.within;
+  wish.until = command.until;
   return {};
 }
 
@@ -442,6 +443,7 @@ void Core::wish(Client& client, const Command& command, Time now) {
     if (const auto why = refuse(Action::joints)) return refuse_it(why);
   }
   if (const auto why = check_wish(command, wish)) return refuse_it(why);
+  if (command.until && command.until != wish_.until) walked_.reset();  // of an earlier walk, perhaps of another client
 
   authority_.wish(now, rounds_.start_of(command.seen).value_or(0));
   const auto accept = [&] {
@@ -623,6 +625,7 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
   // An answer that crossed the end of the movement, or its beginning to end, whose latest end is not fixed yet.
   if (!wants_plans() || (status_ == Status::settling && !end_by_)) return;
   const bool gripped = plan.gripped;
+  const auto walked = plan.walked;
   std::optional<PlanFault> fault;
   if (plan.lease != last_plan_lease_)
     fault = PlanFault{plan_check::wrong_lease, {}};
@@ -631,6 +634,7 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
   plan_fault_ = fault;
   if (!fault) {
     gripped_ = gripped;
+    if (walked) walked_ = walked;
     return;
   }
   ++count_.plans_refused;

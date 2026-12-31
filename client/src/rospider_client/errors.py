@@ -8,6 +8,7 @@ from rospider_client.model import Party, party
 
 class RobotError(Exception):
     code: str
+    moved: tuple[float, float, float] | None = None  # of a walk that ended early: x, y, turn from its start, calculated
 
     def __init__(self, message: str, code: str) -> None:
         super().__init__(message)

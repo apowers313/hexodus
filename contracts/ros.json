@@ -34,6 +34,7 @@
   "stop": "std_srvs/srv/Trigger"
  },
  "action": {
+  "walk": "rospider_msgs/action/Walk",
   "limb_controller/follow_joint_trajectory": "control_msgs/action/FollowJointTrajectory",
   "gripper_controller/gripper_cmd": "control_msgs/action/ParallelGripperCommand"
  }

@@ -61,11 +61,17 @@ class Observation:
     imu: NDArray[np.float64]                         # n x 7: taken, 3 turn rates, 3 accelerations; n may be 0
     last_plan: LastPlan
 @dataclass(frozen=True)
+class Until:                                         # where a walk ends by itself. Our program watches meters and radians, for every gait
+    number: int                                      # of the order: another one is a new walk
+    unit: Literal["meters", "radians", "steps"]
+    amount: float                                    # a step: every leg has moved once. A gait that counts them comes to rest after the last
+@dataclass(frozen=True)
 class Wish:                                          # complete: joints a client left out are already filled in
     velocity: tuple[float, float, float]
     pose: tuple[float, float, float]                 # height, roll, pitch; nan: not asked for since arming, keep what the body has
     joints: Mapping[str, float]
     within: float
+    until: Until | None = None
 @dataclass(frozen=True)
 class WayPoint:
     seconds: float                                   # from the start of the ending, increasing, the last at most max_ending
@@ -78,6 +84,8 @@ class Plan:
     velocity_estimate: tuple[float, float, float]
     done: bool                                       # the wish is reached and no target changes any more
     gripped: bool = False                            # the gripper holds something
+    coasts: float = 0.0                              # seconds: what the body still goes, at this speed, when the next wish has none
+    steps: int | None = None                         # whole ones since wish.until.number was new. None: this gait does not count
 
 class Body(Protocol):
     """No clock, no files, no sockets. After reset(), the same sequence of calls gives the same sequence of plans."""

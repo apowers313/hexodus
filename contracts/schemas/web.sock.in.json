@@ -542,6 +542,39 @@
    "title": "TryChime",
    "type": "object"
   },
+  "Until": {
+   "additionalProperties": false,
+   "description": "Where a walk ends by itself. The walking program decides that; a new walk has a new number.",
+   "properties": {
+    "number": {
+     "maximum": 9007199254740991,
+     "minimum": 0,
+     "title": "Number",
+     "type": "integer"
+    },
+    "unit": {
+     "enum": [
+      "meters",
+      "radians",
+      "steps"
+     ],
+     "title": "Unit",
+     "type": "string"
+    },
+    "amount": {
+     "exclusiveMinimum": 0,
+     "title": "Amount",
+     "type": "number"
+    }
+   },
+   "required": [
+    "number",
+    "unit",
+    "amount"
+   ],
+   "title": "Until",
+   "type": "object"
+  },
   "WebHello": {
    "additionalProperties": false,
    "description": "The web program says for whom this connection speaks. Without `kind` it is the shared one.",
@@ -697,6 +730,9 @@
      "minimum": 0.033,
      "title": "Within",
      "type": "number"
+    },
+    "until": {
+     "$ref": "#/$defs/Until"
     }
    },
    "required": [
