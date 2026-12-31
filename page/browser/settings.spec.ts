@@ -1,6 +1,6 @@
 import { PASSWORD } from '../fake/server.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, hold, keepStanding, test } from './setup.ts';
+import { expect, hold, test } from './setup.ts';
 
 test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await open('/', 'lying', { first: true });
@@ -167,18 +167,6 @@ test('stands up by itself when the legs are out of place, and says that it folds
   await expect(page.locator('.next')).toContainText('Then it stands up.');
   await expect(page.locator('.bar .st')).toHaveText('Standing up...');
   await expect(page.locator('.bar .st')).toHaveText('Standing', { timeout: 20_000 });
-});
-test('a standing robot whose arm was pushed beyond its range folds it after one press', async ({
-  page,
-  open,
-  server,
-}) => {
-  await open('/', 'standing');
-  await keepStanding(page);
-  server.robot.bumped = true;
-  await expect(page.locator('.next')).toContainText('A joint is beyond its range');
-  await hold(page, 'Hold to fold the arm');
-  await expect(page.locator('.next').getByRole('button', { name: 'Drive' })).toBeVisible();
 });
 test('installs an update', async ({ page, open }) => {
   await open('/settings/update', 'lying');

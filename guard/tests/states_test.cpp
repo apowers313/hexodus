@@ -176,7 +176,7 @@ TEST_CASE("when somebody else moves the servos of a robot at rest, the guard sen
   world.board.servos[1].blocked = true;
   const double found = world.board.servos[1].angle = goal + 0.2;
   world.run(6);
-  CHECK(world.status() == "stopped");
+  CHECK(world.status() == (status == "ready" ? "watching" : "stopped"));  // the page went silent; nothing else ended it
   CHECK(world.page.state()["commanded"][1].get<double>() == doctest::Approx(found));
 }
 
@@ -334,7 +334,8 @@ TEST_CASE(
   }
 }
 
-TEST_CASE("standing up brings a joint inside that a lying robot has beyond its limit, slowly") {
+TEST_CASE(
+    "standing up, or an order for the arm, brings a joint inside that a lying robot has beyond its limit, slowly") {
   for (const JointIndex joint : {JointIndex{3}, JointIndex{1}})
     for (const bool stopped : {false, true}) {
       CAPTURE(joint);
@@ -354,12 +355,12 @@ TEST_CASE("standing up brings a joint inside that a lying robot has beyond its l
       page.arm();
       world.run(0.5);  // it holds where it is, and nothing else may move it
       CHECK(world.board.servos[joint].goal == doctest::Approx(begin));
-      CHECK(page.state()["cannot"]["joints"] == "outside_limits");
+      CHECK_FALSE(page.state()["cannot"].contains("joints"));
       CHECK(page.state()["cannot"]["walk"] == "wrong_posture");
       CHECK_FALSE(page.state()["cannot"].contains("stand"));
-      const json refused = page.ask({{"t", "wish"}, {"joints", {{"hand", 0.2}}}});
-      CHECK(refused["error"] == "outside_limits");
-      CHECK(refused["part"] == world.robot.joints[joint].name);
+      if (joint == 3) CHECK(page.ask({{"t", "wish"}, {"joints", {{"hand", 0.7}}}})["error"] == "outside_limits");
+      CHECK(page.ask({{"t", "wish"}, {"joints", {{"hand", 0.2}}}})["ok"] == true);
+      page.ask({{"t", "wish"}});
       CHECK(page.events("plan_refused").empty());
 
       const std::size_t moves = world.board.moves.size();

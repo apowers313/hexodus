@@ -81,7 +81,6 @@ export function ready({ view, state }: Pick<App, 'view' | 'state'>, action: Acti
     !isDown(state) &&
     state.status !== 'stopped' &&
     !busyMoving(state) &&
-    state.playing !== 'rest_limb' &&
     refusal(state, action) === undefined
   );
 }

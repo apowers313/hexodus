@@ -126,8 +126,6 @@ export class FakeRobot {
   private settleUntil = 0;
   private stopAfter: (() => void) | undefined;
   private nobodySince = 0;
-  /** a joint of the arm is held beyond its range */
-  bumped = false;
   private levelSince = 0;
   private armed = false;
   /** what was asked for when the page wanted to turn motors off, and how things stood then */
@@ -558,7 +556,6 @@ export class FakeRobot {
     if (this.mistakes.length) return 'settings_refused';
     if (this.hotLock) return 'locked_hot';
     if (this.emptyLock) return 'locked_battery';
-    if (this.bumped && ['joints', 'walk', 'pose'].includes(action)) return 'outside_limits';
     if (action === 'joints') return this.isUp() ? undefined : 'wrong_posture';
     if (action === 'walk' || action === 'pose') {
       if (this.posture !== 'standing') return 'wrong_posture';
@@ -616,10 +613,7 @@ export class FakeRobot {
       case 'stand': {
         if (!this.armed) throw new No('not_armed');
         this.must('stand');
-        if (this.posture === 'standing') {
-          this.bumped = false; // the arm alone folds
-          return {};
-        }
+        if (this.posture === 'standing') return {};
         this.holding = this.info.joints.map((j) => !this.failed.has(j.name));
         this.status = 'moving';
         this.event('standing_up', { client: client.id, by: party });

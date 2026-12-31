@@ -18,6 +18,7 @@ constexpr double kCode = 60;           // s in which "turn off the motors" must 
 constexpr double kAssistantSound = 1;  // before its first movement from rest
 constexpr double kNoTemperature = 5;   // s without one: no walking
 constexpr double kSame = 1e-4;         // rounding of a number in a message
+constexpr int kFirstPlan = 3;          // rounds more that the walking program has to begin anew
 constexpr int kStandLooks = 3;         // rounds between two looks at the way up, which takes some 120
 
 bool moves(const Command& wish) {
@@ -90,7 +91,8 @@ Core::Refusal Core::refuse_by_rules(Action action) const {
     if (health_.supply() != Supply::off && health_.force() != Force::limp) return {error::motors_on, {}, {}, {}};
     return {};
   }
-  if (status_ == Status::settling || status_ == Status::lying_down || playing_ != Playing::nothing || waiting_)
+  if (status_ == Status::settling || status_ == Status::lying_down || (playing_ != Playing::nothing && !then_) ||
+      waiting_)
     return {error::busy, {}, {}, {}};
   if (action == Action::arm && lock_) return {error::busy, {}, {}, {}};
 
@@ -140,13 +142,7 @@ Core::Refusal Core::refuse_by_rules(Action action) const {
       }))
     return {error::motion_missing, {}, {}, {}};
   if (body && posture != Posture::standing) return {error::wrong_posture, {}, {}, {}};
-  if (by_motion)
-    if (const auto joint = outside())
-      return {error::outside_limits,
-              robot_.joints[*joint].name,
-              Range{robot_.joints[*joint].low, robot_.joints[*joint].high},
-              {}};
-  if (action == Action::stand && !stands_up_from(posture)) return {error::wrong_posture, {}, {}, {}};
+  if (action == Action::stand && posture == Posture::not_known) return {error::wrong_posture, {}, {}, {}};
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
     if (locked_hot_[j] || (new_walk && health_.joint(j).warm))
       return {error::locked_hot, robot_.joints[j].name, {}, {}};
@@ -382,7 +378,7 @@ void Core::take(Client& client, const Command& command, Time now) {
   start_waiting({Waiting::For::take, client.number, command.id, 0, true, {}}, now);
 }
 
-Core::Refusal Core::check_wish(const Command& command, WishInForce& wish) {
+Core::Refusal Core::check_wish(const Command& command, WishInForce& wish, bool tidies) {
   std::array<double, 3> velocity = command.velocity.value_or(std::array<double, 3>{});
   std::array<double, 3> most = robot_.max_speed;
   if (command.gait) {
@@ -439,6 +435,7 @@ Core::Refusal Core::check_wish(const Command& command, WishInForce& wish) {
       named.set(index);
     }
   }
+  if (tidies) return {};
   for (const PairLimit& pair : robot_.pairs) {
     if (!named[pair.first] && !named[pair.second]) continue;
     const bool first = named[pair.first];
@@ -465,7 +462,9 @@ Core::Refusal Core::check_arm(const Command& command, const WishInForce& wish, c
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
     if (robot_.joints[j].direct) to[j] = wish.joints[j];
   const bool walks = std::ranges::any_of(wish_.velocity, [](double v) { return v != 0; });
-  if (moves(command) && !walks)
+  // One that rests where it belongs is no reason to refuse, wherever a leg is: each plan is still looked at.
+  const bool rests = command.targets.empty() && !robot_.rest_limb.empty() && !limb_away();
+  if (moves(command) && !walks && !rests)
     for (const std::size_t part : player_.body().near(to, kRoomToWalk))
       if (player_.body().swings(part)) return hits(part);
   if (wish.joints == wish_.joints && wish.leg == wish_.leg) return {};
@@ -483,35 +482,73 @@ Core::Refusal Core::check_arm(const Command& command, const WishInForce& wish, c
   return {};
 }
 
+Core::Refusal Core::refuse_wish(const Command& command) const {
+  if (moves(command))
+    if (const auto why = refuse(Action::walk)) return why;
+  if (moves_body(command))
+    if (const auto why = refuse(Action::pose)) return why;
+  if (command.targets.empty()) return {};
+  for (const auto& [name, angle] : command.targets)
+    if (!robot_.find(name)) return {error::not_supported, name, {}, {}};
+  return refuse(Action::joints);
+}
+
+// Nothing that lies elsewhere, moved by a hand or by its weight, is a reason to refuse a movement: it comes back first.
+bool Core::begin_tidy(const Command& command) {
+  const std::vector<Step> way = tidy(moves(command) || moves_body(command), moves(command) && command.targets.empty());
+  if (way.empty()) return false;
+  player_.play(player_.list(way));
+  playing_ = Playing::rest_limb;
+  status_ = Status::moving;
+  then_ = command;
+  return true;
+}
+
+// Everything is in its place, and the robot at rest. Now what was wished for meanwhile.
+void Core::end_tidy(Time now) {
+  tidied_ = player_.targets();
+  hold_still();
+  const std::optional<Command> command = std::exchange(then_, std::nullopt);
+  WishInForce wish = wish_;
+  if (!command || !authority_.holder || refuse_wish(*command) ||
+      check_wish(*command, wish, false)) {  // whoever repeats it is told why
+    authority_.forget_wish();
+    return;
+  }
+  wish_ = std::move(wish);
+  status_ = Status::moving;
+  misses_ = -kFirstPlan;
+  if (authority_.holder->who.kind == "assistant") assistant_moves_ = now;
+}
+
 void Core::wish(Client& client, const Command& command, Time now) {
   const auto refuse_it = [&](const Refusal& why) { refused(client.number, command.id, why, now); };
   const bool empty = is_empty(command);
   if (status_ == Status::lying_down || status_ == Status::settling) return refuse_it({error::busy, {}, {}, {}});
-  if (playing_ == Playing::stand) {
+  if (then_ && !empty) {  // it comes after that
+    WishInForce wish = wish_;
+    if (const auto why = check_wish(command, wish, true)) return refuse_it(why);
+    then_ = command;
+    authority_.wish(now, rounds_.start_of(command.seen).value_or(0));
+    const auto& v = wish.velocity;
+    answer(client.number, command.id, {{"velocity", {v[0], v[1], v[2]}}}, now);
+    return;
+  }
+  if (playing_ != Playing::nothing) {
     if (!empty) return refuse_it({error::busy, {}, {}, {}});
-    // The standing up ends where it is; control stays.
-    player_.hold();
-    playing_ = Playing::nothing;
-    sound_until_ = 0;
-    status_ = Status::ready;
+    // It ends where it is; control stays.
+    hold_still();
+    then_.reset();
     authority_.forget_wish();
-    wish_.joints = player_.targets();
-    wish_told_.reset();
     answer(client.number, command.id, {{"velocity", {0.0, 0.0, 0.0}}}, now);
     return;
   }
   if (!armed_) return refuse_it({error::not_armed, {}, {}, {}});
   WishInForce wish = wish_;
-  if (moves(command))
-    if (const auto why = refuse(Action::walk)) return refuse_it(why);
-  if (moves_body(command))
-    if (const auto why = refuse(Action::pose)) return refuse_it(why);
-  if (!command.targets.empty()) {
-    for (const auto& [name, angle] : command.targets)
-      if (!robot_.find(name)) return refuse_it({error::not_supported, name, {}, {}});
-    if (const auto why = refuse(Action::joints)) return refuse_it(why);
-  }
-  if (const auto why = check_wish(command, wish)) return refuse_it(why);
+  if (const auto why = refuse_wish(command)) return refuse_it(why);
+  const bool tidies = status_ == Status::ready && !empty &&
+                      !tidy(moves(command) || moves_body(command), moves(command) && command.targets.empty()).empty();
+  if (const auto why = check_wish(command, wish, tidies)) return refuse_it(why);
   if (command.until && command.until != wish_.until) walked_.reset();  // of an earlier walk, perhaps of another client
 
   authority_.wish(now, rounds_.start_of(command.seen).value_or(0));
@@ -532,11 +569,15 @@ void Core::wish(Client& client, const Command& command, Time now) {
         assistant_waits_ = now + kAssistantSound;
         play(Chime::about_to_move, now);
       }
-      assistant_wish_ = wish;
+      assistant_wish_ = {wish, command};
       return accept();
     }
   }
   accept();
+  if (tidies) {
+    begin_tidy(command);
+    return;
+  }
   if (status_ == Status::ready && !empty) {
     status_ = Status::moving;
     walking_.reset();
@@ -558,7 +599,7 @@ void Core::stand(Client& client, const Command& command, Time now) {
     return;
   }
   const Posture from = posture();
-  if (from == Posture::standing && !outside()) {
+  if (from == Posture::standing && tidy(true, false).empty()) {
     stood_up_ = true;
     done(client, command, now);
     return;
@@ -584,6 +625,7 @@ void Core::stand(Client& client, const Command& command, Time now) {
     }
   }
   player_.hold();
+  then_.reset();
   playing_ = Playing::stand;
   status_ = Status::moving;
   misses_ = 0;
@@ -609,8 +651,8 @@ void Core::lie_down(Client& client, const Command& command, Time now) {
     return;
   }
   if (status_ == Status::moving) {
+    lie_when_settled_ = true;  // first: a stored motion is at rest at once
     settle(reason::asked, client.who, now);
-    lie_when_settled_ = true;
     armed_ = false;
     done(client, command, now);
     return;

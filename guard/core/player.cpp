@@ -11,6 +11,22 @@ namespace {
 constexpr double kSame = 2e-4;         // radians; the rounding of a message
 constexpr double kPartOfRound = 1e-3;  // rounding of seconds to rounds
 constexpr double kLimbSpeed = 0.5;     // part of a joint's speed at which a stored list moves the limb
+constexpr int kPartings = 30;          // each leaves a quarter of what is too much, when a joint belongs to two pairs
+
+// Two joints beyond the limit of their pair both give way.
+void part_pairs(const Robot& robot, Angles& angles) {
+  const auto inside = [&](JointIndex j, double angle) {
+    return std::clamp(angle, robot.joints[j].low, robot.joints[j].high);
+  };
+  for (int i = 0; i < kPartings; ++i)
+    for (const PairLimit& pair : robot.pairs) {
+      const double over = pair.a * angles[pair.first] + pair.b * angles[pair.second] - pair.max;
+      if (over <= 0) continue;
+      const double part = over / (pair.a * pair.a + pair.b * pair.b);
+      angles[pair.first] = inside(pair.first, angles[pair.first] - part * pair.a);
+      angles[pair.second] = inside(pair.second, angles[pair.second] - part * pair.b);
+    }
+}
 }  // namespace
 
 RoundNumber Path::length() const {
@@ -188,6 +204,7 @@ Path Player::list(const std::vector<Step>& steps) const {
     Angles to = from;
     for (JointIndex j = 0; j < to.size(); ++j) to[j] = std::clamp(to[j], robot_.joints[j].low, robot_.joints[j].high);
     for (const auto& [joint, angle] : step.joints) to[joint] = angle;
+    part_pairs(robot_, to);
     double seconds = step.seconds;
     for (JointIndex j = 0; j < to.size(); ++j)
       seconds = std::max(seconds,

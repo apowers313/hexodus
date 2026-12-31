@@ -418,15 +418,6 @@ function Next({ drive }: { drive: boolean }) {
   // standing up was stopped halfway
   if (state.posture !== 'standing')
     return <Card text={foldsFirst}>{refusal(state, 'stand') === undefined && <StandButton />}<LieButton /></Card>; // prettier-ignore
-  if (refusal(state, 'joints') === 'outside_limits')
-    return (
-      <Card text="A joint is beyond its range, so the robot cannot drive yet. The arm folds, then it can. The robot stays up.">
-        <Hold look="main" ask="Fold the arm" act={() => void app.live.stand()}>
-          Hold to fold the arm
-        </Hold>
-        <LieButton />
-      </Card>
-    );
   const waits = !view.inControl && banner?.inline !== undefined;
   const text =
     !view.inControl && slow(view)

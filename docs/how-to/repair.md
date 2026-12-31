@@ -20,7 +20,7 @@ A new servo stands on its axis with an error of up to one degree. The robot walk
 
 The robot tries its servos by itself; you hold and turn nothing. On the page: **Settings**, **Check servos**. It is never needed. It helps after a repair, or when the robot walks badly.
 
-Put the robot on a flat, firm floor with 40 cm free around and above it, the gripper empty. Legs and arm may lie as they are: the robot first raises and folds the arm and draws in the legs. It takes about three and a half minutes (measured in the simulator):
+Put the robot on a flat, firm floor with 40 cm free around and above it, the gripper empty. Legs and arm may lie as they are: the robot first raises and folds the arm and draws in the legs, and one that stands lies down before. It takes about three and a half minutes (measured in the simulator):
 
 | Part | Seconds | What moves |
 |---|---|---|

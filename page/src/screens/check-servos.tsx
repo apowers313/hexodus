@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { SelfCheck } from '../contract/http.ts';
 import { api, Refused } from '../robot/api.ts';
-import { isDown, upper } from '../robot/words.ts';
+import { busyMoving, upper } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
 import { Button, Hold } from '../ui/buttons.tsx';
 import { Sign } from '../ui/signs.tsx';
@@ -148,7 +148,7 @@ export function CheckServos() {
       </>
     );
   const checked = check.ended !== undefined || check.servos.some((s) => s.result !== 'not_checked');
-  const ready = state !== undefined && isDown(state) && ['lying', 'other'].includes(state.posture);
+  const ready = state !== undefined && !busyMoving(state) && state.posture !== 'not_known';
   return (
     <>
       <h1>Check servos</h1>
@@ -158,6 +158,7 @@ export function CheckServos() {
       </p>
       <ul>
         <li>Put the robot on a flat, firm floor, with 40 cm free around and above it. Nothing in the gripper.</li>
+        <li>If the robot stands, it lies down first.</li>
         <li>If legs or arm are out of place, it first raises and folds the arm and draws in the legs. You need not touch the robot.</li>
         <li>Then the arm rises and turns each joint, while the robot lies. After that the robot stands up and lifts one leg after the other.</li>
         <li>It takes {minutes(check.takes)}. At the end the robot lies down with its arm folded.</li>

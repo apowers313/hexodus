@@ -76,7 +76,8 @@ class JointPath:
         for seconds, targets in points:
             check_joints(targets, joints)
             for name, target in targets.items():
-                at, angles = self._tracks.setdefault(name, ([0.0], [start[name]]))
+                low, high = joints[name].limits  # one pushed beyond them is brought inside before it follows the path
+                at, angles = self._tracks.setdefault(name, ([0.0], [min(max(start[name], low), high)]))
                 # A point at 0 says where the sender believes the joint to be. That may be a little off.
                 speed, step = joints[name].speed, abs(target - angles[-1]) / ((seconds - at[-1]) or WITHIN)
                 if not step <= speed * (1 + 1e-6) + 1e-9:

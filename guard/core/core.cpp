@@ -25,6 +25,7 @@ constexpr double kArrives = 0.2;  // after its last new target; a joint at full 
 constexpr double kLevelFor = 2;
 constexpr double kSoundPerson = 5;  // the same after a person's stop
 constexpr double kSpareAfter = 1;   // at rest, after which a servo should have arrived
+constexpr double kInside = 1;       // s at least in which joints beyond their limits come inside
 constexpr double kSame = 1e-4;      // radians: rounding on the way to the walking program and back
 constexpr double kAssistantMoves = 10;
 constexpr double kHelloWithin = 5;
@@ -437,6 +438,7 @@ void Core::begin_round(Time now, bool at_once) {
     latch(guard_itself(), std::string(reason::own_fault), first, now);
   }
   health_.targets(player_.targets());
+  if (status_ == Status::moving || status_ == Status::lying_down) pushed_.reset();
 
   std::optional<Time> since;
   if (waiting_) since = waiting_->reads_from;
@@ -526,6 +528,7 @@ void Core::hold_everything() {
   played_ending_ = false;
   lie_when_settled_ = false;
   last_plan_lease_.clear();
+  then_.reset();
   end_by_.reset();
   restart_ending_.reset();
   sound_until_ = 0;
@@ -682,7 +685,10 @@ void Core::judge_joints(Time now) {
       if (protecting) continue;
       to_pin_.set(j);
       out_.log(robot_.joints[j].name + " does not follow its target");
-      if (!stopped_ || lies) latch(guard_itself(), std::string(reason::joint_blocked), j, now);
+      // At rest it gives way to a hand: the servo is spared, and the next movement begins where the joint is.
+      const bool gives_way = status_ == Status::watching || status_ == Status::ready;
+      if (gives_way) pushed_.set(j);
+      if (!gives_way && (!stopped_ || lies)) latch(guard_itself(), std::string(reason::joint_blocked), j, now);
     }
     if (limp_unasked_[j] >= 2) {  // it let go by itself, from heat or its supply
       limp_unasked_[j] = 0;
@@ -870,7 +876,7 @@ void Core::end_permission(std::string_view why, Time now) {
 void Core::settle(std::string_view why, const std::optional<Party>& by, Time now) {
   settle_reason_ = why;
   settle_by_ = by;
-  if (playing_ == Playing::stand) {  // a stored list halts where it is
+  if (playing_ != Playing::nothing) {  // a stored list halts where it is
     settled(now);
     return;
   }
@@ -1050,6 +1056,7 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   letting_go_.reset();
   to_pin_.reset();
   pinned_.reset();
+  pushed_.reset();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     if (!known_[j]) continue;
     if (health_.joint(j).holding != true) wake(j);
@@ -1059,14 +1066,18 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   return true;
 }
 
-// A joint that is held beyond its limits. Only standing up and lying down bring it inside (10.3, rule 9). A gripper is
-// none: it comes inside with the next wish.
+// A joint that is held beyond its limits, or one of two too near each other. The next movement brings it inside first
+// (10.3, rule 9). A gripper is none: it comes inside with the next wish.
 std::optional<JointIndex> Core::outside() const {
-  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
-    if (robot_.grippers[j]) continue;
-    const double target = player_.targets()[j];
-    if (known_[j] && (target < robot_.joints[j].low - kSame || target > robot_.joints[j].high + kSame)) return j;
-  }
+  const Angles& at = player_.targets();
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+    if (!robot_.grippers[j] && known_[j] &&
+        (at[j] < robot_.joints[j].low - kSame || at[j] > robot_.joints[j].high + kSame))
+      return j;
+  for (const PairLimit& pair : robot_.pairs)
+    if (known_[pair.first] && known_[pair.second] &&
+        pair.a * at[pair.first] + pair.b * at[pair.second] > pair.max + 2 * kSame)
+      return pair.first;
   return std::nullopt;
 }
 
@@ -1132,6 +1143,7 @@ void Core::forget(const JointSet& joints) {
   known_ &= ~joints;
   to_pin_ &= ~joints;
   pinned_ &= ~joints;
+  pushed_ &= ~joints;
   fell_silent_ &= ~joints;
   if ((joints & robot_.carrying).any()) stood_up_ = false;
 }
@@ -1154,11 +1166,14 @@ void Core::pass_on_assistant(Time now) {
   if (assistant_waits_ && now >= *assistant_waits_) {
     assistant_waits_.reset();
     if (status_ == Status::ready && authority_.holder && now < authority_.holder->wish_until && assistant_wish_) {
-      wish_ = *assistant_wish_;
-      wish_told_.reset();
-      status_ = Status::moving;
-      misses_ = 0;
-      assistant_moves_ = now;
+      const auto [wish, command] = *assistant_wish_;
+      if (!begin_tidy(command)) {
+        wish_ = wish;
+        wish_told_.reset();
+        status_ = Status::moving;
+        misses_ = 0;
+        assistant_moves_ = now;
+      }
     }
     assistant_wish_.reset();
   }
@@ -1191,6 +1206,7 @@ JointSet Core::advance(Time now) {
       return advance_moving(now);
     case Status::ready:
       if (now < hold_again_until_) driver_.forget(told_to_hold());
+      pin_pushed(now);
       return advance_ready();
     case Status::settling:
       return advance_settling(now);
@@ -1198,19 +1214,7 @@ JointSet Core::advance(Time now) {
       return advance_lying(now);
     case Status::watching:
     case Status::stopped:
-      for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
-        const JointHealth& joint = health_.joint(j);
-        const auto& measured = joint.position;
-        if (!to_pin_[j] || !measured) continue;
-        // Something may push it: only a reading of the last round tells where it is, or the last one of a silent servo.
-        if (now - joint.taken > 1.5 * robot_.round_seconds && joint.failures < kSilentReadings) continue;
-        const double target = player_.targets()[j];
-        player_.set_target(
-            j, std::clamp(*measured, std::min(target, robot_.joints[j].low), std::max(target, robot_.joints[j].high)));
-        pinned_.set(j);
-        known_.set(j);
-        to_pin_.reset(j);
-      }
+      pin_pushed(now);
       if (now >= hold_again_until_) return pinned_;
       driver_.forget(known_ & told_to_hold());
       return known_ & told_to_hold();
@@ -1220,7 +1224,35 @@ JointSet Core::advance(Time now) {
   return {};
 }
 
+// What was found far from its target stays where it is from now on, or at its limit.
+void Core::pin_pushed(Time now) {
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const JointHealth& joint = health_.joint(j);
+    const auto& measured = joint.position;
+    if (!to_pin_[j] || !measured) continue;
+    // Something may push it: only a reading of the last round tells where it is, or the last one of a silent servo.
+    if (now - joint.taken > 1.5 * robot_.round_seconds && joint.failures < kSilentReadings) continue;
+    const double target = player_.targets()[j];
+    player_.set_target(
+        j, std::clamp(*measured, std::min(target, robot_.joints[j].low), std::max(target, robot_.joints[j].high)));
+    pinned_.set(j);
+    known_.set(j);
+    to_pin_.reset(j);
+    if (status_ != Status::ready) continue;
+    player_.hold();  // a plan made before would lead it back
+    wish_.joints[j] = player_.targets()[j];
+    wish_told_.reset();
+  }
+}
+
 JointSet Core::advance_moving(Time now) {
+  if (then_) {
+    if (player_.finished())
+      end_tidy(now);
+    else
+      player_.next(rounds_.number());
+    return all();
+  }
   if (playing_ == Playing::stand) {
     if (now < sound_until_) return all();
     if (sound_until_ >= 0) {
@@ -1241,13 +1273,8 @@ JointSet Core::advance_moving(Time now) {
     const bool rose_now = !stood_up_;
     stood_up_ = true;
     if (rose_now && lift_limb()) return all();
-    sound_until_ = 0;
-    playing_ = Playing::nothing;
-    player_.hold();
-    status_ = Status::ready;
+    hold_still();
     authority_.forget_wish();
-    wish_.joints = player_.targets();
-    wish_told_.reset();
     event(event::stood_up, json::object(), now);
     return all();
   }
@@ -1281,10 +1308,36 @@ JointSet Core::advance_moving(Time now) {
   return all();
 }
 
-// Standing up leads through the folded robot, and only the lists of lying down lead there from anywhere.
-bool Core::stands_up_from(Posture posture) const {
-  return posture == Posture::lying || posture == Posture::standing ||
-         (posture == Posture::other && !robot_.lie_down.empty());
+// What must come back to its place before a movement. `body`: legs will move. `walk`: they walk, and no joint of the
+// arm has a target of its own.
+std::vector<Step> Core::tidy(bool body, bool walk) {
+  const Angles& at = player_.targets();
+  if (at == tidied_) return {};
+  std::vector<Step> way;
+  bool limb = false;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+    limb = limb || (robot_.joints[j].direct && !robot_.grippers[j] && known_[j] &&
+                    (at[j] < robot_.joints[j].low - kSame || at[j] > robot_.joints[j].high + kSame));
+  if (walk && !limb && limb_away())  // in the way of the legs
+    limb = std::ranges::any_of(player_.body().near(at, kRoomToWalk),
+                               [&](std::size_t part) { return player_.body().swings(part); });
+  if (limb) way = limb_home();
+  if (body && posture() == Posture::standing && !stands_flat(robot_, at)) {
+    const std::vector<Step> feet = feet_home(robot_, at, ~known_);
+    way.insert(way.end(), feet.begin(), feet.end());
+  }
+  if (way.empty() && outside()) way.push_back({kInside, {}});
+  return way;
+}
+
+// After a stored motion: at rest where it is, ready for the next wish.
+void Core::hold_still() {
+  player_.hold();
+  playing_ = Playing::nothing;
+  sound_until_ = 0;
+  status_ = Status::ready;
+  wish_.joints = player_.targets();
+  wish_told_.reset();
 }
 
 // Whether the limb is farther from where it rests than it sinks when it is limp.
@@ -1306,7 +1359,10 @@ std::vector<Step> Core::limb_home() const {
 // Before standing up: the same lists, just as slow, as when it lies down.
 void Core::fold() {
   std::vector<Step> way;
-  if (folds_ == Playing::rest_limb || limb_away()) way = limb_home();
+  if (!rises_)
+    way = tidy(true, false);
+  else if (folds_ == Playing::rest_limb || limb_away())
+    way = limb_home();
   if (folds_ == Playing::lie_down) {
     const std::vector<Step> down = way_down(robot_, player_.targets(), ~known_);
     way.insert(way.end(), down.begin(), down.end());

@@ -124,6 +124,7 @@ WARNINGS: Mapping[str, str] = {
     "limits_disagree": "The settings are looser than this robot allows. The robot does not move.",
     "motion_missing": "The walking program is not running.",
     "motor_off": "The motor of this joint is off.",
+    "joint_pushed": "This joint was pushed away while the robot was at rest. It stays there until the next movement.",
     "part_missing": "A part this robot should have does not answer.",
     "on_trial": "This release is on trial. The robot does not move.",
     "board_silent": "The control board does not answer.",

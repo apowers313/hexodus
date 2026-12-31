@@ -124,6 +124,36 @@ def test_a_pose_is_sent_until_it_is_accepted(rounds: Rounds) -> None:
     assert not (isinstance(after, Wish) and after.pose)
 
 
+def test_while_the_robot_folds_something_first_the_wish_goes_on_and_the_path_waits(rounds: Rounds) -> None:
+    async def play() -> None:
+        movement = limb([(1.0, {"limb_yaw": 1.0})])
+        rounds.driver.play("limb", movement)
+        first = rounds.next()
+        assert isinstance(first, Wish) and first.joints
+        for _ in range(60):
+            again = rounds.next(status="moving", playing="rest_limb")
+            assert isinstance(again, Wish) and again.joints == first.joints
+        after = rounds.next(playing=None)
+        assert isinstance(after, Wish) and after.joints
+        assert after.joints["limb_yaw"] == pytest.approx(first.joints["limb_yaw"] + ROUND, abs=1e-3)
+        assert not movement.done.done()
+
+        rounds.driver.stop_playing("limb", Outcome("canceled"))
+        empty = rounds.next(playing="rest_limb")
+        assert isinstance(empty, Wish) and not empty.joints
+
+    asyncio.run(play())
+
+
+def test_what_folds_for_standing_up_is_not_disturbed(rounds: Rounds) -> None:
+    rounds.driver.drive((0.1, 0.0, 0.0), rounds.now)
+    rounds.next()
+    rounds.driver.standing_up = True
+    rounds.next(status="moving")
+    rounds.driver.standing_up = False
+    assert not [s for s in (rounds.next(playing="rest_limb") for _ in range(30)) if isinstance(s, Wish)]
+
+
 def test_a_refused_pose_does_not_end_a_path(rounds: Rounds) -> None:
     async def play() -> None:
         movement = limb([(2.0, {"limb_yaw": 1.0})])

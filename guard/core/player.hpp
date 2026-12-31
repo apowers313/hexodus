@@ -76,7 +76,8 @@ class Player {
   void drop_next() { next_.reset(); }  // the plan accepted but not yet used
   void begin_ending();                 // of the plan in use, from the targets sent last
   void play(const Path& path);         // a stored ending or list; its start counts as sent
-  // From the present targets. A joint outside its limits comes inside with the first step, named there or not.
+  // From the present targets. A joint outside its limits comes inside with the first step, named there or not, and so
+  // do two that are too near each other.
   Path list(const std::vector<Step>& steps) const;
   std::optional<Path> ending() const;  // what would be left to play if everything else failed now
 

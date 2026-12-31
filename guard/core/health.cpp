@@ -15,6 +15,7 @@ constexpr double kChargeSeconds = 120;  // how slowly the charge follows: a batt
 constexpr double kChargeSteps = 0.75;   // percent it must have moved, so that the number does not flicker
 constexpr double kHoldSettles = 0.2;    // s after a first target in which "limp" is an old answer
 constexpr double kLostFor = 1;          // s without any answer about a servo, after which each more counts as silence
+constexpr double kMostError = 2;        // times `blocked_at`
 constexpr std::size_t kMostReadings = 32;  // more never fit into a round
 
 using Vector = std::array<double, 3>;
@@ -168,7 +169,11 @@ void Health::add(const Reading& reading) {
           high = std::max(high, angles[reading.joint]);
         }
       if (low <= high)
-        errors_[reading.joint].add(reading.taken, std::max({0.0, low - *joint.position, *joint.position - high}),
+        // A servo pushes with all its force a few degrees off already. Counted no farther, a short knock is over before
+        // it counts as blocked, however far it threw the joint.
+        errors_[reading.joint].add(reading.taken,
+                                   std::clamp(std::max(low - *joint.position, *joint.position - high), 0.0,
+                                              kMostError * robot_.joints[reading.joint].blocked_at),
                                    span());
       break;
     }

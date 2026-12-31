@@ -14,6 +14,25 @@ constexpr double kLift = 0.020;     // meters
 constexpr double kPart = 0.4 / 3;   // seconds at least for each part of a step: up, across, down
 constexpr double kCarried = 0.040;  // meters at least from the middle of the body to the edge of the feet that carry
 constexpr int kDirections = 72;
+constexpr double kFlat =
+    0.001;  // meters: a foot farther off the plane of the others does not carry (LANDED in legged.py)
+constexpr double kHome = 1.0;  // seconds at least until the body is level
+
+struct Foot {
+  const Leg& leg;
+  Place home, now;
+  bool steps = true;
+  double away() const { return std::hypot(now[0] - home[0], now[1] - home[1]); }
+};
+
+// `at`: where the joints are when all feet are in their places.
+std::vector<Foot> feet_of(const Robot& robot, const Angles& at, const Angles& from, const JointSet& weak) {
+  std::vector<Foot> feet;
+  for (const Leg& leg : robot.legs)
+    if (std::ranges::none_of(leg.joints, [&](JointIndex j) { return weak[j]; }))
+      feet.push_back({leg, foot(leg, at), foot(leg, from)});
+  return feet;
+}
 
 }  // namespace
 
@@ -49,41 +68,11 @@ bool reach(const Robot& robot, const Leg& leg, const Place& place, Angles& angle
   return true;
 }
 
-std::vector<Step> way_down(const Robot& robot, const Angles& from, const JointSet& weak) {
-  struct Foot {
-    const Leg& leg;
-    Place home, now;
-    bool steps = true;
-    double away() const { return std::hypot(now[0] - home[0], now[1] - home[1]); }
-  };
-  std::vector<Step> list = robot.lie_down;
-  if (list.empty()) return list;
-  const Step first = list.front();
-  Angles angles = from;
-  for (const auto& [joint, angle] : first.joints) angles[joint] = angle;
-  std::vector<Foot> feet;
-  for (const Leg& leg : robot.legs)
-    if (std::ranges::none_of(leg.joints, [&](JointIndex j) { return weak[j]; }))
-      feet.push_back({leg, foot(leg, angles), foot(leg, from)});
-  if (feet.empty()) return list;
+namespace {
 
-  // Its feet are in their places and the body is lower than the first pose, as when standing up was ended halfway: it
-  // must not rise to come down. The legs wait while the limb folds, and go on with the stored step next below.
-  const auto lowest = [&](const Angles& pose) {
-    double low = std::numeric_limits<double>::infinity();
-    for (const Foot& one : feet) low = std::min(low, foot(one.leg, pose)[2]);
-    return low;
-  };
-  const double low = lowest(from);
-  if (lowest(angles) < low && std::ranges::none_of(feet, [](const Foot& foot) { return foot.away() > kNear; })) {
-    for (Step& step : list) {
-      for (const auto& [joint, angle] : step.joints) angles[joint] = angle;
-      if (lowest(angles) >= low) break;
-      std::erase_if(step.joints, [&](const auto& entry) { return robot.carrying[entry.first]; });
-    }
-    return list;
-  }
-
+// The body level and at the height of the pose `first`, and every foot where that has it. `angles`: where the joints
+// are then.
+std::vector<Step> to_places(const Robot& robot, const Step& first, Angles angles, std::vector<Foot> feet) {
   std::vector<Step> way;
   const auto add = [&](double seconds) {
     Step& step = way.emplace_back(Step{seconds, first.joints});
@@ -135,8 +124,77 @@ std::vector<Step> way_down(const Robot& robot, const Angles& from, const JointSe
     }
   }
   if (std::ranges::any_of(feet, [](const Foot& foot) { return foot.away() > kNear; })) way.push_back(first);
+  return way;
+}
+
+}  // namespace
+
+std::vector<Step> way_down(const Robot& robot, const Angles& from, const JointSet& weak) {
+  std::vector<Step> list = robot.lie_down;
+  if (list.empty()) return list;
+  const Step first = list.front();
+  Angles angles = from;
+  for (const auto& [joint, angle] : first.joints) angles[joint] = angle;
+  const std::vector<Foot> feet = feet_of(robot, angles, from, weak);
+  if (feet.empty()) return list;
+
+  // Its feet are in their places and the body is lower than the first pose, as when standing up was ended halfway: it
+  // must not rise to come down. The legs wait while the limb folds, and go on with the stored step next below.
+  const auto lowest = [&](const Angles& pose) {
+    double low = std::numeric_limits<double>::infinity();
+    for (const Foot& one : feet) low = std::min(low, foot(one.leg, pose)[2]);
+    return low;
+  };
+  const double low = lowest(from);
+  if (lowest(angles) < low && std::ranges::none_of(feet, [](const Foot& foot) { return foot.away() > kNear; })) {
+    for (Step& step : list) {
+      for (const auto& [joint, angle] : step.joints) angles[joint] = angle;
+      if (lowest(angles) >= low) break;
+      std::erase_if(step.joints, [&](const auto& entry) { return robot.carrying[entry.first]; });
+    }
+    return list;
+  }
+
+  std::vector<Step> way = to_places(robot, first, angles, feet);
   way.insert(way.end(), list.begin() + 1, list.end());
   return way;
+}
+
+bool stands_flat(const Robot& robot, const Angles& angles) {
+  if (robot.legs.size() < 4) return true;  // three feet always stand in one plane
+  std::vector<Place> feet;
+  Place middle{};
+  for (const Leg& leg : robot.legs) {
+    feet.push_back(foot(leg, angles));
+    for (std::size_t i = 0; i < 3; ++i) middle.at(i) += feet.back().at(i) / static_cast<double>(robot.legs.size());
+  }
+  double xx = 0, xy = 0, yy = 0, xz = 0, yz = 0;  // the plane that fits them best goes through their middle
+  for (Place& foot : feet) {
+    for (std::size_t i = 0; i < 3; ++i) foot.at(i) -= middle.at(i);
+    xx += foot[0] * foot[0], xy += foot[0] * foot[1], yy += foot[1] * foot[1];
+    xz += foot[0] * foot[2], yz += foot[1] * foot[2];
+  }
+  const double whole = xx * yy - xy * xy;
+  if (!(whole > 0)) return true;  // all in one line: no plane to compare with
+  const double a = (xz * yy - yz * xy) / whole;
+  const double b = (yz * xx - xz * xy) / whole;
+  return std::ranges::all_of(feet,
+                             [&](const Place& foot) { return std::abs(foot[2] - a * foot[0] - b * foot[1]) <= kFlat; });
+}
+
+std::vector<Step> feet_home(const Robot& robot, const Angles& from, const JointSet& weak) {
+  Angles angles = from;
+  JointSet named;
+  for (const Step& step : robot.stand)
+    for (const auto& [joint, angle] : step.joints)
+      if (robot.carrying[joint]) {
+        angles[joint] = angle;
+        named.set(joint);
+      }
+  Step stands{kHome, {}};
+  for (JointIndex j = 0; j < angles.size(); ++j)
+    if (named[j]) stands.joints.emplace_back(j, angles[j]);
+  return to_places(robot, stands, angles, feet_of(robot, angles, from, weak));
 }
 
 }  // namespace rospider::guard
