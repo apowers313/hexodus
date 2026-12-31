@@ -6,6 +6,7 @@ import hashlib
 import json
 import stat
 import time
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -130,6 +131,89 @@ async def test_new_password_signs_out_the_others(secrets: Path) -> None:
     with pytest.raises(Refusal, match="Wrong password"):
         await access.sign_in("", PASSWORD, "x")
     await access.sign_in("", "another long password", "x")
+
+
+@pytest.mark.parametrize("after", ["sessions.json", "password"])
+async def test_a_power_cut_in_a_change_of_the_password_leaves_no_other_browser(
+    secrets: Path, monkeypatch: pytest.MonkeyPatch, after: str
+) -> None:
+    access = Access(secrets)
+    mine, lost = [await access.sign_in("", PASSWORD, name) for name in ("Desktop", "Lost laptop")]
+    who = access.identify(_browser(mine))
+    assert who
+    write, new, stored = module.files.write, "another long password", list[str]()
+
+    def until_the_cut(path: Path, content: str) -> None:
+        if after in stored:
+            raise SystemExit
+        write(path, content)
+        stored.append(path.name)
+
+    monkeypatch.setattr(module.files, "write", until_the_cut)
+    with suppress(SystemExit):
+        await access.change_password(who, PASSWORD, new)
+    monkeypatch.undo()
+    again = Access(secrets)
+    assert again.identify(_browser(mine)) and not again.identify(_browser(lost)), stored
+    await again.sign_in("", new if "password" in stored else PASSWORD, "x")
+
+
+async def test_a_password_that_cannot_be_stored_changes_nothing(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    access = Access(secrets)
+    cookies = [await access.sign_in("", PASSWORD, name) for name in ("Desktop", "Laptop")]
+    who = access.identify(_browser(cookies[0]))
+    assert who
+    write = module.files.write
+    for full in ("sessions.json", "password"):
+
+        def some(path: Path, content: str, full: str = full) -> None:
+            if path.name == full:
+                raise OSError(28, "No space left on device")
+            write(path, content)
+
+        monkeypatch.setattr(module.files, "write", some)
+        with pytest.raises(Refusal, match="no_space"):
+            await access.change_password(who, PASSWORD, "another long password")
+        monkeypatch.undo()
+        await access.tidy(set())
+        for now in (access, Access(secrets)):
+            assert all(now.identify(_browser(cookie)) for cookie in cookies), full
+    await access.sign_in("", PASSWORD, "x")
+
+
+async def test_who_comes_with_the_old_password_during_the_change(
+    secrets: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    access = Access(secrets)
+    who = access.identify(_browser(await access.sign_in("", PASSWORD, "Desktop")))
+    assert who
+    write, late = module.files.write, list[asyncio.Task[str]]()
+    loop = asyncio.get_running_loop()
+
+    def slow(path: Path, content: str) -> None:
+        if path.name == "password":  # its check begins before the new one counts, and ends after that
+            asyncio.run_coroutine_threadsafe(begin(), loop).result()
+        write(path, content)
+
+    async def begin() -> None:
+        late.append(asyncio.create_task(access.sign_in("", PASSWORD, "Late")))
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(module.files, "write", slow)
+    await access.change_password(who, PASSWORD, "another long password")
+    with suppress(Refusal):
+        assert not access.identify(_browser(await late[0]))
+
+
+async def test_two_keys_at_the_same_moment(secrets: Path) -> None:
+    """A double click. The card then holds the one that counts, and nobody is told that it is damaged."""
+    access = Access(secrets)
+    for _ in range(20):
+        keys = await asyncio.gather(access.new_program_key(), access.new_program_key())
+        works = [bool(access.identify(_asks(authorization=f"Bearer {key}"))) for key in keys]
+        after = Access(secrets)
+        assert works == [bool(after.identify(_asks(authorization=f"Bearer {key}"))) for key in keys]
+        assert works.count(True) == 1
 
 
 def _used(folder: Path, days_ago: float | None) -> None:
