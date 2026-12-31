@@ -2128,6 +2128,7 @@ td.act {
   justify-items: start;
 }
 .job > .lines,
+.job > .servos,
 .job > progress,
 .job > form {
   width: 100%;
@@ -2189,6 +2190,50 @@ td.act {
 .job .line .lvl .sign {
   color: inherit;
 }
+/* Check servos: each servo at its fixed place */
+.servos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px 18px;
+}
+.servos h2 {
+  font-size: 15px;
+}
+.job .servos ul {
+  list-style: none;
+  padding: 0;
+}
+.servos li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.servos .word {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.servos .not_checked .word {
+  color: var(--soft);
+}
+.servos .in_progress {
+  font-weight: 600;
+}
+.servos .attention .word {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--amber);
+  color: #000;
+  font-weight: 600;
+}
+.servos p {
+  flex: 1 1 100%;
+  font-size: 15px;
+}
+
 .key {
   font-size: 17px;
   padding: 12px 14px;

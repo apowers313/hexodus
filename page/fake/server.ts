@@ -111,6 +111,13 @@ export class FakeServer {
   /** what every request about pictures and videos is refused with */
   mediaFails: string | undefined;
 
+  /** All servos for the check of them; those not named are not checked. */
+  servos(found: Record<string, SelfCheck['servos'][number]['result']> = {}, text = ''): SelfCheck['servos'] {
+    return this.robot.info.joints.map((j) => ({
+      joint: j.name, title: j.title, ...(j.servo !== undefined && { servo: j.servo }), result: found[j.name] ?? 'not_checked', text,
+    })); // prettier-ignore
+  }
+
   /** What a Jetson Nano tells while the camera is watched. */
   private meters(): Meters {
     const { robot } = this;
@@ -151,6 +158,7 @@ export class FakeServer {
   /** `tls`: a certificate and its key, for https as on the robot */
   constructor(folder: URL, { open = false, tls }: { open?: boolean; tls?: { key: string; cert: string } } = {}) {
     this.robot = new FakeRobot(folder);
+    this.selfCheck.servos = this.servos();
     this.open = open;
     this.secure = tls !== undefined;
     const answer = (q: IncomingMessage, a: ServerResponse) => void this.request(q, a);
@@ -562,7 +570,10 @@ export class FakeServer {
         return this.selfCheck;
       case 'POST self-check':
         if (this.robot.holder) throw new Wrong('held_by_other');
-        this.selfCheck = { ...this.selfCheck, running: true, doing: 'Base turn', left: 190, ended: undefined };
+        this.selfCheck = {
+          ...this.selfCheck, running: true, doing: 'Base turn', left: 190, ended: undefined, time: undefined,
+          servos: this.servos({ limb_yaw: 'in_progress' }),
+        }; // prettier-ignore
         return undefined;
       case 'POST self-check/end':
         this.selfCheck = { ...this.selfCheck, running: false, doing: '', left: 0, ended: 'You ended the check.' };

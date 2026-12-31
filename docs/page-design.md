@@ -1225,6 +1225,11 @@ PASSWORD AND ACCESS
 - A program that declares values of its own gets them listed under Programs, built from what it
   declares (name, description, range, read-only).
 - "About Stop" holds the text of the page "Before the first use" (section 9.13).
+- **Check servos** lists all servos from the start, leg by leg and then the arm, each at a place that never changes. Beside each stands
+  one of four words, which changes live: "Not checked", "In progress", "Passed", "Failed". The three servos of a leg are in progress
+  together, because the foot that feels for the floor tries them all. A failed one says below what was found and what to do. Before
+  the start it says what will move; while it runs, one line: "Now: Elbow. About 2.5 minutes left." No progress bar: it told nothing
+  (the owner, on the first real robot). Voltage and the height of the feet are compared at the end, so a servo that passed can still fail then.
 
 ### 9.13 First use
 

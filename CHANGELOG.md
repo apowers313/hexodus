@@ -45,7 +45,7 @@ The first release, 0.1.0.
 - Walk a distance, turn by an angle or walk a number of steps: `walk` with `meters`, `radians` or `steps`, the ROS action `walk` (`Walk`), and `move` of the assistant with `meters`, `degrees` or `steps`. The answer is calculated from the legs: a foot that slips is not noticed.
   - A walk that ends early says how far it came: `moved` of `RobotError`. When the gait cannot go on, the code is `walk_ended`.
   - For programs that send messages themselves: `until` (`Until`) of a wish, `walked` (`Walked`) in the state. For own gaits: `coasts` and `steps` of `Plan`.
-- **Check servos** in the settings of the page: the robot tries all its servos by itself on the floor, legs and arm, and says for each whether it needs attention. It stores no correction. Never tried on a real robot.
+- **Check servos** in the settings of the page: the robot tries all its servos by itself on the floor, legs and arm, and says for each, live, whether it passed or failed. It stores no correction. Never tried on a real robot.
 - A wish may name one `leg`, which then moves alone while the others stand; own gaits see it as `Wish.leg`.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.

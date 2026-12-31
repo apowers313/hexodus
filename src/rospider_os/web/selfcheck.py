@@ -11,6 +11,7 @@ from rospider_os import clock, files, settings
 from rospider_os.messages import http as bodies
 from rospider_os.messages.guard import WebHello
 from rospider_os.robotfile import RobotFile
+from rospider_os.robotfile.model import Joint
 from rospider_os.selfcheck import Check, Found, takes
 from rospider_os.settings import Joined
 from rospider_os.web.computer import wall_time
@@ -30,7 +31,8 @@ class SelfCheck:
         self._starting = asyncio.Lock()
         self._task: asyncio.Task[None] | None = None
         self._asked = 0.0
-        self._last = bodies.SelfCheck(running=False, doing="", left=0, takes=takes(robot), notes=[], servos=[])
+        nothing = bodies.SelfCheck(running=False, doing="", left=0, takes=takes(robot), notes=[], servos=[])
+        self._last = nothing.model_copy(update={"servos": [_servo(joint, Found()) for joint in robot.joint]})
         try:
             self._last = bodies.SelfCheck.model_validate_json(path.read_bytes())
         except FileNotFoundError:
@@ -106,19 +108,18 @@ class SelfCheck:
             ended=check.ended or None,
             notes=check.notes,
             servos=[
-                bodies.SelfCheckServo(
-                    joint=joint.name,
-                    title=joint.title,
-                    servo=joint.number,
-                    result=check.found[joint.name].result,
-                    text=_text(check.found[joint.name]),
-                )
-                for joint in self._robot.joint
+                _servo(joint, check.found[joint.name], now=joint.name in check.trying) for joint in self._robot.joint
             ],
         )
 
 
-def _text(found: Found) -> str:
-    if found.said:
-        return " ".join(found.said)
-    return "Answers, follows and stays cool." if found.result == "good" else "Not checked."
+def _servo(joint: Joint, found: Found, *, now: bool = False) -> bodies.SelfCheckServo:
+    """now: it is tried at this moment. What was found wrong is told at once all the same."""
+    result = "in_progress" if now and found.result != "attention" else found.result
+    text = {
+        "good": "Answers, follows and stays cool.",
+        "attention": " ".join(found.said),
+        "in_progress": "Is being checked.",
+        "not_checked": "Not checked.",
+    }[result]
+    return bodies.SelfCheckServo(joint=joint.name, title=joint.title, servo=joint.number, result=result, text=text)

@@ -10,7 +10,7 @@ import { ServoCard, ServoCell } from '../ui/servo.tsx';
 import { servosOf, warmest } from '../ui/values.tsx';
 
 /** "Left front knee" on the row "Left front" is "Knee". */
-const short = (joint: JointInfo, leg: string) =>
+export const short = (joint: Pick<JointInfo, 'title'>, leg: string) =>
   upper(joint.title.toLowerCase().startsWith(leg.toLowerCase()) ? joint.title.slice(leg.length).trim() : joint.title);
 
 export function Legs({ joint: wanted }: { joint: string }) {

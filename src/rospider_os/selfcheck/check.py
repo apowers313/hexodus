@@ -130,7 +130,9 @@ class Check:
         self.found = {name: Found() for name in self._names}
         self.notes: list[str] = []
         self.doing, self.ended = "", ""
-        self.left = takes(robot)
+        self.trying: tuple[str, ...] = ()  # the servos it tries now
+        self.left: float = takes(robot)
+        self._ends = self.left  # what is left when the present part is over
 
     # ------------------------------------------------------------ the course
 
@@ -143,7 +145,7 @@ class Check:
         except (ConnectionError, TimeoutError, LineTooLong):
             self.ended = "The safety program stopped answering. The robot settles by itself."
         await asyncio.to_thread(self._judge)  # it computes too long for a program that answers pages meanwhile
-        self.doing, self.left = "", 0
+        self.doing, self.left, self.trying = "", 0, ()
 
     async def _course(self) -> None:
         self.doing = "Getting ready"
@@ -163,14 +165,15 @@ class Check:
         self.doing = STANDING_UP
         await self._part("stand", self._stand())
         for number, leg in enumerate(self._robot.leg):
-            self.doing = f"{leg.title} leg"
+            self.doing, self.trying = f"{leg.title} leg", tuple(leg.joints)
             await self._part("leg", self._check_leg(number))
+            self.trying = ()
         await self._part("lie_down", self._leave(halt=False))
 
     async def _part(self, name: str, work: Awaitable[None]) -> None:
-        after = self.left - SECONDS[name]
+        self._ends = self.left - SECONDS[name]
         await work
-        self.left = after
+        self.left = self._ends
 
     async def _leave(self, halt: bool) -> None:
         """Down on the floor, the limb folded, everything limp. After a stop of the guard's that is its own affair."""
@@ -237,7 +240,7 @@ class Check:
             await self._back(start)
             return
         for name in self._limb:
-            self.doing = self._joint[name].title
+            self.doing, self.trying = self._joint[name].title, (name,)
             grip, middle = self._joint[name].gripper, self._pose[name]
             if grip:  # between closed and open, never up to its ends: beyond, the gears of a gripper can part
                 span = grip.open - grip.closed
@@ -249,7 +252,7 @@ class Check:
             except _Held as held:
                 self._blame(held.joint)
                 await self._back({name: middle})
-        self.doing = "Folding the arm"
+        self.doing, self.trying = "Folding the arm", ()
         await self._back(folded)
 
     async def _back(self, pose: Mapping[str, float]) -> None:
@@ -272,6 +275,12 @@ class Check:
             await move(goal)
             await self._wait(STILL)
             found.behind = max(found.behind, abs(self._measured(name) - self._commanded(name)))
+        if found.behind > SHORT:
+            self._note(
+                name,
+                f"It rests {math.degrees(found.behind):.0f} degrees short of its order. Its gears may be worn, or "
+                "its horn may be loose. Tighten the screw of the horn, then check again.",
+            )
         if found.result == "not_checked":
             found.result = "good"
 
@@ -438,7 +447,7 @@ class Check:
 
     async def _round(self) -> None:
         """Until the next state of the guard, which comes 30 times a second."""
-        fresh = False
+        fresh, before = False, self._state
         while not fresh:
             async with asyncio.timeout(SILENT):
                 line = await self._lines.read()
@@ -461,6 +470,7 @@ class Check:
                 if message.what == "control_ended":
                     self._lease = ""
         now = self._now
+        self.left = max(self._ends, self.left - (now.now - before.now if before else 0))
         self._sent.append((now.now, np.array([math.nan if at is None else at for at in now.commanded])))
         for name, volts in zip(self._names, now.voltage, strict=True):
             if volts is not None:
@@ -566,13 +576,6 @@ class Check:
     def _judge(self) -> None:
         """What the stored corrections and a comparison show."""
         self._look_at_offsets()
-        for name, found in self.found.items():
-            if found.behind > SHORT:
-                self._note(
-                    name,
-                    f"It rests {math.degrees(found.behind):.0f} degrees short of its order. Its gears may be worn, or "
-                    "its horn may be loose. Tighten the screw of the horn, then check again.",
-                )
         checked = [name for name, found in self.found.items() if found.result != "not_checked"]
         volts = {name: at for name, at in self._volts.items() if name in checked}
         if len(volts) > 2:

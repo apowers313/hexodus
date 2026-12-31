@@ -1564,7 +1564,7 @@
    "type": "object"
   },
   "SelfCheck": {
-   "description": "GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first.",
+   "description": "GET self-check: how the check of the servos goes on, or what the last one found. All servos are always listed.",
    "properties": {
     "running": {
      "title": "Running",
@@ -1635,9 +1635,10 @@
     },
     "result": {
      "enum": [
+      "not_checked",
+      "in_progress",
       "good",
-      "attention",
-      "not_checked"
+      "attention"
      ],
      "title": "Result",
      "type": "string"
