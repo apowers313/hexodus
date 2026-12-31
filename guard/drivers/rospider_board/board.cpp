@@ -180,6 +180,7 @@ void RospiderBoard::drop_held_back() {
 }
 
 void RospiderBoard::move(const SafeTargets& targets) {
+  if (targets.targets().empty()) return;
   // A servo that was forgotten may be somewhere else, so it gets the longest time that is safe, and does not jerk.
   // After sets that never left, the way is several steps long and gets the time of as many rounds.
   const int round = std::clamp(static_cast<int>(std::lround((1 + dropped_) * round_ * 1000)), 1, kLongestMove);

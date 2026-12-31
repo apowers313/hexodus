@@ -218,6 +218,12 @@ TEST_CASE("targets that never left are not caught up in the time of one round") 
     cable.clock.time = cable.driver->deadline() + 0.001;
     cable.driver->on_data(cable.heard);
   }
+  SUBCASE("a round without targets, as after each brake, does not forget the set that was dropped") {
+    cable.driver->begin_round(cable.targets(0.2), {});
+    cable.driver->begin_round({}, {});
+    cable.clock.time = cable.driver->deadline() + 0.001;
+    cable.driver->on_data(cable.heard);
+  }
   CHECK(milliseconds() == 100);  // two rounds of 50 ms
   cable.answer(seal({5, 5, 11, 0x05, 0, 0xF4, 0x01}));
   cable.driver->begin_round(cable.targets(0.3), {});
