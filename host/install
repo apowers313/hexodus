@@ -142,6 +142,7 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
     for old in package.glob("*.py"):
         if not (HERE / "rospider_host" / old.name).exists():
             old.unlink()
+    (root / "etc/rospider-host/allowed-signers").unlink(missing_ok=True)  # from before GitHub signed the releases
     write("usr/lib/rospider-host/gh", (GH / "gh").read_bytes(), 0o755)
     write("usr/lib/rospider-host/gh.LICENSE", (GH / "LICENSE").read_bytes())
     for tree in ("files", "updates") if updated_by_its_maker(board) else ("files",):
@@ -242,7 +243,10 @@ def main() -> int:
         return 1
     install(root, given.board, given.robot, given.power, given.owner)
     if given.release:
-        who = f"{os.environ.get('SUDO_USER') or getpass.getuser()}@{socket.gethostname()}"
+        # A system that is being built may go to others: no names in it.
+        who = "whoever built this system"
+        if root == Path("/"):
+            who = f"{os.environ.get('SUDO_USER') or getpass.getuser()}@{socket.gethostname()}"
         add_release(root, given.release, who if given.unsigned else "")
     if root == Path("/"):
         take_effect()

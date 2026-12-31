@@ -119,6 +119,14 @@ def test_what_is_missing_is_named_before_anything_changes(root: Path) -> None:
     assert "no power" in install(root, "--power", "steam").stderr
 
 
+def test_the_keys_of_releases_from_before_github_signed_them_go(root: Path) -> None:
+    old = root / "etc/rospider-host/allowed-signers"
+    old.parent.mkdir(parents=True)
+    old.write_text("# none yet\n")
+    assert install(root, "--power", "lipo-3s").returncode == 0
+    assert not old.exists()
+
+
 def test_a_file_that_a_power_cut_left_empty_is_written_again(root: Path) -> None:
     assert install(root, "--power", "lipo-3s").returncode == 0
     owners = ("etc/rospider/robot.toml", "etc/rospider-host/release-page", "etc/rospider-host/setup/setup.toml")
@@ -189,6 +197,8 @@ def test_a_new_system_starts_with_the_release_it_was_given(root: Path, tmp_path:
     name = f"1.2.0-own.{json.loads(listed.read_text())['sha256'][:8]}"
     assert (root / "var/lib/rospider-host/release").read_text() == f"good {name}\n"
     assert (root / f"var/lib/rospider-host/releases/{name}.squashfs").exists()
+    origin = json.loads((root / f"var/lib/rospider-host/releases/{name}.origin").read_text())
+    assert origin["by"] == "whoever built this system"  # a card may go to others: no account, no computer
     done = install(root, "--power", "lipo-3s", "--unsigned", "--release", make_release(tmp_path / "made", "1.3.0"))
     assert done.returncode == 1
     assert "for test-board" in done.stderr and "Traceback" not in done.stderr

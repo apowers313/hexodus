@@ -31,7 +31,7 @@ New here? Begin with the first tutorial. None of the four needs a robot.
 
 | Maintain it | |
 |---|---|
-| [Put a release on the robot by hand](how-to/own-release.md) | |
+| [Put a release on the robot over SSH](how-to/own-release.md) | |
 | [Update the kernel of the Nano](how-to/kernel.md) | |
 | [Make a release](how-to/release.md) | |
 | [What is left for later](later.md) | put off on purpose, by topic |
