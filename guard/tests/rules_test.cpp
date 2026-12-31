@@ -1430,6 +1430,37 @@ TEST_CASE("a servo that answers again and still holds is let go, whichever of it
   }
 }
 
+// The simulated board refuses the same: src/rospider_os/sim/judge.py.
+TEST_CASE("one answer that a limp servo leaves open, at any moment of arming: no target before it was read again") {
+  const Walking lain_down;  // only for the number of joints
+  double rest = 1;
+  SUBCASE("long after the robot lay down") {}
+  SUBCASE("as soon as it lies") { rest = 0; }
+  for (const bool late : {false, true})
+    for (JointIndex joint = 0; joint < lain_down.robot.joints.size(); ++joint)
+      for (int k = 0; k < 160; ++k) {
+        CAPTURE(late);
+        CAPTURE(joint);
+        CAPTURE(k);
+        Walking world;
+        world.page.ask({{"t", "lie_down"}});
+        REQUIRE(world.until([&] { return world.page.state()["force"] == "limp" && world.status() == "watching"; }));
+        world.run(rest);
+        const std::size_t before = world.board.moves.size();
+        world.page.lease.clear();
+        world.page.take();
+        const auto id = world.page.next_id;
+        world.page.ask({{"t", "arm"}});
+        world.run(0.005 * k);
+        (late ? world.board.answers_lost : world.board.servos[joint].silent) = true;
+        world.run(0.005);
+        (late ? world.board.answers_lost : world.board.servos[joint].silent) = false;
+        world.run(2);
+        CHECK(world.page.result(id)["ok"] == true);
+        for (std::size_t i = before; i < world.board.moves.size(); ++i) CHECK_FALSE(world.board.moves[i].blind);
+      }
+}
+
 TEST_CASE("a servo that never answers does not keep the guard from noticing that another let go") {
   Walking world;
   world.board.servos[3].silent = true;

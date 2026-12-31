@@ -38,12 +38,14 @@ class TestBoard final : public BoardDriver {
     double switch_off = 85;
     std::optional<double> sent;  // the driver's memory: what it sent last, and how often still
     int repeats = 0;
+    bool read = true;  // where it is, since it was last told to let go
   };
   struct Move {
     Time time;
     JointIndex joint;
     double angle;
-    bool woke;  // the servo was limp
+    bool woke;   // the servo was limp
+    bool blind;  // nobody had asked where it is since it was told to let go
   };
 
   TestBoard(const HandClock& clock, const Robot& robot);

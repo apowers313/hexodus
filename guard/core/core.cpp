@@ -214,6 +214,8 @@ void Core::reading(const Reading& reading) {
   if (reading.what == What::holding) {
     int& limp = limp_unasked_[reading.joint];
     limp = joint.should_hold && joint.holding == false ? limp + 1 : 0;
+    // It has let go, so that need not be said again after a lost answer: arming may have read already where it is.
+    if (!joint.should_hold && joint.holding == false) released_.reset(reading.joint);
     // One that nobody told to hold, as after a silence of the board: the robot no longer stands on it.
     if (!joint.should_hold && joint.holding == false && robot_.carrying[reading.joint]) stood_up_ = false;
   }

@@ -98,7 +98,7 @@ void TestBoard::send(const SafeTargets& targets) {
     if (servo.repeats == 0) continue;
     --servo.repeats;
     if (silent || servo.silent) continue;  // it neither answers nor obeys
-    moves.push_back({clock_.now(), target.joint, target.angle, !servo.holding});
+    moves.push_back({clock_.now(), target.joint, target.angle, !servo.holding, !servo.read});
     if (power != Supply::on) continue;
     servo.goal = target.angle;
     servo.holding = true;
@@ -144,6 +144,8 @@ void TestBoard::brake(const SafeTargets& targets) {
 void TestBoard::let_go(const JointSet& joints, const LimpPermit& /*permit*/) {
   releases.emplace_back(clock_.now(), joints);
   forget(joints);
+  for (JointIndex j = 0; j < servos.size(); ++j)
+    if (joints[j]) servos[j].read = false;
   if (silent) return;
   for (JointIndex j = 0; j < servos.size(); ++j)
     if (joints[j] && !servos[j].silent) servos[j].holding = false;  // a silent one does not obey either
@@ -183,6 +185,7 @@ void TestBoard::pass(double seconds, EventSink& out) {
     const Wanted what = answers_.front();
     answers_.pop_front();
     out.heard(now);
+    if (what.what == What::position && !answers_lost && read(what)) servos[what.joint].read = true;
     out.reading({what.joint, what.what, answers_lost ? std::nullopt : read(what), now, answers_lost});
   }
 }
