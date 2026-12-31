@@ -11,7 +11,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
   3. The same, and press Stop while the arm is upright: it must stay up, and fold when the robot lies down.
   4. One leg: press "End check" when the page says "Left middle leg". Do the other five feet stay where they are? Does the foot find the floor without tipping the body?
   5. The same, and lift the robot by hand while a leg is in the air. It must stop.
-  6. All of it, twice. Compare what both say, and set the thresholds in `src/rospider_os/selfcheck/check.py`: rest short of the target, warming, voltage, tilt.
+  6. All of it, twice. Compare what both say, and set the thresholds in `src/rospider_os/selfcheck/check.py`: rest short of the target, voltage, tilt.
   7. Hold one joint of the arm by hand while it turns. It must name that joint.
   8. Only then a planted fault: one knee horn moved by one tooth.
 - Find the zero point of the arm's joints by itself, which the check cannot: the depth camera sees the floor (gives the sum of shoulder, elbow and wrist), or the body tilts a little while the outstretched arm turns (turntable).

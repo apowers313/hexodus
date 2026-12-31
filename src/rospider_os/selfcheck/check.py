@@ -46,7 +46,6 @@ STILL = 0.5  # seconds of rest before a joint is read
 HELD = 0.10  # radians behind: something holds the joint, or it does not follow. The guard waits longer, at 0.087
 SHORT = 0.055  # radians that a joint may rest short of its target. 9 counts (0.038) were seen on a robot that works
 OLD = 1.0  # seconds since a joint last said where it is
-WARMER = 12.0  # degrees C that a servo may warm more than the middle one of all
 WEAKER = 0.6  # volts that a servo may see less than the middle one of all, both at their lowest
 CORRECTION = 30  # counts: the largest correction that a servo mounted on the right tooth needs
 TIPPED = 0.14  # radians that the body may tilt while a foot moves. 0.10 with a leg on the wrong tooth (simulator)
@@ -123,7 +122,7 @@ class Check:
         self._sent: deque[tuple[float, Array]] = deque(maxlen=30)  # the last second of targets
         self._level: tuple[float, float] | None = None
         self._moving: tuple[str, ...] = ()  # joints that must follow
-        self._warm: dict[str, float] = {}  # temperature at the start
+        self._stuck: set[str] = set()  # joints that did not, and are turned no more
         self._volts: dict[str, float] = {}  # the lowest
         self._touches: list[Touch] = []
         self._closing = False  # on the way to lying down nothing asks for an end any more
@@ -151,13 +150,11 @@ class Check:
         await self._round()
         if self._now.posture != "lying":
             raise Problem("The robot must lie on the floor at the start. Let it lie down first.")
-        self._look_at_offsets()
         lease = (await self._ask(Take, name="Self-check")).lease
         self._lease, self._taken = lease or "", self._now.round
         await self._ask(Arm)
         self._pose = {name: self._commanded(name) for name in self._limb}
         self._say = self._wish
-        self._warm = self._temperatures()
         await self._part("limb", self._check_limb())
         if not self._robot.leg:
             await self._leave(halt=False)
@@ -185,9 +182,13 @@ class Check:
                 return
             self.doing = "Lying down"
             self._moving, self._leg = (), {}
-            if self._now.status == "moving":
+            if self._now.playing == "stand":  # else the guard is busy; an empty wish ends the standing up where it is
+                await self._ask(Wish)
+            elif self._now.status == "moving":
                 await self._wait(1.5)
             self._say = None
+            while self._now.playing:
+                await self._round()
             await self._ask(LieDown)
             for _ in range(900):
                 await self._round()
@@ -201,6 +202,7 @@ class Check:
             self.ended = self.ended or "The safety program stopped answering. The robot settles by itself."
 
     async def _stand(self) -> None:
+        self._moving = ()  # the guard moves now, and watches by itself
         self._say = lambda: Keep(t="keep", v=1, lease=self._lease, seen=self._now.round)
         await self._ask(Stand)
         for _ in range(900):
@@ -245,7 +247,7 @@ class Check:
 
     async def _back(self, pose: Mapping[str, float]) -> None:
         """A joint that is stuck is left where it is; the others go back."""
-        stuck = [name for name in pose if self.found[name].result == "attention"]
+        stuck = [name for name in pose if name in self._stuck]
         self._pose |= {name: self._measured(name) for name in stuck if name in self._limb}
         try:
             await self._move({name: at for name, at in pose.items() if name not in stuck})
@@ -438,8 +440,11 @@ class Check:
                         self._note(str(message.part), _WHY.get(message.error or "", "The robot could not use it."))
                     why = message.message or _REFUSED.get(message.error or "", f"The robot refused: {message.error}.")
                     raise Problem(why)
-            elif isinstance(message, Event) and message.what == "control_ended" and self._lease:
-                self._lease = ""
+            elif isinstance(message, Event):
+                if message.offsets:  # read by the guard only after our hello
+                    self._offsets = dict(zip(self._names, message.offsets, strict=True))
+                if message.what == "control_ended":
+                    self._lease = ""
         now = self._now
         self._sent.append((now.now, np.array([math.nan if at is None else at for at in now.commanded])))
         for name, volts in zip(self._names, now.voltage, strict=True):
@@ -527,6 +532,7 @@ class Check:
             found.said.append(text)
 
     def _blame(self, name: str) -> None:
+        self._stuck.add(name)
         self._note(
             name,
             "It did not follow its order, so it was not turned further. Turn off the motors and look whether something "
@@ -543,7 +549,8 @@ class Check:
                 )
 
     def _judge(self) -> None:
-        """What only a comparison shows."""
+        """What the stored corrections and a comparison show."""
+        self._look_at_offsets()
         for name, found in self.found.items():
             if found.behind > SHORT:
                 self._note(
@@ -552,16 +559,6 @@ class Check:
                     "its horn may be loose. Tighten the screw of the horn, then check again.",
                 )
         checked = [name for name, found in self.found.items() if found.result != "not_checked"]
-        warmed = {
-            n: heat - self._warm[n] for n, heat in self._temperatures().items() if n in checked and n in self._warm
-        }
-        if len(warmed) > 2:
-            middle = float(np.median(list(warmed.values())))
-            for name, by in warmed.items():
-                if by > middle + WARMER:
-                    self._note(
-                        name, f"It warmed by {by:.0f} C, much more than the others. Look whether it moves freely."
-                    )
         volts = {name: at for name, at in self._volts.items() if name in checked}
         if len(volts) > 2:
             middle = float(np.median(list(volts.values())))
@@ -598,7 +595,7 @@ class Check:
 
 
 _NAMES: dict[type[Command], str] = {
-    Take: "take", Arm: "arm", Stand: "stand", LieDown: "lie_down", Release: "release", Stop: "stop",
+    Take: "take", Arm: "arm", Wish: "wish", Stand: "stand", LieDown: "lie_down", Release: "release", Stop: "stop",
 }  # fmt: skip
 NOT_FLAT = 0.016  # meters, root of the sum of squares over all touches
 _WHY = {  # a stop, a warning or a refusal of the guard that names a servo

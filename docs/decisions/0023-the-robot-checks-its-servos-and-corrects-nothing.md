@@ -8,7 +8,7 @@ The calibration by hand (record 0021) needs a stand that is high and firm, and 2
 
 ## Decision
 
-The page offers **Check servos**. The robot lies, raises its arm and turns each joint of it; then it stands up and lifts one leg after the other, moves its three joints, and lets the foot down until it meets the floor. It says for each servo whether it answers, follows, stays as cool as the others and gets as much voltage, and whether a leg servo sits a tooth off on its axis. It **stores no zero point**.
+The page offers **Check servos**. The robot lies, raises its arm and turns each joint of it; then it stands up and lifts one leg after the other, moves its three joints, and lets the foot down until it meets the floor. It says for each servo whether it answers, follows, stays below its warning temperature and gets as much voltage as the others, and whether a leg servo sits a tooth off on its axis. It **stores no zero point**.
 
 | Zero point of | What the robot can find by itself |
 |---|---|
@@ -26,6 +26,7 @@ The page offers **Check servos**. The robot lies, raises its arm and turns each 
 | Open the gripper to its end | Beyond 48 degrees its gears can part. The check stays between closed and the open angle of the robot file |
 | Store what the floor says about the legs | Play of the gears, a servo's rest short of its target and an ordinary floor make 1 to 2 mm at the foot, which is about 1 degree at the joint: as much as the largest correction allowed. It would exchange one error for another |
 | Correct a horn that sits one tooth off | The limits of the joint would shift with it. The horn must be moved |
+| Name a servo that warms more than the others | Good servos differ too much. While the first robot stood for 2.5 minutes, all six upper legs, one middle hip and the turntable warmed by 17 to 22 C, the other hips and the knees not at all (measured 2026-12-31) |
 | Let the walking program do the check | Then it would have a second task and a second way to be driven. The check is a client of the guard like every other |
 
 ## Consequences

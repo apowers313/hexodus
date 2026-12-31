@@ -26,7 +26,7 @@ Put the robot on a flat, firm floor with 40 cm free around and above it, the gri
 | Arm, while the robot lies | 50 | the arm rises, turns each joint by 20 degrees to both sides, opens and closes the gripper partly, and folds |
 | Standing up | 6 | everything |
 | Six legs, one after the other | 24 each | the foot is lifted by 3 cm, each joint turns by 7 to 10 degrees, and the foot feels for the floor twice |
-| Lying down | 6 | everything; then the motors are off |
+| Lying down | 8 | everything; then the motors are off |
 
 Stop works all the time. The check also ends when the robot is lifted or tilts, when a servo gets hot or does not answer, and when you close the page. A joint that is held back is not turned further; the check goes on with the others.
 
@@ -36,7 +36,7 @@ Stop works all the time. The check also ends when the robot is lifted or tilts, 
 | does not answer | the plugs of its cable, and of the servo before it |
 | horn one tooth off | take the horn off, mount it one tooth farther as the text says, check again. Where it does not say which way, compare the leg with the others |
 | rests short of its order | tighten the screw of the horn; the gears may be worn |
-| warmed much more than the others | look whether the joint moves freely |
+| is hot | let it cool down for 15 minutes, then check again |
 | the feet do not agree about the floor | try a flatter floor |
 
 **Look yourself at what the robot cannot feel:** the middle legs point straight out to the sides, and the folded arm points straight ahead. If not, a hip or a joint of the arm is mounted askew. The robot corrects nothing by itself ([why](../decisions/0023-the-robot-checks-its-servos-and-corrects-nothing.md)).

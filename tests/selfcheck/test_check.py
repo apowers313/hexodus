@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from tests.system.driving import until
 
 from rospider_os import settings
 from rospider_os.messages import MAX_FROM_GUARD, parse
@@ -49,7 +50,11 @@ def wrong(check: Check) -> set[str]:
 
 
 def test_a_good_robot_has_no_fault_and_lies_folded_at_the_end() -> None:
-    with simulated() as robot:
+    robot = simulated()
+    # So warm got the upper legs, one hip and the turntable of a robot that works, standing for 2.5 minutes (measured).
+    for name in ("limb_yaw", "rm_hip", *(leg.joints[1] for leg in robot.robot.leg)):
+        robot.hardware.body.servos.heated_to[robot.hardware.check("servo-hot", name)] = 52.0
+    with robot:
         last: dict[str, float] = {}
 
         def later(_: Check) -> None:
@@ -87,6 +92,25 @@ def test_each_planted_fault_is_found_at_its_own_servo_and_the_rest_is_checked_al
         good = {name for name, found in check.found.items() if found.result == "good"}
         legs = {name for leg in robot.robot.leg for name in leg.joints}
         assert good >= legs - wrong(check) - {"rr_upper", "rr_lower"}
+        assert (robot.witness.state["posture"], robot.witness.state["force"]) == ("lying", "limp")
+
+
+def test_an_end_while_the_robot_stands_up_and_an_arm_that_folds_in_spite_of_a_large_correction() -> None:
+    robot = simulated()
+    robot.hardware.body.servos.offset[robot.hardware.check("servo-hot", "limb_shoulder")] = -44
+    with robot:
+        folded: list[float] = []
+
+        def later(check: Check) -> None:
+            if check.doing == "Standing up" and not folded:
+                folded.append(robot.hardware.angle("limb_shoulder"))
+            check.end = robot.witness.state.get("playing") == "stand"
+
+        check = run(robot, later)
+        assert check.ended == "You ended the check."
+        assert wrong(check) == {"limb_shoulder"}
+        assert folded == pytest.approx([robot.robot.limb_pose["carry"]["limb_shoulder"]], abs=0.06)
+        until(lambda: robot.witness.state.get("holder") is None, 1)
         assert (robot.witness.state["posture"], robot.witness.state["force"]) == ("lying", "limp")
 
 
