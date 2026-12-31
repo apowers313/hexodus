@@ -101,9 +101,11 @@ async def test_state(tools: Client, fake: FakeRobot) -> None:
     assert "about 48 percent, 11.4 V" in text
     assert "Tilt of the body: 6 degrees forward, 3 degrees left." in text
     assert "too low to walk" in text
+    fake.tilt = [0.004, -0.004]
     fake.press_stop()
     await asyncio.sleep(0.2)  # the next state
     text = await call(tools, "get_state")
+    assert "Tilt of the body: level." in text
     assert "by the page on Laptop. Stop was pressed on a page. It is still stopped" in text
     assert "Not possible now: to stand up. The robot is stopped." in text
 

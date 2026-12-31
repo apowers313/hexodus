@@ -73,7 +73,7 @@ class Web:
         self.meters = MeterReader(own)
         self.shared.on_state.append(self.seen.state)
         self.computer = Computer(self.info.board, own)
-        self.own_text_until = 0.0  # as long as the display shows a text of somebody else
+        self.own_text = ("", 0.0)  # what somebody put on the display, and until when
         self.stops = StopList(own / "stops.json")
         self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot, self.shared.cleared))
         self.update_socket = paths.run_dir() / "update.sock"
@@ -370,8 +370,8 @@ def _robot_routes(app: FastAPI, web: Web) -> None:
     async def display(_: PageOrProgram, request: Request) -> None:
         """Shows a text on the robot's small display for some seconds, in place of its name and address."""
         body = await _body(request, bodies.DisplayText)
-        web.own_text_until = clock.now() + body.seconds if body.text else 0.0
         await web.shared.show(body.text)
+        web.own_text = (body.text, clock.now() + body.seconds if body.text else 0.0)
 
     @app.post(f"{API}/stop", status_code=204, openapi_extra=_takes(bodies.StopRequest, required=False))
     async def stop(who: Reader, request: Request) -> None:

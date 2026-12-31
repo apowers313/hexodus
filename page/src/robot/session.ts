@@ -71,15 +71,17 @@ export async function begin(told: Told): Promise<Session> {
   });
   void api.stops().then((stops) => history.readStops(stops, live.view.hello?.name), () => undefined); // prettier-ignore
 
+  let asking = false; // over a weak Wi-Fi an answer may take longer than the time to the next question
   const askComputer = () => {
-    if (lost(live.view) || document.hidden) return;
+    if (asking || lost(live.view) || document.hidden) return;
+    asking = true;
     void api.computer().then((c) => {
       computer = c;
       // these have a line already when somebody comes to look
       history.readMeter('load', c.now, c.load);
       history.readMeter('memory', c.now, 1 - c.memory[0] / Math.max(1, c.memory[1]));
       if (c.temperature !== undefined) history.readMeter('temperature', c.now, c.temperature);
-    }, () => (computer = undefined)); // prettier-ignore
+    }, () => (computer = undefined)).finally(() => (asking = false)); // prettier-ignore
   };
   askComputer();
   const timer = setInterval(askComputer, 2000);

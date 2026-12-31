@@ -174,6 +174,20 @@ test('the bar shows charge, Wi-Fi and tilt on every screen, and says what each i
   await expect(bar.getByRole('button', { name: /^Battery \d+%$/ })).toHaveCount(0);
 });
 
+test('over a weak Wi-Fi the questions about the computer do not pile up', async ({ page, open }) => {
+  let [waiting, most, asked] = [0, 0, 0];
+  await page.route('**/api/v1/computer', async (route) => {
+    asked++;
+    most = Math.max(most, ++waiting);
+    await new Promise((done) => setTimeout(done, 3000));
+    waiting--;
+    await route.continue().catch(() => undefined); // the page may be closed by then
+  });
+  await open('/sensors', 'lying');
+  await expect.poll(() => asked, { timeout: 15_000 }).toBeGreaterThan(2);
+  expect(most).toBe(1);
+});
+
 test('Sensors puts a text on the small display', async ({ page, open, server }) => {
   await open('/sensors', 'lying');
   await expect(page.getByText('0.0, -0.1, 9.8 m/s2').or(page.getByText('0.1, -0.1, 9.8 m/s2'))).toBeVisible();
