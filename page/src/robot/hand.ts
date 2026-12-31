@@ -265,12 +265,14 @@ export function touches(hand: Hand, q: Angles, around: Around, body: Body = arou
   const boxes = hand.boxes.map(({ name, ...box }) => ({ ...box, part: `The hand would hit the ${name}` }));
   // nothing but the hand is higher; this runs a thousand times for one step of a hand that is barred
   const top = Math.max(...boxes.map((b) => b.high[2]), ...lines.map((l) => l.a[2] + Math.max(0, l.d[2]) + Math.sqrt(MOST_ROOM)));
+  const floor = (p: Vec) => {
+    see('The hand is at the floor', FLOOR - overFloor(p, body));
+  };
   const solid = (p: Vec, less: number) => {
     for (const { part, low, high } of boxes) {
       const aside = Math.min(p[0] - low[0], high[0] - p[0], p[1] - low[1], high[1] - p[1]);
       see(part, Math.min(aside, p[2] < low[2] ? 0.05 : high[2] - p[2]) - less); // nor from below
     }
-    see('The hand is at the floor', FLOOR - overFloor(p, body));
   };
   const swing = (p: Vec, room: Room) => {
     for (const { part, k, a, d, long } of lines) {
@@ -283,11 +285,13 @@ export function touches(hand: Hand, q: Angles, around: Around, body: Body = arou
     }
   };
   for (const p of cornersOf(hand, q)) {
+    floor(p);
     if (p[2] > top) continue;
     solid(p, MARGIN - CORNER_MARGIN);
     swing(p, CORNER_ROOM);
   }
   for (const p of pointsOf(hand, q)) {
+    floor(p);
     if (p[2] > top) continue;
     solid(p, 0);
     swing(p, LEG_ROOM);
