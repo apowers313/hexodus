@@ -970,10 +970,10 @@ What another robot's sensor reads is not known. The limit stays the same: the ou
 `web` writes them to `calibration.toml`; they count from the next start. Values that are more than 10 degrees from level are refused: measured on a slope, they would move the 35 degrees of 10.4 by as much. So are turn rates of more than 0.35 rad/s: the robot moved meanwhile. The judged tilt is off by about half a second of a wrong rate, so one that just passes moves the 35 degrees by up to another 10. `web`, the settings check and the guard all refuse both.
 
 **The page does not measure joints.** Until 2026-12-31 its owner could turn every joint by hand to both ends and into a drawn pose. That gained one degree at most, could only narrow the ranges, and looked like a step somebody must take. Ranges and zero points measured
-on a terminal (`tests/robot/first_contact.py`) can still stand in `calibration.toml`, for single joints or all. They count only inside the ranges of the robot file; a zero point further from it than the tolerance named there (0.02 rad) is refused, because a wrong one would
+on a terminal (`tests/robot/first_contact.py`) can still stand in `calibration.toml`, for single joints or all. They count only inside the ranges of the robot file; a zero point further from it than the tolerance named there (0.02 rad, and 0.26 for a knee, where a horn may sit one tooth off) is refused, because a wrong one would
 move the real limits. A file that is damaged, so that it cannot be read or does not even begin with its format, counts as none, and the system check names it (record [0024](docs/decisions/0024-the-power-switch-is-the-way-off.md)). A wrong entry in a readable one, for one joint or for the tilt sensor, is not used either, and named in `ignored` (13.2). A range that leaves nothing of the owner's limits, or no room for a stored motion, is left out alone; the zero point beside it counts. Nothing with such an entry can be stored, and **Set level** names the mistake: writing the file anew would lose what the owner put there.
 
-For each such joint the file also holds the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most and the range only inward. This catches most exchanged servos. Without such joints nothing is compared.
+For each such joint the file also holds the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most, that of a knee by 0.26, and the range only inward. This catches most exchanged servos. Without such joints nothing is compared.
 
 **The self-check of the servos** (record [0023](docs/decisions/0023-the-robot-checks-its-servos-and-corrects-nothing.md)) needs no hands. `selfcheck` runs inside `web`, but moves the robot as an ordinary program: its own connection of the kind `program`, the lease, wishes, `stand` and `lie_down`. So every rule of the guard holds, and pages see who is in control. It adds rules of its own, all stricter: it turns back when a joint is 6 degrees behind,
 and sends a Stop when the body tilts by 8 degrees while a leg moves or a foot finds no floor. It ends by lying down when a servo is warm or silent, or when no visible page has shown the screen **Check servos** for 5 s: that screen asks once a second for the progress, and a hidden page does not ask. It stores nothing but its report (`/var/lib/rospider/web/self-check.json`, written in one step).
@@ -1075,6 +1075,7 @@ number = 5                           # as printed on the servo, for people
 kind = "position"
 wire = { servo = 5, zero_count = 500, direction = -1 }    # only the driver reads this
 limits = [-0.6, 0.6]                 # radians
+ends = { low = -0.9 }                # radians beyond the limits: where the joint's own metal ends it, by the drawing. Default: none known
 speed = 3.3                          # rad/s
 group = "legs"
 temperature = { warn = 70.0, lie_down = 80.0 }
@@ -1092,7 +1093,7 @@ group = "gripper"
 direct = true                        # may stand in a wish. Default: false
 keep_within = 0.10                   # radians, see 10.3. Default: 0.02
 # blocked_at = 0.087                 # radians of mean error, see 10.4. The default
-# zero_within = 0.02                 # how far a calibration may move the zero point. The default
+# zero_within = 0.02                 # how far a calibration may move the zero point. The default; knees have 0.26, a horn on the next tooth
 gripper = { closed = -0.5, open = 1.22, squeeze = 0.07 }   # the angles of 0 and 100 percent open
 temperature = { warn = 55.0, lie_down = 65.0 }
 

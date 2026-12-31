@@ -14,6 +14,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
   6. All of it, twice. Compare what both say, and set the thresholds in `src/rospider_os/selfcheck/check.py`: rest short of the target, voltage, tilt.
   7. Hold one joint of the arm by hand while it turns. It must name that joint.
   8. Only then a planted fault: one knee horn moved by one tooth.
+- Push the elbow of the limp robot out of its range by hand and turn on the motors. The arm may move by itself for a moment, to the limit stored in the servo; no Stop may follow. The page should say so at **Turn on motors**: "The arm may move a little."
 - Find the zero point of the arm's joints by itself, which the check cannot: the depth camera sees the floor (gives the sum of shoulder, elbow and wrist), or the body tilts a little while the outstretched arm turns (turntable).
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).

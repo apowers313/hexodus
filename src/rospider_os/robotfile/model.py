@@ -30,6 +30,13 @@ class Gripper(FileModel):
     squeeze: Annotated[float, Field(gt=0, le=0.5)]
 
 
+class Ends(FileModel):
+    """Angles beyond the limits at which the joint's own metal ends it, as drawn. No gait or program goes there."""
+
+    low: float | None = None
+    high: float | None = None
+
+
 class Joint(FileModel):
     name: Id
     title: Annotated[str, Field(min_length=1, max_length=40)]
@@ -37,6 +44,7 @@ class Joint(FileModel):
     number: int | None = None  # as people find it on the servo
     wire: dict[str, int | float | str]  # only the board driver reads this
     limits: Range  # radians
+    ends: Ends | None = None  # left out: nothing solid ends it, or nobody knows where
     speed: Positive  # rad/s
     group: Id
     direct: bool = False  # may stand in a wish
@@ -279,9 +287,14 @@ def _check_joint(path: tuple[str | int, ...], joint: Joint) -> None:
     _rising((*path, "limits"), joint.limits)
     if joint.temperature and joint.temperature.warn >= joint.temperature.lie_down:
         raise At((*path, "temperature"), "warn must be lower than lie_down")
+    low, high = joint.limits
+    ends = joint.ends or Ends()
+    if ends.low is not None and ends.low > low:
+        raise At((*path, "ends", "low"), "is inside its limits", f"at most {low}")
+    if ends.high is not None and ends.high < high:
+        raise At((*path, "ends", "high"), "is inside its limits", f"at least {high}")
     grip = joint.gripper
     if grip:
-        low, high = joint.limits
         for name, angle in (("closed", grip.closed), ("open", grip.open)):
             if not low <= angle <= high:
                 raise At((*path, "gripper", name), "is outside the limits of this joint", f"{low} to {high}")

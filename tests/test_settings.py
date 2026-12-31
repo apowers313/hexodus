@@ -187,6 +187,17 @@ def test_a_stored_range_that_leaves_too_little_is_ignored(joint: str, stored: li
     assert own.limits == joined.owner.limits.joints.get(joint, limits) and (own.zero, own.offset) == (0.01, -5)
 
 
+def test_a_knee_may_be_one_tooth_off_and_a_hip_hardly() -> None:
+    settings.calibration_path().write_text(
+        "format = 1\n[joint.lf_lower]\nrange = [-1.5, 1.2]\nzero = 0.2513\n"
+        "[joint.lf_hip]\nrange = [-0.6, 0.6]\nzero = 0.0349\n",
+        encoding="utf-8",
+    )
+    joined = settings.join()
+    assert (joined.joint["lf_lower"].zero, joined.joint["lf_hip"].zero) == (0.2513, 0)
+    assert [mistake.path for mistake in settings.ignored(joined)] == ["joint.lf_hip.zero"]
+
+
 def test_the_owners_limit_and_a_stored_range_together_leave_too_little() -> None:
     settings.calibration_path().write_text("format = 1\n[joint.lf_upper]\nrange = [0.5, 2.0]\n", encoding="utf-8")
     settings.owner_path().write_text(OWNER.replace("lf_hip = [-0.40, 0.40]", "lf_upper = [0.0, 0.4]"), encoding="utf-8")
