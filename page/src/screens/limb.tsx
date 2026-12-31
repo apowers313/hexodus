@@ -93,6 +93,7 @@ export function Limb({ joint: wanted }: { joint: string }) {
             />
           </div>
         )}
+        {shown && <ServoCard joint={shown.joint} i={shown.i} />}
       </div>
       <div>
         {cameraOf(info) && (
@@ -145,7 +146,6 @@ export function Limb({ joint: wanted }: { joint: string }) {
             </tbody>
           </table>
         </div>
-        {shown && <ServoCard joint={shown.joint} i={shown.i} />}
       </div>
     </div>
   );

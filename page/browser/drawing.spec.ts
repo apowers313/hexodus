@@ -31,6 +31,8 @@ for (const [screen, group, first, last] of [
           await expect(page.getByRole('heading', { name: new RegExp(`^Servo ${n},`) })).toBeVisible();
         }
         await expect(servo).toHaveAttribute('aria-current', 'true');
+        // what a click shows can be seen without scrolling; the arm's buttons leave no room for it in a low window
+        if (screen === '/legs' || height === 900) await expect(page.locator('.figs')).toBeInViewport({ ratio: 1 });
         await expect(page.locator('.cell[aria-current]')).toHaveAccessibleName(new RegExp(`, servo ${n},`));
       }
     });
