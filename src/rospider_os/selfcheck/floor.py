@@ -49,22 +49,22 @@ def _heights(feet: Array, leg: int) -> Array:
     side of it; then the side counts that puts the foot nearer to the floor.
     """
     others = [i for i in range(feet.shape[1]) if i != leg]
-    height = np.full(len(feet), NOWHERE)
-    for trio in itertools.combinations(others, 3):
-        a, b, c = (feet[:, i] for i in trio)
-        up = np.cross(b - a, c - a)
-        up = up * np.sign(up[:, 2:])
-        up = up / np.maximum(np.linalg.norm(up, axis=1, keepdims=True), 1e-9)
-        above = np.einsum("nij,nj->ni", feet - a[:, None], up)
-        inside = np.full(len(feet), math.inf)  # way from the middle of the body to the nearest edge, from above
-        turn = np.sign(np.cross(b - a, c - a)[:, 2])
-        for p, q in ((a, b), (b, c), (c, a)):
-            edge = q - p
-            way = (edge[:, 0] * -p[:, 1] - edge[:, 1] * -p[:, 0]) * turn
-            inside = np.minimum(inside, way / np.maximum(np.hypot(edge[:, 0], edge[:, 1]), 1e-9))
-        fits = (above[:, others].min(1) > -1e-4) & (inside > -MIDDLE)
-        height = np.where(fits & (np.abs(above[:, leg]) < np.abs(height)), above[:, leg], height)
-    return height
+    # All at once, n x trios x 3: one by one it takes ten times as long, and the page waits for the same processor.
+    a, b, c = (feet[:, list(corner)] for corner in zip(*itertools.combinations(others, 3), strict=True))
+    up = np.cross(b - a, c - a)
+    turn = np.sign(up[..., 2])
+    up = up * turn[..., None]
+    up = up / np.maximum(np.linalg.norm(up, axis=2, keepdims=True), 1e-9)
+    above = np.einsum("ntij,ntj->nti", feet[:, None] - a[:, :, None], up)
+    inside = np.full(turn.shape, math.inf)  # way from the middle of the body to the nearest edge, from above
+    for p, q in ((a, b), (b, c), (c, a)):
+        edge = q - p
+        way = (edge[..., 0] * -p[..., 1] - edge[..., 1] * -p[..., 0]) * turn
+        inside = np.minimum(inside, way / np.maximum(np.hypot(edge[..., 0], edge[..., 1]), 1e-9))
+    fits = (above[..., others].min(2) > -1e-4) & (inside > -MIDDLE)
+    height = np.where(fits, above[..., leg], NOWHERE)
+    height = height[np.arange(len(feet)), np.abs(height).argmin(1)]
+    return np.where(np.abs(height) < NOWHERE, height, NOWHERE)
 
 
 def judge(legs: Legs, touches: Sequence[Touch]) -> Verdict:
