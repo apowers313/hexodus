@@ -46,7 +46,7 @@ def _not_checked(name: str, title: str, text: str) -> CheckItem:
 
 def guard_items(state: State, robot: RobotFile, joined: Joined) -> Iterator[CheckItem]:
     """What the state of the guard tells."""
-    titles = {joint.name: joint.title for joint in robot.joint}
+    titles = {j.name: j.title if j.number is None else f"{j.title} (servo {j.number})" for j in robot.joint}
     codes = {warning.code for warning in state.warnings}
     known = state.status != "not_known"
     yield _item("board", "Control board", None if known else "The control board does not answer.", "Answers.", _CABLE)

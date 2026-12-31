@@ -32,9 +32,20 @@ export const legOf = (info: RobotInfo, joint: string | undefined) =>
   info.legs.find((leg) => joint !== undefined && leg.joints.includes(joint));
 export const jointTitle = (info: RobotInfo, name: string | undefined) =>
   jointOf(info, name)?.title ?? readable(name ?? 'A part');
+/** "Servo 7, left front knee": the number that finds it on the robot, and the joint. */
+export function servoOf(info: RobotInfo, name: string): string {
+  const servo = jointOf(info, name)?.servo;
+  const title = jointTitle(info, name);
+  return servo === undefined ? title : `Servo ${servo}, ${lower(title)}`;
+}
+/** The same within a sentence, short: "servo 7". */
+const servoIn = (info: RobotInfo, name: string | undefined) => {
+  const servo = jointOf(info, name)?.servo;
+  return servo === undefined ? lower(jointTitle(info, name)) : `servo ${servo}`;
+};
 /** Joints that may be moved one by one: the limb and its gripper. */
 export const isLimb = (info: RobotInfo, joint: string) => jointOf(info, joint)?.direct === true;
-export const linkOf = (info: RobotInfo, joint: string) => (isLimb(info, joint) ? '/limb' : `/legs/${joint}`);
+export const linkOf = (info: RobotInfo, joint: string) => `/${isLimb(info, joint) ? 'limb' : 'legs'}/${joint}`;
 export const viewOf = (info: RobotInfo, joint: string) =>
   isLimb(info, joint) ? 'View limb' : legOf(info, joint) ? 'View leg' : 'View servo';
 
@@ -237,7 +248,13 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         break;
       case 'motor_off': {
         const leg = legOf(info, first?.part);
-        add(code + title, 'warning', `${leg ? leg.title + ' leg' : title} failed`, 'Check it before standing up.', at);
+        add(
+          code + title,
+          'warning',
+          `${leg ? leg.title + ' leg' : title} failed`,
+          `Check ${servoIn(info, first?.part)} before standing up.`,
+          at,
+        );
         break;
       }
       case 'no_temperature':
@@ -245,7 +262,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
           code,
           'caution',
           several ? `${list.length} servos send no temperature` : `${title} sends no temperature`,
-          'The robot does not walk. Check the cable.',
+          `The robot does not walk. Check the cable${several ? 's' : ` of ${servoIn(info, first?.part)}`}.`,
           at,
         );
         break;
@@ -254,7 +271,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
           code + (first?.part ?? ''),
           'warning',
           `${joint ? title : readable(first?.part ?? 'A part')} doesn't answer`,
-          'Check its cable.',
+          joint ? `Check the cable of ${servoIn(info, joint.name)}.` : 'Check its cable.',
           at,
         );
         break;
@@ -342,8 +359,7 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
   if (state.cannot.clear_stop === 'tilted')
     return { red: true, title: 'Stopped: robot is tilted', body: 'Support the body and set it on level ground.' };
   if (view.clearFailed?.part) {
-    const joint = jointOf(info, view.clearFailed.part);
-    const servo = joint?.servo === undefined ? lower(jointTitle(info, view.clearFailed.part)) : `servo ${joint.servo}`;
+    const servo = servoIn(info, view.clearFailed.part);
     return {
       red: true,
       title: `Stopped: ${servo} didn't respond`,
@@ -368,11 +384,16 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
       return {
         red: true,
         title: `Stopped: ${lower(part)} is blocked`,
-        body: 'Something may be pressing against it. Move the robot free, then clear the stop.',
+        body: `Something may be pressing against ${servoIn(info, stop?.part)}. Move the robot free, then clear the stop.`,
         link: to,
       };
     case 'joint_silent':
-      return { red: true, title: `Stopped: ${lower(part)} isn't responding`, body: 'Check its cable.', link: to };
+      return {
+        red: true,
+        title: `Stopped: ${lower(part)} isn't responding`,
+        body: `Check the cable of ${servoIn(info, stop?.part)}.`,
+        link: to,
+      };
     case 'restarted':
       return {
         red: false,

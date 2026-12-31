@@ -395,7 +395,7 @@ async def test_the_check_names_what_is_wrong(robot: Robot) -> None:
     assert wrong - {"clock", "storage"} == {
         "joints", "tilt", "motion", "battery", "sensor_scan", "host",
     }  # fmt: skip
-    assert "Left front hip" in items["joints"].text and items["sensor_camera"].ok
+    assert "Left front hip (servo 5)" in items["joints"].text and items["sensor_camera"].ok
     assert all(items[name].fix for name in wrong)
     await robot.guard.close()
     await until(lambda: not robot.web.shared.round)
