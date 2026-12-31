@@ -160,7 +160,7 @@ class RobotFile(FileModel):
     name: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,39}$")]
     title: Annotated[str, Field(min_length=1, max_length=40)]
     driver: Id
-    motion: Id | None = None  # which body model walks; left out: the robot only stands and lies
+    motion: Literal["legged"] | None = None  # which body model walks; left out: the robot only stands and lies
     rounds_per_second: Annotated[int, Field(ge=5, le=200)]
     device: dict[Id, dict[str, Any]]
     joint: Annotated[list[Joint], Field(min_length=1, max_length=64)]

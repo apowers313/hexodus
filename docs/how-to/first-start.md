@@ -18,7 +18,7 @@ You need the robot with a [written card](jetson-nano.md#3-write-the-card), a com
 3. Follow the page. You choose a password for the robot, and your Wi-Fi or the code. Write the password down: the robot has no reset button.
 4. Without a cable, now watch the display. When it shows the robot's address, your computer goes back to your own Wi-Fi; open that address, pass the warning as in step 2, and sign in. When it shows "Wi-Fi
    failed", join the robot's Wi-Fi again. The page then says why, and your password for the robot is kept.
-5. With a cable, Home offers "Finish setup". Connect the robot to your Wi-Fi there, and pull the cable.
+5. With a cable, Home offers "Finish setup". Connect the robot to your Wi-Fi there, pull the cable, and open the page once more: the robot keeps the Wi-Fi when you reach it there.
 
 | What you see | What to do |
 |---|---|
@@ -59,7 +59,7 @@ file**: with it the simulator can be compared with a real robot. Afterward start
 
 ### Check all joints, before every new version
 
-This check moves every joint of the legs and the arm through the angles that standing up needs. Do it on the stand before a new version goes on the floor, and after a repair. It takes
+This check moves every joint of the legs and the arm through the angles that standing up needs. It tests the servos and these angles, with the robot's own programs stopped. Do it on the stand before a new version goes on the floor, and after a repair. It takes
 about 6 minutes. The gripper must be empty.
 
 ```sh

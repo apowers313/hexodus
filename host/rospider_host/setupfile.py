@@ -25,6 +25,7 @@ KNOWN = {"format", "name", "web_server", "sign_in_password", "ssh_keys", "assist
 KNOWN_WIFI = {"network", "password", "country"}
 OLD_NAMES = {"page": "web_server", "page_password": "sign_in_password"}  # they still work, and result.txt says so
 SECRETS = (("sign_in_password",), ("page_password",), ("wifi", "password"))
+ROWS = ("1234567890" * 3, "qwertyuiopasdfghjklzxcvbnm", "abcdefghijklmnopqrstuvwxyz")  # keys side by side
 # Passwords that stand in our own texts, so everybody knows them. Compared without spaces and hyphens.
 PRINTED = {"maplerivercandlefox", "fourwordsareeasytoremember", "correcthorsebatterystaple"}
 # One string of TOML in any of its four forms, or a comment, which is skipped.
@@ -201,6 +202,10 @@ def too_easy(password: str, *known: str) -> str:
     plain = only_signs(password)
     if len(set(password)) == 1 or len(set(plain)) == 1:
         return "is one character repeated"
+    if plain and plain in (plain + plain)[1:-1]:
+        return "is a shorter text repeated, which others try first"
+    if plain and any(plain in row for row in ROWS):
+        return "goes along the keys or the alphabet, which others try first"
     if plain in PRINTED:
         return "is printed in our guide, so others know it too"
     if plain and plain in {only_signs(word) for word in known if word}:

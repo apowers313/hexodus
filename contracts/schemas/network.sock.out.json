@@ -53,6 +53,10 @@
      },
      "title": "Networks",
      "type": "array"
+    },
+    "kept_when_opened": {
+     "title": "Kept When Opened",
+     "type": "boolean"
     }
    },
    "required": [

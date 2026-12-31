@@ -43,6 +43,16 @@ def addresses() -> dict[str, str]:
     return found
 
 
+def interface_has(interface: str, address: str) -> bool:
+    """Whether this address of the robot, IPv4 or IPv6, belongs to that network interface."""
+    address = address.partition("%")[0]
+    if ":" not in address:
+        return addresses().get(interface) == address
+    lines = [line.split() for line in text(Path("/proc/net/if_inet6")).splitlines()]
+    own = {ipaddress.IPv6Address(int(words[0], 16)) for words in lines if words[-1] == interface}
+    return ipaddress.IPv6Address(address) in own
+
+
 def has_wifi() -> bool:
     return any((entry / "phy80211").exists() for entry in Path("/sys/class/net").iterdir())
 

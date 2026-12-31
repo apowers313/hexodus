@@ -30,6 +30,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - How long the camera needs from the exposure to the picture in the computer: a running clock in the picture. Until it is subtracted in `camera/sources/aurora930/adapter.cpp`, `taken` of a picture is the time of its arrival.
 - How long `ros2 launch` needs until the ROS bridge runs, on a busy computer. Then the bridge can have a watchdog of systemd like the other programs. Until then a bridge that hangs loses control, so the robot settles, but only **Restart programs** or the administrator starts it again.
 - Whether the walking program is ever silent for more than a moment under full load. After 10 s systemd ends it.
+- Stop at each phase of a step, the safety program ended in the middle of a step, and an orderly lie-down of a warm robot: write the steps, then try them on the stand and on a soft floor.
 
 ## Documentation before the first public release
 
@@ -43,6 +44,10 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - After **Clear stop** the page asks for the whole robot again. If the motors of one part had been turned off on purpose, that switches them on again. Found by reading; not run.
 - Larger text set in the browser changes nothing, because every size in `page/src/style.css` and `page/src/controls.css` is in px. Larger text means zoom (Ctrl and +) until then. Sizes in rem alone are not enough: the heights of bar, buttons and pictures are fixed too, and have to grow with the text.
 
+## Networks
+
+- Take a known Wi-Fi away, on the page and with the setup file. Today a Wi-Fi is only ever added, and with two in reach nobody can say which one the robot takes. In the first setup the robot keeps its Wi-Fi at once, also one in which the owner cannot reach it; then only a cable helps.
+
 ## Building and publishing at GitHub
 
 - Try the automatic build. The workflow files exist and have never run, because the project is not published.
@@ -50,6 +55,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
   - To find out: the smallest program that checks this on the robot; how the robot gets new root keys of Sigstore, which change a few times a year; that the check works without the internet when the proof lies beside the file.
   - Decide before the first public release: robots in use trust what they were delivered with.
 - Build the whole system with kernel and graphics driver there too, not only the release with our programs. Sign it the same way, and let `put-on-spare` refuse one without a signature unless the administrator insists.
+- Two reasons for a stop have misleading names: `stop_button` means Stop on a page, though the robot file calls the button on the robot so, and `button_k1` is the name of one board's button. New words for both, such as `page_stop` and `robot_button`; give `stop_button` no other meaning. The cheapest time is before the first release.
 
 ## Data of the owner
 

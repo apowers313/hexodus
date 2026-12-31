@@ -1199,7 +1199,8 @@ PASSWORD AND ACCESS
 - **Network** lists the Wi-Fi networks in reach, strongest first, with "strong", "good", "fair" or "weak", and "Another network" for one that hides its
   name. What the robot cannot join is listed and cannot be chosen: "needs a user name: not supported", "has no password: not supported".
   "Join" works only while every motor is off. It answers "The robot is on "Home". You can pull the cable now.", or why not, in a full
-  sentence. A robot that is not in a Wi-Fi though it has a card shows on Home, above the parts: "Finish setup. Connect the robot to
+  sentence. The form says that the robot keeps the new Wi-Fi once this page was opened through it, and that until then switching
+  the robot off and on brings back the earlier one. A robot that is not in a Wi-Fi though it has a card shows on Home, above the parts: "Finish setup. Connect the robot to
   Wi-Fi, so it works without the cable. [Connect]".
 - A mistake in the settings file blocks motion: "Settings file has an error in line 12. Fix it to
   move the robot." Page and sensors go on with the earlier settings.

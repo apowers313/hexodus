@@ -129,17 +129,47 @@ async def test_ten_tries_a_minute_for_each_address(secrets: Path, monkeypatch: p
         await access.sign_in(home.format("1"), PASSWORD, "x")
 
 
-async def test_only_a_few_password_checks_wait(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def slow(_: str, __: str) -> bool:
-        time.sleep(0.05)
+async def test_a_flood_of_guesses_from_many_addresses_does_not_keep_the_owner_out(
+    secrets: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Checks are done one at a time in the order in which they came, and only those count as tries."""
+    checked: list[str] = []
+
+    def quick(given: str, _: str) -> bool:
+        checked.append(given)
+        return given == PASSWORD
+
+    monkeypatch.setattr(module, "password_fits", quick)
+    access = Access(secrets)
+    guesses = [asyncio.create_task(access.sign_in(f"10.0.0.{i}", f"guess {i}", "x")) for i in range(100)]
+    owner = asyncio.create_task(access.sign_in("192.168.1.2", PASSWORD, "Desktop"))
+    late = [asyncio.create_task(access.sign_in(f"10.0.1.{i}", "late", "x")) for i in range(100)]
+    assert await owner
+    assert checked[:101] == [*(f"guess {i}" for i in range(100)), PASSWORD]
+    found = await asyncio.gather(*guesses, *late, return_exceptions=True)
+    assert all(isinstance(one, Refusal) and one.text == "Wrong password." for one in found)
+
+
+async def test_a_password_is_not_checked_for_somebody_who_has_gone(
+    secrets: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Else requests that are sent and given up at once would hold up the owner, and use up his tries."""
+    checked: list[str] = []
+
+    def quick(given: str, _: str) -> bool:
+        checked.append(given)
+        return given == PASSWORD
+
+    async def gone() -> bool:
         return True
 
-    monkeypatch.setattr(module, "password_fits", slow)
+    monkeypatch.setattr(module, "password_fits", quick)
     access = Access(secrets)
-    tries = [access.sign_in(f"10.0.0.{i}", PASSWORD, "x") for i in range(10)]
-    found = await asyncio.gather(*tries, return_exceptions=True)
-    assert sum(isinstance(f, str) for f in found) == 4
-    assert all(isinstance(f, str) or (isinstance(f, Refusal) and f.code == "busy") for f in found)
+    for _ in range(20):
+        with pytest.raises(Refusal, match="busy"):
+            await access.sign_in("192.168.1.2", PASSWORD, "x", gone=gone)
+    assert not checked
+    assert await access.sign_in("192.168.1.2", PASSWORD, "x")
 
 
 async def test_new_password_signs_out_the_others(secrets: Path) -> None:

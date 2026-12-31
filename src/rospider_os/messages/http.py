@@ -88,6 +88,9 @@ class WifiList(Message):
 
     card: bool  # false: its computer has no Wi-Fi
     networks: list[WifiNetwork]
+    # true: a Wi-Fi that is joined now is kept once a signed-in page came through it. Until then a start of the robot
+    # brings back the earlier one. Left out: it is kept at once
+    kept_when_opened: Maybe[bool] = None
 
 
 class JoinWifi(Request):

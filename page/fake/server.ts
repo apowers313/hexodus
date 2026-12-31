@@ -572,7 +572,7 @@ export class FakeServer {
         return;
       }
       case 'GET wifi':
-        return { card: true, networks: this.wifiList };
+        return { card: true, networks: this.wifiList, kept_when_opened: true };
       case 'POST wifi':
         locked();
         this.joinWifi(body.network, body.password);

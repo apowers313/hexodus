@@ -41,7 +41,7 @@ Three numbers, such as `1.4.2`. The first rises when something public was remove
 tools/check all
 ```
 
-If `guard/` or `motion/` changed, also on a real robot: first on a stand, with [the check of all joints](first-start.md#check-all-joints-before-every-new-version), then on a soft floor. Read `SAFETY.md`, `ARCHITECTURE.md` and the
+If `guard/` or `motion/` changed, also on a real robot: first on a stand, with [the check of all joints](first-start.md#check-all-joints-before-every-new-version). That check runs without the safety program, so then, still on the stand and through it, `tests/robot/key_to_servo.py` ([how](first-start.md#is-it-fast-enough)) and [stand up, stop, clear, walk in the air and lie down](first-start.md#5-stand-up-still-on-the-stand). Then on a soft floor. Read `SAFETY.md`, `ARCHITECTURE.md` and the
 status in `boards/*/README.md` once: is it all still true?
 
 ## 3. Build

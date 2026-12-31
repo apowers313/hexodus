@@ -168,6 +168,23 @@ def test_a_robot_that_does_not_walk(folders: Path) -> None:
         assert process.wait(HANG) == 0
 
 
+def test_a_gait_that_refuses_the_robot_is_told_once(folders: Path) -> None:
+    """An end would only make systemd start it again, every second without end."""
+    own = folders / "ETC/gaits/picky"
+    own.mkdir(parents=True)
+    (own / "__init__.py").write_text(
+        "class Body:\n    def __init__(self, *_):\n        raise ValueError('needs three legs')\n"
+    )
+    owner = 'format = 1\nrobot = "rospider"\nboard = "laptop"\npower = "lipo-3s"\n[motion]\nprogram = "picky"\n'
+    (folders / "ETC/robot.toml").write_text(owner)
+    settings.join_and_store()
+    with program() as process:
+        assert process.stderr is not None
+        assert process.stderr.readline() == "motion: needs three legs\n"
+        process.send_signal(signal.SIGTERM)
+        assert process.wait(HANG) == 0
+
+
 def _built() -> bool:
     try:
         return paths.guard_program().is_file()

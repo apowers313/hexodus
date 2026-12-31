@@ -55,6 +55,19 @@ def same_code(typed: str, code: str) -> bool:
     return bool(code) and hmac.compare_digest(plain.encode(), code.replace("-", "").encode())
 
 
+def by_number(connection: HTTPConnection) -> str:
+    """The number that the browser asked for, as an address of the web has it, when that is where it arrived."""
+    host = re.sub(r":\d+$", "", connection.headers.get("host", "")).strip("[]")
+    server = connection.scope.get("server") or ("", None)
+    try:
+        found = ipaddress.ip_address(host)
+        if found != ipaddress.ip_address(str(server[0]).partition("%")[0]):
+            return ""
+    except ValueError:
+        return ""
+    return str(found) if found.version == 4 else f"[{found}]"
+
+
 def own_host(connection: HTTPConnection, name: str) -> bool:
     """Whether the browser asked for this robot. A foreign page that made its own name lead here is told by it."""
     host = connection.headers.get("host", "").lower()
@@ -62,11 +75,7 @@ def own_host(connection: HTTPConnection, name: str) -> bool:
     names = [one.lower() for one in (name, address.renamed(name)) if one]
     if host in (*names, *(f"{one}.local" for one in names), "localhost"):
         return True
-    server = connection.scope.get("server") or ("", None)
-    try:  # by a number: that at which it arrived
-        return ipaddress.ip_address(host) == ipaddress.ip_address(str(server[0]).partition("%")[0])
-    except ValueError:
-        return False
+    return bool(by_number(connection))
 
 
 async def ask(path: Path, **request: str) -> NetworkResult | Networks:
@@ -105,7 +114,17 @@ async def wifi_list(path: Path) -> http.WifiList:
     found = await ask(path, t="networks")
     if not isinstance(found, Networks):
         raise Refused("internal", "The network service did not answer.")
-    return http.WifiList(card=found.card, networks=found.networks)
+    return http.WifiList(card=found.card, networks=found.networks, kept_when_opened=found.kept_when_opened)
+
+
+async def join(path: Path, body: http.JoinWifi) -> None:
+    """The Wi-Fi is kept when a signed-in page came through it (Web.page_came), with an older host at once."""
+    try:
+        await ask(path, t="try", network=body.network, wifi_password=body.password)
+    except Refused as refused:
+        if refused.code != "bad_message" or refused.text:
+            raise
+        await ask(path, t="join", network=body.network, wifi_password=body.password)
 
 
 def before_warning(name: str, page: str) -> HTMLResponse:
@@ -113,6 +132,7 @@ def before_warning(name: str, page: str) -> HTMLResponse:
 
     A browser that has accepted the certificate can reach `page`, and goes on by itself."""
     name, page = html.escape(name), html.escape(page)
+    shown = page.removeprefix("https://")
     script = 'const a=document.querySelector("a").href;fetch(a,{mode:"no-cors"}).then(()=>location.replace(a),()=>{})'
     proof = b64encode(hashlib.sha256(script.encode()).digest()).decode()
     return HTMLResponse(
@@ -123,7 +143,7 @@ padding:.8rem 1.2rem;border:2px solid;border-radius:5px;font-weight:600;text-dec
 <h1>{name}</h1>
 <p>Your browser has never met this robot, so on the next screen it warns that the connection is "not private".
 For a device in your own home that is expected.</p>
-<p>Choose "Advanced", then "Proceed to {name}.local".</p>
+<p>Choose "Advanced", then "Proceed to {shown}".</p>
 <ul><li>Firefox: "Advanced", then "Accept the Risk and Continue".</li>
 <li>Safari: "Show Details", then "visit this website".</li></ul>
 <p>Do this for this address only. Never for a website on the internet.</p>
@@ -139,11 +159,14 @@ For a device in your own home that is expected.</p>
 
 
 def without_https(name: str, page: str) -> ASGIApp:
-    """All that answers on the plain port in a network: the way to `page`, whatever is asked. For programs only that."""
-    words, onward = before_warning(name, page), RedirectResponse(f"{page}/", 307)
+    """All that answers on the plain port in a network: the way to `page`, whatever is asked. For programs only that.
+
+    Who came by the robot's number keeps it: the name may not work on that computer."""
 
     async def answer(scope: Scope, receive: Receive, send: Send) -> None:
+        number = by_number(HTTPConnection(scope)) if scope["type"] == "http" else ""
+        there = f"https://{number}" if number else page
         read = scope["type"] == "http" and scope["method"] in ("GET", "HEAD") and not scope["path"].startswith("/api/")
-        await (words if read else onward)(scope, receive, send)
+        await (before_warning(name, there) if read else RedirectResponse(f"{there}/", 307))(scope, receive, send)
 
     return answer

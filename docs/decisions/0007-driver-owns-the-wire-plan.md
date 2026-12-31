@@ -8,7 +8,7 @@ The servo wire is the slowest part. What fits into a round depends on the contro
 
 ## Decision
 
-The interface is `begin_round(targets, move_time, wanted readings)`. Which readings fit, their order, and holding back moves while the board is behind, are the driver's business. So is the sign by which a board shows that the servo supply is off. Joints are of kind `position` or `velocity`; the second is reserved.
+The interface is `begin_round(targets, move_time, wanted readings)`. Which readings fit, their order, and holding back moves while the board is behind, are the driver's business. The driver also reports a servo supply that is off; a short gap in the motion data, which may be a short loss of that supply, is judged by the guard's core. Joints are of kind `position` or `velocity`; the second is reserved.
 
 ## Rejected
 
@@ -24,4 +24,4 @@ The simulated board must exist once per control board, because it speaks packets
 
 ## Look at it again when
 
-A second control board has been added.
+A second control board has been added. Then these facts of the ROSpider's board move out of the general code too: `kMotionGone` and `kMotionLate` and the name of the button K1 in `guard/core/core.cpp`, and the limits of the buzzer in `guard/drivers/driver.hpp`.

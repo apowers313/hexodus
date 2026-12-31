@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import stat
@@ -75,6 +76,7 @@ class Robot:
 
     def on(self) -> None:
         """A start of the computer: only what is in memory is gone."""
+        shutil.rmtree(self.computer.root / "run/netplan", ignore_errors=True)
         setup.finish_saving(self.place)
         network.begin(self.place)
         if setup.networks(self.place):
@@ -119,6 +121,11 @@ class Robot:
             sock.connect(str(self.door))
             sock.sendall(line)
             return json.loads(sock.makefile("rb").readline())
+
+    @property
+    def address(self) -> str:
+        file = self.air / "joined"
+        return file.read_text() if file.exists() else ""
 
     def password(self) -> str:
         file = self.place.secrets / "web/password"
@@ -408,7 +415,68 @@ def test_without_a_password_nothing_joins_later(robot: Robot) -> None:
     (robot.air / "cable").touch()
     guard(robot, {"ok": True})
     robot.on()
-    assert robot.ask(t="join", network="home", wifi_password=WIFI)["error"] == "not_allowed"
+    for kind in ("join", "try"):
+        assert robot.ask(t=kind, network="home", wifi_password=WIFI)["error"] == "not_allowed"
+
+
+GUESTS = {"guests": {"password": "guests only", "address": "198.51.100.5"}}
+
+
+@pytest.fixture
+def at_home(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> Robot:
+    """A robot with a password, in its home Wi-Fi, that sees another one."""
+    monkeypatch.setattr(network, "IDLE", HANG)
+    robot.networks(HOME | GUESTS)
+    setup.save(robot.place, "x", setup.Wifi("home", WIFI, ""))
+    guard(robot, {"ok": True})
+    robot.on()
+    until(lambda: robot.address == "192.0.2.7")
+    return robot
+
+
+def test_a_wifi_that_is_tried_is_gone_after_a_start(at_home: Robot) -> None:
+    """In a guest network the owner may not reach the robot. Switching it off and on brings back the earlier one."""
+    robot = at_home
+    assert robot.ask(t="networks")["kept_when_opened"] is True
+    assert robot.ask(t="try", network="guests", wifi_password="guests only") == {"t": "result", "ok": True}
+    assert robot.address == "198.51.100.5" and robot.told.to_keep == "wlan0"
+    assert setup.networks(robot.place).keys() == {"home"}
+    robot.off()
+    robot.on()
+    until(lambda: robot.address == "192.0.2.7")
+    assert not robot.told.to_keep
+    robot.ask(t="keep")
+    assert setup.networks(robot.place).keys() == {"home"}
+
+
+def test_a_wifi_that_is_tried_is_kept_once_a_page_came_through_it(at_home: Robot) -> None:
+    robot = at_home
+    assert robot.ask(t="try", network="guests", wifi_password="guests only")["ok"]
+    robot.off()  # the service ends when nothing is asked, and is started again for the next request
+    robot.run()
+    assert robot.ask(t="keep") == {"t": "result", "ok": True}
+    assert setup.networks(robot.place) == {
+        "home": {"password": WIFI, "hidden": True},
+        "guests": {"password": "guests only", "hidden": True},
+    }
+    assert robot.told == Told() and robot.address == "198.51.100.5"
+    assert not (robot.computer.root / "run/netplan/60-rospider-wifi.yaml").exists()
+
+
+def test_after_a_failed_try_nothing_of_the_one_before_is_kept(at_home: Robot) -> None:
+    robot = at_home
+    assert robot.ask(t="try", network="guests", wifi_password="guests only")["ok"]
+    assert robot.ask(t="try", network="guests", wifi_password="wrong one")["error"] == "wifi_wrong_password"
+    assert not robot.told.to_keep
+    robot.ask(t="keep")
+    assert setup.networks(robot.place).keys() == {"home"}
+    until(lambda: robot.address == "192.0.2.7")
+
+
+def test_an_older_release_joins_for_good(at_home: Robot) -> None:
+    """It asks with `join` and never says that a page came."""
+    assert at_home.ask(t="join", network="guests", wifi_password="guests only")["ok"]
+    assert setup.networks(at_home.place).keys() == {"home", "guests"} and not at_home.told.to_keep
 
 
 # ---------------------------------------------------------------- power cuts

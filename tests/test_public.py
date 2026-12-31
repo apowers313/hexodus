@@ -79,6 +79,8 @@ def public(read: Callable[[str], str]) -> dict[str, str]:
     web = json.loads(read("contracts/openapi.json"))
     for path, methods in web["paths"].items():
         for method, one in methods.items():
+            if one.get("security") == [{"page": []}]:
+                continue  # for a signed-in page only, which comes from the same release (15.3)
             found[f"{method.upper()} {path}"] = json.dumps(_plain(one), sort_keys=True)
     for package in ("rospider_client", "rospider_motion"):
         names = _python(read(f"docs/interfaces/{package}/__init__.pyi"))
@@ -121,6 +123,12 @@ def mistakes(old: dict[str, str], new: dict[str, str], version: str, before: str
             if not named(name, marked)
         ]
     return found
+
+
+def test_what_only_the_page_may_ask_for_is_not_promised() -> None:
+    now = public(lambda path: (TREE / path).read_text(encoding="utf-8"))
+    assert {"POST /api/v1/stop", "POST /api/v1/login", "GET /api/v1/state"} <= now.keys()
+    assert not {"POST /api/v1/password", "POST /api/v1/wifi", "GET /api/v1/check"} & now.keys()
 
 
 def _git(*arguments: str) -> str:

@@ -119,6 +119,12 @@ def test_desktops_show_the_partition_of_the_setup_file_as_a_drive() -> None:
     assert re.findall(r"^Type=(.*)$", text, re.MULTILINE) == ["EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"]
 
 
+def test_the_card_asks_for_an_address_on_a_cable() -> None:
+    """Ubuntu itself has only an example for it, which systemd does not read."""
+    found = [file.read_text() for file in (NANO / "card/mkosi.extra/etc/systemd/network").glob("*.network")]
+    assert [text for text in found if "Type=ether\n" in text and "DHCP=yes\n" in text]
+
+
 def test_actions_are_pinned_by_commit() -> None:
     for file in (TREE / ".github/workflows").glob("*.yml"):
         for line in re.findall(r"uses: .*", file.read_text()):

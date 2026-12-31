@@ -618,6 +618,12 @@ function Network() {
         <form onSubmit={(e) => void send(e)}>
           <WifiChoice networks={list.networks} wanted={wanted} want={setWanted} />
           <p>The robot leaves the Wi-Fi it is in while it tries another one. That takes up to a minute.</p>
+          {list.kept_when_opened && (
+            <p>
+              It keeps the new Wi-Fi once you have opened this page through it; until then, switching the robot off and
+              on brings back the earlier one.
+            </p>
+          )}
           {wrong && (
             <p className="err" role="alert">
               {wrong}

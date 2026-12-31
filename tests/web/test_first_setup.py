@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import hashlib
+import ipaddress
 import json
 import logging
 import socket
@@ -23,13 +24,16 @@ from tests.web.fakes import ASSISTANT, OWNER_FILE, Guard, until
 from patience import HANG
 from rospider_host import network, setup
 from rospider_os import paths, settings
+from rospider_os.messages.http import JoinWifi
 from rospider_os.messages.network import NetworkTold, WifiNetwork
 from rospider_os.messages.update import SetupResult
 from rospider_os.transport import Lines, LineServer
 from rospider_os.web import __main__, display, first_setup
+from rospider_os.web import app as app_module
 from rospider_os.web.__main__ import make_server, own_wifi_page
 from rospider_os.web.access import Access
 from rospider_os.web.app import Web, create_app
+from rospider_os.web.computer import addresses, interface_has
 from rospider_os.web.door import Listener, network_listener
 
 computer, host = host_fixtures.computer, test_network.robot
@@ -324,6 +328,65 @@ async def test_wifi_later_needs_a_signed_in_page(host: Host, page: Page, monkeyp
     assert _text(await stranger.get("wifi"))[0] == "not_signed_in"
 
 
+async def test_a_later_wifi_is_kept_once_a_signed_in_page_came_through_it(
+    host: Host, page: Page, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(network, "IDLE", HANG)
+    (host.air / "cable").touch()
+    test_network.guard(host, {"ok": True})
+    host.on()
+    browser, stranger = page.browser(), page.browser()
+    body = {"code": host.told.code, "password": PASSWORD}
+    assert (await browser.post("setup", json=body)).status_code == 204
+    assert (await browser.post("wifi", json={"network": "home", "password": WIFI})).status_code == 204
+    asked = list[tuple[str, str]]()
+
+    def through(answer: bool) -> None:
+        def look(interface: str, address: str) -> bool:
+            asked.append((interface, address))
+            return answer
+
+        monkeypatch.setattr(app_module, "interface_has", look)
+
+    through(False)  # over the cable
+    assert (await browser.get("session")).json()["signed_in"]
+    assert asked == [("wlan0", "127.0.0.1")]
+    through(True)
+    assert not (await stranger.get("session")).json()["signed_in"]
+    assert len(asked) == 1 and host.told.to_keep and not setup.networks(host.place)
+    assert (await browser.get("session")).json()["signed_in"]
+    await until(lambda: "home" in setup.networks(host.place) and not host.told.to_keep)
+
+
+def test_an_address_belongs_to_one_interface() -> None:
+    six = [line.split() for line in Path("/proc/net/if_inet6").read_text().splitlines()]
+    known = {(words[-1], str(ipaddress.IPv6Address(int(words[0], 16)))) for words in six} | {*addresses().items()}
+    if not known:
+        pytest.skip("this computer has no network")
+    for interface, address in known:
+        assert interface_has(interface, address) and interface_has(interface, f"{address}%{interface}")
+        assert not interface_has("wlan-not-here", address)
+    assert not interface_has(next(iter(known))[0], "192.0.2.1")
+    assert not interface_has(next(iter(known))[0], "2001:db8::1")
+
+
+async def test_an_older_host_joins_without_a_trial(folders: Path) -> None:
+    """It does not know `try`, and says so without a word."""
+    asked = list[str]()
+
+    async def service(lines: Lines) -> None:
+        kind = json.loads(await lines.read() or b"")["t"]
+        asked.append(kind)
+        answer = {"ok": True} if kind == "join" else {"ok": False, "error": "bad_message"}
+        await lines.send(json.dumps({"t": "result"} | answer).encode() + b"\n")
+
+    server = LineServer(folders / "run/network.sock", service, 1000)
+    await server.start()
+    await first_setup.join(folders / "run/network.sock", JoinWifi(network="Home", password="example-only"))
+    assert asked == ["try", "join"]
+    await server.close()
+
+
 async def test_only_a_few_wait_for_the_network_service(folders: Path) -> None:
     """On the robot's own Wi-Fi the form needs no sign-in, and a request goes on when whoever sent it has gone."""
     asked, answer = list[Lines](), asyncio.Event()
@@ -463,3 +526,31 @@ def test_the_page_before_the_warning_holds_only_its_own_script():
     proof = b64encode(hashlib.sha256(script.encode()).digest()).decode()
     assert f"script-src 'sha256-{proof}'" in page.headers["content-security-policy"]
     assert "<script>x" not in bytes(first_setup.before_warning("<script>x", "https://a").body).decode()
+
+
+@pytest.mark.parametrize(
+    ("asked", "arrived", "there"),
+    [
+        ("192.0.2.7", "192.0.2.7", "192.0.2.7"),
+        ("192.0.2.7:80", "192.0.2.7", "192.0.2.7"),
+        ("[2001:db8::7]", "2001:db8::7", "[2001:db8::7]"),
+        ("robot-7f3a.local", "192.0.2.7", "robot-7f3a.local"),
+        ("192.0.2.8", "192.0.2.7", "robot-7f3a.local"),  # not the robot's: a foreign page cannot choose where it leads
+        ("evil.example", "192.0.2.7", "robot-7f3a.local"),
+    ],
+)
+async def test_who_comes_by_number_without_https_keeps_the_number(asked: str, arrived: str, there: str) -> None:
+    """The name may not work on that computer."""
+    app = first_setup.without_https("robot-7f3a", "https://robot-7f3a.local")
+
+    async def answer(path: str) -> httpx.Response:
+        async def on_robot(scope: Any, receive: Any, send: Any) -> None:
+            await app(scope | {"server": (arrived, 8080)}, receive, send)
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(on_robot), base_url="http://x") as client:
+            return await client.get(path, headers={"Host": asked})
+
+    page = (await answer("/")).text
+    assert f'<a href="https://{there}/">Continue</a>' in page and f'"Proceed to {there}"' in page
+    onward = await answer("/api/v1/session")
+    assert (onward.status_code, onward.headers["location"]) == (307, f"https://{there}/")
