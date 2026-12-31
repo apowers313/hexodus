@@ -3,7 +3,7 @@
 // Meters and radians in the axes of the body. In the upright plane of the arm: r away from the arm's own axis, z up,
 // f where the hand points: 0 up, 90 degrees level, 180 down.
 import type { RobotInfo } from '../contract/http.ts';
-import { inward, place, type Shape, type Vec } from './shape.ts';
+import { inward, outward, place, type Shape, type Vec } from './shape.ts';
 import { jointOf, lower } from './words.ts';
 
 export const DEG = Math.PI / 180;
@@ -45,6 +45,13 @@ export interface Hand {
   limits: Record<string, [number, number]>;
   legs: Leg[];
   boxes: { name: string; low: Vec; high: Vec }[];
+  corners: Corner[];
+}
+/** A corner of what the arm is made of: along its bone, over it and to its left. */
+interface Corner {
+  bone: 'fore' | 'hand';
+  rolls: boolean;
+  at: Vec;
 }
 
 const MARGIN = 0.01; // meters around the robot's own boxes
@@ -79,8 +86,28 @@ export function handOf(info: RobotInfo, shape: Shape | undefined): Hand | undefi
     const [hip, a, b, c] = [...links, foot].map((l) => at0.get(l)?.at);
     return hip && a && b && c ? [{ title: `${lower(leg.title)} leg`, hip, parts: [apart(hip, a), apart(a, b), apart(b, c)] }] : [];
   }); // prettier-ignore
+  // the gripper as it is when closed and when open: which of the two does not matter for keeping clear
+  const jaws = info.joints.find((j) => j.direct && j.opening);
+  const corners = (jaws?.opening ?? [0]).flatMap((at) => {
+    const places = place(shape, jaws ? { [jaws.name]: at } : {});
+    return shape.solids.flatMap(({ link, at: middle, half }): Corner[] => {
+      const to = under(shape, link, e.child) && places.get(link);
+      if (!to) return [];
+      const bone = under(shape, link, w.child) ? 'hand' : 'fore';
+      const from = bone === 'hand' ? wrist : elbow;
+      return [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
+        const side = (i: 0 | 1 | 2) => middle[i] + (k & (1 << i) ? half[i] : -half[i]);
+        const p = outward(to, [side(0), side(1), side(2)]);
+        return {
+          bone,
+          rolls: !!roll && under(shape, link, roll.child),
+          at: [p[2] - from[2], from[0] - p[0], p[1] - from[1]],
+        };
+      });
+    });
+  });
   return {
-    yaw: yaw.name, tilts: [s.name, e.name, w.name], roll: roll?.name, x: base[0], y: base[1], z: shoulder[2],
+    corners, yaw: yaw.name, tilts: [s.name, e.name, w.name], roll: roll?.name, x: base[0], y: base[1], z: shoulder[2],
     parts: [apart(shoulder, elbow), apart(elbow, wrist), apart(wrist, tip)],
     eye: eye && [eye[2] - wrist[2], wrist[0] - eye[0]],
     signs: tilts, legs, limits: Object.fromEntries(chain.map((j) => [j.name, jointOf(info, j.name)?.limits ?? [0, 0]])),
@@ -118,7 +145,7 @@ export function chain(hand: Hand, q: Angles) {
   const elbow = go(shoulder, l1, f1);
   const wrist = go(elbow, l2, f2);
   const eye = hand.eye && go(go(wrist, hand.eye[0], f), hand.eye[1], f - Math.PI / 2);
-  return { shoulder, elbow, wrist, eye, middle: go(wrist, l3 / 2, f), knuckle: go(wrist, l3 * 0.6, f), tip: go(wrist, l3, f), f }; // prettier-ignore
+  return { f2, shoulder, elbow, wrist, eye, middle: go(wrist, l3 / 2, f), knuckle: go(wrist, l3 * 0.6, f), tip: go(wrist, l3, f), f }; // prettier-ignore
 }
 /** Joint angles that put the tip at r, z pointing along f: both ways to bend the elbow. */
 function bends(hand: Hand, r: number, z: number, f: number): [number, number, number][] {
@@ -190,8 +217,20 @@ export function pointsOf(hand: Hand, q: Angles): Vec[] {
     hand.x + p.r * Math.cos(turn), hand.y + p.r * Math.sin(turn), p.z,
   ]); // prettier-ignore
 }
+function cornersOf(hand: Hand, q: Angles): Vec[] {
+  const c = chain(hand, q);
+  const [turn, roll] = [q[hand.yaw] ?? 0, (hand.roll && q[hand.roll]) || 0];
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  return hand.corners.map(({ bone, rolls, at: [far, up, left] }) => {
+    const [from, f] = bone === 'hand' ? [c.wrist, c.f] : [c.elbow, c.f2];
+    const [rc, rs] = rolls ? [Math.cos(roll), Math.sin(roll)] : [1, 0];
+    const [over, aside] = [up * rc + left * rs, left * rc - up * rs];
+    const r = from.r + far * Math.sin(f) - over * Math.cos(f);
+    return [hand.x + r * cos - aside * sin, hand.y + r * sin + aside * cos, from.z + far * Math.cos(f) + over * Math.sin(f)];
+  });
+} // prettier-ignore
 export const handLow = (hand: Hand, q: Angles, body: Body) =>
-  Math.min(...pointsOf(hand, q).map((p) => overFloor(p, body))) < LOW;
+  Math.min(...cornersOf(hand, q).map((p) => overFloor(p, body))) < LOW;
 
 /** What the arm would touch, and how deep. */
 export function touches(hand: Hand, q: Angles, around: Around, body: Body = around.body): Map<string, number> {
@@ -200,12 +239,16 @@ export function touches(hand: Hand, q: Angles, around: Around, body: Body = arou
     if (deep > (deepest.get(part) ?? 0)) deepest.set(part, deep);
   };
   const legs = hand.legs.map((leg, i) => legLines(leg, around.feet[i] ?? leg.hip, around.body, body));
-  for (const p of pointsOf(hand, q)) {
+  const solid = (p: Vec, less: number) => {
     for (const { name, low, high } of hand.boxes) {
       const aside = Math.min(p[0] - low[0], high[0] - p[0], p[1] - low[1], high[1] - p[1]);
-      see(`The hand would hit the ${name}`, Math.min(aside, p[2] < low[2] ? 0.05 : high[2] - p[2])); // nor from below
+      see(`The hand would hit the ${name}`, Math.min(aside, p[2] < low[2] ? 0.05 : high[2] - p[2]) - less); // nor from below
     }
     see('The hand is at the floor', FLOOR - overFloor(p, body));
+  };
+  for (const p of cornersOf(hand, q)) solid(p, MARGIN);
+  for (const p of pointsOf(hand, q)) {
+    solid(p, 0);
     legs.forEach((lines, i) => {
       lines.forEach(([a, b], k) => {
         const d: Vec = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -254,7 +297,7 @@ function handStep(hand: Hand, title: (joint: string) => string, q: Angles, step:
         const end = hand.tilts.find((n) => (to[n] ?? 0) !== between(to[n] ?? 0, hand.limits[n] ?? [0, 0]));
         const hits = end ? `${title(end)} is at its limit` : worse(hand, to, q, around);
         if (!hits) return { q: to };
-        why = hits;
+        if (!TOUCH.test(why)) why = hits; // an arm that could go on but for the floor is at the floor
       }
   return { why };
 } // prettier-ignore

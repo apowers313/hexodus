@@ -13,7 +13,7 @@ import {
   wayTo,
   worse,
 } from '../src/robot/hand.ts';
-import { place, readUrdf } from '../src/robot/shape.ts';
+import { outward, place, type Place, readUrdf } from '../src/robot/shape.ts';
 import { ROSPIDER, SMALL } from './line.ts';
 
 const made = (folder = ROSPIDER) => {
@@ -108,6 +108,46 @@ describe('the hand', () => {
       const down = go(0, -0.004, () => false);
       expect(chain(hand, q).tip.z + around.body.height, `${pose}, down: ${down}`).toBeLessThan(0.05);
     }
+  });
+  it('never brings any part of arm, camera or gripper into the floor or the body, however thick it is', () => {
+    const { hand, around, angles, info, shape } = all();
+    const under = (link: string): boolean =>
+      link === 'limb_elbow_link' || shape.joints.some((j) => j.child === link && under(j.parent));
+    const moving = shape.solids.filter((s) => under(s.link));
+    expect(moving.length).toBeGreaterThan(6);
+    const base = shape.solids.filter((s) => s.link === shape.root);
+    const lowest = (q: Angles) => {
+      const places = place(shape, q);
+      let [z, deep] = [9, 0];
+      for (const { link, at, half } of moving)
+        for (let k = 0; k < 8; k++) {
+          const side = (i: 0 | 1 | 2) => at[i] + (k & (1 << i) ? half[i] : -half[i]);
+          const p = outward(places.get(link) as Place, [side(0), side(1), side(2)]);
+          z = Math.min(z, p[2] + around.body.height);
+          for (const b of base)
+            deep = Math.max(deep, Math.min(...([0, 1, 2] as const).map((i) => b.half[i] - Math.abs(p[i] - b.at[i]))));
+        }
+      return [z, deep] as const;
+    };
+    for (const [name, pose] of Object.entries(info.poses))
+      for (const roll of [0, 1.57])
+        for (const f of [90, 130, 180])
+          for (const yaw of [0, 1.9]) {
+            let q: Angles = { ...angles, ...pose, limb_roll: roll, gripper: 0.74, [hand.yaw]: yaw };
+            const go = (r: number, z: number, there: () => boolean) => {
+              for (let k = 0; k < 400 && !there(); k++) {
+                const next = slide(hand, title(info), q, { r, z }, f * DEG, around, DT);
+                if (!next.q) return;
+                q = next.q;
+              }
+            };
+            go(0.004, 0, () => chain(hand, q).tip.r > 0.2);
+            go(0, -0.004, () => false);
+            go(-0.004, 0, () => false);
+            const [z, deep] = lowest(q);
+            expect(z, `${name}, ${f}, ${roll}: floor`).toBeGreaterThan(0);
+            expect(deep, `${name}, ${f}, ${roll}: body`).toBeLessThan(0.001);
+          }
   });
   it('finds a way from every stored position to every other, and touches nothing on it', () => {
     const { hand, around, angles, info } = all();
