@@ -56,10 +56,11 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## Building and publishing at GitHub
 
-- Try the automatic build. The workflow files exist and have never run, because the project is not published.
-- Sign with GitHub's artifact attestations in place of a key of our own: no key to keep, to lose or to replace, and proof of which commit and workflow built a file. The robot accepts only files of our repository (compared by its number, not its name), of our release workflow, for a version tag. Publishing waits for a maintainer's approval, and releases are immutable.
-  - To find out: the smallest program that checks this on the robot; how the robot gets new root keys of Sigstore, which change a few times a year; that the check works without the internet when the proof lies beside the file.
-  - Decide before the first public release: robots in use trust what they were delivered with.
+- Try the automatic build. The workflow files exist and have never run.
+- Before the first release: start the release workflow by hand on a branch. It signs as a trial. The robot's rule must refuse that signature, and accept it with a test rule that names the branch; the same from a second repository. Keep both small signatures with their lists as test files. In the settings at GitHub: only the maintainer makes, moves or deletes `v*` tags; immutable releases on.
+- On the robot: a check with `gh`, its time and memory, and one with a wrong clock. Tried on a PC only.
+- **Settings**, **Update**, with the new look of the page: commit and run as links, "(not signed)" on **Go back**, a small "Not signed" beside the version in the top bar, and where the system is from.
+- Compare the checksum of the pinned `gh` in `host/get-gh` with a newer one now and then: the robot's check is only as good as this program.
 - Build the whole system with kernel and graphics driver there too, not only the release with our programs. Sign it the same way, and let `put-on-spare` refuse one without a signature unless the administrator insists.
 - Two reasons for a stop have misleading names: `stop_button` means Stop on a page, though the robot file calls the button on the robot so, and `button_k1` is the name of one board's button. New words for both, such as `page_stop` and `robot_button`; give `stop_button` no other meaning. The cheapest time is before the first release.
 

@@ -23,7 +23,8 @@ class Place:
         self.root = root
         self.etc = root / "etc/rospider"  # the owner's files; secrets/ in it
         self.run = root / "run/rospider"  # what the programs of the release read; each has a folder of its own in it
-        self.host_etc = root / "etc/rospider-host"  # host.json, board.toml, allowed-signers, release-page
+        self.host_etc = root / "etc/rospider-host"  # host.json, release-page
+        self.lib = root / "usr/lib/rospider-host"  # this package, gh, and whose releases are taken
         self.host_run = root / "run/rospider-host"  # in memory, only for the administrator
         self.host_var = root / "var/lib/rospider-host"  # releases, and what the setup file set
         self.fetched = root / "var/lib/rospider-fetch"  # downloads; the one place that rospider-fetch can reach
@@ -102,6 +103,14 @@ def sync_folder(folder: Path) -> None:
         os.fsync(file)
     finally:
         os.close(file)
+
+
+class Failed(Exception):
+    """With a code of the table in rospider_os/errors.py."""
+
+    def __init__(self, code: str, message: str = "") -> None:
+        super().__init__(message or code)
+        self.code, self.message = code, message
 
 
 class ToolFailed(Exception):

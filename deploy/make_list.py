@@ -1,4 +1,6 @@
-"""python3 deploy/make_list.py BOARD FILE: prints the list of a release, to be signed (ARCHITECTURE.md, 15.1)."""
+"""python3 deploy/make_list.py BOARD FILE [REPOSITORY]: prints the list of a release (ARCHITECTURE.md, 15.1).
+
+GitHub signs it when it builds the release. REPOSITORY, such as owner/name, is where: a hint for the robot's check."""
 
 import hashlib
 import json
@@ -20,7 +22,7 @@ def notes(version: str) -> str:
     return found[1].strip()[:4000] if found else ""
 
 
-def main(board: str, file: Path) -> None:
+def main(board: str, file: Path, repository: str = "") -> None:
     project = tomllib.loads((TREE / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     host = re.search(r"^HOST = (\d+)", (TREE / "host/rospider_host/__init__.py").read_text(), re.M)
     assert host
@@ -35,10 +37,11 @@ def main(board: str, file: Path) -> None:
         "size": file.stat().st_size,
         "sha256": digest,
         "made": f"{made:%Y-%m-%d}",
+        **({"repository": repository} if repository else {}),
         "notes": notes(project["version"]),
     }
     print(json.dumps(found, indent=1))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], Path(sys.argv[2]))
+    main(sys.argv[1], Path(sys.argv[2]), *sys.argv[3:])

@@ -1,6 +1,6 @@
 // Settings: what belongs to the whole robot, to signing in, and to this computer. The page shows limits and never changes one.
 import { type SubmitEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
-import type { CheckReport, SettingsReport, UpdateStatus, WifiList } from '../contract/http.ts';
+import type { CheckReport, Origin, SettingsReport, UpdateStatus, WifiList } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import { api, Refused } from '../robot/api.ts';
 import { deg, isDown, lost, numbered, sentence, tiltOf } from '../robot/words.ts';
@@ -497,6 +497,13 @@ function RobotSettings() {
 
 const STEP = { fetching: 20, checking: 45, starting: 70, on_trial: 90 };
 const askUpdate = () => api.update();
+/** Who built a release, in one plain line. */
+const from = (origin: Origin | undefined) => {
+  if (!origin) return 'Not recorded';
+  const day = origin.time ? `, ${origin.time.slice(0, 10)}` : '';
+  if (!origin.signed) return `Not signed. Put on by ${origin.by ?? 'somebody'}${day}`;
+  return `Signed. Built by GitHub from ${origin.repository}, commit ${origin.commit?.slice(0, 7)}${day}`;
+};
 function Update() {
   const app = useApp();
   const { live, confirm } = app;
@@ -594,7 +601,9 @@ function Update() {
         <h1>Version {newest.version} is available</h1>
         {newest.notes && <p>{newest.notes}</p>}
         <div className="lines">
+          <Row label="From">{from(newest.origin)}</Row>
           <Row label="Runs now">{running}</Row>
+          <Row label="From">{from(status.origin)}</Row>
         </div>
         {newest.host > status.host ? (
           <p>Run the host script first. The guide says how.</p>
@@ -618,6 +627,9 @@ function Update() {
       ) : (
         <p>{found ? 'No newer version.' : 'This version runs now.'}</p>
       )}
+      <div className="lines">
+        <Row label="From">{from(status.origin)}</Row>
+      </div>
       <div className="two">
         {lookButton}
         {goBack}

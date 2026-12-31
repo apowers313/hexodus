@@ -337,6 +337,18 @@ export interface Newest {
    */
   notes?: string;
   host: number;
+  origin?: Origin;
+}
+/**
+ * Who built a release. Signed: by GitHub, and the robot has checked it. Else: who put it on the robot.
+ */
+export interface Origin {
+  signed: boolean;
+  repository?: string;
+  commit?: string;
+  run?: string;
+  by?: string;
+  time?: string;
 }
 export interface Permission {
   client: number;
@@ -669,8 +681,10 @@ export interface UpdateStatus {
   t: 'status';
   ok: true;
   running: string;
+  origin?: Origin;
   good: string;
   previous?: string;
+  previous_origin?: Origin;
   trial?: string;
   newest?: Newest;
   host: number;

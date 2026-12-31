@@ -188,6 +188,30 @@ test('installs an update', async ({ page, open }) => {
   await expect(page.getByRole('heading', { name: /0\.4\.2/ })).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveCount(0);
 });
+test('says where the software is from', async ({ page, open, server }) => {
+  const signed = {
+    signed: true,
+    repository: 'apowers313/hexodus',
+    commit: '5f7a98c05f7a98c05f7a98c05f7a98c05f7a98c0',
+    time: '2027-01-14T09:12:00Z',
+  };
+  const own = '0.4.1-own.3f2a91c0';
+  server.update = {
+    ...server.update,
+    running: own,
+    origin: { signed: false, by: 'owner@laptop, over SSH', time: '2027-01-15T20:40:00Z' },
+    newest: { version: '0.4.2', host: 1, origin: signed },
+  };
+  await open('/settings/update', 'lying');
+  const built = page.getByText('Signed. Built by GitHub from apowers313/hexodus, commit 5f7a98c, 2027-01-14');
+  await expect(built).toBeVisible();
+  await expect(page.getByText('Not signed. Put on by owner@laptop, over SSH, 2027-01-15')).toBeVisible();
+  server.update = { ...server.update, running: '0.4.2', newest: undefined, origin: signed };
+  await expect(page.getByRole('heading', { name: 'Version 0.4.2' })).toBeVisible();
+  await expect(built).toBeVisible();
+  server.update = { ...server.update, origin: undefined };
+  await expect(page.getByText('Not recorded')).toBeVisible();
+});
 test('says what came of looking for an update, and not before it is known', async ({ page, open, server }) => {
   server.update = { ...server.update, newest: undefined };
   server.lookFails = { error: 'no_internet' };
@@ -197,9 +221,9 @@ test('says what came of looking for an update, and not before it is known', asyn
   await expect(page.getByText('Looking...')).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'The release page could not be reached.' })).toBeVisible();
   await expect(page.getByText('No newer version.')).toHaveCount(0);
-  server.lookFails = { error: 'bad_signature', message: 'This robot has not been told yet how to know a release.' };
+  server.lookFails = { error: 'bad_signature', message: 'Signed by GitHub, but built from somebody/hexodus.' };
   await look.click();
-  await expect(page.getByRole('alert').filter({ hasText: 'This robot has not been told yet' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'built from somebody/hexodus' })).toBeVisible();
   server.lookFails = {};
   await look.click();
   await expect(page.getByText('No newer version.')).toBeVisible();

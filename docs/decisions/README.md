@@ -26,3 +26,4 @@ Each file states one decision, what was rejected, and when to look at it again. 
 - [22. The recorder makes videos, in VP8](0022-videos-in-vp8-by-the-recorder.md)
 - [23. The robot checks its servos by itself, and corrects nothing](0023-the-robot-checks-its-servos-and-corrects-nothing.md)
 - [24. The power switch is the ordinary way to switch the robot off](0024-the-power-switch-is-the-way-off.md)
+- [25. GitHub signs the releases, and the robot compares the number of the repository](0025-releases-signed-by-github.md)

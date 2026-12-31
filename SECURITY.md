@@ -23,13 +23,14 @@ The newest release only. There is no release yet.
 | The page | one password, over HTTPS, with a certificate made by the robot |
 | Programs | a key, made on the page. It can drive the robot, but not clear a stop or change the password |
 | An assistant | comes in over SSH with a key that opens nothing but its tools. It moves the robot only while you allow it |
-| Updates | only with the signature of the project. **The project has no signing keys yet**, so the page can install nothing; you can [by hand](docs/how-to/own-release.md) |
+| Updates | from the page only what GitHub has built and signed from the public source of this project. **Settings**, **Update** shows from which commit. There is no release yet. You can put an own build on the robot [over SSH](docs/how-to/own-release.md); it is shown as not signed |
 
 - **Whoever holds the memory card holds the robot.** It is not encrypted. The Wi-Fi password stands on it in readable form.
 - **Set the robot up soon after you switch it on.** Until it has a password, somebody who can read its display could choose one first. You would notice: your own is refused. The card helps.
 - **Whoever has your SSH key has the robot.** The account is an administrator.
 - **Keep the robot in your home network.** Do not forward its port to the internet.
 - **The length of the password is what protects it.** One address gets 10 tries a minute, but a device in your network can take many addresses and then try several a second. The four words that the page suggests hold against that; a well-known text of 15 characters may not. You can still sign in meanwhile, only later.
+- **Whoever has the login of a maintainer at GitHub can publish a release that robots accept**, until it is noticed. It cannot be done in secret: every signature is in a public log. No robot installs anything by itself.
 - **Whoever breaks into the page can drive the robot**, within its limits. Button K1 still stops it.
 
 ## Who could disturb the first setup

@@ -6,8 +6,8 @@ import time
 from pathlib import Path
 from typing import Any, cast
 
-from rospider_host.files import Place, read_json, write_json
-from rospider_host.releases import Failed, Releases
+from rospider_host.files import Failed, Place, read_json, write_json
+from rospider_host.releases import Releases, number
 
 WITHIN = 300.0  # seconds from the start of the trial to a passed check
 STEADY = 10.0  # all is well for so long without a break
@@ -88,7 +88,7 @@ def guard(path: Path, version: str | None = None) -> bool:
     with Line(path) as line:
         line.send({"t": "hello", "v": 1, "name": "update service"})
         hello, state = line.until("hello"), line.until("state")
-    if version is not None and hello.get("release") != version:
+    if version is not None and hello.get("release") != number(version):
         raise Refused(f"The safety program is of release {hello.get('release')}.")
     return state["supply"] == "off" or (bool(state["measured"]) and None not in state["measured"])
 

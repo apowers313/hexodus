@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""deploy/side-load [--unsigned] FILE.list ACCOUNT@ROBOT: puts a release on a robot over SSH and tries it there.
+
+FILE.list with the .squashfs beside it comes from deploy/build-release, or from a release page, then with its signature.
+--unsigned: it is an own build, which nobody has signed. The robot runs it like any other and shows that it is not
+signed. First lay the robot down and turn off its motors. When the release does not work, the robot goes back to the one
+before by itself. Run it again when the connection broke.
+"""
+
+import argparse
+import getpass
+import json
+import re
+import shlex
+import socket
+import subprocess
+import sys
+from pathlib import Path
+from typing import IO
+
+THERE = ".cache/rospider-side-load"  # in the home folder of the account; one copy at a time
+HOST = "sudo env PYTHONPATH=/usr/lib/rospider-host python3 -m rospider_host"
+# A service of its own: it goes on when this connection breaks, and what it leaves half done is brought to an end.
+USE = (
+    "sudo systemd-run --quiet --collect --wait --unit=rospider-side-load -p SyslogIdentifier=rospider-side-load "
+    "-p OnFailure=rospider-trial-end.service -p Environment=PYTHONPATH=/usr/lib/rospider-host "
+    "/usr/bin/python3 -m rospider_host use"
+)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--unsigned", action="store_true", help="an own build, without a signature")
+    parser.add_argument("list", type=Path, metavar="FILE.list")
+    parser.add_argument("robot", metavar="ACCOUNT@ROBOT", help="as ssh takes it, such as ubuntu@robot-7f3a.local")
+    given = parser.parse_args()
+    if given.robot.startswith("-"):
+        parser.error("the name of the robot is missing")
+    try:
+        about = json.loads(given.list.read_bytes())
+        release = given.list.with_name(f"rospider-os-{about['version']}-{about['board']}.squashfs")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.error(f"{given.list} is not the list of a release: {error!r}")
+    signature = given.list.with_name(given.list.name + ".sigstore.json")
+    if not given.unsigned and not signature.exists():
+        parser.error(f"{given.list} is not signed: {signature.name} is not beside it. For an own build: --unsigned")
+    files = [given.list, release, *([] if given.unsigned else [signature])]
+    if gone := [str(file) for file in files if not file.is_file()]:
+        parser.error(f"missing: {', '.join(gone)}")
+
+    def there(command: str, give: IO[bytes] | None = None) -> int:
+        terminal = ["-t"] if sys.stdin.isatty() and not give else []  # sudo may ask for a password
+        return subprocess.run(["ssh", *terminal, "--", given.robot, command], stdin=give).returncode
+
+    print(f"Copying {release.name}...", flush=True)
+    names = [file.name for file in files]
+    with subprocess.Popen(["tar", "-chf", "-", "-C", given.list.parent, "--", *names], stdout=subprocess.PIPE) as pack:
+        copied = there(f"rm -rf {THERE} && mkdir -p {THERE} && tar -xf - -C {THERE}", pack.stdout)
+    if copied or pack.returncode:
+        print("The release could not be copied. Nothing was changed.", file=sys.stderr)
+        return 1
+    who = re.sub(r"[^ -~]", "?", f"{getpass.getuser()}@{socket.gethostname()}, over SSH")[:100]
+    word = f"--unsigned --by {shlex.quote(who)} " if given.unsigned else ""
+    # The name under which the robot keeps it is told by its list and by whether it is signed.
+    name = about["version"] + (f"-own.{about['sha256'][:8]}" if given.unsigned else "")
+    listed = shlex.quote(f"{THERE}/{given.list.name}")
+    done = there(
+        f"{HOST} add {word}{listed}; said=$?; rm -rf {THERE}; [ $said = 0 ] && {{ {USE} {shlex.quote(name)} ||"
+        " { sudo journalctl -q -o cat -n 3 -t rospider-side-load; exit 1; }; }"
+    )
+    if done:
+        print(f"{name} is not in use. The robot says why above.", file=sys.stderr)
+        return 1
+    print(f"{name} runs. Unless it is the first release there, it is on trial: within 5 minutes the robot keeps it or")
+    print("goes back to the one before, and does not move until then.")
+    print(f"What came of it: ssh {given.robot} {HOST} status")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

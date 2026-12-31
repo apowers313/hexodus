@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from rospider_os.messages.common import Code, Maybe, Message, One, Request, Version
+from rospider_os.messages.common import Code, Maybe, Message, One, Request, SignedVersion, Version
 
 Action = Literal["check", "install", "go_back", "restart", "power_off", "logs"]
 
@@ -23,7 +23,7 @@ class CheckRequest(Request):
 
 class InstallRequest(Request):
     t: Literal["install"]
-    version: Version
+    version: SignedVersion
 
 
 class GoBackRequest(Request):
@@ -57,18 +57,32 @@ class LastAction(Message):
     time: Maybe[str] = None  # wall-clock time, RFC 3339; left out while the clock is not set
 
 
+class Origin(Message):
+    """Who built a release. Signed: by GitHub, and the robot has checked it. Else: who put it on the robot."""
+
+    signed: bool
+    repository: Maybe[str] = None  # such as owner/name
+    commit: Maybe[str] = None
+    run: Maybe[str] = None  # address of the run at GitHub that built it
+    by: Maybe[str] = None  # as the command said that put it there; no proof
+    time: Maybe[str] = None  # when it was signed, or put there; RFC 3339
+
+
 class Newest(Message):
-    version: Version
+    version: SignedVersion
     notes: str = ""
     host: int  # the host number it needs
+    origin: Maybe[Origin] = None
 
 
 class UpdateStatus(Message):
     t: Literal["status"]
     ok: Literal[True]
     running: Version
+    origin: Maybe[Origin] = None  # of the running release; left out when nobody recorded it, as before host 2
     good: Version
     previous: Maybe[Version] = None
+    previous_origin: Maybe[Origin] = None
     trial: Maybe[Version] = None
     newest: Maybe[Newest] = None  # as of the last check
     host: int

@@ -5,17 +5,43 @@ python3 -m rospider_host end-trial     goes back when that check was ended witho
 python3 -m rospider_host healthy        says what is wrong with the robot's programs (asked by a new system)
 python3 -m rospider_host network       first setup in a browser, and joining a Wi-Fi (started by systemd)
 python3 -m rospider_host serve          answers one request of the web program (started by systemd)
-python3 -m rospider_host add FILE.list  puts a release on this computer, also an own build
+python3 -m rospider_host status         says which release runs and who built it
+python3 -m rospider_host add [--unsigned [--by WHO]] FILE.list
+                                        puts a release on this computer; --unsigned: an own build, without a signature
 python3 -m rospider_host use VERSION    tries a release that is on this computer; the first one is started for good
 
-The last two are for the administrator over SSH: sudo PYTHONPATH=/usr/lib/rospider-host python3 -m rospider_host ..."""
+For the administrator over SSH: sudo PYTHONPATH=/usr/lib/rospider-host python3 -m rospider_host ..."""
 
+import os
+import socket
 import sys
 from pathlib import Path
 
-from rospider_host import network, setup, trial, update
-from rospider_host.files import Place, ToolFailed
-from rospider_host.releases import VERSION, Failed, Releases
+from rospider_host import network, origin, setup, trial, update
+from rospider_host.files import Failed, Place, ToolFailed
+from rospider_host.releases import VERSION, Releases
+
+
+def status(place: Place) -> None:
+    releases = Releases(place)
+    notes = releases.notes()
+    names = dict.fromkeys(version for version in (releases.running() or notes.good, notes.previous) if version)
+    for version in names:
+        for name, text in origin.told(version, releases.origin(version)):
+            print(f"{name:<21}{text}")
+        print()
+    if not names:
+        print("There is no release on this computer yet.")
+
+
+def add(place: Place, file: str, unsigned_by: str = "") -> None:
+    version = Releases(place).add(Path(file), unsigned_by)
+    print(f"Release {version} is on this computer. Use it before you switch the robot off, or add it again.")
+
+
+def who() -> str:
+    """A note for the owner and no proof."""
+    return f"{os.environ.get('SUDO_USER') or 'root'}@{socket.gethostname()}"
 
 
 def main(arguments: list[str], place: Place) -> int:
@@ -34,9 +60,14 @@ def main(arguments: list[str], place: Place) -> int:
             return network.main(place)
         case ["serve"]:
             return update.main(place)
-        case ["add", file]:
-            version = Releases(place).add(Path(file))
-            print(f"Release {version} is on this computer. Use it before you switch the robot off, or add it again.")
+        case ["status"]:
+            status(place)
+        case ["add", "--unsigned", "--by", by, file]:
+            add(place, file, by)
+        case ["add", "--unsigned", file]:
+            add(place, file, who())
+        case ["add", file] if not file.startswith("-"):
+            add(place, file)
         case ["use", version] if VERSION.fullmatch(version):
             trial.remember_sensors(place)
             Releases(place).use(version)

@@ -68,7 +68,10 @@ The first release, 0.1.0.
 - A complete system for the Jetson Nano, made from files.
 - A walking program, lidar program or recorder that hangs is started again by itself, the walking program after 10 seconds. The robot stops or stands on meanwhile.
 - The recordings of the robot go on when the card is full: the oldest minutes go first, and pictures and videos leave room for the next ones.
-- An own build needs a number of its own: a release that is in use is not replaced. An added release is kept until the next start; use it before.
+- The robot takes a release from the page only when GitHub has built and signed it from this project. **Settings**, **Update** says from which repository and commit the software is.
+- `deploy/side-load --unsigned` brings an own build over SSH. The robot calls it, for example, `1.3.0-own.3f2a91c0` and shows that it is not signed. Without `--unsigned`, `rospider_host add`, `host/install --release` and `card/build-system --release` refuse what has no right signature. For programs that speak to the web server as a page does: `Origin`, `UpdateStatus.origin`, `UpdateStatus.previous_origin`, `Newest.origin`.
+- After going back, the page installs no release that is older than the newest signed one this robot had.
+- An added release is kept until the next start; use it before.
 - When the partition of the setup file is not found, nothing changes. Everything else on that partition is deleted at each start, as [its page](docs/how-to/setup-file.md) now says.
 - The robot is switched off with its power switch, without a shutdown. [What a power cut can cost](docs/how-to/first-start.md#7-switch-it-off). On a Jetson Nano this needs a system built after 2026-12-31.
 - A damaged calibration file no longer keeps the robot from moving; the system check names it. One with a wrong value does, and **Set level** then leaves it as it is and names the mistake.
@@ -80,7 +83,7 @@ Known limits:
 - **One real robot has walked on the floor with it, for two minutes, on 2026-12-31:** ahead, back, to both sides and turning, on tiles, up to 0.15 m/s. Nearly all times and forces come from the simulator.
 - **Never hold button K2 on the control board.** The board then moves the legs by itself. A stop, also one from button K1, is cleared on the page.
 - Jetson Orin Nano and Raspberry Pi 5 were never tried. Linux on 64-bit ARM is not tested by the automatic checks.
-- The project has no signing keys yet, so the page cannot install updates.
+- No release has been published yet, so the page finds no updates.
 - A joint that is held while it swings by only a few degrees is not noticed.
 - With a leg motor turned off, a foot that must stay down can still catch on the floor when the robot lies down after walking. It then stops with `joint_blocked`, except when heat or the battery is the reason.
 - What else can go wrong: [SAFETY.md](SAFETY.md).

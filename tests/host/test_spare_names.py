@@ -30,7 +30,6 @@ KEPT = {
     "etc/WORD/secrets/web/sessions.json": "{}\n",
     "etc/WORD/secrets/web/certificate.pem": "certificate\n",
     "etc/WORD/secrets/mcp/assistant-key": "secret\n",
-    "etc/WORD-host/allowed-signers": 'WORD-os namespaces="WORD-os release" ssh-ed25519 CCCC\n',
     "etc/WORD-host/release-page": "https://github.com/apowers313/WORD-os/releases\n",
     "etc/WORD-host/setup/setup.toml": "page = true\n",
     "opt/WORD/camera/library.so": "library\n",

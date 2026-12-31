@@ -1,10 +1,12 @@
 """A computer in a folder: the host's files below it, and fakes of the tools that would change a real computer.
 
-openssl, ssh-keygen and curl are the real ones. A fake writes what it was asked to do into `calls`.
+openssl, ssh-keygen and curl are the real ones. A fake writes what it was asked to do into `calls`. The file `gh` here
+stands in for the program that checks signatures.
 """
 
 import json
 import os
+import shutil
 import socket
 import tempfile
 import threading
@@ -16,6 +18,8 @@ import pytest
 
 from rospider_host.files import Place
 
+TREE = Path(__file__).parents[2]
+STAND_IN = Path(__file__).with_name("gh")
 # "mount" unpacks a tar file, so a release in these tests is a tar file under the name of a squashfs file.
 # "umount" moves what was unpacked aside.
 MOUNT = """#!/bin/sh
@@ -60,6 +64,8 @@ class Computer:
         own = [self.place.run / name for name in ("guard", "settings", "web", "sensors/lidar")]
         for folder in (*own, self.place.host_run, self.place.host_var, self.place.host_etc):
             folder.mkdir(parents=True)
+        shutil.copytree(TREE / "host/files/usr/lib/rospider-host", self.place.lib)
+        shutil.copy(STAND_IN, self.place.lib / "gh")
         (self.place.host_etc / "host.json").write_text(json.dumps({"board": "test-board", "owner": "owner"}))
         self.listeners: list[socket.socket] = []
 

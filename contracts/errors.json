@@ -163,7 +163,7 @@
   },
   "not_newer": {
    "http": 409,
-   "text": "That release is not newer than the one in use."
+   "text": "This robot already had that release or a newer one."
   },
   "needs_host": {
    "http": 409,
@@ -171,7 +171,7 @@
   },
   "bad_signature": {
    "http": 409,
-   "text": "The release is damaged or not signed by the project. It was not installed."
+   "text": "The release is damaged or not signed by this project. It was not installed."
   },
   "no_previous": {
    "http": 409,

@@ -21,11 +21,10 @@ systemctl --root="$system" disable nano-power wake-gpu starter-watchdog-off
 rm "$system"/etc/modules-load.d/nano.conf "$system"/etc/udev/rules.d/71-gpu-limit.rules
 
 # Two releases: programs that only answer as the guard and the web program do. 1.0.0 is built in, 1.1.0 lies on a release
-# page of its own, signed.
+# page of its own, signed for the stand-in of gh. 1.0.0 is an own build, without a signature.
 export SOURCE_DATE_EPOCH=1798700000
 page=$system/power/page
 mkdir -p "$page"
-ssh-keygen -q -t ed25519 -N "" -f "$work/key"
 for version in 1.0.0 1.1.0; do
   release=$work/release-$version
   mkdir -p "$release"/{bin,proc,sys,dev,run,tmp,etc/rospider,var/lib/rospider,opt/rospider/venv/bin,usr/lib/rospider/units}
@@ -39,19 +38,18 @@ for version in 1.0.0 1.1.0; do
   to=$page/download/v$version
   mkdir -p "$to"
   mksquashfs "$release" "$to/rospider-os-$version-jetson-nano.squashfs" -quiet -no-progress
-  python3 /src/deploy/make_list.py jetson-nano "$to/rospider-os-$version-jetson-nano.squashfs" |
+  python3 /src/deploy/make_list.py jetson-nano "$to/rospider-os-$version-jetson-nano.squashfs" apowers313/hexodus |
     sed "s/\"version\": .*/\"version\": \"$version\",/" > "$to/rospider-os-jetson-nano.list"
-  /src/deploy/sign-release "$work/key" "$to/rospider-os-jetson-nano.list"
 done
+/src/tests/host/gh sign "$page/download/v1.1.0/rospider-os-jetson-nano.list"
 mkdir "$work/by-hand"
-cp "$page"/download/v1.0.0/* "$work/by-hand/"
-echo "rospider-os namespaces=\"rospider-os release\" $(cat "$work/key.pub")" > "$work/signers"
+mv "$page"/download/v1.0.0/* "$work/by-hand/"
 mkdir -p "$system/etc/rospider-host"
-cp "$work/signers" "$system/etc/rospider-host/allowed-signers"
 echo http://127.0.0.1:9080 > "$system/etc/rospider-host/release-page"
 
 /src/host/install --root "$system" --board jetson-nano --robot rospider --power lipo-3s --owner ubuntu \
-  --release "$work/by-hand/rospider-os-jetson-nano.list"
+  --release "$work/by-hand/rospider-os-jetson-nano.list" --unsigned
+cp /src/tests/host/gh "$system/usr/lib/rospider-host/gh" # nobody can have a signature of GitHub for 1.1.0
 
 # What the tests bring along: the program that writes and looks, our packages, and theirs.
 mkdir -p "$system/power/lib" "$system/power/boards"
@@ -65,9 +63,9 @@ mkdir -p "$system/power/jetson-nano/card"
 cp "$nano/common.sh" "$nano/versions.env" "$system/power/jetson-nano/"
 cp "$nano/card/put-on-spare" "$system/power/jetson-nano/card/"
 libraries=$(echo /src/.venv/lib/python3.*/site-packages)
-cp -r "$libraries"/{annotated_types,anyio,lz4,mcap,pydantic,pydantic_core,python_multipart,starlette,typing_extensions.py,typing_inspection,zstandard,idna} \
+cp -r "$libraries"/{annotated_types,anyio,lz4,mcap,numpy,numpy.libs,pydantic,pydantic_core,python_multipart,starlette,typing_extensions.py,typing_inspection,zstandard,idna} \
   "$system/power/lib/"
-cp /src/build/dev/camera/rospider-video "$here/inside.py" "$system/power/"
+cp /src/build/dev/camera/rospider-video "$here/inside.py" /src/deploy/side-load "$system/power/"
 find "$system/power" -name __pycache__ -prune -exec rm -r {} +
 cp -r "$work/pictures" "$system/power/"
 cp -r "$here/computer/." "$system/"

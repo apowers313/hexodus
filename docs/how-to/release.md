@@ -1,31 +1,15 @@
 # Make a release
 
-For maintainers. A release is one file for each type of computer, and a signed list. A robot takes a release from the page only when a key of
-the project has signed its list.
+For maintainers. A release is one file for each type of computer, and a signed list. GitHub builds and signs it when a version tag is pushed. A robot takes a release from the page only with that signature ([why](../decisions/0025-releases-signed-by-github.md)).
 
-**No release has been made yet.** Building for a PC and for the Nano, and signing with a trial key, were tried. The automatic build on GitHub
-and the publishing were not.
+**No release has been made yet**, and the workflow has never run. Building for a PC and for the Nano was tried by hand.
 
-## Once, before the first release: make the keys
+## Once, before the first release: settings at GitHub
 
-Two keys: one to use, and a spare that lies offline in another place. If the only key were lost, no robot could take a new release from the
-page. Give both a password.
-
-```sh
-ssh-keygen -t ed25519 -C "rospider-os release" -f ~/rospider-release
-ssh-keygen -t ed25519 -C "rospider-os release, spare" -f ~/rospider-release-spare
-```
-
-Put the two public keys into `host/files/etc/rospider-host/allowed-signers`, one line each:
-
-```text
-rospider-os namespaces="rospider-os release" ssh-ed25519 AAAA...
-```
-
-This file belongs to the host. `host/install` never replaces it on a robot that has one, so on robots that were set up before, the owner adds
-the lines by hand to `/etc/rospider-host/allowed-signers`.
-
-Never put a private key on GitHub, or on any computer that builds automatically.
+- Only the maintainer may make, move or delete tags that begin with `v` (Settings, Rules).
+- **Immutable releases** on: a published release and its tag can then not be changed.
+- Sign in to GitHub with a passkey. Whoever has this login can publish software that every robot accepts.
+- Never rename the repository again. Robots look for releases under its name.
 
 ## 1. Decide the version
 
@@ -44,29 +28,23 @@ tools/check all
 If `guard/` or `motion/` changed, also on a real robot: first on a stand, with [the check of all joints](first-start.md#check-all-joints-before-every-new-version). That check runs without the safety program, so then, still on the stand and through it, `tests/robot/key_to_servo.py` ([how](first-start.md#is-it-fast-enough)) and [stand up, stop, clear, walk in the air and lie down](first-start.md#5-stand-up-still-on-the-stand). Then on a soft floor. Read `SAFETY.md`, `ARCHITECTURE.md` and the
 status in `boards/*/README.md` once: is it all still true?
 
-## 3. Build
+## 3. Build and sign
 
-Commit, and give the commit a tag: `v` and the version. When the tag is pushed, GitHub builds and keeps the results for you. **Build the same on a
-computer of your own:**
+Commit, and give the commit a tag: `v` and the version. When the tag is pushed, GitHub builds the release for each board, signs the lists and makes a draft of the release page. Robots do not see drafts. It stops when tag and version differ.
+
+**Build the same on a computer of your own**, and compare the `.txt` files, which name every package in the release:
 
 ```sh
 deploy/build-release --board laptop
 ```
 
-and `--board jetson-nano` on a computer with 64-bit ARM. Compare the `.txt` files, which name every package in the release.
+and `--board jetson-nano` on a computer with 64-bit ARM.
 
-## 4. Sign and publish
+## 4. Look and publish
 
-On your own computer:
+The draft has for each board the files that end in `.squashfs`, `.list`, `.list.sigstore.json` and `.txt`. Put it on your own robot first: download the files, and run [`deploy/side-load`](own-release.md) without `--unsigned`. The robot must show it as signed, with the commit of the tag.
 
-```sh
-deploy/sign-release ~/rospider-release build/release/rospider-os-*.list
-```
-
-Make a release on GitHub for the tag, with the change log as its text. Add for each board the files that end in `.squashfs`, `.list`, `.list.sig` and
-`.txt`. The robots ask this page for the newest release.
-
-Put it on your own robot from the page before you tell others. Then publish the Python packages that `tools/wheels` makes in `dist/`.
+Then press **Publish**. This cannot be undone. The robots ask that page for the newest release. Publish the Python packages that `tools/wheels` makes in `dist/`.
 
 ## Take away the program that the page leaves in browsers
 
@@ -79,13 +57,17 @@ The page leaves one small program in every browser, `page/public/worker.js`. It 
 
 A person can do the same in one browser: on the page "does not answer", open "The robot is on, and this page stays".
 
-## Replace a signing key
+## After a bad release
 
-**The key in use is lost.** Sign the next release with the spare. Make a new spare, and change `allowed-signers` in the repository.
+Somebody published a release that is not yours, or that harms.
 
-**Somebody else may have it.** They can then make a release that every robot accepts. A new release does not help, because it does not change the file on
-the robots. So, at once:
+1. Regain the login at GitHub, and end all other sessions there.
+2. Take the release down, and say so on the page of the project.
+3. Robots that did not install it are safe. A release has full rights on the computer, so every robot that did gets [a new card](repair.md).
 
-1. Say it on the page of the project, and ask every owner to delete the line of that key in `/etc/rospider-host/allowed-signers`.
-2. Take the key out of `allowed-signers` in the repository, and sign from now on with the spare.
-3. Make a new spare. The owners add its line by hand.
+## When the repository is lost
+
+A deleted repository can be restored at GitHub for 90 days, but not while forks of it exist. A new one has another number, also under the old name, and robots refuse what it signs. Then:
+
+1. Make the new repository under the same name, so that the address stays right, and put its number into `host/files/usr/lib/rospider-host/trusted-build.json`.
+2. Say so in public. Each owner runs [the new `host/install`](own-release.md#a-release-that-needs-a-newer-host) over SSH, or writes a new card.

@@ -51,7 +51,6 @@ for file in /etc/netplan/*.yaml; do
 done
 keep /etc/ssh/rospider was:/etc/ssh/rospider
 keep /etc/rospider was:/etc/rospider
-keep /etc/rospider-host/allowed-signers was:/etc/rospider-host/allowed-signers
 keep /etc/rospider-host/release-page was:/etc/rospider-host/release-page
 keep /etc/rospider-host/setup was:/etc/rospider-host/setup
 keep /opt/rospider was:/opt/rospider
@@ -107,13 +106,16 @@ reword() { # FILE was:TEXT TEXT
 }
 reword /etc/ssh/rospider/rospider-assistant was:/run/rospider/mcp.sock /run/rospider/mcp.sock
 reword /etc/rospider-host/release-page was:github.com/apowers313/rospider-os/releases github.com/apowers313/rospider-os/releases
-reword /etc/rospider-host/allowed-signers was:rospider-os rospider-os
 # A release that was built into the new system is the one to start, also when it has the same number as the running one.
 notes=var/lib/rospider-host
 if [ -s "$new/$notes/release" ]; then
   running=$(sed -n 's/^good //p' "$to/$notes/release")
+  highest=$(cat "$to/$notes/release" "$new/$notes/release" | sed -n 's/^highest //p' | sort -V | tail -n 1)
   cp -a "$new/$notes/." "$to/$notes/"
   [ -z "$running" ] || grep -qx "good $running" "$to/$notes/release" || echo "previous $running" >> "$to/$notes/release"
+  # What the robot had once keeps it from taking an older one from the page, whichever system runs.
+  sed -i '/^highest /d' "$to/$notes/release"
+  [ -z "$highest" ] || echo "highest $highest" >> "$to/$notes/release"
 fi
 sync -f "$to"
 

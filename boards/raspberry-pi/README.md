@@ -5,7 +5,7 @@
 The host is the maker's 64-bit system or Ubuntu for the Raspberry Pi, with systemd 252, Python 3.11 or later, and netplan. To try it:
 
 1. Write the system to a card and put your SSH key on the board. Switch on the serial port of the pins (`dtparam=uart0=on` in `config.txt`) and take the login off it.
-2. In a copy of this repository on the board: `host/install --board raspberry-pi --robot rospider --power lipo-3s --owner YOUR-ACCOUNT`, as administrator. It names packages that are missing.
+2. In a copy of this repository on the board: `host/get-gh`, then `host/install --board raspberry-pi --robot rospider --power lipo-3s --owner YOUR-ACCOUNT`, as administrator. It names packages that are missing.
 3. `deploy/build-release --board raspberry-pi`, then add and start the release as in [docs/how-to/own-release.md](../../docs/how-to/own-release.md).
 4. `python3 tests/board/check.py`, and tell the project what it printed. With that the board becomes "reported".
 
