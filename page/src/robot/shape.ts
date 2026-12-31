@@ -2,7 +2,7 @@
 // x forward, y left, z up, from the middle of the body.
 
 export type Vec = [number, number, number];
-type Turn = [Vec, Vec, Vec]; // rows of a rotation matrix
+export type Turn = [Vec, Vec, Vec]; // rows of a rotation matrix
 
 interface UrdfJoint {
   name: string;
@@ -22,13 +22,20 @@ export interface Shape {
   joints: UrdfJoint[]; // parents first
   /** what is drawn as a box or a round disc: its middle in the link, and half of its length, width and height */
   solids: { link: string; at: Vec; half: Vec }[];
+  /** what the robot looks like, in simple shapes; `half` as above, a cylinder stands along z */
+  visuals: Visual[];
+}
+export interface Visual extends Place {
+  link: string;
+  form: 'box' | 'cylinder' | 'sphere';
+  half: Vec;
 }
 export interface Place {
   at: Vec;
   turn: Turn;
 }
 
-const mul = (a: Turn, b: Turn): Turn => {
+export const mul = (a: Turn, b: Turn): Turn => {
   const cell = (row: Vec, k: 0 | 1 | 2) => row[0] * b[0][k] + row[1] * b[1][k] + row[2] * b[2][k];
   return a.map((row) => [cell(row, 0), cell(row, 1), cell(row, 2)]) as Turn;
 };
@@ -55,7 +62,8 @@ function about([x, y, z]: Vec, angle: number): Turn {
     [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
   ];
 }
-const rolled = ([r, p, y]: Vec): Turn => mul(mul(about([0, 0, 1], y), about([0, 1, 0], p)), about([1, 0, 0], r));
+/** The turn that a URDF file calls roll, pitch and yaw. */
+export const rolled = ([r, p, y]: Vec): Turn => mul(mul(about([0, 0, 1], y), about([0, 1, 0], p)), about([1, 0, 0], r));
 
 function numbers(text: string | undefined, otherwise: Vec): Vec {
   const v = text?.trim().split(/\s+/).map(Number) ?? [];
@@ -101,7 +109,29 @@ export function readUrdf(text: string): Shape {
       const half: Vec = size[0] ? [size[0] / 2, size[1] / 2, size[2] / 2] : [Number(r), Number(r), Number(length) / 2];
       if (half[0]) solids.push({ link, at, half });
     }
-  return { root, joints, solids };
+  return { root, joints, solids, visuals: readVisuals(text) };
+}
+/** Files with drawings are not read: a link that is drawn only by one shows its collision shapes. */
+function readVisuals(text: string): Visual[] {
+  const out: Visual[] = [];
+  for (const [, link = '', inside = ''] of text.matchAll(/<link name="([^"]*)">([\s\S]*?)<\/link>/g))
+    for (const tag of ['visual', 'collision']) {
+      const before = out.length;
+      for (const [body] of inside.matchAll(new RegExp(`<${tag}[\\s>][\\s\\S]*?</${tag}>`, 'g'))) {
+        const pick = (what: string, name: string) => new RegExp(`<${what}\\s[^>]*?${name}="([^"]*)"`).exec(body)?.[1];
+        const [r, length] = [Number(pick('(?:cylinder|sphere)', 'radius')), Number(pick('cylinder', 'length'))];
+        const size = numbers(pick('box', 'size'), [0, 0, 0]);
+        const [form, half]: [Visual['form'], Vec] = size[0]
+          ? ['box', [size[0] / 2, size[1] / 2, size[2] / 2]]
+          : length
+            ? ['cylinder', [r, r, length / 2]]
+            : ['sphere', [r, r, r]];
+        const at = numbers(pick('origin', 'xyz'), [0, 0, 0]);
+        if (half[0]) out.push({ link, form, half, at, turn: rolled(numbers(pick('origin', 'rpy'), [0, 0, 0])) });
+      }
+      if (out.length > before) break;
+    }
+  return out;
 }
 
 /** Every link with these joint angles; a joint that is not named stands at 0. A joint sits at its child link. */

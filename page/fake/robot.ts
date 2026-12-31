@@ -97,6 +97,8 @@ export class FakeRobot {
   /** servos that do not answer or have let go by themselves */
   silent = new Set<string>();
   failed = new Set<string>();
+  /** servos whose angle nobody has read yet */
+  unread = new Set<string>();
   mistakes: { file: string; line?: number; path?: string; reason: string; allowed?: string }[] = [];
   /** sensors that have stopped sending, with the time of their last item; `null` for one that is not connected */
   stalled = new Map<string, number | null>();
@@ -785,7 +787,7 @@ export class FakeRobot {
       imu: Array.from({ length: 5 }, (_, i) => [now - i * 0.02, 0.01, -0.02, 0, 0.1, -0.05, 9.81] as [number, number, number, number, number, number, number]),
       ...(this.wish && this.status === 'moving' && { wish: { velocity: this.wish.velocity, pose: this.wish.pose, joints: { ...this.armNow(), ...this.wish.joints }, within: 0.5 } }),
       moved: this.moved, gripped: this.gripped,
-      commanded: values(this.commanded), measured: values(this.measured), taken: values(this.measured.map(() => now)),
+      commanded: values(this.commanded), measured: values(this.measured).map((v, i) => (this.unread.has(this.info.joints[i]?.name ?? '') ? null : v)), taken: values(this.measured.map(() => now)),
       temperature: values(this.temperature), voltage: values(this.voltage), health_taken: values(this.temperature.map((_, i) => now - (i % 16) / 10)),
       holding: values(this.holding), counters: {},
     }; // prettier-ignore

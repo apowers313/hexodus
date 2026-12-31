@@ -11,7 +11,7 @@ import { bodyUnknown, refusal, busyMoving, type Fault, isDown } from '../robot/w
 /** Choices of the moment. They are not kept. */
 export interface Choices {
   /** what the drawing on Home shows */
-  home: 'parts' | 'heat';
+  home: 'parts' | 'heat' | 'model';
 }
 export interface Pop {
   near: HTMLElement | null;
