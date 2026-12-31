@@ -14,6 +14,21 @@ test('taking control does not interrupt the video', async ({ page, open }) => {
   await expect(page.locator('.cam img')).not.toHaveAttribute('src', before ?? '');
   expect(cameras).toHaveLength(1);
 });
+test('the first press does not wait for the sound of this computer', async ({ page, open, server }) => {
+  await page.addInitScript(() => {
+    // Firefox stands still while it opens the sound: 0.2 s on a fast computer, longer on one that is busy
+    window.AudioContext = class extends AudioContext {
+      constructor() {
+        super();
+        const from = performance.now();
+        while (performance.now() - from < 1000);
+      }
+    };
+  });
+  await open('/drive', 'standing');
+  await page.getByRole('button', { name: 'Keep standing' }).click();
+  await expect.poll(() => server.robot.holder?.kind).toBe('page');
+});
 
 test.describe('driving', () => {
   test.beforeEach(async ({ page, open }) => {

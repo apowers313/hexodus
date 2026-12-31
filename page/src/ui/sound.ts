@@ -9,18 +9,20 @@ const TUNES: Record<Name, [number, number][]> = {
   caution: [[760, 0.12]],
   warning: [[880, 0.14], [660, 0.14], [880, 0.14], [660, 0.2]],
 }; // prettier-ignore
-let context: AudioContext | undefined;
+// Made while the page loads: Firefox stands still for that long, and a first press would reach the robot too late.
+const context = new AudioContext();
+let pressed = false;
 
 export const soundOn = () => localStorage.getItem('sound') !== 'off';
 export const setSound = (on: boolean) => localStorage.setItem('sound', on ? 'on' : 'off');
 function wake() {
-  context ??= new AudioContext();
+  pressed = true;
   if (context.state === 'suspended') context.resume().catch(() => undefined);
 }
 for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, wake, { once: true });
 
 export function play(name: Name) {
-  if (!context || !soundOn()) return;
+  if (!pressed || !soundOn()) return;
   let at = context.currentTime;
   for (const [pitch, length] of TUNES[name]) {
     if (pitch) {
