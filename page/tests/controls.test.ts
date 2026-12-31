@@ -140,6 +140,14 @@ describe('a run of steps', () => {
     expect(moves(last())).toBe(true);
     expect(c.shown.on).toEqual([id]);
   });
+  it('begins anew with the next click after another control has ended it, however soon that is', async () => {
+    await run();
+    c.press('arm-left', 'key');
+    await pass(80);
+    c.letGo('arm-left', 'key');
+    await run();
+    expect(c.shown.run).toEqual({ step: 1, steps: 3 });
+  });
   it('gives way to a stored position too', async () => {
     await run();
     await pass(100);

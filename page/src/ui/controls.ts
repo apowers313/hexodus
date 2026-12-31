@@ -434,6 +434,7 @@ export class Controls {
     if (!this.run) return false;
     const same = this.run.id === id;
     if (!same || this.now() - this.run.since >= TWICE) this.cancelRun();
+    if (!same) this.canceled = { id: '', at: -Infinity }; // no click of a double one: the next on the same button counts
     return same;
   }
   cancelRun() {
