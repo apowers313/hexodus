@@ -825,7 +825,7 @@ stateDiagram-v2
    A stop from a page or K1 replaces every older one; a weaker one, from a program or the guard, does not replace theirs. Every Stop halts a lie-down, whoever stopped the robot before.
 6. **A latched stop survives a restart of the guard**; it is kept in memory in `/run/rospider/guard`, where only the guard can write. After a restart of the computer, section 9.5 applies.
 7. **A servo that let go from heat** comes back by itself when cooler (read). Until a person arms again, its target is kept equal to its measured position, so it does not jump.
-8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed or a pose is refused with
+8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed, a pose or a leg is refused with
    `wrong_posture` unless the posture is `standing`. Limb and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, the lock of the update service included.
 9. **A joint found outside its limits**, as when other software left it there or a calibration is narrower, comes inside only by standing up or lying down, whether asked for or not. It starts where it is and takes the whole time of the first stored pose, never faster than its own speed. Arming accepts it only when the posture is `lying`: from there a limp robot can stand up but has nothing to lie down for. Until it is inside, every other movement is refused with `outside_limits` and the joint named. A Stop holds it on the way.
 10. **What a page orders is silent; every other movement from rest is announced by a sound**, listed in 10.4. Arming stays silent too, because it moves nothing.
@@ -1184,7 +1184,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `take` | `seen`, `from_other`? (page), `name`? (a new name for this connection; not for page and assistant). The result carries `lease`, after settling if somebody else had it |
 | `release`; `keep`, `stand` | `lease`; `lease`, `seen` |
 | `arm` | `lease`, `seen` |
-| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`? |
+| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `leg`? |
 | `lie_down` | `seen`, `lease`? (a page may leave it out when nobody is in control) |
 | `motors_off` | `seen`, `joints`?, `code`?. Without `code` the result gives `code`, `joints` and `drops` (whether the body will fall), and nothing happens |
 | `clear_stop` | `seen`. The result carries a new `lease` |
@@ -1223,6 +1223,9 @@ A `result` that says `ok: false` carries `error` and, where they apply, `part` a
 **One wish covers the whole robot** (record [0019](docs/decisions/0019-one-wish-for-the-whole-robot.md)). Every part is optional. A missing `velocity` means zero; a missing joint or part of `pose` keeps its last target. The gripper is a joint.
 Arming forgets the targets of earlier wishes, so an old movement never comes back. From then on a joint not named keeps the target that arming gave it (10.3, rule 2), and a part of the pose not named stays as the body has it.
 `within` (0.033 to 0.5 s, default 0.1) is the time in which motion brings the joints to their targets, in a straight line and never faster than a joint's own speed.
+
+`leg` names the three joints of one leg, with their angles: that leg moves alone and slowly while the others stand. It is for the self-check. It follows the rules of a pose (the robot must stand), and its angles the limits of joints and of pairs; together with a speed it is refused with `not_supported`. Unlike a pose it is not kept: as soon as a wish does not name it, or no wish comes, the foot goes back to where it stood.
+The guard learns nothing new for it. Every plan on the way is checked as ever and ends with six feet on the floor, so silence and Stop put the foot down within a second. `legged` sends such a foot at most 4 cm below the floor; what presses too long is stopped as a blocked joint. An own gait may ignore `leg`; then nothing moves.
 
 **A path never crosses a socket to the guard.** Whoever sends it steps through it and sends, 10 to 30 times a second, the point that lies `within` ahead. So silence stops a path like everything else.
 
@@ -1285,6 +1288,7 @@ class Wish:                            # complete: joints a client left out are 
     pose: tuple[float, float, float]   # height, roll, pitch; nan: not asked for since arming, keep what the body has
     joints: Mapping[str, float]
     within: float
+    leg: Mapping[str, float]           # three joints of one leg that moves alone; empty: all stand
 @dataclass(frozen=True)
 class Plan:
     first: JointVector                 # target for the coming round

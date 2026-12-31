@@ -118,7 +118,8 @@ class Core final : public EventSink {
   struct WishInForce {
     std::array<double, 3> velocity{};
     std::array<std::optional<double>, 3> pose;
-    Angles joints;  // of the joints that may be moved directly
+    Angles joints;                                   // of the joints that may be moved directly
+    std::vector<std::pair<JointIndex, double>> leg;  // the leg that moves alone. Empty: all stand
     double within = 0.1;
     bool operator==(const WishInForce&) const = default;
   };
@@ -211,6 +212,7 @@ class Core final : public EventSink {
   void refused(ClientNumber client, const std::optional<std::int64_t>& id, const Refusal& why, Time now);
   void event(std::string_view what, nlohmann::json more, Time now);
   nlohmann::json state(Time now);
+  nlohmann::json leg_wished() const;  // joint and angle; empty when all legs stand
   void tell_clients(Time now);
   void tell_motion(Time now);
 

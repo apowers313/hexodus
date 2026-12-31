@@ -11,6 +11,8 @@
   {"name": "empty wish", "error": null, "message": {"t": "wish", "v": 1, "lease": "7f3a91", "seen": 88213}},
   {"name": "wish with a part of the pose", "error": null, "message": {"t": "wish", "v": 1, "lease": "7f3a91", "seen": 88213, "pose": {"height": 0.1}}},
   {"name": "wish, shortest time", "error": null, "message": {"t": "wish", "v": 1, "lease": "7f3a91", "seen": 88213, "within": 0.033}},
+  {"name": "wish for one leg", "error": null, "message": {"t": "wish", "v": 1, "lease": "7f3a91", "seen": 88213, "leg": {"lf_hip": 0.1, "lf_upper": 1, "lf_lower": -0.7}}},
+  {"name": "wish for a part of a leg", "error": "bad_message", "message": {"t": "wish", "v": 1, "lease": "7f3a91", "seen": 88213, "leg": {"lf_hip": 0.1, "lf_upper": 1}}},
   {"name": "stand", "error": null, "message": {"t": "stand", "v": 1, "id": 3, "lease": "7f3a91", "seen": 88213}},
   {"name": "lie down", "error": null, "message": {"t": "lie_down", "v": 1, "id": 4, "lease": "7f3a91", "seen": 88213}},
   {"name": "lie down without a lease", "error": null, "message": {"t": "lie_down", "v": 1, "id": 4, "seen": 88213}},

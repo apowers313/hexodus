@@ -215,13 +215,18 @@ void read_wish(Fields& fields, Command& command) {
       if (const json* value = parts.find(names[i])) command.pose.at(i) = real(*value, names[i]);
     parts.done();
   }
-  if (const json* joints = fields.find("joints")) {
-    if (!joints->is_object() || joints->size() > kMaxJoints) throw Wrong("joints");
+  const auto read_angles = [&](const char* part, std::vector<std::pair<std::string, double>>& into) {
+    const json* joints = fields.find(part);
+    if (joints == nullptr) return;
+    if (!joints->is_object() || joints->size() > kMaxJoints) throw Wrong(part);
     for (const auto& [name, value] : joints->items()) {
-      if (!is_joint_name(name)) throw Wrong("joints");
-      command.targets.emplace_back(name, real(value, name));
+      if (!is_joint_name(name)) throw Wrong(part);
+      into.emplace_back(name, real(value, name));
     }
-  }
+  };
+  read_angles("joints", command.targets);
+  read_angles("leg", command.leg);
+  if (!command.leg.empty() && command.leg.size() != 3) throw Wrong("leg");
   if (const json* within = fields.find("within")) command.within = real(*within, "within");
   if (!(command.within >= 0.033 && command.within <= 0.5)) throw Wrong("within");
 }

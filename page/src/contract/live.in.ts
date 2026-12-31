@@ -90,6 +90,7 @@ export interface Wish {
    * @default 0.1
    */
   within?: number;
+  leg?: LegAngles;
 }
 /**
  * Height of the body above the floor in meters, roll and pitch in radians.
@@ -98,6 +99,13 @@ export interface Pose {
   height?: number;
   roll?: number;
   pitch?: number;
+}
+export interface LegAngles {
+  /**
+   * This interface was referenced by `LegAngles`'s JSON-Schema definition
+   * via the `patternProperty` "^[a-z][a-z0-9_]{0,39}$".
+   */
+  [k: string]: number;
 }
 export interface Stand {
   v: number;

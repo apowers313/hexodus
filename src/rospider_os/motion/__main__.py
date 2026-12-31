@@ -124,7 +124,7 @@ def _wish(wish: guard.WishInForce) -> Wish:
     height, roll, pitch = (
         math.nan if part is None else part for part in (wish.pose.height, wish.pose.roll, wish.pose.pitch)
     )
-    return Wish(wish.velocity, (height, roll, pitch), wish.joints, wish.within)
+    return Wish(wish.velocity, (height, roll, pitch), wish.joints, wish.within, wish.leg or {})
 
 
 def _end(_number: int, _frame: FrameType | None) -> None:

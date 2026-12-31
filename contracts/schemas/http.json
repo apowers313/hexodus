@@ -578,6 +578,17 @@
    "title": "LastAction",
    "type": "object"
   },
+  "LegAngles": {
+   "maxProperties": 3,
+   "minProperties": 3,
+   "patternProperties": {
+    "^[a-z][a-z0-9_]{0,39}$": {
+     "type": "number"
+    }
+   },
+   "type": "object",
+   "additionalProperties": false
+  },
   "LegInfo": {
    "properties": {
     "name": {
@@ -1834,6 +1845,10 @@
     "within": {
      "title": "Within",
      "type": "number"
+    },
+    "leg": {
+     "$ref": "#/$defs/LegAngles",
+     "title": "Leg"
     }
    },
    "required": [

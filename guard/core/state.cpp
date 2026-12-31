@@ -103,6 +103,12 @@ void Core::event(std::string_view what, json more, Time now) {
   }
 }
 
+json Core::leg_wished() const {
+  json leg = json::object();
+  for (const auto& [joint, angle] : wish_.leg) leg[robot_.joints[joint].name] = r4(angle);
+  return leg;
+}
+
 json Core::state(Time now) {
   const std::size_t count = robot_.joints.size();
   json state = {{"t", "state"},
@@ -177,6 +183,7 @@ json Core::state(Time now) {
       if (robot_.joints[j].direct) joints[robot_.joints[j].name] = r4(wish_.joints[j]);
     state["wish"] = {
         {"velocity", numbers(wish_.velocity)}, {"pose", pose}, {"joints", joints}, {"within", r4(wish_.within)}};
+    if (const json leg = leg_wished(); !leg.empty()) state["wish"]["leg"] = leg;
   }
 
   constexpr std::array arrays = {"commanded", "measured", "taken", "temperature", "voltage", "health_taken", "holding"};
@@ -253,6 +260,7 @@ void Core::tell_motion(Time now) {
                          {"pose", pose},
                          {"joints", named},
                          {"within", r4(wish_.within)}};
+      if (const json leg = leg_wished(); !settling && !leg.empty()) message["wish"]["leg"] = leg;
       if (settling && end_by_) message["end_by"] = *end_by_;
       if (!settling && !wish_told_) wish_told_ = rounds_.number();
     }

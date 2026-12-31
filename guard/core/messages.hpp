@@ -47,6 +47,7 @@ struct Command {
   std::optional<std::array<double, 3>> velocity;
   std::array<std::optional<double>, 3> pose;            // height, roll, pitch
   std::vector<std::pair<std::string, double>> targets;  // wish: joint and angle
+  std::vector<std::pair<std::string, double>> leg;      // wish: the three joints of the one leg that moves alone
   std::optional<std::vector<std::string>> joints;       // motors_off
   double within = 0.1;
   std::int64_t client = 0;

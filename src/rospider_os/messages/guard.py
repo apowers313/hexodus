@@ -33,6 +33,9 @@ Supply = Literal["on", "off", "not_known"]
 Playing = Literal["stand", "lie_down", "rest_limb", "ending"]
 
 
+type LegAngles = Annotated[dict[JointName, float], Field(min_length=3, max_length=3)]
+
+
 class Pose(Request):
     """Height of the body above the floor in meters, roll and pitch in radians."""
 
@@ -102,6 +105,8 @@ class Wish(Command):
     pose: Maybe[Pose] = None
     joints: Maybe[Annotated[dict[JointName, float], Field(max_length=64)]] = None
     within: Annotated[float, Field(ge=0.033, le=0.5)] = 0.1
+    # One leg alone, its three joints, while the others stand. Only as long as every wish names it; then it steps back
+    leg: Maybe[LegAngles] = None
 
 
 class Stand(Command):
@@ -257,6 +262,7 @@ class WishInForce(Message):
     pose: Pose
     joints: dict[JointName, float]
     within: float
+    leg: Maybe[LegAngles] = None
 
 
 class State(GuardMessage):

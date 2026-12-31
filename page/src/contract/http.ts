@@ -150,6 +150,13 @@ export interface LastAction {
   message?: string;
   time?: string;
 }
+export interface LegAngles {
+  /**
+   * This interface was referenced by `LegAngles`'s JSON-Schema definition
+   * via the `patternProperty` "^[a-z][a-z0-9_]{0,39}$".
+   */
+  [k: string]: number;
+}
 export interface LegInfo {
   name: string;
   title: string;
@@ -360,6 +367,7 @@ export interface WishInForce {
     [k: string]: number;
   };
   within: number;
+  leg?: LegAngles;
 }
 /**
  * One line of GET stops, newest first.

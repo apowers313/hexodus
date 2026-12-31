@@ -66,6 +66,7 @@ class Wish:                                          # complete: joints a client
     pose: tuple[float, float, float]                 # height, roll, pitch; nan: not asked for since arming, keep what the body has
     joints: Mapping[str, float]
     within: float
+    leg: Mapping[str, float] = ...                   # three joints of one leg that moves alone; empty: all stand. A gait may ignore it
 @dataclass(frozen=True)
 class WayPoint:
     seconds: float                                   # from the start of the ending, increasing, the last at most max_ending

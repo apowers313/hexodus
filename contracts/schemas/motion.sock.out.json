@@ -163,6 +163,17 @@
    "title": "LastPlan",
    "type": "object"
   },
+  "LegAngles": {
+   "maxProperties": 3,
+   "minProperties": 3,
+   "patternProperties": {
+    "^[a-z][a-z0-9_]{0,39}$": {
+     "type": "number"
+    }
+   },
+   "type": "object",
+   "additionalProperties": false
+  },
   "MotionRound": {
    "description": "`round` on motion.sock: what the walking program needs for the next plan.",
    "properties": {
@@ -488,6 +499,10 @@
     "within": {
      "title": "Within",
      "type": "number"
+    },
+    "leg": {
+     "$ref": "#/$defs/LegAngles",
+     "title": "Leg"
     }
    },
    "required": [

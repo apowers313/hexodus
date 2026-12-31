@@ -145,6 +145,54 @@ TEST_CASE("speeds are reduced in their direction, other parts are refused with t
   CHECK(world.page.state()["wish"]["pose"] == json{{"height", 0.08}, {"roll", 0.1}});
 }
 
+TEST_CASE("one leg can be moved alone, inside its limits, for as long as every wish names it") {
+  json file = test_robot();
+  file["leg"] = {{{"joints", {"leg_a", "leg_b", "leg_c"}},
+                  {"hip_at", {0.0, 0.0, 0.0}},
+                  {"lengths", {0.05, 0.08, 0.13}},
+                  {"zero", {0.0, 0.0, 0.0}}}};
+  Walking world(file);
+  const json leg = {{"leg_a", 0.1}, {"leg_b", 0.4}, {"leg_c", -0.2}};
+  CHECK(world.page.ask({{"t", "wish"}, {"leg", leg}})["ok"] == true);
+  world.run(0.1);
+  CHECK(world.page.state()["wish"]["leg"] == leg);
+  CHECK(world.rounds_for_motion.back()["wish"]["leg"] == leg);
+  CHECK(world.page.ask({{"t", "wish"}, {"pose", {{"height", 0.08}}}})["ok"] == true);  // named no more: it goes down
+  world.run(0.1);
+  CHECK_FALSE(world.page.state()["wish"].contains("leg"));
+  CHECK_FALSE(world.rounds_for_motion.back()["wish"].contains("leg"));
+
+  json answer = world.page.ask({{"t", "wish"}, {"leg", {{"leg_a", 0.0}, {"leg_b", 1.1}, {"leg_c", 0.0}}}});
+  CHECK(answer["error"] == "outside_limits");
+  CHECK(answer["part"] == "leg_b");
+  CHECK(answer["allowed"] == json{-1.0, 1.0});
+  answer = world.page.ask({{"t", "wish"}, {"leg", {{"leg_a", 0.9}, {"leg_b", -0.9}, {"leg_c", 0.0}}}});  // the pair
+  CHECK(answer["error"] == "outside_limits");
+  CHECK(answer["part"] == "leg_a");
+  CHECK(world.page.ask({{"t", "wish"}, {"leg", {{"leg_a", 0.0}, {"leg_b", 0.0}, {"hand", 0.0}}}})["error"] ==
+        "not_supported");  // not the joints of one leg
+  answer = world.page.ask({{"t", "wish"}, {"velocity", {0.1, 0.0, 0.0}}, {"leg", leg}});
+  CHECK(answer["error"] == "not_supported");  // walking needs all legs
+}
+
+TEST_CASE("a leg is moved alone only while the robot stands") {
+  json file = test_robot();
+  file["leg"] = {{{"joints", {"leg_a", "leg_b", "leg_c"}},
+                  {"hip_at", {0.0, 0.0, 0.0}},
+                  {"lengths", {0.05, 0.08, 0.13}},
+                  {"zero", {0.0, 0.0, 0.0}}}};
+  World world(file);
+  world.lay();
+  world.start();
+  world.start_motion();
+  TestClient page = world.new_page();
+  world.run(2);
+  page.take();
+  page.arm();
+  CHECK(page.ask({{"t", "wish"}, {"leg", {{"leg_a", 0.0}, {"leg_b", 0.0}, {"leg_c", 0.0}}}})["error"] ==
+        "wrong_posture");
+}
+
 TEST_CASE("pairs of joints that may be moved directly keep their limit, seen from the joint that is named") {
   json file = test_robot();
   for (auto& joint : file["joint"])

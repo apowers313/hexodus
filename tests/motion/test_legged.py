@@ -261,3 +261,61 @@ def test_sliding_is_seen() -> None:
     assert sliding(feet).max() == pytest.approx(0, abs=1e-12)
     feet[2, 0, 0] += 0.01
     assert sliding(feet)[1] > 0.005
+
+
+LEGS = Legs(ROBOT)
+
+
+def reaching(test: Trial, leg: int, *moved: float) -> Wish:
+    """A wish that moves the foot of this leg so far from where it stands: meters outward along x, y, and up."""
+    feet = LEGS.feet(STANDING[LEGS.joints])
+    feet[leg] += moved
+    angles = LEGS.angles(feet)[leg]
+    return dataclasses.replace(test.still(), leg=dict(zip(ROBOT.legs[leg].joints, angles.tolist(), strict=True)))
+
+
+@pytest.mark.parametrize("leg", range(6))
+def test_one_leg_moves_alone_and_comes_back(leg: int) -> None:
+    test = trial()
+    out = math.copysign(0.03, ROBOT.legs[leg].hip_at[1])
+    for moved in ((0, 0, 0.03), (0, out, 0.03), (0.03, 0, 0.03), (0, out, 0.004)):
+        wish = reaching(test, leg, *moved)
+        test.go(wish, round(3 / DT))
+        assert test.commanded[LEGS.joints[leg]] == pytest.approx(list(wish.leg.values()), abs=2e-4)
+        assert not test.plans[-1].done  # with a foot in the air nothing is finished
+        others = np.setdiff1d(np.arange(len(STANDING)), LEGS.joints[leg])
+        assert test.commanded[others] == pytest.approx(STANDING[others], abs=2e-4)
+    test.go(test.still(), round(3 / DT))
+    assert test.plans[-1].done
+    assert test.commanded == pytest.approx(STANDING, abs=2e-4)
+    test.look()  # and so does every ending in between
+
+
+def test_a_stop_at_every_moment_of_moving_one_leg() -> None:
+    out = math.copysign(0.03, ROBOT.legs[0].hip_at[1])
+    for rounds in range(1, 50):
+        test = trial(rounds)
+        test.go(reaching(test, 0, 0, 0, 0.03), min(rounds, 20))
+        wish = reaching(test, 0, 0, out, 0.03)
+        test.go(wish, max(1, rounds - 20))
+        test.stop(wish)
+        assert test.commanded == pytest.approx(STANDING, abs=2e-4)
+
+
+def test_a_leg_alone_presses_no_deeper_than_a_little_below_the_floor() -> None:
+    test = trial()
+    test.go(reaching(test, 2, 0, 0, -0.08), round(2 / DT))
+    feet = LEGS.feet(test.commanded[LEGS.joints])[:, 2]
+    assert feet[2] - np.delete(feet, 2).mean() == pytest.approx(-legged.DEEP, abs=1e-3)
+    test.go(test.still(), round(1.5 / DT))
+    assert test.commanded == pytest.approx(STANDING, abs=2e-4)
+
+
+def test_another_leg_waits_until_the_first_one_is_back() -> None:
+    test = trial()
+    test.go(reaching(test, 0, 0, 0, 0.03), round(1 / DT))
+    for _ in range(round(2 / DT)):
+        test.go(reaching(test, 5, 0, 0, 0.03), 1)
+        away = np.abs(test.commanded - STANDING)[LEGS.joints].max(1) > 1e-3
+        assert away.sum() <= 1
+    assert away[5]
