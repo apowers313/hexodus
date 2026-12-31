@@ -1,23 +1,36 @@
 """The self-check as the page asks for it, on the simulated robot."""
 
-import time
+import asyncio
+from pathlib import Path
 
 import httpx
 import pytest
 from tests.system.driving import Live, by_hand, until
 
+from rospider_os import settings
+from rospider_os.messages import MAX_FROM_GUARD, parse
+from rospider_os.messages.guard import GuardHello, WebHello
+from rospider_os.selfcheck import Check
+from rospider_os.selfcheck import check as check_module
 from rospider_os.sim import Simulation
 from rospider_os.sim.body import COUNT
+from rospider_os.transport import Lines
 
 
 def asked(page: Live) -> dict[str, object]:
     return page.http.get("self-check").raise_for_status().json()
 
 
+def words(page: Live) -> dict[str, str]:
+    return {servo["joint"]: servo["result"] for servo in asked(page)["servos"]}  # type: ignore[attr-defined, index]
+
+
 def test_a_page_starts_it_watches_it_and_ends_it() -> None:
     with Simulation(physics=False) as robot, Live(robot) as page:
         nothing = asked(page)
-        assert (nothing["running"], nothing["servos"]) == (False, [])
+        assert nothing["running"] is False
+        assert set(words(page).values()) == {"not_checked"}
+        assert list(words(page)) == [joint.name for joint in robot.robot.joint]
         page.do("take")
         until(lambda: page.state.get("holder"))
         assert page.http.post("self-check").json()["error"]["code"] == "held_by_other"
@@ -35,6 +48,36 @@ def test_a_page_starts_it_watches_it_and_ends_it() -> None:
         assert (robot.folder / "var/web/self-check.json").exists()
 
 
+def test_each_servo_says_from_the_start_how_it_goes_on() -> None:
+    with Simulation(physics=False) as robot, Live(robot) as page:
+        page.http.post("self-check").raise_for_status()
+        everything = [joint.name for joint in robot.robot.joint]
+        left = [float(asked(page)["left"])]  # type: ignore[arg-type]
+        until(lambda: asked(page)["doing"] == "Raising the arm")
+        assert "good" not in words(page).values()  # what the last check found is gone
+        until(lambda: asked(page)["doing"] == "Base turn")
+        assert words(page) == dict.fromkeys(everything, "not_checked") | {"limb_yaw": "in_progress"}
+        robot.hardware.fault("joint-blocked", "limb_wrist")
+        left.append(float(asked(page)["left"]))  # type: ignore[arg-type]
+        until(lambda: asked(page)["doing"] == "Shoulder")
+        assert words(page)["limb_yaw"] == "good"
+        until(lambda: words(page)["limb_wrist"] == "attention")  # at once, not at the end
+        until(lambda: asked(page)["doing"] == "Wrist turn")
+        left.append(float(asked(page)["left"]))  # type: ignore[arg-type]
+        assert left == sorted(left, reverse=True)
+        assert left[0] > left[-1]  # within a part, too
+        robot.hardware.clear("joint-blocked", "limb_wrist")
+        until(lambda: asked(page)["doing"] == "Left front leg", lambda: {**asked(page), "servos": attention(page)})
+        now = words(page)
+        assert {name for name, word in now.items() if word == "in_progress"} == {"lf_hip", "lf_upper", "lf_lower"}
+        assert asked(page)["running"]
+        page.http.post("self-check/end").raise_for_status()
+        until(lambda: not asked(page)["running"])
+        assert "in_progress" not in words(page).values()
+        assert words(page)["limb_wrist"] == "attention"
+        assert words(page)["rr_hip"] == "not_checked"
+
+
 def test_a_page_in_control_gives_it_back_and_starts_at_once() -> None:
     with Simulation(physics=False) as robot, Live(robot) as page:
         page.do("take")
@@ -45,14 +88,52 @@ def test_a_page_in_control_gives_it_back_and_starts_at_once() -> None:
         until(lambda: page.state.get("holder", {}).get("name") == "Self-check")
 
 
-def test_it_ends_when_no_page_looks_and_when_somebody_presses_stop() -> None:
+def test_it_pauses_between_two_movements_while_no_page_looks_and_goes_on_when_one_does() -> None:
+    """A glance at another tab: the arm stays where it is, control stays, and nothing is lost."""
     with Simulation(physics=False) as robot, Live(robot) as page:
         page.http.post("self-check").raise_for_status()
-        time.sleep(1)
-        page.becomes(force="limp")
+        until(lambda: asked(page)["doing"] == "Base turn")
+        targets: list[tuple[float, list[float]]] = []
+
+        def holds_still() -> bool:  # for longer than a joint rests between two movements
+            now = page.state["now"]
+            if not targets or targets[-1][1] != page.state["commanded"]:
+                targets.append((now, page.state["commanded"]))
+            return bool(now - targets[-1][0] > 3)
+
+        until(holds_still)
+        assert page.state["holder"]["name"] == "Self-check"
+        assert page.state["force"] == "holding"
+        assert asked(page)["doing"] == "Paused until this page is in front again"
+        until(lambda: asked(page)["doing"] == "Shoulder")  # it goes on where it was
+        assert words(page)["limb_yaw"] == "good"
+        page.http.post("self-check/end").raise_for_status()
         until(lambda: not asked(page)["running"])
-        assert asked(page)["ended"] == "Nobody watched the Check servos screen any more, so the check ended."
-        until(lambda: not page.state.get("holder"))
+
+
+def test_it_ends_when_no_page_looks_for_long(monkeypatch: pytest.MonkeyPatch) -> None:
+    said: list[str] = []
+
+    async def alone() -> None:
+        lines = await Lines.connect(Path(robot.run) / "guard/web.sock", MAX_FROM_GUARD)
+        await lines.send(WebHello(t="hello", v=1, kind="program", name="Self-check").to_line())
+        hello = parse("web.sock.out", await lines.read() or b"")
+        assert isinstance(hello, GuardHello)
+        check = Check(lines, hello, robot.robot, settings.description(robot.joined), watched=lambda: False)
+        await check.run()
+        await lines.close()
+        said.append(check.ended)
+
+    monkeypatch.setattr(check_module, "PATIENCE", 2.0)
+    with Simulation(physics=False, programs={"guard", "motion"}) as robot:
+        asyncio.run(alone())
+        state = robot.witness.state
+        assert said == ["Nobody had the Check servos page in front for a minute, so the check ended."]
+        assert (state["posture"], state["force"], state.get("holder")) == ("lying", "limp", None)
+
+
+def test_somebody_presses_stop() -> None:
+    with Simulation(physics=False) as robot, Live(robot) as page:
         page.http.post("self-check").raise_for_status()
         until(lambda: asked(page)["doing"] == "Base turn")
         page.http.post("stop").raise_for_status()
@@ -73,18 +154,36 @@ def test_a_limp_arm_that_moved_since_it_was_last_driven_is_healthy() -> None:
         page.lie_down()
         by_hand(robot, {"limb_yaw": 0.6, "limb_shoulder": 1.0, "limb_wrist": -1.72 - 3 * COUNT})
         page.http.post("self-check").raise_for_status()
-        until(lambda: asked(page)["doing"] not in ("Getting ready", "Raising the arm"))
+        until(lambda: asked(page)["doing"] not in ("Getting ready", "Folding legs and arm", "Raising the arm"))
         assert (asked(page)["doing"], attention(page)) == ("Base turn", [])
 
 
-def test_an_arm_left_beyond_its_range_is_no_fault_of_the_servo() -> None:
+def test_from_any_posture_it_folds_legs_and_arm_by_itself() -> None:
+    """Nobody shall need to touch the robot: neither for legs that lie anywhere nor for a joint beyond its range."""
     with Simulation(physics=False) as robot, Live(robot) as page:
-        by_hand(robot, {"limb_yaw": 2.05})
+        by_hand(robot, {"limb_yaw": 2.05, "lf_upper": 0.3, "rr_hip": 0.5})
+        page.becomes(posture="other")
         page.http.post("self-check").raise_for_status()
-        until(lambda: not asked(page)["running"])
-        assert "Base turn" in str(asked(page)["ended"])
-        assert "by hand" in str(asked(page)["ended"])
+        until(lambda: asked(page)["doing"] == "Folding legs and arm", lambda: asked(page))
+        until(lambda: asked(page)["doing"] == "Base turn", lambda: asked(page))
+        assert page.state["posture"] == "lying"
+        assert page.state["holder"]["name"] == "Self-check"
         assert attention(page) == []
+        page.http.post("self-check/end").raise_for_status()
+        until(lambda: not asked(page)["running"])
+        assert asked(page)["ended"] == "You ended the check."
+
+
+def test_it_can_be_ended_and_stopped_while_it_folds() -> None:
+    with Simulation(physics=False) as robot, Live(robot) as page:
+        for how, ended in (("self-check/end", "You ended the check."), ("stop", "Somebody stopped the robot")):
+            by_hand(robot, {"lf_upper": 0.3, "rr_hip": 0.5})
+            page.becomes(posture="other")
+            page.http.post("self-check").raise_for_status()
+            until(lambda: page.state.get("playing") in ("lie_down", "rest_limb"))
+            page.http.post(how).raise_for_status()
+            until(lambda: not asked(page)["running"])
+            assert ended in str(asked(page)["ended"])
 
 
 def test_a_joint_that_is_held_on_its_end_stop_is_named_and_the_check_goes_on() -> None:
@@ -140,7 +239,7 @@ def test_a_healthy_robot_is_called_healthy_every_time() -> None:
             step = now["doing"]
             until(lambda step=step: asked(page)["doing"] != step or not asked(page)["running"])
             now = asked(page)
-        assert told == bool(end or stop)
+        assert told == bool(end or stop), now.get("ended")
         print(end, stop, asked(page).get("ended"), attention(page), flush=True)
         assert attention(page) == []
         assert asked(page)["notes"] == []

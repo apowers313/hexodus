@@ -346,7 +346,7 @@ def _check_stored_motions(
     """The guard plays stand-up and lie-down inside the limits in force, so those must leave room for them."""
     joints = combine(robot, settings, measured).joint
     found: dict[str, Mistake] = {}
-    for title in ("stand", "lie_down", "rest_limb"):
+    for title in ("stand", "lie_down", "rest_limb", "raise_limb"):
         for step in getattr(robot.pose_list, title):
             for name, angle in step.joints.items():
                 if name in joints and not joints[name].limits[0] <= angle <= joints[name].limits[1]:

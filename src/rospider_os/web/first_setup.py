@@ -24,6 +24,7 @@ from rospider_os.messages import Refusal, http, parse
 from rospider_os.messages.network import NetworkResult, Networks, NetworkTold
 from rospider_os.transport import Lines, LineTooLong
 from rospider_os.web import address
+from rospider_os.web.computer import addresses, interface_has
 from rospider_os.web.refused import Refused
 
 ANSWER_WITHIN = 180.0  # seconds: joining takes up to a minute, and an earlier request may be before this one
@@ -127,12 +128,36 @@ async def join(path: Path, body: http.JoinWifi) -> None:
         await ask(path, t="join", network=body.network, wifi_password=body.password)
 
 
-def before_warning(name: str, page: str) -> HTMLResponse:
+def way_on(browser: str, there: str) -> str:
+    """What to press on the warning of this browser, by its User-Agent header. Of an unknown one: what it may be."""
+    steps = {
+        "Edge": f'"Advanced", then "Continue to {there}"',
+        "Firefox": '"Advanced", then "Accept the Risk and Continue"',
+        "Safari": '"Show Details", then "visit this website"',
+        "Chrome": f'"Advanced", then "Proceed to {there}"',
+    }
+    marks = {"Edge": r" EdgA?/", "Firefox": r" Firefox/", "Safari": r" Version/.* Safari/", "Chrome": r" Chrome/"}
+    # Others name themselves beside Chrome or Safari. So do Chrome, Edge and Firefox on an iPhone or iPad (CriOS,
+    # EdgiOS, FxiOS): Safari is inside, but they may show a warning of their own.
+    if not re.search(r"OPR/|Vivaldi/|YaBrowser/|SamsungBrowser/|CriOS/|EdgiOS/|FxiOS/|; wv\)", browser):
+        for which, mark in marks.items():
+            if re.search(mark, browser):
+                return f"<p>Choose {steps[which]}.</p>"
+    return "<ul>" + "".join(f"<li>{which}: {step}.</li>" for which, step in steps.items()) + "</ul>"
+
+
+def before_warning(name: str, page: str, browser: str = "", number: str = "") -> HTMLResponse:
     """What a browser gets that came without https: our own words, before its red ones.
 
-    A browser that has accepted the certificate can reach `page`, and goes on by itself."""
+    A browser that has accepted the certificate can reach `page`, and goes on by itself. `number`: the robot's, for a
+    computer on which the name does not lead on."""
     name, page = html.escape(name), html.escape(page)
     shown = page.removeprefix("https://")
+    by_its_number = (
+        f'<p>If that does not open, use the robot\'s number instead:</p><p><a href="https://{number}/">{number}</a></p>\n'
+        if number
+        else ""
+    )
     script = 'const a=document.querySelector("a").href;fetch(a,{mode:"no-cors"}).then(()=>location.replace(a),()=>{})'
     proof = b64encode(hashlib.sha256(script.encode()).digest()).decode()
     return HTMLResponse(
@@ -143,12 +168,10 @@ padding:.8rem 1.2rem;border:2px solid;border-radius:5px;font-weight:600;text-dec
 <h1>{name}</h1>
 <p>Your browser has never met this robot, so on the next screen it warns that the connection is "not private".
 For a device in your own home that is expected.</p>
-<p>Choose "Advanced", then "Proceed to {shown}".</p>
-<ul><li>Firefox: "Advanced", then "Accept the Risk and Continue".</li>
-<li>Safari: "Show Details", then "visit this website".</li></ul>
+{way_on(browser, shown)}
 <p>Do this for this address only. Never for a website on the internet.</p>
 <p><a href="{page}/">Continue</a></p>
-<script>{script}</script></html>""",
+{by_its_number}<script>{script}</script></html>""",
         headers={
             "Content-Security-Policy": f"default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{proof}'; "
             "connect-src https:; frame-ancestors 'none'",
@@ -156,6 +179,12 @@ For a device in your own home that is expected.</p>
             "Cache-Control": "no-store",
         },
     )
+
+
+def number_here(scope: Scope) -> str:
+    """The robot's IPv4 number in the network through which this came."""
+    arrived = str((scope.get("server") or ("", None))[0])
+    return next((number for interface, number in addresses().items() if interface_has(interface, arrived)), "")
 
 
 def without_https(name: str, page: str) -> ASGIApp:
@@ -167,6 +196,10 @@ def without_https(name: str, page: str) -> ASGIApp:
         number = by_number(HTTPConnection(scope)) if scope["type"] == "http" else ""
         there = f"https://{number}" if number else page
         read = scope["type"] == "http" and scope["method"] in ("GET", "HEAD") and not scope["path"].startswith("/api/")
-        await (before_warning(name, there) if read else RedirectResponse(f"{there}/", 307))(scope, receive, send)
+        if read:
+            browser = HTTPConnection(scope).headers.get("user-agent", "")
+            await before_warning(name, there, browser, "" if number else number_here(scope))(scope, receive, send)
+        else:
+            await RedirectResponse(f"{there}/", 307)(scope, receive, send)
 
     return answer

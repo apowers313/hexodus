@@ -262,7 +262,7 @@ class Control:
     # ------------------------------------------------------------ 1 wait
 
     def stand(self) -> None:
-        """Stands up. Already standing: returns at once."""
+        """Stands up, from wherever its limbs lie: it folds them first. Already standing: returns at once."""
         with self._movement(lambda: self._wish({})):
             begun = self._link.request({"t": "stand"}, SLOW_ANSWER, self._lease)["now"]
             self._link.wait(lambda: self._at_rest(begun), None, self._lease)

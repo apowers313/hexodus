@@ -171,6 +171,7 @@ Robot read_robot(const json& file) {
   robot.stand = steps(robot, lists, "stand");
   robot.lie_down = steps(robot, lists, "lie_down");
   robot.rest_limb = steps(robot, lists, "rest_limb");
+  robot.raise_limb = steps(robot, lists, "raise_limb");
   for (const Step& step : robot.stand)
     for (const auto& [joint, angle] : step.joints) robot.carrying.set(joint);
   robot.spared &= ~robot.carrying;
@@ -188,7 +189,7 @@ Power strictest(const json& powers) {
 }
 
 bool in_pose_lists(const Robot& robot, JointIndex joint, double low, double high) {
-  for (const auto* list : {&robot.stand, &robot.lie_down, &robot.rest_limb})
+  for (const auto* list : {&robot.stand, &robot.lie_down, &robot.rest_limb, &robot.raise_limb})
     for (const Step& step : *list)
       for (const auto& [index, angle] : step.joints)
         if (index == joint && (angle < low || angle > high)) return false;

@@ -735,8 +735,10 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 | The robot | The card |
 |---|---|
 | motors off | "Hold to stand up" |
+| legs or arm out of place, because somebody moved them or standing up was stopped halfway | "Its legs or arm are out of place. It first raises and folds its arm and draws in its legs, then it stands up.", "Hold to stand up" |
+| standing, an arm joint beyond its range | "A joint is beyond its range, so the robot cannot drive yet. The arm folds, then it can. The robot stays up.", "Hold to fold the arm", "Hold to lie down" |
 | standing | "Drive" and "Hold to lie down" |
-| motors on, neither standing nor moving, as after a stop while it stood up | "Lie down first, then stand up.", "Hold to lie down" |
+| motors on, neither standing nor moving, as after a stop while it stood up | "Hold to stand up", "Hold to lie down" |
 | standing, this page not in control, over a connection too slow to drive | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router.", "Hold to lie down" |
 | another computer moves it | "Laptop is driving", "Take control" |
 | the assistant is in control | "Assistant is in control until 14:30", "Take control" |
@@ -1225,6 +1227,13 @@ PASSWORD AND ACCESS
 - A program that declares values of its own gets them listed under Programs, built from what it
   declares (name, description, range, read-only).
 - "About Stop" holds the text of the page "Before the first use" (section 9.13).
+- **Check servos** lists all servos from the start, leg by leg and then the arm, each at a place that never changes. Beside each stands
+  one of four words, which changes live: "Not checked", "In progress", "Passed", "Failed". The three servos of a leg are in progress
+  together, because the foot that feels for the floor tries them all. A failed one says below what was found and what to do. Before
+  the start it says what will move; while it runs, one line: "Now: Elbow. About 2.5 minutes left." No progress bar: it told nothing
+  (the owner, on the first real robot). Voltage and the height of the feet are compared at the end, so a servo that passed can still fail then.
+  Before the start it also says that this page must stay in front. Behind another tab the robot pauses, "Now: Paused until this page is
+  in front again", and goes on when the page is back within a minute.
 
 ### 9.13 First use
 
@@ -1449,9 +1458,9 @@ values.
 | Shown as | Shape | The robot | What can be done |
 |---|---|---|---|
 | "Motors off" | open ring | on its belly; all servos released; joints move freely | Hold to stand up |
-| "Standing up...", "Lying down..." | arrowhead | carrying out a stored motion. Lying down runs to its end; standing up halts when the page is gone | Stop |
+| "Folding legs...", "Standing up...", "Lying down..." | arrowhead | carrying out a stored motion. Lying down runs to its end; folding before standing up and standing up itself halt when the page is gone | Stop |
 | "Standing" | filled dot | motors on, no motion | move it; Hold to lie down |
-| "Motors on" | filled dot | motors on, but not standing, as after a Stop while it stood up | Hold to lie down |
+| "Motors on" | filled dot | motors on, but not standing, as after a Stop while it stood up | Hold to stand up; Hold to lie down |
 | "Walking forward", "Turning left", "Moving the arm" | arrowhead | carrying out a command | let go; Cancel a run of steps; Stop |
 | "Sending stop...", "Stopping..." | spinner | not confirmed yet; coming to rest | wait a moment |
 | "Stopped" | eight-sided sign | motors as they were; every motion refused | the banner, section 11.3 |

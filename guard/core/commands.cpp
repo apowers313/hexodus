@@ -146,8 +146,7 @@ Core::Refusal Core::refuse_by_rules(Action action) const {
               robot_.joints[*joint].name,
               Range{robot_.joints[*joint].low, robot_.joints[*joint].high},
               {}};
-  if (action == Action::stand && posture != Posture::lying && posture != Posture::standing)
-    return {error::wrong_posture, {}, {}, {}};
+  if (action == Action::stand && !stands_up_from(posture)) return {error::wrong_posture, {}, {}, {}};
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
     if (locked_hot_[j] || (new_walk && health_.joint(j).warm))
       return {error::locked_hot, robot_.joints[j].name, {}, {}};
@@ -539,19 +538,30 @@ void Core::stand(Client& client, const Command& command, Time now) {
     refused(client.number, command.id, why, now);
     return;
   }
-  if (posture() == Posture::standing) {
+  const Posture from = posture();
+  if (from == Posture::standing && !outside()) {
     stood_up_ = true;
     done(client, command, now);
     return;
   }
-  // Lying down has no such check: it must stay possible, and it folds the arm. Nor has standing up with an arm that
-  // sank onto the robot while it was limp: it ends with lifting that arm (10.3, rule 12).
-  if (player_.body().near(player_.targets(), kRoomForPlan).empty()) {
+  // From anywhere but the place where standing up begins, it first folds as when it lies down, without letting go. Nor
+  // has that a check of the arm: it must stay possible (10.3, rule 8).
+  folds_ = Playing::nothing;
+  rises_ = from != Posture::standing;
+  if (from == Posture::other) {
+    folds_ = Playing::lie_down;
+  } else if (!rises_ || (outside() && !robot_.rest_limb.empty()) || limb_away()) {
+    folds_ = Playing::rest_limb;
+  } else if (player_.body().near(player_.targets(), kRoomForPlan).empty()) {
+    // An arm that sank onto the robot while it was limp is not checked: standing up ends with lifting it (rule 12).
     std::vector<Step> way = robot_.stand;
     way.insert(way.end(), robot_.rest_limb.begin(), robot_.rest_limb.end());
     if (const auto part = player_.body().hit(player_.list(way), kRoomForPlan, kStandLooks)) {
-      refused(client.number, command.id, {error::own_body, robot_.parts[*part], {}, {}}, now);
-      return;
+      if (robot_.rest_limb.empty()) {
+        refused(client.number, command.id, {error::own_body, robot_.parts[*part], {}, {}}, now);
+        return;
+      }
+      folds_ = Playing::rest_limb;
     }
   }
   player_.hold();

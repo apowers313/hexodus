@@ -37,6 +37,7 @@ from rospider_os.transport import Lines, LineTooLong
 
 SECONDS = {"limb": 49, "stand": 6, "leg": 24, "lie_down": 8}  # how long each part takes, in the simulator
 
+PATIENCE = 60.0  # seconds that it holds still, between two movements, until somebody watches again
 SILENT = 2.0  # seconds without a word of the guard
 PACE = 0.35  # rad/s
 WAY = 0.35  # radians a joint of the limb turns to each side from straight up
@@ -92,7 +93,7 @@ class _Held(Exception):
 class Check:
     """One run. `run()` returns when the robot lies again, or when the guard has stopped it. It never raises Problem.
 
-    watched: False when nobody looks at the page any more.
+    watched: False while nobody looks at the page. Then no further movement begins; after PATIENCE the check ends.
     """
 
     def __init__(
@@ -130,7 +131,9 @@ class Check:
         self.found = {name: Found() for name in self._names}
         self.notes: list[str] = []
         self.doing, self.ended = "", ""
-        self.left = takes(robot)
+        self.trying: tuple[str, ...] = ()  # the servos it tries now
+        self.left: float = takes(robot)
+        self._ends = self.left  # what is left when the present part is over
 
     # ------------------------------------------------------------ the course
 
@@ -143,17 +146,16 @@ class Check:
         except (ConnectionError, TimeoutError, LineTooLong):
             self.ended = "The safety program stopped answering. The robot settles by itself."
         await asyncio.to_thread(self._judge)  # it computes too long for a program that answers pages meanwhile
-        self.doing, self.left = "", 0
+        self.doing, self.left, self.trying = "", 0, ()
 
     async def _course(self) -> None:
         self.doing = "Getting ready"
         await self._round()
-        if self._now.posture != "lying":
-            raise Problem("The robot must lie on the floor at the start. Let it lie down first.")
         lease = (await self._ask(Take, name="Self-check")).lease
         self._lease, self._taken = lease or "", self._now.round
         await self._ask(Arm)
         self._sent.clear()  # targets from before were no orders: limp, the arm sank since then or was turned by hand
+        await self._fold()
         self._pose = {name: self._commanded(name) for name in self._limb}
         self._say = self._wish
         await self._part("limb", self._check_limb())
@@ -163,14 +165,27 @@ class Check:
         self.doing = STANDING_UP
         await self._part("stand", self._stand())
         for number, leg in enumerate(self._robot.leg):
-            self.doing = f"{leg.title} leg"
+            self.doing, self.trying = f"{leg.title} leg", tuple(leg.joints)
             await self._part("leg", self._check_leg(number))
+            self.trying = ()
         await self._part("lie_down", self._leave(halt=False))
 
+    async def _seen(self) -> None:
+        """Before each movement: nothing moves while nobody watches. Until then it holds still, as Stop would."""
+        if self._closing or self._watched():
+            return
+        doing, self.doing = self.doing, "Paused until this page is in front again"
+        began, self._moving = self._now.now, ()
+        while not self._watched():
+            if self._now.now - began > PATIENCE:
+                raise Problem("Nobody had the Check servos page in front for a minute, so the check ended.")
+            await self._round()
+        self.doing = doing
+
     async def _part(self, name: str, work: Awaitable[None]) -> None:
-        after = self.left - SECONDS[name]
+        self._ends = self.left - SECONDS[name]
         await work
-        self.left = after
+        self.left = self._ends
 
     async def _leave(self, halt: bool) -> None:
         """Down on the floor, the limb folded, everything limp. After a stop of the guard's that is its own affair."""
@@ -183,7 +198,7 @@ class Check:
                 return
             self.doing = "Lying down"
             self._moving, self._leg = (), {}
-            if self._now.playing == "stand":  # else the guard is busy; an empty wish ends the standing up where it is
+            if self._now.playing and self._now.status == "moving":  # an empty wish ends the standing up where it is
                 await self._ask(Wish)
             elif self._now.status == "moving":
                 await self._wait(1.5)
@@ -195,7 +210,8 @@ class Check:
                 await self._round()
                 if self._now.status == "stopped":
                     raise Problem("The robot was stopped while it lay down. Clear the stop, then let it lie down.")
-                if self._now.force == "limp" and self._now.posture == "lying":
+                # Limp it is a moment before the guard has finished, and until then it refuses the next order.
+                if self._now.force == "limp" and self._now.posture == "lying" and self._now.status != "lying_down":
                     break
             else:
                 raise Problem("The robot did not come to lie with its motors off.")
@@ -206,9 +222,32 @@ class Check:
         except (ConnectionError, TimeoutError, LineTooLong):
             self.ended = self.ended or "The safety program stopped answering. The robot settles by itself."
 
+    async def _fold(self) -> None:
+        """Limp limbs may lie anywhere. Standing up begins with folding them, and it ends there for now."""
+        inside = all(low <= self._commanded(name) <= high for name, (low, high) in self._limits.items())
+        folded = self._robot.limb_pose.get("carry", {})
+        near = all(abs(self._commanded(name) - at) <= self._robot.body.posture_within for name, at in folded.items())
+        if self._now.posture == "lying" and inside and near:
+            return
+        self.doing = FOLDING
+        self._say = self._keep
+        await self._ask(Stand)
+        for _ in range(900):
+            await self._round()
+            if self._now.playing == "stand":
+                break
+        else:
+            raise Problem("The robot did not fold its legs and arm.")
+        await self._ask(Wish)
+        await self._wait(STILL)
+
+    def _keep(self) -> Command:
+        return Keep(t="keep", v=1, lease=self._lease, seen=self._now.round)
+
     async def _stand(self) -> None:
+        await self._seen()
         self._moving = ()  # the guard moves now, and watches by itself
-        self._say = lambda: Keep(t="keep", v=1, lease=self._lease, seen=self._now.round)
+        self._say = self._keep
         await self._ask(Stand)
         for _ in range(900):
             await self._round()
@@ -237,7 +276,7 @@ class Check:
             await self._back(start)
             return
         for name in self._limb:
-            self.doing = self._joint[name].title
+            self.doing, self.trying = self._joint[name].title, (name,)
             grip, middle = self._joint[name].gripper, self._pose[name]
             if grip:  # between closed and open, never up to its ends: beyond, the gears of a gripper can part
                 span = grip.open - grip.closed
@@ -249,7 +288,7 @@ class Check:
             except _Held as held:
                 self._blame(held.joint)
                 await self._back({name: middle})
-        self.doing = "Folding the arm"
+        self.doing, self.trying = "Folding the arm", ()
         await self._back(folded)
 
     async def _back(self, pose: Mapping[str, float]) -> None:
@@ -272,11 +311,18 @@ class Check:
             await move(goal)
             await self._wait(STILL)
             found.behind = max(found.behind, abs(self._measured(name) - self._commanded(name)))
+        if found.behind > SHORT:
+            self._note(
+                name,
+                f"It rests {math.degrees(found.behind):.0f} degrees short of its order. Its gears may be worn, or "
+                "its horn may be loose. Tighten the screw of the horn, then check again.",
+            )
         if found.result == "not_checked":
             found.result = "good"
 
     async def _move(self, pose: Mapping[str, float]) -> None:
         """The limb, all joints together, slowly."""
+        await self._seen()
         start = {name: self._pose[name] for name in pose}
         way = max((abs(pose[name] - start[name]) for name in pose), default=0.0)
         self._moving = tuple(name for name in pose if abs(pose[name] - start[name]) > 1e-3)
@@ -290,6 +336,7 @@ class Check:
     # ------------------------------------------------------------ the legs, one after the other
 
     async def _check_leg(self, leg: int) -> None:
+        await self._seen()
         names = self._robot.leg[leg].joints
         home = self._home[leg]
         near = self._legs.hip[leg, :2] - home[:2]
@@ -331,6 +378,7 @@ class Check:
         await self._wait(STILL)
 
     async def _turn(self, angles: Mapping[str, float]) -> None:
+        await self._seen()
         start, began = dict(self._leg), self._now.now
         way = max(abs(angles[name] - start[name]) for name in angles)
         self._moving = tuple(angles)
@@ -355,6 +403,7 @@ class Check:
 
         False: there is no floor within reach.
         """
+        await self._seen()
         self._moving = ()  # here a joint shall fall behind, by a few millimeters
         began, free, stands = self._now.now, list[tuple[float, float, float]](), 0
         while stands < 3:
@@ -427,18 +476,13 @@ class Check:
 
     def _refused(self, result: Result) -> Problem:
         part, error = str(result.part), result.error or ""
-        if error == "outside_limits" and part in self._limb:  # no fault: limp, it stays where somebody turned it
-            return Problem(
-                f"{self._joint[part].title}: this joint of the arm lies beyond its range. Turn it a little toward its "
-                "middle by hand, then start again. If that does not help, its horn may be mounted one tooth off."
-            )
         if part in self.found:
             self._note(part, _WHY.get(error, "The robot could not use this servo."))
         return Problem(result.message or _REFUSED.get(error, f"The robot refused: {result.error}."))
 
     async def _round(self) -> None:
         """Until the next state of the guard, which comes 30 times a second."""
-        fresh = False
+        fresh, before = False, self._state
         while not fresh:
             async with asyncio.timeout(SILENT):
                 line = await self._lines.read()
@@ -461,6 +505,7 @@ class Check:
                 if message.what == "control_ended":
                     self._lease = ""
         now = self._now
+        self.left = max(self._ends, self.left - (now.now - before.now if before else 0))
         self._sent.append((now.now, np.array([math.nan if at is None else at for at in now.commanded])))
         for name, volts in zip(self._names, now.voltage, strict=True):
             if volts is not None:
@@ -478,7 +523,11 @@ class Check:
             if stop and stop.round >= self._taken:
                 if stop.part in self.found:
                     self._note(str(stop.part), _WHY.get(stop.reason, "The robot stopped because of this servo."))
-                    if self.doing == STANDING_UP and stop.reason == "joint_blocked":
+                    if (
+                        self.doing in (FOLDING, STANDING_UP)
+                        and stop.reason == "joint_blocked"
+                        and stop.part not in self._limb
+                    ):
                         self._note(str(stop.part), TOO_LOW)
                 who = "The robot stopped by itself" if stop.by.kind == "guard" else "Somebody stopped the robot"
                 raise Problem(f"{who}. Clear the stop, then start again.")
@@ -495,8 +544,6 @@ class Check:
                 raise Problem(f"A servo is too hot to go on: {self._joint[name].title}.")
         if self.end:
             raise Problem("You ended the check.")
-        if not self._watched():
-            raise Problem("Nobody watched the Check servos screen any more, so the check ended.")
         if now.tilt and self._lease:
             was = self._level or (0.0, 0.0)
             if max(abs(now.tilt[0] - was[0]), abs(now.tilt[1] - was[1])) > (TIPPED if self._level else SETTLES):
@@ -566,13 +613,6 @@ class Check:
     def _judge(self) -> None:
         """What the stored corrections and a comparison show."""
         self._look_at_offsets()
-        for name, found in self.found.items():
-            if found.behind > SHORT:
-                self._note(
-                    name,
-                    f"It rests {math.degrees(found.behind):.0f} degrees short of its order. Its gears may be worn, or "
-                    "its horn may be loose. Tighten the screw of the horn, then check again.",
-                )
         checked = [name for name, found in self.found.items() if found.result != "not_checked"]
         volts = {name: at for name, at in self._volts.items() if name in checked}
         if len(volts) > 2:
@@ -621,6 +661,7 @@ _WHY = {  # a stop, a warning or a refusal of the guard that names a servo
     "outside_limits": "It says that it is beyond its range while the robot lies. Let it stand up and lie down, then "
     "check again. If it says so again, its horn may be mounted one tooth off: compare this leg with the others.",
 }
+FOLDING = "Folding legs and arm"
 STANDING_UP = "Standing up"
 TOO_LOW = (
     "If nothing is in the way, a horn of this leg may be mounted one tooth too low, so that this leg alone carries the "
@@ -628,7 +669,7 @@ TOO_LOW = (
 )
 _REFUSED = {
     "outside_limits": "A joint is beyond its range, so the robot refuses to move.",
-    "own_body": "The arm is in the way. Let the robot lie down, which folds it, then check again.",
+    "own_body": "The arm is in the way.",
     "held_by_other": "Somebody else is in control of the robot. They must release it first.",
     "stopped": "The robot is stopped. Clear the stop first.",
     "part_missing": "A part of the robot does not answer.",

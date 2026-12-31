@@ -20,7 +20,7 @@ A new servo stands on its axis with an error of up to one degree. The robot walk
 
 The robot tries its servos by itself; you hold and turn nothing. On the page: **Settings**, **Check servos**. It is never needed. It helps after a repair, or when the robot walks badly.
 
-Put the robot on a flat, firm floor with 40 cm free around and above it, the gripper empty. It takes about three and a half minutes (measured in the simulator):
+Put the robot on a flat, firm floor with 40 cm free around and above it, the gripper empty. Legs and arm may lie as they are: the robot first raises and folds the arm and draws in the legs. It takes about three and a half minutes (measured in the simulator):
 
 | Part | Seconds | What moves |
 |---|---|---|
@@ -29,7 +29,7 @@ Put the robot on a flat, firm floor with 40 cm free around and above it, the gri
 | Six legs, one after the other | 24 each | the foot is lifted by 3 cm, each joint turns by 7 to 10 degrees, and the foot feels for the floor twice |
 | Lying down | 8 | everything; then the motors are off |
 
-Stop works all the time. The check also ends when the robot is lifted or tilts, when a servo gets hot or does not answer, and when no page shows this screen any more: closed, hidden, or on another screen. A joint that is held back is not turned further; the check goes on with the others.
+Stop works all the time. The check also ends when the robot is lifted or tilts, when a servo gets hot or does not answer, and when no page has shown this screen for a minute: closed, hidden, or on another screen. Before that it only pauses, and goes on when you are back. A joint that is held back is not turned further; the check goes on with the others.
 
 | It says | Do |
 |---|---|

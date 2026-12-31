@@ -92,7 +92,18 @@ export const blind = (view: View) => view.link !== 'on' || !view.state || view.s
 /** Nothing about joints, tilt and battery is known. Camera, lidar and computer do not need the control board. */
 export const bodyUnknown = (view: View) => blind(view) || view.state?.status === 'not_known';
 export const lost = (view: View) => view.link === 'lost' || view.link === 'trying';
-export const busyMoving = (state: State | undefined) => state?.playing === 'stand' || state?.status === 'lying_down';
+/** What makes the robot fold before it stands up: the guard's own rule (posture_within), so that the page can say it. */
+export const outOfPlace = (state: State, info: RobotInfo) =>
+  state.posture === 'other' ||
+  (state.posture === 'lying' &&
+    Object.entries(Object.values(info.poses)[0] ?? {}).some(([name, at]) => {
+      const now = state.measured[info.joints.findIndex((j) => j.name === name)];
+      return typeof now === 'number' && Math.abs(now - at) > 0.35;
+    }));
+/** Before it stands up the robot folds what lies out of place: it plays the list of lying down, but stays in control. */
+export const folding = (state: State) => state.status === 'moving' && state.playing === 'lie_down';
+export const busyMoving = (state: State | undefined) =>
+  state?.playing === 'stand' || state?.status === 'lying_down' || (state !== undefined && folding(state));
 /**
  * Why an action is refused, for whether its button is there. While another command waits for the servos or the last
  * step ends, everything is refused for a moment: a button that went away then would take the user's hold with it.
@@ -136,6 +147,7 @@ export function stateWords(view: View): [Sign, string] {
   if (state.status === 'not_known' || view.stop === 'fail')
     return ['question', state.warnings.some((w) => w.code === 'board_silent') ? 'Control board silent' : 'No data'];
   if (state.status === 'lying_down') return ['arrow', 'Lying down...'];
+  if (folding(state)) return ['arrow', 'Folding legs...'];
   if (state.playing === 'stand') return ['arrow', 'Standing up...'];
   if (view.stopping) return ['spin', 'Stopping...'];
   if (state.status === 'stopped') return ['octagon', 'Stopped'];

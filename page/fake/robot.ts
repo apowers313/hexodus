@@ -122,6 +122,8 @@ export class FakeRobot {
   private settleUntil = 0;
   private stopAfter: (() => void) | undefined;
   private nobodySince = 0;
+  /** a joint of the arm is held beyond its range */
+  bumped = false;
   private levelSince = 0;
   private armed = false;
   /** what was asked for when the page wanted to turn motors off, and how things stood then */
@@ -540,7 +542,7 @@ export class FakeRobot {
     if (this.mistakes.length) return 'settings_refused';
     if (this.hotLock) return 'locked_hot';
     if (this.emptyLock) return 'locked_battery';
-    if (action === 'stand' && this.posture === 'other') return 'wrong_posture';
+    if (this.bumped && ['joints', 'walk', 'pose'].includes(action)) return 'outside_limits';
     if (action === 'joints') return this.isUp() ? undefined : 'wrong_posture';
     if (action === 'walk' || action === 'pose') {
       if (this.posture !== 'standing') return 'wrong_posture';
@@ -598,20 +600,30 @@ export class FakeRobot {
       case 'stand': {
         if (!this.armed) throw new No('not_armed');
         this.must('stand');
-        if (this.posture === 'standing') return {};
+        if (this.posture === 'standing') {
+          this.bumped = false; // the arm alone folds
+          return {};
+        }
         this.holding = this.info.joints.map((j) => !this.failed.has(j.name));
         this.status = 'moving';
-        this.playing = 'stand';
         this.event('standing_up', { client: client.id, by: party });
-        this.play = {
-          frames: this.file.pose_list.stand ?? [], from: [...this.measured], at: 0,
-          done: () => {
-            this.posture = 'standing';
-            this.status = 'ready';
-            this.ambient = this.ambient.map((_, i) => 44 + ((i * 7) % 12));
-            this.event('stood_up', { by: party });
-          },
-        }; // prettier-ignore
+        const rise = () => {
+          this.playing = 'stand';
+          this.play = {
+            frames: this.file.pose_list.stand ?? [], from: [...this.measured], at: 0,
+            done: () => {
+              this.posture = 'standing';
+              this.status = 'ready';
+              this.ambient = this.ambient.map((_, i) => 44 + ((i * 7) % 12));
+              this.event('stood_up', { by: party });
+            },
+          }; // prettier-ignore
+        };
+        if (this.posture === 'other') {
+          const frames = [...(this.file.pose_list.rest_limb ?? []), ...(this.file.pose_list.lie_down ?? [])];
+          this.playing = 'lie_down';
+          this.play = { frames, from: [...this.measured], at: 0, done: rise };
+        } else rise();
         return {};
       }
       case 'lie_down':

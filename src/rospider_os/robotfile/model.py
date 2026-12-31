@@ -105,6 +105,7 @@ class PoseLists(FileModel):
     stand: list[Step] = Field(default_factory=list[Step])
     lie_down: list[Step] = Field(default_factory=list[Step])
     rest_limb: list[Step] = Field(default_factory=list[Step])  # for a hot servo of the limb alone
+    raise_limb: list[Step] = Field(default_factory=list[Step])  # before rest_limb, when the limb lies elsewhere
 
 
 class Sensor(FileModel):
@@ -207,7 +208,7 @@ class RobotFile(FileModel):
         return self
 
     def _check_lists(self, joints: Mapping[str, Joint]) -> None:
-        for name in ("stand", "lie_down", "rest_limb"):
+        for name in ("stand", "lie_down", "rest_limb", "raise_limb"):
             steps: list[Step] = getattr(self.pose_list, name)
             for i, step in enumerate(steps):
                 path = ("pose_list", name, i, "joints")

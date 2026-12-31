@@ -1014,7 +1014,6 @@ bool Core::stands_at(JointIndex joint, double target, bool holds) const {
 
 bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   Angles angles = player_.targets();
-  const bool lying = posture() == Posture::lying && !robot_.stand.empty();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const Joint& joint = robot_.joints[j];
     const auto& measured = health_.joint(j).position;
@@ -1027,12 +1026,8 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
     if (!known_[j] || !stands_at(j, angles[j], holds)) angles[j] = *measured;
     if (to_lie_down) continue;  // from where it is: the way down leads inside
     const double inside = std::clamp(angles[j], joint.low, joint.high);
-    if (std::abs(angles[j] - inside) > joint.keep_within) {
-      if (lying) continue;  // so does standing up from there
-      why = {error::outside_limits, joint.name, Range{joint.low, joint.high}, {}};
-      return false;
-    }
-    angles[j] = inside;
+    // Bumped far out of its range is no reason to refuse: held where it is, standing up or lying down brings it inside.
+    if (std::abs(angles[j] - inside) <= joint.keep_within) angles[j] = inside;
   }
   player_.hold();
   known_ = all();
@@ -1219,10 +1214,17 @@ JointSet Core::advance_moving(Time now) {
     if (now < sound_until_) return all();
     if (sound_until_ >= 0) {
       sound_until_ = -1;
-      player_.play(player_.list(robot_.stand));
+      if (folds_ == Playing::nothing)
+        player_.play(player_.list(robot_.stand));
+      else
+        fold();
     }
     if (!player_.finished()) {
       player_.next(rounds_.number());
+      return all();
+    }
+    if (std::exchange(folds_, Playing::nothing) != Playing::nothing && rises_) {
+      player_.play(player_.list(robot_.stand));
       return all();
     }
     const bool rose_now = !stood_up_;
@@ -1266,6 +1268,39 @@ JointSet Core::advance_moving(Time now) {
     assistant_moves_.reset();
   }
   return all();
+}
+
+// Standing up leads through the folded robot, and only the lists of lying down lead there from anywhere.
+bool Core::stands_up_from(Posture posture) const {
+  return posture == Posture::lying || posture == Posture::standing ||
+         (posture == Posture::other && !robot_.lie_down.empty());
+}
+
+// Whether the limb is farther from where it rests than it sinks when it is limp.
+bool Core::limb_away() const {
+  for (const Step& step : robot_.rest_limb)
+    for (const auto& [j, angle] : step.joints)
+      if (std::abs(angle - player_.targets()[j]) > robot_.posture_within) return true;
+  return false;
+}
+
+// The way to where the limb rests. From far away it rises first: it may lie on the floor, or on the robot.
+std::vector<Step> Core::limb_home() const {
+  std::vector<Step> way;
+  if (limb_away()) way = robot_.raise_limb;
+  way.insert(way.end(), robot_.rest_limb.begin(), robot_.rest_limb.end());
+  return way;
+}
+
+// Before standing up: the same lists, just as slow, as when it lies down.
+void Core::fold() {
+  std::vector<Step> way;
+  if (folds_ == Playing::rest_limb || limb_away()) way = limb_home();
+  if (folds_ == Playing::lie_down) {
+    const std::vector<Step> down = way_down(robot_, player_.targets(), ~known_);
+    way.insert(way.end(), down.begin(), down.end());
+  }
+  player_.play(player_.list(way));
 }
 
 // While its servos were off the limb may have sunk, in front of the lidar for example. False: it rests, there is none,
@@ -1381,9 +1416,11 @@ void Core::play_lying() {
       player_.set_target(j, *joint.position);
       known_.set(j);
     }
+    // The list of lying down moves the whole limb at once. One that lies on the floor could push into it.
+    if (posture() == Posture::other && limb_away()) rest_limb_first_ = true;
     if (lies || rest_limb_first_) {
       playing_ = Playing::rest_limb;
-      player_.play(player_.list(robot_.rest_limb));
+      player_.play(player_.list(posture() == Posture::standing ? robot_.rest_limb : limb_home()));
       if (lies) rest_limb_first_ = false;
       return;
     }

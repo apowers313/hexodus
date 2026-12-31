@@ -664,8 +664,8 @@ def _care_routes(app: FastAPI, web: Web) -> None:
 
     @app.get(f"{API}/self-check", response_model=bodies.SelfCheck)
     async def get_self_check(_: Page) -> Response:
-        """The self-check of the servos: how it goes on, or its last result. While it runs, ask once a second: it ends
-        when no page has asked for 5 seconds."""
+        """The self-check of the servos: how it goes on for each, or its last result. While it runs, ask once a second:
+        when no page has asked for 5 seconds it pauses before the next movement, and after a minute more it ends."""
         return _json(web.self_check.seen())
 
     @app.post(f"{API}/self-check", status_code=204)

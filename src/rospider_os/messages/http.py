@@ -454,12 +454,12 @@ class SelfCheckServo(Message):
     joint: JointName
     title: str
     servo: Maybe[int] = None  # the number on the servo
-    result: Literal["good", "attention", "not_checked"]
+    result: Literal["not_checked", "in_progress", "good", "attention"]
     text: str  # what was found, and what to do
 
 
 class SelfCheck(Message):
-    """GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first."""
+    """GET self-check: how the check of the servos goes on, or what the last one found. All servos are always listed."""
 
     running: bool
     doing: str  # what the robot tries now

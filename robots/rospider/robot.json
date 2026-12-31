@@ -1163,6 +1163,28 @@
    {
     "seconds": 0.1,
     "joints": {
+     "limb_yaw": 0.0,
+     "limb_roll": 0.0
+    }
+   }
+  ],
+  "raise_limb": [
+   {
+    "seconds": 1.0,
+    "joints": {
+     "limb_shoulder": 0.0
+    }
+   },
+   {
+    "seconds": 1.0,
+    "joints": {
+     "limb_elbow": 0.0,
+     "limb_wrist": 0.0
+    }
+   },
+   {
+    "seconds": 0.1,
+    "joints": {
      "limb_yaw": 0.0
     }
    }

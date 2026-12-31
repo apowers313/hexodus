@@ -158,12 +158,18 @@ TEST_CASE("an arm that is found on a leg may go away, not deeper, and lying down
   }
 }
 
-TEST_CASE("standing up is refused while the arm is in the way, and lying down folds it") {
+TEST_CASE("standing up folds an arm that is in the way first, and refuses where no list can fold it") {
   json file = robot_with_a_stick();
   file["pose_list"]["stand"][0]["joints"]["leg_a"] = -0.7;  // the foot swings below the stick
   file["shape"][1]["boxes"][0]["at"] = {0.12, 0, 0};
   file["shape"][1]["boxes"][0]["half"] = {0.05, 0.01, 0.01};
   file["shape"][1]["at"] = {-0.09, 0.2, 0};
+  bool folds = true;
+  SUBCASE("with a list for the arm") {}
+  SUBCASE("without") {
+    folds = false;
+    file["pose_list"]["rest_limb"] = json::array();
+  }
   World world(file);
   put_hand(world, -0.45);
   world.start();
@@ -172,12 +178,18 @@ TEST_CASE("standing up is refused while the arm is in the way, and lying down fo
   world.run(2);
   page.take();
   page.arm();
-  CHECK(page.ask({{"t", "stand"}})["error"] == error::own_body);
-  CHECK(page.ask({{"t", "lie_down"}})["ok"] == true);
-  REQUIRE(world.until([&] { return page.state()["force"] == "limp"; }));
-  world.run(1);
-  page.lease.clear();
-  world.stand_up(page);
+  if (!folds) {
+    CHECK(page.ask({{"t", "stand"}})["error"] == error::own_body);
+    return;
+  }
+  CHECK(page.ask({{"t", "stand"}})["ok"] == true);
+  page.tell({{"t", "keep"}});
+  CHECK(world.until([&] { return page.state()["playing"] == "rest_limb"; }, 0.2));
+  for (int i = 0; i < 100 && page.state()["status"] != "ready"; ++i) {
+    page.tell({{"t", "keep"}});
+    world.run(0.05);
+  }
+  CHECK(page.state()["posture"] == "standing");
 }
 
 TEST_CASE("the ROSpider: free ways between stored positions, up and down, and no way deeper") {

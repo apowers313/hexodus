@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from tests.guard.test_program import GUARD, Page
 from tests.motion.test_geometry import LEGS, ROBOT
+from tests.system.driving import by_hand
 
 from rospider_os.motion.geometry import into_body
 from rospider_os.robotfile import load_robot
@@ -192,6 +193,62 @@ def test_standing_up_brings_joints_inside_their_limits() -> None:
         for name in found:
             low, high = next(joint.limits for joint in FILE.joint if joint.name == name)
             assert low < robot.hardware.angle(name) < high, name
+
+
+def test_from_anywhere_it_folds_first_and_stands_up_without_a_hand() -> None:
+    """Limp on the floor, legs drawn in askew, the arm thrown forward: before, it had to be laid out by hand."""
+    found = {"limb_yaw": 0.7, "limb_shoulder": 0.9, "limb_elbow": 1.2, "limb_wrist": 0.4}
+    found |= {"lf_upper": 1.3, "lf_lower": -0.4, "rm_hip": 0.5, "rr_upper": 1.2, "lr_lower": -0.5}
+    with Simulation(programs={"guard"}) as robot, contextlib.closing(Page(robot)) as page:
+        page.until(lambda: page.state.get("force") == "limp")
+        by_hand(robot, found)
+        page.until(lambda: page.state["posture"] == "other")
+        assert "stand" not in page.state["cannot"]
+        page.lease = page.ask("take")["lease"]
+        assert page.ask("arm")["ok"]
+        begun = page.state["round"]
+        assert page.ask("stand")["ok"]
+        played, highest = list[str](), 0.0
+        while page.state["posture"] != "standing" or page.state["status"] != "ready":
+            page.until(lambda seen=page.round: page.round > seen)
+            now = page.state.get("playing")
+            if now and (not played or played[-1] != now):
+                played.append(now)
+            if now == "lie_down":
+                highest = max(highest, abs(page.state["tilt"][0]), abs(page.state["tilt"][1]))
+            assert page.state["status"] in ("ready", "moving"), page.state.get("last_stop")
+        assert played == ["lie_down", "stand"]
+        assert highest < 0.35  # radians: it does not topple
+        print("seconds of the guard:", (page.state["round"] - begun) / 30, "tilt:", highest)
+        for name, angle in (STANDING | FILE.pose_list.stand[0].joints | FILE.pose_list.stand[-1].joints).items():
+            assert abs(robot.hardware.angle(name) - angle) < 0.1, name
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "found",
+    [
+        {"limb_yaw": 0.7, "limb_shoulder": 1.2, "limb_elbow": 1.2, "limb_wrist": 0.4, "limb_roll": -0.9},  # behind it
+        {"limb_yaw": -0.8, "limb_shoulder": 1.5, "limb_elbow": -1.0, "limb_wrist": 0.9, "limb_roll": 1.2},
+        {"limb_yaw": 0.3, "limb_shoulder": -1.2, "limb_elbow": -1.0, "limb_wrist": -0.5},  # before it
+        {"limb_shoulder": -1.4, "limb_elbow": -1.8, "limb_wrist": -1.4},  # before it, folded onto its hand
+        {"limb_yaw": 1.6, "limb_shoulder": -1.6, "limb_elbow": 0.9, "limb_wrist": 0.5},  # beside it, stretched out
+    ],
+)
+def test_an_arm_that_lies_on_the_floor_is_lifted_before_it_folds(found: dict[str, float]) -> None:
+    """Folded at once, the gripper was pushed into the floor and the robot stopped: joint_blocked."""
+    with Simulation(programs={"guard"}) as robot, contextlib.closing(Page(robot)) as page:
+        page.until(lambda: page.state.get("force") == "limp")
+        by_hand(robot, found)
+        since = page.state["now"]
+        page.until(lambda: page.state["now"] > since + 2)  # it sinks
+        page.lease = page.ask("take")["lease"]
+        assert page.ask("arm")["ok"]
+        assert page.ask("stand")["ok"]
+        while page.state["posture"] != "standing" or page.state["status"] != "ready":
+            page.until(lambda seen=page.round: page.round > seen)
+            assert page.state["status"] in ("ready", "moving"), page.state.get("last_stop")
+        assert abs(robot.hardware.angle("limb_elbow") - STANDING["limb_elbow"]) < 0.1
 
 
 def test_left_alone_it_plays_its_chime_and_lies_down() -> None:

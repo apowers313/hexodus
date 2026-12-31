@@ -1,6 +1,6 @@
 import { PASSWORD } from '../fake/server.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, hold, test } from './setup.ts';
+import { expect, hold, keepStanding, test } from './setup.ts';
 
 test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await open('/', 'lying', { first: true });
@@ -134,13 +134,33 @@ test('own notes: says at once what is wrong, and stores only what can be played'
   await page.reload();
   await expect(notes).toHaveValue('C6:0.2 E6:0.2');
 });
-test('offers lying down when the legs are not where standing up begins', async ({ page, open, server }) => {
+test('stands up by itself when the legs are out of place, and says that it folds first', async ({
+  page,
+  open,
+  server,
+}) => {
   await open('/', 'lying');
   server.robot.posture = 'other'; // limp, and somebody moved the legs
-  await expect(page.getByText('Lie down first')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toHaveCount(0);
-  await hold(page, 'Hold to lie down');
-  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
+  await expect(
+    page.getByText('It first raises and folds its arm and draws in its legs, then it stands up'),
+  ).toBeVisible();
+  await hold(page, 'Hold to stand up');
+  await expect(page.locator('.bar .st')).toHaveText('Folding legs...');
+  await expect(page.locator('.next')).toContainText('Then it stands up.');
+  await expect(page.locator('.bar .st')).toHaveText('Standing up...');
+  await expect(page.locator('.bar .st')).toHaveText('Standing', { timeout: 20_000 });
+});
+test('a standing robot whose arm was pushed beyond its range folds it after one press', async ({
+  page,
+  open,
+  server,
+}) => {
+  await open('/', 'standing');
+  await keepStanding(page);
+  server.robot.bumped = true;
+  await expect(page.locator('.next')).toContainText('A joint is beyond its range');
+  await hold(page, 'Hold to fold the arm');
+  await expect(page.locator('.next').getByRole('button', { name: 'Drive' })).toBeVisible();
 });
 test('installs an update', async ({ page, open }) => {
   await open('/settings/update', 'lying');

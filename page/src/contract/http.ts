@@ -416,7 +416,7 @@ export interface SensorInfo {
   blind?: [number, number][];
 }
 /**
- * GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first.
+ * GET self-check: how the check of the servos goes on, or what the last one found. All servos are always listed.
  */
 export interface SelfCheck {
   running: boolean;
@@ -432,7 +432,7 @@ export interface SelfCheckServo {
   joint: string;
   title: string;
   servo?: number;
-  result: 'good' | 'attention' | 'not_checked';
+  result: 'not_checked' | 'in_progress' | 'good' | 'attention';
   text: string;
 }
 /**
