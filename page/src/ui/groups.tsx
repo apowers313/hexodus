@@ -243,7 +243,7 @@ export function Strip() {
           <b>Click this page to use the keys again.</b>
         ) : (
           <>
-            <b>Hold</b> a key or a button to move, let go to stop. <kbd>Shift</kbd> fast. <kbd>Esc</kbd> or <kbd>Space</kbd>{' '}
+            <b>Hold</b> a key or a button to move, let go to stop. Open, Close, Level and positions: one press. <kbd>Shift</kbd> fast. <kbd>Esc</kbd> or <kbd>Space</kbd>{' '}
             STOP
           </>
         )}

@@ -183,6 +183,7 @@ kbd svg {
 }
 .b.go {
   position: relative;
+  touch-action: none;
   min-height: 44px;
   padding: 4px 7px;
   gap: 5px;
