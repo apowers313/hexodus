@@ -11,6 +11,7 @@ from rospider_os import robotfile
 from rospider_os.paths import TREE
 from rospider_os.robotfile import Leg, RobotFile, __main__, as_json, describe, load, load_robot
 from rospider_os.robotfile.model import Power
+from rospider_os.sim.engine import mujoco
 from rospider_os.tomlfile import FileRefused
 
 FILES = [*sorted(TREE.glob("robots/*/robot.toml")), *sorted(TREE.glob("tests/robots/*/robot.toml"))]
@@ -124,6 +125,37 @@ def test_the_gripper_opens_as_far_as_was_measured() -> None:
     gripper = next(j for j in load_robot("rospider").joint if j.gripper)
     assert gripper.gripper and gripper.limits == (gripper.gripper.closed, gripper.gripper.open)
     assert [round(math.degrees(angle)) for angle in gripper.limits] == [-29, 70]
+
+
+def test_the_folded_arm_stays_as_far_from_the_legs_as_the_robot_file_says() -> None:
+    """The comment on `carry`, for the worst places of a front leg. It was wrong once the gripper opened wider."""
+    folder = TREE / "robots/rospider"
+    options = '<mujoco><compiler fusestatic="false" discardvisual="true"/></mujoco></robot>'  # every part by itself
+    model = mujoco.MjModel.from_xml_string(
+        (folder / "robot.urdf").read_text(encoding="utf-8").replace("</robot>", options)
+    )
+    data, robot = mujoco.MjData(model), load_robot("rospider")
+    links = [model.body(model.geom_bodyid[shape]).name for shape in range(model.ngeom)]
+    arm = [n for n, link in enumerate(links) if link.startswith(("limb", "gripper", "camera"))]
+    leg = [n for n, link in enumerate(links) if link.startswith("rf_")]
+    jaws = next(j.gripper for j in robot.joint if j.gripper)
+
+    def apart(gripper: float, hip: float, upper: float, lower: float) -> str:
+        angles = robot.limb_pose["carry"] | {"gripper": gripper, "rf_hip": hip, "rf_upper": upper, "rf_lower": lower}
+        for joint in ET.parse(folder / "robot.urdf").iter("joint"):
+            name, follows = str(joint.get("name")), joint.find("mimic")
+            if follows is not None:
+                angles[name] = angles[str(follows.get("joint"))] * float(follows.get("multiplier", 1))
+        for name, angle in angles.items():
+            data.qpos[model.joint(name).qposadr[0]] = angle
+        mujoco.mj_kinematics(model, data)
+        return f"{1000 * min(mujoco.mj_geomDistance(model, data, a, b, 1.0, None) for a in arm for b in leg):.0f} mm"
+
+    text = (folder / "robot.toml").read_text(encoding="utf-8")
+    text = text[text.index("# carry: folded") : text.index("[limb_pose]")]
+    assert f"{apart(jaws.closed, 0.58, 2.04, -1.4)} from the legs wherever the gait has them" in text
+    assert f"{apart(jaws.closed, 0.6, 2.04, 1.2)} from a leg anywhere inside its limits" in text
+    assert f"{apart(jaws.open, 0.6, 2.04, 1.2)} with the gripper open" in text
 
 
 def test_actions_follow_from_the_file() -> None:
