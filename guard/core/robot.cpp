@@ -60,6 +60,42 @@ Power power(const json& entry) {
   return result;
 }
 
+template <std::size_t N>
+std::array<double, N> finite(const json& object, const char* name) {
+  const auto value = object.at(name).get<std::array<double, N>>();
+  if (!std::ranges::all_of(value, [](double x) { return std::isfinite(x); }))
+    throw std::runtime_error(std::string("shape: ") + name + " is not finite");
+  return value;
+}
+
+void read_shape(Robot& robot, const json& shape) {
+  for (const json& entry : shape) {
+    Link link;
+    if (!robot.links.empty()) {
+      link.on = entry.at("on").get<std::size_t>();
+      link.joint = robot.find(entry.at("joint").get<std::string>());
+      if (link.on >= robot.links.size() || !link.joint) throw std::runtime_error("shape: a link hangs on nothing");
+      link.at = finite<3>(entry, "at");
+      link.turned = finite<9>(entry, "turned");
+      link.axis = finite<3>(entry, "axis");
+      const double size = std::hypot(link.axis[0], link.axis[1], link.axis[2]);
+      if (std::abs(size - 1) > 1e-3) throw std::runtime_error("shape: an axis must have length 1");
+      for (double& part : link.axis) part /= size;
+      link.factor = number(entry, "factor");
+    }
+    for (const json& piece : entry.at("boxes")) {
+      Box box{robot.links.size(), {}, finite<3>(piece, "at"), finite<3>(piece, "half"), finite<9>(piece, "turned")};
+      if (const auto part = piece.at("part").get<std::string>(); !part.empty()) {
+        const auto found = std::ranges::find(robot.parts, part);
+        box.part = static_cast<std::size_t>(found - robot.parts.begin());
+        if (found == robot.parts.end()) robot.parts.push_back(part);
+      }
+      robot.boxes.push_back(box);
+    }
+    robot.links.push_back(link);
+  }
+}
+
 Robot read_robot(const json& file) {
   if (file.at("format") != 1) throw std::runtime_error("unknown format of the robot file");
   Robot robot;
@@ -88,8 +124,11 @@ Robot read_robot(const json& file) {
       joint.lie_down = number(entry.at("temperature"), "lie_down");
     }
     if (robot.find(joint.name)) throw std::runtime_error(joint.name + " is there twice");
-    // A gripper has to press: its target lies behind what it holds.
-    robot.spared[robot.joints.size()] = joint.direct && !entry.contains("gripper") && robot.joints.size() < kMaxJoints;
+    if (robot.joints.size() < kMaxJoints) {
+      robot.grippers[robot.joints.size()] = entry.contains("gripper");
+      // A gripper has to press: its target lies behind what it holds.
+      robot.spared[robot.joints.size()] = joint.direct && !entry.contains("gripper");
+    }
     robot.joints.push_back(std::move(joint));
   }
   if (robot.joints.empty() || robot.joints.size() > kMaxJoints) throw std::runtime_error("1 to 64 joints are needed");
@@ -113,6 +152,7 @@ Robot read_robot(const json& file) {
     leg.lengths = entry.at("lengths").get<std::array<double, 3>>();
     leg.zero = entry.at("zero").get<std::array<double, 3>>();
   }
+  read_shape(robot, file.value("shape", json::array()));
   const json& body = file.at("body");
   robot.max_ending = number(body, "max_ending");
   robot.step_cycle = number(body, "step_cycle");

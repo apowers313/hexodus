@@ -258,8 +258,8 @@ words = ["in", "out"]
 #   shoulder stay off these ends. The back of the shoulder and the elbow come to rest on theirs when limp: that must lie
 #   within the limits, or the arm could not move before the robot stood up. An order at such a
 #   limit presses by less than 3 degrees; at 5 the joint would count as blocked.
-# Nothing checks whether the arm meets legs, lidar, body or floor: in 16 of 100 poses within the limits before these
-# it did, in 21 of 100 within these (calculated from the maker's drawings). A joint that is held stops the robot.
+# Within these limits the arm meets legs, lidar, body or floor in 21 of 100 poses (calculated from the maker's drawings).
+# The guard keeps it off all but the floor, with the boxes of robot.urdf. A joint that is held stops the robot.
 # Stored switch-off temperature of servos 21 to 24: 70 C (measured).
 
 [[joint]]
@@ -480,7 +480,7 @@ joints = { limb_yaw = 0.0 }
 # 0.6, upper 2.04, lower 1.2). Turned aside it stays 12 mm from the legs where the gait has them, and a leg elsewhere
 # inside its limits can touch it (all calculated from the drawings). Limp, it sinks by at most 8 degrees, onto the plate
 # and onto the stop of the elbow.
-# Nothing looks out for the legs on the way there. First folded, then turned, it touches one in 1 of 500 free places it
+# Lying down goes there whatever is in the way, because it must stay possible. First folded, then turned, it touches one in 1 of 500 free places it
 # may begin from; both at once, in 1 of 100 (calculated from the drawings).
 [limb_pose]                          # not measured
 carry = { limb_yaw = 0.0, limb_shoulder = 1.658, limb_elbow = -1.833, limb_wrist = -1.396, limb_roll = 0.0 }

@@ -106,7 +106,7 @@ describe('the hand', () => {
         }
         return '';
       };
-      const out = go(0.004, 0, () => chain(hand, q).tip.r > 0.2);
+      const out = go(0.004, 0, () => chain(hand, q).tip.r > 0.22);
       expect(chain(hand, q).tip.r, `${pose}, out: ${out}`).toBeGreaterThan(0.17);
       const down = go(0, -0.004, () => false);
       expect(chain(hand, q).tip.z + around.body.height, `${pose}, down: ${down}`).toBeLessThan(0.05);
@@ -121,7 +121,7 @@ describe('the hand', () => {
     const base = shape.solids.filter((s) => s.link === shape.root);
     const lowest = (q: Angles) => {
       const places = place(shape, q);
-      let [z, deep] = [9, 0];
+      let [z, deep] = [9, -9];
       for (const { link, at, half } of moving)
         for (let k = 0; k < 8; k++) {
           const side = (i: 0 | 1 | 2) => at[i] + (k & (1 << i) ? half[i] : -half[i]);
@@ -150,7 +150,8 @@ describe('the hand', () => {
             for (const gripper of [-0.5, 0, 0.36, 0.74, 1.22]) {
               const [z, deep] = lowest({ ...q, gripper });
               expect(z, `${name}, ${f}, ${roll}, ${gripper}: floor`).toBeGreaterThan(0);
-              expect(deep, `${name}, ${f}, ${roll}, ${gripper}: body`).toBeLessThan(0.001);
+              // the safety program refuses what comes nearer than 5 mm
+              expect(deep, `${name}, ${f}, ${roll}, ${gripper}: body`).toBeLessThan(-0.004);
             }
           }
   });

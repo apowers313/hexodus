@@ -447,6 +447,8 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
         title: 'Stopped: robot restarted',
         body: 'Somebody may have stopped it before. Look at the robot, then clear the stop.',
       };
+    case 'own_body':
+      return { red: true, title: 'Stopped: the arm was in the way', body: `${rest} Fold the arm, then go on.` };
     case 'walking_silent':
       return { red: true, title: 'Stopped: walking program failed', body: rest };
     case 'board_silent':
@@ -491,6 +493,12 @@ export function sentence(
 ): string {
   const { error = '', part, allowed, holder } = result;
   if (error === 'held_by_other' && holder) return `${holderName(holder, me)} is in control.`;
+  if (error === 'own_body' && info) {
+    const leg = info.legs.find((l) => l.name === part)?.title;
+    const sensor = info.sensors.find((s) => s.name === part)?.title;
+    const what = leg ? `${lower(leg)} leg` : lower(sensor ?? (part === 'body' ? "robot's body" : 'robot itself'));
+    return `The arm would hit the ${what}. Go another way, or fold it first.`;
+  }
   if (info && part && jointOf(info, part)) {
     const title = jointTitle(info, part);
     if (error === 'outside_limits' && allowed)

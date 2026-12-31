@@ -1,4 +1,6 @@
-"""The guard's checks of a plan (section 10.5), for gaits that look before they send, and for tests."""
+"""The guard's checks of a plan (section 10.5), for gaits that look before they send, and for tests.
+
+All but one: whether the arm would hit the robot itself is known to the guard alone."""
 
 from collections.abc import Sequence
 from typing import NamedTuple

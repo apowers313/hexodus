@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/own_body.hpp"
 #include "core/robot.hpp"
 
 namespace rospider::guard {
@@ -35,6 +36,7 @@ struct Plan {
 struct PlanFault {
   std::string_view check;  // a code of plan_check
   std::optional<JointIndex> joint;
+  std::string_view part{};  // what the arm would touch
 };
 
 // Straight lines between points, walked in whole rounds.
@@ -55,7 +57,7 @@ class Player {
  public:
   enum class Used : std::uint8_t { none, first, second, ending, list };
 
-  explicit Player(const Robot& robot) : robot_(robot), targets_(robot.joints.size()) {}
+  explicit Player(const Robot& robot) : robot_(robot), targets_(robot.joints.size()), body_(robot) {}
 
   // Checks a plan against the limits (10.5) and keeps it for the next round. `now` is the present round; `end_by` the
   // round by which it must be at rest, when that is fixed. A plan that comes a round late and fits no more is dropped
@@ -80,6 +82,7 @@ class Player {
   const std::optional<Plan>& plan() const { return plan_; }
 
   const Angles& targets() const { return targets_; }
+  OwnBody& body() { return body_; }
   void set_target(JointIndex joint, double angle) { targets_[joint] = angle; }
 
  private:
@@ -88,6 +91,7 @@ class Player {
 
   const Robot& robot_;
   Angles targets_;
+  OwnBody body_;
   std::optional<Plan> plan_, next_;
   std::optional<Path> path_;
 };

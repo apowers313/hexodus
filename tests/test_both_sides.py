@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from tests.robots.drawn import Drawn
 
 from rospider_os.motion.geometry import Array, Legs
 from rospider_os.motion.rules import Broken, Rules
@@ -40,3 +41,11 @@ def test_legs(example: dict[str, Any]) -> None:
     assert turned == pytest.approx(example["angles"], abs=1e-5)
     angles = np.tile(np.array(example["angles"]), (len(ROBOT.legs), 1))
     assert legs.feet(angles)[i] == pytest.approx(example["foot"], abs=1e-6)
+
+
+def test_arm() -> None:
+    """The guard's own geometry is held to that of MuJoCo."""
+    drawn, stands = Drawn(), {name: angle for step in FILE.pose_list.stand for name, angle in step.joints.items()}
+    for example in EXAMPLES["arm"]:
+        apart = drawn.apart(stands | example["angles"])
+        assert sorted(part for part, gap in apart.items() if gap < 0.005) == example["parts"], example["name"]

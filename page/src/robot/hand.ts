@@ -1,5 +1,5 @@
 // The arm's hand: where it is, how to get it somewhere, and what it must not touch. All sizes come from the robot's drawing.
-// This is the page's own check, so that a press does not run into something. The safety program checks what it checks.
+// This is the page's own check, so that the hand stops softly in front of something. The safety program refuses such orders.
 // Meters and radians in the axes of the body. In the upright plane of the arm: r away from the arm's own axis, z up,
 // f where the hand points: 0 up, 90 degrees level, 180 down.
 import type { RobotInfo } from '../contract/http.ts';
@@ -54,7 +54,8 @@ interface Corner {
   at: Vec;
 }
 
-const MARGIN = 0.01; // meters around the robot's own boxes
+const MARGIN = 0.01; // meters around the robot's own boxes, for the middle line of the arm
+const CORNER_MARGIN = 0.005; // the same for its corners: what the safety program keeps free
 // Meters from the line of a leg at the beginning and end of hip, upper and lower leg. A leg is 26 mm thick and swings while
 // it walks, so its line grows thicker to the foot. For the middle line of the arm, and for the corners of what it is made of.
 type Room = [number, number][];
@@ -272,7 +273,7 @@ export function touches(hand: Hand, q: Angles, around: Around, body: Body = arou
     }
   };
   for (const p of cornersOf(hand, q)) {
-    solid(p, MARGIN);
+    solid(p, MARGIN - CORNER_MARGIN);
     swing(p, CORNER_ROOM);
   }
   for (const p of pointsOf(hand, q)) {

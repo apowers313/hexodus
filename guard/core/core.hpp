@@ -194,7 +194,8 @@ class Core final : public EventSink {
   void hello(Client& client, const Command& command, Time now);
   void take(Client& client, const Command& command, Time now);
   void wish(Client& client, const Command& command, Time now);
-  Refusal check_wish(const Command& command, WishInForce& wish) const;
+  Refusal check_wish(const Command& command, WishInForce& wish);
+  Refusal check_arm(const Command& command, const WishInForce& wish, const Angles& legs);
   void stand(Client& client, const Command& command, Time now);
   void lie_down(Client& client, const Command& command, Time now);
   void motors_off(Client& client, const Command& command, Time now);

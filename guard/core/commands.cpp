@@ -18,6 +18,7 @@ constexpr double kCode = 60;           // s in which "turn off the motors" must 
 constexpr double kAssistantSound = 1;  // before its first movement from rest
 constexpr double kNoTemperature = 5;   // s without one: no walking
 constexpr double kSame = 1e-4;         // rounding of a number in a message
+constexpr int kStandLooks = 3;         // rounds between two looks at the way up, which takes some 120
 
 bool moves(const Command& wish) {
   const auto& v = wish.velocity;
@@ -372,7 +373,7 @@ void Core::take(Client& client, const Command& command, Time now) {
   start_waiting({Waiting::For::take, client.number, command.id, 0, true, {}}, now);
 }
 
-Core::Refusal Core::check_wish(const Command& command, WishInForce& wish) const {
+Core::Refusal Core::check_wish(const Command& command, WishInForce& wish) {
   std::array<double, 3> velocity = command.velocity.value_or(std::array<double, 3>{});
   // Each speed takes its part of what the legs can do: with all three at once, each is slower than alone (11.4).
   double asked = 0;
@@ -433,8 +434,35 @@ Core::Refusal Core::check_wish(const Command& command, WishInForce& wish) const 
     if (factor_here < 0) range.low = std::min(range.high, std::max(range.low, (pair.max - rest) / factor_here));
     return {error::outside_limits, robot_.joints[joint].name, range, {}};
   }
+  if (auto why = check_arm(command, wish, at)) return why;
   wish.within = command.within;
   wish.until = command.until;
+  return {};
+}
+
+// Whether the arm meets the robot itself (10.5). `legs`: where the legs go.
+Core::Refusal Core::check_arm(const Command& command, const WishInForce& wish, const Angles& legs) {
+  const auto hits = [&](std::size_t part) { return Refusal{error::own_body, robot_.parts[part], {}, {}}; };
+  const Angles& from = player_.targets();
+  Angles to = command.leg.empty() ? from : legs;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+    if (robot_.joints[j].direct) to[j] = wish.joints[j];
+  const bool walks = std::ranges::any_of(wish_.velocity, [](double v) { return v != 0; });
+  if (moves(command) && !walks)
+    for (const std::size_t part : player_.body().near(to, kRoomToWalk))
+      if (player_.body().swings(part)) return hits(part);
+  if (wish.joints == wish_.joints && wish.leg == wish_.leg) return {};
+  // Straight in the angles, as the walking program leads the arm. The gripper has a time of its own: it may be there
+  // before the arm sets out, or begin when the arm has arrived.
+  Angles arm_first = to;
+  Angles gripper_first = from;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+    if (robot_.grippers[j]) std::swap(arm_first[j], gripper_first[j]);
+  for (const Angles& half_way : {arm_first, gripper_first}) {
+    if (half_way == from) continue;
+    if (const auto part = player_.body().hit({from, half_way, to}, kRoomForOrder, moves(command) ? kRoomToWalk : 0))
+      return hits(*part);
+  }
   return {};
 }
 
@@ -515,6 +543,16 @@ void Core::stand(Client& client, const Command& command, Time now) {
     stood_up_ = true;
     done(client, command, now);
     return;
+  }
+  // Lying down has no such check: it must stay possible, and it folds the arm. Nor has standing up with an arm that
+  // sank onto the robot while it was limp: it ends with lifting that arm (10.3, rule 12).
+  if (player_.body().near(player_.targets(), kRoomForPlan).empty()) {
+    std::vector<Step> way = robot_.stand;
+    way.insert(way.end(), robot_.rest_limb.begin(), robot_.rest_limb.end());
+    if (const auto part = player_.body().hit(player_.list(way), kRoomForPlan, kStandLooks)) {
+      refused(client.number, command.id, {error::own_body, robot_.parts[*part], {}, {}}, now);
+      return;
+    }
   }
   player_.hold();
   playing_ = Playing::stand;
@@ -662,6 +700,7 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
   ++count_.plans_refused;
   json more = {{"check", fault->check}};
   if (fault->joint) more["part"] = robot_.joints[*fault->joint].name;
+  if (!fault->part.empty()) more["part"] = fault->part;
   event(event::plan_refused, more, now);
 }
 

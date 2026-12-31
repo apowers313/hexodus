@@ -36,6 +36,20 @@ struct Leg {
   std::array<JointIndex, 3> joints{};                 // hip, upper, lower
   std::array<double, 3> hip_at{}, lengths{}, zero{};  // 11.2
 };
+// The drawing of the robot, as far as its arm can touch it (11.2). Empty when nothing may be moved directly.
+struct Link {  // what one joint moves, after the link it hangs on; the first is the body
+  std::size_t on = 0;
+  std::optional<JointIndex> joint;
+  double factor = 1;  // of the angle, for what gears move along
+  std::array<double, 3> at{}, axis{};
+  std::array<double, 9> turned{};  // rows
+};
+struct Box {
+  std::size_t on = 0;               // its link
+  std::optional<std::size_t> part;  // of Robot::parts; none: a piece of the arm
+  std::array<double, 3> at{}, half{};
+  std::array<double, 9> turned{};
+};
 struct Step {
   double seconds = 0;
   std::vector<std::pair<JointIndex, double>> joints;
@@ -67,11 +81,15 @@ struct Robot {
   std::vector<Joint> joints;
   std::vector<PairLimit> pairs;
   std::vector<Leg> legs;  // may be empty
+  std::vector<Link> links;
+  std::vector<Box> boxes;
+  std::vector<std::string> parts;  // what the arm can touch, as robot.json names it
   double max_ending = 0, step_cycle = 0, max_tilt = 0, posture_within = 0;
   std::array<double, 3> max_speed{};  // forward, left, turn
   std::array<Range, 3> pose{};        // height, roll, pitch
   std::vector<Step> stand, lie_down, rest_limb;
-  JointSet carrying;                        // the joints that bear the body: those that standing up moves
+  JointSet carrying;  // the joints that bear the body: those that standing up moves
+  JointSet grippers;
   JointSet spared;                          // may give up the last bit of the way to their target (10.3, rule 13)
   bool sounds = true;                       // false: all chimes are empty, and none is tried
   std::array<Tune, kChimes.size()> chimes;  // in the order of Chime

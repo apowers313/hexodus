@@ -104,6 +104,11 @@ std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optiona
       return PlanFault{plan_check::too_long, {}};
     }
   }
+  // ponytail: the ending is looked at from the second target on. Played from the first it begins a round's way beside
+  // that.
+  Path way{targets_, {{1, plan.first}, {2, plan.second}}, 0};
+  for (const WayPoint& point : plan.ending) way.points.push_back({2 + point.seconds / round, point.angles});
+  if (const auto part = body_.hit(way, kRoomForPlan)) return PlanFault{plan_check::own_body, {}, robot_.parts[*part]};
   next_ = std::move(plan);
   return std::nullopt;
 }
