@@ -6,7 +6,17 @@ import type { LiveHelloAnswer, State } from '../src/contract/live.out.ts';
 import { isMeasured, jointsOf, tiltOf, widen } from '../src/robot/calibration.ts';
 import { History } from '../src/robot/history.ts';
 import { Live, type View } from '../src/robot/live.ts';
-import { atLimit, floorInView, lookDown, measured, moveBody, poseNow, toPose, turnJoint, walk } from '../src/robot/moves.ts';
+import {
+  atLimit,
+  floorInView,
+  lookDown,
+  measured,
+  moveBody,
+  poseNow,
+  toPose,
+  turnJoint,
+  walk,
+} from '../src/robot/moves.ts';
 import { depthAt, nearest, readScan } from '../src/robot/sensors.ts';
 import { place, readUrdf } from '../src/robot/shape.ts';
 import { ROSPIDER, SMALL } from './line.ts';
