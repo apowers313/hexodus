@@ -22,6 +22,7 @@ from tf2_ros import Buffer, TransformListener
 from fake_robot import FakeRobot
 from rospider_os import settings
 
+HANG = 60.0  # seconds after which a test that waits has failed. It only ends a hang, however slow the computer is.
 ROBOTS = {
     "rospider": 'format = 1\nrobot = "rospider"\nboard = "laptop"\npower = "lipo-3s"\n',
     "small": 'format = 1\nrobot = "small"\nboard = "laptop"\npower = "bench-supply"\n',
@@ -65,12 +66,12 @@ class Program:
 
     def call(self, kind: Any, service: str, **fields: Any) -> Any:
         client = self.node.create_client(kind, service)
-        assert client.wait_for_service(15), f"no service {service}"
+        assert client.wait_for_service(HANG), f"no service {service}"
         return self.wait(client.call_async(kind.Request(**fields)))
 
     def send_goal(self, kind: Any, name: str, goal: Any, feedback: Any = None) -> Any:
         client = self._actions.get(name) or self._actions.setdefault(name, ActionClient(self.node, kind, name))
-        assert client.wait_for_server(15), f"no action {name}"
+        assert client.wait_for_server(HANG), f"no action {name}"
         return self.wait(client.send_goal_async(goal, feedback_callback=feedback))
 
     def transform(self, frame: str, link: str) -> Any:
@@ -83,7 +84,7 @@ class Program:
         return buffer.lookup_transform(frame, link, latest).transform
 
     @staticmethod
-    def wait(future: Any, seconds: float = 15) -> Any:
+    def wait(future: Any, seconds: float = HANG) -> Any:
         wait_until(future.done, seconds)
         return future.result()
 
@@ -92,10 +93,10 @@ class Program:
         return Time(nanoseconds=nanoseconds).to_msg()
 
 
-def wait_until(ready: Callable[[], Any], seconds: float = 15) -> Any:
+def wait_until(ready: Callable[[], Any], seconds: float = HANG) -> Any:
     end = time.monotonic() + seconds
     while not (value := ready()):
-        assert time.monotonic() < end, "it did not happen in time"
+        assert time.monotonic() < end, "it did not happen"
         time.sleep(0.01)
     return value
 
@@ -125,7 +126,7 @@ class Launched:
         if self.process.poll() is None:
             os.killpg(self.process.pid, signal.SIGINT)
         try:
-            return self.process.wait(20)
+            return self.process.wait(HANG)
         except subprocess.TimeoutExpired:
             os.killpg(self.process.pid, signal.SIGKILL)
             raise

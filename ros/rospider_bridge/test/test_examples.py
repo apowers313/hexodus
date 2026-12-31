@@ -24,7 +24,7 @@ from rospider_msgs.srv import TakeControl
 from sensor_msgs.msg import JointState
 from std_srvs.srv import Trigger
 
-from conftest import Launched, Program, make_run_folder, wait_until
+from conftest import HANG, Launched, Program, make_run_folder, wait_until
 from fake_robot import PILLAR, FakeRobot
 from rospider_os.robotfile import load_robot
 
@@ -54,7 +54,7 @@ def standing(program: Program, tmp_path: Path) -> Iterator[FakeRobot]:
         launched = Launched(tmp_path / "bridge.log", "robot.launch.py")
         try:
             states = program.listen("control_state", ControlState, kept=True)
-            wait_until(lambda: states and states[-1].status != "not_known", 30)
+            wait_until(lambda: states and states[-1].status != "not_known")
             assert program.call(TakeControl, "take_control").ok and program.call(Trigger, "arm").success
             assert program.call(Trigger, "stand").success
             wait_until(lambda: states[-1].posture == "standing")
@@ -68,15 +68,15 @@ def test_walk_around_a_pillar(standing: FakeRobot, program: Program, tmp_path: P
     launched = Launched(tmp_path / "navigation.log", "navigation.launch.py")
     try:
         maps = program.listen("map", OccupancyGrid, kept=True)
-        wait_until(lambda: maps, 60)
-        wait_until(lambda: launched.log.count("Managed nodes are active") == 2, 60)
+        wait_until(lambda: maps)
+        wait_until(lambda: launched.log.count("Managed nodes are active") == 2)
         goal = NavigateToPose.Goal(pose=PoseStamped())
         goal.pose.header.frame_id = "map"
         goal.pose.pose.position.x, goal.pose.pose.orientation.w = 1.5, 1.0
         handle = program.send_goal(NavigateToPose, "navigate_to_pose", goal)
         assert handle.accepted
         result, nearest = handle.get_result_async(), math.inf
-        end = time.monotonic() + 90
+        end = time.monotonic() + 3 * HANG
         while not result.done() and time.monotonic() < end:
             x, y, _ = standing.guard.moved
             nearest = min(nearest, math.hypot(x - PILLAR[0], y - PILLAR[1]) - PILLAR[2])
@@ -118,7 +118,7 @@ def test_plan_and_move_the_limb(standing: FakeRobot, program: Program, tmp_path:
         return [(c.contact_body_1, c.contact_body_2) for c in answer.contacts]
 
     try:
-        wait_until(lambda: "You can start planning now!" in launched.log, 60)
+        wait_until(lambda: "You can start planning now!" in launched.log)
         assert {name: touching(pose) for name, pose in poses.items()} == {name: [] for name in poses}
         assert touching(poses["straight_up"] | {"limb_shoulder": -1.6, "limb_elbow": -1.8, "limb_wrist": -1.7})
 
@@ -152,8 +152,8 @@ def test_rviz_shows_the_robot(standing: FakeRobot, program: Program, tmp_path: P
     )
     try:
         topics = ["scan", "robot_description", "camera/color/image_raw/compressed", "map", "plan"]
-        wait_until(lambda: all(program.node.count_subscribers(topic) for topic in topics), 30)
-        log = process.communicate(timeout=40)[0]
+        wait_until(lambda: all(program.node.count_subscribers(topic) for topic in topics))
+        log = process.communicate(timeout=HANG)[0]
     finally:
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGKILL)

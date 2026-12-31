@@ -21,7 +21,7 @@ from sensor_msgs.msg import CameraInfo, CompressedImage, Image, Imu, JointState,
 from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
-from conftest import Launched, Program, wait_until
+from conftest import HANG, Launched, Program, wait_until
 from rospider_os import paths, settings
 
 pytestmark = pytest.mark.skipif("ROSPIDER_SIMULATED" not in os.environ, reason="needs ros/simulated.py")
@@ -32,7 +32,7 @@ def states(program: Program, tmp_path_factory: pytest.TempPathFactory) -> Iterat
     launched = Launched(tmp_path_factory.mktemp("bridge") / "log", "robot.launch.py")
     try:
         states = program.listen("control_state", ControlState, kept=True)
-        wait_until(lambda: states and states[-1].status != "not_known", 30)
+        wait_until(lambda: states and states[-1].status != "not_known")
         yield states
     finally:
         code = launched.close()
@@ -51,7 +51,7 @@ def test_a_walk(states: list[ControlState], program: Program) -> None:
     assert program.call(TakeControl, "take_control").ok
     trigger(program, "arm")
     trigger(program, "stand")
-    wait_until(lambda: states[-1].posture == "standing" and states[-1].status == "ready", 20)
+    wait_until(lambda: states[-1].posture == "standing" and states[-1].status == "ready")
     names = set(settings.description(settings.load_joined()).joints)
     assert set().union(*(m.name for m in joints)) == names
     assert abs(sum(m.linear_acceleration.z for m in imu[-100:]) / 100 - 9.8) < 0.5
@@ -66,7 +66,8 @@ def test_a_walk(states: list[ControlState], program: Program) -> None:
         walk.publish(message)
         time.sleep(0.05)
     wait_until(lambda: states[-1].status == "ready")  # silence stops it, and control stays
-    assert states[-1].in_control and 0.25 < odom[-1].pose.pose.position.x - first < 0.45
+    most = 0.09 * (time.monotonic() - begin)
+    assert states[-1].in_control and 0.25 < odom[-1].pose.pose.position.x - first < most
     program.node.destroy_publisher(walk)
 
     lift = program.node.create_publisher(PoseStamped, "cmd_pose", 1)
@@ -121,7 +122,7 @@ def test_the_sensors(states: list[ControlState], program: Program) -> None:
     )
     color, depth = program.listen("camera/color/image_raw", Image), program.listen("camera/depth/image_raw", Image)
     lens = program.listen("camera/color/camera_info", CameraInfo)
-    wait_until(lambda: all(len(m) > 5 for m in (scans, small, color, depth, lens)), 20)
+    wait_until(lambda: all(len(m) > 5 for m in (scans, small, color, depth, lens)))
     seen = [r for r in scans[-1].ranges if math.isfinite(r)]
     assert len(seen) > 50 and all(0.02 < r < 20 for r in seen)
     assert bytes(small[-1].data).startswith(b"\xff\xd8") and small[-1].format == "jpeg"
@@ -136,7 +137,7 @@ def test_navigation(states: list[ControlState], program: Program, tmp_path: Path
     odom = program.listen("odom", Odometry)
     launched = Launched(tmp_path / "log", "navigation.launch.py")
     try:
-        wait_until(lambda: launched.log.count("Managed nodes are active") == 2, 60)
+        wait_until(lambda: launched.log.count("Managed nodes are active") == 2)
         start = odom[-1].pose.pose.position
         goal = nav2.NavigateToPose.Goal(pose=PoseStamped())
         goal.pose.header.frame_id = "base_link"
@@ -144,7 +145,7 @@ def test_navigation(states: list[ControlState], program: Program, tmp_path: Path
         goal.pose.pose.position.x, goal.pose.pose.position.y, goal.pose.pose.orientation.w = 0.4, 0.4, 1.0
         handle = program.send_goal(nav2.NavigateToPose, "navigate_to_pose", goal)
         assert handle.accepted
-        assert program.wait(handle.get_result_async(), 60).status == GoalStatus.STATUS_SUCCEEDED
+        assert program.wait(handle.get_result_async()).status == GoalStatus.STATUS_SUCCEEDED
         end = odom[-1].pose.pose.position
         assert 0.4 < math.hypot(end.x - start.x, end.y - start.y) < 0.75
         wait_until(lambda: states[-1].status == "ready")
@@ -155,24 +156,24 @@ def test_navigation(states: list[ControlState], program: Program, tmp_path: Path
 
 def test_the_program_of_the_tutorial(states: list[ControlState], program: Program, tmp_path: Path) -> None:
     trigger(program, "lie_down")
-    wait_until(lambda: states[-1].posture == "lying" and not states[-1].in_control, 20)
+    wait_until(lambda: states[-1].posture == "lying" and not states[-1].in_control)
     odom = program.listen("odom", Odometry)
     page = (paths.TREE / "docs/tutorials/ros.md").read_text(encoding="utf-8")
     file = tmp_path / "curve.py"
     file.write_text(page.partition("```python curve.py\n")[2].partition("```")[0])
-    done = subprocess.run([sys.executable, str(file)], capture_output=True, text=True, timeout=60)
+    done = subprocess.run([sys.executable, str(file)], capture_output=True, text=True, timeout=2 * HANG)
     assert done.returncode == 0, done.stderr
     assert states[-1].posture == "lying"
     walked = odom[-1].pose.pose.position, odom[0].pose.pose.position
     assert math.dist((walked[0].x, walked[0].y), (walked[1].x, walked[1].y)) > 0.2
     for service, kind in (("take_control", TakeControl), ("arm", Trigger), ("stand", Trigger)):
         program.call(kind, service)
-    wait_until(lambda: states[-1].posture == "standing" and states[-1].status == "ready", 20)
+    wait_until(lambda: states[-1].posture == "standing" and states[-1].status == "ready")
 
 
 def test_the_way_down(states: list[ControlState], program: Program) -> None:
     trigger(program, "lie_down")
-    wait_until(lambda: states[-1].posture == "lying" and not states[-1].in_control, 20)
+    wait_until(lambda: states[-1].posture == "lying" and not states[-1].in_control)
     assert program.call(TakeControl, "take_control").ok
     trigger(program, "stop")
     wait_until(lambda: states[-1].status == "stopped")

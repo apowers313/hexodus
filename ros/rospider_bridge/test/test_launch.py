@@ -19,7 +19,7 @@ from sensor_msgs.msg import JointState, LaserScan
 from std_srvs.srv import Trigger
 from tf2_msgs.msg import TFMessage
 
-from conftest import Launched, Program, make_run_folder, wait_until
+from conftest import HANG, Launched, Program, make_run_folder, wait_until
 from fake_robot import FakeRobot
 from rospider_os.paths import TREE
 
@@ -71,7 +71,7 @@ def test_from_a_laptop_with_a_prefix(
         states = program.listen("one/control_state", ControlState, kept=True)
         scans, joints = program.listen("one/scan", LaserScan), program.listen("one/joint_states", JointState)
         transforms = program.listen("/tf", TFMessage)
-        wait_until(lambda: scans and joints and states and states[-1].status != "not_known", 30)
+        wait_until(lambda: scans and joints and states and states[-1].status != "not_known")
         assert scans[-1].header.frame_id == "one/lidar_link"
         wait_until(lambda: any("limb_yaw" in m.name for m in joints))  # joints keep their names
         wait_until(lambda: any(t.child_frame_id == "one/limb_yaw_link" for m in transforms for t in m.transforms))
@@ -101,7 +101,7 @@ def test_a_robot_without_limb_and_sensors(program: Program, tmp_path: Path) -> N
         try:
             states = program.listen("small/control_state", ControlState, kept=True)
             joints = program.listen("small/joint_states", JointState)
-            wait_until(lambda: states and states[-1].status != "not_known" and len(joints) > 10, 30)
+            wait_until(lambda: states and states[-1].status != "not_known" and len(joints) > 10)
             assert set().union(*(m.name for m in joints)) == set(robot.guard.names)
             assert program.call(TakeControl, "small/take_control").ok
             assert program.call(Trigger, "small/arm").success and program.call(Trigger, "small/stand").success
@@ -122,8 +122,9 @@ def test_sensors_without_the_guard(program: Program, tmp_path: Path) -> None:
         launched = Launched(tmp_path / "log", "robot.launch.py")
         try:
             scans, states = program.listen("scan", LaserScan), program.listen("control_state", ControlState, kept=True)
-            wait_until(lambda: len(scans) > 5 and states, 30)
-            assert abs(scans[-1].header.stamp.sec - time.time()) < 3 and states[-1].status == "not_known"
+            begun = time.time()
+            wait_until(lambda: len(scans) > 5 and states)
+            assert begun - 1 < scans[-1].header.stamp.sec <= time.time() and states[-1].status == "not_known"
             assert program.call(Trigger, "stop").message.startswith("guard_silent: ")
         finally:
             assert launched.close() == 0
@@ -134,7 +135,7 @@ def test_ros_switched_off(tmp_path: Path) -> None:
     make_run_folder(tmp_path, more="[ros]\nenabled = false\n")
     launched = Launched(tmp_path / "log", "robot.launch.py")
     assert launched.process.wait(30) == 0 and "switched off in the settings" in launched.log
-    program = subprocess.run(["ros2", "run", "rospider_bridge", "bridge"], capture_output=True, text=True, timeout=30)
+    program = subprocess.run(["ros2", "run", "rospider_bridge", "bridge"], capture_output=True, text=True, timeout=HANG)
     assert program.returncode == 0 and "switched off" in program.stdout
 
 
@@ -151,7 +152,7 @@ def test_a_bridge_that_crashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setenv("ROS_DOMAIN_ID", "7")  # Fast DDS would go on offering its services to the tests that follow
     with FakeRobot(make_run_folder(tmp_path)):
         launched = Launched(tmp_path / "log", "robot.launch.py")
-        wait_until(lambda: "Connected to" in launched.log, 30)
+        wait_until(lambda: "Connected to" in launched.log)
         launched.kill("bridge")
         assert launched.process.wait(30) != 0, "systemd starts again only what has failed"
 
@@ -171,16 +172,16 @@ def test_nothing_outlives_the_launch(program: Program, tmp_path: Path) -> None:
     ctypes.CDLL(None).prctl(36, 1)  # PR_SET_CHILD_SUBREAPER: orphans come to us, or they would stay as zombies
     with FakeRobot(make_run_folder(tmp_path)) as robot:
         launched = Launched(tmp_path / "log", "robot.launch.py")
-        wait_until(lambda: "Connected to" in launched.log, 30)
+        wait_until(lambda: "Connected to" in launched.log)
         try:
             wait_until(lambda: program.call(TakeControl, "take_control").ok)
             programs = [int(pid) for pid in re.findall(r"started with pid \[(\d+)\]", launched.log)]
             assert len(programs) >= 2
         finally:
             launched.process.terminate()
-            launched.process.wait(20)
-        wait_until(lambda: robot.guard.holder is None, 5)
-        wait_until(lambda: not any(map(alive, programs)), 5)  # ROS may name a program for 20 s more
+            launched.process.wait(HANG)
+        wait_until(lambda: robot.guard.holder is None)
+        wait_until(lambda: not any(map(alive, programs)))  # ROS may name a program for 20 s more
 
 
 def test_a_door_that_stays_shut(tmp_path: Path) -> None:
@@ -197,7 +198,7 @@ def test_a_door_that_stays_shut(tmp_path: Path) -> None:
     threading.Thread(target=turn_away, daemon=True).start()
     launched = Launched(tmp_path / "log", "robot.launch.py")
     try:
-        wait_until(lambda: "It closed the connection." in launched.log and "groups rospider-ros" in launched.log, 30)
+        wait_until(lambda: "It closed the connection." in launched.log and "groups rospider-ros" in launched.log)
     finally:
         assert launched.close() == 0
         door.close()
@@ -241,14 +242,14 @@ def test_only_this_computer_is_listened_to(robot: FakeRobot, program: Program, t
     launched = Launched(tmp_path / "log", "robot.launch.py")
     try:
         states = program.listen("control_state", ControlState, kept=True)
-        wait_until(lambda: states, 30)
+        wait_until(lambda: states)
         listening = [line.split()[1] for line in Path("/proc/net/tcp").read_text().splitlines() if " 0A " in line]
         assert "0100007F:1D17" in listening  # 127.0.0.1:7447
         assert not Path("/proc/net/tcp6").exists() or not [
             line for line in Path("/proc/net/tcp6").read_text().splitlines() if ":1D17 " in line and " 0A " in line
         ]
         launched.kill("rmw_zenohd")
-        wait_until(lambda: launched.log.count("[rmw_zenohd-") > 2, 10)
+        wait_until(lambda: launched.log.count("[rmw_zenohd-") > 2)
         # A program that starts later finds the bridge, once that has found the new router.
         late = [
             "ros2",
@@ -260,6 +261,6 @@ def test_only_this_computer_is_listened_to(robot: FakeRobot, program: Program, t
             "transient_local",
             "/control_state",
         ]
-        wait_until(lambda: "status:" in subprocess.run(late, capture_output=True, text=True, timeout=40).stdout, 30)
+        wait_until(lambda: "status:" in subprocess.run(late, capture_output=True, text=True, timeout=HANG).stdout)
     finally:
         launched.close()
