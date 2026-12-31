@@ -1,5 +1,20 @@
 import { expect, hide, hold, holdMouse, keepStanding, middle, shows, tap, test } from './setup.ts';
 
+test('taking control does not interrupt the video', async ({ page, open }) => {
+  const cameras: string[] = [];
+  page.on('websocket', (socket) => {
+    if (socket.url().includes('/sensors/camera')) cameras.push(socket.url());
+  });
+  await open('/drive', 'standing');
+  await expect(page.locator('.cam img')).toBeVisible();
+  await keepStanding(page);
+  await expect(page.getByRole('button', { name: 'Walk forward' })).toBeVisible();
+  // the next pictures have come: by then a new connection would have been opened
+  const before = await page.locator('.cam img').getAttribute('src');
+  await expect(page.locator('.cam img')).not.toHaveAttribute('src', before ?? '');
+  expect(cameras).toHaveLength(1);
+});
+
 test.describe('driving', () => {
   test.beforeEach(async ({ page, open }) => {
     await open('/drive', 'standing');
@@ -36,7 +51,7 @@ test.describe('driving', () => {
       await page.keyboard.down('w'); // Playwright sends these as repeats
       await page.waitForTimeout(30);
     }
-    expect(robot.status).toBe('moving');
+    await expect.poll(() => robot.stand.y).toBeGreaterThan(0.15); // one step is a third of that
     await page.keyboard.up('w');
     await expect.poll(() => robot.status).toBe('ready');
   });
