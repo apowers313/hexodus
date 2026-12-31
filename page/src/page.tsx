@@ -98,8 +98,9 @@ function usePath(): [string, (to: string) => void] {
   );
   const go = useCallback((to: string) => {
     if (to === location.pathname) return;
-    // choosing another servo on Legs is no step: Back leaves the screen, and does not go through every servo looked at
-    if (to.startsWith('/legs/') && location.pathname.startsWith('/legs')) history.replaceState(null, '', to);
+    // choosing another servo is no step: Back leaves the screen, and does not go through every servo looked at
+    const screen = /^\/(?:legs|arm)(?=\/)/.exec(to)?.[0];
+    if (screen && location.pathname.startsWith(screen)) history.replaceState(null, '', to);
     else history.pushState(null, '', to);
     dispatchEvent(new PopStateEvent('popstate'));
   }, []);
@@ -127,7 +128,7 @@ function Screen({ path }: { path: string }) {
       return <Camera />;
     case 'arm':
     case 'limb': // as the address was called before
-      return <Limb />;
+      return <Limb joint={rest} />;
     case 'legs':
       return <Legs joint={rest} />;
     case 'lidar':

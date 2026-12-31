@@ -1,10 +1,10 @@
 // The robot from above and its arm with every servo in the color of its temperature, and what the colors mean.
 import type { JointInfo } from '../contract/http.ts';
 import { type App, useApp } from './app.ts';
-import { BodyPicture, Degrees, type Heat, JAW, Servo } from './body.tsx';
+import { BodyPicture, LimbRow, type Look } from './body.tsx';
 import { Mark } from './buttons.tsx';
 import { bodyUnknown } from '../robot/words.ts';
-import { HEALTH_PERIOD, limbOf } from './values.tsx';
+import { HEALTH_PERIOD } from './values.tsx';
 
 /** A room; the scale ends where the first servo that may get hottest makes the robot lie down. */
 const COLD = 20;
@@ -25,56 +25,21 @@ export function colorOf(heat: number, hot: number): string {
 }
 
 /** By the name of the joint; a value that is not fresh is none. */
-export function heatsOf({ info, state, view }: Pick<App, 'info' | 'state' | 'view'>): Map<string, Heat> {
+export function heatsOf({ info, state, view }: Pick<App, 'info' | 'state' | 'view'>): Map<string, Look> {
   const hot = hottest(info.joints);
   return new Map(
     info.joints.map((joint, i) => {
       const heat = state?.temperature[i];
       const age = (state?.now ?? 0) - (state?.health_taken[i] ?? 0);
-      if (bodyUnknown(view) || typeof heat !== 'number' || age > 3 * HEALTH_PERIOD) return [joint.name, { text: '?' }];
+      if (bodyUnknown(view) || typeof heat !== 'number' || age > 3 * HEALTH_PERIOD)
+        return [joint.name, { text: '?', spoken: 'no data' }];
       const [warn, stop] = joint.temperature ?? [Infinity, Infinity];
       const level = heat >= stop ? 'warning' : heat >= warn ? 'caution' : undefined;
-      return [joint.name, { color: colorOf(heat, hot), text: String(Math.round(heat)), level }];
+      const text = String(Math.round(heat));
+      return [joint.name, { color: colorOf(heat, hot), text, spoken: `${text} C`, level }];
     }),
   );
 }
-const spoken = (heat: Heat | undefined) => (heat?.color ? `${heat.text} C` : 'no data');
-
-/** The servos of the arm in a row, from its base to the gripper. */
-function ArmRow({ heats }: { heats: Map<string, Heat> }) {
-  const app = useApp();
-  const arm = limbOf(app).map((l) => l.joint);
-  if (!arm.length) return null;
-  const step = 420 / Math.max(1, arm.length - 1);
-  const x = (i: number) => 36 + i * step;
-  const end = x(arm.length - 1);
-  return (
-    <button
-      type="button"
-      className="armrow"
-      aria-label={`Arm: ${arm.map((j) => `${j.title} ${spoken(heats.get(j.name))}`).join(', ')}`}
-      onClick={() => app.go('/arm')}
-    >
-      <b>Arm</b>
-      <svg className="body" viewBox="0 0 500 74" aria-hidden="true">
-        <path className="link" d={`M${x(0)} 32H${end}V44H${x(0)}Z`} />
-        <path className="jaw" transform={`translate(${end - 66} 38) rotate(-90)`} d={JAW} />
-        {arm.map((joint, i) => (
-          <g key={joint.name}>
-            <g transform={`translate(${x(i)} 38)`}>
-              <Servo x={0} look="" heat={heats.get(joint.name)} />
-            </g>
-            <Degrees x={x(i)} y={16} heat={heats.get(joint.name)} />
-            <text className="nm" x={x(i)} y={66} textAnchor="middle">
-              {joint.title}
-            </text>
-          </g>
-        ))}
-      </svg>
-    </button>
-  );
-}
-
 /** Servos with the same two limits, in the words of the page. */
 function groups({ info }: App): { limits: readonly [number, number]; who: string }[] {
   const found = new Map<string, { limits: readonly [number, number]; joints: JointInfo[] }>();
@@ -135,8 +100,13 @@ export function Temperatures() {
   const heats = heatsOf(app);
   return (
     <div className="heat">
-      {app.info.legs.length > 0 && <BodyPicture heats={heats} />}
-      <ArmRow heats={heats} />
+      {app.info.legs.length > 0 && <BodyPicture looks={heats} />}
+      {app.info.joints.some((j) => j.direct) && (
+        <div className="armrow">
+          <b>Arm</b>
+          <LimbRow looks={heats} />
+        </div>
+      )}
       <Legend />
     </div>
   );

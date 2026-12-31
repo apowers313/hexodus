@@ -9,6 +9,7 @@ import {
   deg,
   faultCount,
   type Level,
+  numbered,
   other,
   stateWords,
   isDown,
@@ -324,7 +325,7 @@ function useAbout(topic: Topic): About {
       return [
         servosName(app),
         heatText(app, i),
-        `The warmest motor: ${joint.title}${joint.servo === undefined ? '' : ` (servo ${joint.servo})`}.${rule ?? ''}`,
+        `The warmest motor: ${numbered(joint)}.${rule ?? ''}`,
         `Each servo is read every ${HEALTH_PERIOD} s. ${ago(now - (state?.health_taken[i] ?? 0))}`,
         `/legs/${joint.name}`,
       ];

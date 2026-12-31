@@ -59,7 +59,8 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/camera', 'noVideo', 'The sensor is not connected.'],
   ['/arm', 'lying', 'Wrist turn'],
   ['/arm', 'standing', 'Straight up', keepStanding],
-  ['/arm', 'wrist', 'Caution', keepStanding],
+  ['/arm', 'wrist', 'Servo 22, wrist tilt', keepStanding],
+  ['/arm/gripper', 'lying', 'Servo 24, gripper'],
   ['/arm', 'other', 'Take control'],
   ['/arm', 'stopped', 'Turn off motors...'],
   ['/legs', 'lying', 'Moves between'],
@@ -135,26 +136,6 @@ test('Legs opens the warmest servo, or the one with a fault, and stays with it',
   await expect(opened).toHaveAttribute('aria-label', /^Right middle knee/);
 });
 
-test('a click on a servo in the drawing opens that servo', async ({ page, open, server }) => {
-  await open('/legs', 'lying');
-  const { legs, joints } = server.robot.info;
-  const drawn = page.locator('.bodybox .leg');
-  await expect(drawn).toHaveCount(legs.length);
-  for (let l = 0; l < legs.length; l++)
-    for (let k = 0; k < 3; k++) {
-      const box = await drawn.nth(l).locator('.sv circle').nth(k).boundingBox();
-      if (!box) throw new Error('no servo');
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      const title = joints.find((j) => j.name === legs[l]?.joints[k])?.title ?? '';
-      await expect(page.getByRole('heading', { name: title })).toBeVisible();
-      await expect(drawn.nth(l).locator('.sv').nth(k)).toHaveClass(/sel/);
-    }
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Home').click();
-  const knee = await drawn.first().locator('.sv circle').nth(2).boundingBox();
-  if (!knee) throw new Error('no servo');
-  await page.mouse.click(knee.x + knee.width / 2, knee.y + knee.height / 2);
-  await expect(page.getByRole('heading', { name: 'Left front knee' })).toBeVisible();
-});
 test('Temperatures shows every servo by color, number and sign', async ({ page, open, server }) => {
   const { robot } = server;
   await open('/', 'lying');
@@ -164,30 +145,25 @@ test('Temperatures shows every servo by color, number and sign', async ({ page, 
   robot.heat('lm_upper', 71);
   robot.heat('rr_lower', 81);
   robot.heat('limb_elbow', 56); // the servos at the end of the arm may get less hot
-  const servo = (joint: string) => {
-    const [l, k] = robot.info.legs.flatMap((leg, at) => {
-      const n = leg.joints.indexOf(joint);
-      return n < 0 ? [] : [[at, n] as const];
-    })[0] ?? [0, 0];
-    return page.locator('.bodybox .leg').nth(l).locator('.sv rect').nth(k);
-  };
-  const number = page.locator('.heat .deg');
-  await expect(number).toHaveCount(24);
-  await expect(page.locator('.heat .deg.warning')).toHaveText('81');
-  await expect(page.locator('.bodybox .deg.caution')).toHaveText('71');
-  await expect(page.locator('.armrow .deg.caution')).toHaveText('56');
-  await expect(servo('lf_hip')).toHaveCSS('fill', 'rgb(44, 95, 168)');
-  await expect(servo('rr_lower')).toHaveCSS('fill', 'rgb(201, 32, 31)');
-  await expect(page.getByRole('button', { name: /^Arm: Base turn 50 C, .*Elbow 56 C/ })).toBeVisible();
+  const button = (name: string | RegExp) => page.locator('.heat').getByRole('button', { name });
+  await expect(page.locator('.heat .said')).toHaveCount(24);
+  await expect(page.locator('.heat .said.warning')).toHaveText('81');
+  await expect(page.locator('.bodybox .said.caution')).toHaveText('71');
+  await expect(page.locator('.armrow .said.caution')).toHaveText('56');
+  const disc = (n: number) => page.locator('.heat .sv').filter({ has: page.getByText(String(n), { exact: true }) }).locator('.disc'); // prettier-ignore
+  await expect(disc(5)).toHaveCSS('fill', 'rgb(44, 95, 168)');
+  await expect(disc(14)).toHaveCSS('fill', 'rgb(201, 32, 31)');
+  await expect(button('Servo 5, left front hip, 20 C')).toBeVisible();
+  await expect(button(/^Servo 21, elbow, 56 C/)).toBeVisible();
   // the choice stays, and a click opens the servo
   await page.getByRole('navigation', { name: 'Screens' }).getByText('Log').click();
   await page.goBack();
-  await servo('rr_lower').click({ force: true });
-  await expect(page.getByRole('heading', { name: 'Right rear knee' })).toBeVisible();
+  await button(/^Servo 14, /).click();
+  await expect(page.getByRole('heading', { name: 'Servo 14, right rear knee' })).toBeVisible();
   await page.goBack();
   // no value is no color
   robot.info.joints.forEach((_, i) => (robot.temperature[i] = null));
-  await expect(page.locator('.heat .deg').first()).toHaveText('?');
+  await expect(page.locator('.heat .said').first()).toHaveText('?');
   await expect(page.locator('.heat .sv.unknown')).toHaveCount(24);
 });
 test("the browser's Back goes through the screens", async ({ page, open }) => {
@@ -211,6 +187,11 @@ test("the browser's Back goes through the screens", async ({ page, open }) => {
   // looking at one servo after the other is no step
   await nav.getByText('Legs', { exact: true }).click();
   for (const k of [0, 4, 8, 12, 17]) await page.locator('.cell').nth(k).click();
+  await page.goBack();
+  await at('Drive');
+  await nav.getByText('Arm', { exact: true }).click();
+  for (const k of [0, 2, 5]) await page.locator('.cell').nth(k).click();
+  await expect(page).toHaveURL(/\/arm\/gripper$/);
   await page.goBack();
   await at('Drive');
   // what is open closes, and what moves is let go

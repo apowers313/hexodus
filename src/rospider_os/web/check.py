@@ -17,7 +17,7 @@ from rospider_os.messages import Refusal
 from rospider_os.messages.guard import State
 from rospider_os.messages.http import CheckItem, CheckReport
 from rospider_os.robotfile import RobotFile
-from rospider_os.robotfile.model import Sensor
+from rospider_os.robotfile.model import Joint, Sensor
 from rospider_os.settings import Joined
 from rospider_os.web.computer import read_only, wall_time
 from rospider_os.web.guard import Shared
@@ -45,9 +45,14 @@ def _not_checked(name: str, title: str, text: str) -> CheckItem:
     return CheckItem(name=name, title=title, text=text)
 
 
+def _numbered(joint: Joint) -> str:
+    """The joint and its servo, for somebody who looks for it on the robot."""
+    return joint.title if joint.number is None else f"{joint.title} (servo {joint.number})"
+
+
 def guard_items(state: State, robot: RobotFile, joined: Joined) -> Iterator[CheckItem]:
     """What the state of the guard tells."""
-    titles = {joint.name: joint.title for joint in robot.joint}
+    titles = {joint.name: _numbered(joint) for joint in robot.joint}
     codes = {warning.code for warning in state.warnings}
     known = state.status != "not_known"
     yield _item("board", "Control board", None if known else "The control board does not answer.", "Answers.", _CABLE)
@@ -86,7 +91,7 @@ def _calibration(joined: Joined, robot: RobotFile, state: State | None) -> Check
         fix = "The robot works without it. Set level again if you had done so, or delete calibration.toml."
         return _item("calibration", "Calibration", "The file is damaged and not in use.", "", fix)
     other = {w.part for w in state.warnings if w.code == "servo_exchanged"} if state else set[str | None]()
-    wrong = ", ".join(j.title for j in robot.joint if j.name in other)
+    wrong = ", ".join(_numbered(j) for j in robot.joint if j.name in other)
     text = f"Another servo than the one calibrated: {wrong}." if wrong else None
     used = joined.tilt or any(j.calibrated for j in joined.joint.values())
     good = "In use." if used else "None. The robot does not need one."

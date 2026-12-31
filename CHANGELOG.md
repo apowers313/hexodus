@@ -10,7 +10,7 @@ The first release, 0.1.0.
 
 - A safety program that checks every movement, stops the robot, and lets it lie down before servos get too hot or the battery is empty.
 - Walking, an arm with gripper, and own gaits.
-- A web page to drive, see and update the robot.
+- A web page to drive, see and update the robot. Its drawings show every servo where it is, with its number.
   - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
   - Home shows the temperature of every servo in color, under **Temperatures**.
   - A click on a servo in the drawing selects that servo. Back leaves **Legs** at once.

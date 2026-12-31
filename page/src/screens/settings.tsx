@@ -3,7 +3,7 @@ import { type SubmitEvent, type ReactNode, useCallback, useEffect, useState } fr
 import type { CheckReport, SettingsReport, UpdateStatus } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import { api, Refused } from '../robot/api.ts';
-import { deg, isDown, lost, sentence, tiltOf } from '../robot/words.ts';
+import { deg, isDown, lost, numbered, sentence, tiltOf } from '../robot/words.ts';
 import { type App, useApp } from '../ui/app.ts';
 import { LieButton, TakeButton } from '../ui/banner.tsx';
 import { Button, LinkRow, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
@@ -286,7 +286,7 @@ function Rules() {
         {speed && <Row label="Top speed sideways">{speed[1].toFixed(2)} m/s</Row>}
         {speed && <Row label="Top turning speed">{deg(speed[2])} deg/s</Row>}
         {info.joints.map((j) => (
-          <Row key={j.name} label={j.title}>
+          <Row key={j.name} label={numbered(j)}>
             {deg(j.limits[0])} to {deg(j.limits[1])} deg
           </Row>
         ))}

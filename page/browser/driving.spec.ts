@@ -368,7 +368,7 @@ test('opens and closes the gripper from its row of the table', async ({ page, op
   const { robot } = server;
   await open('/arm', 'standing');
   await keepStanding(page);
-  await expect(page.getByRole('row', { name: 'Gripper' }).getByRole('button')).toHaveText(['Close', 'Open']);
+  await expect(page.getByRole('row', { name: 'Gripper' }).locator('.act button')).toHaveText(['Close', 'Open']);
   const at = () => robot.measured[robot.index('gripper')] ?? 0;
   for (const [name, way] of [
     ['Gripper, open', 1],
