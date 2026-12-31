@@ -18,7 +18,8 @@ for (const [screen, group, first, last] of [
         const servo = drawing.getByRole('button', { name: new RegExp(`^Servo ${n},`) });
         const box = await servo.boundingBox();
         if (!box) throw new Error(`servo ${n} is not drawn`);
-        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
+        // Firefox gives 23.99998 for 24
+        expect(Number(Math.min(box.width, box.height).toFixed(3))).toBeGreaterThanOrEqual(24);
         // in the middle and near the rim, where a neighbor may be close
         for (const [x, y] of [
           [0.5, 0.5],
