@@ -1,6 +1,6 @@
 // The meters of the robot's computer in words: a few for everybody, the rest for finding a fault.
 import type { Meters, RobotInfo } from '../contract/http.ts';
-import { count, readable } from './words.ts';
+import { count, numbered, readable } from './words.ts';
 
 export interface Meter {
   key: string;
@@ -292,10 +292,9 @@ export function moreMeters(m: Meters, info: RobotInfo): Group[] {
         .slice(0, MOST_SERVOS)
         .map(([name, lost]): Meter => {
           const joint = info.joints.find((j) => j.name === name);
-          const title = joint?.title ?? readable(name);
           return {
             key: `lost ${name}`,
-            name: joint?.servo === undefined ? title : `${title} (servo ${joint.servo})`,
+            name: joint ? numbered(joint) : readable(name),
             value: count(lost, 'lost answer', 'lost answers'),
             what: 'Questions that this servo did not answer.',
             from: 'Counted by the safety program since it started.',

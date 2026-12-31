@@ -9,6 +9,9 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).
 
+- The arm can be steered into a leg, the body or the lidar by a program. The controls of the page look out for that; the safety program knows only the limits of each joint.
+- In a million hostile commands to the safety program, one joint once got a target two steps on instead of one. The cause is not known.
+
 ## Switching off
 
 - Tests that cut the power of an emulated computer: start the Nano's kernel with an Ubuntu disk in QEMU, do something, end QEMU hard, start again and look. Tried by hand on 2026-12-31, about a minute for each start. The present tests stop a program between two steps, and cannot see content that never reached the card.
@@ -73,6 +76,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Walk a distance, turn by an angle, and walk a number of steps, beside walking for a time. In the Python library, and from there for ROS and the assistant.
   - Distance and angle first: the time follows from the speed. The answer says how far the robot went by calculation; a foot that slips is not noticed.
   - One step means that every leg has moved once. The walking program has to count, and to come to rest after the last one.
+- **Media** renews its list by itself when another page or a program has added a picture.
 - More meters, each left out for a reason:
   - Memory that the GPU uses: only the administrator may read it, and it is part of the computer's memory.
   - Wear of the memory card: these cards do not tell it. The page shows how much is written instead.

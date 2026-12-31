@@ -12,7 +12,7 @@ for programs and degrees on the page. "--" means: not there, and the last table 
 | Battery: charge in percent, about | bar, Home, Sensors | `state.battery.charge` | `State.battery.charge` | `battery_state`, `percentage`, from 0 to 1 as ROS counts | `get_state` | -- |
 | Battery: volts | Home, Sensors | `state.battery.voltage`; `judged`: mean of 10 s | `State.battery.voltage` | `battery_state`, `voltage` | `get_state` | -- |
 | Each servo: angle | Legs, Arm | `state.measured` | `State.joints.measured` | `joint_states` | -- | `Observation.measured` |
-| Each servo: temperature, volts | Legs; for the arm the temperature, under Arm | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
+| Each servo: temperature, volts | Legs, Arm; the temperatures of all on Home | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
 | Lidar | Lidar, Drive | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
 | Camera: color, gray, depth, features | Camera, Drive | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
 | Wi-Fi: name, dBm, bars from 1 to 4 | bar, Home, Sensors | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
