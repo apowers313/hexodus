@@ -354,6 +354,7 @@ async def test_bad_viewers_take_nothing_from_a_good_one() -> None:
         key = {"Authorization": f"Bearer {robot.key}"}
         web = robot.programs["web"]
         assert web.pid
+        alone = await good()
         async with weak_network(robot.port, 10_000) as port:
             others = [
                 asyncio.create_task(work)
@@ -365,7 +366,8 @@ async def test_bad_viewers_take_nothing_from_a_good_one() -> None:
             for task in others:
                 task.cancel()
             await asyncio.gather(*others, return_exceptions=True)
-        print(seen, slow)
+        for name in SENSORS:  # shares of what was made: a slow computer makes less, alone and together
+            assert saw(seen, name) > saw(alone, name) / 2, (alone, seen)
         assert saw(seen, "camera") > 2 * (len(slow) - 1) / (slow[-1] - slow[0]), (seen, slow)  # the weak one lost some
         assert use(web.pid).memory / MIB < CEILINGS["web"] / 2  # one set for each viewer, at most
         undisturbed(robot)
