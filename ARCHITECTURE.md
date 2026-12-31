@@ -708,7 +708,7 @@ sequenceDiagram
   Note over G1: crash. Servos finish at most 100 ms, then hold,<br/>perhaps with three feet in the air
   G2->>B: read all joints. Sends no target
   G2->>V: what was going on?
-  alt walking less than 5 s ago, every joint within its keep_within of the last target (10.3), no person's stop
+  alt walking less than 5 s ago, every joint where arming would keep its last target (10.3, rule 2), no person's stop
     G2->>V: delete the notes on this ending
     G2->>B: the chime "about to move", 0.5 s later the stored ending: feet down
   else anything does not fit
@@ -841,8 +841,9 @@ stateDiagram-v2
 **Finer rules, each closing a known trap** (record [0004](docs/decisions/0004-what-stop-and-lie-down-do.md)):
 
 1. **No target is sent while limp or disarmed.** By the maker's examples a target makes a limp servo hold again (read, not tried). While limp, the driver only reads. Exceptions: an ending, also the stored one of 9.6; lying down; and what 10.4 does with a joint far from its target.
-2. **Arming** reads all joints first. A joint within its `keep_within` of the last target keeps that target (0.02 rad, about 1.2 degrees, unless the robot file says more); otherwise the measured position becomes the
-   target. Always taking the measurement would let the body sag a little with every arming. All joints answer, and stand inside their limits, or arming is refused and the joint named; rule 9 says when one may be outside. A limp joint must be read twice at the same place, because the arm still falls for a moment after a lie-down, and a target where it was would pull it back with full force.
+2. **Arming** reads all joints first. A joint that was told to hold and holds keeps its last target, unless it stands farther from it than `blocked_at` (0.087 rad, 5 degrees) or was found blocked. A limp one keeps it only within its
+   `keep_within` (0.02 rad, about 1.2 degrees, unless the robot file says more). For every other joint, and for all after a restart of the guard, the measured position becomes the target. A servo that carries weight gives way: on the floor one stood 0.04 rad from its target at the median and 0.070 at most, and the elbow of the arm 0.038 in the air
+   (measured on a robot, 2026-12-31). Taking that for the new target would let the body sink with every arming, and it did until then. A joint that a hand holds away by less than `blocked_at` goes on pushing, as it did before arming. All joints answer, and stand inside their limits, or arming is refused and the joint named; rule 9 says when one may be outside. A limp joint must be read twice at the same place, because the arm still falls for a moment after a lie-down, and a target where it was would pull it back with full force.
 3. **In Settling, whatever the cause, a plan may improve the ending but not lengthen it.** The latest end time is fixed when Settling begins, and motion receives it as `end_by`.
 4. **A person's Stop is respected longer than others.** After it the robot does not lie down merely because nobody is there. Only heat and battery may move it, after 5 s of
    sound. If a person stops *that* lie-down, perhaps because a hand is caught, the robot holds and does not try again by itself. It says when the servos will probably let go,

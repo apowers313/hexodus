@@ -30,6 +30,9 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## To measure on the robot
 
+- How far each leg servo stands from its target on the floor, also after an hour of standing and with a low battery. Up to `blocked_at`, 0.087 rad, arming keeps the target; 0.070 was the most seen. Look on the **Legs** screen before a Stop, and again after **Clear stop** and arming: no target may have moved.
+- Whether a restarted safety program finishes a step on the floor, with a foot in the air: end `rospider-guard` hard while the robot walks. Tried only in the simulator. Restarted while the robot stands, it knows no targets: then the next arming takes the joints where they are, and the body sinks once by what the servos give way. Measure whether that is worth keeping the targets.
+- Whether every leg goes back to its target after button K2 was held for a moment, on the stand. A joint that K2 left less than `blocked_at` from its target gets that target again only while another one is farther away; arming keeps it as it is.
 - How long the camera needs from the exposure to the picture in the computer: a running clock in the picture. Until it is subtracted in `camera/sources/aurora930/adapter.cpp`, `taken` of a picture is the time of its arrival.
 - How long `ros2 launch` needs until the ROS bridge runs, on a busy computer. Then the bridge can have a watchdog of systemd like the other programs. Until then a bridge that hangs loses control, so the robot settles, but only **Restart programs** or the administrator starts it again.
 - Whether the walking program is ever silent for more than a moment under full load. After 10 s systemd ends it.

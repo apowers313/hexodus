@@ -31,6 +31,7 @@ class TestBoard final : public BoardDriver {
  public:
   struct Servo {
     double angle = 0, goal = 0;
+    double sag = 0;  // how far below its goal a load keeps it
     bool holding = false, silent = false, blocked = false;
     double temperature = 30, voltage = 11.5;
     bool no_temperature = false;

@@ -2,6 +2,7 @@
 #include <doctest.h>
 
 #include <cmath>
+#include <utility>
 
 #include "errors.hpp"
 #include "world.hpp"
@@ -91,15 +92,45 @@ TEST_CASE("arming keeps the last target of a joint that sagged a little") {
   world.page.tell({{"t", "release"}});
   world.run(0.2);
   CHECK(world.status() == "watching");
-  world.board.servos[1].goal = world.board.servos[1].angle = -0.015;  // sagged
-  world.board.servos[2].goal = world.board.servos[2].angle = -0.05;   // was moved
-  world.run(1);
+  world.board.servos[1].sag = 0.015;
+  world.board.servos[2].blocked = true;
+  world.board.servos[2].angle = -0.15;  // something holds it far away
+  world.run(0.5);
   world.page.lease.clear();
   world.page.take();
   world.page.arm();
   world.run(0.1);
   CHECK(world.page.state()["commanded"][1].get<double>() == doctest::Approx(0));
-  CHECK(world.page.state()["commanded"][2].get<double>() == doctest::Approx(-0.05));
+  CHECK(world.page.state()["commanded"][2].get<double>() == doctest::Approx(-0.15));
+}
+
+TEST_CASE("a robot whose servos give way under its weight does not sink with every Stop, Clear stop and arming") {
+  Walking world;
+  // The hand is limp and was turned: a servo that does not hold is held where it is found.
+  world.page.tell({{"t", "stop"}});
+  world.run(0.3);
+  const json code = world.page.ask({{"t", "motors_off"}, {"joints", {"hand"}}})["code"];
+  REQUIRE(world.page.ask({{"t", "motors_off"}, {"joints", {"hand"}}, {"code", code}})["ok"] == true);
+  world.board.servos[3].angle += 0.05;
+  const double found = world.board.servos[3].angle;
+  // On a real floor the load is uneven: one stood 0.04 rad below its target and at times 0.070, others 0.006.
+  const std::vector<double> sags = {0.070, 0.040, 0.006};
+  for (JointIndex j = 0; j < 3; ++j) world.board.servos[j].sag = sags[j];
+  for (int i = 0; i < 6; ++i) {
+    world.page.tell({{"t", "stop"}});
+    world.run(1);
+    const auto id = world.page.next_id;
+    world.page.ask({{"t", "clear_stop"}});
+    REQUIRE(world.until([&] { return !world.page.result(id).is_null(); }));
+    world.page.lease = world.page.result(id)["lease"];
+    world.page.arm();
+    world.wish_for(world.page, 0.3, json::object());
+    for (JointIndex j = 0; j < 3; ++j) {
+      CHECK(world.page.state()["commanded"][j].get<double>() == doctest::Approx(0));
+      CHECK(world.board.servos[j].angle == doctest::Approx(-sags[j]));
+    }
+    CHECK(world.page.state()["commanded"][3].get<double>() == doctest::Approx(found));
+  }
 }
 
 TEST_CASE("a servo that was silent missed its targets: it is held where it is found, and is not called blocked") {
@@ -709,7 +740,9 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
   const auto folder = std::filesystem::path(ROSPIDER_ROOT) / "tmp/guard/notes";
   std::filesystem::remove_all(folder);
   std::filesystem::create_directories(folder);
-  World world(test_robot(), test_settings(), folder);
+  json file = test_robot();
+  for (json& joint : file["joint"]) joint["speed"] = 1.5;  // in one round less than a servo may give way
+  World world(file, test_settings(), folder);
   world.start();
   world.start_motion();
   TestClient page = world.new_page();
@@ -734,6 +767,22 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
     world.run(3);
     CHECK(page.state()["status"] == "watching");
     CHECK(world.board.moves.size() == moves);
+  }
+  SUBCASE("walking, with servos that give way under the weight") {
+    TestBoard::Servo& leg = world.board.servos[0];
+    double before = 0;
+    const auto rises = [&] {  // away from where the weight draws it, so the first step of the ending is the longest
+      page.tell({{"t", "wish"}, {"velocity", {0.1, 0.0, 0.0}}});
+      return std::exchange(before, leg.goal) < leg.goal - 0.01 && leg.goal < -0.05;
+    };
+    REQUIRE(world.until(rises, 5));
+    for (TestBoard::Servo& servo : world.board.servos) servo.sag = 0.070;
+    world.start();
+    page = world.new_page();
+    REQUIRE(world.until([&] { return page.state()["status"] == "settling"; }));
+    REQUIRE(world.until([&] { return page.state()["status"] == "watching"; }, 3));
+    CHECK(leg.goal == doctest::Approx(0));
+    CHECK_FALSE(page.state().contains("last_stop"));  // no target was one that the last check had to change
   }
   SUBCASE("walking, too long ago") {
     world.wish_for(page, 1.3, {{"velocity", {0.1, 0.0, 0.0}}});

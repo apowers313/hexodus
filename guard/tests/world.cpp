@@ -163,7 +163,7 @@ void TestBoard::pass(double seconds, EventSink& out) {
     if (power == Supply::off) servo.holding = false;
     if (!servo.holding || servo.blocked) continue;
     const double step = 6.0 * seconds;
-    servo.angle += std::clamp(servo.goal - servo.angle, -step, step);
+    servo.angle += std::clamp(servo.goal - servo.sag - servo.angle, -step, step);
   }
   if (silent || !opened) {
     answers_.clear();
