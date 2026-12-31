@@ -58,6 +58,13 @@ def test_the_same_points_as_on_the_page(served: FakeRobot) -> None:
     assert not any(own(body, *given["things"], **given["angles"]))
 
 
+def test_parts_of_the_real_robot_are_thick(served: FakeRobot) -> None:
+    given = json.loads((TREE / "tests/own_body.json").read_text(encoding="ascii"))["real"]["moments"]
+    outline = json.loads((TREE / "robots/rospider/robot.json").read_text(encoding="ascii"))["body"]["outline"]
+    body = OwnBody(outline, served.urdf)
+    assert [all(own(body, *moment["own"], **moment["angles"])) for moment in given] == [True] * 7
+
+
 def test_a_link_behind_a_joint_that_follows_another() -> None:
     given = json.loads((TREE / "tests/own_body.json").read_text(encoding="ascii"))["follower"]
     body = OwnBody([], "".join(given["urdf"]))
@@ -73,9 +80,10 @@ def test_nearest_leaves_the_robot_out() -> None:
 
 
 def test_a_scan_knows_where_the_legs_are_now(served: FakeRobot) -> None:
-    """A thing at the place of a raised leg is taken for the leg, and only then."""
+    """A thing at the place of a leg is taken for the leg, and not while that leg is turned away."""
     given = json.loads((TREE / "tests/own_body.json").read_text(encoding="ascii"))
     served.near = angle, _ = given["own"][1]
+    served.q["lf_hip"] = -0.6
     with Robot() as robot:
         assert not robot.lidar.scan().own.any()
         served.call(lambda: served.q.update(given["angles"]))

@@ -5,8 +5,8 @@ import math
 from typing import Any
 
 import pytest
-from rospider_bridge.drive import FRESH, REPEAT, Driver, Movement, Outcome, Tolerance, Walk
 
+from rospider_client.moving import FRESH, REPEAT, Driver, Movement, Outcome, Tolerance, Walk
 from rospider_client.path import JointPath
 from rospider_os import robotfile
 from rospider_os.messages.guard import Keep, Pose, Result, State, Wish
@@ -22,7 +22,7 @@ class Rounds:
 
     def __init__(self) -> None:
         self.hints: list[str] = []
-        self.driver = Driver(ROBOT, self.hints.append)
+        self.driver = Driver(ROBOT.joints, self.hints.append)
         self.driver.client, self.driver.lease = 7, "abcdef"
         self.joints = dict.fromkeys(NAMES, 0.0)
         self.number, self.now = 0, 100.0
@@ -51,7 +51,8 @@ class Rounds:
 
     def answer(self, wish: Wish | Keep | None, **fields: Any) -> None:
         assert isinstance(wish, Wish)
-        assert self.driver.answered(Result(t="result", now=self.now, id=wish.id, **({"ok": True} | fields)))
+        given: dict[str, Any] = {"ok": True} | fields
+        assert self.driver.answered(Result(t="result", now=self.now, id=wish.id, **given))
 
 
 @pytest.fixture

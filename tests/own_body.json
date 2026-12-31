@@ -9,7 +9,103 @@
     [0, 0.03], [1.2, 0.147], [1.16, 0.152], [1.13, 0.145], [1.06, 0.136], [1.03, 0.146], [-1.91, 0.182],
     [-1.94, 0.201], [-1.98, 0.198]
   ],
-  "things": [[0, 0.09], [0.3, 0.12], [1.1, 0.23], [-1.94, 0.3]],
+  "things": [[0, 0.09], [0.3, 0.12], [1.1, 0.26], [-1.94, 0.3]],
+  "real": {
+    "what": "Moments of a ROSpider: its measured angles, and only those hits on its own legs that lie more than 0.05 m from the middle line of a part. It walked in six, on 2026-12-31. In the last, of 2026-12-30, it stood, and the hits lie up to 0.084 m from that line.",
+    "moments": [
+      {
+        "angles": {
+          "lf_hip": 0.247, "lf_upper": 0.746, "lf_lower": -0.632, "lm_hip": -0.05, "lm_upper": 0.75, "lm_lower": -0.666,
+          "lr_hip": -0.163, "lr_upper": 0.993, "lr_lower": -0.855, "rf_hip": -0.331, "rf_upper": 0.758,
+          "rf_lower": -0.721, "rm_hip": 0.134, "rm_upper": 0.741, "rm_lower": -0.666, "rr_hip": 0.218,
+          "rr_upper": 0.746, "rr_lower": -0.649, "limb_yaw": 0.004, "limb_shoulder": 1.659, "limb_elbow": -1.872,
+          "limb_wrist": -1.395, "limb_roll": -0.004, "gripper": -0.281
+        },
+        "own": [
+          [-0.932, 0.142], [-0.944, 0.136], [-0.957, 0.127], [-0.969, 0.107], [-0.982, 0.099], [-0.994, 0.097],
+          [-1.007, 0.095], [-1.019, 0.095], [-1.032, 0.094], [-1.044, 0.093], [-1.057, 0.092], [-1.919, 0.125],
+          [-1.931, 0.124], [-1.944, 0.119], [-1.956, 0.106]
+        ]
+      },
+      {
+        "angles": {
+          "lf_hip": 0.26, "lf_upper": 0.808, "lf_lower": -0.658, "lm_hip": 0.105, "lm_upper": 1.051, "lm_lower": -0.775,
+          "lr_hip": -0.272, "lr_upper": 0.754, "lr_lower": -0.624, "rf_hip": -0.235, "rf_upper": 0.984,
+          "rf_lower": -0.834, "rm_hip": -0.004, "rm_upper": 0.775, "rm_lower": -0.666, "rr_hip": 0.31,
+          "rr_upper": 0.762, "rr_lower": -0.628, "limb_yaw": -0.008, "limb_shoulder": 1.659, "limb_elbow": -1.835,
+          "limb_wrist": -1.395, "limb_roll": 0.0, "gripper": 0.36
+        },
+        "own": [
+          [1.965, 0.111], [1.953, 0.112], [1.94, 0.129], [1.915, 0.104], [-1.947, 0.095], [-1.96, 0.095]
+        ]
+      },
+      {
+        "angles": {
+          "lf_hip": 0.038, "lf_upper": 0.754, "lf_lower": -0.544, "lm_hip": 0.306, "lm_upper": 0.871,
+          "lm_lower": -0.641, "lr_hip": -0.364, "lr_upper": 0.813, "lr_lower": -0.787, "rf_hip": -0.507,
+          "rf_upper": 0.821, "rf_lower": -0.842, "rm_hip": 0.197, "rm_upper": 0.762, "rm_lower": -0.666,
+          "rr_hip": 0.239, "rr_upper": 0.792, "rr_lower": -0.691, "limb_yaw": 0.0, "limb_shoulder": 0.917,
+          "limb_elbow": -1.567, "limb_wrist": -1.474, "limb_roll": 0.046, "gripper": -0.272
+        },
+        "own": [
+          [-0.928, 0.125], [-0.941, 0.12], [-0.953, 0.119], [-0.966, 0.118], [-0.978, 0.118], [-0.99, 0.116],
+          [-1.003, 0.112], [-1.015, 0.11], [-1.028, 0.109], [-1.04, 0.109], [-1.053, 0.109], [-1.065, 0.109],
+          [-1.077, 0.109], [-1.09, 0.109], [-1.983, 0.105]
+        ]
+      },
+      {
+        "angles": {
+          "lf_hip": 0.256, "lf_upper": 0.959, "lf_lower": -0.838, "lm_hip": -0.075, "lm_upper": 0.771,
+          "lm_lower": -0.679, "lr_hip": -0.113, "lr_upper": 0.8, "lr_lower": -0.624, "rf_hip": -0.176,
+          "rf_upper": 0.766, "rf_lower": -0.637, "rm_hip": -0.126, "rm_upper": 0.896, "rm_lower": -0.683,
+          "rr_hip": 0.293, "rr_upper": 0.779, "rr_lower": -0.758, "limb_yaw": 0.0, "limb_shoulder": 0.917,
+          "limb_elbow": -1.571, "limb_wrist": -1.474, "limb_roll": 0.046, "gripper": -0.272
+        },
+        "own": [
+          [-1.864, 0.187], [-1.877, 0.177], [-1.889, 0.176], [-1.902, 0.17], [-1.914, 0.168], [-1.939, 0.101],
+          [-1.952, 0.122], [-1.964, 0.133], [-1.976, 0.143]
+        ]
+      },
+      {
+        "angles": {
+          "lf_hip": 0.222, "lf_upper": 0.75, "lf_lower": -0.649, "lm_hip": -0.281, "lm_upper": 0.754, "lm_lower": -0.67,
+          "lr_hip": -0.042, "lr_upper": 0.771, "lr_lower": -0.716, "rf_hip": -0.335, "rf_upper": 0.855,
+          "rf_lower": -0.741, "rm_hip": 0.084, "rm_upper": 0.746, "rm_lower": -0.666, "rr_hip": -0.042,
+          "rr_upper": 0.775, "rr_lower": -0.779, "limb_yaw": 0.004, "limb_shoulder": 0.917, "limb_elbow": -1.579,
+          "limb_wrist": -1.474, "limb_roll": 0.046, "gripper": -0.272
+        },
+        "own": [
+          [1.925, 0.094], [1.912, 0.096], [1.9, 0.099], [1.887, 0.101], [-0.892, 0.138], [-0.905, 0.129],
+          [-0.917, 0.127], [-0.93, 0.119], [-0.942, 0.11], [-0.955, 0.108], [-0.967, 0.105], [-0.98, 0.103],
+          [-1.952, 0.133], [-1.964, 0.12], [-1.977, 0.111]
+        ]
+      },
+      {
+        "angles": {
+          "lf_hip": 0.189, "lf_upper": 0.754, "lf_lower": -0.687, "lm_hip": 0.084, "lm_upper": 0.951,
+          "lm_lower": -0.712, "lr_hip": -0.289, "lr_upper": 0.771, "lr_lower": -0.754, "rf_hip": -0.222,
+          "rf_upper": 0.934, "rf_lower": -0.88, "rm_hip": 0.042, "rm_upper": 0.75, "rm_lower": -0.674, "rr_hip": 0.113,
+          "rr_upper": 0.796, "rr_lower": -0.7, "limb_yaw": 0.004, "limb_shoulder": 0.917, "limb_elbow": -1.579,
+          "limb_wrist": -1.474, "limb_roll": 0.05, "gripper": -0.272
+        },
+        "own": [
+          [1.953, 0.109], [1.94, 0.101], [1.928, 0.1], [1.915, 0.135], [1.903, 0.112]
+        ]
+      },
+      {
+        "angles": {
+          "lf_hip": 0.121, "lf_upper": 0.754, "lf_lower": -0.687, "lm_hip": 0.004, "lm_upper": 0.762,
+          "lm_lower": -0.683, "lr_hip": -0.13, "lr_upper": 0.758, "lr_lower": -0.683, "rf_hip": -0.117,
+          "rf_upper": 0.75, "rf_lower": -0.687, "rm_hip": -0.004, "rm_upper": 0.75, "rm_lower": -0.687, "rr_hip": 0.126,
+          "rr_upper": 0.758, "rr_lower": -0.687, "limb_yaw": 0.004, "limb_shoulder": 0.913, "limb_elbow": -1.592,
+          "limb_wrist": -1.483, "limb_roll": 0.0, "gripper": 0.0
+        },
+        "own": [
+          [-1.635, 0.16], [-1.647, 0.16], [-1.66, 0.161]
+        ]
+      }
+    ]
+  },
   "follower": {
     "what": "Joint b follows a, turned the other way, and carries a tip 0.2 m long. Its middle is the robot; where the tip would be without the factor, or turned like a, is not.",
     "urdf": [

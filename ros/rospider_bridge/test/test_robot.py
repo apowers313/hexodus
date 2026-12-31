@@ -597,7 +597,8 @@ def test_gripper(ready: g.State, robot: FakeRobot, program: Program) -> None:
     before = len(robot.guard.wishes)
     assert move(-0.5)[0] == GoalStatus.STATUS_SUCCEEDED
     sent = [wish.joints["gripper"] for wish in robot.guard.wishes[before:] if wish.joints]
-    assert -0.5 < sent[0] < -0.4  # motion takes the angle it had last for no new order
+    first = next(angle for angle in sent if angle != -0.4)  # a wish of the goal before may arrive after its result
+    assert -0.5 < first < -0.4  # motion takes the angle it had last for no new order
     status, found = move(0.7)  # `gripped` is still true at the start; opening is not gripping
     assert status == GoalStatus.STATUS_SUCCEEDED and found.reached_goal and not found.stalled
     assert move(2.0)[0] == GoalStatus.STATUS_ABORTED and move(0.0, "limb_yaw")[0] == GoalStatus.STATUS_ABORTED

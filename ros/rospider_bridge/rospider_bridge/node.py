@@ -45,10 +45,10 @@ from tf2_msgs.msg import TFMessage
 from trajectory_msgs.msg import JointTrajectoryPoint
 
 from rospider_bridge import convert
-from rospider_bridge.drive import SETTLE, Driver, Movement, Outcome, Tolerance, View, Walk, sentence
 from rospider_bridge.guard import Guard
 from rospider_bridge.sensors import Stream, Topic, heard
 from rospider_client.errors import OutOfLimits, Refused
+from rospider_client.moving import SETTLE, Driver, Movement, Outcome, Tolerance, View, Walk, sentence
 from rospider_client.order import walk_end
 from rospider_client.path import WITHIN, JointPath, shortest
 from rospider_os import __version__, errors, paths, settings
@@ -109,7 +109,7 @@ class Bridge:
         self._file = load_robot(joined.owner.robot)
         self._names = list(self._robot.joints)
         self._battery = self._file.power[joined.owner.power].battery
-        self._driver = Driver(self._robot, self._hint)
+        self._driver = Driver(self._robot.joints, self._hint)
         self._clock = convert.WallClock()
         self._walked = convert.Walked()
         self._meters = MeterReader(None)

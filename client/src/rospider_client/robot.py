@@ -78,26 +78,20 @@ class Robot:
         """`rate` a second, up to 30. The newest wins: a slow loop skips some."""
         if not 0 < rate <= 30:
             raise ValueError("rate is a number of states a second, above 0 and up to 30")
-        return self._states(1 / rate)
+        return self._states(model.Pace(rate, self._link.hello["round_seconds"]))
 
-    def _states(self, period: float) -> Iterator[State]:
-        link, half_round = self._link, self._link.hello["round_seconds"] / 2
-        last, due = -1, -math.inf
-
-        def is_due() -> bool:
-            return link.state["round"] != last and link.state["now"] >= due - half_round
-
+    def _states(self, pace: model.Pace) -> Iterator[State]:
+        link = self._link
         while True:
             try:
                 link.check()
-                link.wait(is_due)
+                link.wait(lambda: pace.is_due(link.state))
             except ConnectionLost:
                 if link.closed:
                     return
                 raise
             state = link.state
-            last, now = state["round"], state["now"]
-            due = due + period if due + period > now else now + period
+            pace.taken(state)
             yield model.state(state)
 
     def events(self) -> Iterator[Event]:
