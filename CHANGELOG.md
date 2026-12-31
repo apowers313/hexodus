@@ -20,7 +20,7 @@ The first release, 0.1.0.
 
 Known limits:
 
-- **No real robot has walked on the floor with it.** One stood up and moved its legs as in walking, once, on a stand with its feet in the air. Nearly all times and forces come from the simulator.
+- **One real robot has walked on the floor with it, for two minutes, on 2026-12-31:** ahead, back, to both sides and turning, on tiles, up to 0.15 m/s. Nearly all times and forces come from the simulator.
 - **Never hold button K2 on the control board.** The board then moves the legs by itself. A stop, also one from button K1, is cleared on the page.
 - Jetson Orin Nano and Raspberry Pi 5 were never tried. Linux on 64-bit ARM is not tested by the automatic checks.
 - The project has no signing keys yet, so the page cannot install updates.
