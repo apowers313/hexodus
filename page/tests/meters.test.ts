@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Meters } from '../src/contract/http.ts';
+import { History } from '../src/robot/history.ts';
+import type { View } from '../src/robot/live.ts';
 import { bytes, lasting, mainMeters, moreMeters } from '../src/robot/meters.ts';
 import { Line } from './line.ts';
 
@@ -54,4 +56,25 @@ it('names the servos that lost most, with their numbers', () => {
 it('writes sizes and times short', () => {
   expect([0, 9.2e4, 3.4e8, 1.8e10].map(bytes)).toEqual(['0 kB', '92 kB', '340 MB', '18 GB']);
   expect([42, 300, 4320, 90000].map(lasting)).toEqual(['42 s', '5 min', '1 h 12 min', '1 day']);
+});
+it('keeps the line when two answers cross, and begins it anew with the robot', () => {
+  const history = new History();
+  const state = line.robot.state();
+  const view = (boot: string) => ({ ...line.live.view, hello: { boot } }) as View;
+  history.readState(state, view('one'), line.robot.info);
+  for (const at of [100, 102, 101.5, 104]) history.readMeter('load', at, 0.5);
+  expect(history.meters.get('load')?.map(([t]) => t)).toEqual([100, 102, 104]);
+  history.readState(state, view('two'), line.robot.info);
+  history.readMeter('load', 5, 0.5);
+  expect(history.meters.get('load')).toEqual([[5, 0.5]]);
+});
+it('calls a card without room for recordings almost full, and the assistant by its name', () => {
+  const m: Meters = {
+    ...LAPTOP,
+    storage: [1.9e9, 29e9],
+    programs: { 'mcp@3_71_996': { load: 0, memory: 1, runs: 1 } },
+  };
+  const all = moreMeters(m, line.robot.info).flatMap((g) => g.meters);
+  expect(all.find((one) => one.key === 'storage')?.odd).toBe('Almost full');
+  expect(all.at(-1)?.name).toBe("Assistant's tools");
 });

@@ -38,6 +38,7 @@ export function lasting(seconds: number): string {
 
 const HOT = 10; // degrees below the point where the computer helps itself
 const FULL = 0.9; // of the memory
+const RECORDS = 2e9; // bytes free on the card: with less nothing is recorded
 
 /** The meters that say how the computer is doing. */
 export function mainMeters(m: Meters): Meter[] {
@@ -111,6 +112,7 @@ const PROGRAMS: Record<string, string> = {
   lidar: 'Lidar program',
   recorder: 'Recorder',
   ros_bridge: 'ROS bridge',
+  mcp: "Assistant's tools",
 };
 const MOST_SERVOS = 6;
 
@@ -192,6 +194,7 @@ export function moreMeters(m: Meters, info: RobotInfo): Group[] {
       name: 'Space in use',
       value: `${bytes(m.storage[1] - m.storage[0])} of ${bytes(m.storage[1])}`,
       share: 1 - m.storage[0] / Math.max(1, m.storage[1]),
+      ...(m.storage[0] < RECORDS && { odd: 'Almost full' }),
       what: 'Space on the memory card for recordings, pictures and updates.',
       from: 'Told by its system.',
       normal: 'At least 2 GB free. With less nothing is recorded.',
@@ -312,7 +315,7 @@ export function moreMeters(m: Meters, info: RobotInfo): Group[] {
     'Programs of the robot',
     Object.entries(m.programs).map(([name, p]) => ({
       key: `program ${name}`,
-      name: PROGRAMS[name] ?? readable(name.replace('@', ' ')),
+      name: PROGRAMS[name.replace(/^mcp@.*/, 'mcp')] ?? readable(name.replace('@', ' ')),
       value: `${percent(p.load)} of a core, ${bytes(p.memory)}`,
       ...(p.memory_limit !== undefined && { share: Math.min(1, p.memory / p.memory_limit) }),
       ...(p.restarts ? { odd: p.restarts > 1 ? `Restarted ${p.restarts} times` : 'Restarted' } : {}),

@@ -11,7 +11,7 @@ from rospider_os.meters import Reader
 from rospider_os.web.guard import Shared
 
 WINDOW = 5.0  # seconds over which a rate counts
-STUCK = 2.0  # seconds without a new item: then the rate is 0
+STUCK = 2.0  # seconds without a new item: then the rate is 0 if somebody waits for one
 NOBODY = 10.0  # seconds after the last question: nobody reads this sensor
 MINUTE = 60.0
 
@@ -22,9 +22,14 @@ class Pace:
     def __init__(self) -> None:
         self._items: deque[tuple[int, float]] = deque()  # number, taken
         self._asked = float("-inf")
+        self._waited_for = False
 
     def asked(self, now: float) -> None:
-        self._asked = now
+        self._asked, self._waited_for = now, True
+
+    def left(self) -> None:
+        """Who asked has gone without an answer: that says nothing about the sensor."""
+        self._waited_for = False
 
     def add(self, number: int, taken: float) -> None:
         if self._items and number < self._items[-1][0]:
@@ -33,16 +38,17 @@ class Pace:
             self._items.append((number, taken))
         while taken - self._items[0][1] > WINDOW:
             self._items.popleft()
-        self._asked = max(self._asked, taken)
+        self._asked, self._waited_for = max(self._asked, taken), False
 
     def meters(self, now: float) -> SensorMeters:
-        if now - self._asked > NOBODY:
+        silent = not self._items or now - self._items[-1][1] > STUCK
+        if now - self._asked > NOBODY or (silent and not self._waited_for):
             return SensorMeters()
         if not self._items:
             return SensorMeters(rate=0)
         (first, begin), (last, end) = self._items[0], self._items[-1]
         rate = (last - first) / (end - begin) if end > begin else None
-        return SensorMeters(rate=0 if now - end > STUCK else rate, age=max(0.0, now - end))
+        return SensorMeters(rate=0 if silent else rate, age=max(0.0, now - end))
 
 
 class Seen:
@@ -73,6 +79,7 @@ class Seen:
 async def read(reader: Reader, seen: Seen, shared: Shared, sensors: list[str]) -> Meters:
     found = await asyncio.to_thread(reader.read)
     now = clock.now()
+    seen.sensors["imu"].asked(now)  # it is always wanted: nothing from it is silence
     more: dict[str, object] = {
         "battery_lowest": seen.lowest(now),
         "sensors": {name: seen.sensors[name].meters(now) for name in ("imu", *sensors)},

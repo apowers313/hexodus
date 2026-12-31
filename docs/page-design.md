@@ -1181,7 +1181,7 @@ from the settings.
 -----------------------------------------------------------------
 ```
 
-- Four meters for everybody. The rest opens with one click and is not measured before.
+- Four meters for everybody. The rest opens with one click. The lidar is asked only from then on.
 - What is odd says so in words with the sign for caution: "Slowed down", "Almost full", "Too hot", "Silent", "Restarted".
 - Each meter is a button. Its explanation says what it is, what is normal, and where the number comes from.
 - A line shows the last 5 minutes where a change over time matters. It exists only as long as the page was open.

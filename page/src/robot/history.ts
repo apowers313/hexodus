@@ -45,7 +45,11 @@ export class History {
   readState(state: State, view: View, info: RobotInfo): boolean {
     // the robot's clock begins anew with every start of its computer
     const boot = view.hello?.boot;
-    if (boot !== this.boot) this.behind = Infinity;
+    if (boot !== this.boot) {
+      this.behind = Infinity;
+      this.heat.clear();
+      this.meters.clear();
+    }
     this.boot = boot;
     this.behind = Math.min(this.behind, Date.now() - state.now * 1000);
     info.joints.forEach((joint, i) => {
@@ -72,8 +76,7 @@ export class History {
   }
   readMeter(key: string, now: number, value: number) {
     const list = this.meters.get(key) ?? [];
-    if (now < (list.at(-1)?.[0] ?? 0)) list.length = 0; // the robot has started anew
-    if (now === list.at(-1)?.[0]) return;
+    if (now <= (list.at(-1)?.[0] ?? -Infinity)) return; // two answers crossed on their way
     list.push([now, value]);
     while (now - (list[0]?.[0] ?? now) > METER_LONG) list.shift();
     this.meters.set(key, list);

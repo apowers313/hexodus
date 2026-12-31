@@ -51,10 +51,14 @@ class Sensors:
             answer = await reader.ask(request)
         except ConnectionError:
             raise _not_running() from None
+        except asyncio.CancelledError:
+            pace.left()
+            raise
         pace.add(answer.item.number, answer.item.taken)
         return answer
 
     async def _connect(self, sensor: Sensor) -> SensorReader:
+        self._seen.sensors[sensor.name].asked(clock.now())
         try:
             return await SensorReader.connect(paths.sensor_socket(sensor.socket))
         except OSError:
