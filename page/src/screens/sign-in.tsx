@@ -139,13 +139,11 @@ export function FirstUse({ done }: { done: () => void }) {
       <h1>Before the first use</h1>
       <AboutStop />
       <p>{tried ? <b>STOP works on this computer.</b> : 'Press STOP now to try it.'}</p>
-      {!stopped && (
-        <p>
-          <Button look="main" act={done}>
-            Continue
-          </Button>
-        </p>
-      )}
+      <p>
+        <Button look="main" act={done}>
+          Continue
+        </Button>
+      </p>
     </div>
   );
 }

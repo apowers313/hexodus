@@ -14,14 +14,12 @@ test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await expect(page.getByRole('heading', { name: 'Before the first use' })).toBeVisible();
   expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   server.robot.latch({ kind: 'button', name: 'K1' }, 'button_k1');
-  await expect(page.getByRole('button', { name: 'Continue' })).toBeHidden();
+  await expect(page.locator('.bar')).toContainText('Stopped');
   await expect(page.getByText('Press STOP now to try it.')).toBeVisible(); // nobody pressed it here
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect.poll(() => server.robot.status).toBe('stopped');
   await expect(page.getByText('STOP works on this computer.')).toBeVisible();
-  await page.waitForTimeout(600); // what opens under the mouse is dead for half a second
-  await page.getByRole('button', { name: 'Clear stop' }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click(); // also while it is stopped
   await expect(page.getByRole('navigation', { name: 'Screens' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Screens' })).toBeVisible();
