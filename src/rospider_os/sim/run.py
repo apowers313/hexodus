@@ -45,7 +45,7 @@ class SimulationFailed(Exception):
 
 
 class ComputerTooLate(SimulationFailed):
-    """The run failed, and this computer was late by more than a round, so that proves nothing: repeat it (section 17)."""
+    """The run failed, and this computer was late by more than a round: that proves nothing. Repeat it (section 17)."""
 
 
 class Program:
