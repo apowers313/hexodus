@@ -10,7 +10,8 @@ from numpy.typing import NDArray
 from rospider_os import robotfile
 from rospider_os.lidar.turns import Turns
 from rospider_os.sim.body import Body
-from rospider_os.sim.camera import Eye, nv12
+from rospider_os.sim.camera import nv12
+from rospider_os.sim.eye import Eye
 from rospider_os.sim.lidar import Lidar
 from rospider_os.sim.world import BLOCK, World
 

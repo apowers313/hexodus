@@ -9,53 +9,21 @@ import threading
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
 from rospider_os import clock
-from rospider_os.sim.engine import mujoco
+from rospider_os.sim.eye import Eye
 from rospider_os.sim.world import FOCAL, HEIGHT, WIDTH, World
 
 log = logging.getLogger("simulator")
 
 SOCKET = "camera-sim.sock"
-NEAREST, FARTHEST = 0.15, 4.0  # meters; the ROSpider's camera gives nothing outside of these
 LENS = {"fx": FOCAL, "fy": FOCAL, "cx": (WIDTH - 1) / 2, "cy": (HEIGHT - 1) / 2, "distortion": [0.0] * 5}
 
 Bytes = NDArray[np.uint8]
-
-
-class View(NamedTuple):
-    color: Bytes  # height x width x 3
-    depth: NDArray[np.uint16]  # height x width, millimeters
-
-
-class Eye:
-    """Draws what one camera of the world sees. Belongs to the thread that made it."""
-
-    def __init__(self, world: World, camera: str, lock: AbstractContextManager[object]) -> None:
-        self._world, self._camera, self._lock = world, camera, lock
-        self._data = mujoco.MjData(world.model)
-        self._renderer = mujoco.Renderer(world.model, HEIGHT, WIDTH)
-
-    def look(self) -> tuple[float, View]:
-        with self._lock:
-            taken = clock.now()
-            mujoco.mj_copyData(self._data, self._world.model, self._world.data)
-        renderer = self._renderer
-        renderer.update_scene(self._data, self._camera)
-        color = renderer.render().copy()
-        renderer.enable_depth_rendering()
-        meters = renderer.render()
-        renderer.disable_depth_rendering()
-        known = (meters >= NEAREST) & (meters <= FARTHEST)
-        return taken, View(color, (np.where(known, meters, 0) * 1000).astype("<u2"))
-
-    def close(self) -> None:
-        self._renderer.close()
 
 
 def nv12(color: Bytes) -> bytes:
