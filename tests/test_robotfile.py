@@ -113,7 +113,7 @@ def test_rospider_lies_down_the_same_way() -> None:
     robot = load_robot("rospider")
     legs = {j for leg in robot.leg for j in leg.joints}
     up = [{k: v for k, v in s.joints.items() if k in legs} for s in robot.pose_list.stand[1:]]
-    down = [{k: v for k, v in s.joints.items() if k in legs} for s in robot.pose_list.lie_down]
+    down = [{k: v for k, v in s.joints.items() if k in legs} for s in robot.pose_list.lie_down if legs & {*s.joints}]
     hips = {k for k in legs if k.endswith("hip")}
     assert [{k: v for k, v in s.items() if k not in hips} for s in down] == up[::-1]
 

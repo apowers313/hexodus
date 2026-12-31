@@ -731,7 +731,7 @@
     <parent link="limb_yaw_link" />
     <child link="limb_shoulder_link" />
     <axis xyz="0 -1 0" />
-    <limit lower="-1.6" upper="1.5" effort="1.5" velocity="2.0" />
+    <limit lower="-2" upper="1.8" effort="1.5" velocity="2.0" />
   </joint>
   <link name="limb_elbow_link">
     <inertial>
@@ -758,7 +758,7 @@
     <parent link="limb_shoulder_link" />
     <child link="limb_elbow_link" />
     <axis xyz="0 -1 0" />
-    <limit lower="-1.88" upper="1.88" effort="1.5" velocity="2.0" />
+    <limit lower="-1.9" upper="1.9" effort="1.5" velocity="2.0" />
   </joint>
   <link name="limb_wrist_link">
     <inertial>
@@ -785,7 +785,7 @@
     <parent link="limb_elbow_link" />
     <child link="limb_wrist_link" />
     <axis xyz="0 -1 0" />
-    <limit lower="-1.75" upper="1.9" effort="1.5" velocity="2.0" />
+    <limit lower="-1.72" upper="1.9" effort="1.5" velocity="2.0" />
   </joint>
   <link name="limb_roll_link">
     <inertial>

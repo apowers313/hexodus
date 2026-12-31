@@ -252,6 +252,13 @@ words = ["in", "out"]
 
 # ---------------------------------------------------------------- limb and gripper
 # Limits lie inside those stored in the servos (measured). At 0 the limb points straight up.
+# Where the joints end, turned by the motors on one robot that lay, one joint after the other (measured 2026-12-31):
+#   shoulder -2.03 (nothing in the way) and 1.76 (it lies on the top plate; limp it was found at 1.80), elbow +-1.89,
+#   wrist -1.74 and 1.95. The wrist and the front of the shoulder stay off their stops. The back of the shoulder and the
+#   elbow come to rest on theirs when limp: that must lie within the limits, or the limb could not move before the
+#   robot stood up. An order at such a limit presses by less than 3 degrees; at 5 the joint would count as blocked.
+# Nothing checks whether the limb meets legs, lidar, body or floor: in 16 of 100 poses within the limits before these
+# it did, in 21 of 100 within these (calculated from the maker's drawings). A joint that is held stops the robot.
 # Stored switch-off temperature of servos 21 to 24: 70 C (measured).
 
 [[joint]]
@@ -273,7 +280,7 @@ title = "Shoulder"
 number = 20
 kind = "position"
 wire = { servo = 20, zero_count = 500, direction = 1 }
-limits = [-1.6, 1.5]                 # not measured
+limits = [-2.0, 1.8]                 # measured
 speed = 2.0                          # not measured
 group = "limb"
 temperature = { warn = 70.0, lie_down = 80.0 }
@@ -286,7 +293,7 @@ title = "Elbow"
 number = 21
 kind = "position"
 wire = { servo = 21, zero_count = 500, direction = 1 }
-limits = [-1.88, 1.88]               # not measured
+limits = [-1.9, 1.9]                 # measured
 speed = 2.0                          # not measured
 group = "limb"
 temperature = { warn = 55.0, lie_down = 65.0 }
@@ -299,7 +306,7 @@ title = "Wrist tilt"
 number = 22
 kind = "position"
 wire = { servo = 22, zero_count = 500, direction = 1 }
-limits = [-1.75, 1.9]                # not measured
+limits = [-1.72, 1.9]                # measured
 speed = 2.0                          # not measured
 group = "limb"
 temperature = { warn = 55.0, lie_down = 65.0 }
@@ -440,7 +447,10 @@ joints = { "*_upper" = 0.760, "*_lower" = -0.677 }
 
 [[pose_list.lie_down]]               # folds the limb; feet elsewhere step to where this pose has them
 seconds = 1.2
-joints = { lf_hip = 0.126, rf_hip = -0.126, lr_hip = -0.126, rr_hip = 0.126, "?m_hip" = 0.0, "*_upper" = 0.760, "*_lower" = -0.677, limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wrist = -1.47 }
+joints = { lf_hip = 0.126, rf_hip = -0.126, lr_hip = -0.126, rr_hip = 0.126, "?m_hip" = 0.0, "*_upper" = 0.760, "*_lower" = -0.677, limb_shoulder = 1.658, limb_elbow = -1.833, limb_wrist = -1.396 }
+[[pose_list.lie_down]]               # folded it turns ahead; longer when it has far to turn
+seconds = 0.1
+joints = { limb_yaw = 0.0 }
 [[pose_list.lie_down]]
 seconds = 0.6
 joints = { "*_upper" = 1.095, "*_lower" = -0.904 }
@@ -451,14 +461,23 @@ joints = { "*_upper" = 1.447, "*_lower" = -1.077 }
 seconds = 0.8
 joints = { "*_upper" = 1.821, "*_lower" = -1.190 }
 
-[[pose_list.rest_limb]]              # also at the end of standing up. Where the limb sinks to when its servos let go is not measured
+[[pose_list.rest_limb]]              # also at the end of standing up, when the limb sank or was found elsewhere
 seconds = 1.5
-joints = { limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wrist = -1.47 }
+joints = { limb_shoulder = 1.658, limb_elbow = -1.833, limb_wrist = -1.396 }
+[[pose_list.rest_limb]]
+seconds = 0.1
+joints = { limb_yaw = 0.0 }
 
 # ---------------------------------------------------------------- named poses of the limb
 
-[limb_pose]                          # not measured, except carry: the pose the maker's programs take at start
-carry = { limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wrist = -1.47, limb_roll = 0.0 }
+# carry: folded, the camera looks level ahead. Wherever the limb needs a place of its own it is this one, so the stored
+# motions above name the same angles. Of all poses that lean back and look level it has its
+# weight lowest. The upper part lies 9 mm above the top plate, the rest stays 25 mm from legs in any pose (calculated from the
+# drawings). Limp, it sinks by at most 8 degrees, onto the plate and onto the stop of the elbow.
+# Nothing looks out for the legs on the way there. First folded, then turned, it touches one in 1 of 600 free places it
+# may begin from; both at once, in 1 of 100 (calculated from the drawings).
+[limb_pose]                          # not measured
+carry = { limb_yaw = 0.0, limb_shoulder = 1.658, limb_elbow = -1.833, limb_wrist = -1.396, limb_roll = 0.0 }
 look_ahead = { limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wrist = -1.05, limb_roll = 0.0 }
 reach_forward = { limb_yaw = 0.0, limb_shoulder = -0.60, limb_elbow = -0.80, limb_wrist = -0.30, limb_roll = 0.0 }
 straight_up = { limb_yaw = 0.0, limb_shoulder = 0.0, limb_elbow = 0.0, limb_wrist = 0.0, limb_roll = 0.0 }

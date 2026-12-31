@@ -78,3 +78,12 @@ def test_center_of_mass() -> None:
     aside = mass.center(pose | FILE.limb_pose["reach_forward"] | {"limb_yaw": 1.5})
     assert aside[1] > 0.01
     assert Mass("").center({}) == pytest.approx([0, 0, 0])
+
+
+def test_the_limb_is_folded_with_a_level_camera_wherever_nobody_says_otherwise() -> None:
+    folded = FILE.limb_pose["carry"]
+    looks = sum(folded[name] for name in ("limb_shoulder", "limb_elbow", "limb_wrist"))
+    assert looks == pytest.approx(-math.pi / 2, abs=0.01)  # 0 is straight up, and a quarter turn back is ahead
+    for steps in (FILE.pose_list.lie_down, FILE.pose_list.rest_limb):
+        ends = {name: angle for step in steps for name, angle in step.joints.items() if name.startswith("limb_")}
+        assert ends | {"limb_roll": 0.0} == folded
