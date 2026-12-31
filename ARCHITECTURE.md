@@ -917,7 +917,7 @@ drawn zero pose, and the page records the measured positions from the ordinary s
 move the real limits. Rest values of the tilt sensor that are more than 10 degrees from level are refused too: measured on a slope, they would move the 35 degrees of 10.4 by as much.
 
 **The self-check of the servos** (record [0023](docs/decisions/0023-the-robot-checks-its-servos-and-corrects-nothing.md)) needs no hands. `selfcheck` runs inside `web`, but moves the robot as an ordinary program: its own connection of the kind `program`, the lease, wishes, `stand` and `lie_down`. So every rule of the guard holds, and pages see who is in control. It adds rules of its own, all stricter: it turns back when a joint is 6 degrees behind,
-and sends a Stop when the body tilts by 4 degrees while a leg moves or a foot finds no floor. It ends by lying down when a servo is warm or silent, or when no page has asked for its progress for 5 s. It stores nothing but its report (`/var/lib/rospider/web/self-check.json`, written in one step).
+and sends a Stop when the body tilts by 8 degrees while a leg moves or a foot finds no floor. It ends by lying down when a servo is warm or silent, or when no page has asked for its progress for 5 s. It stores nothing but its report (`/var/lib/rospider/web/self-check.json`, written in one step).
 
 The file also holds, for each joint, the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most and the range only inward. This catches most exchanged servos. Without a calibration nothing is compared.
 
