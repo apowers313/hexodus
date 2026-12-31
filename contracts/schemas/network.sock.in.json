@@ -5,10 +5,13 @@
  "$defs": {
   "JoinRequest": {
    "additionalProperties": false,
-   "description": "Only when the robot has a password, and with all motors off. Answered when the robot is in it, or not.",
+   "description": "Only when the robot has a password, and with all motors off. Answered when the robot is in it, or not.\n`try`: the Wi-Fi stays in memory until `keep`, so a start brings back the earlier one. `join`, for an older host:\nit is stored at once.",
    "properties": {
     "t": {
-     "const": "join",
+     "enum": [
+      "join",
+      "try"
+     ],
      "title": "T",
      "type": "string"
     },
@@ -30,6 +33,22 @@
     "wifi_password"
    ],
    "title": "JoinRequest",
+   "type": "object"
+  },
+  "KeepRequest": {
+   "additionalProperties": false,
+   "description": "A signed-in page came through the Wi-Fi that was tried: it is stored.",
+   "properties": {
+    "t": {
+     "const": "keep",
+     "title": "T",
+     "type": "string"
+    }
+   },
+   "required": [
+    "t"
+   ],
+   "title": "KeepRequest",
    "type": "object"
   },
   "NetworksRequest": {
@@ -84,8 +103,10 @@
  "discriminator": {
   "mapping": {
    "join": "#/$defs/JoinRequest",
+   "keep": "#/$defs/KeepRequest",
    "networks": "#/$defs/NetworksRequest",
-   "set_up": "#/$defs/SetUpRequest"
+   "set_up": "#/$defs/SetUpRequest",
+   "try": "#/$defs/JoinRequest"
   },
   "propertyName": "t"
  },
@@ -98,6 +119,9 @@
   },
   {
    "$ref": "#/$defs/JoinRequest"
+  },
+  {
+   "$ref": "#/$defs/KeepRequest"
   }
  ]
 }

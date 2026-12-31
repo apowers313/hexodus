@@ -164,6 +164,7 @@ test('a robot on its cable is connected to a Wi-Fi in the settings', async ({ pa
   await open('/', 'lying');
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Network' })).toBeVisible();
+  await expect(page.getByText('switching the robot off and on brings back the earlier one')).toBeVisible();
   await page.getByRole('radio', { name: 'Home' }).check();
   await page.getByLabel('Password of "Home"').fill('not this one');
   await page.getByRole('button', { name: 'Join' }).click();

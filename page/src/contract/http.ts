@@ -677,4 +677,5 @@ export interface VideoState {
 export interface WifiList {
   card: boolean;
   networks: WifiNetwork[];
+  kept_when_opened?: boolean;
 }

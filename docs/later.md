@@ -46,6 +46,10 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 - Larger text set in the browser changes nothing, because every size in `page/src/style.css` and `page/src/controls.css` is in px. Larger text means zoom (Ctrl and +) until then. Sizes in rem alone are not enough: the heights of bar, buttons and pictures are fixed too, and have to grow with the text.
 
+## Networks
+
+- Take a known Wi-Fi away, on the page and with the setup file. Today a Wi-Fi is only ever added, and with two in reach nobody can say which one the robot takes. In the first setup the robot keeps its Wi-Fi at once, also one in which the owner cannot reach it; then only a cable helps.
+
 ## Building and publishing at GitHub
 
 - Try the automatic build. The workflow files exist and have never run, because the project is not published.

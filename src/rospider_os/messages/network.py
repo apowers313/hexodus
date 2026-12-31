@@ -34,6 +34,7 @@ class NetworkTold(Message):
     networks: list[WifiNetwork] = Field(default_factory=list[WifiNetwork])
     failed: Maybe[Failure] = None  # why the robot is not in its Wi-Fi
     network: str = ""  # which one that is
+    to_keep: str = ""  # the interface of a Wi-Fi in memory only, until `keep`. An older host stores each at once
     password_kept: bool = False  # the robot's password was typed before that failure, and need not be typed again
 
 
@@ -51,14 +52,22 @@ class SetUpRequest(Request):
 
 
 class JoinRequest(Request):
-    """Only when the robot has a password, and with all motors off. Answered when the robot is in it, or not."""
+    """Only when the robot has a password, and with all motors off. Answered when the robot is in it, or not.
+    `try`: the Wi-Fi stays in memory until `keep`, so a start brings back the earlier one. `join`, for an older host:
+    it is stored at once."""
 
-    t: Literal["join"]
+    t: Literal["join", "try"]
     network: WifiName
     wifi_password: Password
 
 
-NetworkRequest = Annotated[NetworksRequest | SetUpRequest | JoinRequest, Field(discriminator="t")]
+class KeepRequest(Request):
+    """A signed-in page came through the Wi-Fi that was tried: it is stored."""
+
+    t: Literal["keep"]
+
+
+NetworkRequest = Annotated[NetworksRequest | SetUpRequest | JoinRequest | KeepRequest, Field(discriminator="t")]
 
 
 class Networks(Message):
@@ -66,6 +75,7 @@ class Networks(Message):
     ok: Literal[True]
     card: bool  # false: this computer has no Wi-Fi
     networks: list[WifiNetwork]
+    kept_when_opened: Maybe[bool] = None  # this host knows `try`
 
 
 class NetworkResult(Message):

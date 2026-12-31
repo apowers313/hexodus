@@ -5,9 +5,11 @@ over network.sock. `web` has no rights: this is the narrow door through which it
 what the setup file could hold goes through, checked by the same code (setupfile.understand). What the web program needs
 to know stands in /run/rospider/network.json, which only its account can read, because the codes are in it.
 
-The home Wi-Fi is tried from memory: a file in /run/netplan takes the place of the one in /etc/netplan. Only when the
-robot has joined is anything written to the card, password and Wi-Fi in one step, so a power cut leaves the old state or
-the new one.
+The home Wi-Fi is tried from memory: a file in /run/netplan takes the place of the one in /etc/netplan. In the first
+setup, only when the robot has joined is anything written to the card, password and Wi-Fi in one step, so a power cut
+leaves the old state or the new one. A Wi-Fi that is joined later stays in memory until `web` says that a signed-in page
+came through it: a robot can be in a network and still out of its owner's reach. Until then a start brings back the
+earlier one.
 """
 
 import contextlib
@@ -95,7 +97,9 @@ REQUESTS: dict[str, set[str]] = {
     "networks": {"t"},
     "set_up": {"t", "password"},
     "set_up_with_wifi": {"t", "password", "network", "wifi_password"},
-    "join": {"t", "network", "wifi_password"},
+    "join": {"t", "network", "wifi_password"},  # by a release that does not know `try`: stored at once
+    "try": {"t", "network", "wifi_password"},
+    "keep": {"t"},
 }
 
 
@@ -118,6 +122,7 @@ class Told:
     failed: str = ""  # one of WHY: the robot is not in its Wi-Fi
     network: str = ""  # which one that is
     password_kept: bool = False  # typed before the failure. In memory only
+    to_keep: str = ""  # the interface of a Wi-Fi in memory, which is stored when a signed-in page came through it
 
 
 def file(place: Place) -> Path:
@@ -366,8 +371,7 @@ class Network:
 
     def look_home(self, now: float) -> bool:
         """Tells when the robot does not get into its Wi-Fi. True: it is in, or there is none to join."""
-        known = setup.networks(self.place)
-        if not known or not self.has_card():
+        if self.told.to_keep or not setup.networks(self.place) or not self.has_card():
             return True
         self.home = self.home or HomeWifi(self.place, self.interface)
         if self.home.look():
@@ -502,14 +506,24 @@ class Network:
         with contextlib.suppress(ToolFailed):
             run("systemctl", "restart", self.home_unit())
 
+    @property
+    def trial_file(self) -> Path:
+        return self.place.root / "run/netplan" / setup.netplan_file(self.place).name
+
+    def store(self, wifi: Wifi, hashed: str = "") -> None:
+        """The Wi-Fi that was tried, and the password if there is a new one."""
+        setup.save(self.place, hashed, wifi)
+        remove(self.trial_file)
+        with contextlib.suppress(ToolFailed):
+            run("netplan", "generate")  # now from the card. The robot stays in the Wi-Fi as it is
+
     def join(self, wifi: Wifi) -> str:
         """Tries a Wi-Fi, without a trace on the card. Empty when the robot is in it, else one of WHY."""
-        trial_file = self.place.root / "run/netplan" / setup.netplan_file(self.place).name
         content = setup.wifi_content(self.place, wifi, alone=bool(wifi.password))
         why, home = "failed", HomeWifi(self.place, self.interface)
         try:
             self.stop_home()
-            write(trial_file, content, 0o600)
+            write(self.trial_file, content, 0o600)
             run("netplan", "generate")
             run("networkctl", "reload")
             run("systemctl", "restart", self.home_unit())
@@ -520,8 +534,7 @@ class Network:
             home.close()
             if why:
                 self.stop_home()
-            remove(trial_file)
-            if why:
+                remove(self.trial_file)
                 with contextlib.suppress(ToolFailed):
                     run("netplan", "generate")
                     run("networkctl", "reload")
@@ -569,9 +582,13 @@ class Network:
             request = understand(read_line(sock))
             match request["t"]:
                 case "networks":
-                    say({"t": "networks", "ok": True, "card": self.has_card(), "networks": self.around()})
-                case "join":
+                    found = {"card": self.has_card(), "networks": self.around(), "kept_when_opened": True}
+                    say({"t": "networks", "ok": True} | found)
+                case "join" | "try":
                     self.join_later(request)
+                    say({"t": "result", "ok": True})
+                case "keep":
+                    self.keep()
                     say({"t": "result", "ok": True})
                 case _ if "network" in request:
                     hashed, wifi = self.check(request)
@@ -628,7 +645,7 @@ class Network:
         self.set(own_wifi="joining", failed="", network=wifi.network)
         why = self.join(wifi)
         if not why:
-            setup.save(self.place, hashed, wifi)
+            self.store(wifi, hashed)
             self.told = replace(self.told, failed="", network="")
             self.forget()
             self.turn_away()
@@ -648,15 +665,27 @@ class Network:
         assert wifi
         lock = trial.lock(self.place)  # nobody makes the robot stand up while its network changes
         try:
+            self.set(to_keep="")
             why = self.join(wifi)
             if why:
                 raise Failed(f"wifi_{why}")
-            setup.save(self.place, given=wifi)
+            if request["t"] == "try" and wifi.password:  # without one it is on the card already
+                self.set(failed="", network="", to_keep=self.interface)
+            else:
+                self.store(wifi)
+                self.set(failed="", network="")
             note(self.place, "")
-            self.set(failed="", network="")
         finally:
             lock.close()
             self.turn_away()
+
+    def keep(self) -> None:
+        """A signed-in page came through the Wi-Fi that is only in memory."""
+        if self.told.to_keep:
+            points = read_json(self.trial_file)["network"]["wifis"][self.interface]["access-points"]
+            ((name, point),) = points.items()
+            self.store(Wifi(name, point["password"], ""))
+            self.set(to_keep="")
 
     def around(self) -> list[dict[str, Any]]:
         if self.supplicant or not self.has_card():
@@ -715,7 +744,7 @@ def understand(line: bytes) -> dict[str, str]:
         json.dumps(found, ensure_ascii=False).encode()  # half of a sign of two parts
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         right, found = False, {}
-    if not right or found["t"] not in ("networks", "set_up", "join"):
+    if not right or found["t"] not in ("networks", "set_up", "join", "try", "keep"):
         raise Failed("bad_message")
     return cast(dict[str, str], found)
 

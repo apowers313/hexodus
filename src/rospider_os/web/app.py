@@ -34,7 +34,7 @@ from rospider_os.settings import Joined, reference
 from rospider_os.transport import Answer
 from rospider_os.web import INTERFACE, address, calibration, check, chimes, first_setup, meters, updates
 from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
-from rospider_os.web.computer import Computer
+from rospider_os.web.computer import Computer, interface_has
 from rospider_os.web.connections import Connections, Who
 from rospider_os.web.door import Door
 from rospider_os.web.guard import Shared
@@ -86,6 +86,7 @@ class Web:
         self.self_check = SelfCheck(paths.guard_socket("web"), self.shared, joined, self.robot, own / "self-check.json")
         self.update_socket = paths.run_dir() / "update.sock"
         self.network_socket = paths.run_dir() / "network.sock"
+        self._keeping: asyncio.Task[None] | None = None
 
     @property
     def certificate(self) -> Path | None:
@@ -95,6 +96,21 @@ class Web:
     def locked(self) -> bool:
         """A robot that shows its page to the network and has no password yet: nothing answers but its first setup."""
         return self.setup is not None and self.setup.page and not self.access.has_password
+
+    def page_came(self, connection: HTTPConnection) -> None:
+        """A signed-in one. When it came through a Wi-Fi that the host has only in memory, the owner can reach the
+        robot there, and the host may store it."""
+        interface, (address, _) = first_setup.told().to_keep, connection.scope.get("server") or ("", None)
+        if interface and not self._keeping and interface_has(interface, str(address)):
+            self._keeping = asyncio.create_task(self._keep_wifi())
+
+    async def _keep_wifi(self) -> None:
+        try:
+            await first_setup.ask(self.network_socket, t="keep")
+        except Refused as refused:  # the next request of a page asks again
+            log.warning("The new Wi-Fi could not be stored: %s", refused)
+        finally:
+            self._keeping = None
 
     async def check(self) -> bodies.CheckReport:
         return await check.check(self.shared, self.sensors, self.robot, self.joined, self.certificate)
@@ -175,6 +191,8 @@ def _identify(connection: HTTPConnection) -> Who:
     if who is None:
         raise Refused("not_signed_in")
     connection.state.signed_in(who.kind)
+    if who.kind == "page":
+        _web(connection).page_came(connection)
     return who
 
 
@@ -297,6 +315,7 @@ def _access_routes(app: FastAPI, web: Web) -> None:
             told = first_setup.told() if web.locked else None
             setup = "code" if told and told.code else "closed" if told and told.closed else None
             return _json(bodies.SessionInfo(name=web.info.name, signed_in=False, setup=setup))
+        web.page_came(request)
         answer = _json(
             bodies.SessionInfo(
                 name=web.info.name,
@@ -641,8 +660,7 @@ def _care_routes(app: FastAPI, web: Web) -> None:
     @app.post(f"{API}/wifi", status_code=204, openapi_extra=_takes(bodies.JoinWifi))
     async def join_wifi(_: Page, request: Request) -> None:
         """Joins a Wi-Fi, with all motors off. Answered when the robot is in it, or not: up to a minute."""
-        body = await _body(request, bodies.JoinWifi)
-        await first_setup.ask(web.network_socket, t="join", network=body.network, wifi_password=body.password)
+        await first_setup.join(web.network_socket, await _body(request, bodies.JoinWifi))
 
     @app.get(f"{API}/self-check", response_model=bodies.SelfCheck)
     async def get_self_check(_: Page) -> Response:

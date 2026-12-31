@@ -114,7 +114,17 @@ async def wifi_list(path: Path) -> http.WifiList:
     found = await ask(path, t="networks")
     if not isinstance(found, Networks):
         raise Refused("internal", "The network service did not answer.")
-    return http.WifiList(card=found.card, networks=found.networks)
+    return http.WifiList(card=found.card, networks=found.networks, kept_when_opened=found.kept_when_opened)
+
+
+async def join(path: Path, body: http.JoinWifi) -> None:
+    """The Wi-Fi is kept when a signed-in page came through it (Web.page_came), with an older host at once."""
+    try:
+        await ask(path, t="try", network=body.network, wifi_password=body.password)
+    except Refused as refused:
+        if refused.code != "bad_message" or refused.text:
+            raise
+        await ask(path, t="join", network=body.network, wifi_password=body.password)
 
 
 def before_warning(name: str, page: str) -> HTMLResponse:
