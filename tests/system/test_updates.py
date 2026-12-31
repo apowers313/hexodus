@@ -1,4 +1,4 @@
-"""Changes of the release that are cut off at every single step (Q34; section 15.1), and releases that nobody signed.
+"""Changes of the release that are cut off at every single step (Q34; section 15.1).
 
 The programs of the host run as their units start them, with the computer of tests/host: a folder, and tools that note
 what they were asked. Here systemctl also remembers which programs run. Before each change to a file and each tool the
@@ -7,6 +7,7 @@ OnFailure. In the end a release runs that is good or on trial, nothing is left t
 owner is told what came of it.
 """
 
+import hashlib
 import json
 import os
 import shlex
@@ -174,7 +175,7 @@ SLOW = [pytest.param(flow, marks=() if flow is _judge_well else pytest.mark.slow
 @pytest.fixture
 def fresh(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[], Case]]:
     (computer.root / "tools/systemctl").write_text(SYSTEMCTL)
-    pages = [(computer.place.host_etc / name) for name in ("release-page", "allowed-signers")]
+    page = computer.place.host_etc / "release-page"
     with tempfile.TemporaryDirectory(prefix="cut-") as folder:
         cases: list[Case] = []
 
@@ -184,9 +185,8 @@ def fresh(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> Iterator[Calla
             place = Path(folder) / str(len(cases))
             place.mkdir()
             cases.append(Case(place, monkeypatch))
-            for page in pages:
-                if page.exists():
-                    (cases[-1].computer.place.host_etc / page.name).write_bytes(page.read_bytes())
+            if page.exists():
+                (cases[-1].computer.place.host_etc / page.name).write_bytes(page.read_bytes())
             return cases[-1]
 
         yield make
@@ -223,6 +223,10 @@ def test_cut_off_at_every_step(
             after, running = case.found.notes(), case.found.running()
         assert not after.trial and not after.tried and not case.found.on_trial(), at
         assert running == after.good, at
+        for version in after.names():  # the file, its list and where it comes from belong together
+            whole = hashlib.sha256(case.found.file(version).read_bytes()).hexdigest()
+            assert whole == case.found.list(version)["sha256"] and case.found.origin(version)["signed"], at
+        assert case.found.highest() == max(after.good, "1.2.0"), at
         assert after.good == "1.2.0" or (flow is _judge_well and after.good == "1.3.0"), at
         if trying:
             told = case.last()
@@ -291,27 +295,6 @@ def test_ten_updates_that_fail_keep_the_owners_files(fresh: Callable[[], Case]) 
         assert (case.found.running(), case.found.notes()) == ("1.2.0", OLD)
         assert case.last()["error"] == "trial_failed"
     assert own.read_text() == "of the owner\n"
-
-
-# ---------------------------------------------------------------- who signed it
-
-
-def test_without_keys_of_the_project_nothing_is_fetched_and_the_reason_is_told(computer: Computer) -> None:
-    """The file as it is delivered. There is no release page here, so any attempt to fetch would say `no_internet`."""
-    add(computer, "1.2.0")
-    delivered = TREE / "host/files/etc/rospider-host/allowed-signers"
-    (computer.place.host_etc / "allowed-signers").write_bytes(delivered.read_bytes())
-    (computer.place.host_etc / "release-page").write_text("http://127.0.0.1:9\n")
-    guard_locks(computer)
-    if any(line and not line.startswith("#") for line in delivered.read_text().splitlines()):
-        pytest.skip("the project has its keys now")
-    refused = result(computer, {"t": "install", "version": "9.0.0"})
-    assert refused.error == "bad_signature" and refused.message
-    assert result(computer, {"t": "check"}).ok
-    last = status(computer).last
-    assert last and last.message == refused.message
-    for ordinary in ("signs its releases", "The guide says how"):
-        assert ordinary in refused.message
 
 
 def test_a_page_without_a_release_is_not_called_a_page_that_cannot_be_reached(

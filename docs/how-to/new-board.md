@@ -31,11 +31,12 @@ In the `README.md` beside it: `**Status: untested.**`, what the board is, and ho
 On the board, in a copy of this repository, as its administrator. Your SSH key must already be on it, because signing in with a password ends here.
 
 ```sh
+host/get-gh
 sudo host/install --board my-board --robot rospider --power lipo-3s --owner YOUR-ACCOUNT
 deploy/build-release --board my-board
 ```
 
-The first line names packages that are missing, before it changes anything. Then [add the release](own-release.md), put your SSH key into [the setup file](setup-file.md), and start the
+The second line names what is missing, before it changes anything. Then [add the release](own-release.md), put your SSH key into [the setup file](setup-file.md), and start the
 computer again.
 
 ## 4. Prove it

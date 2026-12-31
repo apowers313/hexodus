@@ -64,9 +64,9 @@ ERRORS: Mapping[str, Error] = {
     "wifi_failed": Error(409, "The robot could not join that Wi-Fi. Check its password."),
     # update service
     "no_internet": Error(502, "The release page could not be reached."),
-    "not_newer": Error(409, "That release is not newer than the one in use."),
+    "not_newer": Error(409, "This robot already had that release or a newer one."),
     "needs_host": Error(409, "This release needs a newer host system. Run the host script first."),
-    "bad_signature": Error(409, "The release is damaged or not signed by the project. It was not installed."),
+    "bad_signature": Error(409, "The release is damaged or not signed by this project. It was not installed."),
     "no_previous": Error(409, "There is no earlier release on the card."),
     "no_space": Error(507, "The card has too little free space."),
     "trial_failed": Error(409, "The new release did not pass its check. The earlier one runs again."),

@@ -47,9 +47,9 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `wifi_no_address` | 409 | The robot joined that Wi-Fi, but got no address from it. |
 | `wifi_failed` | 409 | The robot could not join that Wi-Fi. Check its password. |
 | `no_internet` | 502 | The release page could not be reached. |
-| `not_newer` | 409 | That release is not newer than the one in use. |
+| `not_newer` | 409 | This robot already had that release or a newer one. |
 | `needs_host` | 409 | This release needs a newer host system. Run the host script first. |
-| `bad_signature` | 409 | The release is damaged or not signed by the project. It was not installed. |
+| `bad_signature` | 409 | The release is damaged or not signed by this project. It was not installed. |
 | `no_previous` | 409 | There is no earlier release on the card. |
 | `no_space` | 507 | The card has too little free space. |
 | `trial_failed` | 409 | The new release did not pass its check. The earlier one runs again. |

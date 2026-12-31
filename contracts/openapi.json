@@ -2135,7 +2135,7 @@
     "description": "POST update/install.",
     "properties": {
      "version": {
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Version",
       "type": "string"
      }
@@ -2284,7 +2284,7 @@
      },
      "version": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Version"
      },
      "error": {
@@ -2769,6 +2769,9 @@
      "host": {
       "type": "integer",
       "title": "Host"
+     },
+     "origin": {
+      "$ref": "#/components/schemas/Origin"
      }
     },
     "type": "object",
@@ -2777,6 +2780,40 @@
      "host"
     ],
     "title": "Newest"
+   },
+   "Origin": {
+    "properties": {
+     "signed": {
+      "type": "boolean",
+      "title": "Signed"
+     },
+     "repository": {
+      "type": "string",
+      "title": "Repository"
+     },
+     "commit": {
+      "type": "string",
+      "title": "Commit"
+     },
+     "run": {
+      "type": "string",
+      "title": "Run"
+     },
+     "by": {
+      "type": "string",
+      "title": "By"
+     },
+     "time": {
+      "type": "string",
+      "title": "Time"
+     }
+    },
+    "type": "object",
+    "required": [
+     "signed"
+    ],
+    "title": "Origin",
+    "description": "Who built a release. Signed: by GitHub, and the robot has checked it. Else: who put it on the robot."
    },
    "Party": {
     "properties": {
@@ -2906,7 +2943,7 @@
      },
      "release": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Release"
      },
      "own_build": {
@@ -4084,22 +4121,29 @@
      },
      "running": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Running"
+     },
+     "origin": {
+      "$ref": "#/components/schemas/Origin"
      },
      "good": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Good"
      },
      "previous": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Previous"
+     },
+     "previous_origin": {
+      "$ref": "#/components/schemas/Origin",
+      "title": "Previous Origin"
      },
      "trial": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Trial"
      },
      "newest": {

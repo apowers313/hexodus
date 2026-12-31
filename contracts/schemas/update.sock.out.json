@@ -22,7 +22,7 @@
      "type": "boolean"
     },
     "version": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Version",
      "type": "string"
     },
@@ -62,6 +62,9 @@
     "host": {
      "title": "Host",
      "type": "integer"
+    },
+    "origin": {
+     "$ref": "#/$defs/Origin"
     }
    },
    "required": [
@@ -69,6 +72,40 @@
     "host"
    ],
    "title": "Newest",
+   "type": "object"
+  },
+  "Origin": {
+   "description": "Who built a release. Signed: by GitHub, and the robot has checked it. Else: who put it on the robot.",
+   "properties": {
+    "signed": {
+     "title": "Signed",
+     "type": "boolean"
+    },
+    "repository": {
+     "title": "Repository",
+     "type": "string"
+    },
+    "commit": {
+     "title": "Commit",
+     "type": "string"
+    },
+    "run": {
+     "title": "Run",
+     "type": "string"
+    },
+    "by": {
+     "title": "By",
+     "type": "string"
+    },
+    "time": {
+     "title": "Time",
+     "type": "string"
+    }
+   },
+   "required": [
+    "signed"
+   ],
+   "title": "Origin",
    "type": "object"
   },
   "UpdateResult": {
@@ -117,22 +154,29 @@
      "type": "boolean"
     },
     "running": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Running",
      "type": "string"
     },
+    "origin": {
+     "$ref": "#/$defs/Origin"
+    },
     "good": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Good",
      "type": "string"
     },
     "previous": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Previous",
      "type": "string"
     },
+    "previous_origin": {
+     "$ref": "#/$defs/Origin",
+     "title": "Previous Origin"
+    },
     "trial": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Trial",
      "type": "string"
     },

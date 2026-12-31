@@ -59,8 +59,8 @@ def install(root: Path, *more: str | Path, board: str = "jetson-nano") -> subpro
     return subprocess.run(command, capture_output=True, text=True)
 
 
-def content(root: Path) -> dict[str, str]:
-    return {str(f.relative_to(root)): f.read_text() for f in root.rglob("*") if f.is_file() and not f.is_symlink()}
+def content(root: Path) -> dict[str, bytes]:
+    return {str(f.relative_to(root)): f.read_bytes() for f in root.rglob("*") if f.is_file() and not f.is_symlink()}
 
 
 # ---------------------------------------------------------------- the installer
@@ -96,7 +96,7 @@ def test_a_second_run_changes_nothing_and_keeps_the_owners_files(root: Path) -> 
     keys.write_text("ssh-ed25519 AAAA one\n")
     assert install(root, "--power", "lipo-3s").returncode == 0
     assert (root / "etc/ssh/rospider/ubuntu").read_text() == "ssh-ed25519 AAAA one\n"
-    for file in ("etc/rospider/robot.toml", "etc/rospider-host/setup/setup.toml", "etc/rospider-host/allowed-signers"):
+    for file in ("etc/rospider/robot.toml", "etc/rospider-host/setup/setup.toml", "etc/rospider-host/release-page"):
         (root / file).write_text("# mine\n")
     before = content(root)
     assert install(root, "--power", "lipo-3s").returncode == 0
@@ -121,7 +121,7 @@ def test_what_is_missing_is_named_before_anything_changes(root: Path) -> None:
 
 def test_a_file_that_a_power_cut_left_empty_is_written_again(root: Path) -> None:
     assert install(root, "--power", "lipo-3s").returncode == 0
-    owners = ("etc/rospider/robot.toml", "etc/rospider-host/allowed-signers", "etc/rospider-host/setup/setup.toml")
+    owners = ("etc/rospider/robot.toml", "etc/rospider-host/release-page", "etc/rospider-host/setup/setup.toml")
     before = content(root)
     for file in owners:
         (root / file).write_text("")
@@ -133,7 +133,7 @@ def test_everything_is_on_the_card_before_the_computer_may_be_switched_off(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     program = runpy.run_path(str(TREE / "host/install"))
-    kept: list[dict[str, str]] = []
+    kept: list[dict[str, bytes]] = []
     monkeypatch.setattr(os, "sync", lambda: kept.append(content(root)))
     words = ["install", "--root", str(root), "--board", "jetson-nano", "--robot", "rospider", "--power", "lipo-3s"]
     monkeypatch.setattr(sys, "argv", words)
@@ -180,13 +180,19 @@ def test_a_new_system_starts_with_the_release_it_was_given(root: Path, tmp_path:
     listed.with_name("rospider-os-1.2.0-test-board.squashfs").rename(
         listed.with_name("rospider-os-1.2.0-jetson-nano.squashfs")
     )
-    assert install(root, "--power", "lipo-3s", "--release", listed).returncode == 0
-    assert (root / "var/lib/rospider-host/release").read_text() == "good 1.2.0\n"
-    assert (root / "var/lib/rospider-host/releases/1.2.0.squashfs").exists()
-    done = install(root, "--power", "lipo-3s", "--release", make_release(tmp_path / "made", "1.3.0"))
+    # Signed for the stand-in only: the real gh, which is installed here, refuses it.
+    refused = install(root, "--power", "lipo-3s", "--release", listed)
+    assert refused.returncode == 1 and "The signature is not this project's" in refused.stderr
+    assert not (root / "var/lib/rospider-host/release").exists()
+
+    assert install(root, "--power", "lipo-3s", "--release", listed, "--unsigned").returncode == 0
+    name = f"1.2.0-own.{json.loads(listed.read_text())['sha256'][:8]}"
+    assert (root / "var/lib/rospider-host/release").read_text() == f"good {name}\n"
+    assert (root / f"var/lib/rospider-host/releases/{name}.squashfs").exists()
+    done = install(root, "--power", "lipo-3s", "--unsigned", "--release", make_release(tmp_path / "made", "1.3.0"))
     assert done.returncode == 1
     assert "for test-board" in done.stderr and "Traceback" not in done.stderr
-    assert (root / "var/lib/rospider-host/release").read_text() == "good 1.2.0\n"
+    assert (root / "var/lib/rospider-host/release").read_text() == f"good {name}\n"
 
 
 def test_the_download_folder_can_be_reached_and_the_folder_of_the_releases_cannot() -> None:

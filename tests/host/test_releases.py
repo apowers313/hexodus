@@ -9,6 +9,7 @@ import http.server
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -21,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tests.host.conftest import Computer
+from tests.host.conftest import STAND_IN, Computer
 
 from patience import HANG
 from rospider_host import HOST, releases, trial, update
@@ -34,8 +35,12 @@ from rospider_os.paths import TREE
 EXAMPLES: list[dict[str, Any]] = json.loads((TREE / "contracts/examples/update.sock.in.json").read_text())["examples"]
 
 
+def sign(listed: Path, *fields: str) -> None:
+    subprocess.run([STAND_IN, "sign", listed, *fields], check=True)
+
+
 def make_release(folder: Path, version: str, **other: object) -> Path:
-    """A release as deploy/build-release leaves it, but a tar file inside. Returns the list."""
+    """A release as GitHub leaves it, but a tar file inside. Returns the list; its signature lies beside it."""
     folder.mkdir(exist_ok=True)
     file = folder / f"rospider-os-{version}-test-board.squashfs"
     with tarfile.open(file, "w") as tar:
@@ -53,9 +58,11 @@ def make_release(folder: Path, version: str, **other: object) -> Path:
         "sha256": hashlib.sha256(data).hexdigest(),
         "made": "2026-12-30",
         "notes": f"What is new in {version}",
+        "repository": "apowers313/hexodus",
     }
     listed = folder / f"rospider-os-{version}.list"
     listed.write_text(json.dumps(found | other))
+    sign(listed)
     return listed
 
 
@@ -163,7 +170,8 @@ def test_another_build_under_a_number_in_use_is_refused(computer: Computer) -> N
         file.write_bytes(file.read_bytes() + bytes(512))
         about = json.loads(listed.read_text()) | {"size": file.stat().st_size}
         listed.write_text(json.dumps(about | {"sha256": hashlib.sha256(file.read_bytes()).hexdigest()}))
-        with pytest.raises(Failed, match=f"Release {version} is in use on this robot. Give your build another number"):
+        sign(listed)
+        with pytest.raises(Failed, match=f"Another build of {version} is in use on this robot"):
             found.add(listed)
         assert found.file(version).read_bytes() == before[version]
         if version == "1.2.0":
@@ -182,7 +190,8 @@ def test_a_trial_that_passes_becomes_the_good_one(computer: Computer) -> None:
     found.accept()
     assert found.notes() == Notes(good="1.3.0", previous="1.2.0")
     assert not found.on_trial()
-    assert {f.name for f in found.folder.iterdir()} == {"1.3.0.squashfs", "1.3.0.list", "1.2.0.squashfs", "1.2.0.list"}
+    kept = {f"{version}.{kind}" for version in ("1.2.0", "1.3.0") for kind in ("squashfs", "list", "origin")}
+    assert {file.name for file in found.folder.iterdir()} == kept
 
 
 def test_a_trial_starts_once(computer: Computer) -> None:
@@ -511,28 +520,23 @@ def free_server(folder: Path) -> http.server.ThreadingHTTPServer:
 
 @pytest.fixture
 def shop(computer: Computer, tmp_path: Path) -> Iterator[Callable[..., None]]:
-    """The project's release page, on this computer, with releases signed by a key made for this test."""
-    root, keys = tmp_path / "shop", tmp_path / "keys"
+    """The project's release page, on this computer. The releases are signed for the stand-in of gh."""
+    root = tmp_path / "shop"
     root.mkdir()
-    keys.mkdir()
-    for name in ("project", "stranger"):
-        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", keys / name], check=True)
-    public = (keys / "project.pub").read_text()
-    (computer.place.host_etc / "allowed-signers").write_text(f'rospider-os namespaces="rospider-os release" {public}')
     server = free_server(root)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     (computer.place.host_etc / "release-page").write_text(f"http://127.0.0.1:{server.server_port}\n")
 
-    def offer(version: str, signer: str = "project", purpose: str = "rospider-os release", **other: object) -> None:
+    def offer(version: str, signed: tuple[str, ...] | None = (), **other: object) -> None:
+        """`signed`: fields of the signature that differ from the right ones. None: there is no signature."""
         folder = root / f"download/v{version}"
         folder.parent.mkdir(exist_ok=True)
         made = folder / "rospider-os-test-board.list"
         make_release(folder, version, **other).rename(made)
-        subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", keys / signer, "-n", purpose, made], check=True)
-        latest = root / "latest/download"
-        latest.mkdir(parents=True, exist_ok=True)
-        for file in (made, made.with_name(made.name + ".sig")):
-            (latest / file.name).write_bytes(file.read_bytes())
+        if signed is not None:
+            sign(made, *signed)
+        shutil.rmtree(root / "latest", ignore_errors=True)
+        shutil.copytree(folder, root / "latest/download")
 
     yield offer
     server.shutdown()
@@ -576,8 +580,12 @@ def test_check_and_install(computer: Computer, shop: Callable[..., None]) -> Non
 
 
 REFUSED: list[tuple[str, dict[str, Any], str]] = [
-    ("signed by a stranger", {"signer": "stranger"}, "bad_signature"),
-    ("signed for another purpose", {"purpose": "file"}, "bad_signature"),
+    ("not signed", {"signed": None}, "bad_signature"),
+    ("built on a branch", {"signed": ("sourceRepositoryRef=refs/heads/main",)}, "bad_signature"),
+    ("signed for another version", {"signed": ("sourceRepositoryRef=refs/tags/v1.2.9",)}, "bad_signature"),
+    ("built on somebody's own computer", {"signed": ("runnerEnvironment=self-hosted",)}, "bad_signature"),
+    ("a false owner", {"repository": "somebody/hexodus"}, "bad_signature"),
+    ("no owner", {"repository": "--owner"}, "bad_signature"),
     ("for another board", {"board": "other"}, "bad_signature"),
     ("another project", {"name": "other"}, "bad_signature"),
     ("needs a newer host", {"host": HOST + 1}, "needs_host"),
@@ -648,6 +656,178 @@ def test_nothing_happens_without_the_guards_yes(
     assert not any(call.startswith("systemctl") for call in computer.calls())
 
 
+def test_a_fork_that_github_has_signed_is_refused_and_named(computer: Computer, shop: Callable[..., None]) -> None:
+    add(computer, "1.2.0")
+    guard_locks(computer)
+    fork = ("sourceRepositoryURI=https://github.com/somebody/hexodus", "sourceRepositoryIdentifier=77")
+    for signed, name in ((fork, "somebody/hexodus"), (fork[1:], "apowers313/hexodus")):  # or one made anew: our name
+        shop("1.3.0", signed=signed, repository=name)
+        refused = result(computer, {"t": "install", "version": "1.3.0"})
+        assert refused.error == "bad_signature"
+        assert refused.message == f"Signed by GitHub, but built from {name}, which is not this project."
+        assert ask(computer, {"t": "check"}).ok
+        now = status(computer)
+        assert now.last and now.last.message == refused.message and not now.newest
+
+
+def test_status_tells_who_built_what_runs_and_what_is_offered(computer: Computer, shop: Callable[..., None]) -> None:
+    found = add(computer, "1.1.0", "1.2.0")
+    shop("1.3.0")
+    assert ask(computer, {"t": "check"}).ok
+    now = status(computer)
+    assert now.origin and now.previous_origin and now.newest and now.newest.origin == now.origin == now.previous_origin
+    assert now.origin.model_dump() == {
+        "signed": True,
+        "repository": "apowers313/hexodus",
+        "commit": "5f7a98c0" * 5,
+        "run": "https://github.com/apowers313/hexodus/actions/runs/49898843460/attempts/1",
+        "time": "2027-01-14T09:12:00Z",
+    }
+    (found.folder / "1.2.0.origin").unlink()  # it came here before this was recorded
+    assert status(computer).origin is None
+    signed = json.dumps({"signed": True, "sha256": "0" * 64})  # of another file
+    (found.folder / "1.2.0.origin").write_text(signed)
+    assert status(computer).origin is None
+
+
+def add_own(computer: Computer, version: str, by: str = "owner@laptop, over SSH") -> str:
+    listed = make_release(computer.root / "own", version, notes="my own")
+    return Releases(computer.place).add(listed, by)
+
+
+def test_an_own_build_needs_the_explicit_word_and_gets_a_name_of_its_own(
+    computer: Computer, capsys: pytest.CaptureFixture[str]
+) -> None:
+    listed = make_release(computer.root / "own", "1.3.0")
+    signature = listed.with_name(listed.name + ".sigstore.json")
+    signature.rename(computer.root / "kept")
+    with pytest.raises(Failed, match="not signed"):
+        command(["add", str(listed)], computer.place)
+    signature.write_text((computer.root / "kept").read_text().replace("1518876204", "77"))
+    with pytest.raises(Failed, match="not this project"):
+        command(["add", str(listed)], computer.place)
+    assert not list(computer.place.host_var.glob("releases/*"))
+    assert command(["add", "--signed", str(listed)], computer.place) == 2
+
+    assert command(["add", "--unsigned", "--by", "owner@laptop, over SSH", str(listed)], computer.place) == 0
+    name = f"1.3.0-own.{json.loads(listed.read_text())['sha256'][:8]}"
+    assert f"Release {name} is on this computer" in capsys.readouterr().out
+    assert command(["use", name], computer.place) == 0
+    now = status(computer)
+    assert now.running == now.good == name
+    assert now.origin and (now.origin.signed, now.origin.by) == (False, "owner@laptop, over SSH")
+    assert Releases(computer.place).highest() == ""
+    capsys.readouterr()
+    assert command(["status"], computer.place) == 0
+    said = capsys.readouterr().out
+    assert f"{name}, not signed\n" in said and "owner@laptop, over SSH" in said
+    guard_says(computer, "1.3.0")  # the programs do not know that nobody signed them
+    web_answers(computer, "200 OK")
+    assert trial.check(computer.place, name, []) == ""
+    with pytest.raises(Failed, match="plain letters"):
+        add_own(computer, "1.3.0", by="a\nb")
+
+
+def test_an_own_build_then_the_signed_one_and_back(computer: Computer, shop: Callable[..., None]) -> None:
+    found = add(computer, "1.2.0")
+    guard_locks(computer)
+    own = add_own(computer, "1.3.0")
+    found.use(own)
+    found.accept()
+    assert (found.notes(), found.highest()) == (Notes(good=own, previous="1.2.0"), "1.2.0")
+    shop("1.3.0")
+    install = {"t": "install", "version": "1.3.0"}
+    assert ask(computer, install).ok  # the same number, and signed
+    found.accept()
+    assert (found.notes(), found.highest()) == (Notes(good="1.3.0", previous=own), "1.3.0")
+    assert result(computer, install).error == "not_newer"  # it runs
+    assert ask(computer, {"t": "go_back"}).ok
+    found.accept()
+    assert (found.notes(), found.highest()) == (Notes(good=own), "1.3.0")
+    assert ask(computer, install).ok
+    assert found.running() == "1.3.0"
+
+
+def test_after_going_back_nothing_older_than_the_highest_is_taken(
+    computer: Computer, shop: Callable[..., None]
+) -> None:
+    found = add(computer, "1.2.0")
+    guard_locks(computer)
+    for version in ("1.2.5", "1.3.0"):
+        shop(version)
+    assert ask(computer, {"t": "install", "version": "1.3.0"}).ok
+    found.accept()
+    assert ask(computer, {"t": "go_back"}).ok
+    found.accept()
+    assert (found.running(), found.highest()) == ("1.2.0", "1.3.0")
+    refused = result(computer, {"t": "install", "version": "1.2.5"})
+    assert refused.error == "not_newer" and "1.3.0" in (refused.message or "")
+    assert ask(computer, {"t": "install", "version": "1.3.0"}).ok
+    found.give_up("why")
+    assert found.highest() == "1.3.0"
+
+
+def test_a_power_cut_never_leaves_an_old_file_with_the_origin_of_a_new_one(
+    computer: Computer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An own build from before own builds had names of their own, which nothing uses, makes way for the signed one."""
+    found = add(computer, "1.2.0")
+    found.file("1.3.0").write_bytes(b"some own build")
+
+    def cut(*_: object) -> None:
+        raise PowerCut
+
+    monkeypatch.setattr(releases, "write_json", cut)
+    with pytest.raises(PowerCut):
+        found.add(make_release(computer.root / "made", "1.3.0"))
+    assert not found.file("1.3.0").exists()
+
+
+def test_a_failed_trial_does_not_raise_the_limit(computer: Computer) -> None:
+    found = add(computer, "1.2.0")
+    found.add(make_release(computer.root / "made", "9.0.0"))
+    found.try_out("9.0.0")
+    found.give_up("why")
+    assert found.highest() == "1.2.0"
+
+
+def test_without_notes_the_highest_signed_release_is_the_limit(computer: Computer) -> None:
+    """And of one number the signed release starts rather than an own build."""
+    found = add(computer, "1.2.0", "1.3.0")
+    own = add_own(computer, "1.3.0")
+    (computer.place.host_var / "release").unlink()
+    assert start_again(computer, found) == 0
+    assert (found.running(), found.notes(), found.highest()) == ("1.3.0", Notes("1.3.0", own), "1.3.0")
+
+
+ROOT: dict[str, Any] = json.loads((TREE / "host/files/usr/lib/rospider-host/trusted-root.jsonl").read_text())
+NO_LOG: dict[str, Any] = {**ROOT, "tlogs": []}
+OTHER: dict[str, Any] = {**ROOT, "certificateAuthorities": [{"uri": "fulcio.githubapp.com"}]}  # writes no public log
+
+
+@pytest.mark.parametrize(
+    ("roots", "kept"),
+    [([OTHER, ROOT], True), ([OTHER], False), ([NO_LOG], False), (["x"], False), (None, False)],
+)
+def test_the_keys_of_sigstore_are_renewed_or_the_last_ones_stay(
+    computer: Computer, shop: Callable[..., None], roots: list[object] | None, kept: bool
+) -> None:
+    add(computer, "1.2.0")
+    shop("1.3.0")
+    if roots is not None:
+        (computer.place.lib / "roots").write_text("".join(json.dumps(root) + "\n" for root in roots))
+    file = computer.place.host_var / "trusted-root.jsonl"
+    for before in (None, "last good"):
+        if before:
+            file.write_text(json.dumps({"tlogs": [before]}))
+        assert ask(computer, {"t": "check"}).ok
+        now = status(computer)
+        assert now.newest and now.newest.version == "1.3.0"
+        assert file.exists() == (kept or bool(before))
+        if file.exists():
+            assert json.loads(file.read_text()) == (ROOT if kept else {"tlogs": [before]})
+
+
 def test_only_newer_releases_and_only_the_one_before(computer: Computer) -> None:
     add(computer, "1.2.0")
     for version in ("1.2.0", "1.1.9", "0.9.0"):
@@ -678,7 +858,6 @@ def test_no_internet(computer: Computer) -> None:
     add(computer, "1.2.0")
     guard_locks(computer)
     (computer.place.host_etc / "release-page").write_text("http://127.0.0.1:9\n")
-    (computer.place.host_etc / "allowed-signers").write_text("rospider-os ssh-ed25519 AAAA\n")
     assert result(computer, {"t": "install", "version": "1.3.0"}).error == "no_internet"
     assert ask(computer, {"t": "check"}).ok
     last = status(computer).last

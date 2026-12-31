@@ -5,8 +5,13 @@
     good 1.2.0
     previous 1.1.0
     trial 1.3.0
+    highest 1.2.0
 
 `trial` becomes `tried` before that release is started, so it starts once. Only a passed check makes it good.
+`highest` is the highest signed release that was ever good here: the web program can install none below it.
+
+An own build of 1.3.0 is called 1.3.0-own.3f2a91c0, with the beginning of its checksum, so it never passes for the
+signed one. Beside each release, NAME.squashfs, lie its list, NAME.list, and where it comes from, NAME.origin.
 """
 
 import contextlib
@@ -18,34 +23,42 @@ import re
 import shutil
 import sys
 from collections.abc import Generator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from rospider_host import HOST
-from rospider_host.files import Place, ToolFailed, read_json, remove, run, sync_folder, wall_time, write, write_json
+from rospider_host import HOST, origin
+from rospider_host.files import (
+    Failed,
+    Place,
+    ToolFailed,
+    read_json,
+    remove,
+    run,
+    sync_folder,
+    wall_time,
+    write,
+    write_json,
+)
 
-VERSION = re.compile(r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
+SIGNED = re.compile(r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
+OWN = "-own."
+VERSION = re.compile(rf"{SIGNED.pattern}({re.escape(OWN)}[0-9a-f]{{8}})?")
+BY = re.compile(r"[ -~]{1,100}")  # who put an own build here
 UNIT = re.compile(r"rospider(-[a-z]+)*@?\.(service|socket|target)")
 UNITS = "usr/lib/rospider/units"  # in the release
 TARGET = "rospider.target"
-SIGNED_BY, PURPOSE = "rospider-os", "rospider-os release"
-NO_SIGNERS = (
-    "This robot has not been told yet how the project signs its releases, so it cannot tell a real one from a false "
-    "one. It takes none from this page. The guide says how to put a release on the robot by hand."
-)
+NO_SIGNATURE = "This release is not signed, so nobody can tell who built it. Nothing was installed."
+
+
+def number(version: str) -> str:
+    """What the programs of the release call themselves: they do not know whether somebody signed them."""
+    return version.partition(OWN)[0]
 
 
 def order(version: str) -> tuple[int, ...]:
-    return tuple(int(number) for number in version.split("."))
-
-
-class Failed(Exception):
-    """With a code of the table in rospider_os/errors.py."""
-
-    def __init__(self, code: str, message: str = "") -> None:
-        super().__init__(message or code)
-        self.code, self.message = code, message
+    """A signed release comes after an own build of the same number."""
+    return *(int(part) for part in number(version).split(".")), OWN not in version
 
 
 @dataclass(frozen=True)
@@ -54,6 +67,10 @@ class Notes:
     previous: str = ""
     trial: str = ""  # to be started once
     tried: str = ""  # was started; not yet judged
+    highest: str = field(default="", compare=False)  # no release that is there, but a limit
+
+    def names(self) -> set[str]:
+        return {self.good, self.previous, self.trial, self.tried} - {""}
 
 
 class Releases:
@@ -78,6 +95,22 @@ class Releases:
     def file(self, version: str) -> Path:
         return self.folder / f"{version}.squashfs"
 
+    def origin(self, version: str) -> dict[str, Any]:
+        """Where it comes from. Empty when nobody noted it: it came before this was recorded."""
+        found = read_json(self.folder / f"{version}.origin")
+        fits = found.pop("sha256", "") == self.list(version).get("sha256")
+        return found if fits and found.get("signed") is (OWN not in version) else {}
+
+    def highest(self) -> str:
+        notes = self.notes()
+        good = {version for version in (notes.good, notes.previous) if self.origin(version).get("signed")}
+        return max((good | {notes.highest}) - {""}, key=order, default="")
+
+    def mark_good(self, version: str, previous: str = "") -> None:
+        signed = {version} if self.origin(version).get("signed") else set[str]()
+        highest = max((signed | {self.highest()}) - {""}, key=order, default="")
+        self.note(Notes(good=version, previous=previous, highest=highest))
+
     def list(self, version: str) -> dict[str, Any]:
         return read_json(self.folder / f"{version}.list")
 
@@ -95,7 +128,7 @@ class Releases:
 
     def clean(self) -> None:
         """Keeps what the notes name, at most three."""
-        keep = set(vars(self.notes()).values()) | {self.running()}
+        keep = self.notes().names() | {self.running()}
         for file in self.folder.glob("*"):
             if file.stem not in keep:
                 with contextlib.suppress(OSError):  # a card that takes nothing any more
@@ -133,31 +166,26 @@ class Releases:
 
     # ---- checking a list
 
-    def check_signers(self) -> None:
-        file = self.place.host_etc / "allowed-signers"
-        text = file.read_text(encoding="utf-8") if file.exists() else ""
-        if not any(line.strip() and not line.startswith("#") for line in text.splitlines()):
-            raise Failed("bad_signature", NO_SIGNERS)
+    def check_list(
+        self, data: bytes, bundle: bytes | None, version: str | None = None, own: dict[str, Any] | None = None
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """The list of a release, and where it comes from. Refused unless the project has signed it for this version.
 
-    def check_list(self, data: bytes, signature: Path | None, version: str | None = None) -> dict[str, Any]:
-        """The signed list, checked. Without a signature only for the administrator's own build."""
-        if signature:
-            self.check_signers()
-            try:
-                run("ssh-keygen", "-Y", "verify", "-f", self.place.host_etc / "allowed-signers", "-I", SIGNED_BY,
-                    "-n", PURPOSE, "-s", signature, give=data)  # fmt: skip
-            except ToolFailed as error:
-                print(error, file=sys.stderr)
-                raise Failed("bad_signature") from None
+        `own`: the administrator says so in so many words, and who that is. Then no signature is asked for.
+        """
         try:
             found = json.loads(data)
             types = {"name": str, "version": str, "board": str, "host": int, "size": int, "sha256": str, "made": str}
             if any(type(found.get(key)) is not kind for key, kind in types.items()) or found["name"] != "rospider-os":
                 raise ValueError
-            if not VERSION.fullmatch(found["version"]) or not re.fullmatch("[0-9a-f]{64}", found["sha256"]):
+            if not SIGNED.fullmatch(found["version"]) or not re.fullmatch("[0-9a-f]{64}", found["sha256"]):
                 raise ValueError
         except (ValueError, AttributeError):
             raise Failed("bad_signature", "The list of the release is damaged.") from None
+        if own is None:
+            if bundle is None:
+                raise Failed("bad_signature", NO_SIGNATURE)
+            own = origin.check(self.place, data, bundle, str(found.get("repository", "")), found["version"])
         board = self.place.settings().get("board")
         if version not in (None, found["version"]) or found["board"] != board:
             raise Failed(
@@ -165,7 +193,7 @@ class Releases:
             )
         if found["host"] > HOST:
             raise Failed("needs_host")
-        return found
+        return found, own
 
     # ---- mounting and starting
 
@@ -286,7 +314,8 @@ class Releases:
         """The newest complete releases on the card, for when nothing says which one is good."""
         there = [file.stem for file in self.folder.glob("*.squashfs") if VERSION.fullmatch(file.stem)]
         newest = sorted((v for v in there if self.list(v)), key=order, reverse=True)
-        return Notes(*newest[:2])
+        signed = [version for version in newest if self.origin(version).get("signed")]
+        return Notes(*newest[:2], highest=signed[0] if signed else "")
 
     def try_out(self, version: str) -> None:
         """Ends the running programs and starts this release once."""
@@ -320,7 +349,7 @@ class Releases:
         action = self.trial_action(notes)
         self.last(action, notes.tried)
         # Going back leaves no earlier release: the newer one was left for a reason, and can be installed again.
-        self.note(Notes(good=notes.tried, previous="" if action == "go_back" else notes.good))
+        self.mark_good(notes.tried, "" if action == "go_back" else notes.good)
         remove(self.place.run / "on-trial")
         self.clean()
 
@@ -358,38 +387,43 @@ class Releases:
 
     # ---- for the administrator, over SSH
 
-    def add(self, file: Path) -> str:
-        """Puts a release on the card, given its `.list` with the `.squashfs` beside it. Without a signature too:
-        whoever is administrator needs no permission of the project for an own build."""
-        signature = file.with_name(file.name + ".sig")
+    def add(self, file: Path, unsigned_by: str = "") -> str:
+        """Puts a release on the card, given its `.list` with the `.squashfs` and the signature beside it. Returns its
+        name. `unsigned_by`: an own build, and who brings it. Then a signature is not looked at."""
+        bundle, own = file.with_name(file.name + origin.BUNDLE), None
+        if unsigned_by:
+            if not BY.fullmatch(unsigned_by):
+                raise Failed("bad_message", "Who brings it is told in at most 100 plain letters and signs.")
+            own = {"signed": False, "by": unsigned_by} | ({"time": now} if (now := wall_time()) else {})
         data = file.read_bytes()
-        found = self.check_list(data, signature if signature.exists() else None)
-        if not signature.exists():
-            print("This release is not signed by the project.")
-        version = found["version"]
-        in_use = version in {*vars(self.notes()).values(), self.running()} and self.file(version).exists()
-        # Laid over it, another build would start at the next switching on, without a trial and without a way back.
-        if in_use and found["sha256"] != self.list(version).get("sha256"):
-            raise Failed("not_newer", f"Release {version} is in use on this robot. Give your build another number.")
-        self.take(file.with_name(f"rospider-os-{found['version']}-{found['board']}.squashfs"), data, found)
-        return found["version"]
+        found, comes_from = self.check_list(data, bundle.read_bytes() if bundle.exists() else None, own=own)
+        source = file.with_name(f"rospider-os-{found['version']}-{found['board']}.squashfs")
+        return self.take(source, data, found, comes_from)
 
-    def take(self, file: Path, data: bytes, found: dict[str, Any]) -> None:
+    def take(self, file: Path, data: bytes, found: dict[str, Any], comes_from: dict[str, Any]) -> str:
         """Copies a release into the folder that only the administrator can write, and checks the copy."""
+        version = found["version"] + ("" if comes_from["signed"] else OWN + found["sha256"][:8])
+        own, another = self.file(version), found["sha256"] != self.list(version).get("sha256")
+        # Laid over it, another build would start at the next switching on, without a trial and without a way back.
+        if own.exists() and another and version in self.notes().names() | {self.running()}:
+            raise Failed("not_newer", f"Another build of {version} is in use on this robot, and is not replaced.")
         self.folder.mkdir(parents=True, exist_ok=True)
-        own = self.file(found["version"])
-        part = own.with_suffix(".part")
+        part = own.with_name(f"{version}.part")
         try:
             sum_, size = copy(file, part)
             if (sum_, size) != (found["sha256"], found["size"]):
                 raise Failed("bad_signature", "The file does not match the list of the release.")
-            write(own.with_suffix(".list"), data)
+            if another:
+                remove(own)  # or a power cut would leave it with the list and the origin of this one
+            write(self.folder / f"{version}.list", data)
+            write_json(self.folder / f"{version}.origin", comes_from | {"sha256": sum_})
             part.replace(own)
             sync_folder(self.folder)
         except OSError as error:
             raise Failed("no_space" if error.errno == 28 else "internal", str(error)) from None
         finally:
             part.unlink(missing_ok=True)
+        return version
 
     def use(self, version: str) -> None:
         """The first release becomes the good one at once; every other goes on trial."""
@@ -402,7 +436,7 @@ class Releases:
             if good:
                 self.try_out(version)
             else:
-                self.note(Notes(good=version))
+                self.mark_good(version)
                 self.start(version, trial=False)
 
 

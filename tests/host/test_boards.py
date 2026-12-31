@@ -15,6 +15,7 @@ from types import ModuleType
 
 import pytest
 from tests.host.conftest import Computer
+from tests.host.test_releases import sign
 
 from rospider_host.releases import Failed, Releases
 
@@ -137,28 +138,29 @@ def test_the_python_packages_of_the_release_are_those_of_the_lock_file() -> None
     assert (TREE / "deploy/requirements.txt").read_text() == wanted.stdout
 
 
-def test_the_robot_takes_a_list_that_was_signed_and_no_changed_one(computer: Computer, tmp_path: Path) -> None:
+def test_the_robot_takes_the_list_that_a_build_makes(computer: Computer, tmp_path: Path) -> None:
     release = tmp_path / "rospider-os-0.1.0-test-board.squashfs"
     release.write_bytes(b"release")
     command = [sys.executable, str(TREE / "deploy/make_list.py"), "test-board", str(release)]
     environment = os.environ | {"SOURCE_DATE_EPOCH": "1798600000"}
-    made = subprocess.run(command, env=environment, capture_output=True, check=True).stdout
-    listed, key = tmp_path / "rospider-os-test-board.list", tmp_path / "key"
-    listed.write_bytes(made)
-    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
-    subprocess.run([str(TREE / "deploy/sign-release"), str(key), str(listed)], check=True)
-
-    robot, signature = Releases(computer.place), tmp_path / "rospider-os-test-board.list.sig"
-    signers = computer.place.host_etc / "allowed-signers"
-    signers.write_text("")
-    with pytest.raises(Failed):
-        robot.check_list(made, signature)  # a key nobody has allowed
-    signers.write_text(f"rospider-os {(tmp_path / 'key.pub').read_text()}")
-    assert robot.check_list(made, signature)["size"] == len(b"release")
+    listed, robot = tmp_path / "rospider-os-test-board.list", Releases(computer.place)
+    own = {"signed": False, "by": "somebody"}
+    for repository in ([], ["apowers313/hexodus"]):
+        made = subprocess.run([*command, *repository], env=environment, capture_output=True, check=True).stdout
+        listed.write_bytes(made)
+        sign(listed)
+        bundle = (tmp_path / "rospider-os-test-board.list.sigstore.json").read_bytes()
+        if repository:
+            found, origin = robot.check_list(made, bundle)
+            assert (found["size"], origin["repository"]) == (len(b"release"), repository[0])
+        else:  # built by hand: it does not say where
+            with pytest.raises(Failed):
+                robot.check_list(made, bundle)
+        assert robot.check_list(made, None, own=own)[1] == own
     changed = made.replace(b'"size": 7', b'"size": 8')
     assert changed != made
     with pytest.raises(Failed):
-        robot.check_list(changed, signature)
+        robot.check_list(changed, bundle)
 
 
 # ---- the starter, and what it is told
@@ -374,6 +376,21 @@ def test_a_new_system_starts_the_release_it_was_built_with(card: Path, built: st
     assert (there / "release").read_text() == noted
     assert (there / f"releases/{built}.squashfs").read_text() == "new"
     assert (there / "releases/0.1.0.squashfs").exists()
+
+
+@pytest.mark.parametrize(
+    ("here", "built", "kept"),
+    [("1.10.0", "1.9.0", "1.10.0"), ("1.9.0", "1.10.0", "1.10.0"), ("1.9.0", "", "1.9.0"), ("", "1.9.0", "1.9.0")],
+)
+def test_a_new_system_does_not_forget_the_highest_release(card: Path, here: str, built: str, kept: str) -> None:
+    ours = card / "work/system/var/lib/rospider-host"
+    ours.mkdir(parents=True)
+    (ours / "release").write_text("good 1.8.0-own.3f2a91c0\n" + (f"highest {built}\n" if built else ""))
+    line = f"highest {here}\\n" if here else ""
+    done = put_on_spare(card, f"printf 'good 1.7.0\\n{line}' > /var/lib/rospider-host/release")
+    assert done.returncode == 0, done.stderr
+    text = (card / "spare/var/lib/rospider-host/release").read_text()
+    assert text == f"good 1.8.0-own.3f2a91c0\nprevious 1.7.0\nhighest {kept}\n"
 
 
 def test_a_new_system_without_a_release_keeps_the_running_one(card: Path) -> None:

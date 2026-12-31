@@ -28,7 +28,7 @@ card=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)")
 # What belongs to this robot is never part of the system that was built: network, keys, identity, settings, calibration.
 mine=()
 for file in /etc/netplan/*.yaml /etc/ssh/ssh_host_* /etc/ssh/rospider /etc/hostname /etc/hosts /etc/machine-id \
-  /etc/rospider /etc/rospider-host/allowed-signers /etc/rospider-host/release-page /etc/rospider-host/setup \
+  /etc/rospider /etc/rospider-host/release-page /etc/rospider-host/setup \
   /etc/jetson-nano /opt/rospider /var/lib/rospider-host /var/lib/systemd/timesync /home/ubuntu /var/lib/rospider/*; do
   # Recordings can be many gigabytes, and stay on the old system. The pictures and videos beside them are the owner's.
   [ "$file" != /var/lib/rospider/recordings ] || file+=/media
@@ -68,8 +68,12 @@ done
 notes=var/lib/rospider-host
 if [ -s "$new/$notes/release" ]; then
   running=$(sed -n 's/^good //p' "$to/$notes/release")
+  highest=$(cat "$to/$notes/release" "$new/$notes/release" | sed -n 's/^highest //p' | sort -V | tail -n 1)
   cp -a "$new/$notes/." "$to/$notes/"
   [ -z "$running" ] || grep -qx "good $running" "$to/$notes/release" || echo "previous $running" >> "$to/$notes/release"
+  # What the robot had once keeps it from taking an older one from the page, whichever system runs.
+  sed -i '/^highest /d' "$to/$notes/release"
+  [ -z "$highest" ] || echo "highest $highest" >> "$to/$notes/release"
 fi
 sync -f "$to"
 

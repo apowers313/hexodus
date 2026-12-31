@@ -49,7 +49,10 @@ _NAME, _REASON = f"^{_PRINTABLE}{{1,40}}$", f"^{_PRINTABLE}{{0,200}}$"
 Name = Annotated[str, Field(pattern=_NAME)]
 Reason = Annotated[str, Field(pattern=_REASON)]
 Text = Annotated[str, Field(max_length=1000)]
-Version = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$")]
+_NUMBER = r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})"
+SignedVersion = Annotated[str, Field(pattern=f"^{_NUMBER}$")]
+# An own build, which nobody has signed, carries the beginning of its checksum: 1.3.0-own.3f2a91c0
+Version = Annotated[str, Field(pattern=rf"^{_NUMBER}(-own\.[0-9a-f]{{8}})?$")]
 Seconds = Annotated[float, Field(ge=0)]
 Vector = tuple[float, float, float]
 Joints = Annotated[list[float], Field(min_length=1, max_length=MAX_JOINTS)]
