@@ -83,6 +83,8 @@ Robot read_robot(const json& file) {
       joint.lie_down = number(entry.at("temperature"), "lie_down");
     }
     if (robot.find(joint.name)) throw std::runtime_error(joint.name + " is there twice");
+    // A gripper has to press: its target lies behind what it holds.
+    robot.spared[robot.joints.size()] = joint.direct && !entry.contains("gripper") && robot.joints.size() < kMaxJoints;
     robot.joints.push_back(std::move(joint));
   }
   if (robot.joints.empty() || robot.joints.size() > kMaxJoints) throw std::runtime_error("1 to 64 joints are needed");
@@ -126,6 +128,7 @@ Robot read_robot(const json& file) {
   robot.rest_limb = steps(robot, lists, "rest_limb");
   for (const Step& step : robot.stand)
     for (const auto& [joint, angle] : step.joints) robot.carrying.set(joint);
+  robot.spared &= ~robot.carrying;
   return robot;
 }
 
@@ -154,6 +157,7 @@ void join(Robot& robot, const json& file, const json& settings) {
   };
   if (settings.at("owner").at("robot") != robot.name) throw std::runtime_error("they are for another robot");
   robot.power = power(file.at("power").at(settings.at("owner").at("power").get<std::string>()));
+  robot.sounds = settings.at("owner").value("sounds", true);
   const json& joints = settings.at("joint");
   for (JointIndex j = 0; j < robot.joints.size(); ++j) {
     Joint& joint = robot.joints[j];

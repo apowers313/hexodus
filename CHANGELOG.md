@@ -11,6 +11,7 @@ The first release, 0.1.0.
 - A safety program that checks every movement, stops the robot, and lets it lie down before servos get too hot or the battery is empty.
 - Walking, a limb with gripper, and own gaits.
 - A web page to drive, see and update the robot.
+- Short beeps before the robot moves without an order from the page, and none for what the page asks. `sounds = false` in the owner's settings silences them.
 - Nothing has to be calibrated. A calibration on the page is there for repairs.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.

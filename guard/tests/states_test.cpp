@@ -246,6 +246,7 @@ TEST_CASE("arming refuses a joint far outside its limits, and pulls in one that 
   World world(test_robot(), settings);
   world.start();
   TestClient page = world.new_page();
+  world.board.servos[0].angle = 0;  // neither lying nor standing: here lying down helps
   world.board.servos[3].angle = 0.6;
   world.run(2);
   page.take();
@@ -261,6 +262,61 @@ TEST_CASE("arming refuses a joint far outside its limits, and pulls in one that 
   page.arm();
   world.run(0.1);
   CHECK(world.board.servos[3].goal == doctest::Approx(0.5));
+}
+
+TEST_CASE("standing up brings a joint inside that a lying robot has beyond its limit, slowly") {
+  for (const JointIndex joint : {JointIndex{3}, JointIndex{1}})
+    for (const bool stopped : {false, true}) {
+      CAPTURE(joint);
+      CAPTURE(stopped);
+      const double limit = joint == 3 ? 0.5 : 0.75;
+      const double begin = joint == 3 ? 0.8 : 0.88;
+      json settings = test_settings();
+      settings["joint"][joint == 3 ? "hand" : "leg_b"]["limits"] = {-0.5, limit};
+      World world(test_robot(), settings);
+      world.start();
+      world.start_motion();
+      TestClient page = world.new_page();
+      world.board.servos[joint].angle = begin;
+      world.run(2);
+      REQUIRE(page.state()["posture"] == "lying");
+      page.take();
+      page.arm();
+      world.run(0.5);  // it holds where it is, and nothing else may move it
+      CHECK(world.board.servos[joint].goal == doctest::Approx(begin));
+      CHECK(page.state()["cannot"]["joints"] == "outside_limits");
+      CHECK(page.state()["cannot"]["walk"] == "wrong_posture");
+      CHECK_FALSE(page.state()["cannot"].contains("stand"));
+      const json refused = page.ask({{"t", "wish"}, {"joints", {{"hand", 0.2}}}});
+      CHECK(refused["error"] == "outside_limits");
+      CHECK(refused["part"] == world.robot.joints[joint].name);
+      CHECK(page.events("plan_refused").empty());
+
+      const std::size_t moves = world.board.moves.size();
+      REQUIRE(page.ask({{"t", "stand"}})["ok"] == true);
+      if (stopped) {  // on the way: it holds there, and lying down is the way out
+        world.run(0.2);
+        page.tell({{"t", "stop"}});
+        world.run(1);
+        CHECK(world.board.servos[joint].angle > limit);
+        CHECK(world.board.servos[joint].angle < begin);
+      } else {
+        for (int i = 0; i < 100 && page.state()["posture"] != "standing"; ++i) {
+          page.tell({{"t", "keep"}});
+          world.run(0.05);
+        }
+        CHECK(page.state()["posture"] == "standing");
+        CHECK(world.board.servos[joint].angle <= limit + 1e-6);
+      }
+      double before = begin;
+      for (std::size_t i = moves; i < world.board.moves.size(); ++i) {
+        const TestBoard::Move& move = world.board.moves[i];
+        if (move.joint != joint) continue;
+        CHECK(before - move.angle < (joint == 3 ? 0.04 : 0.08));  // the whole time of each step; its speed allows 0.2
+        before = move.angle;
+      }
+      CHECK(std::ranges::none_of(world.logged, [](const std::string& line) { return line.starts_with("the last"); }));
+    }
 }
 
 TEST_CASE("silence while walking: the ending, then watching, then a sound and lying down") {
@@ -280,7 +336,7 @@ TEST_CASE("silence while walking: the ending, then watching, then a sound and ly
   CHECK(world.clock.time - rest == doctest::Approx(12).epsilon(0.02));
   REQUIRE(world.board.sounds.size() == 1);
   CHECK(world.board.sounds[0].first - rest == doctest::Approx(10).epsilon(0.02));
-  CHECK(world.board.sounds[0].second == 2);
+  CHECK(world.board.sounds[0].second == Sound{0.1, 2});  // once a second until it moves
   REQUIRE(world.until([&] { return world.status() == "watching"; }));
   CHECK(world.page.state()["force"] == "limp");
   world.run(30);
@@ -665,7 +721,7 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
     world.start();
     page = world.new_page();
     REQUIRE(world.until([&] { return page.state()["status"] == "settling"; }));
-    CHECK(world.board.sounds.back().second == 0.5);
+    CHECK(world.board.sounds.back().second == Sound{0.1, 1});
     REQUIRE(world.until([&] { return page.state()["status"] == "watching"; }, 3));
     CHECK(world.board.servos[0].goal == doctest::Approx(0));
     CHECK(page.events("ending_played").back()["reason"] == "robot_restarted");
@@ -815,4 +871,148 @@ TEST_CASE("a stop before the first look at the joints is over counts like any ot
   }
   CHECK(page.state()["status"] == "stopped");
   std::filesystem::remove_all(folder);
+}
+
+// An arm servo stands a little short of its target, or sinks under its load, and pushes.
+namespace {
+struct Arm : Walking {
+  explicit Arm(double off, double sag = 0) : off_(off), sag_(sag) {}
+  void go(double seconds, const json& wish = {}) {  // the servo stands `off_` from its goal, and `sag_` lower
+    TestBoard::Servo& hand = board.servos[3];
+    for (const Time end = clock.time + seconds; clock.time < end;) {
+      hand.blocked = std::abs(hand.goal - off_ - sag_ - hand.angle) < 0.1;
+      if (hand.blocked && hand.holding) hand.angle = hand.goal - off_ - sag_;
+      if (wish.is_null()) {
+        page.tell({{"t", "keep"}});
+        run(0.05);
+      } else {
+        wish_for(page, 0.05, wish);
+      }
+    }
+  }
+  double goal() const { return board.servos[3].goal; }
+  double off_, sag_;
+};
+}  // namespace
+
+TEST_CASE("at rest an arm servo that stands short of its target is told to stay where it stands") {
+  Arm world(0.0126);
+  world.go(0.5, {{"joints", {{"hand", 0.4}}}});
+  world.go(0.4);
+  CHECK(world.goal() == doctest::Approx(0.4));  // not before it has had time to arrive
+  world.off_ = 0;                               // it no longer pushes, so it stays
+  world.board.servos[3].blocked = true;
+  world.board.servos[3].angle = 0.3874;
+  for (int i = 0; i < 60; ++i) {
+    world.page.tell({{"t", "keep"}});
+    world.run(0.05);
+  }
+  CHECK(world.goal() == doctest::Approx(0.3874));
+  CHECK(world.page.state()["commanded"][3].get<double>() == doctest::Approx(0.4));  // what was asked for
+  // also while the robot walks, and after a stop
+  world.walk(1);
+  CHECK(world.goal() == doctest::Approx(0.3874));
+  world.page.tell({{"t", "stop"}});
+  world.run(2);
+  CHECK(world.goal() == doctest::Approx(0.3874));
+  // The same wish again changes nothing; another one goes there exactly.
+  const auto id = world.page.next_id;
+  world.page.ask({{"t", "clear_stop"}});
+  REQUIRE(world.until([&] { return !world.page.result(id).is_null(); }));
+  world.page.lease = world.page.result(id)["lease"];
+  world.page.arm();
+  world.wish_for(world.page, 1, {{"joints", {{"hand", 0.4}}}});
+  CHECK(world.goal() == doctest::Approx(0.3874));
+  world.board.servos[3].blocked = false;
+  world.wish_for(world.page, 1, {{"joints", {{"hand", 0.2}}}});
+  CHECK(world.goal() == doctest::Approx(0.2));
+  CHECK(world.status() == "ready");
+}
+
+TEST_CASE("a stopped robot also spares an arm servo that pushes") {
+  Walking world;
+  world.wish_for(world.page, 0.4, {{"joints", {{"hand", 0.4}}}});
+  world.page.tell({{"t", "stop"}});
+  world.run(0.3);
+  TestBoard::Servo& hand = world.board.servos[3];
+  const double goal = hand.goal;
+  hand.blocked = true;
+  hand.angle = goal - 0.0126;
+  world.run(3);
+  CHECK(world.status() == "stopped");
+  CHECK(hand.goal == doctest::Approx(goal - 0.0126));
+}
+
+TEST_CASE("legs and grippers keep their targets, or the robot would sink and the gripper let go") {
+  json file = test_robot();
+  file["joint"][3]["gripper"] = {{"closed", -1.0}, {"open", 1.0}, {"squeeze", 0.07}};
+  Walking world(file);
+  for (TestBoard::Servo& servo : world.board.servos) {
+    servo.blocked = true;
+    servo.angle = servo.goal - 0.0126;
+  }
+  std::vector<double> goals;
+  for (const TestBoard::Servo& servo : world.board.servos) goals.push_back(servo.goal);
+  for (int i = 0; i < 100; ++i) {
+    world.page.tell({{"t", "keep"}});
+    world.run(0.05);
+  }
+  for (std::size_t j = 0; j < goals.size(); ++j) CHECK(world.board.servos[j].goal == doctest::Approx(goals[j]));
+}
+
+TEST_CASE("arming does not adopt how far an arm sank that was told to stay") {
+  Walking world;
+  TestBoard::Servo& hand = world.board.servos[3];
+  hand.blocked = true;
+  for (int i = 0; i < 20; ++i) {
+    const double asked = 0.1;
+    hand.angle = asked - 0.012;
+    REQUIRE(world.until([&] {
+      world.page.tell({{"t", "keep"}});
+      return hand.goal < asked - 0.01;
+    }));
+    hand.angle = asked - 0.024;  // more than keep_within
+    world.page.tell({{"t", "release"}});
+    world.run(0.01 * i);
+    world.page.take();
+    world.page.arm();
+    CHECK(world.page.state()["commanded"][3].get<double>() == doctest::Approx(asked));
+    CHECK(hand.goal >= asked - 0.02);
+    world.wish_for(world.page, 0.5, {{"joints", {{"hand", 0.3}}}});  // elsewhere and back
+    world.wish_for(world.page, 0.5, {{"joints", {{"hand", asked}}}});
+  }
+}
+
+TEST_CASE("an arm that sinks under its own weight never gets farther from where it was asked to be than keep_within") {
+  for (const double sag : {0.003, 0.008, 0.012, 0.015, 0.019}) {
+    CAPTURE(sag);
+    Arm world(0, sag);  // it stands `sag` below whatever it is told: each easing would let it down by as much again
+    const double within = world.robot.joints[3].keep_within;
+    double asked = 0.5;
+    world.go(1, {{"joints", {{"hand", asked}}}});
+    const auto low = [&] {
+      CHECK(world.goal() >= asked - within - 1e-6);
+      CHECK(world.goal() <= asked + 1e-6);
+      CHECK(world.page.state()["commanded"][3].get<double>() == doctest::Approx(asked));
+    };
+    for (int i = 0; i < 40; ++i) {  // rest, small steps, stops and arming again, in turn
+      world.go(2.5);
+      low();
+      CHECK(world.board.servos[3].angle >= asked - within - 1e-6);  // and so it stands no lower than without the rule
+      if (i % 4 == 1) {
+        asked += i % 8 == 1 ? 0.005 : -0.005;
+        world.go(0.3, {{"joints", {{"hand", asked}}}});
+        world.go(0.2);
+        low();
+      }
+      if (i % 4 == 3) {
+        world.page.tell({{"t", "release"}});
+        world.run(0.02 * i);  // at every moment between two readings
+        world.page.take();
+        world.page.arm();
+        low();
+      }
+    }
+    CHECK(world.goal() >= 0.5 - within - 1e-6);
+  }
 }
