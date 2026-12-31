@@ -30,6 +30,7 @@ test.describe('driving', () => {
   });
   test('a held key goes on in spite of key repeat, and ends with the key', async ({ page, server }) => {
     const { robot } = server;
+    await expect(page.locator('.cam img')).toBeVisible(); // without a picture it is one step
     await page.keyboard.down('w');
     for (let i = 0; i < 20; i++) {
       await page.keyboard.down('w'); // Playwright sends these as repeats
