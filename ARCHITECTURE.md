@@ -262,7 +262,7 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 - *Camera apart from everything.* Its library is closed and brings private copies of common libraries.
 - *Lease and limits together.* Two programs could disagree about who drives.
 
-**The recorder** writes state and scans only while a servo holds and for one minute afterward, events always. It keeps at most 5 set-aside faults and stops below 2 GB of free space. A fault is a stop, or a lie-down from heat, battery or a missing temperature, that the guard decided by itself.
+**The recorder** writes state and scans only while a servo holds and for one minute afterward, events always. It keeps at most 5 set-aside faults and stops below 2 GB of free space, once giving up its oldest minutes does not help. A fault is a stop, or a lie-down from heat, battery or a missing temperature, that the guard decided by itself.
 The recordings are MCAP files of one minute in `/var/lib/rospider/recordings/`, each with the guard's `hello` at its start, so that it can be read alone; messages are JSON with a schema that common viewers read. `contracts/recording.json` holds the format number and every field; [a how-to](docs/how-to/recordings.md) says how to copy and read them. The number at the start of a name gives the order, whatever the clock says. `faults/<number>-<time>-<reason>/` holds
 the files of the last 10 minutes before a fault. Every 2 s the data is brought to the card, and a file without a proper end is repaired at the next start, so a power cut costs about the last 2 s. A damaged place inside such a file costs that portion of 2 s, unless it is the first one, which names the topics, or the length of a portion.
 A fault is set aside only when it was itself recorded, so faults on a full card do not push out older ones. Pictures are recorded by a program, not by the
@@ -275,7 +275,7 @@ recorder; `client/examples/record_pictures.py` is a short one that saves sets in
 - **Its cost has a limit.** `rospider-video` runs with one thread at the lowest priority, and rests after each picture for as long as it worked: never more than half of a core, and at most 15 pictures a second. If the computer is slower, or the camera, the video has fewer pictures and the right length.
 - **Every 2 s one closed portion that can be played alone is brought to the card.** After a power cut the recorder finishes the file at its next start; about the last 2 s are lost.
 - **A camera that drops out does not end it.** The last picture stays until the next one comes.
-- **Space.** Pictures and videos never take what the recordings of the robot's data may still need, nor the last 2 GB: then they are refused with `no_space`, or the video ends.
+- **Space.** Pictures and videos never take what the recordings of the robot's data may still need, with 32 MiB for its next minutes, nor the last 2 GB: then they are refused with `no_space`, or the video ends.
 - **Names** are `picture-000012-20261230T211405Z.jpg` and `video-000013-20261230T211500Z.webm`: a number that gives the order, and the time in UTC, or `no-date` while the clock is not set.
 - If the camera, the encoder or the socket fails, the recording of the robot's data goes on.
 
@@ -308,12 +308,12 @@ Every program has its own system account. Of our own programs only the two host 
 | Program | Always on | May open | Network | If it dies |
 |---|---|---|---|---|
 | guard | yes | control board port | none | Servos finish at most 100 ms of motion and hold. Restarts in about 1 s, sends nothing, disarmed |
-| motion | yes | nothing | none | While the robot moves: the ending is played, stop is latched. While it stands: walking is refused. Restarts |
+| motion | yes | nothing | none | While the robot moves: the ending is played, stop is latched. While it stands: walking is refused. Restarts, also when it hangs: after 10 s |
 | web | yes | certificate key, hashes of the password and the keys, the codes of the first setup | one port; one plain page on the robot's own Wi-Fi | Its clients lose the lease, so the robot settles; restarts |
 | ros-bridge | yes, can be switched off | nothing | private network with loopback only | ROS clients lose the lease; restarts |
 | camera | yes, idle without a viewer | camera, GPU | none | No pictures for up to 30 s |
-| lidar | yes | lidar port | none | No scans for up to 10 s |
-| recorder | yes | its own folders | none | A gap in the recording; a video ends, readable up to about 2 s before |
+| lidar | yes | lidar port | none | No scans for up to 10 s; when it hangs, 30 s more |
+| recorder | yes | its own folders | none | A gap in the recording; a video ends, readable up to about 2 s before. When it hangs, it is started again after 30 s |
 | mcp | started by systemd for each connection of the assistant (12.4) | its key for `web` | none, over the SSH session | The assistant loses the lease |
 | setup service | at start only, then ends: applies the setup file, then picks and mounts the release (the good one, or once the one on trial), links its units, lets systemd read them and starts them | everything; reads the setup file (13.1) | none | Our programs do not start; SSH works |
 | network service | from the start until the robot has a password and is in its Wi-Fi, and on request (13.4) | everything; takes three requests | the robot's own Wi-Fi, while there is no password | systemd starts it again; the network it had set up is taken back |
@@ -433,6 +433,9 @@ RestartSec=200ms
   needs `AF_NETLINK` is part of trial 6. The two host services are exempt, because they mount, download and restart. A test checks this.
 - Without the second `Bind` line the programs could not write to the host's log [S1].
 - The guard feeds its watchdog after each finished round, **also when the control board is silent**. Restarting the guard would not cure the board and would lose the reason.
+- `web`, camera, lidar and recorder feed one of 30 s, and the walking program one of 10 s, each from the loop that does its work. A gait that hangs would otherwise keep the only place at the guard for ever, and nobody could walk. What the guard does meanwhile is the same as when the program ends: it plays the
+  ending and latches the stop, or holds the robot as it stands. In 28 minutes of recordings from the robot (2026-12-30 and 31, 7 of them moving) at most three plans in a row were late, 0.1 s; full load for 30 minutes (trial 7) has not been tried. The ROS bridge has none: how long `ros2 launch` needs on the Nano is not measured ([later](docs/later.md#to-measure-on-the-robot)).
+- `tests/host/test_units.py` holds every line of the units that keeps a promise, with its reason.
 - systemd also feeds the computer's hardware watchdog, where one exists, so that a hung computer restarts.
 - Access to the serial port is given by account, set by a udev rule (udev names devices when they appear). A device list in the unit file may stop working when a cable is
   replugged and the device gets another number (inferred).
@@ -652,7 +655,7 @@ sequenceDiagram
   else GPU reports an error
     L-->>C: same call on the CPU, computed by cpu
   end
-  C-->>R: number 413, time of the picture, features, "cuda" or "cpu"
+  C-->>R: number 413, time when the picture arrived, features, "cuda" or "cpu"
   Note over C: a set arriving meanwhile replaces the waiting one
 ```
 
@@ -1433,7 +1436,7 @@ All parts belong to one exposure; their bytes follow in this order, at most 8 Mi
 | `scan` | `raw`, 32-bit floats: first `count` distances in meters, then `count` strengths. `first_angle` and `step` are radians, counterclockwise from ahead; a missing direction is "not a number". The rays stand in the order of measuring: `taken` is the first ray, and `seconds` is the time to the last. So `step` is negative for a lidar that turns clockwise, like that of the ROSpider, and `count` may differ from scan to scan |
 | `sound` | reserved for microphones |
 
-- The first answer on a connection also carries `lens` for each kind of picture: `fx`, `fy`, `cx`, `cy`, `distortion`. The camera program delivers depth laid over the color picture as a lens without distortion would show it, so the `distortion` of `depth` is five zeros also when that of `color` is not. All numbers are little endian. The clock is that of 11.4.
+- The first answer on a connection also carries `lens` for each kind of picture: `fx`, `fy`, `cx`, `cy`, `distortion`. The camera program delivers depth laid over the color picture as a lens without distortion would show it, so the `distortion` of `depth` is five zeros also when that of `color` is not. All numbers are little endian. The clock is that of 11.4. `taken` of a camera picture is the moment when the picture reached the computer: exposure, depth and transfer lie before it, and how long they take is not measured.
 - **A new sensor** is a new program with this socket, its folder (13.3) and a `[[sensor]]` entry in the robot file. A new *kind* that is not a table also needs one converter in the bridge and one panel in the page.
 - **An owner's own sensor goes in through ROS**, beside the bridge in the ROS network. Then ROS programs see it, and page and Python client do not. Web, bridge and recorder read the list of sensors from the joined settings, not from fixed names.
 - Sound will return every block after number N that is still held, not the newest. This is an exception to rule 7 and is built with the first microphone.
@@ -1796,7 +1799,7 @@ country = ""                         # two letters; empty: only channels allowed
 
 The setup service reads it at every start, before the network and our programs:
 
-1. **Check all of it, then apply all of it or nothing.** A mistake, an unknown name or a damaged file changes nothing: what was applied before stays in use. On a first start that means the setup in a browser, as without a file. The Wi-Fi comes first, because the network tool may still refuse it. After that only a full or broken card can stop the applying in the middle: the result then says "only in part", and every start tries again.
+1. **Check all of it, then apply all of it or nothing.** A mistake, an unknown name or a damaged file changes nothing: what was applied before stays in use. On a first start that means the setup in a browser, as without a file. A partition that is not found counts as a missing file. The Wi-Fi comes first, because the network tool may still refuse it. After that only a full or broken card can stop the applying in the middle: the result then says "only in part", and every start tries again.
 2. **Apply.** The password is kept as a hash; the certificate and the assistant's key for `web` are made here; SSH keys and Wi-Fi go to the host. An empty password or a missing line changes nothing. A listed key is let in, and a key taken off the list is not. A new password signs out every browser.
 3. **Erase.** First the results are safely on the card. Then both passwords are overwritten, the file is written again without them, and other files a text editor left on this partition are deleted. A power cut at any point leads to the same steps again at the next start.
 4. **Tell.** `result.txt` beside the file, the robot's display and the system log say "applied" or name line and reason, never the text of the line. A Wi-Fi that could not be joined is told in `result.txt` and on the display, with the reason. `result.txt` also holds the robot's name and the certificate's fingerprint; the certificate lies beside it. The display shows the name too.
@@ -2125,7 +2128,7 @@ The two GPU driver trees are fetched from the account of the volunteer project t
 **The simulated board has two bodies.** A servo model alone, for speed: 25 ms before anything moves, 20 ms lag, 3.3 rad/s at most, and a stop 0 to 3 counts short of the target. All but the speed was fitted to a robot with its feet in the air. And MuJoCo, with lidar and camera, for walking. Its answers are compared with recordings of the real board from trial 1. A simulator proves
 timing and logic; it does not prove that the real robot stands.
 
-**No test there passes or fails by how fast the computer is** ([how](CONTRIBUTING.md#tests-do-not-measure-the-computer)). A run that failed while the build machine itself was late by more than one round, as the simulator measures it, is repeated; after three such runs the test counts as not checked, and the output says so. Times that the robot must keep are measured on the robot: `tests/board/check.py` and `tests/robot/key_to_servo.py`.
+**No test there passes or fails by how fast the computer is** ([how](CONTRIBUTING.md#tests-do-not-measure-the-computer)). A run that failed while the build machine itself was late by more than one round, as the simulator measures it, is repeated; after three such runs the test counts as not checked, and the output says so. Two things always count, because no delay explains them: a target that breaks a limit in itself, and a program that ended by its own mistake. Times that the robot must keep are measured on the robot: `tests/board/check.py` and `tests/robot/key_to_servo.py`.
 
 Expected time for "every change": 15 minutes.
 

@@ -34,6 +34,7 @@ FAULT_SECONDS = 600.0  # how much is set aside
 AFTER_FAULT = 10.0  # seconds that still belong to a fault
 FAULTS = 5
 FREE = 2_000_000_000  # bytes that stay free on the card
+NEXT = 1 << 25  # bytes that pictures and old files leave for the next minutes of the ring; one takes about 6 MB
 AGAIN = 60.0  # seconds without writing after the card has failed
 CHUNK = 1 << 20  # bytes: more than one flush holds. A chunk is what a power cut can cost
 LARGEST = 1 << 26  # bytes of one record; a larger number is damage
@@ -103,6 +104,8 @@ class Store:
         if not items or now < self._quiet_until:
             return False
         try:
+            if self._free(self._folder) < FREE:
+                self._make_room()
             if self._free(self._folder) < FREE:
                 self.close()
                 self._say("Recording rests: the card has less than 2 GB of free space")
@@ -212,7 +215,7 @@ class Store:
 
     def room(self) -> int:
         """Bytes that other things may still take without a loss for the recordings: these keep room to grow."""
-        return self._free(self._folder) - FREE - max(0, self._keep - self._total())
+        return self._free(self._folder) - FREE - NEXT - max(0, self._keep - self._total())
 
     def _total(self) -> int:
         sizes = dict[int, int]()
@@ -223,15 +226,21 @@ class Store:
         return sum(sizes.values())
 
     def _make_room(self) -> None:
-        """The oldest go first. A file that is also set aside frees nothing, so the next one goes too."""
-        total = self._total()
-        for path in self._ring():
-            if total <= self._keep:
+        """The oldest go first, whether the ring has all that it may take or something else has filled the card.
+
+        A file that is also set aside frees nothing, so the next one goes too. Never the file that is open.
+        """
+        old = [(p, p.stat()) for p in self._ring() if self._writer is None or p != self._path]
+        short = FREE + NEXT - self._free(self._folder)
+        if short > sum(about.st_size for _, about in old if about.st_nlink == 1):
+            short = 0  # all of them would not be enough: then old minutes are better than none
+        over = max(short, self._total() - self._keep)
+        for path, about in old:
+            if over <= 0:
                 return
-            about = path.stat()
             path.unlink()
             if about.st_nlink == 1:
-                total -= about.st_size
+                over -= about.st_size
 
     def _repair(self, path: Path) -> None:
         """Rewrites a file that has no proper end with all that can be read of it, under each of its names."""

@@ -4,6 +4,7 @@ Programs:           joined = load_joined(); robot = description(joined)
 Service at start:   python -m rospider_os.settings join
 """
 
+import contextlib
 import json
 import math
 import sys
@@ -253,7 +254,9 @@ def _keep_from_page(**changes: Any) -> None:
     lines += [f"battery_warning = {new.battery_warning}"] if new.battery_warning is not None else []
     lines += ["[chimes]", *(f"{name} = {json.dumps(text)}" for name, text in new.chimes.items())] if new.chimes else []
     if len(lines) == 1:
-        page_path().unlink(missing_ok=True)
+        with contextlib.suppress(FileNotFoundError):
+            page_path().unlink()
+            files.sync_folder(page_path().parent)
     else:
         files.write(page_path(), "\n".join(lines) + "\n", 0o644)
 

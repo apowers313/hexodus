@@ -323,6 +323,39 @@ def test_only_the_card_of_the_start_counts(computer: Computer) -> None:
     assert setup.partition(computer.place) is None
 
 
+def test_a_card_whose_partition_is_not_found_changes_nothing(computer: Computer, folder: Path) -> None:
+    """The file in the other folder came with the system. It is not the owner's."""
+    place = computer.place
+    (computer.root / "tools/findmnt").write_text("#!/bin/sh\necho /dev/mmcblk0p3\n")
+    (computer.root / "tools/blkid").write_text("#!/bin/sh\nexit 2\n")
+    (folder / "setup.toml").write_text("format = 1\nname = 'other'\nweb_server = false\n")
+    with setup.setup_folder(place) as found:
+        assert found == folder
+    (place.host_etc / "host.json").write_text('{"board": "test-board", "card": true}')
+    with setup.setup_folder(place) as found:
+        assert not setup.apply(place, found)
+    assert "missing" in result(computer).message
+    assert not (place.host_var / "setup.json").exists()
+
+
+def test_what_the_card_holds_already_is_not_written_again(
+    computer: Computer, folder: Path, laptop: str, helper: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(setup, "wall_time", lambda: "")  # so early in the start the clock is not set
+    (folder / "setup.toml").write_text(full(laptop, helper))
+    left = ("result.txt", "certificate.pem", "certificate-for-browsers.crt")
+
+    def state() -> dict[str, int]:
+        for name in left:
+            (folder / name).chmod(0o700)  # as every file of the partition looks
+        return {name: (folder / name).stat().st_ino for name in left}
+
+    assert setup.apply(computer.place, folder)
+    before = state()
+    assert setup.apply(computer.place, folder)
+    assert state() == before
+
+
 def test_a_network_tool_that_refuses_leaves_everything_as_it_was(
     computer: Computer, folder: Path, laptop: str, helper: str
 ) -> None:

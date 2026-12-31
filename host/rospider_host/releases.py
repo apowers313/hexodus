@@ -366,6 +366,11 @@ class Releases:
         found = self.check_list(data, signature if signature.exists() else None)
         if not signature.exists():
             print("This release is not signed by the project.")
+        version = found["version"]
+        in_use = version in {*vars(self.notes()).values(), self.running()} and self.file(version).exists()
+        # Laid over it, another build would start at the next switching on, without a trial and without a way back.
+        if in_use and found["sha256"] != self.list(version).get("sha256"):
+            raise Failed("not_newer", f"Release {version} is in use on this robot. Give your build another number.")
         self.take(file.with_name(f"rospider-os-{found['version']}-{found['board']}.squashfs"), data, found)
         return found["version"]
 
