@@ -4,6 +4,9 @@ import json
 import os
 import re
 import stat
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -154,6 +157,46 @@ def test_a_damaged_calibration_does_not_keep_the_robot_from_moving(left: bytes) 
     assert __main__.main(["check"]) == 0
     settings.store_calibration(settings.CalibrationFile(format=1))
     assert not settings.calibration_damaged()
+
+
+WRITER = """
+import sys
+from pathlib import Path
+from rospider_os import files
+print("ready", flush=True)
+sys.stdin.readline()
+for _ in range(100):
+    files.write(Path(sys.argv[1]), sys.argv[2] * 5000)
+"""
+
+
+def test_several_programs_write_the_same_file(home: Path) -> None:
+    """Each is told the truth, and the file is always one of theirs, whole."""
+    path = home / "small"
+    (home / "small.new").write_text("left by a power cut")
+    (home / "small.new").chmod(0o400)
+    writers = [
+        subprocess.Popen(
+            [sys.executable, "-c", WRITER, str(path), letter],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        for letter in "abc"
+    ]  # fmt: skip
+    for writer in writers:
+        assert writer.stdout and writer.stdout.readline() == "ready\n"
+    for writer in writers:
+        assert writer.stdin
+        writer.stdin.write("go\n")
+        writer.stdin.flush()
+    while any(writer.poll() is None for writer in writers):
+        assert not path.exists() or path.read_text() in {letter * 5000 for letter in "abc"}
+    assert [writer.communicate()[1] for writer in writers] == [""] * 3
+    assert [file.name for file in home.iterdir() if file.name.startswith("small")] == ["small"]
+
+
+def test_two_calibrations_at_the_same_moment() -> None:
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(settings.store_calibration, [settings.CalibrationFile(format=1)] * 40))
 
 
 def test_what_is_stored_is_on_the_card_under_its_name(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:

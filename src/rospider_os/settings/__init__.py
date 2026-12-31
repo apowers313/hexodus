@@ -7,6 +7,7 @@ Service at start:   python -m rospider_os.settings join
 import json
 import math
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any
@@ -228,13 +229,12 @@ def store_calibration(measured: CalibrationFile) -> None:
     Raises FileRefused, and leaves the old file, when the robot could not start with it: a range outside the robot file,
     or one that leaves no room for a stored motion.
     """
-    new = calibration_path().with_name("calibration.toml.new")
-    try:
-        files.write(new, calibration_text(measured), 0o644)
-        join(calibration=new)
-        files.rename(new, calibration_path())
-    finally:
-        new.unlink(missing_ok=True)
+    text = calibration_text(measured)
+    with tempfile.NamedTemporaryFile(suffix=".toml") as new:
+        new.write(text.encode())
+        new.flush()
+        join(calibration=Path(new.name))
+    files.write(calibration_path(), text, 0o644)
 
 
 def _set_on_page() -> tuple[PageFile, TomlFile | None]:
