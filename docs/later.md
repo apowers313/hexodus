@@ -53,6 +53,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
   - To find out: the smallest program that checks this on the robot; how the robot gets new root keys of Sigstore, which change a few times a year; that the check works without the internet when the proof lies beside the file.
   - Decide before the first public release: robots in use trust what they were delivered with.
 - Build the whole system with kernel and graphics driver there too, not only the release with our programs. Sign it the same way, and let `put-on-spare` refuse one without a signature unless the administrator insists.
+- Two reasons for a stop have misleading names: `stop_button` means Stop on a page, though the robot file calls the button on the robot so, and `button_k1` is the name of one board's button. New words for both, such as `page_stop` and `robot_button`; give `stop_button` no other meaning. The cheapest time is before the first release.
 
 ## Data of the owner
 
