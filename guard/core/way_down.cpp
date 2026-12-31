@@ -67,6 +67,23 @@ std::vector<Step> way_down(const Robot& robot, const Angles& from, const JointSe
       feet.push_back({leg, foot(leg, angles), foot(leg, from)});
   if (feet.empty()) return list;
 
+  // Its feet are in their places and the body is lower than the first pose, as when standing up was ended halfway: it
+  // must not rise to come down. The legs wait while the limb folds, and go on with the stored step next below.
+  const auto lowest = [&](const Angles& pose) {
+    double low = std::numeric_limits<double>::infinity();
+    for (const Foot& one : feet) low = std::min(low, foot(one.leg, pose)[2]);
+    return low;
+  };
+  const double low = lowest(from);
+  if (lowest(angles) < low && std::ranges::none_of(feet, [](const Foot& foot) { return foot.away() > kNear; })) {
+    for (Step& step : list) {
+      for (const auto& [joint, angle] : step.joints) angles[joint] = angle;
+      if (lowest(angles) >= low) break;
+      std::erase_if(step.joints, [&](const auto& entry) { return robot.carrying[entry.first]; });
+    }
+    return list;
+  }
+
   std::vector<Step> way;
   const auto add = [&](double seconds) {
     Step& step = way.emplace_back(Step{seconds, first.joints});

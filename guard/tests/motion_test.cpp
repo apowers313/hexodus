@@ -379,3 +379,42 @@ TEST_CASE("lying down: feet that a walk left elsewhere step home one at a time, 
   if (weak.none())
     for (JointIndex j = 0; j < home.size(); ++j) CHECK(std::abs(before[j] - home[j]) < 0.06);
 }
+
+TEST_CASE("lying down from halfway up: the body never rises, and the arm still folds before it sinks") {
+  json file;
+  const std::string root = ROSPIDER_ROOT;
+  const Robot spider = load_robot(root + "/robots/rospider/robot.json", root + "/does-not-exist.json", file);
+  Player player(spider);
+  for (const Step& step : spider.stand)
+    for (const auto& [joint, angle] : step.joints) player.set_target(joint, angle);
+  const Angles up = player.targets();
+  const auto height = [&](const Angles& angles) {  // of the body over its lowest foot
+    double most = 0;
+    for (const Leg& leg : spider.legs) most = std::max(most, -foot(leg, angles)[2]);
+    return most;
+  };
+  const JointIndex elbow = spider.find("limb_elbow").value_or(kMaxJoints);
+  Path rise = player.list({spider.stand.begin(), spider.stand.begin() + 2});
+  player.play(rise);
+  while (!player.finished()) player.next(0);
+  rise = player.list({spider.stand.begin() + 2, spider.stand.end()});  // the feet are on the floor
+  for (RoundNumber at = 0; at <= 2 * rise.length() + 1; ++at) {
+    CAPTURE(at);
+    Angles from = rise.at(at / 2);
+    from[elbow] = -1.0;
+    if (at % 2 == 1) from[spider.legs[2].joints[1]] += 0.1;  // and one foot in the air
+    for (JointIndex j = 0; j < from.size(); ++j) player.set_target(j, from[j]);
+    const Path way = player.list(way_down(spider, from, {}));
+    double before = height(from);
+    bool sinks = false;
+    for (RoundNumber i = 0; i <= way.length(); ++i) {
+      const Angles now = way.at(i);
+      CHECK(height(now) < before + 0.0005);
+      sinks = sinks || height(now) < height(from) - 0.002;
+      if (sinks) CHECK(now[elbow] == doctest::Approx(-1.833));
+      before = std::min(before, height(now));
+    }
+    for (const auto& [joint, angle] : spider.lie_down.back().joints) CHECK(way.at(way.length())[joint] == angle);
+  }
+  CHECK(height(up) > 0.09);
+}

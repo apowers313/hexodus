@@ -119,6 +119,37 @@ def test_a_stop_holds_a_foot_in_the_air_and_the_next_lie_down_puts_it_down() -> 
         lies(page)
 
 
+@pytest.mark.parametrize("way", ["stand", "lie_down"])
+def test_stopped_halfway_up_it_comes_down_without_rising_first(way: str) -> None:
+    with Simulation(programs={"guard"}) as robot, contextlib.closing(Page(robot)) as page:
+
+        def height() -> float:
+            return float(body(robot).place()[0][2])
+
+        if way == "stand":
+            page.until(lambda: page.state)
+            page.lease = page.ask("take")["lease"]
+            assert page.ask("arm")["ok"]
+            assert page.ask("stand")["ok"]
+            page.until(lambda: height() > 0.05)
+        else:
+            page.stand_up()
+            assert page.ask("lie_down")["ok"]
+            page.until(lambda: height() < 0.06)
+        page.lease = ""
+        assert page.ask("stop")["ok"]
+        page.until(lambda: page.state["status"] == "stopped")
+        page.rest(0.5)
+        begun = highest = height()
+        assert 0.04 < begun < 0.07, begun
+        begin(page)  # while the stop still stands
+        while page.state["force"] != "limp":
+            page.hear()
+            highest = max(highest, height())
+        assert highest < begun + 0.003
+        lies(page)
+
+
 def test_heat_lies_it_down_on_five_legs_and_the_motor_that_is_off_stays_off() -> None:
     with standing(*WALKED, 1.0) as robot, contextlib.closing(Page(robot)) as page:
         page.until(lambda: page.state.get("status") == "stopped")
