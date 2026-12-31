@@ -84,10 +84,8 @@ def test_each_planted_fault_is_found_at_its_own_servo_and_the_rest_is_checked_al
         assert "lower than" not in " ".join(check.found["lm_lower"].said)  # it points higher
         assert "did not follow" in " ".join(check.found["rr_hip"].said)
         good = {name for name, found in check.found.items() if found.result == "good"}
-        assert good >= {name for name in check.found if name[1] in "fmr" and name not in wrong(check)} - {
-            "rr_upper",
-            "rr_lower",
-        }
+        legs = {name for leg in robot.robot.leg for name in leg.joints}
+        assert good >= legs - wrong(check) - {"rr_upper", "rr_lower"}
         assert (robot.witness.state["posture"], robot.witness.state["force"]) == ("lying", "limp")
 
 
