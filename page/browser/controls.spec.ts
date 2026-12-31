@@ -45,11 +45,20 @@ const drive = async (page: Page, open: (path: string, state: string) => Promise<
   await open(path, 'standing');
   await keepStanding(page);
 };
-/** The marked point of the hand, or the body, in the drawing. */
+/** The marked point of the hand, or the body, in the drawing, once the drawing has found its size. */
 const handle = async (page: Page, what: '.handle' | '.bodygrip'): Promise<[number, number]> => {
-  const box = await page.locator(what).boundingBox();
-  if (!box) throw new Error(`no ${what}`);
-  return [box.x + box.width / 2, box.y + box.height / 2];
+  let last = '';
+  let at: [number, number] = [NaN, NaN];
+  await expect
+    .poll(async () => {
+      const box = await page.locator(what).boundingBox();
+      if (box) at = [box.x + box.width / 2, box.y + box.height / 2];
+      const [before, now] = [last, String(at.map(Math.round))];
+      last = now;
+      return box !== null && now === before;
+    })
+    .toBe(true);
+  return at;
 };
 
 test.describe('on Drive', () => {
@@ -234,6 +243,95 @@ test.describe('on Drive', () => {
         await expect.poll(() => server.robot.status).toBe('stopped');
       });
   }
+
+  /** One key as another keyboard layout reports it. */
+  const send = (page: Page, type: 'keydown' | 'keyup', key: string, code: string) =>
+    page.evaluate(
+      ([type, key, code]) => dispatchEvent(new KeyboardEvent(type, { key, code, bubbles: true, cancelable: true })),
+      [type, key, code] as const,
+    );
+  for (const [what, down, up] of [
+    ['the layout changes', 'w', '\u0446'],
+    ['Shift makes another letter of it', 'W', '\u0131'],
+  ] as const)
+    test(`a held key is let go although ${what}`, async ({ page, server }) => {
+      const wishes = listen(server);
+      await send(page, 'keydown', down, 'KeyW');
+      await expect.poll(() => wishes.some(moves)).toBe(true);
+      await send(page, 'keyup', up, 'KeyW');
+      await expect(page.locator('.pressed')).toHaveCount(0);
+      await ended(server, wishes);
+    });
+  test('keys of other layouts: other scripts by place, "?" by its sign, no digit block', async ({ page, server }) => {
+    const wishes = listen(server);
+    for (const [key, code] of [
+      ['7', 'Numpad7'],
+      ['8', 'Numpad8'],
+      ['0', 'Numpad0'],
+    ] as const) {
+      await send(page, 'keydown', key, code);
+      await send(page, 'keyup', key, code);
+    }
+    for (const code of ['Minus', 'Digit7']) {
+      await send(page, 'keydown', '?', code);
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect.poll(() => server.robot.status).not.toBe('moving');
+      if (server.robot.status === 'stopped') throw new Error('Esc stopped it');
+    }
+    expect(wishes.filter(moves)).toEqual([]);
+    await send(page, 'keydown', '\u0446', 'KeyW');
+    await expect.poll(() => wishes.at(-1)?.velocity?.[0] ?? 0).toBeGreaterThan(0);
+    await send(page, 'keyup', '\u0446', 'KeyW');
+    await ended(server, wishes);
+  });
+  test('ten steps begin with a click only: not when the mouse slides off, nor when the browser takes the pointer', async ({
+    page,
+    server,
+  }) => {
+    await page.getByRole('button', { name: '10', exact: true }).click();
+    const box = await act(page, 'walk-forward').boundingBox();
+    if (!box) throw new Error('no button');
+    for (const end of ['slide', 'cancel']) {
+      const wishes = listen(server);
+      await page.evaluate(
+        ([x, y, end]) => {
+          const el = document.querySelector('[data-act="walk-forward"]');
+          const fire = (type: string, clientX: number, buttons: number) =>
+            el?.dispatchEvent(new PointerEvent(type, { clientX, clientY: y, buttons, bubbles: true }));
+          fire('pointerdown', x, 1);
+          if (end === 'slide') fire('pointermove', x - 90, 1);
+          else fire('pointercancel', x, 0);
+          fire('pointerup', x - 90, 0);
+        },
+        [box.x + 20, box.y + 20, end] as const,
+      );
+      await expect.poll(() => wishes.some(moves)).toBe(true);
+      await expect(page.locator('.runbox')).toHaveCount(0);
+      await expect(page.locator('.pressed')).toHaveCount(0);
+      await ended(server, wishes);
+    }
+  });
+  test('Enter on a walking button makes as many steps as a click', async ({ page, server }) => {
+    await page.getByRole('button', { name: '3', exact: true }).click();
+    await act(page, 'walk-forward').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.runbox')).toContainText('of 3');
+    await page.keyboard.press(' ');
+    await expect.poll(() => server.robot.status).toBe('stopped');
+  });
+  test('a drag ends when the mouse comes back with its button up', async ({ page, server }) => {
+    const wishes = listen(server);
+    await hand(page);
+    await expect.poll(() => wishes.some((w) => w.joints)).toBe(true);
+    await page.evaluate(() => {
+      document.querySelector('.side svg')?.dispatchEvent(new PointerEvent('pointermove', { clientX: 900, clientY: 200, buttons: 0, bubbles: true })); // prettier-ignore
+    });
+    await expect(page.locator('.handle.lit')).toHaveCount(0);
+    await ended(server, wishes);
+    await page.mouse.up();
+  });
 
   test('typing in a field moves nothing', async ({ page, server }) => {
     const wishes = listen(server);

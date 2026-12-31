@@ -392,12 +392,15 @@ export class Controls {
     this.held.set(id, { since: now, up: 0, from, steps, blind: !this.seeing });
     return this.begin();
   }
-  /** A short press still lasts its least time, so that it is a small step that can be seen. */
-  letGo(id: string, from: string) {
+  /**
+   * A short press still lasts its least time, so that it is a small step that can be seen. `clicked`: the mouse was let go
+   * on the button; only then a short press begins a run of steps.
+   */
+  letGo(id: string, from: string, clicked = true) {
     const held = this.held.get(id);
     if (!held || held.up || held.from !== from) return;
     const now = this.now();
-    if (now - held.since < SHORT && held.steps > 1 && isWalk(id)) {
+    if (now - held.since < SHORT && held.steps > 1 && clicked && isWalk(id)) {
       this.held.delete(id);
       this.run = { id, steps: held.steps, since: now, step: 1 };
     } else held.up = now;

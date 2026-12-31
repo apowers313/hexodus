@@ -189,7 +189,7 @@ describe('what goes by itself', () => {
     c.press('walk-forward', 'mouse', 10);
     c.letGo('walk-forward', 'mouse');
     await pass(1000);
-    for (const _ of [1, 2]) {
+    for (let k = 0; k < 2; k++) {
       c.press('walk-forward', 'mouse', 10);
       c.letGo('walk-forward', 'mouse');
       await pass(150);
