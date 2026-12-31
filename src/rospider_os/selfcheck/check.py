@@ -37,6 +37,7 @@ from rospider_os.transport import Lines, LineTooLong
 
 SECONDS = {"limb": 49, "stand": 6, "leg": 24, "lie_down": 8}  # how long each part takes, in the simulator
 
+PATIENCE = 60.0  # seconds that it holds still, between two movements, until somebody watches again
 SILENT = 2.0  # seconds without a word of the guard
 PACE = 0.35  # rad/s
 WAY = 0.35  # radians a joint of the limb turns to each side from straight up
@@ -92,7 +93,7 @@ class _Held(Exception):
 class Check:
     """One run. `run()` returns when the robot lies again, or when the guard has stopped it. It never raises Problem.
 
-    watched: False when nobody looks at the page any more.
+    watched: False while nobody looks at the page. Then no further movement begins; after PATIENCE the check ends.
     """
 
     def __init__(
@@ -170,6 +171,18 @@ class Check:
             self.trying = ()
         await self._part("lie_down", self._leave(halt=False))
 
+    async def _seen(self) -> None:
+        """Before each movement: nothing moves while nobody watches. Until then it holds still, as Stop would."""
+        if self._closing or self._watched():
+            return
+        doing, self.doing = self.doing, "Paused until this page is in front again"
+        began, self._moving = self._now.now, ()
+        while not self._watched():
+            if self._now.now - began > PATIENCE:
+                raise Problem("Nobody had the Check servos page in front for a minute, so the check ended.")
+            await self._round()
+        self.doing = doing
+
     async def _part(self, name: str, work: Awaitable[None]) -> None:
         self._ends = self.left - SECONDS[name]
         await work
@@ -210,6 +223,7 @@ class Check:
             self.ended = self.ended or "The safety program stopped answering. The robot settles by itself."
 
     async def _stand(self) -> None:
+        await self._seen()
         self._moving = ()  # the guard moves now, and watches by itself
         self._say = lambda: Keep(t="keep", v=1, lease=self._lease, seen=self._now.round)
         await self._ask(Stand)
@@ -286,6 +300,7 @@ class Check:
 
     async def _move(self, pose: Mapping[str, float]) -> None:
         """The limb, all joints together, slowly."""
+        await self._seen()
         start = {name: self._pose[name] for name in pose}
         way = max((abs(pose[name] - start[name]) for name in pose), default=0.0)
         self._moving = tuple(name for name in pose if abs(pose[name] - start[name]) > 1e-3)
@@ -299,6 +314,7 @@ class Check:
     # ------------------------------------------------------------ the legs, one after the other
 
     async def _check_leg(self, leg: int) -> None:
+        await self._seen()
         names = self._robot.leg[leg].joints
         home = self._home[leg]
         near = self._legs.hip[leg, :2] - home[:2]
@@ -340,6 +356,7 @@ class Check:
         await self._wait(STILL)
 
     async def _turn(self, angles: Mapping[str, float]) -> None:
+        await self._seen()
         start, began = dict(self._leg), self._now.now
         way = max(abs(angles[name] - start[name]) for name in angles)
         self._moving = tuple(angles)
@@ -364,6 +381,7 @@ class Check:
 
         False: there is no floor within reach.
         """
+        await self._seen()
         self._moving = ()  # here a joint shall fall behind, by a few millimeters
         began, free, stands = self._now.now, list[tuple[float, float, float]](), 0
         while stands < 3:
@@ -505,8 +523,6 @@ class Check:
                 raise Problem(f"A servo is too hot to go on: {self._joint[name].title}.")
         if self.end:
             raise Problem("You ended the check.")
-        if not self._watched():
-            raise Problem("Nobody watched the Check servos screen any more, so the check ended.")
         if now.tilt and self._lease:
             was = self._level or (0.0, 0.0)
             if max(abs(now.tilt[0] - was[0]), abs(now.tilt[1] - was[1])) > (TIPPED if self._level else SETTLES):

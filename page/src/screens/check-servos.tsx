@@ -95,7 +95,7 @@ export function CheckServos() {
   useEffect(() => {
     let gone = false;
     const load = () => {
-      if (document.hidden) return; // nobody watches: the robot shall notice
+      if (document.hidden) return; // nobody watches: the robot shall notice, and pause
       void api.selfCheck().then(
         (now) => {
           if (gone) return;
@@ -108,10 +108,12 @@ export function CheckServos() {
       );
     };
     load();
-    // the robot ends the check when nobody asks any more
+    // the robot pauses when nobody asks any more, and goes on at once when this page is in front again
     const timer = setInterval(load, 1000);
+    document.addEventListener('visibilitychange', load);
     return () => {
       gone = true;
+      document.removeEventListener('visibilitychange', load);
       clearInterval(timer);
     };
   }, [asked]);
@@ -133,7 +135,9 @@ export function CheckServos() {
         <p role="status">
           Now: {check.doing || 'Finishing'}. {upper(minutes(check.left))} left.
         </p>
-        <p>Keep hands away, and keep this screen open. Stop works at any time. The robot also stops if you lift it.</p>
+        <p>
+          Keep hands away, and keep this page in front. Stop works at any time. The robot also stops if you lift it.
+        </p>
         <div>
           <Button act={() => void api.endSelfCheck().then(again, (e: unknown) => live.note(said(e)))}>
             End check and lie down
@@ -155,6 +159,10 @@ export function CheckServos() {
         <li>Put the robot on a flat, firm floor, with 40 cm free around and above it. Nothing in the gripper.</li>
         <li>First the arm rises and turns each joint, while the robot lies. Then the robot stands up and lifts one leg after the other.</li>
         <li>It takes {minutes(check.takes)}. At the end the robot lies down with its arm folded.</li>
+        <li>
+          Keep this page in front and watch the robot: when you look at another page, it pauses, and after a minute it
+          ends the check and lies down.
+        </li>
       </ul>
       {wrong && <p className="err">{wrong}</p>}
       {state?.status === 'stopped' ? (

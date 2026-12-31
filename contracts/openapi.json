@@ -1336,7 +1336,7 @@
   "/api/v1/self-check": {
    "get": {
     "summary": "Get Self Check",
-    "description": "The self-check of the servos: how it goes on for each, or its last result. While it runs, ask once a second:\nit ends when no page has asked for 5 seconds.",
+    "description": "The self-check of the servos: how it goes on for each, or its last result. While it runs, ask once a second:\nwhen no page has asked for 5 seconds it pauses before the next movement, and after a minute more it ends.",
     "operationId": "get_self_check_api_v1_self_check_get",
     "responses": {
      "200": {

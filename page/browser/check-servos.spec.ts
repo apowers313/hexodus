@@ -18,6 +18,7 @@ test('checks the servos: every one stands there from the start, with one of four
   await expect(page.getByRole('heading', { name: 'Check servos' })).toBeVisible();
   await expect(page.getByText('40 cm free around and above it')).toBeVisible();
   await expect(page.getByText('It takes about 3.5 minutes.')).toBeVisible();
+  await expect(page.getByText('Keep this page in front and watch the robot')).toBeVisible();
   await expect(page.locator('.servos li')).toHaveCount(24);
   expect(new Set((await words(page)).map(([, word]) => word))).toEqual(new Set(['Not checked']));
   await expect(page.locator('.servos h2')).toHaveText([
@@ -72,7 +73,7 @@ test('a hidden page does not count as somebody who watches the check', async ({ 
     if (r.method() === 'GET' && r.url().endsWith('/self-check')) asked++;
   });
   await hold(page, 'Hold to start');
-  await expect(page.getByText('keep this screen open')).toBeVisible();
+  await expect(page.getByText('keep this page in front')).toBeVisible();
   await expect.poll(() => asked).toBeGreaterThan(2);
   await hide(page);
   const before = asked;

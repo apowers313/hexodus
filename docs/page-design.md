@@ -1230,6 +1230,8 @@ PASSWORD AND ACCESS
   together, because the foot that feels for the floor tries them all. A failed one says below what was found and what to do. Before
   the start it says what will move; while it runs, one line: "Now: Elbow. About 2.5 minutes left." No progress bar: it told nothing
   (the owner, on the first real robot). Voltage and the height of the feet are compared at the end, so a servo that passed can still fail then.
+  Before the start it also says that this page must stay in front. Behind another tab the robot pauses, "Now: Paused until this page is
+  in front again", and goes on when the page is back within a minute.
 
 ### 9.13 First use
 

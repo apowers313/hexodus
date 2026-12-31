@@ -19,7 +19,7 @@ from rospider_os.web.guard import ROUND, Shared, connect
 from rospider_os.web.refused import Refused
 
 NAME = "Self-check"
-UNSEEN = 5.0  # seconds without a question of a page: nobody watches the robot any more
+UNSEEN = 5.0  # seconds without a question of a page: nobody watches the robot, so no further movement begins
 
 log = logging.getLogger(__name__)
 
