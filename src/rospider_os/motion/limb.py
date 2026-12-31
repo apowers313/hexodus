@@ -24,12 +24,12 @@ class Limb:
     def __init__(self, robot: RobotDescription) -> None:
         self._robot = robot
         names = list(robot.joints)
-        self._groups: list[list[int]] = [  # each group arrives together, so that a slow gripper does not delay the limb
-            [i for i, name in enumerate(names) if robot.joints[name].group == group]
+        self._groups = [  # each group arrives together, so that a slow gripper does not delay the limb
+            np.array([i for i, name in enumerate(names) if robot.joints[name].group == group])
             for group in dict.fromkeys(joint.group for joint in robot.joints.values())
             if group != "legs"
         ]
-        self._names = names
+        self._numbers = {name: i for i, name in enumerate(names) if robot.joints[name].group != "legs"}
         self._low, self._high = np.array([joint.limits for joint in robot.joints.values()]).T
         self._speed = np.array([joint.speed for joint in robot.joints.values()]) * BELOW_TOP_SPEED
         self._asked: tuple[object, ...] = ()
@@ -50,9 +50,9 @@ class Limb:
         dt = self._robot.round_seconds
         start = np.where(np.isnan(now.commanded), now.measured, now.commanded)
         target = start.copy()
-        for i, name in enumerate(self._names):
-            if name in wish.joints and self._robot.joints[name].group != "legs":
-                target[i] = wish.joints[name]
+        for name, angle in wish.joints.items():
+            if name in self._numbers:
+                target[self._numbers[name]] = angle
         target = np.clip(target, self._low, self._high)
         farthest, rest, speed = target.copy(), dict[int, float](), self._speed.copy()
         for i, grip in self._grips.items():
