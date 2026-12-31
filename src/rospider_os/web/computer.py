@@ -11,7 +11,7 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
-from rospider_os import clock
+from rospider_os import clock, paths
 from rospider_os.messages.http import ComputerInfo, NetworkInfo
 from rospider_os.meters import cores, share, temperatures, text
 
@@ -92,6 +92,7 @@ def network() -> NetworkInfo:
     wifi = next((name for name in found if _wifi_name(name)), None)
     signal = _signal(wifi) if wifi else None
     return NetworkInfo(
+        can_join=True if has_wifi() and (paths.run_dir() / "network.sock").exists() else None,
         name=_wifi_name(wifi) if wifi else None,
         signal=signal,
         bars=None if signal is None else bars(signal),

@@ -1,4 +1,4 @@
-// Two pages without the frame's navigation: signing in, and what Stop is before the first use.
+// Pages without the frame's navigation: signing in, and what Stop is before the first use.
 import { type SubmitEvent, useState } from 'react';
 import { api, Refused } from '../robot/api.ts';
 import { useApp } from '../ui/app.ts';
@@ -6,17 +6,18 @@ import { Where } from '../ui/body.tsx';
 import { Button } from '../ui/buttons.tsx';
 
 /** What the others see until the owner gives this computer a name. */
-const kindOfComputer = () =>
+export const kindOfComputer = () =>
   navigator.userAgent.includes('Mac')
     ? 'Mac'
     : navigator.userAgent.includes('Win')
       ? 'Windows computer'
       : 'Linux computer';
 
-export function SignIn({ robot, enter }: { robot: string; enter: () => void }) {
+/** `note`: why somebody who was at the first setup is here now. */
+export function SignIn({ robot, enter, note = '' }: { robot: string; enter: () => void; note?: string }) {
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
-  const [wrong, setWrong] = useState('');
+  const [wrong, setWrong] = useState(note);
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
   const send = async (e: SubmitEvent) => {
@@ -75,12 +76,31 @@ export function SignIn({ robot, enter }: { robot: string; enter: () => void }) {
           <button type="button" className="linkb" aria-expanded={forgot} onClick={() => setForgot(!forgot)}>
             Forgot password?
           </button>
-          {forgot && <p>Set a new password in the setup file on the robot's card, then restart the robot.</p>}
+          {forgot && <Forgot />}
         </div>
       </div>
     </main>
   );
 }
+
+const Forgot = () => (
+  <div className="p-text">
+    <p>
+      The robot has no reset button, so that nobody who walks past can take it over. A new password is set on its memory
+      card:
+    </p>
+    <ol className="steps">
+      <li>Switch the robot off. Take out the card and put it into a computer.</li>
+      <li>
+        Open the drive ROBOT-SETUP, then the file setup.toml (Windows: &quot;Open with&quot;, Notepad. Mac: TextEdit).
+      </li>
+      <li>
+        Type a new password between the quotes of <code>sign_in_password = &apos;&apos;</code> and save.
+      </li>
+      <li>Put the card back and switch the robot on.</li>
+    </ol>
+  </div>
+);
 
 export function AboutStop() {
   const { info } = useApp();

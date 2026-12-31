@@ -12,8 +12,10 @@ import type {
   MediaFile,
   Meters,
   SettingsReport,
+  SetupInfo,
   UpdateStatus,
   VideoState,
+  WifiNetwork,
 } from '../src/contract/http.ts';
 import type { LiveIn } from '../src/contract/live.in.ts';
 import type { SensorIn } from '../src/contract/sensors.in.ts';
@@ -55,6 +57,19 @@ export class FakeServer {
   /** the web program answers, the safety program does not */
   guardSilent = false;
   password = PASSWORD;
+  /** the robot has no password yet: which of its two setups this address serves, or that the hour is over */
+  setup: 'code' | 'own_wifi' | 'closed' | undefined;
+  code = 'k7m2-9xpw';
+  wifiCode = 'k7m2-9xpw-hd4c';
+  wifiPassword = 'only-for-the-fake-wifi';
+  wifiList: WifiNetwork[] = [
+    { name: 'Home', signal: -52, kind: 'password' },
+    { name: 'School-Staff', signal: -64, kind: 'user_name' },
+    { name: 'Cafe', signal: -71, kind: 'open' },
+  ];
+  /** the Wi-Fi the robot is in */
+  wifi: string | undefined = 'home-wifi';
+  tried: Partial<SetupInfo> = {};
   update: UpdateStatus = {
     t: 'status', ok: true, running: '0.4.1', good: '0.4.1', previous: '0.4.0', host: 1,
     newest: { version: '0.4.2', notes: 'Fixes video that pauses after some minutes. Walks more smoothly on carpet.', host: 1 },
@@ -408,9 +423,11 @@ export class FakeServer {
     if (what === 'GET session')
       return {
         name: robot.info.name,
-        signed_in: who !== undefined,
-        ...(who && { computer: who, program_key: true, assistant: false }),
+        signed_in: who !== undefined && !this.setup,
+        ...(this.setup && { setup: this.setup }),
+        ...(who && !this.setup && { computer: who, program_key: true, assistant: false }),
       };
+    if (this.setup && what !== 'POST login') return this.firstSetup(what, body, request, answer);
     if (what === 'POST login') {
       if (body.password !== this.password) throw new Wrong('not_signed_in', 'Wrong password.');
       const cookie = Math.random().toString(36).slice(2);
@@ -480,7 +497,9 @@ export class FakeServer {
           load: this.meters().load,
           memory: [2.1e9, 4e9],
           storage: [18e9, 29e9],
-          network: { name: 'home-wifi', signal: -54, bars: 4, addresses: ['192.0.2.50'] },
+          network: this.wifi
+            ? { name: this.wifi, signal: -54, bars: 4, addresses: ['192.0.2.50'], can_join: true }
+            : { addresses: ['192.0.2.50'], can_join: true },
         };
       case 'GET meters':
         this.metersAsked++;
@@ -506,6 +525,13 @@ export class FakeServer {
         this.calibrate(body as unknown as Calibration);
         return;
       }
+      case 'GET wifi':
+        return { card: true, networks: this.wifiList };
+      case 'POST wifi':
+        locked();
+        this.joinWifi(body.network, body.password);
+        this.wifi = String(body.network);
+        return undefined;
       case 'GET update':
         return this.update;
       case 'POST update/check': {
@@ -530,6 +556,50 @@ export class FakeServer {
       default:
         throw new Wrong('bad_message');
     }
+  }
+  private joinWifi(network: unknown, password: unknown) {
+    if (!this.wifiList.some((n) => n.name === network)) throw new Wrong('wifi_not_found');
+    if (password !== this.wifiPassword) throw new Wrong('wifi_wrong_password');
+  }
+  private firstSetup(
+    what: string,
+    body: Record<string, unknown>,
+    request: IncomingMessage,
+    answer: ServerResponse,
+  ): unknown {
+    const { robot } = this;
+    if (what === 'GET setup' && this.setup === 'own_wifi')
+      return {
+        code: this.wifiCode,
+        page: `https://${robot.info.name}.local:8443`,
+        networks: this.wifiList,
+        network: '',
+        password_kept: false,
+        ...this.tried,
+      };
+    if (what !== 'POST setup') throw new Wrong('not_signed_in');
+    if (this.setup === 'closed') throw new Wrong('not_allowed', 'Setup is closed. Switch the robot off and on.');
+    if (this.setup === 'code') {
+      if (body.code !== this.code) throw new Wrong('not_signed_in', 'That is not the code on the display.');
+      this.password = String(body.password);
+      this.setup = undefined;
+      return this.route('POST login', body, request, answer);
+    }
+    if (typeof body.password === 'string' && body.password) this.password = body.password;
+    // as the real robot does: it answers, leaves, and comes back when it could not join
+    setTimeout(() => {
+      this.dark = true;
+      try {
+        this.joinWifi(body.network, body.wifi_password);
+        this.setup = undefined;
+      } catch (error) {
+        const failed =
+          error instanceof Wrong && error.detail.code === 'wifi_not_found' ? 'not_found' : 'wrong_password';
+        this.tried = { failed, network: String(body.network), password_kept: true };
+        setTimeout(() => (this.dark = false), 3000);
+      }
+    }, 200);
+    return undefined;
   }
   private restart() {
     const { robot } = this;

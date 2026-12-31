@@ -799,6 +799,9 @@ main:focus {
   gap: 16px;
 }
 
+.block .b {
+  margin-top: 8px;
+}
 .block h2 {
   margin-bottom: 2px;
 }
@@ -1188,6 +1191,61 @@ input {
 }
 .pw .b {
   flex: none;
+}
+form section {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.codefield {
+  width: 12em;
+  font-family: ui-monospace, Menlo, monospace;
+}
+.steps a {
+  display: inline-block;
+  padding: 4px 0;
+}
+.steps {
+  margin: 0;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 6px;
+}
+.wifi {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  gap: 8px;
+}
+.wifi label:not(.field) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  font-weight: 400;
+}
+.wifi label b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wifi label span:not(.pw) {
+  margin-left: auto;
+  text-align: right;
+  color: var(--soft);
+}
+.wifi label.off b {
+  color: var(--soft);
+  font-weight: 400;
+}
+.wifi input[type='radio'] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 .steertext {
@@ -2186,6 +2244,9 @@ td.act {
 }
 .scroller {
   overflow: auto;
+}
+.scroller.full {
+  height: 100%;
 }
 .dots {
   fill: none;

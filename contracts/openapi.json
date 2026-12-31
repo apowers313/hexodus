@@ -2268,6 +2268,10 @@
       "type": "string",
       "title": "Name"
      },
+     "can_join": {
+      "type": "boolean",
+      "title": "Can Join"
+     },
      "signal": {
       "type": "integer",
       "title": "Signal"
@@ -2958,6 +2962,10 @@
       "title": "Code",
       "type": "string"
      },
+     "page": {
+      "title": "Page",
+      "type": "string"
+     },
      "networks": {
       "items": {
        "$ref": "#/components/schemas/WifiNetwork"
@@ -2989,6 +2997,7 @@
     },
     "required": [
      "code",
+     "page",
      "networks"
     ],
     "title": "SetupInfo",

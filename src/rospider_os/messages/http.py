@@ -76,6 +76,7 @@ class SetupInfo(Message):
     """GET setup, only on the robot's own Wi-Fi: what its page shows."""
 
     code: str  # of that Wi-Fi, so that the reader can compare it with the display
+    page: str  # address of the robot's page once it is in another network
     networks: list[WifiNetwork]
     failed: Maybe[Failure] = None  # the last try, and with which network
     network: str = ""
@@ -98,6 +99,7 @@ class JoinWifi(Request):
 
 class NetworkInfo(Message):
     name: Maybe[str] = None  # of the Wi-Fi network
+    can_join: Maybe[bool] = None  # true: there is a Wi-Fi card, and the host can join a network with it
     signal: Maybe[int] = None  # dBm, as the Wi-Fi card receives the access point. Left out: no Wi-Fi
     bars: Maybe[Annotated[int, Field(ge=1, le=4)]] = None  # the same in words: 1 weak, 2 fair, 3 good, 4 strong
     addresses: list[str]

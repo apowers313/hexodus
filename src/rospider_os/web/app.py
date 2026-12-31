@@ -35,6 +35,7 @@ from rospider_os.web import INTERFACE, calibration, check, first_setup, meters, 
 from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
 from rospider_os.web.computer import Computer
 from rospider_os.web.connections import Connections, Who
+from rospider_os.web.display import PORT
 from rospider_os.web.door import Door
 from rospider_os.web.guard import Shared
 from rospider_os.web.live import Live
@@ -393,6 +394,7 @@ def create_setup_app(web: Web) -> FastAPI:
         return _json(
             bodies.SetupInfo(
                 code=told.wifi_code,
+                page=f"https://{web.info.name}.local:{PORT}",
                 networks=told.networks,
                 failed=told.failed,
                 network=told.network,

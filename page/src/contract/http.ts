@@ -58,6 +58,7 @@ export interface ComputerInfo {
 }
 export interface NetworkInfo {
   name?: string;
+  can_join?: boolean;
   signal?: number;
   bars?: number;
   addresses: string[];
@@ -133,6 +134,13 @@ export interface Holder {
  */
 export interface InstallUpdate {
   version: string;
+}
+/**
+ * POST wifi. Answered when the robot is in it, or not. The network the robot was in before may be gone then.
+ */
+export interface JoinWifi {
+  network: string;
+  password: string;
 }
 export interface JointInfo {
   name: string;
@@ -368,11 +376,12 @@ export interface SensorInfo {
   blind?: [number, number][];
 }
 /**
- * GET session: the one answer that needs no sign-in. Then it holds the first two fields only.
+ * GET session: the one answer that needs no sign-in. Then it holds the first three fields only.
  */
 export interface SessionInfo {
   name: string;
   signed_in: boolean;
+  setup?: 'code' | 'own_wifi' | 'closed';
   computer?: string;
   program_key?: boolean;
   assistant?: boolean;
@@ -382,6 +391,17 @@ export interface SessionInfo {
  */
 export interface SetBatteryWarning {
   percent: number;
+}
+/**
+ * POST setup, only while the robot has no password. On a network `code` and `password`; the answer signs in.
+ * On the robot's own Wi-Fi `password` and the Wi-Fi to join; the answer comes before the robot leaves.
+ */
+export interface SetUp {
+  code?: string;
+  name?: string;
+  password: string;
+  network?: string;
+  wifi_password?: string;
 }
 /**
  * One setting in GET settings. `value` is JSON text of any shape, so it is a string here.
@@ -402,6 +422,28 @@ export interface SettingsReport {
   values: SettingRow[];
   mistakes: Mistake[];
   battery_warning: number;
+}
+/**
+ * GET setup, only on the robot's own Wi-Fi: what its page shows.
+ */
+export interface SetupInfo {
+  code: string;
+  page: string;
+  networks: WifiNetwork[];
+  failed?: 'wrong_password' | 'not_found' | 'no_address' | 'failed';
+  /**
+   * @default ""
+   */
+  network?: string;
+  /**
+   * @default false
+   */
+  password_kept?: boolean;
+}
+export interface WifiNetwork {
+  name: string;
+  signal: number;
+  kind: 'password' | 'open' | 'user_name' | 'other';
 }
 export interface State {
   now: number;
@@ -534,4 +576,11 @@ export interface VideoNow {
 export interface VideoState {
   video?: VideoNow;
   last?: VideoEnd;
+}
+/**
+ * GET wifi: which networks the robot sees, the strongest first.
+ */
+export interface WifiList {
+  card: boolean;
+  networks: WifiNetwork[];
 }

@@ -1,4 +1,4 @@
-// npm run fake [-- --state NAME] [--robot rospider|small] [--port N] [--sign-in]: a robot that is only a program.
+// npm run fake [-- --state NAME] [--robot rospider|small] [--port N] [--sign-in] [--setup code|own_wifi|closed]: a robot that is only a program.
 import { parseArgs } from 'node:util';
 import { SCENARIOS } from './scenarios.ts';
 import { FakeServer, PASSWORD } from './server.ts';
@@ -9,6 +9,7 @@ const { values } = parseArgs({
     robot: { type: 'string', default: 'rospider' },
     port: { type: 'string', default: '9710' },
     'sign-in': { type: 'boolean', default: false },
+    setup: { type: 'string' },
   },
 });
 const scenario = SCENARIOS[values.state];
@@ -21,4 +22,5 @@ const server = await new FakeServer(new URL(folder, import.meta.url), { open: !v
   Number(values.port),
 );
 scenario(server);
+if (values.setup) server.setup = values.setup as typeof server.setup;
 console.log(`The fake robot is at ${server.url}${values['sign-in'] ? `, password ${PASSWORD}` : ''}`);

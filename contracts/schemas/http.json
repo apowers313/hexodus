@@ -958,6 +958,10 @@
      "title": "Name",
      "type": "string"
     },
+    "can_join": {
+     "title": "Can Join",
+     "type": "boolean"
+    },
     "signal": {
      "title": "Signal",
      "type": "integer"
@@ -1648,6 +1652,10 @@
      "title": "Code",
      "type": "string"
     },
+    "page": {
+     "title": "Page",
+     "type": "string"
+    },
     "networks": {
      "items": {
       "$ref": "#/$defs/WifiNetwork"
@@ -1678,6 +1686,7 @@
    },
    "required": [
     "code",
+    "page",
     "networks"
    ],
    "title": "SetupInfo",
