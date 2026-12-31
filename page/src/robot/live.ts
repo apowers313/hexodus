@@ -223,6 +223,13 @@ export class Live {
     const result = await this.command({ t: 'stand', lease: this.lease, seen: this.seen() });
     return result.ok ? result : this.refused(result);
   }
+  /** Gives control back, so that a program of the robot's own can take it. */
+  async release(): Promise<void> {
+    const { lease } = this;
+    this.endMotion(false);
+    this.loseControl();
+    if (lease) await this.command({ t: 'release', lease });
+  }
   async lieDown(): Promise<Result> {
     this.endMotion(false);
     const lease = this.lease ? { lease: this.lease } : {};

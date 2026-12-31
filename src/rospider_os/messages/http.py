@@ -447,6 +447,27 @@ class Calibration(Request):
     tilt: TiltCalibration
 
 
+class SelfCheckServo(Message):
+    joint: JointName
+    title: str
+    servo: Maybe[int] = None  # the number on the servo
+    result: Literal["good", "attention", "not_checked"]
+    text: str  # what was found, and what to do
+
+
+class SelfCheck(Message):
+    """GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first."""
+
+    running: bool
+    doing: str  # what the robot tries now
+    left: Annotated[int, Field(ge=0)]  # seconds, about
+    takes: Annotated[int, Field(ge=0)]  # seconds, all of it
+    time: Maybe[str] = None  # when it ended, RFC 3339; left out when the clock was not set
+    ended: Maybe[str] = None  # why it ended before all servos were checked
+    notes: list[str]  # what concerns no single servo
+    servos: list[SelfCheckServo]
+
+
 class InstallUpdate(Request):
     """POST update/install."""
 

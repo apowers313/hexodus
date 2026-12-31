@@ -416,6 +416,26 @@ export interface SensorInfo {
   blind?: [number, number][];
 }
 /**
+ * GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first.
+ */
+export interface SelfCheck {
+  running: boolean;
+  doing: string;
+  left: number;
+  takes: number;
+  time?: string;
+  ended?: string;
+  notes: string[];
+  servos: SelfCheckServo[];
+}
+export interface SelfCheckServo {
+  joint: string;
+  title: string;
+  servo?: number;
+  result: 'good' | 'attention' | 'not_checked';
+  text: string;
+}
+/**
  * GET session: the one answer that needs no sign-in. Then it holds the first three fields only.
  */
 export interface SessionInfo {
@@ -563,6 +583,13 @@ export interface WishInForce {
   };
   within: number;
   until?: Until;
+  leg?: {
+    /**
+     * This interface was referenced by `WishInForce`'s JSON-Schema definition
+     * via the `patternProperty` "^[a-z][a-z0-9_]{0,39}$".
+     */
+    [k: string]: number;
+  };
 }
 /**
  * Where a walk ends by itself. The walking program decides that; a new walk has a new number.

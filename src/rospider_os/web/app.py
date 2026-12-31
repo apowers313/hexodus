@@ -42,6 +42,7 @@ from rospider_os.web.live import Live
 from rospider_os.web.media import ask_recorder, media_file
 from rospider_os.web.refused import Refused, error_body, refused_result
 from rospider_os.web.robot import own_build, robot_info
+from rospider_os.web.selfcheck import SelfCheck
 from rospider_os.web.sensors import MEDIA, Sensors, sensor_error, usual_form
 from rospider_os.web.stops import StopList
 
@@ -82,6 +83,7 @@ class Web:
         self.own_text: tuple[str, float] = ("", 0.0)  # what somebody put on the display, and until when
         self.stops = StopList(own / "stops.json")
         self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot, self.shared.cleared))
+        self.self_check = SelfCheck(paths.guard_socket("web"), self.shared, joined, self.robot, own / "self-check.json")
         self.update_socket = paths.run_dir() / "update.sock"
         self.network_socket = paths.run_dir() / "network.sock"
 
@@ -635,6 +637,22 @@ def _care_routes(app: FastAPI, web: Web) -> None:
         """Joins a Wi-Fi, with all motors off. Answered when the robot is in it, or not: up to a minute."""
         body = await _body(request, bodies.JoinWifi)
         await first_setup.ask(web.network_socket, t="join", network=body.network, wifi_password=body.password)
+
+    @app.get(f"{API}/self-check", response_model=bodies.SelfCheck)
+    async def get_self_check(_: Page) -> Response:
+        """The self-check of the servos: how it goes on, or its last result. While it runs, ask once a second: it ends
+        when no page has asked for 5 seconds."""
+        return _json(web.self_check.seen())
+
+    @app.post(f"{API}/self-check", status_code=204)
+    async def start_self_check(_: Page) -> None:
+        """The robot tries all its servos by itself, which takes minutes. It must lie, and nobody may be in control."""
+        await web.self_check.start()
+
+    @app.post(f"{API}/self-check/end", status_code=204)
+    async def end_self_check(_: Page) -> None:
+        """Ends it in order: the robot lies down. To halt the robot, use Stop."""
+        web.self_check.end()
 
     @app.get(f"{API}/update", response_model=UpdateStatus)
     async def get_update(_: Page) -> Response:

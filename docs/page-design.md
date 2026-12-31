@@ -430,7 +430,7 @@ value and no mark.
 | Leg | 6 | Motors off | Turn off motors, this leg only (while stopped) |
 | Arm | 1 | Motors off, a named pose, Moving | Go to a pose, Move a joint; Turn off motors, the arm only (while stopped) |
 | Gripper | 1 | Open, Closed, Holding something, Moving | Open, Close, Set opening |
-| Servo | 24 | Motor off | arm and gripper only: Move by a step within limits |
+| Servo | 24 | Motor off | arm and gripper only: Move by a step within limits; all of them: Check servos (guided by the robot itself, in Settings) |
 | Camera | 1 | Live, Paused, No video | choose the pictures to show (color, depth, and what else the camera offers), Take picture, Record video, End video, Restart camera |
 | Lidar | 1 | Live, Paused, No data | none |
 | Tilt sensor | 1 | none | Set level, in Settings, for repairs |
@@ -510,7 +510,7 @@ There is one owner and one password. Every signed-in page can do everything in t
 | Clear stop; turn off motors | yes | no | no |
 | Allow the assistant | yes | no | no |
 | Recordings, pictures and videos on the robot | yes | keep and download | keep only |
-| Password, program key, updates, system check, set level; settings in step 2 | yes, all but limits | no | no |
+| Password, program key, updates, system check, check of the servos, set level; settings in step 2 | yes, all but limits | no | no |
 
 Pictures, recordings and clearing a stop need no control; only motion does.
 

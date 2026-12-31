@@ -44,6 +44,9 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `POST /api/v1/calibration` | Stores what the tilt sensor reads on level ground. It counts from the next start of the programs. | page |
 | `GET /api/v1/wifi` | The Wi-Fi networks that the robot sees now. It takes some seconds. | page |
 | `POST /api/v1/wifi` | Joins a Wi-Fi, with all motors off. Answered when the robot is in it, or not: up to a minute. | page |
+| `GET /api/v1/self-check` | The self-check of the servos: how it goes on, or its last result. While it runs, ask once a second: it ends when no page has asked for 5 seconds. | page |
+| `POST /api/v1/self-check` | The robot tries all its servos by itself, which takes minutes. It must lie, and nobody may be in control. | page |
+| `POST /api/v1/self-check/end` | Ends it in order: the robot lies down. To halt the robot, use Stop. | page |
 | `GET /api/v1/update` | The releases on the card, and how an action goes on. | page |
 | `POST /api/v1/update/install` | Fetches, checks and tries a newer release. | page |
 | `POST /api/v1/update/{action}` | Look for a release; try the one before; restart the programs; shut the computer down. | page |
@@ -66,7 +69,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `stop` | `reason`? | |
 | `take` | `seen`, `from_other`?, `name`? | |
 | `visible` | `visible` | Page only: sent at the start, at each change, and at least once a second while no other message is sent. |
-| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`? | One wish for the whole robot, valid for half a second. |
+| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`?, `leg`? | One wish for the whole robot, valid for half a second. |
 
 ## WebSocket `/api/v1/live`: messages from the robot
 

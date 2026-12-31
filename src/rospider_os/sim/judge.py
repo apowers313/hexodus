@@ -98,7 +98,8 @@ class Judge:
         return float(self._servos.angle[i]) if target is None else target
 
     def _check(self, t: float, i: int, angle: float, seconds: float) -> None:
-        joint, (low, high) = self._joints[i], self._limits[i]
+        joint, off = self._joints[i], float(self._servos.mounted[i])  # nobody can know of a wrong tooth
+        low, high = (limit + off for limit in self._limits[i])
         before, here = self.targets[i], float(self._servos.angle[i])
         # A joint found outside its limits comes back from where it is, so its targets lie outside too, never farther.
         begin = here if before is None else before

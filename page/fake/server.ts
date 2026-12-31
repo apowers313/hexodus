@@ -12,6 +12,7 @@ import type {
   ErrorDetail,
   MediaFile,
   Meters,
+  SelfCheck,
   SettingsReport,
   SetupInfo,
   UpdateStatus,
@@ -87,6 +88,7 @@ export class FakeServer {
   files: Record<string, string> = {};
   /** the files that browsers asked for */
   readonly asked = new Set<string>();
+  selfCheck: SelfCheck = { running: false, doing: '', left: 0, takes: 207, notes: [], servos: [] };
   stopsReceived = 0;
   metersAsked = 0;
   /** meters that a test sets otherwise */
@@ -556,6 +558,15 @@ export class FakeServer {
       case 'POST chimes/play':
         this.tried.push(String(body.chime));
         return;
+      case 'GET self-check':
+        return this.selfCheck;
+      case 'POST self-check':
+        if (this.robot.holder) throw new Wrong('held_by_other');
+        this.selfCheck = { ...this.selfCheck, running: true, doing: 'Base turn', left: 190, ended: undefined };
+        return undefined;
+      case 'POST self-check/end':
+        this.selfCheck = { ...this.selfCheck, running: false, doing: '', left: 0, ended: 'You ended the check.' };
+        return undefined;
       case 'POST calibration': {
         this.calibrate(body as unknown as Calibration);
         return;

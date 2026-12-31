@@ -37,6 +37,7 @@ Playing = Literal["stand", "lie_down", "rest_limb", "ending"]
 NoteBegin = Annotated[float, Field(ge=0, le=3)]
 Hertz = Annotated[float, Field(ge=100, le=5000)]
 NoteSeconds = Annotated[float, Field(ge=0.03, le=0.99)]
+LegAngles = Annotated[dict[JointName, float], Field(min_length=3, max_length=3)]
 
 
 class Pose(Request):
@@ -126,6 +127,8 @@ class Wish(Command):
     joints: Maybe[Annotated[dict[JointName, float], Field(max_length=64)]] = None
     within: Annotated[float, Field(ge=0.033, le=0.5)] = 0.1
     until: Maybe[Until] = None  # left out: walk as long as wishes come
+    # One leg alone, its three joints, while the others stand. Only as long as every wish names it; then it steps back
+    leg: Maybe[LegAngles] = None
 
 
 class Stand(Command):
@@ -292,6 +295,7 @@ class WishInForce(Message):
     joints: dict[JointName, float]
     within: float
     until: Maybe[Until] = None
+    leg: Maybe[LegAngles] = None
 
 
 class State(GuardMessage):

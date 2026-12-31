@@ -91,6 +91,13 @@ export interface Wish {
    */
   within?: number;
   until?: Until;
+  leg?: {
+    /**
+     * This interface was referenced by `Wish`'s JSON-Schema definition
+     * via the `patternProperty` "^[a-z][a-z0-9_]{0,39}$".
+     */
+    [k: string]: number;
+  };
 }
 /**
  * Height of the body above the floor in meters, roll and pitch in radians.

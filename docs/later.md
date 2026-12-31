@@ -4,8 +4,17 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## Before the robot walks on the floor
 
-- A check that the robot does by itself on the floor, one leg at a time while five carry it, in place of turning joints by hand on a stand.
 - Walk faster than 0.15 m/s. First measure on a robot, on the stand: how fast a leg servo turns at 10 V, and how far each hip turns before parts or cables touch. With 4.4 rad/s and 0.75 rad about 0.20 m/s is possible (calculated, [ARCHITECTURE.md](../ARCHITECTURE.md) 11.5). Then change `speed`, `limits` and `max_speed` in the robot file and the time in the air in the gait, and try it on the floor in small steps with the owner's `limits.walk_speed`.
+- Try **Check servos** on the real robot, in this order, one hand at the power switch. Go on only when a step went well, and note the times.
+  1. In the simulator with the same release, once.
+  2. The arm alone: start the check with the robot lying, and press "End check" when the page says "Standing up". Watch how near the arm comes to lidar and body, and the temperature of the turntable.
+  3. The same, and press Stop while the arm is upright: it must stay up, and fold when the robot lies down.
+  4. One leg: press "End check" when the page says "Left middle leg". Do the other five feet stay where they are? Does the foot find the floor without tipping the body?
+  5. The same, and lift the robot by hand while a leg is in the air. It must stop.
+  6. All of it, twice. Compare what both say, and set the thresholds in `src/rospider_os/selfcheck/check.py`: rest short of the target, voltage, tilt.
+  7. Hold one joint of the arm by hand while it turns. It must name that joint.
+  8. Only then a planted fault: one knee horn moved by one tooth.
+- Find the zero point of the arm's joints by itself, which the check cannot: the depth camera sees the floor (gives the sum of shoulder, elbow and wrist), or the body tilts a little while the outstretched arm turns (turntable).
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).
 

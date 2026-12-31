@@ -13,6 +13,9 @@ feet on the floor as one rigid body. A pose changes only how the body stands ove
 
 Every plan is checked as the guard will check it. One that fails is never sent: the body then follows the ending of the
 plan before, which has passed. So whatever is wished for, the robot can always come to rest on all feet.
+
+While the robot stands, a wish may name one leg and its three angles: that leg goes there slowly, and the other five
+stay as they are. Every ending on the way puts its foot back where it stood.
 """
 
 import math
@@ -55,12 +58,17 @@ ENDING = ((0.1, 0.7), (0.2, 0.4), (0.3, 0.1), (0.4, 0.0))  # seconds, and what i
 LOWERED = np.array([[left] for _, left in ENDING])
 PARTS = np.array([1.0, 0.9, 0.8]), np.linspace(0.7, 0.1, 7)  # of a speed: mostly one of the first three can be walked
 HALF = 0.5  # part of a joint's speed that an ending may ask for
+ALONE_PACE = 0.4  # rad/s of a leg that moves alone
+ALONE_LIFT = 0.02  # meters its foot comes back above the floor, if it was moved aside by more than ASIDE
+ASIDE = 0.003  # meters
+DEEP = 0.04  # meters below the floor that such a foot may be sent: room to find a floor that is not where it should be
 SAME = 1e-4  # radians: the guard sent what we planned, which was rounded on the way
 
 
 class _Mode(Enum):
     REST = auto()  # all feet down; the body may still change its pose
     WALK = auto()
+    ALONE = auto()  # one leg moves, the others stand
     ENDING = auto()  # follows the ending of the last plan
 
 
@@ -120,6 +128,7 @@ class Body:
         ]
         self._pair_most = np.array([pair.max for pair in pairs]) - WALK_ROOM
         self._mode = _Mode.REST
+        self._alone: int | None = None  # the leg that moves in the mode ALONE
         self._sent: list[Plan] = []  # the last three, the newest first
 
     def _middle_places(self) -> Array:
@@ -157,7 +166,12 @@ class Body:
         if end_by is not None:  # the wish now names the joints where the ending has them: go there at once
             wish = replace(wish, within=self._dt)
 
-        if end_by is not None or (self._mode is _Mode.WALK and (not velocity.any() or _ending_began(now, off))):
+        leg = None if velocity.any() else self._leg_of(wish)
+        if (
+            end_by is not None
+            or (self._mode is _Mode.WALK and (not velocity.any() or _ending_began(now, off)))
+            or (self._mode is _Mode.ALONE and (leg != self._alone or _ending_began(now, off)))
+        ):
             self._end()
         if self._mode is _Mode.ENDING:
             plan, arrived = self._follow_ending(now, joints, wish, end_by, off)
@@ -168,9 +182,9 @@ class Body:
                 velocity[:] = 0.0
         elif off and self._mode is _Mode.WALK:
             self._take_over(joints)
-        elif off:
+        elif off and self._mode is not _Mode.ALONE:  # that one goes on from wherever it is
             self._stay(joints, self._stance.lifts)
-        plan = self._go(now, joints, wish, velocity)
+        plan = self._go(now, joints, wish, velocity) if leg is None else self._move_one(now, joints, wish, leg)
         if plan is None:  # what is wished for cannot be done from here
             self._end()
             plan, _ = self._follow_ending(now, joints, wish, None, off)
@@ -315,6 +329,59 @@ class Body:
                 self._joints = plan.first[self._leg_joints]
                 return self._send(plan)
         return None
+
+    def _leg_of(self, wish: Wish) -> int | None:
+        """The leg that shall move alone."""
+        return next((i for i, leg in enumerate(self._robot.legs) if set(wish.leg) == set(leg.joints)), None)
+
+    def _move_one(self, now: Observation, joints: JointVector, wish: Wish, leg: int) -> Plan | None:
+        """One round for a leg that moves alone. None: the others would not carry the robot, or no way back is left."""
+        if self._mode is _Mode.REST:
+            self._joints = joints[self._leg_joints]  # where all of them stand, and where this one comes back to
+        self._speed_left(joints)  # finds the center of mass
+        lifted = self._stance.feet.copy()
+        lifted[leg, 2] = ALONE_LIFT
+        if not self._stands(lifted[None], self._stance.pose[None]):
+            return None
+        home: Array = self._joints[leg]
+        here: Array = joints[self._leg_joints][leg]
+        goal: Array = np.array([wish.leg[name] for name in self._robot.legs[leg].joints])
+        foot = self._foot_at(leg, goal)
+        if foot[2] < -DEEP:
+            goal = self._angles_at(leg, np.array([foot[0], foot[1], -DEEP]))
+            if np.isnan(goal).any():
+                goal = here
+        dt = self._dt
+        for aim in (goal, here):  # it stays where it is when from farther away it would come back too late
+            first = _toward(here, aim, ALONE_PACE * dt)
+            second = _toward(first, aim, ALONE_PACE * dt)
+            foot = self._foot_at(leg, second)
+            if np.hypot(*(foot - self._stance.feet[leg])[:2]) > ASIDE:
+                above = self._angles_at(leg, lifted[leg])
+            else:
+                above = (second + home) / 2  # straight down, or up
+            times: list[float] = []
+            for start, end in ((second, above), (above, home)):
+                needed = float((np.abs(end - start) / (0.9 * HALF * self._speed[leg])).max())
+                times.append((times[-1] if times else 0.0) + dt * max(3, math.ceil(needed / dt)))
+            rows = np.repeat(self._joints[None], 4, 0)
+            rows[:, leg] = first, second, above, home
+            plan = self._joined(now, joints, wish, rows, times, np.zeros(3), reached=False)
+            if self._allowed(joints, plan, 0.0):
+                self._mode, self._alone = _Mode.ALONE, leg
+                return self._send(plan)
+        return None
+
+    def _foot_at(self, leg: int, angles: Array) -> Array:
+        """Where the foot of one leg is with these angles, in level axes."""
+        legs = self._joints.copy()
+        legs[leg] = angles
+        return from_body(self._legs.feet(legs), self._stance.pose)[leg]
+
+    def _angles_at(self, leg: int, foot: Array) -> Array:
+        feet = self._stance.feet.copy()
+        feet[leg] = foot
+        return self._legs.angles(into_body(feet, self._stance.pose))[leg]
 
     def _step(self, was: _Stance, goal: Array, pose: Array, lift: float) -> _Stance:
         """The next round of a walk. Leg by leg in plain numbers: for so few, arrays take several times as long."""
@@ -563,6 +630,12 @@ class Body:
 
 def _known(now: Observation) -> JointVector:
     return np.where(np.isnan(now.commanded), now.measured, now.commanded)
+
+
+def _toward(here: Array, goal: Array, most: float) -> Array:
+    """All joints arrive together, none goes farther than `most`."""
+    way = goal - here
+    return here + way * min(1.0, most / max(float(np.abs(way).max()), 1e-9))
 
 
 def _ending_began(now: Observation, off: bool) -> bool:

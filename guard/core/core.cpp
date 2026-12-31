@@ -1111,6 +1111,7 @@ void Core::pass_on_assistant(Time now) {
   if (assistant_moves_ && now - *assistant_moves_ >= kAssistantMoves && !assistant_done_) {
     assistant_done_ = true;
     wish_.velocity = {};
+    wish_.leg.clear();
     wish_.joints = player_.targets();
     wish_told_.reset();
   }

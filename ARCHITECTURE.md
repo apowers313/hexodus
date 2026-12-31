@@ -852,7 +852,7 @@ stateDiagram-v2
    A stop from a page or K1 replaces every older one; a weaker one, from a program or the guard, does not replace theirs. Every Stop halts a lie-down, whoever stopped the robot before.
 6. **A latched stop survives a restart of the guard**; it is kept in memory in `/run/rospider/guard`, where only the guard can write. After a restart of the computer, section 9.5 applies.
 7. **A servo that let go from heat** comes back by itself when cooler (read). Until a person arms again, its target is kept equal to its measured position, so it does not jump.
-8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed or a pose is refused with
+8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed, a pose or a leg is refused with
    `wrong_posture` unless the posture is `standing`. Arm and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, the lock of the update service included.
 9. **A joint found outside its limits**, as when other software left it there or a calibration is narrower, comes inside only by standing up or lying down, whether asked for or not. It starts where it is and takes the whole time of the first stored pose, never faster than its own speed. Arming accepts it only when the posture is `lying`: from there a limp robot can stand up but has nothing to lie down for. Until it is inside, every other movement is refused with `outside_limits` and the joint named. A Stop holds it on the way.
 10. **What a page orders is silent; every other movement from rest is announced by a sound**, listed in 10.4. Arming stays silent too, because it moves nothing.
@@ -964,6 +964,9 @@ on a terminal (`tests/robot/first_contact.py`) can still stand in `calibration.t
 move the real limits. A file that is damaged, so that it cannot be read or does not even begin with its format, counts as none, and the system check names it (record [0024](docs/decisions/0024-the-power-switch-is-the-way-off.md)). A wrong value in a readable one is a mistake in the settings like any other, and the robot does not move (13.2).
 
 For each such joint the file also holds the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most and the range only inward. This catches most exchanged servos. Without such joints nothing is compared.
+
+**The self-check of the servos** (record [0023](docs/decisions/0023-the-robot-checks-its-servos-and-corrects-nothing.md)) needs no hands. `selfcheck` runs inside `web`, but moves the robot as an ordinary program: its own connection of the kind `program`, the lease, wishes, `stand` and `lie_down`. So every rule of the guard holds, and pages see who is in control. It adds rules of its own, all stricter: it turns back when a joint is 6 degrees behind,
+and sends a Stop when the body tilts by 8 degrees while a leg moves or a foot finds no floor. It ends by lying down when a servo is warm or silent, or when no page has asked for its progress for 5 s. It stores nothing but its report (`/var/lib/rospider/web/self-check.json`, written in one step).
 
 ### 10.6 What stays unsafe
 
@@ -1237,7 +1240,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `take` | `seen`, `from_other`? (page), `name`? (a new name for this connection; not for page and assistant). The result carries `lease`, after settling if somebody else had it |
 | `release`; `keep`, `stand` | `lease`; `lease`, `seen` |
 | `arm` | `lease`, `seen` |
-| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`? |
+| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`?, `leg`? |
 | `lie_down` | `seen`, `lease`? (a page may leave it out when nobody is in control) |
 | `motors_off` | `seen`, `joints`?, `code`?. Without `code` the result gives `code`, `joints` and `drops` (whether the body will fall), and nothing happens |
 | `clear_stop` | `seen`. The result carries a new `lease` |
@@ -1280,6 +1283,9 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 
 **A walk with an end of its own** is a wish with `until`: `{"number":7,"unit":"meters","amount":0.5}`. The unit is `meters` (length of the way), `radians` (angle turned) or `steps` (in one step every leg moves once); the amount is above 0, and the direction is that of `velocity`. The walking program ends the walk there (11.5). The guard passes `until` on, and `walked` back in the state: `number`, `gone` in the same unit, `reached`, and `done` once the feet are at rest.
 The client repeats the wish as for every walk until it reads `done` with its number, so silence, lease, Stop and all limits hold unchanged. A new walk has a new number; the same number goes on with the walk before. Then the client sends a wish without `until`.
+
+`leg` names the three joints of one leg, with their angles: that leg moves alone and slowly while the others stand. It is for the self-check. It follows the rules of a pose (the robot must stand), and its angles the limits of joints and of pairs; together with a speed it is refused with `not_supported`. Unlike a pose it is not kept: as soon as a wish does not name it, or no wish comes, the foot goes back to where it stood.
+The guard learns nothing new for it. Every plan on the way is checked as ever and ends with six feet on the floor, so silence and Stop put the foot down within a second. `legged` sends such a foot at most 4 cm below the floor; what presses too long is stopped as a blocked joint. An own gait may ignore `leg`; then nothing moves.
 
 **A path never crosses a socket to the guard.** Whoever sends it steps through it and sends, 10 to 30 times a second, the point that lies `within` ahead. So silence stops a path like everything else.
 
@@ -1345,6 +1351,7 @@ class Wish:                            # complete: joints a client left out are 
     joints: Mapping[str, float]
     within: float
     until: Until | None = None         # where the walk ends by itself: number, unit, amount. A gait need not look at it
+    leg: Mapping[str, float]           # three joints of one leg that moves alone; empty: all stand
 @dataclass(frozen=True)
 class Plan:
     first: JointVector                 # target for the coming round
@@ -1717,6 +1724,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `POST settings/battery-warning` | below which charge the robot warns, `{"percent":10}`; counts from the next start | page |
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
 | `POST calibration` | stores the tilt sensor's rest values; refused unless stopped with motors off | page |
+| `GET self-check`; `POST self-check`, `self-check/end` | how the check of the servos goes on, or what the last one found; start it (lying, nobody in control); end it in order | page |
 | `GET update`; `POST update/check`, `install`, `go-back`, `restart`, `power-off` | state of releases; look for a new one; the actions of section 15.1 | page |
 | WebSocket `live` | In: the messages of `web.sock` (11.4) and three of its own (below): take with optional `from_other`, release, allow_assistant, arm, keep, wish, stand, lie_down, motors_off, clear_stop, stop. Out: hello, round, state, event, result | page or key; who may send what is in 10.1 |
 | WebSocket `sensors/{name}` | the request line of 11.6; the answer is one text message with the line and one binary message per part | page or key |
@@ -2065,6 +2073,7 @@ src/rospider_os/         one Python package
   tomlfile.py  paths.py  clock.py
   motion/          Body, legged, leg geometry, Limb, check, program loop
   lidar/  recorder/  mcp/
+  selfcheck/       the robot tries its own servos: course, judgment, what the floor says about the legs
   web/             FastAPI server, system check
   sim/             simulated board, servo model, body in MuJoCo, faults
 client/            rospider_client, published on its own; examples/

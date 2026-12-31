@@ -16,6 +16,7 @@ from rospider_os.robotfile import RobotFile
 Floats = NDArray[np.float64]
 
 COUNT = radians(240) / 1000  # radians of one count of a servo
+TOOTH = radians(360) / 25  # the next place where a horn fits
 STEP = 0.002  # seconds
 GRAVITY = 9.81
 
@@ -56,6 +57,7 @@ class Servos:
         self._direction = np.array([float(j.wire["direction"]) for j in joints])
         self._zero_count = np.array([float(j.wire["zero_count"]) for j in joints])
         self._zero = np.array(zero if zero is not None else [0.0] * n)
+        self.mounted = np.zeros(n)  # radians that a horn sits off its place
         self._top_speed = np.array([max(TOP_SPEED, j.speed) for j in joints])
         self.lag = LAG
         self.short = SHORT * (7 * np.arange(n) % 5) / 4  # which servo has how much friction is made up
@@ -93,6 +95,13 @@ class Servos:
     def drop(self) -> float:
         """Volts lost between battery and servos."""
         return OHM * float(self.load.sum())
+
+    def mount(self, i: int, by: float) -> None:
+        """Puts the horn on another tooth: the servo reports a smaller angle than the joint has, by so many radians."""
+        self._zero[i] -= by
+        self.mounted[i] += by
+        self._start[i] += by  # the servo itself stands where it stood
+        self._target[i] += by
 
     def counts(self, i: int) -> int:
         """What servo i reports as its position."""
@@ -189,6 +198,7 @@ class Body:
         self.now = now
         self._warmed = now
         self.tilt = (0.0, 0.0)  # roll, pitch of the ground, radians
+        self.lifted = False  # hands hold it in the air
         for i, angle in enumerate(lying(robot)):
             self.servos.angle[i] = self.servos.wanted[i] = angle
 

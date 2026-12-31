@@ -24,4 +24,4 @@ A servo mounted wrongly on its axis is no longer caught before the first movemen
 
 ## Look at it again when
 
-The robot can check its joints by itself on the floor, or a robot is found whose joints end inside the built-in ranges.
+The robot can check its joints by itself on the floor (it can since record 0023, and found that it cannot measure a zero point well enough to store it), or a robot is found whose joints end inside the built-in ranges.

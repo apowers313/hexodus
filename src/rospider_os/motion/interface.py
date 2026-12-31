@@ -1,7 +1,7 @@
 """What a gait receives and returns (section 11.5). Published in docs/interfaces/rospider_motion/__init__.pyi."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 import numpy as np
@@ -53,6 +53,7 @@ class Wish:
     joints: Mapping[str, float]
     within: float
     until: Until | None = None
+    leg: Mapping[str, float] = field(default_factory=dict[str, float])  # this leg moves alone; empty: all stand
 
 
 @dataclass(frozen=True)
