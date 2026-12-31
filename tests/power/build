@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# tests/power/build: makes, without an administrator, what tests/power/run.py starts, in build/power:
+#   emulator/   an Ubuntu 26.04 tree with QEMU and the tools that make disks
+#   card.img    a memory card with the partitions of card/repart.d, the starter, and in system-a our system, never started
+#   starter     the kernel that stands for the one in the Nano's built-in memory
+# The first time fetches about 500 MB from Ubuntu's archive as it was on the day in deploy/pins.env. Later only card.img is
+# made again. Needs tools/setup and the compiled rospider-video: tools/check power sees to both.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+work=$root/build/power
+here=$root/tests/power
+. "$root/deploy/pins.env"
+[ "$(uname -m)" = x86_64 ] || { echo "tests/power: runs on x86-64 only" >&2; exit 1; }
+mkdir -p "$work"
+
+emulator="qemu-system-x86 e2fsprogs dosfstools mtools systemd systemd-repart python3 squashfs-tools openssh-client tar"
+# The Nano's own list, without what only its hardware or a person at its keyboard needs. Its starter's busybox and kexec
+# come from Ubuntu 18.04 for arm64; here they are today's.
+computer="$(sed -n '/^Packages=/,$s/^    //p' "$root/boards/jetson-nano/card/mkosi.conf" |
+  grep -vxE 'linux-nano|nvgpu-nano|linux-firmware-realtek|g\+\+-14|make|patch|git|less|nano|tmux|i2c-tools|usbutils|pciutils' |
+  xargs) busybox-static kexec-tools"
+kernel=linux-modules-7.3.0-23-generic\ linux-image-7.3.0-23-generic # near the Nano's own; has ext4 and the disk built in
+
+base=$work/ubuntu-base.tar.gz
+again=$root/.tools/sandbox/ubuntu-base-$UBUNTU_BASE_SHA256_amd64.tar.gz # tools/setup --sandbox has fetched the same
+if [ ! -e "$base" ] && [ -e "$again" ]; then cp "$again" "$base"; fi
+[ -e "$base" ] || { curl -fsSL -o "$base.part" "$UBUNTU_BASE-amd64.tar.gz" && mv "$base.part" "$base"; }
+echo "$UBUNTU_BASE_SHA256_amd64  $base" | sha256sum -c --quiet
+
+tree() { # name, packages, command that ends its making: an Ubuntu tree, made once for these packages
+  local to=$work/$1 wanted
+  wanted=$(cat "$root/deploy/pins.env"; echo "$2 $3")
+  if [ "$(cat "$to.made" 2> /dev/null)" = "$wanted" ]; then return; fi
+  echo "== fetching the $1"
+  rm -rf --one-file-system "$to" "$to.made"
+  mkdir "$to"
+  tar -xzf "$base" -C "$to" --no-same-owner
+  cp --remove-destination -L /etc/resolv.conf "$to/etc/resolv.conf"
+  { SANDBOX=$to "$root/tools/sandbox/enter" /src/deploy/steps packages &&
+    SANDBOX=$to "$root/tools/sandbox/enter" env PACKAGES="$2" sh -ec "$3"; } > "$to.log" 2>&1 ||
+    { tail -n 20 "$to.log" >&2; exit 1; }
+  echo "$wanted" > "$to.made"
+}
+tree emulator "$emulator" "/src/deploy/steps named"
+# One run of fakeroot from the first package to the archive, or it would forget to whom the files belong.
+tree computer "$computer" "FAKEROOTDONTTRYCHOWN=1 fakeroot-sysv sh -ec '
+    /src/deploy/steps named
+    cd /tmp && apt-get download -q $kernel && for package in linux-*.deb; do dpkg-deb -x \$package /; done && rm *.deb
+    apt-get clean
+    tar -cf /src/build/power/computer.tar --one-file-system --exclude=./src --exclude=./var/lib/apt/lists/\\* -C / .'"
+
+echo "== making the card"
+rm -rf --one-file-system "$work/new"
+mkdir -p "$work/new/pictures"
+"$root/tools/dev" python -c "import sys; from PIL import Image
+for n in range(10): Image.effect_noise((640, 480), 60).convert('RGB').save(f'{sys.argv[1]}/{n}.jpg')" "$work/new/pictures"
+SANDBOX=$work/emulator "$root/tools/sandbox/enter" env FAKEROOTDONTTRYCHOWN=1 fakeroot-sysv \
+  bash /src/tests/power/make-card /src/build/power/new > "$work/card.log" 2>&1 || { tail -n 20 "$work/card.log" >&2; exit 1; }
+mv "$work/new/card.img" "$work/new/starter" "$work/"
+rm -rf --one-file-system "$work/new"

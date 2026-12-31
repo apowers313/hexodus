@@ -1,9 +1,11 @@
 """Where the host's files are, writing them whole even when power fails, and running the host's tools."""
 
+import contextlib
 import ctypes
 import json
 import os
 import pwd
+import re
 import secrets
 import subprocess
 from datetime import UTC, datetime
@@ -11,6 +13,7 @@ from pathlib import Path
 from typing import Any, cast
 
 TIME_ERROR = 5
+BOOT = Path("/proc/sys/kernel/random/boot_id")  # another one at every start of the computer
 
 
 class Place:
@@ -45,8 +48,16 @@ def read_json(path: Path) -> dict[str, Any]:
 def write(path: Path, content: str | bytes, mode: int = 0o644, owner: str | None = None) -> bool:
     """In one step, and on the card when it returns. False when the file held the same already.
 
-    Safe in folders where others may create files: a link somebody laid there is replaced, never followed.
+    Safe in folders where others may create files: a link somebody laid there is replaced, never followed. The new file
+    names the start of the computer it belongs to, so that what a power cut left of an earlier one goes: it may hold a
+    password or a key.
     """
+    start = BOOT.read_text()[:8]
+    half = re.compile(rf"\.{re.escape(path.name)}\.([0-9a-f]{{8}})(-[0-9a-f]{{8}})?")
+    for old in path.parent.glob(".*"):
+        if (left := half.fullmatch(old.name)) and left[1] != start:
+            with contextlib.suppress(OSError):  # then it goes another time
+                old.unlink()
     data = content.encode() if isinstance(content, str) else content
     account = pwd.getpwnam(owner) if owner and os.geteuid() == 0 else None
     try:
@@ -57,7 +68,7 @@ def write(path: Path, content: str | bytes, mode: int = 0o644, owner: str | None
     except OSError:
         pass
     path.parent.mkdir(parents=True, exist_ok=True)
-    new = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
+    new = path.with_name(f".{path.name}.{start}-{secrets.token_hex(4)}")
     file = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
     try:
         with os.fdopen(file, "wb") as stream:
@@ -66,7 +77,8 @@ def write(path: Path, content: str | bytes, mode: int = 0o644, owner: str | None
             stream.write(data)
             stream.flush()
             os.fsync(file)
-        new.replace(path)
+            new.replace(path)
+            os.fsync(file)  # on FAT the entry under the new name says only now where the file lies
     except BaseException:
         new.unlink(missing_ok=True)
         raise

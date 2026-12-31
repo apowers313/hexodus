@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# All checks, or those named:  tools/check [python] [cpp] [page] [contracts] [ros] [docs] [slow] [browsers] [package]
-# Without a name: all but slow, browsers and package. "tools/check all" runs every one. Each stops at its first failure.
+# All checks, or those named:  tools/check [python] [cpp] [page] [contracts] [ros] [docs] [slow] [browsers] [package] [power]
+# Without a name: all but slow, browsers, package and power. "tools/check all" runs every one. Each stops at its first failure.
 # contracts is a quick part of python, for work on messages and files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,6 +26,12 @@ package() { # the Python packages, as a newcomer installs them, on every Python 
   # the tests themselves run on the newest Python; here those of files, messages, settings and tools on the oldest
   UV_PROJECT_ENVIRONMENT=$PWD/build/python-3.12 $dev uv sync -q --locked --python 3.12
   $dev build/python-3.12/bin/python -m pytest -m "not slow" tests/test_*.py tests/system/test_settings.py tests/mcp
+}
+
+power() { # cuts the power of an emulated computer at 48 moments. More: tools/dev python tests/power/run.py --cuts 50
+  compile build/dev # the program that makes videos
+  tests/power/build
+  $dev python tests/power/run.py
 }
 
 contracts() { $dev python -m pytest tests/test_messages.py tests/test_robotfile.py tests/test_settings.py tests/test_public.py; }
@@ -140,12 +146,12 @@ present() { # a part that is not in this tree is said to be missing, not passed 
 
 case "${*:-default}" in
   default) set -- python cpp page docs ros ;;
-  all) set -- python slow cpp page docs ros browsers package ;;
+  all) set -- python slow cpp page docs ros browsers package power ;;
 esac
 passed=
 for check in "$@"; do
   case $check in
-    python | slow | contracts | cpp | page | docs | ros | browsers | package) ;;
+    python | slow | contracts | cpp | page | docs | ros | browsers | package | power) ;;
     *)
       echo "Unknown check: $check" >&2
       exit 2
@@ -156,7 +162,7 @@ for check in "$@"; do
     continue
   fi
   echo "== $check"
-  bash -c "$(declare -f python slow contracts docs compile build cuda cpp page browsers package ros); dev=$PWD/tools/dev jobs=$jobs; set -euo pipefail; $check"
+  bash -c "$(declare -f python slow contracts docs compile build cuda cpp page browsers package power ros); dev=$PWD/tools/dev jobs=$jobs; set -euo pipefail; $check"
   passed="$passed $check"
 done
 echo "== passed:${passed:- nothing}"

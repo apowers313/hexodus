@@ -21,11 +21,11 @@ On Linux, x86-64 or 64-bit ARM, without administrator rights. A C++20 compiler a
 tools/setup                # fetches Python 3.14, helpers of the compiler and packages into this folder
 tools/setup --sandbox      # the same, and Ubuntu 26.04 with ROS 2 Lyrical for the ROS parts (about 3 GB)
 tools/check                # the usual checks
-tools/check all            # also the slow ones, the page in three browsers and the packages on every Python
+tools/check all            # also the slow ones, the page in three browsers, the packages on every Python, and power cuts
 tools/dev COMMAND          # runs a command with these tools
 ```
 
-`tools/check python cpp page docs ros` runs only those named. Everything lies in this folder; to take it away, delete the folder.
+`tools/check python cpp page docs ros` runs only those named. `tools/check power`, on x86-64 only, [cuts the power](ARCHITECTURE.md#171-cutting-the-power) of an emulated computer; run it after a change of what is written to the card. Everything lies in this folder; to take it away, delete the folder.
 
 `tools/dev python -m rospider_os.sim` starts the simulator from the source. It needs the compiled programs, which `tools/check python` makes.
 

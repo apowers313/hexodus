@@ -6,6 +6,7 @@
 #   programs   installs compilers and builds everything of ours into /out
 #   contents   installs what the programs need, takes /out, and arranges the tree as the release
 #   sandbox    installs what the checks in tools/sandbox/ need
+#   named      installs the packages of $PACKAGES, for tests/power/build
 set -eu
 [ -e /src/deploy/pins.env ] || { echo "deploy/steps: runs only inside a build, see deploy/build-release" >&2; exit 2; }
 umask 022
@@ -21,7 +22,7 @@ RUN="python3 python3-venv libgomp1 libudev1 libusb-1.0-0 ros-lyrical-ros-core ro
 
 # Without an administrator the build has only one account. fakeroot then keeps packages from noticing.
 pretend=
-if [ "$(awk '{ n += $3 } END { print n }' /proc/self/uid_map)" = 1 ]; then
+if [ "$(awk '{ n += $3 } END { print n }' /proc/self/uid_map)" = 1 ] && [ ! "${FAKEROOTKEY:-}" ]; then
   pretend=fakeroot-sysv
   export FAKEROOTDONTTRYCHOWN=1
 fi
@@ -180,9 +181,11 @@ END
 
 sandbox() { install $(cat /src/tools/sandbox/packages.txt); }
 
+named() { install $PACKAGES; }
+
 for step; do
   case $step in
-    packages | programs | contents | sandbox) "$step" ;;
+    packages | programs | contents | sandbox | named) "$step" ;;
     *) echo "deploy/steps: there is no step $step" >&2; exit 2 ;;
   esac
 done
