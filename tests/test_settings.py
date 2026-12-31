@@ -106,7 +106,7 @@ def test_mistake(old: str, new: str, line: int | None, said: str) -> None:
     assert said in str(mistakes[0])
 
 
-def test_the_battery_warning_is_that_of_the_page_then_that_of_the_file_then_10() -> None:
+def test_the_battery_warning_is_that_of_the_page_then_that_of_the_file_then_10(monkeypatch: pytest.MonkeyPatch) -> None:
     joined = settings.join()
     assert joined.owner.battery_warning == settings.battery_warning(joined) == 10
     settings.owner_path().write_text("battery_warning = 20\n" + OWNER, encoding="utf-8")
@@ -115,7 +115,14 @@ def test_the_battery_warning_is_that_of_the_page_then_that_of_the_file_then_10()
     assert settings.battery_warning(joined) == 35
     joined = settings.join()
     assert joined.owner.battery_warning == 35 and joined.origins["battery_warning"] == "the page"
+    synced: list[tuple[Path, bool]] = []
+
+    def sync(folder: Path) -> None:
+        synced.append((folder, settings.page_path().exists()))
+
+    monkeypatch.setattr(files, "sync_folder", sync)
     settings.store_battery_warning(20, joined)  # as in the file: from now on the file counts again
+    assert synced == [(settings.page_path().parent, False)]  # or a power cut could bring the file back
     assert not settings.page_path().exists() and settings.join().origins["battery_warning"].endswith("robot.toml")
 
 
