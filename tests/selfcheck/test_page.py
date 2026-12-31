@@ -38,6 +38,7 @@ def test_it_ends_when_no_page_looks_and_when_somebody_presses_stop() -> None:
         page.http.post("self-check").raise_for_status()
         time.sleep(1)
         page.becomes(30, force="limp")
+        until(lambda: not asked(page)["running"])
         assert asked(page)["ended"] == "The page was closed, so the check ended."
         until(lambda: not page.state.get("holder"))
         page.http.post("self-check").raise_for_status()

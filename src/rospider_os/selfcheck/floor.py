@@ -91,4 +91,9 @@ def judge(legs: Legs, touches: Sequence[Touch]) -> Verdict:
     left, leg, joint = min(tries, key=lambda one: float(one[0].min()))
     if left.min() > EXPLAINS * now:
         return Verdict(now)
-    return Verdict(now, leg, joint, round(float(TRIED[int(left.argmin())]) / TOOTH))
+    teeth = round(float(TRIED[int(left.argmin())]) / TOOTH)
+    one = int(math.copysign(1, teeth))
+    # Two are hard to tell from one. One is likelier, and the next check finds the other.
+    if left[list(np.round(TRIED / TOOTH)).index(one)] < EXPLAINS * now:
+        teeth = one
+    return Verdict(now, leg, joint, teeth)

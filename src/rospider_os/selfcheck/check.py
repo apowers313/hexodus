@@ -576,11 +576,12 @@ class Check:
         found = judge(self._legs, self._touches)
         if found.leg in seen:
             much = "one tooth" if abs(found.teeth) == 1 else f"{abs(found.teeth)} teeth"
+            stands, turn = ("higher", "down") if found.teeth > 0 else ("lower", "up")
             self._note(
                 self._robot.leg[found.leg].joints[found.joint],
-                f"Its horn seems to be mounted {much} off: the leg stands about "
-                f"{math.degrees(abs(found.teeth) * TOOTH):.0f} degrees away from where the servo says. Take the horn "
-                f"off, turn it by {much}, and check again. Nothing was corrected by itself.",
+                f"Its horn seems to be mounted {much} off: the leg points about "
+                f"{math.degrees(abs(found.teeth) * TOOTH):.0f} degrees {stands} than the servo says. Take the horn off, "
+                f"mount it {much} farther {turn}, and check again. Nothing was corrected by itself.",
             )
         elif found.away >= NOT_FLAT:
             self.notes.append(

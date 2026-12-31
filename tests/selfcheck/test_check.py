@@ -97,7 +97,7 @@ def test_an_upper_leg_one_tooth_off_and_a_large_stored_correction() -> None:
     with robot:
         check = run(robot)
         assert wrong(check) == {"rf_upper", "lr_lower"}
-        assert "one tooth off" in " ".join(check.found["rf_upper"].said)
+        assert "one tooth off: the leg points about 14 degrees higher" in " ".join(check.found["rf_upper"].said)
         assert "-44" in " ".join(check.found["lr_lower"].said)
 
 
