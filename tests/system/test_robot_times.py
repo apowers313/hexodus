@@ -51,6 +51,13 @@ def test_the_board_check_finds_what_is_too_late(more: dict[str, Any], wrong: str
     assert [wrong in point for point in failed] == [True] * bool(wrong), found
 
 
+def test_the_board_check_does_not_call_ok_what_it_did_not_measure() -> None:
+    check = _load("tests/board/check.py")
+    found = dict(check.rhythm([_state(0, status="watching"), _state(3000, status="watching")], 1))
+    [ages] = [wrong for point, wrong in found.items() if "ages of positions" in point]
+    assert [check.verdict(wrong) for wrong in (ages, "", "is late")] == ["not checked", "ok", "FAILED"]
+
+
 def _built() -> bool:
     try:
         return paths.guard_program().is_file()
