@@ -38,6 +38,12 @@ export const api = {
     fetch('/', { cache: 'no-cache', signal: AbortSignal.timeout(10_000) })
       .then((answer) => (answer.ok ? answer.text() : ''))
       .catch(() => ''),
+  /** The robot answers at all, whatever it says. */
+  answers: () =>
+    fetch('/api/v1/session', { signal: AbortSignal.timeout(4000) }).then(
+      () => true,
+      () => false,
+    ),
   session: () => read<Http.SessionInfo>('session'),
   robot: () => read<Http.RobotInfo>('robot'),
   urdf: async () => (await ask('robot/urdf', {}, 10)).text(),

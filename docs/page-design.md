@@ -647,7 +647,8 @@ that people do not learn to ignore the place. It shows one thing, the highest of
 - Sounds in the page: Stop confirmed; Stop not confirmed, repeating until the robot answers;
   connection lost; control taken away while a motion control was pressed; a Caution; a Warning.
   Each plays once, except the second, which is clearly unlike the first.
-- The first click or key of any kind, "Sign in" included, switches sound on. Settings, This computer,
+- The first click or key of any kind, "Sign in" included, switches sound on. It is opened while the page loads:
+  Firefox stands still for that long, and no press may wait for it. Settings, This computer,
   has a "Sound" switch; it silences nothing else. The chimes of the robot itself are under Settings, Sounds.
 
 ## 8. Navigation
@@ -1661,6 +1662,9 @@ Times and thresholds are the stack's where it gives one, and starting values oth
   at once. If the network is back but the connection will not open, the page first fetches one small
   file from the robot and reloads itself only if that arrives, once at most. One Safari bug report
   describes such a hang; it is unconfirmed, so this is a guard, not a known need.
+- Browsers hold a WebSocket back after others have failed, Firefox for up to 60 s (measured: 62 s after the robot had
+  been away for 11 minutes). So from the sixth try on the page asks by HTTP whether the robot answers, and opens the
+  WebSocket only then. Pictures and scans are not asked for while the connection is lost.
 - While not connected the page claims no state. On first load nothing is shown as a reading until
   the first message has arrived: no default "Standing", no "0.0 V".
 - When the connection is lost every value is old at the same moment: one banner, not a mark on each

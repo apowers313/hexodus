@@ -29,11 +29,15 @@ export async function serve(
 }
 export const test = base.extend<Place & Options>({
   folder: ['../../robots/rospider/', { option: true }],
-  server: async ({ folder }, use) => {
-    const server = await serve(folder);
-    await use(server);
-    await server.close();
-  },
+  // auto: it outlives the page, or the picture of every page that failed says "Connection lost"
+  server: [
+    async ({ folder }, use) => {
+      const server = await serve(folder);
+      await use(server);
+      await server.close();
+    },
+    { auto: true },
+  ],
   open: async ({ page, server }, use) => {
     const wrong: string[] = [];
     page.on('pageerror', (error) => wrong.push(error.message));
@@ -73,8 +77,10 @@ export const hide = (page: Page) =>
   });
 export const keepStanding = async (page: Page) => {
   await page.getByRole('button', { name: 'Keep standing' }).click();
-  await expect(page.locator('.bar')).toContainText('Standing');
   await expect(page.getByRole('button', { name: 'Keep standing' })).toHaveCount(0);
+  await expect(page.locator('.bar')).toContainText('Standing'); // the button goes away, too, when the robot lies down
+  // the page dims every movement while an answer took longer than 500 ms, and says so to a press
+  await expect(page.getByRole('button', { name: /^Connection ([5-9]\d\d|\d{4,}) ms$/ })).toHaveCount(0);
 };
 /** The middle of an element, for the mouse. */
 export async function middle(page: Page, name: string): Promise<[number, number]> {

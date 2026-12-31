@@ -57,6 +57,8 @@ export interface Socket {
 }
 export interface Outside {
   connect: () => Socket;
+  /** asks by HTTP whether the robot answers */
+  answers: () => Promise<boolean>;
   /** Stop as a request of its own. Tells whether the safety program is silent. */
   postStop: () => Promise<{ guardSilent: boolean }>;
   signedOut: () => void;
@@ -109,6 +111,7 @@ export class Live {
   private timer: ReturnType<typeof setInterval> | undefined;
   private retryAt = 0;
   private tries = 0;
+  private attempt = 0;
   private openedAt = 0;
   private heardAt = 0;
   private everConnected = false;
@@ -379,6 +382,20 @@ export class Live {
     this.drop();
     if (this.view.link !== 'first') this.set({ link: 'trying' });
     this.openedAt = this.heardAt = this.now();
+    // Browsers hold a WebSocket back after others have failed, Firefox for up to a minute. HTTP is not held back: so a robot
+    // that stays away is asked by HTTP, and a WebSocket is opened when it is there.
+    if (this.tries < WAITS.length) {
+      this.connect();
+      return;
+    }
+    const { attempt } = this;
+    void this.outside.answers().then((there) => {
+      if (attempt !== this.attempt) return;
+      if (there) this.connect();
+      else this.lost();
+    });
+  }
+  private connect() {
     const socket = this.outside.connect();
     this.socket = socket;
     socket.onopen = () => {
@@ -395,6 +412,7 @@ export class Live {
   }
   /** Forgets the socket and everything that belonged to it. */
   private drop() {
+    this.attempt++;
     const socket = this.socket;
     this.socket = null;
     if (socket) {

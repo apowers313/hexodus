@@ -14,6 +14,21 @@ test('taking control does not interrupt the video', async ({ page, open }) => {
   await expect(page.locator('.cam img')).not.toHaveAttribute('src', before ?? '');
   expect(cameras).toHaveLength(1);
 });
+test('the first press does not wait for the sound of this computer', async ({ page, open, server }) => {
+  await page.addInitScript(() => {
+    // Firefox stands still while it opens the sound: 0.2 s on a fast computer, longer on one that is busy
+    window.AudioContext = class extends AudioContext {
+      constructor() {
+        super();
+        const from = performance.now();
+        while (performance.now() - from < 1000);
+      }
+    };
+  });
+  await open('/drive', 'standing');
+  await page.getByRole('button', { name: 'Keep standing' }).click();
+  await expect.poll(() => server.robot.holder?.kind).toBe('page');
+});
 
 test.describe('driving', () => {
   test.beforeEach(async ({ page, open }) => {
@@ -388,6 +403,42 @@ test('the connection is lost and comes back', async ({ page, open, server }) => 
   await expect(page.locator('.parts')).toContainText('No data');
   server.dark = false;
   await expect(page.locator('.bar')).toContainText('Standing');
+});
+test('a robot that stays away is asked without a WebSocket, and the page comes back with it', async ({
+  page,
+  open,
+  server,
+}) => {
+  await page.addInitScript(() => {
+    // Browsers hold a WebSocket back after others have failed, Firefox longer each time. So none may fail in vain.
+    window.WebSocket = class extends WebSocket {
+      constructor(address: string | URL) {
+        super(address);
+        document.body.dataset.sockets = `${Number(document.body.dataset.sockets) + 1}`;
+      }
+    };
+    addEventListener('DOMContentLoaded', () => (document.body.dataset.sockets = '0'));
+  });
+  let asked = 0;
+  page.on('request', (request) => (asked += Number(request.url().endsWith('/session'))));
+  const sockets = async () => Number(await page.locator('body').getAttribute('data-sockets'));
+  await open('/drive', 'standing');
+  await expect(page.locator('.cam img')).toBeVisible();
+  server.dark = true;
+  server.cut();
+  const retry = page.getByRole('button', { name: 'Retry' });
+  const tried = async (times: number) => {
+    const from = asked + (await sockets());
+    const press = () => retry.click().then(sockets);
+    await expect.poll(async () => (await press()) + asked - from).toBeGreaterThan(times);
+    return sockets();
+  };
+  const opened = await tried(8);
+  expect(await tried(4)).toBe(opened);
+  server.dark = false;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(page.locator('.cam img')).toBeVisible();
 });
 test('opens and closes the gripper from its row of the table', async ({ page, open, server }) => {
   const { robot } = server;

@@ -4,7 +4,7 @@ import { api } from './api.ts';
 import { History } from './history.ts';
 import { Live, type Socket } from './live.ts';
 import { Recorder } from './media.ts';
-import { isSilent } from './sensors.ts';
+import { hold, isSilent } from './sensors.ts';
 import { readUrdf, type Shape } from './shape.ts';
 import { type Fault, faultsNow, lost, sentence } from './words.ts';
 
@@ -56,6 +56,7 @@ export async function begin(told: Told): Promise<Session> {
 
   const live: Live = new Live({
     connect: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/v1/live`) as unknown as Socket,
+    answers: api.answers,
     postStop: api.stop,
     signedOut: told.signedOut,
     onLostWhileMoving: told.lostWhileMoving,
@@ -114,6 +115,7 @@ export async function begin(told: Told): Promise<Session> {
   // a Stop that nobody confirmed goes on after the page was loaded anew
   const unconfirmed = sessionStorage.getItem('stop') === 'sent';
   const watched = live.subscribe(() => {
+    hold(lost(live.view));
     if (live.view.stop) sessionStorage.setItem('stop', 'sent');
     else sessionStorage.removeItem('stop');
   });
