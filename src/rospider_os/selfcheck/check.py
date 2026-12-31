@@ -32,7 +32,7 @@ from rospider_os.messages.guard import (
 )
 from rospider_os.motion.geometry import Array, Legs
 from rospider_os.robotfile import RobotDescription, RobotFile
-from rospider_os.selfcheck.floor import TOOTH, Touch, judge
+from rospider_os.selfcheck.floor import Touch, judge
 from rospider_os.transport import Lines, LineTooLong
 
 SECONDS = {"limb": 49, "stand": 6, "leg": 24, "lie_down": 8}  # how long each part takes, in the simulator
@@ -52,7 +52,7 @@ CORRECTION = 30  # counts: the largest correction that a servo mounted on the ri
 TIPPED = 0.07  # radians that the body may tilt while a foot in the air moves
 SETTLES = 0.21  # radians from level, always: also while the body comes to rest on five feet
 UP = 0.030  # meters a foot is lifted
-OUT = 0.060  # meters farther out for the second look at the floor
+NEAR = 0.060  # meters nearer to the body for the second look at the floor: a leg that points too high reaches it
 FOOT_PACE, SINKING = 0.045, 0.015  # m/s through the air; toward the floor
 DEEPEST = 0.038  # meters below where the foot stood
 LEANS = 0.012  # radians that a foot tilts the body when it takes over load
@@ -281,8 +281,8 @@ class Check:
     async def _check_leg(self, leg: int) -> None:
         names = self._robot.leg[leg].joints
         home = self._home[leg]
-        out = home[:2] - self._legs.hip[leg, :2]
-        out = np.array([*(out / np.hypot(*out)), 0.0]) * OUT
+        near = self._legs.hip[leg, :2] - home[:2]
+        near = np.array([*(near / np.hypot(*near)), 0.0]) * NEAR
         up = np.array([0.0, 0.0, UP])
         self._level = None  # the body may settle on the other five
         try:
@@ -306,9 +306,9 @@ class Check:
                     "that leg stands like the others, and whether the floor is flat.",
                     halt=True,
                 )
-            await self._foot(leg, home + up, home + out + up)
-            # A leg on the wrong tooth lets the body lean, so out here the floor may be too far down. That is no fault.
-            await self._touch(leg, home + out, home + out + up, out=True)
+            await self._foot(leg, home + up, home + near + up)
+            # A leg on the wrong tooth lets the body lean, so here the floor may be out of reach. That is no fault.
+            await self._touch(leg, home + near, home + near + up, near=True)
         except _Held as held:
             self._blame(held.joint)
         self._moving, self._leg = (), {}  # the foot goes back to where it stood
@@ -339,7 +339,7 @@ class Check:
         self._put(leg, end)
         await self._wait(2 * LAG)
 
-    async def _touch(self, leg: int, floor: Array, above: Array, out: bool = False) -> bool:
+    async def _touch(self, leg: int, floor: Array, above: Array, near: bool = False) -> bool:
         """Lets the foot down until it meets the floor: then it stays behind its target, or begins to tilt the body.
 
         False: there is no floor within reach.
@@ -362,7 +362,7 @@ class Check:
             stands = stands + 1 if more[0] > PUSHED or np.abs(more[1:]).max() > LEANS else 0
         await self._wait(2 * LAG)
         if stands == 3:
-            self._touches.append(Touch(leg, self._leg_angles("measured"), out))
+            self._touches.append(Touch(leg, self._leg_angles("measured"), near))
         now = self._legs.feet(self._leg_angles("commanded"))[leg]
         await self._foot(leg, now, above)
         return stands == 3
@@ -575,13 +575,12 @@ class Check:
             return  # from a few legs alone it would name the wrong servo
         found = judge(self._legs, self._touches)
         if found.leg in seen:
-            much = "one tooth" if abs(found.teeth) == 1 else f"{abs(found.teeth)} teeth"
             stands, turn = ("higher", "down") if found.teeth > 0 else ("lower", "up")
-            degrees = math.degrees(abs(found.teeth) * TOOTH)
             self._note(
                 self._robot.leg[found.leg].joints[found.joint],
-                f"Its horn seems to be mounted {much} off: the leg points about {degrees:.0f} degrees {stands} than "
-                f"the servo says. Take the horn off, mount it {much} farther {turn}, check again. Nothing was corrected."
+                f"Its horn seems to be mounted one tooth off: the leg points about 14 degrees {stands} than "
+                f"the servo says. Take the horn off, mount it one tooth farther {turn}, check again. Nothing was "
+                "corrected."
                 if found.teeth
                 else "Its horn seems to be on the wrong tooth, but the floor does not say which way. Compare this leg "
                 "with the others while the robot stands, mount the horn anew, and check again. Nothing was corrected.",

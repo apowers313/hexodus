@@ -8,11 +8,11 @@ The calibration by hand (record 0021) needs a stand that is high and firm, and 2
 
 ## Decision
 
-The page offers **Check servos**. The robot lies, raises its arm and turns each joint of it; then it stands up and lifts one leg after the other, moves its three joints, and lets the foot down until it meets the floor. It says for each servo whether it answers, follows, stays as cool as the others and gets as much voltage, and whether a leg servo sits one or two teeth off on its axis. It **stores no zero point**.
+The page offers **Check servos**. The robot lies, raises its arm and turns each joint of it; then it stands up and lifts one leg after the other, moves its three joints, and lets the foot down until it meets the floor. It says for each servo whether it answers, follows, stays as cool as the others and gets as much voltage, and whether a leg servo sits a tooth off on its axis. It **stores no zero point**.
 
 | Zero point of | What the robot can find by itself |
 |---|---|
-| upper leg, knee | one tooth (14.4 degrees) or more, because then the feet do not lie in one plane. A knee shows less than an upper leg, so each foot is let down twice, the second time 6 cm farther out |
+| upper leg, knee | one tooth (14.4 degrees), because then the feet do not lie in one plane. An upper leg is always found. A knee shows less: 9 in 10 are found on a smooth floor, about 1 in 3 on one uneven by 3 mm, never on another servo (calculated). For its sake each foot is let down twice, the second time 6 cm nearer to the body. Two teeth look like another servo one tooth off, so only one is named; the next check finds the second |
 | hip | nothing: it turns the foot along the floor. People see it: the middle legs point straight out |
 | arm: turntable, shoulder, elbow, wrist, wrist turn, gripper | nothing. People see it: the folded arm points straight ahead |
 | all | a stored correction of more than 30 steps, which the maker's own tool gives only to a horn on the wrong tooth |

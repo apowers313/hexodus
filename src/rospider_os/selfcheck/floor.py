@@ -1,8 +1,8 @@
 """What the floor says about the legs: is a servo mounted on the wrong tooth?
 
-Each foot in turn is let down until it meets the floor, once where it stands and once farther out. The servos then say
-where they are, and the drawing where that puts the feet. On a flat floor all feet lie in one plane. If they do not,
-we ask which single horn, moved by one tooth or two, would put them there.
+Each foot in turn is let down until it meets the floor, once where it stands and once nearer to the body. The servos
+then say where they are, and the drawing where that puts the feet. On a flat floor all feet lie in one plane. If they
+do not, we ask which single horn, moved by one tooth, would put them there.
 """
 
 import itertools
@@ -15,7 +15,7 @@ import numpy as np
 from rospider_os.motion.geometry import Array, Legs
 
 TOOTH = 2 * math.pi / 25  # radians: the output shaft of these servos has 25 teeth
-TRIED = TOOTH * np.array([-2.0, -1.0, 1.0, 2.0])  # a horn sits on one tooth or another, never between
+TRIED = TOOTH * np.array([-1.0, 1.0])  # not two: a knee two teeth off looks like an upper leg one tooth off
 LEAST_AWAY = 0.010  # meters, root of the sum of squares over all touches: below this the feet agree
 EXPLAINS = 0.6  # what is left must be less than this part, or a single joint is not the reason
 UNSURE = 1.5  # the other way must leave so many times more, or nobody knows which way the horn is off
@@ -28,7 +28,7 @@ class Touch:
 
     leg: int
     angles: Array  # legs x 3, measured
-    out: bool = False  # farther out than it stands
+    near: bool = False  # nearer to the body than it stands
 
 
 @dataclass(frozen=True)
@@ -70,14 +70,14 @@ def judge(legs: Legs, touches: Sequence[Touch]) -> Verdict:
     def away(leg: int, joint: int, angles: Array) -> Array:
         """What the feet disagree about.
 
-        Each foot pushes a little before it is noticed (5 mm in the simulator where it stands, 0 farther out). All feet
+        Each foot pushes a little before it is noticed (5 mm in the simulator where it stands). All feet
         have that in common, so it is taken away: it says nothing about one servo.
         """
         total = np.zeros(len(angles))
-        for out in (False, True):
+        for near in (False, True):
             heights = list[Array]()
             for touch in touches:
-                if touch.out == out:
+                if touch.near == near:
                     tried = np.repeat(touch.angles[None], len(angles), 0)
                     tried[:, leg, joint] += angles
                     heights.append(_heights(legs.feet(tried), touch.leg))
@@ -92,9 +92,7 @@ def judge(legs: Legs, touches: Sequence[Touch]) -> Verdict:
     left, leg, joint = min(tries, key=lambda one: float(one[0].min()))
     if left.min() > EXPLAINS * now:
         return Verdict(now)
-    down, up = float(left[:2].min()), float(left[2:].min())
-    if max(down, up) < EXPLAINS * now or max(down, up) < UNSURE * min(down, up):
+    down, up = float(left[0]), float(left[1])
+    if max(down, up) < UNSURE * min(down, up):
         return Verdict(now, leg, joint)
-    # Two teeth are hard to tell from one. One is likelier, and the next check finds the other.
-    one, two = (left[2], 2) if up < down else (left[1], -2)
-    return Verdict(now, leg, joint, two // 2 if one < EXPLAINS * now else two)
+    return Verdict(now, leg, joint, 1 if up < down else -1)
