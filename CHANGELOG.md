@@ -24,6 +24,7 @@ The first release, 0.1.0.
   - A picture or video has its own address: reload and bookmarks show it again. An address that names nothing says so.
   - Home shows the robot in three dimensions, under **Model**: as its joints are measured, to be turned and enlarged with the mouse or with buttons, which stay in sight in a low window. A click on a part opens it.
   - A click on a servo in the drawing selects that servo. Back leaves **Legs** at once.
+  - Before the first warning of the browser it says what to press in this browser, not in every one, and offers the robot's number for a computer on which the name does not open.
   - Its address is the name of the robot alone: `robot-7f3a.local`. The address with `:8443` still works. A robot with an older system on its card keeps that one.
   - It can be installed as an app from Chrome, Edge and Safari, and from Firefox on Windows. **Settings** shows how.
   - While the robot is off, the page opens in a browser that knows it, says so, and goes on by itself.
