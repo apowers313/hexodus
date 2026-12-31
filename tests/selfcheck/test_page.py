@@ -33,6 +33,16 @@ def test_a_page_starts_it_watches_it_and_ends_it() -> None:
         assert (robot.folder / "var/web/self-check.json").exists()
 
 
+def test_a_page_in_control_gives_it_back_and_starts_at_once() -> None:
+    with Simulation(physics=False) as robot, Live(robot) as page:
+        page.do("take")
+        page.do("arm")
+        until(lambda: page.state.get("holder"))
+        page.do("release")  # as the page does it: the next request comes before the next state
+        page.http.post("self-check").raise_for_status()
+        until(lambda: page.state.get("holder", {}).get("name") == "Self-check")
+
+
 def test_it_ends_when_no_page_looks_and_when_somebody_presses_stop() -> None:
     with Simulation(physics=False) as robot, Live(robot) as page:
         page.http.post("self-check").raise_for_status()

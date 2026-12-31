@@ -15,7 +15,7 @@ from rospider_os.selfcheck import Check, Found, takes
 from rospider_os.settings import Joined
 from rospider_os.web import files
 from rospider_os.web.computer import wall_time
-from rospider_os.web.guard import Shared, connect
+from rospider_os.web.guard import ROUND, Shared, connect
 from rospider_os.web.refused import Refused
 
 NAME = "Self-check"
@@ -52,6 +52,9 @@ class SelfCheck:
     async def _start(self) -> None:
         if self._check:
             raise Refused("busy", "The self-check runs already.")
+        for _ in range(10):  # a page that has just given control back is still named for a round or two
+            if self._shared.state.holder:
+                await asyncio.sleep(ROUND)
         state = self._shared.state
         if state.holder:
             text = "Somebody is in control of the robot. Release it first, then start the self-check."
