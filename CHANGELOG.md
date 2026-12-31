@@ -41,6 +41,10 @@ The first release, 0.1.0.
 - Updates that go back by themselves when the new release does not work.
 - A simulator that runs all of it on a laptop.
 - A complete system for the Jetson Nano, made from files.
+- A walking program, lidar program or recorder that hangs is started again by itself, the walking program after 10 seconds. The robot stops or stands on meanwhile.
+- The recordings of the robot go on when the card is full: the oldest minutes go first, and pictures and videos leave room for the next ones.
+- An own build needs a number of its own: a release that is in use is not replaced. An added release is kept until the next start; use it before.
+- When the partition of the setup file is not found, nothing changes. Everything else on that partition is deleted at each start, as [its page](docs/how-to/setup-file.md) now says.
 - The robot is switched off with its power switch, without a shutdown. [What a power cut can cost](docs/how-to/first-start.md#7-switch-it-off). On a Jetson Nano this needs a system built after 2026-12-31.
 - A damaged calibration file no longer keeps the robot from moving; the system check names it.
 
