@@ -119,6 +119,7 @@ def test_rounds_and_plans(listener: socket.socket) -> None:
             assert rules.broken(np.array(guard.commanded), rows, [point.s for point in plan.ending]) is None
             guard.commanded, speed = plan.q1, plan.velocity_estimate[0]
         assert speed > 0.05
+        [locked] = [line for line in Path(f"/proc/{process.pid}/status").read_text().splitlines() if "VmLck" in line]
         # Two rounds at once: only the newest is answered.
         guard.ask()
         guard.ask()
@@ -139,6 +140,9 @@ def test_rounds_and_plans(listener: socket.socket) -> None:
         assert guard.plan().for_ == guard.round + 1
         process.send_signal(signal.SIGTERM)
         assert process.wait(HANG) == 0
+        assert process.stderr is not None
+        # A page from the card would make a plan late. Where the memory may not be locked, as here perhaps, it says so.
+        assert int(locked.split()[1]) or "The memory is not locked" in process.stderr.read()
         guard.close()
 
 

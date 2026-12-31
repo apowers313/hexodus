@@ -149,11 +149,6 @@ def test_the_robot_takes_a_list_that_was_signed_and_no_changed_one(computer: Com
         robot.check_list(changed, signature)
 
 
-def test_programs_that_lock_their_memory_may_do_so() -> None:
-    for name in ("guard", "motion"):
-        assert "\nLimitMEMLOCK=infinity\n" in (TREE / f"deploy/units/rospider-{name}.service").read_text()
-
-
 # ---- the starter, and what it is told
 
 
