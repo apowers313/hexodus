@@ -226,6 +226,19 @@ class Link:
             raise ConnectionLost(f"No answer of a robot, but HTTP {answer.status_code}") from None
         raise from_answer(refusal)
 
+    def download(self, path: str, to: str) -> None:
+        """Into a file, piece by piece."""
+        try:
+            with self._http.stream("GET", API + path, timeout=OPENING) as answer:
+                if answer.is_success:
+                    with Path(to).open("wb") as file:
+                        for piece in answer.iter_bytes():
+                            file.write(piece)
+                    return
+        except httpx.HTTPError as error:
+            raise ConnectionLost(f"The robot does not answer: {error}") from error
+        self.http("GET", path)  # says why not
+
     def close(self) -> None:
         with self._changed:
             self.closed = True

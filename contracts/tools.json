@@ -7,6 +7,27 @@
   "type": "object",
   "properties": {}
  },
+ "save_picture": {
+  "type": "object",
+  "properties": {}
+ },
+ "record_video": {
+  "type": "object",
+  "properties": {
+   "seconds": {
+    "maximum": 1800.0,
+    "minimum": 1,
+    "type": "number"
+   }
+  },
+  "required": [
+   "seconds"
+  ]
+ },
+ "end_video": {
+  "type": "object",
+  "properties": {}
+ },
  "look_around": {
   "type": "object",
   "properties": {}
