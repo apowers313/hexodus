@@ -62,6 +62,7 @@ const LEG_ROOM: Room = [[0.035, 0.035], [0.035, 0.045], [0.045, 0.055]]; // pret
 const CORNER_ROOM: Room = [[0.015, 0.02], [0.02, 0.045], [0.045, 0.04]]; // prettier-ignore
 const MOST_ROOM = Math.max(...LEG_ROOM.flat(), ...CORNER_ROOM.flat()) ** 2;
 const FLOOR = 0.004;
+const KEPT = 0.101; // radians of roll and pitch together that a walk leaves alone; leaning back counts double
 const LOW = 0.03; // with the hand lower than this over the floor the robot walks slowly
 
 /** The arm of this robot, if it is built as the page can lead it: a base that turns, three joints that tilt, all upright at 0. */
@@ -288,6 +289,22 @@ export function worse(hand: Hand, to: Angles, from: Angles, around: Around, body
   const was = touches(hand, from, around, before);
   return [...now].find(([part, deep]) => deep > (was.get(part) ?? 0) + 1e-6)?.[0] ?? '';
 }
+/**
+ * What a walk would bring the hand into, deeper than now, by the way it leads the body. The legs cannot walk in every pose
+ * they can stand in: a walk leads a body that leans more than KEPT toward level and toward the middle of its height, how
+ * far depends on the walk. So all the way is looked at. test_legged.py holds the gait to it.
+ */
+export function sinks(hand: Hand, q: Angles, around: Around, body: Body, middle: number): string {
+  if (Math.abs(body.roll) + Math.max(body.pitch, -2 * body.pitch) <= KEPT) return '';
+  const height = Math.min(body.height, middle);
+  for (const roll of [body.roll, 0])
+    for (const pitch of [body.pitch, 0]) {
+      const hits = worse(hand, q, q, around, { height, roll, pitch }, body);
+      if (hits) return hits;
+    }
+  return '';
+}
+
 // ---------------------------------------------------------------- how the hand goes
 
 export interface Next {

@@ -11,10 +11,10 @@ The first release, 0.1.0.
 - A safety program that checks every movement, stops the robot, and lets it lie down before servos get too hot or the battery is empty.
 - A new robot is set up in a browser, without a file: over a cable with the code on its display, or over a Wi-Fi that the robot opens itself. [First start](docs/how-to/first-start.md). The page tells why a Wi-Fi could not be joined, and **Settings**, **Network** joins another one later. For programs: `GET setup`, `POST setup`, `GET wifi`, `POST wifi`, `SessionInfo.setup`, `SetUp`, `SetupInfo`, `WifiNetwork`, `WifiList`, `JoinWifi`, `NetworkInfo.can_join`, and the errors `wifi_wrong_password`, `wifi_not_found`, `wifi_no_address` and `wifi_failed`. This needs a new host system; an older one goes on as before.
 - In the setup file `page_password` is now `sign_in_password`, and `page = false` is `web_server = false`. The page is always there, locked until it has a password. The old names still work. The display and `result.txt` name the reason of a mistake, and a Wi-Fi that failed.
-- Walking, an arm with gripper, and own gaits. Without other orders the arm is folded, with the camera level ahead.
+- Walking, an arm with gripper, and own gaits. Without other orders the arm is folded, with the camera level ahead. The gripper moves only by an order for the gripper: when a thing slips out, the jaws stay where they are.
 - A web page to drive, see and update the robot. Its drawings show every servo where it is, with its number.
   - **Drive** has walking, body and arm side by side, each control with its key, and several work together. A short press is one small step.
-  - Stored positions of the arm and the gripper go there after one click. The hand moves out, in, up and down, and stops before it hits a leg, the body, the lidar or the floor.
+  - Stored positions of the arm and the gripper go there after one click. The hand moves out, in, up and down, and stops before it hits a leg, the body, the lidar or the floor. Camera and open jaws count too, also while the legs walk. With the hand low under a strongly tilted body the robot walks only after the hand is raised.
   - Hand, body and walking can also be dragged in the pictures. Space is STOP while the robot moves, like Esc.
   - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
   - Home shows the temperature of every servo in color, under **Temperatures**.

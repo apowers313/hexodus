@@ -807,12 +807,14 @@ its button; on another screen it says where the button is. "All keys", or "?", s
 - **Other keyboards**: a letter counts as printed on the button; where the keys give other letters (Cyrillic, Greek), by its
   place. A key is let go by its place, so a changed layout or Shift never leaves it held. The digit block moves nothing.
 - **The hand** (Y H I K T G) moves in the plane of the arm; the page finds the angles from the robot's description. It checks
-  forearm, camera and gripper with their thickness against the floor, the body and the lidar, and their middle lines with more
-  room against the legs, and says what is in the way:
+  forearm, camera and gripper with their thickness, the jaws at every opening, against the floor, the body, the lidar and the
+  legs, with room for the swing of a walking leg, and says what is in the way:
   "The hand would hit the left front leg". A joint at its limit is named, and marked in the drawing. The robot's own limits come after that.
 - **The arm never runs ahead**: its target is at most 0.35 s before the angles the robot reports. Else the arm would swing at full
   speed as soon as the feet are down.
-- **With the hand close to the floor the robot walks slowly**, whatever speed is chosen, and says so. Backward is always slow, and the camera picture then says "No view
+- **With the hand close to the floor the robot walks slowly**, whatever speed is chosen, and says so. It does not walk
+  while the body leans so strongly that a walk would level it a little and bring the hand to the floor or a leg: "Walking levels the
+  body a little. Raise the hand first." The page judges that, because only it keeps the hand off the floor. Backward is always slow, and the camera picture then says "No view
   behind the robot".
 - **Dragging**: the lidar picture walks (length is speed, direction the curve), the marked hand in the picture from the side leads the
   hand, the body its height. Letting go drops the rest of the way. A hint stands there until the first drag.

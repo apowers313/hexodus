@@ -364,6 +364,31 @@ describe('the hand', () => {
     await pass(2500);
     expect(last()?.velocity?.[0]).toBeCloseTo(line.robot.info.max_speed?.[0] ?? 0);
   });
+  it('does not walk where that would bring the hand to the floor, for a walk gives up a part of a strong tilt', async () => {
+    c.go(goPose('reach_forward'));
+    await pass(8000);
+    for (const id of ['body-up', 'body-back']) {
+      c.press(id, 'key');
+      await pass(5000);
+      c.letGo(id, 'key');
+      await rests();
+    }
+    c.press('arm-down', 'key');
+    await pass(25_000);
+    c.letGo('arm-down', 'key');
+    await rests();
+    line.sent = [];
+    c.press('walk-forward', 'key');
+    await pass(1500);
+    expect(c.shown.limit).toBe('Walking levels the body a little. Raise the hand first.');
+    expect(wishes().some((w) => w.velocity?.some(Boolean))).toBe(false);
+    c.press('arm-up', 'key');
+    await pass(4000);
+    expect(last()?.velocity?.[0]).toBeGreaterThan(0);
+    c.letGo('arm-up', 'key');
+    c.letGo('walk-forward', 'key');
+    await rests();
+  });
   it('does not swing into a leg', async () => {
     c.go(goPose('reach_forward'));
     await pass(8000);

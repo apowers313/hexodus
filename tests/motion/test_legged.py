@@ -136,6 +136,32 @@ def test_a_pose_is_kept_reached_or_brought_near() -> None:
     test.look()
 
 
+def test_a_walk_changes_only_a_strongly_tilted_pose_and_toward_the_middle() -> None:
+    """The page keeps the hand off the floor by this: `sinks` in page/src/robot/hand.ts, with its KEPT."""
+    legs, (low, high) = Legs(ROBOT), ROBOT.pose_limits["height"]
+    changed = 0
+    for height in (low, (low + high) / 2, high):
+        for roll, pitch in ((0, 0), (0, -0.05), (0, 0.1), (0.1, 0), (0.05, 0.05), (0, -0.1), (0, 0.15), (0.15, -0.15)):
+            test = trial()
+            test.go(dataclasses.replace(test.still(), pose=(height, roll, pitch)), round(5 / DT))
+            asked = np.array(pose_over(legs.feet(test.commanded[legs.joints])))
+            for velocity in ((0.15, 0, 0), (0, 0, 0.5)):
+                walker = Trial(legged.Body, ROBOT, OWN, test.commanded.copy(), 0)
+                wish = dataclasses.replace(walking(walker, *velocity), pose=(height, roll, pitch))
+                walker.go(wish, round(3 / DT))
+                walker.stop(wish)
+                walked = np.array(pose_over(legs.feet(walker.commanded[legs.joints])))
+                assert walked[0] > min(asked[0], (low + high) / 2) - 2e-3
+                if abs(roll) + max(pitch, -2 * pitch) < 0.101:
+                    assert walked[1:] == pytest.approx(asked[1:], abs=5e-3)
+                    assert walked[0] > asked[0] - 2e-3
+                else:  # toward level, never past it
+                    assert (walked[1:] * np.sign(asked[1:]) > -2e-3).all()
+                    assert (np.abs(walked[1:]) < np.abs(asked[1:]) + 2e-3).all()
+                    changed += np.abs(walked - asked).max() > 0.01
+    assert changed > 6
+
+
 def test_the_limb_moves_while_it_walks() -> None:
     test = trial()
     name = next(name for name, joint in ROBOT.joints.items() if joint.group == "limb")

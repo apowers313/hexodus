@@ -3,10 +3,13 @@ import { FakeRobot } from '../fake/robot.ts';
 import type { RobotInfo } from '../src/contract/http.ts';
 import {
   type Angles,
+  type Body,
   chain,
   DEG,
   handOf,
   legLines,
+  lowest,
+  sinks,
   slide,
   standing,
   touches,
@@ -198,8 +201,8 @@ describe('the hand', () => {
           if (!hits) q = to;
         }
       });
-      expect(why, `${goal.join(' ')}`).toMatch(/^The hand would hit the (left|right) (front|middle) leg$/);
-      expect(deepest(q), `${goal.join(' ')}`).toBeLessThan(0.001);
+      expect(why, goal.join(' ')).toMatch(/^The hand would hit the (left|right) (front|middle) leg$/);
+      expect(deepest(q), goal.join(' ')).toBeLessThan(0.001);
     }
   });
   it('finds a way from every stored position to every other, and touches nothing on it', () => {
@@ -236,6 +239,37 @@ describe('the hand', () => {
     expect([...touches(hand, at(0.2), around).keys()].length).toBeGreaterThan(0);
     expect(worse(hand, at(0.25), at(0.2), around)).not.toBe('');
     expect(worse(hand, at(0.15), at(0.2), around)).toBe('');
+  });
+});
+describe('a walk from a strongly tilted body', () => {
+  const { hand, around, angles } = all();
+  const reach = (over: number, body: Body) => {
+    let q: Angles = { ...angles, ...all().info.poses.reach_forward };
+    for (let k = 0; k < 2000; k++) {
+      const next = slide(hand, (n) => n, q, { r: 0, z: -0.002 }, 90 * DEG, { ...around, body }, DT);
+      if (!next.q || lowest(hand, next.q, body) < over) break;
+      q = next.q;
+    }
+    return q;
+  };
+  it('is barred where the hand would come to the floor when the body goes back toward level', () => {
+    const back = { height: 0.125, roll: 0, pitch: -0.15 };
+    // also with the hand higher than the page calls close to the floor
+    for (const over of [0.006, 0.035]) expect(sinks(hand, reach(over, back), around, back, 0.0925)).toBe('The hand is at the floor'); // prettier-ignore
+    expect(sinks(hand, { ...angles, ...all().info.poses.look_ahead }, around, back, 0.0925)).toBe('');
+  });
+  it('is free with the arm in every stored position, however the body stands', () => {
+    for (const [name, pose] of Object.entries(all().info.poses))
+      for (const height of [0.06, 0.0925, 0.125])
+        for (const roll of [-0.15, 0, 0.15])
+          for (const pitch of [-0.15, 0, 0.15])
+            expect(sinks(hand, { ...angles, ...pose }, around, { height, roll, pitch }, 0.0925), `${name} ${height} ${roll} ${pitch}`).toBe(''); // prettier-ignore
+  });
+  it('is free from a body that a walk leaves as it is', () => {
+    for (const pitch of [0, 0.1, -0.05]) {
+      const body = { height: 0.11, roll: 0, pitch };
+      expect(sinks(hand, reach(0.006, body), around, body, 0.0925)).toBe('');
+    }
   });
 });
 describe('height and tilt', () => {
