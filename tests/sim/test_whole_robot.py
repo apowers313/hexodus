@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from tests.robots.block import hand_over
+from tests.robots.block import block_in_hand, hand_over, let_go
 
 from patience import HANG, until
 from rospider_client import Control, ControlLost, Refused, Robot, Stopped
@@ -217,12 +217,14 @@ def test_it_carries_a_block(close: Callable[[Control], None]) -> None:
             hand_over(world)
         close(control)
         assert robot.witness.state["gripped"]
+        with robot.hardware.lock:
+            let_go(world)
+            at_first = block_in_hand(world)
         control.walk(seconds=5)  # stands
         control.walk(forward=0.05, seconds=10)
         assert not _happened(robot, "stopped")
         assert robot.witness.state["gripped"]
-        distance = world.data.joint("block").qpos[:3] - world.data.body("gripper_tip").xpos
-        assert float(abs(distance).max()) < 0.04
+        assert float(abs(block_in_hand(world) - at_first).max()) < 0.02  # as long as the fingers are
         jaws = [joint.name for joint in robot.robot.joint].index("gripper")
         held = robot.witness.state["commanded"][jaws]
         with robot.hardware.lock:  # a person takes it out
