@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from rospider_host.files import Place, read_json, write_json
-from rospider_host.releases import Releases
+from rospider_host.releases import Failed, Releases
 
 WITHIN = 300.0  # seconds from the start of the trial to a passed check
 STEADY = 10.0  # all is well for so long without a break
@@ -187,3 +187,22 @@ class Line:
         while (found := self.read()).get("t") != kind:
             pass
         return found
+
+
+def lock(place: Place) -> Line:
+    """Only the guard knows whether a servo holds. The lock ends with this connection, or with the guard."""
+    line = None
+    try:
+        line = Line(place.run / "guard/service.sock")
+        line.send({"t": "hello", "v": 1, "name": "update service", "state": False})
+        line.send({"t": "lock", "v": 1, "id": 1})
+        while (answer := line.until("result")).get("id") != 1:
+            pass
+    except (OSError, ValueError):
+        if line:
+            line.close()
+        raise Failed("guard_silent") from None
+    if not answer.get("ok"):
+        line.close()
+        raise Failed(answer.get("error") or "motors_on")
+    return line

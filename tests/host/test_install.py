@@ -44,7 +44,8 @@ def root(tmp_path: Path) -> Path:
     """A bare system: only the names of the tools that the installer asks for."""
     tools = tmp_path / "root/usr/bin"
     tools.mkdir(parents=True)
-    for name in ("curl", "netplan", "nft", "openssl", "ssh-keygen", "sshd", "systemd-run", "unattended-upgrade"):
+    needed = "curl netplan nft openssl ssh-keygen sshd systemd-run unattended-upgrade wpa_supplicant"
+    for name in needed.split():
         (tools / name).touch()
     (tools / "nc").symlink_to("/etc/alternatives/nc-of-the-new-system")  # as Ubuntu has it; leads nowhere here
     units = tmp_path / "root/usr/lib/systemd/system"
@@ -210,7 +211,7 @@ def test_the_settings_and_the_setup_file_as_delivered_are_right(root: Path) -> N
     assert install(root, "--power", "lipo-3s").returncode == 0
     settings.join(root / "etc/rospider/robot.toml")
     given, _ = setupfile.read((root / "etc/rospider-host/setup/setup.toml").read_bytes())
-    assert (given.name, given.page, given.ssh_keys, given.wifi) == ("", False, None, None)
+    assert (given.name, given.web_server, given.ssh_keys, given.wifi) == ("", None, None, None)
 
 
 # ---------------------------------------------------------------- the unit files

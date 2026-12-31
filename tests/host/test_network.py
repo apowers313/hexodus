@@ -1,0 +1,466 @@
+"""The network service: codes, the robot's own Wi-Fi, joining, its door for `web`, and power cuts."""
+
+import json
+import os
+import re
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from tests.host.conftest import Computer
+from tests.host.test_setup import PowerCut, cut_before_step, everything
+
+from patience import HANG
+from rospider_host import network, setup
+from rospider_host.network import Network, Told, understand_scan
+from rospider_os.paths import TREE
+
+PASSWORD, WIFI = "correct horse battery", "wifi # secret"
+HOME = {"home": {"password": WIFI, "address": "192.0.2.7"}}
+# What systemd and the network programs do, as far as this service can see it.
+IP = """#!/bin/sh
+echo "ip $*" >> "$CALLS"
+printf '[{"ifname":"lo-like","addr_info":[]}'
+[ ! -e "$AIR/joined" ] || printf ',{"ifname":"wlan0","addr_info":[{"local":"%s"}]}' "$(cat "$AIR/joined")"
+[ ! -e "$AIR/cable" ] || printf ',{"ifname":"eth0","addr_info":[{"local":"192.0.2.9"}]}'
+echo ]
+"""
+SYSTEMCTL = """#!/bin/sh
+echo "systemctl $*" >> "$CALLS"
+case "$*" in *netplan-wpa-wlan0.service) ;; *) exit 0;; esac
+[ ! -e "$AIR/home.pid" ] || kill "$(cat "$AIR/home.pid")" 2>/dev/null
+rm -f "$AIR/home.pid" "$AIR/joined" "$ROOT/run/wpa_supplicant/wlan0"
+[ "$1" = stop ] && exit 0
+POINTS=$("$PYTHON" - <<'X'
+import json, os, pathlib
+root = pathlib.Path(os.environ["ROOT"])
+files = [root / at / "60-rospider-wifi.yaml" for at in ("run/netplan", "etc/netplan")]
+found = next((f for f in files if f.exists()), None)
+print(json.dumps(json.loads(found.read_text())["network"]["wifis"]["wlan0"]["access-points"] if found else {}))
+X
+)
+export POINTS
+"$PYTHON" "$AIR_PY" -iwlan0 -C"$ROOT/run/wpa_supplicant" >/dev/null 2>&1 &
+echo $! > "$AIR/home.pid"
+"""
+
+
+def until(true: Callable[[], Any]) -> Any:
+    end = time.monotonic() + HANG
+    while not (found := true()):
+        assert time.monotonic() < end, "it does not happen"
+        time.sleep(0.02)
+    return found
+
+
+class Robot:
+    def __init__(self, computer: Computer) -> None:
+        self.computer, self.place, self.air = computer, computer.place, computer.root / "air"
+        self.door = self.place.run / "network.sock"
+        self._ended = threading.Event()
+        self._thread: threading.Thread | None = None
+        self.service: Network | None = None
+
+    def networks(self, found: dict[str, Any]) -> None:
+        (self.air / "air.new").write_text(json.dumps(found))
+        (self.air / "air.new").replace(self.air / "air.json")
+
+    def on(self) -> None:
+        """A start of the computer: only what is in memory is gone."""
+        setup.finish_saving(self.place)
+        network.begin(self.place)
+        if setup.networks(self.place):
+            setup.run("systemctl", "restart", "netplan-wpa-wlan0.service")
+        self.run()
+
+    def run(self) -> None:
+        self.door.unlink(missing_ok=True)
+        listener = socket.socket(socket.AF_UNIX)
+        listener.bind(str(self.door))
+        listener.listen(4)
+        self._ended.clear()
+        service = self.service = Network(self.place, listener)
+        inner = service.round
+        service.round = lambda: inner() and not self._ended.is_set()  # type: ignore[method-assign]
+        self._thread = threading.Thread(target=service.run, daemon=True)
+        self._thread.start()
+
+    def off(self) -> None:
+        self._ended.set()
+        if self._thread:
+            self._thread.join(HANG)
+            assert not self._thread.is_alive()
+        self._thread = None
+        if self.service and self.service.listener:
+            self.service.listener.close()
+
+    @property
+    def settled(self) -> bool:
+        return self._thread is not None and not self._thread.is_alive()
+
+    @property
+    def told(self) -> Told:
+        return network.read_told(self.place)
+
+    def ask(self, **request: Any) -> dict[str, Any]:
+        return self.ask_line(json.dumps(request).encode() + b"\n")
+
+    def ask_line(self, line: bytes) -> dict[str, Any]:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(HANG)
+            sock.connect(str(self.door))
+            sock.sendall(line)
+            return json.loads(sock.makefile("rb").readline())
+
+    def password(self) -> str:
+        file = self.place.secrets / "web/password"
+        return file.read_text() if file.exists() else ""
+
+
+@pytest.fixture
+def robot(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> Iterator[Robot]:
+    robot = Robot(computer)
+    robot.air.mkdir()
+    robot.networks(HOME)
+    (computer.root / "sys/class/net/wlan0").mkdir(parents=True)
+    (computer.root / "dev").mkdir()
+    (computer.root / "dev/console").touch()
+    air = Path(__file__).with_name("air.py")
+    tools = computer.root / "tools"
+    for name, text in {
+        "ip": IP,
+        "systemctl": SYSTEMCTL,
+        "networkctl": (tools / "netplan").read_text(),
+        "wpa_supplicant": f'#!/bin/sh\necho "wpa_supplicant $*" >> "$CALLS"\nexec {sys.executable} {air} "$@"\n',
+    }.items():
+        (tools / name).write_text(text)
+        (tools / name).chmod(0o755)
+    for name, value in {"AIR": robot.air, "ROOT": computer.root, "PYTHON": sys.executable, "AIR_PY": air}.items():
+        monkeypatch.setenv(name, str(value))
+    for name in ("LINGER", "WAIT_FOR_NETWORK", "AGAIN", "IDLE", "ADDRESS_WITHIN"):
+        monkeypatch.setattr(network, name, 0.0)
+    monkeypatch.setattr(network, "STEP", 0.02)
+    monkeypatch.setattr(network, "JOIN_WITHIN", HANG)
+    setup.write_json(robot.place.host_var / "setup.json", {"name": "robot-7f3a", "page": True})
+    yield robot
+    robot.off()
+    setup.run("systemctl", "stop", "netplan-wpa-wlan0.service")
+
+
+# ---------------------------------------------------------------- the codes
+
+
+def test_codes_only_without_a_password_and_new_at_every_start(robot: Robot) -> None:
+    network.begin(robot.place)
+    first = robot.told
+    assert re.fullmatch(f"[{network.SIGNS}]{{4}}-[{network.SIGNS}]{{4}}", first.code)
+    assert re.fullmatch(f"([{network.SIGNS}]{{4}}-){{2}}[{network.SIGNS}]{{4}}", first.wifi_code)
+    assert not set("bgiloqsuz01") & set(network.SIGNS) and len(set(network.SIGNS)) == 25
+    assert stat.S_IMODE(network.file(robot.place).stat().st_mode) == 0o600
+    network.begin(robot.place)
+    assert robot.told.code != first.code and robot.told.wifi_code != first.wifi_code
+    setup.store_password(robot.place, "x")
+    network.begin(robot.place)
+    assert not network.file(robot.place).exists()
+
+
+def test_no_codes_for_a_robot_without_a_page(robot: Robot) -> None:
+    setup.write_json(robot.place.host_var / "setup.json", {"name": "robot-7f3a", "page": False})
+    network.begin(robot.place)
+    assert not network.file(robot.place).exists()
+
+
+def test_after_the_hour_setup_is_closed(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:
+    robot.on()
+    until(lambda: robot.told.own_wifi == "open")
+    assert robot.service
+    monkeypatch.setattr(robot.service, "told", network.replace(robot.told, until=time.monotonic()))
+    until(lambda: robot.told == Told(closed=True))
+    until(lambda: robot.settled)
+    assert not (robot.place.host_run / "own-wifi.conf").exists()
+
+
+# ---------------------------------------------------------------- on a network
+
+
+def test_a_password_on_a_network(robot: Robot, capfd: pytest.CaptureFixture[str]) -> None:
+    (robot.air / "cable").touch()
+    robot.on()
+    codes = network.codes(robot.place)
+    until(lambda: codes[0] in (robot.computer.root / "dev/console").read_text())
+    assert robot.told.own_wifi == "off" and codes[1] not in (robot.computer.root / "dev/console").read_text()
+    assert robot.ask(t="set_up", password="too short") == {
+        "t": "result", "ok": False, "error": "bad_message",
+        "message": "The robot's password has fewer than 15 characters.",
+    }  # fmt: skip
+    for easy, why in (
+        (codes[1].upper().replace("-", " - "), "its code, so others know it"),
+        ("mapleriver-candlefox", "is printed"),
+        ("xxxxxxxxxxxxxxxx", "is one character repeated"),
+    ):
+        assert why in robot.ask(t="set_up", password=easy)["message"]
+    assert not robot.password()
+    assert robot.ask(t="set_up", password=PASSWORD) == {"t": "result", "ok": True}
+    assert robot.password().startswith("scrypt$")
+    assert robot.told == Told()
+    until(lambda: robot.settled)
+    said = "".join(capfd.readouterr()) + robot.computer.calls_file.read_text()
+    assert not any(secret in said for secret in (*codes, PASSWORD))
+
+
+def test_the_door_is_shut_once_there_is_a_password(robot: Robot) -> None:
+    (robot.air / "cable").touch()
+    robot.on()
+    setup.store_password(robot.place, "theirs")  # as a second computer that was faster
+    answer = robot.ask(t="set_up", password=PASSWORD)
+    assert (answer["ok"], answer["error"]) == (False, "not_allowed")
+    assert robot.password() == "theirs\n"
+
+
+def test_a_password_file_that_is_damaged_still_shuts_the_door(robot: Robot) -> None:
+    (robot.place.secrets / "web").mkdir(parents=True)
+    (robot.place.secrets / "web/password").touch()
+    network.begin(robot.place)
+    assert not network.file(robot.place).exists()
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        b"",
+        b"x",
+        b"[]",
+        b"{}",
+        b'{"t":"format"}',
+        b'{"t":["set_up"]}',
+        b'{"t":"set_up"}',
+        b'{"t":"set_up","password":7}',
+        b'{"t":"set_up","password":"a long password here","ssh_keys":"x"}',
+        b'{"t":"set_up","password":"a long password here","network":"home"}',
+        b'{"t":"set_up_with_wifi","password":"a long password here","network":"home","wifi_password":"12345678"}',
+        b'{"t":"set_up","password":"\\ud800 a long password here"}',
+        b'{"t":"networks","password":"x"}',
+        b"[" * 5000,
+        b"x" * 70000,
+    ],
+)
+def test_only_what_the_door_knows_goes_through(robot: Robot, line: bytes) -> None:
+    (robot.air / "cable").touch()
+    robot.on()
+    until(lambda: robot.service and robot.service.told.code)
+    assert robot.ask_line(line + b"\n")["error"] == "bad_message"
+    assert not robot.password()
+
+
+# ---------------------------------------------------------------- the robot's own Wi-Fi
+
+
+def test_the_own_wifi_opens_alone_and_closes_for_a_cable(robot: Robot) -> None:
+    robot.networks({"a": {"password": "x"}, "b": {"password": "x", "frequency": 2437}} | HOME)
+    robot.on()
+    told = until(lambda: robot.told.own_wifi == "open" and robot.told)
+    own = json.loads((robot.air / "own.json").read_text())
+    assert (own["ssid"], own["psk"], own["mode"]) == (socket.gethostname(), told.wifi_code, "2")
+    assert (own["proto"], own["key_mgmt"], own["frequency"]) == ("RSN", "WPA-PSK", "2462")
+    assert told.interface == "wlan0" and {one["name"] for one in told.networks} == {"a", "b", "home"}
+    assert stat.S_IMODE((robot.place.host_run / "own-wifi.conf").stat().st_mode) == 0o600
+    assert "Address=192.168.7.1/24" in (robot.computer.root / "run/systemd/network").glob("*").__next__().read_text()
+    assert not any(code in call for call in robot.computer.calls() for code in network.codes(robot.place))
+    (robot.air / "events").write_text("<3>AP-STA-CONNECTED 02:00:00:00:00:09\n")
+    until(lambda: robot.told.own_wifi == "joined")
+    with (robot.air / "events").open("a") as events:
+        events.write("<3>AP-STA-DISCONNECTED 02:00:00:00:00:09\n")
+    until(lambda: robot.told.own_wifi == "open")
+    (robot.air / "cable").touch()
+    until(lambda: robot.told.own_wifi == "off")
+    assert robot.told.code == told.code
+    until(lambda: "networkctl reload" in " ".join(robot.computer.calls()).rpartition("own_wifi_port;")[2])
+    assert not list((robot.computer.root / "run/systemd/network").glob("*"))
+    last = [call for call in robot.computer.calls() if call.startswith("nft")][-1]
+    assert last.endswith("delete chain inet rospider own_wifi_port;")
+
+
+def test_the_own_wifi_gives_an_address_and_one_page_and_nothing_else() -> None:
+    """With the real programs of Ubuntu 26.04 that hand out addresses and shut the ports."""
+    if not (TREE / ".tools/sandbox/root/usr/lib/systemd/systemd-networkd").exists():
+        pytest.skip("needs tools/setup --sandbox")
+    command = [TREE / "tools/sandbox/enter", "python3", "/src/tests/host/own_wifi_in_sandbox.py"]
+    done = subprocess.run(command, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    found = json.loads(done.stdout)
+    assert found["address"].startswith("192.168.7.")
+    assert found["options"] == [1, 51, 53, 54], "a router or name server would send the computer's traffic to the robot"
+    assert found["open"] == {"22": 0, "80": network.OWN_PORT, "443": 0, "8080": 0, "8081": 0, "8443": 0}
+    assert found["closed"] == {"22": 22, "80": 0, "443": 0, "8080": 0, "8081": 0, "8443": 8443}
+
+
+def test_a_wpa_supplicant_that_dies_is_started_again(robot: Robot) -> None:
+    robot.on()
+    until(lambda: robot.told.own_wifi == "open")
+    assert robot.service
+    first = robot.service.program
+    assert first
+    os.kill(first.pid, signal.SIGKILL)
+    until(lambda: robot.service and robot.service.program not in (None, first) and robot.told.own_wifi == "open")
+
+
+def test_set_up_over_the_own_wifi(robot: Robot) -> None:
+    robot.on()
+    until(lambda: robot.told.own_wifi == "open")
+    assert robot.ask(t="networks")["networks"][0]["name"] == "home"
+    assert robot.ask(t="set_up", password=PASSWORD)["error"] == "not_allowed"  # only both together
+    robot.ask(t="set_up", password=PASSWORD, network="home", wifi_password=WIFI)
+    until(lambda: robot.settled)
+    assert robot.password() and setup.networks(robot.place) == {"home": {"password": WIFI, "hidden": True}}
+    assert robot.told == Told()
+    assert not (robot.computer.root / "run/netplan/60-rospider-wifi.yaml").exists()
+
+
+@pytest.mark.parametrize(
+    ("given", "why"),
+    [
+        (("home", "wrong secret"), "wrong_password"),
+        (("elsewhere", WIFI), "not_found"),
+        (("deaf", WIFI), "no_address"),
+    ],
+)
+def test_a_failed_join_saves_nothing_and_opens_the_own_wifi_again(
+    robot: Robot, given: tuple[str, str], why: str
+) -> None:
+    robot.networks(HOME | {"deaf": {"password": WIFI}})
+    robot.on()
+    until(lambda: robot.told.own_wifi == "open")
+    codes = network.codes(robot.place)
+    assert robot.ask(t="set_up", password=PASSWORD, network=given[0], wifi_password=given[1])["ok"]
+    told = until(lambda: robot.told.failed and robot.told.own_wifi == "open" and robot.told)
+    assert (told.failed, told.network, told.password_kept) == (why, given[0], True)
+    assert network.codes(robot.place) == codes
+    assert not robot.password() and not setup.networks(robot.place)
+    assert PASSWORD.encode() not in everything(robot.computer.root)
+    # The password was kept in memory; the second try needs only the Wi-Fi.
+    assert robot.ask(t="set_up", password="", network="home", wifi_password=WIFI)["ok"]
+    assert until(robot.password).startswith("scrypt$")
+
+
+def test_a_wifi_from_the_file_that_fails_is_told_everywhere(robot: Robot) -> None:
+    folder = robot.place.host_etc / "setup"
+    folder.mkdir()
+    (folder / "setup.toml").write_text(
+        "format = 1\nsign_in_password = 'a long password here'\n[wifi]\nnetwork = 'home'\npassword = 'not the one'\n"
+    )
+    assert setup.apply(robot.place, folder)
+    network.JOIN_WITHIN = 0.0
+    robot.on()
+    until(lambda: robot.told.failed == "wrong_password")
+    until(lambda: 'Wi-Fi "home": the password seems to be wrong.' in (folder / "result.txt").read_text())
+    assert robot.told.own_wifi == "off", "a robot with a password never opens a Wi-Fi"
+    robot.networks({"home": {"password": "not the one", "address": "192.0.2.7"}})
+    until(lambda: robot.settled)
+    assert robot.told == Told() and 'Wi-Fi "home"' not in (folder / "result.txt").read_text()
+
+
+# ---------------------------------------------------------------- a robot with a password
+
+
+def guard(robot: Robot, answer: dict[str, Any]) -> list[str]:
+    got: list[str] = []
+
+    def said(message: dict[str, Any]) -> list[dict[str, Any]]:
+        got.append(message["t"])
+        return [{"t": "result", "id": 1} | answer] if message["t"] == "lock" else [{"t": "hello"}]
+
+    robot.computer.serve(robot.place.run / "guard/service.sock", said)
+    return got
+
+
+def test_joining_later_only_with_all_motors_off(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(network, "IDLE", HANG)  # else it ends before it is asked, and systemd would start it again
+    (robot.air / "cable").touch()
+    setup.store_password(robot.place, "x")
+    robot.run()
+    assert robot.ask(t="join", network="home", wifi_password=WIFI)["error"] == "guard_silent"
+    robot.off()
+    guard(robot, {"ok": False, "error": "motors_on"})
+    robot.run()
+    assert robot.ask(t="join", network="home", wifi_password=WIFI)["error"] == "motors_on"
+    assert not any("restart netplan" in call for call in robot.computer.calls())
+    robot.off()
+    assert guard(robot, {"ok": True}) == []
+    robot.run()
+    assert robot.ask(t="join", network="home", wifi_password="wrong one")["error"] == "wifi_wrong_password"
+    assert not setup.networks(robot.place)
+    robot.off()
+    robot.run()
+    assert robot.ask(t="join", network="home", wifi_password=WIFI)["ok"]
+    assert setup.networks(robot.place)["home"]["password"] == WIFI and robot.password() == "x\n"
+
+
+def test_without_a_password_nothing_joins_later(robot: Robot) -> None:
+    (robot.air / "cable").touch()
+    guard(robot, {"ok": True})
+    robot.on()
+    assert robot.ask(t="join", network="home", wifi_password=WIFI)["error"] == "not_allowed"
+
+
+# ---------------------------------------------------------------- power cuts
+
+
+def test_a_power_cut_leaves_the_old_state_or_the_new_one(robot: Robot) -> None:
+    """The switch is turned before every single thing that is written, from the first try to the last line."""
+    wifi, number, ends = setup.Wifi("home", WIFI, ""), 0, set[bool]()
+    while True:
+        for part in ("etc/rospider", "etc/netplan"):
+            if (robot.computer.root / part).exists():
+                (robot.computer.root / part).rename(robot.computer.root / f"old-{number}-{part.replace('/', '-')}")
+        cut = False
+        with pytest.MonkeyPatch.context() as patch:
+            cut_before_step(patch, number)
+            try:
+                setup.save(robot.place, "hashed", wifi)
+            except PowerCut:
+                cut = True
+        setup.finish_saving(robot.place)  # the next start
+        both = bool(robot.password()), "home" in setup.networks(robot.place)
+        assert both[0] == both[1], f"step {number}"
+        assert not (robot.place.host_var / "saving.json").exists()
+        ends.add(both[0])
+        if not cut:
+            break
+        number += 1
+    assert ends == {True, False} and number > 4
+
+
+# ---------------------------------------------------------------- reading a scan
+
+
+def test_a_scan_is_understood() -> None:
+    text = (
+        "bssid / frequency / signal level / flags / ssid\n"
+        "02:00:00:00:00:01\t5745\t-40\t[WPA2-PSK-CCMP][ESS]\tHome\n"
+        "02:00:00:00:00:02\t2412\t-70\t[WPA2-PSK-CCMP][ESS]\tHome\n"
+        "02:00:00:00:00:03\t2412\t-60\t[WPA2-EAP-CCMP][ESS]\tSchool\n"
+        "02:00:00:00:00:04\t2412\t-61\t[ESS]\tGuests\n"
+        "02:00:00:00:00:05\t2412\t-62\t[WPA2-SAE-CCMP][ESS]\tNew\n"
+        '02:00:00:00:00:06\t2412\t-63\t[WPA2-PSK-CCMP][ESS]\tCaf\\xc3\\xa9 \\\\ \\"x\\"\n'
+        "02:00:00:00:00:07\t2412\t-64\t[WPA2-PSK-CCMP][ESS]\t\\x00\\x00\n"
+        "02:00:00:00:00:08\t2412\t-65\t[WPA2-PSK-CCMP][ESS]\t\\xff\n"
+        "02:00:00:00:00:09\t2412\t-66\t[WEP][ESS]\tOld\n"
+        "02:00:00:00:00:0a\t2412\t-67\t[WPA2-PSK-CCMP][ESS]\t\n"
+        "damaged\n"
+    )
+    assert [(one["name"], one["kind"], one["signal"]) for one in understand_scan(text)] == [
+        ("Home", "password", -40),
+        ("School", "user_name", -60),
+        ("Guests", "open", -61),
+        ("New", "password", -62),
+        ('Caf\u00e9 \\ "x"', "password", -63),
+        ("Old", "other", -66),
+    ]

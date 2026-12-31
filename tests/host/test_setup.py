@@ -16,6 +16,7 @@ from tests.host.conftest import Computer
 
 from rospider_host import certificate, files, setup, setupfile
 from rospider_os.messages.update import SetupResult
+from rospider_os.paths import TREE
 
 PASSWORD, WIFI = "correct horse battery", "wifi # secret"
 
@@ -39,8 +40,8 @@ def full(laptop: str, helper: str) -> str:
     return f"""# my robot
 format = 1
 name = "robot-one"
-page = true
-page_password = "{PASSWORD}"   # my note
+web_server = true
+sign_in_password = "{PASSWORD}"   # my note
 ssh_keys = ["{laptop}"]
 assistant_key = "{helper}"
 
@@ -71,16 +72,20 @@ def everything(root: Path) -> bytes:
 MISTAKES: list[tuple[str, int | None, str]] = [
     ('format = 1\nname = "x', 2, "cannot be understood"),
     ("format = 1\nname = a b\n", 2, "cannot be understood"),
-    ("page = false\n", None, "format = 1 is missing"),
+    ("web_server = false\n", None, "format = 1 is missing"),
     ("format = 2\n", 1, "format must be 1"),
     ("format = true\n", 1, "format must be 1"),
     ("format = 1\ncolor = 3\n", 2, "color is not a known name"),
     ('format = 1\nname = "Robot One"\n', 2, "name may have small letters"),
     ('format = 1\nname = "-x"\n', 2, "no hyphen at the ends"),
     ("format = 1\nname = 7\n", 2, "name must be a text"),
-    ('format = 1\npage = "yes"\n', 2, "page must be true or false"),
-    ("format = 1\npage = true\n", 2, "needs a page_password"),
-    ('format = 1\npage_password = "secret-14-char"\n', 2, "fewer than 15"),
+    ('format = 1\nweb_server = "yes"\n', 2, "web_server must be true or false"),
+    ('format = 1\npage_password = "secret-14-char"\n', 2, "page_password has fewer than 15"),
+    ("format = 1\npage = true\nweb_server = true\n", 2, "page is the old name of web_server"),
+    ("format = 1\nsign_in_password = 'Maple-River-Candle-Fox'\n", 2, "is printed in our guide"),
+    ("format = 1\nsign_in_password = 'aaaaaaaaaaaaaaaa'\n", 2, "is one character repeated"),
+    ("format = 1\nname = 'the-robot-of-the-lab'\nsign_in_password = 'The Robot of the Lab'\n", 3, "robot's name"),
+    ('format = 1\nsign_in_password = "secret-14-char"\n', 2, "fewer than 15"),
     ('format = 1\nssh_keys = "ssh-ed25519 AAAA"\n', 2, "must be a list"),
     ('format = 1\nssh_keys = ["ssh-ed25519 AAAA laptop"]\n', 2, "number 1 is damaged"),
     ('format = 1\nssh_keys = ["command=\\"x\\" ssh-ed25519 AAAA"]\n', 2, "not a public SSH key"),
@@ -104,6 +109,7 @@ def test_a_mistake_names_line_and_reason_and_changes_nothing(
     assert not setup.apply(computer.place, folder)
     told = result(computer)
     assert (told.ok, told.page) == (False, False)
+    assert told.short and len(told.short) <= 18
     assert reason.rpartition(": ")[2] in told.message
     assert (f"line {line}:" in told.message) == (line is not None)
     assert "secret" not in told.message + (folder / "result.txt").read_text()
@@ -113,7 +119,7 @@ def test_a_mistake_names_line_and_reason_and_changes_nothing(
 
 
 def test_all_mistakes_are_told_at_once(computer: Computer, folder: Path) -> None:
-    (folder / "setup.toml").write_text('format = 1\nname = "A"\npage = 1\n')
+    (folder / "setup.toml").write_text('format = 1\nname = "A"\nweb_server = 1\n')
     setup.apply(computer.place, folder)
     told = (folder / "result.txt").read_text()
     assert "line 2:" in told and "line 3:" in told
@@ -180,7 +186,7 @@ def test_applied(computer: Computer, folder: Path, laptop: str, helper: str, end
         (ssh / "rospider-assistant").read_text().startswith('restrict,command="nc -N -U /run/rospider/mcp.sock" ssh-')
     )
     net = json.loads(setup.netplan_file(place).read_text())["network"]["wifis"]["wlan0"]
-    assert net["access-points"] == {"home": {"password": WIFI}}
+    assert net["access-points"] == {"home": {"password": WIFI, "hidden": True}}
     assert net["regulatory-domain"] == "US"
     assert (computer.root / "etc/hostname").read_text() == "robot-one\n"
     assert "127.0.1.1 robot-one" in (computer.root / "etc/hosts").read_text()
@@ -188,7 +194,7 @@ def test_applied(computer: Computer, folder: Path, laptop: str, helper: str, end
 
     assert {f.name for f in folder.iterdir()} == setup.KEEP
     left = (folder / "setup.toml").read_bytes().removeprefix(mark).decode()
-    assert 'page_password = ""   # my note' in left
+    assert 'sign_in_password = ""   # my note' in left
     assert 'password = ""' in left.partition("[wifi]")[2]
     told = (folder / "result.txt").read_text()
     assert "was applied" in told and "robot-one" in told and certificate.fingerprint(place) in told
@@ -228,7 +234,8 @@ def test_missing_lines_change_nothing_and_emptied_ones_take_away(
     assert (place.secrets / "mcp/assistant-key").exists()
 
     file.write_text(
-        'format = 1\npage = false\nssh_keys = []\nassistant_key = ""\npage_password = "another long password"\n'
+        'format = 1\nweb_server = false\nssh_keys = []\nassistant_key = ""\n'
+        'sign_in_password = "another long password"\n'
     )
     assert setup.apply(place, folder)
     assert not result(computer).page
@@ -239,6 +246,30 @@ def test_missing_lines_change_nothing_and_emptied_ones_take_away(
     assert not (place.secrets / "mcp/assistant-key").exists()
 
 
+def test_the_old_names_still_work_and_the_new_ones_are_told(computer: Computer, folder: Path) -> None:
+    (folder / "setup.toml").write_text(f'format = 1\npage = true\npage_password = "{PASSWORD}"\n')
+    assert setup.apply(computer.place, folder)
+    assert result(computer).page and (computer.place.secrets / "web/password").exists()
+    assert 'page_password = ""' in (folder / "setup.toml").read_text()
+    told = (folder / "result.txt").read_text()
+    assert "page is now called web_server." in told and "page_password is now called sign_in_password." in told
+
+
+def test_a_new_robot_has_a_page_and_no_password(computer: Computer, folder: Path) -> None:
+    (folder / "setup.toml").write_bytes((TREE / "host/setup.toml").read_bytes())
+    assert setup.apply(computer.place, folder)
+    assert result(computer) == SetupResult(format=1, page=True, ok=True)
+    assert not (computer.place.secrets / "web/password").exists()
+    assert "no password yet" in (folder / "result.txt").read_text()
+
+
+def test_a_robot_whose_page_was_off_keeps_it_off(computer: Computer, folder: Path) -> None:
+    files.write_json(computer.place.host_var / "setup.json", {"name": "robot-old", "page": False})
+    (folder / "setup.toml").write_text("format = 1\n")
+    assert setup.apply(computer.place, folder)
+    assert not result(computer).page
+
+
 def test_networks_are_added_and_known_ones_need_no_password(computer: Computer, folder: Path) -> None:
     for text in (
         "network = 'one'\npassword = 'password-1'",
@@ -247,13 +278,16 @@ def test_networks_are_added_and_known_ones_need_no_password(computer: Computer, 
     ):
         (folder / "setup.toml").write_text(f"format = 1\n[wifi]\n{text}\n")
         assert setup.apply(computer.place, folder), result(computer).message
-    assert setup.networks(computer.place) == {"one": {"password": "password-1"}, "two": {"password": "password-2"}}
+    assert setup.networks(computer.place) == {
+        "one": {"password": "password-1", "hidden": True},
+        "two": {"password": "password-2", "hidden": True},
+    }
 
 
 def test_a_refused_file_keeps_the_page_as_it_was(computer: Computer, folder: Path, laptop: str, helper: str) -> None:
     (folder / "setup.toml").write_text(full(laptop, helper))
     setup.apply(computer.place, folder)
-    (folder / "setup.toml").write_text("format = 1\npage = maybe\n")
+    (folder / "setup.toml").write_text("format = 1\nweb_server = maybe\n")
     computer.calls_file.write_text("")
     assert not setup.apply(computer.place, folder)
     told = result(computer)
@@ -300,7 +334,6 @@ def test_a_network_tool_that_refuses_leaves_everything_as_it_was(
     assert "Nothing was changed" in (folder / "result.txt").read_text()
     after = everything(computer.root / "etc/ssh") + everything(place.secrets) + everything(place.root / "etc/netplan")
     assert after == before
-    assert not result(computer).page
 
 
 def test_a_card_that_is_full_in_the_middle_is_told_as_it_is(
@@ -398,9 +431,9 @@ def test_half_overwritten_passwords_are_finished(computer: Computer, folder: Pat
         files.write_json(note, {"text": blanks.same_length.decode("latin-1"), "spans": blanks.spans})
         file.write_bytes(torn)
         given, _ = setupfile.read(setup.finish_erasing(computer.place, file, torn))
-        assert given.page_password in ("", PASSWORD), cut
+        assert given.sign_in_password in ("", PASSWORD), cut
         assert given.wifi and given.wifi.password in ("", WIFI), cut
-        assert given.page_password or PASSWORD[3:].encode() not in file.read_bytes(), cut
+        assert given.sign_in_password or PASSWORD[3:].encode() not in file.read_bytes(), cut
 
 
 def test_a_file_corrected_after_the_power_cut_is_not_taken_for_a_half_erased_one(laptop: str, helper: str) -> None:
@@ -414,15 +447,15 @@ def test_a_file_corrected_after_the_power_cut_is_not_taken_for_a_half_erased_one
 @pytest.mark.parametrize(
     "text",
     [
-        'page_password = "a \\" quote and more"',
-        "page_password = 'single quotes here'",
-        'page_password = """three quotes around"""',
-        '"page_password" = "key in quotes, too"',
-        '# page_password = "not this one, please"\npage_password = "but this one, please"',
-        'name = "but this one, please"\npage_password = "but this one, please"',
+        'sign_in_password = "a \\" quote and more"',
+        "sign_in_password = 'single quotes here'",
+        'sign_in_password = """three quotes around"""',
+        '"sign_in_password" = "key in quotes, too"',
+        '# sign_in_password = "not this one, please"\nsign_in_password = "but this one, please"',
+        'name = "but this one, please"\nsign_in_password = "but this one, please"',
         'wifi = { network = "n", password = "inline table" }',
         'wifi.network = "n"\nwifi.password = "dotted name"',
-        'page_password = "\u00e4\u00f6\u00fc letters of two bytes"',
+        'sign_in_password = "\u00e4\u00f6\u00fc letters of two bytes"',
     ],
 )
 def test_passwords_are_found_in_every_form(text: str) -> None:
@@ -431,7 +464,7 @@ def test_passwords_are_found_in_every_form(text: str) -> None:
     before, after = tomllib.loads(text), tomllib.loads(blanks.same_length.decode())
     assert len(blanks.same_length) == len(raw) and len(blanks.spans) == 1
     assert after == tomllib.loads(blanks.short.decode())
-    assert not after.get("page_password") and not after.get("wifi", {}).get("password")
+    assert not after.get("sign_in_password") and not after.get("wifi", {}).get("password")
     assert before.keys() == after.keys() and before.get("name") == after.get("name")
 
 

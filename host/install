@@ -32,10 +32,11 @@ NEEDED = {
     "ssh-keygen": "openssh-client",
     "sshd": "openssh-server",
     "systemd-run": "systemd",
+    "wpa_supplicant": "wpasupplicant",
 }
 TIME = "systemd-timesyncd"  # a service, not a tool. Keeps the last time on the card
 FOLDERS = ("usr/local/sbin", "usr/local/bin", "usr/sbin", "usr/bin", "sbin", "bin")
-ENABLED = ["rospider-firewall.service", "rospider-setup.service", "rospider-update.socket", f"{TIME}.service"]
+ENABLED = ["rospider-firewall.service", "rospider-setup.service", "rospider-network.socket", "rospider-update.socket", f"{TIME}.service"]
 CONTROL = ["rospider-guard.service", "rospider-motion.service"]
 OTHERS = {
     "web": "rospider-web.service",

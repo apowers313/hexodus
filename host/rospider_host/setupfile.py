@@ -21,9 +21,12 @@ KEY_TYPES = {
     "sk-ssh-ed25519@openssh.com",
     "sk-ecdsa-sha2-nistp256@openssh.com",
 }
-KNOWN = {"format", "name", "page", "page_password", "ssh_keys", "assistant_key", "wifi"}
+KNOWN = {"format", "name", "web_server", "sign_in_password", "ssh_keys", "assistant_key", "wifi"}
 KNOWN_WIFI = {"network", "password", "country"}
-SECRETS = (("page_password",), ("wifi", "password"))
+OLD_NAMES = {"page": "web_server", "page_password": "sign_in_password"}  # they still work, and result.txt says so
+SECRETS = (("sign_in_password",), ("page_password",), ("wifi", "password"))
+# Passwords that stand in our own texts, so everybody knows them. Compared without spaces and hyphens.
+PRINTED = {"maplerivercandlefox", "fourwordsareeasytoremember", "correcthorsebatterystaple"}
 # One string of TOML in any of its four forms, or a comment, which is skipped.
 STRING = re.compile(
     r'"""(?:\\.|[^\\])*?"{3,5}|' r"'''.*?'{3,5}|" r'"(?:\\.|[^"\\\n])*"|' r"'[^'\n]*'|" r"(?P<comment>#[^\n]*)",
@@ -34,6 +37,7 @@ STRING = re.compile(
 class Mistake(NamedTuple):
     line: int | None
     reason: str
+    short: str = "see result.txt"  # for the robot's display, at most 18 signs
 
     def __str__(self) -> str:
         return f"{NAME}, line {self.line}: {self.reason}" if self.line else f"{NAME}: {self.reason}"
@@ -59,18 +63,20 @@ class Setup:
     """None, and an empty name or password: nothing changes."""
 
     name: str = ""
-    page: bool | None = None
-    page_password: str = field(default="", repr=False)
+    web_server: bool | None = None
+    sign_in_password: str = field(default="", repr=False)
     ssh_keys: list[str] | None = None
     assistant_key: str | None = None  # empty: no assistant
     wifi: Wifi | None = field(default=None, repr=False)
+    old_names: tuple[str, ...] = ()  # which of OLD_NAMES the file has
 
 
 def decode(raw: bytes) -> str:
     try:
         return raw.decode("utf-8-sig")
     except UnicodeDecodeError as error:
-        raise Refused([Mistake(raw[: error.start].count(b"\n") + 1, "is not plain text (UTF-8)")]) from None
+        line = raw[: error.start].count(b"\n") + 1
+        raise Refused([Mistake(line, "is not plain text (UTF-8)", "not plain text")]) from None
 
 
 def parse(text: str) -> dict[str, Any]:
@@ -80,7 +86,7 @@ def parse(text: str) -> dict[str, Any]:
         place = re.search(r"at line (\d+)", str(error))
         line = int(place[1]) if place else text.count("\n") + 1
         reason = "cannot be understood. A text stands in double quotation marks; every name stands once"
-        raise Refused([Mistake(line, reason)]) from None
+        raise Refused([Mistake(line, reason, "quotation marks?")]) from None
     except (ValueError, RecursionError):  # not said by TOML but by Python, and without a line
         raise Refused([Mistake(None, "a number is too long, or brackets are nested too deeply")]) from None
 
@@ -106,11 +112,23 @@ def line_of(text: str, *path: str) -> int | None:
 def read(raw: bytes) -> tuple[Setup, str]:
     """The checked content and the text it stood in. Raises Refused with every mistake."""
     text = decode(raw)
-    data = parse(text)
-    wrong: list[Mistake] = []
+    return understand(parse(text), text), text
 
-    def mistake(reason: str, *path: str) -> None:
-        wrong.append(Mistake(line_of(text, *path), f"{'.'.join(path)} {reason}"))
+
+def understand(data: dict[str, Any], text: str = "") -> Setup:
+    """The one check of all values, for the file and for what is typed in a browser (network.py). `text`: where the
+    lines are looked up. Raises Refused with every mistake."""
+    wrong: list[Mistake] = []
+    old_names = tuple(name for name in OLD_NAMES if name in data)
+    called = {OLD_NAMES[name]: name for name in old_names}
+    for new, old in called.items():
+        if new in data:
+            wrong.append(Mistake(line_of(text, old), f"{old} is the old name of {new}. Keep only one of them"))
+        data = {new if name == old else name: value for name, value in data.items() if name != new}
+
+    def mistake(reason: str, *path: str, short: str = "see result.txt") -> None:
+        path = (called.get(path[0], path[0]), *path[1:])
+        wrong.append(Mistake(line_of(text, *path), f"{'.'.join(path)} {reason}", short))
 
     def get[T](kind: type[T], default: T | None, *path: str) -> T | None:
         table: dict[str, Any] = data if len(path) == 1 else data["wifi"]
@@ -122,50 +140,72 @@ def read(raw: bytes) -> tuple[Setup, str]:
         return default
 
     for name in sorted(data.keys() - KNOWN):
-        mistake("is not a known name", name)
+        mistake("is not a known name", name, short="unknown name")
     if "format" not in data:
-        wrong.append(Mistake(None, "the line format = 1 is missing"))
+        wrong.append(Mistake(None, "the line format = 1 is missing", "format is missing"))
     elif type(data["format"]) is not int or data["format"] != 1:
-        mistake("must be 1", "format")
+        mistake("must be 1", "format", short="format must be 1")
 
     name = get(str, "", "name") or ""
     if name and not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?", name):
-        mistake("may have small letters, digits and hyphens, at most 32, and no hyphen at the ends", "name")
-    page = get(bool, None, "page")
-    password = get(str, "", "page_password") or ""
+        reason = "may have small letters, digits and hyphens, at most 32, and no hyphen at the ends"
+        mistake(reason, "name", short="name not allowed")
+    web_server = get(bool, None, "web_server")
+    password = get(str, "", "sign_in_password") or ""
     if password and len(password) < SHORTEST_PASSWORD:
-        mistake(f"has fewer than {SHORTEST_PASSWORD} characters", "page_password")
-    if len(password) > LONGEST_PASSWORD:
-        mistake(f"has more than {LONGEST_PASSWORD} characters", "page_password")
+        mistake(f"has fewer than {SHORTEST_PASSWORD} characters", "sign_in_password", short="password too short")
+    elif len(password) > LONGEST_PASSWORD:
+        mistake(f"has more than {LONGEST_PASSWORD} characters", "sign_in_password", short="password too long")
+    elif password and (reason := too_easy(password)):
+        mistake(reason, "sign_in_password", short="password too easy")
 
     keys = cast(list[str] | None, get(list, None, "ssh_keys"))
     for number, key in enumerate(keys or [], 1):
         if reason := wrong_key(key):
-            mistake(f"number {number} {reason}", "ssh_keys")
+            mistake(f"number {number} {reason}", "ssh_keys", short="wrong SSH key")
     assistant = get(str, None, "assistant_key")
     if assistant and (reason := wrong_key(assistant)):
-        mistake(reason, "assistant_key")
+        mistake(reason, "assistant_key", short="wrong SSH key")
 
     wifi = None
     if get(dict, None, "wifi") is not None:
         for name_ in sorted(data["wifi"].keys() - KNOWN_WIFI):
-            mistake("is not a known name", "wifi", name_)
+            mistake("is not a known name", "wifi", name_, short="unknown name")
         network = get(str, "", "wifi", "network") or ""
         secret = get(str, "", "wifi", "password") or ""
         country = get(str, "", "wifi", "country") or ""
-        if len(network.encode()) > 32 or not network.isprintable():
-            mistake("has more than 32 bytes, or a character that cannot be printed", "wifi", "network")
+        if len(network.encode("utf-8", "replace")) > 32 or not network.isprintable():
+            reason = "has more than 32 bytes, or a character that cannot be printed"
+            mistake(reason, "wifi", "network", short="Wi-Fi name?")
         if secret and not re.fullmatch(r"[ -~]{8,63}|[0-9a-fA-F]{64}", secret):
-            mistake("must have 8 to 63 letters, digits and signs of a plain keyboard", "wifi", "password")
+            reason = "must have 8 to 63 letters, digits and signs of a plain keyboard"
+            mistake(reason, "wifi", "password", short="Wi-Fi password?")
         if country and not re.fullmatch("[A-Z]{2}", country):
-            mistake('must be two capital letters, for example "US"', "wifi", "country")
+            mistake('must be two capital letters, for example "US"', "wifi", "country", short="country?")
         if secret and not network:
-            mistake("is given without a network", "wifi", "password")
+            mistake("is given without a network", "wifi", "password", short="no Wi-Fi name")
         if network:
             wifi = Wifi(network, secret, country)
     if wrong:
         raise Refused(wrong)
-    return Setup(name, page, password, keys, assistant, wifi), text
+    return Setup(name, web_server, password, keys, assistant, wifi, old_names)
+
+
+def only_signs(text: str) -> str:
+    """Small letters and digits: how two passwords or codes are compared when case, spaces and hyphens do not count."""
+    return re.sub(r"[\W_]", "", text.casefold())
+
+
+def too_easy(password: str, *known: str) -> str:
+    """Why others would guess it first. `known`: the robot's name, and the codes on its display."""
+    plain = only_signs(password)
+    if len(set(password)) == 1 or len(set(plain)) == 1:
+        return "is one character repeated"
+    if plain in PRINTED:
+        return "is printed in our guide, so others know it too"
+    if plain and plain in {only_signs(word) for word in known if word}:
+        return "is the robot's name or its code, so others know it too"
+    return ""
 
 
 def wrong_key(key: object) -> str:
@@ -250,4 +290,4 @@ def half_erased(raw: bytes, blanks: Blanks) -> bool:
         data = tomllib.loads(raw.decode("utf-8-sig"))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError):
         return True
-    return not data.get("page_password") and not data.get("wifi", {}).get("password")
+    return not (data.get("sign_in_password") or data.get("page_password")) and not data.get("wifi", {}).get("password")
