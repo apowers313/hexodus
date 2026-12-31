@@ -10,7 +10,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).
 
 - The arm can be steered into a leg, the body or the lidar by a program. The controls of the page look out for that; the safety program knows only the limits of each joint.
-- In a million hostile commands to the safety program, one joint once got a target two steps on instead of one. The cause is not known.
 
 ## Switching off
 

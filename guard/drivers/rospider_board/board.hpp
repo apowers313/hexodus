@@ -47,6 +47,7 @@ class RospiderBoard final : public BoardDriver {
 
   void send(std::uint8_t function, const board::Bytes& payload);
   void move(const SafeTargets& targets);
+  void drop_held_back();
   void ask_next();
   void give_up(EventSink& out);
   void on_packet(std::uint8_t function, std::span<const std::uint8_t> payload, EventSink& out);
@@ -65,6 +66,7 @@ class RospiderBoard final : public BoardDriver {
   std::optional<Asked> asked_;            // the reading that is not answered yet
   std::deque<Wanted> wanted_;             // still to be read in this round
   std::optional<SafeTargets> held_back_;  // moves that wait until the board has caught up
+  int dropped_ = 0;                       // sets since the last one sent that never left
   bool moved_ = false;                    // this round has moves, so a late reading would delay the next ones
   Time round_ends_ = 0;
   Time wire_free_ = 0;  // when the servo wire has carried what was sent
