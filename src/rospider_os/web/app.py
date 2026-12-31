@@ -18,7 +18,7 @@ from fastapi.security import APIKeyCookie, HTTPBearer
 from pydantic import ValidationError
 from pydantic.json_schema import models_json_schema
 from starlette.exceptions import HTTPException
-from starlette.requests import HTTPConnection
+from starlette.requests import ClientDisconnect, HTTPConnection
 from starlette.websockets import WebSocketDisconnect
 
 from rospider_os import __version__, clock, paths, robotfile, settings
@@ -224,10 +224,13 @@ Reader = Annotated[Who, Depends(_reader)]
 async def _read(request: Request) -> bytes:
     """Called only after the sign-in has been checked, and never more than fits. Raises Refused."""
     data = bytearray()
-    async for piece in request.stream():
-        data += piece
-        if len(data) > MAX_BODY:
-            raise Refused("bad_message", "The request is too long.")
+    try:
+        async for piece in request.stream():
+            data += piece
+            if len(data) > MAX_BODY:
+                raise Refused("bad_message", "The request is too long.")
+    except ClientDisconnect:  # not our mistake: a stranger could fill the log with it
+        raise Refused("bad_message", "The request was cut off.") from None
     return bytes(data)
 
 
@@ -737,7 +740,13 @@ def _page_files(app: FastAPI, web: Web, dependencies: Sequence[Any] = ()) -> Non
         if found is None:
             raise HTTPException(404)
         file, kept = found
-        return FileResponse(file, headers={"Cache-Control": kept})
+        return _PageFile(file, headers={"Cache-Control": kept})
+
+
+class _PageFile(FileResponse):
+    """Sent to anybody. A piece that a stranger does not take is held several times until he is gone."""
+
+    chunk_size = 16 * 1024
 
 
 def _page_file(path: str) -> tuple[Path, str] | None:

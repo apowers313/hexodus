@@ -56,7 +56,9 @@ The first release, 0.1.0.
 - An own build needs a number of its own: a release that is in use is not replaced. An added release is kept until the next start; use it before.
 - When the partition of the setup file is not found, nothing changes. Everything else on that partition is deleted at each start, as [its page](docs/how-to/setup-file.md) now says.
 - The robot is switched off with its power switch, without a shutdown. [What a power cut can cost](docs/how-to/first-start.md#7-switch-it-off). On a Jetson Nano this needs a system built after 2026-12-31.
-- A damaged calibration file no longer keeps the robot from moving; the system check names it.
+- A damaged calibration file no longer keeps the robot from moving; the system check names it. One with a wrong value does, and **Set level** then leaves it as it is and names the mistake.
+- An assistant's permission to move the robot ends 3 seconds after the last page is hidden, also when that page stays open in the background.
+- Somebody in your network without the password cannot use up the memory of the web server. A page or program that stands still gives its place back after 15 seconds.
 
 Known limits:
 

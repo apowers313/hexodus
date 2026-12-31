@@ -38,7 +38,12 @@ async def store(new: Calibration, robot: RobotFile) -> None:
 def _store(tilt: settings.Tilt) -> None:
     try:
         joint = settings.load_calibration().joint
-    except settings.FileRefused:
+    except settings.FileRefused as refused:
+        if not settings.calibration_damaged():  # then a slip of whoever wrote ranges by hand: they must not be lost
+            text = (
+                f"The calibration has a mistake: {refused.mistakes[0]}. Correct it, or delete the file, and try again."
+            )
+            raise Refused("settings_refused", text) from None
         joint = {}  # damaged: nothing in it is in use
     try:
         settings.store_calibration(settings.CalibrationFile(format=1, joint=joint, tilt=tilt))

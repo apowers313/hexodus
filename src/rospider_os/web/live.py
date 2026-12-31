@@ -230,7 +230,8 @@ class Live:
                     case Visible():
                         self._only(client, "page")
                         client.visible = message.visible
-                        self._seen = clock.now()
+                        if message.visible:
+                            self._seen = clock.now()
                         _confirm(client, message.id)
                     case _:
                         await lines.send(_line(message))
