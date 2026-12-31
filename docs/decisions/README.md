@@ -11,7 +11,7 @@ Each file states one decision, what was rejected, and when to look at it again. 
 - [7. The board driver owns the timing of its wire](0007-driver-owns-the-wire-plan.md)
 - [8. C++20 for guard and camera, Python for the rest, TypeScript for the page](0008-languages.md)
 - [9. One read-only release, started by the host's systemd](0009-one-release-run-by-systemd.md)
-- [10. The page is off until the setup file switches it on; then HTTPS with an own certificate and one password](0010-web-access.md)
+- [10. The page is locked until somebody at the robot chooses a password; HTTPS with an own certificate and one password](0010-web-access.md)
 - [11. Pictures are pulled one by one, as JPEG unless a program asks for raw](0011-pictures-jpeg-pull.md)
 - [12. GPU code is a C library with a CPU version that is the reference](0012-compute-as-c-library.md)
 - [13. One settings file for the owner; limits only get tighter](0013-one-settings-file-tighten-only.md)

@@ -497,7 +497,7 @@ Python; a page for phones or tablets; a command line tool.
 | What Stop does with feet in the air | All joints stop where they are; or never freeze on three legs, put the feet down | Body and arm stop; lifted feet go straight down. A few tenths of a second more motion for six feet on the floor. Must be tried on the robot |
 | When lost control must have stopped the robot | All motion ended at 0.5 s; or the stop *begins* there | Begins at 0.5 s, feet down at 1.0 s. If 0.5 s must be the end, the timeout becomes about 0.1 s and weak Wi-Fi will stop the robot often |
 | Hold still after a restart, or lie down? | "Never move by itself after a fault" against "servos overheat while holding" | Hold first. The ordinary rules for heat, battery and an absent driver may then lie it down, after a sound |
-| "Nothing else open by default" and a web interface | They exclude each other on a fresh system | The page is off until the setup file on the card switches it on |
+| "Nothing else open by default" and a web interface | They exclude each other on a fresh system | One locked page is open: it takes the first password, with the code on the robot's display, and nothing else |
 | Strong security and a robot without internet | On plain HTTP a password can be read on the network; a self-made certificate brings a browser warning | Q31 stands: no readable password. HTTPS with a certificate the robot makes; the owner installs it once per computer, or compares its fingerprint |
 | Reading everything and walking fast | One slow wire | 30 rounds a second (section 7) |
 

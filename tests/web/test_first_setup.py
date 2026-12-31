@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import socket
+from base64 import b64encode
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
@@ -422,3 +423,14 @@ def test_a_damaged_file_does_not_put_a_code_into_the_log(folders: Path, caplog: 
     (paths.run_dir() / "network.json").write_text(json.dumps({"format": 2, "code": "k7m2-9xpw"}))
     assert first_setup.told() == NetworkTold(format=1)
     assert "k7m2" not in caplog.text and "network.json" in caplog.text
+
+
+def test_the_page_before_the_warning_holds_only_its_own_script():
+    page = first_setup.before_warning("robot-7f3a", "https://robot-7f3a.local")
+    text = bytes(page.body).decode()
+    assert '<a href="https://robot-7f3a.local/">Continue</a>' in text
+    assert "Proceed to robot-7f3a.local" in text
+    script = text.split("<script>")[1].split("</script>")[0]
+    proof = b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    assert f"script-src 'sha256-{proof}'" in page.headers["content-security-policy"]
+    assert "<script>x" not in bytes(first_setup.before_warning("<script>x", "https://a").body).decode()

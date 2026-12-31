@@ -11,6 +11,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 |---|---|---|
 | `GET /api/v1/session` | The robot's name, and whether this browser is signed in. | anybody |
 | `POST /api/v1/login` | Signs this browser in; the answer sets the cookie. | anybody |
+| `POST /api/v1/setup` | The first setup: with the code on the robot's display, a password is set and this browser is signed in. | anybody |
 | `POST /api/v1/logout` | Signs this browser out and closes its connections. | page |
 | `POST /api/v1/computer-name` | The name under which the others see this browser's computer. | page |
 | `POST /api/v1/password` | A new password. Signs out all other browsers. | page |
@@ -37,6 +38,8 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `GET /api/v1/check` | The system check, done now. It can take some seconds, because the sensors are asked. | page |
 | `GET /api/v1/logs` | Everything somebody needs who is asked for help, as one text file without secrets. | page |
 | `POST /api/v1/calibration` | Stores what the tilt sensor reads on level ground. It counts from the next start of the programs. | page |
+| `GET /api/v1/wifi` | The Wi-Fi networks that the robot sees now. It takes some seconds. | page |
+| `POST /api/v1/wifi` | Joins a Wi-Fi, with all motors off. Answered when the robot is in it, or not: up to a minute. | page |
 | `GET /api/v1/update` | The releases on the card, and how an action goes on. | page |
 | `POST /api/v1/update/install` | Fetches, checks and tries a newer release. | page |
 | `POST /api/v1/update/{action}` | Look for a release; try the one before; restart the programs; shut the computer down. | page |

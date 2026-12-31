@@ -18,16 +18,31 @@ The newest release only. There is no release yet.
 
 | | |
 |---|---|
-| A fresh robot | answers to SSH only, and only with your key. The page is off until you switch it on |
+| A fresh robot | answers with one locked page and with SSH. The page takes only the first password, with the code on the robot's display; SSH only a key of yours. `web_server = false` in the setup file closes the page |
+| The robot's own Wi-Fi | only while it has no password and no other network, for an hour at most. It is encrypted with the 12 signs on the display. One plain page answers there, and nothing else |
 | The page | one password, over HTTPS, with a certificate made by the robot |
 | Programs | a key, made on the page. It can drive the robot, but not clear a stop or change the password |
 | An assistant | comes in over SSH with a key that opens nothing but its tools. It moves the robot only while you allow it |
 | Updates | only with the signature of the project. **The project has no signing keys yet**, so the page can install nothing; you can [by hand](docs/how-to/own-release.md) |
 
 - **Whoever holds the memory card holds the robot.** It is not encrypted. The Wi-Fi password stands on it in readable form.
+- **Set the robot up soon after you switch it on.** Until it has a password, somebody who can read its display could choose one first. You would notice: your own is refused. The card helps.
 - **Whoever has your SSH key has the robot.** The account is an administrator.
 - **Keep the robot in your home network.** Do not forward its port to the internet.
 - **Whoever breaks into the page can drive the robot**, within its limits. Button K1 still stops it.
+
+## Who could disturb the first setup
+
+| Who tries what | What happens | What remains |
+|---|---|---|
+| A neighbor listens to the radio | A cable gives nothing to hear. The robot's own Wi-Fi is encrypted with a code of 12 signs, new at each start | Nothing of note |
+| A neighbor copies the robot's Wi-Fi | With a password, no computer can join the copy. Without one, a false page could ask for both passwords | The real page shows the code of the display and says so first |
+| A neighbor jams the radio | Setup is delayed | A robot that has a password never opens a Wi-Fi |
+| Somebody in the room records the radio and reads the display | Can later work out both passwords that were sent over the robot's Wi-Fi | Accepted: it needs sight of the display in that hour. Use a cable if that matters |
+| Somebody on your network guesses codes | 10 tries a minute against 150,000,000,000 codes | Nothing of note |
+| Somebody on your network sits between you and the robot at the first visit | You pass the browser's warning as told; code and new password can be read | Accepted, as for every sign-in before you [trust the certificate](docs/how-to/setup-file.md#open-the-page) |
+| Another web page in your browser sends the form | Refused: it comes from elsewhere | Nothing |
+| A child switches the robot off and on | Before setup there is a new code. Afterward nothing happens | Nothing. This is why the robot has no reset |
 
 The rules in full: [section 14 of the architecture](ARCHITECTURE.md#14-security). A lost laptop or a forgotten password:
 [the setup file](docs/how-to/setup-file.md).

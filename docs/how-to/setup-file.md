@@ -1,10 +1,13 @@
-# The setup file: network, page, passwords, keys
+# The setup file, for experts
 
-The file `setup.toml` decides who gets into the robot. It lies on a small partition of the memory card, named `ROBOT-SETUP`, which every computer can open. The robot
+A new robot is set up [in a browser](first-start.md#1-set-it-up-in-a-browser). Use this file for what that cannot do: a forgotten password, SSH, an assistant, a robot
+without a page, or several robots alike.
+
+The file `setup.toml` lies on a small partition of the memory card, named `ROBOT-SETUP`, which every computer can open. The robot
 reads it at every start. [All lines of the file](../reference/setup-file.md).
 
 A line that is missing or empty changes nothing. A mistake changes nothing either: the robot goes on as before. What happened stands in `result.txt` beside the
-file, and the display of the robot names the line.
+file, and the display of the robot names the line and the reason. `result.txt` also tells when the Wi-Fi could not be joined.
 
 ## Open the file
 
@@ -20,19 +23,26 @@ Save it and start the robot again: let it lie down, then turn the power switch o
 
 ```toml setup.toml
 format = 1
-page = true
-page_password = "four words are easy to remember"
-ssh_keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGbiiLn3Yp0MUBBDn4ip9xdgqbphCCcXQHnF0b2qcPom laptop"]
+name = 'robot-one'
+sign_in_password = ''
+# ssh_keys = ['ssh-ed25519 AAAA...your-own-key... laptop']
 
 [wifi]
-network = "home"
-password = "password of the network"
-country = "US"
+network = 'Home'
+password = 'the password of your Wi-Fi'
 ```
 
-- `ssh_keys`: the content of `~/.ssh/id_ed25519.pub` on your computer. If you have none, `ssh-keygen -t ed25519` makes one. Without a key nobody gets in by SSH.
-- `page_password` has at least 15 characters. The robot erases both passwords from the file once it has used them.
-- Without `page = true` the robot has no page in your network.
+- Between single quotes every sign means itself. If the password holds a `'`, use double quotes, and write `\\` for each `\`.
+- `sign_in_password`: at least 15 characters. With a password in the file the browser asks for no code. Left empty, it is chosen in the browser, with the code on the display.
+- `ssh_keys`: the content of `~/.ssh/id_ed25519.pub` on your computer. If you have none, `ssh-keygen -t ed25519` makes one. Take the `#` away. Without a key nobody gets in by SSH.
+- `web_server = false`: no page and no setup in a browser. Then only SSH answers, so the file needs a key.
+- `country`: only if your Wi-Fi is not found. It may then use a channel that is not allowed in every country, and the robot must be told where it is.
+- The robot erases both passwords from the file once it has used them.
+
+**Several robots:** write the cards, copy one file to all of them, each with its own `name`, before the first start.
+
+**A file from before 2026-12-31** may say `page = true` and `page_password`. The robot still understands them. Now write nothing for the first, because the page is always there, and
+`sign_in_password` for the second. `page = false` is now `web_server = false`.
 
 ## Open the page
 
@@ -54,12 +64,17 @@ The browser warns at the first visit, because the robot made its certificate its
 
 ## Forgotten password
 
-Put a new one into `page_password` and start the robot again. All browsers are then signed out.
+1. Switch the robot off. Take out its card and put it into a computer.
+2. Open the drive `ROBOT-SETUP`, then `setup.toml` (Windows: "Open with", Notepad. Mac: TextEdit).
+3. Type a new password between the quotes of `sign_in_password = ''` and save.
+4. Put the card back and switch the robot on.
+
+Your computer shows no drive `ROBOT-SETUP`? On cards written before 2026-12-31 Windows and some Linux desktops hide it. Use another computer, or [SSH](#open-the-file). All browsers are then signed out.
 
 ## Lost laptop
 
 1. Take the key of that laptop out of `ssh_keys`. If an assistant ran on it, also out of `assistant_key`.
-2. Set a new `page_password`.
+2. Set a new `sign_in_password`.
 3. Start the robot again.
 4. On the page, make a new program key. The old one ends at once.
 

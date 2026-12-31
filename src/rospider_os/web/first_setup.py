@@ -5,14 +5,18 @@ network service of the host over network.sock, which checks it again. Without a 
 """
 
 import asyncio
+import hashlib
 import hmac
+import html
 import ipaddress
 import json
 import logging
 import re
+from base64 import b64encode
 from pathlib import Path
 
 from starlette.requests import HTTPConnection
+from starlette.responses import HTMLResponse
 
 from rospider_os import clock, paths
 from rospider_os.messages import Refusal, http, parse
@@ -90,3 +94,33 @@ async def wifi_list(path: Path) -> http.WifiList:
     if not isinstance(found, Networks):
         raise Refused("internal", "The network service did not answer.")
     return http.WifiList(card=found.card, networks=found.networks)
+
+
+def before_warning(name: str, address: str) -> HTMLResponse:
+    """What a browser gets that came without https: our own words, before its red ones.
+
+    A browser that has accepted the certificate can reach `address`, and goes on by itself."""
+    name, address = html.escape(name), html.escape(address)
+    script = 'const a=document.querySelector("a").href;fetch(a,{mode:"no-cors"}).then(()=>location.replace(a),()=>{})'
+    proof = b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    return HTMLResponse(
+        f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>{name}</title>
+<meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark">
+<style>body{{max-width:38rem;margin:2rem auto;padding:0 1rem;font:1rem/1.45 sans-serif}}a{{display:inline-block;
+padding:.8rem 1.2rem;border:2px solid;border-radius:5px;font-weight:600;text-decoration:none}}</style>
+<h1>{name}</h1>
+<p>Your browser has never met this robot, so on the next screen it warns that the connection is "not private".
+For a device in your own home that is expected.</p>
+<p>Choose "Advanced", then "Proceed to {name}.local".</p>
+<ul><li>Firefox: "Advanced", then "Accept the Risk and Continue".</li>
+<li>Safari: "Show Details", then "visit this website".</li></ul>
+<p>Do this for this address only. Never for a website on the internet.</p>
+<p><a href="{address}/">Continue</a></p>
+<script>{script}</script></html>""",
+        headers={
+            "Content-Security-Policy": f"default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{proof}'; "
+            "connect-src https:; frame-ancestors 'none'",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )

@@ -4,21 +4,22 @@
 The file `setup.toml` on the partition `ROBOT-SETUP` of the memory card, as it is delivered. It holds every name there is. How to use it: [the setup file](../how-to/setup-file.md). What the robot does with it: [section 13.1 of the architecture](../../ARCHITECTURE.md#131-the-setup-file-on-the-card).
 
 ```toml
-# Fill this in, save it, and start the robot. It reads this file at every start.
-# What it did, or which line is wrong, stands afterward in result.txt beside this file.
-# A line that is missing or empty changes nothing.
+# Setup file of the robot. You do not need it: a new robot is set up in a browser.
+# Use it to prepare several robots, or to get back in after a forgotten password.
+# A line that is missing or empty changes nothing. The robot reads this file at every start.
+# What it did, or which line is wrong, stands in result.txt. Passwords are erased from this file once taken.
 format = 1
-name = ""                            # empty: robot- and four characters, made at the first start
-page = false                         # true: the robot shows its page in your network
-page_password = ""                   # at least 15 characters; erased once applied
+name = ''                # small letters, digits, hyphens. Empty: the robot makes one at its first start
+sign_in_password = ''    # at least 15 characters. Empty: chosen in the browser
 
-# Who may log in over SSH: the public keys of your computers, from ~/.ssh/id_ed25519.pub. Take the # away.
-# A key that is not in the list is not let in.
-# ssh_keys = ["ssh-ed25519 AAAA... laptop"]
-# assistant_key = ""                 # public key for an AI assistant; "" takes it away
+# For experts. SSH lets in only who has a key of this list: the public keys of your computers, from
+# ~/.ssh/id_ed25519.pub. Take the # away.
+# ssh_keys = ['ssh-ed25519 AAAA...your-own-key... laptop']
+# assistant_key = ''     # public key for an AI assistant; '' takes it away
+# web_server = false     # no page at all; only SSH answers
 
 [wifi]
-network = ""
-password = ""                        # erased once applied
-country = ""                         # two letters, for example "US"; empty: only channels allowed everywhere
+network = ''             # exactly as your computer lists it
+password = ''
+country = ''             # such as 'US'. Empty is fine at home
 ```
