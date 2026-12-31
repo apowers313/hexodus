@@ -196,46 +196,6 @@ TEST_CASE("an answer that is missing: new moves wait for it, then the newest go;
   }
 }
 
-TEST_CASE("targets that wait for an answer do not reach servos that were given up meanwhile") {
-  Cable cable;
-  cable.driver->begin_round(cable.targets(0.0), {});
-  cable.driver->begin_round({}, {{0, What::position}});
-  cable.sent();
-  cable.driver->begin_round(cable.targets(0.1), {});  // waits for the answer
-  CHECK(cable.sent().empty());
-  JointSet limp = ~JointSet{};
-  std::size_t still = 0;
-  SUBCASE("all") {}
-  SUBCASE("one of them: the others get theirs, or they would miss a step") {
-    limp = JointSet(0b0001);
-    still = 3;
-  }
-  bool lost = false;
-  SUBCASE("the answer comes") {}
-  SUBCASE("it does not") { lost = true; }
-  cable.heard.then = [&] { cable.driver->forget(limp); };
-  if (lost) {
-    cable.clock.time = cable.driver->deadline() + 0.001;
-    cable.driver->on_data(cable.heard);
-  } else {
-    cable.answer(seal({5, 4, 11, 0x05, 0xFF, 0}));
-  }
-  REQUIRE(cable.heard.readings.size() == 1);
-  const Bytes sent = cable.sent();
-  CHECK(sent.size() == (still == 0 ? 0 : 9 + 3 * still));
-  if (still > 0) CHECK(sent[8] == 12);
-}
-
-TEST_CASE("a battery report that no pack can give is not passed on") {
-  Cable cable;
-  cable.answer(seal({0, 3, 0x04, 0xFF, 0xFF}));
-  cable.answer(seal({0, 3, 0x04, 0x21, 0x4E}));  // 20.001 V
-  CHECK(cable.heard.volts.empty());
-  CHECK(cable.heard.supplies.empty());
-  cable.answer(seal({0, 3, 0x04, 0xE0, 0x2E}));
-  CHECK(cable.heard.volts == std::vector<double>{12.0});
-}
-
 TEST_CASE("reports: battery, supply, motion, buttons, gamepad") {
   Cable cable;
   cable.answer(seal({0, 3, 0x04, 0xE0, 0x2E}));
@@ -327,4 +287,44 @@ TEST_CASE("a robot file that does not fit the board") {
   SUBCASE("beyond the range") { file["joint"][1]["limits"] = {-3.0, 3.0}; }
   SUBCASE("axes") { file["device"]["board"]["imu_axes"] = {"x", "x", "z"}; }
   CHECK_THROWS(RospiderBoard(clock, "", file, std::vector<double>(4, 0.0)));
+}
+
+TEST_CASE("targets that wait for an answer do not reach servos that were given up meanwhile") {
+  Cable cable;
+  cable.driver->begin_round(cable.targets(0.0), {});
+  cable.driver->begin_round({}, {{0, What::position}});
+  cable.sent();
+  cable.driver->begin_round(cable.targets(0.1), {});  // waits for the answer
+  CHECK(cable.sent().empty());
+  JointSet limp = ~JointSet{};
+  std::size_t still = 0;
+  SUBCASE("all") {}
+  SUBCASE("one of them: the others get theirs, or they would miss a step") {
+    limp = JointSet(0b0001);
+    still = 3;
+  }
+  bool lost = false;
+  SUBCASE("the answer comes") {}
+  SUBCASE("it does not") { lost = true; }
+  cable.heard.then = [&] { cable.driver->forget(limp); };
+  if (lost) {
+    cable.clock.time = cable.driver->deadline() + 0.001;
+    cable.driver->on_data(cable.heard);
+  } else {
+    cable.answer(seal({5, 4, 11, 0x05, 0xFF, 0}));
+  }
+  REQUIRE(cable.heard.readings.size() == 1);
+  const Bytes sent = cable.sent();
+  CHECK(sent.size() == (still == 0 ? 0 : 9 + 3 * still));
+  if (still > 0) CHECK(sent[8] == 12);
+}
+
+TEST_CASE("a battery report that no pack can give is not passed on") {
+  Cable cable;
+  cable.answer(seal({0, 3, 0x04, 0xFF, 0xFF}));
+  cable.answer(seal({0, 3, 0x04, 0x21, 0x4E}));  // 20.001 V
+  CHECK(cable.heard.volts.empty());
+  CHECK(cable.heard.supplies.empty());
+  cable.answer(seal({0, 3, 0x04, 0xE0, 0x2E}));
+  CHECK(cable.heard.volts == std::vector<double>{12.0});
 }
