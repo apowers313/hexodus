@@ -308,7 +308,17 @@ export class FakeRobot {
     this.stand.height = Math.max(0.035, -Math.min(...[...place(this.shape, angles).values()].map((p) => p.at[2])));
   }
 
+  /** The robot names every angle of the arm with what it does, also while nobody moves the arm. */
+  private armNow = () =>
+    Object.fromEntries(this.info.joints.flatMap((j, i) => (j.direct ? [[j.name, this.commanded[i] ?? 0]] : [])));
+  /** when the last step has ended */
+  private downAt = 0;
   private moveOn() {
+    if (this.downAt && this.now > this.downAt) {
+      this.downAt = 0;
+      this.wish = undefined;
+      if (this.status === 'moving') this.rest(0.1);
+    }
     if (this.wish && this.now > this.wish.ends) {
       this.wish = undefined;
       if (this.status === 'moving') this.rest(0.4);
@@ -674,8 +684,10 @@ export class FakeRobot {
     const velocity = message.velocity ?? [0, 0, 0];
     const empty = !velocity.some(Boolean) && !Object.keys(joints).length && !Object.keys(pose).length;
     if (empty) {
-      if (this.status === 'moving' && !this.play) this.rest(0.3);
-      this.wish = undefined;
+      // the feet are set down first
+      const moving = this.status === 'moving' && !this.play;
+      if (moving) this.downAt ||= this.now + 0.3;
+      this.wish = moving ? { velocity, pose, joints, ends: Infinity } : undefined;
       return {};
     }
     if (!this.armed) throw new No(this.why('arm') ?? 'not_armed');
@@ -697,6 +709,7 @@ export class FakeRobot {
     const over = Math.max(1, Math.hypot(...velocity.map((v, k) => (v ? v / (top[k] || Infinity) : 0))));
     const taken = velocity.map((v) => v / over) as [number, number, number];
     this.wish = { velocity: taken, joints, pose, ends: this.now + (message.within ?? LIMP_AT) };
+    this.downAt = 0;
     this.status = 'moving';
     return { velocity: taken };
   }
@@ -768,7 +781,7 @@ export class FakeRobot {
       ...(alone && waited > 1 && { lie_down_in: Math.max(0, NOBODY - waited) }),
       battery: this.info.battery ? { voltage: this.volts, judged: this.volts, ...(this.charge() !== undefined && { charge: this.charge() }), taken: now - 0.3 } : {},
       imu: Array.from({ length: 5 }, (_, i) => [now - i * 0.02, 0.01, -0.02, 0, 0.1, -0.05, 9.81] as [number, number, number, number, number, number, number]),
-      ...(this.wish && this.status === 'moving' && { wish: { velocity: this.wish.velocity, pose: this.wish.pose, joints: this.wish.joints, within: 0.5 } }),
+      ...(this.wish && this.status === 'moving' && { wish: { velocity: this.wish.velocity, pose: this.wish.pose, joints: { ...this.armNow(), ...this.wish.joints }, within: 0.5 } }),
       moved: this.moved, gripped: this.gripped,
       commanded: values(this.commanded), measured: values(this.measured), taken: values(this.measured.map(() => now)),
       temperature: values(this.temperature), voltage: values(this.voltage), health_taken: values(this.temperature.map((_, i) => now - (i % 16) / 10)),

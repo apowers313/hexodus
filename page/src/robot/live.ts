@@ -1,6 +1,7 @@
 // The one connection for state and commands: control, moves while pressed, Stop, and how slow the connection is.
 import type { LiveIn } from '../contract/live.in.ts';
 import type { Event, LiveHelloAnswer, LiveOut, Result, State, WishInForce } from '../contract/live.out.ts';
+import { walkingWords } from './words.ts';
 
 type Without<T> = T extends unknown ? Omit<T, 'v' | 'id'> : never;
 /** A message as the callers write it; number and version are added on the way out. */
@@ -37,6 +38,8 @@ export interface View {
   clearFailed: { text: string; part?: string } | null;
   inControl: boolean;
   motion: Motion | null;
+  /** what the robot was last seen doing while it moves; the feet are still set down after the command has ended */
+  doing: string;
   /** this page gave up control because it was hidden, and has not had it since */
   left: boolean;
   asked: { client: number; reason: string } | null;
@@ -91,6 +94,7 @@ const EMPTY: View = {
   clearFailed: null,
   inControl: false,
   motion: null,
+  doing: '',
   left: false,
   asked: null,
   note: null,
@@ -529,7 +533,12 @@ export class Live {
     if (state.status === 'settling' && before?.status !== 'settling') this.settlingFrom = state.round;
     const latched = state.last_stop && state.last_stop.round >= this.settlingFrom - 3;
     const stopping = state.status === 'settling' && latched === true;
-    const change: Partial<View> = { state, stopping };
+    const change: Partial<View> = { state, stopping, doing: '' };
+    if (state.status === 'moving') {
+      const same = JSON.stringify(state.wish?.joints) === JSON.stringify(before?.wish?.joints);
+      const now = this.view.motion?.doing ?? walkingWords(state.wish?.velocity ?? []);
+      change.doing = now || (same ? this.view.doing : '');
+    }
     // Confirmed by the robot's own state, never by the request alone.
     if (this.view.stop && !this.clears && state.now > this.stopNow && (state.status === 'stopped' || stopping)) {
       change.stop = '';

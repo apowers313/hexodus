@@ -133,3 +133,20 @@ it('names a silent control board as the fault, and not as a lost connection', as
   expect(state).toBe('Control board silent');
   expect(faults[0]).toBe("warning: The control board doesn't answer");
 });
+it('says what the robot did until its feet are down, and never that the arm moves', async () => {
+  await words('standing');
+  await Promise.all([line.live.take(), pass(200)]);
+  const said = new Set<string>();
+  let landing = 0;
+  line.live.subscribe(() => {
+    const { view } = line.live;
+    said.add(stateWords(view)[1]);
+    if (!view.motion && view.state?.status === 'moving' && view.state.wish?.velocity.every((v) => v === 0)) landing++;
+  });
+  line.live.move({ doing: 'Walking forward', next: () => ({ velocity: [0.1, 0, 0] }) });
+  await pass(1000);
+  line.live.letGo();
+  await pass(3000);
+  expect(landing).toBeGreaterThan(0);
+  expect([...said].filter((w) => w !== 'Standing')).toEqual(['Walking forward']);
+});
