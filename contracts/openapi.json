@@ -944,6 +944,43 @@
     ]
    }
   },
+  "/api/v1/settings/battery-warning": {
+   "post": {
+    "summary": "Post Battery Warning",
+    "description": "Below which charge the robot warns. It counts from the next start of the programs, and rules nothing else.",
+    "operationId": "post_battery_warning_api_v1_settings_battery_warning_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetBatteryWarning"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
   "/api/v1/check": {
    "get": {
     "summary": "Get Check",
@@ -1204,9 +1241,9 @@
    },
    "BatteryLimits": {
     "properties": {
-     "caution": {
-      "type": "number",
-      "title": "Caution"
+     "warning": {
+      "type": "integer",
+      "title": "Warning"
      },
      "refuse_walk": {
       "type": "number",
@@ -2652,6 +2689,23 @@
     "title": "SessionInfo",
     "description": "GET session: the one answer that needs no sign-in. Then it holds the first two fields only."
    },
+   "SetBatteryWarning": {
+    "additionalProperties": false,
+    "description": "POST settings/battery-warning.",
+    "properties": {
+     "percent": {
+      "maximum": 50,
+      "minimum": 5,
+      "title": "Percent",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "percent"
+    ],
+    "title": "SetBatteryWarning",
+    "type": "object"
+   },
    "SettingRow": {
     "properties": {
      "path": {
@@ -2708,12 +2762,17 @@
       },
       "type": "array",
       "title": "Mistakes"
+     },
+     "battery_warning": {
+      "type": "integer",
+      "title": "Battery Warning"
      }
     },
     "type": "object",
     "required": [
      "values",
-     "mistakes"
+     "mistakes",
+     "battery_warning"
     ],
     "title": "SettingsReport",
     "description": "GET settings. With mistakes, `values` are the last good ones."

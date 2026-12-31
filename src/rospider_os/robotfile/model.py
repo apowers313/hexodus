@@ -130,7 +130,6 @@ class Power(FileModel):
     """Volts, each judged over 10 s (10.4). A supply that is not a battery has none."""
 
     battery: bool
-    caution: float | None = None  # shown on the page only
     refuse_walk: float | None = None
     lie_down: float | None = None
     unlock: float | None = None

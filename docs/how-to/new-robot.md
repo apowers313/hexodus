@@ -32,7 +32,7 @@ Here somebody wrote `spead` for `speed`. It says nothing when all is well. Take 
 2. **The drawing**: `robot.urdf` with the same names of joints.
 3. **`pose_list.stand` and `pose_list.lie_down`**: poses one after the other. The safety program plays them itself, so the robot can
    lie down without a gait. With `[[leg]]` entries it also lets the feet step to where the first pose of `lie_down` has them; without, it draws them in over the floor.
-4. **`[power]`**: at which voltages it refuses to walk and lies down. This protects the battery. Take the numbers from its data sheet. With `charge` (volts at rest and percent) and `drop` (volts lost under load) it also tells how full the battery is; both may be left out.
+4. **`[power]`**: at which voltages it refuses to walk and lies down. This protects the battery. Take the numbers from its data sheet. With `charge` (volts at rest and percent) and `drop` (volts lost under load) it also tells how full the battery is and warns when it gets low; both may be left out.
 5. **Sensors**, if it has any: [a new sensor](new-sensor.md).
 
 [robots/rospider/robot.toml](../../robots/rospider/robot.toml) shows every entry in use, and

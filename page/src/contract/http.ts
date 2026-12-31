@@ -12,7 +12,7 @@ export interface Battery {
  * Volts, judged over 10 s (section 10.4). Left out where the supply is not a battery.
  */
 export interface BatteryLimits {
-  caution?: number;
+  warning?: number;
   refuse_walk: number;
   lie_down: number;
   unlock: number;
@@ -378,6 +378,12 @@ export interface SessionInfo {
   assistant?: boolean;
 }
 /**
+ * POST settings/battery-warning.
+ */
+export interface SetBatteryWarning {
+  percent: number;
+}
+/**
  * One setting in GET settings. `value` is JSON text of any shape, so it is a string here.
  */
 export interface SettingRow {
@@ -395,6 +401,7 @@ export interface SettingRow {
 export interface SettingsReport {
   values: SettingRow[];
   mistakes: Mistake[];
+  battery_warning: number;
 }
 export interface State {
   now: number;

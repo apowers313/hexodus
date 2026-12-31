@@ -45,6 +45,9 @@ class Motion(FileModel):
     ] = "legged"
 
 
+BatteryWarning = Annotated[int, Field(ge=5, le=50)]  # percent
+
+
 class Camera(FileModel):
     mode: Annotated[
         Literal["auto", "off"], Field(description='"auto" runs the camera while somebody asks for pictures.')
@@ -89,6 +92,14 @@ class OwnerFile(FileModel):
             json_schema_extra=unit("s"),
         ),
     ] = 60.0
+    battery_warning: Annotated[
+        BatteryWarning,
+        Field(
+            description="Warn when the battery is below this charge. The page can set it too, and what was set there "
+            "counts. When the robot refuses to walk and lies down for its battery does not depend on it.",
+            json_schema_extra=unit("%"),
+        ),
+    ] = 10
     limits: Annotated[Limits, Field(description="May be tighter than the robot file, never looser.")] = Limits()
     ros: Ros = Ros()
     motion: Motion = Motion()
@@ -100,6 +111,13 @@ class JointCalibration(FileModel):
     range: Range  # radians, measured by hand, after correcting the zero point
     zero: float = 0.0  # radians that the uncorrected joint shows in the drawn zero pose; subtracted from readings
     offset: int | None = None  # stored in the servo when this was measured; another one now means another servo
+
+
+class PageFile(FileModel):
+    """/var/lib/rospider/web/page.toml: what the owner has set on the page. It counts before the owner's file."""
+
+    format: Literal[1]
+    battery_warning: BatteryWarning
 
 
 class Tilt(FileModel):

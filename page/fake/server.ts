@@ -71,6 +71,7 @@ export class FakeServer {
   /** texts for the small display */
   displayed: string[] = [];
   calibrated: Calibration[] = [];
+  batteryWarning = 10; // what counts from the next restart
 
   /** pictures and videos that the robot keeps, newest first */
   media: MediaFile[] = [];
@@ -498,6 +499,9 @@ export class FakeServer {
         return this.check();
       case 'GET logs':
         return 'Log of a robot that is only a program.\n';
+      case 'POST settings/battery-warning':
+        this.batteryWarning = Number(body.percent);
+        return;
       case 'POST calibration': {
         this.calibrate(body as unknown as Calibration);
         return;
@@ -531,6 +535,8 @@ export class FakeServer {
     const { robot } = this;
     robot.mistakes = [];
     robot.status = 'watching';
+    if (robot.info.battery)
+      robot.info = { ...robot.info, battery: { ...robot.info.battery, warning: this.batteryWarning } };
     this.cut();
   }
   private install(version: string, action: 'install' | 'go_back') {
@@ -565,6 +571,7 @@ export class FakeServer {
     const file = '/etc/rospider/robot.toml';
     return {
       mistakes: this.robot.mistakes,
+      battery_warning: this.batteryWarning,
       values: [
         { path: 'robot', value: '"rospider"', origin: 'default', default: '"rospider"', text: 'Which robot this is.' },
         { path: 'power', value: '"lipo-3s"', origin: file, default: '"lipo-3s"', text: 'What feeds the servos.' },

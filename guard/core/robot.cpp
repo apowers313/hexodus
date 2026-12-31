@@ -166,6 +166,10 @@ void join(Robot& robot, const json& file, const json& settings) {
   const double alone = settings.at("owner").value("lie_down_after", robot.lie_down_after);
   if (!(alone >= 10 && alone <= 600)) throw std::runtime_error("lie_down_after must be 10 to 600");
   robot.lie_down_after = alone;
+  const json warning = settings.at("owner").value("battery_warning", json(robot.battery_warning));
+  if (!warning.is_number_integer() || warning < 5 || warning > 50)
+    throw std::runtime_error("battery_warning must be a whole number, 5 to 50");
+  robot.battery_warning = warning;
   const json& joints = settings.at("joint");
   for (JointIndex j = 0; j < robot.joints.size(); ++j) {
     Joint& joint = robot.joints[j];

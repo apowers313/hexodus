@@ -296,6 +296,8 @@ void Core::warn(Time now) {
       add(warning::battery_empty, {}, volts);
     else if (low_battery_)
       add(warning::battery_low, {}, volts);
+    else if (const auto charge = health_.battery.charge(now); warn_battery_ && charge)
+      add(warning::battery_warning, {}, *charge);
     if (flat_) add(warning::battery_flat, {}, volts);
   }
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {

@@ -31,9 +31,9 @@
   "BatteryLimits": {
    "description": "Volts, judged over 10 s (section 10.4). Left out where the supply is not a battery.",
    "properties": {
-    "caution": {
-     "title": "Caution",
-     "type": "number"
+    "warning": {
+     "title": "Warning",
+     "type": "integer"
     },
     "refuse_walk": {
      "title": "Refuse Walk",
@@ -1484,6 +1484,23 @@
    "title": "SessionInfo",
    "type": "object"
   },
+  "SetBatteryWarning": {
+   "additionalProperties": false,
+   "description": "POST settings/battery-warning.",
+   "properties": {
+    "percent": {
+     "maximum": 50,
+     "minimum": 5,
+     "title": "Percent",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "percent"
+   ],
+   "title": "SetBatteryWarning",
+   "type": "object"
+  },
   "SettingRow": {
    "description": "One setting in GET settings. `value` is JSON text of any shape, so it is a string here.",
    "properties": {
@@ -1541,11 +1558,16 @@
      },
      "title": "Mistakes",
      "type": "array"
+    },
+    "battery_warning": {
+     "title": "Battery Warning",
+     "type": "integer"
     }
    },
    "required": [
     "values",
-    "mistakes"
+    "mistakes",
+    "battery_warning"
    ],
    "title": "SettingsReport",
    "type": "object"

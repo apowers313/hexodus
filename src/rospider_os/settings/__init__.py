@@ -17,6 +17,7 @@ from rospider_os.settings.model import (
     JointCalibration,
     JointInForce,
     OwnerFile,
+    PageFile,
     Speed,
     Tilt,
 )
@@ -33,6 +34,10 @@ def owner_path() -> Path:
 
 def calibration_path() -> Path:
     return paths.var_dir() / "web/calibration.toml"
+
+
+def page_path() -> Path:
+    return paths.var_dir() / "web/page.toml"
 
 
 def joined_path() -> Path:
@@ -82,12 +87,17 @@ def join(owner: Path | None = None, calibration: Path | None = None) -> Joined:
     if mistakes:
         raise FileRefused(mistakes)
 
+    chosen = _set_on_page()
+    if chosen is not None:
+        settings = settings.model_copy(update={"battery_warning": chosen})
     joined = combine(robot, settings, measured)
     origins = {
         ".".join(map(str, key)): owner_file.name
         for key in owner_file.lines
         if key and not any(isinstance(part, int) for part in key)
     }
+    if chosen is not None:
+        origins["battery_warning"] = "the page"
     return joined.model_copy(update={"origins": origins})
 
 
@@ -188,6 +198,37 @@ def store_calibration(measured: CalibrationFile) -> None:
         files.rename(new, calibration_path())
     finally:
         new.unlink(missing_ok=True)
+
+
+def _set_on_page() -> int | None:
+    """The page's own file only makes the robot better, so a damaged one is as good as none (record 0024)."""
+    try:
+        return TomlFile(page_path()).read(PageFile).battery_warning
+    except (OSError, FileRefused):
+        return None
+
+
+def battery_warning(joined: Joined) -> int:
+    """The percent that count from the next start: what the files say now."""
+    chosen = _set_on_page()
+    return _set_by_owner(joined) if chosen is None else chosen
+
+
+def _set_by_owner(joined: Joined) -> int:
+    try:
+        return TomlFile(owner_path()).read(OwnerFile).battery_warning
+    except (OSError, FileRefused):
+        return joined.owner.battery_warning
+
+
+def store_battery_warning(percent: int, joined: Joined) -> None:
+    """Keeps what was set on the page; it counts from the next start. The same as in the owner's file needs no keeping,
+    and a later change there counts again.
+    """
+    if percent == _set_by_owner(joined):
+        page_path().unlink(missing_ok=True)
+    else:
+        files.write(page_path(), f"format = 1\nbattery_warning = {percent}\n", 0o644)
 
 
 def _check_limits(robot: RobotFile, settings: OwnerFile, measured: CalibrationFile, file: TomlFile) -> list[Mistake]:
@@ -347,6 +388,7 @@ __all__ = [
     "OwnerFile",
     "Speed",
     "Tilt",
+    "battery_warning",
     "calibration_path",
     "calibration_text",
     "check_calibration",
@@ -362,5 +404,6 @@ __all__ = [
     "load_joined",
     "mistakes",
     "owner_path",
+    "store_battery_warning",
     "store_calibration",
 ]

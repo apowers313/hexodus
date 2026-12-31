@@ -202,6 +202,7 @@
   "servo_warm": "A servo is warm. The robot does not walk until it has cooled.",
   "servo_hot": "A servo is too hot. The robot lies down and waits until it has cooled.",
   "no_temperature": "The temperature of a servo is not known.",
+  "battery_warning": "The battery is getting low.",
   "battery_low": "The battery is too low to walk.",
   "battery_empty": "The battery is empty. Charge it.",
   "battery_flat": "The battery is almost flat. The computer shuts down.",

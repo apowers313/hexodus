@@ -63,6 +63,7 @@ struct Robot {
   JointSet spared;    // may give up the last bit of the way to their target (10.3, rule 13)
   bool sounds = true;
   double lie_down_after = 60;  // seconds that it stands with nobody in control
+  int battery_warning = 10;    // percent of charge below which it warns; it rules nothing
   Power power;
   std::optional<std::array<double, 3>> level_acceleration, level_turn;  // of the tilt sensor, from the calibration
   bool settings_refused = false;                                        // the settings hold a mistake

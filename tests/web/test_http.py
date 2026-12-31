@@ -309,6 +309,17 @@ async def test_a_wrong_line_in_the_settings_is_shown(robot: Robot) -> None:
     assert item.ok is False and "line 6" in item.text
 
 
+async def test_the_battery_warning_is_set_on_the_page_and_counts_after_a_restart(robot: Robot) -> None:
+    page = await robot.page()
+    for wrong in (4, 51, 10.5, "20", None):
+        assert _code(await page.post("settings/battery-warning", json={"percent": wrong})) == "bad_message"
+    assert (await page.post("settings/battery-warning", json={"percent": 25})).status_code == 204
+    report = http.SettingsReport.model_validate_json((await page.get("settings")).content)
+    now = http.RobotInfo.model_validate_json((await page.get("robot")).content)
+    assert report.battery_warning == 25 and now.battery and now.battery.warning == 10
+    assert settings.join_and_store().owner.battery_warning == 25
+
+
 TILT = {"acceleration": [0.1, 0.0, 9.8], "turn": [0.0, 0.01, 0.0]}
 
 

@@ -513,7 +513,6 @@ rate = 10.0
 
 [power.lipo-3s]
 battery = true
-caution = 10.5
 refuse_walk = 10.0
 lie_down = 9.6
 unlock = 11.1

@@ -31,7 +31,7 @@ interface RobotFile {
   limb_pose: Record<string, Record<string, number>>;
   limb_pose_title: Record<string, string>;
   sensor: { name: string; title: string; kinds: string[]; frame: string; rate: number; blind: [number, number][] }[];
-  power: Record<string, { battery: boolean; caution?: number; refuse_walk?: number; lie_down?: number; unlock?: number; charge?: [number, number][] }>;
+  power: Record<string, { battery: boolean; refuse_walk?: number; lie_down?: number; unlock?: number; charge?: [number, number][] }>;
   texts: Record<string, string>; places?: RobotInfo['places'];
 } // prettier-ignore
 
@@ -135,7 +135,7 @@ export class FakeRobot {
       ...(top && { max_speed: [top.x, top.y, top.turn] as [number, number, number] }),
       max_tilt: body.max_tilt,
       lie_down_after: NOBODY,
-      ...(power.battery && { battery: { caution: power.caution, refuse_walk: power.refuse_walk ?? 0, lie_down: power.lie_down ?? 0, unlock: power.unlock ?? 0 } }),
+      ...(power.battery && { battery: { warning: 10, refuse_walk: power.refuse_walk ?? 0, lie_down: power.lie_down ?? 0, unlock: power.unlock ?? 0 } }),
       joints: file.joint.map((j) => ({
         name: j.name, title: j.title, servo: j.number, limits: j.limits, speed: j.speed, group: j.group, direct: j.direct,
         ...(j.gripper && { opening: [j.gripper.closed, j.gripper.open] as [number, number] }),
@@ -674,6 +674,8 @@ export class FakeRobot {
     const { battery } = info;
     if (battery && this.emptyLock) list.push({ code: 'battery_empty', value: this.volts });
     else if (battery && this.volts < battery.refuse_walk) list.push({ code: 'battery_low', value: this.volts });
+    else if (battery && (this.charge() ?? 100) < (battery.warning ?? 0))
+      list.push({ code: 'battery_warning', value: this.charge() });
     if (this.supply === 'off') list.push({ code: 'supply_off' });
     if (this.mistakes.length) list.push({ code: 'settings_refused' });
     if (this.onTrial) list.push({ code: 'on_trial' });

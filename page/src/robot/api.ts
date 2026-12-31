@@ -55,6 +55,7 @@ export const api = {
   recordVideo: async (seconds?: number) =>
     (await (await post('video', seconds === undefined ? undefined : { seconds }, 30)).json()) as Http.VideoState,
   endVideo: async () => (await (await post('video/end', undefined, 30)).json()) as Http.VideoState,
+  batteryWarning: (percent: number) => post('settings/battery-warning', { percent }),
   calibrate: (body: Http.Calibration) => post('calibration', body),
   updateCheck: () => update('check'),
   install: (version: string) => update('install', { version }),

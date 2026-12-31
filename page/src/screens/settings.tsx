@@ -270,6 +270,7 @@ function Rules() {
       <div className="lines rules">
         {rule('No command for 0.5 s', 'Stands still')}
         {rule(`Nobody in control for ${info.lie_down_after} s`, 'Lies down')}
+        {b?.warning !== undefined && rule(`Battery under ${b.warning}%`, 'Warns')}
         {b && rule(`Battery under ${b.refuse_walk.toFixed(1)} V`, 'No walking')}
         {b && rule(`Battery under ${b.lie_down.toFixed(1)} V`, 'Lies down')}
         {heat && rule(`A leg servo at ${heat[0]} C`, 'No walking')}
@@ -299,9 +300,67 @@ function Rules() {
 // ---------------------------------------------------------------- the robot's settings, to read
 
 const askSettings = () => api.settings();
+/** The one setting of the robot that is changed here: it warns, and limits nothing. */
+function BatteryWarning({ now, next, saved }: { now: number; next: number; saved: () => void }) {
+  const app = useApp();
+  const [text, setText] = useState<string>();
+  const [wrong, setWrong] = useState('');
+  const save = (e: SubmitEvent) => {
+    e.preventDefault();
+    const percent = Number(text ?? next);
+    if (!Number.isInteger(percent) || percent < 5 || percent > 50) {
+      setWrong('Enter a whole number from 5 to 50.');
+      return;
+    }
+    setWrong('');
+    api.batteryWarning(percent).then(
+      () => {
+        setText(undefined);
+        saved();
+      },
+      (error: unknown) => setWrong(said(error)),
+    );
+  };
+  return (
+    <form onSubmit={save} noValidate>
+      <label>
+        Warn when the battery is below (%)
+        <input
+          type="number"
+          min={5}
+          max={50}
+          step={1}
+          inputMode="numeric"
+          value={text ?? String(next)}
+          aria-describedby="battery-rule"
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      <p id="battery-rule">5 to 50. The robot protects its battery by itself, whatever stands here.</p>
+      {wrong && (
+        <p className="err" role="alert">
+          {wrong}
+        </p>
+      )}
+      {next !== now && (
+        <p role="status">
+          Saved: {next}%. Until the programs restart, the robot warns below {now}%.
+        </p>
+      )}
+      <div className="two">
+        <Button submit look="main">
+          Save
+        </Button>
+        {next !== now && mayRestart(app) && <RestartButton />}
+      </div>
+      {next !== now && !mayRestart(app) && <LieFirst />}
+    </form>
+  );
+}
 function RobotSettings() {
-  const [report, , wrong] = useAsked<SettingsReport>(askSettings);
+  const [report, again, wrong] = useAsked<SettingsReport>(askSettings);
   const [changed, setChanged] = useState<'all' | 'changed'>('all');
+  const { info } = useApp();
   const rows =
     report?.values.filter((v) => changed === 'all' || (v.default !== undefined && v.value !== v.default)) ?? [];
   return (
@@ -323,6 +382,9 @@ function RobotSettings() {
       ))}
       {(report?.mistakes.length ?? 0) > 0 && (
         <p>The robot uses the last good settings and doesn't move. Correct the file, then restart the programs.</p>
+      )}
+      {report && info.battery?.warning !== undefined && (
+        <BatteryWarning now={info.battery.warning} next={report.battery_warning} saved={again} />
       )}
       <Seg
         label="Show"
@@ -358,7 +420,7 @@ function RobotSettings() {
           {rows.length === 0 && <div className="line">Every setting has its default value</div>}
         </div>
       )}
-      <p className="soft">These are set in the robot's settings file. Restart the programs after a change.</p>
+      <p className="soft">All these are set in the robot's settings file. Restart the programs after a change.</p>
     </>
   );
 }

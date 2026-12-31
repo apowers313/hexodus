@@ -26,7 +26,10 @@ def robot_info(joined: Joined, robot: RobotFile) -> RobotInfo:
     battery = None
     if supply.refuse_walk is not None and supply.lie_down is not None and supply.unlock is not None:
         battery = BatteryLimits(
-            caution=supply.caution, refuse_walk=supply.refuse_walk, lie_down=supply.lie_down, unlock=supply.unlock
+            warning=joined.owner.battery_warning if supply.charge else None,
+            refuse_walk=supply.refuse_walk,
+            lie_down=supply.lie_down,
+            unlock=supply.unlock,
         )
     pose = body.pose
     return RobotInfo(

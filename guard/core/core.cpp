@@ -30,6 +30,7 @@ constexpr double kHelloWithin = 5;
 constexpr double kNotesCount = 5;  // how old a walk may be that a restarted guard finishes
 constexpr double kNoTemperatureLie = 30;
 constexpr double kFlatFor = 300;
+constexpr int kWarnAgain = 5;  // percent the charge must rise before a warning ends: under load it sinks and comes back
 constexpr double kLetGoEvery = 0.3;
 constexpr double kLetGoFor = 3;
 constexpr double kHoldAgain = 1;  // longer than the time between two readings of a joint at rest
@@ -491,6 +492,10 @@ void Core::judge_battery(Time now) {
     if (*volts >= robot_.power.refuse_walk + 0.1) low_battery_ = false;
     if (*volts < robot_.power.lie_down) locked_battery_ = true;
     if (*volts >= robot_.power.unlock) locked_battery_ = false;
+  }
+  if (const auto charge = health_.battery.charge(now)) {
+    if (*charge < robot_.battery_warning) warn_battery_ = true;
+    if (*charge >= robot_.battery_warning + kWarnAgain) warn_battery_ = false;
   }
   const bool flat =
       volts && *volts < robot_.power.power_off && health_.force() == Force::limp && health_.supply() != Supply::off;

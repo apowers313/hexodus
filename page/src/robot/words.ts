@@ -230,6 +230,14 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
           );
         else add(code + title, 'warning', `${title} overheated`, 'The robot lay down to protect it.', at);
         break;
+      case 'battery_warning': {
+        const charge = `${state.battery.charge ?? first?.value}%`;
+        add(code, 'caution', `Battery low (${charge})`, 'Walk the robot to where it can lie down.', {
+          parts: ['battery'],
+          facts: [['Charge, about', charge], ['Warns below', `${info.battery?.warning}%`]],
+        }); // prettier-ignore
+        break;
+      }
       case 'battery_low':
         add(code, 'caution', `Battery too low to walk (${volts})`, 'Lie down and charge it.', battery);
         break;
@@ -319,12 +327,6 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       }
     }
   }
-  const judged = state.battery.judged;
-  if (info.battery?.caution && judged !== undefined && judged < info.battery.caution && !byCode.has('battery_low') && !byCode.has('battery_empty') && state.supply !== 'off')
-    add('battery_caution', 'caution', `Battery low (${judged.toFixed(1)} V)`, 'Walk the robot to where it can lie down.', {
-      parts: ['battery'],
-      facts: [['Voltage', `${judged.toFixed(1)} V`], ['Limit', `${info.battery.caution} V`]],
-    }); // prettier-ignore
   const scanner = info.sensors.find((s) => s.kinds.includes('scan'));
   if (scanner && (around.scanLacks ?? 0) > 2)
     add('scan_old', 'caution', `${scanner.title} isn't sending data`, 'Check its cable.', {

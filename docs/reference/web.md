@@ -33,6 +33,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `DELETE /api/v1/media/{name}` | Deletes it from the robot. It cannot be brought back. | page |
 | `GET /api/v1/media/{name}/cover` | A picture to show in a list: the picture itself, or the first one of a video. | page or program key |
 | `GET /api/v1/settings` | The settings in use with their origin, and the mistakes for which a file was refused. | page |
+| `POST /api/v1/settings/battery-warning` | Below which charge the robot warns. It counts from the next start of the programs, and rules nothing else. | page |
 | `GET /api/v1/check` | The system check, done now. It can take some seconds, because the sensors are asked. | page |
 | `GET /api/v1/logs` | Everything somebody needs who is asked for help, as one text file without secrets. | page |
 | `POST /api/v1/calibration` | Stores what the tilt sensor reads on level ground. It counts from the next start of the programs. | page |

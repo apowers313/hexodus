@@ -18,7 +18,7 @@ One Pydantic model. Layers: defaults, board, robot, calibration, owner, secrets 
 | YAML | Fewer surprises in TOML, for example with `no` and `on` |
 | Environment variables | No types, no explanation, and they leak into logs |
 | Refusing to run after a mistake | A typing error would take the robot away until somebody reads a log |
-| Editing in the page in the first release | Comfortable, but another way to be wrong. Later |
+| Editing in the page in the first release | Comfortable, but another way to be wrong. Later. Since 2026-12-31 the page sets one value that limits nothing: below which charge the robot warns |
 
 ## Consequences
 

@@ -327,6 +327,7 @@ class Core final : public EventSink {
 
   JointSet locked_hot_;
   bool locked_battery_ = false, low_battery_ = false;
+  bool warn_battery_ = false;  // for people only: no rule asks for it
   std::optional<Time> flat_since_;
   bool flat_ = false;
   bool tilted_ = false;

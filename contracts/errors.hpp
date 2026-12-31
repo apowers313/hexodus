@@ -84,6 +84,7 @@ namespace rospider::warning {
 inline constexpr std::string_view servo_warm = "servo_warm";
 inline constexpr std::string_view servo_hot = "servo_hot";
 inline constexpr std::string_view no_temperature = "no_temperature";
+inline constexpr std::string_view battery_warning = "battery_warning";
 inline constexpr std::string_view battery_low = "battery_low";
 inline constexpr std::string_view battery_empty = "battery_empty";
 inline constexpr std::string_view battery_flat = "battery_flat";

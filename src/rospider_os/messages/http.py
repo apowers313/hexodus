@@ -204,7 +204,7 @@ class SensorInfo(Message):
 class BatteryLimits(Message):
     """Volts, judged over 10 s (section 10.4). Left out where the supply is not a battery."""
 
-    caution: Maybe[float] = None  # the page's own warning; the guard has no rule for it
+    warning: Maybe[int] = None  # percent of charge below which the guard warns; left out: the charge is not worked out
     refuse_walk: float
     lie_down: float
     unlock: float
@@ -321,6 +321,7 @@ class SettingsReport(Message):
 
     values: list[SettingRow]
     mistakes: list[Mistake]
+    battery_warning: int  # percent; what counts from the next start of the programs
 
 
 class CheckItem(Message):
@@ -337,6 +338,12 @@ class CheckReport(Message):
     now: Seconds
     time: Maybe[str] = None
     items: list[CheckItem]
+
+
+class SetBatteryWarning(Request):
+    """POST settings/battery-warning."""
+
+    percent: Annotated[int, Field(ge=5, le=50)]
 
 
 class TiltCalibration(Request):

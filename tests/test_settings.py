@@ -82,6 +82,9 @@ def test_tightest_limit_holds() -> None:
         ("keep_gib = 4", "keep_gib = 400", 11, "at most 64"),
         ("keep_gib = 4", 'keep_gib = "4"', 11, "number"),
         ("keep_gib", "keep_gb", 11, "not a known name"),
+        ("[limits]", "battery_warning = 4\n[limits]", 6, "at least 5"),
+        ("[limits]", "battery_warning = 51\n[limits]", 6, "at most 50"),
+        ("[limits]", "battery_warning = 10.5\n[limits]", 6, "valid integer"),
         ("[recorder]", "[recorders]", 10, "not a known name"),
         ("rospider", "spider", 2, "does not know this robot"),
         ("rospider", "../rospider", 2, "pattern"),
@@ -100,6 +103,25 @@ def test_mistake(old: str, new: str, line: int | None, said: str) -> None:
     assert len(mistakes) == 1
     assert mistakes[0].line == line
     assert said in str(mistakes[0])
+
+
+def test_the_battery_warning_is_that_of_the_page_then_that_of_the_file_then_10() -> None:
+    joined = settings.join()
+    assert joined.owner.battery_warning == settings.battery_warning(joined) == 10
+    settings.owner_path().write_text("battery_warning = 20\n" + OWNER, encoding="utf-8")
+    assert settings.join().owner.battery_warning == 20
+    settings.store_battery_warning(35, joined)
+    assert settings.battery_warning(joined) == 35
+    joined = settings.join()
+    assert joined.owner.battery_warning == 35 and joined.origins["battery_warning"] == "the page"
+    settings.store_battery_warning(20, joined)  # as in the file: from now on the file counts again
+    assert not settings.page_path().exists() and settings.join().origins["battery_warning"].endswith("robot.toml")
+
+
+@pytest.mark.parametrize("left", [b"", bytes(9), b"format = 1\nbattery_warning = 90\n"])
+def test_a_damaged_file_of_the_page_does_no_harm(left: bytes) -> None:
+    settings.page_path().write_bytes(left)
+    assert settings.join().owner.battery_warning == 10
 
 
 def test_every_mistake_is_told_at_once() -> None:

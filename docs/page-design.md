@@ -1047,7 +1047,7 @@ Purpose: one list of what needs a person, most urgent first.
  [View leg]   [View data]                          v
 -----------------------------------------------------
  (diamond) Caution                        since 14:01
- Battery low (10.4 V)
+ Battery low (9%)
  Walk the robot to where it can lie down.
  [View battery]                                    v
 ```
@@ -1143,6 +1143,8 @@ PASSWORD AND ACCESS
   description and the file that set it are in its explanation. All of it comes from one schema.
 - Limits are one list, shown read-only wherever else they appear. The page never changes a limit:
   the stack allows that only in the owner's file, where it can be made tighter, never looser.
+- "Warn when the battery is below (%)" is the one setting of the robot that is changed on the page: it warns, and
+  limits nothing. It counts after "Restart programs", and the page says so until then.
 - Step 2: a number is a field that can be typed, with steppers beside it. "Show: changed" filters to
   the values that differ from their defaults. Applying a change restarts the
   robot's programs, so "Apply" is dimmed while the robot stands and answers "Lie down first".
@@ -1472,7 +1474,7 @@ events are shown in the computer's own time.
 | Connection back | short note: "Reconnected" |
 | The page takes control for the first time on this computer | short note: "Keep this page open. The robot lies down if you leave it." |
 | Nothing in control while standing | "Lying down in 7 s" [Keep standing] |
-| Battery under 10.5 V | "Battery low (10.4 V). Walk the robot to where it can lie down." |
+| Battery under 10%, or what the owner has set | "Battery low (9%). Walk the robot to where it can lie down." |
 | Battery under 10.0 V | "Battery too low to walk (9.9 V). Lie down and charge it." |
 | Battery under 9.6 V | "Charge the battery". "The robot lay down to protect it." In the details: "Do not charge a pack that reads below 9 V." |
 | Servo warm | "Left front knee is warm (71 C). Let it cool before walking." |
@@ -1591,11 +1593,11 @@ Times and thresholds are the stack's where it gives one, and starting values oth
 ### 12.3 Low battery
 
 Voltage is judged over 10 s, so a dip under load triggers nothing. The explanation and the messages show the same
-volts the rule uses.
+volts the rule uses; the first level goes by the charge in percent, as the bar shows it, and ends only 5 points higher.
 
 | Level | When | The robot | The page |
 |---|---|---|---|
-| Caution | under 10.5 V (a starting value of this design, not a rule of the stack) | nothing | "Battery low (10.4 V)...", while there is still time to walk the robot somewhere |
+| Caution | charge under 10%; the owner can set 5 to 50% under Settings, Robot settings | nothing | "Battery low (9%)...", while there is still time to walk the robot somewhere |
 | Caution, new text | under 10.0 V | refuses a new walk; a walk under way ends when the control is let go | one more sound; "Battery too low to walk (9.9 V)..."; the arrows give way to "Hold to lie down" |
 | Warning | under 9.6 V for 10 s | sounds, lies down, motors off until 11.1 V or more over 10 s | "Battery empty" in the bar; "Charge the battery" in the banner; the robot's buzzer |
 | Warning, lying | under 9.3 V for 5 minutes | sounds, shuts its computer down | "Computer is off. Now use the power switch." |

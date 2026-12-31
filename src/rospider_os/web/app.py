@@ -477,11 +477,22 @@ def _care_routes(app: FastAPI, web: Web) -> None:
     @app.get(f"{API}/settings", response_model=bodies.SettingsReport)
     async def get_settings(_: Page) -> Response:
         """The settings in use with their origin, and the mistakes for which a file was refused."""
+        percent = await asyncio.to_thread(settings.battery_warning, web.joined)
         wrong = [
             bodies.Mistake(file=m.file, line=m.line, path=m.path or None, reason=m.reason, allowed=m.allowed or None)
             for m in settings.mistakes(web.joined)
         ]
-        return _json(bodies.SettingsReport(values=reference.rows(web.joined), mistakes=wrong))
+        return _json(bodies.SettingsReport(values=reference.rows(web.joined), mistakes=wrong, battery_warning=percent))
+
+    @app.post(f"{API}/settings/battery-warning", status_code=204, openapi_extra=_takes(bodies.SetBatteryWarning))
+    async def post_battery_warning(_: Page, request: Request) -> None:
+        """Below which charge the robot warns. It counts from the next start of the programs, and rules nothing else."""
+        body = await _body(request, bodies.SetBatteryWarning)
+        try:
+            await asyncio.to_thread(settings.store_battery_warning, body.percent, web.joined)
+        except OSError:
+            text = "The robot could not store that. Its card may be full or damaged."
+            raise Refused("no_space", text) from None
 
     @app.get(f"{API}/check", response_model=bodies.CheckReport)
     async def get_check(_: Page) -> Response:
@@ -653,6 +664,7 @@ def _openapi(app: FastAPI) -> dict[str, Any]:
         bodies.Calibration,
         bodies.DisplayText,
         bodies.NewVideo,
+        bodies.SetBatteryWarning,
     ]
     models = [(model, "validation") for model in (*taken, bodies.InstallUpdate)]
     _, more = models_json_schema(cast("Any", models), ref_template="#/components/schemas/{model}")

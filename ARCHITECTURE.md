@@ -887,7 +887,7 @@ After such a halt the time without anybody in control begins again, so the robot
 | Guard restarted while walking | Section 9.6 |
 | The guard is told to end, by a shutdown or a restart of its service | If servos hold: end the lease, play the ending, sound 2 s ahead (5 s after a person's Stop), lie down from the stored list, let go, exit. If all are limp, the supply is off or the board is silent: exit at once. Just after a start it first finds out which of these holds |
 
-**The charge** is worked out by the guard alone, so that everybody shows the same number. It rules nothing: the rules use the volts. How: [sensors](docs/reference/sensors.md#how-the-charge-is-worked-out).
+**The charge** is worked out by the guard alone, so that everybody shows the same number. One thing follows from it: the warning `battery_warning`, when it is below the owner's setting of that name (10 percent; 5 to 50). The warning ends when the charge has risen 5 points above that, so that it does not come and go under load. It rules nothing: refusing to walk, lying down and switching off use the volts, and no setting changes those. How: [sensors](docs/reference/sensors.md#how-the-charge-is-worked-out).
 
 The robot file alone says what is fitted. A joint without a temperature entry has no temperature rule, and the page shows this as a Caution. An expected part that is missing refuses arming.
 
@@ -1109,7 +1109,6 @@ rate = 10.0
 
 [power.lipo-3s]                      # chosen by `power` in the settings. Volts, see 10.4
 battery = true
-caution = 10.5
 refuse_walk = 10.0
 lie_down = 9.6
 unlock = 11.1
@@ -1662,6 +1661,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET media`; `GET media/{name}`, `GET media/{name}/cover` | the pictures and videos on the robot and the space for more; one file, or a part of it with `Range`; a picture for a list | page or program key |
 | `DELETE media/{name}` | deletes it | page |
 | `GET settings` | settings with their origin, secrets left out; the line and reason of a mistake | page |
+| `POST settings/battery-warning` | below which charge the robot warns, `{"percent":10}`; counts from the next start | page |
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
 | `POST calibration` | stores the tilt sensor's rest values; refused unless stopped with motors off | page |
 | `GET update`; `POST update/check`, `install`, `go-back`, `restart`, `power-off` | state of releases; look for a new one; the actions of section 15.1 | page |
@@ -1767,6 +1767,7 @@ robot = "rospider"
 board = "jetson-nano"
 power = "lipo-3s"                    # thresholds of the battery; or "bench-supply"
 lie_down_after = 60                  # seconds that it stands with nobody in control: 10 to 600
+battery_warning = 10                 # percent of charge below which it warns: 5 to 50
 
 [limits]                             # may be tighter than the robot file, never looser
 walk_speed = 0.10
@@ -1810,12 +1811,13 @@ Later layers win over earlier ones, except that limits can only get tighter:
 | Board file, robot file | in the release | release |
 | Calibration (10.5) | `/var/lib/rospider/web/calibration.toml` | `web`: the tilt sensor. Joints: by hand, on a terminal |
 | Owner's file | `/etc/rospider/robot.toml` | owner |
+| Set on the page | `/var/lib/rospider/web/page.toml`: only `battery_warning`, and only while it differs from the owner's file. A damaged one is ignored | `web` |
 | Secrets | `/etc/rospider/secrets/`, one file per use | setup service; `web` for password, program key and sign-in cookies |
 
 - A mistake is refused with file, line, reason and allowed range. Unknown names are mistakes. Nothing is guessed. The last good settings stay in use, as a whole, so that page and sensors work; page and system log name the line. **The guard refuses to arm until it is corrected**, because the refused file may hold a limit the owner has just tightened.
   **So a limit that was meant to become tighter is not tighter yet**, and the page shows a Caution.
 - **Limits are checked twice, by different code**: when the layers are joined (Python) and when the guard starts (C++, against the limits built into the release). If they disagree, the guard watches and does not arm.
-- No limit is a ROS parameter, a web request or a tool argument. The page stores nothing but the rest values of the tilt sensor. Settings are read at start. After a change the owner presses "Restart programs" on the page, which works only while every motor is off, or the servo supply is off, or restarts the programs over SSH, with the robot lying down.
+- No limit is a ROS parameter, a web request or a tool argument. The page stores the rest values of the tilt sensor and below which charge the robot warns, nothing else. Settings are read at start. After a change the owner presses "Restart programs" on the page, which works only while every motor is off, or the servo supply is off, or restarts the programs over SSH, with the robot lying down.
 - **Secrets** are the hashes of the password, the program key and the sign-in cookies, the assistant's key, the certificate key and the SSH keys. Without an assistant's key there is no assistant. They are never in the release, the repository, logs, recordings, state messages or downloaded logs. All but the owner's password and public keys are made on the robot.
 - **SSH and network** settings belong to the host, are not on the page, and are changed with the host's own tools: `sshd -t` tests an SSH configuration before use, and `netplan try` returns to the old network unless it is confirmed within 2 minutes. A network in the setup file is added
   beside the earlier ones, so a mistyped one takes nothing away.
@@ -1829,7 +1831,7 @@ Later layers win over earlier ones, except that limits can only get tighter:
 | administrator | `/run/rospider/`: `setup.json`, `on-trial`, `host-update`, `update.sock`, `mcp.sock`, and `release/`, where the release is mounted |
 | guard | `/run/rospider/guard/`: its sockets and notes |
 | settings | `/run/rospider/settings/`, `/var/lib/rospider/settings/` |
-| web | `/run/rospider/web/`: `api.sock`; `/var/lib/rospider/web/`: calibration and list of stops; `/etc/rospider/secrets/web/` |
+| web | `/run/rospider/web/`: `api.sock`; `/var/lib/rospider/web/`: calibration, what was set on the page, and list of stops; `/etc/rospider/secrets/web/` |
 | camera, lidar | `/run/rospider/sensors/camera/`, `/run/rospider/sensors/lidar/` |
 | recorder | `/run/rospider/recorder/`: `recorder.sock`, made by systemd for this unit; `/var/lib/rospider/recordings/`, with `media/` for pictures and videos |
 

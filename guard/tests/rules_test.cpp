@@ -173,6 +173,70 @@ TEST_CASE("the battery is judged over 10 s: below 10.0 V no new walking, below 9
   CHECK(charge() > 0);
 }
 
+TEST_CASE("the battery warning comes below the owner's percent, 10 without a setting, and does not flicker") {
+  json settings = test_settings();
+  int percent = 10;
+  SUBCASE("left out") {}
+  SUBCASE("20") { settings["owner"]["battery_warning"] = percent = 20; }
+  Walking world(test_robot(), settings);
+  const auto charge = [&] { return world.page.state()["battery"].value("charge", -1); };
+  const auto warned = [&] { return warns(world.page, "battery_warning"); };
+  keep_for(world, world.page, 12);
+  CHECK_FALSE(warned());
+  world.board.volts = 10.5;
+  for (int i = 0; i < 1200 && !warned(); ++i) {
+    CHECK(charge() >= percent);
+    keep_for(world, world.page, 1);
+  }
+  REQUIRE(warned());
+  CHECK(charge() == percent - 1);
+  CHECK(world.status() == "ready");
+  CHECK_FALSE(warns(world.page, "battery_low"));  // it rules nothing
+
+  // It walks and rests by turns, and the charge goes up and down across the limit.
+  int least = 100, most = 0;
+  for (int i = 0; i < 12; ++i) {
+    world.board.volts = charge() < percent ? 11.4 : 10.5;
+    for (int j = 0; j < 100 && (charge() < percent) == (world.board.volts > 11); ++j) keep_for(world, world.page, 1);
+    least = std::min(least, charge());
+    most = std::max(most, charge());
+    CHECK(warned());
+  }
+  CHECK(least < percent);
+  CHECK(most >= percent);
+
+  world.board.volts = 12.6;  // charged
+  for (int i = 0; i < 1200 && warned(); ++i) keep_for(world, world.page, 1);
+  CHECK_FALSE(warned());
+  CHECK(charge() >= percent + 5);
+  CHECK(charge() <= percent + 7);
+}
+
+TEST_CASE("what protects the battery does not depend on the warning") {
+  json settings = test_settings();
+  for (const int percent : {5, 50}) {
+    settings["owner"]["battery_warning"] = percent;
+    Walking world(test_robot(), settings);
+    world.board.volts = 9.9;
+    keep_for(world, world.page, 14);
+    CHECK(world.page.ask({{"t", "wish"}, {"velocity", {0.1, 0.0, 0.0}}})["error"] == "locked_battery");
+    CHECK(world.status() == "ready");
+    world.board.volts = 9.5;
+    keep_for(world, world.page, 14);
+    CHECK(world.page.state()["last_end"]["reason"] == "battery");
+  }
+}
+
+TEST_CASE("a battery warning that the settings may not hold is a mistake in them") {
+  for (const json& percent : {json(4), json(51), json(10.5), json("10"), json(true)}) {
+    json settings = test_settings();
+    settings["owner"]["battery_warning"] = percent;
+    const Robot robot = make_robot(test_robot(), settings);
+    CHECK(robot.settings_refused);
+    CHECK(robot.battery_warning == 10);
+  }
+}
+
 TEST_CASE("the charge is not known without servo supply, nor on a bench supply") {
   json settings = test_settings();
   bool bench = false;

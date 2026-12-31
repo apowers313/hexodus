@@ -42,6 +42,7 @@ There is no counter for the current, so the charge comes from the voltage, at on
 present load is known to take away, follows with a time constant of 120 s, and looks the result up in a table of the robot file
 (`charge` and `drop` under `[power.lipo-3s]` in [robot.toml](../../robots/rospider/robot.toml)).
 
+- **A warning** comes below 10 percent, or what `battery_warning` in the settings says, and ends 5 points above that.
 - **0 percent** is where the robot has lain down for its battery and does not stand up before it is charged. Until then the least is 1.
 - **It is not known** in the first 10 s, with the servo supply off, and on a supply that is no battery.
 - **It is about right, not exact.** The table is the middle of a published measurement and a table of the trade, not measured on this

@@ -61,6 +61,26 @@ test('measures what is level, and turns no joint', async ({ page, open, server }
   await expect(page.locator('.toast')).toHaveText('Reconnected');
   await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
 });
+test('sets below which charge the robot warns', async ({ page, open, server }) => {
+  await open('/settings/robot', 'lying');
+  const field = page.getByLabel('Warn when the battery is below (%)');
+  await expect(field).toHaveValue('10');
+  const save = page.getByRole('button', { name: 'Save' });
+  for (const wrong of ['4', '51', '10.5', '']) {
+    await field.fill(wrong);
+    await save.click();
+    await expect(page.locator('form .err')).toHaveText('Enter a whole number from 5 to 50.');
+  }
+  expect(server.batteryWarning).toBe(10);
+  await field.fill('25');
+  await save.click();
+  await expect(page.getByText('Saved: 25%. Until the programs restart, the robot warns below 10%.')).toBeVisible();
+  expect(server.batteryWarning).toBe(25);
+  await page.getByRole('button', { name: 'Restart programs' }).click();
+  await expect(page.locator('.toast')).toHaveText('Reconnected');
+  await expect(field).toHaveValue('25');
+  await expect(page.getByText('Saved: 25%.')).toHaveCount(0);
+});
 test('offers lying down when the legs are not where standing up begins', async ({ page, open, server }) => {
   await open('/', 'lying');
   server.robot.posture = 'other'; // limp, and somebody moved the legs

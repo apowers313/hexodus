@@ -81,9 +81,10 @@ def guard_items(state: State, robot: RobotFile, joined: Joined) -> Iterator[Chec
             yield _not_checked("battery", "Battery", "The voltage is not known.")
         else:
             low = codes & {"battery_low", "battery_empty", "battery_flat"}
-            yield _item(
-                "battery", "Battery", f"Too low: {volts:.1f} V." if low else None, f"{volts:.1f} V.", "Charge it."
-            )
+            text = f"Too low: {volts:.1f} V." if low else None
+            if "battery_warning" in codes:
+                text = f"Low: about {state.battery.charge} percent."
+            yield _item("battery", "Battery", text, f"{volts:.1f} V.", "Charge it.")
 
 
 def _calibration(joined: Joined, robot: RobotFile, state: State | None) -> CheckItem:
