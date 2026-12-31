@@ -84,5 +84,5 @@ Next: [first start](first-start.md). More about this board, with measurements: [
 
 ## When it does not start
 
-- Wait two minutes, then switch the robot off and on. A new system is tried once; a second start takes the one before, if there is one.
+- Wait five minutes, because a start after a power cut may repair the card first. Then switch the robot off and on. A new system is tried once; a second start takes the one before, if there is one.
 - Put the old card back. Nothing on the robot was changed.
