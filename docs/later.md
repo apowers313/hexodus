@@ -33,7 +33,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## Data of the owner
 
-- A partition of its own for recordings and the owner's files, which no update of the system touches. Until then an update of the system leaves recordings, programs installed by the owner and changed system files behind on the old partition, and the next one erases them.
+- A partition of its own for recordings and the owner's files, which no update of the system touches. Until then an update of the system copies the pictures and videos, which takes room twice, and leaves recordings, programs installed by the owner and changed system files behind on the old partition, and the next one erases them.
 - Say before an update of the system what will not be carried over.
 
 ## One source instead of two

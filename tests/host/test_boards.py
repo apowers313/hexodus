@@ -426,8 +426,21 @@ def test_the_first_partition_is_closed_while_the_new_system_is_written(card: Pat
 def test_there_must_be_room_for_what_is_carried_over_too(card: Path) -> None:
     (card / "tools/blockdev").write_text("#!/bin/sh\necho 1050000000\n")
     assert put_on_spare(card).returncode == 0
-    done = put_on_spare(card, "head -c 60M /dev/zero > /var/lib/rospider/photos")
-    assert done.returncode == 1 and "is too small" in done.stderr
+    for folder in ("mine", "recordings/media"):
+        done = put_on_spare(card, f"cd /var/lib/rospider; mkdir -p {folder}; head -c 60M /dev/zero > {folder}/large")
+        assert done.returncode == 1 and "is too small" in done.stderr and "under Media" in done.stderr
+    assert put_on_spare(card, "head -c 60M /dev/zero > /var/lib/rospider/recordings/large.mcap").returncode == 0
+
+
+def test_pictures_and_videos_go_with_the_robot_and_recordings_stay(card: Path) -> None:
+    done = put_on_spare(
+        card,
+        "cd /var/lib/rospider/recordings; mkdir media; echo scan > 000001.mcap; echo picture > media/picture.jpg",
+    )
+    assert done.returncode == 0, done.stderr
+    kept = card / "spare/var/lib/rospider/recordings"
+    assert [p.name for p in kept.iterdir()] == ["media"]
+    assert (kept / "media/picture.jpg").read_text() == "picture\n"
 
 
 def test_a_release_is_built_with_the_tools_of_the_build_only(tmp_path: Path) -> None:

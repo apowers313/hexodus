@@ -73,7 +73,8 @@ What a power cut can cost, at any moment:
 
 | | |
 |---|---|
-| Recordings | about the last 2 seconds |
+| Recordings, and a video that is being recorded | about the last 2 seconds |
+| A picture, or a video that has ended | nothing, once the page shows it |
 | The log that **Download logs** gives you | about the last 10 seconds |
 | Password, keys, settings and calibration | nothing, once the page says that they are stored |
 | An update that is still being tried | the update: the robot starts what it had before, and you install it again |

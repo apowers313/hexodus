@@ -70,7 +70,7 @@ sudo boards/jetson-nano/card/put-on-spare
 sudo systemctl reboot
 ```
 
-It works only while the running system is the good one, because it erases the other. A minute after a healthy start that is so, at most ten when the network is late; `journalctl -u mark-good` tells it. It writes to the partition that is not running, and copies network, keys, settings, releases and calibration. Recordings stay on the old partition. The new system is tried once. If it is healthy after a minute, it becomes the good one. Otherwise the next start uses the old one, also when you switched the robot off before that minute was over. If it hangs longer than five minutes, switch the robot off and on.
+It works only while the running system is the good one, because it erases the other. A minute after a healthy start that is so, at most ten when the network is late; `journalctl -u mark-good` tells it. It writes to the partition that is not running, and copies network, keys, settings, releases, calibration, and the pictures and videos under **Media**. Recordings stay on the old partition, and so does a picture that you take after this step. When there is no room for all, it says so and changes nothing. The new system is tried once. If it is healthy after a minute, it becomes the good one. Otherwise the next start uses the old one, also when you switched the robot off before that minute was over. If it hangs longer than five minutes, switch the robot off and on.
 
 To choose by hand, in one go. **Never switch the robot off while `/mnt/rescue` is mounted**: the old kernel in the Nano's built-in memory may then refuse the card.
 

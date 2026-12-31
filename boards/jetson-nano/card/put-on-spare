@@ -30,13 +30,15 @@ mine=()
 for file in /etc/netplan/*.yaml /etc/ssh/ssh_host_* /etc/ssh/rospider /etc/hostname /etc/hosts /etc/machine-id \
   /etc/rospider /etc/rospider-host/allowed-signers /etc/rospider-host/release-page /etc/rospider-host/setup \
   /etc/jetson-nano /opt/rospider /var/lib/rospider-host /var/lib/systemd/timesync /home/ubuntu /var/lib/rospider/*; do
-  # Recordings can be many gigabytes, and stay on the old system.
-  [ ! -e "$file" ] || [ "$file" = /var/lib/rospider/recordings ] || mine+=("$file")
+  # Recordings can be many gigabytes, and stay on the old system. The pictures and videos beside them are the owner's.
+  [ "$file" != /var/lib/rospider/recordings ] || file+=/media
+  [ ! -e "$file" ] || mine+=("$file")
 done
 room=$(blockdev --getsize64 "$device")
 kept=$(du -scB1 "${mine[@]}" | tail -n 1 | cut -f1) # alone: du counts nothing twice, and the build may lie in the home folder
 [ "$room" -gt $(($(du -sxB1 "$new" | cut -f1) + kept + 1000000000)) ] ||
-  stop "$device is too small for the new system and what is kept of this one"
+  stop "$device is too small for the new system and what is kept of this one." \
+    "Pictures and videos may be the most of it: download and delete some on the page, under Media"
 
 # What the starter would start now must be the running system: the spare is about to be erased.
 rescue=$(mktemp -d)

@@ -35,10 +35,12 @@ Your own things are in a few places on the robot. Copy them from time to time:
 | `/etc/rospider/robot.toml` | settings |
 | `/etc/rospider/gaits/`, `/etc/rospider/ros/` | own gaits and ROS programs |
 | `/var/lib/rospider/web/calibration.toml` | what is level, if you set it |
+| `/var/lib/rospider/recordings/media/` | pictures and videos; **Media** on the page downloads them too |
 | `/srv/` | own programs, if you put them there |
 
 On a new card ([Jetson Nano](jetson-nano.md)), copy them back after the first start, as administrator. `calibration.toml` must belong to the
-account of the web program: `sudo chown rospider-web: /var/lib/rospider/web/calibration.toml`. Then run `sync`, or a power cut within the next half minute can
+account of the web program: `sudo chown rospider-web: /var/lib/rospider/web/calibration.toml`, and pictures and videos to that of the recorder:
+`sudo chown -R rospider-recorder: /var/lib/rospider/recordings`. Then run `sync`, or a power cut within the next half minute can
 leave the copies empty, and start the robot again.
 
 Password, program key and certificate are not among them. The new card makes new ones.
