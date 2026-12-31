@@ -22,11 +22,12 @@ ALLOWED: dict[str, set[str]] = {
     "transport": {"clock", "messages"},
     "compute": {"paths"},
     "motion": BASE,
-    "web": BASE,
+    "selfcheck": BASE | {"motion"},  # where a foot is
+    "web": BASE | {"selfcheck"},
     "mcp": BASE,
     "lidar": BASE,
     "recorder": BASE,
-    "sim": BASE | {"motion", "web", "lidar", "recorder", "mcp"},  # starts the whole robot
+    "sim": BASE | {"motion", "selfcheck", "web", "lidar", "recorder", "mcp"},  # starts the whole robot
 }
 # Libraries with one home.
 HOMES = {"rclpy": set[str](), "fastapi": {"web"}, "uvicorn": {"web", "sim"}, "mujoco": {"sim"}, "mcp": {"mcp"}}

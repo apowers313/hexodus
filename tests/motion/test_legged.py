@@ -314,6 +314,7 @@ def test_a_leg_alone_presses_no_deeper_than_a_little_below_the_floor() -> None:
 def test_another_leg_waits_until_the_first_one_is_back() -> None:
     test = trial()
     test.go(reaching(test, 0, 0, 0, 0.03), round(1 / DT))
+    away = np.zeros(6, np.bool_)
     for _ in range(round(2 / DT)):
         test.go(reaching(test, 5, 0, 0, 0.03), 1)
         away = np.abs(test.commanded - STANDING)[LEGS.joints].max(1) > 1e-3

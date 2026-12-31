@@ -1,0 +1,157 @@
+"""The whole self-check on the simulated robot: each fault is found at its own servo, and none on a good robot."""
+
+import asyncio
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from rospider_os import settings
+from rospider_os.messages import MAX_FROM_GUARD, parse
+from rospider_os.messages.guard import GuardHello, WebHello
+from rospider_os.selfcheck import Check
+from rospider_os.sim import Simulation
+from rospider_os.transport import Lines
+
+pytestmark = pytest.mark.slow
+
+
+async def _run(robot: Simulation, meanwhile: Callable[[Check], None]) -> Check:
+    lines = await Lines.connect(Path(robot.run) / "guard/web.sock", MAX_FROM_GUARD)
+    await lines.send(WebHello(t="hello", v=1, kind="program", name="Self-check").to_line())
+    hello = parse("web.sock.out", await lines.read() or b"")
+    assert isinstance(hello, GuardHello)
+    check = Check(lines, hello, robot.robot, settings.description(robot.joined))
+    task, said = asyncio.create_task(check.run()), ""
+    while not task.done():
+        if check.doing != said:
+            said = check.doing
+            print(f"{robot.witness.state['now']:.1f}", said, flush=True)
+        meanwhile(check)
+        await asyncio.sleep(0.02)
+    await task
+    await lines.close()
+    print(check.ended, check.notes, {n: (f.result, f.said) for n, f in check.found.items() if f.result != "good"})
+    return check
+
+
+def run(robot: Simulation, meanwhile: Callable[[Check], None] = lambda _: None) -> Check:
+    return asyncio.run(_run(robot, meanwhile))
+
+
+def simulated() -> Simulation:
+    return Simulation(programs={"guard", "motion"})
+
+
+def wrong(check: Check) -> set[str]:
+    return {name for name, found in check.found.items() if found.result == "attention"}
+
+
+def test_a_good_robot_has_no_fault_and_lies_folded_at_the_end() -> None:
+    with simulated() as robot:
+        last: dict[str, float] = {}
+
+        def later(_: Check) -> None:
+            now = robot.witness.state
+            if now["force"] == "holding":  # limp, it sinks to where it rests
+                last.update({name: robot.hardware.angle(name) for name in robot.robot.limb_pose["carry"]})
+
+        check = run(robot, later)
+        assert check.ended == ""
+        assert {found.result for found in check.found.values()} == {"good"}
+        assert check.notes == []
+        state = robot.witness.state
+        assert (state["posture"], state["force"], state.get("holder")) == ("lying", "limp", None)
+        assert last == pytest.approx(robot.robot.limb_pose["carry"], abs=0.06)
+
+
+def test_each_planted_fault_is_found_at_its_own_servo_and_the_rest_is_checked_all_the_same() -> None:
+    robot = simulated()
+    robot.hardware.fault("joint-blocked", "limb_elbow")
+    robot.hardware.fault("horn-off", "lm_lower")
+    with robot:
+
+        def later(check: Check) -> None:
+            if check.doing == "Right rear leg" and check.found["rr_hip"].result == "not_checked":
+                robot.hardware.fault("joint-blocked", "rr_hip")
+            elif check.doing == "Lying down":
+                robot.hardware.clear("joint-blocked", "rr_hip")
+
+        check = run(robot, later)
+        assert check.ended == ""
+        assert wrong(check) == {"limb_elbow", "lm_lower", "rr_hip"}
+        assert "one tooth" in " ".join(check.found["lm_lower"].said)
+        assert "did not follow" in " ".join(check.found["rr_hip"].said)
+        good = {name for name, found in check.found.items() if found.result == "good"}
+        assert good >= {name for name in check.found if name[1] in "fmr" and name not in wrong(check)} - {
+            "rr_upper",
+            "rr_lower",
+        }
+        assert (robot.witness.state["posture"], robot.witness.state["force"]) == ("lying", "limp")
+
+
+def test_an_upper_leg_one_tooth_off_and_a_large_stored_correction() -> None:
+    robot = simulated()
+    robot.hardware.fault("horn-off", "rf_upper")
+    robot.hardware.body.servos.offset[robot.hardware.check("servo-hot", "lr_lower")] = -44
+    with robot:
+        check = run(robot)
+        assert wrong(check) == {"rf_upper", "lr_lower"}
+        assert "one tooth off" in " ".join(check.found["rf_upper"].said)
+        assert "-44" in " ".join(check.found["lr_lower"].said)
+
+
+@pytest.mark.parametrize(
+    ("fault", "joint", "during", "word"),
+    [("servo-silent", "limb_wrist", "Shoulder", "does not answer"), ("servo-hot", "limb_roll", "Elbow", "hot")],
+)
+def test_a_fault_that_ends_the_check(fault: str, joint: str, during: str, word: str) -> None:
+    with simulated() as robot:
+
+        def later(check: Check) -> None:
+            if check.doing == during:
+                robot.hardware.fault(fault, joint)
+
+        check = run(robot, later)
+        assert check.ended
+        assert wrong(check) == {joint}
+        assert word in " ".join(check.found[joint].said)
+
+
+def test_it_stops_when_somebody_lifts_the_robot() -> None:
+    with simulated() as robot:
+        begun = [0.0]
+
+        def later(check: Check) -> None:
+            if check.doing == "Left front leg" and not begun[0]:
+                begun[0] = robot.witness.state["now"]
+                robot.hardware.fault("lifted")
+
+        check = run(robot, later)
+        assert "lifted" in check.ended
+        assert robot.witness.state["status"] in ("settling", "stopped")
+        assert robot.witness.state["last_stop"]["by"]["name"] == "Self-check"
+        assert wrong(check) == set()
+        robot.hardware.clear("lifted")
+
+
+def test_stop_and_the_end_that_somebody_asks_for() -> None:
+    with simulated() as robot:
+
+        def button(check: Check) -> None:
+            if check.doing == "Shoulder" and robot.witness.state["status"] != "stopped":
+                robot.hardware.press(1)
+
+        check = run(robot, button)
+        assert "Somebody stopped" in check.ended
+        assert wrong(check) == set()
+    with simulated() as robot:
+
+        def end(check: Check) -> None:
+            check.end = check.doing == "Left middle leg"
+
+        check = run(robot, end)
+        assert check.ended == "You ended the check."
+        assert (robot.witness.state["posture"], robot.witness.state["force"]) == ("lying", "limp")
+        assert check.found["lf_lower"].result == "good"
+        assert check.found["rr_lower"].result == "not_checked"

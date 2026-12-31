@@ -12,7 +12,36 @@ factory, and must first get the number of the old one.
    number, and to repair that you must take the robot apart. If you use such a tool on the robot itself, its programs must not run:
    `sudo systemctl stop rospider.target`.
 3. Mount it, connect it, and start the robot on a stand. Stand up there. If the leg looks different from the others, the servo sits wrongly on its axis: mount it again.
-4. If you want exact angles, or if the page says that a joint has another servo, calibrate.
+4. Let the robot check its servos, see below.
+5. If you want exact angles, or if the page says that a joint has another servo, calibrate.
+
+## Check the servos
+
+The robot tries its servos by itself; you hold and turn nothing. On the page: **Settings**, **Check servos**. It is never needed. It helps after a repair, or when the robot walks badly.
+
+Put the robot on a flat, firm floor with 40 cm free around and above it, the gripper empty. It takes about three and a half minutes (measured in the simulator):
+
+| Part | Seconds | What moves |
+|---|---|---|
+| Arm, while the robot lies | 50 | the arm rises, turns each joint by 20 degrees to both sides, opens and closes the gripper partly, and folds |
+| Standing up | 6 | everything |
+| Six legs, one after the other | 24 each | the foot is lifted by 3 cm, each joint turns by 7 to 10 degrees, and the foot feels for the floor twice |
+| Lying down | 6 | everything; then the motors are off |
+
+Stop works all the time. The check also ends when the robot is lifted or tilts, when a servo gets hot or does not answer, and when you close the page. A joint that is held back is not turned further; the check goes on with the others.
+
+| It says | Do |
+|---|---|
+| did not follow its order | motors off; look whether something is in the way, then cable and screw of the horn |
+| does not answer | the plugs of its cable, and of the servo before it |
+| horn one tooth off | take the horn off, turn it by one tooth, check again |
+| rests short of its order | tighten the screw of the horn; the gears may be worn |
+| warmed much more than the others | look whether the joint moves freely |
+| the feet do not agree about the floor | try a flatter floor |
+
+**Look yourself at what the robot cannot feel:** the middle legs point straight out to the sides, and the folded arm points straight ahead. If not, a hip or a joint of the arm is mounted askew. The robot corrects nothing by itself ([why](../decisions/0023-the-robot-checks-its-servos-and-corrects-nothing.md)).
+
+**Never tried on a real robot.** Its thresholds come from the simulator and a few readings of one robot. What to try first stands in [What is left for later](../later.md).
 
 ## Calibrate
 

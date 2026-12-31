@@ -916,6 +916,9 @@ drawn zero pose, and the page records the measured positions from the ordinary s
 `web` writes `calibration.toml`; it counts from the next start. Ranges outside the robot file are refused, and so is a zero point further from the robot file than the tolerance named there (0.02 rad), because a wrong zero point would
 move the real limits. Rest values of the tilt sensor that are more than 10 degrees from level are refused too: measured on a slope, they would move the 35 degrees of 10.4 by as much.
 
+**The self-check of the servos** (record [0023](docs/decisions/0023-the-robot-checks-its-servos-and-corrects-nothing.md)) needs no hands. `selfcheck` runs inside `web`, but moves the robot as an ordinary program: its own connection of the kind `program`, the lease, wishes, `stand` and `lie_down`. So every rule of the guard holds, and pages see who is in control. It adds rules of its own, all stricter: it turns back when a joint is 6 degrees behind,
+and sends a Stop when the body tilts by 4 degrees while a leg moves or a foot finds no floor. It ends by lying down when a servo is warm or silent, or when no page has asked for its progress for 5 s. It stores nothing but its report (`/var/lib/rospider/web/self-check.json`, written in one step).
+
 The file also holds, for each joint, the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most and the range only inward. This catches most exchanged servos. Without a calibration nothing is compared.
 
 ### 10.6 What stays unsafe
@@ -1630,6 +1633,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET settings` | settings with their origin, secrets left out; the line and reason of a mistake | page |
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
 | `POST calibration` | stores measured ranges, zero points and the tilt sensor's rest values, for all joints or single ones; refused unless stopped with motors off | page |
+| `GET self-check`; `POST self-check`, `self-check/end` | how the check of the servos goes on, or what the last one found; start it (lying, nobody in control); end it in order | page |
 | `GET update`; `POST update/check`, `install`, `go-back`, `restart`, `power-off` | state of releases; look for a new one; the actions of section 15.1 | page |
 | WebSocket `live` | In: the messages of `web.sock` (11.4) and three of its own (below): take with optional `from_other`, release, allow_assistant, arm, keep, wish, stand, lie_down, motors_off, clear_stop, stop. Out: hello, round, state, event, result | page or key; who may send what is in 10.1 |
 | WebSocket `sensors/{name}` | the request line of 11.6; the answer is one text message with the line and one binary message per part | page or key |
@@ -1938,6 +1942,7 @@ src/rospider_os/         one Python package
   tomlfile.py  paths.py  clock.py
   motion/          Body, legged, leg geometry, Limb, check, program loop
   lidar/  recorder/  mcp/
+  selfcheck/       the robot tries its own servos: course, judgment, what the floor says about the legs
   web/             FastAPI server, system check
   sim/             simulated board, servo model, body in MuJoCo, faults
 client/            rospider_client, published on its own; examples/

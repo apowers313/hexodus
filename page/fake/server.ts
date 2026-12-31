@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { extname } from 'node:path';
 import { type WebSocket, WebSocketServer } from 'ws';
 import errors from '../../contracts/errors.json' with { type: 'json' };
-import type { CheckReport, ErrorDetail, SettingsReport, UpdateStatus } from '../src/contract/http.ts';
+import type { CheckReport, ErrorDetail, SelfCheck, SettingsReport, UpdateStatus } from '../src/contract/http.ts';
 import type { LiveIn } from '../src/contract/live.in.ts';
 import type { SensorIn } from '../src/contract/sensors.in.ts';
 import type { Part, SensorItem } from '../src/contract/sensors.out.ts';
@@ -57,6 +57,7 @@ export class FakeServer {
   lookFails: { error?: string; message?: string } = {};
   /** what a check of the system finds wrong, by the name of the item */
   wrong: Record<string, [text: string, fix: string]> = {};
+  selfCheck: SelfCheck = { running: false, doing: '', left: 0, takes: 207, notes: [], servos: [] };
   stopsReceived = 0;
   calibrated: { joints?: Joints }[] = [];
 
@@ -355,6 +356,15 @@ export class FakeServer {
         return this.check();
       case 'GET logs':
         return 'Log of a robot that is only a program.\n';
+      case 'GET self-check':
+        return this.selfCheck;
+      case 'POST self-check':
+        if (this.robot.holder) throw new Wrong('held_by_other');
+        this.selfCheck = { ...this.selfCheck, running: true, doing: 'Base turn', left: 190, ended: undefined };
+        return undefined;
+      case 'POST self-check/end':
+        this.selfCheck = { ...this.selfCheck, running: false, doing: '', left: 0, ended: 'You ended the check.' };
+        return undefined;
       case 'POST calibration': {
         this.calibrate(body);
         return;

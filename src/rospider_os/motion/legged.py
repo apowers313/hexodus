@@ -303,8 +303,9 @@ class Body:
         lifted[leg, 2] = ALONE_LIFT
         if not self._stands(replace(self._stance, feet=lifted)):
             return None
-        home, here = self._joints[leg], joints[self._leg_joints[leg]]
-        goal = np.array([wish.leg[name] for name in self._robot.legs[leg].joints])
+        home: Array = self._joints[leg]
+        here: Array = joints[self._leg_joints][leg]
+        goal: Array = np.array([wish.leg[name] for name in self._robot.legs[leg].joints])
         foot = self._foot_at(leg, goal)
         if foot[2] < -DEEP:
             goal = self._angles_at(leg, np.array([foot[0], foot[1], -DEEP]))

@@ -150,13 +150,6 @@ export interface LastAction {
   message?: string;
   time?: string;
 }
-export interface LegAngles {
-  /**
-   * This interface was referenced by `LegAngles`'s JSON-Schema definition
-   * via the `patternProperty` "^[a-z][a-z0-9_]{0,39}$".
-   */
-  [k: string]: number;
-}
 export interface LegInfo {
   name: string;
   title: string;
@@ -272,6 +265,26 @@ export interface SensorInfo {
   blind?: [number, number][];
 }
 /**
+ * GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first.
+ */
+export interface SelfCheck {
+  running: boolean;
+  doing: string;
+  left: number;
+  takes: number;
+  time?: string;
+  ended?: string;
+  notes: string[];
+  servos: SelfCheckServo[];
+}
+export interface SelfCheckServo {
+  joint: string;
+  title: string;
+  servo?: number;
+  result: 'good' | 'attention' | 'not_checked';
+  text: string;
+}
+/**
  * GET session: the one answer that needs no sign-in. Then it holds the first two fields only.
  */
 export interface SessionInfo {
@@ -367,7 +380,13 @@ export interface WishInForce {
     [k: string]: number;
   };
   within: number;
-  leg?: LegAngles;
+  leg?: {
+    /**
+     * This interface was referenced by `WishInForce`'s JSON-Schema definition
+     * via the `patternProperty` "^[a-z][a-z0-9_]{0,39}$".
+     */
+    [k: string]: number;
+  };
 }
 /**
  * One line of GET stops, newest first.

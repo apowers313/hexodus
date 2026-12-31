@@ -578,17 +578,6 @@
    "title": "LastAction",
    "type": "object"
   },
-  "LegAngles": {
-   "maxProperties": 3,
-   "minProperties": 3,
-   "patternProperties": {
-    "^[a-z][a-z0-9_]{0,39}$": {
-     "type": "number"
-    }
-   },
-   "type": "object",
-   "additionalProperties": false
-  },
   "LegInfo": {
    "properties": {
     "name": {
@@ -1045,6 +1034,99 @@
     "texts"
    ],
    "title": "RobotInfo",
+   "type": "object"
+  },
+  "SelfCheck": {
+   "description": "GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first.",
+   "properties": {
+    "running": {
+     "title": "Running",
+     "type": "boolean"
+    },
+    "doing": {
+     "title": "Doing",
+     "type": "string"
+    },
+    "left": {
+     "minimum": 0,
+     "title": "Left",
+     "type": "integer"
+    },
+    "takes": {
+     "minimum": 0,
+     "title": "Takes",
+     "type": "integer"
+    },
+    "time": {
+     "title": "Time",
+     "type": "string"
+    },
+    "ended": {
+     "title": "Ended",
+     "type": "string"
+    },
+    "notes": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Notes",
+     "type": "array"
+    },
+    "servos": {
+     "items": {
+      "$ref": "#/$defs/SelfCheckServo"
+     },
+     "title": "Servos",
+     "type": "array"
+    }
+   },
+   "required": [
+    "running",
+    "doing",
+    "left",
+    "takes",
+    "notes",
+    "servos"
+   ],
+   "title": "SelfCheck",
+   "type": "object"
+  },
+  "SelfCheckServo": {
+   "properties": {
+    "joint": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Joint",
+     "type": "string"
+    },
+    "title": {
+     "title": "Title",
+     "type": "string"
+    },
+    "servo": {
+     "title": "Servo",
+     "type": "integer"
+    },
+    "result": {
+     "enum": [
+      "good",
+      "attention",
+      "not_checked"
+     ],
+     "title": "Result",
+     "type": "string"
+    },
+    "text": {
+     "title": "Text",
+     "type": "string"
+    }
+   },
+   "required": [
+    "joint",
+    "title",
+    "result",
+    "text"
+   ],
+   "title": "SelfCheckServo",
    "type": "object"
   },
   "SensorInfo": {
@@ -1847,8 +1929,16 @@
      "type": "number"
     },
     "leg": {
-     "$ref": "#/$defs/LegAngles",
-     "title": "Leg"
+     "maxProperties": 3,
+     "minProperties": 3,
+     "patternProperties": {
+      "^[a-z][a-z0-9_]{0,39}$": {
+       "type": "number"
+      }
+     },
+     "title": "Leg",
+     "type": "object",
+     "additionalProperties": false
     }
    },
    "required": [

@@ -14,6 +14,8 @@ The first release, 0.1.0.
 - A robot that stands with nobody in control lies down after 60 seconds. `lie_down_after` in the owner's settings changes that: 10 to 600.
 - A short melody before the robot lies down by itself, two notes before any other movement that the page did not ask for, and none for what the page asks. `sounds = false` in the owner's settings silences them.
 - Nothing has to be calibrated. A calibration on the page is there for repairs.
+- **Check servos** in the settings of the page: the robot tries all its servos by itself on the floor, legs and arm, and says for each whether it needs attention. It stores no correction. Never tried on a real robot.
+- A wish may name one `leg`, which then moves alone while the others stand; own gaits see it as `Wish.leg`.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - Updates that go back by themselves when the new release does not work.

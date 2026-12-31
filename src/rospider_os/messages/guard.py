@@ -33,7 +33,7 @@ Supply = Literal["on", "off", "not_known"]
 Playing = Literal["stand", "lie_down", "rest_limb", "ending"]
 
 
-type LegAngles = Annotated[dict[JointName, float], Field(min_length=3, max_length=3)]
+LegAngles = Annotated[dict[JointName, float], Field(min_length=3, max_length=3)]
 
 
 class Pose(Request):
