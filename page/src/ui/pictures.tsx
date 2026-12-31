@@ -98,17 +98,26 @@ function usePicture(item: Item | undefined): string | undefined {
   const jpeg = item?.parts.get('color')?.bytes;
   useEffect(() => {
     if (!jpeg) return;
-    const made = URL.createObjectURL(new Blob([jpeg], { type: 'image/jpeg' }));
-    // shown only once it is decoded, so that the picture never blinks
-    const ahead = new Image();
-    let gone = false;
-    ahead.onload = () => {
-      if (!gone) setUrl((old) => (old && setTimeout(() => URL.revokeObjectURL(old), 1000), made));
-    };
-    ahead.src = made;
+    let made = '';
+    let shown = false;
+    // Not at once: what goes on when a page is left may draw once more, and a picture begun then is one that Safari
+    // sends for as a farewell of the page, which the rules of the robot forbid. No timer runs on a page that is left.
+    const soon = setTimeout(() => {
+      made = URL.createObjectURL(new Blob([jpeg], { type: 'image/jpeg' }));
+      // shown only once it is decoded, so that the picture never blinks
+      const ahead = new Image();
+      ahead.onload = () => {
+        if (!made) return;
+        shown = true;
+        const now = made;
+        setUrl((old) => (old && setTimeout(() => URL.revokeObjectURL(old), 1000), now));
+      };
+      ahead.src = made;
+    }, 0);
     return () => {
-      gone = true;
-      if (!ahead.complete) URL.revokeObjectURL(made);
+      clearTimeout(soon);
+      if (!shown) URL.revokeObjectURL(made);
+      made = '';
     };
   }, [jpeg]);
   return jpeg && url;
