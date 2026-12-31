@@ -42,6 +42,7 @@ from tests.web.test_http import ANYBODY
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import unix_connect
 
+from patience import HANG
 from rospider_os import settings
 from rospider_os.messages.update import SetupResult
 from rospider_os.paths import TREE
@@ -74,7 +75,7 @@ def running() -> Iterator[Computer]:
         yield computer
 
 
-def raw(computer: Computer, data: bytes, seconds: float = 2) -> bytes:
+def raw(computer: Computer, data: bytes, seconds: float = HANG) -> bytes:
     """Everything that comes back for some bytes."""
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(seconds)
@@ -249,7 +250,7 @@ def test_malformed_requests_get_an_answer_and_no_line_in_the_log(running: Comput
 def test_a_body_that_nobody_wanted_does_not_flow_for_ever(running: Computer) -> None:
     """The answer is "Sign in first". What still comes is dropped, but not gigabytes of it."""
     with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(5)
+        sock.settimeout(HANG)
         sock.connect(str(running.run / "web/api.sock"))
         sock.sendall(b"POST /api/v1/program-key HTTP/1.1\r\n" + HOST + b"Transfer-Encoding: chunked\r\n\r\n")
         assert b" 401 " in sock.recv(65536)
@@ -289,7 +290,7 @@ def test_malformed_websockets(running: Computer, name: str, path: str) -> None:
     )
     before = running.log(WEB)
     with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(5)
+        sock.settimeout(HANG)
         sock.connect(str(running.run / "web/api.sock"))
         sock.sendall(ask.encode())
         assert b" 101 " in sock.recv(4096)
@@ -325,7 +326,7 @@ def test_guard_and_sensor_programs_take_any_bytes(running: Computer, name: str) 
     assert all(program.poll() is None for program in running.started.values())
     assert not any("Traceback" in running.log(unit) for unit in running.started)
     with socket.socket(socket.AF_UNIX) as sock:  # the next one is heard as before
-        sock.settimeout(5)
+        sock.settimeout(HANG)
         sock.connect(str(running.run / name))
         sock.sendall(hello)
         assert sock.recv(4096)
@@ -568,15 +569,15 @@ def test_twenty_starts_on_usb_power_alone(computer: Computer) -> None:
 
 
 def _supply_off(computer: Computer) -> dict[str, Any]:
-    """The first state that says so, within 3 s of the guard's own time."""
+    """The first state that says so, within 90 of its rounds, which are 3 s."""
     with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(3)
+        sock.settimeout(HANG)
         sock.connect(str(computer.run / "guard/watch.sock"))
         sock.sendall(b'{"t":"hello","v":1}\n')
         with sock.makefile("rb") as lines:
-            begin = json.loads(lines.readline())["now"]
+            begin = json.loads(lines.readline())["round"]
             while True:
                 state: dict[str, Any] = json.loads(lines.readline())
                 if state["t"] == "state" and state["supply"] == "off":
                     return state
-                assert state["now"] - begin < 3, state
+                assert state["t"] != "state" or state["round"] - begin < 90, state

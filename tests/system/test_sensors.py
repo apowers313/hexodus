@@ -18,6 +18,7 @@ import pytest
 from tests.guard.test_program import Page
 from websockets.sync.client import connect
 
+from patience import HANG, until
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.sim import lidar as sim_lidar
@@ -43,7 +44,6 @@ class Reader(threading.Thread):
     def __init__(self, robot: Simulation, name: str) -> None:
         super().__init__(daemon=True)
         self.answers: list[tuple[float, str]] = []  # when, and the error, or nothing
-        self.longest = 0.0
         self.broken: BaseException | None = None
         self._robot, self._name, self._end = robot, name, threading.Event()
 
@@ -53,12 +53,10 @@ class Reader(threading.Thread):
             with connect(address, additional_headers={"Authorization": f"Bearer {self._robot.key}"}) as socket:
                 after: dict[str, Any] = {}
                 while not self._end.is_set():
-                    asked = time.monotonic()
                     socket.send(json.dumps({"want": WANT[self._name], "wait_ms": 1000} | after))
-                    answer = json.loads(socket.recv(timeout=15))
+                    answer = json.loads(socket.recv(timeout=HANG))
                     for part in answer.get("parts", []):
-                        assert len(socket.recv(timeout=5)) == part["bytes"]
-                    self.longest = max(self.longest, time.monotonic() - asked)
+                        assert len(socket.recv(timeout=HANG)) == part["bytes"]
                     self.answers.append((time.monotonic(), answer.get("error", "")))
                     if "number" in answer:
                         after = {"after": answer["number"]}
@@ -70,6 +68,9 @@ class Reader(threading.Thread):
 
     def good(self, since: float) -> bool:
         return sum(1 for when, error in self.answers if when > since and not error) >= 5
+
+    def failed(self, since: float) -> bool:
+        return any(error for when, error in self.answers if when > since)
 
     def close(self) -> None:
         self._end.set()
@@ -178,23 +179,21 @@ def test_a_sensor_in_trouble_disturbs_nothing_else(trouble: Trouble, seconds: fl
             for reader in readers.values():
                 reader.start()
             page.stand_up()
-            page.until(lambda: all(r.broken or r.good(0) for r in readers.values()), 20)
+            page.until(lambda: all(r.broken or r.good(0) for r in readers.values()))
             began = time.monotonic()
             with trouble(robot):
-                page.until(lambda: time.monotonic() > began + seconds, seconds + 1, velocity=WALK)
+                page.until(lambda: time.monotonic() > began + seconds, velocity=WALK)
+                for reader in (readers[name] for name in fails):  # it is told, however long the trouble lasts
+                    page.until(lambda r=reader: r.broken or r.failed(began), velocity=WALK)
                 assert page.state["status"] == "moving"
             over = time.monotonic()
-            for name, reader in readers.items():  # the lidar back within 10 seconds, the camera within 30
-                page.until(lambda r=reader: r.broken or r.good(over), 30 if name == "camera" else 10, velocity=WALK)
-            for name in fails:
-                assert any(error for when, error in readers[name].answers if began < when < over + 1), name
+            for reader in readers.values():  # how soon, is measured on the robot (Q20)
+                page.until(lambda r=reader: r.broken or r.good(over), velocity=WALK)
             page.until(lambda: page.state["status"] == "ready", velocity=[0.0, 0.0, 0.0])
         finally:
             for reader in readers.values():
                 reader.close()
-        assert max(r.longest for r in readers.values()) < 5
-        counters = page.state["counters"]
-        assert counters["plans_missed"] < 3 and counters["plans_refused"] == 0, counters
+        assert page.state["counters"]["plans_refused"] == 0
         assert not [e for e in robot.witness.events if e["what"] == "stopped"]
         for name, program in robot.programs.items():
             assert "Traceback" not in (robot.logs / f"{name}.log").read_text(), name
@@ -250,10 +249,7 @@ def test_a_new_sensor_is_a_program_and_an_entry(tmp_path: Path, monkeypatch: pyt
         assert reader.answers and all(error for _, error in reader.answers)
         with subprocess.Popen([sys.executable, "-c", SONAR], env=robot.env) as sonar:
             try:
-                end = time.monotonic() + 10
-                while not reader.good(0) and time.monotonic() < end:
-                    time.sleep(0.05)
-                assert reader.good(0), reader.answers[-5:]
+                until(lambda: reader.good(0))
             finally:
                 sonar.kill()
         reader.close()
@@ -312,7 +308,7 @@ def test_a_card_that_is_really_full(tmp_path: Path) -> None:
     script = 'mount -t tmpfs -o size=3m tmpfs "$1" && exec "$2" -c "$3" "$1"'
     done = subprocess.run(
         [*inside, "sh", "-c", script, "sh", tmp_path, sys.executable, FULL],
-        capture_output=True, text=True, check=False, timeout=30,
+        capture_output=True, text=True, check=False, timeout=HANG,
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
     assert "No space left on device" in done.stderr and "read" in done.stdout

@@ -24,6 +24,7 @@ import httpx
 import pytest
 from websockets.sync.client import ClientConnection, unix_connect
 
+from patience import HANG
 from rospider_os import paths, robotfile, settings
 from rospider_os.paths import TREE
 from rospider_os.sim.hardware import Hardware
@@ -212,7 +213,7 @@ class Computer:
             command, env = self.command(unit, number)
             may_fail = read_unit(UNITS / unit)["ExecStart"][number].startswith("-")
             with (self.base / f"{unit}.log").open("ab") as log:
-                done = subprocess.run(command, env=env, stderr=log, timeout=30)
+                done = subprocess.run(command, env=env, stderr=log, timeout=HANG)
             assert may_fail or done.returncode == 0, self.log(unit)
 
     def start(self, unit: str, *, wait: bool = True, stdin: int = subprocess.DEVNULL) -> subprocess.Popen[bytes]:
@@ -224,7 +225,7 @@ class Computer:
             program = subprocess.Popen(command, env=env, stdin=stdin, stdout=output, stderr=log)
         self.started[unit] = program
         if wait:
-            until(lambda: self.ready > before or program.poll() is not None, 20, f"{unit} is not ready")
+            until(lambda: self.ready > before or program.poll() is not None, f"{unit} is not ready")
             assert program.poll() is None, self.log(unit)
         return program
 
@@ -248,7 +249,7 @@ class Computer:
             transport=httpx.HTTPTransport(uds=str(self.run / "web/api.sock")),
             base_url=HERE,
             headers=headers,
-            timeout=10,
+            timeout=HANG,
         )
 
     def sign_in(self) -> dict[str, str]:
@@ -310,8 +311,8 @@ def computer() -> Iterator[Computer]:
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def until(true: Callable[[], object], seconds: float = 10, what: str = "it did not happen") -> None:
-    end = time.monotonic() + seconds
+def until(true: Callable[[], object], what: str = "it did not happen") -> None:
+    end = time.monotonic() + HANG
     while not true():
         assert time.monotonic() < end, what
         time.sleep(0.02)
