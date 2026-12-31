@@ -952,6 +952,7 @@ TEST_CASE("legs and grippers keep their targets, or the robot would sink and the
     servo.angle = servo.goal - 0.0126;
   }
   std::vector<double> goals;
+  goals.reserve(world.board.servos.size());
   for (const TestBoard::Servo& servo : world.board.servos) goals.push_back(servo.goal);
   for (int i = 0; i < 100; ++i) {
     world.page.tell({{"t", "keep"}});

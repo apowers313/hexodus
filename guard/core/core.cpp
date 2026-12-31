@@ -871,8 +871,7 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
       return false;
     }
     // One that was spared keeps its target, or the arm would sink a little with every arming.
-    if (!known_[j] || (std::abs(angles[j] - *measured) > joint.keep_within && !spared_[j].tried))
-      angles[j] = *measured;
+    if (!known_[j] || (std::abs(angles[j] - *measured) > joint.keep_within && !spared_[j].tried)) angles[j] = *measured;
     if (to_lie_down) continue;  // from where it is: the way down leads inside
     const double inside = std::clamp(angles[j], joint.low, joint.high);
     if (std::abs(angles[j] - inside) > joint.keep_within) {
