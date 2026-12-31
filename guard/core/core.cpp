@@ -317,6 +317,10 @@ void Core::answered_first(const Reading& reading) {
   const bool missed = motion_missed_ || reading.taken - motion_last_ > kMotionLate;
   const bool holds = reading.value && health_.joint(j).holding != false;
   if (holds) fell_silent_.reset(j);
+  // A sound servo leaves a question open now and then, and without power the board would have no motion data. So while
+  // that flows, one silent servo decides nothing: the next is asked. Two in a row may have lost their power all the
+  // same.
+  if (missed && !reading.value && reading.taken - motion_last_ <= kMotionLate && asked_.count() == 1) return;
   if (missed && !holds && !power_doubted_) {
     doubt_power(reading.taken);
   } else if (missed) {
