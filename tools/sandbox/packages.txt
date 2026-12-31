@@ -6,6 +6,7 @@ fdisk
 g++
 git
 libturbojpeg0-dev
+libvpx-dev
 mkosi
 mtools
 netplan.io

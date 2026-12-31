@@ -25,6 +25,19 @@ target_link_libraries(rospider-camera PRIVATE rospider_camera)
 set_target_properties(rospider-camera PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 install(TARGETS rospider-camera RUNTIME DESTINATION bin COMPONENT camera)
 
+# rospider-video: a program of its own, started by the recorder for each video.
+set(vpx_hint ${PROJECT_SOURCE_DIR}/.tools/vpx)
+find_path(VPX_INCLUDE vpx/vp8cx.h HINTS ${vpx_hint}/include)
+find_library(VPX_LIBRARY NAMES libvpx.a vpx HINTS ${vpx_hint}/lib)
+if(NOT VPX_INCLUDE OR NOT VPX_LIBRARY)
+  message(FATAL_ERROR "The video program needs libvpx. Run tools/setup, or install libvpx-dev")
+endif()
+add_executable(rospider-video video.cpp picture.cpp)
+target_include_directories(rospider-video SYSTEM PRIVATE ${VPX_INCLUDE} ${TURBOJPEG_INCLUDE} ${ZLIB_INCLUDE})
+target_link_libraries(rospider-video PRIVATE rospider_common ${VPX_LIBRARY} ${TURBOJPEG_LIBRARY} ${ZLIB_LIBRARY}
+  Threads::Threads m)
+install(TARGETS rospider-video RUNTIME DESTINATION bin COMPONENT camera)
+
 # Takes the place of the adapter that is compiled on the robot.
 add_library(camera_adapter_stand_in MODULE tests/adapter_stand_in.cpp)
 target_link_libraries(camera_adapter_stand_in PRIVATE rospider_common)

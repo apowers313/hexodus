@@ -12,7 +12,7 @@ umask 022
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 HOME=/root
 . /src/deploy/pins.env
 
-BUILD="build-essential cmake ninja-build nodejs npm libturbojpeg0-dev zlib1g-dev python3-colcon-common-extensions
+BUILD="build-essential cmake ninja-build nodejs npm libturbojpeg0-dev libvpx-dev zlib1g-dev python3-colcon-common-extensions
   python3-dev ros-lyrical-ament-cmake ros-lyrical-ament-cmake-python ros-lyrical-ros-core ros-lyrical-control-msgs
   squashfs-tools"
 RUN="python3 python3-venv libgomp1 libudev1 libusb-1.0-0 ros-lyrical-ros-core ros-lyrical-robot-state-publisher
@@ -98,7 +98,7 @@ programs() {
   # GCC 15 warns of a value in an empty std::optional that is never read (guard/core/player.cpp). It stays a warning here.
   export CXXFLAGS=-Wno-error=maybe-uninitialized
   cmake -S /src -B /tmp/cpp -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null
-  cmake --build /tmp/cpp -j "${JOBS:-$(nproc)}" -t rospider-guard rospider-camera rospider_compute rospider-compute-check
+  cmake --build /tmp/cpp -j "${JOBS:-$(nproc)}" -t rospider-guard rospider-camera rospider-video rospider_compute rospider-compute-check
   for part in camera compute; do cmake --install /tmp/cpp --prefix /out/opt/rospider --strip --component $part; done
   cmake --install /tmp/cpp --prefix /tmp/guard --strip --component guard
   put /tmp/guard/rospider_os/bin/rospider-guard
