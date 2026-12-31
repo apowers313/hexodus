@@ -464,12 +464,25 @@ joints = { "*_upper" = 1.447, "*_lower" = -1.077 }
 seconds = 0.8
 joints = { "*_upper" = 1.821, "*_lower" = -1.190 }
 
+# Before the arm folds from where somebody left it. The shoulder first: it lifts the whole arm off the floor, also one
+# that lies curled up. Folded or stretched at once, a hand that lay on the floor was pushed into it, and the robot
+# stopped. With this order it stood up from 30 of 30 places the limp arm fell to at random (simulator).
+[[pose_list.raise_limb]]
+seconds = 1.0
+joints = { limb_shoulder = 0.0 }
+[[pose_list.raise_limb]]
+seconds = 1.0
+joints = { limb_elbow = 0.0, limb_wrist = 0.0 }
+[[pose_list.raise_limb]]
+seconds = 0.1
+joints = { limb_yaw = 0.0 }
+
 [[pose_list.rest_limb]]              # also at the end of standing up, when the arm sank or was found elsewhere
 seconds = 1.5
 joints = { limb_shoulder = 1.658, limb_elbow = -1.833, limb_wrist = -1.396 }
 [[pose_list.rest_limb]]
 seconds = 0.1
-joints = { limb_yaw = 0.0 }
+joints = { limb_yaw = 0.0, limb_roll = 0.0 }
 
 # ---------------------------------------------------------------- named poses of the arm
 

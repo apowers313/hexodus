@@ -154,18 +154,36 @@ def test_a_limp_arm_that_moved_since_it_was_last_driven_is_healthy() -> None:
         page.lie_down()
         by_hand(robot, {"limb_yaw": 0.6, "limb_shoulder": 1.0, "limb_wrist": -1.72 - 3 * COUNT})
         page.http.post("self-check").raise_for_status()
-        until(lambda: asked(page)["doing"] not in ("Getting ready", "Raising the arm"))
+        until(lambda: asked(page)["doing"] not in ("Getting ready", "Folding legs and arm", "Raising the arm"))
         assert (asked(page)["doing"], attention(page)) == ("Base turn", [])
 
 
-def test_an_arm_left_beyond_its_range_is_no_fault_of_the_servo() -> None:
+def test_from_any_posture_it_folds_legs_and_arm_by_itself() -> None:
+    """Nobody shall need to touch the robot: neither for legs that lie anywhere nor for a joint beyond its range."""
     with Simulation(physics=False) as robot, Live(robot) as page:
-        by_hand(robot, {"limb_yaw": 2.05})
+        by_hand(robot, {"limb_yaw": 2.05, "lf_upper": 0.3, "rr_hip": 0.5})
+        page.becomes(posture="other")
         page.http.post("self-check").raise_for_status()
-        until(lambda: not asked(page)["running"])
-        assert "Base turn" in str(asked(page)["ended"])
-        assert "by hand" in str(asked(page)["ended"])
+        until(lambda: asked(page)["doing"] == "Folding legs and arm", lambda: asked(page))
+        until(lambda: asked(page)["doing"] == "Base turn", lambda: asked(page))
+        assert page.state["posture"] == "lying"
+        assert page.state["holder"]["name"] == "Self-check"
         assert attention(page) == []
+        page.http.post("self-check/end").raise_for_status()
+        until(lambda: not asked(page)["running"])
+        assert asked(page)["ended"] == "You ended the check."
+
+
+def test_it_can_be_ended_and_stopped_while_it_folds() -> None:
+    with Simulation(physics=False) as robot, Live(robot) as page:
+        for how, ended in (("self-check/end", "You ended the check."), ("stop", "Somebody stopped the robot")):
+            by_hand(robot, {"lf_upper": 0.3, "rr_hip": 0.5})
+            page.becomes(posture="other")
+            page.http.post("self-check").raise_for_status()
+            until(lambda: page.state.get("playing") in ("lie_down", "rest_limb"))
+            page.http.post(how).raise_for_status()
+            until(lambda: not asked(page)["running"])
+            assert ended in str(asked(page)["ended"])
 
 
 def test_a_joint_that_is_held_on_its_end_stop_is_named_and_the_check_goes_on() -> None:
@@ -221,7 +239,7 @@ def test_a_healthy_robot_is_called_healthy_every_time() -> None:
             step = now["doing"]
             until(lambda step=step: asked(page)["doing"] != step or not asked(page)["running"])
             now = asked(page)
-        assert told == bool(end or stop)
+        assert told == bool(end or stop), now.get("ended")
         print(end, stop, asked(page).get("ended"), attention(page), flush=True)
         assert attention(page) == []
         assert asked(page)["notes"] == []

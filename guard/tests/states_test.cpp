@@ -273,28 +273,25 @@ TEST_CASE("arming names the joint that does not answer") {
   CHECK(page.state()["status"] == "watching");
 }
 
-TEST_CASE("arming refuses a joint far outside its limits, and pulls in one that is hardly outside") {
+TEST_CASE(
+    "arming takes a joint however far outside its limits, holds it where it is, and pulls in one hardly outside") {
   json settings = test_settings();
   settings["joint"]["hand"]["limits"] = {-0.5, 0.5};
-  World world(test_robot(), settings);
-  world.start();
-  TestClient page = world.new_page();
-  world.board.servos[0].angle = 0;  // neither lying nor standing: here lying down helps
-  world.board.servos[3].angle = 0.6;
-  world.run(2);
-  page.take();
-  auto id = page.next_id;
-  page.ask({{"t", "arm"}});
-  world.run(2);
-  CHECK(page.result(id)["error"] == "outside_limits");
-  CHECK(page.result(id)["part"] == "hand");
-  CHECK(page.result(id)["allowed"] == json{-0.5, 0.5});
-  CHECK(world.board.moves.empty());
-  world.board.servos[3].angle = 0.51;
-  world.run(1);
-  page.arm();
-  world.run(0.1);
-  CHECK(world.board.servos[3].goal == doctest::Approx(0.5));
+  json file = test_robot();
+  file["pose_list"].erase("stand");
+  for (const auto& [found, held] : {std::pair{0.6, 0.6}, std::pair{0.51, 0.5}}) {
+    CAPTURE(found);
+    World world(file, settings);
+    world.start();
+    TestClient page = world.new_page();
+    world.board.servos[3].angle = found;
+    world.run(2);
+    page.take();
+    page.arm();
+    world.run(0.5);
+    CHECK(page.state()["force"] == "holding");
+    CHECK(world.board.servos[3].goal == doctest::Approx(held));
+  }
 }
 
 TEST_CASE("standing up brings a joint inside that a lying robot has beyond its limit, slowly") {
@@ -345,7 +342,7 @@ TEST_CASE("standing up brings a joint inside that a lying robot has beyond its l
       for (std::size_t i = moves; i < world.board.moves.size(); ++i) {
         const TestBoard::Move& move = world.board.moves[i];
         if (move.joint != joint) continue;
-        CHECK(before - move.angle < (joint == 3 ? 0.04 : 0.08));  // the whole time of each step; its speed allows 0.2
+        CHECK(before - move.angle < 0.08);  // the whole time of each step; its speed allows 0.2
         before = move.angle;
       }
       CHECK(std::ranges::none_of(world.logged, [](const std::string& line) { return line.starts_with("the last"); }));
@@ -452,7 +449,7 @@ TEST_CASE("a person's stop is not followed by lying down, another one is") {
   }
 }
 
-TEST_CASE("stop while standing up halts at once; standing up again needs the lying posture") {
+TEST_CASE("stop while standing up halts at once; standing up again folds the robot first") {
   World world;
   world.start();
   TestClient page = world.new_page();
@@ -480,8 +477,118 @@ TEST_CASE("stop while standing up halts at once; standing up again needs the lyi
   world.run(1);
   page.lease = page.result(id)["lease"];
   page.arm();
-  CHECK(page.ask({{"t", "stand"}})["error"] == "wrong_posture");
-  CHECK(page.state()["cannot"]["stand"] == "wrong_posture");
+  CHECK_FALSE(page.state()["cannot"].contains("stand"));
+  CHECK(page.ask({{"t", "stand"}})["ok"] == true);
+  CHECK(world.until([&] { return page.state()["playing"] == "lie_down"; }, 0.3));
+}
+
+// What each joint was told, from one position to the next: no step may be faster than lying down makes it.
+double fastest(const World& world, JointIndex joint, std::size_t from) {
+  double most = 0;
+  std::optional<double> before;
+  for (std::size_t i = from; i < world.board.moves.size(); ++i) {
+    const TestBoard::Move& move = world.board.moves[i];
+    if (move.joint != joint) continue;
+    if (before) most = std::max(most, std::abs(move.angle - *before));
+    before = move.angle;
+  }
+  return most;
+}
+
+TEST_CASE("standing up from anywhere first folds the limp robot, as slowly as lying down, and Stop halts that") {
+  json settings = test_settings();
+  settings["joint"]["hand"]["limits"] = {-0.5, 0.5};
+  // Legs elsewhere, the hand beyond its limit, or both. Nobody has to touch the robot.
+  for (const auto& [leg, hand] : {std::pair{0.2, 0.1}, std::pair{0.7, 0.8}, std::pair{0.2, 0.8}}) {
+    CAPTURE(leg);
+    CAPTURE(hand);
+    const auto begin = [&](World& world) {
+      world.board.servos[0].angle = leg;
+      world.board.servos[1].angle = 0.7;
+      world.board.servos[3].angle = hand;
+      world.start();
+      TestClient page = world.new_page();
+      world.run(3);
+      REQUIRE(page.state()["force"] == "limp");
+      return page;
+    };
+    World down(test_robot(), settings);
+    TestClient lies = begin(down);
+    lies.take();
+    if (leg == 0.7) lies.arm();  // limp and lying, there is nothing to lie down
+    lies.ask({{"t", "lie_down"}, {"lease", lies.lease}});
+    down.run(6);
+    REQUIRE(lies.state()["posture"] == "lying");
+
+    for (const char* way : {"to the end", "stop", "silence"}) {
+      CAPTURE(way);
+      World world(test_robot(), settings);
+      TestClient page = begin(world);
+      world.start_motion();
+      CHECK_FALSE(page.state()["cannot"].contains("stand"));
+      page.take();
+      page.arm();
+      REQUIRE(page.ask({{"t", "stand"}})["ok"] == true);
+      page.tell({{"t", "keep"}});
+      world.run(0.1);
+      CHECK(page.state()["playing"] == (leg == 0.7 ? "rest_limb" : "lie_down"));
+      CHECK(page.state()["status"] == "moving");
+      if (std::string(way) == "to the end") {
+        bool folded = false;
+        for (int i = 0; i < 200 && page.state()["status"] != "ready"; ++i) {
+          if (page.state()["playing"] == "stand" && !folded) {
+            folded = true;
+            CHECK(world.board.servos[0].angle == doctest::Approx(0.7).epsilon(0.1));
+            CHECK(world.board.servos[3].angle == doctest::Approx(0.1).epsilon(0.1));
+            CHECK(world.board.releases.empty());  // it never lets go in between
+            CHECK(fastest(world, 0, 0) <= fastest(down, 0, 0) + 1e-6);
+            CHECK(fastest(world, 3, 0) <= fastest(down, 3, 0) + 1e-6);
+          }
+          page.tell({{"t", "keep"}});
+          world.run(0.05);
+        }
+        CHECK(folded);
+        CHECK(page.state()["posture"] == "standing");
+        CHECK_FALSE(page.state()["cannot"].contains("joints"));
+      } else if (std::string(way) == "stop") {
+        page.tell({{"t", "stop"}});
+        world.run(0.2);
+        CHECK(page.state()["status"] == "stopped");
+        const double held = world.board.servos[0].goal;
+        const double hand_held = world.board.servos[3].goal;
+        world.run(1);
+        CHECK(world.board.servos[0].goal == held);
+        CHECK(world.board.servos[3].goal == hand_held);
+      } else {
+        CHECK(world.until([&] { return page.state()["status"] == "watching"; }, 1));
+      }
+    }
+  }
+}
+
+TEST_CASE("a robot that stands is not made to fold: only an arm beyond its limit moves") {
+  json settings = test_settings();
+  settings["joint"]["hand"]["limits"] = {-0.5, 0.5};
+  World world(test_robot(), settings);
+  for (JointIndex leg = 0; leg < 3; ++leg) world.board.servos[leg].angle = 0;
+  double hand = 0.1;
+  SUBCASE("inside") {}
+  SUBCASE("beyond") { hand = 0.8; }
+  world.board.servos[3].angle = hand;
+  world.start();
+  TestClient page = world.new_page();
+  world.run(3);
+  REQUIRE(page.state()["posture"] == "standing");
+  page.take();
+  page.arm();
+  REQUIRE(page.ask({{"t", "stand"}})["ok"] == true);
+  for (int i = 0; i < 100; ++i) {
+    page.tell({{"t", "keep"}});
+    world.run(0.05);
+    CHECK(page.state()["posture"] == "standing");
+  }
+  CHECK(world.board.servos[3].angle == doctest::Approx(0.1));
+  for (JointIndex leg = 0; leg < 3; ++leg) CHECK(fastest(world, leg, 0) == 0);
 }
 
 TEST_CASE("standing up: keep stands in for the wish, silence halts it, an empty wish ends it with control kept") {
@@ -507,7 +614,7 @@ TEST_CASE("standing up: keep stands in for the wish, silence halts it, an empty 
 
 TEST_CASE("standing up brings a limb that sank back to its resting pose, slowly, once the body is up") {
   json file = test_robot();
-  file["joint"][3]["speed"] = 1.0;
+  file["joint"][3]["speed"] = 0.3;
   World world(file);
   world.start();
   TestClient page = world.new_page();
@@ -522,23 +629,23 @@ TEST_CASE("standing up brings a limb that sank back to its resting pose, slowly,
     return condition();
   };
   SUBCASE("it sank") {
-    hand.angle = 0.9;
+    hand.angle = 0.29;
     world.run(1);
     page.take();
     page.arm();
     REQUIRE(page.ask({{"t", "stand"}})["ok"] == true);
-    REQUIRE(keep_until([&] { return hand.angle < 0.89; }));
+    REQUIRE(keep_until([&] { return hand.angle < 0.28; }));
     CHECK(stands());
     CHECK(page.state()["posture"] == "standing");
     CHECK(page.state()["playing"] == "stand");
     SUBCASE("to the end") {
       const auto moves = world.board.moves.size();
+      double before = hand.goal;
       REQUIRE(keep_until([&] { return page.state()["status"] == "ready"; }));
       CHECK(hand.angle == doctest::Approx(0.1));
-      double before = 0.9;
       for (std::size_t i = moves; i < world.board.moves.size(); ++i) {
         if (world.board.moves[i].joint != 3) continue;
-        CHECK(before - world.board.moves[i].angle < 0.08);  // half of its speed: 0.025 a round
+        CHECK(before - world.board.moves[i].angle < 0.0076);  // half of its speed: 0.0075 a round
         before = world.board.moves[i].angle;
       }
       CHECK(page.events("stood_up").size() == 1);
@@ -547,15 +654,30 @@ TEST_CASE("standing up brings a limb that sank back to its resting pose, slowly,
       page.tell({{"t", "stop"}});
       world.run(0.2);
       const double held = hand.angle;
-      CHECK(held > 0.2);
+      CHECK(held > 0.15);
       world.run(1);
       CHECK(hand.angle == doctest::Approx(held));
     }
     SUBCASE("silence halts it") {
       world.run(1);
-      CHECK(hand.angle > 0.2);
+      CHECK(hand.angle > 0.11);
       CHECK(page.state()["status"] == "watching");
     }
+  }
+  SUBCASE("it is farther away than it sinks: it folds first, as an arm in the air may be in the way of anything") {
+    hand.angle = 0.9;
+    world.run(1);
+    page.take();
+    page.arm();
+    REQUIRE(page.ask({{"t", "stand"}})["ok"] == true);
+    page.tell({{"t", "keep"}});
+    world.run(0.1);
+    CHECK(page.state()["playing"] == "rest_limb");
+    REQUIRE(keep_until([&] { return page.state()["playing"] == "stand"; }));
+    CHECK(hand.angle == doctest::Approx(0.1).epsilon(0.1));
+    CHECK_FALSE(stands());
+    REQUIRE(keep_until([&] { return page.state()["status"] == "ready"; }));
+    CHECK(stands());
   }
   SUBCASE("it rests already: no time is lost") {
     hand.angle = 0.11;

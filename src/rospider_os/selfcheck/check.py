@@ -151,12 +151,11 @@ class Check:
     async def _course(self) -> None:
         self.doing = "Getting ready"
         await self._round()
-        if self._now.posture != "lying":
-            raise Problem("The robot must lie on the floor at the start. Let it lie down first.")
         lease = (await self._ask(Take, name="Self-check")).lease
         self._lease, self._taken = lease or "", self._now.round
         await self._ask(Arm)
         self._sent.clear()  # targets from before were no orders: limp, the arm sank since then or was turned by hand
+        await self._fold()
         self._pose = {name: self._commanded(name) for name in self._limb}
         self._say = self._wish
         await self._part("limb", self._check_limb())
@@ -199,7 +198,7 @@ class Check:
                 return
             self.doing = "Lying down"
             self._moving, self._leg = (), {}
-            if self._now.playing == "stand":  # else the guard is busy; an empty wish ends the standing up where it is
+            if self._now.playing and self._now.status == "moving":  # an empty wish ends the standing up where it is
                 await self._ask(Wish)
             elif self._now.status == "moving":
                 await self._wait(1.5)
@@ -211,7 +210,8 @@ class Check:
                 await self._round()
                 if self._now.status == "stopped":
                     raise Problem("The robot was stopped while it lay down. Clear the stop, then let it lie down.")
-                if self._now.force == "limp" and self._now.posture == "lying":
+                # Limp it is a moment before the guard has finished, and until then it refuses the next order.
+                if self._now.force == "limp" and self._now.posture == "lying" and self._now.status != "lying_down":
                     break
             else:
                 raise Problem("The robot did not come to lie with its motors off.")
@@ -222,10 +222,32 @@ class Check:
         except (ConnectionError, TimeoutError, LineTooLong):
             self.ended = self.ended or "The safety program stopped answering. The robot settles by itself."
 
+    async def _fold(self) -> None:
+        """Limp limbs may lie anywhere. Standing up begins with folding them, and it ends there for now."""
+        inside = all(low <= self._commanded(name) <= high for name, (low, high) in self._limits.items())
+        folded = self._robot.limb_pose.get("carry", {})
+        near = all(abs(self._commanded(name) - at) <= self._robot.body.posture_within for name, at in folded.items())
+        if self._now.posture == "lying" and inside and near:
+            return
+        self.doing = FOLDING
+        self._say = self._keep
+        await self._ask(Stand)
+        for _ in range(900):
+            await self._round()
+            if self._now.playing == "stand":
+                break
+        else:
+            raise Problem("The robot did not fold its legs and arm.")
+        await self._ask(Wish)
+        await self._wait(STILL)
+
+    def _keep(self) -> Command:
+        return Keep(t="keep", v=1, lease=self._lease, seen=self._now.round)
+
     async def _stand(self) -> None:
         await self._seen()
         self._moving = ()  # the guard moves now, and watches by itself
-        self._say = lambda: Keep(t="keep", v=1, lease=self._lease, seen=self._now.round)
+        self._say = self._keep
         await self._ask(Stand)
         for _ in range(900):
             await self._round()
@@ -454,11 +476,6 @@ class Check:
 
     def _refused(self, result: Result) -> Problem:
         part, error = str(result.part), result.error or ""
-        if error == "outside_limits" and part in self._limb:  # no fault: limp, it stays where somebody turned it
-            return Problem(
-                f"{self._joint[part].title}: this joint of the arm lies beyond its range. Turn it a little toward its "
-                "middle by hand, then start again. If that does not help, its horn may be mounted one tooth off."
-            )
         if part in self.found:
             self._note(part, _WHY.get(error, "The robot could not use this servo."))
         return Problem(result.message or _REFUSED.get(error, f"The robot refused: {result.error}."))
@@ -506,7 +523,11 @@ class Check:
             if stop and stop.round >= self._taken:
                 if stop.part in self.found:
                     self._note(str(stop.part), _WHY.get(stop.reason, "The robot stopped because of this servo."))
-                    if self.doing == STANDING_UP and stop.reason == "joint_blocked":
+                    if (
+                        self.doing in (FOLDING, STANDING_UP)
+                        and stop.reason == "joint_blocked"
+                        and stop.part not in self._limb
+                    ):
                         self._note(str(stop.part), TOO_LOW)
                 who = "The robot stopped by itself" if stop.by.kind == "guard" else "Somebody stopped the robot"
                 raise Problem(f"{who}. Clear the stop, then start again.")
@@ -640,6 +661,7 @@ _WHY = {  # a stop, a warning or a refusal of the guard that names a servo
     "outside_limits": "It says that it is beyond its range while the robot lies. Let it stand up and lie down, then "
     "check again. If it says so again, its horn may be mounted one tooth off: compare this leg with the others.",
 }
+FOLDING = "Folding legs and arm"
 STANDING_UP = "Standing up"
 TOO_LOW = (
     "If nothing is in the way, a horn of this leg may be mounted one tooth too low, so that this leg alone carries the "
@@ -647,7 +669,7 @@ TOO_LOW = (
 )
 _REFUSED = {
     "outside_limits": "A joint is beyond its range, so the robot refuses to move.",
-    "own_body": "The arm is in the way. Let the robot lie down, which folds it, then check again.",
+    "own_body": "The arm is in the way.",
     "held_by_other": "Somebody else is in control of the robot. They must release it first.",
     "stopped": "The robot is stopped. Clear the stop first.",
     "part_missing": "A part of the robot does not answer.",

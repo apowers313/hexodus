@@ -735,8 +735,10 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 | The robot | The card |
 |---|---|
 | motors off | "Hold to stand up" |
+| legs or arm out of place, because somebody moved them or standing up was stopped halfway | "Its legs or arm are out of place. It first raises and folds its arm and draws in its legs, then it stands up.", "Hold to stand up" |
+| standing, an arm joint beyond its range | "A joint is beyond its range, so the robot cannot drive yet. The arm folds, then it can. The robot stays up.", "Hold to fold the arm", "Hold to lie down" |
 | standing | "Drive" and "Hold to lie down" |
-| motors on, neither standing nor moving, as after a stop while it stood up | "Lie down first, then stand up.", "Hold to lie down" |
+| motors on, neither standing nor moving, as after a stop while it stood up | "Hold to stand up", "Hold to lie down" |
 | standing, this page not in control, over a connection too slow to drive | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router.", "Hold to lie down" |
 | another computer moves it | "Laptop is driving", "Take control" |
 | the assistant is in control | "Assistant is in control until 14:30", "Take control" |
@@ -1456,9 +1458,9 @@ values.
 | Shown as | Shape | The robot | What can be done |
 |---|---|---|---|
 | "Motors off" | open ring | on its belly; all servos released; joints move freely | Hold to stand up |
-| "Standing up...", "Lying down..." | arrowhead | carrying out a stored motion. Lying down runs to its end; standing up halts when the page is gone | Stop |
+| "Folding legs...", "Standing up...", "Lying down..." | arrowhead | carrying out a stored motion. Lying down runs to its end; folding before standing up and standing up itself halt when the page is gone | Stop |
 | "Standing" | filled dot | motors on, no motion | move it; Hold to lie down |
-| "Motors on" | filled dot | motors on, but not standing, as after a Stop while it stood up | Hold to lie down |
+| "Motors on" | filled dot | motors on, but not standing, as after a Stop while it stood up | Hold to stand up; Hold to lie down |
 | "Walking forward", "Turning left", "Moving the arm" | arrowhead | carrying out a command | let go; Cancel a run of steps; Stop |
 | "Sending stop...", "Stopping..." | spinner | not confirmed yet; coming to rest | wait a moment |
 | "Stopped" | eight-sided sign | motors as they were; every motion refused | the banner, section 11.3 |

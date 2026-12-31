@@ -8,6 +8,9 @@ import {
   type Sign as SignName,
   stopInfo,
   busyMoving,
+  folding,
+  outOfPlace,
+  stateWords,
   blind,
   bodyUnknown,
   refusal,
@@ -365,7 +368,7 @@ function Next({ drive }: { drive: boolean }) {
   const silent = faultList.find((f) => f.key === 'board_silent');
   if (silent) return <Card title={silent.title} text={silent.more}><Open to={silent.link}>{silent.view}</Open></Card>; // prettier-ignore
   if (bodyUnknown(view)) return null;
-  if (busyMoving(state)) return <Card title={<><Sign name="spin" />{state.playing === 'stand' ? 'Standing up...' : 'Lying down...'}</>} />; // prettier-ignore
+  if (busyMoving(state)) return <Card title={<><Sign name="spin" />{stateWords(view)[1]}</>} text={folding(state) ? 'Then it stands up.' : undefined} />; // prettier-ignore
   if (state.status === 'stopped') {
     const stop = stopInfo(view, info, faultList);
     if (stop?.lieDownFirst) return <Card><LieButton look="main" /></Card>; // prettier-ignore
@@ -393,19 +396,30 @@ function Next({ drive }: { drive: boolean }) {
         }
       />
     );
+  // somebody moved the legs, or standing up was stopped halfway
+  const foldsFirst = outOfPlace(state, info)
+    ? 'Its legs or arm are out of place. It first raises and folds its arm and draws in its legs, then it stands up.'
+    : undefined;
   if (isDown(state)) {
     const why = refusal(state, 'stand');
     if (why === 'settings_refused') return <Card><Open to="/settings/check">Open system check</Open></Card>; // prettier-ignore
     const failed = faultList.find((f) => f.key.startsWith('motor_off'));
     if (failed) return <Card><Open to={failed.link}>{failed.view}</Open></Card>; // prettier-ignore
-    // somebody moved the legs, or standing up was stopped halfway: it can only lie down properly first
-    if (why === 'wrong_posture')
-      return <Card text="The legs are out of place. Lie down first, then stand up."><LieButton look="main" /></Card>; // prettier-ignore
-    if (why === undefined) return <Card><StandButton /></Card>; // prettier-ignore
+    if (why === undefined) return <Card text={foldsFirst}><StandButton /></Card>; // prettier-ignore
     return <Card text={sentence({ error: why }, info)} />;
   }
   // standing up was stopped halfway
-  if (state.posture !== 'standing') return <Card text="Lie down first, then stand up."><LieButton look="main" /></Card>; // prettier-ignore
+  if (state.posture !== 'standing')
+    return <Card text={foldsFirst}>{refusal(state, 'stand') === undefined && <StandButton />}<LieButton /></Card>; // prettier-ignore
+  if (refusal(state, 'joints') === 'outside_limits')
+    return (
+      <Card text="A joint is beyond its range, so the robot cannot drive yet. The arm folds, then it can. The robot stays up.">
+        <Hold look="main" ask="Fold the arm" act={() => void app.live.stand()}>
+          Hold to fold the arm
+        </Hold>
+        <LieButton />
+      </Card>
+    );
   const waits = !view.inControl && banner?.inline !== undefined;
   const text =
     !view.inControl && slow(view)

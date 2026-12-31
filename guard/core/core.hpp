@@ -129,6 +129,10 @@ class Core final : public EventSink {
   JointSet advance(Time now);                                  // works out the targets; returns the joints to send
   JointSet advance_moving(Time now);
   bool lift_limb();
+  void fold();
+  bool limb_away() const;
+  std::vector<Step> limb_home() const;
+  bool stands_up_from(Posture posture) const;
   JointSet advance_ready();
   JointSet advance_settling(Time now);
   JointSet advance_lying(Time now);
@@ -145,8 +149,7 @@ class Core final : public EventSink {
   std::optional<JointIndex> still_moving(Waiting& waiting) const;
   void finish_waiting(Time now);
   void cancel_waiting(const Refusal& why, Time now);
-  // Holds every joint where it is (10.3, rule 2). One outside its limits is taken only to lie down, or to stand up from
-  // lying (rule 9).
+  // Holds every joint where it is (10.3, rule 2), also one outside its limits (rule 9).
   bool adopt_targets(Refusal& why, bool to_lie_down, Time now);
   bool does_without(JointIndex joint) const;
   void arm(const Holder& holder, Time now);
@@ -261,7 +264,9 @@ class Core final : public EventSink {
   bool armed_ = false;
   bool stood_up_ = false;  // the posture counts as standing until the robot lies down or a carrying servo goes limp
   Playing playing_ = Playing::nothing;
-  std::string last_plan_lease_;  // goes back in the plans, also while the robot settles
+  Playing folds_ = Playing::nothing;  // while `playing_` is stand: the list it plays before it rises, if any
+  bool rises_ = true;                 // false: it stands, and only its arm was beyond a limit
+  std::string last_plan_lease_;       // goes back in the plans, also while the robot settles
   bool gave_up_plans_ = false;
   bool played_ending_ = false;
   WishInForce wish_;

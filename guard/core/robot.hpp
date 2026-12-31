@@ -87,7 +87,7 @@ struct Robot {
   double max_ending = 0, step_cycle = 0, max_tilt = 0, posture_within = 0;
   std::array<double, 3> max_speed{};  // forward, left, turn
   std::array<Range, 3> pose{};        // height, roll, pitch
-  std::vector<Step> stand, lie_down, rest_limb;
+  std::vector<Step> stand, lie_down, rest_limb, raise_limb;
   JointSet carrying;  // the joints that bear the body: those that standing up moves
   JointSet grippers;
   JointSet spared;                          // may give up the last bit of the way to their target (10.3, rule 13)

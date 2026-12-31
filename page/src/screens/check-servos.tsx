@@ -147,7 +147,7 @@ export function CheckServos() {
       </>
     );
   const checked = check.ended !== undefined || check.servos.some((s) => s.result !== 'not_checked');
-  const ready = state !== undefined && isDown(state) && state.posture === 'lying';
+  const ready = state !== undefined && isDown(state) && ['lying', 'other'].includes(state.posture);
   return (
     <>
       <h1>Check servos</h1>
@@ -157,7 +157,8 @@ export function CheckServos() {
       </p>
       <ul>
         <li>Put the robot on a flat, firm floor, with 40 cm free around and above it. Nothing in the gripper.</li>
-        <li>First the arm rises and turns each joint, while the robot lies. Then the robot stands up and lifts one leg after the other.</li>
+        <li>If legs or arm are out of place, it first raises and folds the arm and draws in the legs. You need not touch the robot.</li>
+        <li>Then the arm rises and turns each joint, while the robot lies. After that the robot stands up and lifts one leg after the other.</li>
         <li>It takes {minutes(check.takes)}. At the end the robot lies down with its arm folded.</li>
         <li>
           Keep this page in front and watch the robot: when you look at another page, it pauses, and after a minute it

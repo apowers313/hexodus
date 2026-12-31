@@ -985,8 +985,8 @@ TEST_CASE("lying down with a joint outside its limits: it comes back as slowly a
           page.lease = page.result(id)["lease"];
           page.ask({{"t", "arm"}});
           world.run(1);
-          if (cause != "heat" && joint != 3)  // heat lies it down again; with only the hand outside it can stand up
-            CHECK(page.result(id + 1)["error"] == "outside_limits");
+          if (cause != "heat")  // which lies it down again
+            CHECK(page.result(id + 1)["ok"] == true);
         } else {
           REQUIRE(world.until([&] { return page.state()["force"] == "limp"; }));
         }

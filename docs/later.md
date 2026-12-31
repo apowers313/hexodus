@@ -7,7 +7,8 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Walk faster than 0.15 m/s. First measure on a robot, on the stand: how fast a leg servo turns at 10 V, and how far each hip turns before parts or cables touch. With 4.4 rad/s and 0.75 rad about 0.20 m/s is possible (calculated, [ARCHITECTURE.md](../ARCHITECTURE.md) 11.5). Then change `speed`, `limits` and `max_speed` in the robot file and the time in the air in the gait, and try it on the floor in small steps with the owner's `limits.walk_speed`.
 - Try **Check servos** on the real robot, in this order, one hand at the power switch. Go on only when a step went well, and note the times.
   1. In the simulator with the same release, once.
-  2. The arm alone: start the check with the robot lying, and press "End check" when the page says "Standing up". Watch how near the arm comes to lidar and body, and the temperature of the turntable.
+  2. Lay some legs and the arm out of place by hand, motors off, then start the check: it must raise and fold the arm and draw in the legs by itself, no faster than when it lies down.
+     Then the arm alone: start again, and press "End check" when the page says "Standing up". Watch how near the arm comes to lidar and body, and the temperature of the turntable.
   3. The same, and press Stop while the arm is upright: it must stay up, and fold when the robot lies down.
   4. One leg: press "End check" when the page says "Left middle leg". Do the other five feet stay where they are? Does the foot find the floor without tipping the body?
   5. The same, and lift the robot by hand while a leg is in the air. It must stop.

@@ -262,7 +262,8 @@
     }
    }
   ],
-  "rest_limb": []
+  "rest_limb": [],
+  "raise_limb": []
  },
  "limb_pose": {},
  "limb_pose_title": {},
