@@ -216,7 +216,8 @@ def test_a_password_on_a_network(robot: Robot, capfd: pytest.CaptureFixture[str]
     assert not any(secret in said for secret in (*codes, PASSWORD))
 
 
-def test_the_door_is_shut_once_there_is_a_password(robot: Robot) -> None:
+def test_the_door_is_shut_once_there_is_a_password(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(network, "IDLE", HANG)  # else it may end before it is asked, and systemd would start it again
     (robot.air / "cable").touch()
     robot.on()
     setup.store_password(robot.place, "theirs")  # as a second computer that was faster
