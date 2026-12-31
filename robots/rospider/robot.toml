@@ -473,9 +473,10 @@ joints = { limb_yaw = 0.0 }
 
 # carry: folded, the camera looks level ahead. Wherever the limb needs a place of its own it is this one, so the stored
 # motions above name the same angles. Of all poses that lean back and look level it has its weight lowest. The upper
-# part lies 9 mm above the top plate, and all of it stays 25 mm from the legs in any pose of theirs (calculated from the
-# drawings). Limp, it sinks by at most 8 degrees, onto the plate and onto the stop of the elbow.
-# Nothing looks out for the legs on the way there. First folded, then turned, it touches one in 1 of 600 free places it
+# part lies 9 mm above the top plate, and all of it stays 24 mm from the legs in any pose of theirs, while it points
+# ahead; turned aside, 6 mm (calculated from the drawings). Limp, it sinks by at most 8 degrees, onto the plate and onto
+# the stop of the elbow.
+# Nothing looks out for the legs on the way there. First folded, then turned, it touches one in 1 of 500 free places it
 # may begin from; both at once, in 1 of 100 (calculated from the drawings).
 [limb_pose]                          # not measured
 carry = { limb_yaw = 0.0, limb_shoulder = 1.658, limb_elbow = -1.833, limb_wrist = -1.396, limb_roll = 0.0 }
