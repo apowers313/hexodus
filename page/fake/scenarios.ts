@@ -34,6 +34,12 @@ function driven(server: FakeServer, kind: 'page' | 'program' | 'assistant', name
 
 export const SCENARIOS: Record<string, (server: FakeServer) => void> = {
   lying: () => undefined,
+  media: (server) => {
+    server.keep('picture', { name: 'picture-000001-no-date.jpg', time: undefined });
+    server.keep('picture', { name: 'picture-000002-20260214T090807Z.jpg', time: '2026-02-14T09:08:07Z' });
+    server.keep('video', { seconds: 92.4 });
+    server.keep('picture');
+  },
   standing: ({ robot }) => robot.standNow(),
   warm: ({ robot }) => {
     robot.standNow();

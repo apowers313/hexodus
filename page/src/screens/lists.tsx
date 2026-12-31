@@ -1,9 +1,8 @@
-// Media, Faults and Log: a list, and the chosen entry beside it.
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { deletePicture, listPictures, type Picture, renamePicture } from '../robot/pictures.ts';
+// Faults and Log: a list, and the chosen entry beside it.
+import { type ReactNode, useState } from 'react';
 import type { Entry } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
-import { Button, Mark, Open, Seg } from '../ui/buttons.tsx';
+import { Mark, Open, Seg } from '../ui/buttons.tsx';
 import { Sign } from '../ui/signs.tsx';
 import { timeText } from './home.tsx';
 
@@ -54,97 +53,6 @@ const Facts = ({ list }: { list: [string, string | undefined][] }) => (
     )}
   </dl>
 );
-
-// ---------------------------------------------------------------- pictures
-
-export function Media() {
-  const { live, confirm, info } = useApp();
-  const [list, setList] = useState<Picture[]>();
-  const [chosen, setChosen] = useState<number>();
-  const [naming, setNaming] = useState<string>();
-  const load = () => void listPictures().then(setList, () => setList([]));
-  useEffect(load, []);
-  const one = list?.find((p) => p.id === chosen) ?? list?.[0];
-  const jpeg = one?.jpeg;
-  const url = useMemo(() => jpeg && URL.createObjectURL(jpeg), [jpeg]);
-  useEffect(() => () => {
-    if (url) URL.revokeObjectURL(url);
-  }, [url]); // prettier-ignore
-  const save = (picture: Picture, name: string) => {
-    setNaming(undefined);
-    if (name.trim()) void renamePicture(picture, name.trim().slice(0, 80)).then(load);
-  };
-  const file =
-    one &&
-    `${one.name.replace(/[^\w -]/g, '')} ${new Date(one.at).toISOString().slice(0, 19).replaceAll(':', '-')}.jpg`;
-  return (
-    <ListDetail
-      none={list ? 'Nothing saved yet' : 'Loading...'}
-      tools={info.sensors.some((s) => s.kinds.includes('color')) && <><Open to="/camera" look="main">Take picture</Open><span className="end soft">Pictures are kept in this browser</span></>}
-      rows={(list ?? []).map((p) => ({
-        key: String(p.id),
-        on: p === one,
-        pick: () => {
-          setChosen(p.id);
-          setNaming(undefined);
-        },
-        inner: (
-          <>
-            <span>{p.name}</span>
-            <time>{timeText(p.at)}</time>
-          </>
-        ),
-      }))}
-      detail={
-        one && (
-          <>
-            {naming === undefined ? (
-              <h1>{one.name}</h1>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  save(one, naming);
-                }}
-              >
-                <label>
-                  Name
-                  <input value={naming} autoFocus maxLength={80} onChange={(e) => setNaming(e.target.value)} />
-                </label>
-                <div className="two">
-                  <Button submit look="main">
-                    Save
-                  </Button>
-                  <Button act={() => setNaming(undefined)}>Cancel</Button>
-                </div>
-              </form>
-            )}
-            <Facts list={[['Time', timeText(one.at)], ['Size', `${(one.jpeg.size / 1e6).toFixed(2)} MB`], ['Kind', 'Color']]} />
-            <div className="shot">{url && <img src={url} alt={`Taken at ${timeText(one.at)}`} />}</div>
-            <div className="two">
-              {url && (
-                <a className="b main" href={url} download={file}>
-                  <b>Download</b>
-                </a>
-              )}
-              {naming === undefined && <Button act={() => setNaming(one.name)}>Rename</Button>}
-              <Button look="danger" act={(el) =>
-                  confirm(el, { title: `Delete ${one.name}?`, text: "It can't be brought back.", yes: 'Delete', red: true }, () =>
-                    void deletePicture(one.id).then(() => {
-                      load();
-                      live.note('Deleted');
-                    }),
-                  )
-                }>
-                Delete...
-              </Button>
-            </div>
-          </>
-        )
-      }
-    />
-  ); // prettier-ignore
-}
 
 // ---------------------------------------------------------------- faults
 

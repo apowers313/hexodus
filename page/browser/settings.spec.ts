@@ -86,20 +86,6 @@ test('offers lying down when the legs are not where standing up begins', async (
   await hold(page, 'Hold to lie down');
   await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible({ timeout: 15_000 });
 });
-test('takes a picture and keeps it', async ({ page, open }) => {
-  await open('/camera', 'lying');
-  await page.getByRole('button', { name: 'Take picture' }).click();
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Media').click();
-  await expect(page.getByRole('heading', { name: 'Picture' })).toBeVisible();
-  const picture = page.locator('.shot img');
-  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(100);
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Picture' })).toBeVisible();
-  await page.getByRole('button', { name: 'Delete...' }).click();
-  await page.waitForTimeout(600);
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(page.getByText('Picture', { exact: true })).toHaveCount(0);
-});
 test('installs an update', async ({ page, open }) => {
   await open('/settings/update', 'lying');
   await page.getByRole('button', { name: 'Update...' }).click();

@@ -15,7 +15,7 @@ afterEach(() => {
 });
 /** What the page says about a state of the fake robot. */
 async function words(name: string) {
-  SCENARIOS[name]?.(Object.assign(Object.create(FakeServer.prototype) as FakeServer, { robot: line.robot }));
+  SCENARIOS[name]?.(Object.assign(Object.create(FakeServer.prototype) as FakeServer, { robot: line.robot, media: [] }));
   await pass(300);
   const { info, mistakes } = line.robot;
   const { view } = line.live;

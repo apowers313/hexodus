@@ -5,7 +5,14 @@ import type { AddressInfo } from 'node:net';
 import { extname } from 'node:path';
 import { type WebSocket, WebSocketServer } from 'ws';
 import errors from '../../contracts/errors.json' with { type: 'json' };
-import type { CheckReport, ErrorDetail, SettingsReport, UpdateStatus } from '../src/contract/http.ts';
+import type {
+  CheckReport,
+  ErrorDetail,
+  MediaFile,
+  SettingsReport,
+  UpdateStatus,
+  VideoState,
+} from '../src/contract/http.ts';
 import type { LiveIn } from '../src/contract/live.in.ts';
 import type { SensorIn } from '../src/contract/sensors.in.ts';
 import type { Part, SensorItem } from '../src/contract/sensors.out.ts';
@@ -59,6 +66,13 @@ export class FakeServer {
   wrong: Record<string, [text: string, fix: string]> = {};
   stopsReceived = 0;
   calibrated: { joints?: Joints }[] = [];
+
+  /** pictures and videos that the robot keeps, newest first */
+  media: MediaFile[] = [];
+  video: { name: string; begun: number; longest: number } | undefined;
+  videoEnded: VideoState['last'];
+  /** what every request about pictures and videos is refused with */
+  mediaFails: string | undefined;
 
   private readonly names = new Map<string, string>();
   private readonly sockets = new WebSocketServer({ noServer: true });
@@ -267,6 +281,11 @@ export class FakeServer {
         else reply(404, '');
         return;
       }
+      const file = /^\/api\/v1\/media\/((?:picture|video)-[\w-]+\.\w+)(\/cover)?$/.exec(path);
+      if (file && request.method === 'GET') {
+        await this.mediaFile(file[1] ?? '', file[2] !== undefined, request, answer);
+        return;
+      }
       let text = '';
       for await (const chunk of request) text += String(chunk);
       const body = (text ? JSON.parse(text) : {}) as Record<string, unknown>;
@@ -278,6 +297,59 @@ export class FakeServer {
       if (!(error instanceof Wrong)) throw error;
       reply(known[error.detail.code]?.http ?? 500, { error: error.detail });
     }
+  }
+  private async mediaFile(name: string, cover: boolean, request: IncomingMessage, answer: ServerResponse) {
+    if (this.who(request) === undefined) throw new Wrong('not_signed_in');
+    if (!this.media.some((f) => f.name === name)) throw new Wrong('not_found');
+    const camera = this.robot.info.sensors.find((s) => s.kinds.includes('color'));
+    const film = name.endsWith('.webm') && !cover;
+    const bytes = film
+      ? await readFile(new URL('video.webm', import.meta.url))
+      : ((camera && this.robot.item(camera)?.parts.get('color')) ?? Buffer.alloc(0));
+    // a player asks for parts of a video
+    const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '') ?? [];
+    const [first, last] = [Number(from ?? 0), Math.min(Number(to || Infinity), bytes.length - 1)];
+    answer.writeHead(from === undefined ? 200 : 206, {
+      'Content-Type': film ? 'video/webm' : 'image/jpeg',
+      'Content-Length': last - first + 1,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': RULES,
+      ...(from !== undefined && { 'Content-Range': `bytes ${first}-${last}/${bytes.length}` }),
+    });
+    answer.end(bytes.subarray(first, last + 1));
+  }
+  keep(kind: MediaFile['kind'], more: Partial<MediaFile> = {}): MediaFile {
+    const number = String(this.media.length + 1 + (this.video ? 1 : 0)).padStart(6, '0');
+    const time = `${new Date().toISOString().slice(0, 19)}Z`;
+    const name = `${kind}-${number}-${time.replace(/[-:]/g, '')}.${kind === 'video' ? 'webm' : 'jpg'}`;
+    const file: MediaFile = { name, kind, bytes: kind === 'video' ? 11_300_000 : 41_000, time, ...more };
+    this.media.unshift(file);
+    return file;
+  }
+  private filmed(): VideoState {
+    const { video } = this;
+    if (video && (performance.now() - video.begun) / 1000 >= video.longest) this.endVideo('time');
+    return {
+      ...(this.video && {
+        video: {
+          name: this.video.name,
+          seconds: (performance.now() - this.video.begun) / 1000,
+          longest: this.video.longest,
+          waiting: false,
+        },
+      }),
+      ...(this.videoEnded && { last: this.videoEnded }),
+    };
+  }
+  endVideo(why: 'asked' | 'time' | 'no_space' | 'failed') {
+    const { video } = this;
+    if (!video) return;
+    this.media = this.media.map((f) =>
+      f.name === video.name ? { ...f, seconds: (performance.now() - video.begun) / 1000 } : f,
+    );
+    this.videoEnded = { name: video.name, why };
+    this.video = undefined;
   }
   private route(
     what: string,
@@ -310,7 +382,27 @@ export class FakeServer {
       job();
       return { t: 'result', ok: true };
     };
+    if (this.mediaFails && /media|video/.test(what)) throw new Wrong(this.mediaFails);
+    if (what.startsWith('DELETE media/')) {
+      this.media = this.media.filter((f) => f.name !== what.slice(13));
+      return undefined;
+    }
     switch (what) {
+      case 'GET media':
+        return { files: this.media, room: 9.4e9 };
+      case 'POST media/picture':
+        return this.keep('picture');
+      case 'GET video':
+        return this.filmed();
+      case 'POST video': {
+        if (this.video) throw new Wrong('busy', 'A video is being recorded already.');
+        const { name } = this.keep('video');
+        this.video = { name, begun: performance.now(), longest: Number(body.seconds ?? 1800) };
+        return this.filmed();
+      }
+      case 'POST video/end':
+        this.endVideo('asked');
+        return this.filmed();
       case 'POST logout':
         this.names.delete(cookie);
         this.open = false;

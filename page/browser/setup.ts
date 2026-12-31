@@ -88,3 +88,13 @@ export const hold = async (page: Page, name: string) => {
   await page.waitForTimeout(1150);
   await page.mouse.up();
 };
+/** A player that stands still at the first picture is not enough. */
+export async function plays(page: Page, least: number) {
+  const video = page.locator('.shot video');
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    v.muted = true;
+    await v.play();
+  });
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(least);
+  expect(await video.evaluate((v: HTMLVideoElement) => v.error)).toBeNull();
+}

@@ -1963,6 +1963,101 @@ td.act {
   height: 100%;
 }
 
+/* Pictures and videos */
+.shot video {
+  width: 100%;
+  height: 100%;
+  background: #0c1114;
+}
+.media .shot {
+  aspect-ratio: 8 / 5;
+}
+.media .shot img {
+  object-fit: contain;
+}
+.media ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.media li.line {
+  padding: 0;
+  gap: 0;
+}
+.media .tick,
+.picks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 12px;
+}
+.media input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.media li button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px 6px 0;
+  text-align: left;
+}
+.media li img {
+  flex: none;
+  object-fit: cover;
+  border-radius: 4px;
+  background: #0c1114;
+}
+.picks {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  margin-bottom: 6px;
+}
+.video,
+.taken {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.taken img {
+  width: 100%;
+  border-radius: 6px;
+}
+.taken .two {
+  width: 100%;
+}
+.video label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+}
+.video input {
+  width: 90px;
+}
+.media li time {
+  margin-left: auto;
+}
+#pop div > .b {
+  margin-top: 10px;
+}
+.reddot {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #e53935;
+}
+
 /* Settings and Calibration */
 .settings {
   display: grid;
