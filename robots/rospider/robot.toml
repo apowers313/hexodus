@@ -478,6 +478,7 @@ joints = { limb_yaw = 0.0 }
 # may begin from; both at once, in 1 of 100 (calculated from the drawings).
 [limb_pose]                          # not measured
 carry = { limb_yaw = 0.0, limb_shoulder = 1.658, limb_elbow = -1.833, limb_wrist = -1.396, limb_roll = 0.0 }
+look_down = { limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wrist = -1.47, limb_roll = 0.0 }  # at the floor ahead, for driving
 look_ahead = { limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wrist = -1.05, limb_roll = 0.0 }
 reach_forward = { limb_yaw = 0.0, limb_shoulder = -0.60, limb_elbow = -0.80, limb_wrist = -0.30, limb_roll = 0.0 }
 straight_up = { limb_yaw = 0.0, limb_shoulder = 0.0, limb_elbow = 0.0, limb_wrist = 0.0, limb_roll = 0.0 }

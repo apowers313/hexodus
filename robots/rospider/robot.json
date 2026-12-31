@@ -1176,6 +1176,13 @@
    "limb_wrist": -1.396,
    "limb_roll": 0.0
   },
+  "look_down": {
+   "limb_yaw": 0.0,
+   "limb_shoulder": 0.92,
+   "limb_elbow": -1.55,
+   "limb_wrist": -1.47,
+   "limb_roll": 0.0
+  },
   "look_ahead": {
    "limb_yaw": 0.0,
    "limb_shoulder": 0.92,
