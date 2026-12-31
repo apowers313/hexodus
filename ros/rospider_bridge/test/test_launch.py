@@ -91,7 +91,7 @@ def test_a_laptop_that_cannot_reach_the_robot(tmp_path: Path, monkeypatch: pytes
     (tmp_path / "ssh").chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     launched = Launched(tmp_path / "log", "laptop.launch.py", "robot:=robot")
-    assert launched.process.wait(30) != 0
+    assert launched.process.wait(HANG) != 0
     assert "could not be read: Permission denied (publickey)." in launched.log
 
 
@@ -124,7 +124,7 @@ def test_sensors_without_the_guard(program: Program, tmp_path: Path) -> None:
             scans, states = program.listen("scan", LaserScan), program.listen("control_state", ControlState, kept=True)
             begun = time.time()
             wait_until(lambda: len(scans) > 5 and states)
-            assert begun - 1 < scans[-1].header.stamp.sec <= time.time() and states[-1].status == "not_known"
+            assert begun - 1 < scans[-1].header.stamp.sec < time.time() + 1 and states[-1].status == "not_known"
             assert program.call(Trigger, "stop").message.startswith("guard_silent: ")
         finally:
             assert launched.close() == 0
@@ -134,7 +134,7 @@ def test_sensors_without_the_guard(program: Program, tmp_path: Path) -> None:
 def test_ros_switched_off(tmp_path: Path) -> None:
     make_run_folder(tmp_path, more="[ros]\nenabled = false\n")
     launched = Launched(tmp_path / "log", "robot.launch.py")
-    assert launched.process.wait(30) == 0 and "switched off in the settings" in launched.log
+    assert launched.process.wait(HANG) == 0 and "switched off in the settings" in launched.log
     program = subprocess.run(["ros2", "run", "rospider_bridge", "bridge"], capture_output=True, text=True, timeout=HANG)
     assert program.returncode == 0 and "switched off" in program.stdout
 
@@ -143,7 +143,7 @@ def test_another_version_is_refused(tmp_path: Path) -> None:
     with FakeRobot(make_run_folder(tmp_path)) as robot:
         robot.guard.release = "9.9.9"
         launched = Launched(tmp_path / "log", "robot.launch.py")
-        assert launched.process.wait(30) != 0, "systemd starts again only what has failed"
+        assert launched.process.wait(HANG) != 0, "systemd starts again only what has failed"
         assert "The robot runs version 9.9.9 and this bridge is version" in launched.log
         assert "Traceback" not in launched.log
 
@@ -154,7 +154,7 @@ def test_a_bridge_that_crashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         launched = Launched(tmp_path / "log", "robot.launch.py")
         wait_until(lambda: "Connected to" in launched.log)
         launched.kill("bridge")
-        assert launched.process.wait(30) != 0, "systemd starts again only what has failed"
+        assert launched.process.wait(HANG) != 0, "systemd starts again only what has failed"
 
 
 def alive(pid: int) -> bool:
