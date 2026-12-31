@@ -570,8 +570,8 @@ sequenceDiagram
   end
 ```
 
-From key or mouse press to the first byte at the serial port: 5 ms network, about 10 ms web, 5 ms plan, up to 33 ms until the next round, and up to 33 ms while the page waits
-for its next sending time; about 85 ms at worst (calculated). The page sends the first change at once and only repeats at 50 ms.
+From key or mouse press to the first byte at the serial port: 5 ms network, about 10 ms web, 5 ms plan (the median on the Nano, 11.5), up to 33 ms until the next round, and up to 33 ms while the page waits
+for its next sending time; about 86 ms at worst (calculated). The page sends the first change at once and only repeats at 50 ms.
 
 ### 9.2 Stop
 
@@ -1366,7 +1366,15 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
 - **The gripper may press on what it holds.** When the closing gripper no longer follows, motion sets its own target once to the measured position plus the squeeze and reports `gripped`; this counts as `done`. The ending carries the same target. The guard's rule for blocked joints stays
   unchanged; it does not fire, because the squeeze is smaller than its tolerance. When the thing no longer resists, because it slipped out or is soft, the gripper closes on. A gripper closes with at most 1 rad/s, and its target stays within 0.15 rad of the last reading; before `gripped` is known, the ending
   goes back to the last reading and the squeeze. So a Stop at the moment of contact does not leave a joint that counts as blocked.
-- Python is fast enough: with a wish that changes every round, half of the plans take less than 1.1 ms and 99 of 100 less than 2.2 ms on a desktop (measured). There is half a round for one, 16 ms. The Nano's processor is about five times slower; `rospider_os.motion.check` measures it there, and `tests/board/check.py` fails when 99 of 100 plans need more than half a round.
+- Python is fast enough. On the Nano it had no reserve. Half a round is the time there is for a plan, 16.7 ms. Measured with a wish that changes every round, 3000 plans, processor time:
+
+  | | Median | 95 % | 99 % | Longest | Over 16.7 ms |
+  |---|---|---|---|---|---|
+  | On the Nano, before the gait was made faster | 14.0 ms | 19.2 ms | 24.1 ms | 31.6 ms | 554 |
+  | On the Nano, since then (1500 plans) | 5.0 ms | 9.9 ms | 10.6 ms | 16.5 ms | none |
+
+  The Nano takes about 14 times as long for this as the desktop on which it was written. The faster gait does a little less than half the work a plan, in lines and in calls (counted). With the one before, about one plan a minute came late in real walks, and the second target bridged it.
+  Small arrays cost more than what is computed in them: for one leg or one place take plain numbers and `math`, for many poses at once take numpy. `rospider_os.motion.check` measures a gait on the computer it runs on, and `tests/board/check.py` fails when 99 of 100 plans need more than half a round on the Nano.
   The program locks its memory. After start-up it calls `gc.freeze()` and switches automatic collection off; it collects only while the robot is not moving.
 
 ### 11.6 Sensors
@@ -2110,7 +2118,7 @@ Each scenario of the requirements was walked through this design before it was b
 | Q22 | Memory: 1.5 GiB free; exhaustion never ends the guard | Ceilings per program; guard locked and exempt. The reserve is 8 MiB (8.4) | Trial 7 |
 | Q23 | Nobody watches the camera | Nothing is converted without a request; library stopped after 30 s | Paper; trial 5 |
 | Q24 | One slow viewer | Pictures are pulled; one JPEG for all | Paper. The simulated run compares a good viewer with a weak one. That the good one loses less than 10 % is measured in trial 7 |
-| Q25 | Driving from the page: press to serial port 100 ms, picture 300 ms, old data marked | 85 ms worst case (9.1); every value has its time | Trial 7. On the robot: `tests/robot/key_to_servo.py`, and the age of a picture in `tests/board/check.py` |
+| Q25 | Driving from the page: press to serial port 100 ms, picture 300 ms, old data marked | 86 ms worst case (9.1); every value has its time | Trial 7. On the robot: `tests/robot/key_to_servo.py`, and the age of a picture in `tests/board/check.py` |
 | Q26 | Newcomer drives the simulator in 30 minutes | `pip install`, `python -m rospider_os.sim`; no container, no ROS. Linux only; Windows through its Linux subsystem | Tested by a program: installed in seconds, ready in 2 s; no new person has tried it yet |
 | Q27 | Safety code tested without a robot, with faults, in 15 minutes | Real guard and packets against the simulated board | Tested; `tests/sim`, `tests/guard` and `guard/tests` hold every fault of the list |
 | Q28 | A new sensor | New program with the sensor socket, one entry in the robot file; for a new kind one converter and one panel | Paper |

@@ -23,6 +23,12 @@ class Legs:
         self.hip = np.array([leg.hip_at for leg in robot.legs], np.float64)
         self.lengths = np.array([leg.lengths for leg in robot.legs], np.float64)
         self.zero = np.array([leg.zero for leg in robot.legs], np.float64)
+        # for angles(), once for all plans
+        _, l1, l2 = self.lengths.T
+        self._sum, self._difference = l1 * l1 + l2 * l2, l1 * l1 - l2 * l2
+        self._twice, self._product = 2 * l1, 2 * l1 * l2
+        self._offset = self.zero.copy()
+        self._offset[:, 2] += math.pi - self.zero[:, 1]
 
     def feet(self, angles: Array) -> Array:
         """Places of the feet in the body. The formula stands in robotfile.Leg."""
@@ -36,28 +42,28 @@ class Legs:
 
     def angles(self, feet: Array) -> Array:
         """Joint angles with the knee up; nan where the foot is out of reach."""
-        l0, l1, l2 = self.lengths.T
-        x, y, z = np.moveaxis(feet - self.hip, -1, 0)
-        out = np.hypot(x, y) - l0
-        far = np.hypot(out, z)
+        away = feet - self.hip
+        x, y, z = away[..., 0], away[..., 1], away[..., 2]
+        out = np.sqrt(x * x + y * y) - self.lengths[:, 0]
+        square = out * out + z * z
+        # Upper leg, lower leg and the line from the upper joint to the foot are a triangle: its angles at both joints.
         with np.errstate(invalid="ignore", divide="ignore"):
-            upper = np.arctan2(z, out) + np.arccos((l1**2 + far**2 - l2**2) / (2 * l1 * far))
-        lower = np.arctan2(z - l1 * np.sin(upper), out - l1 * np.cos(upper))
-        a = _wrap(np.arctan2(y, x) - self.zero[:, 0])
-        b = _wrap(upper - self.zero[:, 1])
-        return np.stack([a, b, _wrap(lower - self.zero[:, 2] - b)], -1)
-
-
-def _wrap(angle: Array) -> Array:
-    return (angle + math.pi) % (2 * math.pi) - math.pi
+            upper = np.arccos((square + self._difference) / (self._twice * np.sqrt(square)))
+            knee = np.arccos((self._sum - square) / self._product)
+        angles = np.empty_like(away)
+        angles[..., 0], angles[..., 1], angles[..., 2] = np.arctan2(y, x), np.arctan2(z, out) + upper, knee
+        angles -= self._offset
+        return angles - 2 * math.pi * np.floor(angles / (2 * math.pi) + 0.5)  # each between -pi and pi
 
 
 def tilt(roll: float | Array, pitch: float | Array) -> Array:
     """Turns body axes into level axes: first roll about x, then pitch about y. Shape (..., 3, 3)."""
     cr, sr, cp, sp = np.cos(roll), np.sin(roll), np.cos(pitch), np.sin(pitch)
-    zero = np.zeros_like(cr)
-    rows = [[cp, sp * sr, sp * cr], [zero, cr, -sr], [-sp, cp * sr, cp * cr]]
-    return np.stack([np.stack(row, -1) for row in rows], -2)
+    turned = np.empty((*np.shape(roll), 3, 3))
+    turned[..., 0, 0], turned[..., 0, 1], turned[..., 0, 2] = cp, sp * sr, sp * cr
+    turned[..., 1, 0], turned[..., 1, 1], turned[..., 1, 2] = 0.0, cr, -sr
+    turned[..., 2, 0], turned[..., 2, 1], turned[..., 2, 2] = -sp, cp * sr, cp * cr
+    return turned
 
 
 def into_body(feet: Array, pose: Array) -> Array:
