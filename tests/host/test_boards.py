@@ -163,6 +163,16 @@ def test_the_robot_takes_the_list_that_a_build_makes(computer: Computer, tmp_pat
         robot.check_list(changed, bundle)
 
 
+def test_only_the_signing_job_can_ask_for_a_signature_and_it_builds_nothing() -> None:
+    text = (TREE / ".github/workflows/release.yml").read_text()
+    jobs = dict(re.findall(r"^  (\w+):\n((?:(?:    .*)?\n)+)", text.partition("\njobs:\n")[2], re.M))
+    assert {name for name, body in jobs.items() if "id-token: write" in body} == {"sign"}
+    assert "id-token" not in text.partition("\njobs:\n")[0]
+    assert not re.search(r"checkout|build-release|docker", jobs["sign"] + jobs["draft"])
+    assert "--draft" in jobs["draft"] and "refs/tags/v" in jobs["draft"]
+    assert "actions/cache" not in text
+
+
 # ---- the starter, and what it is told
 
 

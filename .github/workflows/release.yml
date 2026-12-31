@@ -1,12 +1,14 @@
-# Builds the release for the robots and keeps it for a maintainer, who compares it, signs it on an own computer with
-# deploy/sign-release, and publishes it. The signing key is never here, so nobody who breaks in here can sign.
+# Builds the release for the robots, signs it and makes a draft of its page on GitHub, which a maintainer looks at and
+# publishes (docs/how-to/release.md). A robot takes only what the job `sign` of this file has signed for a version tag.
+# So: no build step in that job, no signature asked for in any other, and nothing from a build cache.
 name: release
 on:
   push:
     tags: ["v*"]
+  # By hand, on a branch: the signature is a trial, which every robot refuses, and stays in the public log for good.
   workflow_dispatch:
   schedule:
-    - cron: "17 3 2 * *" # monthly: does it still build?
+    - cron: "17 3 2 * *" # monthly: does it still build? Signs nothing.
 permissions:
   contents: read
 jobs:
@@ -22,7 +24,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo deploy/build-release --board ${{ matrix.board }}
+      # The list names the repository: the robot's check asks for its owner.
+      - run: sudo --preserve-env=GITHUB_REPOSITORY deploy/build-release --board ${{ matrix.board }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.board }}
@@ -41,3 +44,59 @@ jobs:
           persist-credentials: false
       - run: docker build -f deploy/Dockerfile -t rospider-os .
       - run: docker run --rm rospider-os /opt/rospider/venv/bin/python -c "import rospider_os.web, rospider_client"
+  sign:
+    needs: [build, image]
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+      # A tag that is not the version of the source would give a release that no robot takes.
+      - name: Compare the lists with their files and with the tag
+        run: |
+          cd release
+          for list in rospider-os-*.list; do
+            version=$(jq -er .version "$list")
+            file=rospider-os-$version-$(jq -er .board "$list").squashfs
+            echo "$(jq -er .sha256 "$list")  $file" | sha256sum -c
+            [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$version" ]
+          done
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/rospider-os-*.list
+      # One signature for all lists. It lies beside each under its name, where the robot looks for it.
+      - run: for list in release/rospider-os-*.list; do cp "$BUNDLE" "$list.sigstore.json"; done
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signatures
+          path: release/*.sigstore.json
+          if-no-files-found: error
+  draft:
+    needs: sign
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release
+          merge-multiple: true
+      # Robots do not see a draft. Publishing is left to a person.
+      - run: |
+          jq -r .notes release/rospider-os-laptop.list > notes.md
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "$GITHUB_REF_NAME" --notes-file notes.md release/*
+        env:
+          GH_TOKEN: ${{ github.token }}
