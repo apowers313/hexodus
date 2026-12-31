@@ -9,6 +9,7 @@ HTTP on 127.0.0.1, for the simulator.
 import argparse
 import asyncio
 import contextlib
+import ctypes
 import logging
 import signal
 import socket
@@ -255,10 +256,18 @@ def own_mistakes(record: logging.LogRecord) -> bool:
     return record.levelno >= logging.ERROR and not record.getMessage().startswith("Invalid UTF-8")
 
 
+def one_heap() -> None:
+    """To be called before the first thread. Else the C library gives several threads a heap of their own, and what
+    visitors had there does not come back: wave after wave this program grows past its ceiling (board.toml)."""
+    m_arena_max = -8  # malloc.h
+    ctypes.CDLL(None).mallopt(m_arena_max, 1)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m rospider_os.web", description=__doc__)
     parser.add_argument("--loopback", type=int, metavar="PORT", help="also plain HTTP on 127.0.0.1, for the simulator")
     chosen = parser.parse_args()
+    one_heap()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s", stream=sys.stderr)
     logging.getLogger("uvicorn.error").addFilter(own_mistakes)
     asyncio.run(serve(chosen.loopback))

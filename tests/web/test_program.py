@@ -15,6 +15,7 @@ import subprocess
 import sys
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +66,16 @@ def _under_our_unit() -> None:
         socket.socket(socket.AF_NETLINK, socket.SOCK_RAW)
 
 
+def _heaps_of_threads(process: int) -> int:
+    """Those that the C library adds: 64 MiB of addresses each, of which the first part is in use."""
+    parts = [line.split() for line in Path(f"/proc/{process}/maps").read_text().splitlines()]
+    places = [(*(int(number, 16) for number in part[0].split("-")), part[1], len(part)) for part in parts]
+    return sum(
+        begin % 2**26 == 0 and end == next_begin and next_end - begin == 2**26 and (rights, unused) == ("rw-p", "---p")
+        for (begin, end, rights, _), (next_begin, next_end, unused, _) in pairwise(places)
+    )
+
+
 @pytest.mark.parametrize("page", [None, True])
 async def test_the_program_starts_and_ends_in_good_order(secrets: Path, page: bool | None) -> None:
     """page True without a certificate: the page stays closed, and everything local works."""
@@ -95,7 +106,8 @@ async def test_the_program_starts_and_ends_in_good_order(secrets: Path, page: bo
             assert (await client.get("session")).json()["signed_in"] is False
             await say(live, "hello")
             await hear(live, "state")
-            await until(lambda: guard.of("show"))
+            await until(lambda: guard.of("show"))  # its text was made in a thread
+            assert not _heaps_of_threads(program.pid)
             program.send_signal(signal.SIGTERM)
             async with asyncio.timeout(HANG):
                 assert await program.wait() == 0
