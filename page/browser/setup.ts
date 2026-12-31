@@ -1,5 +1,5 @@
 // A test gets a fake robot of its own, served with the built page as the real robot serves it.
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { SCENARIOS } from '../fake/scenarios.ts';
 import { FakeServer } from '../fake/server.ts';
 
@@ -101,8 +101,24 @@ export async function shows(page: Page, text: string): Promise<() => Promise<boo
 export const hold = async (page: Page, name: string) => {
   await holdMouse(page, name);
   await page.waitForTimeout(1150);
+  await expect(page.locator('.hold.holding')).toHaveCount(0); // a page that is late began to count later
   await page.mouse.up();
 };
+/**
+ * A press with the mouse that is short for the page however late the computer is: it is let go in the same moment, or
+ * after so many milliseconds by the page's own clock.
+ */
+export const tap = (button: Locator, after = 0) =>
+  button.evaluate(async (el, after) => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    const fire = (type: string, buttons: number) =>
+      el.dispatchEvent(
+        new PointerEvent(type, { clientX: left + width / 2, clientY: top + height / 2, buttons, bubbles: true }),
+      );
+    fire('pointerdown', 1);
+    if (after) await new Promise((done) => setTimeout(done, after));
+    fire('pointerup', 0);
+  }, after);
 /** A player that stands still at the first picture is not enough. */
 export async function plays(page: Page, least: number) {
   const video = page.locator('.shot video');
