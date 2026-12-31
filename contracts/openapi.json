@@ -1333,6 +1333,92 @@
     ]
    }
   },
+  "/api/v1/self-check": {
+   "get": {
+    "summary": "Get Self Check",
+    "description": "The self-check of the servos: how it goes on, or its last result. While it runs, ask once a second: it ends\nwhen no page has asked for 5 seconds.",
+    "operationId": "get_self_check_api_v1_self_check_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SelfCheck"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Start Self Check",
+    "description": "The robot tries all its servos by itself, which takes minutes. It must lie, and nobody may be in control.",
+    "operationId": "start_self_check_api_v1_self_check_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
+  "/api/v1/self-check/end": {
+   "post": {
+    "summary": "End Self Check",
+    "description": "Ends it in order: the robot lies down. To halt the robot, use Stop.",
+    "operationId": "end_self_check_api_v1_self_check_end_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
   "/api/v1/update": {
    "get": {
     "summary": "Get Update",
@@ -3020,6 +3106,99 @@
     "title": "RobotInfo",
     "description": "GET robot. What the robot does not have is absent."
    },
+   "SelfCheck": {
+    "properties": {
+     "running": {
+      "type": "boolean",
+      "title": "Running"
+     },
+     "doing": {
+      "type": "string",
+      "title": "Doing"
+     },
+     "left": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Left"
+     },
+     "takes": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Takes"
+     },
+     "time": {
+      "type": "string",
+      "title": "Time"
+     },
+     "ended": {
+      "type": "string",
+      "title": "Ended"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Notes"
+     },
+     "servos": {
+      "items": {
+       "$ref": "#/components/schemas/SelfCheckServo"
+      },
+      "type": "array",
+      "title": "Servos"
+     }
+    },
+    "type": "object",
+    "required": [
+     "running",
+     "doing",
+     "left",
+     "takes",
+     "notes",
+     "servos"
+    ],
+    "title": "SelfCheck",
+    "description": "GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first."
+   },
+   "SelfCheckServo": {
+    "properties": {
+     "joint": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "title": "Joint"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "servo": {
+      "type": "integer",
+      "title": "Servo"
+     },
+     "result": {
+      "type": "string",
+      "enum": [
+       "good",
+       "attention",
+       "not_checked"
+      ],
+      "title": "Result"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "joint",
+     "title",
+     "result",
+     "text"
+    ],
+    "title": "SelfCheckServo"
+   },
    "SensorInfo": {
     "properties": {
      "name": {
@@ -3516,6 +3695,9 @@
       "minItems": 3,
       "title": "Moved"
      },
+     "walked": {
+      "$ref": "#/components/schemas/Walked"
+     },
      "gripped": {
       "type": "boolean",
       "title": "Gripped"
@@ -3822,6 +4004,39 @@
     "title": "TiltCalibration",
     "type": "object"
    },
+   "Until": {
+    "properties": {
+     "number": {
+      "type": "integer",
+      "maximum": 9007199254740991.0,
+      "minimum": 0.0,
+      "title": "Number"
+     },
+     "unit": {
+      "type": "string",
+      "enum": [
+       "meters",
+       "radians",
+       "steps"
+      ],
+      "title": "Unit"
+     },
+     "amount": {
+      "type": "number",
+      "exclusiveMinimum": 0.0,
+      "title": "Amount"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "number",
+     "unit",
+     "amount"
+    ],
+    "title": "Until",
+    "description": "Where a walk ends by itself. The walking program decides that; a new walk has a new number."
+   },
    "UpdateResult": {
     "properties": {
      "t": {
@@ -4002,6 +4217,39 @@
     "title": "VideoState",
     "description": "GET video, and the answer of POST video and POST video/end."
    },
+   "Walked": {
+    "properties": {
+     "number": {
+      "type": "integer",
+      "maximum": 9007199254740991.0,
+      "minimum": 0.0,
+      "title": "Number"
+     },
+     "gone": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Gone"
+     },
+     "reached": {
+      "type": "boolean",
+      "title": "Reached"
+     },
+     "done": {
+      "type": "boolean",
+      "title": "Done"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "number",
+     "gone",
+     "reached",
+     "done"
+    ],
+    "title": "Walked",
+    "description": "How far the walk with this number is, by calculation: a foot that slips is not noticed."
+   },
    "Warn": {
     "properties": {
      "code": {
@@ -4110,6 +4358,20 @@
      "within": {
       "type": "number",
       "title": "Within"
+     },
+     "until": {
+      "$ref": "#/components/schemas/Until"
+     },
+     "leg": {
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,39}$": {
+        "type": "number"
+       }
+      },
+      "type": "object",
+      "maxProperties": 3,
+      "minProperties": 3,
+      "title": "Leg"
      }
     },
     "type": "object",

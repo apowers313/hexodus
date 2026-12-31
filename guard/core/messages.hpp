@@ -39,6 +39,14 @@ enum class Type : std::uint8_t {
   plan
 };
 
+// Where a walk ends by itself. The walking program watches that; the guard only passes it on.
+struct Until {
+  std::int64_t number = 0;
+  std::string unit;
+  double amount = 0;
+  bool operator==(const Until&) const = default;
+};
+
 struct Command {
   Type type = Type::hello;
   std::optional<std::int64_t> id;
@@ -49,8 +57,10 @@ struct Command {
   std::optional<std::array<double, 3>> velocity;
   std::array<std::optional<double>, 3> pose;            // height, roll, pitch
   std::vector<std::pair<std::string, double>> targets;  // wish: joint and angle
+  std::vector<std::pair<std::string, double>> leg;      // wish: the three joints of the one leg that moves alone
   std::optional<std::vector<std::string>> joints;       // motors_off
   double within = 0.1;
+  std::optional<Until> until;
   std::int64_t client = 0;
   std::string reason, text;
   std::optional<Party> by;

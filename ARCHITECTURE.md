@@ -262,7 +262,7 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 - *Camera apart from everything.* Its library is closed and brings private copies of common libraries.
 - *Lease and limits together.* Two programs could disagree about who drives.
 
-**The recorder** writes state and scans only while a servo holds and for one minute afterward, events always. It keeps at most 5 set-aside faults and stops below 2 GB of free space. A fault is a stop, or a lie-down from heat, battery or a missing temperature, that the guard decided by itself.
+**The recorder** writes state and scans only while a servo holds and for one minute afterward, events always. It keeps at most 5 set-aside faults and stops below 2 GB of free space, once giving up its oldest minutes does not help. A fault is a stop, or a lie-down from heat, battery or a missing temperature, that the guard decided by itself.
 The recordings are MCAP files of one minute in `/var/lib/rospider/recordings/`, each with the guard's `hello` at its start, so that it can be read alone; messages are JSON with a schema that common viewers read. `contracts/recording.json` holds the format number and every field; [a how-to](docs/how-to/recordings.md) says how to copy and read them. The number at the start of a name gives the order, whatever the clock says. `faults/<number>-<time>-<reason>/` holds
 the files of the last 10 minutes before a fault. Every 2 s the data is brought to the card, and a file without a proper end is repaired at the next start, so a power cut costs about the last 2 s. A damaged place inside such a file costs that portion of 2 s, unless it is the first one, which names the topics, or the length of a portion.
 A fault is set aside only when it was itself recorded, so faults on a full card do not push out older ones. Pictures are recorded by a program, not by the
@@ -275,7 +275,7 @@ recorder; `client/examples/record_pictures.py` is a short one that saves sets in
 - **Its cost has a limit.** `rospider-video` runs with one thread at the lowest priority, and rests after each picture for as long as it worked: never more than half of a core, and at most 15 pictures a second. If the computer is slower, or the camera, the video has fewer pictures and the right length.
 - **Every 2 s one closed portion that can be played alone is brought to the card.** After a power cut the recorder finishes the file at its next start; about the last 2 s are lost.
 - **A camera that drops out does not end it.** The last picture stays until the next one comes.
-- **Space.** Pictures and videos never take what the recordings of the robot's data may still need, nor the last 2 GB: then they are refused with `no_space`, or the video ends.
+- **Space.** Pictures and videos never take what the recordings of the robot's data may still need, with 32 MiB for its next minutes, nor the last 2 GB: then they are refused with `no_space`, or the video ends.
 - **Names** are `picture-000012-20261230T211405Z.jpg` and `video-000013-20261230T211500Z.webm`: a number that gives the order, and the time in UTC, or `no-date` while the clock is not set.
 - If the camera, the encoder or the socket fails, the recording of the robot's data goes on.
 
@@ -308,12 +308,12 @@ Every program has its own system account. Of our own programs only the two host 
 | Program | Always on | May open | Network | If it dies |
 |---|---|---|---|---|
 | guard | yes | control board port | none | Servos finish at most 100 ms of motion and hold. Restarts in about 1 s, sends nothing, disarmed |
-| motion | yes | nothing | none | While the robot moves: the ending is played, stop is latched. While it stands: walking is refused. Restarts |
+| motion | yes | nothing | none | While the robot moves: the ending is played, stop is latched. While it stands: walking is refused. Restarts, also when it hangs: after 10 s |
 | web | yes | certificate key, hashes of the password and the keys, the codes of the first setup | one port; one plain page on the robot's own Wi-Fi | Its clients lose the lease, so the robot settles; restarts |
 | ros-bridge | yes, can be switched off | nothing | private network with loopback only | ROS clients lose the lease; restarts |
 | camera | yes, idle without a viewer | camera, GPU | none | No pictures for up to 30 s |
-| lidar | yes | lidar port | none | No scans for up to 10 s |
-| recorder | yes | its own folders | none | A gap in the recording; a video ends, readable up to about 2 s before |
+| lidar | yes | lidar port | none | No scans for up to 10 s; when it hangs, 30 s more |
+| recorder | yes | its own folders | none | A gap in the recording; a video ends, readable up to about 2 s before. When it hangs, it is started again after 30 s |
 | mcp | started by systemd for each connection of the assistant (12.4) | its key for `web` | none, over the SSH session | The assistant loses the lease |
 | setup service | at start only, then ends: applies the setup file, then picks and mounts the release (the good one, or once the one on trial), links its units, lets systemd read them and starts them | everything; reads the setup file (13.1) | none | Our programs do not start; SSH works |
 | network service | from the start until the robot has a password and is in its Wi-Fi, and on request (13.4) | everything; takes three requests | the robot's own Wi-Fi, while there is no password | systemd starts it again; the network it had set up is taken back |
@@ -433,6 +433,9 @@ RestartSec=200ms
   needs `AF_NETLINK` is part of trial 6. The two host services are exempt, because they mount, download and restart. A test checks this.
 - Without the second `Bind` line the programs could not write to the host's log [S1].
 - The guard feeds its watchdog after each finished round, **also when the control board is silent**. Restarting the guard would not cure the board and would lose the reason.
+- `web`, camera, lidar and recorder feed one of 30 s, and the walking program one of 10 s, each from the loop that does its work. A gait that hangs would otherwise keep the only place at the guard for ever, and nobody could walk. What the guard does meanwhile is the same as when the program ends: it plays the
+  ending and latches the stop, or holds the robot as it stands. In 28 minutes of recordings from the robot (2026-12-30 and 31, 7 of them moving) at most three plans in a row were late, 0.1 s; full load for 30 minutes (trial 7) has not been tried. The ROS bridge has none: how long `ros2 launch` needs on the Nano is not measured ([later](docs/later.md#to-measure-on-the-robot)).
+- `tests/host/test_units.py` holds every line of the units that keeps a promise, with its reason.
 - systemd also feeds the computer's hardware watchdog, where one exists, so that a hung computer restarts.
 - Access to the serial port is given by account, set by a udev rule (udev names devices when they appear). A device list in the unit file may stop working when a cable is
   replugged and the device gets another number (inferred).
@@ -652,7 +655,7 @@ sequenceDiagram
   else GPU reports an error
     L-->>C: same call on the CPU, computed by cpu
   end
-  C-->>R: number 413, time of the picture, features, "cuda" or "cpu"
+  C-->>R: number 413, time when the picture arrived, features, "cuda" or "cpu"
   Note over C: a set arriving meanwhile replaces the waiting one
 ```
 
@@ -849,13 +852,13 @@ stateDiagram-v2
    A stop from a page or K1 replaces every older one; a weaker one, from a program or the guard, does not replace theirs. Every Stop halts a lie-down, whoever stopped the robot before.
 6. **A latched stop survives a restart of the guard**; it is kept in memory in `/run/rospider/guard`, where only the guard can write. After a restart of the computer, section 9.5 applies.
 7. **A servo that let go from heat** comes back by itself when cooler (read). Until a person arms again, its target is kept equal to its measured position, so it does not jump.
-8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed or a pose is refused with
+8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed, a pose or a leg is refused with
    `wrong_posture` unless the posture is `standing`. Arm and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, the lock of the update service included.
 9. **A joint found outside its limits**, as when other software left it there or a calibration is narrower, comes inside only by standing up or lying down, whether asked for or not. It starts where it is and takes the whole time of the first stored pose, never faster than its own speed. Arming accepts it only when the posture is `lying`: from there a limp robot can stand up but has nothing to lie down for. Until it is inside, every other movement is refused with `outside_limits` and the joint named. A Stop holds it on the way.
 10. **What a page orders is silent; every other movement from rest is announced by a sound**, listed in 10.4. Arming stays silent too, because it moves nothing.
 11. **Before the body sinks, every foot is where the first pose of `lie_down` has it.** A walk leaves feet up to 6 cm away. Dragged there under load, two opposite feet could catch, carry the whole robot
     and hold a knee back (seen in the simulator, at a friction of 0.7 and more). So the guard first levels the body while every foot stays where it stands, then lifts the feet over one by one, the farthest first: 0.4 s each, 2.4 s for all six.
-    Feet within 1 cm are not lifted. A joint farther from its target than `blocked_at` counts where it is found, because its foot may be braced against the floor. It works this out from the `leg` entries of the robot file and needs no walking program. A foot is lifted only when the others hold the middle of the body at least 4 cm inside their edge.
+    Feet within 1 cm are not lifted. A joint farther from its target than `blocked_at` counts where it is found, because its foot may be braced against the floor. If it was read before 0.2 s had passed since the lie-down began, it may have been on its way: it is read again first, or its old place would throw it back. It works this out from the `leg` entries of the robot file and needs no walking program. A foot is lifted only when the others hold the middle of the body at least 4 cm inside their edge.
     A leg with a motor that is off or silent does not count and does not step; a foot that must stay down because of that is drawn in over the floor and may still catch. A Stop holds the robot at once, also with a foot in the air.
 12. **Standing up ends with the arm.** While its motors were off it may have sunk, in front of the lidar for example. Once the body is up, the guard plays `rest_limb` at no more than half the speed of each joint, if a joint of it is farther from there
     than its `keep_within`. The same rules hold as for the rest of the stand-up: `keep`, Stop, and an empty wish. `posture` is `standing` already. It does not happen when a servo of the arm is off, or the robot has no `rest_limb`.
@@ -958,9 +961,12 @@ What another robot's sensor reads is not known. The limit stays the same: the ou
 
 **The page does not measure joints.** Until 2026-12-31 its owner could turn every joint by hand to both ends and into a drawn pose. That gained one degree at most, could only narrow the ranges, and looked like a step somebody must take. Ranges and zero points measured
 on a terminal (`tests/robot/first_contact.py`) can still stand in `calibration.toml`, for single joints or all. They count only inside the ranges of the robot file; a zero point further from it than the tolerance named there (0.02 rad) is refused, because a wrong one would
-move the real limits. A file that is damaged, so that it cannot be read or does not even begin with its format, counts as none, and the system check names it (record [0024](docs/decisions/0024-the-power-switch-is-the-way-off.md)). A wrong value in a readable one is a mistake in the settings like any other, and the robot does not move (13.2).
+move the real limits. A file that is damaged, so that it cannot be read or does not even begin with its format, counts as none, and the system check names it (record [0024](docs/decisions/0024-the-power-switch-is-the-way-off.md)). A wrong value in a readable one is a mistake in the settings like any other, and the robot does not move (13.2). **Set level** is then refused and names the mistake: writing the file anew would lose what the owner put there.
 
 For each such joint the file also holds the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most and the range only inward. This catches most exchanged servos. Without such joints nothing is compared.
+
+**The self-check of the servos** (record [0023](docs/decisions/0023-the-robot-checks-its-servos-and-corrects-nothing.md)) needs no hands. `selfcheck` runs inside `web`, but moves the robot as an ordinary program: its own connection of the kind `program`, the lease, wishes, `stand` and `lie_down`. So every rule of the guard holds, and pages see who is in control. It adds rules of its own, all stricter: it turns back when a joint is 6 degrees behind,
+and sends a Stop when the body tilts by 8 degrees while a leg moves or a foot finds no floor. It ends by lying down when a servo is warm or silent, or when no page has asked for its progress for 5 s. It stores nothing but its report (`/var/lib/rospider/web/self-check.json`, written in one step).
 
 ### 10.6 What stays unsafe
 
@@ -1023,7 +1029,7 @@ Rules every driver obeys, checked by a shared test set:
 - Readings are sent one after another, each after the last answer, so Stop never waits behind a row of them.
 - **Backlog brake.** New moves are held back until the last reading of the round before has been answered. The board works in order, so an answer proves
   that earlier moves were carried out (read in the published firmware; trial 1). At most one round can wait in the board. A round that is
-  short of time drops a reading before it skips moves. An answer that is lost holds moves back for its own time only, about 15 ms: a robot that froze in mid-step would make up the whole way in one jump
+  short of time drops a reading before it skips moves. A set of targets that is replaced while it waits, by the next round or by a Stop, never leaves; the next one then gets the time of as many rounds, up to 100 ms, so no joint is asked to go faster. An answer that is lost holds moves back for its own time only, about 15 ms: a robot that froze in mid-step would make up the whole way in one jump
   when answers return. So while every answer is lost, moves go out without proof, until the guard stops the robot after a little more than 1 s (10.4).
 - **One press of button K1 is one Stop**, whichever of its reports arrives first: pressed, held, released or click.
 - **`supply` is worked out here**, because the signs differ from board to board. On the ROSpider, about 3.4 V without IMU data means that the board runs from USB alone.
@@ -1234,7 +1240,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `take` | `seen`, `from_other`? (page), `name`? (a new name for this connection; not for page and assistant). The result carries `lease`, after settling if somebody else had it |
 | `release`; `keep`, `stand` | `lease`; `lease`, `seen` |
 | `arm` | `lease`, `seen` |
-| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`? |
+| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`?, `leg`? |
 | `lie_down` | `seen`, `lease`? (a page may leave it out when nobody is in control) |
 | `motors_off` | `seen`, `joints`?, `code`?. Without `code` the result gives `code`, `joints` and `drops` (whether the body will fall), and nothing happens |
 | `clear_stop` | `seen`. The result carries a new `lease` |
@@ -1242,7 +1248,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `stop` | `reason`?; on `web.sock` also `by`?, for a Stop that came over HTTP |
 | `try_chime` | `notes`: a list of [when it begins, hertz, seconds]; plays them once. Only `web` may, for a signed-in page. `not_supported` with `sounds = false`, `busy` while a chime of the robot plays |
 | `show` | `text`: at most 18 ASCII characters for the second line of the robot's display. The guard writes the first line, the state, itself, and clears the second when this connection closes |
-| `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`? |
+| `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`?, `walked`? |
 
 - **Who speaks.** On `ros.sock` the kind is `ros`, on `watch.sock` `program`. Where a name is left out, the kind stands for it.
 - **When the result comes.** At once, when the command is accepted; how a movement goes on is told by the state and by events. Four wait: `take`, until a former holder's movement has settled; `arm`, `clear_stop` and `lie_down` with limp servos, until all joints have answered; `allow_assistant`, which does everything in one step: it ends any lease, arms and hands the new lease to the assistant, and is refused for the same reasons as `arm`.
@@ -1275,6 +1281,12 @@ A `result` that says `ok: false` carries `error` and, where they apply, `part` a
 Arming forgets the targets of earlier wishes, so an old movement never comes back. From then on a joint not named keeps the target that arming gave it (10.3, rule 2), and a part of the pose not named stays as the body has it.
 `within` (0.033 to 0.5 s, default 0.1) is the time in which motion brings the joints to their targets, in a straight line and never faster than a joint's own speed.
 
+**A walk with an end of its own** is a wish with `until`: `{"number":7,"unit":"meters","amount":0.5}`. The unit is `meters` (length of the way), `radians` (angle turned) or `steps` (in one step every leg moves once); the amount is above 0, and the direction is that of `velocity`. The walking program ends the walk there (11.5). The guard passes `until` on, and `walked` back in the state: `number`, `gone` in the same unit, `reached`, and `done` once the feet are at rest.
+The client repeats the wish as for every walk until it reads `done` with its number, so silence, lease, Stop and all limits hold unchanged. A new walk has a new number; the same number goes on with the walk before. Then the client sends a wish without `until`.
+
+`leg` names the three joints of one leg, with their angles: that leg moves alone and slowly while the others stand. It is for the self-check. It follows the rules of a pose (the robot must stand), and its angles the limits of joints and of pairs; together with a speed it is refused with `not_supported`. Unlike a pose it is not kept: as soon as a wish does not name it, or no wish comes, the foot goes back to where it stood.
+The guard learns nothing new for it. Every plan on the way is checked as ever and ends with six feet on the floor, so silence and Stop put the foot down within a second. `legged` sends such a foot at most 4 cm below the floor; what presses too long is stopped as a blocked joint. An own gait may ignore `leg`; then nothing moves.
+
 **A path never crosses a socket to the guard.** Whoever sends it steps through it and sends, 10 to 30 times a second, the point that lies `within` ahead. So silence stops a path like everything else.
 
 **One connection for each client.**
@@ -1298,6 +1310,7 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 - Values per joint, as arrays in the order that `hello` gives: `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`. Limits and targets use angles corrected by the calibration, everywhere outside the driver.
 - `gripped`: the gripper holds something, as motion last reported it; false when it is limp.
 - `moved`: `[x, y, turn]` since the guard started, summed from `velocity_estimate`.
+- `walked`: how far the last walk with `until` is, as the walking program says; absent before the first one.
 - `cannot`: a map from an action refused now to its error code, for example `{"stand":"locked_hot"}`, filled by the same function that refuses the command. The actions are `arm`, `walk`, `pose`, `joints`, `stand`, `lie_down`, `motors_off`, `clear_stop` and `lock`. It is answered as for a client that is in control and has armed, so `no_lease`, `held_by_other` and `not_armed` never stand here; the holder says that. Python package, ROS and the assistant's tools leave out `motors_off`, `clear_stop` and `lock`, because they may not ask for these at any time.
 - `counters`: rounds late, longest round, plans missed, plans refused, readings failed, bad checksums, messages skipped. The longest round includes its waiting: about 33.5 ms is normal at 30 rounds a second (measured on a robot, 2026-12-31).
 - `lost`: per joint, the readings that its servo left without an answer while it had power, since the guard started.
@@ -1337,6 +1350,8 @@ class Wish:                            # complete: joints a client left out are 
     pose: tuple[float, float, float]   # height, roll, pitch; nan: not asked for since arming, keep what the body has
     joints: Mapping[str, float]
     within: float
+    until: Until | None = None         # where the walk ends by itself: number, unit, amount. A gait need not look at it
+    leg: Mapping[str, float]           # three joints of one leg that moves alone; empty: all stand
 @dataclass(frozen=True)
 class Plan:
     first: JointVector                 # target for the coming round
@@ -1345,6 +1360,8 @@ class Plan:
     velocity_estimate: tuple[float, float, float]     # what the body probably does, for odometry
     done: bool                         # the wish is reached and no target changes any more: Moving becomes Ready
     gripped: bool = False              # the gripper holds something
+    coasts: float = 0.0                # seconds: a wish without speed now would lead so much farther, at this velocity_estimate
+    steps: int | None = None           # that every leg has made since the walk of this Wish.until began. None: not counted
 
 class Body(Protocol):
     """No clock, files or sockets. After reset(), the same sequence of calls gives the same sequence of plans."""
@@ -1367,6 +1384,9 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
   The gait chooses the times of the ending, within `end_by`, and fills in the legs. In `legged` the arm waits, at most 0.4 s, while the feet come down at the end of a walk, because it could move the center of mass off the feet that carry.
 - **`rospider_os.motion.check`** is the test our gait must pass; the function `check` raises `GaitFailed`. It runs on any `Body`, for the robot of the settings or the one given:
   limits; every round of every ending, played from the first and from the second target (feet that are down stay down and do not slide, lifted ones come down, the center of mass stays above them, and the body does not tilt, rise or sink suddenly); each direction of walking, with `velocity_estimate` compared to the way of the feet; every joint of a wish. A pose whose parts are each in range but which the legs cannot reach is led by the gait to the nearest one they can; `check` tests this too. The command also says how long a plan takes on the computer it runs on.
+- **Distance, angle and steps** (`Wish.until`) are ended in one place for every gait, by the class `Order` of the walking program. It sums `velocity_estimate` as the guard does for `moved`, so speeding up and slowing down count, and gives the gait a wish without speed in the round that brings the end nearest to the goal: half a round of walking off at most, 2.5 mm at 0.15 m/s and 0.5 degrees at 0.5 rad/s.
+  Steps are counted by the gait, because only it knows them: `legged` lets a leg that has made all of its steps stay down, so that the walk ends with every leg having moved equally often. With a gait that leaves out `steps` such an order ends at once, not reached. An order also ends unreached when nothing moves for 1 s, or the guard takes the speed away.
+  **A foot that slips is not noticed.** In the simulator the body came 0 to 7 % less far than calculated, and turned by up to 3 degrees on a straight way of half a meter (measured in the simulator, 2026-12-31). For a real robot this is not measured.
 - **While the robot settles** (`end_by` is given) the wish has no speed, and its joints are those where the ending leaves them. In the last round of an ending the guard asks for no plan, because none could be at rest in time.
 - The first `Body` is `legged`: one clock for all legs, one family of gaits that runs smoothly from "one foot in the air" to "three feet in the air", never fewer than three feet on the
   floor, first target speed 0.15 m/s, acceleration at most 0.8 m/s2.
@@ -1425,7 +1445,7 @@ All parts belong to one exposure; their bytes follow in this order, at most 8 Mi
 | `scan` | `raw`, 32-bit floats: first `count` distances in meters, then `count` strengths. `first_angle` and `step` are radians, counterclockwise from ahead; a missing direction is "not a number". The rays stand in the order of measuring: `taken` is the first ray, and `seconds` is the time to the last. So `step` is negative for a lidar that turns clockwise, like that of the ROSpider, and `count` may differ from scan to scan |
 | `sound` | reserved for microphones |
 
-- The first answer on a connection also carries `lens` for each kind of picture: `fx`, `fy`, `cx`, `cy`, `distortion`. The camera program delivers depth laid over the color picture as a lens without distortion would show it, so the `distortion` of `depth` is five zeros also when that of `color` is not. All numbers are little endian. The clock is that of 11.4.
+- The first answer on a connection also carries `lens` for each kind of picture: `fx`, `fy`, `cx`, `cy`, `distortion`. The camera program delivers depth laid over the color picture as a lens without distortion would show it, so the `distortion` of `depth` is five zeros also when that of `color` is not. All numbers are little endian. The clock is that of 11.4. `taken` of a camera picture is the moment when the picture reached the computer: exposure, depth and transfer lie before it, and how long they take is not measured.
 - **A new sensor** is a new program with this socket, its folder (13.3) and a `[[sensor]]` entry in the robot file. A new *kind* that is not a table also needs one converter in the bridge and one panel in the page.
 - **An owner's own sensor goes in through ROS**, beside the bridge in the ROS network. Then ROS programs see it, and page and Python client do not. Web, bridge and recorder read the list of sensors from the joined settings, not from fixed names.
 - Sound will return every block after number N that is still held, not the newest. This is an exception to rule 7 and is built with the first microphone.
@@ -1548,12 +1568,14 @@ the Zenoh transport lacks them.
 | `diagnostics` | topic | `diagnostic_msgs/DiagnosticArray`: the guard's counters and lost answers per joint; `computer` with the values of `GET meters`, except those of card, network and sensors, which this program cannot see. Measured only while somebody listens | 1/s | ROS default | ros-bridge |
 | `take_control` | service | `rospider_msgs/TakeControl`: name in; ok, reason, holder out | -- | default | ros-bridge |
 | `release_control`, `arm`, `stand`, `lie_down`, `stop` | service | `std_srvs/Trigger` | -- | default | ros-bridge |
+| `walk` | action | `rospider_msgs/Walk`: velocity, and one of meters, radians and steps in; how far it went out | feedback 10/s | default | ros-bridge |
 | `limb_controller/follow_joint_trajectory` | action | `control_msgs/FollowJointTrajectory` | feedback 10/s | default | ros-bridge |
 | `gripper_controller/gripper_cmd` | action | `control_msgs/ParallelGripperCommand` | feedback 10/s | default | ros-bridge |
 
-- **Only two types are ours**, `ControlState` and `TakeControl`. A released type is never edited; a changed one gets a new name.
+- **Only three types are ours**, `ControlState`, `TakeControl` and the action `Walk`. A released type is never edited; a changed one gets a new name.
 - **The bridge plays `follow_joint_trajectory` and `gripper_cmd`** by stepping through the path, and merges them with `cmd_pose` and a fresh `cmd_vel` into one wish. When `cmd_vel` goes silent, velocity is left out. A path that is too fast for a joint is refused before it starts.
-  ROS does not tell the bridge that the program behind an action has died; such a path runs to its end unless it is canceled or the robot is stopped. When the lease ends, for any reason, the bridge ends both actions with an error and drops their paths; it accepts a new one only while it holds the lease. `gripper_cmd` reports `gripped` as `stalled`. The two actions exist only when the robot has an arm or a gripper.
+  ROS does not tell the bridge that the program behind an action has died; such a path runs to its end unless it is canceled or the robot is stopped. When the lease ends, for any reason, the bridge ends all actions with an error and drops their paths; it accepts a new one only while it holds the lease. `gripper_cmd` reports `gripped` as `stalled`. The two actions for the arm exist only when the robot has an arm or a gripper.
+- **`walk` takes the place of `cmd_vel`** until its end (`until`, 11.4), beside paths of the arm and `cmd_pose`. A `cmd_vel` or a newer goal ends it as `replaced`, a cancel lets the robot come to rest. A goal that makes no sense or takes more than 10 minutes fails with a sentence. Like a path it goes on when only the program behind it has died. Nav2's own actions for a distance and an angle know neither steps nor walking sideways.
 - **All ROS programs together are one client.** `cmd_vel` is obeyed after `take_control`. When two programs send `cmd_vel` within one second, the bridge refuses both and says why. A program that only announces the topic does not count.
 - A `cmd_vel` with a time stamp older than 0.3 s, a `cmd_pose` older than 0.5 s, or one in the future, is dropped, with a hint about clocks. Why a wish was refused, with the range allowed, stands in the log and for 5 s in `diagnostics`. The bridge adds the round number it received to this and to services without fields, so the rules of freshness and silence hold as for everybody, and it sends `keep`. It works out its own offset between the robot's clock and wall-clock time, on the robot and on a laptop.
 - **There is no service to clear a stop, none to turn off the motors, and no topic for raw joints.** ROS does not say who calls, so these stay with the page.
@@ -1630,7 +1652,8 @@ class Control:
     # 1 WAIT
     def stand(self) -> None: ...
     def lie_down(self) -> None: ...
-    def walk(self, forward: float = 0, left: float = 0, turn: float = 0, *, seconds: float) -> Moved: ...
+    def walk(self, forward: float = 0, left: float = 0, turn: float = 0, *, seconds: float | None = None,
+             meters: float | None = None, radians: float | None = None, steps: int | None = None) -> Moved: ...    # one of the four
     def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None: ...
     def move_joints(self, joints: Mapping[str, float], *, seconds: float) -> None: ...   # longer if a joint would be too fast
     def follow(self, path: Sequence[tuple[float, Mapping[str, float]]]) -> None: ...      # refused before it starts if too fast
@@ -1647,6 +1670,8 @@ class Control:
 - While the robot stands still, control stays for 5 minutes after the last command of the program. **One background thread receives and sends `keep` ten times a second. It never sends a movement.** A program that dies loses control at once, because its connection closes.
 - **Interrupting a waiting call** (Ctrl-C, a notebook's stop button): the package repeats the zero wish until the robot is at rest, at most 2 s, then raises `KeyboardInterrupt`; control stays. During `stand()` it sends one empty wish; the robot then holds where it is, and its posture is `other`.
   `lie_down()` and a pose that has begun are finished; `stop()` ends them.
+- **`walk` ends after a time, a way, an angle or a number of steps.** `estimated` in its answer is calculated from the movement of the legs; feet that slip are not noticed. No amount, two, zero, one without end, or a speed that does not lead there raises `ValueError`; a walk of more than 10 minutes at the asked speed raises `OutOfLimits`. That is as long as a permission of the assistant, and the most that `lie_down_after` allows. Steps count with the longest cycle, 2.4 s, so at most 250.
+  A walk that ends early raises as before, and `moved` of the error says how far it came, without the last centimeter or two of coming to rest. When the gait cannot go on, the code is `walk_ended`.
 - End a `drive` loop with `walk(seconds=0)`: it returns when the robot is at rest and keeps control. When streaming a path, send the point that lies `within` ahead, or the joints lag by that time.
 - Leaving the `with` block, or `release()`, gives control back. `lie_down()` returns normally although control ends with it; leaving the block afterward is silent, and standing up again needs a new `control()`.
 - `control()` again on the same `Robot` gives a new `Control` and ends the old one; the robot settles first. When the holder has the same name and computer, the message of `HeldByOther` says "an earlier connection of this program".
@@ -1701,6 +1726,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `POST settings/battery-warning` | below which charge the robot warns, `{"percent":10}`; counts from the next start | page |
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
 | `POST calibration` | stores the tilt sensor's rest values; refused unless stopped with motors off | page |
+| `GET self-check`; `POST self-check`, `self-check/end` | how the check of the servos goes on, or what the last one found; start it (lying, nobody in control); end it in order | page |
 | `GET update`; `POST update/check`, `install`, `go-back`, `restart`, `power-off` | state of releases; look for a new one; the actions of section 15.1 | page |
 | WebSocket `live` | In: the messages of `web.sock` (11.4) and three of its own (below): take with optional `from_other`, release, allow_assistant, arm, keep, wish, stand, lie_down, motors_off, clear_stop, stop. Out: hello, round, state, event, result | page or key; who may send what is in 10.1 |
 | WebSocket `sensors/{name}` | the request line of 11.6; the answer is one text message with the line and one binary message per part | page or key |
@@ -1750,7 +1776,7 @@ and has the same restrictions as every program. The socket unit has `MaxConnecti
 | `get_meters` | How computer, sensors and programs are doing, one value a line, by the names of `GET meters` | -- |
 | `look_around` | Nearest distances in eight directions, without the robot's own parts; backward "not known" | lidar absent |
 | `request_control(reason)` | Asks on every open page; waits up to 60 s | the owner does not allow it, or no page is open |
-| `move(forward, left, turn, seconds)` | Sound, then at most 10 s of walking; speeds in meters and degrees a second. Says when the robot was slowed down to its limit; reports the *estimated* distance as an estimate | no permission, not armed, stopped |
+| `move(forward, left, turn, seconds or meters or degrees or steps)` | Sound, then at most 10 s of walking; speeds in meters and degrees a second. What would take longer is refused before it begins; at most 12 steps. Says when the robot was slowed down to its limit; reports the distance as calculated, not measured, also after an early end | no permission, not armed, stopped |
 | `posture("stand" or "lie_down")` | As named | the same |
 | `release_control` | Gives control back | -- |
 | `stop(reason)` | Stop | never |
@@ -1783,7 +1809,7 @@ country = ""                         # two letters; empty: only channels allowed
 
 The setup service reads it at every start, before the network and our programs:
 
-1. **Check all of it, then apply all of it or nothing.** A mistake, an unknown name or a damaged file changes nothing: what was applied before stays in use. On a first start that means the setup in a browser, as without a file. The Wi-Fi comes first, because the network tool may still refuse it. After that only a full or broken card can stop the applying in the middle: the result then says "only in part", and every start tries again.
+1. **Check all of it, then apply all of it or nothing.** A mistake, an unknown name or a damaged file changes nothing: what was applied before stays in use. On a first start that means the setup in a browser, as without a file. A partition that is not found counts as a missing file. The Wi-Fi comes first, because the network tool may still refuse it. After that only a full or broken card can stop the applying in the middle: the result then says "only in part", and every start tries again.
 2. **Apply.** The password is kept as a hash; the certificate and the assistant's key for `web` are made here; SSH keys and Wi-Fi go to the host. An empty password or a missing line changes nothing. A listed key is let in, and a key taken off the list is not. A new password signs out every browser.
 3. **Erase.** First the results are safely on the card. Then both passwords are overwritten, the file is written again without them, and other files a text editor left on this partition are deleted. A power cut at any point leads to the same steps again at the next start.
 4. **Tell.** `result.txt` beside the file, the robot's display and the system log say "applied" or name line and reason, never the text of the line. A Wi-Fi that could not be joined is told in `result.txt` and on the display, with the reason. `result.txt` also holds the robot's name and the certificate's fingerprint; the certificate lies beside it. The display shows the name too.
@@ -1917,7 +1943,7 @@ While `web/password` is missing, `web` answers nothing but the setup: no state, 
   cut leaves the robot either new or set up. If it cannot join, its own Wi-Fi comes back with the same code, and the page says why. The password is then kept in memory as a hash.
 - **Later**, a signed-in page can have the robot join another Wi-Fi, with all motors off. The update service's lock at the guard (15.1) holds meanwhile, so nobody can make it stand up. When it cannot join, the earlier network returns.
 
-`network.sock` is the only door from `web` to this. It takes three requests, `networks`, `set_up` and `join`, one per connection, and no other field than the setup file could hold; the same code checks both. `set_up` is refused once there is a password, `join` before.
+`network.sock` is the only door from `web` to this. It takes three requests, `networks`, `set_up` and `join`, one per connection, and no other field than the setup file could hold; the same code checks both. `set_up` is refused once there is a password, `join` before. `web` lets at most 4 requests wait for the network service and refuses more with `busy`.
 
 ```json
 {"t":"set_up","password":"four long words here","network":"Home","wifi_password":"only an example"}
@@ -1939,7 +1965,7 @@ An older host has no `network.json`: `web` then has nothing to set up, and says 
 | Certificate | Made on the robot for its name. The browser warns at the first visit. The owner copies the certificate over SSH, or from the card, and installs it, and the warning does not return; or compares the fingerprint the browser shows with the one read over SSH or in `result.txt`. The key that signed it is deleted at once, so it can sign nothing else. It is valid for 825 days, the most Apple's systems accept, counted from the release's date if the clock is behind it. The system check tells 60 days before the end; a start in the last 30 days, or with a new name, makes a new one, and the browser warns once more |
 | Plain HTTP over the network | Only the one setup page on the robot's own, encrypted Wi-Fi, whose password was on the display. Not offered anywhere else (record [0010](docs/decisions/0010-web-access.md)) |
 | Password | One, for the owner; no user names, no roles. None until the owner chooses it (13.4), and without one nothing can be signed in to; at least 15 characters, no other rules; stored as a slow salted hash: `scrypt` from Python's standard library with N=2^14, r=8, p=5, which needs 16 MiB [S9]. One check at a time for the whole robot, in a thread of its own; a few may wait, the rest are refused with `busy`. 10 attempts a minute per address, for IPv6 from outside the robot's own networks per /64; this slows new sign-ins only, never a browser that is signed in, so nobody can take Stop away |
-| Many connections | `web` keeps at most 200 open. When one more comes, one that has not signed in is closed: the oldest one of the address with the most, where addresses with up to 6, as many as a browser opens, count alike and an IPv6 /64 is one address; then one of a program. A signed-in page is never closed for that |
+| Many connections | `web` keeps at most 200 open, and of these at most 120 that have not signed in, because each of those can make it hold half a MB. When one more comes, one that has not signed in is closed: the oldest one of the address with the most, where addresses with up to 6, as many as a browser opens, count alike and an IPv6 /64 is one address; then one of a program. A signed-in page is never closed for that |
 | Signed-in browsers | A random value in a cookie (`HttpOnly`, `Secure`, `SameSite=Strict`), stored on the robot as a hash with the computer's name. It ends 90 days after its last use and never while its page is open. A sign-in works also when the cookie cannot be stored, for example on a full card; it then lasts until `web` restarts |
 | What the page leaves in a browser | A manifest, so that it can be installed, and a service worker that keeps no file. When the robot does not answer within 5 s, the worker shows a page of its own that says so and goes on when the robot is back. The page itself always comes from the robot, so an old one cannot drive a newer robot. A tab that was kept open or frozen compares its own script with the one the robot serves now, and loads itself anew before it takes control. The manifest is answered by `web` with the robot's name. The rule `default-src 'self'` covers both files. [How to take the worker away](docs/how-to/release.md#take-away-the-program-that-the-page-leaves-in-browsers) |
 | New or forgotten password | Changed in the page's settings, which signs out all other browsers; or set with the setup file, which signs out every browser. The page closes those connections at once; if one of them was in control, the robot settles as after a lost connection. It does not change the program key or the assistant's key |
@@ -2049,6 +2075,7 @@ src/rospider_os/         one Python package
   tomlfile.py  paths.py  clock.py
   motion/          Body, legged, leg geometry, Limb, check, program loop
   lidar/  recorder/  mcp/
+  selfcheck/       the robot tries its own servos: course, judgment, what the floor says about the legs
   web/             FastAPI server, system check
   sim/             simulated board, servo model, body in MuJoCo, faults
 client/            rospider_client, published on its own; examples/
@@ -2078,7 +2105,7 @@ through the import rules of section 5, not through repositories. `client/` and `
 - `boards/jetson-nano/` holds the kernel's version, patches, settings and build script, and `card/`, the description from which `mkosi` makes the complete system (record [0020](docs/decisions/0020-the-card-described-by-files.md)). The kernel's source is downloaded, not copied into the repository. NVIDIA's files are downloaded from NVIDIA by whoever builds the card, because they are not ours to pass on.
 - No robot is set up by hand. Test: a card made from nothing by the script starts and passes `tests/board/`.
 
-**Taken from others:** systemd, OpenSSH, ROS 2 with its standard messages, `robot_state_publisher`, FastAPI, uvicorn (which also does HTTPS), Pydantic, numpy, the MCP Python package, `mcap` (recording format), MuJoCo, `libvpx` (video encoder, BSD license), React, one C++ JSON header, scikit-build-core, Playwright.
+**Taken from others:** systemd, OpenSSH, ROS 2 with its standard messages, `robot_state_publisher`, FastAPI, uvicorn (which also does HTTPS), Pydantic, numpy, the MCP Python package, `mcap` (recording format), MuJoCo, `libvpx` (video encoder, BSD license), React, Babylon.js (the model of the robot on the page; Apache-2.0, Copyright 2023 The Babylon.js team), one C++ JSON header, scikit-build-core, Playwright.
 **Written here:** what section 6 lists. Counted at the first release, without tests, data and contract files: about 26,000 lines including the simulator, and 10,000 for the page.
 
 **Not used, and why:** `ros2_control` (record [0001](docs/decisions/0001-guard-outside-ros.md)); the two public lidar drivers (record [0018](docs/decisions/0018-own-lidar-reader.md)); a message broker, a database, a web proxy, a container engine on the robot: nothing needs them.
@@ -2112,7 +2139,7 @@ The two GPU driver trees are fetched from the account of the volunteer project t
 **The simulated board has two bodies.** A servo model alone, for speed: 25 ms before anything moves, 20 ms lag, 3.3 rad/s at most, and a stop 0 to 3 counts short of the target. All but the speed was fitted to a robot with its feet in the air. And MuJoCo, with lidar and camera, for walking. Its answers are compared with recordings of the real board from trial 1. A simulator proves
 timing and logic; it does not prove that the real robot stands.
 
-**No test there passes or fails by how fast the computer is** ([how](CONTRIBUTING.md#tests-do-not-measure-the-computer)). A run that failed while the build machine itself was late by more than one round, as the simulator measures it, is repeated; after three such runs the test counts as not checked, and the output says so. Times that the robot must keep are measured on the robot: `tests/board/check.py` and `tests/robot/key_to_servo.py`.
+**No test there passes or fails by how fast the computer is** ([how](CONTRIBUTING.md#tests-do-not-measure-the-computer)). A run that failed while the build machine itself was late by more than one round, as the simulator measures it, is repeated; after three such runs the test counts as not checked, and the output says so. Two things always count, because no delay explains them: a target that breaks a limit in itself, and a program that ended by its own mistake. Times that the robot must keep are measured on the robot: `tests/board/check.py` and `tests/robot/key_to_servo.py`.
 
 Expected time for "every change": 15 minutes.
 

@@ -84,6 +84,7 @@ def test_everything_is_in_its_place(root: Path) -> None:
     assert "RuntimeWatchdogSec=16" in (root / "etc/systemd/system.conf.d/50-rospider.conf").read_text()
     about = json.loads((root / "etc/rospider-host/host.json").read_text())
     assert about["owner"] == "someone"
+    assert about["card"] is True  # so that only the setup file of its partition counts
     assert "nano-power.service" in about["services"]  # for the log
     assert (root / "etc/systemd/system/sockets.target.wants/rospider-update.socket").is_symlink()
     assert (root / "usr/lib/rospider-host/rospider_host/__main__.py").exists()
@@ -155,6 +156,7 @@ def test_only_a_system_of_its_maker_gets_automatic_updates(root: Path) -> None:
     (root / "usr/bin/unattended-upgrade").touch()
     assert install(root, "--power", "lipo-3s", board="raspberry-pi").returncode == 0
     assert all((root / file).exists() for file in own)
+    assert json.loads((root / "etc/rospider-host/host.json").read_text())["card"] is False
 
 
 def test_apt_reads_the_rules_for_updates_as_they_are_meant(shown: Path) -> None:

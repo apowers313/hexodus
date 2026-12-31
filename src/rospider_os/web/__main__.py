@@ -9,6 +9,7 @@ HTTP on 127.0.0.1, for the simulator.
 import argparse
 import asyncio
 import contextlib
+import ctypes
 import logging
 import signal
 import socket
@@ -28,7 +29,7 @@ from rospider_os.transport import notify
 from rospider_os.web import address, check, display, first_setup, updates
 from rospider_os.web.app import Web, create_app, create_setup_app
 from rospider_os.web.computer import addresses, has_wifi
-from rospider_os.web.door import Door, Protocol, local_listener, network_listener
+from rospider_os.web.door import Door, Protocol, WebSocketProtocol, local_listener, network_listener
 
 TIDY_SECONDS = 60.0
 DISPLAY_SECONDS = 3.0
@@ -64,6 +65,7 @@ def make_server(web: Web, certificate: Path | None = None, app: Any = None) -> S
     config = uvicorn.Config(
         app or create_app(web),
         http=cast("Any", partial(Protocol, web.door)),
+        ws=WebSocketProtocol,
         lifespan="off",
         log_config=None,
         access_log=False,
@@ -254,10 +256,18 @@ def own_mistakes(record: logging.LogRecord) -> bool:
     return record.levelno >= logging.ERROR and not record.getMessage().startswith("Invalid UTF-8")
 
 
+def one_heap() -> None:
+    """To be called before the first thread. Else the C library gives several threads a heap of their own, and what
+    visitors had there does not come back: wave after wave this program grows past its ceiling (board.toml)."""
+    m_arena_max = -8  # malloc.h
+    ctypes.CDLL(None).mallopt(m_arena_max, 1)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m rospider_os.web", description=__doc__)
     parser.add_argument("--loopback", type=int, metavar="PORT", help="also plain HTTP on 127.0.0.1, for the simulator")
     chosen = parser.parse_args()
+    one_heap()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s", stream=sys.stderr)
     logging.getLogger("uvicorn.error").addFilter(own_mistakes)
     asyncio.run(serve(chosen.loopback))

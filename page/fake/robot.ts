@@ -97,6 +97,8 @@ export class FakeRobot {
   /** servos that do not answer or have let go by themselves */
   silent = new Set<string>();
   failed = new Set<string>();
+  /** servos whose angle nobody has read yet */
+  unread = new Set<string>();
   mistakes: { file: string; line?: number; path?: string; reason: string; allowed?: string }[] = [];
   /** sensors that have stopped sending, with the time of their last item; `null` for one that is not connected */
   stalled = new Map<string, number | null>();
@@ -443,10 +445,12 @@ export class FakeRobot {
     if (this.status === 'moving') this.rest(0.4);
     else if (this.status === 'ready') this.status = 'watching';
     if (this.playing === 'stand') {
+      // halted at once it still lies, and holds
+      const far = (v: number | null, i: number) => Math.abs((this.measured[i] ?? 0) - (v ?? 0)) > 0.25;
+      if (this.play?.from.some(far)) this.posture = 'other';
       this.play = undefined;
       this.playing = undefined;
       this.status = 'watching';
-      this.posture = 'other';
     }
     this.event('control_ended', { client: holder.client, by: by ?? who, reason });
     if (this.permission?.client === holder.client && reason !== 'silent') this.endPermission(reason);
@@ -475,8 +479,9 @@ export class FakeRobot {
   latch(by: Party, reason: string, part?: string) {
     const more = part === undefined ? {} : { part };
     this.last_stop = { round: this.round, now: this.now, by, reason, ...more };
-    this.stopHistory.unshift({ boot: this.boot, now: this.now, time: new Date().toISOString(), by, reason, ...more });
+    this.event('stopped', { by, reason, ...more }); // each time, also when it is only repeated
     if (this.status === 'stopped') return;
+    this.stopHistory.unshift({ boot: this.boot, now: this.now, time: new Date().toISOString(), by, reason, ...more });
     const moving = this.status === 'moving' || this.play !== undefined;
     this.endControl('stopped', by);
     this.endPermission('stopped');
@@ -485,7 +490,6 @@ export class FakeRobot {
     this.wish = undefined;
     this.stopAfter = () => {
       this.status = 'stopped';
-      this.event('stopped', { by, reason, ...more });
     };
     if (moving) this.rest(0.5);
     else {
@@ -500,7 +504,7 @@ export class FakeRobot {
     this.holding = this.info.joints.map((j) => !this.failed.has(j.name));
     this.status = 'lying_down';
     this.playing = 'lie_down';
-    this.event('lying_down', { by });
+    this.event('lying_down', { reason: reason ?? 'asked', ...(reason ? {} : { by }) });
     const frames = [...(this.file.pose_list.rest_limb ?? []), ...(this.file.pose_list.lie_down ?? [])];
     this.play = {
       frames, from: [...this.measured], at: 0,
@@ -509,7 +513,7 @@ export class FakeRobot {
         this.limpNow();
         this.ambient = this.ambient.map((_, i) => 29 + (i % 3));
         this.endPermission('lay_down');
-        this.event('lay_down', { by, ...(reason && { reason }) });
+        this.event('lay_down', { reason: reason ?? 'asked' }); // by whom it said when it began
       },
     }; // prettier-ignore
   }
@@ -783,7 +787,7 @@ export class FakeRobot {
       imu: Array.from({ length: 5 }, (_, i) => [now - i * 0.02, 0.01, -0.02, 0, 0.1, -0.05, 9.81] as [number, number, number, number, number, number, number]),
       ...(this.wish && this.status === 'moving' && { wish: { velocity: this.wish.velocity, pose: this.wish.pose, joints: { ...this.armNow(), ...this.wish.joints }, within: 0.5 } }),
       moved: this.moved, gripped: this.gripped,
-      commanded: values(this.commanded), measured: values(this.measured), taken: values(this.measured.map(() => now)),
+      commanded: values(this.commanded), measured: values(this.measured).map((v, i) => (this.unread.has(this.info.joints[i]?.name ?? '') ? null : v)), taken: values(this.measured.map(() => now)),
       temperature: values(this.temperature), voltage: values(this.voltage), health_taken: values(this.temperature.map((_, i) => now - (i % 16) / 10)),
       holding: values(this.holding), counters: {},
     }; // prettier-ignore

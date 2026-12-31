@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import itertools
 import json
 import logging
 import os
@@ -166,7 +167,9 @@ class Access:
         self._waiting += 1
         try:
             loop = asyncio.get_running_loop()
-            return await loop.run_in_executor(self._thread, password_fits, password, self._password)
+            stored = self._password
+            fits = await loop.run_in_executor(self._thread, password_fits, password, stored)
+            return fits and stored == self._password  # it may have been changed meanwhile
         finally:
             self._waiting -= 1
 
@@ -200,9 +203,15 @@ class Access:
         if len(self._browsers) >= MAX_BROWSERS:
             del self._browsers[min(self._browsers, key=lambda d: self._browsers[d].used)]
         cookie = secrets.token_urlsafe(32)
-        self._browsers[_digest(cookie)] = _Browser(name=name, used=self._today())
+        self._browsers[_digest(cookie)] = _Browser(name=self._free(name), used=self._today())
         await self._save_browsers()
         return cookie
+
+    def _free(self, name: str, own: str = "") -> str:
+        """This name, or with a number when another browser has it: by their names people tell computers apart."""
+        taken = {b.name for digest, b in self._browsers.items() if digest != own}
+        names = itertools.chain([name], (f"{name[:36]} {n}" for n in itertools.count(2)))
+        return next(free for free in names if free not in taken)
 
     async def sign_out(self, browser: str) -> None:
         self._browsers.pop(browser, None)
@@ -213,20 +222,24 @@ class Access:
         if not await self._check(f"change by {who.browser}", current):
             raise Refused("not_allowed", "Wrong password.")
         stored = await asyncio.get_running_loop().run_in_executor(self._thread, hash_password, new)
-        await self._write("password", stored)
-        self._password = stored
-        self._browsers = {d: b for d, b in self._browsers.items() if d == who.browser}
-        await self._save_browsers()
+        async with self._saving:
+            self._changed = True  # until both are stored: after a refusal the others are still signed in
+            # The others go first. A power cut before the second file leaves the old password and nobody else signed in.
+            await self._write("sessions.json", self._text(who.browser))
+            await self._write("password", stored)
+            self._password = stored
+            self._browsers = {d: b for d, b in self._browsers.items() if d == who.browser}
 
     async def rename(self, who: Who, name: str) -> None:
         if browser := self._browsers.get(who.browser):
-            self._browsers[who.browser] = browser.model_copy(update={"name": name})
+            self._browsers[who.browser] = browser.model_copy(update={"name": self._free(name, who.browser)})
             await self._save_browsers()
 
     async def new_program_key(self) -> str:
         key = secrets.token_urlsafe(32)
-        await self._write("program-key", _digest(key))
-        self._program_key = _digest(key)
+        async with self._saving:  # of two at a time the same one counts here and on the card
+            await self._write("program-key", _digest(key))
+            self._program_key = _digest(key)
         return key
 
     # ------------------------------------------------------------ files
@@ -255,12 +268,15 @@ class Access:
             log.error("secrets/web/%s cannot be written: %s", name, error)
             raise Refused("no_space", "The robot could not store this. Its card may be full or damaged.") from None
 
+    def _text(self, only: str = "") -> str:
+        kept = {d: b.model_dump() for d, b in self._browsers.items() if only in ("", d)}
+        return json.dumps({"format": 1, "browsers": kept})
+
     async def _save_browsers(self) -> None:
         """A full card does not keep the owner out: the sign-in then lasts until this program restarts."""
         async with self._saving:
             self._changed = False
-            text = json.dumps({"format": 1, "browsers": {d: b.model_dump() for d, b in self._browsers.items()}})
             try:
-                await self._write("sessions.json", text)
+                await self._write("sessions.json", self._text())
             except Refused:
                 self._changed = True

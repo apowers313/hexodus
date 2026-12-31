@@ -37,6 +37,7 @@ LONG = 5.0  # seconds: a program that ran this long was a success
 LIE_DOWN = 20.0  # seconds that the guard may take to lie down and end
 GAIT = "own"  # the name that a gait given with --gait gets in the settings
 ALIVE = "alive"  # a file in the folder of the sockets, locked as long as its simulator runs
+NOT_COUNTED = "A failure on a computer so late does not count: repeat the test."
 ZEROS = (0.004, -0.007, 0.002, 0.009, -0.003)  # radians: no two servos are mounted alike
 
 
@@ -45,7 +46,7 @@ class SimulationFailed(Exception):
 
 
 class ComputerTooLate(SimulationFailed):
-    """The run failed, and this computer was late by more than a round: that proves nothing. Repeat it (section 17)."""
+    """The run failed, and this computer was late by more than a round. That may be why: repeat it (section 17)."""
 
 
 class Program:
@@ -473,8 +474,8 @@ class Simulation:
             found.append(f"Ended by a mistake of its own: {names}\n{self.last_words(troubled)}")
         if len(found) == 1:
             self._tidy()  # also when this computer was late: all has held in spite of it
-        elif self.too_late:
-            raise ComputerTooLate("\n".join([self._lateness(), *found]))
+        elif self._excused(troubled):
+            raise ComputerTooLate("\n".join([self._lateness(), NOT_COUNTED, *found]))
         else:
             raise SimulationFailed("\n".join(found))
 
@@ -482,12 +483,16 @@ class Simulation:
     def too_late(self) -> bool:
         return self.hardware.late > self.robot.round_seconds
 
+    def _excused(self, troubled: list[Program]) -> bool:
+        """Whether a failure of this run may come from the delay alone. Not when a program ended by its own mistake, nor
+        when a target broke a limit whenever it arrived."""
+        return self.too_late and not troubled and not any(v.certain for v in self.judge.violations)
+
     def _lateness(self) -> str:
         rounds = self.witness.state.get("counters", {}).get("longest_round_us", 0) / 1000
-        counts = " A failure on a computer so late does not count: repeat the test." if self.too_late else ""
         return (
             f"This computer was late by up to {self.hardware.late * 1000:.0f} ms; longest round of the guard: "
-            f"{rounds:.0f} ms.{counts}"
+            f"{rounds:.0f} ms."
         )
 
     def abandon(self) -> None:
@@ -541,10 +546,12 @@ class Simulation:
 
     def _explain(self, problem: BaseException) -> None:
         """Ends the run and adds what it knows. Raises ComputerTooLate when the problem proves nothing."""
+        excused = self._excused([p for p in self.programs.values() if p.in_trouble])
         self.abandon()
+        excused = excused and self._excused([])  # the judge has judged the end, too
         problem.add_note(f"Logs of the simulated robot: {self.logs}")
         problem.add_note(self._lateness())
         for violation in self.judge.violations:
             problem.add_note(f"The guard broke a rule: {violation.text}")
-        if self.too_late and not isinstance(problem, (KeyboardInterrupt, SystemExit)):
-            raise ComputerTooLate(self._lateness()) from problem
+        if excused and not isinstance(problem, (KeyboardInterrupt, SystemExit)):
+            raise ComputerTooLate(f"{self._lateness()}\n{NOT_COUNTED}") from problem

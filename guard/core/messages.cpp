@@ -204,6 +204,16 @@ Plan plan(Fields& fields, const std::string& lease) {
   if (!fields.need("done").is_boolean()) throw Wrong("done");
   plan.done = fields.yes("done", false);
   plan.gripped = fields.yes("gripped", false);
+  if (const json* walked = fields.find("walked")) {
+    Fields parts(*walked);
+    Walked& to = plan.walked.emplace();
+    to.number = parts.whole("number", 0, kBig);
+    to.gone = real(parts.need("gone"), "walked");
+    if (to.gone < 0 || !parts.need("reached").is_boolean() || !parts.need("done").is_boolean()) throw Wrong("walked");
+    to.reached = parts.yes("reached", false);
+    to.done = parts.yes("done", false);
+    parts.done();
+  }
   return plan;
 }
 
@@ -216,15 +226,29 @@ void read_wish(Fields& fields, Command& command) {
       if (const json* value = parts.find(names[i])) command.pose.at(i) = real(*value, names[i]);
     parts.done();
   }
-  if (const json* joints = fields.find("joints")) {
-    if (!joints->is_object() || joints->size() > kMaxJoints) throw Wrong("joints");
+  const auto read_angles = [&](const char* part, std::vector<std::pair<std::string, double>>& into) {
+    const json* joints = fields.find(part);
+    if (joints == nullptr) return;
+    if (!joints->is_object() || joints->size() > kMaxJoints) throw Wrong(part);
     for (const auto& [name, value] : joints->items()) {
-      if (!is_joint_name(name)) throw Wrong("joints");
-      command.targets.emplace_back(name, real(value, name));
+      if (!is_joint_name(name)) throw Wrong(part);
+      into.emplace_back(name, real(value, name));
     }
-  }
+  };
+  read_angles("joints", command.targets);
+  read_angles("leg", command.leg);
+  if (!command.leg.empty() && command.leg.size() != 3) throw Wrong("leg");
   if (const json* within = fields.find("within")) command.within = real(*within, "within");
   if (!(command.within >= 0.033 && command.within <= 0.5)) throw Wrong("within");
+  if (const json* until = fields.find("until")) {
+    Fields parts(*until);
+    Until& to = command.until.emplace();
+    to.number = parts.whole("number", 0, kBig);
+    to.unit = parts.text("unit", [](std::string_view t) { return t == "meters" || t == "radians" || t == "steps"; });
+    to.amount = real(parts.need("amount"), "until");
+    if (to.amount <= 0) throw Wrong("until");
+    parts.done();
+  }
 }
 
 void read_joints(Fields& fields, Command& command) {

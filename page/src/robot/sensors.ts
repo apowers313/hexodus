@@ -29,10 +29,18 @@ interface Watcher {
  */
 const SILENT = 3000;
 const AGAIN = 1000;
+/** Seconds after which a sensor that gives nothing is silent, and not only starting. */
+export const SILENT_AFTER = 2;
+
+/** What a sensor is refused with that should send and does not. */
+const NOTHING = ['no_data', 'sensor_missing'];
 
 const url = (name: string) => `${location.origin.replace(/^http/, 'ws')}/api/v1/sensors/${name}`;
 
-/** One sensor in one form. It keeps itself going as long as somebody watches and the page is visible. */
+/**
+ * One sensor in one form. It keeps itself going while the page is visible and somebody watches, or the sensor is silent: a
+ * fault that nobody looks at any more is neither forgotten nor kept when it is over.
+ */
 class Feed {
   private readonly name: string;
   private readonly want: Want;
@@ -61,15 +69,10 @@ class Feed {
 
   watch(watcher: Watcher) {
     this.watchers.add(watcher);
-    if (this.watchers.size === 1) {
-      this.guard = setInterval(() => this.check(), 500);
-      this.check();
-    }
+    this.check();
     return () => {
       this.watchers.delete(watcher);
-      if (this.watchers.size) return;
-      clearInterval(this.guard);
-      this.rest();
+      this.check();
     };
   }
   reading(): Reading {
@@ -87,10 +90,17 @@ class Feed {
   lacking(): number {
     return this.refused ? (this.refused[1] - this.refused[0]) / 1000 : 0;
   }
+  private isSilent = () => this.lacking() > SILENT_AFTER;
 
   /** Opens, opens anew or closes the connection, as things are now. */
   check() {
-    if (this.watchers.size === 0) return;
+    if (this.watchers.size === 0 && !this.isSilent()) {
+      clearInterval(this.guard);
+      this.guard = undefined;
+      this.rest();
+      return;
+    }
+    this.guard ??= setInterval(() => this.check(), 500);
     const now = performance.now();
     if (document.hidden) {
       if (this.socket) this.rest();
@@ -133,8 +143,10 @@ class Feed {
     this.drop();
     this.openAt = 0;
     this.item = undefined;
-    this.error = undefined;
-    this.refused = undefined;
+    if (!this.isSilent()) {
+      this.error = undefined;
+      this.refused = undefined;
+    }
     this.times = [];
   }
   private ask() {
@@ -155,7 +167,8 @@ class Feed {
       const head = JSON.parse(data) as SensorOut;
       if ('error' in head) {
         this.error = head.error;
-        this.refused = [this.refused?.[0] ?? now, now];
+        // one that is switched off in the settings has no fault
+        this.refused = NOTHING.includes(head.error) ? [this.refused?.[0] ?? now, now] : undefined;
         // a sensor that is missing or switched off is asked again now and then, not all the time
         this.next(head.error === 'no_data' ? 100 : AGAIN);
         this.tell();
@@ -174,6 +187,10 @@ class Feed {
     this.item = { head, parts };
     this.error = undefined;
     this.refused = undefined;
+    if (this.watchers.size === 0) {
+      this.check();
+      return;
+    }
     this.arrivedAt = now;
     this.times = [...this.times.filter((t) => now - t < 5000), now];
     const every = Math.min(...[...this.watchers].map((w) => w.every));
@@ -193,6 +210,12 @@ export function feed(name: string, want: Want): Feed {
   return found;
 }
 export const SCAN: Want = { scan: 'raw' };
+export const COLOR: Want = { color: 'jpeg' };
+/** The robot has been saying for a while that this sensor gives nothing. A camera takes longer to start. */
+export const isSilent = ({ name, kinds }: RobotInfo['sensors'][number]) =>
+  kinds.includes('scan')
+    ? feed(name, SCAN).lacking() > SILENT_AFTER
+    : kinds.includes('color') && feed(name, COLOR).lacking() > 10;
 
 // ---------------------------------------------------------------- what is in the bytes
 

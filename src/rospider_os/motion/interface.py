@@ -1,7 +1,7 @@
 """What a gait receives and returns (section 11.5). Published in docs/interfaces/rospider_motion/__init__.pyi."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 import numpy as np
@@ -36,6 +36,15 @@ class Observation:
 
 
 @dataclass(frozen=True)
+class Until:
+    """Where a walk ends by itself. The walking program watches the way and the angle; the gait counts steps."""
+
+    number: int  # of the order: another one is a new walk
+    unit: Literal["meters", "radians", "steps"]
+    amount: float  # a step: every leg has moved once
+
+
+@dataclass(frozen=True)
 class Wish:
     """Complete: joints a client left out are already filled in."""
 
@@ -43,6 +52,8 @@ class Wish:
     pose: tuple[float, float, float]  # height, roll, pitch; nan: not asked for since arming, keep what the body has
     joints: Mapping[str, float]
     within: float
+    until: Until | None = None
+    leg: Mapping[str, float] = field(default_factory=dict[str, float])  # this leg moves alone; empty: all stand
 
 
 @dataclass(frozen=True)
@@ -59,6 +70,8 @@ class Plan:
     velocity_estimate: tuple[float, float, float]
     done: bool  # the wish is reached and no target changes any more
     gripped: bool = False  # the gripper holds something
+    coasts: float = 0.0  # seconds: what the body still goes, at this speed, when the next wish has none
+    steps: int | None = None  # whole ones since wish.until.number was new. None: this gait does not count
 
 
 class Body(Protocol):

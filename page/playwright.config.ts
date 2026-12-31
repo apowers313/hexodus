@@ -1,6 +1,10 @@
 import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 
+// Firefox has WebGL only with a display, so tools/check gives it one. WebKit loses keys and clicks when several of it
+// share a display, so the others get none.
+const launchOptions = { env: { ...process.env, DISPLAY: undefined } };
+
 export default defineConfig({
   testDir: 'browser',
   outputDir: 'node_modules/.playwright',
@@ -15,11 +19,16 @@ export default defineConfig({
   expect: { timeout: 60_000 },
   use: { viewport: { width: 1440, height: 856 }, actionTimeout: 60_000, serviceWorkers: 'block' },
   projects: [
-    { name: 'chromium', use: { browserName: 'chromium' } },
+    { name: 'chromium', use: { browserName: 'chromium', launchOptions } },
     { name: 'firefox', use: { browserName: 'firefox' } },
     {
       name: 'webkit',
-      use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 856 }, deviceScaleFactor: 1 },
+      use: {
+        ...devices['Desktop Safari'],
+        viewport: { width: 1440, height: 856 },
+        deviceScaleFactor: 1,
+        launchOptions,
+      },
     },
   ],
 });

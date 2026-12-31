@@ -10,6 +10,7 @@ import { Button, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
 import { type Look, look, setLook } from '../ui/look.ts';
 import { setSound, soundOn } from '../ui/sound.ts';
 import { Sign } from '../ui/signs.tsx';
+import { CheckServos } from './check-servos.tsx';
 import { Install } from './install.tsx';
 import { AboutStop } from './sign-in.tsx';
 import { Sounds } from './sounds.tsx';
@@ -856,6 +857,7 @@ const Stop = () => (
 
 export const TABS: [path: string, name: string, show: () => ReactNode][] = [
   ['check', 'System check', () => <Check />],
+  ['servos', 'Check servos', () => <CheckServos />],
   ['rules', 'Safety rules', () => <Rules />],
   ['robot', 'Robot settings', () => <RobotSettings />],
   ['sounds', 'Sounds', () => <Sounds />],

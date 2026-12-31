@@ -253,7 +253,7 @@ pressed. The two kinds never share a look. A screen reader, a switch and a keybo
 without length, and the explanation of the accessibility rule on keyboards names a key that "must be
 held down for an extended period" as not allowed (part read). So a plain click on a hold control
 opens a dialog, "Stand up?", with "Cancel" and "Stand up".
-Stored positions of the arm, the gripper and "Level" go to their end by themselves after one click: they have an end that
+Stored positions of the arm, the gripper and "Level" go to their end by themselves after one press: they have an end that
 is known and drawn before, they are slow, and a second click, Esc, Space and everything that ends a hold ends them. Moving
 only while pressed was tried first there, and a click that did nothing was taken for a broken button (one owner).
 
@@ -430,7 +430,7 @@ value and no mark.
 | Leg | 6 | Motors off | Turn off motors, this leg only (while stopped) |
 | Arm | 1 | Motors off, a named pose, Moving | Go to a pose, Move a joint; Turn off motors, the arm only (while stopped) |
 | Gripper | 1 | Open, Closed, Holding something, Moving | Open, Close, Set opening |
-| Servo | 24 | Motor off | arm and gripper only: Move by a step within limits |
+| Servo | 24 | Motor off | arm and gripper only: Move by a step within limits; all of them: Check servos (guided by the robot itself, in Settings) |
 | Camera | 1 | Live, Paused, No video | choose the pictures to show (color, depth, and what else the camera offers), Take picture, Record video, End video, Restart camera |
 | Lidar | 1 | Live, Paused, No data | none |
 | Tilt sensor | 1 | none | Set level, in Settings, for repairs |
@@ -510,7 +510,7 @@ There is one owner and one password. Every signed-in page can do everything in t
 | Clear stop; turn off motors | yes | no | no |
 | Allow the assistant | yes | no | no |
 | Recordings, pictures and videos on the robot | yes | keep and download | keep only |
-| Password, program key, updates, system check, set level; settings in step 2 | yes, all but limits | no | no |
+| Password, program key, updates, system check, check of the servos, set level; settings in step 2 | yes, all but limits | no | no |
 
 Pictures, recordings and clearing a stop need no control; only motion does.
 
@@ -619,22 +619,28 @@ that people do not learn to ignore the place. It shows one thing, the highest of
 1. A Stop that is being sent, or that the robot has not confirmed.
 2. Connection lost.
 3. Stopped, or cooling down.
-4. "Lying down in 7 s", with "Keep standing".
-5. The assistant's request.
+4. The assistant's request. It says as well in how many seconds the robot lies down.
+5. "Lying down in 7 s", with "Keep standing".
 6. An active Warning, then an active Caution. A count ("+1") stands for the others.
 
 - A banner with details is an ordinary expanding banner: the whole line is the target, with a
   chevron that points down when closed and up when open. It opens by itself on the page that
-  pressed Stop. A fault's banner opens the part it is about.
+  pressed Stop, and on every page when the robot stopped itself: somebody has to do something then.
+  A fault's banner opens the part it is about.
+- While the robot stands up or lies down, only a Warning has a banner. Overheated or with an empty
+  battery the robot lies down by itself, and the reason stays in sight. If it is stopped on the way,
+  the reason and "Let the robot lie down." stand in the banner of the stop.
 - On Drive the controls stay at the bottom, so a banner makes the camera smaller and never moves
   a control. On other screens it pushes the content down.
 - A fault never disappears on a timer. A **short note** (three seconds, at the bottom) is used only
   to answer the user's own act: "Stop cleared", "Reconnected", or the reason of a dimmed control.
+  A stop ends it.
 
 ### 7.4 Announcements and sound
 
 - Two regions for screen readers. An interrupting one for four things only: the outcome of a
-  Stop, a lost connection, control lost while driving, a Warning. A polite one for other changes.
+  Stop with its reason, a lost connection, control lost while driving, a Warning. A polite one for
+  other changes, a Caution among them. Each fault is said once.
   Routine numbers are not announced.
 - Sounds in the page: Stop confirmed; Stop not confirmed, repeating until the robot answers;
   connection lost; control taken away while a motion control was pressed; a Caution; a Warning.
@@ -703,6 +709,19 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
   triangle of a Warning, so nobody has to tell colors apart. "?" with a dashed outline means that there is no
   fresh value. The scale below has both pairs of limits marked and says what happens there. The choice
   stays until the page is closed.
+- **"Model" above the drawing** shows the robot in three dimensions, for the question that the flat drawing
+  leaves open: how does it stand or lie just now? It is a third way to show the same body, so it stands beside
+  the other two and not in the navigation. The page always begins with the drawing.
+  - It is made from the boxes, cylinders and spheres of `robot.urdf` and moves by the *measured* angles. The
+    body leans as the tilt sensor says. The floor lies level under the lowest part; one square is 5 cm.
+  - A part is striped when a joint between it and the body is only ordered to be there: not measured, or
+    not for 1.8 s. When the order is not known either, the part is left out. A line below names the servos.
+    Without the tilt the body is drawn level, and the line says so. With no joint known: "No data".
+  - Dragging turns it, the wheel enlarges it, a click on a part opens the same screen as in the drawing. Buttons do the same
+    for the keyboard, and "First view" goes back. No key belongs to it, because keys drive the robot. It
+    never turns by itself and does not glide, so there is nothing to switch off for reduced motion.
+  - Its program is fetched when it is opened, and it draws only when something changed. When the browser has no WebGL or the file does
+    not arrive, one sentence says so above the usual drawing.
 - **One card shows the action that works now**, never a list of steps. It stands above the drawing, so that it is in sight in a low window
   and under a banner:
 
@@ -794,7 +813,7 @@ its button; on another screen it says where the button is. "All keys", or "?", s
   walk begins slowly. "Click = 1, 3, 10 steps" makes a click on a walking button a run of steps, with "Step 4 of 10" and
   "Cancel". Any other control ends the run and does its own; the same button pressed again within 0.6 s is a double click
   and changes nothing, later it ends the run. A short press whose mouse slides off the button is one step, never a run.
-- **Goes there by itself after one press**: the light buttons, for the stored positions, the gripper and "Level". Meanwhile the button
+- **Goes there by itself after one press**, and begins with it, as its key does: the light buttons, for the stored positions, the gripper and "Level". Meanwhile the button
   reads "Cancel", and pressing it again cancels; the second click of a double one does not begin it anew. Pointing at a position draws the arm there, dashed. The way is slow (40 degrees a
   second) and is checked before it begins; where the straight way is barred the arm goes over its raised position. It is
   checked again on the way, and ends short of what has come nearer, such as the floor when the body is lowered.
@@ -900,7 +919,7 @@ same page, because the camera shows what the gripper reaches for.
  {Fold}  {Look ahead} ...             | Elbow       ...
  Speed   Keys   {All keys}            | Gripper     {close} 60% {open}
 --------------------------------------------------------------------------
- [Turn off motors...]     only while stopped
+ [Turn off arm motors...]     only while stopped
 ```
 
 - The group "Arm and camera" is the one of Drive, with the same keys. Walking and body keys say here that they are on Drive.
@@ -916,8 +935,8 @@ same page, because the camera shows what the gripper reaches for.
   and gives the measured one.
 - A joint that is blocked is named: "Elbow is blocked. Something may be pressing against it." A gripper that
   closed on something is not blocked: its state reads "Holding something".
-- "Turn off motors..." on this page and on a leg's page concerns that part only, and the dialog says
-  so: "Turn off the arm's motors? The arm will fall." It frees a caught part without dropping the
+- "Turn off arm motors..." on this page and "Turn off this leg's motors..." on Legs concern that part only, and so does
+  the dialog: "Turn off the arm's motors? The arm will fall." It frees a caught part without dropping the
   whole robot.
 
 ### 9.6 Legs, and the list of servos
@@ -1112,7 +1131,9 @@ events. Opened from an object, it is filtered to it.
 
 A line names its source only when that is not a page: "Walked forward 1.2 m, assistant". For a stop
 or a change of control it names the computer, unless it is this one. An opened entry always names it. A
-movement cannot be repeated from the log.
+movement cannot be repeated from the log. Two presses on Stop are one line until the stop is cleared. Over a filled list
+stands from when it counts: "Since this page opened at 08:36. Before that, only stops are listed. The logs you can
+download hold the last 7 days."
 
 ### 9.12 Settings
 
@@ -1156,7 +1177,7 @@ PASSWORD AND ACCESS
   other rules. "Programs" has "Make new key": it shows the key once, with "Copy", and says that the
   old one stops working. "Assistant" tells how to name its key in the setup file.
 - **This computer** holds the name under which the others see it (as delivered "Mac", "Windows
-  computer" or "Linux computer"), "Appearance" (Auto, Light, Dark), "More contrast" and "Sound". It
+  computer" or "Linux computer"; the second of a name gets a number, "Linux computer 2"), "Appearance" (Auto, Light, Dark), "More contrast" and "Sound". It
   concerns this browser only. Last comes "Install this page": a button where the browser offers one,
   else "Show how" with the two or three steps for this browser, and first the certificate. Nothing
   else on the page asks for it, and it is gone once the page is installed.
@@ -1235,7 +1256,8 @@ comes; and how to compare the fingerprint before going on without installing.
 > the legs unless the page says "Motors off". The robot has a small stop button too. Don't reach for it
 > while the robot moves.
 
-"Press STOP now to try it" offers a practice press; it is not required. "Continue" opens Home.
+"Press STOP now to try it" offers a practice press; it is not required. "Continue" opens the
+page that was asked for, also while the robot is stopped.
 
 - A servo supply that is off is named with the act that cures it, from the robot's description, for
   example "Switch on the battery switch at the rear" (the example is made up).
@@ -1351,7 +1373,8 @@ Two holds, plus the driving, without leaving the screen.
 2. A click on the banner opens the leg, with the temperature of the last 10 minutes.
 3. If nothing is done, at 80 C the robot sounds and lies down. The bar reads "Cooling down". The
    banner: "Left front knee overheated. The robot lay down to protect it. You can stand up again in
-   about 6 minutes." with a progress bar, "71 C, ready at 65 C".
+   about 6 minutes." with a progress bar, "71 C, ready at 65 C". While it still lies down: "The robot
+   lies down to protect it."
 4. When it has cooled, "Hold to stand up" is back. The fault links to the data around it.
 
 **8. The connection drops while walking, and comes back.**
@@ -1417,13 +1440,15 @@ values.
 | "Motors off" | open ring | on its belly; all servos released; joints move freely | Hold to stand up |
 | "Standing up...", "Lying down..." | arrowhead | carrying out a stored motion. Lying down runs to its end; standing up halts when the page is gone | Stop |
 | "Standing" | filled dot | motors on, no motion | move it; Hold to lie down |
+| "Motors on" | filled dot | motors on, but not standing, as after a Stop while it stood up | Hold to lie down |
 | "Walking forward", "Turning left", "Moving the arm" | arrowhead | carrying out a command | let go; Cancel a run of steps; Stop |
 | "Sending stop...", "Stopping..." | spinner | not confirmed yet; coming to rest | wait a moment |
 | "Stopped" | eight-sided sign | motors as they were; every motion refused | the banner, section 11.3 |
 | "Cooling down" | clock | lying, motors off, after a servo overheated | wait |
 | "Battery empty" | battery | lying, motors off | charge the battery |
 | "Servo power off" | plug with a stroke | the control board runs, the servos have no power | the act the robot's description names |
-| "No data" | question mark | the control board is silent | the power switch; the robot drops |
+| "Control board silent" | question mark | not known | the power switch; the robot drops |
+| "No data" | question mark | not known, also when the safety program is silent | the banner |
 | "Reconnecting...", "No connection" | spinner; crossed signal | the page cannot reach the robot | Retry; the power switch, and the robot drops |
 
 - A click on the state says what it means in one sentence, such as "The robot lies on its belly, and its joints move freely."
@@ -1443,17 +1468,17 @@ values.
 | 0.5 to 2 s without an answer | "Still sending stop..." | | |
 | no answer after 2 s; at once if the connection is already known to be lost | red, triangle: "Robot may still be moving" | "It didn't respond to Stop. If it moves, turn off its power switch. The robot will drop." Where the switch is. Then: "Still trying to reach the robot." | none; it cannot be closed |
 | confirmed, feet still going down | "Stopping..." | | |
-| stopped on this page | "Stopped", with the time | "Standing with motors on." or "Motors off." | Clear stop; Hold to lie down; Turn off motors... |
+| stopped on this page | "Stopped", with the time | "Standing with motors on.", "Motors on." or "Motors off." | Clear stop; Hold to lie down; Turn off motors... |
 | stopped elsewhere | "Stopped from laptop"; "Stopped by assistant"; "Stopped by program gait-test" | the same | the same |
 | the computer restarted while the robot stood with its motors on | "Stopped: robot restarted" | "Somebody may have stopped it before. Look at the robot, then clear the stop." | Clear stop; Hold to lie down; Turn off motors... |
 | the robot's own button | "Stopped at the robot" | "Standing with motors on." or "Motors off." | Clear stop; Hold to lie down; Turn off motors... |
 | tilted | red: "Stopped: robot is tilted" | "Support the body and set it on level ground." | none |
 | level again | "Stopped: robot is level again" | "Make sure all six feet are on the ground, then clear the stop." | Clear stop; Hold to lie down; Turn off motors... |
 | tilted before, and the tilt sensor fell silent | red: "Stopped: robot was tilted" | "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level." | Clear stop; Hold to lie down; Turn off motors... |
-| servo check failed | red: "Stopped: servo 7 didn't respond" | "Check servo 7, then clear the stop." | Clear stop; View servo; Hold to lie down; Turn off motors... |
+| servo check failed | red: "Stopped: servo 7 didn't respond" | "Standing with motors on. Check servo 7, then clear the stop." | Clear stop; View servo; Hold to lie down; Turn off motors... |
 | a leg failed | red: "Stopped: right middle leg failed" | "The robot is standing on five legs and may fall." Once lying: "Check servo 8 before standing up." | Hold to lie down. Once lying: Clear stop; View leg |
-| a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Something may be pressing against servo 14. Move the robot free, then clear the stop." | Clear stop; View leg; Hold to lie down; Turn off motors... |
-| a servo is silent | red: "Stopped: left middle hip isn't responding" | "Check the cable of servo 11." | Hold to lie down; View leg |
+| a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Standing with motors on. Something may be pressing against servo 14. Move the robot free, then clear the stop." | Clear stop; View leg; Hold to lie down; Turn off motors... |
+| a servo is silent | red: "Stopped: left middle hip didn't respond" | "Standing with motors on. Check the cable of servo 11." | Hold to lie down; View leg |
 
 - The page says "Stopped" only after the robot has confirmed it. The red banner never contains that
   word, and differs in color, shape and sound.
@@ -1469,7 +1494,7 @@ values.
 | In control | Bar | Card on Home and Drive |
 |---|---|---|
 | this page | nothing | the action that works now |
-| nothing | nothing | motors off: "Hold to stand up". Standing: "Hold to lie down", and the banner "Lying down in 7 s" with "Keep standing" |
+| nothing | nothing | motors off: "Hold to stand up". Standing: "Hold to lie down", and the banner "Lying down in 7 s" with "Keep standing". On Drive, Arm and Legs the place of the controls says: "Nobody is in control. Press "Keep standing", above, to take control." |
 | another computer | "Laptop" | "Laptop is driving", or "Laptop is in control" while the robot stands; "Take control" |
 | another window on this computer | "Another window" | "Another window is in control"; "Take control" |
 | a program | "Program gait-test" | "Program gait-test is in control"; "Take control" |
@@ -1533,15 +1558,18 @@ events are shown in the computer's own time.
 | Connection back | short note: "Reconnected" |
 | The page takes control for the first time on this computer | short note: "Keep this page open. The robot lies down if you leave it." |
 | Nothing in control while standing | "Lying down in 7 s" [Keep standing] |
-| Battery under 10%, or what the owner has set | "Battery low (9%). Walk the robot to where it can lie down." |
-| Battery under 10.0 V | "Battery too low to walk (9.9 V). Lie down and charge it." |
+| Battery under 10%, or what the owner has set | "Battery low (9%). Walk the robot to where it can lie down." Lying: "Charge it before standing up." |
+| Battery under 10.0 V | "Battery too low to walk (9.9 V). Lie down and charge it." Lying: "Charge it before standing up." |
 | Battery under 9.6 V | "Charge the battery". "The robot lay down to protect it." In the details: "Do not charge a pack that reads below 9 V." |
 | Servo warm | "Left front knee is warm (71 C). Let it cool before walking." |
 | Servo hot, a leg | "Left front knee overheated". "The robot lay down to protect it. You can stand up again in about 6 minutes." With a progress bar, "71 C, ready at 65 C". If a stop is also in force: "The robot is also stopped." [Clear stop] |
+| Servo hot or battery empty, not lying yet | "The robot lies down to protect it." After a Stop on the way: "Let the robot lie down." |
+| Control board silent | "The control board doesn't answer". "The robot can't be moved or stopped from this page. Before you touch it, turn off its power switch: if it stands, it drops. Then check the USB cable and switch it on again." |
+| Lidar or camera silent | "Lidar isn't sending data. Check its cable." On every screen, until it sends again. Of a camera the page knows it only after a screen has shown it. |
 | Servo hot, the end of the arm | "Wrist motor overheated (66 C). The arm is resting." |
 | The same fault a third time in an hour | in its details: "Third time in an hour. Turn off the robot and check the leg." |
 | Another servo than the one calibrated | "Left front knee (servo 1) has another servo". "The robot moves all the same, a little less exactly." [View leg] |
-| The assistant asks | "Assistant wants to move the robot". "It can stand up, walk and lie down. Its reason: 'walk to the kitchen door'" [Not now] [Allow for 10 minutes] |
+| The assistant asks | "Assistant wants to move the robot". "It can stand up, walk and lie down. Its reason: 'walk to the kitchen door'". With nothing in control: "With nobody in control, the robot lies down in 7 s." [Not now] [Allow for 10 minutes] |
 | Command refused | short note: "The arm can't reach 31 cm. Its limit is 28 cm." |
 | A dimmed control, clicked | short note: "The body is at its highest" |
 | A key without its button on this screen | short note: "Walking is on Drive" |
@@ -1789,7 +1817,7 @@ The models are Home Assistant, BlueOS's vehicle page and Viam's cards. Reasons (
 - "Is everything all right?" is answered at first sight, and a fault leads straight to its part.
 - It works for a robot without a camera, and while the camera has stalled; this robot's pictures are
   known to stop arriving after some minutes.
-- The camera runs only on screens that show it. Camera and compute are the largest row of the
+- The camera runs only on screens that show it, or while a video is recorded; Home says "Recording video, 0:09" then. Camera and compute are the largest row of the
   stack's budget (700 MiB of memory, 120% of one processor core).
 - It is the cheapest to build.
 
@@ -1810,6 +1838,7 @@ Versions were read from the public registries on 2026-12-29 and confirmed by a s
 | Pictures | a second WebSocket: the page asks for the next picture and gets the newest JPEG, as the stack design does | an endless MJPEG stream leaks connections in Safari; a slow viewer delays nobody; pictures never share a line with state |
 | One schema | Pydantic models in the robot's web program are the source; FastAPI writes OpenAPI 3.1, and the JSON Schemas of the live messages stand beside it; openapi-typescript writes the browser's types; the assistant's tools read the same models | all three use the same schema dialect, so nothing is converted |
 | Body drawing, scan, top-down picture | a flat drawing with real buttons, made from the robot's description; plain canvas code for the scan | no library; the older ROS drawing libraries are stale |
+| Model in three dimensions | Babylon.js 9 (Apache-2.0), only the modules that are named in `scene.ts`, with a small shader of our own | the owner's choice. The usual material would add its shaders to what is fetched |
 | Charts | small line charts in our own canvas code, fed from the robot's record and then live | no chart library |
 | Recordings | the stack's recorder; MCAP files, offered for download | one open format that the open viewer Lichtblick reads on a desktop. The page shows a table of contents, so that nobody downloads to find out what a file holds |
 | HTTPS | a certificate that each robot makes for itself | section 5, row 1 |
@@ -1927,7 +1956,6 @@ zero changed files in the web interface for a new robot or board.
 | Saved motions, and editing walking styles | no screen needs them yet; the arm's poses stay | asked for |
 | Repeating a movement from the log | it would start motion with nothing pressed | never |
 | A button that pauses the live picture | a paused picture looks like a failed camera; Take picture gives a still | never, unless asked |
-| A 3-D view of the body | serves none of the jobs of section 2, and would show commanded angles as a moving robot | a job needs it |
 | Video better than single JPEGs (H.264 over WebRTC from a media server) | raising the camera's rate matters more | the JPEG path is measured and found too slow. Before that step, name the measure of "paused": the browser reports each frame it shows, to be compared with a frame count the robot sends |
 | Comparing sensors side by side; a chart library; a second data cache | no requirement asks for it; color and depth already stand side by side on the Camera page | asked for |
 | Search | ten entries need none | asked for |

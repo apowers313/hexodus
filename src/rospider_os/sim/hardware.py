@@ -17,7 +17,7 @@ from rospider_os import clock
 from rospider_os.robotfile import RobotFile
 from rospider_os.settings import Joined
 from rospider_os.sim.board import Board
-from rospider_os.sim.body import ROOM, Body
+from rospider_os.sim.body import ROOM, TOOTH, Body
 
 UNREAD = 2000  # bytes that nobody fetches; older reports are thrown away, as a closed port would
 REPLUGGED = 0.01  # longest sleep, so that a fault or a button counts soon
@@ -28,6 +28,7 @@ OF_ONE_SERVO = {
     "servo-hot": "a servo warms by 3 C a second to the temperature at which the robot must lie down",
     "servo-exchanged": "a servo with another stored offset",
     "joint-blocked": "something holds a joint where it is",
+    "horn-off": "a servo is mounted one tooth (14 degrees) off. Begin it before the robot moves",
 }
 FAULTS = OF_ONE_SERVO | {
     "packets-damaged": "one packet in a hundred is damaged, in both directions",
@@ -40,6 +41,7 @@ FAULTS = OF_ONE_SERVO | {
     "battery-dip": "1 V below that voltage for 2 seconds",
     "tilt-silent": "the motion sensor sends nothing",
     "tilted": "the ground tilts by 40 degrees to one side",
+    "lifted": "somebody holds the robot in the air",
     "lidar-silent": "the lidar sends nothing",
     "camera-missing": "the plug of the camera is pulled",
 }
@@ -230,6 +232,10 @@ class Hardware:
                 servos.offset[i] += 9 if on else -9
             case "joint-blocked":
                 servos.blocked[i] = on
+            case "horn-off":
+                servos.mount(i, TOOTH if on else -TOOTH)
+            case "lifted":
+                self.body.lifted = on
             case "packets-damaged":
                 board.damaged = 0.01 if on else 0.0
             case "packets-lost":

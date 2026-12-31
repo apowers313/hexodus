@@ -135,6 +135,7 @@ class Computer:
         self._told = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self._told.bind(str(folder / "run/systemd/notify"))
         self.ready = 0  # programs that have said so
+        self.fed = 0  # how often one has said that it lives
         self._listener = threading.Thread(target=self._listen, daemon=True)
         self._listener.start()
         self.hardware: Hardware | None = None
@@ -144,6 +145,7 @@ class Computer:
         """As systemd does: a program that says that it lives must never wait for somebody to hear it."""
         while told := self._told.recv(4096):
             self.ready += b"READY=1" in told
+            self.fed += b"WATCHDOG=1" in told
 
     @staticmethod
     def _release(folder: Path) -> None:

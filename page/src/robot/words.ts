@@ -101,7 +101,8 @@ export function refusal(state: State | undefined, action: keyof State['cannot'])
   const why = state?.cannot[action];
   return why === 'busy' && !busyMoving(state) ? undefined : why;
 }
-export const isDown = (state: State) => state.force === 'limp' || state.posture === 'lying';
+/** The motors have let go. A robot that was halted while it stood up lies there and still holds. */
+export const isDown = (state: State) => state.force === 'limp';
 
 const DIRECTIONS = [
   ['Walking forward', 'Walking backward'],
@@ -129,9 +130,9 @@ export function stateWords(view: View): [Sign, string] {
   const { state } = view;
   if (view.stop === 'sent' || view.stop === 'wait') return ['spin', 'Sending stop...'];
   if (view.link === 'trying') return ['spin', 'Reconnecting...'];
-  if (view.link === 'lost' || view.stop === 'fail') return ['offline', 'No connection'];
+  if (view.link === 'lost') return ['offline', 'No connection'];
   if (!state) return ['spin', 'Connecting...'];
-  if (state.status === 'not_known')
+  if (state.status === 'not_known' || view.stop === 'fail')
     return ['question', state.warnings.some((w) => w.code === 'board_silent') ? 'Control board silent' : 'No data'];
   if (state.status === 'lying_down') return ['arrow', 'Lying down...'];
   if (state.playing === 'stand') return ['arrow', 'Standing up...'];
@@ -143,14 +144,15 @@ export function stateWords(view: View): [Sign, string] {
   const words = doing(view, state);
   if (words) return ['arrow', words];
   if (isDown(state)) return ['ring', 'Motors off'];
-  return ['dot', state.posture === 'standing' ? 'Standing' : 'Motors on'];
+  if (state.posture === 'standing') return ['dot', 'Standing'];
+  return state.force === 'not_known' ? ['question', 'No data'] : ['dot', 'Motors on'];
 }
 
 // ---------------------------------------------------------------- faults
 
 export interface Around {
-  /** for how many seconds the robot has been saying that the lidar gives nothing */
-  scanLacks?: number;
+  /** names of the sensors of which the robot says that they give nothing */
+  silent?: string[];
   mistakes: { file: string; line?: number; reason: string }[];
 }
 const LEVEL: Record<string, Level> = {
@@ -169,6 +171,13 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
   if (byCode.has('servo_hot')) byCode.delete('servo_warm');
   if (byCode.has('battery_empty')) byCode.delete('battery_low');
 
+  const down = isDown(state);
+  /** Heat or an empty battery makes the robot lie down; after a Stop on the way it waits for a person. */
+  const lies = down
+    ? 'The robot lay down to protect it.'
+    : state.status === 'stopped'
+      ? 'Let the robot lie down.'
+      : 'The robot lies down to protect it.';
   const found: Fault[] = [];
   const add = (key: string, level: Level, title: string, more: string, rest: Partial<Fault> = {}) =>
     found.push({
@@ -220,7 +229,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         );
         break;
       case 'servo_hot':
-        if (joint?.direct && !isDown(state))
+        if (joint?.direct && !down)
           add(
             code + title,
             'warning',
@@ -228,21 +237,39 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
             'The arm is resting.',
             at,
           );
-        else add(code + title, 'warning', `${title} overheated`, 'The robot lay down to protect it.', at);
+        else
+          add(code + title, 'warning', `${title} overheated`, lies, {
+            ...at,
+            facts: [
+              ...(at.facts ?? []),
+              [
+                'Usual causes',
+                joint?.direct
+                  ? "Holding something for a long time, or a joint that can't move freely"
+                  : "Standing for a long time, or a leg that can't move freely",
+              ],
+            ],
+          });
         break;
       case 'battery_warning': {
         const charge = `${state.battery.charge ?? first?.value}%`;
-        add(code, 'caution', `Battery low (${charge})`, 'Walk the robot to where it can lie down.', {
+        add(code, 'caution', `Battery low (${charge})`, down ? 'Charge it before standing up.' : 'Walk the robot to where it can lie down.', {
           parts: ['battery'],
           facts: [['Charge, about', charge], ['Warns below', `${info.battery?.warning}%`]],
         }); // prettier-ignore
         break;
       }
       case 'battery_low':
-        add(code, 'caution', `Battery too low to walk (${volts})`, 'Lie down and charge it.', battery);
+        add(
+          code,
+          'caution',
+          `Battery too low to walk (${volts})`,
+          down ? 'Charge it before standing up.' : 'Lie down and charge it.',
+          battery,
+        );
         break;
       case 'battery_empty':
-        add(code, 'warning', 'Charge the battery', 'The robot lay down to protect it.', {
+        add(code, 'warning', 'Charge the battery', lies, {
           ...battery,
           facts: [['Voltage', volts], ['Note', 'Do not charge a pack that reads below 9 V.']],
         }); // prettier-ignore
@@ -291,7 +318,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
           code,
           'caution',
           several ? `${list.length} servos send no temperature` : `${title} sends no temperature`,
-          `The robot does not walk. Check the cable${several ? 's' : ` of ${servoIn(info, first?.part)}`}.`,
+          `The robot will not start a new walk. Check the cable${several ? 's' : ` of ${servoIn(info, first?.part)}`}.`,
           at,
         );
         break;
@@ -309,7 +336,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
           code,
           'warning',
           "The control board doesn't answer",
-          "Switch on the robot's power and check the USB cable. If it stays silent, press the board's reset button.",
+          "The robot can't be moved or stopped from this page. Before you touch it, turn off its power switch: if it stands, it drops. Then check the USB cable and switch it on again.",
           {
             parts: ['battery', 'tilt'],
           },
@@ -327,13 +354,10 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       }
     }
   }
-  const scanner = info.sensors.find((s) => s.kinds.includes('scan'));
-  if (scanner && (around.scanLacks ?? 0) > 2)
-    add('scan_old', 'caution', `${scanner.title} isn't sending data`, 'Check its cable.', {
-      parts: [scanner.name],
-      link: '/lidar',
-      view: 'View lidar',
-    });
+  for (const { name, title, kinds } of info.sensors.filter((s) => around.silent?.includes(s.name))) {
+    const [link, view] = kinds.includes('scan') ? ['/lidar', 'View lidar'] : ['/camera', 'View camera'];
+    add(`silent ${name}`, 'caution', `${title} isn't sending data`, 'Check its cable.', { parts: [name], link, view });
+  }
   if (view.weak)
     add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : 'Weak connection', 'Move closer to the robot or your Wi-Fi router.', {
       parts: ['network'],
@@ -386,7 +410,7 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
     return {
       red: true,
       title: `Stopped: ${servo} didn't respond`,
-      body: `Check ${servo}, then clear the stop.`,
+      body: `${rest} Check ${servo}, then clear the stop.`,
       link: { to: linkOf(info, view.clearFailed.part), label: 'View servo' },
     };
   }
@@ -407,14 +431,14 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
       return {
         red: true,
         title: `Stopped: ${lower(part)} is blocked`,
-        body: `Something may be pressing against ${servoIn(info, stop?.part)}. Move the robot free, then clear the stop.`,
+        body: `${rest} Something may be pressing against ${servoIn(info, stop?.part)}. Move the robot free, then clear the stop.`,
         link: to,
       };
     case 'joint_silent':
       return {
         red: true,
-        title: `Stopped: ${lower(part)} isn't responding`,
-        body: `Check the cable of ${servoIn(info, stop?.part)}.`,
+        title: `Stopped: ${lower(part)} didn't respond`,
+        body: `${rest} Check the cable of ${servoIn(info, stop?.part)}.`,
         link: to,
       };
     case 'restarted':
@@ -525,7 +549,9 @@ export function eventEntry(event: Event, view: View, info: RobotInfo, at: number
     case 'stood_up':
       return line('move', 'Stood up');
     case 'lay_down':
-      return line('move', !by || by.kind === 'guard' ? 'Lay down by itself' : 'Lay down', reason);
+      // the robot gives this reason when it was told to, and does not say by whom
+      if (event.reason === 'asked') return { ...line('move', 'Lay down'), from: by ? from : 'Not known' };
+      return line('move', 'Lay down by itself', reason);
     case 'motors_off':
       return line(
         'move',

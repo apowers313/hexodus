@@ -18,6 +18,7 @@ from diagnostic_msgs.msg import DiagnosticArray
 from geometry_msgs.msg import PoseStamped, TwistStamped
 from nav_msgs.msg import Odometry
 from rclpy.time import Time
+from rospider_msgs.action import Walk
 from rospider_msgs.msg import ControlState
 from rospider_msgs.srv import TakeControl
 from sensor_msgs.msg import (
@@ -69,7 +70,7 @@ def ready(bridge: Launched, robot: FakeRobot, program: Program) -> Iterator[g.St
         guard.end("released")
         guard.posture, guard.cannot, guard.sag, guard.object_at = "standing", {}, 0.0, None
         guard.wishes.clear()
-        guard.last_stop = None
+        guard.last_stop, guard.walked, guard.gives_up_at = None, None, math.inf
 
     robot.do(prepare)
     # The bridge notices within a round that its control has ended.
@@ -486,6 +487,72 @@ def test_the_result_is_what_was_measured(ready: g.State, robot: FakeRobot, progr
     status, found = result(program, program.send_goal(FollowJointTrajectory, FOLLOW, goal))
     assert status == GoalStatus.STATUS_ABORTED and found.error_code == R.GOAL_TOLERANCE_VIOLATED
     assert "limb_yaw is 0.200 rad off" in found.error_string
+
+
+def walk(meters: float = 0.0, radians: float = 0.0, steps: int = 0, x: float = 0.1, turn: float = 0.0) -> Walk.Goal:
+    goal = Walk.Goal(meters=meters, radians=radians, steps=steps)
+    goal.velocity.linear.x, goal.velocity.angular.z = x, turn
+    return goal
+
+
+def test_walks_with_an_end_of_their_own(ready: g.State, robot: FakeRobot, program: Program) -> None:
+    feedback = list[Any]()
+    status, found = result(program, program.send_goal(Walk, "walk", walk(meters=0.1), feedback.append))
+    assert (status, found.error_string) == (GoalStatus.STATUS_SUCCEEDED, "")
+    assert (found.gone, found.x) == pytest.approx((0.1, 0.1), abs=0.005) and found.y == pytest.approx(0, abs=1e-6)
+    assert feedback and 0 <= feedback[0].feedback.gone < 0.1
+    _, found = result(program, program.send_goal(Walk, "walk", walk(radians=0.3, x=0.0, turn=-0.5)))
+    assert found.turn == pytest.approx(-0.3, abs=0.02)
+    status, found = result(program, program.send_goal(Walk, "walk", walk(steps=2)))
+    assert status == GoalStatus.STATUS_SUCCEEDED and round(found.gone) == 2
+    wait_until(lambda: program.got["control_state"][-1].status == "ready")
+    assert program.got["control_state"][-1].in_control
+
+
+@pytest.mark.parametrize(
+    "goal, text",
+    [
+        (walk(), "one of meters, radians, steps"),
+        (walk(meters=1.0, steps=1), "one of meters, radians, steps"),
+        (walk(meters=-1.0), "more than 0"),
+        (walk(meters=math.nan), "not nan"),
+        (walk(meters=math.inf), "not inf"),
+        (walk(radians=1.0), "give turn"),
+        (walk(meters=61.0), "outside_limits: That is too far for one walk: at this speed at most 60 meters"),
+    ],
+)
+def test_a_walk_that_makes_no_sense(
+    ready: g.State, robot: FakeRobot, program: Program, goal: Walk.Goal, text: str
+) -> None:
+    status, found = result(program, program.send_goal(Walk, "walk", goal))
+    assert status == GoalStatus.STATUS_ABORTED and text in found.error_string
+    assert not robot.guard.wishes
+
+
+@pytest.mark.parametrize("why", ["stopped", "taken_over", "walk_ended", "canceled", "replaced"])
+def test_a_walk_that_ends_early_says_how_far_it_came(
+    ready: g.State, robot: FakeRobot, program: Program, cmd_vel: Any, why: str
+) -> None:
+    handle = program.send_goal(Walk, "walk", walk(meters=5.0))
+    wait_until(lambda: robot.guard.walked and robot.guard.walked.gone > 0.03)
+    match why:
+        case "stopped":
+            robot.do(robot.guard.stop)
+        case "taken_over":
+            robot.do(robot.guard.held_by_page)
+        case "walk_ended":
+            robot.guard.gives_up_at = 0.05
+        case "canceled":
+            program.wait(handle.cancel_goal_async())
+        case _:
+            message = forward(0.05)
+            message.header.stamp = program.now()
+            cmd_vel.publish(message)
+    status, found = result(program, handle)
+    assert status == (GoalStatus.STATUS_CANCELED if why == "canceled" else GoalStatus.STATUS_ABORTED)
+    said = {"canceled": "The goal was canceled", "replaced": "A cmd_vel took its place"}.get(why, f"{why}: ")
+    assert found.error_string.startswith(said)
+    assert 0.02 < found.gone < 5 and found.x == pytest.approx(found.gone, abs=0.01)
 
 
 def test_gripper(ready: g.State, robot: FakeRobot, program: Program) -> None:

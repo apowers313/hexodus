@@ -19,6 +19,7 @@ DAMPING = 0.4  # Nm s/rad
 ROTOR = 0.003  # kg m2, seen through the gears
 GEARS = 0.15  # Nm of friction, also in a limp servo: a folded limb stays, a standing robot drops
 JAMMED = 50.0  # Nm of friction in a blocked one. Damping would hurl the robot into the air when a moving joint jams
+IN_THE_AIR = 0.35  # m above the floor: the middle of a lifted robot
 HARD = (0.004, 1.0)  # contacts, as stiff as STEP allows; softer jaws would sink into what they hold
 
 # The furniture: shape, half sizes, place, color. x is ahead of the robot, z up; the robot starts at the origin.
@@ -80,6 +81,12 @@ class World(Body):
         if self.tilt != self._was_level:
             self._was_level = self.tilt
             model.opt.gravity[:] = -super().motion_sensor()[0]  # the ground tilts, seen from the ground
+        root = data.joint("root")
+        weight = float(model.body_subtreemass[1]) * GRAVITY if self.lifted else 0.0
+        # Hands carry the weight and lead the body to a place in the air.
+        data.body(model.jnt_bodyid[model.joint("root").id]).xfrc_applied[2] = weight * (
+            1 + 10 * (IN_THE_AIR - float(root.qpos[2])) - 3 * float(root.qvel[2])
+        )
         data.ctrl[:] = s.wanted
         mujoco.mj_step(model, data)
         s.angle[:] = data.qpos[self._q]

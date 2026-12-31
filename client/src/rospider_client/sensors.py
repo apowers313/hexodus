@@ -41,7 +41,7 @@ class Frame:
     """One exposure. Asking for a part that was not requested raises AttributeError. The arrays are read-only."""
 
     number: int
-    taken: float
+    taken: float  # when it reached the robot's computer. The exposure was earlier, by how much is not measured
     frame: str  # link in the URDF
     color: NDArray[np.uint8]  # h x w x 3
     gray: NDArray[np.uint8]  # h x w

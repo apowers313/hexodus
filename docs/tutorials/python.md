@@ -36,6 +36,7 @@ What happened:
 - `robot.control(...)` takes control. Only one program or page can have it, and the page shows the name you gave.
 - `arm()` allows motion. Nothing moves yet.
 - `stand()` and `walk()` return when the movement is done. The speed is in meters a second.
+- `walk()` can also end after a way, an angle or a number of steps: `c.walk(forward=0.10, meters=0.5)`, `c.walk(turn=0.5, radians=1.57)`, `c.walk(forward=0.10, steps=3)`. In one step every leg moves once.
 - `estimated` is worked out from the steps, not measured. A real robot slips.
 - At the end of the block control is given back.
 

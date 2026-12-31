@@ -61,16 +61,21 @@ def main(place: Place) -> int:
 def setup_folder(place: Place) -> Generator[Path]:
     """The small partition of the card this computer started from; never one of a USB stick.
 
-    A computer without such a partition has the folder /etc/rospider-host/setup, for the administrator only.
+    A computer whose card is not made with such a partition has the folder /etc/rospider-host/setup, for the
+    administrator only.
     """
     device = partition(place)
-    if device is None:
+    if device is None and not place.settings().get("card"):
         folder = place.host_etc / "setup"
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         yield folder
         return
     folder = place.host_run / "setup"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if device is None:
+        print(f"The partition {LABEL} was not found", file=sys.stderr)
+        yield folder  # empty, so the file counts as missing: the one in the other folder is not the owner's
+        return
     with contextlib.suppress(ToolFailed):  # after a power cut; what it cannot repair shows when mounting
         run("fsck.fat", "-a", device)
     try:
@@ -363,6 +368,13 @@ def tell(
         write(place.run / "short-address", "")
     else:
         remove(place.run / "short-address")
+
+    def leave(name: str, content: bytes) -> None:
+        """Only what is new: this file system has no journal, and knows no rights that `write` could compare."""
+        file = folder / name
+        if not file.exists() or file.read_bytes() != content:
+            write(file, content)
+
     first = {"message": str(wrong[0])[:400], "short": wrong[0].short} if wrong else {}
     write_json(place.run / "setup.json", {"format": 1, "page": page, "ok": not wrong} | first)
     now = wall_time()
@@ -383,10 +395,10 @@ def tell(
             lines.append("It has no password yet. Open the page: the robot's display shows a code for that.")
         with contextlib.suppress(ToolFailed, OSError):
             lines.append(f"Fingerprint of its certificate (SHA-256): {certificate.fingerprint(place)}")
-            write(folder / "certificate.pem", (certificate.folder(place) / "certificate.pem").read_bytes())
-            write(folder / "certificate-for-browsers.crt", certificate.signer(place))
+            leave("certificate.pem", (certificate.folder(place) / "certificate.pem").read_bytes())
+            leave("certificate-for-browsers.crt", certificate.signer(place).encode())
     print(*lines, sep="\n")
     try:
-        write(folder / "result.txt", "\r\n".join(lines) + "\r\n")
+        leave("result.txt", ("\r\n".join(lines) + "\r\n").encode())
     except OSError as error:
         print(f"result.txt cannot be written: {error.strerror}", file=sys.stderr)

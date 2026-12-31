@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import ctypes
 import errno
+import gc
 import json
 import os
 import signal
@@ -14,7 +15,9 @@ import subprocess
 import sys
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -63,6 +66,16 @@ def _under_our_unit() -> None:
         socket.socket(socket.AF_NETLINK, socket.SOCK_RAW)
 
 
+def _heaps_of_threads(process: int) -> int:
+    """Those that the C library adds: 64 MiB of addresses each, of which the first part is in use."""
+    parts = [line.split() for line in Path(f"/proc/{process}/maps").read_text().splitlines()]
+    places = [(*(int(number, 16) for number in part[0].split("-")), part[1], len(part)) for part in parts]
+    return sum(
+        begin % 2**26 == 0 and end == next_begin and next_end - begin == 2**26 and (rights, unused) == ("rw-p", "---p")
+        for (begin, end, rights, _), (next_begin, next_end, unused, _) in pairwise(places)
+    )
+
+
 @pytest.mark.parametrize("page", [None, True])
 async def test_the_program_starts_and_ends_in_good_order(secrets: Path, page: bool | None) -> None:
     """page True without a certificate: the page stays closed, and everything local works."""
@@ -93,7 +106,8 @@ async def test_the_program_starts_and_ends_in_good_order(secrets: Path, page: bo
             assert (await client.get("session")).json()["signed_in"] is False
             await say(live, "hello")
             await hear(live, "state")
-            await until(lambda: guard.of("show"))
+            await until(lambda: guard.of("show"))  # its text was made in a thread
+            assert not _heaps_of_threads(program.pid)
             program.send_signal(signal.SIGTERM)
             async with asyncio.timeout(HANG):
                 assert await program.wait() == 0
@@ -169,6 +183,50 @@ async def _use(web: Web, port: int, trusted: ssl.SSLContext) -> None:
     with pytest.raises(httpx.HTTPError):  # nothing readable on this port
         async with httpx.AsyncClient() as plain:
             await plain.get(f"http://localhost:{port}/api/v1/session")
+
+
+def _cut_off(port: int, trusted: ssl.SSLContext, ask: bytes) -> None:
+    """A visitor that asks, reads the first of the answer and is gone without a goodbye."""
+    with (
+        socket.create_connection(("127.0.0.1", port), HANG) as plain,
+        trusted.wrap_socket(plain, server_hostname="localhost") as visitor,
+    ):
+        visitor.sendall(ask)
+        assert visitor.recv(1000)
+        visitor.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+
+
+async def test_visitors_that_were_cut_off_leave_nothing(secrets: Path) -> None:
+    """Nobody needs a password for that, and the memory of this program has a ceiling."""
+
+    def left() -> int:
+        return sum(type(one) is door.Protocol for one in gc.get_objects())
+
+    async with _open_to_the_network(secrets) as (_, port, trusted):
+        before = left()
+        gc.collect()
+        gc.disable()  # it runs by the number of objects, not by the bytes that they hold
+        try:
+            for _ in range(20):
+                ask = b"GET /api/v1/session HTTP/1.1\r\nHost: localhost\r\n\r\n"
+                await asyncio.to_thread(_cut_off, port, trusted, ask)
+            await until(lambda: left() <= before)
+        finally:
+            gc.enable()
+
+
+async def test_a_stranger_gets_small_buffers(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    held: list[tuple[int, int]] = []
+    made = door.Protocol.connection_made
+
+    def seen(self: door.Protocol, transport: Any) -> None:
+        made(self, transport)
+        held.append((len(transport._ssl_protocol._ssl_buffer), transport.get_read_buffer_limits()[1]))
+
+    monkeypatch.setattr(door.Protocol, "connection_made", seen)
+    async with _open_to_the_network(secrets) as (_, port, trusted), httpx.AsyncClient(verify=trusted) as client:
+        assert (await client.get(f"https://localhost:{port}/api/v1/session")).status_code == 200
+    assert held == [(door.INCOMING, door.INCOMING)]
 
 
 @pytest.mark.parametrize("short", [False, True])

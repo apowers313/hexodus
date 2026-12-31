@@ -28,6 +28,8 @@ from rospider_os.web.refused import Refused
 
 ANSWER_WITHIN = 180.0  # seconds: joining takes up to a minute, and an earlier request may be before this one
 OWN_ADDRESS, OWN_PORT = "192.168.7.1", 8081  # as in host/rospider_host/network.py; its firewall sends port 80 there
+# Requests that wait for the network service. It does one after the other and goes on when whoever asked has gone.
+_places = asyncio.Semaphore(4)
 LOOK_ALIKES = str.maketrans("szgqub", "5299v8")
 
 log = logging.getLogger(__name__)
@@ -69,6 +71,13 @@ def own_host(connection: HTTPConnection, name: str) -> bool:
 
 async def ask(path: Path, **request: str) -> NetworkResult | Networks:
     """Raises Refused. The values are never logged or repeated."""
+    if _places.locked():
+        raise Refused("busy", "The robot is still busy with its networks. Try again in a moment.")
+    async with _places:
+        return await _ask(path, request)
+
+
+async def _ask(path: Path, request: dict[str, str]) -> NetworkResult | Networks:
     try:
         line = parse("network.sock.in", json.dumps(request)).to_line()
         lines = await Lines.connect(path)

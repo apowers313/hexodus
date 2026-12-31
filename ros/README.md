@@ -1,7 +1,7 @@
 # ROS 2 for rospider-os
 
 Two packages for ROS 2 Lyrical. `rospider_bridge` presents the robot as the topics, services and actions listed in
-[section 12.1 of the architecture](../ARCHITECTURE.md#121-ros-2); `rospider_msgs` holds the two types that are ours.
+[section 12.1 of the architecture](../ARCHITECTURE.md#121-ros-2); `rospider_msgs` holds the three types that are ours.
 The bridge is a client like any other: it can be late, crash or be stopped without harm to the robot.
 
 | To | Run |
@@ -24,6 +24,13 @@ ros2 service call /stand std_srvs/srv/Trigger
 `cmd_vel` is a `geometry_msgs/TwistStamped` with the present time in its header, sent at least five times a second; the
 robot stops when it falls silent. Only one program may send it. `/stop` stops the robot at once, and only the page
 allows motion again.
+
+The action `walk` walks a distance, turns by an angle or walks a number of steps, and says how far the robot came by
+calculation; feet that slip are not noticed:
+
+```sh
+ros2 action send_goal /walk rospider_msgs/action/Walk "{velocity: {linear: {x: 0.1}}, meters: 0.5}"
+```
 
 ## Build and test
 

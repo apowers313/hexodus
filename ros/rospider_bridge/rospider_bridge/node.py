@@ -26,6 +26,7 @@ from rclpy.experimental import EventsExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.signals import SignalHandlerOptions
+from rospider_msgs.action import Walk as WalkAction
 from rospider_msgs.msg import ControlState
 from rospider_msgs.srv import TakeControl
 from sensor_msgs.msg import (
@@ -44,10 +45,11 @@ from tf2_msgs.msg import TFMessage
 from trajectory_msgs.msg import JointTrajectoryPoint
 
 from rospider_bridge import convert
-from rospider_bridge.drive import SETTLE, Driver, Movement, Outcome, Tolerance, View, sentence
+from rospider_bridge.drive import SETTLE, Driver, Movement, Outcome, Tolerance, View, Walk, sentence
 from rospider_bridge.guard import Guard
 from rospider_bridge.sensors import Stream, Topic, heard
 from rospider_client.errors import OutOfLimits, Refused
+from rospider_client.order import walk_end
 from rospider_client.path import WITHIN, JointPath, shortest
 from rospider_os import __version__, errors, paths, settings
 from rospider_os.messages import Refusal, explain
@@ -116,7 +118,7 @@ class Bridge:
         self._last: State | None = None
         self._next = loop.create_future()  # done at the next state
         self._shown: object = None
-        self._playing: dict[bytes, Movement] = {}  # by goal, so that a late cancel does not end a newer goal
+        self._playing: dict[bytes, Movement | Walk] = {}  # by goal, so that a late cancel does not end a newer goal
         self._due = {"control_state": 0.0, "battery": 0.0, "diagnostics": 0.0}
         self._imu_frame = "imu_link" if '"imu_link"' in self._robot.urdf else "base_link"
         self._publishers_and_inputs()
@@ -172,6 +174,8 @@ class Bridge:
         joints = self._robot.joints
         self._limb = [name for name, joint in joints.items() if joint.direct and not joint.opening]
         self._gripper = next((name for name, joint in joints.items() if joint.direct and joint.opening), None)
+        if "walk" in self._file.actions():
+            self._action(WalkAction, "walk", self._walk)
         can_move = "joints" in self._file.actions()
         if can_move and self._limb:
             self._action(FollowJointTrajectory, f"{LIMB}/follow_joint_trajectory", self._follow)
@@ -510,21 +514,51 @@ class Bridge:
     # ------------------------------------------------------------ actions
 
     async def _may_move(self, action: str) -> str:
-        code = self._driver.refusal("joints")
+        code = self._driver.refusal("walk" if action == "walk" else "joints")
         if code:
             self.node.get_logger().warning(f"{action}: goal rejected. {sentence(code)}")
         return code
 
-    async def _play(self, controller: str, goal: Any, movement: Movement) -> Outcome:
+    async def _play(self, controller: str, goal: Any, movement: Movement | Walk) -> Outcome:
         if goal.is_cancel_requested:
             return Outcome("canceled", "The goal was canceled")
         key = bytes(goal.goal_id.uuid)
         self._playing[key] = movement
-        self._driver.play(controller, movement)
+        if isinstance(movement, Walk):
+            self._driver.walk(movement)
+        else:
+            self._driver.play(controller, movement)
         try:
             return await movement.done
         finally:
             del self._playing[key]
+
+    async def _walk(self, goal: Any) -> tuple[Outcome, WalkAction.Result]:
+        asked, twist, result = goal.request, goal.request.velocity, WalkAction.Result()
+        velocity = (twist.linear.x, twist.linear.y, twist.angular.z)
+        # ROS has no field that is not given: 0 says so.
+        ends = {"meters": asked.meters or None, "radians": asked.radians or None, "steps": asked.steps or None}
+        try:
+            unit, amount = walk_end(velocity, ends, self._robot.max_speed)
+        except OutOfLimits as error:
+            result.error_string = f"outside_limits: {error}"
+            return Outcome("bad_goal"), result
+        except ValueError as error:
+            result.error_string = f"bad_message: {error}"
+            return Outcome("bad_goal"), result
+        last = -math.inf
+
+        def tell(gone: float) -> None:
+            nonlocal last
+            if (now := time.monotonic()) - last >= FEEDBACK_EVERY:
+                last = now
+                goal.publish_feedback(WalkAction.Feedback(gone=gone))
+
+        walk = Walk(velocity, unit, amount, self._loop.create_future(), tell)
+        outcome = await self._play("walk", goal, walk)
+        result.error_string, result.gone = outcome.text, walk.gone
+        result.x, result.y, result.turn = walk.way
+        return outcome, result
 
     async def _follow(self, goal: Any) -> tuple[Outcome, FollowJointTrajectory.Result]:
         result = FollowJointTrajectory.Result()

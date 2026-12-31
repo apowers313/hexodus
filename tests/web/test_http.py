@@ -367,6 +367,22 @@ async def test_a_wrong_calibration_is_not_stored(robot: Robot, body: dict[str, A
     assert not settings.calibration_path().exists()
 
 
+async def test_set_level_leaves_a_file_with_a_slip_alone(robot: Robot) -> None:
+    """Its ranges were written by hand and may be tighter. Until it is corrected the robot does not move."""
+    path = settings.calibration_path()
+    slip = "format = 1\n[joint.lf_hip]\nrange = [-0.3, 0.35]\nzero = 0.0\nofset = -5\n"
+    path.write_text(slip)
+    page = await robot.page()
+    await _stopped(robot)
+    answer = await page.post("calibration", json={"tilt": TILT})
+    assert _code(answer) == "settings_refused"
+    assert "line 5: joint.lf_hip.ofset is not a known name" in answer.json()["error"]["message"]
+    assert path.read_text() == slip
+    path.write_bytes(bytes(9))  # nothing in it can be read, so nothing is lost
+    assert (await page.post("calibration", json={"tilt": TILT})).status_code == 204
+    assert settings.load_calibration().tilt
+
+
 async def test_updates(robot: Robot) -> None:
     page = await robot.page()
     robot.updates.answer = {"t": "status", "ok": True, "running": "0.1.0", "good": "0.1.0", "host": 1}

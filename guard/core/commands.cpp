@@ -26,7 +26,9 @@ bool moves(const Command& wish) {
 bool has_pose(const Command& wish) {
   return std::ranges::any_of(wish.pose, [](const auto& part) { return part.has_value(); });
 }
-bool is_empty(const Command& wish) { return !moves(wish) && !has_pose(wish) && wish.targets.empty(); }
+// A leg that moves alone is under the same rules as a pose: only a robot that stands can do either.
+bool moves_body(const Command& wish) { return has_pose(wish) || !wish.leg.empty(); }
+bool is_empty(const Command& wish) { return !moves(wish) && !moves_body(wish) && wish.targets.empty(); }
 
 std::optional<Action> action_of(const Command& command) {
   switch (command.type) {
@@ -34,7 +36,7 @@ std::optional<Action> action_of(const Command& command) {
     case Type::allow_assistant:
       return Action::arm;
     case Type::wish:
-      return moves(command) ? Action::walk : has_pose(command) ? Action::pose : Action::joints;
+      return moves(command) ? Action::walk : moves_body(command) ? Action::pose : Action::joints;
     case Type::stand:
       return Action::stand;
     case Type::lie_down:
@@ -397,19 +399,41 @@ Core::Refusal Core::check_wish(const Command& command, WishInForce& wish) const 
     wish.joints[*index] = std::clamp(angle, joint.low, joint.high);
     named.set(*index);
   }
+
+  wish.leg.clear();  // it moves only as long as every wish names it
+  Angles at = wish.joints;
+  if (!command.leg.empty()) {
+    if (moves(command)) return {error::not_supported, "leg", {}, {}};  // walking needs all of them
+    for (JointIndex j = 0; j < robot_.joints.size(); ++j)
+      if (!robot_.joints[j].direct) at[j] = player_.targets()[j];  // what the other legs do now
+    for (const auto& [name, angle] : command.leg) {
+      const JointIndex index = robot_.find(name).value_or(kMaxJoints);
+      const auto has = [](const Leg& leg, JointIndex joint) { return std::ranges::count(leg.joints, joint) > 0; };
+      const auto leg = std::ranges::find_if(robot_.legs, [&](const Leg& one) { return has(one, index); });
+      if (leg == robot_.legs.end() || (!wish.leg.empty() && !has(*leg, wish.leg.front().first)))
+        return {error::not_supported, name, {}, {}};
+      const Joint& joint = robot_.joints[index];
+      if (angle < joint.low - kSame || angle > joint.high + kSame)
+        return {error::outside_limits, name, Range{joint.low, joint.high}, {}};
+      at[index] = std::clamp(angle, joint.low, joint.high);
+      wish.leg.emplace_back(index, at[index]);
+      named.set(index);
+    }
+  }
   for (const PairLimit& pair : robot_.pairs) {
     if (!named[pair.first] && !named[pair.second]) continue;
     const bool first = named[pair.first];
     const JointIndex joint = first ? pair.first : pair.second;
     const double factor_here = first ? pair.a : pair.b;
-    const double rest = first ? pair.b * wish.joints[pair.second] : pair.a * wish.joints[pair.first];
-    if (factor_here * wish.joints[joint] + rest <= pair.max + kSame) continue;
+    const double rest = first ? pair.b * at[pair.second] : pair.a * at[pair.first];
+    if (factor_here * at[joint] + rest <= pair.max + kSame) continue;
     Range range{robot_.joints[joint].low, robot_.joints[joint].high};
     if (factor_here > 0) range.high = std::max(range.low, std::min(range.high, (pair.max - rest) / factor_here));
     if (factor_here < 0) range.low = std::min(range.high, std::max(range.low, (pair.max - rest) / factor_here));
     return {error::outside_limits, robot_.joints[joint].name, range, {}};
   }
   wish.within = command.within;
+  wish.until = command.until;
   return {};
 }
 
@@ -434,7 +458,7 @@ void Core::wish(Client& client, const Command& command, Time now) {
   WishInForce wish = wish_;
   if (moves(command))
     if (const auto why = refuse(Action::walk)) return refuse_it(why);
-  if (has_pose(command))
+  if (moves_body(command))
     if (const auto why = refuse(Action::pose)) return refuse_it(why);
   if (!command.targets.empty()) {
     for (const auto& [name, angle] : command.targets)
@@ -442,6 +466,7 @@ void Core::wish(Client& client, const Command& command, Time now) {
     if (const auto why = refuse(Action::joints)) return refuse_it(why);
   }
   if (const auto why = check_wish(command, wish)) return refuse_it(why);
+  if (command.until && command.until != wish_.until) walked_.reset();  // of an earlier walk, perhaps of another client
 
   authority_.wish(now, rounds_.start_of(command.seen).value_or(0));
   const auto accept = [&] {
@@ -623,6 +648,7 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
   // An answer that crossed the end of the movement, or its beginning to end, whose latest end is not fixed yet.
   if (!wants_plans() || (status_ == Status::settling && !end_by_)) return;
   const bool gripped = plan.gripped;
+  const auto walked = plan.walked;
   std::optional<PlanFault> fault;
   if (plan.lease != last_plan_lease_)
     fault = PlanFault{plan_check::wrong_lease, {}};
@@ -631,6 +657,7 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
   plan_fault_ = fault;
   if (!fault) {
     gripped_ = gripped;
+    if (walked) walked_ = walked;
     return;
   }
   ++count_.plans_refused;

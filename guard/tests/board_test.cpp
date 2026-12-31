@@ -191,6 +191,34 @@ TEST_CASE("an answer that is missing: new moves wait for it, then the newest go;
   }
 }
 
+TEST_CASE("targets that never left are not caught up in the time of one round") {
+  Cable cable;
+  const auto settle = [&](double angle) {
+    for (int i = 0; i < 2; ++i) cable.driver->begin_round(cable.targets(angle), {});
+    cable.sent();
+  };
+  const auto milliseconds = [&] {
+    const Bytes sent = cable.sent();
+    REQUIRE(sent.size() == 21);
+    return sent[5] + 256 * sent[6];
+  };
+  settle(0);
+  cable.driver->begin_round({}, {{0, What::position}});
+  cable.sent();
+  cable.driver->begin_round(cable.targets(0.1), {});  // waits for the answer
+  CHECK(cable.sent().empty());
+  SUBCASE("a stop comes first") { cable.driver->brake(cable.targets(0.2)); }
+  SUBCASE("the next round comes first") {
+    cable.driver->begin_round(cable.targets(0.2), {});
+    cable.clock.time = cable.driver->deadline() + 0.001;
+    cable.driver->on_data(cable.heard);
+  }
+  CHECK(milliseconds() == 100);  // two rounds of 50 ms
+  cable.answer(seal({5, 5, 11, 0x05, 0, 0xF4, 0x01}));
+  cable.driver->begin_round(cable.targets(0.3), {});
+  CHECK(milliseconds() == 50);
+}
+
 TEST_CASE("reports: battery, supply, motion, buttons, gamepad") {
   Cable cable;
   cable.answer(seal({0, 3, 0x04, 0xE0, 0x2E}));

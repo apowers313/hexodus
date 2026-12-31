@@ -129,7 +129,7 @@ class Lens(NamedTuple):
 @dataclass(frozen=True)
 class Frame:                                         # everything in it is from one exposure
     number: int
-    taken: float
+    taken: float                                     # when it reached the robot's computer. The exposure was earlier, by how much is not measured
     frame: str                                       # link in the URDF
     color: NDArray[np.uint8]                         # h x w x 3. Asking for a part that was not requested raises AttributeError
     gray: NDArray[np.uint8]                          # h x w
@@ -200,7 +200,9 @@ class Control:
     # 1 WAIT
     def stand(self) -> None: ...                                     # already standing: returns at once
     def lie_down(self) -> None: ...
-    def walk(self, forward: float = 0, left: float = 0, turn: float = 0, *, seconds: float) -> Moved: ...   # seconds=0: until at rest
+    # Give one of the four. seconds=0: until at rest. A step: every leg has moved once. ValueError or OutOfLimits: it makes no sense, or takes over 10 minutes
+    def walk(self, forward: float = 0, left: float = 0, turn: float = 0, *, seconds: float | None = None,
+             meters: float | None = None, radians: float | None = None, steps: int | None = None) -> Moved: ...
     def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None: ...
     def move_joints(self, joints: Mapping[str, float], *, seconds: float) -> None: ...   # longer if a joint would be too fast
     def follow(self, path: Sequence[tuple[float, Mapping[str, float]]]) -> None: ...      # refused before it starts if too fast
@@ -212,6 +214,7 @@ class Control:
 
 class RobotError(Exception):
     code: str                                        # always the code of the web interface
+    moved: tuple[float, float, float] | None = None  # of a walk that ended early: x, y, turn from its start, calculated
 class HeldByOther(RobotError):
     holder: Party
 class Refused(RobotError): ...                       # the robot cannot or may not do this now; code says why

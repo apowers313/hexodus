@@ -40,6 +40,8 @@ from rospider_client import (
     Sensor,
     Stopped,
 )
+from rospider_client.order import LONGEST_STEP
+from rospider_os.robotfile import load_robot
 
 
 @pytest.fixture
@@ -435,6 +437,98 @@ def test_a_time_that_is_none(standing: Control, served: FakeRobot, seconds: floa
     with pytest.raises(ValueError, match="seconds"):
         standing.move_joints({"limb_yaw": 0.1}, seconds=seconds)
     assert len(served.commands("wish")) == sent
+
+
+def test_a_walk_of_a_distance_an_angle_and_steps(standing: Control, served: FakeRobot) -> None:
+    way = standing.walk(forward=0.1, meters=0.05)
+    assert way.commanded == pytest.approx((0.05, 0, 0))
+    assert way.estimated == pytest.approx((served.moved[0], 0, 0)) and way.estimated[0] == pytest.approx(
+        0.05, abs=0.004
+    )
+    way = standing.walk(turn=-1.0, radians=0.5)
+    assert way.commanded == pytest.approx((0, 0, -0.5))
+    assert way.estimated[2] == pytest.approx(-0.5, abs=0.04)
+    way = standing.walk(forward=5, steps=2)
+    assert (way.commanded, way.speed.forward) == (way.estimated, pytest.approx(0.15))
+    orders = {(u["number"], u["unit"], u["amount"]) for w in served.commands("wish") if (u := w.get("until"))}
+    assert orders == {(1, "meters", 0.05), (2, "radians", 0.5), (3, "steps", 2.0)}
+    assert "until" not in served.commands("wish")[-1]  # no walk is left over
+
+
+@pytest.mark.parametrize(
+    ("ends", "why"),
+    [
+        ({"meters": 0}, "more than 0"),
+        ({"meters": -1}, "sign of the speed"),
+        ({"meters": math.nan}, "not nan"),
+        ({"radians": math.inf}, "not inf"),
+        ({"steps": 0}, "more than 0"),
+        ({"steps": 1.5}, "whole"),
+        ({"meters": 1, "steps": 1}, "with one of"),
+        ({"meters": 1, "seconds": 1}, "with one of"),
+        ({}, "Say where"),
+        ({"radians": 1}, "give turn"),
+        ({"meters": 1, "forward": math.nan}, "A speed is a number"),
+        ({"meters": 1, "forward": 0}, "give forward or left"),
+    ],
+)
+def test_a_walk_that_makes_no_sense(standing: Control, served: FakeRobot, ends: dict[str, Any], why: str) -> None:
+    sent = len(served.commands("wish"))
+    arguments: dict[str, Any] = {"forward": 0.1} | ends
+    with pytest.raises(ValueError, match=why):
+        standing.walk(**arguments)
+    assert len(served.commands("wish")) == sent
+
+
+@pytest.mark.parametrize(
+    ("ends", "most"),
+    [
+        ({"forward": 0.1, "meters": 60.1}, 60),
+        ({"forward": 9, "meters": 91}, 90),  # it walks no faster than 0.15 m/s
+        ({"turn": 0.5, "radians": 301}, 300),
+        ({"forward": 0.1, "steps": 251}, 250),
+    ],
+)
+def test_too_far_for_one_walk(standing: Control, ends: dict[str, Any], most: float) -> None:
+    with pytest.raises(OutOfLimits, match="too far for one walk") as far:
+        standing.walk(**ends)
+    assert far.value.allowed == pytest.approx((0, most))
+
+
+def test_a_walk_that_ends_early_says_how_far_it_came(standing: Control, served: FakeRobot) -> None:
+    served.gives_up_at = 0.03
+    with pytest.raises(RobotError, match=r"before its goal. It came 0.03 of 2 meters far, by calculation") as ended:
+        standing.walk(forward=0.1, meters=2)
+    assert ended.value.code == "walk_ended"
+    served.gives_up_at = math.inf
+    came = served.moved[0]
+
+    def stop_on_the_way() -> None:
+        until(lambda: served.moved[0] > came + 0.02)
+        served.press_stop()
+
+    with later(0, stop_on_the_way), pytest.raises(Stopped, match=r"of 2 meters far, by calculation") as stop:
+        standing.walk(forward=0.1, meters=2)
+    assert stop.value.moved is not None
+    assert 0.02 < stop.value.moved[0] < 2
+
+
+@pytest.mark.parametrize(("how", "kind"), [("take_over", ControlLost), ("hang_up", ConnectionLost)])
+def test_a_walk_that_loses_control_says_how_far_it_came(
+    standing: Control, served: FakeRobot, how: str, kind: type[RobotError]
+) -> None:
+    def lose() -> None:
+        until(lambda: served.moved[0] > 0.02)
+        served.call(served.hang_up) if how == "hang_up" else served.take_over()
+
+    with later(0, lose), pytest.raises(kind, match=r"of 2 meters far, by calculation") as lost:
+        standing.walk(forward=0.1, meters=2)
+    assert lost.value.moved is not None
+    assert 0.01 < lost.value.moved[0] < 2
+
+
+def test_the_longest_walk_is_that_of_the_robot() -> None:
+    assert load_robot("rospider").body.step_cycle == LONGEST_STEP
 
 
 def test_one_movement_at_a_time(standing: Control) -> None:

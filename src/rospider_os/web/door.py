@@ -11,18 +11,21 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import socket
+from asyncio.sslproto import SSLProtocol
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
 import h11
 from uvicorn.protocols.http.h11_impl import H11Protocol
+from uvicorn.protocols.websockets.websockets_sansio_impl import WebSocketsSansIOProtocol
 
 from rospider_os import clock
 from rospider_os.messages.common import Speaker
 from rospider_os.web.computer import network_of
 
 MOST = 200  # open connections at all listeners together. systemd allows a program 1024 open files
+STRANGERS = 120  # of these may be of somebody who has not signed in. Each can make this program hold half a MB
 # Who has not signed in has rank 0. A page is never sent away, so that its Stop always arrives.
 PAGE = 2
 A_BROWSER = 6  # connections that a browser opens at once
@@ -30,6 +33,9 @@ RANKS: dict[Speaker, int] = {"assistant": 1, "program": 1, "page": PAGE}
 TCP_NOTSENT_LOWAT = 25  # linux/tcp.h; Python has no name for it
 UNWANTED = 64 * 1024  # bytes of a request that may follow its answer
 UNSENT = 4096  # bytes that the kernel keeps back: more would be old before a slow viewer gets it
+# With HTTPS every connection has buffers for what comes in, also before the handshake. asyncio makes them 256 KiB, for
+# uploads. Here a request is small, and those of all strangers must fit beside everything else (board.toml).
+SSLProtocol.max_size = INCOMING = 16 * 1024  # bytes; one record of TLS
 
 
 class Guest(socket.socket):
@@ -54,7 +60,7 @@ class Door:
         """Makes room if there is none. False: everybody here matters more."""
         self.guests[guest.fileno()] = guest
         staying = [g for g in self.guests.values() if not g.leaving]
-        if len(staying) <= MOST:
+        if len(staying) <= MOST and sum(g.rank == 0 for g in staying) <= STRANGERS:
             return len(self.guests) < 2 * MOST  # those that leave need a moment to be gone
         many = Counter(g.address for g in staying if g.rank == 0)
         least = min(staying, key=lambda g: (g is guest, g.rank, -max(many[g.address], A_BROWSER), g.since))
@@ -67,7 +73,7 @@ class Door:
 
 
 class Listener(socket.socket):
-    """asyncio calls accept until nobody waits. While the door is full it gets one at a time, so that others can go."""
+    """asyncio calls accept until nobody waits. While somebody is leaving it gets one at a time."""
 
     door: Door
     _pause = False
@@ -80,10 +86,10 @@ class Listener(socket.socket):
         guest = Guest(fileno=accepted.detach())
         guest.door, guest.since = self.door, clock.now()
         guest.address = network_of(str(address[0])) if self.family != socket.AF_UNIX else ""
-        self._pause = len(self.door.guests) >= MOST
         if not self.door.welcome(guest):
             guest.close()
             raise BlockingIOError
+        self._pause = any(one.leaving for one in self.door.guests.values())
         return guest, address
 
 
@@ -112,12 +118,26 @@ class Protocol(H11Protocol):
         for each in (transport, below):
             if each:
                 each.set_write_buffer_limits(1)
+        if below:
+            transport.set_read_buffer_limits(INCOMING)  # type: ignore[attr-defined]
         guest = self._door.guests[transport.get_extra_info("socket").fileno()]
 
         def signed_in(kind: Speaker) -> None:
             guest.rank = max(guest.rank, RANKS[kind])
 
         self.app_state = self.app_state | {"signed_in": signed_in}
+
+    def connection_lost(self, exc: Exception | None) -> None:
+        super().connection_lost(exc)
+        self._unset_keepalive_if_required()  # the library leaves it when the visitor was cut off, and it holds all this
+
+
+class WebSocketProtocol(WebSocketsSansIOProtocol):
+    def keepalive_timeout(self) -> None:
+        """A client that does not answer has gone or stands still. The library waits until it has taken what is on its
+        way to it, which may be never; so its connection ends here."""
+        super().keepalive_timeout()
+        self.transport.abort()
 
 
 def local_listener(path: Path, door: Door) -> Listener:

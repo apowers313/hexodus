@@ -152,6 +152,25 @@ def test_use_keeps_the_way_back_and_waits_for_its_turn(computer: Computer) -> No
 # ---------------------------------------------------------------- the trial
 
 
+def test_another_build_under_a_number_in_use_is_refused(computer: Computer) -> None:
+    found = add(computer, "1.2.0", "1.2.1")
+    other, before = computer.root / "other", {v: found.file(v).read_bytes() for v in ("1.2.0", "1.2.1")}
+    for version in ("1.2.0", "1.2.1"):
+        same = computer.root / f"made/rospider-os-{version}.list"
+        assert found.add(same) == version  # the very same: nothing changes, so host/install may run again
+        listed = make_release(other, version)
+        file = other / f"rospider-os-{version}-test-board.squashfs"
+        file.write_bytes(file.read_bytes() + bytes(512))
+        about = json.loads(listed.read_text()) | {"size": file.stat().st_size}
+        listed.write_text(json.dumps(about | {"sha256": hashlib.sha256(file.read_bytes()).hexdigest()}))
+        with pytest.raises(Failed, match=f"Release {version} is in use on this robot. Give your build another number"):
+            found.add(listed)
+        assert found.file(version).read_bytes() == before[version]
+        if version == "1.2.0":
+            found.note(Notes(good="1.2.1"))
+            found.add(listed)  # nothing names it any more
+
+
 def test_a_trial_that_passes_becomes_the_good_one(computer: Computer) -> None:
     found = add(computer, "1.1.0", "1.2.0")
     found.add(make_release(computer.root / "made", "1.3.0"))

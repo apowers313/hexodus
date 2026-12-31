@@ -20,10 +20,15 @@ The first release, 0.1.0.
   - Home shows the temperature of every servo in color, under **Temperatures**.
   - The one action that works now stands at the top of **Home**, in sight in a low window too. A click on the state or on a value of a servo says what it means.
   - A picture or video has its own address: reload and bookmarks show it again. An address that names nothing says so.
+  - Home shows the robot in three dimensions, under **Model**: as its joints are measured, to be turned and enlarged with the mouse or with buttons. A click on a part opens it.
   - A click on a servo in the drawing selects that servo. Back leaves **Legs** at once.
   - Its address is the name of the robot alone: `robot-7f3a.local`. The address with `:8443` still works. A robot with an older system on its card keeps that one.
   - It can be installed as an app from Chrome, Edge and Safari, and from Firefox on Windows. **Settings** shows how.
   - While the robot is off, the page opens in a browser that knows it, says so, and goes on by itself.
+  - It says "Motors off" only when they are off, also of a robot that was stopped while it stood up. When the robot stops or lies down by itself, the page says why and what to do, and the reason stays in sight.
+  - The light buttons (gripper, stored positions, **Level**) begin with the press, as their keys do.
+  - A silent lidar or camera stays a fault on every screen until it sends again.
+  - Two computers of one kind get two names: "Linux computer" and "Linux computer 2".
   - Display and system check say when another computer in the network has the same name.
   - The part with the gripper is called the arm. Names in programs stay: `limb_yaw`, `rest_limb`, `limb_controller/follow_joint_trajectory`.
 - Nothing has to be calibrated. **Set level** on the page is there for repairs. It replaced a calibration by hand: `JointCalibration`, `Calibration.joints` and `JointInfo.zero` are gone.
@@ -35,14 +40,25 @@ The first release, 0.1.0.
 - The charge of the battery in percent, the strength of the Wi-Fi and the tilt of the body on every screen of the page, and a screen with all sensors. For programs: `charge` of `Battery`, `bars` of `NetworkInfo`, `Computer` with `computer()`, and the topic `imu/data`. [Which value is where](docs/reference/sensors.md).
 - Pictures and videos are kept on the robot. The page takes them, shows them in one list, plays, downloads and deletes them; programs and the assistant can take them too. A video lasts as long as you choose, or until you end it, and goes on when the page is closed. Pictures that an earlier version kept in the browser no longer appear.
 - A text of your own on the small display: `display()`, `POST display` (`DisplayText`), or the page.
+- Walk a distance, turn by an angle or walk a number of steps: `walk` with `meters`, `radians` or `steps`, the ROS action `walk` (`Walk`), and `move` of the assistant with `meters`, `degrees` or `steps`. The answer is calculated from the legs: a foot that slips is not noticed.
+  - A walk that ends early says how far it came: `moved` of `RobotError`. When the gait cannot go on, the code is `walk_ended`.
+  - For programs that send messages themselves: `until` (`Until`) of a wish, `walked` (`Walked`) in the state. For own gaits: `coasts` and `steps` of `Plan`.
+- **Check servos** in the settings of the page: the robot tries all its servos by itself on the floor, legs and arm, and says for each whether it needs attention. It stores no correction. Never tried on a real robot.
+- A wish may name one `leg`, which then moves alone while the others stand; own gaits see it as `Wish.leg`.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - Meters for finding a fault: processor, memory, GPU, temperatures, supply, card, network, sensors, lost answers of each servo (`lost`) and all programs, on the page, as `GET meters`, `Robot.meters`, `get_meters`, and as `computer` in the ROS diagnostics.
 - Updates that go back by themselves when the new release does not work.
 - A simulator that runs all of it on a laptop.
 - A complete system for the Jetson Nano, made from files.
+- A walking program, lidar program or recorder that hangs is started again by itself, the walking program after 10 seconds. The robot stops or stands on meanwhile.
+- The recordings of the robot go on when the card is full: the oldest minutes go first, and pictures and videos leave room for the next ones.
+- An own build needs a number of its own: a release that is in use is not replaced. An added release is kept until the next start; use it before.
+- When the partition of the setup file is not found, nothing changes. Everything else on that partition is deleted at each start, as [its page](docs/how-to/setup-file.md) now says.
 - The robot is switched off with its power switch, without a shutdown. [What a power cut can cost](docs/how-to/first-start.md#7-switch-it-off). On a Jetson Nano this needs a system built after 2026-12-31.
-- A damaged calibration file no longer keeps the robot from moving; the system check names it.
+- A damaged calibration file no longer keeps the robot from moving; the system check names it. One with a wrong value does, and **Set level** then leaves it as it is and names the mistake.
+- An assistant's permission to move the robot ends 3 seconds after the last page is hidden, also when that page stays open in the background.
+- Somebody in your network without the password cannot use up the memory of the web server. A page or program that stands still gives its place back after 15 seconds.
 
 Known limits:
 

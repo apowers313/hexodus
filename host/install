@@ -155,7 +155,8 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
         text = f"# A computer that hangs starts again.\n[Manager]\nRuntimeWatchdogSec={watchdog.get('seconds', 16)}\n"
         write("etc/systemd/system.conf.d/50-rospider.conf", text)
     services = sorted(file.name for file in board_folder.glob("card/mkosi.extra/etc/systemd/system/*.service"))
-    about = {"board": board, "owner": owner, "wifi": "wlan0", "services": services}
+    card = not updated_by_its_maker(board)  # then the setup file lies on a partition of its own, and nowhere else
+    about = {"board": board, "card": card, "owner": owner, "wifi": "wlan0", "services": services}
     write("etc/rospider-host/host.json", json.dumps(about) + "\n")
     joins = "".join(f"m {owner} {group}\n" for group in ("rospider-ros", "rospider-sensors"))
     write("etc/sysusers.d/rospider-owner.conf", f"# For ROS on a laptop, through SSH.\n{joins}")

@@ -175,7 +175,7 @@ async def test_with_permission(tools: Client, fake: FakeRobot) -> None:
     passed = time.monotonic() - begun
     assert passed > 1.9  # a second of sound before
     assert 0.07 < fake.moved[0] < 0.1 * (passed - 0.9)  # and it does not count as walking
-    assert "Estimated, not measured: 0.1" in text
+    assert "slipping feet are not noticed: 0.1" in text
     assert "lies" in await call(tools, "posture", to="lie_down")
     assert "request_control" in await refused(tools, "move", forward=0.1)
     assert {m["t"] for m in fake.received} <= {"ask", "keep", "stand", "wish", "lie_down"}
@@ -197,13 +197,44 @@ async def test_a_move_says_when_it_was_slowed_down(tools: Client) -> None:
     assert "turned 1" in text and "too fast" not in text, "asked and answered in degrees"
 
 
+async def test_a_move_with_an_end_of_its_own(tools: Client, fake: FakeRobot) -> None:
+    await call(tools, "request_control", reason="walk")
+    await call(tools, "posture", to="stand")
+    text = await call(tools, "move", forward=0.1, meters=0.1)
+    assert text.startswith("Walked 0.1 meters and stands still.") and "not noticed: 0.10 m forward" in text
+    text = await call(tools, "move", turn=-60, degrees=30)
+    assert "Walked 30 degrees" in text and ("turned -30" in text or "turned -31" in text or "turned -32" in text)
+    assert "Walked 2 steps" in await call(tools, "move", forward=0.1, steps=2)
+    fake.gives_up_at = 0.05
+    text = await refused(tools, "move", forward=0.1, meters=0.5)
+    assert "ended before its goal. It came 0.05 of 0.5 meters far" in text and "0.05 m forward" in text
+
+
+@pytest.mark.parametrize(
+    ("ends", "why"),
+    [
+        ({"meters": 1}, "At this speed at most 0.95 meters"),
+        ({"degrees": 200, "turn": 20}, "At this speed at most 190 degrees"),
+        ({"steps": 13}, "at most 12 steps"),
+        ({"meters": 0}, "more than 0"),
+        ({"degrees": 90}, "give turn"),
+        ({"meters": 0.1, "seconds": 1}, "Give one of seconds, meters"),
+    ],
+)
+async def test_a_move_whose_end_makes_no_sense(tools: Client, fake: FakeRobot, ends: Any, why: str) -> None:
+    await call(tools, "request_control", reason="walk")
+    assert why in await refused(tools, "move", **({"forward": 0.1 if "turn" not in ends else 0} | ends))
+    assert not fake.commands("wish")
+
+
 async def test_stop_works_during_a_move(tools: Client, fake: FakeRobot) -> None:
     await call(tools, "request_control", reason="walk")
     await call(tools, "posture", to="stand")
     move = asyncio.create_task(refused(tools, "move", forward=0.1, seconds=10))
     await until(lambda: fake.moved[0] > 0.01)
     assert "latched" in await call(tools, "stop", reason="a cat")
-    assert "A person must clear the stop" in await move
+    text = await move
+    assert "A person must clear the stop" in text and "Until then it had walked, by calculation: 0.0" in text
     assert fake.last_stop
     assert fake.last_stop["reason"] == "a cat"
 

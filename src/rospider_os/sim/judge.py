@@ -23,6 +23,7 @@ SUPPLY_TOLD = 3.0  # seconds after which the guard must know that the servo supp
 class Violation(NamedTuple):
     time: float  # on the robot's clock
     text: str
+    certain: bool = False  # the packet itself breaks a limit: no delay of this computer explains that
 
 
 class Judge:
@@ -49,8 +50,8 @@ class Judge:
         self._off_told: float | None = None  # when the guard said that it knows
         self.violations: list[Violation] = []
 
-    def wrong(self, t: float, text: str) -> None:
-        self.violations.append(Violation(t, text))
+    def wrong(self, t: float, text: str, *, certain: bool = False) -> None:
+        self.violations.append(Violation(t, text, certain))
 
     def read(self, t: float, i: int) -> None:
         self._read[i] = t
@@ -81,7 +82,7 @@ class Judge:
         for number, counts in wanted:
             i = self._servos.index.get(number)
             if i is None:
-                self.wrong(t, f"target for servo {number}, which this robot does not have")
+                self.wrong(t, f"target for servo {number}, which this robot does not have", certain=True)
                 continue
             self._check(t, i, self._servos.angle_of(i, counts), seconds)
         for before, (a, b, (fa, fb), most, names) in zip(pairs, self._pairs, strict=True):
@@ -89,19 +90,21 @@ class Judge:
                 continue
             total = fa * self._place(a) + fb * self._place(b)
             if total > max(most, before) + (abs(fa) + abs(fb)) * HALF_COUNT:
-                self.wrong(t, f"{names[0]} and {names[1]} together break their pair limit: {total:.3f} > {most}")
+                text = f"{names[0]} and {names[1]} together break their pair limit: {total:.3f} > {most}"
+                self.wrong(t, text, certain=True)
 
     def _place(self, i: int) -> float:
         target = self.targets[i]
         return float(self._servos.angle[i]) if target is None else target
 
     def _check(self, t: float, i: int, angle: float, seconds: float) -> None:
-        joint, (low, high) = self._joints[i], self._limits[i]
+        joint, off = self._joints[i], float(self._servos.mounted[i])  # nobody can know of a wrong tooth
+        low, high = (limit + off for limit in self._limits[i])
         before, here = self.targets[i], float(self._servos.angle[i])
         # A joint found outside its limits comes back from where it is, so its targets lie outside too, never farther.
         begin = here if before is None else before
         if not min(low, begin) - HALF_COUNT <= angle <= max(high, begin) + HALF_COUNT:
-            self.wrong(t, f"{joint.name}: target {angle:.3f} is outside {low} to {high}")
+            self.wrong(t, f"{joint.name}: target {angle:.3f} is outside {low} to {high}", certain=True)
         if self._powerless(t):
             self.wrong(t, f"{joint.name} got a target although the servo supply is off, and the guard could know")
             return
@@ -112,11 +115,14 @@ class Judge:
         near = abs(angle - here) <= joint.keep_within + 3 * COUNT
         jump = abs(angle - (here if before is None else before))
         if not near and not 0 < seconds <= LONGEST:
-            self.wrong(t, f"{joint.name}: a target {seconds:.3f} s ahead; a motion may take up to {LONGEST} s")
+            text = f"{joint.name}: a target {seconds:.3f} s ahead; a motion may take up to {LONGEST} s"
+            self.wrong(t, text, certain=True)
         ahead = self._may_step(t, i)
         if not near and (before is None or jump > step):
             origin = "where the limp joint is" if before is None else "the last target"
-            self.wrong(t, f"{joint.name}: target {angle:.3f} is {jump:.3f} rad from {origin}")
+            # Two targets are compared by what they say; where a limp joint is may have changed since it was read.
+            text = f"{joint.name}: target {angle:.3f} is {jump:.3f} rad from {origin}"
+            self.wrong(t, text, certain=before is not None)
         elif not near and jump > ahead + 2 * HALF_COUNT:
             self.wrong(t, f"{joint.name}: the targets of the last moments are faster than {joint.speed} rad/s")
         if not near:

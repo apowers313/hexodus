@@ -75,7 +75,7 @@ def ros() -> list[str]:
     for kind, names in contract("ros.json").items():
         lines += [f"## {titles[kind]}", "", *table(("Name", "Type"), *((f"`{n}`", f"`{t}`") for n, t in names.items()))]
     lines += ["## Types of our own", ""]
-    for file in ("msg/ControlState.msg", "srv/TakeControl.srv"):
+    for file in ("msg/ControlState.msg", "srv/TakeControl.srv", "action/Walk.action"):
         text = (ROOT / "ros/rospider_msgs" / file).read_text(encoding="ascii").rstrip()
         lines += [f"`rospider_msgs/{file.partition('.')[0]}`:", "", "```text", text, "```", ""]
     return lines
@@ -105,7 +105,7 @@ def tools() -> list[str]:
 def _default(field: dict[str, Any]) -> str:
     if allowed := field.get("enum"):
         return f" ({' or '.join(json.dumps(value) for value in allowed)})"
-    return f" (default {json.dumps(field['default'])})" if "default" in field else ""
+    return f" (default {json.dumps(field['default'])})" if field.get("default") is not None else ""
 
 
 def web() -> list[str]:

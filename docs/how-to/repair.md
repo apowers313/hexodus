@@ -12,8 +12,50 @@ factory, and must first get the number of the old one.
    number, and to repair that you must take the robot apart. If you use such a tool on the robot itself, its programs must not run:
    `sudo systemctl stop rospider.target`.
 3. Mount it, connect it, and start the robot on a stand. Stand up there. If the leg looks different from the others, the servo sits wrongly on its axis: mount it again.
+4. Let the robot check its servos, see below.
 
 A new servo stands on its axis with an error of up to one degree. The robot walks with that, and nothing has to be set by hand.
+
+### Check the servos
+
+The robot tries its servos by itself; you hold and turn nothing. On the page: **Settings**, **Check servos**. It is never needed. It helps after a repair, or when the robot walks badly.
+
+Put the robot on a flat, firm floor with 40 cm free around and above it, the gripper empty. It takes about three and a half minutes (measured in the simulator):
+
+| Part | Seconds | What moves |
+|---|---|---|
+| Arm, while the robot lies | 50 | the arm rises, turns each joint by 20 degrees to both sides, opens and closes the gripper partly, and folds |
+| Standing up | 6 | everything |
+| Six legs, one after the other | 24 each | the foot is lifted by 3 cm, each joint turns by 7 to 10 degrees, and the foot feels for the floor twice |
+| Lying down | 8 | everything; then the motors are off |
+
+Stop works all the time. The check also ends when the robot is lifted or tilts, when a servo gets hot or does not answer, and when you close the page. A joint that is held back is not turned further; the check goes on with the others.
+
+| It says | Do |
+|---|---|
+| did not follow its order | motors off; look whether something is in the way, then cable and screw of the horn |
+| does not answer | the plugs of its cable, and of the servo before it |
+| horn one tooth off | take the horn off, mount it one tooth farther as the text says, check again. Where it does not say which way, compare the leg with the others |
+| rests short of its order | tighten the screw of the horn; the gears may be worn |
+| is hot | let it cool down for 15 minutes, then check again |
+| the feet do not agree about the floor | try a flatter floor |
+
+**Look yourself at what the robot cannot feel:** the middle legs point straight out to the sides, and the folded arm points straight ahead. If not, a hip or a joint of the arm is mounted askew. The robot corrects nothing by itself ([why](../decisions/0023-the-robot-checks-its-servos-and-corrects-nothing.md)).
+
+**Never tried on a real robot.** Its thresholds come from the simulator and a few readings of one robot. What to try first stands in [What is left for later](../later.md).
+
+### Is a knee or a hip one tooth off?
+
+A servo fits onto its axis in steps of 14.4 degrees. This script turns knees and hips to where metal meets metal and compares the six legs. **It has run only in the simulator.** The robot lies on its
+belly, on the floor or on a box, with the arm folded and 25 cm free all round. Stand by with a hand on the power switch. Any key stops it, and so does button K1: the raised leg then goes limp and falls.
+
+```sh
+sudo systemctl stop rospider-guard
+sudo python3 tests/robot/joint_ends.py --joint lf_knee
+```
+
+`--knees` and `--hips` take all six. With `--box 60`, for a box 60 mm high under the belly, a knee shows both of its ends. Upper legs are not measured: their ends lie outside what a servo can report.
+Afterward: `sudo systemctl start rospider.target`.
 
 ## Set level
 

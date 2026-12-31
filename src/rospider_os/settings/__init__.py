@@ -4,9 +4,11 @@ Programs:           joined = load_joined(); robot = description(joined)
 Service at start:   python -m rospider_os.settings join
 """
 
+import contextlib
 import json
 import math
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any
@@ -228,13 +230,12 @@ def store_calibration(measured: CalibrationFile) -> None:
     Raises FileRefused, and leaves the old file, when the robot could not start with it: a range outside the robot file,
     or one that leaves no room for a stored motion.
     """
-    new = calibration_path().with_name("calibration.toml.new")
-    try:
-        files.write(new, calibration_text(measured), 0o644)
-        join(calibration=new)
-        files.rename(new, calibration_path())
-    finally:
-        new.unlink(missing_ok=True)
+    text = calibration_text(measured)
+    with tempfile.NamedTemporaryFile(suffix=".toml") as new:
+        new.write(text.encode())
+        new.flush()
+        join(calibration=Path(new.name))
+    files.write(calibration_path(), text, 0o644)
 
 
 def _set_on_page() -> tuple[PageFile, TomlFile | None]:
@@ -253,7 +254,9 @@ def _keep_from_page(**changes: Any) -> None:
     lines += [f"battery_warning = {new.battery_warning}"] if new.battery_warning is not None else []
     lines += ["[chimes]", *(f"{name} = {json.dumps(text)}" for name, text in new.chimes.items())] if new.chimes else []
     if len(lines) == 1:
-        page_path().unlink(missing_ok=True)
+        with contextlib.suppress(FileNotFoundError):
+            page_path().unlink()
+            files.sync_folder(page_path().parent)
     else:
         files.write(page_path(), "\n".join(lines) + "\n", 0o644)
 
