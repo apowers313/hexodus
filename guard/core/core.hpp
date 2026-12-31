@@ -324,6 +324,7 @@ class Core final : public EventSink {
   JointSet fell_silent_;                   // the same for a single servo
   std::optional<JointIndex> asked_first_;  // this servo must answer before the next round
   Time asked_at_ = 0;
+  int unanswered_ = 0;     // such questions since the last round
   JointSet asked_;         // since the last round
   JointSet unheard_;       // did not answer the last time it was asked
   JointSet known_silent_;  // since they last answered this was acted on

@@ -107,6 +107,7 @@ void TestBoard::send(const SafeTargets& targets) {
 
 void TestBoard::begin_round(const SafeTargets& targets, const ReadOrder& wanted) {
   send(targets);
+  if (targets.targets().empty() && wanted.size() == 1) ++asked_before_round;
   answers_.clear();
   for (const Wanted& what : wanted) {
     if (static_cast<int>(answers_.size()) >= readings_in_round) break;

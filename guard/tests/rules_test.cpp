@@ -400,6 +400,48 @@ TEST_CASE("a servo that alone lost its power for a moment gets no target from be
   }
 }
 
+// While answers get lost, targets wait for the answer whether a servo still holds. Counted in questions.
+void lose_answers(bool motion_gone, const std::string& what) {
+  Walking world;
+  world.walk(0.7);
+  if (motion_gone) {
+    world.board.no_imu = true;
+    world.run(0.02);
+  } else {
+    TestBoard::Servo& servo = world.board.servos[0];
+    servo.silent = true;
+    REQUIRE(world.until([&] { return world.page.state()["lost"][0] > 0; }, 1));
+    servo.silent = false;
+  }
+  world.board.answers_lost = true;
+  if (what == "stopped") world.page.tell({{"t", "stop"}});
+  if (what == "hot")
+    for (int i = 0; i < 2; ++i) world.core->reading({1, What::temperature, 85, world.clock.time});
+  int most = 0;
+  RoundNumber round = world.round();
+  int before = world.board.asked_before_round;
+  REQUIRE(world.until(
+      [&] {
+        if (world.round() != round) before = world.board.asked_before_round;
+        round = world.round();
+        most = std::max(most, world.board.asked_before_round - before);
+        return world.page.state().contains("last_end") && world.board.brakes > 0;
+      },
+      5));
+  CHECK(world.page.state()["last_end"]["reason"] == what);
+  CHECK(most > 0);
+  CHECK(most <= 3);
+}
+
+TEST_CASE("lost answers put off a round by three questions at most: also a stop, the end of control and a lie-down") {
+  for (const bool motion_gone : {false, true})
+    for (const char* what : {"stopped", "silent", "hot"}) {
+      CAPTURE(motion_gone);
+      CAPTURE(what);
+      lose_answers(motion_gone, what);
+    }
+}
+
 TEST_CASE("interrupted motion data does not stop servos that say that they hold") {
   Walking world;
   world.walk(0.7);

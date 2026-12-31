@@ -284,14 +284,18 @@ std::optional<JointIndex> Core::doubtful(Time now) const {
   return silent;
 }
 
-// True: the round waits, for some milliseconds, until that servo has answered. When nothing comes it goes on: the rules
-// for a silent board and for silent servos are part of it.
+// True: the round waits, for some milliseconds, until that servo has answered. When nothing comes to three questions it
+// goes on: a stop is part of it, and so are the rules for a silent board and for silent servos. The next round asks
+// again.
 bool Core::ask_first(Time now) {
   if (!started_ || now - std::max(board_last_, port_since_) > kBoardSilent || now - next_round_ > kBoardSilent) {
     asked_first_.reset();
     return false;
   }
   if (asked_first_ && now < asked_at_ + kAnswerWithin) return true;
+  if (asked_first_) ++unanswered_;
+  asked_first_.reset();
+  if (unanswered_ >= kSilentReadings) return false;
   asked_first_ = doubtful(now);
   if (!asked_first_) return false;
   asked_at_ = now;
@@ -302,7 +306,10 @@ bool Core::ask_first(Time now) {
 void Core::answered_first(const Reading& reading) {
   const JointIndex j = reading.joint;
   asked_first_.reset();
-  if (reading.lost) return;  // it is asked again
+  if (reading.lost) {  // it is asked again
+    ++unanswered_;
+    return;
+  }
   asked_.set(j);
   const bool missed = motion_missed_ || reading.taken - motion_last_ > kMotionLate;
   const bool holds = reading.value && health_.joint(j).holding != false;
@@ -391,6 +398,7 @@ void Core::begin_round(Time now, bool at_once) {
   round_at_once_ = false;
   in_round_ = true;
   asked_.reset();
+  unanswered_ = 0;
   rounds_.begin(now);
   for (auto& [number, client] : clients_) client.messages = 0;
 
