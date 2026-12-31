@@ -333,16 +333,19 @@ title = "Gripper"
 number = 24
 kind = "position"
 wire = { servo = 24, zero_count = 500, direction = 1 }
-limits = [-0.5, 1.22]                # -28.6 and 69.9 degrees. The empty jaws end at -28.6 and 71.8 (measured 2026-12-31)
+# Closed: -28.6 degrees, the limit stored in the servo (measured). Open: 40.7 degrees, 669 counts of the servo. Its own
+# limit of 71.8 protects nothing: beyond 700 counts, 48.0 degrees, the gears of the two fingers can part (calculated from
+# the maker's drawings). The 7.3 degrees between are what the servo may be off (keep_within) and a calibration may move
+# the zero point.
+limits = [-0.5, 0.71]
 speed = 2.0                          # not measured
 group = "gripper"
 temperature = { warn = 55.0, lie_down = 65.0 }
 words = ["close", "open"]
 direct = true
 keep_within = 0.10                   # not measured
-# Both angles measured, see the limits; squeeze is not. The drawn jaws are 9 mm apart when closed and 67 mm when open. Open
-# they stay 20 mm from the camera and 34 mm from the wrist, however the wrist turns (calculated from the drawing).
-gripper = { closed = -0.5, open = 1.22, squeeze = 0.07 }
+# 0 and 100 percent open: the limits. squeeze is not measured. The drawn jaws are 9 mm apart when closed and 55 mm when open.
+gripper = { closed = -0.5, open = 0.71, squeeze = 0.07 }
 
 # ---------------------------------------------------------------- neighbors
 # Two neighboring legs come within 1 mm when both hips are turned toward each other by 0.55 rad (stretched out) or
@@ -476,7 +479,7 @@ joints = { limb_yaw = 0.0 }
 # carry: folded, the camera looks level ahead. Wherever the limb needs a place of its own it is this one, so the stored
 # motions above name the same angles. Of all poses that lean back and look level it has its weight lowest. The upper
 # part lies 9 mm above the top plate. While it points ahead it stays 57 mm from the legs wherever the gait has them, and
-# 35 mm from a leg anywhere inside its limits, or 6 mm with the gripper open: then a front leg reaches for the jaws (hip
+# 35 mm from a leg anywhere inside its limits, or 12 mm with the gripper open: then a front leg reaches for the jaws (hip
 # 0.6, upper 2.04, lower 1.2). Turned aside it stays 12 mm from the legs where the gait has them, and a leg elsewhere
 # inside its limits can touch it (all calculated from the drawings). Limp, it sinks by at most 8 degrees, onto the plate
 # and onto the stop of the elbow.

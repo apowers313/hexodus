@@ -99,6 +99,23 @@ def test_a_stop_at_every_moment_of_closing_on_a_thing() -> None:
     assert squeezed > 40
 
 
+@pytest.mark.parametrize("velocity", [(0.0, 0.0, 0.0), (0.1, 0.0, 0.0)])
+def test_a_gripper_found_too_far_open_closes_and_stops_nothing_else(velocity: tuple[float, float, float]) -> None:
+    name, grip = next((name, joint) for name, joint in ROBOT.joints.items() if joint.opening)
+    i, (closed, opened) = list(ROBOT.joints).index(name), grip.opening or (0.0, 0.0)
+    standing = STANDING.copy()
+    standing[i] = found = opened + 0.4 * (opened - closed)
+    test = Trial(legged.Body, ROBOT, OWN, standing, 0)
+    wish = walking(test, *velocity)
+    test.go(wish, 60)  # it only walks, or only something else was asked for
+    assert test.commanded[i] == pytest.approx(opened, abs=1e-4)
+    test.go(dataclasses.replace(wish, joints={**wish.joints, name: closed}), 90)
+    assert test.commanded[i] == pytest.approx(closed, abs=1e-4)
+    way = np.array([found, *(row[i] for row in test.rows)])
+    assert (np.diff(way) * np.sign(closed - opened) >= 0).all()
+    assert test.estimated()[0] >= 3 * velocity[0]
+
+
 def test_after_an_ending_it_is_at_rest_within_half_a_second() -> None:
     test = trial()
     test.go(walking(test, 0.15, 0, 0), 77)

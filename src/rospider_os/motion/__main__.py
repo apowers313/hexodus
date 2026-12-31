@@ -16,7 +16,7 @@ import numpy as np
 from rospider_os import clock, messages, paths, settings
 from rospider_os.messages import guard
 from rospider_os.motion import gaits
-from rospider_os.motion.interface import Body, LastPlan, MotionSettings, Observation, Plan, Until, Wish
+from rospider_os.motion.interface import Body, JointVector, LastPlan, MotionSettings, Observation, Plan, Until, Wish
 from rospider_os.motion.order import Order
 from rospider_os.motion.rules import Rules
 from rospider_os.robotfile import RobotDescription
@@ -89,10 +89,10 @@ class Program:
             self._said = why
         plan = self._body.plan(now, self._order.wish(now, _wish(message.wish)), message.end_by)
         self._order.planned(now, plan)
-        self._lines.send(self._message(plan, message.round + 1, message.lease).to_line())
+        self._lines.send(self._message(plan, message.round + 1, message.lease, now.commanded).to_line())
         return not plan.done
 
-    def _message(self, plan: Plan, round_: int, lease: str) -> guard.Plan:
+    def _message(self, plan: Plan, round_: int, lease: str, commanded: JointVector) -> guard.Plan:
         x, y, turn = (round(float(part), 5) for part in plan.velocity_estimate)
         order, walked = self._order, None
         if order.until:
@@ -108,10 +108,10 @@ class Program:
                 "v": 1,
                 "for": round_,
                 "lease": lease,
-                "q1": self._rules.rounded(plan.first).tolist(),
-                "q2": self._rules.rounded(plan.second).tolist(),
+                "q1": self._rules.rounded(plan.first, commanded).tolist(),
+                "q2": self._rules.rounded(plan.second, commanded).tolist(),
                 "ending": [
-                    {"s": round(float(point.seconds), 5), "q": self._rules.rounded(point.joints).tolist()}
+                    {"s": round(float(point.seconds), 5), "q": self._rules.rounded(point.joints, commanded).tolist()}
                     for point in plan.ending
                 ],
                 "velocity_estimate": (x, y, turn),

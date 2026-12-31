@@ -856,6 +856,7 @@ stateDiagram-v2
 8. **Walking needs a finished stand-up.** `stand` from `lying` stands up; from `standing` it succeeds at once and moves nothing; from `other` it is refused with `wrong_posture`, and `lie_down` is offered; it puts the feet back in their places (rule 11). A wish with a speed, a pose or a leg is refused with
    `wrong_posture` unless the posture is `standing`. Arm and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, the lock of the update service included. While any servo holds, a silent one is no such reason: the others bring the robot down, as when it lies down by itself.
 9. **A joint found outside its limits**, as when other software left it there or a calibration is narrower, comes inside only by standing up or lying down, whether asked for or not. It starts where it is and takes the whole time of the first stored pose, never faster than its own speed. Arming accepts it only when the posture is `lying`: from there a limp robot can stand up but has nothing to lie down for. Until it is inside, every other movement is refused with `outside_limits` and the joint named. A Stop holds it on the way.
+   **A gripper is the exception**, because too far open it can break: found beyond its limits it may be armed in every posture, closes with any order for it, and comes inside with the next wish of any kind. It keeps no other movement from beginning, and never opens farther.
 10. **What a page orders is silent; every other movement from rest is announced by a sound**, listed in 10.4. Arming stays silent too, because it moves nothing.
 11. **Before the body sinks, every foot is where the first pose of `lie_down` has it.** A walk leaves feet up to 6 cm away. Dragged there under load, two opposite feet could catch, carry the whole robot
     and hold a knee back (seen in the simulator, at a friction of 0.7 and more). So the guard first levels the body while every foot stays where it stands, then lifts the feet over one by one, the farthest first: 0.4 s each, 2.4 s for all six.
@@ -1084,14 +1085,14 @@ title = "Gripper"
 number = 24
 kind = "position"
 wire = { servo = 24, zero_count = 500, direction = 1 }
-limits = [-0.5, 1.22]
+limits = [-0.5, 0.71]
 speed = 2.0
 group = "gripper"
 direct = true                        # may stand in a wish. Default: false
 keep_within = 0.10                   # radians, see 10.3. Default: 0.02
 # blocked_at = 0.087                 # radians of mean error, see 10.4. The default
 # zero_within = 0.02                 # how far a calibration may move the zero point. The default
-gripper = { closed = -0.5, open = 1.22, squeeze = 0.07 }   # the angles of 0 and 100 percent open
+gripper = { closed = -0.5, open = 0.71, squeeze = 0.07 }   # the angles of 0 and 100 percent open
 temperature = { warn = 55.0, lie_down = 65.0 }
 
 [[pair_limit]]                       # neighboring hips may not close on each other
@@ -1165,6 +1166,7 @@ stop_button = "Button K1 on the control board"
 - **IMU samples** in all our messages are already turned into the body's axes: rad/s and m/s2, +9.8 on z at rest. They are not corrected by the calibration of the tilt sensor, so a new calibration can be taken from them. The `tilt` in the state is corrected, and page and rules use that one.
 - **`frame` names a link of `robot.urdf`; that file alone says where the link sits and what it hangs on.**
 - **`direct`**: the guard refuses a joint without it in a wish, with `not_supported`. Leg joints have none; they are moved only by a gait. Allowing them later means this one value and code in motion.
+- **The open end of a gripper** is where it stays whole, not where its servo ends. The gears of the ROSpider's two fingers can part beyond 48 degrees, 700 counts of servo 24 (calculated from the maker's drawings, not tried); its servo would go on to 72. So `open` is 40.7 degrees: what `keep_within` and `zero_within` allow stays below 48 as well.
 - **`squeeze`** is how far the closed gripper presses on what it holds (11.5). It must be smaller than the tolerance of the rule for blocked joints and than `keep_within`.
 
 **What the guard reads.** `python -m rospider_os.robotfile compile` checks `robot.toml` and writes `robot.json` beside it: the same names and structure as JSON, every default filled in, optional parts that are not there left out, and `*` in pose lists written out into joint names. The copy is kept in the repository, and a test fails when it is not current. So the guard needs no second file parser,

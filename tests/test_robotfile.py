@@ -164,11 +164,13 @@ def test_rospider_lies_down_the_same_way() -> None:
     assert [{k: v for k, v in s.items() if k not in hips} for s in down] == up[::-1]
 
 
-def test_the_gripper_opens_as_far_as_was_measured() -> None:
-    """The jaws end at -28.6 and 71.8 degrees. Closed and open are the ends of what may be asked for."""
+def test_the_gripper_never_opens_so_far_that_its_gears_part() -> None:
+    """Above 700 counts of servo 24 they can (rospider-spec, the gripper). What the guard lets pass as an error of the
+    servo, and the most that a calibration may move the zero point, stay below that too."""
     gripper = next(j for j in load_robot("rospider").joint if j.gripper)
     assert gripper.gripper and gripper.limits == (gripper.gripper.closed, gripper.gripper.open)
-    assert [round(math.degrees(angle)) for angle in gripper.limits] == [-29, 70]
+    farthest = gripper.limits[1] + gripper.keep_within + gripper.zero_within
+    assert float(gripper.wire["zero_count"]) + farthest / math.radians(0.24) < 700
 
 
 def test_the_folded_arm_stays_as_far_from_the_legs_as_the_robot_file_says() -> None:

@@ -698,7 +698,7 @@
    },
    "limits": [
     -0.5,
-    1.22
+    0.71
    ],
    "speed": 2.0,
    "group": "gripper",
@@ -712,7 +712,7 @@
    },
    "gripper": {
     "closed": -0.5,
-    "open": 1.22,
+    "open": 0.71,
     "squeeze": 0.07
    },
    "words": [

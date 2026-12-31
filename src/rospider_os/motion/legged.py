@@ -611,7 +611,8 @@ class Body:
         return replace(plan, velocity_estimate=(x, y, turn), done=done, coasts=coasts, steps=self._steps())
 
     def _allowed(self, joints: JointVector, plan: Plan, room: float) -> bool:
-        rows = self._rules.rounded(np.array([plan.first, plan.second, *(point.joints for point in plan.ending)]))
+        rows = np.array([plan.first, plan.second, *(point.joints for point in plan.ending)])
+        rows = self._rules.rounded(rows, joints)
         legs = rows[:, self._leg_joints]
         if room and not ((legs > self._low + room) & (legs < self._high - room)).all():
             return False

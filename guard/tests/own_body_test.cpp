@@ -186,11 +186,11 @@ TEST_CASE("the ROSpider: free ways between stored positions, up and down, and no
   std::vector<Angles> poses;
   const json stored = spider_file().at("limb_pose");
   for (const auto& [name, pose] : stored.items())
-    for (const double gripper : {-0.5, 1.22}) {
+    for (const double gripper : {-0.5, 0.71, 1.22}) {
       poses.push_back(with(robot, stands, pose));
       poses.back() = with(robot, poses.back(), {{"gripper", gripper}});
     }
-  REQUIRE(poses.size() == 2 * stored.size());
+  REQUIRE(poses.size() == 3 * stored.size());
   Player player(robot);
   for (const Angles& from : poses) {
     CHECK(player.body().near(from, kRoomToWalk).empty());

@@ -396,9 +396,10 @@ Core::Refusal Core::check_wish(const Command& command, WishInForce& wish) {
     const auto index = robot_.find(name);
     if (!index || !robot_.joints[*index].direct) return {error::not_supported, name, {}, {}};
     const Joint& joint = robot_.joints[*index];
-    if (angle < joint.low - kSame || angle > joint.high + kSame)
+    const Range range = player_.allowed(*index);
+    if (angle < range.low - kSame || angle > range.high + kSame)
       return {error::outside_limits, name, Range{joint.low, joint.high}, {}};
-    wish.joints[*index] = std::clamp(angle, joint.low, joint.high);
+    wish.joints[*index] = std::clamp(angle, range.low, range.high);
     named.set(*index);
   }
 

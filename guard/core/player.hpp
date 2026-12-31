@@ -59,6 +59,10 @@ class Player {
 
   explicit Player(const Robot& robot) : robot_(robot), targets_(robot.joints.size()), body_(robot) {}
 
+  // Where a joint may be sent now: inside its limits. A gripper found beyond them may be there, but goes only inward: too
+  // far open it can break, so closing it is never refused.
+  Range allowed(JointIndex joint) const;
+
   // Checks a plan against the limits (10.5) and keeps it for the next round. `now` is the present round; `end_by` the
   // round by which it must be at rest, when that is fixed. A plan that comes a round late and fits no more is dropped
   // without a fault: it counts as missing.

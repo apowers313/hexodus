@@ -1028,7 +1028,7 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
     if (to_lie_down) continue;  // from where it is: the way down leads inside
     const double inside = std::clamp(angles[j], joint.low, joint.high);
     if (std::abs(angles[j] - inside) > joint.keep_within) {
-      if (lying) continue;  // so does standing up from there
+      if (lying || robot_.grippers[j]) continue;  // so does standing up from there, and a gripper closes at any time
       why = {error::outside_limits, joint.name, Range{joint.low, joint.high}, {}};
       return false;
     }
@@ -1055,9 +1055,11 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   return true;
 }
 
-// A joint that is held beyond its limits. Only standing up and lying down bring it inside (10.3, rule 9).
+// A joint that is held beyond its limits. Only standing up and lying down bring it inside (10.3, rule 9). A gripper is
+// none: it comes inside with the next wish.
 std::optional<JointIndex> Core::outside() const {
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    if (robot_.grippers[j]) continue;
     const double target = player_.targets()[j];
     if (known_[j] && (target < robot_.joints[j].low - kSame || target > robot_.joints[j].high + kSame)) return j;
   }
