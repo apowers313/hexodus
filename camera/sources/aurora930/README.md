@@ -21,5 +21,8 @@ sudo camera/sources/aurora930/build LIBRARY_FOLDER /opt/rospider/camera
 - The script may run while the camera program does. The program takes the new files after a restart.
 - The library needs `libgomp.so.1` in the release, and the right to open the USB device 3251:1930.
 - Without the adapter `rospider-camera` runs and answers every request with `not_installed`.
+- When the camera falls off its cable, the library says nothing. The program sees it in `/sys/bus/usb/devices` within
+  0.2 s of the last picture and opens the camera again as soon as it is back. Seen on a robot (2026-12-31): the kernel
+  needs 1 to 5 s to find the camera again, the library 1.5 s to start.
 - The adapter asks for color and depth at 640 by 400, with depth laid over color and in millimeters. It changes nothing
   that is stored in the camera.

@@ -40,6 +40,8 @@ set_target_properties(camera_compute_stand_in PROPERTIES OUTPUT_NAME rospider_co
 
 add_executable(camera_test tests/camera_test.cpp)
 target_link_libraries(camera_test PRIVATE rospider_camera rospider_doctest)
+target_compile_definitions(camera_test PRIVATE CAMERA_ADAPTER_STAND_IN="${CMAKE_CURRENT_BINARY_DIR}/adapter")
+add_dependencies(camera_test camera_adapter_stand_in)
 add_test(NAME camera COMMAND camera_test)
 
 # The program itself, asked over its socket by the Python side. "tools/check python" does that with the usual build.

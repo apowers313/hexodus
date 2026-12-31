@@ -179,6 +179,33 @@ TEST_CASE("a camera that is unplugged and comes back") {
   CHECK(soon([&] { return capture.newest().set != nullptr && capture.newest().error.empty(); }));
 }
 
+TEST_CASE("the camera that falls off its USB cable is missed at once, not after the silence of its library") {
+  const auto folder = std::filesystem::temp_directory_path() / ("camera-usb-" + std::to_string(::getpid()));
+  const auto device = folder / "1-2.3";
+  std::filesystem::create_directories(device);
+  std::filesystem::create_directories(folder / "usb1");  // others say other things, or nothing
+  const auto say = [](const std::filesystem::path& file, const char* text) { std::ofstream(file) << text << '\n'; };
+  say(device / "idVendor", "3251");
+  say(device / "idProduct", "1930");
+  say(device / "busnum", "1");
+  say(device / "devnum", "7");
+  say(folder / "camera", "works");
+  REQUIRE(::setenv("CAMERA_STAND_IN", folder.c_str(), 1) == 0);
+  const auto camera = open_aurora930(CAMERA_ADAPTER_STAND_IN, folder);
+  CHECK(camera->next(0.2) != nullptr);
+  say(folder / "camera", "silent");
+  CHECK(camera->next(0.05) == nullptr);  // it is still there, so it may only be slow
+  say(device / "devnum", "8");           // it came back: the library holds a device that is no more
+  CHECK_THROWS_WITH_AS(camera->next(0.05), "The camera was unplugged", SourceError);
+  const auto again = open_aurora930(CAMERA_ADAPTER_STAND_IN, folder);
+  CHECK(again->next(0.05) == nullptr);
+  std::filesystem::remove_all(device);
+  CHECK_THROWS_AS(again->next(0.05), SourceError);
+  CHECK(open_aurora930(CAMERA_ADAPTER_STAND_IN, folder / "none")->next(0.05) ==
+        nullptr);  // nothing can be read: as before
+  std::filesystem::remove_all(folder);
+}
+
 TEST_CASE("any other failure of a source is an answer too, not the end of the program") {
   Watch watch([](Watch::Call) { FAIL("nothing hangs here"); });
   Capture capture([]() -> std::unique_ptr<Source> { throw std::bad_alloc(); }, watch);
