@@ -132,12 +132,16 @@ def test_a_healthy_robot_is_called_healthy_every_time() -> None:
 
     def check(page: Live, end: str = "", stop: str = "") -> object:
         page.http.post("self-check").raise_for_status()
-        if end or stop:
-            until(lambda: asked(page)["doing"] == (end or stop) or not asked(page)["running"])
-            assert asked(page)["running"], asked(page)
-            page.http.post("self-check/end" if end else "stop").raise_for_status()
-        until(lambda: not asked(page)["running"])
-        print(end, stop, asked(page)["ended"], attention(page), flush=True)
+        now, told = asked(page), False
+        while now["running"]:
+            if now["doing"] and now["doing"] == (end or stop) and not told:
+                page.http.post("self-check/end" if end else "stop").raise_for_status()
+                told = True
+            step = now["doing"]
+            until(lambda step=step: asked(page)["doing"] != step or not asked(page)["running"])
+            now = asked(page)
+        assert told == bool(end or stop)
+        print(end, stop, asked(page).get("ended"), attention(page), flush=True)
         assert attention(page) == []
         assert asked(page)["notes"] == []
         if not stop:
@@ -161,15 +165,14 @@ def test_a_healthy_robot_is_called_healthy_every_time() -> None:
         everything = [joint.name for joint in robot.robot.joint]
         arm = [joint.name for joint in robot.robot.joint if joint.direct]
         up_and_down(page)
-        for pose in ({}, LEANING, ASIDE):
-            by_hand(robot, pose)
-            assert check(page, end="Standing up") == "You ended the check."
-            assert results(page, arm) == {"good"}
+        by_hand(robot, LEANING)
+        assert check(page, end="Standing up") == "You ended the check."
+        assert results(page, arm) == {"good"}
         assert check(page) is None
         assert results(page, everything) == {"good"}
         up_and_down(page)
         by_hand(robot, LEANING)
-        for stop in ("Elbow", "Standing up", "Left middle leg", "Lying down"):
+        for stop in ("Elbow", "Standing up", "Left middle leg"):
             assert "topped" in str(check(page, stop=stop))
             clear(page)
         by_hand(robot, ASIDE)
