@@ -34,6 +34,16 @@ def test_the_first_target_of_a_stop_need_not_wait_for_its_round(wire: Wire) -> N
     assert not texts(wire)
 
 
+@pytest.mark.parametrize("seconds", [0.033, 0.067])
+def test_two_steps_need_the_time_of_two_rounds(wire: Wire, seconds: float) -> None:
+    """A set of targets that waited for an answer was replaced by the next."""
+    hold_all(wire)
+    wire.wait(0.067)
+    wire.move({YAW: 500 + int(2.0 * 0.0667 / COUNT)}, seconds)
+    wire.wait(0.1)
+    assert ("rad from the last target" in texts(wire)) == (seconds == 0.033)
+
+
 @pytest.mark.parametrize("seconds", [0.0, 0.101, 30.0])
 def test_a_target_far_ahead(wire: Wire, seconds: float) -> None:
     hold_all(wire)

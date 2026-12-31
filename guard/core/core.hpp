@@ -155,6 +155,8 @@ class Core final : public EventSink {
   void forget(const JointSet& joints);
   bool must_come_down() const;
   void begin_lying(std::string_view reason, double sound, bool limb_only, Time now);
+  bool far_from_target(JointIndex joint) const;
+  JointSet read_on_their_way(Time now) const;
   void play_lying();
   void let_go(const JointSet& joints, Time now);
   void repeat_let_go(Time now);
@@ -264,6 +266,7 @@ class Core final : public EventSink {
 
   LyingPhase phase_ = LyingPhase::sound;
   Time phase_until_ = 0;
+  Time lying_since_ = 0;
   std::string lying_reason_;  // empty: somebody asked
   std::optional<Party> lying_by_;
   bool rest_limb_first_ = false;
