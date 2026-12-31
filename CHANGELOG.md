@@ -11,6 +11,9 @@ The first release, 0.1.0.
 - A safety program that checks every movement, stops the robot, and lets it lie down before servos get too hot or the battery is empty.
 - Walking, an arm with gripper, and own gaits.
 - A web page to drive, see and update the robot.
+  - **Drive** has walking, body and arm side by side, each control with its key, and several work together. A short press is one small step.
+  - Stored positions of the arm and the gripper go there after one click. The hand moves out, in, up and down, and stops before it hits a leg, the body, the lidar or the floor.
+  - Hand, body and walking can also be dragged in the pictures. Space is STOP while the robot moves, like Esc.
   - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
   - Home shows the temperature of every servo in color, under **Temperatures**.
   - **Take picture** gives a file in the downloads of the browser. A click on a servo in the drawing selects that servo. Back leaves **Legs** at once.

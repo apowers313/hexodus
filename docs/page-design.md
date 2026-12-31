@@ -238,8 +238,8 @@ restarting". The UK safety regulator's definitions of a bounded step and of slow
 button is held are the pattern for joint nudging (confirmed). A stop made at the robot is cleared at
 the robot, because somebody may have a hand under it (judgment).
 
-**8. Two kinds of pressed control. Moving while pressed is the default way to command motion, with
-steps beside it on every motion control. Nobody is shut out by a hold.** In the only user study
+**8. Two kinds of pressed control. Moving while pressed is the default way to command motion, and a
+short press is one step on every motion control. Nobody is shut out by a hold.** In the only user study
 found (Stretch web interface, 23 people), both groups preferred hold-to-move, nobody with a motor
 impairment chose steps, one participant could not press and hold at all, and "no single interface
 configuration" suited everyone (confirmed). Against it, from the same paper: "most errors occurred
@@ -253,6 +253,9 @@ pressed. The two kinds never share a look. A screen reader, a switch and a keybo
 without length, and the explanation of the accessibility rule on keyboards names a key that "must be
 held down for an extended period" as not allowed (part read). So a plain click on a hold control
 opens a dialog, "Stand up?", with "Cancel" and "Stand up".
+Stored positions of the arm, the gripper and "Level" go to their end by themselves after one click: they have an end that
+is known and drawn before, they are slow, and a second click, Esc, Space and everything that ends a hold ends them. Moving
+only while pressed was tried first there, and a click that did nothing was taken for a broken button (one owner).
 
 **9. Object-first is the skeleton, chosen for engineering reasons more than for user evidence, and
 only things a user meets are objects.** The one experiment on object-first against action-first
@@ -355,11 +358,11 @@ sunlight are tests by name.
 | 6 | What Spot does on a lost link | Sits after 3 s, motors off after 8 s (a 2019 guide); or halts, then sits and powers off after 9 s (current) | The current figure. Our 10 s is in line with it |
 | 7 | One control right or two | One for walking and one for arm and gripper; or one | One, held whole |
 | 8 | A lock switch on motion controls besides control itself | Both | No lock switch. Control comes with standing up (principle 6) |
-| 9 | A "click to start, click to stop" mode | Offer it for people who cannot hold; or never offer it | Not offered. Steps, and a bounded run of steps, serve a person who cannot hold. Reasons: in the Stretch interface a click-to-start command overrode the robot's contact protection, and most errors in the study came in the continuous modes |
+| 9 | A "click to start, click to stop" mode | Offer it for people who cannot hold; or never offer it | Not offered for walking or for any motion without an end of its own. Steps, a bounded run of steps, and one click for the stored positions and the gripper serve a person who cannot hold. Reasons: in the Stretch interface a click-to-start command overrode the robot's contact protection, and most errors in the study came in the continuous modes |
 | 10 | Limit the speed when the link is weak | Yes, from 150 to 200 ms; but the 170 ms figure is from a simulated car, and at a walking speed of 48 mm/s, 200 ms is 10 mm of travel | Show the delay when it is not normal. No speed limit from delay. Moving while pressed switches off only when commands would arrive older than 0.5 s, because the robot discards those anyway |
-| 11 | Is an on-screen stick a poor input | The worst of four in one phone game study from 2013 with 12 players | Unproven. Arrows and dragging on the lidar picture are both offered |
+| 11 | Is an on-screen stick a poor input | The worst of four in one phone game study from 2013 with 12 players | Unproven. Buttons, keys and dragging on the lidar picture are all offered |
 | 12 | Click a goal and let the robot walk there | Common in other products; but the numbers cited are for steering along a drawn arc, which needs no planner | Dragging to steer now. Click-to-go waits until obstacle avoidance exists |
-| 13 | Arm: goals or joints first | Pick a goal in the picture (6.2 against 3.1 to 3.7 objects grasped); or named poses, then joints | Named poses and joints first. Goal picking needs a motion planner |
+| 13 | Arm: goals or joints first | Pick a goal in the picture (6.2 against 3.1 to 3.7 objects grasped); or named poses, then joints | Named positions, the hand (out, in, up, down) and single joints. Goal picking needs a motion planner |
 | 14 | Component library | React Aria Components (unstyled); or Mantine | React Aria Components (section 14) |
 | 15 | Where a setting lives | On its object; or on a settings page | Both: the value lives on its object, and a settings index lists every setting and opens it in place |
 | 16 | Light or dark | Apple: no switch inside the app. QGroundControl and a usability study: let people choose | Follow the system; offer Auto, Light and Dark; one "More contrast" look that the system setting switches on and that a person in the sun can switch on by hand in Settings, This computer |
@@ -478,7 +481,7 @@ show at once.
 - Legs has six legs; a leg has three servos. The arm has five joint servos and carries the
   gripper (one servo) and the camera. 18 and 6 servos make 24.
 - The camera is mounted on the arm: moving the arm changes what the camera sees. The Arm page
-  shows the camera's tile; the Camera page shows the arm's row and its pose buttons.
+  shows the camera's tile; the Camera page shows the arm's row.
 - A movement is commanded by the one in control, is checked by the safety program, and moves one
   or more of legs, arm and gripper.
 - In control is one computer, one program, or the assistant; or nothing.
@@ -540,7 +543,7 @@ Rules that hold on every screen:
 - **An action that cannot be used is not shown.** If the owner would look for it, one sentence says
   why it is missing. A control with a fixed place (an arrow, a mode) stays, is dimmed at readable
   contrast, stays in the keyboard order with its reason as its description, and shows a short note
-  when clicked: "Set the speed to Slow to walk backward".
+  when clicked: "Shoulder is at its limit, 95 deg".
 - **Ending a run of steps is "Cancel"**, never "Stop". After Cancel the robot stands still and
   nothing has to be cleared.
 - One kind has one design; the name of an object is the same word in the pages, the programming
@@ -597,9 +600,11 @@ Rules:
 - The page is a fixed frame whose inside scrolls; the document itself never scrolls. So the bar and
   Stop cannot leave the window, also at 400% zoom.
 - Keyboard: Stop is the first stop of the Tab order on every screen, and a "Skip to content" link
-  follows it. Esc sends Stop whenever the robot moves. At rest, Esc closes a pop-over or dialog
+  follows it. Esc and Space send Stop whenever the robot moves, whoever moves it, for a second after, and as long as the page does not
+  know. At rest, Esc closes a pop-over or dialog
   that is open; with nothing open it sends Stop on the page in control, and on any page while a
-  Stop is unconfirmed or the connection is lost. The tooltip reads "Stop (Esc)".
+  Stop is unconfirmed or the connection is lost. The tooltip reads "Stop (Esc)". At rest Space
+  does nothing.
 - Stop is not shown before sign-in.
 
 ### 7.3 The banner
@@ -662,7 +667,7 @@ This section gives the rules for each screen and a text sketch of most, which sa
 screen and where, not how it looks. All of section 9 is judgment.
 
 How to read a sketch: `[Label]` is a button. `{Label}` moves the robot only while it is pressed and
-looks like the arrows on Drive. `(o)` is the chosen one of a set. `>` opens that object. The bar,
+looks like the dark buttons on Drive. `(o)` is the chosen one of a set. `>` opens that object. The bar,
 the banner and the navigation are left out. A sketch shows the main pane first and the side pane
 after it, or both side by side. "Step 2" marks a screen that comes after the stack's first release
 (section 3.3).
@@ -751,41 +756,68 @@ On for 1 h 12 min                            | Nothing in control 10 s    Lies d
 
 ### 9.3 Drive
 
-Purpose: the one screen for walking. Camera and lidar stand side by side, the
-controls under them, all without scrolling in a window of 1024 by 700.
+Purpose: the one screen for walking, with everything that is needed on the way: body, arm and gripper. Camera, lidar and
+the robot from the side stand beside each other. Under them is one line for speed and keys, and under that the three groups
+"Walk", "Body" and "Arm and camera". Nothing scrolls in a window of 1024 by 724.
 
-- **Four arrows and two turn buttons**, signs in place of words. Spoken names: "Walk forward", "Walk
-  backward", "Step left", "Step right", "Turn left", "Turn right".
-- **"Continuous" or "Step"**. Continuous: the robot moves only while the arrow is pressed; a press
-  that is too short answers "Press and hold to move". Step: one click, one step, or a run of 3 or 10
-  steps of at most 10 s. While a run lasts, "Step 4 of 10" with a progress bar and a large "Cancel"
-  take the place of the arrows. For one second after its end every motion control is dead, so that a
-  late press on "Cancel" starts nothing.
-- **Dragging on the lidar picture** steers while the mouse button is down: length sets speed, direction
-  sets the curve. "Drag to steer" is shown until the first drag.
-- **Letting go** is: mouse button or key up, pointer sliding off the control, page hidden, window
-  losing focus, connection closed. After any of these the control must be pressed again; sliding back
-  onto it does not restart motion.
-- **When the robot cannot walk**, the card of Home takes the place of the arrows, for example "Hold to
-  stand up" or "Take control". Nobody has to leave Drive to make the robot stand. The arrows never
-  take control by themselves.
-- **The camera picture** carries the predicted path on the floor and no figures while it is
+**The keys.** Each stands on its button. A key and its button are one control, and a key works only on a screen that shows
+its button; on another screen it says where the button is. "All keys", or "?", shows the keyboard.
+
+| Keys | Do |
+|---|---|
+| W A S D, Q E | walk ahead, left, back, right; turn left, right |
+| R F, the four arrows | raise and lower the body; tilt it |
+| Y H, I K, J L | hand up and down, out and in; turn the arm left and right |
+| T G, U O | tilt the hand up and down; turn the wrist left and right |
+| N M, X | open and close the gripper; level the body |
+| 7 8 9 0 - | the stored positions, in the order of the robot's description |
+| Shift | fast while held |
+| Esc, Space | STOP |
+
+- **Moves while pressed**: the dark buttons with a sign. Several act together, the mouse's and the keys'. The page makes one
+  wish of all of them and sends it 20 times a second. Each ends with its own release.
+- **A short press is one small step**: at least 0.6 s of walking and 0.2 s of anything else, so that it can be seen. Every
+  walk begins slowly. "Click = 1, 3, 10 steps" makes a click on a walking button a run of steps, with "Step 4 of 10" and
+  "Cancel". Any other control ends the run and does its own; the same button pressed again within 0.6 s is a double click
+  and changes nothing, later it ends the run.
+- **Goes there by itself after one press**: the light buttons, for the stored positions, the gripper and "Level". Meanwhile the button
+  reads "Cancel", and pressing it again cancels. Pointing at a position draws the arm there, dashed. The way is slow (40 degrees a
+  second) and is checked before it begins; where the straight way is barred the arm goes over its raised position.
+- **Everything ends** with: STOP, a right click, a key with Ctrl, Cmd or Alt, another window in front, a hidden page, another screen,
+  a changed window size, a lost or slow connection, lost control. No release is needed for that, and nothing goes on by itself
+  afterward. The next press of a key works at once: the keys stay on. "Keys" is a switch for those who want none.
+- **Space is STOP** while the robot moves or has moved within the last second, and else does nothing. It never presses a
+  button that moves the robot; Enter does. A click with the mouse leaves the keyboard on no button.
+- **The hand** (Y H I K T G) moves in the plane of the arm; the page finds the angles from the robot's description. It checks
+  hand and gripper against the floor, the body, the lidar and the legs, keeps 10 mm away, and says what is in the way:
+  "The hand would hit the left front leg". A joint at its limit is named, and marked in the drawing. The robot's own limits come after that.
+- **The arm never runs ahead**: its target is at most 0.35 s before the angles the robot reports. Else the arm would swing at full
+  speed as soon as the feet are down.
+- **With the hand close to the floor the robot walks slowly**, whatever speed is chosen, and says so. Backward is always slow, and the camera picture then says "No view
+  behind the robot".
+- **Dragging**: the lidar picture walks (length is speed, direction the curve), the marked hand in the picture from the side leads the
+  hand, the body its height. Letting go drops the rest of the way. A hint stands there until the first drag.
+- **The camera picture** says where the camera looks when it is turned more than 15 degrees aside, with an arrow to the way ahead,
+  or when the floor 1 m ahead is not in it. A button beside it brings the camera back. In a small window the
+  note is one line, so that it covers less than half of the picture.
+- It carries the predicted path on the floor and no figures while it is
   healthy. A stalled picture gets a plain dark overlay: "Video paused. Last image 3 s ago." with "Trying
   again by itself..."; after 10 s "No video" with the reason. There is nothing to click: the page asks
-  again every second, and takes a new connection when one stays silent for 3 s (section 12.2). While it is paused only single steps are possible.
-- **The lidar picture** shows the robot, rings at 1 m and 2 m, the predicted path and the hatched
+  again every second, and takes a new connection when one stays silent for 3 s (section 12.2). What began with a live picture ends
+  when it pauses; then a press on a walking control is one step, however long it lasts.
+- **The lidar picture** shows the robot and where its arm points, rings at 1 m and 2 m, the predicted path and the hatched
   "Blind spot" behind the robot. Under it stands "Lidar can't see stairs or low
   objects."
-- **Backward** is possible at the Slow speed or by steps only. The picture then says "No view behind
-  the robot".
-- **"Hold to lower camera"** appears only when the arm's pose does not show the floor ahead. The
-  arm moves only while it is pressed.
-- **Keyboard control** is a switch. When on: "WASD to move, Q and E to turn, Esc to
-  stop". It goes off when the page loses focus.
-- **Speed** (Slow, Normal, Fast) is a choice of the moment, not a stored setting. Body height and
-  tilt are on the Legs page, so an arrow always walks.
-- At least 8 pixels of dead space lie between any two motion controls.
+- **After a stop with something in the gripper**, or while it closed, the banner has a second button: "Clear stop and open
+  gripper". N does the same.
+- **When the robot cannot walk**, the card of Home takes the place of the controls, for example "Hold to
+  stand up" or "Take control". Nobody has to leave Drive to make the robot stand. The controls never
+  take control by themselves.
+- **Speed** (Slow, Normal, Fast) is a choice of the moment, not a stored setting. It holds for walking and for the arm.
+- At least 8 pixels of dead space lie between any two controls that move while pressed.
 - When the safety program slows or refuses a command, a short note says why, with the limit.
+- **Below 1000 pixels of width, or 600 of height**, the groups wrap and scroll under the pictures, which stay in sight.
+
 ### 9.4 Camera
 
 Purpose: watch, choose which pictures to see, take a picture, see where the camera points.
@@ -819,7 +851,7 @@ The picture fills the main pane, and the side pane holds the rest.
 - The depth scale runs from dark (near) to light (far), with no red, and is labeled at both ends.
   The exact distance at a point is fetched when the user clicks it; with keys, the arrow keys move
   the measuring point.
-- The pose buttons are the arm's, under the arm's names. They are absent while the motors are off.
+- The buttons for the arm's stored positions are on Drive and on Arm.
 - Take picture gives a file at once, in the downloads of the browser. The picture and the name of the file
   appear under the button, with a link to Media, where the browser keeps a copy. Without a live picture, or
   when the copy cannot be kept, the page says so.
@@ -832,42 +864,25 @@ The picture fills the main pane, and the side pane holds the rest.
 
 ### 9.5 Arm
 
-Purpose: named poses first, the gripper second, joint by joint third. The camera's tile is on the
+Purpose: the arm alone, for work with the hand. The camera's picture is on the
 same page, because the camera shows what the gripper reaches for.
 
 ```
------------------------------------------------------
- Arm
- (side drawing; each joint is a button)
------------------------------------------------------
- (o) Continuous   ( ) Step
------------------------------------------------------
- Poses
- {Rest}   {Lowered}   {Reach forward}
- {Look at gripper}   {Carry}
------------------------------------------------------
- Gripper   60% open
- {Open}   {Close}
------------------------------------------------------
- Joints
- Base turn   {left}    12 deg  {right}    41 C
- Shoulder    {down}    48 deg  {up}       44 C
- Elbow       {in}      95 deg  {out}      43 C
- Wrist tilt  {down}   -10 deg  {up}       39 C
- Wrist turn  {left}     0 deg  {right}    38 C
------------------------------------------------------
- (camera tile)                                     >
------------------------------------------------------
+--------------------------------------------------------------------------
+ Robot from the side                  | Camera
+ (hand and body can be dragged)       |
+--------------------------------------------------------------------------
+ Arm and camera   Gripper 60% open    | Joint       Angle      Temperature
+ [T][Y][U][I][O] {Open}               | Base turn   {left}  12 deg {right}
+ [G][H][J][K][L] {Close}              | Shoulder    ...
+ {Carry} {Look ahead} ...             | Elbow       ...
+ Speed   Keys   {All keys}            | Gripper     {close} 60% {open}
+--------------------------------------------------------------------------
  [Turn off motors...]     only while stopped
- Settings >   Log >   Developer details >
 ```
 
-The drawing, poses and gripper are in the main pane, and the camera tile and the joints in the side
-pane, all on screen together.
-
-- A pose button moves the arm only while it is pressed, and the drawing shows where it will end
-  up. In "Step" one click on a pose moves a bounded part of the way, and one click on a joint button
-  moves it 2 degrees. The choice applies to the whole page.
+- The group "Arm and camera" is the one of Drive, with the same keys. Walking and body keys say here that they are on Drive.
+- The picture shows the robot from the side of its arm: right is where the arm points, so the arm is never seen shortened.
 - Each joint has two buttons named by direction, with the words from the robot's description.
   There is no slider. At its limit the button is dimmed and
   answers "At its limit, 95 deg". The explanation of an angle says that it is the commanded value
@@ -880,12 +895,12 @@ pane, all on screen together.
 
 ### 9.6 Legs, and the list of servos
 
-Purpose: the six legs, the body's height and tilt, and every servo in one list.
+Purpose: the six legs and every servo in one list. Height and tilt of the body are on Drive; a line here leads there.
 
 ```
 -------------------------------------------------------------------------------------------------
-Legs                                         | Height  (o) Low  ( ) Normal  ( ) High
-(top-down drawing; the six legs are buttons) | Tilt    {forward} {back} {left} {right}  [Level]
+Legs                                         | Move the body: height and tilt are on Drive  >
+(top-down drawing; the six legs are buttons) |
                                              | Walking style  (o) Three legs  ( ) One leg
                                              | [Hold to lie down]
 SERVOS   Show: legs v   Sort: nearest its limit v
@@ -900,7 +915,7 @@ SERVOS   Show: legs v   Sort: nearest its limit v
   selects a leg, and shows its faulty or middle servo.
 - One list answers "which servo is warm, slow or silent" without opening 24 pages. It sorts by
   any column and opens a servo on a click on its name.
-- Walking is on Drive only. Standing up and lying down are here because they are the legs' own.
+- Walking, and moving the body, are on Drive only. Standing up and lying down are here because they are the legs' own.
 
 ### 9.7 Servo
 
@@ -1196,20 +1211,19 @@ part with its value, and a mark on whatever is wrong.
    where the robot's own Stop button is. A different sound repeats.
 
 **4. Drive it across the room and put it down.**
-1. Drive. "Hold to stand up" is in the place of the arrows. Hold it for a second; the ring
+1. Drive. "Hold to stand up" is in the place of the controls. Hold it for a second; the ring
    fills. "Standing up...", then "Standing". A short note, once: "Keep this page open. The robot
    lies down if you leave it."
-2. Press an arrow: "Walking forward", with the predicted path drawn. Let go: the robot stands still.
+2. Hold W, or its button: "Walking forward", with the predicted path drawn. Let go: the robot stands still.
 3. "Hold to lie down": "Lying down...", then "Motors off".
 
 Two holds, plus the driving, without leaving the screen.
 
 **5. Move the arm and pick something up.**
-1. Arm, robot standing. Press "Reach forward" until the drawing and the arm arrive, or move
-   joints step by step.
-2. The camera tile on the same page shows what the gripper is reaching for.
-3. Press "Close". It ends closed, or when it no longer follows: "Holding something".
-4. Press "Carry".
+1. Drive, robot standing. Click "Open", then "Reach forward": the arm goes there.
+2. Lower the hand with H until it says "The hand is at the floor", and walk up to the thing with W. The camera shows it.
+3. Click "Close". It ends closed, or when it no longer follows: "Holds something".
+4. Click "Carry".
 
 **6. Take a picture, keep a recording, fetch them later** (step 2 for all but the first line).
 1. Camera, "Take picture": the browser downloads the file, and the page shows it.
@@ -1359,7 +1373,7 @@ discards one that answers a state message older than half a second.
 |---|---|---|
 | answers within 200 ms | signal mark | none |
 | 200 ms or more, or one answer in five is missing over 5 s | "420 ms", amber | "Weak connection. Move closer to the robot or your Wi-Fi router." |
-| over 500 ms: the robot would discard every command as too old | "620 ms", amber | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router." The arrows are dimmed |
+| over 500 ms: the robot would discard every command as too old | "620 ms", amber | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router." The controls are dimmed |
 | no answer for 1 s | "No connection"; "Reconnecting..." while trying | "Connection lost", section 11.7 |
 
 A step is sent by the page like any other command today, so it fails on the same weak connection.
@@ -1413,8 +1427,9 @@ events are shown in the computer's own time.
 | Another servo than the one calibrated | "Left front knee has another servo". "The robot moves all the same, a little less exactly." [View leg] |
 | The assistant asks | "Assistant wants to move the robot". "It can stand up, walk and lie down. Its reason: 'walk to the kitchen door'" [Not now] [Allow for 10 minutes] |
 | Command refused | short note: "The arm can't reach 31 cm. Its limit is 28 cm." |
-| A dimmed control, clicked | short note: "Set the speed to Slow to walk backward" |
-| A press that was too short | short note: "Press and hold to move"; on a "Hold to" button: "Press and hold" |
+| A dimmed control, clicked | short note: "The body is at its highest" |
+| A key without its button on this screen | short note: "Walking is on Drive" |
+| A press on a "Hold to" button that was too short | short note: "Press and hold" |
 | Shut down | dialog: "Shut down the robot's computer?" "To start it again, use the power switch." [Cancel] [Shut down]. Afterward: "Computer is off. Now use the power switch." |
 | The robot's clock is not set | "Time not set"; ages stand in place of times |
 | A recording ended by itself | "Recording ended. The robot's storage is almost full." |
@@ -1430,8 +1445,8 @@ words.
 1. One line: a verb, or a verb and a noun. Normally at most three words.
 2. Never a status, a reason, a consequence, a duration or a second line on a button. A label never
    changes to report something, except "Clearing..." and the like while the button works.
-3. "Hold to" stands only on "Hold to stand up", "Hold to lie down" and an arm move that lasts while
-   pressed ("Hold to lower camera"). Everything else is a click.
+3. "Hold to" stands only on "Hold to stand up" and "Hold to lie down". What moves while it is pressed has a sign and its
+   key. Everything else is a click.
 4. "Stop" is the label of one button and of no other. Other things end with "Cancel", "End
    recording", "Close".
 5. Three dots at the end mean that a dialog follows. Its title is the question, its body one or two
@@ -1461,8 +1476,8 @@ words.
 | Clear | only in "Clear stop" |
 | Motors off | servos released, joints move freely. "Turn off motors" leads to it at once, "Lie down" gently |
 | Standing | motors on, body up, still |
-| Pose | a named position of the arm. The body has a height and a tilt |
-| Continuous, Step | the two ways to move |
+| Position | a stored position of the arm, with a name. The body has a height and a tilt |
+| Step | what one short press moves |
 | Paused | a picture that has stalled. No button pauses a picture |
 | Recording | sensor data kept for a computer, never video |
 | Arm | the robot's arm with the gripper |
@@ -1504,7 +1519,7 @@ Times and thresholds are the stack's where it gives one, and starting values oth
 
 - The delay is always measured; its number appears in the bar from 200 ms, with one Caution. No
   speed limit follows from delay.
-- Over 500 ms the robot discards every command as too old, so the arrows are dimmed.
+- Over 500 ms the robot discards every command as too old, so the controls are dimmed.
 - Only the newest command ever waits to be sent. Nothing queues, so nothing bursts out when the
   delay clears (Valetudo's pattern).
 - The path the present command will produce is drawn on the camera picture and on the lidar
@@ -1526,7 +1541,7 @@ the rule uses.
 | Level | When | The robot | The page |
 |---|---|---|---|
 | Caution | under 10.5 V (a starting value of this design, not a rule of the stack) | nothing | "Battery low (10.4 V)...", while there is still time to walk the robot somewhere |
-| Caution, new text | under 10.0 V | refuses a new walk; a walk under way ends when the control is let go | one more sound; "Battery too low to walk (9.9 V)..."; the arrows give way to "Hold to lie down" |
+| Caution, new text | under 10.0 V | refuses a new walk; a walk under way ends when the control is let go | one more sound; "Battery too low to walk (9.9 V)..."; the controls give way to "Hold to lie down" |
 | Warning | under 9.6 V for 10 s | sounds, lies down, motors off until 11.1 V or more over 10 s | "Battery empty" in the bar; "Charge the battery" in the banner; the robot's buzzer |
 | Warning, lying | under 9.3 V for 5 minutes | sounds, shuts its computer down | "Computer is off. Now use the power switch." |
 
@@ -1885,7 +1900,7 @@ outdoors at midday.
 **With a few real people, last:** the stranger's stop (2 s, five of five); whether the three
 stopping actions are understood; whether five people rank "Warning" above "Caution"; what each
 person expects to happen on letting go of Stand up, asked before the first press; errors with
-"Continuous" against "Step"; the arrows against dragging to steer; with the screen blanked,
+keys against buttons against dragging, for walking and for the hand; with the screen blanked,
 whether the person can say if the robot is stopped; leaving the page for 15 s during a walk and
 saying, on return, what the robot did and why.
 

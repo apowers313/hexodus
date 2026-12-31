@@ -1,0 +1,472 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LiveIn } from '../src/contract/live.in.ts';
+import { chain, DEG, handOf } from '../src/robot/hand.ts';
+import type { Live } from '../src/robot/live.ts';
+import { poseNow } from '../src/robot/moves.ts';
+import { readUrdf } from '../src/robot/shape.ts';
+import { ACTS, Controls, digitOf, goPose, keysOf } from '../src/ui/controls.ts';
+import { Line, pass } from './line.ts';
+
+type Sent = Extract<LiveIn, { t: 'wish' }>;
+let line: Line;
+let c: Controls;
+let end: () => void;
+beforeEach(async () => {
+  vi.useFakeTimers();
+  line = new Line();
+  line.robot.standNow();
+  line.robot.poseNow('look_ahead');
+  c = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, () => Date.now());
+  end = c.start();
+  await pass(300);
+  void line.live.take();
+  await pass(300);
+});
+afterEach(() => {
+  end();
+  line.end();
+  vi.useRealTimers();
+});
+const wishes = () => line.sent.filter((m): m is Sent => m.t === 'wish');
+const at = (joint: string) => line.robot.commanded[line.robot.index(joint)] ?? NaN;
+const last = () => wishes().at(-1);
+const moves = (w: Sent | undefined) => !!w && !!(w.velocity?.some(Boolean) || w.pose || w.joints);
+const rests = async () => {
+  await pass(2000);
+  expect(moves(last())).toBe(false);
+  expect(line.live.view.motion).toBeNull();
+};
+const note = () => line.live.view.note?.text;
+const tip = () => {
+  const { info } = line.robot;
+  const hand = handOf(info, readUrdf(line.robot.urdf));
+  if (!hand) throw new Error('no arm');
+  return chain(hand, Object.fromEntries(info.joints.map((j) => [j.name, at(j.name)])));
+};
+
+describe('a press', () => {
+  it('moves its own part a little when it is short, whatever the control, and then all rests', async () => {
+    for (const [id, act] of Object.entries(ACTS)) {
+      line.sent = [];
+      expect(c.press(id, 'key'), id).toBe(true);
+      await pass(80);
+      c.letGo(id, 'key');
+      await rests();
+      const asked = wishes().filter(moves);
+      expect(asked.length, id).toBeGreaterThanOrEqual(id.startsWith('walk') ? 11 : 3);
+      expect(asked.length, id).toBeLessThanOrEqual(id.startsWith('walk') ? 14 : 6);
+      const part = id.startsWith('walk') ? 'velocity' : id.startsWith('body') ? 'pose' : 'joints';
+      for (const w of asked) expect(Object.keys(w).filter((k) => ['velocity', 'pose', 'joints'].includes(k)), act.name).toEqual([part]); // prettier-ignore
+    }
+  });
+  it('walks in the robot axes, at first slowly, then as chosen, and backward always slowly', async () => {
+    const [x = 0, , turn = 0] = line.robot.info.max_speed ?? [];
+    c.choose({ speed: 'Fast' });
+    c.press('walk-forward', 'key');
+    expect(last()?.velocity).toEqual([x / 2, 0, 0]);
+    await pass(400);
+    expect(last()?.velocity).toEqual([x, 0, 0]);
+    c.letGo('walk-forward', 'key');
+    await rests();
+    c.press('walk-back', 'key');
+    await pass(600);
+    expect(last()?.velocity).toEqual([-x / 2, 0, 0]);
+    c.letGo('walk-back', 'key');
+    await rests();
+    c.press('walk-turn-right', 'key');
+    await pass(600);
+    expect(last()?.velocity).toEqual([0, 0, -turn]);
+  });
+  it('sums what is held: walking, body and arm go in one message, and each ends on its own release', async () => {
+    for (const id of ['walk-forward', 'body-up', 'arm-left']) c.press(id, 'key');
+    await pass(400);
+    expect(Object.keys(last() ?? {})).toEqual(expect.arrayContaining(['velocity', 'pose', 'joints']));
+    c.letGo('walk-forward', 'key');
+    await pass(400);
+    expect(last()?.velocity).toBeUndefined();
+    expect(last()?.joints).toBeDefined();
+    c.letGo('arm-left', 'mouse'); // another finger's release
+    await pass(300);
+    expect(last()?.joints).toBeDefined();
+    c.letGo('arm-left', 'key');
+    c.letGo('body-up', 'key');
+    await rests();
+  });
+  it('sends one wish each time, twenty a second, however much is held', async () => {
+    c.press('walk-forward', 'key');
+    c.press('arm-up', 'key');
+    c.press('body-down', 'key');
+    line.sent = [];
+    await pass(1000);
+    expect(wishes()).toHaveLength(20);
+  });
+});
+
+describe('a run of steps', () => {
+  const run = async () => {
+    c.press('walk-forward', 'mouse', 3);
+    await pass(80);
+    c.letGo('walk-forward', 'mouse');
+  };
+  it('goes on by itself, counts, and ends', async () => {
+    await run();
+    expect(c.shown.run).toEqual({ step: 1, steps: 3 });
+    await pass(1100);
+    expect(c.shown.run).toEqual({ step: 2, steps: 3 });
+    await pass(2000);
+    await rests();
+    expect(c.shown.run).toBeNull();
+  });
+  it('is not ended by a double click, and is by a later one', async () => {
+    await run();
+    await pass(150);
+    expect(c.press('walk-forward', 'mouse', 3)).toBe(false);
+    c.letGo('walk-forward', 'mouse');
+    expect(c.shown.run).not.toBeNull();
+    await pass(700);
+    expect(c.press('walk-forward', 'mouse', 3)).toBe(false);
+    expect(c.shown.run).toBeNull();
+    expect(note()).toBe('Steps canceled');
+    await rests();
+  });
+  it.each(['walk-left', 'arm-up', 'body-up'])('gives way to %s at once, which does its own', async (id) => {
+    await run();
+    await pass(100); // long before the time in which the same button counts as a double click
+    expect(c.press(id, 'key')).toBe(true);
+    expect(c.shown.run).toBeNull();
+    expect(note()).toBe('Steps canceled');
+    await pass(400);
+    expect(last()?.velocity?.[0] ?? 0).toBe(0);
+    expect(moves(last())).toBe(true);
+    expect(c.shown.on).toEqual([id]);
+  });
+  it('gives way to a stored position too', async () => {
+    await run();
+    await pass(100);
+    c.go(goPose('carry'));
+    await pass(200);
+    expect(last()?.velocity).toBeUndefined();
+    expect(last()?.joints).toBeDefined();
+  });
+});
+
+describe('what goes by itself', () => {
+  it('reaches every stored position with its key, and rests there', async () => {
+    const { info } = line.robot;
+    const keys = keysOf(info);
+    for (const pose of [...Object.keys(info.poses), ...Object.keys(info.poses).reverse()]) {
+      const id = keys.get(digitOf(info, pose)) ?? '';
+      if (poseNow(info, line.live.view.state) === pose) continue;
+      c.go(id);
+      expect(c.shown.pose, note()).toBe(pose);
+      await pass(12_000);
+      expect(poseNow(info, line.live.view.state)).toBe(pose);
+      await rests();
+    }
+  });
+  it('is canceled by the same press later, and not by a double click', async () => {
+    c.go(goPose('straight_up'));
+    await pass(200);
+    c.go(goPose('straight_up'));
+    expect(c.shown.pose).toBe('straight_up');
+    await pass(500);
+    c.go(goPose('straight_up'));
+    expect(c.shown.pose).toBe('');
+    expect(note()).toBe('Canceled');
+    await rests();
+  });
+  it('opens and closes the gripper', async () => {
+    const [closed = 0, open = 0] = line.robot.info.joints.find((j) => j.opening)?.opening ?? [];
+    c.go('grip-open');
+    await pass(4000);
+    expect(at('gripper')).toBeCloseTo(open, 2);
+    c.go('grip-open');
+    expect(note()).toBe('The gripper is open');
+    c.go('grip-close');
+    await pass(4000);
+    expect(at('gripper')).toBeCloseTo(closed, 2);
+    await rests();
+  });
+  it('makes the body level', async () => {
+    c.press('body-forward', 'key');
+    await pass(900);
+    c.letGo('body-forward', 'key');
+    await rests();
+    expect(c.bodyNow()?.pitch).toBeGreaterThan(5 * DEG);
+    c.go('body-level');
+    await pass(2000);
+    expect(Math.abs(c.bodyNow()?.pitch ?? 9)).toBeLessThan(0.5 * DEG);
+    await rests();
+    expect(c.why('body-level')).toBe('The body is level');
+  });
+  it('leaves the body tilted when the hand is in the way, says so, and does not go on once the hand is up', async () => {
+    c.press('body-back', 'key');
+    await pass(900);
+    c.letGo('body-back', 'key');
+    c.go(goPose('reach_forward'));
+    await pass(8000);
+    c.press('arm-down', 'key');
+    await pass(20_000);
+    c.letGo('arm-down', 'key');
+    await rests();
+    c.go('body-level');
+    await pass(400);
+    expect(c.shown.limit).toMatch(/Raise the hand first\.$/);
+    expect(c.shown.on).toEqual([]);
+    await rests();
+    const { pitch = 0 } = c.bodyNow() ?? {};
+    c.press('arm-up', 'key');
+    await pass(2000);
+    c.letGo('arm-up', 'key');
+    await rests();
+    expect(c.bodyNow()?.pitch).toBeCloseTo(pitch, 2);
+    expect(Math.abs(pitch)).toBeGreaterThan(3 * DEG);
+  });
+});
+
+describe('height and tilt', () => {
+  it('begin where the robot is, stay in the limits, and dim the button there', async () => {
+    const start = c.bodyNow()?.height ?? 0;
+    c.press('body-up', 'key');
+    expect(last()?.pose?.height).toBeCloseTo(start + 0.025 * 0.05, 4);
+    await pass(4000);
+    expect(c.shown.on).toEqual([]);
+    expect(c.atEnd('body-up')).toBe('The body is at its highest');
+    const top = line.robot.info.pose_limits.height?.[1] ?? 0;
+    expect(Math.max(...wishes().map((w) => w.pose?.height ?? 0))).toBeLessThanOrEqual(top);
+  });
+  it('counts as at its end where the servos end up a hair before it', () => {
+    const { height = 0 } = c.bodyNow() ?? {};
+    line.robot.info.pose_limits.height = [height - 0.0015, 1];
+    expect(c.atEnd('body-down')).toBe('The body is at its lowest');
+    line.robot.info.pose_limits.height = [height - 0.003, 1];
+    expect(c.atEnd('body-down')).toBe('');
+  });
+  it('go on from the last height while it walks', async () => {
+    const start = c.bodyNow()?.height ?? 0;
+    c.press('walk-forward', 'key');
+    await pass(1000);
+    for (let i = 0; i < 2; i++) {
+      c.press('body-down', 'key');
+      await pass(500);
+      c.letGo('body-down', 'key');
+      await pass(500);
+    }
+    expect(c.bodyNow()?.height).toBeLessThan(start - 0.02);
+    expect(c.bodyNow()?.height).toBeGreaterThan(start - 0.03);
+  });
+});
+
+describe('the hand', () => {
+  it('goes out, in, up and down in its own plane', async () => {
+    for (const [id, key, way] of [['arm-up', 'z', 1], ['arm-out', 'r', 1], ['arm-in', 'r', -1], ['arm-down', 'z', -1]] as const) {
+      const before = tip();
+      c.press(id, 'key');
+      await pass(600);
+      c.letGo(id, 'key');
+      await rests();
+      expect((tip().tip[key] - before.tip[key]) * way, id).toBeGreaterThan(0.01);
+      expect(Math.abs(tip().f - before.f), id).toBeLessThan(8 * DEG);
+    }
+  }); // prettier-ignore
+  it('stops at the floor and says so, and then the robot walks slowly', async () => {
+    c.go(goPose('reach_forward'));
+    await pass(8000);
+    c.press('arm-down', 'key');
+    await pass(18_000);
+    expect(c.shown.limit).toBe('The hand is at the floor');
+    c.letGo('arm-down', 'key');
+    await rests();
+    c.choose({ speed: 'Fast' });
+    c.press('walk-forward', 'key');
+    await pass(800);
+    expect(last()?.velocity?.[0]).toBeCloseTo((line.robot.info.max_speed?.[0] ?? 0) / 2);
+    expect(c.shown.limit).toBe('The hand is close to the floor: walking slowly');
+    c.press('arm-up', 'key');
+    await pass(2500);
+    expect(last()?.velocity?.[0]).toBeCloseTo(line.robot.info.max_speed?.[0] ?? 0);
+  });
+  it('does not swing into a leg', async () => {
+    c.go(goPose('reach_forward'));
+    await pass(8000);
+    c.press('arm-down', 'key');
+    await pass(20_000);
+    c.letGo('arm-down', 'key');
+    await rests();
+    c.press('arm-left', 'key');
+    await pass(8000);
+    expect(c.shown.limit).toMatch(/^The hand would hit the left front leg/);
+    expect(at('limb_yaw')).toBeLessThan(1);
+    c.letGo('arm-left', 'key');
+    await rests();
+  });
+  it('never runs ahead of an arm that the robot holds still', async () => {
+    const yaw = line.robot.index('limb_yaw');
+    const stop = setInterval(() => (line.robot.commanded[yaw] = line.robot.measured[yaw] = 0), 1);
+    c.choose({ speed: 'Slow' });
+    c.press('arm-left', 'key');
+    await pass(1500);
+    expect(c.shown.limit).toBe('The arm waits until the feet are down');
+    expect(Math.max(...wishes().map((w) => w.joints?.limb_yaw ?? 0))).toBeLessThan(8 * DEG);
+    expect(wishes().findLast((w) => w.joints)?.joints?.limb_yaw).toBeLessThan(1 * DEG);
+    clearInterval(stop);
+    await pass(1500);
+    expect(at('limb_yaw')).toBeGreaterThan(8 * DEG);
+  });
+  it('follows the pointer, and stays when it is let go', async () => {
+    const from = tip().tip;
+    c.dragTo({ what: 'hand', r: from.r + 0.02, z: from.z + 0.03 }, true);
+    await pass(2000);
+    expect(tip().tip.r).toBeCloseTo(from.r + 0.02, 2);
+    expect(tip().tip.z).toBeCloseTo(from.z + 0.03, 2);
+    c.endDrag();
+    await rests();
+  });
+});
+
+describe('everything ends', () => {
+  const all = () => {
+    c.press('walk-forward', 'key');
+    c.press('arm-up', 'key');
+    c.go('grip-open');
+  };
+  it.each<[string, () => unknown]>([
+    ['the window is left', () => { c.letGoAll('Let go'); }],
+    ['STOP', () => { line.live.stop(); }],
+    ['the page is hidden', () => { line.live.setVisible(false); }],
+    ['the connection is lost', () => { line.cut(); }],
+    ['another one takes control', () => { line.robot.button(); }],
+    ['the connection is slow', () => { line.delay = 700; }],
+  ])('when %s', async (_, happens) => {
+    all();
+    await pass(300);
+    expect(c.shown.on).toHaveLength(3);
+    happens();
+    await pass(1500);
+    line.sent = [];
+    line.delay = 0;
+    await pass(4000);
+    expect(c.shown.on).toEqual([]);
+    expect(wishes().filter(moves)).toEqual([]);
+  }); // prettier-ignore
+  it('when the robot refuses, with a sentence', async () => {
+    c.press('arm-up', 'key');
+    line.robot.info = { ...line.robot.info, joints: line.robot.info.joints.map((j) => ({ ...j, limits: [9, 9] as [number, number] })) };
+    await pass(300);
+    expect(note()).toBe('refused: outside_limits');
+    expect(c.shown.on).toEqual([]);
+  }); // prettier-ignore
+  it('that began with a fresh picture, when the picture stops; and then a press is one step', async () => {
+    c.press('walk-forward', 'key');
+    c.press('arm-up', 'key');
+    await pass(300);
+    c.see(false, true);
+    await pass(100);
+    expect(c.shown.on).toEqual(['arm-up']);
+    expect(note()).toBe('Video paused: one step at a time');
+    line.sent = [];
+    c.press('walk-forward', 'key');
+    await pass(3000);
+    const walked = wishes().filter((w) => w.velocity?.some(Boolean));
+    expect(walked.length).toBeGreaterThan(8);
+    expect(walked.length).toBeLessThan(15);
+  });
+  it('that the mouse steers, when picture or scan stops', async () => {
+    for (const what of ['seeing', 'scanning'] as const) {
+      c.steer([1, 0, 0], true);
+      await pass(300);
+      expect(last()?.velocity?.[0]).toBeGreaterThan(0);
+      c.see(what !== 'seeing', what !== 'scanning');
+      await rests();
+      expect(c.isSteering).toBe(false);
+      c.see(true, true);
+    }
+  });
+});
+
+describe('a stop with something in the jaws', () => {
+  it('is cleared and the gripper opened by one action, which moves nothing else', async () => {
+    c.go('grip-close');
+    await pass(500);
+    line.robot.gripped = true;
+    line.live.stop();
+    await pass(1500);
+    expect(c.freesHand()).toBe(true);
+    const arm = at('limb_shoulder');
+    line.sent = [];
+    c.go('grip-open');
+    await pass(200);
+    line.robot.gripped = false;
+    await pass(4000);
+    expect(at('gripper')).toBeCloseTo(line.robot.info.joints.find((j) => j.opening)?.opening?.[1] ?? 9, 2);
+    expect(at('limb_shoulder')).toBe(arm);
+    for (const w of wishes().filter(moves)) expect(Object.keys(w.joints ?? {})).toEqual(['gripper']);
+  });
+  it.each([0, 60, 100, 140])(
+    'stays closed when Stop is pressed again %i ms later, also after that is cleared',
+    async (ms) => {
+      line.robot.gripped = true;
+      line.delay = 40;
+      line.live.stop();
+      await pass(1500);
+      c.go('grip-open');
+      await pass(ms);
+      line.live.stop();
+      line.sent = [];
+      await pass(3000);
+      void line.live.clearStop(false);
+      await pass(3000);
+      expect(line.live.view.state?.status).toBe('ready');
+      expect(wishes().filter(moves)).toEqual([]);
+    },
+  );
+  it('stays closed when this window was left before the stop was cleared', async () => {
+    line.robot.gripped = true;
+    line.live.stop();
+    await pass(1500);
+    line.delay = 40;
+    c.go('grip-open');
+    await pass(20);
+    c.letGoAll();
+    await pass(3000);
+    expect(line.live.view.state?.status).toBe('ready');
+    expect(wishes().filter(moves)).toEqual([]);
+  });
+  it('is offered after closing on nothing yet, and not without either', async () => {
+    c.go('grip-close');
+    await pass(100);
+    line.live.stop();
+    await pass(1500);
+    expect(c.freesHand()).toBe(true);
+    void line.live.clearStop(false);
+    await pass(500);
+    line.live.stop();
+    await pass(1500);
+    expect(c.freesHand()).toBe(false);
+  });
+});
+
+describe('something moves', () => {
+  it('while a control is on, while the robot says so, and for a second after; not when it is stopped', async () => {
+    await pass(2000);
+    expect(c.moving()).toBe(false);
+    c.press('walk-forward', 'key');
+    expect(c.moving()).toBe(true);
+    c.letGo('walk-forward', 'key');
+    await pass(3000);
+    expect(c.moving()).toBe(false);
+    void line.live.lieDown();
+    await pass(500);
+    expect(c.moving()).toBe(true);
+    line.live.stop();
+    await pass(1500);
+    expect(c.moving()).toBe(false);
+    line.cut();
+    expect(c.moving()).toBe(true);
+  });
+  it('is not denied before the robot has told how it is', () => {
+    const live = Object.create(line.live, { view: { value: { ...line.live.view, state: undefined } } }) as Live;
+    const early = new Controls({ live, info: line.robot.info, shape: undefined }, () => Date.now());
+    expect(early.moving()).toBe(true);
+  });
+});

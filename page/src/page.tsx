@@ -16,7 +16,9 @@ import { FirstUse, SignIn } from './screens/sign-in.tsx';
 import { type App, AppContext, type Choices, type Pop, useApp } from './ui/app.ts';
 import { Button } from './ui/buttons.tsx';
 import { KEEP_OPEN } from './ui/banner.tsx';
+import { Controls } from './ui/controls.ts';
 import { Frame, PopOver } from './ui/frame.tsx';
+import { allKeys } from './ui/groups.tsx';
 import { listen } from './ui/press.ts';
 import { cameraOf, scannerOf } from './ui/pictures.tsx';
 import { play } from './ui/sound.ts';
@@ -149,28 +151,23 @@ function Inside({ session }: { session: Session }) {
   const view = useSyncExternalStore(live.subscribe, live.get);
   const [path, setPath] = usePath();
   const [choices, choose] = useReducer((old: Choices, change: Partial<Choices>) => ({ ...old, ...change }), {
-    mode: 'press', steps: 1, speed: 'Slow', keys: true, steered: false, body: null, home: 'parts',
-  }); // prettier-ignore
+    home: 'parts',
+  });
   const [pop, setPop] = useState<Pop | null>(null);
   const seenKey = `used ${info.name}`;
   const [used, setUsed] = useState(() => localStorage.getItem(seenKey) === 'yes');
   const { state } = view;
 
-  useEffect(() => listen(live), [live]);
-
-  // whoever comes back to the page switches the drive keys on again
-  useEffect(() => {
-    const off = () => choose({ keys: false });
-    addEventListener('blur', off);
-    return () => removeEventListener('blur', off);
-  }, []);
+  const [controls] = useState(() => new Controls(session));
+  useEffect(() => controls.start(), [controls]);
+  useEffect(() => listen(controls, info, () => setPop(allKeys(info))), [controls, info]);
 
   const close = useCallback(() => setPop(null), []);
   const leave = useCallback(() => {
     setPop(null);
-    live.letGo();
+    controls.letGoAll();
     live.setPanel(false);
-  }, [live]);
+  }, [live, controls]);
   useEffect(() => {
     addEventListener('popstate', leave); // the browser's Back and Forward, and every step of our own
     return () => removeEventListener('popstate', leave);
@@ -208,10 +205,6 @@ function Inside({ session }: { session: Session }) {
     localStorage.setItem('told', 'yes');
     live.note(KEEP_OPEN);
   }, [view.inControl, live]);
-  // the height that the page asked for counts only while the robot stands
-  useEffect(() => {
-    if (state?.posture !== 'standing') choose({ body: null });
-  }, [state?.posture]);
   // the screen stays awake as long as the assistant may move the robot
   const permitted = state?.permission !== undefined;
   useEffect(() => {
@@ -224,7 +217,7 @@ function Inside({ session }: { session: Session }) {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const { view: now } = live;
-      if (now.motion || now.state?.status === 'moving' || now.state?.status === 'lying_down') {
+      if (controls.moving()) {
         live.stop();
         return;
       }
@@ -236,12 +229,12 @@ function Inside({ session }: { session: Session }) {
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [live]);
+  }, [live, controls]);
 
   const faultList = session.faults();
   const app: App = useMemo(
-    () => ({ ...session, view, state, faultList, path, go, choices, choose, pop: setPop, confirm, signOut }),
-    [session, view, state, faultList, path, go, choices, confirm, signOut],
+    () => ({ ...session, controls, view, state, faultList, path, go, choices, choose, pop: setPop, confirm, signOut }),
+    [session, controls, view, state, faultList, path, go, choices, confirm, signOut],
   );
   const known = path === '/settings' ? '/settings/check' : path;
   return (

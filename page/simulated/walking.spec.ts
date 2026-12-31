@@ -1,20 +1,20 @@
 // The page with the real guard, walking, web, lidar and camera program. Every test leaves the robot lying, without a stop.
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { holdMouse } from '../browser/setup.ts';
+import type { LiveOut } from '../src/contract/live.out.ts';
 import { atRobot, button, goTo, lie, PAGE_ADDRESS, PAGE_PASSWORD, stand, state, test } from './hands.ts';
 
 test('walks, and does not go on without camera or lidar', async ({ page }) => {
   await goTo(page, 'Drive');
   await stand(page);
   await expect(page.locator('.cam img')).toBeVisible();
-  await expect(button(page, 'Continuous')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.down('w');
   await expect(state(page)).toContainText('Walking forward');
   await atRobot('fault camera-missing');
   await expect(state(page)).toHaveText('Standing');
   await page.keyboard.up('w');
   await atRobot('clear camera-missing');
-  await expect(button(page, 'Continuous')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+  await expect(page.locator('.pics').getByText(/Video paused|No video/)).toHaveCount(0, { timeout: 30_000 });
 
   const box = await page.locator('svg.around').boundingBox();
   if (!box) throw new Error();
@@ -72,4 +72,104 @@ test('a second window learns who has control', async ({ page, browser }) => {
   await expect(page.getByText('Another window is in control')).toBeVisible();
   await lie(second);
   await context.close();
+});
+
+/** The joint angles that the guard sends to the servos, with the robot's own clock. */
+function follow(page: Page) {
+  const seen: { now: number; at: Record<string, number> }[] = [];
+  let names: string[] = [];
+  page.on('websocket', (socket) => {
+    socket.on('framereceived', ({ payload }) => {
+      if (typeof payload !== 'string') return;
+      const message = JSON.parse(payload) as LiveOut;
+      if (message.t === 'hello') names = message.joints;
+      else if (message.t === 'state')
+        seen.push({
+          now: message.now,
+          at: Object.fromEntries(names.map((n, i) => [n, message.commanded[i] ?? NaN])),
+        });
+    });
+  });
+  return seen;
+}
+
+test('goes to every stored position, opens and closes the gripper, changes height and tilt', async ({ page }) => {
+  test.setTimeout(240_000);
+  await goTo(page, 'Drive');
+  await stand(page);
+  const positions = page.locator('.ctl [data-go^="go-"]');
+  const going = page.locator('.going');
+  for (let i = (await positions.count()) - 1; i >= 0; i--) {
+    await positions.nth(i).click();
+    await expect(positions.nth(i)).toHaveAttribute('aria-current', 'true', { timeout: 40_000 });
+    await expect(going).toHaveCount(0, { timeout: 20_000 });
+  }
+  const arm = page.locator('.group[aria-label^="Arm"] h2');
+  await page.keyboard.press('n');
+  await expect(arm).toContainText(/(9\d|100)% open/);
+  await expect(going).toHaveCount(0);
+  await page.keyboard.press('m');
+  await expect(arm).toContainText(/ \d% open/);
+  await expect(going).toHaveCount(0);
+
+  const body = page.locator('.group[aria-label="Body"] h2');
+  const act = (id: string) => page.locator(`[data-act="${id}"]`);
+  const height = async () => Number(/(\d+) mm/.exec(await body.innerText())?.[1]);
+  for (const [key, id] of [
+    ['f', 'body-down'],
+    ['r', 'body-up'],
+  ] as const) {
+    const before = await height();
+    await page.keyboard.down(key);
+    await expect(act(id)).toHaveAttribute('aria-disabled', 'true', { timeout: 20_000 });
+    await page.keyboard.up(key);
+    await expect(state(page)).toHaveText('Standing');
+    expect(Math.abs((await height()) - before)).toBeGreaterThan(15);
+  }
+  await page.keyboard.press('f', { delay: 900 });
+  for (const [key, way] of [
+    ['ArrowUp', 'forward'],
+    ['ArrowDown', 'back'],
+    ['ArrowLeft', 'left'],
+    ['ArrowRight', 'right'],
+  ] as const) {
+    await page.keyboard.down(key);
+    await expect(body).toContainText(new RegExp(`[3-9] deg ${way}`));
+    await page.keyboard.up(key);
+    await expect(state(page)).toHaveText('Standing');
+    await page.waitForTimeout(350); // X right after a body key counts as a slip of the finger
+    await page.keyboard.press('x');
+    await expect(body).toContainText('level');
+    await expect(going).toHaveCount(0);
+  }
+  await lie(page);
+});
+
+test('walks while the arm turns, and the arm does not run when the walk ends', async ({ page }) => {
+  test.setTimeout(120_000);
+  const seen = follow(page);
+  await page.reload();
+  await goTo(page, 'Drive');
+  await stand(page);
+  const turned = () => (seen.at(-1)?.at['limb_yaw'] ?? NaN) - start;
+  await page.locator('.ctl [data-go="go-look_ahead"]').click();
+  await expect(page.locator('.going')).toHaveCount(0, { timeout: 30_000 });
+  const start = seen.at(-1)?.at['limb_yaw'] ?? NaN;
+  await page.keyboard.down('w');
+  await expect(state(page)).toContainText('Walking forward');
+  await page.keyboard.down('j');
+  await expect.poll(turned).toBeGreaterThan(0.15);
+  await page.keyboard.up('w');
+  const from = seen.length;
+  await expect.poll(turned, { timeout: 20_000 }).toBeGreaterThan(0.7);
+  await page.keyboard.up('j');
+  await expect(state(page)).toHaveText('Standing');
+  // over at least a tenth of a second of the robot's own clock
+  const speeds = seen.slice(from).flatMap((b, i, all) => {
+    const a = all.slice(0, i).findLast((s) => b.now - s.now > 0.095);
+    return a ? [((b.at['limb_yaw'] ?? 0) - (a.at['limb_yaw'] ?? 0)) / (b.now - a.now)] : [];
+  });
+  expect(speeds.length).toBeGreaterThan(5);
+  expect(Math.max(...speeds) / ((15 * Math.PI) / 180)).toBeLessThan(1.7);
+  await lie(page);
 });

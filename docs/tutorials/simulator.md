@@ -27,6 +27,8 @@ Keep this terminal open. Address, key and password are new at every start. The `
 2. The page shows what **STOP** does and where the robot has a button of its own. Press **Continue**.
 3. Hold the button **Hold to stand up** until it is full. The robot stands up. Its motors were off before, and it lay on its belly.
 4. Choose **Drive** at the side. Hold the key W: the robot walks for as long as you hold it. A and D go sideways, Q and E turn, S goes back.
+   Each button carries its key: R and F raise and lower the body, the arrow keys tilt it. Click **Reach forward** and the arm goes
+   there; Y, H, I and K move its hand, N and M open and close the gripper. **Esc** and the space bar are **STOP**.
 
 Let go, and the robot puts its feet down and stands. It stands as long as this page is in front of you. Close the page, or look at another tab, and
 nobody is in control any more: after 10 seconds the robot lies down. If you come back before that, **Keep standing** prevents it.
