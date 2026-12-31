@@ -81,6 +81,9 @@ async def test_the_tools_are_those_of_the_architecture(tools: Client) -> None:
     assert {tool.name for tool in listed} == {
         "get_state",
         "take_picture",
+        "save_picture",
+        "record_video",
+        "end_video",
         "look_around",
         "request_control",
         "move",
@@ -117,6 +120,16 @@ async def test_picture(tools: Client) -> None:
     assert base64.b64decode(picture.data)[:2] == b"\xff\xd8"
     assert isinstance(words, TextContent)
     assert words.text.endswith("s ago.")
+
+
+async def test_pictures_and_videos_for_the_owner(tools: Client, fake: FakeRobot) -> None:
+    assert "picture-000001" in await call(tools, "save_picture")
+    assert "for 30 s" in await call(tools, "record_video", seconds=30)
+    assert fake.video
+    assert "recorded already" in await refused(tools, "record_video", seconds=30)
+    assert "1 to 1800 seconds" in await refused(tools, "record_video", seconds=3600)
+    await call(tools, "end_video")
+    assert fake.video is None
 
 
 async def test_look_around(tools: Client) -> None:

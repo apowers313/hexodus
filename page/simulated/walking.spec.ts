@@ -1,6 +1,6 @@
 // The page with the real guard, walking, web, lidar and camera program. Every test leaves the robot lying, without a stop.
 import { expect } from '@playwright/test';
-import { holdMouse } from '../browser/setup.ts';
+import { holdMouse, plays } from '../browser/setup.ts';
 import { atRobot, button, goTo, lie, PAGE_ADDRESS, PAGE_PASSWORD, stand, state, test } from './hands.ts';
 
 test('walks, and does not go on without camera or lidar', async ({ page }) => {
@@ -72,4 +72,25 @@ test('a second window learns who has control', async ({ page, browser }) => {
   await expect(page.getByText('Another window is in control')).toBeVisible();
   await lie(second);
   await context.close();
+});
+
+test('takes a picture and records a video with the camera of the robot, and the video plays', async ({ page }) => {
+  await page.goto(`${PAGE_ADDRESS}/media`);
+  await button(page, 'Take picture').click();
+  await expect(page.getByRole('heading', { name: /^Picture/ })).toBeVisible();
+  const picture = page.locator('.shot img');
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(300);
+  await button(page, 'For a time').click();
+  await page.getByLabel('seconds').fill('4');
+  await button(page, 'Record video').click();
+  await expect(button(page, /^Recording video/)).toBeVisible();
+  await expect(button(page, /^Recording video/)).toHaveCount(0);
+  await page
+    .getByRole('button', { name: /^Video/ })
+    .first()
+    .click();
+  await plays(page, 2);
+  const video = page.locator('.shot video');
+  expect(await video.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(300);
+  expect(await video.evaluate((v: HTMLVideoElement) => v.duration)).toBeGreaterThan(3);
 });

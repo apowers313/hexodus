@@ -47,6 +47,13 @@ export const api = {
   computerName: (name: string) => post('computer-name', { name }),
   display: (body: Http.DisplayText) => post('display', body),
   programKey: async () => ((await (await post('program-key')).json()) as Http.ProgramKey).key,
+  media: () => read<Http.MediaList>('media', 30),
+  takePicture: async () => (await (await post('media/picture', undefined, 30)).json()) as Http.MediaFile,
+  deleteMedia: (name: string) => ask(`media/${name}`, { method: 'DELETE' }, 30),
+  video: () => read<Http.VideoState>('video'),
+  recordVideo: async (seconds?: number) =>
+    (await (await post('video', seconds === undefined ? undefined : { seconds }, 30)).json()) as Http.VideoState,
+  endVideo: async () => (await (await post('video/end', undefined, 30)).json()) as Http.VideoState,
   calibrate: (body: Http.Calibration) => post('calibration', body),
   updateCheck: () => update('check'),
   install: (version: string) => update('install', { version }),

@@ -7,6 +7,9 @@ What an AI assistant finds when it is connected through MCP. How to connect one:
 |---|---|---|
 | `get_state` | | What the robot does, who is in control, battery, tilt, warnings, and the last stop. |
 | `take_picture` | | One color picture from the robot's camera, and how old it is. |
+| `save_picture` | | Takes a picture and keeps it on the robot for the owner. You do not see it; for that, take_picture. |
+| `record_video` | `seconds` | Begins a video, kept on the robot for the owner. Returns at once, so that the robot can move meanwhile. seconds: 1 to 1800. It ends by itself then. Only one can be recorded at a time. |
+| `end_video` | | Ends the video that is being recorded, whoever began it. Without one nothing changes. |
 | `look_around` | | The nearest distance in eight directions, from the lidar. Backward it is not known. |
 | `request_control` | `reason` | Asks the owner for permission to move the robot, on every open page. Waits up to 60 seconds for the answer. reason: what you want to do, in words the owner understands. It is shown to the owner. |
 | `move` | `forward` (default 0), `left` (default 0), `turn` (default 0), `seconds` (default 2) | Walks for at most 10 seconds, after a sound, and returns when the robot stands still. It must stand first. forward, left: meters a second; backward and right are negative. 0.1 is usual; what is too fast is reduced. turn: degrees a second, to the left; 15 is usual. The distance in the answer is an estimate. |

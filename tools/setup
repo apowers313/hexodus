@@ -1,5 +1,5 @@
 #!/bin/sh
-# tools/setup [--sandbox]: fetches the tools of this project into .tools/ and .venv/. Needs curl, ar and tar, no root.
+# tools/setup [--sandbox]: fetches the tools of this project into .tools/ and .venv/. Needs curl, ar, tar and zstd, no root.
 # With --sandbox it also makes the Ubuntu 26.04 and ROS 2 sandbox of tools/sandbox/ (about 3 GB).
 # May be run again at any time.
 set -eu
@@ -10,10 +10,12 @@ case $(uname -m) in
   x86_64)
     name=uv-x86_64-unknown-linux-gnu sum=5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
     jpeg=amd64 jpeg_sum=40922c3c597c204626dda0dc853c30950e8df28611389a5211e475482d82ff5b
+    vpx_sum=2a0014edef6130e5d515242a4d42077acf2fd8928b6cacae71797b62552f69a3
     ;;
   aarch64)
     name=uv-aarch64-unknown-linux-gnu sum=8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef
     jpeg=arm64 jpeg_sum=64679978a31bdcac82adbcec601b82fbd4ca1c02608b95b030489e90b8420b3e
+    vpx_sum=f3c7d60bc3a1f3ee0eaa0bce3c67f79b13bd4223da8a547494481357841acdd2
     ;;
   *) echo "tools/setup: this computer's processor type is not supported" >&2; exit 1 ;;
 esac
@@ -40,6 +42,18 @@ if [ ! -f "$tools/turbojpeg/lib64/libturbojpeg.a" ]; then
   ar p "$tools/download/$package" data.tar.xz | tar -xJ -C "$tools/download/jpeg"
   rm -rf "$tools/turbojpeg"
   mv "$tools/download/jpeg/opt/libjpeg-turbo" "$tools/turbojpeg"
+fi
+# The video library of rospider-video, in the same way. The release takes that of its own Ubuntu.
+if [ ! -f "$tools/vpx/lib/libvpx.a" ]; then
+  package=libvpx-dev_1.14.0-1ubuntu2.3_$jpeg.deb
+  rm -rf "$tools/download/vpx" "$tools/vpx"
+  mkdir -p "$tools/download/vpx" "$tools/vpx/lib"
+  curl -fsSL -o "$tools/download/$package" \
+    "http://snapshot.ubuntu.com/ubuntu/20261229T000000Z/pool/main/libv/libvpx/$package"
+  echo "$vpx_sum  $tools/download/$package" | sha256sum -c --quiet
+  ar p "$tools/download/$package" data.tar.zst | tar --zstd -x -C "$tools/download/vpx"
+  cp -r "$tools/download/vpx/usr/include" "$tools/vpx/"
+  cp "$tools/download/vpx/usr/lib/"*/libvpx.a "$tools/vpx/lib/"
 fi
 cd "$root"
 "$tools/uvenv/bin/uv" sync --frozen --all-extras --python 3.14.11 --managed-python

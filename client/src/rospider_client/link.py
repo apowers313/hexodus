@@ -140,6 +140,13 @@ class Events:
         return self._waiting.pop(0)
 
 
+def _refusal(answer: httpx.Response) -> RobotError:
+    try:
+        return from_answer(answer.json()["error"])
+    except (ValueError, KeyError, TypeError):
+        return ConnectionLost(f"No answer of a robot, but HTTP {answer.status_code}")
+
+
 class Link:
     """One `live` connection. Its one thread receives, and sends `keep` while there is a lease; never a movement."""
 
@@ -220,11 +227,21 @@ class Link:
             raise ConnectionLost(f"The robot does not answer: {error}") from error
         if answer.is_success:
             return answer
+        raise _refusal(answer)
+
+    def download(self, path: str, to: str) -> None:
+        """Into a file, piece by piece."""
         try:
-            refusal = answer.json()["error"]
-        except (ValueError, KeyError, TypeError):
-            raise ConnectionLost(f"No answer of a robot, but HTTP {answer.status_code}") from None
-        raise from_answer(refusal)
+            with self._http.stream("GET", API + path, timeout=OPENING) as answer:
+                if answer.is_success:
+                    with Path(to).open("wb") as file:
+                        for piece in answer.iter_bytes():
+                            file.write(piece)
+                    return
+                answer.read()
+        except httpx.HTTPError as error:
+            raise ConnectionLost(f"The robot does not answer: {error}") from error
+        raise _refusal(answer)
 
     def close(self) -> None:
         with self._changed:

@@ -5,6 +5,7 @@ import contextlib
 import os
 import select
 import socket
+import struct
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -29,6 +30,12 @@ class Lines:
     async def connect(cls, path: Path, limit: int = MAX_FROM_GUARD) -> Self:
         """Raises OSError when nobody listens."""
         return cls(*await asyncio.open_unix_connection(path, limit=limit), limit)
+
+    @property
+    def peer(self) -> int:
+        """The number of the account at the other end."""
+        end: socket.socket = self._writer.get_extra_info("socket")
+        return struct.unpack("3i", end.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
 
     async def read(self) -> bytes | None:
         """The next line without its end; None when the other side has closed. An unfinished last line is dropped."""

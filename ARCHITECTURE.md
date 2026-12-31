@@ -248,7 +248,7 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 | **web** (Python FastAPI, TypeScript page) | Lets the owner and programs in, shows live data, runs the system check | Sign-in, HTTP, browser rules | The sockets | Interface tests without a browser; a few tests in Chromium, Firefox and WebKit |
 | **mcp** (Python, started on demand) | Offers a few honest tools | MCP version | Python client | Tool by tool, with and without permission |
 | **Python client** (library) | Makes ten-line programs possible | HTTP and connection details, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow` | Example programs run in every build |
-| **recorder** (Python, program) | Keeps the last minutes of small data | File format | The sockets, `mcap` package | Full card, damaged end of file |
+| **recorder** (Python, program; for videos it starts `rospider-video`, C++) | Keeps the last minutes of small data, and the owner's pictures and videos | File formats, the encoder | The sockets, `mcap` package, `libvpx` | Full card, damaged end of file, camera that drops out |
 | **setup and update services** (Python with its standard library only, two host programs) | Apply the setup file and mount the release at start; exchange releases | Host accounts, network, signatures | The host's Python, `netplan`, `curl`, `ssh-keygen` | Every wrong file and request; program cut off at each step |
 | **settings** (Python library) | Defines, joins and checks every setting | File layout | Pydantic | Wrong files, loosened limits |
 | **simulator** (Python) | Behaves like board, lidar, camera and body | Physics engine, servo model | MuJoCo (an open physics engine) | Compared with recordings from the real board |
@@ -265,6 +265,17 @@ The recordings are MCAP files of one minute in `/var/lib/rospider/recordings/`, 
 the files of the last 10 minutes before a fault. Every 2 s the data is brought to the card, and a file without a proper end is repaired at the next start, so a power cut costs about the last 2 s. A damaged place inside such a file costs that portion of 2 s, unless it is the first one, which names the topics, or the length of a portion.
 A fault is set aside only when it was itself recorded, so faults on a full card do not push out older ones. Pictures are recorded by a program, not by the
 recorder; `client/examples/record_pictures.py` is a short one that saves sets in the format `camera/sources/recorded` reads.
+
+**Pictures and videos for the owner** (record [0022](docs/decisions/0022-videos-in-vp8-by-the-recorder.md)) are something else than these recordings: files that a person asked for, in `recordings/media/`, kept until somebody deletes them.
+`web` asks the recorder for them over `recorder.sock` and reads the finished files itself; it writes none. A picture is the camera's JPEG as it came. A video is VP8 in a WebM file, without sound.
+
+- **It belongs to the recorder, not to the client that asked.** It ends when somebody ends it, when its chosen time is up, after 30 minutes, or when the space is used up. One at a time.
+- **Its cost has a limit.** `rospider-video` runs with one thread at the lowest priority, and rests after each picture for as long as it worked: never more than half of a core, and at most 15 pictures a second. If the computer is slower, or the camera, the video has fewer pictures and the right length.
+- **Every 2 s one closed portion that can be played alone is brought to the card.** After a power cut the recorder finishes the file at its next start; about the last 2 s are lost.
+- **A camera that drops out does not end it.** The last picture stays until the next one comes.
+- **Space.** Pictures and videos never take what the recordings of the robot's data may still need, nor the last 2 GB: then they are refused with `no_space`, or the video ends.
+- **Names** are `picture-000012-20261230T211405Z.jpg` and `video-000013-20261230T211500Z.webm`: a number that gives the order, and the time in UTC, or `no-date` while the clock is not set.
+- If the camera, the encoder or the socket fails, the recording of the robot's data goes on.
 
 **Inside the guard** there is one thread and one loop. The parts are C++ files, not programs:
 
@@ -300,7 +311,7 @@ Every program has its own system account. Of our own programs only the two host 
 | ros-bridge | yes, can be switched off | nothing | private network with loopback only | ROS clients lose the lease; restarts |
 | camera | yes, idle without a viewer | camera, GPU | none | No pictures for up to 30 s |
 | lidar | yes | lidar port | none | No scans for up to 10 s |
-| recorder | yes | its own folder | none | A gap in the recording |
+| recorder | yes | its own folders | none | A gap in the recording; a video ends, readable up to about 2 s before |
 | mcp | started by systemd for each connection of the assistant (12.4) | its key for `web` | none, over the SSH session | The assistant loses the lease |
 | setup service | at start only, then ends: applies the setup file, then picks and mounts the release (the good one, or once the one on trial), links its units, lets systemd read them and starts them | everything; reads the setup file (13.1) | none | Our programs do not start; SSH works |
 | update service | started by a request, ends after it | everything; does seven fixed things (15.1) | fetches a release, under an account without rights | The running release goes on; the next start uses the good one |
@@ -376,7 +387,7 @@ flowchart LR
     web["web<br/>up to 160 MiB"]
     bridge["ros-bridge<br/>up to 220 MiB"]
     camera["camera and compute<br/>up to 700 MiB"]
-    lidar["lidar, recorder<br/>up to 120 MiB"]
+    lidar["lidar, recorder<br/>up to 150 MiB"]
   end
   usb0["USB serial<br/>/dev/rospider/board"] --- guard
   ser["Serial port of the computer's pins<br/>/dev/rospider/lidar"] --- lidar
@@ -430,6 +441,7 @@ RestartSec=200ms
 | `python -m rospider_os.settings join` | checks and joins the settings, before everything else (9.5) |
 | `rospider-guard --robot FILE --settings FILE --run FOLDER --port DEVICE` | `FILE`s are `robots/<name>/robot.json` and `/run/rospider/settings/settings.json`; the sockets are made in `FOLDER`, `/run/rospider/guard`, and beside it the host makes `on-trial` |
 | `python -m rospider_os.motion`, `.recorder` | one program each; they read `settings.json` |
+| `rospider-video` | started by the recorder while a video is recorded: JPEG pictures in, VP8 pictures out. In the working tree `ROSPIDER_VIDEO` may name another one |
 | `python -m rospider_os.lidar [--port DEVICE]` | the lidar program; without `--port` it opens `/dev/rospider/lidar` |
 | `python -m rospider_os.web [--loopback PORT]` | the web program: `api.sock` always, HTTPS on 8443 when `setup.json` says so (13.3), and with `--loopback` plain HTTP on 127.0.0.1, for the simulator |
 | `python -m rospider_os.mcp` | the assistant's tools, on standard input and output |
@@ -479,6 +491,7 @@ So 30 rounds a second is the plan. While walking, each leg position is about 0.2
 | Camera to bridge | Raw pictures (RGB and depth), only with a ROS subscriber | up to 10/s | 1.28 MB | up to 13 MB/s |
 | Camera to readers | Up to 500 features of 40 B | up to 10/s | 20 kB | 0.2 MB/s |
 | Recorder to card | State, scans, events, while a servo holds | -- | -- | about 0.1 MB/s: 4 GB last about 11 hours of standing and walking |
+| Recorder to card, while a video is recorded | VP8, 4 bits a pixel and second | up to 15 pictures/s | 640 x 400 | 0.13 MB/s (measured on a laptop): 30 minutes are about 230 MB |
 
 ### 8.3 Push for state, pull for pictures
 
@@ -497,16 +510,16 @@ The chosen base has 3472 MiB of usable memory (measured, see 20.3), which is wha
 | Host system | 450 MiB | 20 % |
 | Guard and motion | 150 MiB | 60 % |
 | Camera and compute | 700 MiB | 120 % |
-| Bridge, lidar, recorder | 340 MiB | 60 % |
+| Bridge, lidar, recorder | 370 MiB | 60 %, and up to 50 % more while a video is recorded |
 | Web with one viewer | 160 MiB | 50 % |
 | Assistant session | 128 MiB | 5 % |
-| **Sum** | **1928 MiB** | **315 %** |
-| Kept free for the owner's programs | 1536 MiB | 85 % |
+| **Sum** | **1958 MiB** | **315 %** |
+| Kept free for the owner's programs | 1506 MiB | 85 %, 35 % while a video is recorded |
 | Reserve | 8 MiB | none |
 
 The camera needs less than planned: the maker's set-up used about 94 percent of a core, but the library alone, called from a small program of ours, used about 6 percent
 (both measured, see 20.3). So the 120 percent above is mostly room for computed features. One entry is still at risk: a Python bridge copying raw pictures may cost much of a
-core (not measured). If the sum does not hold, give up in this order: recorder, picture size, ROS raw pictures. Never the guard.
+core (not measured). A video: one picture of 640 x 400 takes 2 to 4 ms on a desktop computer (measured, i9-14900). A core of the Nano is taken to be 10 to 20 times slower, so at 10 pictures a second it would need 20 to 80 percent of a core; the limit of 50 percent then lowers the number of pictures (calculated, not measured on the Nano). If the sum does not hold, give up in this order: recorder, picture size, ROS raw pictures. Never the guard.
 
 ---
 
@@ -1176,6 +1189,8 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 {"t":"plan","v":1,"for":88216,"lease":"7f3a91","q1":[0.12],"q2":[0.13],"ending":[{"s":0.10,"q":[0.14]},{"s":0.35,"q":[0.10]}],"velocity_estimate":[0.09,0.0,0.0],"done":false,"gripped":false}
 ```
 
+`recorder.sock` of the recorder is not among them. The account of `web` alone may ask there: `list`, `picture`, `video`, `end_video`, `video_state`, `delete`. One question, one answer, `done` or `refused`, and the connection ends. The recorder checks the account at the other end.
+
 (Real plans have one number per joint, in the order that `hello` gives.) `for` is the round in which `q1` is to be sent: the round answered plus one.
 
 **Commands and what they carry**, besides `t`, `v` and `id`. A question mark means "may be left out".
@@ -1444,7 +1459,7 @@ seconds = 16                         # the chip knows 2, 16, 64 and 128; other v
 ```
 
 - **Power on the Nano:** the scripts set the processor to at most 1479 MHz and the GPU to 614 MHz, and install a watcher that slows both down when the input voltage falls (20.3). It writes to the system log, which the log download includes.
-- **Time:** `systemd-timesyncd` keeps the last time on the card. Until it has set the clock, the page says "time not set" and shows ages. Stops and recordings carry `boot` and `now`, so their order is always right.
+- **Time:** `systemd-timesyncd` keeps the last time on the card. Until it has set the clock, the page says "time not set" and shows ages. Stops and recordings carry `boot` and `now`, so their order is always right. Pictures and videos have a number for it.
 
 **The promise a board folder makes** is checked by a test in the repository that is run on the robot, `tests/board/`: ports present under their names; accounts and rights right; real-time priority granted; release mounts; watchdog answers; compute runs; clock limits in force and voltage watcher running, where the board has them; only SSH
 reachable from outside while the page is off. On newer NVIDIA systems the list of GPU libraries can be compared with the lists that NVIDIA's own container tool reads [S8].
@@ -1627,6 +1642,10 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `POST display` | a text of up to 18 characters on the second line of the small display, for `seconds` in place of name and address; an empty one ends it | page or key |
 | `POST stop` | Stop | page or key |
 | `GET sensors/{name}/{kind}?as=...` | one item; the body is its bytes, the answer line of 11.6 stands in the header `Robot-Item` | page or key |
+| `POST media/picture` | takes a picture and keeps it on the robot | page or key |
+| `GET video`; `POST video`, `POST video/end` | whether a video is being recorded, for how long, and why the last one ended; begins one, for `{"seconds":30}` or until its end is asked for; ends it, answered when the file is finished | page or key |
+| `GET media`; `GET media/{name}`, `GET media/{name}/cover` | the pictures and videos on the robot and the space for more; one file, or a part of it with `Range`; a picture for a list | page or program key |
+| `DELETE media/{name}` | deletes it | page |
 | `GET settings` | settings with their origin, secrets left out; the line and reason of a mistake | page |
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
 | `POST calibration` | stores the tilt sensor's rest values; refused unless stopped with motors off | page |
@@ -1646,6 +1665,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 - **The page sends Stop on `live` and as `POST stop` at the same time**; the second one changes nothing, and the list of stops shows one entry until the stop is cleared or somebody else stops the robot too. On `live` a Stop overtakes all waiting messages of its client. Stops over HTTP that the same client sends within 0.05 s are joined into one. It sends `keep` ten times a second while it is in control and visible. After an arrow is let go it repeats the zero wish until the robot is at rest.
 - **Sensors.** Names are those of `[[sensor]]` in the robot file; others are refused. `as=raw` gives unaltered pictures to an owner's program; `web` passes the bytes on without reading them. Asking for `gray` costs a third of the bytes of raw color.
 - **Slow work never runs in the loop that carries wishes and Stop.**
+- **Pictures and videos.** A name that is not of the form in section 6 is refused, so none leads out of the folder. The content type follows from the ending. A video goes on without the client that began it; anybody signed in can see and end it.
 - Every page is sent with `Content-Security-Policy: default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'`.
 
 "Page" is a browser that is signed in; "key" is a program with the program key, sent as `Authorization: Bearer KEY` with every request and WebSocket. The assistant's key opens what section 12.4 lists and nothing else.
@@ -1654,7 +1674,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 {"error":{"code":"held_by_other","message":"The desktop is in control since 14:02.","holder":{"kind":"page","name":"Desktop"}}}
 ```
 
-Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `part_missing`, `motion_missing`, `motors_on`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
+Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `part_missing`, `motion_missing`, `motors_on`, `recorder_missing`, `not_found`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
 (for example `silent`; `idle`: 5 minutes without a command; `taken_over`, `lay_down`, `new_key`, `permission_ended`, `robot_restarted`) and `by`. A test compares these codes with those the Python package knows.
 
 **The page** follows its design, [`docs/page-design.md`](docs/page-design.md). Home is built around the robot's body. It works in current Chrome, Edge, Firefox and Safari on a computer, in a window at
@@ -1674,6 +1694,7 @@ and has the same restrictions as every program. The socket unit has `MaxConnecti
 |---|---|---|
 | `get_state` | State, who drives, battery, warnings, last stop in one sentence | -- |
 | `take_picture` | One color picture with its age | camera absent |
+| `save_picture`, `record_video(seconds)`, `end_video` | Keep a picture or a video on the robot for the owner. The assistant gets a name, not the file. While a video is recorded every page shows it | camera absent, storage nearly full, a video is being recorded already |
 | `look_around` | Nearest distances in eight directions, without the robot's own parts; backward "not known" | lidar absent |
 | `request_control(reason)` | Asks on every open page; waits up to 60 s | the owner does not allow it, or no page is open |
 | `move(forward, left, turn, seconds)` | Sound, then at most 10 s of walking; speeds in meters and degrees a second. Says when the robot was slowed down to its limit; reports the *estimated* distance as an estimate | no permission, not armed, stopped |
@@ -1793,7 +1814,7 @@ Later layers win over earlier ones, except that limits can only get tighter:
 | settings | `/run/rospider/settings/`, `/var/lib/rospider/settings/` |
 | web | `/run/rospider/web/`: `api.sock`; `/var/lib/rospider/web/`: calibration and list of stops; `/etc/rospider/secrets/web/` |
 | camera, lidar | `/run/rospider/sensors/camera/`, `/run/rospider/sensors/lidar/` |
-| recorder | `/var/lib/rospider/recordings/` |
+| recorder | `/run/rospider/recorder/`: `recorder.sock`, made by systemd for this unit; `/var/lib/rospider/recordings/`, with `media/` for pictures and videos |
 
 The setup service (host) and `web`, `mcp` and `guard` (release) meet in these files. Names and content belong to the host's number (15.1).
 
@@ -1941,7 +1962,7 @@ src/rospider_os/         one Python package
   web/             FastAPI server, system check
   sim/             simulated board, servo model, body in MuJoCo, faults
 client/            rospider_client, published on its own; examples/
-camera/            C++ program; sources/aurora930, sources/recorded, sources/simulated
+camera/            C++ program; sources/aurora930, sources/recorded, sources/simulated; rospider-video
 compute/           C header, CPU version, cuda/, Python wrapper, stored pictures
 page/              TypeScript, React, Vite
 ros/               rospider_msgs, rospider_bridge, launch files. The only folder with ROS in it
@@ -1967,7 +1988,7 @@ through the import rules of section 5, not through repositories. `client/` and `
 - `boards/jetson-nano/` holds the kernel's version, patches, settings and build script, and `card/`, the description from which `mkosi` makes the complete system (record [0020](docs/decisions/0020-the-card-described-by-files.md)). The kernel's source is downloaded, not copied into the repository. NVIDIA's files are downloaded from NVIDIA by whoever builds the card, because they are not ours to pass on.
 - No robot is set up by hand. Test: a card made from nothing by the script starts and passes `tests/board/`.
 
-**Taken from others:** systemd, OpenSSH, ROS 2 with its standard messages, `robot_state_publisher`, FastAPI, uvicorn (which also does HTTPS), Pydantic, numpy, the MCP Python package, `mcap` (recording format), MuJoCo, React, one C++ JSON header, scikit-build-core, Playwright.
+**Taken from others:** systemd, OpenSSH, ROS 2 with its standard messages, `robot_state_publisher`, FastAPI, uvicorn (which also does HTTPS), Pydantic, numpy, the MCP Python package, `mcap` (recording format), MuJoCo, `libvpx` (video encoder, BSD license), React, one C++ JSON header, scikit-build-core, Playwright.
 **Written here:** what section 6 lists. Counted at the first release, without tests, data and contract files: about 26,000 lines including the simulator, and 10,000 for the page.
 
 **Not used, and why:** `ros2_control` (record [0001](docs/decisions/0001-guard-outside-ros.md)); the two public lidar drivers (record [0018](docs/decisions/0018-own-lidar-reader.md)); a message broker, a database, a web proxy, a container engine on the robot: nothing needs them.

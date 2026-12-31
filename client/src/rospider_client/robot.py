@@ -12,7 +12,7 @@ from typing import Any, Self
 from rospider_client import model
 from rospider_client.errors import ConnectionLost, ControlLost, HeldByOther, OutOfLimits, Refused, RobotError
 from rospider_client.link import Lease, Link, find_address, find_key
-from rospider_client.model import Computer, Description, Event, Moved, State, Velocity
+from rospider_client.model import Computer, Description, Event, Media, Moved, State, Velocity
 from rospider_client.own_body import OwnBody
 from rospider_client.path import WITHIN, JointPath, check_joints, shortest
 from rospider_client.sensors import Camera, Lidar, Sensor
@@ -23,6 +23,7 @@ STOP_ANSWER = 1.0
 SLOW_ANSWER = 10.0  # all joints are read first, or a movement settles
 INTERRUPTED = 2.0  # seconds the robot gets to come to rest after Ctrl-C
 ANNOUNCED = 2.0  # seconds: the sound before an assistant's step takes 1
+CAMERA_ANSWER = 30.0  # it may rest, and the robot's storage may be slow
 ASSISTANT_ASKS = 65.0  # the robot answers after 60 s at the latest
 
 Pose = tuple[float, float, float]
@@ -142,6 +143,30 @@ class Robot:
         both = zip(self.description.joints, state["measured"], state["commanded"], strict=True)
         found = {name: commanded if measured is None else measured for name, measured, commanded in both}
         return {name: angle for name, angle in found.items() if angle is not None}
+
+    # ------------------------------------------------------------ pictures and videos kept on the robot
+
+    def media(self) -> Sequence[Media]:
+        """Newest first. They are deleted on the page."""
+        return [model.media(m) for m in self._link.http("GET", "media", timeout=CAMERA_ANSWER).json()["files"]]
+
+    def take_picture(self) -> Media:
+        """Keeps it on the robot. For one in your program: camera.frame()."""
+        return model.media(self._link.http("POST", "media/picture", timeout=CAMERA_ANSWER).json())
+
+    def record_video(self, seconds: float | None = None) -> str:
+        """Returns its name when it has begun. It goes on without this program: for `seconds`, or until end_video()
+        and for half an hour at most. Raises Refused, code "busy", while another one is recorded."""
+        answer = self._link.http("POST", "video", None if seconds is None else {"seconds": seconds}, CAMERA_ANSWER)
+        return str(answer.json()["video"]["name"])
+
+    def end_video(self) -> None:
+        """Ends it, whoever began it, and returns when its file is finished. Without a video nothing changes."""
+        self._link.http("POST", "video/end", timeout=CAMERA_ANSWER)
+
+    def download(self, name: str, path: str) -> None:
+        """Copies a picture (JPEG) or video (WebM) to a file on this computer."""
+        self._link.download(f"media/{name}", path)
 
     # ------------------------------------------------------------ stopping and driving
 

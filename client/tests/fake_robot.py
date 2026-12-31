@@ -91,6 +91,8 @@ class FakeRobot:
         self.tilt = [-0.05, 0.1]
         self.displayed: list[tuple[str, float]] = []
         self.sensor_connections = 0
+        self.media: list[dict[str, Any]] = []
+        self.video: dict[str, Any] | None = None
         self._numbers = 0
         self._ready = threading.Event()
 
@@ -431,6 +433,8 @@ class FakeRobot:
                     "network": {"name": "home", "signal": -54, "bars": 4, "addresses": []},
                 }  # fmt: skip
                 return Response(json.dumps(about), media_type="application/json")
+            if path.startswith(("media", "video")):
+                return await self._media(path, request)
             body = await request.json()
             if path == "display":
                 self.displayed.append((body["text"], body["seconds"]))
@@ -444,6 +448,33 @@ class FakeRobot:
         app.add_api_websocket_route("/api/v1/live", self._live)
         app.add_api_websocket_route("/api/v1/sensors/{name}", self._sensor)
         return app
+
+    async def _media(self, path: str, request: Request) -> Response:
+        def picture() -> dict[str, Any]:
+            return {"name": f"picture-{len(self.media) + 1:06}-20261230T211405Z.jpg", "kind": "picture", "bytes": 4}
+
+        if path == "media/picture":
+            self.media.insert(0, picture() | {"time": "2026-12-30T21:14:05Z"})
+            return Response(json.dumps(self.media[0]), media_type="application/json")
+        if path == "media":
+            return Response(json.dumps({"files": self.media, "room": 10**9}), media_type="application/json")
+        if path == "video":
+            if self.video:
+                error = {"code": "busy", "message": "A video is being recorded already."}
+                return Response(json.dumps({"error": error}), 409, media_type="application/json")
+            asked = json.loads(await request.body() or b"{}")
+            name = f"video-{len(self.media) + 1:06}-no-date.webm"
+            self.video = {"name": name, "seconds": 0, "longest": asked.get("seconds", 1800), "waiting": False}
+            return Response(json.dumps({"video": self.video}), media_type="application/json")
+        if path == "video/end":
+            if self.video:
+                self.media.insert(0, {"name": self.video["name"], "kind": "video", "bytes": 4, "seconds": 2.5})
+            self.video = None
+            return Response("{}", media_type="application/json")
+        if path.removeprefix("media/") in {m["name"] for m in self.media}:
+            return Response(b"data", media_type="image/jpeg")
+        error = {"code": "not_found", "message": "The robot has no picture or video of that name."}
+        return Response(json.dumps({"error": error}), 404, media_type="application/json")
 
     def _info(self) -> RobotInfo:
         body, gripper = self.file.body, self.gripper

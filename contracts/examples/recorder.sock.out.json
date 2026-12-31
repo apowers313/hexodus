@@ -1,0 +1,13 @@
+{
+ "channels": ["recorder.sock.out"],
+ "examples": [
+  {"name": "deleted", "error": null, "message": {"t": "done"}},
+  {"name": "list", "error": null, "message": {"t": "done", "list": {"files": [{"name": "video-000008-20261230T211405Z.webm", "kind": "video", "bytes": 1250000, "time": "2026-12-30T21:14:05Z", "seconds": 10.1}, {"name": "picture-000007-no-date.jpg", "kind": "picture", "bytes": 41000}], "room": 9000000000}}},
+  {"name": "picture", "error": null, "message": {"t": "done", "file": {"name": "picture-000007-20261230T211405Z.jpg", "kind": "picture", "bytes": 41000, "time": "2026-12-30T21:14:05Z"}}},
+  {"name": "no video", "error": null, "message": {"t": "done", "video": {}}},
+  {"name": "video", "error": null, "message": {"t": "done", "video": {"video": {"name": "video-000009-20261230T211500Z.webm", "seconds": 12.4, "longest": 1800, "waiting": false}, "last": {"name": "video-000008-20261230T211405Z.webm", "why": "time"}}}},
+  {"name": "refused", "error": null, "message": {"t": "refused", "error": "no_space", "message": "The card has too little free space."}},
+  {"name": "refused without a code", "error": "bad_message", "message": {"t": "refused", "message": "no"}},
+  {"name": "a file of another kind", "error": "bad_message", "message": {"t": "done", "file": {"name": "a.html", "kind": "page", "bytes": 1}}}
+ ]
+}

@@ -24,6 +24,7 @@ from rospider_os import __version__, clock, paths, robotfile, settings
 from rospider_os.messages import Message, Refusal, explain
 from rospider_os.messages import http as bodies
 from rospider_os.messages.guard import State
+from rospider_os.messages.media import AskVideo, DeleteMedia, EndVideo, ListMedia, RecordVideo, TakePicture
 from rospider_os.messages.sensors import Form
 from rospider_os.messages.update import SetupResult, UpdateResult, UpdateStatus
 from rospider_os.settings import Joined, reference
@@ -35,6 +36,7 @@ from rospider_os.web.connections import Connections, Who
 from rospider_os.web.door import Door
 from rospider_os.web.guard import Shared
 from rospider_os.web.live import Live
+from rospider_os.web.media import ask_recorder, media_file
 from rospider_os.web.refused import Refused, error_body, refused_result
 from rospider_os.web.robot import own_build, robot_info
 from rospider_os.web.sensors import MEDIA, Sensors, sensor_error, usual_form
@@ -255,6 +257,7 @@ def create_app(web: Web) -> FastAPI:
     app.add_exception_handler(Exception, _own_mistake)
     _access_routes(app, web)
     _robot_routes(app, web)
+    _media_routes(app)
     _care_routes(app, web)
     _sockets(app, web)
     _page_files(app)
@@ -401,6 +404,63 @@ def _robot_routes(app: FastAPI, web: Web) -> None:
         (answer,) = found
         media = MEDIA.get(form or usual_form(kind), "application/octet-stream")
         return Response(answer.data[0], media_type=media, headers={"Robot-Item": answer.line.decode()})
+
+
+MediaName = Annotated[str, InPath(pattern=bodies.MEDIA_NAME)]  # so nothing a client sends leads out of the folder
+
+
+def _media_routes(app: FastAPI) -> None:
+    """The recorder takes, keeps and deletes; this program only reads (section 6)."""
+
+    @app.get(f"{API}/media", response_model=bodies.MediaList)
+    async def get_media(_: PageOrProgram) -> Response:
+        """The pictures and videos on the robot, newest first."""
+        return _json(await ask_recorder(ListMedia(t="list"), "list"))
+
+    @app.post(f"{API}/media/picture", response_model=bodies.MediaFile)
+    async def take_picture(_: Reader) -> Response:
+        """Takes a picture with the robot's camera and keeps it on the robot."""
+        return _json(await ask_recorder(TakePicture(t="picture"), "file"))
+
+    @app.get(f"{API}/video", response_model=bodies.VideoState)
+    async def get_video(_: Reader) -> Response:
+        """Whether a video is being recorded, for how long, and why the last one ended."""
+        return _json(await ask_recorder(AskVideo(t="video_state"), "video"))
+
+    @app.post(f"{API}/video", response_model=bodies.VideoState, openapi_extra=_takes(bodies.NewVideo, required=False))
+    async def record_video(_: Reader, request: Request) -> Response:
+        """Begins a video. It goes on without this client, until its time is up or its end is asked for."""
+        data = await _read(request)
+        seconds = _parse(data, bodies.NewVideo).seconds if data else None
+        return _json(await ask_recorder(RecordVideo(t="video", seconds=seconds), "video"))
+
+    @app.post(f"{API}/video/end", response_model=bodies.VideoState)
+    async def end_video(_: Reader) -> Response:
+        """Ends the video. Answered when its file is finished; without a video nothing changes."""
+        return _json(await ask_recorder(EndVideo(t="end_video"), "video"))
+
+    @app.get(
+        f"{API}/media/{{name}}",
+        response_class=Response,
+        responses={200: {"content": {"image/jpeg": {}, "video/webm": {}}}, 206: {"description": "A part"}},
+    )
+    async def get_media_file(_: PageOrProgram, name: MediaName) -> Response:
+        """One picture or video. A part of it with the header Range."""
+        return await media_file(name)
+
+    @app.get(
+        f"{API}/media/{{name}}/cover",
+        response_class=Response,
+        responses={200: {"content": {"image/jpeg": {}}}},
+    )
+    async def get_media_cover(_: PageOrProgram, name: MediaName) -> Response:
+        """A picture to show in a list: the picture itself, or the first one of a video."""
+        return await media_file(name, cover=True)
+
+    @app.delete(f"{API}/media/{{name}}", status_code=204)
+    async def delete_media(_: Page, name: MediaName) -> None:
+        """Deletes it from the robot. It cannot be brought back."""
+        await ask_recorder(DeleteMedia(t="delete", name=name))
 
 
 def _care_routes(app: FastAPI, web: Web) -> None:
@@ -582,6 +642,7 @@ def _openapi(app: FastAPI) -> dict[str, Any]:
         bodies.StopRequest,
         bodies.Calibration,
         bodies.DisplayText,
+        bodies.NewVideo,
     ]
     models = [(model, "validation") for model in (*taken, bodies.InstallUpdate)]
     _, more = models_json_schema(cast("Any", models), ref_template="#/components/schemas/{model}")

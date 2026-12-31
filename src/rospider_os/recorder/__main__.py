@@ -1,6 +1,7 @@
 """The recorder: python -m rospider_os.recorder
 
-State and scans are kept while a servo holds and for one minute afterward, events always.
+State and scans are kept while a servo holds and for one minute afterward, events always. Beside that it keeps pictures
+and videos for the owner when the web program asks for them (media.py).
 """
 
 import asyncio
@@ -15,6 +16,7 @@ from rospider_os.messages import Refusal, parse
 from rospider_os.messages.guard import Event, GuardHello, Hello, State
 from rospider_os.messages.sensors import SensorRequest
 from rospider_os.recorder import viewer
+from rospider_os.recorder.media import Media, serve
 from rospider_os.recorder.store import Item, Store
 from rospider_os.robotfile import load_robot
 from rospider_os.transport import Lines, LineTooLong, SensorReader, notify
@@ -135,15 +137,19 @@ class Recorder:
 
 async def run() -> None:
     owner = settings.load_joined().owner
-    sensors = [s for s in load_robot(owner.robot).sensor if "scan" in s.kinds]
+    known = load_robot(owner.robot).sensor
+    sensors = [s for s in known if "scan" in s.kinds]
+    camera = next((paths.sensor_socket(s.socket) for s in known if "color" in s.kinds), None)
     store = Store(
         paths.var_dir() / "recordings", int(owner.recorder.keep_gib * 2**30), viewer.schemas([s.name for s in sensors])
     )
     recorder = Recorder(store)
+    media = Media(paths.media_dir(), camera, store.room)
     notify("READY=1")
     async with asyncio.TaskGroup() as tasks:
         tasks.create_task(recorder.keep())
         tasks.create_task(recorder.watch())
+        tasks.create_task(serve(media))
         for sensor in sensors:
             tasks.create_task(recorder.scans(sensor.name, sensor.socket))
 

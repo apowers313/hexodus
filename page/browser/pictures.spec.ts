@@ -1,4 +1,4 @@
-// Live pictures and scans: they come back by themselves, and a picture that was taken is a file.
+// Live pictures and scans: they come back by themselves. What the robot keeps of them is in media.spec.ts.
 import { readFile } from 'node:fs/promises';
 import { expect, hide, test } from './setup.ts';
 
@@ -71,34 +71,17 @@ test('a lidar that sends nothing is a fault as long as it lasts', async ({ page,
   server.robot.stalled.delete('scan');
   await expect(page.locator('.bar .fl')).toHaveCount(0);
 });
-test('Take picture gives a file at once, shows it, and keeps it', async ({ page, open }) => {
+test('the picture just taken is shown, and is a file with one click more', async ({ page, open }) => {
   await open('/camera', 'lying');
-  const button = page.getByRole('button', { name: 'Take picture' });
-  const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
-  expect(file.suggestedFilename()).toMatch(/^robot-7f3a \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.jpg$/);
-  const bytes = await readFile(await file.path());
-  expect([...bytes.subarray(0, 2)]).toEqual([0xff, 0xd8]);
+  await page.getByRole('button', { name: 'Take picture' }).click();
   const shown = page.locator('.taken');
-  await expect(shown).toContainText(file.suggestedFilename());
-  await expect(shown).toContainText('downloads');
   await expect
     .poll(() => shown.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(100);
-  await shown.getByRole('button', { name: 'Open Media' }).click();
-  await expect(page.getByRole('heading', { name: 'Picture' })).toBeVisible();
-});
-test('Take picture says when it fails', async ({ page, open, server }) => {
-  await open('/camera', 'lying');
-  await page.evaluate(() => {
-    indexedDB.open = () => {
-      throw new Error('no storage');
-    };
-  });
-  const button = page.getByRole('button', { name: 'Take picture' });
-  await Promise.all([page.waitForEvent('download'), button.click()]);
-  await expect(page.locator('.taken')).toContainText("Media can't keep it in this browser");
-  server.robot.stalled.set('camera', null);
-  await expect(page.getByText('Video paused.')).toBeVisible();
-  await button.click();
-  await expect(page.locator('.toast')).toHaveText('No picture taken: there is no video now');
+  const loading = page.waitForEvent('download');
+  await shown.getByRole('link', { name: 'Download' }).click();
+  const file = await loading;
+  expect(file.suggestedFilename()).toMatch(/^robot-7f3a \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.jpg$/);
+  const bytes = await readFile(await file.path());
+  expect([...bytes.subarray(0, 2)]).toEqual([0xff, 0xd8]);
 });

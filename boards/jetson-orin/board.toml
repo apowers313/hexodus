@@ -9,7 +9,7 @@ header-serial = "/dev/ttyTHS1"       # pins 8 and 10 of the 40-pin header. Not t
 [run]
 control_core = 5
 other_cores = [0, 1, 2, 3, 4]
-memory_mib = { motion = 150, web = 160, camera = 700, ros_bridge = 220, lidar = 60, recorder = 60, mcp = 128 }
+memory_mib = { motion = 150, web = 160, camera = 700, ros_bridge = 220, lidar = 60, recorder = 90, mcp = 128 }
 
 [compute]
 backend = "cuda"

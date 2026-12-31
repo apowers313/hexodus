@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
-import { download, fileName, keepPicture } from '../robot/pictures.ts';
+import { useState } from 'react';
+import type { MediaFile } from '../contract/http.ts';
+import { api } from '../robot/api.ts';
+import { coverUrl, fileName, fileUrl } from '../robot/media.ts';
 import { blind } from '../robot/words.ts';
 import { pictureEvery, useApp, useFeed } from '../ui/app.ts';
 import { Button, LinkRow, Open, Row, Seg } from '../ui/buttons.tsx';
 import { cameraOf, CameraPicture, DepthPicture, distanceText, healthOf } from '../ui/pictures.tsx';
 import { limbText } from '../ui/values.tsx';
+import { RecordVideo } from '../ui/video.tsx';
 
 const CENTER: [number, number] = [0.5, 0.5];
 const COLOR = { color: 'jpeg' } as const;
@@ -18,7 +21,7 @@ interface Taken {
 
 export function Camera() {
   const app = useApp();
-  const { info, view, live } = app;
+  const { info, view } = app;
   const camera = cameraOf(info);
   const deep = camera?.kinds.includes('depth') === true;
   const [show, setShow] = useState<'color' | 'depth' | 'both'>('color');
@@ -30,25 +33,6 @@ export function Camera() {
   const depth = useFeed(deep ? camera.name : undefined, DEPTH, every);
   const health = healthOf(video, blind(view));
   const seen = healthOf(depth, blind(view), every);
-  const [taken, setTaken] = useState<Taken>();
-  const url = taken?.url;
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url);
-    },
-    [url],
-  );
-  const take = async () => {
-    const jpeg = video.item?.parts.get('color')?.bytes;
-    if (health !== 'live' || !jpeg?.byteLength) {
-      live.note('No picture taken: there is no video now');
-      return;
-    }
-    const made = { url: URL.createObjectURL(new Blob([jpeg], { type: 'image/jpeg' })), file: fileName(info.name, Date.now()) };
-    download(made.url, made.file);
-    const kept = await keepPicture(jpeg).then(() => true, () => false);
-    setTaken({ ...made, kept });
-  }; // prettier-ignore
   return (
     <div className="view">
       <div className="shows">
@@ -70,20 +54,8 @@ export function Camera() {
             />
           </div>
         )}
-        <div>
-          <Button look="main" act={() => void take()}>
-            Take picture
-          </Button>
-        </div>
-        {taken && (
-          <div className="taken" role="status">
-            <img src={taken.url} alt="The picture just taken" />
-            <p>
-              Saved to the downloads of this browser: <b>{taken.file}</b>
-            </p>
-            {taken.kept ? <Open to="/media">Open Media</Open> : <p>Media can't keep it in this browser.</p>}
-          </div>
-        )}
+        <TakePicture />
+        <RecordVideo />
         <div className="lines">
           {deep && (
             <Row label={at === CENTER || show === 'color' ? 'Distance at center' : 'Distance at point'}>
@@ -105,6 +77,49 @@ export function Camera() {
           <LinkRow label="Media" to="/media" />
         </div>
       </aside>
+    </div>
+  );
+}
+
+/** Taken and kept by the robot, so it is there whatever becomes of this page. */
+function TakePicture() {
+  const { info } = useApp();
+  const [taken, setTaken] = useState<MediaFile>();
+  const [trouble, setTrouble] = useState('');
+  const [busy, setBusy] = useState(false);
+  const take = () => {
+    setBusy(true);
+    setTrouble('');
+    void api
+      .takePicture()
+      .then(setTaken, (e: unknown) => {
+        setTaken(undefined);
+        setTrouble(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="taken">
+      <Button look="main" busy={busy} act={take}>
+        Take picture
+      </Button>
+      {trouble && (
+        <p className="err" role="alert">
+          {trouble}
+        </p>
+      )}
+      {taken && (
+        <>
+          <p role="status">Picture saved on the robot</p>
+          <img src={coverUrl(taken.name)} alt="The picture just taken" />
+          <div className="two">
+            <Open to={`/media/${taken.name}`}>Open in Media</Open>
+            <a className="b" href={fileUrl(taken.name)} download={fileName(info.name, taken)}>
+              <b>Download</b>
+            </a>
+          </div>
+        </>
+      )}
     </div>
   );
 }

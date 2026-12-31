@@ -147,6 +147,7 @@ flowchart LR
 | F19 | checks itself at every start and on request from the page: each device, setting, port and version, pass or fail | PROPOSED | Must |
 | F20 | uses buzzer, display and buttons: sound before unattended motion, network address, a button for Stop | PROPOSED | Must |
 | F21 | records small data streams all the time in a ring, and camera pictures only on request | PROPOSED | Must |
+| F21a | keeps pictures and videos on the robot, with a way to look at, download and delete them on the page; a video lasts a chosen time or until it is ended | OWNER | Must |
 | F22 | updates, returns to the version before, and shuts down in good order, lying down first | PROPOSED | Must |
 | F23 | publishes microphone sound when microphones are fitted | OWNER (optional device) | Later |
 | F24 | works with Nav2 and MoveIt 2 through their standard messages, without installing them | PROPOSED | Must (messages), Later (tested set-up) |

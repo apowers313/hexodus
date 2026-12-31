@@ -3,6 +3,7 @@ import type { ComputerInfo, Mistake, RobotInfo } from '../contract/http.ts';
 import { api } from './api.ts';
 import { History } from './history.ts';
 import { Live, type Socket } from './live.ts';
+import { Recorder } from './media.ts';
 import { feed, SCAN } from './sensors.ts';
 import { readUrdf, type Shape } from './shape.ts';
 import { type Fault, faultsNow, lost, sentence } from './words.ts';
@@ -12,6 +13,7 @@ export interface Session {
   shape: Shape | undefined;
   live: Live;
   history: History;
+  recorder: Recorder;
   faults: () => Fault[];
   computer: () => ComputerInfo | undefined;
   mistakes: () => Mistake[];
@@ -33,6 +35,7 @@ export async function begin(told: Told): Promise<Session> {
   const info = await api.robot();
   const shape = await api.urdf().then(readUrdf, () => undefined);
   const history = new History();
+  const recorder = new Recorder();
   let faults: Fault[] = [];
   let computer: ComputerInfo | undefined;
   let mistakes: Mistake[] = [];
@@ -79,6 +82,12 @@ export async function begin(told: Told): Promise<Session> {
   };
   askComputer();
   const timer = setInterval(askComputer, 2000);
+  const askVideo = () => {
+    if (!lost(live.view) && !document.hidden) void recorder.ask();
+  };
+  const films = info.sensors.some((s) => s.kinds.includes('color'));
+  if (films) askVideo();
+  const videoTimer = films ? setInterval(askVideo, 2000) : undefined;
   const seen = () => live.setVisible(!document.hidden);
   document.addEventListener('visibilitychange', seen);
   // a Stop that nobody confirmed goes on after the page was loaded anew
@@ -97,11 +106,13 @@ export async function begin(told: Told): Promise<Session> {
     shape,
     live,
     history,
+    recorder,
     faults: () => faults,
     computer: () => computer,
     mistakes: () => mistakes,
     end: () => {
       clearInterval(timer);
+      clearInterval(videoTimer);
       watched();
       document.removeEventListener('visibilitychange', seen);
       live.end();

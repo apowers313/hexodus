@@ -64,6 +64,18 @@ def test_example(sim: Simulation, tmp_path: Path, name: str) -> None:
     assert done.returncode == 0, done.stderr
 
 
+def test_a_program_records_a_video(sim: Simulation, tmp_path: Path) -> None:
+    with Robot() as robot:
+        name = robot.record_video(seconds=20)
+        time.sleep(3)
+        robot.end_video()
+        [video] = robot.media()
+        assert (video.name, video.kind) == (name, "video")
+        assert video.seconds is not None and 2 < video.seconds < 6
+        robot.download(name, str(tmp_path / "video.webm"))
+        assert (tmp_path / "video.webm").stat().st_size == video.bytes
+
+
 def test_a_program_drives(sim: Simulation) -> None:
     with Robot() as robot, robot.control("whole robot") as c:
         c.arm()

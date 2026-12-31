@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from rospider_os import clock, paths, settings
+from rospider_os.clock import is_set as clock_set
 from rospider_os.errors import WARNINGS
 from rospider_os.messages import Refusal
 from rospider_os.messages.guard import State
@@ -18,7 +19,7 @@ from rospider_os.messages.http import CheckItem, CheckReport
 from rospider_os.robotfile import RobotFile
 from rospider_os.robotfile.model import Sensor
 from rospider_os.settings import Joined
-from rospider_os.web.computer import clock_set, read_only, wall_time
+from rospider_os.web.computer import read_only, wall_time
 from rospider_os.web.guard import Shared
 from rospider_os.web.refused import sentence
 from rospider_os.web.sensors import Sensors

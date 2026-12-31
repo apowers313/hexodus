@@ -34,6 +34,7 @@ HOST_UNITS = TREE / "host/files/etc/systemd/system"
 TMPFILES = TREE / "host/files/usr/lib/tmpfiles.d/rospider.conf"
 SYSUSERS = TREE / "host/files/usr/lib/sysusers.d/rospider.conf"
 CAMERA = TREE / "build/dev/camera/rospider-camera"
+VIDEO = TREE / "build/dev/camera/rospider-video"
 HERE = "http://robot"
 PASSWORD = "a long password for tests"
 OWNER_FILE = 'format = 1\nrobot = "rospider"\nboard = "laptop"\npower = "lipo-3s"\n'
@@ -155,6 +156,7 @@ class Computer:
         shutil.copy(TREE / "deploy/bin/show-robot", own)
         (own / "rospider-guard").symlink_to(paths.guard_program())
         (own / "rospider-camera").symlink_to(CAMERA)
+        (own / "rospider-video").symlink_to(VIDEO)
         names = re.findall(r"^([ug]) (rospider\S*)", SYSUSERS.read_text(), re.M)
         # Every group has the one number that exists here, so that the guard can give its sockets away.
         (folder / "etc/group").write_text("root:x:0:\n" + "".join(f"{name}:x:0:\n" for _, name in names))
@@ -184,6 +186,8 @@ class Computer:
         line = found["ExecStart"][number].removeprefix("-").replace("%i", instance)
         given = [word.replace("$$", "$") for word in shlex.split(line)]
         binds = [w.lstrip("-") for w in words(found, "BindPaths") + words(found, "BindReadOnlyPaths")]
+        for name in words(found, "RuntimeDirectory"):
+            (self.base / "run" / name).mkdir(exist_ok=True)
         shown: list[str] = []
         for bind in binds:
             source, _, target = bind.removesuffix(":norbind").partition(":")

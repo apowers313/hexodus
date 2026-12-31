@@ -4,12 +4,12 @@ import os
 from pathlib import Path
 
 
-def write(path: Path, text: str, mode: int = 0o600) -> None:
+def write(path: Path, content: str | bytes, mode: int = 0o600) -> None:
     """In one step, and on the card when it returns. Raises OSError, for example on a full card; the old file stays."""
     new = path.with_name(path.name + ".new")
     try:
-        with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w", encoding="utf-8") as file:
-            file.write(text)
+        with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "wb") as file:
+            file.write(content.encode() if isinstance(content, str) else content)
             file.flush()
             os.fsync(file.fileno())
         rename(new, path)

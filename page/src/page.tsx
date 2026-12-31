@@ -9,7 +9,8 @@ import { Home } from './screens/home.tsx';
 import { Legs } from './screens/legs.tsx';
 import { Lidar } from './screens/lidar.tsx';
 import { Limb } from './screens/limb.tsx';
-import { Faults, Log, Media } from './screens/lists.tsx';
+import { Faults, Log } from './screens/lists.tsx';
+import { Media } from './screens/media.tsx';
 import { SensorScreen } from './screens/sensor.tsx';
 import { Sensors } from './screens/sensors.tsx';
 import { Settings } from './screens/settings.tsx';
@@ -133,7 +134,7 @@ function Screen({ path }: { path: string }) {
     case 'sensors':
       return rest ? <SensorScreen key={rest} name={rest} /> : <Sensors />;
     case 'media':
-      return <Media />;
+      return <Media key={rest} name={rest} />;
     case 'faults':
       return <Faults />;
     case 'log':

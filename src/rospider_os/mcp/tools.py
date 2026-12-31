@@ -28,6 +28,7 @@ from rospider_client import (
 from rospider_client.robot import AssistantRobot
 from rospider_os import __version__
 from rospider_os.errors import ERRORS, REASONS, WARNINGS
+from rospider_os.messages.http import LONGEST_VIDEO
 
 LONGEST = 10.0  # seconds of walking in one call; the guard ends it then as well
 ACTIONS = {"walk": "to walk", "stand": "to stand up", "lie_down": "to lie down"}  # what the assistant has a tool for
@@ -43,7 +44,8 @@ DIRECTIONS = (
     ("ahead right", 315),
 )
 INSTRUCTIONS = """Tools of a small walking robot in somebody's home.
-get_state, take_picture, look_around and stop always work.
+get_state, take_picture, look_around and stop always work. So do save_picture, record_video and end_video: they keep
+something on the robot for the owner, who sees that a video is being recorded. You see only what take_picture gives.
 To move the robot, first call request_control with a reason the owner understands. The owner is asked on a page and may
 say no. The permission lasts 10 minutes. It ends on any stop, when the owner takes control, when the robot has
 lain down, and when no page is open. Then ask again, or leave it.
@@ -52,11 +54,13 @@ The robot sees nothing behind it, and no stairs or table edges.
 Only a person can clear a stop. stop asks software to act; it is not an emergency stop."""
 
 READS = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+KEEPS = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 MOVES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 
 Speed = Annotated[float, Field(allow_inf_nan=False)]
 # Told to the assistant, but checked by us: the answer to a wrong one is then a sentence, not that of the checker.
 Duration = Annotated[float, Field(allow_inf_nan=False, json_schema_extra={"exclusiveMinimum": 0, "maximum": LONGEST})]
+VideoLength = Annotated[float, Field(allow_inf_nan=False, json_schema_extra={"minimum": 1, "maximum": LONGEST_VIDEO})]
 
 
 class Assistant:
@@ -115,6 +119,21 @@ class Assistant:
             item = robot.sensor("camera").read("color", "jpeg", timeout=10)
             age = robot.now() - item.taken
         return [Image(data=item.data, format="jpeg"), f"Taken {max(0.0, age):.1f} s ago."]
+
+    def save_picture(self) -> str:
+        return f"The picture is on the robot as {self.robot().take_picture().name}. The owner finds it under Media."
+
+    def record_video(self, seconds: float) -> str:
+        if not 1 <= seconds <= LONGEST_VIDEO:
+            raise ToolError(f"A video lasts 1 to {LONGEST_VIDEO:g} seconds, not {seconds:g}.")
+        name = self.robot().record_video(seconds)
+        return (
+            f"The video {name} is being recorded, for {seconds:g} s or until end_video. The owner finds it under Media."
+        )
+
+    def end_video(self) -> str:
+        self.robot().end_video()
+        return "No video is being recorded now."
 
     def look_around(self) -> str:
         robot = self.robot()
@@ -283,6 +302,23 @@ def make_server() -> MCPServer[None]:
     async def take_picture() -> list[Any]:
         """One color picture from the robot's camera, and how old it is."""
         return await run(session.take_picture)
+
+    @server.tool(annotations=KEEPS)
+    async def save_picture() -> str:
+        """Takes a picture and keeps it on the robot for the owner. You do not see it; for that, take_picture."""
+        return await run(session.save_picture)
+
+    @server.tool(annotations=KEEPS)
+    async def record_video(seconds: VideoLength) -> str:
+        """Begins a video, kept on the robot for the owner. Returns at once, so that the robot can move meanwhile.
+
+        seconds: 1 to 1800. It ends by itself then. Only one can be recorded at a time."""
+        return await run(lambda: session.record_video(seconds))
+
+    @server.tool(annotations=KEEPS)
+    async def end_video() -> str:
+        """Ends the video that is being recorded, whoever began it. Without one nothing changes."""
+        return await run(session.end_video)
 
     @server.tool(annotations=READS)
     async def look_around() -> str:

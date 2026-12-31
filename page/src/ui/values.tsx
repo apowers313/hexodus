@@ -1,5 +1,6 @@
 // The rows with one value for each part, and what a click on a value explains: what it is, what it is made from, how old it is.
 import type { ReactNode } from 'react';
+import { clock } from '../robot/media.ts';
 import { limbWords } from '../robot/moves.ts';
 import { direction, SCAN } from '../robot/sensors.ts';
 import {
@@ -16,6 +17,7 @@ import {
 } from '../robot/words.ts';
 import { type App, useApp, useFeed } from './app.ts';
 import { Mark, Open } from './buttons.tsx';
+import { EndVideo } from './video.tsx';
 import { cameraOf, nearestTo, scannerOf } from './pictures.tsx';
 
 export type Topic =
@@ -23,6 +25,7 @@ export type Topic =
   | 'who'
   | 'link'
   | 'faults'
+  | 'video'
   | 'legs'
   | 'limb'
   | 'camera'
@@ -264,7 +267,7 @@ type About = [title: string, value: string, what?: ReactNode, how?: string, to?:
 const CHECK = ['/settings/check', 'System check'] as const;
 function useAbout(topic: Topic): About {
   const app = useApp();
-  const { view, state, info, faultList } = app;
+  const { view, state, info, faultList, recorder } = app;
   const near = useNearest();
   const computer = app.computer();
   const top = warmest(app);
@@ -293,6 +296,18 @@ function useAbout(topic: Topic): About {
       ];
     case 'faults':
       return ['Faults', faultCount(faultList), faultList.map((f) => <p key={f.key}><b>{upper(f.level)}:</b> {`${f.title}. ${f.more}`}</p>), undefined, '/faults']; // prettier-ignore
+    case 'video':
+      return [
+        'Video',
+        clock(recorder.seconds() ?? 0),
+        <>
+          <p>The robot records a video with its camera. It goes on when this page is closed.</p>
+          <EndVideo done={() => app.pop(null)} />
+        </>,
+        'Kept on the robot.',
+        '/media',
+        'Media',
+      ];
     case 'legs': {
       if (!top) return [servosName(app), NONE];
       const { joint, i } = top;

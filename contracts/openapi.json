@@ -549,6 +549,330 @@
     }
    }
   },
+  "/api/v1/media": {
+   "get": {
+    "summary": "Get Media",
+    "description": "The pictures and videos on the robot, newest first.",
+    "operationId": "get_media_api_v1_media_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MediaList"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   }
+  },
+  "/api/v1/media/picture": {
+   "post": {
+    "summary": "Take Picture",
+    "description": "Takes a picture with the robot's camera and keeps it on the robot.",
+    "operationId": "take_picture_api_v1_media_picture_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MediaFile"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   }
+  },
+  "/api/v1/video": {
+   "get": {
+    "summary": "Get Video",
+    "description": "Whether a video is being recorded, for how long, and why the last one ended.",
+    "operationId": "get_video_api_v1_video_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VideoState"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Record Video",
+    "description": "Begins a video. It goes on without this client, until its time is up or its end is asked for.",
+    "operationId": "record_video_api_v1_video_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewVideo"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VideoState"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   }
+  },
+  "/api/v1/video/end": {
+   "post": {
+    "summary": "End Video",
+    "description": "Ends the video. Answered when its file is finished; without a video nothing changes.",
+    "operationId": "end_video_api_v1_video_end_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VideoState"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   }
+  },
+  "/api/v1/media/{name}": {
+   "get": {
+    "summary": "Get Media File",
+    "description": "One picture or video. A part of it with the header Range.",
+    "operationId": "get_media_file_api_v1_media__name__get",
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/jpeg": {},
+       "video/webm": {}
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     },
+     "206": {
+      "description": "A part"
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete Media",
+    "description": "Deletes it from the robot. It cannot be brought back.",
+    "operationId": "delete_media_api_v1_media__name__delete",
+    "security": [
+     {
+      "page": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/media/{name}/cover": {
+   "get": {
+    "summary": "Get Media Cover",
+    "description": "A picture to show in a list: the picture itself, or the first one of a video.",
+    "operationId": "get_media_cover_api_v1_media__name__cover_get",
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/jpeg": {}
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/settings": {
    "get": {
     "summary": "Get Settings",
@@ -1443,6 +1767,66 @@
     "title": "Login",
     "type": "object"
    },
+   "MediaFile": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+      "title": "Name"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "picture",
+       "video"
+      ],
+      "title": "Kind"
+     },
+     "bytes": {
+      "type": "integer",
+      "title": "Bytes"
+     },
+     "time": {
+      "type": "string",
+      "title": "Time"
+     },
+     "seconds": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Seconds"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "kind",
+     "bytes"
+    ],
+    "title": "MediaFile",
+    "description": "A picture or video on the robot. `time` is left out when the clock was not set."
+   },
+   "MediaList": {
+    "properties": {
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/MediaFile"
+      },
+      "type": "array",
+      "title": "Files"
+     },
+     "room": {
+      "type": "integer",
+      "title": "Room"
+     }
+    },
+    "type": "object",
+    "required": [
+     "files",
+     "room"
+    ],
+    "title": "MediaList",
+    "description": "GET media, newest first."
+   },
    "Mistake": {
     "properties": {
      "file": {
@@ -1524,6 +1908,21 @@
      "new"
     ],
     "title": "NewPassword",
+    "type": "object"
+   },
+   "NewVideo": {
+    "additionalProperties": false,
+    "description": "POST video. Without `seconds` it goes on until POST video/end, and for half an hour at most.",
+    "properties": {
+     "seconds": {
+      "default": null,
+      "maximum": 1800.0,
+      "minimum": 1,
+      "title": "Seconds",
+      "type": "number"
+     }
+    },
+    "title": "NewVideo",
     "type": "object"
    },
    "Newest": {
@@ -2568,6 +2967,77 @@
      "host"
     ],
     "title": "UpdateStatus"
+   },
+   "VideoEnd": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+      "title": "Name"
+     },
+     "why": {
+      "type": "string",
+      "enum": [
+       "asked",
+       "time",
+       "no_space",
+       "failed"
+      ],
+      "title": "Why"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "why"
+    ],
+    "title": "VideoEnd"
+   },
+   "VideoNow": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+      "title": "Name"
+     },
+     "seconds": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Seconds"
+     },
+     "longest": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Longest"
+     },
+     "waiting": {
+      "type": "boolean",
+      "title": "Waiting"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "seconds",
+     "longest",
+     "waiting"
+    ],
+    "title": "VideoNow"
+   },
+   "VideoState": {
+    "properties": {
+     "video": {
+      "$ref": "#/components/schemas/VideoNow",
+      "title": "Video"
+     },
+     "last": {
+      "$ref": "#/components/schemas/VideoEnd",
+      "title": "Last"
+     }
+    },
+    "type": "object",
+    "title": "VideoState",
+    "description": "GET video, and the answer of POST video and POST video/end."
    },
    "Warn": {
     "properties": {

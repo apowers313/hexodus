@@ -15,23 +15,11 @@ from rospider_os import clock
 from rospider_os.messages.http import ComputerInfo, NetworkInfo
 
 SIOCGIFADDR, SIOCGIWESSID = 0x8915, 0x8B1B
-TIME_ERROR = 5
-_libc = ctypes.CDLL(None)
-_was_set = False
-
-
-def clock_set() -> bool:
-    """Whether the wall clock has been set from the network or by hand since the start of this program."""
-    global _was_set
-    if not _was_set:
-        # adjtimex with an empty request only asks. The kernel says TIME_ERROR until somebody has set the clock.
-        _was_set = _libc.adjtimex(ctypes.create_string_buffer(512)) not in (TIME_ERROR, -1)
-    return _was_set
 
 
 def wall_time(at: float | None = None) -> str | None:
     """RFC 3339, now or at a time of the robot's clock. None while the clock is not set."""
-    if not clock_set():
+    if not clock.is_set():
         return None
     now = datetime.now(UTC).timestamp() - (0 if at is None else clock.now() - at)
     return datetime.fromtimestamp(now, UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -148,7 +136,7 @@ class Computer:
             now=clock.now(),
             title=self._title,
             up=float(_read(Path("/proc/uptime")).split()[0]),
-            clock_set=clock_set(),
+            clock_set=clock.is_set(),
             temperature=_temperature(),
             load=self._share(),
             memory=(int(memory["MemAvailable"].split()[0]) * 1024, int(memory["MemTotal"].split()[0]) * 1024),

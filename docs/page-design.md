@@ -428,7 +428,7 @@ value and no mark.
 | Arm | 1 | Motors off, a named pose, Moving | Go to a pose, Move a joint; Turn off motors, the arm only (while stopped) |
 | Gripper | 1 | Open, Closed, Holding something, Moving | Open, Close, Set opening |
 | Servo | 24 | Motor off | arm and gripper only: Move by a step within limits |
-| Camera | 1 | Live, Paused, No video | choose the pictures to show (color, depth, and what else the camera offers), Take picture, Restart camera |
+| Camera | 1 | Live, Paused, No video | choose the pictures to show (color, depth, and what else the camera offers), Take picture, Record video, End video, Restart camera |
 | Lidar | 1 | Live, Paused, No data | none |
 | Tilt sensor | 1 | none | Set level, in Settings, for repairs |
 | Battery | 1 | Low, Empty | none; its alarm levels are limits |
@@ -463,6 +463,7 @@ data it uses, how it is calculated, and how old it is.
 | Network | signal; network name; address |
 | Program | state; since when; restarts today; memory; what it holds or serves; last lines of its log |
 | Picture | time; camera; picture kind; size; its source, if not the page |
+| Video | time; length; size; while it is recorded: its length so far, and whether the camera is gone |
 | Recording | name; start and duration; why it was kept, if the robot kept it; what it holds, by stream; size; markers |
 | Fault | level; what; which part; since when; what the robot did; what to do; how often today |
 | Log entry | time; what; its source, if not the page; result and reason |
@@ -496,7 +497,7 @@ There is one owner and one password. Every signed-in page can do everything in t
 
 | Act | Page, signed in | Program, with the program key | Assistant, with its own key |
 |---|---|---|---|
-| See everything; take a picture | yes | yes | read the state, take a picture, read distances |
+| See everything; take a picture, record a video | yes | yes | read the state, take a picture, record a video, read distances |
 | Stop | yes | yes | yes |
 | Take control when it is free | yes, as part of "Hold to stand up", "Keep standing" and "Clear stop" | yes | only while the owner allows it |
 | Take control from another | yes, one click; the robot stands still first | no | no |
@@ -505,7 +506,7 @@ There is one owner and one password. Every signed-in page can do everything in t
 | Lie down | while in control, when nothing is in control, and after a Stop | while in control | while in control |
 | Clear stop; turn off motors | yes | no | no |
 | Allow the assistant | yes | no | no |
-| Recordings and pictures on the robot | yes | keep and download | no |
+| Recordings, pictures and videos on the robot | yes | keep and download | keep only |
 | Password, program key, updates, system check, set level; settings in step 2 | yes, all but limits | no | no |
 
 Pictures, recordings and clearing a stop need no control; only motion does.
@@ -563,6 +564,7 @@ dialog or sheet covers it.
 | Wi-Fi | while the robot uses it; not on a window under 480 wide | arcs, one to four; no text | its explanation, with name and dBm |
 | Tilt | while it is known; not in the bar of two lines | small level and "2 deg" | its explanation, with both directions |
 | Faults | only when one is active | shape of the worst level, and the count | the list of active faults |
+| Video | only while one is recorded | red dot and "2:14" | its explanation, with "End video" |
 | Recording | only while one runs | mark and "02:14" | its explanation |
 | Stop | always | "STOP" | nothing; it acts |
 
@@ -802,6 +804,7 @@ Purpose: watch, choose which pictures to see, take a picture, see where the came
  Distance at the center   1.12 m
 -----------------------------------------------------
  [Take picture]
+ [Record video]  (o) Until I end it  ( ) For a time [30] seconds
 -----------------------------------------------------
  Arm   Lowered                                    >
  {Lowered}  {Look at gripper}  {Rest}
@@ -822,13 +825,12 @@ The picture fills the main pane, and the side pane holds the rest.
   The exact distance at a point is fetched when the user clicks it; with keys, the arrow keys move
   the measuring point.
 - The pose buttons are the arm's, under the arm's names. They are absent while the motors are off.
-- Take picture gives a file at once, in the downloads of the browser. The picture and the name of the file
-  appear under the button, with a link to Media, where the browser keeps a copy. Without a live picture, or
-  when the copy cannot be kept, the page says so.
+- Take picture keeps the picture on the robot, shows it, and offers "Open in Media" and "Download".
 - Color and depth are asked for apart, depth at most 5 times a second, and once a second when only the
   distance at the center is shown: a depth picture has half a megabyte, and would fill the Wi-Fi.
-- Step 2: a picture is also kept
-  on the robot and appears under "Last pictures".
+- Record video begins at once. Beside it stands how long it is to be: "Until I end it", 30 minutes at
+  most, or a number of seconds. While it is recorded, "Recording video, 0:12" and "End video" stand in
+  this place. When it ended by itself for want of space or by a fault, one sentence says so here.
 - Developer details give the picture rate at three points: made by the camera, received by the
   web program, drawn by this page.
 
@@ -945,9 +947,32 @@ Zoom has buttons as well as the mouse wheel. The text line gives the nearest obj
 reader. The explanation says that the lidar is
 blind from 120 to 240 degrees, behind the robot.
 
-### 9.9 Media (step 2)
+### 9.9 Media
 
-Purpose: pictures and recordings as things: keep, find, look into, download, delete.
+Purpose: pictures and videos as things: take, look at, download, delete.
+
+```
+-----------------------------------------------------
+ [Take picture] [Record video] (o) Until I end it ( ) For a time     Kept on the robot. Space for 9.4 GB more.
+ [ ] All   [Delete 2...]
+ [ ] (small picture)  Picture              14:07:20  |  Video 14:06:02
+ [x] (small picture)  Video     1:32       14:06:02  |  (player)
+ [x] (small picture)  Picture  29 Dec 2026, 13:20:11 |  Length, size, name of the file
+ [ ] (small picture)  Picture          Time not set  |  [Download]  [Delete...]
+```
+
+- Both lie on the robot, so every computer sees the same list, newest first. The robot numbers them,
+  so the order is right although its clock was not set.
+- A video goes on when the page is closed. The bar shows it on every screen (section 7.1). Only one is
+  recorded at a time. It can be played when it has ended.
+- Delete asks once, for one or for all that are ticked. There is no trash and no "Undo".
+- A downloaded file has the robot's name and the time of this computer in its name. Videos are WebM
+  files: every current browser plays them, some players of an operating system do not.
+- Recordings of the robot's data are not in this list. They are for another reader and another program,
+  most owners never need them, and among pictures they would only be in the way.
+
+**Recordings of the robot's data** get a screen of their own later (step 2). Until then a
+[how-to](how-to/recordings.md) says how to copy them. The design for it:
 
 ```
 -----------------------------------------------------
@@ -1213,11 +1238,11 @@ Two holds, plus the driving, without leaving the screen.
 3. Press "Close". It ends closed, or when it no longer follows: "Holding something".
 4. Press "Carry".
 
-**6. Take a picture, keep a recording, fetch them later** (step 2 for all but the first line).
-1. Camera, "Take picture": the browser downloads the file, and the page shows it.
-2. Something odd just happened: Media, "Save last 10 minutes". Or, before a trial, "Start
+**6. Take a picture, record a video, keep a recording, fetch them later** (recordings: step 2).
+1. Camera, "Take picture": "Picture saved on the robot". "Record video", walk about, "End video".
+2. Something odd just happened: Recordings, "Save last 10 minutes". Or, before a trial, "Start
    recording"; the time runs in the bar; "Add marker" when it matters; "End recording".
-3. Later: Media, tick the rows, "Download".
+3. Later: Media, choose a picture or video, "Download".
 
 **7. A servo runs hot.**
 1. At 70 C an amber banner: "Left front knee is warm (71 C). Let it cool before walking." The leg
@@ -1467,6 +1492,7 @@ words.
 | Continuous, Step | the two ways to move |
 | Paused | a picture that has stalled. No button pauses a picture |
 | Recording | sensor data kept for a computer, never video |
+| Video | what the camera saw, kept on the robot. "Record video" begins it, "End video" ends it |
 | Arm | the robot's arm with the gripper |
 
 **For screen readers** every sign and short form has a spoken name: "Connection 38 ms", "Laptop is in
@@ -1791,7 +1817,7 @@ zero changed files in the web interface for a new robot or board.
 | Comparing sensors side by side; a chart library; a second data cache | no requirement asks for it; color and depth already stand side by side on the Camera page | asked for |
 | Search | ten entries need none | asked for |
 | Playing a recording back inside the interface | files download and open in a viewer; the page shows a table of contents | asked for |
-| Recording pictures | the stack's recorder keeps small data only | the stack offers it |
+| Sound in videos | the robot has no microphone | it gets one |
 | Changing limits in the page | the stack allows it only in the owner's file | never, unless the stack changes |
 | Starting and stopping programs from the page | the web program has no such rights in the stack design | the stack offers it |
 | Separate control of legs and arm | they share wire, battery and balance | a program must move the arm while the owner walks the robot |

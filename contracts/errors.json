@@ -125,6 +125,14 @@
    "http": 503,
    "text": "That is switched off in the settings."
   },
+  "recorder_missing": {
+   "http": 503,
+   "text": "The recorder is not running. Try again in a moment."
+  },
+  "not_found": {
+   "http": 404,
+   "text": "There is nothing of that name."
+  },
   "no_internet": {
    "http": 502,
    "text": "The release page could not be reached."

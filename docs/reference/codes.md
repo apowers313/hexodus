@@ -38,6 +38,8 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `sensor_missing` | 503 | The sensor is not connected. |
 | `not_installed` | 503 | The camera library is not installed. The guide says how to add it. |
 | `switched_off` | 503 | That is switched off in the settings. |
+| `recorder_missing` | 503 | The recorder is not running. Try again in a moment. |
+| `not_found` | 404 | There is nothing of that name. |
 | `no_internet` | 502 | The release page could not be reached. |
 | `not_newer` | 409 | That release is not newer than the one in use. |
 | `needs_host` | 409 | This release needs a newer host system. Run the host script first. |

@@ -159,6 +159,23 @@ export interface Login {
   password: string;
   name: string;
 }
+/**
+ * A picture or video on the robot. `time` is left out when the clock was not set.
+ */
+export interface MediaFile {
+  name: string;
+  kind: 'picture' | 'video';
+  bytes: number;
+  time?: string;
+  seconds?: number;
+}
+/**
+ * GET media, newest first.
+ */
+export interface MediaList {
+  files: MediaFile[];
+  room: number;
+}
 export interface Mistake {
   file: string;
   line?: number;
@@ -172,6 +189,12 @@ export interface Mistake {
 export interface NewPassword {
   current: string;
   new: string;
+}
+/**
+ * POST video. Without `seconds` it goes on until POST video/end, and for half an hour at most.
+ */
+export interface NewVideo {
+  seconds?: number;
 }
 export interface Newest {
   version: string;
@@ -401,4 +424,21 @@ export interface UpdateStatus {
   doing?: 'check' | 'install' | 'go_back' | 'restart' | 'power_off' | 'logs';
   step?: 'fetching' | 'checking' | 'starting' | 'on_trial';
   last?: LastAction;
+}
+export interface VideoEnd {
+  name: string;
+  why: 'asked' | 'time' | 'no_space' | 'failed';
+}
+export interface VideoNow {
+  name: string;
+  seconds: number;
+  longest: number;
+  waiting: boolean;
+}
+/**
+ * GET video, and the answer of POST video and POST video/end.
+ */
+export interface VideoState {
+  video?: VideoNow;
+  last?: VideoEnd;
 }

@@ -23,6 +23,8 @@ from rospider_os.messages.common import (
 )
 
 Range = tuple[float, float]
+MEDIA_NAME = r"^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.webm)$"
+LONGEST_VIDEO = 1800.0  # seconds: about 230 MB
 
 
 class Login(Request):
@@ -171,6 +173,51 @@ class RobotInfo(Message):
     outline: list[Range]  # corners of the body from above, meters, for the drawing
     texts: dict[Code, str]  # stop_button, supply_switch: where they are, in words
     places: Maybe[dict[Code, Range]] = None  # the same from above, meters: ahead and left of the body's middle
+
+
+MediaName = Annotated[str, Field(pattern=MEDIA_NAME)]
+
+
+class MediaFile(Message):
+    """A picture or video on the robot. `time` is left out when the clock was not set."""
+
+    name: MediaName
+    kind: Literal["picture", "video"]
+    bytes: int
+    time: Maybe[str] = None  # RFC 3339, when it was begun
+    seconds: Maybe[Seconds] = None  # length of a finished video
+
+
+class MediaList(Message):
+    """GET media, newest first."""
+
+    files: list[MediaFile]
+    room: int  # bytes that pictures and videos may still take
+
+
+class NewVideo(Request):
+    """POST video. Without `seconds` it goes on until POST video/end, and for half an hour at most."""
+
+    seconds: Maybe[Annotated[float, Field(ge=1, le=LONGEST_VIDEO)]] = None
+
+
+class VideoNow(Message):
+    name: MediaName
+    seconds: Seconds  # since it was begun
+    longest: Seconds  # it ends by itself then
+    waiting: bool  # the camera sends nothing now; the video goes on when it does
+
+
+class VideoEnd(Message):
+    name: MediaName
+    why: Literal["asked", "time", "no_space", "failed"]
+
+
+class VideoState(Message):
+    """GET video, and the answer of POST video and POST video/end."""
+
+    video: Maybe[VideoNow] = None  # left out: none is being recorded
+    last: Maybe[VideoEnd] = None  # since the start of the recorder
 
 
 class StopEntry(Message):

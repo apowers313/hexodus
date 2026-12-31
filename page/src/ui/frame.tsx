@@ -1,6 +1,7 @@
 // The frame every screen shares: the bar with Stop, the banner, the navigation, pop-overs and announcements.
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { blind, faultCount, lost, other, stateWords } from '../robot/words.ts';
+import { clock } from '../robot/media.ts';
 import { type App, type Pop, useApp } from './app.ts';
 import { BannerLine, bannerNow, BannerPanel, isOpen } from './banner.tsx';
 import { Sign } from './signs.tsx';
@@ -50,7 +51,7 @@ function NavItems() {
 
 function Bar({ menu }: { menu: boolean }) {
   const app = useApp();
-  const { view, info, faultList } = app;
+  const { view, info, faultList, recorder } = app;
   const ask = useExplain();
   const bar = useRef<HTMLElement>(null);
   const [sign, words] = stateWords(view);
@@ -72,6 +73,7 @@ function Bar({ menu }: { menu: boolean }) {
     </button>
   );
   const level = faultList[0]?.level;
+  const filmed = recorder.seconds();
   return (
     <header className="bar" aria-label="Status" ref={bar}>
       {menu && (
@@ -88,6 +90,7 @@ function Bar({ menu }: { menu: boolean }) {
           {by && item('who', 'who', <><Sign name={by.kind === 'assistant' ? 'assistant' : 'device'} />{by.name}</>, `${by.name} is in control`)}
           {item('link', `lk ${view.weak ? 'amber' : ''}`, <><Sign name="link" />{view.weak && `${view.delay} ms`}</>, `Connection ${view.delay} ms`)}
           <Meters item={item} />
+          {filmed !== undefined && item('video', 'vd', <><i className="reddot" />{clock(filmed)}</>, `Recording video, ${clock(filmed)}`)}
           {level && item('faults', 'fl', <span className={`chip ${level}`}><Sign name={level} />{faultList.length}</span>, faultCount(faultList))}
         </>
       )}

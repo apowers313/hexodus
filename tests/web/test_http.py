@@ -20,9 +20,10 @@ from rospider_os.web.app import Web, create_app
 
 NEW = "another long password"
 # What the table of section 12.3 says: who besides a signed-in page.
-PROGRAM_TOO = {"GET /computer", "POST /display"}
+PROGRAM_TOO = {"GET /computer", "POST /display", "GET /media", "GET /media/{name}", "GET /media/{name}/cover"}
 ASSISTANT_TOO = {
     "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "POST /stop", "GET /sensors/{name}/{kind}",
+    "POST /media/picture", "GET /video", "POST /video", "POST /video/end",
 }  # fmt: skip
 ANYBODY = {"GET /session", "POST /login"}
 
@@ -53,13 +54,18 @@ async def test_who_may_do_what(robot: Robot) -> None:
         name = f"{method} {path}"
         if name in ANYBODY:
             continue
-        address = path[1:].format(name="camera", kind="color", action="restart")
+        some = "picture-000001-no-date.jpg" if "media" in path else "camera"
+        address = path[1:].format(name=some, kind="color", action="restart")
         for who, client in clients.items():
             answer = await client.request(method, address, json={"text": "Hello"} if path == "/display" else None)
             allowed = who != "nobody" and (name in ASSISTANT_TOO or (who == "program" and name in PROGRAM_TOO))
             wanted = "" if allowed else "not_signed_in" if who == "nobody" else "not_allowed"
             code = _code(answer) if answer.is_error else ""
-            assert code == wanted or (allowed and code == "no_data"), (name, who, code)
+            assert code == wanted or (allowed and code in ("no_data", "recorder_missing", "not_found")), (
+                name,
+                who,
+                code,
+            )
     assert not robot.updates.got
 
 

@@ -30,6 +30,17 @@ class Party:
 
 
 @dataclass(frozen=True)
+class Media:
+    """A picture or video kept on the robot."""
+
+    name: str
+    kind: str  # picture, video
+    bytes: int
+    time: str | None  # when it was begun, UTC. None: the robot's clock was not set
+    seconds: float | None  # length of a finished video
+
+
+@dataclass(frozen=True)
 class Joint:
     limits: tuple[float, float]  # those in force: robot file, calibration, owner's file
     speed: float
@@ -209,6 +220,10 @@ def computer(data: Mapping[str, Any]) -> Computer:
     return Computer(
         data.get("temperature"), data["load"], *used, network.get("name"), network.get("signal"), network.get("bars")
     )
+
+
+def media(m: Mapping[str, Any]) -> Media:
+    return Media(m["name"], m["kind"], m["bytes"], m.get("time"), m.get("seconds"))
 
 
 def description(robot: Mapping[str, Any], urdf: str, order: Sequence[str]) -> Description:
