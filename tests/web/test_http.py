@@ -451,7 +451,7 @@ async def test_the_page_is_served(robot: Robot, monkeypatch: pytest.MonkeyPatch,
         answer = await client.get(address)
         assert answer.text.startswith("<!doctype") and answer.headers["cache-control"] == "no-cache"
         assert answer.headers["content-security-policy"] == (
-            "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'"
+            "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'"
         )
     script = await client.get("http://robot/assets/a-1f.js")
     assert "javascript" in script.headers["content-type"] and "immutable" in script.headers["cache-control"]

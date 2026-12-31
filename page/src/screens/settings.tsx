@@ -12,12 +12,13 @@ import { setSound, soundOn } from '../ui/sound.ts';
 import { Sign } from '../ui/signs.tsx';
 import { Install } from './install.tsx';
 import { AboutStop } from './sign-in.tsx';
+import { Sounds } from './sounds.tsx';
 import { timeText } from './home.tsx';
 
 export const said = (error: unknown) => (error instanceof Refused ? error.message : "That didn't work. Try again.");
 
 /** Asks once when shown, again every `ms`, and when told to. */
-function useAsked<T>(ask: () => Promise<T>, ms?: number): [T | undefined, () => void, string] {
+export function useAsked<T>(ask: () => Promise<T>, ms?: number): [T | undefined, () => void, string] {
   const [value, setValue] = useState<T>();
   const [wrong, setWrong] = useState('');
   const load = useCallback(() => {
@@ -40,7 +41,7 @@ function useAsked<T>(ask: () => Promise<T>, ms?: number): [T | undefined, () => 
 /** The robot refuses these while a motor is on. */
 export const mayRestart = ({ state }: App) =>
   state !== undefined && state.cannot.lock === undefined && (isDown(state) || state.supply === 'off');
-function LieFirst() {
+export function LieFirst() {
   const app = useApp();
   const { state, view } = app;
   if (!state) return null;
@@ -368,7 +369,7 @@ function RobotSettings() {
     <>
       <h1>Robot settings</h1>
       {wrong && <p className="err">{wrong}</p>}
-      {report?.mistakes.map((m) => (
+      {[...(report?.mistakes ?? []), ...(report?.ignored ?? [])].map((m) => (
         <div className="answer no" key={`${m.file} ${m.line} ${m.path}`}>
           <b>
             {m.file}
@@ -384,6 +385,7 @@ function RobotSettings() {
       {(report?.mistakes.length ?? 0) > 0 && (
         <p>The robot uses the last good settings and doesn't move. Correct the file, then restart the programs.</p>
       )}
+      {(report?.ignored.length ?? 0) > 0 && <p>A chime with a mistake is replaced by its original.</p>}
       {report && info.battery?.warning !== undefined && (
         <BatteryWarning now={info.battery.warning} next={report.battery_warning} saved={again} />
       )}
@@ -772,6 +774,7 @@ const TABS: [path: string, name: string, show: () => ReactNode][] = [
   ['check', 'System check', () => <Check />],
   ['rules', 'Safety rules', () => <Rules />],
   ['robot', 'Robot settings', () => <RobotSettings />],
+  ['sounds', 'Sounds', () => <Sounds />],
   ['update', 'Update', () => <Update />],
   ['password', 'Password', () => <Password />],
   ['key', 'Program key', () => <Key />],

@@ -1689,7 +1689,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 - **Sensors.** Names are those of `[[sensor]]` in the robot file; others are refused. `as=raw` gives unaltered pictures to an owner's program; `web` passes the bytes on without reading them. Asking for `gray` costs a third of the bytes of raw color.
 - **Slow work never runs in the loop that carries wishes and Stop.**
 - **Pictures and videos.** A name that is not of the form in section 6 is refused, so none leads out of the folder. The content type follows from the ending. A video goes on without the client that began it; anybody signed in can see and end it.
-- Every page is sent with `Content-Security-Policy: default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'`.
+- Every page is sent with `Content-Security-Policy: default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'`.
 
 "Page" is a browser that is signed in; "key" is a program with the program key, sent as `Authorization: Bearer KEY` with every request and WebSocket. The assistant's key opens what section 12.4 lists and nothing else.
 

@@ -80,6 +80,58 @@ test('sets below which charge the robot warns', async ({ page, open, server }) =
   await expect(field).toHaveValue('25');
   await expect(page.getByText('Saved: 25%.')).toHaveCount(0);
 });
+test('chooses a chime, turns one off, and hears it here and on the robot', async ({ page, open, server }) => {
+  await page.addInitScript(() => {
+    const heard: string[] = [];
+    Object.assign(window, { heard });
+    const play = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'play')?.value as () => Promise<void>;
+    HTMLMediaElement.prototype.play = async function (this: HTMLMediaElement) {
+      await play.call(this);
+      heard.push(this.duration.toFixed(2));
+    };
+  });
+  await open('/settings/sounds', 'lying');
+  const move = page.getByRole('region', { name: 'It is about to move' });
+  const choice = move.getByLabel('Chime');
+  await expect(choice.locator('option')).toHaveCount(3); // what is too long for the time before it moves is not offered
+  await move.getByRole('button', { name: 'Hear it here' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(['0.40']);
+  await choice.selectOption({ label: 'It is about to move, 2' });
+  await expect.poll(() => server.chimes['about_to_move']).toBe('C7:0.09 -:0.03 C7:0.09 -:0.03 E7:0.18');
+  await move.getByRole('button', { name: 'Hear it on the robot' }).click();
+  await expect.poll(() => server.tried).toEqual(['C7:0.09 -:0.03 C7:0.09 -:0.03 E7:0.18']);
+  await expect(page.getByText('Saved. The robot plays the earlier chimes until its programs restart.')).toBeVisible();
+  await move.getByRole('switch').click();
+  await expect(move.getByText('it starts without a sound before it')).toBeVisible();
+  expect(server.chimes['about_to_move']).toBe('off');
+  await move.getByRole('switch').click();
+  await expect(choice).toHaveValue('C7:0.09 -:0.03 C7:0.09 -:0.03 E7:0.18');
+  await page.getByRole('button', { name: 'Restart programs' }).click();
+  await expect(page.locator('.toast')).toHaveText('Reconnected');
+  await expect(page.getByText('Saved. The robot plays')).toHaveCount(0);
+  await move.getByRole('button', { name: 'Back to the original' }).click();
+  await expect(choice).toHaveValue('G6:0.09 G6:0.09 C7:0.18');
+});
+test('own notes: says at once what is wrong, and stores only what can be played', async ({ page, open, server }) => {
+  await open('/settings/sounds', 'lying');
+  const sleep = page.getByRole('region', { name: 'It lies down to sleep' });
+  await sleep.getByLabel('Chime').selectOption('Own notes');
+  const notes = sleep.getByRole('textbox', { name: 'Notes' });
+  await notes.fill('C6:0.2 H6:0.2');
+  await expect(sleep.getByRole('alert')).toContainText('"H6:0.2"');
+  await sleep.getByRole('button', { name: 'Save' }).click({ force: true }); // dimmed
+  await notes.fill('C6:0.9 C6:0.9 C6:0.9');
+  await expect(sleep.getByRole('alert')).toContainText('2 are the most here');
+  expect(server.chimes).toEqual({});
+  await notes.fill('C6:0.2 E6:0.2');
+  await expect(sleep.getByRole('alert')).toHaveCount(0);
+  await sleep.getByRole('button', { name: 'Hear it on the robot' }).click();
+  await expect.poll(() => server.tried).toEqual(['C6:0.2 E6:0.2']); // before it is stored
+  await sleep.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => server.chimes).toEqual({ sleep: 'C6:0.2 E6:0.2' });
+  await page.reload();
+  await expect(notes).toHaveValue('C6:0.2 E6:0.2');
+});
 test('offers lying down when the legs are not where standing up begins', async ({ page, open, server }) => {
   await open('/', 'lying');
   server.robot.posture = 'other'; // limp, and somebody moved the legs
