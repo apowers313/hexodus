@@ -7,12 +7,13 @@ import platform
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Query, Request, Response, Security, WebSocket
 from fastapi import Path as InPath
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.security import APIKeyCookie, HTTPBearer
 from pydantic import ValidationError
 from pydantic.json_schema import models_json_schema
@@ -28,7 +29,7 @@ from rospider_os.messages.sensors import Form
 from rospider_os.messages.update import SetupResult, UpdateResult, UpdateStatus
 from rospider_os.settings import Joined, reference
 from rospider_os.transport import Answer
-from rospider_os.web import INTERFACE, calibration, check, updates
+from rospider_os.web import INTERFACE, address, calibration, check, updates
 from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
 from rospider_os.web.computer import Computer
 from rospider_os.web.connections import Connections, Who
@@ -61,6 +62,7 @@ class Web:
         self.joined, self.setup = joined, setup
         self.robot = robotfile.load_robot(joined.owner.robot)
         self.info = robot_info(joined, self.robot)
+        self.short = address.is_short()
         self.urdf = robotfile.urdf_text(joined.owner.robot)
         self.access = Access(self.secrets)
         self.connections = Connections()
@@ -497,7 +499,11 @@ def _page_files(app: FastAPI, web: Web) -> None:
         return Response(json.dumps(told), media_type="application/manifest+json", headers={"Cache-Control": found[1]})
 
     @app.get("/{path:path}", include_in_schema=False)
-    async def page(path: str) -> Response:
+    async def page(path: str, request: Request) -> Response:
+        # One robot is one address, else a browser takes it for two apps. Who comes by number keeps the number.
+        long = address.of(web.info.name, short=False).removeprefix("https://").lower()
+        if web.short and not path.startswith("api/") and request.headers.get("host", "").lower() == long:
+            return RedirectResponse(f"{address.of(web.info.name, short=True)}/{quote(path)}", 307)
         found = None if path.startswith("api/") else await asyncio.to_thread(_page_file, path)
         if found is None:
             raise HTTPException(404)

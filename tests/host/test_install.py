@@ -12,7 +12,7 @@ import pytest
 from tests.host.test_releases import make_release
 
 from rospider_host.files import Place
-from rospider_host.setup import PAGE_RULES
+from rospider_host.setup import PAGE_RULES, SHORT_RULES
 from rospider_os.paths import TREE
 
 UNITS = sorted((TREE / "deploy/units").iterdir())
@@ -271,7 +271,7 @@ def test_systemd_understands_the_units_that_a_page_shows(shown: Path) -> None:
 def test_accounts_device_rules_and_firewall_are_understood(root: Path, shown: Path) -> None:
     assert install(root, "--power", "lipo-3s").returncode == 0
     shutil.copytree(root / "etc", shown / "etc", symlinks=True)
-    (shown / "page.nft").write_text(PAGE_RULES)
+    (shown / "page.nft").write_text(PAGE_RULES + SHORT_RULES)
     here = f"/src/{shown.relative_to(TREE)}"
     accounts = sandbox(f"""set -e
         cd {here} && mkdir -p new/etc && echo 'ubuntu:x:1000:1000::/home/ubuntu:/bin/bash' > new/etc/passwd
@@ -296,6 +296,8 @@ def test_accounts_device_rules_and_firewall_are_understood(root: Path, shown: Pa
     assert others.returncode == 0, others.stdout + others.stderr
     ports = re.findall(r"tcp dport (\d+) accept", others.stdout)
     assert ports == ["22", "8443"]
+    assert re.findall(r"tcp dport (\d+) redirect to :(\d+)", others.stdout) == [("443", "8443"), ("80", "8080")]
+    assert re.search(r"tcp dport 8080 ct original proto-dst 80 accept", others.stdout)  # not for who asks for 8080
     assert "policy drop" in others.stdout
 
 

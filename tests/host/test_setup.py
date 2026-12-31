@@ -191,7 +191,8 @@ def test_applied(computer: Computer, folder: Path, laptop: str, helper: str, end
     assert 'page_password = ""   # my note' in left
     assert 'password = ""' in left.partition("[wifi]")[2]
     told = (folder / "result.txt").read_text()
-    assert "was applied" in told and "robot-one" in told and certificate.fingerprint(place) in told
+    assert "Web page: https://robot-one.local\n" in told
+    assert "was applied" in told and certificate.fingerprint(place) in told
     setup.netplan_file(place).unlink()  # the one place where the Wi-Fi password must stay
     assert PASSWORD.encode() not in everything(computer.root)
     assert WIFI.encode() not in everything(computer.root)
@@ -232,6 +233,7 @@ def test_missing_lines_change_nothing_and_emptied_ones_take_away(
     )
     assert setup.apply(place, folder)
     assert not result(computer).page
+    assert not (place.run / "short-address").exists()
     assert not (place.secrets / "web/sessions.json").exists()  # a new password signs out every browser
     assert owner.read_text() == ""
     assert not owner.with_name("rospider-assistant").exists()
@@ -258,6 +260,7 @@ def test_a_refused_file_keeps_the_page_as_it_was(computer: Computer, folder: Pat
     assert not setup.apply(computer.place, folder)
     told = result(computer)
     assert told.page and not told.ok and "line 2" in told.message
+    assert (computer.place.run / "short-address").exists()
     assert any("8443" in call for call in computer.calls())
 
 

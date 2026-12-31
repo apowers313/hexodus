@@ -142,7 +142,8 @@ def check_network(board: dict[str, Any], robot: dict[str, Any]) -> Found:
     page = json.loads((RUN / "setup.json").read_text())["page"]
     allowed = {"22", "8443"} if page else {"22"}
     point = f"only SSH{' and the page' if page else ''} can be reached"
-    others = reachable(ask("ss", "-Hltn")) - allowed
+    plain = {"8080"} if (RUN / "short-address").exists() else set[str]()  # only sends browsers to https
+    others = reachable(ask("ss", "-Hltn")) - allowed - plain
     yield point, f"also open: {', '.join(sorted(others))}" if others else ""
     rules = ask("nft", "list", "table", "inet", "rospider")
     yield "firewall drops the rest", "" if "hook input" in rules and "policy drop" in rules else "it does not"

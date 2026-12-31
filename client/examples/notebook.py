@@ -1,6 +1,6 @@
 """A notebook, cell by cell. The robot may stand for up to 5 minutes between two cells.
 
-On another computer than the robot, give the address: Robot("https://robot-7f3a.local:8443")."""
+On another computer than the robot, give the address: Robot("https://robot-7f3a.local")."""
 
 from rospider_client import Robot
 

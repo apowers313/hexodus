@@ -1111,7 +1111,9 @@ PASSWORD AND ACCESS
   old one stops working. "Assistant" tells how to name its key in the setup file.
 - **This computer** holds the name under which the others see it (as delivered "Mac", "Windows
   computer" or "Linux computer"), "Appearance" (Auto, Light, Dark), "More contrast" and "Sound". It
-  concerns this browser only.
+  concerns this browser only. Last comes "Install this page": a button where the browser offers one,
+  else "Show how" with the two or three steps for this browser, and first the certificate. Nothing
+  else on the page asks for it, and it is gone once the page is installed.
 - **Computer** has "Check system", "Download logs" and the update: "Look for update", then "Update..."
   with the version and what changed, or "Go back to 0.4.1...". Both work only while every
   motor is off, or the servo supply is off, and take a few minutes; the page reconnects and says "Updated to 0.4.2" or
@@ -1137,7 +1139,8 @@ Purpose: from a new card to a signed-in owner who knows what Stop is.
 
 **Before any page exists.** The owner writes the card on a computer, opens the setup file on it with a
 text editor, and fills in the Wi-Fi, `page = true`, a password and an SSH key. At the first start the
-robot applies the file and erases the passwords from it. Its display then shows the page's address, or
+robot applies the file and erases the passwords from it. The guide leads with the choice of a name, so
+that the owner knows the address, `robot-one.local`, beforehand. The display shows it too, or
 "Web page: off", or the line of the file that is wrong.
 
 **The browser warns at the first visit**, because the robot made its certificate itself. This is the
@@ -1520,6 +1523,11 @@ Times and thresholds are the stack's where it gives one, and starting values oth
 - When the connection is lost every value is old at the same moment: one banner, not a mark on each
   value.
 - If the robot's programs restart under the page, it recovers by itself.
+- **When the page is opened while the robot is off**, the browser shows a page that it kept for this:
+  "robot-7f3a does not answer. Is it switched on?" It asks every 3 s and then opens the screen that
+  was asked for. It says that the robot cannot be stopped from here, only with its power switch. A
+  closed part, "The robot is on, and this page stays", brings back the browser's own message, for
+  example about a new certificate.
 - Why control ended is in the log, from the robot's own record.
 
 ### 12.2 Lag
@@ -1651,6 +1659,11 @@ cost small:
 - **The record has no hole.** Charts read the robot's own record, and a recording gets a marker
   when the robot lay down by itself during it.
 - A sign-in does not end while its page is open.
+- **A browser may freeze a page, throw it out of memory, or keep it for "back".** For the robot that is
+  leaving: the page lets go of control and closes its connection. When it returns it connects anew,
+  on the same screen, and nothing moves. If the robot has a new release by then, the page loads itself
+  anew first. What the browser forgets of the page's own notes costs only comfort: appearance,
+  sound, and that "Before the first use" was read.
 
 ## 13. The layout
 
@@ -1693,6 +1706,7 @@ Versions were read from the public registries on 2026-12-29 and confirmed by a s
 | Charts | small line charts in our own canvas code, fed from the robot's record and then live | no chart library |
 | Recordings | the stack's recorder; MCAP files, offered for download | one open format that the open viewer Lichtblick reads on a desktop. The page shows a table of contents, so that nobody downloads to find out what a file holds |
 | HTTPS | a certificate that each robot makes for itself | section 5, row 1 |
+| Installing | a manifest and a service worker of our own that keeps no file | the owner often switches the robot off; a page that is never kept can never be too old |
 | Component catalog | Storybook 11, from the first built component on | the same stories are the catalog afterwards |
 | Tests | Vitest 5; Playwright with Chromium, Firefox and WebKit at 1024 and 1440 pixels and zoomed; fault injection by delaying and dropping messages in the test; a short written check in real Safari | the WebKit build is not Safari |
 
@@ -1818,7 +1832,7 @@ zero changed files in the web interface for a new robot or board.
 | User accounts, roles, a list of signed-in browsers, one key per program | one owner; changing the password signs out every other browser | somebody else must have access without the owner's rights |
 | Passkeys, a second sign-in factor, access without a password at home | passkeys need a trusted certificate and a fixed name; other people's devices share the home network | asked for |
 | Making the robot beep and blink to identify it | there is one robot | asked for |
-| A service worker, offline start, notifications with the page closed | the robot is the server; nothing useful to show without it | a fault must reach a closed page |
+| Keeping the page itself in the browser; notifications with the page closed | an old page could drive a newer robot; without the robot there is nothing to show but that it is off | a fault must reach a closed page |
 | A layout editor, user-made dashboards, profiles that hide controls | cost; hidden controls keep their settings in force | never, unless asked |
 | Several robots in one view | one tab, one robot, named in the bar | asked for |
 | Panels added by other people without rebuilding | cost; the default page covers a new sensor | outsiders want it |
@@ -1868,6 +1882,13 @@ All of this section is judgment.
 6. Sound: does it play when the only click so far was Sign in?
 7. Pictures: the rate and age of single JPEGs on the real link.
 8. Reload the page and count the seconds without a Stop button.
+9. Install the page in each browser with the guide. Is the icon right? Is the person still signed in? Safari copies
+   the sign-in when it adds the page to the Dock, and from then on keeps the two apart.
+10. Switch the robot off, open the installed page, switch the robot on. In Safari also after more than 7 days
+    without a visit: it may then have forgotten the page for this case, but not the sign-in.
+11. Let the computer sleep while the robot stands, and go back with the browser's button. Automatic tests do both in
+    Chromium only.
+12. Two robots with the same name in one network: what do display and page say?
 
 **On the robot** (trials of the stack that also decide wording here): whether a robot stopped in
 mid-step stands; how long lying down takes; the servo warm-up curve; the walking speed; the
@@ -1930,6 +1951,10 @@ Nothing below was tested on a device.
 | W3C, WAI-ARIA 1.2, roles "alert" and "status" | https://www.w3.org/TR/wai-aria-1.2/ | the two definitions | announcements |
 | W3C, ARIA Authoring Practices: dialog pattern; keyboard interface | https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/ | part | Esc, first focus, controls that are off |
 | Adobe, React Aria blog, "Building a Button Part 1: Press Events" | https://react-spectrum.adobe.com/blog/building-a-button-part-1.html | part | presses without length |
+| MDN, making web apps installable; web.dev, install criteria (opened 2026-12-31) | https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable ; https://web.dev/articles/install-criteria | passages | the manifest |
+| WebKit, tracking prevention; Apple, web apps on a Mac (opened 2026-12-31) | https://webkit.org/tracking-prevention/ ; https://support.apple.com/en-us/104996 | passages | what Safari deletes after 7 days; the app in the Dock |
+| Google, install a page; Microsoft, web apps in Edge; Mozilla, web apps on Windows (opened 2026-12-31) | https://support.google.com/chrome/answer/9658361 ; https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/ux ; https://support.mozilla.org/en-US/kb/web-apps-firefox-windows | passages; the last only as quoted by a search | the steps of "Install this page" |
+| Chrome, removing a faulty service worker (opened 2026-12-31) | https://developer.chrome.com/docs/workbox/remove-buggy-service-workers | passages | the way out |
 | MDN, visibilitychange; sendBeacon; autoplay guide; WebSocket API | https://developer.mozilla.org/en-US/docs/Web/API/Document/visibilitychange_event (and the pages of the other three) | passages | hidden pages, a Stop that outlives the page, sound, pictures apart from state |
 | IEC 60204-1:2016, clause 9.2.3.4, as quoted by ABB | https://help.plc.abb.com/sf_emergencystop.html | passage; the standard itself was not read | clearing a stop |
 | Moonraker, configuration; Pi-hole, authentication and command reference | https://moonraker.readthedocs.io/en/latest/configuration/ ; https://docs.pi-hole.net/api/auth/ ; https://docs.pi-hole.net/main/pihole-command/ | passages | one password, no users; how long a sign-in lasts |

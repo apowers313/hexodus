@@ -35,7 +35,7 @@ NEEDED = {
 }
 TIME = "systemd-timesyncd"  # a service, not a tool. Keeps the last time on the card
 FOLDERS = ("usr/local/sbin", "usr/local/bin", "usr/sbin", "usr/bin", "sbin", "bin")
-ENABLED = ["rospider-firewall.service", "rospider-setup.service", "rospider-update.socket", f"{TIME}.service"]
+ENABLED = ["rospider-firewall.service", "rospider-setup.service", "rospider-name.timer", "rospider-update.socket", f"{TIME}.service"]
 CONTROL = ["rospider-guard.service", "rospider-motion.service"]
 OTHERS = {
     "web": "rospider-web.service",
