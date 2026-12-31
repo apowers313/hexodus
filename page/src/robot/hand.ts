@@ -57,7 +57,7 @@ interface Corner {
 const MARGIN = 0.01; // meters around the robot's own boxes
 const LEG_ROOM: [number, number][] = [[0.035, 0.035], [0.035, 0.045], [0.045, 0.055]]; // prettier-ignore
 const FLOOR = 0.004;
-export const LOW = 0.03; // with the hand lower than this over the floor the robot walks slowly
+const LOW = 0.03; // with the hand lower than this over the floor the robot walks slowly
 
 /** The arm of this robot, if it is built as the page can lead it: a base that turns, three joints that tilt, all upright at 0. */
 export function handOf(info: RobotInfo, shape: Shape | undefined): Hand | undefined {

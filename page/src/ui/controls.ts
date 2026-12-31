@@ -79,8 +79,8 @@ const MEANT_BEFORE = 500;
 const PARTS = ['height', 'roll', 'pitch'] as const;
 const FULL: Path = [1, 0.6, 1.3]; // how a walk at full speed is drawn
 
-export const CLOSE = 'The hand is close to the floor: walking slowly';
-export const PAUSED = 'Video paused: one step at a time';
+const CLOSE = 'The hand is close to the floor: walking slowly';
+const PAUSED = 'Video paused: one step at a time';
 const REST = 'The arm waits until the feet are down';
 const FIRST = 'The robot must stand still once before that';
 

@@ -115,5 +115,3 @@ export function place(shape: Shape, angles: Record<string, number>): Map<string,
   }
   return out;
 }
-
-export const childOf = (shape: Shape, joint: string) => shape.joints.find((j) => j.name === joint)?.child ?? '';
