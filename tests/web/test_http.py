@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import threading
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
@@ -11,12 +12,14 @@ import pytest
 from fastapi.routing import APIRoute
 from tests.web.fakes import ASSISTANT, KEY, OWNER_FILE, PASSWORD, Robot, until
 
+from patience import HANG
 from rospider_os import clock, errors, paths, settings
 from rospider_os.messages import HTTP, Refusal, http
 from rospider_os.messages.sensors import SensorItem
-from rospider_os.web import __main__, openapi
+from rospider_os.web import __main__, access, openapi
 from rospider_os.web.__main__ import show_address, spare_the_battery
 from rospider_os.web.app import Web, create_app
+from rospider_os.web.guard import STOP_EVERY
 
 NEW = "another long password"
 # What the table of section 12.3 says: who besides a signed-in page.
@@ -225,18 +228,20 @@ async def test_a_stop_that_is_repeated_is_listed_once(robot: Robot) -> None:
 
 async def test_stops_that_come_together_are_joined(robot: Robot) -> None:
     page, program = await robot.page(), robot.client(KEY)
+    begun = clock.now()
     flood = [asyncio.create_task(program.post("stop")) for _ in range(100)]
     await asyncio.sleep(0.01)
     assert (await page.post("stop", json={"reason": "stop_button"})).status_code == 204
     assert {(await one).status_code for one in flood} == {204}
+    most = 2 + (clock.now() - begun) / STOP_EVERY
     kinds = [stop["by"]["kind"] for stop in robot.guard.of("stop")]
-    assert kinds.count("page") == 1 and kinds.count("program") < 10
+    assert kinds.count("page") == 1 and kinds.count("program") <= min(most, 50)
 
 
 async def test_a_program_gets_no_more_pictures_at_once_than_it_may(robot: Robot) -> None:
     page, program = await robot.page(), robot.client(KEY)  # the camera has nothing yet, so every request waits
     asked = [asyncio.create_task(program.get("sensors/camera/color")) for _ in range(20)]
-    await asyncio.sleep(0.1)
+    await until(lambda: sum(one.done() for one in asked) == 16)
     robot.camera.publish(b"one", clock.now())
     assert (await page.get("sensors/camera/color")).status_code == 200
     codes = [(await one).status_code for one in asked]
@@ -468,17 +473,26 @@ async def test_openapi_file_is_current(folders: Path) -> None:
     assert refs <= set(schemas)
 
 
-async def test_a_flood_of_sign_ins_does_not_delay_stop(robot: Robot) -> None:
+async def test_a_flood_of_sign_ins_does_not_delay_stop(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stop is answered while a password is still being checked."""
+    begun, may_end, ended = threading.Event(), threading.Event(), list[bool]()
+
+    def endless(_: str, __: str) -> bool:
+        begun.set()
+        ended.append(may_end.wait(HANG))
+        may_end.set()  # one is enough
+        return False
+
+    monkeypatch.setattr(access, "password_fits", endless)
     program, stranger = robot.client(KEY), robot.client()
     flood = [asyncio.create_task(stranger.post("login", json={"password": "guess", "name": "x"})) for _ in range(40)]
-    await asyncio.sleep(0.05)
-    times: list[float] = []
+    await until(begun.is_set)
     for _ in range(10):
-        start = clock.now()
         assert (await program.post("stop")).status_code == 204
-        times.append(clock.now() - start)
-    assert sorted(times)[5] < 0.2
+    assert not ended
+    may_end.set()
     await asyncio.gather(*flood)
+    assert all(ended)
 
 
 async def test_a_flat_battery_is_seen_by_the_shared_connection(robot: Robot) -> None:

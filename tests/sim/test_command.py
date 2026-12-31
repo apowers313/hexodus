@@ -4,11 +4,11 @@ import os
 import signal
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
 
+from patience import HANG, until
 from rospider_client import Refused
 from rospider_client.robot import AssistantRobot
 from rospider_os.sim import Simulation
@@ -48,7 +48,7 @@ def test_it_tells_that_a_gait_is_broken(tmp_path: Path) -> None:
         said = _read_to(process, "stays away")
         assert "The program motion ended by a mistake and is started again" in said
         assert "No module named 'nothing_like_this'" in said
-        process.communicate("quit\n", timeout=30)
+        process.communicate("quit\n", timeout=HANG)
         assert process.returncode == 1
 
 
@@ -60,17 +60,14 @@ def test_closing_the_terminal_ends_it_in_order() -> None:
         places = [Path(e.partition("=")[2]) for e in env if e.startswith(("ROSPIDER_RUN=", "ROSPIDER_VAR="))]
         assert len(places) == 2 and all(place.exists() for place in places)
         process.send_signal(signal.SIGHUP)
-        assert process.wait(30) == 0
+        assert process.wait(HANG) == 0
         assert not any(place.exists() for place in places)
 
 
 def test_the_typed_button_stops_the_robot() -> None:
     with Simulation(physics=False) as robot:
         assert obey(robot, "k1")
-        end = time.monotonic() + 8
-        while robot.witness.state["status"] != "stopped":
-            assert time.monotonic() < end
-            time.sleep(0.02)
+        until(lambda: robot.witness.state["status"] == "stopped")
 
 
 def test_the_assistants_key_opens_the_robot() -> None:
@@ -85,5 +82,5 @@ def test_it_tells_that_it_cannot_draw() -> None:
     nowhere = {"MUJOCO_GL": "egl", "__EGL_VENDOR_LIBRARY_FILENAMES": "/nonexistent", "EGL_PLATFORM": "x11"}
     with _start(**nowhere) as process:
         assert "cannot draw on this computer" in _read_to(process, "MUJOCO_GL=osmesa")
-        process.communicate("quit\n", timeout=30)
+        process.communicate("quit\n", timeout=HANG)
         assert process.returncode == 0

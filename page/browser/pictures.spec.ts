@@ -18,12 +18,12 @@ test('the video comes back by itself after the camera was gone for 12 seconds', 
   await open('/drive', 'lying');
   await expect(page.getByAltText(video)).toBeVisible();
   server.robot.stalled.set('camera', null);
-  await expect(page.getByText('No video')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('No video')).toBeVisible();
   await expect(page.getByText('The sensor is not connected.')).toBeVisible();
   await expect(page.getByText('Trying again by itself...')).toBeVisible();
   await page.waitForTimeout(2000);
   server.robot.stalled.delete('camera');
-  await expect(page.getByAltText(video)).toBeVisible({ timeout: 3000 });
+  await expect(page.getByAltText(video)).toBeVisible();
   await expect(page.getByText('No video')).toHaveCount(0);
 });
 test('a hidden page asks for no pictures, and has them again when it is seen', async ({ page, open, server }) => {

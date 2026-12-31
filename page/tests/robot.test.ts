@@ -198,7 +198,9 @@ describe('history', () => {
     r.now = 5000;
     history.readState(r.state(), view({ hello: { boot: 'a' } as LiveHelloAnswer }), r.info);
     r.now = 10;
+    const before = Date.now();
     history.readState(r.state(), view({ hello: { boot: 'b' } as LiveHelloAnswer }), r.info);
-    expect(Math.abs(history.timeOf(10) - Date.now())).toBeLessThan(1000);
+    expect(history.timeOf(10)).toBeGreaterThanOrEqual(before - 1);
+    expect(history.timeOf(10)).toBeLessThanOrEqual(Date.now() + 1);
   });
 });

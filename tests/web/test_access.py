@@ -148,8 +148,9 @@ async def test_a_sign_in_ends_90_days_after_its_last_use(secrets: Path, monkeypa
     _used(secrets, 89)
     access = Access(secrets)
     assert access.identify(_browser(cookie))
+    before = time.time() - 1  # it may be stored without the part of a second
     await access.tidy(set())
-    assert time.time() - json.loads((secrets / "sessions.json").read_text())["browsers"].popitem()[1]["used"] < 10
+    assert json.loads((secrets / "sessions.json").read_text())["browsers"].popitem()[1]["used"] > before
 
 
 async def test_an_open_page_keeps_its_sign_in(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:

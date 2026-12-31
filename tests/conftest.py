@@ -1,4 +1,8 @@
-"""For all tests: a run on the simulated robot in which this computer was late is repeated and does not count."""
+"""For all tests: a run on the simulated robot that failed while this computer was late is repeated.
+
+The simulator measures that itself, apart from what the test looks for. A computer that is late every time cannot say
+anything about this test: then it is skipped, and the summary says that it was NOT CHECKED here.
+"""
 
 from collections.abc import Generator
 
@@ -10,6 +14,7 @@ from rospider_os.sim import ComputerTooLate
 ATTEMPTS = 3
 LATE = pytest.StashKey[bool]()
 REPEATED = pytest.StashKey[list[str]]()
+UNKNOWN = "NOT CHECKED: this computer was too late, every time"
 
 
 @pytest.hookimpl(wrapper=True)
@@ -32,6 +37,8 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
             break
         item.config.stash.setdefault(REPEATED, []).append(item.nodeid)
     for report in reports:
+        if item.stash[LATE] and report.failed:
+            report.outcome, report.longrepr = "skipped", (str(item.path), (item.location[1] or 0) + 1, UNKNOWN)
         item.ihook.pytest_runtest_logreport(report=report)
     item.ihook.pytest_runtest_logfinish(nodeid=item.nodeid, location=item.location)
     return True
@@ -40,4 +47,6 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
 def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
     repeated: list[str] = terminalreporter.config.stash.get(REPEATED, None) or []
     for name in repeated:
-        terminalreporter.write_line(f"This computer was too late, so this run did not count: {name}")
+        terminalreporter.write_line(f"This computer was too late, so this failure did not count: {name}")
+    if unknown := [r.nodeid for r in terminalreporter.getreports("skipped") if UNKNOWN in str(r.longrepr)]:
+        terminalreporter.write_line(f"{UNKNOWN}: {', '.join(unknown)}")

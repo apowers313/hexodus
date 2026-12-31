@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from patience import HANG
 from rospider_os import clock, settings
 from rospider_os.lidar.turns import checksum
 from rospider_os.messages import Refusal
@@ -58,7 +59,7 @@ async def turn_head(line: int) -> None:
 
 
 async def connect(path: Path) -> SensorReader:
-    for _ in range(200):
+    for _ in range(1200):
         with contextlib.suppress(OSError):
             return await SensorReader.connect(path)
         await asyncio.sleep(0.05)
@@ -77,7 +78,7 @@ async def test_scans_a_lost_port_and_an_orderly_end(folders: Path, tmp_path: Pat
             device.unlink(missing_ok=True)
             device.symlink_to(os.ttyname(far))
             os.close(far)
-            head = asyncio.create_task(turn_head(line))
+            asked, head = clock.now(), asyncio.create_task(turn_head(line))
             answer = None
             while answer is None:
                 with contextlib.suppress(Refusal):
@@ -92,7 +93,7 @@ async def test_scans_a_lost_port_and_an_orderly_end(folders: Path, tmp_path: Pat
             assert np.nanmax(distances) == np.nanmin(distances) == 1.5
             assert np.nanmax(strengths) == 80
             assert np.isnan(distances).sum() == pytest.approx(167, abs=2)  # hidden behind the robot
-            assert 0.05 < answer.item.now - answer.item.taken < 0.6
+            assert asked < answer.item.taken < answer.item.now - 0.05  # the middle of the turn, seen after its end
             with pytest.raises(OSError):  # the port is ours alone
                 os.close(os.open(device, os.O_RDONLY | os.O_NOCTTY))
             head.cancel()
@@ -103,7 +104,7 @@ async def test_scans_a_lost_port_and_an_orderly_end(folders: Path, tmp_path: Pat
                     await asyncio.sleep(0.05)
         await reader.close()
         process.send_signal(signal.SIGTERM)
-        assert await asyncio.wait_for(process.wait(), 5) == 0
+        assert await asyncio.wait_for(process.wait(), HANG) == 0
         assert not (folders / "sensors/lidar/lidar.sock").exists()
 
 
@@ -114,4 +115,4 @@ async def test_a_robot_without_a_lidar(folders: Path) -> None:
     joined = settings.join_and_store()
     assert joined.owner.robot == "small", joined.refused
     async with program(Path("/dev/null")) as process:
-        assert await asyncio.wait_for(process.wait(), 10) == 0
+        assert await asyncio.wait_for(process.wait(), HANG) == 0

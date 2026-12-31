@@ -2,13 +2,13 @@
 
 import json
 import time
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 from mcap.reader import make_reader
 
+from patience import until
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.transport import BlockingLines
@@ -22,13 +22,6 @@ def _built() -> bool:
 
 
 pytestmark = pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
-
-
-def until(true: Callable[[], object], seconds: float = 20) -> None:
-    end = time.monotonic() + seconds
-    while not true():
-        assert time.monotonic() < end
-        time.sleep(0.05)
 
 
 def arm(robot: Simulation) -> BlockingLines:
@@ -65,7 +58,8 @@ def test_a_fault_of_the_real_guard_and_a_killed_recorder() -> None:
         time.sleep(2)
         lines = arm(robot)
         until(lambda: robot.witness.state["force"] == "holding")
-        time.sleep(5)
+        begun = robot.witness.state["round"]
+        until(lambda: robot.witness.state["round"] > begun + 150)
         robot.hardware.fault("board-silent")
         until(lambda: robot.witness.state["status"] == "not_known")
         robot.hardware.clear("board-silent")  # only now can the guard stop anything, and does
@@ -88,7 +82,7 @@ def test_a_fault_of_the_real_guard_and_a_killed_recorder() -> None:
         assert len(rounds) > 120
         assert rounds == list(range(rounds[0], rounds[0] + len(rounds)))  # none is missing, none is there twice
         assert {"ready", "not_known", "stopped"} <= {s["status"] for s in found["/state"]}
-        assert len(found["/scan"]) > 30
+        assert len(found["/scan"]) > len(rounds) / 10  # one comes with every third round
         assert min(r for r in found["/scan"][0]["ranges"] if r) > 0.05
         log = (robot.logs / "recorder.log").read_text()
         assert "not understood" not in log

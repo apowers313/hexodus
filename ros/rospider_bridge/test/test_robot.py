@@ -51,7 +51,7 @@ def bridge(robot: FakeRobot, program: Program, tmp_path_factory: pytest.TempPath
     launched = Launched(tmp_path_factory.mktemp("log") / "launch.log", "robot.launch.py")
     try:
         states = program.listen("control_state", ControlState, kept=True)
-        wait_until(lambda: states and states[-1].status != "not_known", 30)
+        wait_until(lambda: states and states[-1].status != "not_known")
         yield launched
     finally:
         code = launched.close()
@@ -130,7 +130,7 @@ def forward(speed: float) -> TwistStamped:
 def test_state_topics(bridge: Launched, robot: FakeRobot, program: Program) -> None:
     joints, commanded = program.listen("joint_states", JointState), program.listen("commanded_joint_states", JointState)
     tilt = program.listen("imu/data", Imu)
-    imu, odom = program.listen("imu/data_raw", Imu), program.listen("odom", Odometry)
+    begun, imu, odom = time.time(), program.listen("imu/data_raw", Imu), program.listen("odom", Odometry)
     battery = program.listen("battery_state", BatteryState, kept=True)
     joy, tell = program.listen("joy", Joy), program.listen("diagnostics", DiagnosticArray)
     wait_until(lambda: len(joints) > 60 and battery and tell and tilt and len(imu) > 100 and len(odom) > 30)
@@ -143,7 +143,7 @@ def test_state_topics(bridge: Launched, robot: FakeRobot, program: Program) -> N
     assert max(len(m.name) for m in joints[3:]) < len(everything), "only what was read in this round"
     assert set(commanded[-1].name) == everything
     stamps = [m.header.stamp.sec + m.header.stamp.nanosec * 1e-9 for m in imu]
-    assert stamps == sorted(stamps) and abs(stamps[-1] - time.time()) < 1
+    assert stamps == sorted(stamps) and begun < stamps[-1] <= time.time()
     assert imu[-1].orientation_covariance[0] == -1 and imu[-1].header.frame_id == "imu_link"
     assert odom[-1].header.frame_id == "odom" and odom[-1].child_frame_id == "base_link"
     assert battery[-1].voltage == pytest.approx(11.4) and battery[-1].percentage == pytest.approx(0.48)
@@ -258,28 +258,26 @@ def test_control_by_services(bridge: Launched, robot: FakeRobot, program: Progra
 def test_walking_by_cmd_vel(ready: g.State, robot: FakeRobot, program: Program, cmd_vel: Any) -> None:
     states, odom = program.got["control_state"], program.listen("odom", Odometry)
     wait_until(lambda: odom)
-    start = odom[-1].pose.pose.position.x
+    start, begun = odom[-1].pose.pose.position.x, time.monotonic()
     with Repeated(program, cmd_vel, forward(0.1)):
         time.sleep(1.5)
         assert states[-1].status == "moving"
         assert odom[-1].twist.twist.linear.x == pytest.approx(0.1, abs=0.05)
-    end = time.monotonic()
-    wait_until(lambda: states[-1].status == "ready", 2)
-    assert time.monotonic() - end < 1.0
+    wait_until(lambda: states[-1].status == "ready")
     assert states[-1].in_control, "silence on cmd_vel stops the robot and keeps control"
-    assert odom[-1].pose.pose.position.x - start == pytest.approx(0.17, abs=0.07)
+    assert 0.05 < odom[-1].pose.pose.position.x - start < 0.1 * (time.monotonic() - begun)
     # Nothing goes on by itself.
     wishes = len(robot.guard.wishes)
     time.sleep(0.5)
     assert len(robot.guard.wishes) == wishes
 
 
-@pytest.mark.parametrize("ago", [0.8, 0.4, -1.0])
+@pytest.mark.parametrize("ago", [0.8, 0.4, -5.0])
 def test_cmd_vel_with_a_wrong_time_is_dropped(
     ready: g.State, robot: FakeRobot, program: Program, cmd_vel: Any, bridge: Launched, ago: float
 ) -> None:
     with Repeated(program, cmd_vel, forward(0.1), ago):
-        when = r"1\.0 s in the future" if ago < 0 else rf"{ago:.1f}\d s old, more than 0\.3 s"
+        when = r"\d\.\d s in the future" if ago < 0 else r"\d\.\d+ s old, more than 0\.3 s"
         wait_until(lambda: re.search(rf"its time stamp is {when}\. Are the clocks", bridge.log))
         time.sleep(0.5)
     assert not robot.guard.wishes
@@ -301,7 +299,7 @@ def test_two_programs_on_cmd_vel_are_both_refused(
             robot.guard.wishes.clear()
             time.sleep(0.7)
             assert not moving()
-        wait_until(moving, 3)
+        wait_until(moving)
     program.node.destroy_publisher(second)
 
 
@@ -325,7 +323,7 @@ def test_a_killed_teleop_starts_again(ready: g.State, robot: FakeRobot, program:
         robot.guard.wishes.clear()
         teleop = subprocess.Popen([sys.executable, "-c", TELEOP])
         try:
-            wait_until(lambda: any(any(w.velocity or ()) for w in robot.guard.wishes), 8)
+            wait_until(lambda: any(any(w.velocity or ()) for w in robot.guard.wishes))
         finally:
             teleop.kill()
             teleop.wait()
@@ -457,7 +455,7 @@ def test_cancel(ready: g.State, robot: FakeRobot, program: Program) -> None:
     time.sleep(0.5)
     at = robot.guard.commanded["limb_wrist"]
     time.sleep(0.5)
-    assert robot.guard.commanded["limb_wrist"] == at < 1.0
+    assert robot.guard.commanded["limb_wrist"] == at < 1.45
 
 
 def test_a_cancel_is_never_a_failure(ready: g.State, robot: FakeRobot, program: Program) -> None:

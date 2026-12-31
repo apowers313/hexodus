@@ -8,7 +8,7 @@ test('measures what is level, and the programs restart with it', async ({ page }
   await button(page, 'Set level').click();
   await expect(page.getByText('Level is saved.')).toBeVisible();
   await button(page, 'Restart programs').click();
-  await expect(page.getByText('Reconnected').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Reconnected').first()).toBeVisible();
   const clear = button(page, 'Clear stop');
   await expect(clear.or(button(page, 'Hold to stand up')).first()).toBeVisible();
   if (await clear.isVisible()) await clear.click();

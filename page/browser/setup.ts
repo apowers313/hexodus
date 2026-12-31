@@ -12,21 +12,11 @@ interface Place {
 interface Options {
   folder: string;
 }
-async function serve(folder: string): Promise<FakeServer> {
-  for (;;) {
-    try {
-      return await new FakeServer(new URL(folder, import.meta.url), { open: true }).listen(
-        9000 + Math.floor(Math.random() * 1000),
-      );
-    } catch (error) {
-      if ((error as { code?: string }).code !== 'EADDRINUSE') throw error;
-    }
-  }
-}
 export const test = base.extend<Place & Options>({
   folder: ['../../robots/rospider/', { option: true }],
   server: async ({ folder }, use) => {
-    const server = await serve(folder);
+    // Port 0: a free one of the system's choice, never one between 9000 and 9999 that a simulated robot will listen at.
+    const server = await new FakeServer(new URL(folder, import.meta.url), { open: true }).listen(0);
     await use(server);
     await server.close();
   },
@@ -84,6 +74,15 @@ export const holdMouse = async (page: Page, name: string) => {
   await page.mouse.move(...(await middle(page, name)));
   await page.mouse.down();
 };
+/** From now on notes whether the page ever shows this text. The function returned tells it. */
+export async function shows(page: Page, text: string): Promise<() => Promise<boolean>> {
+  await page.evaluate((wanted) => {
+    new MutationObserver(() => {
+      if (document.body.innerText.includes(wanted)) document.body.dataset[btoa(wanted).replace(/\W/g, '')] = 'seen';
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  }, text);
+  return () => page.evaluate((w) => btoa(w).replace(/\W/g, '') in document.body.dataset, text);
+}
 /** Presses a "Hold to ..." button until it acts. */
 export const hold = async (page: Page, name: string) => {
   await holdMouse(page, name);

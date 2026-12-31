@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import itertools
 import json
 import signal
 import sys
@@ -14,6 +15,7 @@ import numpy as np
 import pytest
 from mcap.reader import make_reader
 
+from patience import HANG
 from rospider_os import clock, settings
 from rospider_os.messages import parse
 from rospider_os.messages.sensors import Part
@@ -82,13 +84,13 @@ async def lidar(path: Path) -> AsyncGenerator[None]:
         await server.close()
 
 
-async def record(seconds: float) -> None:
-    """Starts the recorder, ends it in good order."""
+async def record(enough: asyncio.Event) -> None:
+    """Starts the recorder, ends it in good order when there was enough to record."""
     process = await asyncio.create_subprocess_exec(sys.executable, "-m", "rospider_os.recorder")
     try:
-        await asyncio.sleep(seconds)
+        await asyncio.wait_for(enough.wait(), HANG)
         process.send_signal(signal.SIGTERM)
-        assert await asyncio.wait_for(process.wait(), 10) == 0
+        assert await asyncio.wait_for(process.wait(), HANG) == 0
     finally:
         if process.returncode is None:
             process.kill()
@@ -106,25 +108,29 @@ def read(folder: Path) -> dict[str, list[dict[str, Any]]]:
 
 
 async def test_a_fault_while_standing(folder: Path) -> None:
+    enough = asyncio.Event()
+
     async def say(lines: Lines) -> None:
         for n in range(1000):
             await lines.send(line(STATE, round=n))
             if n == 60:
                 await lines.send(line(BLOCKED, reason="joint_blocked", part="lf_hip"))
+            if n == 180:
+                enough.set()
             await asyncio.sleep(0.03)
 
     async with guard(folder / "RUN/guard/watch.sock", say), lidar(folder / "RUN/sensors/lidar/lidar.sock"):
-        await record(6)
+        await record(enough)
     found = read(folder / "VAR/recordings")
     rounds = [m["round"] for m in found["/state"]]
     assert rounds == list(range(len(rounds)))
-    assert len(rounds) > 80
+    assert len(rounds) > 80  # of the 180 at least
     assert found["/state"][0]["measured"] == STATE["measured"]
     assert found["/hello"][0]["joints"] == HELLO["joints"]
     assert found["/event"][0]["part"] == "lf_hip"
     assert abs(found["/state"][-1]["log_time"] - time.time()) < 30
     scans = found["/scan"]
-    assert len(scans) > 15
+    assert len(scans) > len(rounds) / 10  # one comes with every third round
     assert scans[0]["ranges"] == [1.25, None, 2.0]
     assert scans[0]["intensities"] == [200, None, 7]
     assert (scans[0]["start_angle"], scans[0]["end_angle"]) == (3.0, 2.0)
@@ -135,27 +141,35 @@ async def test_a_fault_while_standing(folder: Path) -> None:
 
 
 async def test_events_alone_while_every_servo_is_limp(folder: Path) -> None:
+    enough = asyncio.Event()
+
     async def say(lines: Lines) -> None:
         await lines.send(b"something else\n")
         for n in range(1000):
             await lines.send(line(STATE, round=n, force="limp"))
             if n == 9:
                 await lines.send(line(EXAMPLES["event control_ended"]))
+            if n == 120:
+                enough.set()
             await asyncio.sleep(0.03)
 
     async with guard(folder / "RUN/guard/watch.sock", say), lidar(folder / "RUN/sensors/lidar/lidar.sock"):
-        await record(4)
+        await record(enough)
     found = read(folder / "VAR/recordings")
     assert set(found) == {"/hello", "/event"}
     assert not list((folder / "VAR/recordings/faults").iterdir())
 
 
 async def test_the_guard_starts_again(folder: Path) -> None:
+    enough, times = asyncio.Event(), itertools.count(1)
+
     async def say(lines: Lines) -> None:
+        if next(times) == 3:
+            enough.set()
         await lines.send(line(EXAMPLES["event stopped"]))
 
     async with guard(folder / "RUN/guard/watch.sock", say):
-        await record(4)
+        await record(enough)
     found = read(folder / "VAR/recordings")
     assert len(found["/event"]) >= 2
     assert not list((folder / "VAR/recordings/faults").iterdir())  # a person's Stop is no fault

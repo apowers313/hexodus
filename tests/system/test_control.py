@@ -14,7 +14,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from tests.system.driving import WALK, Cable, Joints, Live, Ros, Talk, WallClock, until, walker, watched
+from tests.system.driving import ROUND, WALK, Cable, Joints, Live, Ros, Talk, WallClock, until, walker, watched
 
 from rospider_client import ControlLost, Robot, RobotError
 from rospider_os import clock, paths
@@ -33,11 +33,12 @@ pytestmark = pytest.mark.skipif(not _built(), reason="the guard is not built: to
 slow = pytest.mark.slow
 
 ASSISTANT = "assistant-key-of-the-tests"
-WISH = 0.5  # seconds after the last wish in which the ending begins (Q1)
+# Seconds of the guard, which are rounds of it: the computer of a test may be late (CONTRIBUTING.md).
+WISH = 0.5  # after the last wish the ending begins (Q1)
 ENDING = 0.9 + 0.15  # its longest time, and the servos behind it
-HALT = 0.3  # seconds in which everything but a step comes to rest: a joint slows down, the servos follow
-ALONE = 10 + 2  # seconds without anybody, as the owner of this robot has it, and of sound
-SILENT = 0.25 + 0.1  # seconds: the board counts as silent, and everybody has heard it
+HALT = 0.3  # in which everything but a step comes to rest: a joint slows down, the servos follow
+ALONE = 10 + 2  # without anybody, as the owner of this robot has it, and of sound
+SILENT = 0.25 + 0.1  # the board counts as silent, and everybody has heard it
 ALL = {"guard", "motion", "web"}
 
 
@@ -60,7 +61,7 @@ def _warnings(robot: Simulation) -> set[str]:
 
 
 def _whole(robot: Simulation) -> None:
-    until(lambda: _state(robot)["status"] != "not_known" and "motion_missing" not in _warnings(robot), 20)
+    until(lambda: _state(robot)["status"] != "not_known" and "motion_missing" not in _warnings(robot))
 
 
 def _bring(page: Talk, doing: str) -> None:
@@ -88,10 +89,10 @@ def _bring(page: Talk, doing: str) -> None:
         case "limb" | "gripper":
             name = {"limb": "limb_yaw", "gripper": "gripper"}[doing]
             page.wish = {"joints": {name: 0.5}, "within": 0.5}
-            page.becomes(2, status="moving")
-            page.becomes(5, status="ready")
+            page.becomes(status="moving")
+            page.becomes(status="ready")
             page.wish = {"joints": {name: -0.5}, "within": 0.5}
-            page.becomes(2, status="moving")
+            page.becomes(status="moving")
             time.sleep(0.15)
         case _:
             pass
@@ -106,7 +107,7 @@ def _down(robot: Simulation, page: Talk) -> None:
         page.do("clear_stop")
     if _state(robot)["status"] != "lying_down":
         page.lie_down()
-    until(lambda: _state(robot)["force"] == "limp" and _state(robot)["status"] == "watching", 20)
+    until(lambda: _state(robot)["force"] == "limp" and _state(robot)["status"] == "watching")
 
 
 # ---------------------------------------------------------------- a client that disappears (Q1)
@@ -116,10 +117,10 @@ def test_a_killed_client_leaves_a_robot_at_rest() -> None:
     with _robot() as (robot, joints), walker(robot) as process:
         time.sleep(0.5)
         assert _state(robot)["status"] == "moving"
-        gone = clock.now()
+        gone = joints.round()
         process.kill()
-        until(lambda: "holder" not in _state(robot), 0.5)
-        assert joints.rest(gone) < ENDING
+        until(lambda: "holder" not in _state(robot))
+        assert joints.rest(joints.told("control_ended", gone)) < ENDING
         assert _state(robot)["status"] == "watching"
         assert _state(robot)["last_end"]["reason"] == "closed"
 
@@ -132,18 +133,18 @@ def test_a_network_that_falls_silent(to_the_floor: bool) -> None:
             page.stand_up()
             page.walk(0.5)
             cable.whole.clear()
-            gone = clock.now()
-            until(lambda: _state(robot)["status"] == "settling", 1)
-            assert clock.now() - gone < WISH + 0.1
-            assert joints.rest(gone) < WISH + ENDING
+            gone, begun = clock.now(), joints.round()
+            ended = joints.told("control_ended", begun)
+            assert (ended - begun) * ROUND < WISH + 0.1
+            assert joints.rest(ended) < ENDING
             assert _state(robot)["last_end"]["reason"] == "silent"
             if to_the_floor:
-                until(lambda: _state(robot)["status"] == "lying_down", ALONE)
+                until(lambda: _state(robot)["status"] == "lying_down")
                 assert clock.now() - gone > 10
-                until(lambda: _state(robot)["force"] == "limp", 10)
+                until(lambda: _state(robot)["force"] == "limp")
             # All its wishes come at once. They move nothing, and it learns what happened.
             cable.whole.set()
-            until(lambda: page.happened("control_ended") or page.closed, 5)
+            until(lambda: page.happened("control_ended") or page.closed)
             joints.stay(0.7)
             assert "holder" not in _state(robot)
 
@@ -179,12 +180,12 @@ def test_a_program_that_hangs_for_a_moment_in_mid_walk(name: str) -> None:
         page.walk()
         pid = robot.programs[name].pid
         assert pid
-        begun = clock.now()
+        begun = joints.round()
         os.kill(pid, signal.SIGSTOP)
         time.sleep(1)
         os.kill(pid, signal.SIGCONT)
-        until(lambda: "last_end" in _state(robot) and _state(robot)["status"] in ("watching", "stopped"), 2)
-        assert joints.rest(begun) < 1 + ENDING
+        until(lambda: "last_end" in _state(robot) and _state(robot)["status"] in ("watching", "stopped"))
+        assert joints.rest(begun) < 1 + ENDING  # of the guard: while it hangs itself, no round begins
         page.wish = {}
         joints.stay(1)
         reason = {"guard": "silent", "motion": "stopped", "web": "silent"}[name]
@@ -206,13 +207,13 @@ def test_the_cable_of_the_board_is_pulled_and_put_back(doing: str) -> None:
         starts = {name: program.starts for name, program in robot.programs.items()}
         robot.hardware.plug(False)
         pulled = clock.now()
-        until(lambda: page.state["status"] == "not_known", SILENT)
-        assert joints.rest(pulled, still=0.2) < 0.2
+        until(lambda: page.state["status"] == "not_known")
+        assert joints.rest_without_guard(pulled, still=0.2) < 0.2
         assert "board_silent" in {warning["code"] for warning in page.state["warnings"]}
         assert "holder" not in page.state
         assert page.ask("take")["error"] == "board_not_known"
         robot.hardware.plug(True)
-        until(lambda: page.state["status"] == "stopped", 3)
+        until(lambda: page.state["status"] == "stopped")
         joints.stay(1)
         assert page.state["last_stop"]["reason"] == ("stop_button" if doing == "stopped" else "board_silent")
         assert starts == {name: program.starts for name, program in robot.programs.items()}
@@ -230,6 +231,7 @@ def test_the_wall_clock_jumps(tmp_path: Path) -> None:
         page.walk(0)
         for years in (10, -10, 0):
             walls[0].jump(years)
+            jumped = clock.now()
             shown = subprocess.run(
                 [sys.executable, "-Sc", "import time; print(time.time())"], env=robot.env, capture_output=True
             )
@@ -238,9 +240,8 @@ def test_the_wall_clock_jumps(tmp_path: Path) -> None:
             answer = page.http.get("stops")
             assert answer.status_code == 200, (years, answer.text)  # still signed in
             assert page.state["status"] == "moving", years
-            now = page.state["now"]
-            assert abs(now - clock.now()) < 0.3
-            assert max(now - taken for taken in page.state["taken"]) < 1
+            until(lambda since=jumped: min(page.state["taken"]) > since)
+            assert max(page.state["taken"]) <= page.state["now"] <= clock.now()
         assert not page.happened("control_ended")
         page.wish = {}
 
@@ -271,10 +272,10 @@ def test_many_take_control_at_the_same_moment() -> None:
             number = clients[winner].number
             for i, answer in answers.items():
                 assert i == winner or (answer["error"], answer["holder"]["client"]) == ("held_by_other", number)
-            until(lambda n=number: all(c.state.get("holder", {}).get("client") == n for c in clients), 1)
+            until(lambda n=number: all(c.state.get("holder", {}).get("client") == n for c in clients))
             clients[winner].do("release")
             clients[winner].lease = ""
-            until(lambda: all("holder" not in c.state for c in clients), 1)
+            until(lambda: all("holder" not in c.state for c in clients))
 
 
 @slow
@@ -302,11 +303,10 @@ def test_commands_of_two_clients_never_mix_and_a_page_takes_over() -> None:
         assert page.lease
         assert program.ask("take", from_other=True)["error"] == "not_allowed"
 
-        asked = clock.now()
+        asked = joints.round()
         other.do("take", from_other=True)
-        assert other.state["status"] in ("watching", "settling")
-        assert joints.rest(asked) < ENDING
-        until(lambda: page.state["holder"]["name"] == "Desktop", 1)
+        assert joints.rest(joints.told("control_ended", asked)) < ENDING
+        until(lambda: page.state["holder"]["name"] == "Desktop")
         (told,) = [event for event in page.happened("control_ended") if event["client"] == page.number]
         assert told["reason"] == "taken_over"
         assert told["by"]["name"] == "Desktop"
@@ -338,11 +338,10 @@ def test_stop_from_every_source(doing: str) -> None:
         ]
         for name, kind, stop in sources:
             _bring(driver, doing)
-            until(lambda: clock.now() - joints.moved < 0.02, 3)  # in the middle of a movement
-            pressed = clock.now()
+            until(lambda: joints.round() - joints.moved_in < 2)  # in the middle of a movement
+            pressed = joints.round()
             stop()
-            until(lambda: _state(robot)["status"] in ("settling", "stopped"), 0.2)
-            times[name] = joints.rest(pressed)
+            times[name] = joints.rest(joints.told("stopped", pressed))
             assert times[name] < (ENDING if doing == "walking" else HALT), (name, times)
             assert _state(robot)["status"] == "stopped"
             assert _state(robot)["last_stop"]["by"]["kind"] == kind
@@ -372,7 +371,7 @@ def test_the_body_rests_soon_after_a_stop() -> None:
             page.do("stop")
             time.sleep(0.2)
             before = place()
-            page.becomes(2, status="stopped")
+            page.becomes(status="stopped")
             time.sleep(0.3)
             found.append(tuple(np.abs(place() - before)[:2].tolist()))
             assert place()[2] > 0.08
@@ -394,9 +393,9 @@ def test_a_joint_that_fails_in_mid_walk_is_named_and_the_reason_is_kept() -> Non
             page.stand_up()
             page.walk(0.5)
             page.wish = {"velocity": [0.15, 0.0, 0.0]}
-            begun = clock.now()
+            begun = joints.round()
             robot.hardware.fault(fault, joint)
-            until(lambda: "last_stop" in page.state and page.state["status"] in ("settling", "stopped"), 3)
+            until(lambda: "last_stop" in page.state and page.state["status"] in ("settling", "stopped"))
             assert joints.rest(begun) < 3 + ENDING
             page.becomes(status="stopped")
             assert (page.state["last_stop"]["reason"], page.state["last_stop"]["part"]) == (reason, joint)
@@ -426,7 +425,7 @@ def test_the_assistant_moves_only_with_permission_and_never_for_long() -> None:
         page.stand_up()
         page.do("release")
         page.lease = ""
-        joints.rest(clock.now())
+        joints.rest(joints.round())
         joints.stay(0.5)
         for message in ("take", "arm", "stand", "lie_down", "clear_stop", "motors_off"):
             assert not assistant.ask(message, **({"lease": "0" * 32} if message != "take" else {}))["ok"], message
@@ -439,11 +438,11 @@ def test_the_assistant_moves_only_with_permission_and_never_for_long() -> None:
         allowed = clock.now()
         assistant.wish = WALK
         joints.stay(0.7)  # first it sounds
-        until(lambda: assistant.state["status"] == "moving", 1)
-        began = clock.now()
-        assert 0.9 < began - allowed < 1.5
-        time.sleep(9)
-        assert joints.rest(began, 4) < 10 + ENDING  # though it goes on wishing
+        until(lambda: assistant.state["status"] == "moving")
+        assert clock.now() - allowed > 0.9
+        began = joints.round()
+        assert joints.rest(began) > 9
+        assert joints.moved_in - began < (10 + ENDING) / ROUND  # though it goes on wishing
         assert assistant.lease
         for message in ("clear_stop", "motors_off"):
             assert assistant.ask(message)["error"] == "not_allowed"
@@ -451,21 +450,21 @@ def test_the_assistant_moves_only_with_permission_and_never_for_long() -> None:
         assistant.wish = {"velocity": [0.0, 0.0, 0.0]}
         time.sleep(0.5)
         assistant.wish = WALK
-        assistant.becomes(3, status="moving")
+        assistant.becomes(status="moving")
         time.sleep(0.5)
-        asked = clock.now()
+        asked = joints.round()
         page.do("take", from_other=True)
-        assert joints.rest(asked) < ENDING
+        assert joints.rest(joints.told("control_ended", asked)) < ENDING
         assert not assistant.lease
         assert assistant.ask("take")["error"] == "not_allowed"
 
         page.do("allow_assistant", client=assistant.number)
         until(lambda: assistant.lease)
         assistant.wish = WALK
-        assistant.becomes(3, status="moving")
+        assistant.becomes(status="moving")
         page.visible = False
-        until(lambda: not assistant.lease, 5)  # the last visible page is gone
-        joints.rest(clock.now())
+        until(lambda: not assistant.lease)  # the last visible page is gone
+        joints.rest(joints.round())
         assert _state(robot)["last_end"]["who"]["kind"] == "assistant"
 
 
@@ -474,8 +473,10 @@ def test_the_assistant_moves_only_with_permission_and_never_for_long() -> None:
 STATES = ["lying", "standing", "standing up", "walking", "lying down", "stopped"]
 
 
-def _check_after(robot: Simulation, joints: Joints, page: Live, name: str, doing: str, killed: float) -> None:
-    """What the robot does when that program is gone."""
+def _check_after(
+    robot: Simulation, joints: Joints, page: Live, name: str, doing: str, killed: tuple[float, int]
+) -> None:
+    """What the robot does when that program is gone: at that time, in that round."""
     said = _state(robot)
     if doing == "stopped":
         joints.stay(1)
@@ -493,11 +494,11 @@ def _check_after(robot: Simulation, joints: Joints, page: Live, name: str, doing
         assert said["status"] == going[doing]
         assert page.lease
     elif doing == "lying down" and name != "guard":
-        until(lambda: _state(robot)["force"] == "limp", 15)
+        until(lambda: _state(robot)["force"] == "limp")
     elif name == "motion":
         match doing:
             case "standing":
-                until(lambda: "motion_missing" in _warnings(robot), 1)
+                until(lambda: "motion_missing" in _warnings(robot))
                 assert page.ask("wish", **WALK)["error"] == "motion_missing"
                 joints.stay(0.5)
                 _whole(robot)
@@ -507,17 +508,17 @@ def _check_after(robot: Simulation, joints: Joints, page: Live, name: str, doing
             case "standing up":
                 page.becomes(status="ready", posture="standing")
             case _:
-                assert joints.rest(killed) < 3 / 30 + ENDING
+                assert joints.rest(joints.told("stopped", killed[1])) < ENDING
                 assert _state(robot)["last_stop"]["reason"] == "walking_silent"
     elif name == "web":
-        assert joints.rest(killed) < (ENDING if doing == "walking" else HALT)
+        assert joints.rest(joints.told("control_ended", killed[1])) < (ENDING if doing == "walking" else HALT)
         assert _state(robot)["status"] == "watching"
         assert _state(robot)["last_end"]["reason"] == "closed"
     else:
         if doing == "walking":
-            until(lambda: "ending_played" in {event["what"] for event in robot.witness.events}, 5)
+            until(lambda: "ending_played" in {event["what"] for event in robot.witness.events})
         else:
-            assert joints.rest(killed) < HALT
+            assert joints.rest_without_guard(killed[0]) < HALT
         joints.stay(1)
         assert _state(robot)["status"] == "watching"
         assert _state(robot)["force"] == "holding"
@@ -546,14 +547,15 @@ def test_a_program_is_killed_in_every_state(name: str) -> None:
             with Live(robot, cookies=cookies) as page:
                 _bring(page, doing)
                 robot.witness.events.clear()
-                starts, killed = robot.programs[name].starts, clock.now()
+                starts, killed = robot.programs[name].starts, (clock.now(), joints.round())
                 robot.kill(name)
                 _check_after(robot, joints, page, name, doing, killed)
-                until(lambda n=starts: robot.programs[name].starts > n, 5)
-            until(lambda: _works(robot, name), 30)
-            times.append(round(clock.now() - killed, 1))
+                until(lambda n=starts: robot.programs[name].starts > n)
+            until(lambda: _works(robot, name))
+            times.append(round(clock.now() - killed[0], 1))
             with Live(robot, cookies=cookies) as page:
                 _down(robot, page)
 
-    print(f"Seconds until {name} worked again, tests of the robot included:", times)
-    assert max(times) < (30 if name == "camera" else 10)
+    print(
+        f"Seconds until {name} worked again, tests of the robot included:", times
+    )  # Q20: on the robot, tests/board/check.py

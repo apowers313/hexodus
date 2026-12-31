@@ -29,6 +29,19 @@ tools/dev COMMAND          # runs a command with these tools
 
 `tools/dev python -m rospider_os.sim` starts the simulator from the source. It needs the compiled programs, which `tools/check python` makes.
 
+## Tests do not measure the computer
+
+A test runs on a laptop, on a small computer of GitHub and beside other work. None may fail because the computer is slow.
+
+- **No upper limit on seconds that went by**, no factor for slow computers, no second try as a cure. `tests/test_steady.py` refuses the commonest form. A lower limit is fine: "not before 0.5 s" holds everywhere.
+- **Cost is work, compared inside one run.** Count lines, messages, wake-ups or bytes, early and late or at two sizes: `test_a_plan_costs_the_same_however_long_the_robot_walks`. "Nothing is done" is proved by counting, too.
+- **Behavior is what happened**, and in which order: which of two outcomes came, which reason was given, what was still open. Where the code takes a clock, turn it yourself.
+- **Wait for a condition**, with `until` of `client/tests/patience.py` or `wait_until` in the tests of ROS. Their limit of a minute only ends a hang.
+- **Compare a rate with what was offered meanwhile**, and a delay with the rounds of the guard. On a computer that is late, these are late too.
+- **A time that the robot must keep is measured on the robot**: `tests/board/check.py` and `tests/robot/key_to_servo.py`. Move it there and say so in [section 19](ARCHITECTURE.md#19-scenarios-and-result), so that the promise is not lost.
+
+The simulator measures how late the computer was. A run that failed then is repeated, and counts as not checked when it was late three times; the last lines of the output name it. A run that passed counts, late or not.
+
 ## Change something
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) tells how the parts fit together: sections 1 to 6 in half an hour. A change that goes against it, or against a [decision](docs/decisions/README.md), begins with an issue.

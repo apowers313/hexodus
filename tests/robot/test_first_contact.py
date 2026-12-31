@@ -7,6 +7,7 @@ import math
 import os
 import select
 import signal
+import statistics
 import subprocess
 import sys
 import time
@@ -16,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from patience import HANG, until
 from rospider_os import robotfile, settings
 from rospider_os.settings import CalibrationFile, OwnerFile
 from rospider_os.sim.hardware import Hardware
@@ -62,9 +64,9 @@ class Person:
         self.text = ""  # everything it said
         self._seen = 0
 
-    def until(self, *words: str, seconds: float = 20.0) -> str:
+    def until(self, *words: str) -> str:
         """Reads on until one of the words is said, and returns that word."""
-        end = time.monotonic() + seconds
+        end = time.monotonic() + 2 * HANG
         while True:
             places = [(at, word) for word in words if (at := self.text.find(word, self._seen)) >= 0]
             if places:
@@ -103,7 +105,7 @@ class Person:
         last = "All packets and results are in"
         while (said := self.until('"q": end. ', '"s" to leave it out: ', last)) != last:
             self.type("go\n" if "leave" in said else "q\n")
-        assert self._process.wait(10) == 0
+        assert self._process.wait(HANG) == 0
         with self.hardware.lock:
             assert not self.hardware.board.judge.violations
             assert not self.hardware.body.servos.on.any()
@@ -127,7 +129,7 @@ class Person:
             try:
                 self.text += os.read(self._fd, 65536).decode("ascii").replace("\r\n", "\n")
             except OSError:
-                return self._process.wait(10)
+                return self._process.wait(HANG)
 
     def signal(self, number: int) -> None:
         self._process.send_signal(number)
@@ -136,7 +138,7 @@ class Person:
         """The terminal is gone, without a word. Returns the exit code."""
         os.close(self._fd)
         self._fd = -1
-        return self._process.wait(10)
+        return self._process.wait(HANG)
 
     def close(self) -> None:
         if self._process.poll() is None:
@@ -151,6 +153,18 @@ def person(hardware: Hardware, tmp_path: Path) -> Iterator[Person]:
     person = Person(hardware, tmp_path)
     yield person
     person.close()
+
+
+def answered_in(person: Person) -> float:
+    """The middle time in ms from a packet to the next answer of a servo, in the file."""
+    found, asked = list[float](), 0.0
+    for line in person.lines():
+        if "out" in line:
+            asked = line["t"]
+        elif asked and bytes.fromhex(line.get("in", ""))[2:3] == b"\x05":
+            found.append(1000 * (line["t"] - asked))
+            asked = 0.0
+    return statistics.median(found)
 
 
 def moves(hardware: Hardware) -> int:
@@ -168,12 +182,14 @@ def test_listening_and_questions_move_nothing(person: Person, hardware: Hardware
     assert moves(hardware) == 0
     found = person.finish()
     assert found["volts"] == pytest.approx(hardware.board.full, abs=0.1)
-    assert 100 < found["imu_rate"] < 125
+    late = hardware.late / 5  # of the 5 seconds in which it counted
+    assert 100 * (1 - late) < found["imu_rate"] < 125 * (1 + late)
     assert found["servos"]["gripper"]["position"] == 500
     assert found["servos"]["gripper"]["holding"] == 0
     assert found["reading_ms"]["n"] == 2400
-    assert 1.9 < found["reading_ms"]["middle"] < 3.5  # 2.05 on a robot
-    assert 5 < found["silent_servo_ms"]["middle"] < 7
+    # 2.05 and 6 ms on a robot. A computer that is late adds to both, as the file of all packets shows.
+    assert found["reading_ms"]["middle"] == pytest.approx(answered_in(person), rel=0.2) and answered_in(person) > 1.9
+    assert found["silent_servo_ms"]["middle"] > 5
     assert found["answers_in_order"] == 1
     packets = [line for line in person.lines() if "in" in line or "out" in line]
     assert packets == sorted(packets, key=lambda line: line["t"])
@@ -190,7 +206,7 @@ def test_moves_before_an_answer(person: Person, hardware: Hardware) -> None:
     person.go()
     found = person.finish()
     assert found["answer_proves_moves"] is True
-    assert 23 < found["answer_after_moves_ms"]["24"] - found["answer_after_moves_ms"]["0"] < 26  # 23.9 on a robot
+    assert found["answer_after_moves_ms"]["24"] > 23.9 + 1.9  # their way over the wire, and that of an answer
     assert all(found["held_after_target"].values())
     assert found["all_limp"] is True
 
@@ -200,7 +216,7 @@ def test_how_a_servo_moves(person: Person) -> None:
     person.go()
     found = person.finish()
     assert found["movement_seen_ms"]["n"] == 6
-    assert 25 < found["movement_seen_ms"]["middle"] < 80
+    assert found["movement_seen_ms"]["middle"] > 25
     assert max(abs(e) for e in found["end_error_counts"]) <= 5
 
 
@@ -209,7 +225,7 @@ def test_the_port_a_hundred_times_though_answers_get_lost(person: Person, hardwa
     hardware.board.unanswered = 0.001  # about nine times as many as on a robot: two or three of 2,400
     person.begin(OPENING)
     person.go()
-    person.until("Motors that let go", seconds=90)
+    person.until("Motors that let go")
     found = person.finish()
     assert found["first_packet_ms"]["n"] == 100
     assert (found["resets"], found["changed_holding"]) == (0, [])
@@ -340,10 +356,7 @@ def test_a_key_or_the_button_stops(person: Person, hardware: Hardware, stop: Cal
     person.begin(MOVES)
     person.go()
     person.until("ANY KEY STOPS")
-    until = time.monotonic() + 5
-    while moves(hardware) < 2:
-        assert time.monotonic() < until
-        time.sleep(0.005)
+    until(lambda: moves(hardware) >= 2)
     stop(person)
     person.until("STOPPED")
     sent = moves(hardware)
@@ -438,10 +451,7 @@ def test_an_end_from_outside_stops_the_motors(person: Person, hardware: Hardware
     person.begin(BACKLOG)
     person.go()
     person.until("ANY KEY STOPS" if when == "moving" else "Motors that do not hold after a target")
-    until = time.monotonic() + 5
-    while moves(hardware) < 1:
-        assert time.monotonic() < until
-        time.sleep(0.005)
+    until(lambda: moves(hardware) >= 1)
     if how == "no terminal":
         code = person.hang_up()
     else:

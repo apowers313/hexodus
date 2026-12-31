@@ -1366,7 +1366,7 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
 - **The gripper may press on what it holds.** When the closing gripper no longer follows, motion sets its own target once to the measured position plus the squeeze and reports `gripped`; this counts as `done`. The ending carries the same target. The guard's rule for blocked joints stays
   unchanged; it does not fire, because the squeeze is smaller than its tolerance. When the thing no longer resists, because it slipped out or is soft, the gripper closes on. A gripper closes with at most 1 rad/s, and its target stays within 0.15 rad of the last reading; before `gripped` is known, the ending
   goes back to the last reading and the squeeze. So a Stop at the moment of contact does not leave a joint that counts as blocked.
-- Python is fast enough: with a wish that changes every round, half of the plans take less than 1.1 ms and 99 of 100 less than 2.2 ms on a desktop (measured). There is half a round for one, 16 ms. The Nano's processor is about five times slower; `rospider_os.motion.check` measures it there.
+- Python is fast enough: with a wish that changes every round, half of the plans take less than 1.1 ms and 99 of 100 less than 2.2 ms on a desktop (measured). There is half a round for one, 16 ms. The Nano's processor is about five times slower; `rospider_os.motion.check` measures it there, and `tests/board/check.py` fails when 99 of 100 plans need more than half a round.
   The program locks its memory. After start-up it calls `gc.freeze()` and switches automatic collection off; it collects only while the robot is not moving.
 
 ### 11.6 Sensors
@@ -2040,7 +2040,7 @@ The two GPU driver trees are fetched from the account of the volunteer project t
 **The simulated board has two bodies.** A servo model alone, for speed: 25 ms before anything moves, 20 ms lag, 3.3 rad/s at most, and a stop 0 to 3 counts short of the target. All but the speed was fitted to a robot with its feet in the air. And MuJoCo, with lidar and camera, for walking. Its answers are compared with recordings of the real board from trial 1. A simulator proves
 timing and logic; it does not prove that the real robot stands.
 
-A run in which the build machine itself was late by more than one round is repeated and does not count as passed.
+**No test there passes or fails by how fast the computer is** ([how](CONTRIBUTING.md#tests-do-not-measure-the-computer)). A run that failed while the build machine itself was late by more than one round, as the simulator measures it, is repeated; after three such runs the test counts as not checked, and the output says so. Times that the robot must keep are measured on the robot: `tests/board/check.py` and `tests/robot/key_to_servo.py`.
 
 Expected time for "every change": 15 minutes.
 
@@ -2085,7 +2085,7 @@ Each scenario of the requirements was walked through this design before it was b
 | Q1 | Driving client disappears: stop begins within 0.5 s, feet down at 1.0 s, nothing resumes, lie down after 60 s | Wish expires by round number (9.3). Feet down 0.5 + about 0.6 s at the latest step phase, so 1.0 s is tight | Trial 4. Change "at rest 0.15 s later" to 0.2 s and "feet down 1.0 s" to 1.1 s |
 | Q2 | Commands outside the limits: none reaches the board in 1,000,000 | Check of whole plans, then of single targets; only the limiter makes `SafeTargets` | Paper |
 | Q3 | A program goes to low-level topics or the port | No such topic exists; port belongs to one account; lease is checked in the guard | Paper |
-| Q4 | A servo heats up: temperatures at most 5 s old; warn; lie down before it lets go | All 48 values every 1.6 s; the guard lies down with a stored pose list, also when walking code is dead | Trials 1, 3 |
+| Q4 | A servo heats up: temperatures at most 5 s old; warn; lie down before it lets go | All 48 values every 1.6 s; the guard lies down with a stored pose list, also when walking code is dead | Trials 1, 3. Seconds on the robot: `tests/board/check.py` |
 | Q5 | Battery falls; short dips do not count | Judged over 10 s; stored thresholds per power source | Paper |
 | Q6 | Guard crashes: at most 100 ms of motion per target; reading again in 5 s; joints move at most 3 counts | Targets are for one round. Restart about 1 s. The restart moves nothing, but the finishing step (9.6) does, on purpose | Change: allow the announced finishing step |
 | Q7 | Computer hangs: back in 120 s. Computer without power | Hardware watchdog. Without power nothing helps | Trial 10. **Gap** for lost power, named in `SAFETY.md` |
@@ -2101,12 +2101,12 @@ Each scenario of the requirements was walked through this design before it was b
 | Q17 | New Ubuntu or Python | Dockerfile and test list; `tools/check package` installs and walks on 3.12, 3.13 and 3.14 | Tested for Python; a new Ubuntu is paper |
 | Q18 | New ROS release or transport | `ros/` and Dockerfile; Fast DDS tested always, Zenoh before a release | Paper; trial 11 for loopback only |
 | Q19 | No GPU, or it fails | CPU version is always there; an error costs one call. A *hang* costs a restart of the camera program, up to 30 s | Paper |
-| Q20 | A comfort program is killed | systemd restarts it alone; web and bridge loss count as lost client. A client that needs scans must stop when they end; the Python example shows it | Paper |
-| Q21 | Full load for 30 minutes; rounds on time | Own core, real-time priority; one late plan is bridged by the second target | Trial 7 |
+| Q20 | A comfort program is killed | systemd restarts it alone; web and bridge loss count as lost client. A client that needs scans must stop when they end; the Python example shows it | Paper. Seconds on the robot: `tests/board/check.py --kill` |
+| Q21 | Full load for 30 minutes; rounds on time | Own core, real-time priority; one late plan is bridged by the second target | Trial 7. Counted on the robot by `tests/board/check.py --minutes 30` |
 | Q22 | Memory: 1.5 GiB free; exhaustion never ends the guard | Ceilings per program; guard locked and exempt. The reserve is 8 MiB (8.4) | Trial 7 |
 | Q23 | Nobody watches the camera | Nothing is converted without a request; library stopped after 30 s | Paper; trial 5 |
-| Q24 | One slow viewer | Pictures are pulled; one JPEG for all | Paper |
-| Q25 | Driving from the page: press to serial port 100 ms, picture 300 ms, old data marked | 85 ms worst case (9.1); every value has its time | Trial 7 |
+| Q24 | One slow viewer | Pictures are pulled; one JPEG for all | Paper. The simulated run compares a good viewer with a weak one. That the good one loses less than 10 % is measured in trial 7 |
+| Q25 | Driving from the page: press to serial port 100 ms, picture 300 ms, old data marked | 85 ms worst case (9.1); every value has its time | Trial 7. On the robot: `tests/robot/key_to_servo.py`, and the age of a picture in `tests/board/check.py` |
 | Q26 | Newcomer drives the simulator in 30 minutes | `pip install`, `python -m rospider_os.sim`; no container, no ROS. Linux only; Windows through its Linux subsystem | Tested by a program: installed in seconds, ready in 2 s; no new person has tried it yet |
 | Q27 | Safety code tested without a robot, with faults, in 15 minutes | Real guard and packets against the simulated board | Tested; `tests/sim`, `tests/guard` and `guard/tests` hold every fault of the list |
 | Q28 | A new sensor | New program with the sensor socket, one entry in the robot file; for a new kind one converter and one panel | Paper |
@@ -2157,7 +2157,7 @@ second ROS transport, gamepad, settings and recordings in the page, hosts nobody
 | 4 | Stop at every phase of a step with 2 to 5 way points: first simulated, then on soft floor. Time of an orderly lie-down. Is there a check of the resting posture that never refuses a good plan? | Shape of the ending, Q1, Q12; if such a check exists, it can be added as an optional list in the robot file |
 | 5 | Camera library, through the adapter compiled on the robot, with private names beside another JPEG library; its load; stopping and starting it | One or two camera programs |
 | 6 | Release under systemd on both Nano hosts: ready signal, log, priority, GPU; linking unit files on each host; closing the assistant's SSH session ends its program; does the camera library need `AF_NETLINK`? | Deployment |
-| 7 | Guard and Python motion for 30 minutes under full load and with memory exhausted; time from request to answer in the guard; total memory, because GPU memory may not count under the camera's ceiling. A script in `tests/board/` | Language of motion, budgets |
+| 7 | Guard and Python motion for 30 minutes under full load and with memory exhausted; time from request to answer in the guard; total memory, because GPU memory may not count under the camera's ceiling. `tests/board/check.py --minutes 30` tells whether the times were kept | Language of motion, budgets |
 | 8 | Gamepad switched off with the stick forward | Whether a gamepad may drive |
 | 9 | Setup file: a card filled in on Windows, macOS and Linux, power cut at each step; then the page in each of the four browsers with the installed certificate, secure WebSocket and robot name | First setup, web access |
 | 10 | Hardware watchdog set to 16 s, under each kernel: from hang to the guard's first temperature reading | Q7 |

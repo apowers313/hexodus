@@ -45,6 +45,15 @@ It has four parts and asks before each. With `--all` it asks only at the end, be
 held back, the body tilts, a servo reaches 60 C or the battery is low. A joint that lies outside its limits is brought inside, and the check says so. At the end it prints a table and "All good",
 or what was not. Then start the robot's programs again: `sudo systemctl start rospider.target`. If motors still hold, the robot plays a few notes and lies down by itself after a minute.
 
+### Is it fast enough?
+
+With the robot's programs running and the robot still on the stand, two scripts measure the times that its computer must keep. The first only listens; the second makes it walk in the air:
+
+```sh
+sudo python3 tests/board/check.py
+python3 tests/robot/key_to_servo.py
+```
+
 ## 4. Stand up, still on the stand
 
 1. Hold **Hold to stand up**. The legs move as if to stand. All six must look alike. If one stands at another angle, its servo sits wrongly on its axis: do not put the robot on the floor, and see [repairs](repair.md#replace-a-servo).

@@ -14,7 +14,7 @@ test('walks, and does not go on without camera or lidar', async ({ page }) => {
   await expect(state(page)).toHaveText('Standing');
   await page.keyboard.up('w');
   await atRobot('clear camera-missing');
-  await expect(page.locator('.pics').getByText(/Video paused|No video/)).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('.pics').getByText(/Video paused|No video/)).toHaveCount(0);
 
   const box = await page.locator('svg.around').boundingBox();
   if (!box) throw new Error();
@@ -115,15 +115,14 @@ function follow(page: Page) {
 }
 
 test('goes to every stored position, opens and closes the gripper, changes height and tilt', async ({ page }) => {
-  test.setTimeout(240_000);
   await goTo(page, 'Drive');
   await stand(page);
   const positions = page.locator('.ctl [data-go^="go-"]');
   const going = page.locator('.going');
   for (let i = (await positions.count()) - 1; i >= 0; i--) {
     await positions.nth(i).click();
-    await expect(positions.nth(i)).toHaveAttribute('aria-current', 'true', { timeout: 40_000 });
-    await expect(going).toHaveCount(0, { timeout: 20_000 });
+    await expect(positions.nth(i)).toHaveAttribute('aria-current', 'true');
+    await expect(going).toHaveCount(0);
   }
   const arm = page.locator('.group[aria-label^="Arm"] h2');
   await page.keyboard.press('n');
@@ -142,7 +141,7 @@ test('goes to every stored position, opens and closes the gripper, changes heigh
   ] as const) {
     const before = await height();
     await page.keyboard.down(key);
-    await expect(act(id)).toHaveAttribute('aria-disabled', 'true', { timeout: 20_000 });
+    await expect(act(id)).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.up(key);
     await expect(state(page)).toHaveText('Standing');
     expect(Math.abs((await height()) - before)).toBeGreaterThan(15);
@@ -167,14 +166,13 @@ test('goes to every stored position, opens and closes the gripper, changes heigh
 });
 
 test('walks while the arm turns, and the arm does not run when the walk ends', async ({ page }) => {
-  test.setTimeout(120_000);
   const seen = follow(page);
   await page.reload();
   await goTo(page, 'Drive');
   await stand(page);
   const turned = () => (seen.at(-1)?.at['limb_yaw'] ?? NaN) - start;
   await page.locator('.ctl [data-go="go-look_ahead"]').click();
-  await expect(page.locator('.going')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('.going')).toHaveCount(0);
   const start = seen.at(-1)?.at['limb_yaw'] ?? NaN;
   await page.keyboard.down('w');
   await expect(state(page)).toContainText('Walking forward');
@@ -182,7 +180,7 @@ test('walks while the arm turns, and the arm does not run when the walk ends', a
   await expect.poll(turned).toBeGreaterThan(0.15);
   await page.keyboard.up('w');
   const from = seen.length;
-  await expect.poll(turned, { timeout: 20_000 }).toBeGreaterThan(0.7);
+  await expect.poll(turned).toBeGreaterThan(0.7);
   await page.keyboard.up('j');
   await expect(state(page)).toHaveText('Standing');
   // over at least a tenth of a second of the robot's own clock

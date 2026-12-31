@@ -2,13 +2,13 @@
 
 import json
 import math
-import time
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from fake_robot import FakeRobot
+from patience import until
 from rospider_client import Robot, Scan
 from rospider_client.own_body import OwnBody
 
@@ -79,8 +79,7 @@ def test_a_scan_knows_where_the_legs_are_now(served: FakeRobot) -> None:
     with Robot() as robot:
         assert not robot.lidar.scan().own.any()
         served.call(lambda: served.q.update(given["angles"]))
-        until = time.monotonic() + 5
-        while not (scan := robot.lidar.scan()).own.any():
-            assert time.monotonic() < until
+        until(lambda: robot.lidar.scan().own.any())
+        scan = robot.lidar.scan()
     there = scan.nearest(angle - 0.05, angle + 0.05)
     assert there is None or there > 0.2

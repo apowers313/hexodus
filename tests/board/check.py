@@ -4,18 +4,30 @@
 Run it on the robot, as administrator, with a release running. The page may be on or off. It changes nothing and moves
 nothing. Prints one line for each point; ends with 1 if any point failed. Send what it printed to the project: that is
 how a board becomes "reported". Needs only Python's standard library.
+
+It also measures the times that the robot's computer must keep (ARCHITECTURE.md, section 19). The tests of the project
+run on any computer and do not measure them. Walk with the page meanwhile: then the times count for a robot that walks.
+
+--minutes N  how long it listens to the guard, instead of one minute. 30 with everything in use is trial 7.
+--kill       kills the programs of lidar, camera and page, one after the other, and measures when each works again
+             (Q20). Only with a robot that lies.
 """
 
+import argparse
+import contextlib
 import json
 import os
 import platform
 import pwd
 import re
+import socket
 import stat
 import subprocess
 import sys
+import time
 import tomllib
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -151,6 +163,122 @@ def check_network(board: dict[str, Any], robot: dict[str, Any]) -> Found:
     yield "SSH with keys only", "" if "passwordauthentication no" in rules else "passwords are accepted"
 
 
+# ---------------------------------------------------------------- times
+
+
+def over(found: float, most: float, unit: str = "s") -> str:
+    return "" if found <= most else f"is {found:.3g} {unit}, should be at most {most:g}"
+
+
+def talk(path: Path, say: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """The lines that a program of the robot answers. The bytes that follow a line are left out."""
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(10)
+        sock.connect(str(path))
+        with sock.makefile("rwb") as lines:
+            while True:
+                lines.write(json.dumps(say).encode() + b"\n")
+                lines.flush()
+                message = json.loads(lines.readline())
+                lines.read(sum(part["bytes"] for part in message.get("parts", [])))
+                yield message
+                while say.get("t") == "hello":
+                    yield json.loads(lines.readline())
+
+
+def listen(minutes: float) -> list[dict[str, Any]]:
+    """Every state of the guard for so long."""
+    end = time.monotonic() + 60 * minutes
+    found: list[dict[str, Any]] = []
+    with contextlib.suppress(OSError, ValueError):  # the guard is missing or ends
+        for message in talk(RUN / "guard/watch.sock", {"t": "hello", "v": 1}):
+            if message["t"] == "state":
+                found.append(message)
+            if time.monotonic() > end:
+                break
+    return found
+
+
+def rhythm(states: list[dict[str, Any]], legs: int) -> Found:
+    """What the guard counted and knew. legs: how many joints they have; they come first."""
+    first, last = states[0], states[-1]
+    rounds = last["round"] - first["round"]
+    late, missed = (last["counters"][name] - first["counters"][name] for name in ("rounds_late", "plans_missed"))
+    yield f"rounds begin within 5 ms (Q21): {late} of {rounds} did not", over(late, rounds / 1000, "rounds")
+    longest = last["counters"]["longest_round_us"] / 1000
+    yield f"longest round since the guard started (Q21): {longest:.1f} ms", over(longest, 66, "ms")
+    yield f"plans in time: {missed} of {rounds} were not", over(missed, 2 + rounds / 9000, "plans")
+    known = [s for s in states if s["status"] != "not_known"]
+    if not known:
+        yield "ages of positions and temperatures", "the control board does not answer"
+        return
+    oldest = max(s["now"] - min(s["health_taken"]) for s in known)
+    yield f"oldest temperature (Q4): {oldest:.1f} s", over(oldest, 5)
+    walking = [s for s in known if s["status"] == "moving"]
+    if not walking:
+        yield "ages of positions: not measured, nobody walked", ""
+        return
+    for name, part, most in (("leg", slice(legs), 0.25), ("limb", slice(legs, None), 0.75)):
+        oldest = max(s["now"] - min(s["taken"][part], default=s["now"]) for s in walking)
+        yield f"oldest position of a {name} while walking: {oldest:.2f} s", over(oldest, most)
+
+
+def check_times(board: dict[str, Any], robot: dict[str, Any], minutes: float = 1) -> Found:
+    legs = sum(len(leg["joints"]) for leg in robot.get("leg", []))
+    states = listen(minutes)
+    if len(states) < 2:
+        yield "times of the guard", "it says nothing"
+        return
+    yield from rhythm(states, legs)
+
+    core = board.get("run", {}).get("control_core")
+    command = ["systemd-run", "--quiet", "--wait", "--pipe", "--collect", "-p", f"RootDirectory={RUN / 'release'}"]
+    command += ["-p", "MountAPIVFS=yes", *([] if core is None else ["-p", f"CPUAffinity={core}"])]
+    said = ask(*command, "/opt/rospider/venv/bin/python", "-m", "rospider_os.motion.check", "--robot", robot["name"])
+    taken = re.search(r"99 of 100 plans take less than ([\d.]+) ms", said)
+    half = 500 / robot.get("rounds_per_second", 30)
+    yield (
+        f"99 of 100 plans within half a round: {taken[1] if taken else '?'} ms",
+        (over(float(taken[1]), half, "ms") if taken else "the test of the gait gave no answer"),
+    )
+
+    camera = RUN / "sensors/camera/camera.sock"
+    if camera.exists():
+        asked = talk(camera, {"want": {"gray": "raw"}, "wait_ms": 5000})
+        ages = [m["now"] - m["taken"] for m, _ in zip(asked, range(20), strict=False) if "taken" in m][1:]
+        yield f"age of a picture (Q25): {max(ages, default=0):.2f} s", over(max(ages), 0.2) if ages else "none came"
+
+
+def works(name: str) -> bool:
+    with contextlib.suppress(OSError, ValueError):
+        if name == "web":
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(1)
+                sock.connect(str(RUN / "web/api.sock"))
+                sock.sendall(b"GET /api/v1/session HTTP/1.1\r\nHost: robot\r\nConnection: close\r\n\r\n")
+                return b" 200 " in sock.recv(100)
+        want = {"scan": "raw"} if name == "lidar" else {"gray": "raw"}
+        return "number" in next(talk(RUN / f"sensors/{name}/{name}.sock", {"want": want, "wait_ms": 500}))
+    return False
+
+
+def check_killed(board: dict[str, Any], robot: dict[str, Any]) -> Found:
+    """Q20."""
+    del board, robot
+    for name, most in (("lidar", 10), ("camera", 30), ("web", 10)):
+        unit = f"rospider-{name}.service"
+        if ask("systemctl", "is-active", unit) != "active" or not works(name):
+            yield f"{name} killed: not measured, it does not work", ""
+            continue
+        ask("systemctl", "kill", "--signal=KILL", unit)
+        killed = time.monotonic()
+        time.sleep(0.2)
+        while not works(name) and time.monotonic() < killed + 60:
+            time.sleep(0.1)
+        took = time.monotonic() - killed
+        yield f"{name} killed, works again after {took:.1f} s (Q20)", over(took, most)
+
+
 CHECKS: tuple[Callable[[dict[str, Any], dict[str, Any]], Found], ...] = (
     check_ports,
     check_accounts,
@@ -163,6 +291,10 @@ CHECKS: tuple[Callable[[dict[str, Any], dict[str, Any]], Found], ...] = (
 
 
 def main() -> int:
+    arguments = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    arguments.add_argument("--minutes", type=float, default=1)
+    arguments.add_argument("--kill", action="store_true")
+    given = arguments.parse_args()
     if os.geteuid() != 0:
         sys.exit("This needs the administrator.")
     try:
@@ -174,7 +306,8 @@ def main() -> int:
     robot = tomllib.loads((TREE / "robots" / robot_name / "robot.toml").read_text())
     print(f"{board['title']}, kernel {platform.release()}, robot {robot_name}")
     failed = 0
-    for check in CHECKS:
+    times = partial(check_times, minutes=given.minutes)
+    for check in (*CHECKS, times, *([check_killed] if given.kill else [])):
         for point, wrong in check(board, robot):
             print(f"{'FAILED' if wrong else 'ok':7}{point}{': ' + wrong if wrong else ''}")
             failed += bool(wrong)

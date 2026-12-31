@@ -45,6 +45,8 @@ sudo python3 tests/board/check.py
 ```
 
 It asks for everything a board folder promises: ports, accounts, priority, the release, the watchdog, the graphics processor, open network ports.
+It also listens to the guard for a minute and measures whether the computer keeps the times that a robot needs. Walk with the page meanwhile, on the stand. `--minutes 30` listens longer; `--kill` measures how
+soon the programs of the sensors and of the page come back.
 When every line is good, change the status to "reported", with date and revision, and send us the folder and what the check printed.
 
 More about the parts: [section 11.8 of the architecture](../../ARCHITECTURE.md#118-board-support).

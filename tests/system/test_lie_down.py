@@ -61,11 +61,11 @@ def feet_down(robot: Simulation) -> int:
 def begin(page: Page) -> None:
     page.until(lambda: page.state.get("status") == "stopped")  # it was found standing
     assert page.ask("lie_down")["ok"]
-    page.until(lambda: page.state.get("playing") == "lie_down", 3)
+    page.until(lambda: page.state.get("playing") == "lie_down")
 
 
-def lies(page: Page, seconds: float = 12) -> None:
-    page.until(lambda: page.state["force"] == "limp" and page.state["status"] == "stopped", seconds)
+def lies(page: Page) -> None:
+    page.until(lambda: page.state["force"] == "limp" and page.state["status"] == "stopped")
     assert page.state["posture"] == "lying"
 
 
@@ -92,13 +92,13 @@ def test_no_foot_catches_after_a_walk(
 ) -> None:
     with standing(*left, friction) as robot, contextlib.closing(Page(robot)) as page:
         begin(page)
-        begun, least = page.state["now"], 6
+        begun, least = page.state["round"], 6
         while page.state.get("playing") == "lie_down":
             page.hear()
             if body(robot).place()[0][2] > 0.03:
                 least = min(least, feet_down(robot))
-        assert page.state["now"] - begun < 6.5
-        lies(page, 5)
+        assert (page.state["round"] - begun) / 30 < 6.5  # seconds of the guard
+        lies(page)
         assert page.state["last_stop"]["reason"] == "restarted", page.state["last_stop"]
         assert least >= 3
 
@@ -106,9 +106,9 @@ def test_no_foot_catches_after_a_walk(
 def test_a_stop_holds_a_foot_in_the_air_and_the_next_lie_down_puts_it_down() -> None:
     with standing(*WALKED, 1.2) as robot, contextlib.closing(Page(robot)) as page:
         begin(page)
-        page.until(lambda: feet_down(robot) == 5 and page.state["now"], 3)
+        page.until(lambda: feet_down(robot) == 5 and page.state["now"])
         assert page.ask("stop")["ok"]
-        page.until(lambda: page.state["status"] == "stopped", 1)
+        page.until(lambda: page.state["status"] == "stopped")
         page.rest(0.3)
         held = robot.hardware.body.servos.angle.copy()
         page.rest(1)
@@ -124,11 +124,11 @@ def test_heat_lies_it_down_on_five_legs_and_the_motor_that_is_off_stays_off() ->
         code = page.ask("motors_off", joints=["lf_lower"], seen=page.round)["code"]
         assert page.ask("motors_off", joints=["lf_lower"], code=code, seen=page.round)["ok"]
         robot.hardware.body.servos.temperature[NAMES.index("rm_upper")] = 82
-        page.until(lambda: page.state.get("playing") == "lie_down", 15)
+        page.until(lambda: page.state.get("playing") == "lie_down")
         while page.state.get("playing") == "lie_down":
             page.hear()
             assert not robot.hardware.body.servos.on[NAMES.index("lf_lower")]
-        lies(page, 5)
+        lies(page)
 
 
 def test_standing_up_lifts_a_limb_that_sank() -> None:
@@ -169,9 +169,9 @@ def test_left_alone_it_plays_its_melody_and_lies_down() -> None:
         assert sounds == []  # what a page asks is silent
         lease, page.lease = page.lease, ""
         assert page.ask("release", lease=lease)["ok"]
-        begun = page.state["now"]
-        page.until(lambda: page.state.get("playing") == "lie_down", 15)
-        assert 11.5 < page.state["now"] - begun < 13
+        begun = page.state["round"]
+        page.until(lambda: page.state.get("playing") == "lie_down")
+        assert 11.5 < (page.state["round"] - begun) / 30 < 13  # seconds of the guard
         assert [s.pitch for s in sounds] == [1319, 1568, 2093, 2637, 2093, 1568, 1047]
         assert all(s.times == 1 and s.off > 0 for s in sounds)  # none goes on for ever
         starts = [s.time for s in sounds]

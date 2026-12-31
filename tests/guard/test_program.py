@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from patience import HANG, until
 from rospider_os import clock, paths
 from rospider_os.messages import parse
 from rospider_os.sim import Simulation
@@ -27,6 +28,7 @@ def _guard() -> Path | None:
 
 
 GUARD = _guard()
+WALK = {"velocity": [0.1, 0.0, 0.0]}
 pytestmark = pytest.mark.skipif(GUARD is None, reason="the guard is not built: tools/check cpp")
 
 
@@ -70,9 +72,9 @@ class Page:
         self.until(lambda: number in self.results)
         return self.results[number]
 
-    def until(self, true: Callable[[], object], seconds: float = 10, **wish: Any) -> None:
+    def until(self, true: Callable[[], object], **wish: Any) -> None:
         """Meanwhile sends `keep`, or the wish given."""
-        end = time.monotonic() + seconds
+        end = time.monotonic() + HANG
         sent = 0.0
         while not true():
             assert time.monotonic() < end, self.state
@@ -83,11 +85,11 @@ class Page:
 
     def rest(self, seconds: float) -> None:
         end = time.monotonic() + seconds
-        self.until(lambda: time.monotonic() > end, seconds + 1)
+        self.until(lambda: time.monotonic() > end)
 
     def walk(self, seconds: float) -> None:
         end = time.monotonic() + seconds
-        self.until(lambda: time.monotonic() > end, seconds + 1, velocity=[0.1, 0.0, 0.0])
+        self.until(lambda: time.monotonic() > end, velocity=[0.1, 0.0, 0.0])
 
     def stand_up(self) -> None:
         self.until(lambda: self.state)
@@ -102,31 +104,31 @@ def simulated() -> Simulation:
     return Simulation(physics=False, programs={"guard", "motion"})
 
 
-def _late(robot: Simulation) -> bool:
-    """A test of times counts only when this computer kept up (section 17)."""
-    return robot.hardware.late > 0.033
+def _rounds_old(states: list[dict[str, Any]], joints: slice) -> int:
+    """How many rounds of the guard the oldest measured position of these joints ever was behind."""
+    begun = {state["round"]: state["now"] for state in states}
+
+    def read_in(taken: float) -> int:
+        return max((number for number, now in begun.items() if now <= taken), default=min(begun))
+
+    return max(state["round"] - read_in(min(state["taken"][joints])) for state in states[len(states) // 2 :])
 
 
 def test_walk_stop_clear_lie_down() -> None:
     with simulated() as robot, contextlib.closing(Page(robot)) as page:
         page.stand_up()
-        page.walk(3)
+        states = [page.state]
+        page.until(lambda: len(states) >= 90 or (page.state is not states[-1] and states.append(page.state)), **WALK)
         assert page.state["status"] == "moving"
-        ages = [page.state["now"] - t for t in page.state["taken"]]
         legs = len(robot.hardware.robot.joint) - 6
-        counters = page.state["counters"]
-        if not _late(robot):
-            assert max(ages[:legs]) < 0.25  # section 8.1
-            assert max(ages[legs:]) < 0.75  # the limb rests
-            assert counters["plans_missed"] < 5
-        assert counters["plans_refused"] == 0
+        assert _rounds_old(states, slice(legs)) <= 8  # section 8.1: 0.25 s
+        assert _rounds_old(states, slice(legs, None)) <= 23  # the limb rests: 0.75 s
+        assert page.state["counters"]["plans_refused"] == 0
         assert page.state["moved"][0] > 0.15
 
         page.tell("stop", reason="stop_button")
-        asked = time.monotonic()
         page.lease = ""
-        page.until(lambda: page.state["status"] == "stopped", 2)
-        assert time.monotonic() - asked < 1.2
+        page.until(lambda: page.state["status"] == "stopped")
         assert page.state["last_stop"]["reason"] == "stop_button"
 
         cleared = page.ask("clear_stop")
@@ -181,8 +183,10 @@ def test_a_joint_that_other_software_left_outside_its_limits_comes_back_slowly()
         assert found > 1.4
         assert page.ask("lie_down")["ok"]
         page.until(lambda: robot.hardware.angle("lf_hip") < found - 0.1)
+        begun, there = time.monotonic(), robot.hardware.angle("lf_hip")
         time.sleep(0.1)
-        assert robot.hardware.angle("lf_hip") > 0.8
+        turned = there - robot.hardware.angle("lf_hip")
+        assert turned < 5 * (time.monotonic() - begun)  # radians a second
         page.until(lambda: page.state["force"] == "limp" and page.state["status"] == "stopped")
         assert page.state["posture"] == "lying"
 
@@ -197,9 +201,7 @@ def test_the_guard_dies_in_mid_step_and_puts_the_feet_down_once() -> None:
         def told(what: str) -> list[dict[str, Any]]:
             return [event for event in robot.witness.events if event["what"] == what]
 
-        end = time.monotonic() + 8
-        while not told("ending_played") and time.monotonic() < end:
-            time.sleep(0.02)
+        until(lambda: told("ending_played"))
         assert [event["reason"] for event in told("ending_played")] == ["robot_restarted"]
         assert robot.witness.state["status"] in {"settling", "watching"}
 
@@ -228,13 +230,13 @@ def test_a_page_clears_a_stop_of_k1_and_k2_clears_nothing() -> None:
         page.walk(0.5)
         robot.hardware.press(1)
         page.lease = ""
-        page.until(lambda: page.state["status"] == "stopped", 3)
+        page.until(lambda: page.state["status"] == "stopped")
         assert page.state["last_stop"]["by"]["kind"] == "button"
         robot.hardware.press(2, 2.0)
         page.rest(3)
         assert page.state["status"] == "stopped"
         assert page.ask("clear_stop")["ok"]
-        page.until(lambda: page.state["status"] == "watching", 5)
+        page.until(lambda: page.state["status"] == "watching")
 
 
 def test_a_stop_of_a_page_halts_the_lie_down_that_followed_k1() -> None:
@@ -242,12 +244,12 @@ def test_a_stop_of_a_page_halts_the_lie_down_that_followed_k1() -> None:
         page.stand_up()
         robot.hardware.press(1)
         page.lease = ""
-        page.until(lambda: page.state["status"] == "stopped", 3)
+        page.until(lambda: page.state["status"] == "stopped")
         assert page.ask("lie_down")["ok"]
         page.until(lambda: page.state.get("playing") == "lie_down")
         page.rest(0.5)
         assert page.ask("stop")["ok"]
-        page.until(lambda: page.state["status"] == "stopped", 1)
+        page.until(lambda: page.state["status"] == "stopped")
         page.rest(0.5)
         held = page.state["measured"]
         page.rest(3)
@@ -288,7 +290,7 @@ def test_after_a_long_time_without_its_cable_a_stopped_robot_stays_where_it_is()
         page.rest(35)
         assert page.state["status"] == "not_known"
         robot.hardware.plug(True)
-        page.until(lambda: page.state["status"] == "stopped", 5)
+        page.until(lambda: page.state["status"] == "stopped")
         page.rest(12)
         assert page.state["status"] == "stopped"
         assert page.state["force"] == "holding"
@@ -322,7 +324,7 @@ def test_without_board_and_settings_it_is_ready_feeds_the_watchdog_and_ends_at_o
     assert GUARD
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as manager:
         manager.bind(str(tmp_path / "notify"))
-        manager.settimeout(5)
+        manager.settimeout(HANG)
         robot = paths.robot_dir("rospider") / "robot.json"
         files = ["--robot", str(robot), "--settings", str(tmp_path / "none"), "--run", str(tmp_path), "--port", "/none"]
         env = os.environ | {"NOTIFY_SOCKET": str(tmp_path / "notify")}
@@ -331,12 +333,12 @@ def test_without_board_and_settings_it_is_ready_feeds_the_watchdog_and_ends_at_o
                 assert manager.recv(100) == b"READY=1"
                 assert (tmp_path / "web.sock").is_socket()
                 assert manager.recv(100) == b"WATCHDOG=1"
-                second = subprocess.run([GUARD, *files], capture_output=True, text=True, timeout=5)
+                second = subprocess.run([GUARD, *files], capture_output=True, text=True, timeout=HANG)
                 assert second.returncode == 1
                 assert "another guard" in second.stderr
                 lines = BlockingLines(tmp_path / "watch.sock")
                 lines.send(b'{"t":"hello","v":1}\n')
-                end = time.monotonic() + 5
+                end = time.monotonic() + HANG
                 state: dict[str, Any] = {}
                 while not state and time.monotonic() < end:
                     for line in lines.wait(0.1):
@@ -347,7 +349,7 @@ def test_without_board_and_settings_it_is_ready_feeds_the_watchdog_and_ends_at_o
                 assert state["cannot"]["arm"] == "board_not_known"
                 assert "settings_refused" in {warning["code"] for warning in state["warnings"]}
                 process.send_signal(signal.SIGTERM)
-                assert process.wait(3) == 0
+                assert process.wait(HANG) == 0
                 assert process.stderr and "/none: open" in process.stderr.read()
             finally:
                 process.kill()

@@ -37,8 +37,7 @@ test('a robot that is slow to answer at first gets one connection from one page'
     await route.continue().catch(() => undefined); // the page may have given up on it
   });
   await page.goto(server.url);
-  await page.waitForTimeout(18_000); // the page asks again after 10 s without an answer
-  expect(late.length).toBe(2);
+  await expect.poll(() => late.length).toBe(2); // the page asks again after 10 s without an answer
   slow = false;
   for (const answer of late) answer();
   await expect(page.locator('#stop')).toBeVisible();
@@ -87,15 +86,15 @@ test('offers lying down when the legs are not where standing up begins', async (
   await expect(page.getByText('Lie down first')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hold to stand up' })).toHaveCount(0);
   await hold(page, 'Hold to lie down');
-  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
 });
 test('installs an update', async ({ page, open }) => {
   await open('/settings/update', 'lying');
   await page.getByRole('button', { name: 'Update...' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Update' }).click({ delay: 600 });
   await expect(page.getByRole('heading', { name: 'Updating to 0.4.2' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /0\.4\.2/ })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('progressbar')).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: /0\.4\.2/ })).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
 });
 test('says what came of looking for an update, and not before it is known', async ({ page, open, server }) => {
   server.update = { ...server.update, newest: undefined };

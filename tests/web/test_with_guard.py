@@ -14,6 +14,7 @@ from tests.web.fakes import ASSISTANT, until
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
+from patience import HANG
 from rospider_os import clock, paths
 from rospider_os.messages import Refusal
 from rospider_os.messages.guard import WebHello
@@ -73,8 +74,8 @@ class Client:
         await until(lambda: self._ids in self._results)
         return self._results.pop(self._ids)
 
-    async def becomes(self, seconds: float = 20, **fields: Any) -> None:
-        await until(lambda: all(self.state.get(key) == value for key, value in fields.items()), seconds)
+    async def becomes(self, **fields: Any) -> None:
+        await until(lambda: all(self.state.get(key) == value for key, value in fields.items()))
 
     async def close(self) -> None:
         for task in self._tasks:
@@ -91,7 +92,7 @@ class Page:
         self.all.append(self)
         self._robot = robot
         self.http = httpx.AsyncClient(
-            base_url=f"{robot.address}/api/v1/", headers={"Origin": robot.address}, timeout=30
+            base_url=f"{robot.address}/api/v1/", headers={"Origin": robot.address}, timeout=HANG
         )
 
     async def cookie(self, name: str) -> dict[str, str]:
@@ -194,8 +195,9 @@ async def test_a_page_that_vanishes_in_mid_walk_loses_control(robot: Simulation)
         await asyncio.sleep(0.05)
     assert watcher.state["status"] == "moving"
     driver._socket.transport.abort()  # pyright: ignore[reportPrivateUsage]
-    await until(lambda: "holder" not in watcher.state and watcher.state["status"] == "watching", 2)
-    assert watcher.state["last_end"]["who"] == {"kind": "page", "name": "Laptop"}
+    await until(lambda: "holder" not in watcher.state and watcher.state["status"] == "watching")
+    end = watcher.state["last_end"]
+    assert end["who"] == {"kind": "page", "name": "Laptop"} and end["reason"] == "closed"  # it did not wait for a word
     await driver.close()
     await watcher.close()
 
@@ -223,11 +225,11 @@ async def test_a_burst_of_stops_buries_no_other(robot: Simulation) -> None:
         sys.executable, "-c", BURST, str(robot.port), robot.key, stdout=asyncio.subprocess.PIPE
     )
     said = asyncio.create_task(burst.communicate())
+    answered = 0
     while not said.done():
-        start = clock.now()
         assert (await page.http.post("stop")).status_code == 204
-        assert clock.now() - start < 1
-        await asyncio.sleep(0.05)
+        answered += not said.done()
+    assert answered >= 3  # while each connection of the burst got ten answers, one after the other
     assert (await said)[0].split() == [b"204"] * 600
     stops = (await page.http.get("stops")).json()["stops"]
     assert len([stop for stop in stops if stop["by"]["kind"] in ("page", "program")]) <= 2
@@ -263,8 +265,8 @@ async def test_the_assistant_stops_when_the_last_page_vanishes_without_closing(r
     assert (await page.ask("allow_assistant", client=number))["ok"]
     gone = clock.now()  # from here on the page says nothing, and nothing closes its connection
     await until(lambda: "permission" in assistant.state)
-    await until(lambda: "permission" not in assistant.state, 6)
-    assert 2.5 < clock.now() - gone < 4.5
+    await until(lambda: "permission" not in assistant.state)
+    assert clock.now() - gone > 2.5
     await page.close()
     await assistant.close()
 
@@ -276,10 +278,11 @@ async def test_the_guard_restarts(robot: Simulation) -> None:
     await until(lambda: live.last.get("error") == "guard_silent")
     await live.close()
 
-    for _ in range(100):
-        if (await page.http.get("state")).status_code == 200:
-            break
-        await asyncio.sleep(0.1)
+    async with asyncio.timeout(HANG):
+        while True:
+            if (await page.http.get("state")).status_code == 200:
+                break
+            await asyncio.sleep(0.1)
     again = await page.open("Desktop")
     assert again.state["t"] == "state"
     await again.close()

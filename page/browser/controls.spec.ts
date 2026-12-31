@@ -23,15 +23,15 @@ function listen({ robot }: FakeServer): Wish[] {
 }
 const moves = (w: Wish | undefined) => !!w && ((w.velocity ?? []).some(Boolean) || !!w.joints || !!w.pose);
 const rests = async ({ robot }: FakeServer) => {
-  await expect.poll(() => robot.status, { timeout: 15_000 }).toBe('ready');
+  await expect.poll(() => robot.status).toBe('ready');
 };
 const go = (page: Page, id: string) => page.locator(`.ctl [data-go="${id}"], .armctl [data-go="${id}"]`);
 const act = (page: Page, id: string) => page.locator(`[data-act="${id}"]`);
 const at = ({ robot }: FakeServer, joint: string) => robot.measured[robot.index(joint)] ?? 0;
 const pose = ({ robot }: FakeServer) => poseNow(robot.info, robot.state());
 const arrives = async (page: Page, server: FakeServer, name: string) => {
-  await expect.poll(() => pose(server), { timeout: 20_000 }).toBe(name);
-  await expect(page.locator('.going')).toHaveCount(0, { timeout: 15_000 });
+  await expect.poll(() => pose(server)).toBe(name);
+  await expect(page.locator('.going')).toHaveCount(0);
   await rests(server);
 };
 /** Everything has ended: the page asks for nothing more, and says that by a wish without anything in it. */
@@ -79,7 +79,6 @@ test.describe('on Drive', () => {
   });
 
   test('a short press of each key moves its own part its own way, and then all rests', async ({ page, server }) => {
-    test.setTimeout(90_000);
     const wishes = listen(server);
     for (const [id, { key, axis, way }] of Object.entries(ACTS)) {
       wishes.length = 0;
@@ -131,7 +130,6 @@ test.describe('on Drive', () => {
     page,
     server,
   }) => {
-    test.setTimeout(120_000);
     const { info } = server.robot;
     for (const name of Object.keys(info.poses).reverse()) {
       await go(page, `go-${name}`).click();
@@ -166,7 +164,6 @@ test.describe('on Drive', () => {
   });
 
   test('Space presses no button: at rest it does nothing, and Enter is what presses', async ({ page, server }) => {
-    test.setTimeout(90_000);
     const wishes = listen(server);
     for (const id of ['go-look_ahead', 'go-reach_forward', 'grip-open', 'grip-close', 'body-level']) {
       if (id === 'body-level') {
@@ -174,7 +171,7 @@ test.describe('on Drive', () => {
         await rests(server);
       }
       await go(page, id).click();
-      await expect(page.locator('.going')).toHaveCount(0, { timeout: 15_000 });
+      await expect(page.locator('.going')).toHaveCount(0);
       await rests(server);
       await page.waitForTimeout(1300); // for a second after it moved Space still stops
       wishes.length = 0;
@@ -408,7 +405,6 @@ test.describe('on Drive', () => {
     page,
     server,
   }) => {
-    test.setTimeout(90_000);
     const note = page.locator('.look');
     for (const height of ['f', 'r']) {
       await page.keyboard.down(height);
@@ -418,7 +414,7 @@ test.describe('on Drive', () => {
       await arrives(page, server, 'straight_up');
       await expect(note).toContainText('The way ahead is not in the picture');
       await note.locator('[data-go]').click();
-      await expect(note).toHaveCount(0, { timeout: 20_000 });
+      await expect(note).toHaveCount(0);
       await rests(server);
     }
     await page.keyboard.down('j');
@@ -426,7 +422,7 @@ test.describe('on Drive', () => {
     await page.keyboard.up('j');
     await rests(server);
     await note.locator('[data-go]').click();
-    await expect(note).toHaveCount(0, { timeout: 20_000 });
+    await expect(note).toHaveCount(0);
   });
 
   test('another key of the walk, body or arm ends a run of steps and does its own', async ({ page, server }) => {

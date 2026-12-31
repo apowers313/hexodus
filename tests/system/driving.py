@@ -17,6 +17,7 @@ import numpy as np
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
+from patience import HANG
 from rospider_os import clock
 from rospider_os.sim import Simulation
 from rospider_os.transport import BlockingLines
@@ -26,8 +27,8 @@ MOVED = 0.012  # radians, almost 3 counts: what a joint may turn and still count
 COMMANDS = {"take", "arm", "stand", "wish", "keep", "lie_down", "clear_stop", "motors_off", "allow_assistant"}
 
 
-def until(true: Callable[[], object], seconds: float = 10, what: Callable[[], object] = str) -> None:
-    end = clock.now() + seconds
+def until(true: Callable[[], object], what: Callable[[], object] = str) -> None:
+    end = clock.now() + HANG
     while not true():
         assert clock.now() < end, f"it did not happen: {what()}"
         time.sleep(0.005)
@@ -108,10 +109,9 @@ class Talk:
     def happened(self, what: str) -> list[dict[str, Any]]:
         return [event for event in self.events if event["what"] == what]
 
-    def becomes(self, seconds: float = 10, **fields: Any) -> None:
+    def becomes(self, **fields: Any) -> None:
         until(
             lambda: all(self.state.get(name) == value for name, value in fields.items()),
-            seconds,
             lambda: (fields, {k: v for k, v in self.state.items() if not isinstance(v, list)}),
         )
 
@@ -131,12 +131,12 @@ class Talk:
 
     def walk(self, seconds: float = 1.0) -> None:
         self.wish = WALK
-        self.becomes(2, status="moving")
+        self.becomes(status="moving")
         time.sleep(seconds)
 
     def lie_down(self) -> None:
         self.do("lie_down")
-        self.becomes(30, force="limp", posture="lying")
+        self.becomes(force="limp", posture="lying")
         until(lambda: self.state["status"] in ("watching", "stopped"))
 
 
@@ -156,7 +156,7 @@ class Live(Talk):
     ) -> None:
         super().__init__()
         self.headers = {"Origin": robot.address, "Authorization": f"Bearer {key}"}
-        self.http = httpx.Client(base_url=f"{robot.address}/api/v1/", headers=self.headers, timeout=30)
+        self.http = httpx.Client(base_url=f"{robot.address}/api/v1/", headers=self.headers, timeout=HANG)
         if not key:
             del self.headers["Authorization"], self.http.headers["Authorization"]
             if cookies:
@@ -193,7 +193,7 @@ class Live(Talk):
         self._open.close()
         self.http.close()
         for thread in self._threads:
-            thread.join(5)
+            thread.join(HANG)
 
 
 class Ros(Talk):
@@ -220,20 +220,28 @@ class Ros(Talk):
     def __exit__(self, *_: object) -> None:
         self.closed = True
         for thread in self._threads:
-            thread.join(5)
+            thread.join(HANG)
 
 
 # ---------------------------------------------------------------- the joints
 
 
+ROUND = 1 / 30
+
+
 class Joints(threading.Thread):
-    """Looks every few milliseconds at where the simulated joints really are."""
+    """Looks every few milliseconds at where the simulated joints really are.
+
+    How long something took is counted in rounds of the guard: on a computer that is late, they are late too.
+    """
 
     def __init__(self, robot: Simulation) -> None:
         super().__init__(daemon=True)
-        self._servos, self._lock = robot.hardware.body.servos, robot.hardware.lock
+        self._servos, self._lock, self._witness = robot.hardware.body.servos, robot.hardware.lock, robot.witness
         self._place = self.angles()
-        self.moved = clock.now()  # when a joint moved last
+        self.moved = clock.now()  # when a joint moved last, or a look earlier: the last time that is certain
+        self.moved_in = 0  # the same as a round of the guard
+        self._first: dict[str, int] = {}
         self._end = threading.Event()
         self.start()
 
@@ -241,15 +249,35 @@ class Joints(threading.Thread):
         with self._lock:
             return np.array(self._servos.angle)
 
-    def run(self) -> None:
-        while not self._end.wait(0.004):
-            now, place = clock.now(), self.angles()
-            if np.abs(place - self._place).max() > MOVED:
-                self.moved, self._place = now, place
+    def round(self) -> int:
+        return self._witness.state.get("round", 0)
 
-    def rest(self, since: float, seconds: float = 5, still: float = 0.4) -> float:
-        """Waits until nothing has moved for a while. Returns after how many seconds the last joint came to rest."""
-        until(lambda: clock.now() - max(self.moved, since) > still, seconds)
+    def run(self) -> None:
+        before = clock.now(), self.round()
+        while not self._end.wait(0.004):
+            now, place = (clock.now(), self.round()), self.angles()
+            if np.abs(place - self._place).max() > MOVED:
+                (self.moved, self.moved_in), self._place = before, place
+            before = now
+
+    def told(self, what: str, since: int) -> int:
+        """The round in which the guard said so, not before that one."""
+
+        def found() -> list[int]:
+            return [e["round"] for e in list(self._witness.events) if e["what"] == what and e["round"] >= since]
+
+        until(found, lambda: what)
+        return found()[0]
+
+    def rest(self, since: int, still: float = 0.4) -> float:
+        """Waits until nothing has moved for a while. Returns how long after that round the last joint came to rest, in
+        seconds of the guard."""
+        until(lambda: (self.round() - max(self.moved_in, since)) * ROUND > still)
+        return max(0, self.moved_in - since) * ROUND
+
+    def rest_without_guard(self, since: float, still: float = 0.4) -> float:
+        """The same in seconds of the clock, while nobody counts rounds."""
+        until(lambda: clock.now() - max(self.moved, since) > still)
         return max(0.0, self.moved - since)
 
     def stay(self, seconds: float) -> None:

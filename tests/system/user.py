@@ -1,7 +1,8 @@
 """Somebody who uses the robot, in a process of its own: here it would hold up the simulated hardware.
 
 python user.py drive SECONDS SEED      random but valid use, through the Python client
-python user.py watch SECONDS PASSWORD  the page: state, pictures and scans as fast as they come
+python user.py watch SECONDS PASSWORD  the page: state, pictures and scans as fast as they come, for so long and until
+                                       there were some of each. "camera of": how many the camera made meanwhile
 """
 
 import asyncio
@@ -19,6 +20,7 @@ from websockets.asyncio.client import connect
 from rospider_client import Robot
 from rospider_client.robot import Control
 
+SOME = 25  # pictures, scans and states
 FAR = 0.5  # meters from where it began: then it walks back
 
 
@@ -57,7 +59,7 @@ def _something(robot: Robot, c: Control, pick: random.Random) -> str:
 def drive(seconds: float, seed: int) -> dict[str, int]:
     pick, end, done = random.Random(seed), time.monotonic() + seconds, dict[str, int]()
     with Robot() as robot:
-        while time.monotonic() < end:
+        while time.monotonic() < end or done.get("walk", 0) < 3:
             with robot.control("long run") as c:
                 c.arm()
                 c.stand()
@@ -80,22 +82,30 @@ async def watch(seconds: float, password: str) -> dict[str, int]:
         (await http.post("/api/v1/login", json={"password": password, "name": "Desktop"})).raise_for_status()
         own["Cookie"] = "; ".join(f"{name}={value}" for name, value in http.cookies.items())
 
+    def goes_on() -> bool:
+        return time.monotonic() < end or min(seen.get(name, 0) for name in ("camera ok", "scan ok", "state")) < SOME
+
     async def live() -> None:
         async with connect(address.replace("http", "ws") + "/api/v1/live", additional_headers=own) as socket:
             await socket.send('{"t":"hello","v":1}')
-            while time.monotonic() < end:
+            while goes_on():
                 kind = json.loads(await socket.recv())["t"]
                 seen[kind] = seen.get(kind, 0) + 1
 
     async def sensor(name: str, want: dict[str, str]) -> None:
         after: dict[str, Any] = {}
+        first = 0
         where = address.replace("http", "ws") + f"/api/v1/sensors/{name}"
         async with connect(where, additional_headers=own, max_size=None) as socket:
-            while time.monotonic() < end:
+            while goes_on():
                 await socket.send(json.dumps({"want": want, "wait_ms": 2000} | after))
                 answer = json.loads(await socket.recv())
-                what = f"{name} {answer.get('error', 'ok')}"
-                seen[what] = seen.get(what, 0) + 1
+                if after or "number" in answer:  # it has begun
+                    what = f"{name} {answer.get('error', 'ok')}"
+                    seen[what] = seen.get(what, 0) + 1
+                if "number" in answer:
+                    first = first or answer["number"]
+                    seen[f"{name} of"] = answer["number"] - first + 1
                 for _ in answer.get("parts", []):
                     await socket.recv()
                 after = {"after": answer["number"]} if "number" in answer else after

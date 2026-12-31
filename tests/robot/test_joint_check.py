@@ -68,7 +68,7 @@ def holding(hardware: Hardware) -> list[str]:
 @pytest.mark.slow
 def test_all_good(begin: Callable[..., Person], hardware: Hardware) -> None:
     person = begin("--all")
-    person.until("Part 4 of 4", seconds=90)
+    person.until("Part 4 of 4")
     person.until("ALL SIX LEGS move at once", "KEEP HANDS AWAY")
     person.until("hold it for", "KEEP HANDS AWAY")
     person.go()  # the arm goes limp: this is always asked

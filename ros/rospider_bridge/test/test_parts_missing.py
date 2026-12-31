@@ -22,10 +22,10 @@ def test_it_walks_and_offers_only_what_is_there(program: Program, tmp_path: Path
     try:
         states = program.listen("control_state", ControlState, kept=True)
         odom, scans = program.listen("odom", Odometry), program.listen("scan", LaserScan)
-        wait_until(lambda: states and states[-1].status != "not_known" and scans, 30)
+        wait_until(lambda: states and states[-1].status != "not_known" and scans)
         assert program.call(TakeControl, "take_control").ok
         assert program.call(Trigger, "arm").success and program.call(Trigger, "stand").success
-        wait_until(lambda: states[-1].posture == "standing" and states[-1].status == "ready", 20)
+        wait_until(lambda: states[-1].posture == "standing" and states[-1].status == "ready")
         walk = program.node.create_publisher(TwistStamped, "cmd_vel", 1)
         wait_until(walk.get_subscription_count)
         begin, first = time.monotonic(), odom[-1].pose.pose.position.x
@@ -35,7 +35,7 @@ def test_it_walks_and_offers_only_what_is_there(program: Program, tmp_path: Path
             message.twist.linear.x = 0.08
             walk.publish(message)
             time.sleep(0.05)
-        assert 0.12 < odom[-1].pose.pose.position.x - first < 0.3
+        assert 0.12 < odom[-1].pose.pose.position.x - first < 0.09 * (time.monotonic() - begin)
         names = {name for name, _ in program.node.get_topic_names_and_types()}
         names |= {name for name, _ in program.node.get_service_names_and_types()}
         assert "/scan" in names and not {n for n in names if "camera" in n or "controller" in n}

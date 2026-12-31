@@ -63,8 +63,9 @@ A packet is judged when it arrives, even if the board is dead, resets, or loses 
 The block also fails when a program ended by a mistake and has not run for 5 s since, unless the test ended it with
 `robot.programs[NAME].end(0)`.
 
-**A run in which this computer was late by more than one round proves nothing** and raises `ComputerTooLate`, whatever
-else happened. `tests/conftest.py` repeats such a test, three runs in all, and names it at the end. A reading that comes
+**A run that fails while this computer was late by more than one round proves nothing** and raises `ComputerTooLate`.
+A run in which all has held in spite of that counts. `tests/conftest.py` repeats a test that failed so, three runs in
+all; one that was too late every time is skipped as NOT CHECKED, and the end of the output names it. A reading that comes
 2.3 ms late already counts as a silent servo, so arming can be refused on a computer that is less late than that. A test
 that holds `robot.hardware.lock` for long makes the computer late.
 

@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from patience import HANG, until
 from rospider_client import Robot, Stopped
 from rospider_os import paths, settings
 from rospider_os.messages import parse
@@ -33,7 +34,7 @@ class Guard:
 
     def __init__(self, listener: socket.socket) -> None:
         self._socket, _ = listener.accept()
-        self._socket.settimeout(10)
+        self._socket.settimeout(HANG)
         self._lines = self._socket.makefile("rb")
         self.round, self.commanded = 100, STANDING.tolist()
         assert json.loads(self._lines.readline())["t"] == "hello"
@@ -99,7 +100,7 @@ def listener(folders: Path) -> Iterator[socket.socket]:
         door.parent.mkdir()
         listening.bind(str(door))
         listening.listen()
-        listening.settimeout(20)
+        listening.settimeout(HANG)
         yield listening
 
 
@@ -137,7 +138,7 @@ def test_rounds_and_plans(listener: socket.socket) -> None:
         guard.ask()
         assert guard.plan().for_ == guard.round + 1
         process.send_signal(signal.SIGTERM)
-        assert process.wait(10) == 0
+        assert process.wait(HANG) == 0
         guard.close()
 
 
@@ -145,7 +146,7 @@ def test_it_ends_when_the_guard_has_other_joints(listener: socket.socket) -> Non
     with program() as process:
         guard = Guard(listener)
         guard.hello(NAMES[::-1])
-        assert process.wait(10) == 1
+        assert process.wait(HANG) == 1
         assert process.stderr is not None
         assert "other joints" in process.stderr.read()
         guard.close()
@@ -158,7 +159,7 @@ def test_a_robot_that_does_not_walk(folders: Path) -> None:
         assert process.stderr is not None
         assert "does not walk" in process.stderr.readline()
         process.send_signal(signal.SIGTERM)
-        assert process.wait(10) == 0
+        assert process.wait(HANG) == 0
 
 
 def _built() -> bool:
@@ -197,10 +198,7 @@ def test_it_walks_and_stops_on_the_simulated_robot() -> None:
             threading.Timer(1.3, client.stop).start()
             with pytest.raises(Stopped):
                 control.walk(0.15, seconds=4)
-        until = time.monotonic() + 3
-        while robot.witness.state["status"] != "stopped":
-            assert time.monotonic() < until
-            time.sleep(0.02)
+        until(lambda: robot.witness.state["status"] == "stopped")
         counters = robot.witness.state["counters"]
         assert counters["plans_refused"] == 0
 
@@ -209,10 +207,7 @@ def _stopped(client: Robot, seconds: float, moves: Callable[[], object], robot: 
     threading.Timer(seconds, client.stop).start()
     with pytest.raises(Stopped):
         moves()
-    until = time.monotonic() + 3
-    while robot.witness.state["status"] != "stopped":
-        assert time.monotonic() < until
-        time.sleep(0.02)
+    until(lambda: robot.witness.state["status"] == "stopped")
     assert robot.witness.state["counters"]["plans_refused"] == 0
 
 
@@ -260,8 +255,6 @@ def test_the_gripper_and_a_block(stop: bool) -> None:
         with robot.hardware.lock:
             world.data.joint("block").qpos[:3] = [2, 2, 0.1]
         assert not control.gripper(0.0)
-        until = time.monotonic() + 3
-        while robot.witness.state["commanded"][gripper] > ROBOT.joints["gripper"].limits[0] + 0.01:
-            assert time.monotonic() < until
-            time.sleep(0.02)
+        closed = ROBOT.joints["gripper"].limits[0] + 0.01
+        until(lambda: robot.witness.state["commanded"][gripper] <= closed)
         assert not robot.witness.state["gripped"]

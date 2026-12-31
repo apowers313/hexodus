@@ -12,5 +12,5 @@ export default defineConfig({
     port: 9711,
     proxy: { '/api': { target: robot, ws: true, changeOrigin: true, secure: false, headers: { origin: robot } } },
   },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000 },
 });

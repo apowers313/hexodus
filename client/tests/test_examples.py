@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from fake_robot import KEY, FakeRobot
+from patience import HANG
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 
@@ -47,7 +48,7 @@ def run(served: FakeRobot, tmp_path: Path) -> Run:
         watcher = threading.Thread(target=watch)
         watcher.start()
         try:
-            out, wrong = program.communicate(timeout=30)
+            out, wrong = program.communicate(timeout=HANG)
         finally:
             program.kill()
             watcher.join()
@@ -148,7 +149,7 @@ def test_tell_when_stopped(served: FakeRobot) -> None:
     served.press_stop()
     assert program.stdout.readline().endswith("stopped stop_button Laptop\n")
     program.send_signal(signal.SIGINT)
-    assert program.wait(10) == 0
+    assert program.wait(HANG) == 0
     program.stdout.close()
 
 

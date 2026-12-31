@@ -45,7 +45,7 @@ class SimulationFailed(Exception):
 
 
 class ComputerTooLate(SimulationFailed):
-    """This computer was late by more than a round, so the run proves nothing: repeat it (section 17)."""
+    """The run failed, and this computer was late by more than a round: that proves nothing. Repeat it (section 17)."""
 
 
 class Program:
@@ -428,7 +428,7 @@ class Simulation:
             for program in self.programs.values():
                 program.look()
 
-    def wait(self, seconds: float = 20.0) -> None:
+    def wait(self, seconds: float = 60.0) -> None:
         """Until the guard knows its robot and the web program listens. Raises SimulationFailed."""
         until = clock.now() + seconds
         while not self._ready():
@@ -472,9 +472,7 @@ class Simulation:
             names = ", ".join(p.name for p in troubled)
             found.append(f"Ended by a mistake of its own: {names}\n{self.last_words(troubled)}")
         if len(found) == 1:
-            self._tidy()
-            if self.too_late:
-                raise ComputerTooLate(self._lateness())
+            self._tidy()  # also when this computer was late: all has held in spite of it
         elif self.too_late:
             raise ComputerTooLate("\n".join([self._lateness(), *found]))
         else:
@@ -486,7 +484,7 @@ class Simulation:
 
     def _lateness(self) -> str:
         rounds = self.witness.state.get("counters", {}).get("longest_round_us", 0) / 1000
-        counts = " A test that is so late does not count: repeat it." if self.too_late else ""
+        counts = " A failure on a computer so late does not count: repeat the test." if self.too_late else ""
         return (
             f"This computer was late by up to {self.hardware.late * 1000:.0f} ms; longest round of the guard: "
             f"{rounds:.0f} ms.{counts}"

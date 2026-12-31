@@ -16,6 +16,8 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from patience import HANG
+from patience import happens as until
 from rospider_os import clock, paths, settings
 from rospider_os.messages import Refusal, parse
 from rospider_os.messages.http import MediaFile
@@ -104,7 +106,7 @@ def test_colors_stay_as_they_are(color: tuple[int, int, int]) -> None:
     data = jpeg(color)
     damaged = b"k" + struct.pack("<II", 0, 5) + b"12345"
     question = damaged + b"k" + struct.pack("<II", 100, len(data)) + data
-    done = subprocess.run([VIDEO], input=question, capture_output=True, check=True, timeout=20)
+    done = subprocess.run([VIDEO], input=question, capture_output=True, check=True, timeout=HANG)
     assert done.stdout[:4] == bytes(4)  # the damaged one is left out, and the program goes on
     (size,) = struct.unpack("<I", done.stdout[4:8])
     frame = done.stdout[8:]
@@ -179,13 +181,6 @@ async def make(camera: Camera) -> AsyncGenerator[Make]:
         await media.close()
 
 
-async def until(true: Callable[[], object], seconds: float = 15) -> None:
-    end = clock.now() + seconds
-    while not true():
-        assert clock.now() < end
-        await asyncio.sleep(0.02)
-
-
 def children(name: str) -> list[int]:
     found: list[int] = []
     for process in Path("/proc").glob("[0-9]*"):
@@ -230,7 +225,7 @@ async def test_the_order_is_right_although_the_clock_was_not_set(make: Make) -> 
 
 @needs_video
 async def test_a_video_ends_when_its_time_is_up(make: Make) -> None:
-    media = make()
+    media, begun = make(), clock.now()
     state = await media.begin(3)
     assert state.video
     name = state.video.name
@@ -247,7 +242,7 @@ async def test_a_video_ends_when_its_time_is_up(make: Make) -> None:
     video = media.files()[-1]
     assert (video.name, video.kind) == (name, "video")
     assert video.seconds
-    assert 2.4 < video.seconds < 3.4
+    assert 2.4 < video.seconds < clock.now() - begun + webm.LAST_SHOWN / 1000
     assert size_of(paths.media_dir() / f"{name}.jpg") == (64, 48)
     await media.delete(name)
     assert [f.kind for f in media.files()] == ["picture"]
@@ -257,7 +252,7 @@ async def test_a_video_ends_when_its_time_is_up(make: Make) -> None:
 
 @needs_video
 async def test_a_video_ends_when_asked(make: Make) -> None:
-    media = make()
+    media, begun = make(), clock.now()
     await media.begin(None)
     await asyncio.sleep(0.5)
     state = await media.end()
@@ -267,7 +262,7 @@ async def test_a_video_ends_when_asked(make: Make) -> None:
     assert await media.end() == state  # a second time changes nothing
     [video] = media.files()
     assert video.seconds
-    assert 0.3 < video.seconds < 1.5
+    assert 0.3 < video.seconds < clock.now() - begun + webm.LAST_SHOWN / 1000
 
 
 @needs_video
@@ -401,7 +396,7 @@ async def test_a_video_can_be_read_up_to_the_end_of_the_recorder(camera: Camera,
         assert (await ask(b'{"t":"video"}')).video.video
         await asyncio.sleep(5)  # nobody is connected
         process.send_signal(ending)
-        await asyncio.wait_for(process.wait(), 10)
+        await asyncio.wait_for(process.wait(), HANG)
     paths.recorder_socket().unlink(missing_ok=True)
     async with recorder():
         [video] = await listed()

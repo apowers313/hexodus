@@ -32,6 +32,7 @@ from tests.host.test_releases import (
 )
 from tests.system.units import HOST_UNITS, read_unit
 
+from patience import HANG
 from rospider_host.releases import Notes, Releases
 from rospider_os.paths import TREE
 
@@ -101,7 +102,7 @@ class Case:
             if request:
                 ours.sendall(json.dumps(request).encode() + b"\n")
             command = ["/usr/bin/python3", "-c", KILLED, *arguments]
-            done = subprocess.run(command, env=env, stdin=theirs.fileno(), capture_output=True, text=True, timeout=30)
+            done = subprocess.run(command, env=env, stdin=theirs.fileno(), capture_output=True, text=True, timeout=HANG)
         assert done.returncode in (0, 1, -9) and "Traceback" not in done.stderr, done.stderr
         return done.returncode != -9
 

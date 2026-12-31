@@ -3,17 +3,20 @@
 import asyncio
 import json
 from contextlib import suppress
+from itertools import pairwise
 from typing import Any
 
 import httpx
 import pytest
-from tests.web.fakes import ASSISTANT, KEY, PASSWORD, Robot, hear, say, until
+from tests.web.fakes import ASSISTANT, KEY, PASSWORD, ROUND, Robot, hear, say, until
 from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
+from patience import HANG
 from rospider_os import clock
 from rospider_os.messages import parse
 from rospider_os.web import live
+from rospider_os.web.connections import Who
 
 LEASE = "7f3a91"
 
@@ -21,7 +24,7 @@ LEASE = "7f3a91"
 async def _closed(socket: ClientConnection) -> dict[str, Any]:
     """The last line before the robot closed the connection."""
     last: dict[str, Any] = {}
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(HANG):
         try:
             while True:
                 last = json.loads(await socket.recv())
@@ -50,16 +53,29 @@ async def test_hello_says_who_and_what(robot: Robot) -> None:
     assert found[0]["interface"] == "1.0" and found[0]["joints"] == robot.guard.joints
 
 
-@pytest.mark.parametrize(("rate", "least", "most"), [(0, 0, 0), (10, 8, 12), (30, 26, 33)])
-async def test_rate_of_states(robot: Robot, rate: int, least: int, most: int) -> None:
+@pytest.mark.parametrize("rate", [0, 10, 30])
+async def test_rate_of_states(robot: Robot, rate: int) -> None:
+    """While the client hears of thirty rounds."""
+    found: dict[str, list[float]] = {"round": [], "state": []}
     async with robot.connect(key=KEY) as socket:
         await _hello(socket, rate=rate)
-        counts = {"round": 0, "state": 0}
-        end = clock.now() + 1
-        while clock.now() < end:
-            counts[json.loads(await socket.recv())["t"]] += 1
-    assert least <= counts["state"] <= most, counts
-    assert 26 <= counts["round"] <= 33
+        while len(found["round"]) < 30:
+            message = json.loads(await socket.recv())
+            found[message["t"]].append(message["now"])
+    states = found["state"]
+    assert bool(states) == bool(rate)
+    assert all(b - a > 1 / rate - ROUND * 0.6 for a, b in pairwise(states)), states
+
+
+@pytest.mark.parametrize("rate", [10, 30])
+def test_as_many_states_as_asked_for(rate: int) -> None:
+    client = live.Client(Who("program", "x"), 1, 1 / rate)
+    sent: list[str] = []
+    client.outbox.renew = lambda kind, line: sent.append(line)
+    for i in range(300):
+        late = 0.01 * (i % 3 == 0)  # a guard whose rounds do not begin on time
+        client.offer_state(i * ROUND + late, "state", ROUND / 2)
+    assert len(sent) == pytest.approx(10 * rate, abs=1)
 
 
 async def test_commands_reach_the_guard_as_they_are(robot: Robot) -> None:
@@ -160,7 +176,7 @@ async def test_most_connections(robot: Robot, place: str, key: str, most: int) -
     async with robot.connect(page=page) as mine:
         await _hello(mine)
     await sockets.pop().close()
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(HANG):
         while True:  # the robot needs a moment to see that one has gone
             # the robot may refuse and close before our message is sent
             with suppress(ConnectionClosed):
@@ -210,7 +226,7 @@ async def test_when_a_client_goes_its_guard_connection_closes(robot: Robot) -> N
     await _hello(socket)
     assert len(robot.guard.open) == 2
     socket.transport.abort()  # as when a program is killed
-    await until(lambda: len(robot.guard.open) == 1, seconds=1)
+    await until(lambda: len(robot.guard.open) == 1)
 
 
 async def test_when_the_guard_ends_every_client_is_told(robot: Robot) -> None:
@@ -231,12 +247,12 @@ async def test_a_bundle_after_a_gap_is_passed_on_slowly(robot: Robot) -> None:
     """The guard disconnects a client with more than 20 messages in a round."""
     async with robot.connect(key=KEY) as socket:
         await _hello(socket)
-        start = robot.guard.round
+        start = clock.now()
         for number in range(60):
             await say(socket, "keep", id=number, lease=LEASE, seen=5)
         await until(lambda: len(robot.guard.of("keep")) == 60)
         assert [m["id"] for m in robot.guard.of("keep")] == list(range(60))
-        assert robot.guard.round - start >= 4
+        assert clock.now() - start >= 4 * ROUND
 
 
 @pytest.mark.parametrize(
@@ -258,8 +274,9 @@ async def test_a_stop_overtakes_a_bundle(robot: Robot) -> None:
         for number in range(300):
             await say(socket, "keep", id=number, lease=LEASE, seen=5)
         await say(socket, "stop", id=999)
-        await hear(socket, "result", id=999, seconds=0.3)
-        assert len(robot.guard.of("keep")) < 100
+        await until(lambda: robot.guard.of("stop"))
+        assert len(robot.guard.of("keep")) < 300
+        await hear(socket, "result", id=999)
         await until(lambda: len(robot.guard.of("keep")) == 300)
 
 
@@ -311,7 +328,7 @@ async def test_a_client_that_stops_reading_is_let_go(robot: Robot) -> None:
     async with robot.connect(key=KEY, max_queue=1) as socket:
         number = (await _hello(socket))["client"]
         socket.transport.pause_reading()
-        async with asyncio.timeout(20):
+        async with asyncio.timeout(HANG):
             with suppress(ConnectionError):  # the end of its connection
                 while number in robot.guard.open:
                     await robot.guard.tell(number, t="event", round=1, what="warning", reason="x" * 200)
@@ -412,19 +429,19 @@ async def test_without_a_visible_page_nobody_is_asked(scene: _Scene) -> None:
 async def test_permission_ends_three_seconds_after_the_last_page(
     scene: _Scene, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(live, "UNSEEN_SECONDS", 0.5)
+    monkeypatch.setattr(live, "UNSEEN_SECONDS", 2.0)
     guard = scene.robot.guard
     guard.fields = {"permission": {"client": scene.number, "until": clock.now() + 600}}
     await say(scene.one, "visible", id=5, visible=False)
     await hear(scene.one, "result", id=5)
-    for _ in range(8):
+    for _ in range(25):
         await asyncio.sleep(0.1)
         await say(scene.two, "visible", visible=True)
     assert not guard.of("end_permission"), "one page is still visible"
     gone = clock.now()
     await scene.two.close()
     await until(lambda: guard.of("end_permission"))
-    assert clock.now() - gone >= 0.45
+    assert clock.now() - gone >= 1.9
     guard.fields = {}
 
 
@@ -434,7 +451,7 @@ async def test_a_page_that_vanished_without_closing_is_not_visible(
     monkeypatch.setattr(live, "UNSEEN_SECONDS", 0.5)
     guard = scene.robot.guard
     guard.fields = {"permission": {"client": scene.number, "until": clock.now() + 600}}
-    await until(lambda: guard.of("end_permission"), 2)  # both are still connected
+    await until(lambda: guard.of("end_permission"))  # both are still connected
     await say(scene.assistant, "ask", id=1, reason="x")
     assert (await hear(scene.assistant, "result", id=1))["error"] == "not_allowed"
 
@@ -448,7 +465,7 @@ async def test_who_closes_while_waiting_gives_the_place_back(robot: Robot) -> No
         async with robot.connect("sensors/camera", key=KEY) as socket:
             await socket.send('{"want":{"color":"raw"},"after":1,"wait_ms":10000}')
             await asyncio.sleep(0.05)
-    async with asyncio.timeout(2):
+    async with asyncio.timeout(HANG):
         while True:
             with suppress(ConnectionClosed):
                 async with robot.connect("sensors/camera", key=KEY) as again:
