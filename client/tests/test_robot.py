@@ -288,6 +288,21 @@ def test_gripper(standing: Control, served: FakeRobot) -> None:
     assert standing.gripper(0) is True
 
 
+def test_an_order_for_the_gripper_begins_with_another_angle(standing: Control, served: FakeRobot) -> None:
+    """Motion takes the angle it had last for no new order: with it alone the gripper would stay as it is."""
+    assert served.gripper
+    name = served.gripper.name
+    standing.gripper(0)
+    closed = served.q[name]
+    served.q[name] = closed + 0.05  # it held something there, which slipped out
+    until(lambda: standing._commanded({name})[name] > closed + 0.04)  # pyright: ignore[reportPrivateUsage]
+    before = len(served.commands("wish"))
+    standing.gripper(0)
+    sent = [wish["joints"][name] for wish in served.commands("wish")[before:] if "joints" in wish]
+    assert closed < sent[0] < closed + 0.05
+    assert sent[-1] == pytest.approx(closed)
+
+
 def test_drive_names_only_what_is_given(standing: Control, served: FakeRobot) -> None:
     standing.drive(forward=0.05, pitch=0.1, joints={"limb_yaw": np.float64(0.25)}, within=0.2)
     wish = served.commands("wish")[-1]

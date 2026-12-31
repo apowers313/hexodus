@@ -92,6 +92,10 @@ class _Grip:
     """One gripper. Closing on something, it stops following; then its target becomes the measured angle and a squeeze.
 
     Without that the target would run on to `closed`, and the guard would call the joint blocked (10.4).
+
+    An order is over when the gripper is there, or has held something for a moment. After that it closes no further,
+    also when the thing slips out: every wish names the angle asked for last, so a walk would close it. Only another
+    angle is a new order.
     """
 
     def __init__(self, joint: Joint, opening: tuple[float, float]) -> None:
@@ -102,23 +106,37 @@ class _Grip:
         self._since: tuple[float, float] | None = None  # when and where it last moved, while it was behind its target
         self._read = float("nan")
         self.holds = False
+        self._asked = float("nan")
+        self._over = False
 
     def target(self, asked: float, commanded: float, measured: float, taken: float) -> tuple[float, float, float]:
         """Where to go, how far for now, and how far if this movement ends here. `asked` is what the wish says."""
+        if asked != self._asked:
+            self._asked, self._over = asked, False
+        if self._over:
+            asked = commanded
         known = not (np.isnan(measured) or np.isnan(taken))
         if known and taken != self._read:
             self._read = taken
             self._look((commanded - measured) * self._closing, measured, taken)
-        if self._hold is not None and (asked - self._hold) * self._closing < -1e-6:
+        if self._hold is not None and (asked - self._hold) * self._closing < -SAME:
             self._let_go()  # asked to open
         squeezed = measured + self._closing * self._squeeze
         if self._hold is None and self.holds:
             self._hold = self._less(squeezed, asked)
+        self._over = self._over or self._rests(asked, commanded, measured, taken)
         if self._hold is not None:
             return self._hold, self._hold, self._hold
         if not known:
             return asked, asked, asked
         return asked, measured + self._closing * LEAD, squeezed
+
+    def _rests(self, asked: float, commanded: float, measured: float, taken: float) -> bool:
+        if self._hold is not None:  # a soft thing or a slow servo may give way at first
+            held = self._since is not None and taken - self._since[0] >= 2 * STILL_FOR
+            return held and abs(commanded - self._hold) < SAME
+        behind = (commanded - measured) * self._closing  # nan: not known
+        return abs(commanded - asked) < SAME and not behind >= self._squeeze / 2
 
     def eased(self, target: float, rest: float) -> float:
         """The target that is safe to stay at, although nobody looks at the gripper any more."""

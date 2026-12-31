@@ -1386,7 +1386,9 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
 
   Over a strongly tilted body at its highest it is slower still, down to 0.03 m/s, and part of the tilt is given up while it walks.
 - **The gripper may press on what it holds.** When the closing gripper no longer follows, motion sets its own target once to the measured position plus the squeeze and reports `gripped`; this counts as `done`. The ending carries the same target. The guard's rule for blocked joints stays
-  unchanged; it does not fire, because the squeeze is smaller than its tolerance. When the thing no longer resists, because it slipped out or is soft, the gripper closes on. A gripper closes with at most 1 rad/s, and its target stays within 0.15 rad of the last reading; before `gripped` is known, the ending
+  unchanged; it does not fire, because the squeeze is smaller than its tolerance. A soft thing that gives way within the first quarter of a second is followed.
+  After that, or when the gripper has reached the angle asked for, the order is over: when the thing slips out, the jaws stay where they are and `gripped` ends. **Only another angle for the gripper is a new order.** Every wish that reaches motion names the last one again, so motion cannot see who repeats it, and a walk or a change of height
+  much later must not close the jaws on a finger. Who wants to close them further with the same angle sends another one first, as `gripper()`, the ROS action and the page do. A gripper closes with at most 1 rad/s, and its target stays within 0.15 rad of the last reading; before `gripped` is known, the ending
   goes back to the last reading and the squeeze. So a Stop at the moment of contact does not leave a joint that counts as blocked.
 - Python is fast enough. On the Nano it had no reserve. Half a round is the time there is for a plan, 16.7 ms. Measured with a wish that changes every round, 3000 plans, processor time:
 
