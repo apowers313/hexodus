@@ -124,6 +124,7 @@ function doing(view: View, state: State): string {
   if (view.motion) return view.motion.doing;
   const walking = (state.wish && walkingWords(state.wish.velocity)) || view.doing;
   if (walking) return walking;
+  if (state.wish?.leg) return 'Moving a leg';
   return state.wish && Object.keys(state.wish.joints).length > 0 ? 'Moving the arm' : 'Moving';
 }
 export function stateWords(view: View): [Sign, string] {

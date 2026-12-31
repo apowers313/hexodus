@@ -1,6 +1,6 @@
 import type { SelfCheck } from '../src/contract/http.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, hold, test } from './setup.ts';
+import { expect, hide, hold, test } from './setup.ts';
 
 test('checks the servos: says before what will move, shows how it goes on, and what was found', async ({
   page,
@@ -37,6 +37,28 @@ test('ends the check, and offers none while the robot stands', async ({ page, op
   await expect(page.getByText('You ended the check.')).toBeVisible();
   expect(server.selfCheck.running).toBe(false);
   await open('/settings/servos', 'standing');
-  await expect(page.getByText('The robot must lie down first.')).toBeVisible();
+  await expect(page.getByText('The robot must lie with its motors off.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hold to start' })).toHaveCount(0);
+  await hold(page, 'Hold to lie down');
+  await expect(page.getByRole('button', { name: 'Hold to start' })).toBeVisible();
+});
+test('a hidden page does not count as somebody who watches the check', async ({ page, open, server }) => {
+  await open('/settings/servos', 'lying');
+  let asked = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'GET' && r.url().endsWith('/self-check')) asked++;
+  });
+  await hold(page, 'Hold to start');
+  await expect(page.getByText('keep this screen open')).toBeVisible();
+  await expect.poll(() => asked).toBeGreaterThan(2);
+  await hide(page);
+  const before = asked;
+  await page.waitForTimeout(3000);
+  expect(asked).toBe(before);
+  server.selfCheck = { ...server.selfCheck, doing: '', left: 0 };
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.getByText('Now: Finishing.')).toBeVisible();
 });
