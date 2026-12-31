@@ -67,6 +67,38 @@
     }
    }
   },
+  "/api/v1/setup": {
+   "post": {
+    "summary": "Set Up",
+    "description": "The first setup: with the code on the robot's display, a password is set and this browser is signed in.",
+    "operationId": "set_up_api_v1_setup_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetUp"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/logout": {
    "post": {
     "summary": "Logout",
@@ -1232,6 +1264,75 @@
     ]
    }
   },
+  "/api/v1/wifi": {
+   "get": {
+    "summary": "Get Wifi",
+    "description": "The Wi-Fi networks that the robot sees now. It takes some seconds.",
+    "operationId": "get_wifi_api_v1_wifi_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WifiList"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Join Wifi",
+    "description": "Joins a Wi-Fi, with all motors off. Answered when the robot is in it, or not: up to a minute.",
+    "operationId": "join_wifi_api_v1_wifi_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JoinWifi"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
   "/api/v1/update": {
    "get": {
     "summary": "Get Update",
@@ -1959,6 +2060,29 @@
     "title": "InstallUpdate",
     "type": "object"
    },
+   "JoinWifi": {
+    "additionalProperties": false,
+    "description": "POST wifi. Answered when the robot is in it, or not. The network the robot was in before may be gone then.",
+    "properties": {
+     "network": {
+      "maxLength": 32,
+      "minLength": 1,
+      "title": "Network",
+      "type": "string"
+     },
+     "password": {
+      "maxLength": 1024,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "network",
+     "password"
+    ],
+    "title": "JoinWifi",
+    "type": "object"
+   },
    "JointInfo": {
     "properties": {
      "name": {
@@ -2449,6 +2573,10 @@
      "name": {
       "type": "string",
       "title": "Name"
+     },
+     "can_join": {
+      "type": "boolean",
+      "title": "Can Join"
      },
      "signal": {
       "type": "integer",
@@ -2973,6 +3101,15 @@
       "type": "boolean",
       "title": "Signed In"
      },
+     "setup": {
+      "type": "string",
+      "enum": [
+       "code",
+       "own_wifi",
+       "closed"
+      ],
+      "title": "Setup"
+     },
      "computer": {
       "type": "string",
       "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
@@ -2993,7 +3130,7 @@
      "signed_in"
     ],
     "title": "SessionInfo",
-    "description": "GET session: the one answer that needs no sign-in. Then it holds the first two fields only."
+    "description": "GET session: the one answer that needs no sign-in. Then it holds the first three fields only."
    },
    "SetBatteryWarning": {
     "additionalProperties": false,
@@ -3032,6 +3169,47 @@
      "chime"
     ],
     "title": "SetChime",
+    "type": "object"
+   },
+   "SetUp": {
+    "additionalProperties": false,
+    "description": "POST setup, only while the robot has no password. On a network `code` and `password`; the answer signs in.\nOn the robot's own Wi-Fi `password` and the Wi-Fi to join; the answer comes before the robot leaves.",
+    "properties": {
+     "code": {
+      "default": null,
+      "maxLength": 100,
+      "title": "Code",
+      "type": "string"
+     },
+     "name": {
+      "default": null,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
+      "title": "Name",
+      "type": "string"
+     },
+     "password": {
+      "maxLength": 1024,
+      "title": "Password",
+      "type": "string"
+     },
+     "network": {
+      "default": null,
+      "maxLength": 32,
+      "minLength": 1,
+      "title": "Network",
+      "type": "string"
+     },
+     "wifi_password": {
+      "default": null,
+      "maxLength": 1024,
+      "title": "Wifi Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "password"
+    ],
+    "title": "SetUp",
     "type": "object"
    },
    "SettingRow": {
@@ -3112,6 +3290,54 @@
     ],
     "title": "SettingsReport",
     "description": "GET settings. With mistakes, `values` are the last good ones."
+   },
+   "SetupInfo": {
+    "description": "GET setup, only on the robot's own Wi-Fi: what its page shows.",
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "page": {
+      "title": "Page",
+      "type": "string"
+     },
+     "networks": {
+      "items": {
+       "$ref": "#/components/schemas/WifiNetwork"
+      },
+      "title": "Networks",
+      "type": "array"
+     },
+     "failed": {
+      "default": null,
+      "enum": [
+       "wrong_password",
+       "not_found",
+       "no_address",
+       "failed"
+      ],
+      "title": "Failed",
+      "type": "string"
+     },
+     "network": {
+      "default": "",
+      "title": "Network",
+      "type": "string"
+     },
+     "password_kept": {
+      "default": false,
+      "title": "Password Kept",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "code",
+     "page",
+     "networks"
+    ],
+    "title": "SetupInfo",
+    "type": "object"
    },
    "State": {
     "properties": {
@@ -3798,6 +4024,57 @@
      "code"
     ],
     "title": "Warn"
+   },
+   "WifiList": {
+    "properties": {
+     "card": {
+      "type": "boolean",
+      "title": "Card"
+     },
+     "networks": {
+      "items": {
+       "$ref": "#/components/schemas/WifiNetwork"
+      },
+      "type": "array",
+      "title": "Networks"
+     }
+    },
+    "type": "object",
+    "required": [
+     "card",
+     "networks"
+    ],
+    "title": "WifiList",
+    "description": "GET wifi: which networks the robot sees, the strongest first."
+   },
+   "WifiNetwork": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "signal": {
+      "title": "Signal",
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "password",
+       "open",
+       "user_name",
+       "other"
+      ],
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "signal",
+     "kind"
+    ],
+    "title": "WifiNetwork",
+    "type": "object"
    },
    "WishInForce": {
     "properties": {

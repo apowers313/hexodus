@@ -16,7 +16,7 @@ New here? Begin with the first tutorial. None of the four needs a robot.
 | [Put it on a Jetson Nano](how-to/jetson-nano.md) | from an empty memory card to a page that answers |
 | [First start](how-to/first-start.md) | on a stand, before it carries itself |
 | [What its chimes mean, and other ones](how-to/sounds.md) | also turn one off |
-| [The setup file](how-to/setup-file.md) | network, page, certificate, a forgotten password, a lost laptop |
+| [The setup file](how-to/setup-file.md) | for experts: SSH keys, several robots, certificate, a forgotten password, a lost laptop |
 | [Connect an assistant](how-to/assistant.md) | an AI that sees, and may move the robot when you allow it |
 | [Start your own program with the robot](how-to/own-program.md) | Python or ROS 2, also a changed file of ours |
 | [Read the recordings](how-to/recordings.md) | what happened before a fall |

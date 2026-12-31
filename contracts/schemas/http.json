@@ -597,6 +597,29 @@
    "title": "InstallUpdate",
    "type": "object"
   },
+  "JoinWifi": {
+   "additionalProperties": false,
+   "description": "POST wifi. Answered when the robot is in it, or not. The network the robot was in before may be gone then.",
+   "properties": {
+    "network": {
+     "maxLength": 32,
+     "minLength": 1,
+     "title": "Network",
+     "type": "string"
+    },
+    "password": {
+     "maxLength": 1024,
+     "title": "Password",
+     "type": "string"
+    }
+   },
+   "required": [
+    "network",
+    "password"
+   ],
+   "title": "JoinWifi",
+   "type": "object"
+  },
   "JointInfo": {
    "properties": {
     "name": {
@@ -1089,6 +1112,10 @@
     "name": {
      "title": "Name",
      "type": "string"
+    },
+    "can_join": {
+     "title": "Can Join",
+     "type": "boolean"
     },
     "signal": {
      "title": "Signal",
@@ -1607,7 +1634,7 @@
    "type": "object"
   },
   "SessionInfo": {
-   "description": "GET session: the one answer that needs no sign-in. Then it holds the first two fields only.",
+   "description": "GET session: the one answer that needs no sign-in. Then it holds the first three fields only.",
    "properties": {
     "name": {
      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
@@ -1617,6 +1644,15 @@
     "signed_in": {
      "title": "Signed In",
      "type": "boolean"
+    },
+    "setup": {
+     "enum": [
+      "code",
+      "own_wifi",
+      "closed"
+     ],
+     "title": "Setup",
+     "type": "string"
     },
     "computer": {
      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
@@ -1676,6 +1712,43 @@
     "chime"
    ],
    "title": "SetChime",
+   "type": "object"
+  },
+  "SetUp": {
+   "additionalProperties": false,
+   "description": "POST setup, only while the robot has no password. On a network `code` and `password`; the answer signs in.\nOn the robot's own Wi-Fi `password` and the Wi-Fi to join; the answer comes before the robot leaves.",
+   "properties": {
+    "code": {
+     "maxLength": 100,
+     "title": "Code",
+     "type": "string"
+    },
+    "name": {
+     "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
+     "title": "Name",
+     "type": "string"
+    },
+    "password": {
+     "maxLength": 1024,
+     "title": "Password",
+     "type": "string"
+    },
+    "network": {
+     "maxLength": 32,
+     "minLength": 1,
+     "title": "Network",
+     "type": "string"
+    },
+    "wifi_password": {
+     "maxLength": 1024,
+     "title": "Wifi Password",
+     "type": "string"
+    }
+   },
+   "required": [
+    "password"
+   ],
+   "title": "SetUp",
    "type": "object"
   },
   "SettingRow": {
@@ -1755,6 +1828,53 @@
     "ignored"
    ],
    "title": "SettingsReport",
+   "type": "object"
+  },
+  "SetupInfo": {
+   "description": "GET setup, only on the robot's own Wi-Fi: what its page shows.",
+   "properties": {
+    "code": {
+     "title": "Code",
+     "type": "string"
+    },
+    "page": {
+     "title": "Page",
+     "type": "string"
+    },
+    "networks": {
+     "items": {
+      "$ref": "#/$defs/WifiNetwork"
+     },
+     "title": "Networks",
+     "type": "array"
+    },
+    "failed": {
+     "enum": [
+      "wrong_password",
+      "not_found",
+      "no_address",
+      "failed"
+     ],
+     "title": "Failed",
+     "type": "string"
+    },
+    "network": {
+     "default": "",
+     "title": "Network",
+     "type": "string"
+    },
+    "password_kept": {
+     "default": false,
+     "title": "Password Kept",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "code",
+    "page",
+    "networks"
+   ],
+   "title": "SetupInfo",
    "type": "object"
   },
   "State": {
@@ -2443,6 +2563,57 @@
     "code"
    ],
    "title": "Warn",
+   "type": "object"
+  },
+  "WifiList": {
+   "description": "GET wifi: which networks the robot sees, the strongest first.",
+   "properties": {
+    "card": {
+     "title": "Card",
+     "type": "boolean"
+    },
+    "networks": {
+     "items": {
+      "$ref": "#/$defs/WifiNetwork"
+     },
+     "title": "Networks",
+     "type": "array"
+    }
+   },
+   "required": [
+    "card",
+    "networks"
+   ],
+   "title": "WifiList",
+   "type": "object"
+  },
+  "WifiNetwork": {
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "signal": {
+     "title": "Signal",
+     "type": "integer"
+    },
+    "kind": {
+     "enum": [
+      "password",
+      "open",
+      "user_name",
+      "other"
+     ],
+     "title": "Kind",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "signal",
+    "kind"
+   ],
+   "title": "WifiNetwork",
    "type": "object"
   },
   "WishInForce": {

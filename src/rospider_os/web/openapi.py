@@ -1,7 +1,9 @@
 """python -m rospider_os.web.openapi: writes contracts/openapi.json from the addresses of the web program."""
 
 import json
+import os
 import sys
+import tempfile
 
 from rospider_os import robotfile, settings
 from rospider_os.paths import TREE
@@ -19,7 +21,9 @@ def text() -> str:
 
 
 def main() -> int:
-    (TREE / "contracts/openapi.json").write_text(text(), encoding="ascii")
+    with tempfile.TemporaryDirectory() as own:  # the web program makes its folders
+        os.environ |= dict.fromkeys(("ROSPIDER_RUN", "ROSPIDER_ETC", "ROSPIDER_VAR"), own)
+        (TREE / "contracts/openapi.json").write_text(text(), encoding="ascii")
     return 0
 
 

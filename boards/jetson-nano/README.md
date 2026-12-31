@@ -53,7 +53,7 @@ Without `--release` the system starts, but has no page and no programs, and noth
 sudo boards/jetson-nano/card/make-image      # build/jetson-nano/card.img, 29 GB
 ```
 
-Write the file to a card with Raspberry Pi Imager or a similar program. Open the partition `ROBOT-SETUP` on any computer, fill in `setup.toml` with your network and SSH key, put the card into the robot and switch it on. The built-in memory of the Nano is not changed: another card starts the other system. It must hold the boot loader of NVIDIA's JetPack 4.
+Write the file to a card with Raspberry Pi Imager or a similar program. Put the card into the robot, switch it on, and [set it up in a browser](../../docs/how-to/first-start.md#1-set-it-up-in-a-browser). For SSH, put your key into `setup.toml` on the drive `ROBOT-SETUP` first. The built-in memory of the Nano is not changed: another card starts the other system. It must hold the boot loader of NVIDIA's JetPack 4.
 
 | Partition | Content |
 |---|---|

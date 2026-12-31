@@ -5,6 +5,9 @@ import { BodyPicture } from '../ui/body.tsx';
 import { LinkRow, Seg } from '../ui/buttons.tsx';
 import { Temperatures } from '../ui/heat.tsx';
 import { PartsList } from '../ui/values.tsx';
+import { Open } from '../ui/buttons.tsx';
+import { api } from '../robot/api.ts';
+import { useAsked } from './settings.tsx';
 
 export const timeText = (at: number) => {
   const day = new Date(at);
@@ -12,6 +15,23 @@ export const timeText = (at: number) => {
   const time = day.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   return today ? time : `${day.toLocaleDateString([], { weekday: 'long' })} ${time}`;
 };
+
+const askComputer = () => api.computer();
+/** For a robot that hangs on its cable and could do without. */
+function FinishSetup() {
+  const [computer] = useAsked(askComputer, 30_000);
+  const network = computer?.network;
+  if (!network?.can_join || network.name) return null;
+  return (
+    <section className="block">
+      <h2>Finish setup</h2>
+      <p>Connect the robot to Wi-Fi, so it works without the cable.</p>
+      <Open look="main" to="/settings/network">
+        Connect
+      </Open>
+    </section>
+  );
+}
 
 export function Home() {
   const { faultList, history, info, choices, choose } = useApp();
@@ -38,6 +58,7 @@ export function Home() {
         <NextStep />
       </div>
       <div className="right">
+        <FinishSetup />
         <PartsList lit={lit} setLit={setLit} />
         <section className="block">
           <LinkRow

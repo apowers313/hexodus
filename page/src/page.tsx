@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import type { SessionInfo } from './contract/http.ts';
 import { api, Refused } from './robot/api.ts';
 import { begin, type Session } from './robot/session.ts';
 import { lost, refusal } from './robot/words.ts';
@@ -24,6 +25,7 @@ import { Media } from './screens/media.tsx';
 import { SensorScreen } from './screens/sensor.tsx';
 import { Sensors } from './screens/sensors.tsx';
 import { Settings } from './screens/settings.tsx';
+import { SetupClosed, SetUp } from './screens/set-up.tsx';
 import { FirstUse, SignIn } from './screens/sign-in.tsx';
 import { type App, AppContext, type Choices, type Pop, useApp } from './ui/app.ts';
 import { Button } from './ui/buttons.tsx';
@@ -38,7 +40,8 @@ import { play } from './ui/sound.ts';
 export function Page() {
   const [session, setSession] = useState<Session>();
   const [robot, setRobot] = useState('');
-  const [phase, setPhase] = useState<'asking' | 'sign-in' | 'in'>('asking');
+  const [phase, setPhase] = useState<'asking' | 'sign-in' | 'in' | NonNullable<SessionInfo['setup']>>('asking');
+  const [note, setNote] = useState('');
   const [trouble, setTrouble] = useState('');
   const current = useRef<Session>(undefined);
   const entering = useRef(false);
@@ -58,7 +61,7 @@ export function Page() {
       document.title = `${about.name} - ROSpider OS`;
       setTrouble('');
       if (!about.signed_in) {
-        setPhase('sign-in');
+        setPhase(about.setup ?? 'sign-in');
         return;
       }
       const made = await begin({
@@ -90,7 +93,16 @@ export function Page() {
     return () => clearInterval(timer);
   }, [trouble, enter]);
 
-  if (phase === 'sign-in') return <SignIn robot={robot} enter={() => void enter()} />;
+  const again = useCallback(
+    (why = '') => {
+      setNote(why);
+      void enter();
+    },
+    [enter],
+  );
+  if (phase === 'code' || phase === 'own_wifi') return <SetUp key={phase} robot={robot} way={phase} enter={again} />;
+  if (phase === 'closed') return <SetupClosed robot={robot} enter={again} />;
+  if (phase === 'sign-in') return <SignIn robot={robot} enter={() => void enter()} note={note} />;
   if (phase === 'in' && session) return <Inside session={session} />;
   return (
     <main className="plain" role="status">

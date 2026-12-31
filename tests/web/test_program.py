@@ -213,6 +213,10 @@ async def test_one_robot_has_one_address(secrets: Path, monkeypatch: pytest.Monk
                 answer = await client.get(f"http://127.0.0.1:{plain}/api/v1/session", headers={"Host": "elsewhere.org"})
                 assert (answer.status_code, answer.content) == (307, b"")
                 assert answer.headers["location"] == f"https://{name}.local/" and "set-cookie" not in answer.headers
+                words = await client.get(f"http://127.0.0.1:{plain}/any", headers={"Host": "elsewhere.org"})
+                assert words.status_code == 200 and f'<a href="https://{name}.local/">Continue</a>' in words.text
+                assert "elsewhere" not in words.text and "set-cookie" not in words.headers
+                assert (await client.post(f"http://127.0.0.1:{plain}/api/v1/setup", json={})).status_code == 307
             else:
                 with pytest.raises(httpx.ConnectError):
                     await client.get(f"http://127.0.0.1:{plain}/")
@@ -276,7 +280,7 @@ def test_display() -> None:
     assert twice == ["name used twice", "now robot-7f3a-2", "robot-7f3a.local", "10.0.0.7"]
     assert display.lines("robot-7f3a", ["10.0.0.7"], None) == ["robot-7f3a", "10.0.0.7", "Web page: off"]
     wrong = SetupResult(format=1, page=False, ok=False, message="setup.toml, line 4: the password is too short")
-    assert display.lines("r" * 40, [], wrong) == ["setup.toml line 4", "r" * 18, "Web page: off"]
+    assert display.lines("r" * 40, [], wrong) == ["Setup file line 4", "r" * 18, "Web page: off"]
 
 
 def test_the_name_that_the_network_gave(folders: Path) -> None:

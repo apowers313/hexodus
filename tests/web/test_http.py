@@ -28,7 +28,7 @@ ASSISTANT_TOO = {
     "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "POST /stop", "GET /sensors/{name}/{kind}",
     "POST /media/picture", "GET /video", "POST /video", "POST /video/end", "GET /meters",
 }  # fmt: skip
-ANYBODY = {"GET /session", "POST /login"}
+ANYBODY = {"GET /session", "POST /login", "POST /setup"}
 
 
 def _code(answer: httpx.Response) -> str:

@@ -9,6 +9,8 @@ marks what goes in the next minor release.
 The first release, 0.1.0.
 
 - A safety program that checks every movement, stops the robot, and lets it lie down before servos get too hot or the battery is empty.
+- A new robot is set up in a browser, without a file: over a cable with the code on its display, or over a Wi-Fi that the robot opens itself. [First start](docs/how-to/first-start.md). The page tells why a Wi-Fi could not be joined, and **Settings**, **Network** joins another one later. For programs: `GET setup`, `POST setup`, `GET wifi`, `POST wifi`, `SessionInfo.setup`, `SetUp`, `SetupInfo`, `WifiNetwork`, `WifiList`, `JoinWifi`, `NetworkInfo.can_join`, and the errors `wifi_wrong_password`, `wifi_not_found`, `wifi_no_address` and `wifi_failed`. This needs a new host system; an older one goes on as before.
+- In the setup file `page_password` is now `sign_in_password`, and `page = false` is `web_server = false`. The page is always there, locked until it has a password. The old names still work. The display and `result.txt` name the reason of a mistake, and a Wi-Fi that failed.
 - Walking, an arm with gripper, and own gaits. Without other orders the arm is folded, with the camera level ahead.
 - A web page to drive, see and update the robot. Its drawings show every servo where it is, with its number.
   - **Drive** has walking, body and arm side by side, each control with its key, and several work together. A short press is one small step.
@@ -37,7 +39,7 @@ The first release, 0.1.0.
 - Updates that go back by themselves when the new release does not work.
 - A simulator that runs all of it on a laptop.
 - A complete system for the Jetson Nano, made from files.
-- The robot is switched off with its power switch, without a shutdown. [What a power cut can cost](docs/how-to/first-start.md#6-switch-it-off). On a Jetson Nano this needs a system built after 2026-12-31.
+- The robot is switched off with its power switch, without a shutdown. [What a power cut can cost](docs/how-to/first-start.md#7-switch-it-off). On a Jetson Nano this needs a system built after 2026-12-31.
 - A damaged calibration file no longer keeps the robot from moving; the system check names it.
 
 Known limits:

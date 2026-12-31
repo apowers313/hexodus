@@ -1,6 +1,6 @@
 // Settings: what belongs to the whole robot, to signing in, and to this computer. The page shows limits and never changes one.
 import { type SubmitEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
-import type { CheckReport, SettingsReport, UpdateStatus } from '../contract/http.ts';
+import type { CheckReport, SettingsReport, UpdateStatus, WifiList } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import { api, Refused } from '../robot/api.ts';
 import { deg, isDown, lost, numbered, sentence, tiltOf } from '../robot/words.ts';
@@ -13,6 +13,7 @@ import { Sign } from '../ui/signs.tsx';
 import { Install } from './install.tsx';
 import { AboutStop } from './sign-in.tsx';
 import { Sounds } from './sounds.tsx';
+import { listed, type Wanted, wifiMistake, WifiChoice } from './wifi.tsx';
 import { timeText } from './home.tsx';
 
 export const said = (error: unknown) => (error instanceof Refused ? error.message : "That didn't work. Try again.");
@@ -561,6 +562,78 @@ function Update() {
   );
 }
 
+// ---------------------------------------------------------------- network
+
+const askWifi = () => api.wifi();
+function Network() {
+  const app = useApp();
+  const [list, again, unread] = useAsked<WifiList>(askWifi);
+  const [seen, setSeen] = useState<WifiList>();
+  const [wanted, setWanted] = useState<Wanted>({ network: '', other: '', password: '' });
+  const [wrong, setWrong] = useState('');
+  const [joined, setJoined] = useState('');
+  const [busy, setBusy] = useState(false);
+  const looking = list === seen && !unread;
+  const send = async (e: SubmitEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const mistake = wifiMistake(wanted);
+    setWrong(mistake);
+    if (mistake) return;
+    setBusy(true);
+    setJoined('');
+    try {
+      const body = listed(wanted);
+      await api.joinWifi(body);
+      setJoined(body.network);
+      setWanted({ network: '', other: '', password: '' });
+    } catch (error) {
+      setWrong(
+        error instanceof Refused && error.code === 'no_answer'
+          ? "The robot doesn't answer here any more. If its display shows a new address, open that."
+          : said(error),
+      );
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      <h1>Network</h1>
+      {!list && <p role="status">{unread || 'Looking for Wi-Fi networks...'}</p>}
+      {list && !list.card && <p>This robot&apos;s computer has no Wi-Fi. It needs its cable.</p>}
+      {joined && <p role="status">The robot is on &quot;{joined}&quot;. You can pull the cable now.</p>}
+      {list?.card && (
+        <form onSubmit={(e) => void send(e)}>
+          <WifiChoice networks={list.networks} wanted={wanted} want={setWanted} />
+          <p>The robot leaves the Wi-Fi it is in while it tries another one. That takes up to a minute.</p>
+          {wrong && (
+            <p className="err" role="alert">
+              {wrong}
+            </p>
+          )}
+          <div className="two">
+            {mayRestart(app) && (
+              <Button submit look="main" busy={busy}>
+                {busy ? 'Joining...' : 'Join'}
+              </Button>
+            )}
+            <Button
+              busy={looking}
+              act={() => {
+                setSeen(list);
+                again();
+              }}
+            >
+              {looking ? 'Looking...' : 'Look again'}
+            </Button>
+          </div>
+          {!mayRestart(app) && <LieFirst />}
+        </form>
+      )}
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- password and keys
 
 function Password() {
@@ -776,6 +849,7 @@ const TABS: [path: string, name: string, show: () => ReactNode][] = [
   ['robot', 'Robot settings', () => <RobotSettings />],
   ['sounds', 'Sounds', () => <Sounds />],
   ['update', 'Update', () => <Update />],
+  ['network', 'Network', () => <Network />],
   ['password', 'Password', () => <Password />],
   ['key', 'Program key', () => <Key />],
   ['computer', 'This computer', () => <ThisComputer />],

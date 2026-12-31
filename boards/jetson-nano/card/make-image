@@ -23,4 +23,4 @@ umount "$source/system"
 trap - EXIT
 mv "$source/card.img" "$work/card.img"
 rm -rf --one-file-system "${source:?}"
-echo "Write $work/card.img to a card, for example with Raspberry Pi Imager. Then fill in setup.toml on its partition ROBOT-SETUP."
+echo "Write $work/card.img to a card, for example with Raspberry Pi Imager. Put it into the robot: its display says how to go on. For SSH, put your key into setup.toml on the drive ROBOT-SETUP first."

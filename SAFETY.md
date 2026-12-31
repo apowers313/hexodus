@@ -50,7 +50,7 @@ Turn the power switch. That is the ordinary way, at any time, and nothing has to
 - After it is switched on again, all motors are off and nothing moves until somebody asks for it. A Stop from before is forgotten.
 - Between off and on, wait a few seconds. If the servos alone lose their power for a moment, the robot stays limp and says that control has ended (tried only in the simulator).
 
-What a power cut can cost is in [first start](docs/how-to/first-start.md#6-switch-it-off).
+What a power cut can cost is in [first start](docs/how-to/first-start.md#7-switch-it-off).
 
 ## What the robot does by itself
 

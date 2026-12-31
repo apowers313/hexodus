@@ -117,7 +117,7 @@ during all of them.
 | Old data | A value older than 3 of its periods is marked; older than 10 it is replaced by "no data". The safety program's state reaches the page 10 times a second. A control board silent for 0.25 s gives the state "not known", never the last good state | Sections 11.6 and 12.1 |
 | Pictures | Fetched one at a time on a connection of their own: the page asks for the next picture and gets the newest. All viewers share one JPEG. The camera is told to stop 30 s after the last request | Pictures can never delay state or Stop; a slow viewer delays nobody |
 | Recorder | Records small data (state, joints, temperatures, voltage, tilt, scans; no pictures) while a servo holds and for one minute afterward, events always, in a ring of 4 GB, about 11 hours of standing and walking. After a fault the last 10 minutes are set aside. The last stops are kept with their source and reason | Section 9.9; "why did it stop" is in the log |
-| Access | A fresh robot answers only SSH. A setup file on the card, filled in when the card is written, gives Wi-Fi and SSH keys, switches the page on and sets the password; the robot erases the passwords from it. The page is then one HTTPS port with a certificate the robot made; the browser warns until the owner installs it. Plain HTTP is not offered. One password, no user names, no roles. A browser stays signed in for 90 days after its last use. Changing the password signs out all others; forgotten, it is set again with the setup file | Sections 9.12 to 9.14 |
+| Access | A fresh robot serves one locked screen, which takes the first password with the code on the robot's display. Without any network it opens a Wi-Fi of its own, and there one plain page takes password and home Wi-Fi. A setup file on the card can do the same. The page is one HTTPS port with a certificate the robot made; the browser warns until the owner installs it. Plain HTTP is not offered anywhere else. One password, no user names, no roles. A browser stays signed in for 90 days after its last use. Changing the password signs out all others; forgotten, it is set again with the setup file | Sections 9.12 to 9.14 |
 | Settings | One file that the owner edits, read at start. A file with a mistake is refused, the last good settings stay in use, the robot does not move until it is corrected, and the page names the line. Limits can only be made tighter than the robot's own file, and no limit is changed by a web request | Limits are shown read-only, with where they are set; a mistake in the file is a Caution with its line |
 | System check, logs, updates | The robot checks itself at every start and when the page asks. The page can fetch the logs, install a newer signed release, go back to the one before, restart the robot's programs, and shut the computer down; the last four only while every motor is off, or the servo supply is off | Sections 9.2 and 9.12 |
 | Joint ranges | Built into the release. Nobody sets a joint by hand | The page offers no calibration of joints |
@@ -436,7 +436,7 @@ value and no mark.
 | Tilt sensor | 1 | none | Set level, in Settings, for repairs |
 | Battery | 1 | Low, Empty | none; its alarm levels are limits |
 | Computer | 1 | Hot, Storage almost full, Updating | Check system, Download logs, Update (guided), Go back |
-| Network | 1 | Strong, Weak | none; it is set with the setup file or over SSH |
+| Network | 1 | Strong, Weak | Join another Wi-Fi, in Settings |
 | Program | several | Running, Restarting, Not running | read-only at first; Restart for one sensor's program |
 | Picture | many | -- | View, Download, Rename, Delete |
 | Recording | many | Recording, Saved, Failed | Start recording, Save last 10 minutes, End recording, Add marker, Download, Rename, Delete |
@@ -710,7 +710,6 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 | standing | "Drive" and "Hold to lie down" |
 | another computer moves it | "Laptop is driving", "Take control" |
 | the assistant is in control | "Assistant is in control until 14:30", "Take control" |
-| setup not finished | "Finish setup", "2 steps left", "Continue setup" |
 | stopped, banner closed | "Clear stop" |
 | stopped, banner open; no connection | no card: the banner has the actions |
 
@@ -1161,7 +1160,11 @@ PASSWORD AND ACCESS
   motor is off, or the servo supply is off, and take a few minutes; the page reconnects and says "Updated to 0.4.2" or
   "Update failed. The robot runs 0.4.1 again." An update that needs more says so: "Run the host script
   first", with a link to the guide.
-- **Network** shows name, address and signal. It is changed with the setup file or over SSH.
+- **Network** lists the Wi-Fi networks in reach, strongest first, with "strong", "good", "fair" or "weak", and "Another network" for one that hides its
+  name. What the robot cannot join is listed and cannot be chosen: "needs a user name: not supported", "has no password: not supported".
+  "Join" works only while every motor is off. It answers "The robot is on "Home". You can pull the cable now.", or why not, in a full
+  sentence. A robot that is not in a Wi-Fi though it has a card shows on Home, above the parts: "Finish setup. Connect the robot to
+  Wi-Fi, so it works without the cable. [Connect]".
 - A mistake in the settings file blocks motion: "Settings file has an error in line 12. Fix it to
   move the robot." Page and sensors go on with the earlier settings.
 - Every setting shows its range, unit, default, and what restarts, before it is changed; its
@@ -1187,11 +1190,27 @@ PASSWORD AND ACCESS
 
 Purpose: from a new card to a signed-in owner who knows what Stop is.
 
-**Before any page exists.** The owner writes the card on a computer, opens the setup file on it with a
-text editor, and fills in the Wi-Fi, `page = true`, a password and an SSH key. At the first start the
-robot applies the file and erases the passwords from it. The guide leads with the choice of a name, so
-that the owner knows the address, `robot-one.local`, beforehand. The display shows it too, or
-"Web page: off", or the line of the file that is wrong.
+**The robot's display leads to the page.** With a cable it shows the address and "code k7m2-9xpw". Without a network it shows "Join the
+Wi-Fi", the robot's name and the password of that Wi-Fi, and once a computer is in it, "Open in a browser: 192.168.7.1".
+
+**"Set up robot-7f3a"** is the only thing a robot without a password shows, in up to three parts, with "Nothing moves during setup." at the top:
+
+1. *With a cable* "The code on the robot's display", with one field. "It follows the word "code". It shows that you are standing next to the
+   robot." Capitals, spaces and hyphens do not matter. *On the robot's own Wi-Fi* "Is this your robot?": "You are connected straight to the robot. Its
+   display shows k7m2-9xpw-hd4c. If it shows another code, close this page: it is not your robot."
+2. "A password for this robot", shown as typed, with "Suggest one" (four words), "Hide" and the count "11 of 15 characters". "Whoever knows it can
+   drive the robot and see through its camera, so it is long: at least 15 characters. Four words do it, like maple-river-candle-fox. Write it down.
+   The robot has no reset button."
+3. *On the robot's own Wi-Fi* "Your Wi-Fi", the list of Settings, Network (section 9.12).
+
+Mistakes stand above the button "Set up", and what was typed stays: "That is not the code on the display.", "Use at least 15 characters. This one has 9.",
+"This robot has a password now. Sign in with it." (the sign-in screen says that one). With a cable the browser is signed in at once.
+
+**"Now watch the robot's display"** follows on the robot's own Wi-Fi, and stays when that Wi-Fi goes away. It says what to do when the display shows the
+address, with a link, and when it shows "Wi-Fi failed". When the robot comes back, the page asks by itself, says why it failed ("The robot could not
+join "Home": the password of the Wi-Fi seems to be wrong. Type it again."), and "The password you chose is kept."
+
+**"Setup is closed"** after an hour: "Switch the robot off and on: its display then shows a new code." The page goes on by itself when that is done.
 
 **The browser warns at the first visit**, because the robot made its certificate itself. This is the
 browser's own screen; the robot can put nothing on it. The guide shows, for each of the four
@@ -1200,7 +1219,7 @@ comes; and how to compare the fingerprint before going on without installing.
 
 **Two pages follow.**
 
-1. "Sign in" (section 9.14).
+1. "Set up", or later "Sign in" (section 9.14).
 2. "Before the first use", once per robot, with the picture of the robot's own Stop button:
 
 > **STOP halts the robot. It stays standing.** STOP needs a connection. It is not an emergency stop.
@@ -1215,9 +1234,8 @@ comes; and how to compare the fingerprint before going on without installing.
 
 ### 9.14 Sign in
 
-One field, "Password", with "Show"; the button "Sign in"; and "Forgot password?", which answers "Set a
-new password in the setup file on the robot's card, then restart the robot." with a link to the
-guide. A wrong password: "Wrong password." After too many tries: "Too many tries. Try again in 1
+One field, "Password", with "Show"; the button "Sign in"; and "Forgot password?", which says that
+the robot has no reset button, so that nobody who walks past can take it over, and lists the four steps with the setup file on the card. A wrong password: "Wrong password." After too many tries: "Too many tries. Try again in 1
 minute."
 
 - Pasting and password managers work. A hidden user name field lets them save the entry properly.
@@ -1282,11 +1300,10 @@ from the settings.
 Each step is what the owner does, then what the screen says.
 
 **1. Set the robot up for the first time.**
-1. Write the card, fill in the setup file, put the card in the robot and switch it on. The display
-   shows the address.
-2. Install the robot's certificate, or compare its fingerprint, as the guide shows. Open the address.
-3. Sign in with the password. "Before the first use" says what STOP is and offers to try it.
-4. Home opens: "Motors off", and "Finish setup, 2 steps left".
+1. Put the card in the robot and switch it on. The display says what to join and what to open.
+2. "Set up" takes a password for the robot, and the Wi-Fi or the code. The display then shows the address.
+3. "Before the first use" says what STOP is and offers to try it.
+4. Home opens: "Motors off", and after setup by cable "Finish setup", for the Wi-Fi.
 
 **2. See whether everything is all right.** Open the page. Home shows the state, the battery, every
 part with its value, and a mark on whatever is wrong.
@@ -1920,8 +1937,8 @@ zero changed files in the web interface for a new robot or board.
 | A bridge for outside developer viewers | must be bound to the robot itself and made read-only | a developer asks |
 | Slowing near obstacles | a function of the safety program; the page shows what it reports | the safety program has it |
 | A page for phones or tablets | the owner needs none | the owner asks |
-| Changing Wi-Fi or SSH in the page | the host's own tools do it, and return from a mistake by themselves | asked for |
-| A setup hotspot with a sign-in page of its own | network and password stand in the setup file on the card | asked for |
+| Changing SSH in the page | the setup file and the host's own tools do it | asked for |
+| The robot's own Wi-Fi after setup | it would be a way in for everybody in reach of the radio | a classroom without a usable Wi-Fi asks |
 | Microphone pages | only if microphones are fitted | they are |
 
 ## 17. Documentation of the interface

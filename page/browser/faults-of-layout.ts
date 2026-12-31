@@ -43,7 +43,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
     ...[...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')),
   ].join('\n');
   for (const wrong of said.match(
-    /\b(users?|owners?|operators?|admins?|accounts?|roles?|tap|iPad|phones?|ssh|robotctl|sudo|undefined|NaN|null)\b|\[object| -- /gi,
+    /\b(users?(?! name)|owners?|operators?|admins?|accounts?|roles?|tap|iPad|phones?|ssh|robotctl|sudo|undefined|NaN|null)\b|\[object| -- /gi,
   ) ?? [])
     out.add(`a word that does not belong here: ${wrong}`);
 

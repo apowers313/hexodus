@@ -1,22 +1,43 @@
 # First start
 
-At the end the robot stands on its own feet. Plan half an hour. Nothing has to be calibrated. Read [SAFETY.md](../../SAFETY.md) first.
+At the end the robot stands on its own feet. Nothing has to be calibrated. Read [SAFETY.md](../../SAFETY.md) first.
 
 **Nobody has done this with a real robot yet.** The page and all its steps were tried with the simulated robot. Be ready for surprises, keep a hand near the power
 switch, and [tell us](../../CONTRIBUTING.md#report-a-fault).
 
-## Before the first start: give it a name
+## 1. Set it up in a browser
 
-In the [setup file](setup-file.md#the-first-time) choose a `name`, for example `robot-one`, and switch the page on. Then you know the address of its page before
-it has ever run: `robot-one.local`.
+You need the robot with a [written card](jetson-nano.md#3-write-the-card), a computer with a browser, and your Wi-Fi's name and password. Nothing moves during setup.
 
-## 1. Put it on a stand
+1. Switch the robot on. After a minute or two its display shows what to do next.
+2. **Without a cable:** the display says "Join the Wi-Fi", then the robot's name, such as `robot-7f3a`, and a password of 12 signs. Join that Wi-Fi on your computer. It has no internet; stay
+   in it all the same. Then open `http://192.168.7.1`.
+   **With a network cable** between robot and router: the display shows an address and a code. Open that address, for example `robot-7f3a.local`. Your browser warns, because the robot made its certificate itself.
+   For a device in your own home that is expected. In Chrome and Edge choose "Advanced", then "Proceed"; in Firefox "Advanced", then "Accept the Risk and Continue"; in Safari "Show Details", then
+   "visit this website".
+3. Follow the page. You choose a password for the robot, and your Wi-Fi or the code. Write the password down: the robot has no reset button.
+4. Without a cable, now watch the display. When it shows the robot's address, your computer goes back to your own Wi-Fi; open that address, pass the warning as in step 2, and sign in. When it shows "Wi-Fi
+   failed", join the robot's Wi-Fi again. The page then says why, and your password for the robot is kept.
+5. With a cable, Home offers "Finish setup". Connect the robot to your Wi-Fi there, and pull the cable.
+
+| What you see | What to do |
+|---|---|
+| The address does not open | Type the number that the display shows. Put the computer into the same Wi-Fi as the robot. On a Mac: System Settings, "Privacy & Security", "Local Network", switch your browser on |
+| "Setup closed. Switch off and on" | Nobody chose a password within an hour. Do what it says; the codes are then new ones |
+| "needs a user name: not supported" | The robot cannot join such a Wi-Fi, as many schools have it. Use a small router of your own |
+| "No network. Plug in a cable" | This computer has no Wi-Fi |
+
+Several robots, or no browser at hand: [the setup file](setup-file.md).
+
+**Not tried yet:** the robot's own Wi-Fi on a real robot.
+
+## 2. Put it on a stand
 
 This is advice. The software does not ask for it, and stands up on the floor too. But only on a stand can a wrongly mounted leg or a mistake of ours do no harm.
 
 The body lies on something firm, such as a box, and all feet hang free. Nothing is within reach of legs and arm. The robot must not be able to tip from the stand.
 
-## 2. Look before anything moves
+## 3. Look before anything moves
 
 Switch the robot on, type its name and `.local` into the browser, and sign in. [If the page does not open](setup-file.md#open-the-page). Nothing moves at a start. Then look:
 
@@ -24,7 +45,7 @@ Switch the robot on, type its name and `.local` into the browser, and sign in. [
 - **Legs**: every servo shows an angle and a temperature. Turn a joint gently by hand, and its number changes. If a servo is missing, check its cable.
 - **Settings**, **Safety rules**: what the robot does by itself.
 
-## 3. Let single motors move, once per robot type
+## 4. Let single motors move, once per robot type
 
 The project does not know yet how the real servos behave in all points. A script finds that out. It moves only the empty gripper, by 6 degrees at most, and asks before every step.
 
@@ -33,7 +54,7 @@ sudo systemctl stop rospider-guard
 sudo python3 tests/robot/first_contact.py
 ```
 
-Run both lines on the robot over SSH, in a copy of this repository (`git clone https://github.com/apowers313/rospider-os`), inside `tmux`. Any key stops it, and so does button K1. It writes a file with everything that was sent and received. **Please send us this
+Run both lines on the robot over SSH ([a key](setup-file.md#the-first-time) lets you in), in a copy of this repository (`git clone https://github.com/apowers313/rospider-os`), inside `tmux`. Any key stops it, and so does button K1. It writes a file with everything that was sent and received. **Please send us this
 file**: with it the simulator can be compared with a real robot. Afterward start the robot's programs again: `sudo systemctl start rospider.target`.
 
 ### Check all joints, before every new version
@@ -59,7 +80,7 @@ sudo python3 tests/board/check.py
 python3 tests/robot/key_to_servo.py
 ```
 
-## 4. Stand up, still on the stand
+## 5. Stand up, still on the stand
 
 1. Hold **Hold to stand up**. The legs move as if to stand. All six must look alike. If one stands at another angle, its servo sits wrongly on its axis: do not put the robot on the floor, and see [repairs](repair.md#replace-a-servo).
 2. Press **STOP**, then **Clear stop**. Do not go on before that works. You may try button K1 on the control board too, while the robot stands still: a short press stops, and **Clear stop** on the page
@@ -67,7 +88,7 @@ python3 tests/robot/key_to_servo.py
 3. Walk with the feet in the air, at the speed **Slow**.
 4. Lie down.
 
-## 5. On the floor
+## 6. On the floor
 
 On a floor with some grip, such as a thin carpet, with two meters of room to each side, and no edges or stairs. The robot lies on its belly.
 
@@ -79,7 +100,7 @@ On a floor with some grip, such as a thin carpet, with two meters of room to eac
 2. Press **STOP**, clear the stop, and lie down.
 3. Stand up again and walk, slowly and only a few steps. Then turn, and walk backward.
 
-## 6. Switch it off
+## 7. Switch it off
 
 Let the robot lie down, then turn the power switch. You do not have to shut anything down first. Without lying down it drops about 8 cm and the arm falls: keep your hands away.
 

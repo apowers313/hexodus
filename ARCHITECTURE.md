@@ -230,7 +230,9 @@ flowchart TB
     setup["setup service<br/>at start"]
     update["update service<br/>on request"]
   end
+  network["network service<br/>until set up, and on request"]
   card["Setup file on the card"] --> setup
+  web -- "network.sock" --> network
   web -- "update.sock" --> update
   update -- "service.sock: lock" --> guard
 ```
@@ -249,7 +251,7 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 | **mcp** (Python, started on demand) | Offers a few honest tools | MCP version | Python client | Tool by tool, with and without permission |
 | **Python client** (library) | Makes ten-line programs possible | HTTP and connection details, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow` | Example programs run in every build |
 | **recorder** (Python, program; for videos it starts `rospider-video`, C++) | Keeps the last minutes of small data, and the owner's pictures and videos | File formats, the encoder | The sockets, `mcap` package, `libvpx` | Full card, damaged end of file, camera that drops out |
-| **setup and update services** (Python with its standard library only, two host programs) | Apply the setup file and mount the release at start; exchange releases | Host accounts, network, signatures | The host's Python, `netplan`, `curl`, `ssh-keygen` | Every wrong file and request; program cut off at each step |
+| **setup, network and update services** (Python with its standard library only, three host programs) | Apply the setup file and mount the release at start; first setup in a browser and joining a Wi-Fi; exchange releases | Host accounts, network, signatures | The host's Python, `netplan`, `wpa_supplicant`, `nft`, `curl`, `ssh-keygen` | Every wrong file and request; program cut off at each step |
 | **settings** (Python library) | Defines, joins and checks every setting | File layout | Pydantic | Wrong files, loosened limits |
 | **simulator** (Python) | Behaves like board, lidar, camera and body | Physics engine, servo model | MuJoCo (an open physics engine) | Compared with recordings from the real board |
 
@@ -307,13 +309,14 @@ Every program has its own system account. Of our own programs only the two host 
 |---|---|---|---|---|
 | guard | yes | control board port | none | Servos finish at most 100 ms of motion and hold. Restarts in about 1 s, sends nothing, disarmed |
 | motion | yes | nothing | none | While the robot moves: the ending is played, stop is latched. While it stands: walking is refused. Restarts |
-| web | yes | certificate key, hashes of the password and the keys | none until enabled; then one port | Its clients lose the lease, so the robot settles; restarts |
+| web | yes | certificate key, hashes of the password and the keys, the codes of the first setup | one port; one plain page on the robot's own Wi-Fi | Its clients lose the lease, so the robot settles; restarts |
 | ros-bridge | yes, can be switched off | nothing | private network with loopback only | ROS clients lose the lease; restarts |
 | camera | yes, idle without a viewer | camera, GPU | none | No pictures for up to 30 s |
 | lidar | yes | lidar port | none | No scans for up to 10 s |
 | recorder | yes | its own folders | none | A gap in the recording; a video ends, readable up to about 2 s before |
 | mcp | started by systemd for each connection of the assistant (12.4) | its key for `web` | none, over the SSH session | The assistant loses the lease |
 | setup service | at start only, then ends: applies the setup file, then picks and mounts the release (the good one, or once the one on trial), links its units, lets systemd read them and starts them | everything; reads the setup file (13.1) | none | Our programs do not start; SSH works |
+| network service | from the start until the robot has a password and is in its Wi-Fi, and on request (13.4) | everything; takes three requests | the robot's own Wi-Fi, while there is no password | systemd starts it again; the network it had set up is taken back |
 | update service | started by a request, ends after it | everything; does seven fixed things (15.1) | fetches a release, under an account without rights | The running release goes on; the next start uses the good one |
 
 ### 7.2 One release, four kinds of host
@@ -443,7 +446,7 @@ RestartSec=200ms
 | `python -m rospider_os.motion`, `.recorder` | one program each; they read `settings.json` |
 | `rospider-video` | started by the recorder while a video is recorded: JPEG pictures in, VP8 pictures out. In the working tree `ROSPIDER_VIDEO` may name another one |
 | `python -m rospider_os.lidar [--port DEVICE]` | the lidar program; without `--port` it opens `/dev/rospider/lidar` |
-| `python -m rospider_os.web [--loopback PORT]` | the web program: `api.sock` always, HTTPS on 8443 when `setup.json` says so (13.3), then also 8080, which only sends a browser on to HTTPS, if the host has the short address (14), and with `--loopback` plain HTTP on 127.0.0.1, for the simulator |
+| `python -m rospider_os.web [--loopback PORT]` | the web program: `api.sock` always; HTTPS on 8443 when `setup.json` says so (13.3), then also 8080, which only leads a browser on to HTTPS, if the host has the short address (14); the plain setup page on 8081 while the robot's own Wi-Fi is open (13.4); and with `--loopback` plain HTTP on 127.0.0.1, for the simulator |
 | `python -m rospider_os.mcp` | the assistant's tools, on standard input and output |
 | `rospider-camera --source aurora930, recorded or simulated --robot FILE --settings FILE --run FOLDER` | the camera program; for `recorded` also `--path FOLDER` (format: [README](camera/sources/recorded/README.md)); for `simulated` the same option names the folder of the simulator's socket; for `aurora930` the same option names another place of the camera library than `/opt/rospider/camera`. `FILE`s as for the guard, `--run` is `/run/rospider/sensors/camera`. It serves the `[[sensor]]` that has the kind `color` |
 | `python -m rospider_os.sim` | a whole simulated robot on a laptop |
@@ -1477,7 +1480,7 @@ Everything about a computer board is in `boards/<name>/`. Moving to another boar
 | further folders | Only what this board needs. The Nano has `kernel/`, `gpu/`, `starter/` and `card/`: its whole card described by files, with clock limits and voltage watcher |
 | `README.md` | What was tested, when, on which revision, and by whom; the kernel series and the date its support ends; added host services |
 
-`host/install` turns the board's system into a host, the same way on every board: accounts, SSH settings, firewall, setup and update service, `systemd-timesyncd`, `SystemMaxUse=500M` for the log; and from robot file and board file the names under `/dev/rospider/`, cores and memory ceilings. On boards whose maker supplies the system it also sets the automatic updates of 15.2. With `--release` it adds the first release. It names missing packages before it changes anything. May be run twice without harm. The camera adapter is compiled by `camera/sources/aurora930/build`, the GPU part of the compute library by `compute/cuda/build`; the host shows both to the release.
+`host/install` turns the board's system into a host, the same way on every board: accounts, SSH settings, firewall, setup, network and update service, `systemd-timesyncd`, `SystemMaxUse=500M` for the log; and from robot file and board file the names under `/dev/rospider/`, cores and memory ceilings. On boards whose maker supplies the system it also sets the automatic updates of 15.2. With `--release` it adds the first release. It names missing packages before it changes anything. May be run twice without harm. The camera adapter is compiled by `camera/sources/aurora930/build`, the GPU part of the compute library by `compute/cuda/build`; the host shows both to the release.
 
 ```toml
 # boards/jetson-nano/board.toml, shortened
@@ -1670,8 +1673,11 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 
 | Request | Does | Needs |
 |---|---|---|
-| `GET session` | name of the robot, and whether this browser is signed in; if it is, also its own name, and whether a program key and an assistant's key exist | nothing |
+| `GET session` | name of the robot, whether this browser is signed in, and `setup` while the robot has no password; if it is, also its own name, and whether a program key and an assistant's key exist | nothing |
 | `POST login`, `POST logout` | sign in and out on this browser | password; page |
+| `GET setup` | the code of the robot's own Wi-Fi, the networks in reach, and why the last one could not be joined | the robot's own Wi-Fi, no password yet |
+| `POST setup` | sets the first password (13.4), over a network with `code`, on the robot's own Wi-Fi with `network` and `wifi_password` | no password yet |
+| `GET wifi`, `POST wifi` | the Wi-Fi networks in reach; joins one, answered when the robot is in it or not | page; joining with all motors off |
 | `POST computer-name` | changes the name under which the others see this browser's computer | page |
 | `POST password` | changes the password, given the current one; signs out all other browsers | page |
 | `POST program-key` | makes a new program key, shown once; it replaces the old one | page |
@@ -1718,7 +1724,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 {"error":{"code":"held_by_other","message":"The desktop is in control since 14:02.","holder":{"kind":"page","name":"Desktop"}}}
 ```
 
-Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `part_missing`, `motion_missing`, `motors_on`, `recorder_missing`, `not_found`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
+Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `part_missing`, `motion_missing`, `motors_on`, `recorder_missing`, `not_found`, `wifi_wrong_password`, `wifi_not_found`, `wifi_no_address`, `wifi_failed`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
 (for example `silent`; `idle`: 5 minutes without a command; `taken_over`, `lay_down`, `new_key`, `permission_ended`, `robot_restarted`) and `by`. A test compares these codes with those the Python package knows.
 
 **The page** follows its design, [`docs/page-design.md`](docs/page-design.md). Home is built around the robot's body. It works in current Chrome, Edge, Firefox and Safari on a computer, in a window at
@@ -1753,17 +1759,17 @@ No tool arms, clears a stop, turns off the motors, changes a setting or gives pe
 
 ## 13. Settings and secrets
 
-The owner edits two files. The **setup file** gets a robot onto the network and lets its owner in. The **settings file** says how the robot behaves.
+A robot gets its password and its Wi-Fi in a browser (13.4), or from the **setup file**, which the owner edits on the card. The **settings file** says how the robot behaves.
 
 ### 13.1 The setup file on the card
 
-A small partition of the card, `ROBOT-SETUP`, can be opened on any computer (FAT format). Whoever writes the card fills in `setup.toml` with a text editor. Later the same file is edited over SSH, or with the card in a computer, and the robot restarted.
+A small partition of the card, `ROBOT-SETUP`, can be opened on any computer (FAT format). Nobody needs its file `setup.toml` for a first start. It is for several robots alike, for SSH keys, and for a forgotten password: edited with the card in a computer, or over SSH, and the robot restarted. The partition is an ordinary data partition; as an "EFI system partition" Windows and some Linux desktops hide it.
 
 ```toml
 format = 1
 name = ""                            # empty: robot- and four characters made at the first start
-page = true                          # false in the file as delivered
-page_password = ""                   # at least 15 characters; erased once applied
+sign_in_password = ""                # at least 15 characters; erased once applied. Empty: chosen in the browser
+web_server = true                    # false: no page and no setup in a browser
 ssh_keys = ["ssh-ed25519 AAAA... laptop"]
 assistant_key = ""                   # public key; empty: no assistant
 
@@ -1775,11 +1781,12 @@ country = ""                         # two letters; empty: only channels allowed
 
 The setup service reads it at every start, before the network and our programs:
 
-1. **Check all of it, then apply all of it or nothing.** A mistake, an unknown name or a damaged file changes nothing: what was applied before stays in use. On a first start that means SSH only, with no key, so nobody gets in until the file is corrected on a computer. The Wi-Fi comes first, because the network tool may still refuse it. After that only a full or broken card can stop the applying in the middle: the result then says "only in part", and every start tries again.
-2. **Apply.** The password is kept as a hash; the certificate and the assistant's key for `web` are made here; SSH keys and Wi-Fi go to the host. An empty password or a missing line changes nothing. A listed key is let in, and a key taken off the list is not. `page = true` without any password is a mistake. A new password signs out every browser.
+1. **Check all of it, then apply all of it or nothing.** A mistake, an unknown name or a damaged file changes nothing: what was applied before stays in use. On a first start that means the setup in a browser, as without a file. The Wi-Fi comes first, because the network tool may still refuse it. After that only a full or broken card can stop the applying in the middle: the result then says "only in part", and every start tries again.
+2. **Apply.** The password is kept as a hash; the certificate and the assistant's key for `web` are made here; SSH keys and Wi-Fi go to the host. An empty password or a missing line changes nothing. A listed key is let in, and a key taken off the list is not. A new password signs out every browser.
 3. **Erase.** First the results are safely on the card. Then both passwords are overwritten, the file is written again without them, and other files a text editor left on this partition are deleted. A power cut at any point leads to the same steps again at the next start.
-4. **Tell.** `result.txt` beside the file, the robot's display and the system log say "applied" or name line and reason, never the text of the line. `result.txt` also holds the robot's name and the certificate's fingerprint; the certificate lies beside it. The display shows the name too.
+4. **Tell.** `result.txt` beside the file, the robot's display and the system log say "applied" or name line and reason, never the text of the line. A Wi-Fi that could not be joined is told in `result.txt` and on the display, with the reason. `result.txt` also holds the robot's name and the certificate's fingerprint; the certificate lies beside it. The display shows the name too.
 
+- **Old names.** `page_password` is read as `sign_in_password` and `page` as `web_server`; `result.txt` says what to write now.
 - **Who can read it.** On the robot only the administrator: the partition is mounted for that account alone, and `web` cannot reach it. Outside the robot anybody who holds the card. Only the partition of the card the robot started from is read, never a USB stick.
 - **What erasing cannot do.** A memory card keeps old blocks that a laboratory may still read, and a refused file keeps its passwords until it is corrected; the result says so. The Wi-Fi password must stay on the robot in readable form, in the host's network file, for the administrator only.
 - **Holding the card is holding the robot.** The card is not encrypted. Someone who has it can add a key or set a new password; that is also the way back in for the owner.
@@ -1854,7 +1861,7 @@ Later layers win over earlier ones, except that limits can only get tighter:
 - **Limits are checked twice, by different code**: when the layers are joined (Python) and when the guard starts (C++, against the limits built into the release). If they disagree, the guard watches and does not arm.
 - No limit is a ROS parameter, a web request or a tool argument. The page stores the rest values of the tilt sensor, below which charge the robot warns, and its chimes, nothing else. Settings are read at start. After a change the owner presses "Restart programs" on the page, which works only while every motor is off, or the servo supply is off, or restarts the programs over SSH, with the robot lying down.
 - **Secrets** are the hashes of the password, the program key and the sign-in cookies, the assistant's key, the certificate key and the SSH keys. Without an assistant's key there is no assistant. They are never in the release, the repository, logs, recordings, state messages or downloaded logs. All but the owner's password and public keys are made on the robot.
-- **SSH and network** settings belong to the host, are not on the page, and are changed with the host's own tools: `sshd -t` tests an SSH configuration before use, and `netplan try` returns to the old network unless it is confirmed within 2 minutes. A network in the setup file is added
+- **SSH and network** settings belong to the host. SSH is not on the page: `sshd -t` tests a configuration before use. The page can add a Wi-Fi (13.4), and nothing else of the network; for the rest, `netplan try` returns to the old network unless it is confirmed within 2 minutes. A new Wi-Fi is added
   beside the earlier ones, so a mistyped one takes nothing away.
 
 ### 13.3 Files between host and release
@@ -1863,7 +1870,7 @@ Later layers win over earlier ones, except that limits can only get tighter:
 
 | Account | Folders |
 |---|---|
-| administrator | `/run/rospider/`: `setup.json`, `on-trial`, `host-update`, `update.sock`, `mcp.sock`, and `release/`, where the release is mounted |
+| administrator | `/run/rospider/`: `setup.json`, `network.json`, `network.sock`, `on-trial`, `host-update`, `update.sock`, `mcp.sock`, and `release/`, where the release is mounted |
 | guard | `/run/rospider/guard/`: its sockets and notes |
 | settings | `/run/rospider/settings/`, `/var/lib/rospider/settings/` |
 | web | `/run/rospider/web/`: `api.sock`; `/var/lib/rospider/web/`: calibration, what was set on the page, and list of stops; `/etc/rospider/secrets/web/` |
@@ -1878,11 +1885,11 @@ The setup service (host) and `web`, `mcp` and `guard` (release) meet in these fi
 {"format":1,"page":true,"ok":false,"message":"setup.toml, line 4: the password has fewer than 15 characters"}
 ```
 
-`page` is what holds now, also after a refused file. `web` opens its port only when it is true; without the file it stays closed. The robot's name is the computer's host name. `web` shows on the display, in turn, name and address, or `Web page: off`; after a mistake `setup.toml line 4`.
+`page` is what holds now, also after a refused file; `short`, if there, is the reason in at most 18 characters. `web` opens its port only when `page` is true; without this file it stays closed. The robot's name is the computer's host name. `web` shows on the display, in turn, name and address, or `Web page: off`; after a mistake `Setup file line 4` and the reason; during the first setup what 13.4 says.
 
 | File in `/etc/rospider/secrets/` | Content | Written by | Read by |
 |---|---|---|---|
-| `web/password` | one line, `scrypt$16384$8$5$SALT$HASH`, the last two in base64: 16 and 32 bytes | setup service, `web` | `web` |
+| `web/password` | the only sign that the robot has a password. One line, `scrypt$16384$8$5$SALT$HASH`, the last two in base64: 16 and 32 bytes | setup service, network service, `web` | `web` |
 | `web/program-key` | SHA-256 of the key in hexadecimal. The key is random, so a slow hash is not needed | `web` | `web` |
 | `web/assistant-key` | the same for the assistant's key | setup service | `web` |
 | `web/sessions.json` | signed-in browsers; its layout is known to `web` alone. The setup service deletes it with a new password | `web` | `web` |
@@ -1895,18 +1902,41 @@ The host makes the empty file `/run/rospider/host-update` when a newer host syst
 
 The folder `web/` belongs to the account of `web`, `mcp/` to that of `mcp`; nobody else may read them. A missing file means "none": no sign-in, no programs, no assistant.
 
+### 13.4 First setup in a browser
+
+While `web/password` is missing, `web` answers nothing but the setup: no state, no camera, no control, no assistant, no program key. The **network service**, a host program as administrator, runs from every start until nothing is left to do, and again when something is asked on `network.sock`. It moves nothing.
+
+- **Two codes** exist only while there is no password, for an hour after the start, and are new at each start: 8 signs for the page, 12 for the robot's own Wi-Fi, from the system's random source and an alphabet of 25 signs without look-alikes. They stand in `/run/rospider/network.json`, which only `web` can read, and on the display. On a computer
+  without the display the console shows them, never the log. `web` compares in constant time and counts a wrong code like a wrong password: 10 a minute per address.
+- **With a network** the setup is on the HTTPS port, behind the 8 signs. It takes the password alone; the browser is signed in at once.
+- **Without one**, 30 s after the last address went away, the robot opens **its own Wi-Fi** on `wlan0`: WPA2 with the 12 signs, on channel 1, 6 or 11, the quietest, allowed in every country. It is the same `wpa_supplicant` with a small file in memory, and `systemd-networkd` hands out addresses from 192.168.7.1, without a router or a name server. On this
+  interface the firewall lets in only that and port 80, which leads to port 8081. There `web` serves the one plain page, bound to the interface, for the host and origin `http://192.168.7.1` only: password and home Wi-Fi in one step. It closes as soon as a cable brings an address. If `wpa_supplicant` dies, everything is taken back and opened again 10 s later.
+- **Joining.** The robot has one radio, so it leaves its own Wi-Fi before it tries the other. The Wi-Fi is tried from memory: a file in `/run/netplan` hides the one of the same name in `/etc/netplan`. Only when the robot has an address is anything stored: password and Wi-Fi go into one note on the card, and then to their places; a start that finds the note finishes it. So a power
+  cut leaves the robot either new or set up. If it cannot join, its own Wi-Fi comes back with the same code, and the page says why. The password is then kept in memory as a hash.
+- **Later**, a signed-in page can have the robot join another Wi-Fi, with all motors off. The update service's lock at the guard (15.1) holds meanwhile, so nobody can make it stand up. When it cannot join, the earlier network returns.
+
+`network.sock` is the only door from `web` to this. It takes three requests, `networks`, `set_up` and `join`, one per connection, and no other field than the setup file could hold; the same code checks both. `set_up` is refused once there is a password, `join` before.
+
+```json
+{"t":"set_up","password":"four long words here","network":"Home","wifi_password":"only an example"}
+{"t":"result","ok":false,"error":"not_allowed","message":"This robot has a password now. Sign in with it."}
+```
+
+An older host has no `network.json`: `web` then has nothing to set up, and says "not supported" to a request for a Wi-Fi.
+
 ---
 
 ## 14. Security
 
 | Matter | Rule |
 |---|---|
-| Open on a fresh system | SSH only, with a key; no password login, no root login. A firewall drops the rest, as a second barrier. That includes the answer to `robot-7f3a.local` (UDP 5353), so until the page is on, the owner takes the address from the robot's display |
-| Page | Off until the setup file switches it on. Then the page and the name are answered: `https://robot-7f3a.local`, see below. Before that `web` runs, but listens only on a local socket file; programs can reach it through SSH: `ssh -L 8080:/run/rospider/web/api.sock robot` |
-| Address of the page | `https://robot-7f3a.local`, without a port. `web` has no right to a port under 1024, so the firewall sends 443 to its 8443, and 80 to its 8080. What comes to 80 gets one answer, whatever it asks for: go to `https://` and the robot's own name; never the name that the request gave. A browser that asks for the page at `robot-7f3a.local:8443` is sent to the short address, so that one robot is one app; `/api` answers there too, for programs. By number both stay open. With an older host system the page is at `:8443` as before, and the robot shows that |
+| Open on a fresh system | The page's HTTPS address with the locked setup screen (13.4), the answer to `robot-7f3a.local` (UDP 5353), and SSH, with a key only; no password login, no root login. A firewall drops the rest, as a second barrier. With `web_server = false` SSH alone |
+| First setup | Needs a code that only the display shows, or the Wi-Fi whose password only the display shows. For an hour after a start, and never again once there is a password. What remains is listed in [SECURITY.md](SECURITY.md#who-could-disturb-the-first-setup) |
+| Page | The page and the name are answered: `https://robot-7f3a.local`, see below, unless the setup file says `web_server = false`. Then `web` listens only on a local socket file; programs can reach it through SSH: `ssh -L 8080:/run/rospider/web/api.sock robot` |
+| Address of the page | `https://robot-7f3a.local`, without a port. `web` has no right to a port under 1024, so the firewall sends 443 to its 8443, and 80 to its 8080. A browser that comes to 80 gets one short page, whatever it asks for: why the next screen warns, and "Continue" to `https://` and the robot's own name; never the name that the request gave. A browser that trusts or has accepted the certificate goes on by itself. A request to `/api` is sent to `https://` without the page. A browser that asks for the page at `robot-7f3a.local:8443` is sent to the short address, so that one robot is one app; `/api` answers there too, for programs. By number both stay open. With an older host system the page is at `:8443` as before, and the robot shows that |
 | Certificate | Made on the robot for its name. The browser warns at the first visit. The owner copies the certificate over SSH, or from the card, and installs it, and the warning does not return; or compares the fingerprint the browser shows with the one read over SSH or in `result.txt`. The key that signed it is deleted at once, so it can sign nothing else. It is valid for 825 days, the most Apple's systems accept, counted from the release's date if the clock is behind it. The system check tells 60 days before the end; a start in the last 30 days, or with a new name, makes a new one, and the browser warns once more |
-| Plain HTTP over the network | Not offered. A readable password is therefore impossible (record [0010](docs/decisions/0010-web-access.md)) |
-| Password | One, for the owner; no user names, no roles. None until the owner sets it; at least 15 characters, no other rules; stored as a slow salted hash: `scrypt` from Python's standard library with N=2^14, r=8, p=5, which needs 16 MiB [S9]. One check at a time for the whole robot, in a thread of its own; a few may wait, the rest are refused with `busy`. 10 attempts a minute per address, for IPv6 from outside the robot's own networks per /64; this slows new sign-ins only, never a browser that is signed in, so nobody can take Stop away |
+| Plain HTTP over the network | Only the one setup page on the robot's own, encrypted Wi-Fi, whose password was on the display. Not offered anywhere else (record [0010](docs/decisions/0010-web-access.md)) |
+| Password | One, for the owner; no user names, no roles. None until the owner chooses it (13.4), and without one nothing can be signed in to; at least 15 characters, no other rules; stored as a slow salted hash: `scrypt` from Python's standard library with N=2^14, r=8, p=5, which needs 16 MiB [S9]. One check at a time for the whole robot, in a thread of its own; a few may wait, the rest are refused with `busy`. 10 attempts a minute per address, for IPv6 from outside the robot's own networks per /64; this slows new sign-ins only, never a browser that is signed in, so nobody can take Stop away |
 | Many connections | `web` keeps at most 200 open. When one more comes, one that has not signed in is closed: the oldest one of the address with the most, where addresses with up to 6, as many as a browser opens, count alike and an IPv6 /64 is one address; then one of a program. A signed-in page is never closed for that |
 | Signed-in browsers | A random value in a cookie (`HttpOnly`, `Secure`, `SameSite=Strict`), stored on the robot as a hash with the computer's name. It ends 90 days after its last use and never while its page is open. A sign-in works also when the cookie cannot be stored, for example on a full card; it then lasts until `web` restarts |
 | What the page leaves in a browser | A manifest, so that it can be installed, and a service worker that keeps no file. When the robot does not answer within 5 s, the worker shows a page of its own that says so and goes on when the robot is back. The page itself always comes from the robot, so an old one cannot drive a newer robot. A tab that was kept open or frozen compares its own script with the one the robot serves now, and loads itself anew before it takes control. The manifest is answered by `web` with the robot's name. The rule `default-src 'self'` covers both files. [How to take the worker away](docs/how-to/release.md#take-away-the-program-that-the-page-leaves-in-browsers) |
@@ -2026,7 +2056,7 @@ page/              TypeScript, React, Vite
 ros/               rospider_msgs, rospider_bridge, launch files. The only folder with ROS in it
 robots/rospider/   robot.toml; made from it: robot.json, robot.urdf
 boards/jetson-nano/  jetson-orin/  raspberry-pi/  laptop/
-host/              setup service, update service
+host/              setup service, network service, update service
 deploy/            Dockerfile, systemd units of the release, release scripts
 contracts/         made from messages/ and errors.py: schemas/, errors.json, errors.hpp; written by hand: examples/
 docs/              tutorials/, how-to/, reference/, decisions/, interfaces/ (Python); README.md lists the pages
@@ -2070,6 +2100,7 @@ The two GPU driver trees are fetched from the account of the volunteer project t
 | Compute | CPU against stored results; CUDA against CPU | CPU always; CUDA on the board |
 | Contracts, layers, secrets | Section 15.3; the stand-ins for the guard in the tests of page, client and ROS bridge give its answers (`tests/guard_answers.json`); the import table of section 5, a search for secrets and private names in release and repository | every change |
 | Setup file | Every kind of mistake, Windows line ends and byte order mark, a damaged file, program cut off at each step; no password found afterward in any file or log | every change |
+| First setup | With a stand-in for `wpa_supplicant` and real `networkd` and firewall in a network namespace: own Wi-Fi opened, closed, died; wrong password, no network, no address; cut off at each step. Forged host name, form sent by another page, second computer, many codes, `network.sock` with a password present; nothing but the setup answers. The screens in three browsers, with the keyboard only | every change; with a real radio by hand |
 | Update | Wrong signature, wrong board, older release, malformed requests, robot standing, failing self-check, program cut off at each step; newest release on the oldest supported host; install, mark good, calibrate, go back, arm | every change; on the board per release. What a cut leaves on the card itself is not tested automatically yet ([later](docs/later.md#switching-off)) |
 | Computer, no motion | Port scan with page off and on, 30 minutes of full load, memory exhaustion 20 times, hung kernel | per release |
 | Robot, by hand | One page of steps, first on a stand, then on soft floor: wire timing, stop at each phase of a step, killed guard, warm lie-down | per release that touches `guard/` or `motion/` |
@@ -2198,7 +2229,7 @@ second ROS transport, gamepad, settings and recordings in the page, hosts nobody
 | 6 | Release under systemd on both Nano hosts: ready signal, log, priority, GPU; linking unit files on each host; closing the assistant's SSH session ends its program; does the camera library need `AF_NETLINK`? | Deployment |
 | 7 | Guard and Python motion for 30 minutes under full load and with memory exhausted; time from request to answer in the guard; total memory, because GPU memory may not count under the camera's ceiling. `tests/board/check.py --minutes 30` tells whether the times were kept | Language of motion, budgets |
 | 8 | Gamepad switched off with the stick forward | Whether a gamepad may drive |
-| 9 | Setup file: a card filled in on Windows, macOS and Linux, power cut at each step; then the page in each of the four browsers with the installed certificate, secure WebSocket and robot name | First setup, web access |
+| 9 | First setup with the robot's own Wi-Fi: a computer joins, gets an address, sends the form, and the robot changes over; wrong password; power cut. The setup file: drive seen and filled in on Windows, macOS and Linux. Then the page in each of the four browsers with the installed certificate, secure WebSocket and robot name | First setup, web access |
 | 10 | Hardware watchdog set to 16 s, under each kernel: from hang to the guard's first temperature reading | Q7 |
 | 11 | Both ROS transports with loopback only | ROS network |
 | 12 | Real range and zero point of every joint, by hand, motors off; writes `calibration.toml` | Narrower limits |

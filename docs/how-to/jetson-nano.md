@@ -44,11 +44,9 @@ sudo boards/jetson-nano/card/make-image
 ## 3. Write the card
 
 1. Write `build/jetson-nano/card.img` to the new card, with Raspberry Pi Imager or a similar program.
-2. Take the card out and put it in again. Open its partition `ROBOT-SETUP`, on any computer.
-3. Fill in `setup.toml`: your network, your SSH key, and the password of the page. [The setup file](setup-file.md) explains each line.
-4. Put the body of the robot on a stand. Put the card into the robot, and switch it on.
-
-After about a minute the display on the robot shows its name, such as `robot-7f3a`. If something in `setup.toml` was wrong, the display names the line.
+2. For the next steps you need SSH. Take the card out and put it in again, open its drive `ROBOT-SETUP`, and put your key into `ssh_keys` in `setup.toml` ([how](setup-file.md#the-first-time)).
+3. Put the body of the robot on a stand. Put the card into the robot, and switch it on.
+4. [Set it up in a browser](first-start.md#1-set-it-up-in-a-browser). If something in `setup.toml` was wrong, the display names the line.
 
 ```console
 $ ssh ubuntu@robot-7f3a.local

@@ -1,0 +1,15 @@
+{
+ "channels": ["network.sock.in"],
+ "examples": [
+  {"name": "networks", "error": null, "message": {"t": "networks"}},
+  {"name": "a password", "error": null, "message": {"t": "set_up", "password": "a long password here"}},
+  {"name": "a password and a Wi-Fi", "error": null, "message": {"t": "set_up", "password": "a long password here", "network": "Home", "wifi_password": "example-only"}},
+  {"name": "the kept password and a Wi-Fi", "error": null, "message": {"t": "set_up", "password": "", "network": "Home", "wifi_password": "example-only"}},
+  {"name": "join", "error": null, "message": {"t": "join", "network": "Home", "wifi_password": "example-only"}},
+  {"name": "unknown type", "error": "bad_message", "message": {"t": "status"}},
+  {"name": "a line of the setup file that nobody may type", "error": "bad_message", "message": {"t": "set_up", "password": "a long password here", "ssh_keys": []}},
+  {"name": "no password", "error": "bad_message", "message": {"t": "set_up"}},
+  {"name": "a Wi-Fi without a name", "error": "bad_message", "message": {"t": "join", "network": "", "wifi_password": "example-only"}},
+  {"name": "not JSON", "error": "bad_message", "text": "networks"}
+ ]
+}

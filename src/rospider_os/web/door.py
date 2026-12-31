@@ -131,12 +131,15 @@ def local_listener(path: Path, door: Door) -> Listener:
     return listener
 
 
-def network_listener(address: str, port: int, door: Door) -> Listener:
+def network_listener(address: str, port: int, door: Door, interface: str = "") -> Listener:
+    """`interface`: what comes in elsewhere does not reach it, whatever address it asks for."""
     family = socket.AF_INET6 if ":" in address else socket.AF_INET
     listener = Listener(family, socket.SOCK_STREAM)
     listener.door = door
     try:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if interface:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, interface.encode())
         if family == socket.AF_INET6:
             listener.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
         listener.setsockopt(socket.IPPROTO_TCP, TCP_NOTSENT_LOWAT, UNSENT)

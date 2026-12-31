@@ -1,0 +1,12 @@
+{
+ "channels": ["network.sock.out"],
+ "examples": [
+  {"name": "networks", "error": null, "message": {"t": "networks", "ok": true, "card": true, "networks": [{"name": "Home", "signal": -52, "kind": "password"}, {"name": "School", "signal": -60, "kind": "user_name"}]}},
+  {"name": "no Wi-Fi in this computer", "error": null, "message": {"t": "networks", "ok": true, "card": false, "networks": []}},
+  {"name": "done", "error": null, "message": {"t": "result", "ok": true}},
+  {"name": "refused", "error": null, "message": {"t": "result", "ok": false, "error": "wifi_wrong_password"}},
+  {"name": "refused with a text", "error": null, "message": {"t": "result", "ok": false, "error": "bad_message", "message": "The robot's password has fewer than 15 characters."}},
+  {"name": "unknown kind of network", "error": "bad_message", "message": {"t": "networks", "ok": true, "card": true, "networks": [{"name": "Home", "signal": -52, "kind": "good"}]}},
+  {"name": "not JSON", "error": "bad_message", "text": "ok"}
+ ]
+}
