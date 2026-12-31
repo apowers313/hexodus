@@ -90,7 +90,7 @@ function Legend() {
           <Mark level="warning" word={false} /> from {stop} C the robot rests until it has cooled
         </p>
       ))}
-      <p className="soft">Degrees Celsius. "?" means no fresh value.</p>
+      <p className="soft">"?" means no fresh value.</p>
     </div>
   );
 }

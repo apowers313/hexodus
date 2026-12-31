@@ -63,12 +63,13 @@ export const ServoCard = (one: One) => (
 /** Its values now. */
 export function ServoNow({ joint, i }: One) {
   const app = useApp();
-  const { state, view, info, faultList } = app;
+  const { state, view, info, faultList, pop } = app;
   const dead = bodyUnknown(view) || !state;
   const angleText = (v: number | null | undefined) => (typeof v === 'number' ? `${deg(v)} deg` : 'None');
   const volts = state?.voltage[i];
-  const figures: [string, string][] = [
-    ...(joint.temperature ? [['Temperature', heatText(app, i)] as [string, string]] : []),
+  const heat = joint.temperature;
+  const figures: [name: string, value: string, what: string][] = [
+    ...(heat ? [['Temperature', heatText(app, i), `The robot does not walk from ${heat[0]} C on. From ${heat[1]} C on it rests until the servo has cooled.`] as [string, string, string]] : []), // prettier-ignore
     [
       'Voltage',
       dead
@@ -78,10 +79,23 @@ export function ServoNow({ joint, i }: One) {
             state.now - (state.health_taken[i] ?? 0),
             HEALTH_PERIOD,
           ),
+      'The supply, measured in this servo. It sinks a little while many motors work.',
     ],
-    ['Commanded', dead ? 'No data' : angleText(state.commanded[i])],
-    ['Measured', dead || typeof state.measured[i] !== 'number' ? 'No data' : angleText(state.measured[i])],
-    ['Motor', dead || typeof state.holding[i] !== 'boolean' ? 'No data' : state.holding[i] ? 'On' : 'Off'],
+    [
+      'Commanded',
+      dead ? 'No data' : angleText(state.commanded[i]),
+      'The angle the robot asks for. None while the motor is off.',
+    ],
+    [
+      'Measured',
+      dead || typeof state.measured[i] !== 'number' ? 'No data' : angleText(state.measured[i]),
+      'The angle the servo reports. It stays behind the commanded one when something presses against it.',
+    ],
+    [
+      'Motor',
+      dead || typeof state.holding[i] !== 'boolean' ? 'No data' : state.holding[i] ? 'On' : 'Off',
+      'On: the motor holds its angle. Off: the joint moves freely.',
+    ],
   ];
   const fault = faultList.find((f) => f.parts.includes(joint.name));
   return (
@@ -90,11 +104,32 @@ export function ServoNow({ joint, i }: One) {
         {servoOf(info, joint.name)} {fault && <Mark level={fault.level} />}
       </h2>
       <div className="figs">
-        {figures.map(([name, value]) => (
-          <div key={name}>
-            <span>{name}</span>
-            <b>{value}</b>
-          </div>
+        {figures.map(([name, value, what]) => (
+          <button
+            type="button"
+            className="val"
+            key={name}
+            aria-label={`${name}: ${value}. What this means.`}
+            onClick={(e) =>
+              pop({
+                near: e.currentTarget,
+                ask: false,
+                label: name,
+                body: (
+                  <>
+                    <h2>
+                      {name}
+                      <b>{value}</b>
+                    </h2>
+                    <p>{what}</p>
+                  </>
+                ),
+              })
+            }
+          >
+            <i>{name}</i>
+            <span>{value}</span>
+          </button>
         ))}
       </div>
     </>

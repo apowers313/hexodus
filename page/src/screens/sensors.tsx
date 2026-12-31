@@ -73,9 +73,9 @@ export function Sensors() {
       <section className="job">
         <h1>Computer</h1>
         <div className="lines">
-          <Value label="Wi-Fi" topic="network">{computer ? networkText(computer.network) : NONE}</Value>
+          <Value label="Network" topic="network">{computer ? networkText(computer.network) : NONE}</Value>
         </div>
-        <Open to="/computer">Open meters</Open>
+        <Open to="/computer">Open Computer</Open>
       </section>
       <Display />
     </div>

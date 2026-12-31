@@ -388,17 +388,17 @@ export function BodyPicture({
   };
   if (!looks && scan && scanner)
     add('lidar', scan.title, [scan.name], '/lidar', [scanner[0] - 22, scanner[1] - 22, 44, 44]);
-  if (!looks && color && camera)
-    add('camera', color.title, [color.name], '/camera', [camera[0] - 40, camera[1] - 27, 80, 40]);
   if (!looks && base)
     add(
       'limb',
       'Arm',
       arm.map((s) => s.joint),
       '/arm',
-      // above the camera, which hangs over the folded arm and stays free at both ends
       [base[0] - 20, base[1] - 26, 40, Math.max(...arm.map((s) => s.at[1])) - base[1] + 36],
     );
+  // after the arm, so over it, as the camera hangs over the folded arm
+  if (!looks && color && camera)
+    add('camera', color.title, [color.name], '/camera', [camera[0] - 40, camera[1] - 27, 80, 40]);
   const line = (id: keyof typeof names, [x, y]: Dot) => {
     const [tx, ty] = names[id];
     return deck.some((s) => s.id === id) && <path d={`M${x} ${y}L${tx - Math.sign(tx) * 3} ${ty}`} />;

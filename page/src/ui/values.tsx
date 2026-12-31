@@ -87,7 +87,7 @@ export function speedText(app: App): string {
   const [x = 0, , turn = 0] = info.max_speed ?? [];
   const [vx = 0, vy = 0, w = 0] = state.status === 'moving' ? (state.wish?.velocity ?? []) : [];
   if (w && !vx && !vy) return `${Math.abs(deg(w))} of ${deg(turn)} deg/s`;
-  return `${Math.round(Math.hypot(vx, vy) * 1000)} of ${Math.round(x * 1000)} mm/s`;
+  return `${Number(Math.hypot(vx, vy).toFixed(3))} of ${x} m/s`;
 }
 export const tiltText = (app: App) => {
   const { state, view } = app;
@@ -173,14 +173,14 @@ export function usePartRows(): PartRow[] {
       to: '/lidar',
       part: 'lidar',
     });
-  rows.push({ topic: 'tilt', name: 'Tilt', value: tiltText(app), level: level(['tilt']), to: '/settings/check' });
+  rows.push({ topic: 'tilt', name: 'Tilt', value: tiltText(app), level: level(['tilt']), to: '/sensors' });
   if (info.battery)
     rows.push({
       topic: 'battery',
       name: 'Battery',
       value: batteryText(app, true),
       level: level(['battery']),
-      to: '/settings/check',
+      to: '/sensors',
     });
   const heat = computer?.temperature;
   rows.push({
@@ -200,7 +200,7 @@ export function usePartRows(): PartRow[] {
       name: 'Network',
       value: blind(view) || !computer ? NONE : view.weak ? 'Weak' : networkText(computer.network),
       level: level(['network']),
-      to: '/settings/check',
+      to: '/sensors',
     });
   return rows;
 }
@@ -266,6 +266,19 @@ function Explain({ topic }: { topic: Topic }) {
 const BODY: Topic[] = ['legs', 'limb', 'tilt', 'battery', 'speed'];
 type About = [title: string, value: string, what?: ReactNode, how?: string, to?: string, name?: string];
 const CHECK = ['/settings/check', 'System check'] as const;
+const SENSORS = ['/sensors', 'Sensors'] as const;
+/** By the word in the bar. What is missing here is a movement. */
+const STATES: Record<string, string> = {
+  'Motors off': 'The robot lies on its belly, and its joints move freely.',
+  'Motors on': 'The motors hold the joints, but the robot does not stand.',
+  Standing: 'The motors are on and hold the robot up.',
+  'Stopping...': 'The robot comes to rest. Its motors stay on.',
+  'Cooling down': 'A servo got too hot. The robot can stand up again when it has cooled.',
+  'Battery empty': 'The robot does not stand up before its battery is charged.',
+  'Servo power off': 'The control board runs, but the servos have no power.',
+  'Control board silent': 'The control board does not answer.',
+  'No data': 'The control board does not answer.',
+};
 function useAbout(topic: Topic): About {
   const app = useApp();
   const { view, state, info, faultList, recorder } = app;
@@ -276,9 +289,10 @@ function useAbout(topic: Topic): About {
   const limits = info.battery;
   switch (topic) {
     case 'state': {
-      const why = state?.status !== 'stopped' ? '' : isDown(state) ? "Motors are off. The robot can't stand up until you clear the stop."
+      const word = stateWords(view)[1];
+      const why = state?.status !== 'stopped' ? (STATES[word] ?? 'The robot moves. STOP halts it.') : isDown(state) ? "Motors are off. The robot can't stand up until you clear the stop."
         : "Motors are on. The robot can't move until you clear the stop. It lies down by itself if a motor overheats or the battery runs low."; // prettier-ignore
-      return ['State', stateWords(view)[1], why, 'Updated 10 times a second.', ...CHECK];
+      return ['State', word, why, 'Updated 10 times a second.', ...CHECK];
     }
     case 'who':
       return [
@@ -356,16 +370,16 @@ function useAbout(topic: Topic): About {
         state?.tilt ? tiltWords(state.tilt) : NONE,
         `How far the body leans. The robot stops past ${deg(info.max_tilt)} deg.`,
         `Worked out from the motion sensor on the control board. ${ago(0.1)}`,
-        ...CHECK,
+        ...SENSORS,
       ];
     case 'battery':
       return [
         'Battery',
         batteryText(app, true),
         limits &&
-          `${state?.battery.charge === undefined ? '' : 'About what is left, worked out from the voltage. '}Walking stops at ${limits.refuse_walk.toFixed(1)} V. The robot lies down at ${limits.lie_down.toFixed(1)} V.`,
+          `${state?.battery.charge === undefined ? '' : 'About what is left, worked out from the voltage. '}Walking stops at ${limits.refuse_walk.toFixed(1)} V. The robot lies down at ${limits.lie_down.toFixed(1)} V.${limits.warning === undefined ? '' : ` It warns below ${limits.warning}%; change that under Settings, Robot settings.`}`,
         `At 0% the robot must lie down. The percentage follows slowly, so that it stays calm while the robot walks. The voltage is averaged over 10 s. ${ago(now - (state?.battery.taken ?? 0))}`,
-        ...CHECK,
+        ...SENSORS,
       ];
     case 'computer': {
       if (!computer) return ['Computer', NONE];
@@ -387,7 +401,7 @@ function useAbout(topic: Topic): About {
           ? `How well the robot receives the Wi-Fi network ${computer.network.name}${computer.network.signal === undefined ? '' : `: ${computer.network.signal} dBm. Nearer to 0 is stronger; below -75 is weak`}.`
           : 'How the robot is connected.',
         'Read every 2 s.',
-        ...CHECK,
+        ...SENSORS,
       ];
     case 'speed':
       return [

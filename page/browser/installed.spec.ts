@@ -112,7 +112,7 @@ test('a servo, a sensor and the meters are there again after a reload and after 
   for (const [path, heading] of [
     ['/arm/gripper', 'Servo 24, gripper'],
     ['/sensors/scan', 'Lidar'],
-    ['/computer', 'Jetson Nano'],
+    ['/computer', 'Computer'],
   ] as const) {
     const there = async () => {
       await expect(page.getByRole('main').getByRole('heading', { name: heading }).first()).toBeVisible();

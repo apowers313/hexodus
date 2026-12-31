@@ -41,8 +41,9 @@ export function Home() {
   return (
     <div className="home">
       <div className="left">
+        <NextStep />
         {warm && (
-          <div>
+          <div className="keys">
             <Seg
               label="What the drawing shows"
               now={choices.home}
@@ -52,10 +53,10 @@ export function Home() {
                 { value: 'heat', text: 'Temperatures' },
               ]}
             />
+            {choices.home === 'heat' && <span className="soft">Degrees Celsius</span>}
           </div>
         )}
         {warm && choices.home === 'heat' ? <Temperatures /> : <BodyPicture lit={lit} setLit={setLit} />}
-        <NextStep />
       </div>
       <div className="right">
         <FinishSetup />

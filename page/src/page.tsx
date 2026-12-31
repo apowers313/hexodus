@@ -12,7 +12,7 @@ import {
 import type { SessionInfo } from './contract/http.ts';
 import { api, Refused } from './robot/api.ts';
 import { begin, type Session } from './robot/session.ts';
-import { lost, refusal } from './robot/words.ts';
+import { jointOf, lost, refusal } from './robot/words.ts';
 import { Camera } from './screens/camera.tsx';
 import { ComputerScreen } from './screens/computer.tsx';
 import { Drive } from './screens/drive.tsx';
@@ -24,11 +24,11 @@ import { Faults, Log } from './screens/lists.tsx';
 import { Media } from './screens/media.tsx';
 import { SensorScreen } from './screens/sensor.tsx';
 import { Sensors } from './screens/sensors.tsx';
-import { Settings } from './screens/settings.tsx';
+import { Settings, TABS } from './screens/settings.tsx';
 import { SetupClosed, SetUp } from './screens/set-up.tsx';
 import { FirstUse, SignIn } from './screens/sign-in.tsx';
 import { type App, AppContext, type Choices, type Pop, useApp } from './ui/app.ts';
-import { Button } from './ui/buttons.tsx';
+import { Button, Open } from './ui/buttons.tsx';
 import { KEEP_OPEN } from './ui/banner.tsx';
 import { Controls } from './ui/controls.ts';
 import { Frame, PopOver } from './ui/frame.tsx';
@@ -121,14 +121,15 @@ function usePath(): [string, (to: string) => void] {
   );
   const go = useCallback((to: string) => {
     if (to === location.pathname) return;
-    // choosing another servo is no step: Back leaves the screen, and does not go through every servo looked at
-    const screen = /^\/(?:legs|arm)(?=\/)/.exec(to)?.[0];
+    // choosing another servo or picture is no step: Back leaves the screen, and does not go through all that were looked at
+    const screen = /^\/(?:legs|arm|media)(?=\/)/.exec(to)?.[0];
     if (screen && location.pathname.startsWith(screen)) history.replaceState(null, '', to);
     else history.pushState(null, '', to);
     dispatchEvent(new PopStateEvent('popstate'));
   }, []);
   return [path, go];
 }
+const SCREENS = ['', 'drive', 'camera', 'arm', 'limb', 'legs', 'lidar', 'sensors', 'media', 'faults', 'log', 'settings', 'computer']; // prettier-ignore
 function Screen({ path }: { path: string }) {
   const { info } = useApp();
   const [, screen = '', rest = ''] = path.split('/');
@@ -142,8 +143,18 @@ function Screen({ path }: { path: string }) {
           ? 'This robot has no camera'
           : screen === 'lidar' && !scannerOf(info)
             ? 'This robot has no lidar'
-            : '';
-  if (lacks) return <p className="noscan">{lacks}</p>;
+            : ['legs', 'arm', 'limb'].includes(screen) && rest && !jointOf(info, rest)
+              ? 'This robot has no such servo'
+              : !SCREENS.includes(screen) || (screen === 'settings' && !TABS.some(([tab]) => tab === rest))
+                ? 'This robot has no such page'
+                : '';
+  if (lacks)
+    return (
+      <div className="noscan">
+        <p>{lacks}</p>
+        <Open to="/">Home</Open>
+      </div>
+    );
   switch (screen) {
     case 'drive':
       return <Drive />;
@@ -159,7 +170,7 @@ function Screen({ path }: { path: string }) {
     case 'sensors':
       return rest ? <SensorScreen key={rest} name={rest} /> : <Sensors />;
     case 'media':
-      return <Media key={rest} name={rest} />;
+      return <Media name={rest} />;
     case 'faults':
       return <Faults />;
     case 'log':

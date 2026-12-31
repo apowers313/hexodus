@@ -45,29 +45,23 @@ test('a click on a servo in the drawing of Home opens it', async ({ page, open }
   await expect(page.getByRole('heading', { name: 'Servo 1, left front knee' })).toBeVisible();
 });
 
-test('the middle of the folded arm opens the arm, and the end of the camera over it the camera', async ({
+test('the camera over the folded arm opens the camera, and the arm in front of and behind it the arm', async ({
   page,
   open,
 }) => {
   await open('/', 'lying');
   const current = page.getByRole('navigation', { name: 'Screens' }).locator('[aria-current]');
-  const middle = async (part: string) => {
-    const box = await page
-      .locator('.bodybox .part')
-      .filter({ has: page.locator(part) })
-      .last()
-      .boundingBox();
-    if (!box) throw new Error(`${part} is not drawn`);
-    return { ...box, cx: box.x + box.width / 2, cy: box.y + box.height / 2 };
-  };
-  const arm = await middle('.turn');
-  const camera = await middle('.cbody');
-  expect(Math.abs(arm.cy - camera.cy)).toBeLessThan(camera.height); // the camera is in the way
-  await page.mouse.click(arm.cx, arm.cy);
+  const camera = await page.locator('.bodybox .cbody').boundingBox();
+  const arm = await page.locator('.bodybox').getByRole('button', { name: 'Arm' }).boundingBox();
+  if (!camera || !arm) throw new Error('not drawn');
+  for (const share of [0.1, 0.5, 0.9]) {
+    await page.mouse.click(camera.x + camera.width * share, camera.y + camera.height / 2);
+    await expect(current).toHaveText('Camera');
+    await page.goBack();
+  }
+  expect(arm.y + arm.height - camera.y - camera.height).toBeGreaterThan(24);
+  await page.mouse.click(arm.x + arm.width / 2, arm.y + arm.height - 8);
   await expect(current).toHaveText('Arm');
-  await page.goBack();
-  await page.mouse.click(camera.x + 8, camera.cy);
-  await expect(current).toHaveText('Camera');
   await page.goBack();
   await page.locator('.bodybox').getByRole('button', { name: 'Lidar' }).click();
   await expect(current).toHaveText('Lidar');
@@ -87,7 +81,7 @@ test('the arrow keys reach every part and every servo', async ({ page, open }) =
   }
   expect([...reached].filter((name) => name.startsWith('Servo '))).toHaveLength(18);
   expect([...reached].filter((name) => !name.startsWith('Servo ') && name.endsWith(' leg'))).toHaveLength(6);
-  expect([...reached].slice(-3)).toEqual(['Lidar', 'Camera', 'Arm']);
+  expect([...reached].slice(-3)).toEqual(['Lidar', 'Arm', 'Camera']);
   expect(await now()).toBe('Left front leg');
   await page.keyboard.press('ArrowDown'); // the next part, not the next servo
   expect(await now()).toBe('Left middle leg');

@@ -36,14 +36,11 @@ function entries(app: App): [name: string, path: string][] {
 }
 function NavItems() {
   const app = useApp();
-  const here = `/${app.path.split('/')[1] ?? ''}`;
+  const first = `/${app.path.split('/')[1] ?? ''}`;
+  const here =
+    first === '/limb' ? '/arm' : first === '/computer' ? '/sensors' : first === '/sensors' ? app.path : first;
   return entries(app).map(([name, to]) => (
-    <button
-      type="button"
-      key={to}
-      aria-current={(here === '/limb' ? '/arm' : here === '/sensors' ? app.path : here) === to ? 'page' : undefined}
-      onClick={() => app.go(to)}
-    >
+    <button type="button" key={to} aria-current={here === to ? 'page' : undefined} onClick={() => app.go(to)}>
       {name}
     </button>
   ));
@@ -99,7 +96,6 @@ function Bar({ menu }: { menu: boolean }) {
 }
 const Menu = () => (
   <>
-    <h2>Menu</h2>
     <div className="menulist">
       <NavItems />
     </div>
@@ -237,9 +233,10 @@ export function Frame({ children, start = false }: { children: ReactNode; start?
     root.frame = start ? 'start' : 'full';
     root.dead = dead ? 'yes' : '';
   }, [open, start, dead]);
+  const screen = path.startsWith('/media/') ? '/media' : path; // another picture leaves the long list where it is
   useEffect(() => {
     main.current?.scrollTo(0, 0);
-  }, [path]);
+  }, [screen]);
   // When the control that had the keyboard is gone, the next step gets it, but nothing that moves the robot; not after a mouse click, which leaves it nowhere.
   const had = useRef<Element | null>(null);
   useEffect(() => {

@@ -4,7 +4,8 @@ import { type ReactNode, useEffect, useSyncExternalStore } from 'react';
 import type { Path } from '../robot/live.ts';
 import { looksAside } from '../robot/hand.ts';
 import { floorInView, lookDown, measured, poseNow, poseTitle } from '../robot/moves.ts';
-import { bodyUnknown, deg, readable } from '../robot/words.ts';
+import type { RobotInfo } from '../contract/http.ts';
+import { bodyUnknown, deg } from '../robot/words.ts';
 import { type Action, ready, slow, useApp } from './app.ts';
 import { LieButton } from './banner.tsx';
 import { Seg, Switch } from './buttons.tsx';
@@ -258,7 +259,7 @@ export function Strip() {
 
 const ROWS = ['7890-', 'qwertyuiop', 'asdfghjkl', 'xnm'].map((row) => row.split(''));
 const NAMES: Record<string, string> = { 'body-level': 'Level the body', 'grip-open': 'Open the gripper', 'grip-close': 'Close the gripper' }; // prettier-ignore
-export function allKeys(info: Parameters<typeof digitOf>[0]) {
+export function allKeys(info: RobotInfo) {
   const goes = new Map([
     ...Object.entries(GOES).map(([id, key]) => [key, id] as const),
     ...Object.keys(info.poses).map((pose) => [digitOf(info, pose), goPose(pose)] as const),
@@ -271,7 +272,7 @@ export function allKeys(info: Parameters<typeof digitOf>[0]) {
     return (
       <span key={key} className={`kc ${kind}`}>
         <Key name={key} />
-        {ACTS[id]?.name ?? NAMES[id] ?? readable(id.slice(3))}
+        {ACTS[id]?.name ?? NAMES[id] ?? poseTitle(info, id.slice(3))}
       </span>
     );
   };
