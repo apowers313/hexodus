@@ -12,6 +12,7 @@ The first release, 0.1.0.
 - Walking, a limb with gripper, and own gaits.
 - A web page to drive, see and update the robot.
 - Nothing has to be calibrated. A calibration on the page is there for repairs.
+- Pictures and videos are kept on the robot. The page takes them, shows them in one list, plays, downloads and deletes them; programs and the assistant can take them too. A video lasts as long as you choose, or until you end it, and goes on when the page is closed. Pictures that an earlier version kept in the browser no longer appear.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - Updates that go back by themselves when the new release does not work.
