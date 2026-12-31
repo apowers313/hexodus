@@ -16,9 +16,10 @@ from rospider_os.motion.geometry import Array, Legs
 
 TOOTH = 2 * math.pi / 25  # radians: the output shaft of these servos has 25 teeth
 TRIED = TOOTH * np.array([-1.0, 1.0])  # not two: a knee two teeth off looks like an upper leg one tooth off
-LEAST_AWAY = 0.010  # meters, root of the sum of squares over all touches: below this the feet agree
+LEAST_AWAY = 0.008  # meters, root of the sum of squares over all touches: below this the feet agree
 EXPLAINS = 0.6  # what is left must be less than this part, or a single joint is not the reason
 UNSURE = 1.5  # the other way must leave so many times more, or nobody knows which way the horn is off
+MIDDLE = 0.02  # meters
 NOWHERE = 0.05  # meters, for a stand that is impossible
 
 
@@ -44,9 +45,11 @@ def _heights(feet: Array, leg: int) -> Array:
 
     The floor is the plane through three of the other feet that has none of the others below it, and the middle of the
     body above their triangle. So a leg that is too short may hang in the air, and one that is too long tips the body.
+    Where the middle of the weight is, is known to MIDDLE only. Near an edge the body may stand on either side of it; then
+    the side counts that puts the foot nearer to the floor.
     """
     others = [i for i in range(feet.shape[1]) if i != leg]
-    best, height = np.full(len(feet), -math.inf), np.full(len(feet), NOWHERE)
+    height = np.full(len(feet), NOWHERE)
     for trio in itertools.combinations(others, 3):
         a, b, c = (feet[:, i] for i in trio)
         up = np.cross(b - a, c - a)
@@ -59,9 +62,9 @@ def _heights(feet: Array, leg: int) -> Array:
             edge = q - p
             way = (edge[:, 0] * -p[:, 1] - edge[:, 1] * -p[:, 0]) * turn
             inside = np.minimum(inside, way / np.maximum(np.hypot(edge[:, 0], edge[:, 1]), 1e-9))
-        fits = (above[:, others].min(1) > -1e-4) & (inside > best)
-        best, height = np.where(fits, inside, best), np.where(fits, above[:, leg], height)
-    return np.where(best > -0.02, height, NOWHERE)
+        fits = (above[:, others].min(1) > -1e-4) & (inside > -MIDDLE)
+        height = np.where(fits & (np.abs(above[:, leg]) < np.abs(height)), above[:, leg], height)
+    return height
 
 
 def judge(legs: Legs, touches: Sequence[Touch]) -> Verdict:
