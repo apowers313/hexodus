@@ -144,6 +144,15 @@ def test_waiting_for_the_lock_counts_as_late(plain: Hardware) -> None:
     until(lambda: plain.late > 0.25)
 
 
+def test_a_fault_lasts_as_long_as_it_was_given_also_when_the_computer_is_late(plain: Hardware) -> None:
+    with plain.lock:  # so the thread of the hardware cannot run
+        plain.fault("supply-off")
+        begun = plain.board.now
+        time.sleep(0.05)
+        plain.clear("supply-off")
+        assert plain.board.now - begun >= 0.05
+
+
 def test_body_lidar_and_camera_together(tmp_path: Path) -> None:
     hardware = Hardware(ROBOT, URDF, JOINED, tmp_path)
     hardware.start()

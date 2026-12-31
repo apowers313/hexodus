@@ -213,6 +213,8 @@ class Hardware:
     def _change(self, name: str, joint: str, on: bool) -> None:
         i = self.check(name, joint)
         with self.lock:
+            if self._thread.is_alive():
+                self._step()  # it happens now, also when that thread is late
             self._apply(name, i, on)
 
     def _apply(self, name: str, i: int, on: bool) -> None:
