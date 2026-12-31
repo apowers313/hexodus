@@ -333,6 +333,72 @@
      "title": "StopRecord",
      "type": "object"
     },
+    "Until": {
+     "additionalProperties": false,
+     "description": "Where a walk ends by itself. The walking program decides that; a new walk has a new number.",
+     "properties": {
+      "number": {
+       "maximum": 9007199254740991,
+       "minimum": 0,
+       "title": "Number",
+       "type": "integer"
+      },
+      "unit": {
+       "enum": [
+        "meters",
+        "radians",
+        "steps"
+       ],
+       "title": "Unit",
+       "type": "string"
+      },
+      "amount": {
+       "exclusiveMinimum": 0,
+       "title": "Amount",
+       "type": "number"
+      }
+     },
+     "required": [
+      "number",
+      "unit",
+      "amount"
+     ],
+     "title": "Until",
+     "type": "object"
+    },
+    "Walked": {
+     "additionalProperties": false,
+     "description": "How far the walk with this number is, by calculation: a foot that slips is not noticed.",
+     "properties": {
+      "number": {
+       "maximum": 9007199254740991,
+       "minimum": 0,
+       "title": "Number",
+       "type": "integer"
+      },
+      "gone": {
+       "minimum": 0,
+       "title": "Gone",
+       "type": "number"
+      },
+      "reached": {
+       "title": "Reached",
+       "type": "boolean"
+      },
+      "done": {
+       "title": "Done",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "number",
+      "gone",
+      "reached",
+      "done"
+     ],
+     "title": "Walked",
+     "type": "object"
+    },
     "Warn": {
      "properties": {
       "code": {
@@ -392,6 +458,10 @@
       "within": {
        "title": "Within",
        "type": "number"
+      },
+      "until": {
+       "$ref": "#/$defs/Until",
+       "default": null
       }
      },
      "required": [
@@ -587,6 +657,10 @@
      ],
      "title": "Moved",
      "type": "array"
+    },
+    "walked": {
+     "$ref": "#/$defs/Walked",
+     "default": null
     },
     "gripped": {
      "title": "Gripped",

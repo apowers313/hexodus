@@ -3516,6 +3516,9 @@
       "minItems": 3,
       "title": "Moved"
      },
+     "walked": {
+      "$ref": "#/components/schemas/Walked"
+     },
      "gripped": {
       "type": "boolean",
       "title": "Gripped"
@@ -3822,6 +3825,39 @@
     "title": "TiltCalibration",
     "type": "object"
    },
+   "Until": {
+    "properties": {
+     "number": {
+      "type": "integer",
+      "maximum": 9007199254740991.0,
+      "minimum": 0.0,
+      "title": "Number"
+     },
+     "unit": {
+      "type": "string",
+      "enum": [
+       "meters",
+       "radians",
+       "steps"
+      ],
+      "title": "Unit"
+     },
+     "amount": {
+      "type": "number",
+      "exclusiveMinimum": 0.0,
+      "title": "Amount"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "number",
+     "unit",
+     "amount"
+    ],
+    "title": "Until",
+    "description": "Where a walk ends by itself. The walking program decides that; a new walk has a new number."
+   },
    "UpdateResult": {
     "properties": {
      "t": {
@@ -4002,6 +4038,39 @@
     "title": "VideoState",
     "description": "GET video, and the answer of POST video and POST video/end."
    },
+   "Walked": {
+    "properties": {
+     "number": {
+      "type": "integer",
+      "maximum": 9007199254740991.0,
+      "minimum": 0.0,
+      "title": "Number"
+     },
+     "gone": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Gone"
+     },
+     "reached": {
+      "type": "boolean",
+      "title": "Reached"
+     },
+     "done": {
+      "type": "boolean",
+      "title": "Done"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "number",
+     "gone",
+     "reached",
+     "done"
+    ],
+    "title": "Walked",
+    "description": "How far the walk with this number is, by calculation: a foot that slips is not noticed."
+   },
    "Warn": {
     "properties": {
      "code": {
@@ -4110,6 +4179,9 @@
      "within": {
       "type": "number",
       "title": "Within"
+     },
+     "until": {
+      "$ref": "#/components/schemas/Until"
      }
     },
     "type": "object",

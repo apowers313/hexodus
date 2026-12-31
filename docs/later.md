@@ -66,9 +66,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - A stop to hold in the hand that needs no network: every button of the wireless gamepad stops, none drives. Try first, on a stand, whether the control board itself reacts to the gamepad.
 - Build a release for the Jetson on another computer or at GitHub, so that the robot need not run for it.
 - Build only our own programs anew for a quick trial, without the packages of Ubuntu.
-- Walk a distance, turn by an angle, and walk a number of steps, beside walking for a time. In the Python library, and from there for ROS and the assistant.
-  - Distance and angle first: the time follows from the speed. The answer says how far the robot went by calculation; a foot that slips is not noticed.
-  - One step means that every leg has moved once. The walking program has to count, and to come to rest after the last one.
 - **Media** renews its list by itself when another page or a program has added a picture.
 - More meters, each left out for a reason:
   - Memory that the GPU uses: only the administrator may read it, and it is part of the computer's memory.

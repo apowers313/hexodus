@@ -15,7 +15,8 @@ import numpy as np
 from rospider_os import clock, messages, paths, settings
 from rospider_os.messages import guard
 from rospider_os.motion import gaits
-from rospider_os.motion.interface import Body, LastPlan, MotionSettings, Observation, Plan, Wish
+from rospider_os.motion.interface import Body, LastPlan, MotionSettings, Observation, Plan, Until, Wish
+from rospider_os.motion.order import Order
 from rospider_os.motion.rules import Rules
 from rospider_os.robotfile import RobotDescription
 from rospider_os.transport import BlockingLines, notify
@@ -36,6 +37,7 @@ class Program:
 
     def __init__(self, lines: BlockingLines, body: Body, robot: RobotDescription) -> None:
         self._lines, self._body, self._robot, self._rules = lines, body, robot, Rules(robot)
+        self._order = Order(robot)
         self._fresh, self._collected = True, clock.now()  # fresh: reset() comes before the next plan
         self._said = ""
 
@@ -72,18 +74,28 @@ class Program:
         now = _observation(message)
         if self._fresh:
             self._body.reset(now)
+            self._order.reset()
             self._fresh = False
         if message.last_plan.used == "refused":
             why = f"{message.last_plan.error} {message.last_plan.joint or ''}".strip()
             if why != self._said:
                 log.warning("The guard refused a plan: %s", why)
             self._said = why
-        plan = self._body.plan(now, _wish(message.wish), message.end_by)
+        plan = self._body.plan(now, self._order.wish(now, _wish(message.wish)), message.end_by)
+        self._order.planned(now, plan)
         self._lines.send(self._message(plan, message.round + 1, message.lease).to_line())
         return not plan.done
 
     def _message(self, plan: Plan, round_: int, lease: str) -> guard.Plan:
         x, y, turn = (round(float(part), 5) for part in plan.velocity_estimate)
+        order, walked = self._order, None
+        if order.until:
+            walked = {
+                "number": order.until.number,
+                "gone": round(float(order.gone), 5),
+                "reached": bool(order.reached),
+                "done": bool(order.done),
+            }
         return guard.Plan.model_validate(
             {
                 "t": "plan",
@@ -100,6 +112,7 @@ class Program:
                 "done": bool(plan.done),
                 "gripped": bool(plan.gripped),
             }
+            | ({"walked": walked} if walked else {})
         )
 
 
@@ -124,7 +137,8 @@ def _wish(wish: guard.WishInForce) -> Wish:
     height, roll, pitch = (
         math.nan if part is None else part for part in (wish.pose.height, wish.pose.roll, wish.pose.pitch)
     )
-    return Wish(wish.velocity, (height, roll, pitch), wish.joints, wish.within)
+    until = Until(wish.until.number, wish.until.unit, wish.until.amount) if wish.until else None
+    return Wish(wish.velocity, (height, roll, pitch), wish.joints, wish.within, until)
 
 
 def _end(_number: int, _frame: FrameType | None) -> None:

@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import math
 import signal
 import socket
 import subprocess
@@ -16,7 +17,8 @@ import numpy as np
 import pytest
 
 from patience import HANG, until
-from rospider_client import Robot, Stopped
+from rospider_client import ControlLost, Moved, Robot, Stopped
+from rospider_client.order import seen_from
 from rospider_os import paths, settings
 from rospider_os.messages import parse
 from rospider_os.motion.rules import Rules
@@ -201,6 +203,90 @@ def test_it_walks_and_stops_on_the_simulated_robot() -> None:
         until(lambda: robot.witness.state["status"] == "stopped")
         counters = robot.witness.state["counters"]
         assert counters["plans_refused"] == 0
+
+
+def _seen(start: tuple[float, float, float], end: tuple[float, float, float]) -> tuple[float, float, float]:
+    x, y, turned = seen_from(start, end)
+    return x, y, math.remainder(turned, 2 * math.pi)
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
+def test_walks_that_end_by_themselves_on_the_simulated_robot() -> None:
+    """By calculation they end within half a round of the goal. The simulated body slips a little: it came 0 to 7 %
+    less far, and turned by up to 3 degrees on straight ways."""
+    with Simulation() as robot, Robot(robot.address, robot.key) as client:
+        world = robot.hardware.body
+        assert isinstance(world, World)
+
+        def place() -> tuple[float, float, float]:
+            with robot.hardware.lock:
+                (x, y, _), _, _, turned = world.place()
+            return float(x), float(y), float(turned)
+
+        def walk(velocity: tuple[float, float, float], **end: Any) -> Moved:
+            before = place()
+            moved = control.walk(*velocity, **end)
+            assert client.state().status == "ready"
+            went = _seen(before, place())
+            print(velocity, end, "calculated", moved.estimated, "simulated", went)
+            assert went[:2] == pytest.approx(moved.estimated[:2], abs=0.04)
+            assert went[2] == pytest.approx(moved.estimated[2], abs=0.12)
+            return moved
+
+        with client.control("test") as control:
+            control.arm()
+            control.stand()
+            for velocity, meters in (
+                ((0.15, 0.0, 0.0), 0.5), ((-0.15, 0.0, 0.0), 0.5), ((0.05, 0.0, 0.0), 0.2), ((0.0, 0.1, 0.0), 0.3),
+                ((0.0, -0.1, 0.0), 0.3), ((0.08, 0.05, 0.0), 0.3), ((0.1, 0.0, 0.3), 0.4),
+            ):  # fmt: skip
+                moved = walk(velocity, meters=meters)
+                assert moved.estimated == pytest.approx(moved.commanded, abs=0.004)
+            for turn in (0.5, -0.5):
+                moved = walk((0.0, 0.0, turn), radians=math.pi / 2)
+                assert moved.estimated == pytest.approx((0, 0, math.copysign(math.pi / 2, turn)), abs=0.012)
+            for steps in (1, 2, 5):
+                lengths = walk((0.15, 0.0, 0.0), steps=steps).estimated[0]
+                assert robot.witness.state["walked"]["gone"] == steps
+                assert 0.05 * steps < lengths < 0.15 * steps
+        assert robot.witness.state["counters"]["plans_refused"] == 0
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
+@pytest.mark.parametrize("why", ["stop", "control given back", "program closed"])
+def test_a_walk_of_a_distance_that_ends_in_the_middle(why: str) -> None:
+    with Simulation() as robot, Robot(robot.address, robot.key) as client, client.control("test") as control:
+        world = robot.hardware.body
+        assert isinstance(world, World)
+        control.arm()
+        control.stand()
+
+        def interrupt() -> None:
+            until(lambda: robot.witness.state.get("walked", {}).get("gone", 0) > 0.1)
+            if why == "stop":
+                client.stop("a cat")
+            elif why == "control given back":
+                control.release()
+            else:
+                client.close()
+
+        with robot.hardware.lock:
+            before = world.place()[0][0]
+        meddler = threading.Thread(target=interrupt)
+        meddler.start()
+        with pytest.raises(Stopped if why == "stop" else ControlLost, match="of 3 meters far, by calculation") as ended:
+            control.walk(forward=0.15, meters=3)
+        meddler.join()
+        until(lambda: robot.witness.state["status"] in ("stopped", "watching"))
+        assert ended.value.moved is not None
+        assert 0.09 < ended.value.moved[0] < 2.9
+        with robot.hardware.lock:
+            went = world.place()[0][0] - before
+        assert went == pytest.approx(robot.witness.state["moved"][0], abs=0.05)
+        # What was told is a little less: it does not hold the way of coming to rest.
+        assert -0.005 < robot.witness.state["moved"][0] - ended.value.moved[0] < 0.06
 
 
 def _stopped(client: Robot, seconds: float, moves: Callable[[], object], robot: Simulation) -> None:

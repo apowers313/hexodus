@@ -2,6 +2,7 @@
 
 import contextlib
 import functools
+import itertools
 import math
 import threading
 import time
@@ -13,6 +14,7 @@ from rospider_client import model
 from rospider_client.errors import ConnectionLost, ControlLost, HeldByOther, OutOfLimits, Refused, RobotError
 from rospider_client.link import Lease, Link, find_address, find_key
 from rospider_client.model import Computer, Description, Event, Media, Moved, State, Velocity
+from rospider_client.order import Unit, seen_from, walk_end, walk_rate, way
 from rospider_client.own_body import OwnBody
 from rospider_client.path import WITHIN, JointPath, check_joints, shortest
 from rospider_client.sensors import Camera, Lidar, Sensor
@@ -235,6 +237,7 @@ class Control:
     def __init__(self, robot: Robot, link: Link, lease: Lease, announced: bool = False) -> None:
         self._robot, self._link, self._lease, self._announced = robot, link, lease, announced
         self._moving = threading.Lock()
+        self._orders = itertools.count(1)
 
     def __enter__(self) -> Self:
         return self
@@ -284,16 +287,74 @@ class Control:
             begun = self._link.request({"t": "lie_down"}, SLOW_ANSWER, self._lease)["now"]
             finish()
 
-    def walk(self, forward: float = 0, left: float = 0, turn: float = 0, *, seconds: float) -> Moved:
-        """Walks for that time, then comes to rest. seconds=0: only comes to rest, and keeps control."""
+    def walk(
+        self,
+        forward: float = 0,
+        left: float = 0,
+        turn: float = 0,
+        *,
+        seconds: float | None = None,
+        meters: float | None = None,
+        radians: float | None = None,
+        steps: int | None = None,
+    ) -> Moved:
+        """Walks for that time, that far, by that angle or that many steps, then comes to rest. Give one of the four.
+
+        A step: every leg has moved once. seconds=0: only comes to rest, and keeps control.
+        Where it went is calculated from the movement of the legs: feet that slip are not noticed.
+        A walk that ends early raises; `moved` of the error says how far it came."""
+        speeds = (float(forward), float(left), float(turn))
+        going: Wish = {"velocity": list(speeds)}
+        ends: dict[Unit, float | None] = {"meters": meters, "radians": radians, "steps": steps}
+        if any(end is not None for end in ends.values()):
+            if seconds is not None:
+                raise ValueError("Say where the walk ends with one of seconds, meters, radians, steps, not with two")
+            return self._walk_until(going, *walk_end(speeds, ends, self._robot.description.max_speed or (0, 0, 0)))
+        if seconds is None:
+            raise ValueError("Say where the walk ends: with seconds, meters, radians or steps")
         _check_time(seconds)
-        going: Wish = {"velocity": [float(forward), float(left), float(turn)]}
-        with self._movement(self._rest):
-            before = self._link.state["moved"]
+        with self._movement(self._rest), self._telling() as before:
             if self._announced and seconds > 0:
                 self._begin(going)
             commanded, speed = self._play(lambda t: going if t < seconds else {}, seconds)
-            return Moved(commanded, _seen_from(before, self._link.state["moved"]), speed)
+            return Moved(commanded, seen_from(before, self._link.state["moved"]), speed)
+
+    def _walk_until(self, going: Wish, unit: str, amount: float) -> Moved:
+        """The walking program ends it. Here the wish is only repeated until that says so."""
+        number = next(self._orders)
+        going["until"] = {"number": number, "unit": unit, "amount": amount}
+
+        def over() -> bool:
+            state = self._link.state
+            return state.get("walked", {}).get("number") == number and state["walked"]["done"] and self._at_rest(begun)
+
+        with self._movement(self._rest), self._telling(number, unit, amount) as before:
+            answer = self._wish(going)
+            begun, speed = answer["now"], Velocity(*answer["velocity"])
+            while not self._link.wait(over, PERIOD, self._lease):
+                self._wish(going)
+            walked, moved = self._link.state["walked"], self._link.state["moved"]
+            self._settle({})
+            if not walked["reached"]:
+                raise RobotError("The walk ended before its goal.", "walk_ended")
+            estimated = seen_from(before, moved)
+            commanded = estimated if unit == "steps" else way(speed, amount / walk_rate(speed, unit))
+            return Moved(commanded, estimated, speed)
+
+    @contextlib.contextmanager
+    def _telling(self, number: int = 0, unit: str = "", amount: float = 0) -> Generator[Pose]:
+        """An error says how far the walk came. Gives the place from which that counts."""
+        before = self._link.state["moved"]
+        try:
+            yield before
+        except RobotError as error:
+            state = self._link.state
+            error.moved = seen_from(before, state["moved"])
+            walked = state.get("walked", {})
+            if walked.get("number") == number and number:
+                gone = f"{walked['gone']:.0f}" if unit == "steps" else f"{walked['gone']:.2f}"
+                error.args = (f"{error} It came {gone} of {amount:g} {unit} far, by calculation.",)
+            raise
 
     def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None:
         """Body height above the floor and tilt. Ctrl-C does not interrupt it; stop() does."""
@@ -449,9 +510,3 @@ def _check_time(seconds: float) -> None:
 def _one_line(reason: str) -> str:
     """As the robot takes a reason: printable, at most 200 characters."""
     return "".join(c if c.isprintable() else " " for c in reason)[:200]
-
-
-def _seen_from(start: Sequence[float], end: Sequence[float]) -> Pose:
-    dx, dy, turned = (b - a for a, b in zip(start, end, strict=True))
-    c, s = math.cos(start[2]), math.sin(start[2])
-    return (c * dx + s * dy, c * dy - s * dx, turned)

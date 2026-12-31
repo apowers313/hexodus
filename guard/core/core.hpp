@@ -108,6 +108,7 @@ class Core final : public EventSink {
     std::array<std::optional<double>, 3> pose;
     Angles joints;  // of the joints that may be moved directly
     double within = 0.1;
+    std::optional<Until> until;
     bool operator==(const WishInForce&) const = default;
   };
   enum class Playing : std::uint8_t { nothing, stand, lie_down, rest_limb, ending };
@@ -257,6 +258,7 @@ class Core final : public EventSink {
   bool gave_up_plans_ = false;
   bool played_ending_ = false;
   WishInForce wish_;
+  std::optional<Walked> walked_;
   std::optional<RoundNumber> wish_told_;  // the round in which motion heard of the present wish
   std::string settle_reason_;
   std::optional<Party> settle_by_;

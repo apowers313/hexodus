@@ -66,7 +66,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `stop` | `reason`? | |
 | `take` | `seen`, `from_other`?, `name`? | |
 | `visible` | `visible` | Page only: sent at the start, at each change, and at least once a second while no other message is sent. |
-| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`? | One wish for the whole robot, valid for half a second. |
+| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`? | One wish for the whole robot, valid for half a second. |
 
 ## WebSocket `/api/v1/live`: messages from the robot
 
@@ -76,7 +76,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `hello` | `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints`, `offsets`, `kind`, `name`, `interface` | |
 | `result` | `ok`, `lease`?, `velocity`?, `code`?, `joints`?, `drops`?, `error`?, `message`?, `part`?, `allowed`?, `holder`?, `reason`?, `by`? | |
 | `round` | `round` | Once a round to every connection that gets no `state`. |
-| `state` | `round`, `status`, `force`, `posture`, `supply`, `tilt`?, `playing`?, `holder`?, `last_end`?, `permission`?, `last_stop`?, `warnings`, `cannot`, `lie_down_in`?, `battery`, `imu`, `wish`?, `moved`, `gripped`, `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`, `gamepad`?, `counters`, `lost`? | |
+| `state` | `round`, `status`, `force`, `posture`, `supply`, `tilt`?, `playing`?, `holder`?, `last_end`?, `permission`?, `last_stop`?, `warnings`, `cannot`, `lie_down_in`?, `battery`, `imu`, `wish`?, `moved`, `walked`?, `gripped`, `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`, `gamepad`?, `counters`, `lost`? | |
 
 Every message to the robot also carries `t`, `v` (now 1) and, if you want an answer to it, `id`. Every message from the robot carries `t` and `now`.
 

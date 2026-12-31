@@ -16,6 +16,13 @@ struct WayPoint {
   double seconds = 0;  // from the start of the ending
   Angles angles;
 };
+// How far a walk with an end of its own is. The walking program says it; the guard only passes it on.
+struct Walked {
+  std::int64_t number = 0;  // of the order
+  double gone = 0;
+  bool reached = false, done = false;
+};
+
 struct Plan {
   RoundNumber round = 0;  // of `first`
   std::string lease;
@@ -23,6 +30,7 @@ struct Plan {
   std::vector<WayPoint> ending;
   std::array<double, 3> velocity{};  // what the body probably does
   bool done = false, gripped = false;
+  std::optional<Walked> walked{};
 };
 struct PlanFault {
   std::string_view check;  // a code of plan_check

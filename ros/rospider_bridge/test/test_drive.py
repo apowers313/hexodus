@@ -5,7 +5,7 @@ import math
 from typing import Any
 
 import pytest
-from rospider_bridge.drive import FRESH, REPEAT, Driver, Movement, Outcome, Tolerance
+from rospider_bridge.drive import FRESH, REPEAT, Driver, Movement, Outcome, Tolerance, Walk
 
 from rospider_client.path import JointPath
 from rospider_os import robotfile
@@ -261,5 +261,44 @@ def test_a_goal_that_names_no_limit_is_done_at_the_end_of_its_path(rounds: Round
         while not movement.done.done():
             rounds.next(measured=[None] * len(NAMES))
         assert movement.done.result() == Outcome()
+
+    asyncio.run(play())
+
+
+def walked(number: int, gone: float, done: bool) -> dict[str, Any]:
+    return {"number": number, "gone": gone, "reached": done, "done": done}
+
+
+def test_a_walk_goes_on_beside_a_path_and_a_pose(rounds: Rounds) -> None:
+    async def play() -> None:
+        walk, movement = (
+            Walk((0.1, 0.0, 0.0), "meters", 0.5, asyncio.get_running_loop().create_future()),
+            limb([(2.0, {"limb_yaw": 1.0})]),
+        )
+        rounds.driver.walk(walk)
+        rounds.driver.play("limb", movement)
+        rounds.driver.pose(Pose(height=0.09))
+        first = rounds.next(walked=walked(1, 0.5, True))  # of somebody's walk before
+        assert isinstance(first, Wish) and first.pose and first.joints and first.velocity == (0.1, 0.0, 0.0)
+        assert first.until and (first.until.unit, first.until.amount) == ("meters", 0.5)
+        for _ in range(30):  # longer than a cmd_vel would count
+            wish = rounds.next(status="moving", walked=walked(first.until.number, 0.2, False))
+            assert isinstance(wish, Wish) and wish.until == first.until and wish.seen == rounds.number
+        assert not walk.done.done() and walk.gone == 0.2
+        wish = rounds.next(walked=walked(first.until.number, 0.5, True))
+        assert walk.done.result() == Outcome()
+        assert isinstance(wish, Wish) and wish.velocity is None and wish.until is None and wish.joints
+
+    asyncio.run(play())
+
+
+def test_what_the_limb_cannot_do_does_not_end_a_walk(rounds: Rounds) -> None:
+    async def play() -> None:
+        walk = Walk((0.1, 0.0, 0.0), "steps", 2, asyncio.get_running_loop().create_future())
+        rounds.driver.walk(walk)
+        rounds.next(cannot={"joints": "too_hot"})
+        assert not walk.done.done()
+        rounds.next(cannot={"walk": "too_hot"})
+        assert walk.done.result().code == "too_hot"
 
     asyncio.run(play())

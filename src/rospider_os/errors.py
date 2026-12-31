@@ -45,6 +45,7 @@ ERRORS: Mapping[str, Error] = {
     "joint_moving": Error(409, "A joint without force still moves. Let it come to rest, then try again."),
     "on_trial": Error(409, "This release is on trial. The robot moves once the check has passed."),
     "wrong_posture": Error(409, "The robot is not in the right posture for that. Lie down or stand up first."),
+    "walk_ended": Error(409, "The walk ended before its goal."),
     "motors_on": Error(409, "The motors must be off for that. Lie down first."),
     "guard_silent": Error(503, "The safety program does not answer. Turn off the power switch if the robot moves."),
     # sensors

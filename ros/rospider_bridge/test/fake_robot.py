@@ -56,6 +56,8 @@ class FakeGuard:
         self.measured = dict.fromkeys(self.names, 0.0)
         self.taken = dict.fromkeys(self.names, clock.now())
         self.wish: g.Wish | None = None
+        self.walked: g.Walked | None = None
+        self.gives_up_at = math.inf  # of a walk with an end of its own: the gait cannot go on
         self._targets: dict[str, float] = {}
         self._until = self._heard = 0.0
         self._lines: Lines | None = None
@@ -187,6 +189,8 @@ class FakeGuard:
             if not low <= angle <= high:
                 return {"error": "outside_limits", "part": name, "allowed": (low, high)}
         self.wishes.append(wish)
+        if wish.until and wish.until != (self.wish.until if self.wish else None):
+            self.walked = g.Walked(number=wish.until.number, gone=0.0, reached=False, done=False)
         self.wish = wish
         self._targets |= wish.joints or {}
         self._until = min(clock.now() + 0.45, clock.now() - (self.round - wish.seen) * ROUND + 0.5)
@@ -226,7 +230,13 @@ class FakeGuard:
             off = target - self.commanded[name]
             self.commanded[name] += max(-step, min(step, off))
             rests = rests and abs(off) < 1e-9
-        velocity = self.wish.velocity or (0.0, 0.0, 0.0)
+        velocity, until = self.wish.velocity or (0.0, 0.0, 0.0), self.wish.until
+        if until and self.walked:
+            rate = {"meters": math.hypot(*velocity[:2]), "radians": abs(velocity[2]), "steps": 5.0}[until.unit]
+            gone = self.walked.gone if self.walked.done else self.walked.gone + rate * ROUND
+            reached, done = gone >= until.amount, gone >= min(until.amount, self.gives_up_at)
+            velocity = (0.0, 0.0, 0.0) if self.walked.done else velocity
+            self.walked = g.Walked(number=until.number, gone=gone, reached=reached, done=done)
         c, s = math.cos(self.moved[2]), math.sin(self.moved[2])
         self.moved[0] += (c * velocity[0] - s * velocity[1]) * ROUND
         self.moved[1] += (s * velocity[0] + c * velocity[1]) * ROUND
@@ -245,7 +255,8 @@ class FakeGuard:
             last_end=self.last_end, last_stop=self.last_stop, warnings=[g.Warn(code="battery_low")], cannot=self.cannot,
             battery=g.Battery(voltage=11.4, charge=48, taken=now), gripped=gripped, gamepad=self.gamepad,
             lie_down_in=None, imu=[(now - k * 0.0088, 0.0, 0.0, 0.1, 0.0, 0.0, 9.8) for k in (3, 2, 1, 0)],
-            moved=tuple(self.moved), commanded=list(self.commanded.values()), measured=list(self.measured.values()),
+            moved=tuple(self.moved), walked=self.walked,
+            commanded=list(self.commanded.values()), measured=list(self.measured.values()),
             taken=list(self.taken.values()), temperature=[41.0] * len(self.names), voltage=nothing,
             health_taken=nothing, holding=nothing, counters={"rounds_late": 0},
         )  # fmt: skip

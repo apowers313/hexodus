@@ -31,6 +31,7 @@ json holder_of(const Holder& holder) {
   result["since"] = r3(holder.since);
   return result;
 }
+json as_json(const Until& until) { return {{"number", until.number}, {"unit", until.unit}, {"amount", until.amount}}; }
 json samples(const std::vector<ImuSample>& list) {
   json result = json::array();
   for (const ImuSample& sample : list)
@@ -115,6 +116,11 @@ json Core::state(Time now) {
                 {"imu", samples(imu_state_)},
                 {"moved", numbers(moved_)},
                 {"gripped", gripped_ && health_.force() != Force::limp}};
+  if (walked_)
+    state["walked"] = {{"number", walked_->number},
+                       {"gone", r4(walked_->gone)},
+                       {"reached", walked_->reached},
+                       {"done", walked_->done}};
   if (health_.tilt.fresh(now)) state["tilt"] = numbers(health_.tilt.roll_pitch());
   switch (playing_) {
     case Playing::stand:
@@ -180,6 +186,7 @@ json Core::state(Time now) {
       if (robot_.joints[j].direct) joints[robot_.joints[j].name] = r4(wish_.joints[j]);
     state["wish"] = {
         {"velocity", numbers(wish_.velocity)}, {"pose", pose}, {"joints", joints}, {"within", r4(wish_.within)}};
+    if (wish_.until) state["wish"]["until"] = as_json(*wish_.until);
   }
 
   constexpr std::array arrays = {"commanded", "measured", "taken", "temperature", "voltage", "health_taken", "holding"};
@@ -259,6 +266,7 @@ void Core::tell_motion(Time now) {
                          {"pose", pose},
                          {"joints", named},
                          {"within", r4(wish_.within)}};
+      if (wish_.until && !settling) message["wish"]["until"] = as_json(*wish_.until);
       if (settling && end_by_) message["end_by"] = *end_by_;
       if (!settling && !wish_told_) wish_told_ = rounds_.number();
     }

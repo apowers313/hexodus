@@ -32,6 +32,7 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `joint_moving` | 409 | A joint without force still moves. Let it come to rest, then try again. |
 | `on_trial` | 409 | This release is on trial. The robot moves once the check has passed. |
 | `wrong_posture` | 409 | The robot is not in the right posture for that. Lie down or stand up first. |
+| `walk_ended` | 409 | The walk ended before its goal. |
 | `motors_on` | 409 | The motors must be off for that. Lie down first. |
 | `guard_silent` | 503 | The safety program does not answer. Turn off the power switch if the robot moves. |
 | `no_data` | 504 | The sensor sent nothing in the time given. |

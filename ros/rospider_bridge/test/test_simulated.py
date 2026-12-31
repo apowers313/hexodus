@@ -15,6 +15,7 @@ from control_msgs.action import FollowJointTrajectory, ParallelGripperCommand
 from geometry_msgs.msg import PoseStamped, TwistStamped
 from nav_msgs.msg import Odometry
 from rospider_bridge.convert import duration
+from rospider_msgs.action import Walk
 from rospider_msgs.msg import ControlState
 from rospider_msgs.srv import TakeControl
 from sensor_msgs.msg import CameraInfo, CompressedImage, Image, Imu, JointState, LaserScan
@@ -69,6 +70,16 @@ def test_a_walk(states: list[ControlState], program: Program) -> None:
     most = 0.09 * (time.monotonic() - begin)
     assert states[-1].in_control and 0.25 < odom[-1].pose.pose.position.x - first < most
     program.node.destroy_publisher(walk)
+
+    goal, first = Walk.Goal(meters=0.2), odom[-1].pose.pose.position.x
+    goal.velocity.linear.x = 0.1
+    handle = program.send_goal(Walk, "walk", goal)
+    assert handle.accepted
+    done = program.wait(handle.get_result_async())
+    assert done.status == GoalStatus.STATUS_SUCCEEDED, done.result.error_string
+    assert done.result.gone == pytest.approx(0.2, abs=0.005)
+    wait_until(lambda: states[-1].status == "ready")
+    assert odom[-1].pose.pose.position.x - first == pytest.approx(0.2, abs=0.01)
 
     lift = program.node.create_publisher(PoseStamped, "cmd_pose", 1)
     wait_until(lift.get_subscription_count)

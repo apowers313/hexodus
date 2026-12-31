@@ -10,6 +10,7 @@ from rospider_os.motion.interface import (
     MotionSettings,
     Observation,
     Plan,
+    Until,
     WayPoint,
     Wish,
 )
@@ -30,6 +31,7 @@ __all__ = [
     "PairLimit",
     "Plan",
     "RobotDescription",
+    "Until",
     "WayPoint",
     "Wish",
     "check",
