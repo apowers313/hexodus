@@ -6,7 +6,7 @@ from math import hypot, pi
 import numpy as np
 import pytest
 from numpy.typing import NDArray
-from tests.robots.block import hand_over
+from tests.robots.block import hand_over, let_go
 
 from rospider_os import robotfile
 from rospider_os.lidar.turns import Turns
@@ -120,6 +120,7 @@ def test_the_gripper_holds_a_block() -> None:
     hand_over(world)
     for angle in np.arange(0.5, -0.5, -0.1):
         _go(world, {"gripper": float(angle)}, 0.05)
+    let_go(world)
     world.advance(world.now + 1.0)
     gripper = world.servos.names.index("gripper")
     assert world.servos.angle[gripper] > -0.2  # it does not close: something is there
