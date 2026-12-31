@@ -1792,7 +1792,7 @@ A robot gets its password and its Wi-Fi in a browser (13.4), or from the **setup
 
 ### 13.1 The setup file on the card
 
-A small partition of the card, `ROBOT-SETUP`, can be opened on any computer (FAT format). Nobody needs its file `setup.toml` for a first start. It is for several robots alike, for SSH keys, and for a forgotten password: edited with the card in a computer, or over SSH, and the robot restarted. The partition is an ordinary data partition; as an "EFI system partition" Windows and some Linux desktops hide it.
+A small partition of the card, `ROBOT-SETUP`, can be opened on any computer (FAT format). Nobody needs to change its file `setup.toml` for a first start, but the file must be there and without a mistake. It is for several robots alike, for SSH keys, and for a forgotten password: edited with the card in a computer, or over SSH, and the robot restarted. The partition is an ordinary data partition; as an "EFI system partition" Windows and some Linux desktops hide it.
 
 ```toml
 format = 1
@@ -1810,7 +1810,7 @@ country = ""                         # two letters; empty: only channels allowed
 
 The setup service reads it at every start, before the network and our programs:
 
-1. **Check all of it, then apply all of it or nothing.** A mistake, an unknown name or a damaged file changes nothing: what was applied before stays in use. On a first start that means the setup in a browser, as without a file. A partition that is not found counts as a missing file. The Wi-Fi comes first, because the network tool may still refuse it. After that only a full or broken card can stop the applying in the middle: the result then says "only in part", and every start tries again.
+1. **Check all of it, then apply all of it or nothing.** A mistake, an unknown name or a damaged file changes nothing: what was applied before stays in use. On a first start that means that nothing opens: no page, no setup in a browser, no Wi-Fi of the robot's own, no name. The display and `result.txt` name line and reason, and the owner corrects the file and starts the robot again. A missing file is refused in the same way, and a partition that is not found counts as one. The Wi-Fi comes first, because the network tool may still refuse it. After that only a full or broken card can stop the applying in the middle: the result then says "only in part", and every start tries again.
 2. **Apply.** The password is kept as a hash; the certificate and the assistant's key for `web` are made here; SSH keys and Wi-Fi go to the host. An empty password or a missing line changes nothing. A listed key is let in, and a key taken off the list is not. A new password signs out every browser.
 3. **Erase.** First the results are safely on the card. Then both passwords are overwritten, the file is written again without them, and other files a text editor left on this partition are deleted. A power cut at any point leads to the same steps again at the next start.
 4. **Tell.** `result.txt` beside the file, the robot's display and the system log say "applied" or name line and reason, never the text of the line. A Wi-Fi that could not be joined is told in `result.txt` and on the display, with the reason. `result.txt` also holds the robot's name and the certificate's fingerprint; the certificate lies beside it. The display shows the name too.
