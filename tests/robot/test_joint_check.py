@@ -122,15 +122,7 @@ def test_one_lost_answer_is_asked_for_again(begin: Callable[..., Person], hardwa
     person = begin()
     person.go()
     person.until("Left front hip")
-    with hardware.lock:
-        board = hardware.board
-        board.lost, before = 1.0, board.counts["bad"]
-    until = time.monotonic() + 5
-    while board.counts["bad"] == before:
-        assert time.monotonic() < until
-        time.sleep(0.002)
-    with hardware.lock:
-        board.lost = 0.0
+    hardware.board.lose = 1
     skip(person, 3)
     assert person.ends() == 1  # parts were left out
     assert "Lost answers: 1." in person.text
