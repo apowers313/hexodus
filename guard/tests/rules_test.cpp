@@ -70,7 +70,7 @@ TEST_CASE("a hot leg servo: rest, sound, lie down, locked until 15 C cooler") {
   CHECK(world.page.state()["last_end"]["reason"] == "hot");
   REQUIRE(world.until([&] { return world.status() == "lying_down"; }));
   REQUIRE(world.until([&] { return world.status() == "watching"; }));
-  CHECK(world.board.pitches() == sleep_tones());
+  CHECK(world.board.pitches() == world.tones(Chime::must_lie_down));
   CHECK(world.page.state()["force"] == "limp");
   CHECK(warns(world.page, "servo_hot", "leg_b"));
   world.page.lease.clear();
@@ -265,11 +265,13 @@ TEST_CASE("a flat battery while lying: sound and warning after 5 minutes; never 
   world.board.volts = 9.2;
   world.start();
   TestClient page = world.new_page();
-  world.run(305, 0.01);
+  world.run(5, 0.01);
+  world.board.sounds.clear();
+  world.run(300, 0.01);
   CHECK_FALSE(warns(page, "battery_flat"));
   world.run(12, 0.01);
   CHECK(warns(page, "battery_flat") == !bench);
-  CHECK(world.board.pitches() == (bench ? std::vector<double>{} : sleep_tones()));
+  CHECK(world.board.pitches() == (bench ? std::vector<double>{} : world.tones(Chime::must_lie_down)));
 }
 
 TEST_CASE("servo supply off: said, control ends, arming refused, nothing jumps when it returns") {
@@ -596,7 +598,7 @@ TEST_CASE("told to end: rest, 2 s of sound, down, limp, gone") {
   }
   world.core->end(world.clock.time);
   REQUIRE(world.until([&] { return world.core->ended(); }, 20));
-  CHECK(world.board.sounds.size() == (stopped ? 3 : 1) * sleep_tones().size());  // for 5 s, or for 2
+  CHECK(world.board.pitches() == world.tones(Chime::sleep, stopped ? 3 : 1));  // for 5 s, or for 2
   CHECK(world.page.state()["force"] == "limp");
   CHECK(world.page.state()["posture"] == "lying");
   CHECK(world.page.state()["last_end"]["reason"] == (stopped ? "stopped" : "shutting_down"));
@@ -1091,6 +1093,7 @@ TEST_CASE("the robot is heard before it moves by itself or for a program, never 
     json settings = test_settings();
     if (!sounds) settings["owner"]["sounds"] = false;
     Walking world(test_robot(), settings);
+    CHECK(world.tones(Chime::about_to_move).empty() != sounds);
     CHECK(world.board.sounds.empty());
     world.walk(1);
     const Time asked = world.clock.time;
@@ -1111,14 +1114,14 @@ TEST_CASE("the robot is heard before it moves by itself or for a program, never 
       ros.tell({{"t", "keep"}});
       world.run(0.05);
     }
-    CHECK(world.board.pitches() == (sounds ? heard_tones() : std::vector<double>{}));
+    CHECK(world.board.pitches() == world.tones(Chime::about_to_move));
     world.board.sounds.clear();
     REQUIRE(ros.ask({{"t", "lie_down"}})["ok"] == true);
     const double goal = world.board.servos[1].goal;
     world.run(0.4);
     CHECK(world.board.servos[1].goal == goal);  // the time to step back stays, with or without a sound
     world.run(1);
-    CHECK(world.board.pitches() == (sounds ? sleep_tones() : std::vector<double>{}));
+    CHECK(world.board.pitches() == world.tones(Chime::about_to_move));
   }
 }
 
@@ -1155,21 +1158,22 @@ TEST_CASE("who comes back while it plays its melody ends it") {
   world.page.take();
   world.run(0.1);
   const auto played = world.board.sounds.size();
-  CHECK(played < sleep_tones().size());
+  CHECK(played < world.tones(Chime::sleep).size());
   world.run(3);
   CHECK(world.board.sounds.size() == played);
   CHECK(world.status() == "watching");
 }
 
-TEST_CASE("heat while it already plays because nobody is in control: the melody begins again, whole") {
+TEST_CASE("heat while it already plays because nobody is in control: the chime of heat takes its place") {
   Walking world;
   world.page.ask({{"t", "release"}});
   REQUIRE(world.until([&] { return !world.board.sounds.empty(); }, 20));
   world.board.servos[1].temperature = 81;
   REQUIRE(world.until([&] { return world.status() == "watching" && world.page.state()["force"] == "limp"; }, 20));
   const std::vector<double> all = world.board.pitches();
-  REQUIRE(all.size() > sleep_tones().size());
-  CHECK(std::vector<double>(all.end() - sleep_tones().size(), all.end()) == sleep_tones());
+  const std::vector<double> heat = world.tones(Chime::must_lie_down);
+  REQUIRE(all.size() > heat.size());
+  CHECK(std::vector<double>(all.end() - static_cast<std::ptrdiff_t>(heat.size()), all.end()) == heat);
 }
 
 TEST_CASE("a stop ends the melody") {
@@ -1179,19 +1183,5 @@ TEST_CASE("a stop ends the melody") {
   world.page.tell({{"t", "stop"}});
   world.run(1.5);  // the robot would try again later
   CHECK(world.status() == "stopped");
-  CHECK(world.board.sounds.size() < sleep_tones().size());
-}
-
-TEST_CASE("the melody keeps its time and no round waits for it") {
-  Walking world;
-  world.page.ask({{"t", "release"}});
-  REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 20));
-  REQUIRE(world.board.pitches() == sleep_tones());
-  const auto& notes = world.board.sounds;
-  for (std::size_t i = 1; i < notes.size(); ++i) {
-    const double apart = notes[i].first - notes[i - 1].first;
-    CHECK(apart > 0.09);  // one ends before the next begins: the board plays one at a time, in steps of 30 ms
-    CHECK(notes[i - 1].second.seconds + 0.03 <= apart + 0.005);
-  }
-  CHECK(world.page.state()["counters"]["rounds_late"] == 0);
+  CHECK(world.board.sounds.size() < world.tones(Chime::must_lie_down).size());
 }

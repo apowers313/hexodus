@@ -27,18 +27,6 @@ enum class Status : std::uint8_t { watching, ready, moving, settling, stopped, l
 enum class Posture : std::uint8_t { standing, lying, other, not_known };
 enum class Action : std::uint8_t { arm, walk, pose, joints, stand, lie_down, motors_off, clear_stop, lock };
 
-struct Note {
-  double at;  // seconds after the begin
-  Sound sound;
-};
-// The board plays one tone at a time, in steps of 30 ms, and has no loudness: the short high notes sound soft.
-// It lies down: up like a twinkle, and slowly down again. Less than a second.
-inline constexpr std::array kSleepy = {Note{0.0, {1319, 0.06}}, Note{0.1, {1568, 0.06}}, Note{0.2, {2093, 0.06}},
-                                       Note{0.3, {2637, 0.12}}, Note{0.5, {2093, 0.09}}, Note{0.65, {1568, 0.09}},
-                                       Note{0.8, {1047, 0.24}}};
-// Any other movement that no page asked for.
-inline constexpr std::array kHeard = {Note{0.0, {1568, 0.06}}, Note{0.1, {2093, 0.12}}};
-
 class Outbox {  // the way to the clients; never waits
  public:
   enum class Kind : std::uint8_t { state, event };  // a state may be skipped, an event never
@@ -178,9 +166,15 @@ class Core final : public EventSink {
   void hold_everything();  // forgets every movement; the servos stay as they are
   void drop(ClientNumber client, Time now);
   Client* motion_client();
-  using Tune = std::span<const Note>;
-  void play(Tune tune, Time now, int times = 1);  // begins it; each round sends the note that is due
-  void play_on(Time now);
+  // Begins it, unless a more important one plays. It is played as often as fits whole into `lead` seconds, at least
+  // once.
+  void play(Chime chime, Time now, double lead = 0);
+  void play_on(Time now);  // each round sends the note that is due
+  void silence() {
+    tune_ = {};
+    tune_until_ = note_until_ = 0;
+  }
+  void tell_condition(Time now);
   void warn(Time now);
   void show(Time now);
 
@@ -196,6 +190,7 @@ class Core final : public EventSink {
   void stand(Client& client, const Command& command, Time now);
   void lie_down(Client& client, const Command& command, Time now);
   void motors_off(Client& client, const Command& command, Time now);
+  void try_chime(Client& client, const Command& command, Time now);
   void allow_assistant(Client& client, const Command& command, Time now);
   void stop(Client& client, const Command& command, Time now);
   void lock(Client& client, const Command& command, Time now);
@@ -228,7 +223,7 @@ class Core final : public EventSink {
   bool wants_plans() const;
   Posture posture() const;
   bool in_posture(const std::vector<Step>& list) const;
-  static constexpr double kSoundAlone = 2;    // s before the robot moves by itself: one melody
+  static constexpr double kSoundAlone = 2;    // s before the robot moves by itself
   static constexpr double kSoundShort = 0.5;  // s of sound before a movement that no page asked for
 
   JointSet all() const;
@@ -275,10 +270,15 @@ class Core final : public EventSink {
   PersonsWill will_;
   std::optional<Time> nobody_since_;
   bool nobody_sounded_ = false;
-  Tune tune_;  // empty: silence
+  Chime chime_ = Chime::trial;  // the last one that began
+  std::span<const Note> tune_;  // its notes; empty when all are sent
   std::size_t note_ = 0;
   int tune_times_ = 0;
-  Time tune_began_ = 0;
+  double tune_every_ = 0;
+  Time tune_began_ = 0, tune_until_ = 0, note_until_ = 0;
+  Tune trial_;
+  bool ready_due_ = false;  // the computer has started, and the robot has not said yet that it can be used
+  std::optional<Time> low_told_;
 
   Time sound_until_ = 0;  // before a movement that needs one: stand-up of a program, ending after a restart
   std::optional<Time> assistant_waits_;  // its first wish is passed on then

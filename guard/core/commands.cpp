@@ -158,9 +158,12 @@ Core::Refusal Core::check_kind(const Client& client, const Command& command) con
   Refusal no = {error::not_allowed, {}, {}, {}};
   const auto field = [](const char* name) { return Refusal{error::not_allowed, name, {}, {}}; };
   if (client.door == Door::web && !client.speaks)
-    return command.type == Type::show || command.type == Type::end_permission ? Refusal{} : no;
+    return command.type == Type::show || command.type == Type::try_chime || command.type == Type::end_permission
+               ? Refusal{}
+               : no;
   switch (command.type) {
     case Type::show:
+    case Type::try_chime:
       return no;
     case Type::take:
       if (command.from_other && !page) return field("from_other");
@@ -293,6 +296,9 @@ void Core::command(Client& client, const Command& command, Time now) {
       second_line_ = command.text;
       line_owner_ = client.number;
       done(client, command, now);
+      return;
+    case Type::try_chime:
+      try_chime(client, command, now);
       return;
     case Type::lock:
       if (const auto why = refuse(Action::lock)) {
@@ -453,7 +459,7 @@ void Core::wish(Client& client, const Command& command, Time now) {
     } else if (status_ == Status::ready) {  // from rest: people hear it first
       if (!assistant_waits_) {
         assistant_waits_ = now + kAssistantSound;
-        play(kHeard, now);
+        play(Chime::about_to_move, now);
       }
       assistant_wish_ = wish;
       return accept();
@@ -491,7 +497,7 @@ void Core::stand(Client& client, const Command& command, Time now) {
   authority_.wish(now, rounds_.start_of(command.seen).value_or(0));
   sound_until_ = 0;
   if (client.who.kind != "page") {
-    play(kHeard, now);
+    play(Chime::about_to_move, now);
     sound_until_ = now + kSoundShort;
   }
   event(event::standing_up, {{"by", {{"kind", client.who.kind}, {"name", client.who.name}}}}, now);
@@ -567,6 +573,19 @@ void Core::motors_off(Client& client, const Command& command, Time now) {
   if (joints.count() == 1) more["part"] = names[0];
   event(event::motors_off, more, now);
   answer(client.number, command.id, {{"joints", names}}, now);
+}
+
+void Core::try_chime(Client& client, const Command& command, Time now) {
+  Refusal why;
+  if (!robot_.sounds) why.code = error::not_supported;
+  if (now < tune_until_ && chime_ != Chime::trial) why.code = error::busy;
+  if (why) {
+    refused(client.number, command.id, why, now);
+    return;
+  }
+  trial_ = command.notes;
+  play(Chime::trial, now);
+  done(client, command, now);
 }
 
 void Core::allow_assistant(Client& client, const Command& command, Time now) {

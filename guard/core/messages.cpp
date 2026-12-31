@@ -38,6 +38,7 @@ constexpr auto kTypes = std::to_array<std::pair<std::string_view, Type>>({
     {"clear_stop", Type::clear_stop},
     {"stop", Type::stop},
     {"show", Type::show},
+    {"try_chime", Type::try_chime},
     {"lock", Type::lock},
     {"plan", Type::plan},
 });
@@ -338,6 +339,16 @@ Command read(Door door, Type type, Fields& fields) {
       command.text = fields.text("text", [](std::string_view text) {
         return text.size() <= 18 && std::ranges::all_of(text, [](char c) { return c >= ' ' && c <= '~'; });
       });
+      break;
+    case Type::try_chime:
+      try {
+        command.notes = read_tune(fields.need("notes"));
+      } catch (const std::runtime_error&) {
+        throw Wrong("notes");
+      } catch (const json::exception&) {
+        throw Wrong("notes");
+      }
+      if (command.notes.empty()) throw Wrong("notes");
       break;
     case Type::plan:
       command.lease = fields.text("lease", is_lease);

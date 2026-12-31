@@ -45,6 +45,8 @@ struct Sound {   // one tone
   double seconds;
   bool operator==(const Sound&) const = default;
 };
+// What a buzzer is asked for at most. The ROSpider's counts in steps of 30 ms and lasts at most a second.
+constexpr Sound kLeastSound{100, 0.03}, kMostSound{5000, 0.99};
 
 class EventSink {  // what the driver tells the guard
  public:

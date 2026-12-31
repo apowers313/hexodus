@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/types.hpp"
+#include "drivers/driver.hpp"
 
 namespace rospider::guard {
 
@@ -48,6 +49,16 @@ struct Range {
   double low = 0, high = 0;
 };
 
+struct Note {
+  double at = 0;  // seconds after the begin of the chime
+  Sound sound;
+};
+using Tune = std::vector<Note>;  // empty: silence
+// What the robot says with its buzzer. When two fall together the earlier in this list is heard. The last one is not of
+// the robot: somebody at the page tries how a chime sounds.
+enum class Chime : std::uint8_t { must_lie_down, something_wrong, about_to_move, sleep, battery_low, ready, trial };
+constexpr std::array kChimes = {"must_lie_down", "something_wrong", "about_to_move", "sleep", "battery_low", "ready"};
+
 struct Robot {
   std::string name, driver;
   bool walks = false;  // a body model exists for it
@@ -59,11 +70,12 @@ struct Robot {
   std::array<double, 3> max_speed{};  // forward, left, turn
   std::array<Range, 3> pose{};        // height, roll, pitch
   std::vector<Step> stand, lie_down, rest_limb;
-  JointSet carrying;  // the joints that bear the body: those that standing up moves
-  JointSet spared;    // may give up the last bit of the way to their target (10.3, rule 13)
-  bool sounds = true;
-  double lie_down_after = 60;  // seconds that it stands with nobody in control
-  int battery_warning = 10;    // percent of charge below which it warns; it rules nothing
+  JointSet carrying;                        // the joints that bear the body: those that standing up moves
+  JointSet spared;                          // may give up the last bit of the way to their target (10.3, rule 13)
+  bool sounds = true;                       // false: all chimes are empty, and none is tried
+  std::array<Tune, kChimes.size()> chimes;  // in the order of Chime
+  double lie_down_after = 60;               // seconds that it stands with nobody in control
+  int battery_warning = 10;                 // percent of charge below which it warns; it rules nothing
   Power power;
   std::optional<std::array<double, 3>> level_acceleration, level_turn;  // of the tilt sensor, from the calibration
   bool settings_refused = false;                                        // the settings hold a mistake
@@ -77,5 +89,7 @@ struct Robot {
 // robot file and forbid arming. `file` receives the robot file for the board driver.
 Robot load_robot(const std::filesystem::path& robot, const std::filesystem::path& settings, nlohmann::json& file);
 Robot make_robot(const nlohmann::json& file, const nlohmann::json& settings);
+// [[at, hertz, seconds], ...]. Throws when it is no such list, or when the buzzer or the ear could not follow.
+Tune read_tune(const nlohmann::json& notes);
 
 }  // namespace rospider::guard

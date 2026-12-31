@@ -334,14 +334,14 @@ TEST_CASE("silence while walking: the ending, then watching, then a sound and ly
   const Time rest = world.clock.time;
   REQUIRE(world.until([&] { return world.status() == "lying_down"; }));
   CHECK(world.clock.time - rest == doctest::Approx(12).epsilon(0.02));
-  CHECK(world.board.pitches() == sleep_tones());
+  CHECK(world.board.pitches() == world.tones(Chime::sleep));
   CHECK(world.board.sounds[0].first - rest == doctest::Approx(10).epsilon(0.02));
   CHECK(world.board.sounds.back().first - world.board.sounds[0].first < 1);  // over before it moves
   REQUIRE(world.until([&] { return world.status() == "watching"; }));
   CHECK(world.page.state()["force"] == "limp");
   world.run(30);
   CHECK(world.status() == "watching");
-  CHECK(world.board.pitches() == sleep_tones());
+  CHECK(world.board.pitches() == world.tones(Chime::sleep));
 }
 
 TEST_CASE("stop in mid-movement: a round of its own at once, end fixed, latched, cleared by a page that gets control") {
@@ -546,7 +546,7 @@ TEST_CASE("a program that stands the robot up is heard first") {
   const auto moves = world.board.moves.size();
   CHECK(ros.ask({{"t", "stand"}})["ok"] == true);
   world.run(0.4);
-  CHECK(world.board.pitches() == heard_tones());
+  CHECK(world.board.pitches() == world.tones(Chime::about_to_move));
   for (std::size_t i = moves; i < world.board.moves.size(); ++i)
     CHECK(world.board.moves[i].angle == doctest::Approx(world.board.servos[world.board.moves[i].joint].angle));
 }
@@ -713,6 +713,7 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
   TestClient page = world.new_page();
   world.run(2);
   world.stand_up(page);
+  world.board.sounds.clear();
 
   SUBCASE("walking") {
     world.wish_for(page, 1.3, {{"velocity", {0.1, 0.0, 0.0}}});
@@ -722,7 +723,7 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
     page = world.new_page();
     REQUIRE(world.until([&] { return page.state()["status"] == "settling"; }));
     REQUIRE(world.until([&] { return page.state()["status"] == "watching"; }, 3));
-    CHECK(world.board.pitches() == heard_tones());
+    CHECK(world.board.pitches() == world.tones(Chime::about_to_move));
     CHECK(world.board.servos[0].goal == doctest::Approx(0));
     CHECK(page.events("ending_played").back()["reason"] == "robot_restarted");
     const auto moves = world.board.moves.size();
