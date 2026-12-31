@@ -428,7 +428,7 @@ class Simulation:
             for program in self.programs.values():
                 program.look()
 
-    def wait(self, seconds: float = 20.0) -> None:
+    def wait(self, seconds: float = 60.0) -> None:
         """Until the guard knows its robot and the web program listens. Raises SimulationFailed."""
         until = clock.now() + seconds
         while not self._ready():

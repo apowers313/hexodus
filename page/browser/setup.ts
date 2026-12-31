@@ -12,21 +12,11 @@ interface Place {
 interface Options {
   folder: string;
 }
-async function serve(folder: string): Promise<FakeServer> {
-  for (;;) {
-    try {
-      return await new FakeServer(new URL(folder, import.meta.url), { open: true }).listen(
-        9000 + Math.floor(Math.random() * 1000),
-      );
-    } catch (error) {
-      if ((error as { code?: string }).code !== 'EADDRINUSE') throw error;
-    }
-  }
-}
 export const test = base.extend<Place & Options>({
   folder: ['../../robots/rospider/', { option: true }],
   server: async ({ folder }, use) => {
-    const server = await serve(folder);
+    // Port 0: a free one of the system's choice, never one between 9000 and 9999 that a simulated robot will listen at.
+    const server = await new FakeServer(new URL(folder, import.meta.url), { open: true }).listen(0);
     await use(server);
     await server.close();
   },
