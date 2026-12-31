@@ -64,8 +64,8 @@ class SelfCheck:
             raise Refused("stopped", "The robot is stopped. Clear the stop first.")
         if state.status == "settling":
             raise Refused("busy", "The robot is still coming to rest. Try again in a moment.")
-        if state.posture not in ("lying", "other"):  # from anywhere on the floor it folds legs and arm by itself
-            raise Refused("wrong_posture", "The robot must lie on the floor. Let it lie down first.")
+        if state.posture == "not_known":  # from anywhere else it lies down and folds legs and arm by itself
+            raise Refused("wrong_posture", "Nobody knows how the robot stands: a servo does not answer.")
         lines, hello = await connect(self._guard, WebHello(t="hello", v=1, kind="program", name=NAME))
         self._asked = clock.now()
         description = settings.description(self._joined)

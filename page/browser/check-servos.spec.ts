@@ -54,16 +54,14 @@ test('checks the servos: every one stands there from the start, with one of four
   expect((await words(page)).map(([name]) => name)).toEqual(before); // each at its place
   await noFaults();
 });
-test('ends the check, and offers none while the robot stands', async ({ page, open, server }) => {
+test('ends the check, and offers one while the robot stands', async ({ page, open, server }) => {
   await open('/settings/servos', 'lying');
   await hold(page, 'Hold to start');
   await page.getByRole('button', { name: 'End check and lie down' }).click();
   await expect(page.getByText('You ended the check.')).toBeVisible();
   expect(server.selfCheck.running).toBe(false);
   await open('/settings/servos', 'standing');
-  await expect(page.getByText('The robot must lie with its motors off.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Hold to start' })).toHaveCount(0);
-  await hold(page, 'Hold to lie down');
+  await expect(page.getByText('If the robot stands, it lies down first.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hold to start' })).toBeVisible();
 });
 test('a hidden page does not count as somebody who watches the check', async ({ page, open, server }) => {

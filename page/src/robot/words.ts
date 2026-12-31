@@ -131,7 +131,7 @@ export function walkingWords(velocity: readonly number[]): string {
 }
 function doing(view: View, state: State): string {
   if (state.status !== 'moving') return '';
-  if (state.playing === 'rest_limb') return 'Moving the arm';
+  if (state.playing === 'rest_limb') return 'Moving into place';
   if (view.motion) return view.motion.doing;
   const walking = (state.wish && walkingWords(state.wish.velocity)) || view.doing;
   if (walking) return walking;
@@ -232,6 +232,9 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
     const battery: Partial<Fault> = { parts: ['battery'], facts: [['Voltage', volts]] };
     const several = list.length > 1;
     switch (code) {
+      case 'joint_pushed':
+        add(code + title, 'caution', `${title} was pushed`, 'It stays where it is until the next movement.', at);
+        break;
       case 'servo_warm':
         add(
           code + title,

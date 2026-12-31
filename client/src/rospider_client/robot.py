@@ -446,6 +446,9 @@ class Control:
             vx, vy, turn = self._wish(wish_at(passed)).get("velocity", (0.0, 0.0, 0.0))
             self._link.wait(lambda: False, min(PERIOD, max(0.0, begun + seconds - time.monotonic())), self._lease)
             now = time.monotonic() - begun
+            if self._link.state.get("playing") == "rest_limb":  # something comes back to its place before this begins
+                begun += now - passed
+                continue
             step, passed = now - passed, now
             middle = heading + turn * step / 2
             x += (vx * math.cos(middle) - vy * math.sin(middle)) * step

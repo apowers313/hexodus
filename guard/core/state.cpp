@@ -331,6 +331,7 @@ void Core::warn(Time now) {
     if (robot_.joints[j].warn && health_.temperature_age(j, now) > 5) add(warning::no_temperature, j);
     // One limp servo among holding ones: somebody turned it off, or it let go from heat.
     if (joint.holding == false && health_.force() == Force::mixed && letting_go_.none()) add(warning::motor_off, j);
+    if (pushed_[j]) add(warning::joint_pushed, j);
   }
   const auto tell = [&](std::string_view what, const auto& entry) {
     json more = {{"warning", entry.first.first}};

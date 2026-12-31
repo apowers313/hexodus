@@ -28,6 +28,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## To measure on the robot
 
+- Joints pushed by hand while the robot stands on the floor: that a leg gives way without a stop after about 2.4 s, that the robot stays up on the other five, and that the foot steps back without catching when the next walk begins. Then a short knock against a leg while it walks: nothing may stop. Tried only in the simulator.
 - The simulated servo wire is about twice as fast as the real one: while walking, a leg position was 0.48 to 0.58 s old on the robot, and 0.2 s in the simulator. Set the times of the simulated wire from the recordings, then find out whether anything needs the 0.25 s that `tests/board/check.py` asks for. Until then that check fails on the robot while it walks, and rightly.
 - How far each leg servo stands from its target on the floor, also after an hour of standing and with a low battery. Up to `blocked_at`, 0.087 rad, arming keeps the target; 0.070 was the most seen. Look on the **Legs** screen before a Stop, and again after **Clear stop** and arming: no target may have moved.
 - Whether a restarted safety program finishes a step on the floor, with a foot in the air: end `rospider-guard` hard while the robot walks. Tried only in the simulator. Restarted while the robot stands, it knows no targets: then the next arming takes the joints where they are, and the body sinks once by what the servos give way. Measure whether that is worth keeping the targets.

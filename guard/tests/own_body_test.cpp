@@ -87,12 +87,23 @@ TEST_CASE("what lies on the way counts, not only where it ends") {
 TEST_CASE("a walk begins only with the arm well clear of the legs") {
   Walking world(robot_with_a_stick());
   world.wish_for(world.page, 1, {{"joints", {{"hand", -0.3}}}});
-  json walk = {{"t", "wish"}, {"velocity", {0.1, 0.0, 0.0}}};
+  json walk = {{"t", "wish"}, {"velocity", {0.1, 0.0, 0.0}}, {"joints", {{"hand", -0.3}}}};
   json answer = world.page.ask(walk);
   CHECK(answer["error"] == error::own_body);
   CHECK(answer["part"] == "leg");
   walk["joints"]["hand"] = 0.0;  // away from there and off, in one order
   CHECK(world.page.ask(walk)["ok"] == true);
+}
+
+TEST_CASE("a walk that says nothing of the arm folds it first when it is near the legs") {
+  Walking world(robot_with_a_stick());
+  world.wish_for(world.page, 1, {{"joints", {{"hand", -0.3}}}});
+  world.wish_for(world.page, 0.2, {{"velocity", {0.1, 0.0, 0.0}}});
+  CHECK(world.page.state()["playing"] == "rest_limb");
+  CHECK(world.page.state()["moved"][0] == 0.0);
+  world.walk(2);
+  CHECK(world.page.state()["moved"][0] > 0.0);
+  CHECK(world.board.servos[world.joint("hand")].goal == doctest::Approx(0.1));
 }
 
 TEST_CASE("a walking program that leads the arm into a leg stops the robot, and nothing touched") {

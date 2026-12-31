@@ -174,6 +174,19 @@ def test_from_any_posture_it_folds_legs_and_arm_by_itself() -> None:
         assert asked(page)["ended"] == "You ended the check."
 
 
+def test_a_robot_that_stands_lies_down_first() -> None:
+    with Simulation(physics=False) as robot, Live(robot) as page:
+        page.stand_up()
+        page.do("release")
+        page.http.post("self-check").raise_for_status()
+        until(lambda: asked(page)["doing"] == "Lying down", lambda: asked(page))
+        until(lambda: asked(page)["doing"] == "Base turn", lambda: asked(page))
+        assert page.state["posture"] == "lying"
+        page.http.post("self-check/end").raise_for_status()
+        until(lambda: not asked(page)["running"])
+        assert asked(page)["ended"] == "You ended the check."
+
+
 def test_it_can_be_ended_and_stopped_while_it_folds() -> None:
     with Simulation(physics=False) as robot, Live(robot) as page:
         for how, ended in (("self-check/end", "You ended the check."), ("stop", "Somebody stopped the robot")):

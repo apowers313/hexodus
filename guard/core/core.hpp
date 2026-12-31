@@ -132,7 +132,9 @@ class Core final : public EventSink {
   void fold();
   bool limb_away() const;
   std::vector<Step> limb_home() const;
-  bool stands_up_from(Posture posture) const;
+  std::vector<Step> tidy(bool body, bool walk);  // what must come back to its place before a movement; may be empty
+  void hold_still();
+  void pin_pushed(Time now);
   JointSet advance_ready();
   JointSet advance_settling(Time now);
   JointSet advance_lying(Time now);
@@ -198,8 +200,12 @@ class Core final : public EventSink {
   void hello(Client& client, const Command& command, Time now);
   void take(Client& client, const Command& command, Time now);
   void wish(Client& client, const Command& command, Time now);
-  Refusal check_wish(const Command& command, WishInForce& wish);
+  // `tidies`: the robot moves something to its place first, so only the targets themselves are looked at.
+  Refusal check_wish(const Command& command, WishInForce& wish, bool tidies);
   Refusal check_arm(const Command& command, const WishInForce& wish, const Angles& legs);
+  Refusal refuse_wish(const Command& command) const;
+  bool begin_tidy(const Command& command);
+  void end_tidy(Time now);
   void stand(Client& client, const Command& command, Time now);
   void lie_down(Client& client, const Command& command, Time now);
   void motors_off(Client& client, const Command& command, Time now);
@@ -265,7 +271,9 @@ class Core final : public EventSink {
   bool stood_up_ = false;  // the posture counts as standing until the robot lies down or a carrying servo goes limp
   Playing playing_ = Playing::nothing;
   Playing folds_ = Playing::nothing;  // while `playing_` is stand: the list it plays before it rises, if any
-  bool rises_ = true;                 // false: it stands, and only its arm was beyond a limit
+  bool rises_ = true;                 // false: it stands, and only something was out of its place
+  std::optional<Command> then_;       // `rest_limb` while it moves: something comes back to its place, and then this
+  Angles tidied_;                     // where that ended the last time: from there it is not tried again
   std::string last_plan_lease_;       // goes back in the plans, also while the robot settles
   bool gave_up_plans_ = false;
   bool played_ending_ = false;
@@ -299,10 +307,10 @@ class Core final : public EventSink {
   std::optional<Time> low_told_;
 
   Time sound_until_ = 0;  // before a movement that needs one: stand-up of a program, ending after a restart
-  std::optional<Time> assistant_waits_;  // its first wish is passed on then
-  std::optional<Time> assistant_moves_;  // since
-  std::optional<WishInForce> assistant_wish_;
-  bool assistant_done_ = false;  // its wishes count as empty until one is
+  std::optional<Time> assistant_waits_;                            // its first wish is passed on then
+  std::optional<Time> assistant_moves_;                            // since
+  std::optional<std::pair<WishInForce, Command>> assistant_wish_;  // and as it came
+  bool assistant_done_ = false;                                    // its wishes count as empty until one is
   std::optional<ClientNumber> lock_;
 
   struct OffCode {
@@ -319,6 +327,7 @@ class Core final : public EventSink {
   int let_go_tries_ = 0;
   JointSet known_;                 // joints with a last target
   JointSet to_pin_, pinned_;       // joints far from their target: to be held, and held, where they are
+  JointSet pushed_;                // something pushed them away at rest, since the last movement
   std::vector<int> limp_unasked_;  // readings in a row
   Time hold_again_until_ = 0;      // something moved a joint at rest: until then all targets are sent again
   struct Spared {                  // an arm joint at rest (10.3, rule 13)

@@ -21,6 +21,10 @@ ros2 service call /arm std_srvs/srv/Trigger
 ros2 service call /stand std_srvs/srv/Trigger
 ```
 
+Where the joints lie is no reason for the robot to refuse: it first brings back what is out of place, and then does what
+was asked. MoveIt itself plans nothing for an arm that is beyond its limits ("Start state out of bounds"). Call `/stand`
+then, also when the robot stands: it brings the arm inside.
+
 `cmd_vel` is a `geometry_msgs/TwistStamped` with the present time in its header, sent at least five times a second; the
 robot stops when it falls silent. Only one program may send it. `/stop` stops the robot at once, and only the page
 allows motion again.

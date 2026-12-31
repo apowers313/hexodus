@@ -736,7 +736,6 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 |---|---|
 | motors off | "Hold to stand up" |
 | legs or arm out of place, because somebody moved them or standing up was stopped halfway | "Its legs or arm are out of place. It first raises and folds its arm and draws in its legs, then it stands up.", "Hold to stand up" |
-| standing, an arm joint beyond its range | "A joint is beyond its range, so the robot cannot drive yet. The arm folds, then it can. The robot stays up.", "Hold to fold the arm", "Hold to lie down" |
 | standing | "Drive" and "Hold to lie down" |
 | motors on, neither standing nor moving, as after a stop while it stood up | "Hold to stand up", "Hold to lie down" |
 | standing, this page not in control, over a connection too slow to drive | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router.", "Hold to lie down" |

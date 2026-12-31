@@ -278,17 +278,24 @@ class Driver:
 
     def step(self, state: State, number: int) -> Wish | Keep | None:
         """What to send after this state. `number` is the id of a wish."""
+        passed = state.now - self.state.now if self.state else 0.0
         self.state = state
+        if self.standing_up:
+            self._last = None  # what the robot folds from now on is for that
         if self.lease is None:
             self._speed = self._pose = None  # what was asked without control is not done later
             return None
         if state.holder is None or state.holder.client != self.client:
             self.lost(state.last_end.reason if state.last_end else "no_lease")
             return None
-        if state.playing:  # a stored motion. What was asked for before is out of date when it ends
+        folds = state.playing == "rest_limb" and state.status == "moving" and self._last is not None
+        if state.playing and not folds:  # a stored motion. What was asked for before is out of date when it ends
             self._speed = self._pose = None
             self._stop_all(Outcome("busy", sentence("busy")))
-        wish = None if state.playing or self.standing_up else self._wish(state, number)
+        if folds:
+            wish = self._again(state, number, passed)
+        else:
+            wish = None if state.playing or self.standing_up else self._wish(state, number)
         if wish:
             self._sent[number], self._last, self._wished = wish, wish, state.now
             if len(self._sent) > 100:  # the guard answers every one; without answers we do not grow
@@ -298,6 +305,20 @@ class Driver:
             self._kept = state.now
             return Keep(t="keep", v=1, lease=self.lease, seen=state.round)
         return None
+
+    def _again(self, state: State, number: int, passed: float) -> Wish:
+        """The robot first puts something back into its place. Then the last wish follows, and paths go on."""
+        assert self._last
+        movements = [movement for movement in self.movements.values() if not movement.done.done()]
+        for movement in movements:
+            if movement.began is not None:
+                movement.began += passed
+        speed = self._speed if self._speed and state.now - self._speed.at <= FRESH else None
+        walks = self._walk is not None and not self._walk.done.done()
+        said = {"id": number, "seen": speed.seen if speed else state.round}
+        if movements or speed or walks or self._last.pose:
+            return self._last.model_copy(update=said)
+        return Wish(t="wish", v=1, lease=self._last.lease, within=WITHIN, **said)  # nobody wants it any more
 
     def _wish(self, state: State, number: int) -> Wish | None:
         assert self.lease
