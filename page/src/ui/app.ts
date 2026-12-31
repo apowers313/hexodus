@@ -85,4 +85,4 @@ export function ready({ view, state }: Pick<App, 'view' | 'state'>, action: Acti
   );
 }
 /** Why the motion controls are dimmed although the robot is ready; empty when they work. */
-export const slow = (view: View) => (view.delay > 500 ? 'Connection too slow to drive' : '');
+export const slow = (view: View) => (view.weak && view.delay > 500 ? 'Connection too slow to drive' : '');

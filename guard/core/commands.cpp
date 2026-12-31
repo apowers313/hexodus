@@ -157,12 +157,14 @@ Core::Refusal Core::check_kind(const Client& client, const Command& command) con
   Refusal no = {error::not_allowed, {}, {}, {}};
   const auto field = [](const char* name) { return Refusal{error::not_allowed, name, {}, {}}; };
   if (client.door == Door::web && !client.speaks)
-    return command.type == Type::show || command.type == Type::try_chime || command.type == Type::end_permission
+    return command.type == Type::show || command.type == Type::try_chime || command.type == Type::lie_down_after ||
+                   command.type == Type::end_permission
                ? Refusal{}
                : no;
   switch (command.type) {
     case Type::show:
     case Type::try_chime:
+    case Type::lie_down_after:
       return no;
     case Type::take:
       if (command.from_other && !page) return field("from_other");
@@ -299,6 +301,14 @@ void Core::command(Client& client, const Command& command, Time now) {
     case Type::try_chime:
       try_chime(client, command, now);
       return;
+    case Type::lie_down_after:
+      lie_down_after_ = command.seconds;
+      // Not without its melody, also when the new time is over already, or when the old one was.
+      if (nobody_since_) nobody_since_ = std::max(*nobody_since_, now - lie_down_after_);
+      if (nobody_sounded_ && chime_ == Chime::sleep) silence();
+      nobody_sounded_ = false;
+      done(client, command, now);
+      return;
     case Type::lock:
       if (const auto why = refuse(Action::lock)) {
         refused(client.number, command.id, why, now);
@@ -370,10 +380,17 @@ void Core::take(Client& client, const Command& command, Time now) {
 
 Core::Refusal Core::check_wish(const Command& command, WishInForce& wish, bool tidies) {
   std::array<double, 3> velocity = command.velocity.value_or(std::array<double, 3>{});
+  std::array<double, 3> most = robot_.max_speed;
+  if (command.gait) {
+    const auto gait = std::ranges::find(robot_.gaits, *command.gait, &Gait::name);
+    if (gait == robot_.gaits.end()) return {error::not_supported, "gait", {}, {}};
+    for (std::size_t i = 0; i < 3; ++i) most.at(i) = std::min(most.at(i), gait->max_speed.at(i));
+  }
+  wish.gait = command.gait;
   // Each speed takes its part of what the legs can do: with all three at once, each is slower than alone (11.4).
   double asked = 0;
   for (std::size_t i = 0; i < 3; ++i)
-    if (velocity.at(i) != 0) asked = std::hypot(asked, velocity.at(i) / robot_.max_speed.at(i));
+    if (velocity.at(i) != 0) asked = std::hypot(asked, velocity.at(i) / most.at(i));
   for (double& part : velocity) part /= std::max(asked, 1.0);  // slower, in the same direction
   wish.velocity = velocity;
 
@@ -391,9 +408,10 @@ Core::Refusal Core::check_wish(const Command& command, WishInForce& wish, bool t
     const auto index = robot_.find(name);
     if (!index || !robot_.joints[*index].direct) return {error::not_supported, name, {}, {}};
     const Joint& joint = robot_.joints[*index];
-    if (angle < joint.low - kSame || angle > joint.high + kSame)
+    const Range range = player_.allowed(*index);
+    if (angle < range.low - kSame || angle > range.high + kSame)
       return {error::outside_limits, name, Range{joint.low, joint.high}, {}};
-    wish.joints[*index] = std::clamp(angle, joint.low, joint.high);
+    wish.joints[*index] = std::clamp(angle, range.low, range.high);
     named.set(*index);
   }
 
@@ -562,6 +580,7 @@ void Core::wish(Client& client, const Command& command, Time now) {
   }
   if (status_ == Status::ready && !empty) {
     status_ = Status::moving;
+    walking_.reset();
     misses_ = 0;
   }
   if (wish == wish_) return;
@@ -738,6 +757,7 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
   if (!wants_plans() || (status_ == Status::settling && !end_by_)) return;
   const bool gripped = plan.gripped;
   const auto walked = plan.walked;
+  const auto walking = plan.walking;
   std::optional<PlanFault> fault;
   if (plan.lease != last_plan_lease_)
     fault = PlanFault{plan_check::wrong_lease, {}};
@@ -747,6 +767,7 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
   if (!fault) {
     gripped_ = gripped;
     if (walked) walked_ = walked;
+    walking_ = walking;
     return;
   }
   ++count_.plans_refused;

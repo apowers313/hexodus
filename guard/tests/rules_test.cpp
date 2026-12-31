@@ -425,10 +425,13 @@ void lose_answers(bool motion_gone, const std::string& what) {
         if (world.round() != round) before = world.board.asked_before_round;
         round = world.round();
         most = std::max(most, world.board.asked_before_round - before);
-        return world.page.state().contains("last_end") && world.board.brakes > 0;
+        return world.status() != "moving" && world.board.brakes > 0;
       },
       5));
-  CHECK(world.page.state()["last_end"]["reason"] == what);
+  if (what == "silent")
+    CHECK(world.page.state().contains("holder"));  // for some seconds more
+  else
+    CHECK(world.page.state()["last_end"]["reason"] == what);
   CHECK(most > 0);
   CHECK(most <= 3);
 }
@@ -1298,6 +1301,42 @@ TEST_CASE("alone it stands for the time of the owner's setting: 60 s without one
   CHECK(world.board.sounds.empty());
   world.run(4);
   CHECK(world.status() == "lying_down");
+}
+
+TEST_CASE("the time alone that the page sets counts at once") {
+  Walking world;
+  TestClient web = world.join(Door::web);
+  world.page.ask({{"t", "release"}});
+  REQUIRE(world.until([&] { return world.page.state().contains("lie_down_in"); }, 5));
+  const auto left = [&] { return world.page.state()["lie_down_in"].get<double>(); };
+  CHECK(web.ask({{"t", "lie_down_after"}, {"seconds", 90}})["ok"] == true);
+  world.run(0.2);
+  CHECK(left() == doctest::Approx(92).epsilon(0.02));
+  world.run(30);
+  CHECK(world.status() == "watching");
+  SUBCASE("a shorter one that is over already: it still says so first") {
+    CHECK(web.ask({{"t", "lie_down_after"}, {"seconds", 10}})["ok"] == true);
+    world.run(1);
+    CHECK(world.status() == "watching");
+    CHECK_FALSE(world.board.sounds.empty());
+    CHECK(world.until([&] { return world.status() == "lying_down"; }, 3));
+  }
+  SUBCASE("a longer one while its melody plays: it stands on, and plays it again before it lies down") {
+    CHECK(web.ask({{"t", "lie_down_after"}, {"seconds", 40}})["ok"] == true);
+    REQUIRE(world.until([&] { return !world.board.sounds.empty(); }, 30));
+    CHECK(web.ask({{"t", "lie_down_after"}, {"seconds", 60}})["ok"] == true);
+    world.run(3);
+    CHECK(world.status() == "watching");
+    world.board.sounds.clear();
+    REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 30));
+    CHECK_FALSE(world.board.sounds.empty());
+  }
+  SUBCASE("one that the settings may not hold changes nothing, and nobody else may set it") {
+    CHECK(web.ask({{"t", "lie_down_after"}, {"seconds", 9.9}})["error"] == "bad_message");
+    CHECK(web.ask({{"t", "lie_down_after"}, {"seconds", 601}})["error"] == "bad_message");
+    CHECK(world.page.ask({{"t", "lie_down_after"}, {"seconds", 20}})["error"] == "not_allowed");
+    CHECK(left() > 55);
+  }
 }
 
 TEST_CASE("a time alone that the settings may not hold is a mistake in them") {

@@ -3,14 +3,15 @@
 import { type PointerEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   belongings,
+  belongsTo,
   type Eye,
   firstEye,
-  linkAt,
   looksOther,
   type Model as Pose,
   modelOf,
   nearer,
   notes,
+  partAt,
   seenAt,
   turned,
 } from '../robot/model.ts';
@@ -20,7 +21,16 @@ import { Button } from './buttons.tsx';
 import type { ModelProps } from './model-box.tsx';
 import { type Colors, draw, FRONT } from './scene.ts';
 
-const COLORS = { metal: 'metal2', dark: 'soft', lit: 'accent', line: 'metal-line', floor: 'panel', ground: 'ground' };
+const COLORS = {
+  metal: 'metal2',
+  servo: 'servo',
+  bright: 'metal',
+  dark: 'soft',
+  lit: 'accent',
+  line: 'metal-line',
+  floor: 'panel',
+  ground: 'ground',
+};
 /** The colors of the page as they are now, light or dark. */
 function colorsOf(el: HTMLElement): Colors {
   const of = (name: string) => {
@@ -34,9 +44,9 @@ const TURN = Math.PI / 6;
 const CLOSER = 1.25;
 const HALF = Math.PI; // more than there is: up or down to the end
 
-export function Model({ lit, setLit, fail }: ModelProps) {
+export function Model({ shape, lit, setLit, fail }: ModelProps) {
   const app = useApp();
-  const { info, shape, state, view, go } = app;
+  const { info, state, view, go } = app;
   const stage = useRef<HTMLDivElement>(null);
   const picture = useRef<ReturnType<typeof draw>>(undefined);
   const drag = useRef<{ x: number; y: number; far: boolean } | null>(null);
@@ -90,13 +100,14 @@ export function Model({ lit, setLit, fail }: ModelProps) {
     if (!model || !eye || !colors) return;
     picture.current?.show({
       model, eye, colors,
-      paintOf: (link) => {
-        const part = parts.get(link)?.part;
+      paintOf: (drawn) => {
+        const part = shape && belongsTo(parts, shape, drawn)?.part;
         if (part !== undefined && (part === lit || (lit === 'legs' && part.startsWith('leg-')))) return 'lit';
+        if (drawn.look) return drawn.look;
         return part === 'camera' || part === 'lidar' ? 'dark' : 'metal';
       },
     });
-  }, [model, eye, colors, parts, lit]); // prettier-ignore
+  }, [model, eye, colors, parts, shape, lit]); // prettier-ignore
 
   const look = (change: (eye: Eye, first: Eye) => Eye) =>
     setOwn((old) => (first ? change(old ?? first, first) : undefined));
@@ -115,8 +126,8 @@ export function Model({ lit, setLit, fail }: ModelProps) {
   const under = (e: PointerEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     const at = [(2 * (e.clientX - r.left)) / r.width - 1, 1 - (2 * (e.clientY - r.top)) / r.height] as const;
-    const link = model && eye && linkAt(model, eye, wide, at);
-    return link === undefined ? undefined : parts.get(link);
+    const part = model && eye && partAt(model, eye, wide, at);
+    return part && shape && belongsTo(parts, shape, part);
   };
   const point = (part: ReturnType<typeof under>) => {
     if (part?.title === over) return;

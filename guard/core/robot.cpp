@@ -166,6 +166,10 @@ Robot read_robot(const json& file) {
       const auto range = body.at("pose").at(parts[i]).get<std::array<double, 2>>();
       robot.pose.at(i) = {range[0], range[1]};
     }
+    for (const json& entry : file.value("gait", json::array())) {
+      Gait& gait = robot.gaits.emplace_back(Gait{entry.at("name").get<std::string>(), {}});
+      for (std::size_t i = 0; i < 3; ++i) gait.max_speed.at(i) = number(entry.at("max_speed"), axes[i]);
+    }
   }
   const json& lists = file.at("pose_list");
   robot.stand = steps(robot, lists, "stand");
@@ -204,7 +208,7 @@ void join(Robot& robot, const json& file, const json& settings) {
   if (settings.at("owner").at("robot") != robot.name) throw std::runtime_error("they are for another robot");
   robot.power = power(file.at("power").at(settings.at("owner").at("power").get<std::string>()));
   const double alone = settings.at("owner").value("lie_down_after", robot.lie_down_after);
-  if (!(alone >= 10 && alone <= 600)) throw std::runtime_error("lie_down_after must be 10 to 600");
+  if (!may_stand_alone(alone)) throw std::runtime_error("lie_down_after must be 10 to 600");
   robot.lie_down_after = alone;
   const json warning = settings.at("owner").value("battery_warning", json(robot.battery_warning));
   if (!warning.is_number_integer() || warning < 5 || warning > 50)
@@ -240,6 +244,9 @@ void join(Robot& robot, const json& file, const json& settings) {
         robot.max_speed.at(i) = speed;
       }
     }
+    // An own walking program has its own ways to set the feet, and nobody has told us their names.
+    const json own = settings.at("owner").value("motion", json::object());
+    if (own.value("program", "legged") != "legged") robot.gaits.clear();
   }
   if (settings.contains("tilt")) {
     // One measured on a slope would move the rule for a tilted body by as much.

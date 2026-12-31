@@ -236,6 +236,15 @@ class LegInfo(Message):
     hip_at: Vector
 
 
+class GaitInfo(Message):
+    """A way to set the feet that a walk may ask for by name. Without a name the robot chooses by the speed."""
+
+    name: Code
+    title: str
+    text: str
+    max_speed: Vector  # a faster walk with this gait is slowed down to this
+
+
 class SensorInfo(Message):
     name: Code
     title: str
@@ -265,8 +274,9 @@ class RobotInfo(Message):
     board: str
     round_seconds: float
     max_speed: Maybe[Vector] = None
+    gaits: list[GaitInfo]
     max_tilt: float  # radians
-    lie_down_after: float  # seconds that it stands with nobody in control
+    lie_down_after: float  # seconds that it stands with nobody in control; what counts now
     battery: Maybe[BatteryLimits] = None
     joints: list[JointInfo]
     legs: list[LegInfo]
@@ -437,6 +447,12 @@ class SetBatteryWarning(Request):
     """POST settings/battery-warning."""
 
     percent: Annotated[int, Field(ge=5, le=50)]
+
+
+class SetLieDownAfter(Request):
+    """POST settings/lie-down-after."""
+
+    seconds: Annotated[float, Field(ge=10, le=600)]
 
 
 class TiltCalibration(Request):

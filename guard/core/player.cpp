@@ -51,6 +51,12 @@ Angles Path::at(RoundNumber where) const {
   return *before;
 }
 
+Range Player::allowed(JointIndex joint) const {
+  const Joint& j = robot_.joints[joint];
+  if (!robot_.grippers[joint]) return {j.low, j.high};
+  return {std::min(j.low, targets_[joint]), std::max(j.high, targets_[joint])};
+}
+
 std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optional<RoundNumber> end_by) {
   const std::size_t count = robot_.joints.size();
   if (plan.round != now + 1 && plan.round != now) return PlanFault{plan_check::wrong_round, {}};
@@ -62,10 +68,10 @@ std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optiona
 
   for (Angles* angles : all)
     for (JointIndex j = 0; j < count; ++j) {
-      const Joint& joint = robot_.joints[j];
+      const Range range = allowed(j);
       double& angle = (*angles)[j];
-      if (!(angle >= joint.low - kSame && angle <= joint.high + kSame)) return PlanFault{plan_check::limits, j};
-      angle = std::clamp(angle, joint.low, joint.high);
+      if (!(angle >= range.low - kSame && angle <= range.high + kSame)) return PlanFault{plan_check::limits, j};
+      angle = std::clamp(angle, range.low, range.high);
     }
   for (const Angles* angles : all)
     for (const PairLimit& pair : robot_.pairs)

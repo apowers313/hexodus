@@ -1,6 +1,7 @@
 """All addresses of the web program: /api/v1 and the page (section 12.3)."""
 
 import asyncio
+import gzip
 import json
 import logging
 import platform
@@ -70,10 +71,14 @@ class Web:
         self.info = robot_info(joined, self.robot)
         self.short = address.is_short()
         self.urdf = robotfile.urdf_text(joined.owner.robot)
+        model = robotfile.model_text(joined.owner.robot)
+        self.model = gzip.compress(model.encode(), mtime=0) if model else b""  # a quarter of the way over a weak Wi-Fi
         self.access = Access(self.secrets)
         self.connections = Connections()
         self.door = Door()
         self.shared = Shared(paths.guard_socket("web"))
+        if (seconds := settings.lie_down_after(joined)) != joined.owner.lie_down_after:
+            self.lies_down_after(seconds)  # set on the page since the guard's file was written
         self.live = Live(paths.guard_socket("web"), self.shared)
         self.seen = meters.Seen()
         self.sensors = Sensors(self.robot.sensor, self.seen)
@@ -87,6 +92,11 @@ class Web:
         self.update_socket = paths.run_dir() / "update.sock"
         self.network_socket = paths.run_dir() / "network.sock"
         self._keeping: asyncio.Task[None] | None = None
+
+    def lies_down_after(self, seconds: float) -> None:
+        """What GET robot says, and every guard hears that starts from now on."""
+        self.info = self.info.model_copy(update={"lie_down_after": seconds})
+        self.shared.lie_down_after = seconds
 
     @property
     def certificate(self) -> Path | None:
@@ -469,6 +479,15 @@ def _robot_routes(app: FastAPI, web: Web) -> None:
         """The drawing of the robot."""
         return Response(web.urdf, media_type="application/xml")
 
+    @app.get(f"{API}/robot/model", response_class=Response, responses={200: {"content": {"application/json": {}}}})
+    async def get_model(_: Reader, request: Request) -> Response:
+        """What the robot looks like, part by part, for the page: its form may change. Not every robot has one."""
+        if not web.model:
+            raise HTTPException(404)
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            return Response(web.model, media_type="application/json", headers={"Content-Encoding": "gzip"})
+        return Response(gzip.decompress(web.model), media_type="application/json")
+
     @app.get(f"{API}/computer", response_model=bodies.ComputerInfo)
     async def get_computer(_: PageOrProgram) -> Response:
         """The computer in the robot."""
@@ -613,6 +632,18 @@ def _care_routes(app: FastAPI, web: Web) -> None:
         except OSError:
             text = "The robot could not store that. Its card may be full or damaged."
             raise Refused("no_space", text) from None
+
+    @app.post(f"{API}/settings/lie-down-after", status_code=204, openapi_extra=_takes(bodies.SetLieDownAfter))
+    async def post_lie_down_after(_: Page, request: Request) -> None:
+        """How long the robot stands with nobody in control before it lies down by itself. It counts at once."""
+        body = await _body(request, bodies.SetLieDownAfter)
+        try:
+            await asyncio.to_thread(settings.store_lie_down_after, body.seconds, web.joined)
+        except OSError:
+            text = "The robot could not store that. Its card may be full or damaged."
+            raise Refused("no_space", text) from None
+        web.lies_down_after(body.seconds)
+        await web.shared.tell_lie_down_after()
 
     @app.get(f"{API}/chimes", response_model=bodies.Chimes)
     async def get_chimes(_: Page) -> Response:
@@ -851,6 +882,7 @@ def _openapi(app: FastAPI) -> dict[str, Any]:
         bodies.DisplayText,
         bodies.NewVideo,
         bodies.SetBatteryWarning,
+        bodies.SetLieDownAfter,
         bodies.SetChime,
         bodies.ChimeText,
         bodies.SetUp,

@@ -518,6 +518,9 @@ export class FakeServer {
         return robot.info;
       case 'GET robot/urdf':
         return robot.urdf;
+      case 'GET robot/model':
+        if (!robot.drawn) throw new Wrong('not_found');
+        return robot.drawn;
       case 'GET state':
         return robot.state();
       case 'GET stops':
@@ -555,6 +558,9 @@ export class FakeServer {
         return 'Log of a robot that is only a program.\n';
       case 'POST settings/battery-warning':
         this.batteryWarning = Number(body.percent);
+        return;
+      case 'POST settings/lie-down-after':
+        robot.info = { ...robot.info, lie_down_after: Number(body.seconds) };
         return;
       case 'GET chimes':
         return chimes(this.chimesNow, this.chimes, this.sounds);

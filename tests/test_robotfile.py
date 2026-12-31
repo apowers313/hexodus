@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import math
+from collections.abc import Callable
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -103,14 +104,14 @@ def test_drawing_has_the_same_joints(path: Path) -> None:
     assert "base_link" in links
 
 
-def test_drawing_of_the_rospider_is_current() -> None:
-    """If this fails: tools/dev python robots/rospider/make_urdf.py"""
-    folder = TREE / "robots/rospider"
-    spec = importlib.util.spec_from_file_location("make_urdf", folder / "make_urdf.py")
+@pytest.mark.parametrize(("script", "text"), [("make_urdf", robotfile.urdf_text), ("make_model", robotfile.model_text)])
+def test_drawing_of_the_rospider_is_current(script: str, text: Callable[[str], str | None]) -> None:
+    """If this fails: tools/dev python robots/rospider/make_urdf.py, or make_model.py"""
+    spec = importlib.util.spec_from_file_location(script, TREE / f"robots/rospider/{script}.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module.draw(load_robot("rospider")) == robotfile.urdf_text("rospider")
+    assert module.draw(load_robot("rospider")) == text("rospider")
 
 
 def test_drawing_and_leg_formula_agree() -> None:
@@ -164,11 +165,13 @@ def test_rospider_lies_down_the_same_way() -> None:
     assert [{k: v for k, v in s.items() if k not in hips} for s in down] == up[::-1]
 
 
-def test_the_gripper_opens_as_far_as_was_measured() -> None:
-    """The jaws end at -28.6 and 71.8 degrees. Closed and open are the ends of what may be asked for."""
+def test_the_gripper_never_opens_so_far_that_its_gears_part() -> None:
+    """Above 700 counts of servo 24 they can (rospider-spec, the gripper). What the guard lets pass as an error of the
+    servo, and the most that a calibration may move the zero point, stay below that too."""
     gripper = next(j for j in load_robot("rospider").joint if j.gripper)
     assert gripper.gripper and gripper.limits == (gripper.gripper.closed, gripper.gripper.open)
-    assert [round(math.degrees(angle)) for angle in gripper.limits] == [-29, 70]
+    farthest = gripper.limits[1] + gripper.keep_within + gripper.zero_within
+    assert float(gripper.wire["zero_count"]) + farthest / math.radians(0.24) < 700
 
 
 def test_the_folded_arm_stays_as_far_from_the_legs_as_the_robot_file_says() -> None:
@@ -247,3 +250,12 @@ def test_command_line(tmp_path: Path) -> None:
     assert __main__.main(["compile", str(path)]) == 0
     assert (tmp_path / "robot.json").read_bytes() == (TREE / "tests/robots/small/robot.json").read_bytes()
     assert __main__.main([]) == 2
+
+
+def test_a_gait_by_name_is_no_faster_than_the_robot() -> None:
+    robot = load_robot("rospider")
+    assert describe(robot, "", max_speed=(0.05, 0.1, 0.5)).gaits["tripod"] == (0.05, 0.1, 0.5)
+    given = robot.model_dump()
+    given["gait"][0]["max_speed"]["y"] = 0.11
+    with pytest.raises(ValueError, match="faster than max_speed"):
+        RobotFile.model_validate(given)

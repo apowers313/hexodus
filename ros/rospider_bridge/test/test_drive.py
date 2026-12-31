@@ -299,6 +299,18 @@ def walked(number: int, gone: float, done: bool) -> dict[str, Any]:
     return {"number": number, "gone": gone, "reached": done, "done": done}
 
 
+def test_a_walk_and_a_speed_name_their_gait(rounds: Rounds) -> None:
+    async def play() -> None:
+        rounds.driver.drive((0.1, 0.0, 0.0), rounds.now, "ripple")
+        wish = rounds.next()
+        assert isinstance(wish, Wish) and wish.gait == "ripple"
+        rounds.driver.walk(Walk((0.1, 0.0, 0.0), "steps", 2, asyncio.get_running_loop().create_future(), gait="wave"))
+        wish = rounds.next()
+        assert isinstance(wish, Wish) and wish.gait == "wave"
+
+    asyncio.run(play())
+
+
 def test_a_walk_goes_on_beside_a_path_and_a_pose(rounds: Rounds) -> None:
     async def play() -> None:
         walk, movement = (

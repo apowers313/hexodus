@@ -76,6 +76,24 @@ def test_a_program_records_a_video(sim: Simulation, tmp_path: Path) -> None:
         assert (tmp_path / "video.webm").stat().st_size == video.bytes
 
 
+def test_a_program_closes_a_gripper_that_it_finds_too_far_open() -> None:
+    """Opened by hand while the motors were off. As a target the guard refuses that angle."""
+    with Simulation(physics=False, programs={"guard", "motion", "web"}) as sim:
+        servos = sim.hardware.body.servos
+        i = servos.names.index("gripper")
+        with sim.hardware.lock:
+            servos.angle[i] = servos.wanted[i] = 1.22
+        with Robot(sim.env["ROSPIDER_ADDRESS"], key=sim.env["ROSPIDER_KEY"]) as robot:
+            until(lambda: robot.state().joints.measured[i] > 1.2)
+            closed, opened = robot.description.joints["gripper"].opening or (0, 0)
+            with robot.control("closes it") as c:
+                c.arm()
+                with pytest.raises(OutOfLimits):
+                    c.move_joints({"gripper": 1.0}, seconds=1)
+                c.gripper(0.5)
+            until(lambda: robot.state().joints.measured[i] == pytest.approx((closed + opened) / 2, abs=0.03))
+
+
 def test_a_program_drives(sim: Simulation) -> None:
     with Robot() as robot, robot.control("whole robot") as c:
         c.arm()
@@ -84,6 +102,9 @@ def test_a_program_drives(sim: Simulation) -> None:
         way = c.walk(forward=0.1, seconds=3)
         assert way.commanded[0] == pytest.approx(0.3, abs=0.03)
         assert way.estimated[0] == pytest.approx(0.3, abs=0.08)
+        for gait, does in robot.description.gaits.items():
+            way = c.walk(forward=0.15, steps=2, gait=gait)
+            assert way.speed.forward == pytest.approx(does.max_speed.forward)
         c.pose(roll=0.05)
         c.move_joints({"limb_yaw": 0.5}, seconds=1)
         place = list(robot.description.joints).index("limb_yaw")

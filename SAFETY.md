@@ -61,7 +61,7 @@ These rules cannot be switched off. The names are those that programs and logs u
 | When | It |
 |---|---|
 | nobody has been in control for 60 seconds (`nobody`; the settings can say 10 to 600) | lies down, after a chime |
-| the program or page in control sends nothing for half a second (`silent`) | sets its feet down and stands; then the rule above |
+| the program or page in control sends nothing for half a second (`silent`) | sets its feet down and stands. A page stays in control for 3 seconds and moves the robot again with a new press; then the rule above |
 | a joint does not go where it should (`joint_blocked`) while the robot moves | stops |
 | something pushes a joint away while the robot stands still (`joint_pushed`) | lets it stay there, and brings it back before the next movement |
 | a servo does not answer (`joint_silent`) | stops. About 30 seconds later it lies down once, for `no_temperature`: wait for that before you look at a cable |

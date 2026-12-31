@@ -36,7 +36,8 @@ struct Spider : World {
     motion_makes = [this](const json& round) { return plan(round); };
   }
 
-  // Leads the arm to the wish and, while there is a speed, one hip to and fro.
+  // Leads the arm to the wish, inside its limits as motion/limb.py does, and, while there is a speed, one hip to and
+  // fro.
   json plan(const json& round) const {
     if (round["plans"] != true) return nullptr;
     const std::size_t count = robot.joints.size();
@@ -48,7 +49,10 @@ struct Spider : World {
       if (walks) to[1] += to[1] > 0.7 ? -0.02 : 0.02;
       for (std::size_t j = 0; j < count; ++j)
         if (robot.joints[j].direct)
-          to[j] += std::clamp(round["wish"]["joints"][robot.joints[j].name].get<double>() - from[j], -0.03, 0.03);
+          to[j] += std::clamp(std::clamp(round["wish"]["joints"][robot.joints[j].name].get<double>(),
+                                         robot.joints[j].low, robot.joints[j].high) -
+                                  from[j],
+                              -0.03, 0.03);
       return to;
     };
     const Angles first = next(now);

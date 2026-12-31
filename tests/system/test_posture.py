@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.slow, pytest.mark.skipif(GUARD is None, reason="the gu
 BUMPED = {
     "a leg pulled out": {"lm_upper": 0.2, "lm_lower": 0.0},
     "two hips too near each other": {"lf_hip": 0.55, "lm_hip": -0.55},
-    "beyond the limits": {"rf_hip": -0.7, "limb_shoulder": 1.95, "limb_wrist": -1.85},
+    "beyond the limits": {"rf_hip": -0.7, "limb_shoulder": 1.95, "limb_wrist": -1.85, "gripper": 0.85},
 }
 
 
@@ -34,6 +34,9 @@ def test_from_wherever_it_lies_it_moves_its_arm_stands_up_walks_and_lies_down(bu
         page.lease = page.ask("take")["lease"]
         assert page.ask("arm")["ok"]
         page.until(lambda: abs(robot.hardware.angle("limb_roll") - 0.5) < 0.05, joints={"limb_roll": 0.5})
+        page.until(
+            lambda: robot.hardware.angle("gripper") < 0.75, joints={"limb_roll": 0.5}
+        )  # it closes with any order
         assert page.ask("stand")["ok"]
         page.until(lambda: page.state["status"] == "ready" and page.state["posture"] == "standing")
         walks(page)

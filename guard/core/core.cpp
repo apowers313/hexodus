@@ -469,7 +469,16 @@ void Core::expire(Time now) {
   for (const ClientNumber number : silent) drop(number, now);
   if (authority_.permission && now >= authority_.permission->until) end_permission(reason::permission_ended, now);
   const auto over = authority_.over(now, status_ == Status::moving);
-  if (!over.empty()) lose_control(over, std::nullopt, now);
+  if (over.empty()) return;
+  if (status_ == Status::moving && authority_.holder && authority_.holder->who.kind == "page" &&
+      authority_.over(now, false).empty()) {
+    // A Wi-Fi holds a message up now and then. The robot comes to rest as always, and only the next press moves it
+    // again; but the person is still there, and need not take control anew.
+    armed_ = false;
+    settle(over, std::nullopt, now);
+    return;
+  }
+  lose_control(over, std::nullopt, now);
 }
 
 // ---------------------------------------------------------------- the rules of 10.4
@@ -755,11 +764,11 @@ void Core::judge_nobody(Time now) {
   }
   const Time since = nobody_since_.value_or(now);
   nobody_since_ = since;
-  if (!nobody_sounded_ && now - since >= robot_.lie_down_after) {
+  if (!nobody_sounded_ && now - since >= lie_down_after_) {
     nobody_sounded_ = true;
     play(Chime::sleep, now, kSoundAlone);
   }
-  if (now - since >= robot_.lie_down_after + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
+  if (now - since >= lie_down_after_ + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
 }
 
 // ---------------------------------------------------------------- stop, lease, permission
@@ -1058,11 +1067,13 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
 }
 
 // A joint that is held beyond its limits, or one of two too near each other. The next movement brings it inside first
-// (10.3, rule 9).
+// (10.3, rule 9). A gripper is none: it comes inside with the next wish.
 std::optional<JointIndex> Core::outside() const {
   const Angles& at = player_.targets();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
-    if (known_[j] && (at[j] < robot_.joints[j].low - kSame || at[j] > robot_.joints[j].high + kSame)) return j;
+    if (!robot_.grippers[j] && known_[j] &&
+        (at[j] < robot_.joints[j].low - kSame || at[j] > robot_.joints[j].high + kSame))
+      return j;
   for (const PairLimit& pair : robot_.pairs)
     if (known_[pair.first] && known_[pair.second] &&
         pair.a * at[pair.first] + pair.b * at[pair.second] > pair.max + 2 * kSame)
@@ -1305,7 +1316,7 @@ std::vector<Step> Core::tidy(bool body, bool walk) {
   std::vector<Step> way;
   bool limb = false;
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
-    limb = limb || (robot_.joints[j].direct && known_[j] &&
+    limb = limb || (robot_.joints[j].direct && !robot_.grippers[j] && known_[j] &&
                     (at[j] < robot_.joints[j].low - kSame || at[j] > robot_.joints[j].high + kSame));
   if (walk && !limb && limb_away())  // in the way of the legs
     limb = std::ranges::any_of(player_.body().near(at, kRoomToWalk),

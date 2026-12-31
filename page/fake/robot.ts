@@ -1,6 +1,6 @@
 // A robot that is only a program: it answers like the real one and moves like it, for development and tests of the page.
 // It follows the rules of the guard as far as the page can see them. It is no model of physics.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import type { RobotInfo } from '../src/contract/http.ts';
 import type { LiveIn, Wish } from '../src/contract/live.in.ts';
 import type {
@@ -13,7 +13,7 @@ import type {
   State,
   StopRecord,
 } from '../src/contract/live.out.ts';
-import { place, readUrdf, type Shape } from '../src/robot/shape.ts';
+import { type Drawn, place, readUrdf, type Shape, withModel } from '../src/robot/shape.ts';
 import { isFree, look, type Stand, turn } from './room.ts';
 
 interface Keyframe {
@@ -51,7 +51,8 @@ class No extends Error {
     this.more = more;
   }
 }
-const LIMP_AT = 0.5; // seconds of silence after which control ends
+const LIMP_AT = 0.5; // seconds of silence after which nothing moves any more
+const KEPT = 3; // and after which a page has lost control
 const NOBODY = 10;
 const near = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -68,6 +69,9 @@ const det = (a: number[], b: number[], c: number[]) => {
 export class FakeRobot {
   readonly shape: Shape;
   readonly urdf: string;
+  /** what it looks like; a robot without model.json has only the simple shapes */
+  readonly drawn: Drawn | undefined;
+  readonly looks: Shape;
   readonly dt: number;
   readonly clients = new Map<number, Client>();
   readonly boot = Math.random().toString(16).slice(2, 10);
@@ -136,6 +140,9 @@ export class FakeRobot {
     this.file = JSON.parse(readFileSync(new URL('robot.json', folder), 'utf8')) as RobotFile;
     this.urdf = readFileSync(new URL('robot.urdf', folder), 'utf8');
     this.shape = readUrdf(this.urdf);
+    const model = new URL('model.json', folder);
+    this.drawn = existsSync(model) ? (JSON.parse(readFileSync(model, 'utf8')) as Drawn) : undefined;
+    this.looks = this.drawn ? withModel(this.shape, this.drawn) : this.shape;
     const { file } = this;
     this.dt = 1 / file.rounds_per_second;
     const power = Object.values(file.power).find((p) => p.battery) ?? { battery: false };
@@ -145,7 +152,8 @@ export class FakeRobot {
     this.info = {
       name: 'robot-7f3a', title: file.title, release: '0.4.1', interface: '1.0', board: 'Jetson Nano', round_seconds: this.dt,
       ...(top && { max_speed: [top.x, top.y, top.turn] as [number, number, number] }),
-      max_tilt: body.max_tilt,
+      gaits: [],
+    max_tilt: body.max_tilt,
       lie_down_after: NOBODY,
       ...(power.battery && { battery: { warning: 10, refuse_walk: power.refuse_walk ?? 0, lie_down: power.lie_down ?? 0, unlock: power.unlock ?? 0 } }),
       joints: file.joint.map((j) => ({
@@ -231,7 +239,11 @@ export class FakeRobot {
     this.round += 1;
     this.phase += this.dt * 2.6;
     const { now } = this;
-    if (this.holder && this.holder.kind !== 'ros' && now - this.holder.heard > LIMP_AT) this.endControl('silent');
+    if (this.holder && this.holder.kind !== 'ros') {
+      const quiet = now - this.holder.heard;
+      if (quiet > (this.holder.kind === 'page' ? KEPT : LIMP_AT)) this.endControl('silent');
+      else if (quiet > LIMP_AT && this.status === 'moving') this.silence();
+    }
     if (this.permission && now > this.permission.until) this.endPermission('permission_ended');
     if (this.asked && now > this.asked.until) this.endAsk('timeout');
     if (this.tilt.some((v) => Math.abs(v) > this.info.max_tilt)) {
@@ -250,7 +262,8 @@ export class FakeRobot {
     }
     const alone = this.isUp() && !this.holder && !this.play && this.status !== 'stopped' && this.status !== 'settling';
     if (!alone) this.nobodySince = now;
-    else if (now - this.nobodySince > NOBODY) this.beginLieDown({ kind: 'guard', name: 'guard' }, 'nobody');
+    else if (now - this.nobodySince > this.info.lie_down_after)
+      this.beginLieDown({ kind: 'guard', name: 'guard' }, 'nobody');
   }
   private isUp = () => this.holding.some(Boolean);
   private stands = () => this.posture === 'standing' && this.isUp();
@@ -316,14 +329,13 @@ export class FakeRobot {
   /** when the last step has ended */
   private downAt = 0;
   private moveOn() {
-    if (this.downAt && this.now > this.downAt) {
+    if (this.downAt && this.now > this.downAt + 0.1 && !this.speed.some(Boolean)) {
       this.downAt = 0;
       this.wish = undefined;
-      if (this.status === 'moving') this.rest(0.1);
+      if (this.status === 'moving') this.status = 'ready';
     }
     if (this.wish && this.now > this.wish.ends) {
-      this.wish = undefined;
-      if (this.status === 'moving') this.rest(0.4);
+      this.silence();
     }
     const goal = this.wish?.velocity ?? [0, 0, 0];
     const share = this.dt * 3;
@@ -440,6 +452,12 @@ export class FakeRobot {
     const who = { kind: holder.kind, name: holder.name };
     this.last_end = { now: this.now, who, reason, ...(by && { by }) };
     this.holder = undefined;
+    this.silence();
+    this.event('control_ended', { client: holder.client, by: by ?? who, reason });
+    if (this.permission?.client === holder.client && reason !== 'silent') this.endPermission(reason);
+  }
+  /** It comes to rest, and nothing moves before somebody allows it again. Who is in control stays so. */
+  silence() {
     this.armed = false;
     this.wish = undefined;
     if (this.status === 'moving') this.rest(0.4);
@@ -452,8 +470,6 @@ export class FakeRobot {
       this.playing = undefined;
       this.status = 'watching';
     }
-    this.event('control_ended', { client: holder.client, by: by ?? who, reason });
-    if (this.permission?.client === holder.client && reason !== 'silent') this.endPermission(reason);
   }
   private endPermission(reason: string) {
     if (!this.permission) return;
@@ -788,7 +804,7 @@ export class FakeRobot {
       ...(this.playing && { playing: this.playing }), ...(holder && { holder }), ...(this.last_end && { last_end: this.last_end }),
       ...(this.permission && { permission: this.permission }), ...(this.last_stop && { last_stop: this.last_stop }),
       warnings: this.warnings(), cannot,
-      ...(alone && waited > 1 && { lie_down_in: Math.max(0, NOBODY - waited) }),
+      ...(alone && waited > 1 && { lie_down_in: Math.max(0, this.info.lie_down_after - waited) }),
       battery: this.info.battery ? { voltage: this.volts, judged: this.volts, ...(this.charge() !== undefined && { charge: this.charge() }), taken: now - 0.3 } : {},
       imu: Array.from({ length: 5 }, (_, i) => [now - i * 0.02, 0.01, -0.02, 0, 0.1, -0.05, 9.81] as [number, number, number, number, number, number, number]),
       ...(this.wish && this.status === 'moving' && { wish: { velocity: this.wish.velocity, pose: this.wish.pose, joints: { ...this.armNow(), ...this.wish.joints }, within: 0.5 } }),

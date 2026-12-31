@@ -348,7 +348,7 @@ def test_the_tighter_limits_of_the_settings_count() -> None:
         {"format": 1, "robot": "rospider", "board": "laptop", "power": "lipo-3s"}
         | {"limits": {"joints": {"gripper": (-0.2, 0.2)}}}
     )
-    measured = CalibrationFile(format=1, joint={"gripper": JointCalibration(range=(-0.5, 0.74), zero=0.02)})
+    measured = CalibrationFile(format=1, joint={"gripper": JointCalibration(range=(-0.5, 0.71), zero=0.02)})
     joined = settings.combine(ROBOT, owner, measured)
     zero = [joined.joint[j.name].zero for j in ROBOT.joint]
     wire = Wire(Board(ROBOT, Body(ROBOT, zero), joined))

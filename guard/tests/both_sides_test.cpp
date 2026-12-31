@@ -40,7 +40,10 @@ TEST_CASE("plans are refused as in motion/rules.py, or later") {
               false};
     for (const json& point : example.value("ending", json::parse("[[0.3, {}], [0.6, {}]]")))
       plan.ending.push_back({point.at(0), angles(point.at(1))});
-    const auto fault = Player(robot).accept(plan, 100, std::nullopt);
+    Player player(robot);
+    const Angles before = angles(example.value("before", json::object()));
+    for (JointIndex j = 0; j < before.size(); ++j) player.set_target(j, before[j]);
+    const auto fault = player.accept(plan, 100, std::nullopt);
     CHECK((fault ? json(fault->check) : json()) == example.at("guard"));
     if (fault && fault->joint) CHECK(robot.joints[*fault->joint].name == example.value("joint", ""));
     CHECK((example.at("guard").is_null() || !example.at("motion").is_null()));

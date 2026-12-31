@@ -52,13 +52,13 @@ test('W walks although the robot refused when control was taken', async ({ page,
   let refused = 0;
   robot.answer = (client, message) => {
     if (message.t !== 'arm' || refused) return answer(client, message);
-    refused += 1; // as when the connection was held up at the click
-    return { t: 'result', now: robot.now, ok: false, error: 'too_old', id: message.id };
+    refused += 1; // as when a servo missed a question at the click
+    return { t: 'result', now: robot.now, ok: false, error: 'joint_silent', id: message.id };
   };
   await open('/drive', 'standing');
   await keepStanding(page);
   await expect.poll(() => refused).toBe(1);
-  await expect(page.locator('.toast')).toContainText('The connection is too slow');
+  await expect(page.locator('.toast')).toContainText("doesn't respond");
   expect(robot.status).toBe('watching');
   await page.keyboard.down('w');
   await expect.poll(() => robot.status).toBe('moving');
@@ -193,6 +193,25 @@ test.describe('driving', () => {
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect.poll(() => server.robot.status).toBe('ready');
     expect(await last()).toBe(false);
+  });
+  test('the line shows where the robot will be, to scale, and is gone when it stands', async ({ page, server }) => {
+    const line = page.locator('[data-path=around] .pline');
+    await expect(line).toHaveCount(0);
+    await expect(async () => {
+      await page.mouse.move(1, 1); // on a slow computer the buttons may have been away when the mouse came
+      await page.getByRole('button', { name: 'Walk forward' }).hover();
+      await expect(page.getByText(/One step: 0.0[45] m/)).toBeVisible({ timeout: 5000 });
+    }).toPass();
+    await page.keyboard.down('w');
+    await expect(page.getByText(/Next 3 s: 0.2[23] m/)).toBeVisible(); // Slow, half of 0.15 m/s
+    const [way, ring] = await page.locator('svg.around').evaluate((svg) =>
+      ['[data-path=around] .pline', '.rr'].map((name) => svg.querySelector<SVGGraphicsElement>(name)?.getBBox().height ?? 0),
+    ); // prettier-ignore
+    expect((way ?? 0) / ((ring ?? 0) / 2)).toBeCloseTo(0.225, 2); // the first ring is 1 m
+    await page.keyboard.up('w');
+    await page.mouse.move(1, 1);
+    await expect.poll(() => server.robot.status).toBe('ready');
+    await expect(line).toHaveCount(0);
   });
   test('dragging in the picture of the surroundings steers', async ({ page, server }) => {
     const box = await page.locator('svg.around').boundingBox();

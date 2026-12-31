@@ -18,6 +18,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Find the zero point of the arm's joints by itself, which the check cannot: the depth camera sees the floor (gives the sum of shoulder, elbow and wrist), or the body tilts a little while the outstretched arm turns (turntable).
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).
+- Look whether both fingers of the gripper still close at the same time and meet in the middle: on 2026-12-31 it was opened to 70 degrees twice, and beyond 48 its gears can part.
 
 ## Switching off
 
@@ -47,6 +48,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## The page
 
+- A gap of half a second in the connection halts a robot that stands up; the next press on **Stand up** goes on. The guard could finish by itself, because it plays a stored list. But a person whose page is lost could not stop it for up to 3 s, and now the robot is still after 0.5 s.
 - After **Clear stop** the page asks for the whole robot again. If the motors of one part had been turned off on purpose, that switches them on again. Found by reading; not run.
 - Larger text set in the browser changes nothing, because every size in `page/src/style.css` and `page/src/controls.css` is in px. Larger text means zoom (Ctrl and +) until then. Sizes in rem alone are not enough: the heights of bar, buttons and pictures are fixed too, and have to grow with the text.
 

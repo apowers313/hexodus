@@ -17,6 +17,8 @@ from control_msgs.action import FollowJointTrajectory, ParallelGripperCommand
 from diagnostic_msgs.msg import DiagnosticArray
 from geometry_msgs.msg import PoseStamped, TwistStamped
 from nav_msgs.msg import Odometry
+from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
+from rcl_interfaces.srv import SetParameters
 from rclpy.time import Time
 from rospider_msgs.action import Walk
 from rospider_msgs.msg import ControlState
@@ -273,6 +275,27 @@ def test_walking_by_cmd_vel(ready: g.State, robot: FakeRobot, program: Program, 
     assert len(robot.guard.wishes) == wishes
 
 
+def test_the_gait_of_a_walk_and_of_cmd_vel(
+    ready: g.State, robot: FakeRobot, program: Program, cmd_vel: Any, bridge: Launched
+) -> None:
+    result(program, program.send_goal(Walk, "walk", walk(steps=1, gait="wave")))
+    assert {w.gait for w in robot.guard.wishes if w.until} == {"wave"}
+
+    def choose(name: str) -> None:
+        value = ParameterValue(type=ParameterType.PARAMETER_STRING, string_value=name)
+        gait = Parameter(name="gait", value=value)
+        answer = program.call(SetParameters, "rospider_bridge/set_parameters", parameters=[gait])
+        assert answer.results[0].successful
+
+    with Repeated(program, cmd_vel, forward(0.1)):
+        wait_until(lambda: any(w.velocity and not w.until and w.gait is None for w in robot.guard.wishes))
+        choose("tripod")
+        wait_until(lambda: any(w.gait == "tripod" for w in robot.guard.wishes))
+        choose("gallop")
+        wait_until(lambda: 'cmd_vel was dropped. This robot has no gait "gallop"' in bridge.log)
+        choose("")
+
+
 @pytest.mark.parametrize("ago", [0.8, 0.4, -5.0])
 def test_cmd_vel_with_a_wrong_time_is_dropped(
     ready: g.State, robot: FakeRobot, program: Program, cmd_vel: Any, bridge: Launched, ago: float
@@ -489,8 +512,10 @@ def test_the_result_is_what_was_measured(ready: g.State, robot: FakeRobot, progr
     assert "limb_yaw is 0.200 rad off" in found.error_string
 
 
-def walk(meters: float = 0.0, radians: float = 0.0, steps: int = 0, x: float = 0.1, turn: float = 0.0) -> Walk.Goal:
-    goal = Walk.Goal(meters=meters, radians=radians, steps=steps)
+def walk(
+    meters: float = 0.0, radians: float = 0.0, steps: int = 0, x: float = 0.1, turn: float = 0.0, gait: str = ""
+) -> Walk.Goal:
+    goal = Walk.Goal(meters=meters, radians=radians, steps=steps, gait=gait)
     goal.velocity.linear.x, goal.velocity.angular.z = x, turn
     return goal
 
@@ -518,6 +543,7 @@ def test_walks_with_an_end_of_their_own(ready: g.State, robot: FakeRobot, progra
         (walk(meters=math.nan), "not nan"),
         (walk(meters=math.inf), "not inf"),
         (walk(radians=1.0), "give turn"),
+        (walk(steps=1, gait="gallop"), 'no gait "gallop". It has wave, ripple, tripod'),
         (walk(meters=61.0), "outside_limits: That is too far for one walk: at this speed at most 60 meters"),
     ],
 )

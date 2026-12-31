@@ -27,8 +27,34 @@ export interface Shape {
 }
 export interface Visual extends Place {
   link: string;
-  form: 'box' | 'cylinder' | 'sphere';
-  half: Vec;
+  form: 'box' | 'cylinder' | 'sphere' | 'mesh';
+  half: Vec; // of a mesh: of the box around it
+  mesh?: Mesh;
+  look?: Look;
+  /** this is the servo of that joint. It sits on `link`, which is often the one before the link that it turns */
+  servo?: string;
+}
+export type Look = 'metal' | 'servo' | 'dark' | 'bright';
+/** Points from the middle of the box around them, and three of them for each triangle, counterclockwise from outside. */
+export interface Mesh {
+  points: Vec[];
+  faces: Vec[];
+}
+/** model.json of a robot, which a script writes. Points in tenths of a millimeter. */
+export interface Drawn {
+  /** joints that only the picture has: they hang on links of robot.urdf and follow one of its joints */
+  joints: {
+    name: string;
+    parent: string;
+    child: string;
+    at: Vec;
+    rpy: Vec;
+    axis: Vec;
+    moves: string;
+    factor: number;
+  }[];
+  parts: { link: string; look: Look; shape: number; servo?: string }[];
+  shapes: { points: number[]; faces: number[] }[];
 }
 export interface Place {
   at: Vec;
@@ -132,6 +158,27 @@ function readVisuals(text: string): Visual[] {
       if (out.length > before) break;
     }
   return out;
+}
+
+const threes = (list: number[]) =>
+  Array.from({ length: list.length / 3 }, (_, i) => list.slice(3 * i, 3 * i + 3) as Vec);
+/** The same robot, its links drawn as model.json has them. The joints of the simple drawing stay as they are. */
+export function withModel(shape: Shape, { joints, parts, shapes }: Drawn): Shape {
+  const meshes = shapes.map(({ points, faces }) => {
+    const at = threes(points.map((v) => v / 10000));
+    const ends = ([0, 1, 2] as const).map((k) => [Math.min(...at.map((p) => p[k])), Math.max(...at.map((p) => p[k]))] as const);
+    const middle = ends.map(([low, high]) => (low + high) / 2) as Vec;
+    const mesh: Mesh = { points: at.map((p) => p.map((v, k) => v - (middle[k] ?? 0)) as Vec), faces: threes(faces) };
+    return { form: 'mesh', mesh, at: middle, half: ends.map(([low, high]) => (high - low) / 2) as Vec } as const;
+  }); // prettier-ignore
+  return {
+    ...shape,
+    joints: [...shape.joints, ...joints.map(({ rpy, ...j }) => ({ ...j, turn: rolled(rpy), fixed: false }))],
+    visuals: parts.flatMap(({ shape: number, ...part }) => {
+      const mesh = meshes[number];
+      return mesh ? [{ ...part, ...mesh, turn: about([0, 0, 1], 0) }] : [];
+    }),
+  };
 }
 
 /** Every link with these joint angles; a joint that is not named stands at 0. A joint sits at its child link. */

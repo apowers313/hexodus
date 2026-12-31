@@ -136,6 +136,7 @@ class Walk:
     amount: float
     done: asyncio.Future[Outcome]
     feedback: Callable[[float], None] | None = None
+    gait: str | None = None  # None: the robot chooses
     until: Until | None = field(default=None, init=False)  # its number is that of the round in which it began
     gone: float = field(default=0.0, init=False)
     way: Place = field(default=(0.0, 0.0, 0.0), init=False)
@@ -163,6 +164,7 @@ class Speed(NamedTuple):
     velocity: tuple[float, float, float]
     at: float  # when it came
     seen: int  # the newest round at that time
+    gait: str | None
 
 
 class Driver:
@@ -188,10 +190,10 @@ class Driver:
         """Forgets the last cmd_vel."""
         self._speed = None
 
-    def drive(self, velocity: tuple[float, float, float], at: float) -> None:
+    def drive(self, velocity: tuple[float, float, float], at: float, gait: str | None = None) -> None:
         if self.state:
             self._stop_walk(Outcome("replaced", "A cmd_vel took its place"))
-            self._speed = Speed(velocity, at, self.state.round)
+            self._speed = Speed(velocity, at, self.state.round, gait)
 
     def walk(self, walk: Walk) -> None:
         """Takes the place of the last cmd_vel and of a walk before."""
@@ -344,6 +346,7 @@ class Driver:
             seen=speed.seen if speed else state.round,
             velocity=walk.velocity if walk else speed.velocity if speed else None,
             until=walk.until if walk else None,
+            gait=walk.gait if walk else speed.gait if speed else None,
             pose=pose,
             joints=targets or None,
             within=WITHIN,

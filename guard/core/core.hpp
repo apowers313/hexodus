@@ -110,6 +110,7 @@ class Core final : public EventSink {
     std::vector<std::pair<JointIndex, double>> leg;  // the leg that moves alone. Empty: all stand
     double within = 0.1;
     std::optional<Until> until;
+    std::optional<std::string> gait;  // none: the walking program chooses
     bool operator==(const WishInForce&) const = default;
   };
   enum class Playing : std::uint8_t { nothing, stand, lie_down, rest_limb, ending };
@@ -263,6 +264,7 @@ class Core final : public EventSink {
   Rounds rounds_;
   std::map<ClientNumber, Client> clients_;
   Notes::Found found_;
+  double lie_down_after_ = robot_.lie_down_after;  // the page may set another one while this runs
 
   Status status_ = Status::not_known;
   bool stopped_ = false;                 // a stop is latched
@@ -278,6 +280,7 @@ class Core final : public EventSink {
   bool gave_up_plans_ = false;
   bool played_ending_ = false;
   WishInForce wish_;
+  std::optional<std::array<double, 3>> walking_;  // as the last plan had it
   std::optional<Walked> walked_;
   std::optional<RoundNumber> wish_told_;  // the round in which motion heard of the present wish
   std::string settle_reason_;

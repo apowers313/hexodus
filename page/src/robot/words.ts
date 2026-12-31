@@ -375,9 +375,9 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
     add(`silent ${name}`, 'caution', `${title} isn't sending data`, 'Check its cable.', { parts: [name], link, view });
   }
   if (view.weak)
-    add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : 'Weak connection', 'Move closer to the robot or your Wi-Fi router.', {
+    add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : view.delay < 300 ? 'Connection keeps breaking off' : 'Weak connection', 'Move closer to the robot or your Wi-Fi router.', {
       parts: ['network'],
-      facts: [['Slowest', `${view.delay} ms`], ['Limit', '500 ms']],
+      facts: [['Usual answer', `${view.delay} ms`], ['Limit', '500 ms']],
     }); // prettier-ignore
   return found.sort((a, b) => Number(b.level === 'warning') - Number(a.level === 'warning'));
 }
@@ -411,6 +411,8 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
   const failed = faults.find((f) => f.key.startsWith('motor_off'));
   const part = jointTitle(info, stop?.part);
   const to = stop?.part ? { to: linkOf(info, stop.part), label: viewOf(info, stop.part) } : undefined;
+  if (state.cannot.clear_stop === 'tilted')
+    return { red: true, title: 'Stopped: robot is tilted', body: 'Support the body and set it on level ground.' };
   if (failed)
     return {
       red: true,
@@ -419,8 +421,6 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
       link: down ? { to: failed.link, label: failed.view } : undefined,
       lieDownFirst: !down,
     };
-  if (state.cannot.clear_stop === 'tilted')
-    return { red: true, title: 'Stopped: robot is tilted', body: 'Support the body and set it on level ground.' };
   if (view.clearFailed?.part) {
     const servo = servoIn(info, view.clearFailed.part);
     return {
@@ -496,7 +496,7 @@ export function stoppedBy(by: Party | undefined, me: string | undefined): string
 
 const REFUSED: Record<string, string> = {
   busy: 'The robot is busy. Try again in a moment.',
-  too_old: 'The connection is too slow. Try again.',
+  too_old: 'That took too long to reach the robot. Try again.',
   stopped: 'The robot is stopped. Clear the stop first.',
   not_armed: 'The robot is not ready to move. A motor may be off. Let it lie down, then stand up.',
   newer_stop: 'The robot was stopped again. Look at it, then clear the stop.',

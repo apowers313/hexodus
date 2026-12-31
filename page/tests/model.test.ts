@@ -1,12 +1,13 @@
 // The model stands as the robot does. Feet: the same numbers that hold the safety program and Python to each other.
 // Hand: the formulas with which the page leads the arm.
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
 import type { State } from '../src/contract/live.out.ts';
 import { chain, handOf } from '../src/robot/hand.ts';
-import { belongings, firstEye, linkAt, looksOther, type Model, modelOf, nearer, notes, type Part, seenAt, turned } from '../src/robot/model.ts'; // prettier-ignore
-import { outward, readUrdf, type Vec } from '../src/robot/shape.ts';
+import { belongings, belongsTo, firstEye, looksOther, type Model, modelOf, nearer, notes, type Part, partAt, seenAt, turned } from '../src/robot/model.ts'; // prettier-ignore
+import { childOf, type Drawn, inward, outward, place, readUrdf, type Vec, withModel } from '../src/robot/shape.ts';
 import { ROSPIDER, SMALL } from './line.ts';
 
 const robot = new FakeRobot(ROSPIDER);
@@ -169,13 +170,13 @@ describe('the eye', () => {
     for (const [around, link] of [[0, 'lf_lower_link'], [2.2, 'lr_lower_link'], [-1.6, 'rf_lower_link'], [0, 'camera_link']] as const) {
       const eye = turned(first, around, 0);
       const place = seenAt(eye, wide, part(m, link).at);
-      expect(place && linkAt(m, eye, wide, place)).toBe(link);
+      expect(place && partAt(m, eye, wide, place)?.link).toBe(link);
     }
     // from the left the right middle leg is straight behind the left one
     const left = turned(first, Math.PI / 2 - first.around, -9);
     const place = seenAt(left, wide, part(m, 'lm_hip_link').at);
-    expect(place && linkAt(m, left, wide, place)).toMatch(/^lm_/);
-    expect(linkAt(m, first, wide, [-0.95, 0.95])).toBeUndefined();
+    expect(place && partAt(m, left, wide, place)?.link).toMatch(/^lm_/);
+    expect(partAt(m, first, wide, [-0.95, 0.95])).toBeUndefined();
   }); // prettier-ignore
   it('goes neither under the floor nor into the robot', () => {
     expect(turned(first, 0, -9).above).toBe(0);
@@ -190,4 +191,99 @@ describe('the eye', () => {
     expect(to('gripper_right_link')).toBe('/arm/gripper');
     expect([to('camera_link'), to('lidar_link'), to('base_link')]).toEqual(['/camera', '/lidar', undefined]);
   });
+});
+
+describe('the robot as it looks', () => {
+  const file = readFileSync(new URL('model.json', ROSPIDER));
+  const drawn = JSON.parse(file.toString()) as Drawn;
+  const look = withModel(shape, drawn);
+  const seen = (state: State): Model => {
+    const made = modelOf(info, look, state);
+    if (!made) throw new Error('no model');
+    return made;
+  };
+  const m = seen(standing);
+  const servo = (name: string) => {
+    const found = m.parts.find((p) => p.servo === name);
+    if (!found) throw new Error(`${name} has no servo`);
+    return found;
+  };
+
+  it('is small enough for the robot to send and for a phone to draw', () => {
+    expect(file.length).toBeLessThan(300_000);
+    expect(gzipSync(file).length).toBeLessThan(80_000);
+    expect(look.visuals.length).toBe(drawn.parts.length);
+    expect(look.visuals.length).toBeLessThan(120); // each is given to the graphics system by itself
+    expect(look.visuals.reduce((sum, v) => sum + (v.mesh?.faces.length ?? 0), 0)).toBeLessThan(30_000);
+  });
+  it('has every servo once, and it opens its own screen', () => {
+    const servos = look.visuals.flatMap((v) => v.servo ?? []);
+    expect(servos.toSorted()).toEqual(info.joints.map((j) => j.name).toSorted());
+    const own = belongings(info, look);
+    for (const v of look.visuals)
+      if (v.servo) expect(belongsTo(own, look, v)?.to).toBe(own.get(childOf(shape, v.servo))?.to);
+    expect(belongsTo(own, look, servo('lf_hip'))?.to).toBe('/legs/lf_hip'); // screwed to the body
+    expect(belongsTo(own, look, servo('gripper'))?.to).toBe('/arm/gripper');
+  });
+  it.each(info.joints.map((j) => j.name))('%s turns its parts as robot.urdf says, and no other', (name) => {
+    const [zero, turned] = [{}, { [name]: 0.3 }].map((angles) => [place(shape, angles), place(look, angles)] as const);
+    if (!zero || !turned) throw new Error();
+    const moved = (which: 0 | 1, link: string) => JSON.stringify(zero[which].get(link)) !== JSON.stringify(turned[which].get(link));
+    for (const link of zero[0].keys()) expect(turned[1].get(link)).toEqual(turned[0].get(link));
+    const links = [...new Set(look.visuals.map((v) => v.link))];
+    for (const link of links) expect(zero[1].has(link), link).toBe(true);
+    const parts = links.filter((link) => moved(1, link));
+    expect(parts.length).toBeGreaterThan(0);
+    if (name === 'gripper') expect(parts.every((link) => link.startsWith('look_'))).toBe(true);
+    else expect(parts).toEqual(links.filter((l) => moved(0, l) || (l.startsWith('look_') && moved(0, 'limb_roll_link'))));
+  }); // prettier-ignore
+  it('closes the jaws where the servo of the real robot met them, and keeps the fingers upright', () => {
+    const inner = (angle: number) => {
+      const at = place(look, { gripper: angle }).get('look_left_finger');
+      const hand = place(look, {}).get('limb_roll_link');
+      const jaw = look.visuals.find((v) => v.link === 'look_left_finger');
+      if (!at || !hand || !jaw?.mesh) throw new Error();
+      const all = jaw.mesh.points.map((p) => inward(hand, outward(at, [p[0] + jaw.at[0], p[1] + jaw.at[1], p[2] + jaw.at[2]])));
+      at.turn.flat().forEach((v, k) => expect(v).toBeCloseTo(hand.turn.flat()[k] ?? NaN, 6));
+      return Math.min(...all.map((p) => p[1]));
+    };
+    expect(inner(-0.5)).toBeCloseTo(0, 2);
+    expect(inner(0)).toBeGreaterThan(0.012);
+  }); // prettier-ignore
+  it('stands and lies on the floor as the simple drawing does', () => {
+    const [up, down] = [seen({ ...standing, tilt: [0, 0] }), seen({ ...lying, tilt: [0, 0] })];
+    const low = (p: Part) => Math.min(...(p.mesh?.points.map((v) => outward(p, v)[2]) ?? []));
+    for (const { joints } of info.legs) {
+      const last = childOf(shape, joints.at(-1) ?? '');
+      const foot = up.parts.filter((p) => p.link === last);
+      expect(Math.min(...foot.map((p) => low(p)))).toBeLessThan(0.004);
+    }
+    for (const made of [up, down]) expect(Math.min(...made.parts.map((p) => low(p)))).toBeCloseTo(0, 6);
+  });
+  it('meets a part wherever one of its triangles is', () => {
+    const eye = firstEye(m, 1.6);
+    const one = { ...m, parts: [servo('lf_lower')] };
+    for (const p of one.parts)
+      for (const face of p.mesh?.faces ?? []) {
+        const [a, b, c] = face.map((n) => outward(p, p.mesh?.points[n] ?? [0, 0, 0])) as [Vec, Vec, Vec];
+        const inside = a.map((v, k) => 0.2 * v + 0.3 * (b[k] ?? 0) + 0.5 * (c[k] ?? 0)) as Vec;
+        const at = seenAt(eye, 1.6, inside); // in front, or behind a face that is
+        expect(at && partAt(one, eye, 1.6, at)?.servo).toBe('lf_lower');
+      }
+  }); // prettier-ignore
+  it('has every servo in sight from some side, so that it can be clicked', () => {
+    const first = firstEye(m, 1.6);
+    const found = new Set<string | undefined>();
+    for (let side = 0; side < 8; side++)
+      for (const above of [0, 1])
+        for (let x = -0.8; x < 0.8; x += 0.04)
+          for (let y = -0.8; y < 0.8; y += 0.06)
+            found.add(partAt(m, turned(first, (side * Math.PI) / 4, above), 1.6, [x, y])?.servo);
+    expect(info.joints.filter((j) => !found.has(j.name)).map((j) => j.name)).toEqual([]);
+    // the box around the arm's sheets has room beside them, through which one sees nothing
+    const arm = m.parts.find((p) => p.link === 'limb_wrist_link');
+    const side = turned(first, Math.PI / 2 - first.around, -9);
+    const corner = arm && seenAt(side, 1.6, outward(arm, arm.half.map((h, k) => (k === 2 ? 0.95 : -0.95) * h) as Vec));
+    expect(corner && partAt(m, side, 1.6, corner)?.link).not.toBe('limb_wrist_link');
+  }); // prettier-ignore
 });

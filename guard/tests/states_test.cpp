@@ -295,6 +295,46 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "a gripper found farther open than its limit may always close, whatever the robot does, and never opens more") {
+  constexpr double kWide = 0.7;
+  constexpr double kFound = 0.9;
+  json file = test_robot();
+  file["joint"][3]["limits"] = {-1.0, kWide};
+  file["joint"][3]["gripper"] = {{"closed", -1.0}, {"open", kWide}, {"squeeze", 0.05}};
+  json settings = test_settings();
+  settings["joint"]["hand"]["limits"] = {-1.0, kWide};
+  for (const double legs : {0.7, 0.0, 0.3}) {  // lying, standing, neither
+    CAPTURE(legs);
+    World world(file, settings);
+    world.start();
+    world.start_motion();
+    TestClient page = world.new_page();
+    for (JointIndex j = 0; j < 3; ++j) world.board.servos[j].angle = legs;
+    TestBoard::Servo& hand = world.board.servos[3];
+    hand.angle = kFound;
+    world.run(2);
+    page.take();
+    page.arm();
+    world.run(0.5);
+    CHECK(hand.goal == doctest::Approx(kFound));  // arming moves nothing
+    CHECK_FALSE(page.state()["cannot"].contains("joints"));
+    CHECK(page.ask({{"t", "wish"}, {"joints", {{"hand", kFound + 0.05}}}})["error"] == "outside_limits");
+    const std::size_t moves = world.board.moves.size();
+    CHECK(page.ask({{"t", "wish"}, {"joints", {{"hand", 0.8}}}})["ok"] == true);  // the way there may be in steps
+    world.wish_for(page, 1, {{"joints", {{"hand", 0.2}}}});
+    CHECK(hand.goal == doctest::Approx(0.2));
+    double before = kFound;
+    for (std::size_t i = moves; i < world.board.moves.size(); ++i) {
+      if (world.board.moves[i].joint != 3) continue;
+      CHECK(world.board.moves[i].angle <= before + 1e-3);
+      before = world.board.moves[i].angle;
+    }
+    CHECK(page.events("plan_refused").empty());
+    CHECK(page.ask({{"t", "wish"}, {"joints", {{"hand", 0.8}}}})["error"] == "outside_limits");  // inside it stays
+  }
+}
+
+TEST_CASE(
     "standing up, or an order for the arm, brings a joint inside that a lying robot has beyond its limit, slowly") {
   for (const JointIndex joint : {JointIndex{3}, JointIndex{1}})
     for (const bool stopped : {false, true}) {
@@ -358,9 +398,10 @@ TEST_CASE("silence while walking: the ending, then watching, then a sound and ly
   CHECK(world.clock.time - last < 0.5);
   REQUIRE(world.until([&] { return world.status() == "watching"; }));
   CHECK(world.clock.time - last < 1.2);
-  CHECK(world.page.state()["last_end"]["reason"] == "silent");
   CHECK(std::abs(world.board.servos[0].goal) < 1e-3);
   CHECK(world.page.events("ending_played").size() == 1);
+  REQUIRE(world.until([&] { return !world.page.state().contains("holder"); }));
+  CHECK(world.page.state()["last_end"]["reason"] == "silent");
   CHECK(world.board.sounds.empty());
   const Time rest = world.clock.time;
   REQUIRE(world.until([&] { return world.status() == "lying_down"; }));
@@ -602,7 +643,7 @@ TEST_CASE("standing up: keep stands in for the wish, silence halts it, an empty 
   page.ask({{"t", "stand"}});
   SUBCASE("silence") {
     REQUIRE(world.until([&] { return page.state()["status"] == "watching"; }, 1));
-    CHECK(page.state()["last_end"]["reason"] == "silent");
+    CHECK(page.state()["holder"]["kind"] == "page");
   }
   SUBCASE("an empty wish") {
     world.run(0.3);

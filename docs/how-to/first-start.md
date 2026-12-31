@@ -94,7 +94,7 @@ On a floor with some grip, such as a thin carpet, with two meters of room to eac
 
 - Stand beside the robot, not in front of it, with one hand near its main power switch. Somebody else works the page, or you have the computer beside you.
 - **STOP** on the page is the normal stop. The power switch is for the case that STOP does not work: the robot then drops, and a computer on its battery loses power too.
-- Keep the page open and in front. When you leave it, it gives up control, and a minute later the robot plays a few notes and lies down (`lie_down_after` in the settings).
+- Keep the page open and in front. When you leave it, it gives up control, and a minute later the robot plays a few notes and lies down (**Settings**, **Robot settings** changes the time).
 
 1. Stand up. The body rises evenly and stays level. Wait half a minute and look at the temperatures of the servos.
 2. Press **STOP**, clear the stop, and lie down.

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Motion } from '../src/robot/live.ts';
 import { Line, pass } from './line.ts';
+import { faultsNow } from '../src/robot/words.ts';
 
 let line: Line;
 const wishes = () => line.sent.filter((m) => m.t === 'wish');
@@ -117,13 +118,52 @@ describe('moving', () => {
     expect(line.live.view.inControl).toBe(false);
     expect(line.lostWhileMoving).toBe(1);
   });
-  it('ends when the connection becomes slower than half a second', async () => {
+  it('ends when the connection is silent for half a second, and the next press goes on', async () => {
+    await inControl();
+    for (const gap of [600, 1500, 2300]) {
+      expect(line.live.move(forward())).toBe(true);
+      await pass(1000);
+      expect(line.robot.status).toBe('moving');
+      line.gap(gap);
+      await pass(gap - 20);
+      expect(line.live.view.motion).toBeNull();
+      expect(line.robot.status).not.toBe('moving');
+      expect(line.live.view.note?.text).toContain('Press again');
+      await pass(300); // it does not walk on by itself
+      expect(line.live.view).toMatchObject({ link: 'on', inControl: true, motion: null, panel: false });
+      expect(line.robot.status).not.toBe('moving');
+      await pass(200);
+    }
+    expect(line.live.move(forward())).toBe(true);
+    await pass(500);
+    expect(line.robot.status).toBe('moving');
+    expect(line.lostWhileMoving).toBe(0);
+  });
+  it('goes on through a gap shorter than a wish counts', async () => {
     await inControl();
     line.live.move(forward());
-    await pass(500);
-    line.delay = 400;
-    await pass(1500);
-    expect(line.live.view.motion).toBeNull();
+    await pass(1000);
+    line.gap(300);
+    await pass(3000);
+    expect(line.live.view.motion).not.toBeNull();
+    expect(line.robot.status).toBe('moving');
+  });
+  it('ends when the robot has come to rest because the wishes came late', async () => {
+    await inControl();
+    line.live.move(forward());
+    await pass(1000);
+    line.robot.silence();
+    await pass(150);
+    expect(line.live.view).toMatchObject({ motion: null, inControl: true });
+    expect(line.live.view.note?.text).toContain('Press again');
+    expect(line.live.move(forward())).toBe(true); // while the feet are still set down
+    await pass(1000);
+    expect(line.robot.status).toBe('moving');
+  });
+  it('does not begin over a connection that is always slower than half a second', async () => {
+    await inControl();
+    line.delay = 300;
+    await pass(6000);
     expect(line.live.move(forward())).toBe(false);
   });
 });
@@ -153,22 +193,20 @@ describe('a robot that did not let itself be moved when control was taken', () =
     line.sent = [];
   }
 
-  it('walks at the next press, after the connection was held up for half a second', async () => {
+  it('may be moved although the connection was held up for half a second', async () => {
     line.robot.standNow();
     await pass(380); // the news of the page is some 80 ms old
     line.heldUntil = Date.now() + 460;
     void line.live.take();
     await pass(1000);
-    expect(line.live.view.note?.text).toBe('refused: too_old');
-    expect(line.robot.status).toBe('watching');
+    expect(line.live.view.note).toBeNull();
+    expect(line.robot.status).toBe('ready');
     line.sent = [];
-    await pass(5000);
-    expect(arms()).toBe(0); // nobody asks for anything
     expect(line.live.move(forward())).toBe(true);
     await pass(2000);
     expect(line.robot.status).toBe('moving');
     expect(line.robot.stand.y).toBeGreaterThan(0.1);
-    expect(arms()).toBe(1);
+    expect(arms()).toBe(0);
   });
   it('asks once for each press while the robot refuses, and says why', async () => {
     await refusedOnce();
@@ -302,6 +340,29 @@ describe('stop', () => {
     expect(line.live.view).toMatchObject({ clearing: '', inControl: true, panel: false });
     expect(line.robot.status).toBe('ready');
   });
+  it('is cleared although the first request was held up on its way', async () => {
+    line.robot.standNow();
+    line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
+    await pass(300);
+    line.gap(800);
+    const cleared = line.live.clearStop(false);
+    await pass(1500);
+    expect((await cleared)?.ok).toBe(true);
+    expect(line.live.view).toMatchObject({ clearing: '', clearFailed: null, inControl: true });
+    expect(line.robot.status).toBe('ready');
+  });
+  it('is not cleared by a request that was held up while somebody stopped it again', async () => {
+    line.robot.standNow();
+    line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
+    await pass(300);
+    line.gap(800);
+    void line.live.clearStop(false);
+    await pass(400);
+    line.robot.latch({ kind: 'button', name: 'button' }, 'button_k1');
+    await pass(1500);
+    expect(line.robot.status).toBe('stopped');
+    expect(line.live.view).toMatchObject({ clearing: '', inControl: false, panel: true }); // with the reason
+  });
   it('wins over clearing, and nothing says otherwise in between', async () => {
     line.robot.standNow();
     line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
@@ -344,27 +405,63 @@ describe('stop', () => {
 });
 
 describe('connection', () => {
-  it('is lost after a second of silence and comes back by itself', async () => {
+  it('is lost after a second of silence, with control after three, and comes back by itself', async () => {
     await inControl();
     line.live.move(forward());
     await pass(200);
     line.deaf = true;
-    await pass(2000);
-    expect(line.live.view).toMatchObject({ link: 'lost', inControl: false, motion: null });
+    await pass(1500);
+    expect(line.live.view).toMatchObject({ link: 'lost', motion: null });
+    await pass(2500);
     line.deaf = false;
-    await pass(3000);
+    await pass(6000);
     expect(line.live.view.link).toBe('on');
     expect(line.live.view.inControl).toBe(false);
     expect(line.live.view.note?.text).toBe('Reconnected');
   });
-  it('measures how long an answer takes', async () => {
-    line.delay = 120;
-    await pass(4000);
+  it('is weak when answers usually take long, and not for a single late one', async () => {
+    await inControl();
+    const weak: number[] = [];
+    line.live.subscribe(() => line.live.view.weak && weak.push(line.live.view.delay));
+    for (const gap of [250, 300, 450, 700]) {
+      line.gap(gap);
+      await pass(6000);
+    }
+    expect(weak).toEqual([]);
+    line.delay = 160;
+    await pass(6000);
     expect(line.live.view.weak).toBe(true);
-    expect(line.live.view.delay).toBeGreaterThanOrEqual(240);
+    expect(line.live.view.delay).toBeGreaterThanOrEqual(320);
     line.delay = 0;
     await pass(6000);
     expect(line.live.view.weak).toBe(false);
+  });
+  it('is weak when it breaks off again and again', async () => {
+    await inControl();
+    for (let i = 0; i < 2; i++) {
+      line.gap(700);
+      await pass(5000);
+    }
+    expect(line.live.view.weak).toBe(true);
+    expect(faultsNow(line.live.view, line.robot.info, { mistakes: [] })[0]?.title).toBe(
+      'Connection keeps breaking off',
+    );
+    await pass(30_000);
+    expect(line.live.view.weak).toBe(false);
+  });
+  it('is not blamed for a browser that was busy', async () => {
+    await inControl();
+    const seen = new Set<unknown>();
+    line.live.subscribe(() => {
+      const { weak, link, delay, inControl } = line.live.view;
+      seen.add(`${weak} ${link} ${inControl} ${delay > 100}`);
+    });
+    for (let i = 0; i < 4; i++) {
+      // nothing runs for 1.5 s, neither timers nor messages, and then the timers are first
+      line.stall(1500);
+      await pass(3000);
+    }
+    expect([...seen].filter((each) => each !== 'false on true false')).toEqual([]);
   });
   it('tells the page when the robot no longer knows this browser', async () => {
     await pass(100);

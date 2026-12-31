@@ -39,6 +39,10 @@ class Joint:
     direct: bool                                     # may stand in drive, move_joints, follow
     opening: tuple[float, float] | None              # gripper only: angle when closed, angle when open
 @dataclass(frozen=True)
+class Gait:                                          # a way to set the feet
+    text: str                                        # one sentence for people
+    max_speed: Velocity                              # a faster walk with this gait is slowed down to this
+@dataclass(frozen=True)
 class Description:                                   # GET robot
     name: str
     round_seconds: float
@@ -49,6 +53,7 @@ class Description:                                   # GET robot
     pose_limits: Mapping[str, tuple[float, float]]   # height, roll, pitch: lowest, highest
     sensors: Mapping[str, Sequence[str]]             # name -> kinds
     urdf: str
+    gaits: Mapping[str, Gait] = ...                  # wave, ripple, tripod: what walk() and drive() take by name
 @dataclass(frozen=True)
 class Battery:
     voltage: float | None                            # None: not known
@@ -202,7 +207,8 @@ class Control:
     def lie_down(self) -> None: ...
     # Give one of the four. seconds=0: until at rest. A step: every leg has moved once. ValueError or OutOfLimits: it makes no sense, or takes over 10 minutes
     def walk(self, forward: float = 0, left: float = 0, turn: float = 0, *, seconds: float | None = None,
-             meters: float | None = None, radians: float | None = None, steps: int | None = None) -> Moved: ...
+             meters: float | None = None, radians: float | None = None, steps: int | None = None,
+             gait: str | None = None) -> Moved: ...  # gait None: the robot chooses, as fits the speed
     def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None: ...
     def move_joints(self, joints: Mapping[str, float], *, seconds: float) -> None: ...   # longer if a joint would be too fast
     def follow(self, path: Sequence[tuple[float, Mapping[str, float]]]) -> None: ...      # refused before it starts if too fast
@@ -210,7 +216,8 @@ class Control:
     # 2 STREAM
     def drive(self, forward: float = 0, left: float = 0, turn: float = 0, *,
               height: float | None = None, roll: float | None = None, pitch: float | None = None,
-              joints: Mapping[str, float] | None = None, within: float = 0.1) -> Velocity: ...
+              joints: Mapping[str, float] | None = None, within: float = 0.1,
+              gait: str | None = None) -> Velocity: ...
 
 class RobotError(Exception):
     code: str                                        # always the code of the web interface

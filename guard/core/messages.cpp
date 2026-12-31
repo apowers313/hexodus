@@ -39,6 +39,7 @@ constexpr auto kTypes = std::to_array<std::pair<std::string_view, Type>>({
     {"stop", Type::stop},
     {"show", Type::show},
     {"try_chime", Type::try_chime},
+    {"lie_down_after", Type::lie_down_after},
     {"lock", Type::lock},
     {"plan", Type::plan},
 });
@@ -214,6 +215,11 @@ Plan plan(Fields& fields, const std::string& lease) {
     to.done = parts.yes("done", false);
     parts.done();
   }
+  if (const json* walking = fields.find("walking")) {
+    Fields parts(*walking);
+    plan.walking = three(parts.need("velocity"), "walking");
+    parts.done();
+  }
   return plan;
 }
 
@@ -240,6 +246,7 @@ void read_wish(Fields& fields, Command& command) {
   if (!command.leg.empty() && command.leg.size() != 3) throw Wrong("leg");
   if (const json* within = fields.find("within")) command.within = real(*within, "within");
   if (!(command.within >= 0.033 && command.within <= 0.5)) throw Wrong("within");
+  if (fields.find("gait") != nullptr) command.gait = fields.text("gait", is_joint_name);
   if (const json* until = fields.find("until")) {
     Fields parts(*until);
     Until& to = command.until.emplace();
@@ -373,6 +380,10 @@ Command read(Door door, Type type, Fields& fields) {
         throw Wrong("notes");
       }
       if (command.notes.empty()) throw Wrong("notes");
+      break;
+    case Type::lie_down_after:
+      command.seconds = real(fields.need("seconds"), "seconds");
+      if (!may_stand_alone(command.seconds)) throw Wrong("seconds");
       break;
     case Type::plan:
       command.lease = fields.text("lease", is_lease);

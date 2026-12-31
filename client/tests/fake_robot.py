@@ -378,8 +378,9 @@ class FakeRobot:
             raise _No(error="outside_limits", part="height", allowed=[0.05, 0.15])
         velocity = [float(v) for v in m.get("velocity", [0, 0, 0])]
         fast = math.hypot(velocity[0], velocity[1])
-        if fast > self.max_speed:
-            velocity = [v * self.max_speed / fast for v in velocity]
+        most = 0.03 if m.get("gait") else self.max_speed
+        if fast > most:
+            velocity = [v * most / fast for v in velocity]
         until = m.get("until")
         if until and until != self.until:
             self.walked = {"number": until["number"], "gone": 0.0, "reached": False, "done": False}
@@ -529,6 +530,7 @@ class FakeRobot:
             "max_tilt": 0.6,
             "lie_down_after": 60,
             "max_speed": (self.max_speed, 0.1, 0.5),
+            "gaits": [{"name": "wave", "title": "Wave", "text": "One foot.", "max_speed": (0.03, 0.02, 0.14)}],
             "joints": [_given(j) for j in joints],
             "legs": [],
             "actions": actions,

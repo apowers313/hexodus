@@ -473,6 +473,49 @@
    "title": "ErrorDetail",
    "type": "object"
   },
+  "GaitInfo": {
+   "description": "A way to set the feet that a walk may ask for by name. Without a name the robot chooses by the speed.",
+   "properties": {
+    "name": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Name",
+     "type": "string"
+    },
+    "title": {
+     "title": "Title",
+     "type": "string"
+    },
+    "text": {
+     "title": "Text",
+     "type": "string"
+    },
+    "max_speed": {
+     "maxItems": 3,
+     "minItems": 3,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "title": "Max Speed",
+     "type": "array"
+    }
+   },
+   "required": [
+    "name",
+    "title",
+    "text",
+    "max_speed"
+   ],
+   "title": "GaitInfo",
+   "type": "object"
+  },
   "Gamepad": {
    "description": "Shown, never obeyed (section 10.1).",
    "properties": {
@@ -1395,6 +1438,13 @@
      "title": "Max Speed",
      "type": "array"
     },
+    "gaits": {
+     "items": {
+      "$ref": "#/$defs/GaitInfo"
+     },
+     "title": "Gaits",
+     "type": "array"
+    },
     "max_tilt": {
      "title": "Max Tilt",
      "type": "number"
@@ -1548,6 +1598,7 @@
     "interface",
     "board",
     "round_seconds",
+    "gaits",
     "max_tilt",
     "lie_down_after",
     "joints",
@@ -1806,6 +1857,23 @@
     "chime"
    ],
    "title": "SetChime",
+   "type": "object"
+  },
+  "SetLieDownAfter": {
+   "additionalProperties": false,
+   "description": "POST settings/lie-down-after.",
+   "properties": {
+    "seconds": {
+     "maximum": 600,
+     "minimum": 10,
+     "title": "Seconds",
+     "type": "number"
+    }
+   },
+   "required": [
+    "seconds"
+   ],
+   "title": "SetLieDownAfter",
    "type": "object"
   },
   "SetUp": {
@@ -2151,6 +2219,9 @@
     },
     "walked": {
      "$ref": "#/$defs/Walked"
+    },
+    "walking": {
+     "$ref": "#/$defs/Walking"
     },
     "gripped": {
      "title": "Gripped",
@@ -2705,6 +2776,34 @@
    "title": "Walked",
    "type": "object"
   },
+  "Walking": {
+   "additionalProperties": false,
+   "description": "The walk that goes on, as the gait does it.",
+   "properties": {
+    "velocity": {
+     "maxItems": 3,
+     "minItems": 3,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "title": "Velocity",
+     "type": "array"
+    }
+   },
+   "required": [
+    "velocity"
+   ],
+   "title": "Walking",
+   "type": "object"
+  },
   "Warn": {
    "properties": {
     "code": {
@@ -2833,6 +2932,11 @@
      "title": "Leg",
      "type": "object",
      "additionalProperties": false
+    },
+    "gait": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Gait",
+     "type": "string"
     }
    },
    "required": [

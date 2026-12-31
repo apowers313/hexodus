@@ -91,7 +91,7 @@ function Bar({ menu }: { menu: boolean }) {
       {!dark && (
         <>
           {by && item('who', 'who', <><Sign name={by.kind === 'assistant' ? 'assistant' : 'device'} />{by.name}</>, `${by.name} is in control`)}
-          {item('link', `lk ${view.weak ? 'amber' : ''}`, <><Sign name="link" />{view.weak && `${view.delay} ms`}</>, `Connection ${view.delay} ms`)}
+          {item('link', `lk ${view.weak ? 'amber' : ''}`, <><Sign name="link" />{view.weak && view.delay >= 300 && `${view.delay} ms`}</>, `Connection ${view.delay} ms`)}
           <Meters item={item} />
           {filmed !== undefined && item('video', 'vd', <><i className="reddot" />{clock(filmed)}</>, `Recording video, ${clock(filmed)}`)}
           {level && item('faults', 'fl', <span className={`chip ${level}`}><Sign name={level} />{faultList.length}</span>, faultCount(faultList))}
