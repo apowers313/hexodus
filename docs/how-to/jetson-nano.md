@@ -4,7 +4,7 @@ At the end the robot starts this software from a new memory card and answers ove
 the cards back, and you have it again.
 
 **What is known to work.** The system of this page runs in the project's own ROSpider: page, camera, lidar and graphics processor. It was put there
-through a second partition, not with a card made from nothing. **Nobody has yet made a complete new card as below**, nor moved a servo.
+through a second partition, not with a card made from nothing. **Nobody has yet made a complete new card as below.**
 `make-image` was tried in parts only.
 
 ## You need

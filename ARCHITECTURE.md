@@ -1,6 +1,6 @@
 # Architecture of rospider-os
 
-Status: the first release is built and tested in the simulator; no release has been published. What is measured on a robot is marked so. **No servo has been moved by this software yet.** To use the software, begin with the [documentation](docs/README.md); this document is about its inside.
+Status: the first release is built and tested in the simulator; no release has been published. What is measured on a robot is marked so. One robot has walked on the floor with it, for a few minutes. To use the software, begin with the [documentation](docs/README.md); this document is about its inside.
 
 This document tells a capable engineer how the software is cut into parts, what passes between them, and why. rospider-os is an
 open source, general-purpose stack for small robots. Its first robot is the ROSpider; nothing outside that robot's own folders assumes it.

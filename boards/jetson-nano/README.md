@@ -1,6 +1,6 @@
 # NVIDIA Jetson Nano
 
-**Status: works, but for the servos.** Developer Kit with 4 GB, revision B01. The project owns one, in a ROSpider. The system of this folder has run on it since 2026-12-30, with the servo supply off: nothing has moved a servo yet.
+**Status: works.** Developer Kit with 4 GB, revision B01. The project owns one, in a ROSpider. The system of this folder has run on it since 2026-12-30, and the robot walked on the floor with it on 2026-12-31.
 
 | Part | State |
 |---|---|
@@ -88,3 +88,5 @@ See [kernel/patches/README.md](kernel/patches/README.md). Raise `KERNEL_REVISION
 ## Licenses
 
 The kernel, its patches and NVIDIA's kernel driver are under the GPL, version 2 ([kernel/COPYING](kernel/COPYING)). The voltage watcher `power-limit` is from another project under the MIT license; its text lies beside it.
+
+Two more files come unchanged from <https://github.com/Kristianaaron/jetson-nano-omarchy>, commit `e85759ed3d3f35b04bbe0731fe849176ca3e5e4f`, under the MIT license ([its text](gpu/LICENSE.jetson-nano-omarchy)): `gpu/glibc-2.41-math-noexcept.patch`, which lets CUDA 12.6 compile with a new C library, and `kernel/gpu-patches/0001-nvgpu-gm20b-register-the-GPC-clock-without-a-device.patch`. What the second one becomes part of, NVIDIA's kernel driver, is under the GPL.
