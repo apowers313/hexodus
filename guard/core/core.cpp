@@ -409,6 +409,7 @@ void Core::begin_round(Time now, bool at_once) {
   JointSet moving;
   for (const SafeTargets::Target& target : safe.targets()) {
     health_.told_to_hold(target.joint, now);
+    released_.reset(target.joint);
     if (changed[target.joint]) player_.set_target(target.joint, target.angle);
     moving[target.joint] = std::abs(player_.targets()[target.joint] - before[target.joint]) > 1e-6;
   }
@@ -624,6 +625,15 @@ void Core::judge_joints(Time now) {
       unheard_.set(j);
     } else if (unheard_[j]) {  // it answers again, but what it was told meanwhile did not arrive
       unheard_.reset(j);
+      if (released_[j] && !joint.should_hold) {
+        JointSet one;
+        one.set(j);
+        driver_.let_go(one, LimpPermit{});
+        letting_go_.set(j);
+        let_go_again_ = now + kLetGoEvery;
+        let_go_tries_ = 0;
+        continue;
+      }
       const bool rests = status_ == Status::settling || status_ == Status::watching || status_ == Status::stopped;
       // One that only gives way a little under the weight keeps its target, or the robot would sink with each lost
       // answer.
@@ -688,6 +698,10 @@ void Core::judge_lying(Time now) {
     if (ending_program_ && status_ != Status::lying_down) ended_ = true;
     return;
   }
+  // What still holds was told a moment ago to let go: there is nothing to lie down.
+  JointSet hold;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) hold[j] = health_.joint(j).holding != false;
+  if (status_ != Status::lying_down && letting_go_.any() && (hold & ~letting_go_).none()) return;
   bool limb_only = false;
   const auto why = must_lie(now, limb_only);
   const bool asked = waiting_ && waiting_->what == Waiting::For::lie_down;  // it comes down for that
@@ -1280,6 +1294,7 @@ void Core::begin_lying(std::string_view why, double seconds, bool limb_only, Tim
     lose_control(why, std::nullopt, now);
   }
   cancel_waiting({error::busy, {}, {}, {}}, now);
+  if (why.empty() && std::exchange(will_.no_lying, false)) note_stop();  // somebody asked for it
   hold_everything();
   // A joint that was silent or held back catches up now. What it missed before is not a fault of this movement.
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) health_.clear_errors(j);
@@ -1365,6 +1380,7 @@ void Core::let_go(const JointSet& joints, Time now) {
   health_.told_to_let_go(joints);
   limiter_.forget(joints);
   letting_go_ = joints;
+  released_ |= joints;
   let_go_again_ = now + kLetGoEvery;
   let_go_tries_ = 0;
   to_pin_ &= ~joints;
@@ -1465,6 +1481,7 @@ bool Core::in_posture(const std::vector<Step>& list) const {
     for (const auto& [joint, angle] : step.joints)
       if (robot_.carrying[joint]) last[joint] = angle;
   for (const auto& [joint, angle] : last) {
+    if (health_.joint(joint).failures >= kSilentReadings) continue;  // where it is now it does not say
     const auto& position = health_.joint(joint).position;
     if (!position || std::abs(*position - angle) > robot_.posture_within) return false;
     any = true;
@@ -1475,13 +1492,23 @@ bool Core::in_posture(const std::vector<Step>& list) const {
 Posture Core::posture() const {
   if (stood_up_) {  // after a silence of the board not before every one of these servos said that it still holds
     for (JointIndex j = 0; j < robot_.joints.size(); ++j)
-      if (robot_.carrying[j] && !health_.joint(j).holding) return Posture::not_known;
+      if (robot_.carrying[j] && (!health_.joint(j).holding || health_.joint(j).taken_as_limp()))
+        return Posture::not_known;
     return Posture::standing;
   }
-  for (JointIndex j = 0; j < robot_.joints.size(); ++j)
-    if (robot_.carrying[j] && !health_.joint(j).position) return Posture::not_known;
+  // The last reading of a silent servo may be from before the robot lay down. While most of them answer, those tell
+  // whether it lies.
+  std::size_t silent = 0;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    if (!robot_.carrying[j]) continue;
+    if (health_.joint(j).failures >= kSilentReadings)
+      ++silent;
+    else if (!health_.joint(j).position)
+      return Posture::not_known;
+  }
+  if (2 * silent >= robot_.carrying.count() && silent > 0) return Posture::not_known;
   if (in_posture(robot_.lie_down)) return Posture::lying;
-  if (in_posture(robot_.stand)) return Posture::standing;
+  if (in_posture(robot_.stand)) return silent > 0 ? Posture::not_known : Posture::standing;
   return Posture::other;
 }
 

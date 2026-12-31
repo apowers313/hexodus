@@ -145,7 +145,7 @@ void TestBoard::let_go(const JointSet& joints, const LimpPermit& /*permit*/) {
   forget(joints);
   if (silent) return;
   for (JointIndex j = 0; j < servos.size(); ++j)
-    if (joints[j]) servos[j].holding = false;
+    if (joints[j] && !servos[j].silent) servos[j].holding = false;  // a silent one does not obey either
 }
 
 void TestBoard::forget(const JointSet& joints) {

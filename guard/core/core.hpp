@@ -299,6 +299,7 @@ class Core final : public EventSink {
   };
   std::optional<OffCode> off_code_;
   JointSet letting_go_;
+  JointSet released_;  // told to let go, and no target since
   Time let_go_again_ = 0;
   int let_go_tries_ = 0;
   JointSet known_;                 // joints with a last target

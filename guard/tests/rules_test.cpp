@@ -1267,3 +1267,192 @@ TEST_CASE("a stop ends the melody") {
   CHECK(world.status() == "stopped");
   CHECK(world.board.sounds.size() < world.tones(Chime::must_lie_down).size());
 }
+
+// Raises the body first, as the list of the ROSpider does.
+json robot_that_rises_to_lie_down() {
+  json file = test_robot();
+  file["pose_list"]["lie_down"] =
+      json::parse(R"([{"seconds": 0.5, "joints": {"leg_a": 0.0, "leg_b": 0.0, "leg_c": 0.0}},
+                      {"seconds": 1.0, "joints": {"leg_a": 0.7, "leg_b": 0.7, "leg_c": 0.7, "hand": 0.1}}])");
+  return file;
+}
+
+TEST_CASE("a silent servo does not keep the guard from reading the temperatures of the others") {
+  Walking world;
+  world.board.servos[1].silent = true;
+  REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }, 60));
+  world.run(20);
+  CHECK(warns(world.page, "part_missing", "leg_b"));
+  CHECK_FALSE(warns(world.page, "no_temperature"));
+}
+
+// It lay down once, became limp, and nothing has moved since, for longer than any rule waits.
+void lies_for_good(Walking& world) {
+  REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }, 60));
+  REQUIRE(world.until([&] { return world.status() == "stopped"; }, 5));
+  const auto moves = world.board.moves.size();
+  const auto sounds = world.board.sounds.size();
+  const auto lists = world.page.events("lying_down").size();
+  world.run(120);
+  CHECK(world.board.moves.size() == moves);
+  CHECK(world.board.sounds.size() == sounds);
+  CHECK(world.page.events("lying_down").size() == lists);
+  CHECK(world.page.state()["force"] == "limp");
+  world.core->end(world.clock.time);
+  world.run(0.2);
+  CHECK(world.core->ended());
+  CHECK(world.page.events("lying_down").size() == lists);
+}
+
+TEST_CASE("servos that stay silent: the robot lies down once and becomes limp") {
+  std::vector<std::size_t> dead;
+  SUBCASE("a leg") { dead = {1}; }
+  SUBCASE("the hand") { dead = {3}; }
+  SUBCASE("two legs") { dead = {0, 2}; }
+  SUBCASE("a leg and the hand") { dead = {1, 3}; }
+  Walking world(robot_that_rises_to_lie_down());
+  for (const std::size_t j : dead) world.board.servos[j].silent = true;
+  REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 40));
+  lies_for_good(world);
+  CHECK(world.page.events("lying_down").size() == 1);
+  CHECK(warns(world.page, "part_missing"));  // it is still named
+}
+
+TEST_CASE("a servo that is silent only sometimes does not keep the robot from becoming limp") {
+  for (const double silent : {0.1, 0.3, 1.0, 4.0})
+    for (const double answers : {0.05, 0.2, 1.0}) {
+      CAPTURE(silent);
+      CAPTURE(answers);
+      Walking world(robot_that_rises_to_lie_down());
+      world.page.tell({{"t", "stop"}});  // so that only the protection of the servos lies it down
+      world.board.volts = 9.2;
+      const auto flicker = [&](double seconds) {
+        for (const Time end = world.clock.time + seconds; world.clock.time < end;) {
+          world.board.servos[1].silent = true;
+          world.run(silent);
+          world.board.servos[1].silent = false;
+          world.run(answers);
+        }
+      };
+      flicker(40);
+      CHECK(world.page.state()["force"] == "limp");
+      const auto moves = world.board.moves.size();
+      flicker(60);
+      CHECK(world.board.moves.size() == moves);
+      CHECK(world.page.events("lying_down").size() == 1);
+    }
+}
+
+TEST_CASE("a silent servo that answers again while the robot lies down, or afterward, becomes limp with the others") {
+  double after = 0;
+  SUBCASE("during the sound") { after = 1; }
+  SUBCASE("on the way") { after = 2.5; }
+  SUBCASE("just before the others let go") { after = 3.4; }
+  SUBCASE("while they let go") { after = 3.7; }
+  SUBCASE("while they let go, later") { after = 5; }
+  SUBCASE("when the robot has lain down") { after = 15; }
+  SUBCASE("much later") { after = 100; }
+  Walking world(robot_that_rises_to_lie_down());
+  world.board.servos[1].silent = true;
+  REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 40));
+  world.run(after);
+  world.board.servos[1].silent = false;
+  world.run(2);
+  lies_for_good(world);
+  CHECK_FALSE(world.board.servos[1].holding);
+  CHECK(world.page.events("lying_down").size() == 1);
+  // It takes part again.
+  world.start();
+  world.start_motion();
+  world.page = world.new_page();
+  world.lay();
+  world.run(3);
+  world.page.ask({{"t", "clear_stop"}});
+  world.run(1);
+  world.page.lease.clear();
+  world.stand_up(world.page);
+}
+
+TEST_CASE("a servo that answers again and still holds is let go, whichever of its answers comes first") {
+  for (int phase = 0; phase < 60; ++phase) {
+    CAPTURE(phase);
+    Walking world;
+    world.board.servos[1].silent = true;
+    REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }, 60));
+    world.run(40 + phase * 0.02);
+    REQUIRE(world.board.servos[1].holding);
+    world.board.servos[1].silent = false;
+    world.run(5);
+    CHECK_FALSE(world.board.servos[1].holding);
+    CHECK(world.page.events("lying_down").size() == 1);
+  }
+}
+
+TEST_CASE("a servo that never answers does not keep the guard from noticing that another let go") {
+  Walking world;
+  world.board.servos[3].silent = true;
+  world.start();
+  world.page = world.new_page();
+  world.run(5);
+  REQUIRE(world.page.state()["holding"][0] == true);
+  world.board.servos[0].holding = false;
+  CHECK(world.until([&] { return world.page.state()["holding"][0] == false; }, 5));
+}
+
+TEST_CASE("a servo that falls silent before the robot stands up: refused, and nothing moves") {
+  World world;
+  world.start();
+  TestClient page = world.new_page();
+  world.run(2);
+  world.board.servos[1].silent = true;
+  world.run(1);
+  page.take();
+  const auto id = page.next_id;
+  page.ask({{"t", "arm"}});
+  world.run(5);
+  CHECK(page.result(id)["error"] == "joint_silent");
+  world.run(120);
+  CHECK(world.board.moves.empty());
+  CHECK(page.state()["force"] == "limp");
+}
+
+TEST_CASE("a robot that lies is not raised to lie down because a silent leg was last read while it stood") {
+  Walking world(robot_that_rises_to_lie_down());
+  world.board.servos[1].silent = true;
+  REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }, 60));
+  world.run(5);
+  CHECK(world.page.state()["posture"] == "lying");
+  for (const std::size_t j : {0, 2, 3}) {  // the board made them hold by itself
+    world.board.servos[j].holding = true;
+    world.board.servos[j].goal = world.board.servos[j].angle;
+  }
+  const auto moves = world.board.moves.size();
+  REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 30));
+  REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }, 30));
+  for (std::size_t i = moves; i < world.board.moves.size(); ++i)
+    if (world.board.moves[i].joint != 3) CHECK(world.board.moves[i].angle == doctest::Approx(0.7).epsilon(0.05));
+}
+
+TEST_CASE("a refused request to lie down does not take back that a person stopped it") {
+  Walking world;
+  world.board.volts = 9.2;
+  REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 20));
+  world.page.tell({{"t", "stop"}});
+  world.run(1);
+  turn_off(world, "hand");
+  world.run(1);
+  const auto id = world.page.next_id;
+  world.page.lease.clear();
+  world.page.ask({{"t", "lie_down"}});
+  for (int i = 0; i < 1000 && world.page.result(id).is_null(); ++i) {  // somebody turns the hand
+    world.board.servos[3].angle -= 0.0015;
+    world.run(0.005);
+  }
+  REQUIRE(world.page.result(id)["error"] == "joint_moving");
+  world.run(60);
+  CHECK(world.page.events("lying_down").size() == 1);
+  CHECK(world.status() == "stopped");
+  // A request that is carried out ends it.
+  world.page.ask({{"t", "lie_down"}});
+  CHECK(world.until([&] { return world.page.state()["force"] == "limp"; }));
+}

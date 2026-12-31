@@ -509,8 +509,6 @@ void Core::lie_down(Client& client, const Command& command, Time now) {
     refused(client.number, command.id, why, now);
     return;
   }
-  will_.no_lying = false;
-  note_stop();
   lying_by_ = client.who;
   const Force force = health_.force();
   if (force == Force::limp && posture() == Posture::lying) {

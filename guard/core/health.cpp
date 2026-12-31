@@ -146,8 +146,11 @@ void Health::add(const Reading& reading) {
     // does it count: then nobody knows what the servo does.
     if (!joint.lost_since) joint.lost_since = reading.taken;
     if (!reading.lost || reading.taken - *joint.lost_since >= kLostFor) ++joint.failures;
+    if (joint.taken_as_limp()) joint.holding = false;
+    if (joint.failures >= 3) check_holding_.reset(reading.joint);  // or it would be asked before all others for ever
     return;
   }
+  if (joint.failures >= 3) check_holding_.set(reading.joint);
   joint.forget_silence();
   joint.answered = true;
   last_answer_ = reading.taken;
@@ -228,6 +231,7 @@ void Health::targets(const Angles& targets) {
 
 void Health::told_to_hold(JointIndex joint, Time now) {
   JointHealth& health = joints_[joint];
+  health.let_go = false;
   if (health.should_hold) return;
   health.should_hold = true;
   if (health.holding != true) {
@@ -243,6 +247,7 @@ void Health::told_to_let_go(const JointSet& joints) {
   for (JointIndex j = 0; j < joints_.size(); ++j)
     if (joints[j]) {
       joints_[j].should_hold = false;
+      joints_[j].let_go = true;
       errors_[j].clear();
     }
 }
@@ -285,9 +290,10 @@ ReadOrder Health::order(Time now, std::optional<Time> since, const JointSet& urg
     positions.emplace_back(weight, j);
     values.emplace_back(age(j, What::temperature), j);
     values.emplace_back(age(j, What::voltage) / 2, j + count);  // shown only, so half as often
-    rest.emplace_back(age(j, What::holding) + (check_holding_[j] || !joints_[j].holding ? 1e6 : 0), j);
-    if (!joints_[j].offset) rest.emplace_back(age(j, What::offset) + 1e3, j + count);
-    if (!joints_[j].switch_off) rest.emplace_back(age(j, What::switch_off) + 1e3, j + 2 * count);
+    const bool answers = joints_[j].failures < 3;
+    rest.emplace_back(age(j, What::holding) + (answers && (check_holding_[j] || !joints_[j].holding) ? 1e6 : 0), j);
+    if (!joints_[j].offset) rest.emplace_back(age(j, What::offset) + (answers ? 1e3 : 0), j + count);
+    if (!joints_[j].switch_off) rest.emplace_back(age(j, What::switch_off) + (answers ? 1e3 : 0), j + 2 * count);
   }
   const auto older = [](const auto& a, const auto& b) { return a.first > b.first; };
   std::ranges::stable_sort(positions, older);
