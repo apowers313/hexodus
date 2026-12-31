@@ -1,0 +1,118 @@
+#!/bin/bash
+# tests/power/make-card FOLDER: run by tests/power/build in the emulator's tree, as pretended administrator. Does with the
+# scripts of the Nano what card/build-system and card/make-image do on the robot.
+set -euxo pipefail
+umask 022
+work=$1 here=/src/tests/power nano=/src/boards/jetson-nano
+system=$work/system
+mkdir -p "$system"
+tar -xpf /src/build/power/computer.tar -C "$system"
+
+# As card/build-system: mkosi would copy this tree and run this script.
+cp -r --no-preserve=mode,ownership "$nano/card/mkosi.extra/." "$system/"
+chmod 755 "$system"/usr/local/lib/{starter/mark-good,nano/power-limit}
+cp "$nano/card/mkosi.postinst.chroot" "$system/postinst"
+mount --rbind /proc "$system/proc"
+chroot "$system" bash /postinst
+umount -l "$system/proc"
+rm "$system/postinst"
+# These three talk to the chip of the Nano.
+systemctl --root="$system" disable nano-power wake-gpu starter-watchdog-off
+rm "$system"/etc/modules-load.d/nano.conf "$system"/etc/udev/rules.d/71-gpu-limit.rules
+
+# Two releases: programs that only answer as the guard and the web program do. 1.0.0 is built in, 1.1.0 lies on a release
+# page of its own, signed.
+export SOURCE_DATE_EPOCH=1798700000
+page=$system/power/page
+mkdir -p "$page"
+ssh-keygen -q -t ed25519 -N "" -f "$work/key"
+for version in 1.0.0 1.1.0; do
+  release=$work/release-$version
+  mkdir -p "$release"/{bin,proc,sys,dev,run,tmp,etc/rospider,var/lib/rospider,opt/rospider/venv/bin,usr/lib/rospider/units}
+  cp "$system/usr/bin/busybox" "$release/bin/"
+  cp -r "$here/release/units/." "$release/usr/lib/rospider/units/"
+  cp "$here/release/answer.py" "$release/opt/rospider/"
+  echo "$version" > "$release/opt/rospider/version"
+  printf '#!/bin/busybox sh\nexit 0\n' > "$release/opt/rospider/venv/bin/python" # the settings are right
+  chmod 755 "$release/opt/rospider/venv/bin/python"
+  head -c 8M /dev/urandom > "$release/opt/rospider/filler"
+  to=$page/download/v$version
+  mkdir -p "$to"
+  mksquashfs "$release" "$to/rospider-os-$version-jetson-nano.squashfs" -quiet -no-progress
+  python3 /src/deploy/make_list.py jetson-nano "$to/rospider-os-$version-jetson-nano.squashfs" |
+    sed "s/\"version\": .*/\"version\": \"$version\",/" > "$to/rospider-os-jetson-nano.list"
+  /src/deploy/sign-release "$work/key" "$to/rospider-os-jetson-nano.list"
+done
+mkdir "$work/by-hand"
+cp "$page"/download/v1.0.0/* "$work/by-hand/"
+echo "rospider-os namespaces=\"rospider-os release\" $(cat "$work/key.pub")" > "$work/signers"
+mkdir -p "$system/etc/rospider-host"
+cp "$work/signers" "$system/etc/rospider-host/allowed-signers"
+echo http://127.0.0.1:9080 > "$system/etc/rospider-host/release-page"
+
+/src/host/install --root "$system" --board jetson-nano --robot rospider --power lipo-3s --owner ubuntu \
+  --release "$work/by-hand/rospider-os-jetson-nano.list"
+
+# What the tests bring along: the program that writes and looks, our packages, and theirs.
+mkdir -p "$system/power/lib" "$system/power/boards"
+cp -r /src/src "$system/power/src"
+cp -r /src/robots "$system/power/robots"
+for board in /src/boards/*/board.toml; do
+  mkdir "$system/power/boards/$(basename "$(dirname "$board")")"
+  cp "$board" "$system/power/boards/$(basename "$(dirname "$board")")/"
+done
+mkdir -p "$system/power/jetson-nano/card"
+cp "$nano/common.sh" "$nano/versions.env" "$system/power/jetson-nano/"
+cp "$nano/card/put-on-spare" "$system/power/jetson-nano/card/"
+libraries=$(echo /src/.venv/lib/python3.*/site-packages)
+cp -r "$libraries"/{annotated_types,anyio,lz4,mcap,pydantic,pydantic_core,python_multipart,starlette,typing_extensions.py,typing_inspection,zstandard,idna} \
+  "$system/power/lib/"
+cp /src/build/dev/camera/rospider-video "$here/inside.py" "$system/power/"
+find "$system/power" -name __pycache__ -prune -exec rm -r {} +
+cp -r "$work/pictures" "$system/power/"
+cp -r "$here/computer/." "$system/"
+systemctl --root="$system" enable power-test.service
+
+# The kernel, where the starter looks for it.
+cp "$system"/boot/vmlinuz-* "$system/boot/Image"
+cp "$system/boot/Image" "$work/starter"
+echo "this computer has none" > "$system/boot/start.dtb"
+line=$(sed 's/console=tty0/console=ttyS0 systemd.show_status=no/; s/ [a-z]*_ignore_unused//g; s/modprobe.blacklist=nouveau//' "$nano/kernel/cmdline")
+echo "$line" > "$system/boot/cmdline"
+
+# As card/make-image and starter/make-tree.
+from=$work/from
+mkdir -p "$from"/rescue/{bin,sbin,lib,etc,proc,sys,dev,run,tmp,mnt} "$from/setup"
+cp "$system/usr/bin/busybox" "$from/rescue/bin/"
+install -m 755 "$nano/starter/init" "$from/rescue/sbin/init"
+# This kexec knows no --dtb: only computers with a device tree have one.
+install -D -m 755 "$system/usr/sbin/kexec" "$from/rescue/sbin/kexec.real"
+printf '#!/bin/busybox sh\nfor word; do shift; case $word in --dtb=*) ;; *) set -- "$@" "$word" ;; esac; done\nexec /sbin/kexec.real "$@"\n' > "$from/rescue/sbin/kexec"
+chmod 755 "$from/rescue/sbin/kexec"
+mkdir "$from/rescue/lib64"
+for library in $(ldd "$system/usr/sbin/kexec" | grep -o '/lib[^ ]*'); do
+  install -D -m 755 "$library" "$from/rescue$library"
+done
+echo system-a > "$from/rescue/good"
+cp "$here/setup.toml" "$from/setup/"
+mv "$system" "$from/system"
+mkdir "$work/parts"
+cp "$nano"/card/repart.d/*.conf "$work/parts/"
+sed -i 's/=14G$/=2500M/' "$work"/parts/*-system-*.conf
+printf '[Partition]\n# Where inside.py notes what it has been told. See run.py.\nType=linux-generic\nLabel=marks\nSizeMinBytes=4M\nSizeMaxBytes=4M\n' > "$work/parts/50-marks.conf"
+
+# Some programs delete files in a way that fakeroot does not see. When a later file gets the same number on the disk, it is
+# taken for the deleted one, for example a link for a file. Such files are made again.
+other_kinds() { # those that are something else than fakeroot says. Only for the size does find ask it
+  local about=(find "$from/system" -printf '%y %s %p\n')
+  comm -13 <("${about[@]}" | sort) <(env -u LD_PRELOAD "${about[@]}" | sort)
+}
+other_kinds | cut -d ' ' -f 3- | while read -r file; do
+  env -u LD_PRELOAD cp -a "$file" "$file.again"
+  rm "$file"
+  mv "$file.again" "$file"
+done
+[ ! "$(other_kinds)" ]
+
+SYSTEMD_REPART_MKFS_OPTIONS_EXT4='-O ^orphan_file' systemd-repart --definitions "$work/parts" --copy-source "$from" \
+  --empty=create --size=5600M --offline=yes --dry-run=no "$work/card.img"

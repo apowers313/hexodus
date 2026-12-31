@@ -1,6 +1,6 @@
 # 24. The power switch is the ordinary way to switch the robot off
 
-Status: accepted, 2026-12-31. It replaces one sentence of record 0021: a damaged calibration no longer keeps the robot from moving. Tried in tests, in the simulator and in an emulated computer, not on the robot.
+Status: accepted, 2026-12-31. It replaces one sentence of record 0021: a damaged calibration no longer keeps the robot from moving. Tried in tests, in the simulator and in an emulated computer whose power is cut (`tools/check power`), not on the robot.
 
 ## Situation
 

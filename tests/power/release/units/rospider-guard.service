@@ -1,0 +1,6 @@
+[Unit]
+Description=Robot: answers as guard and web program do
+PartOf=rospider.target
+
+[Service]
+ExecStart=/usr/bin/python3 /run/rospider/release/opt/rospider/answer.py
