@@ -318,8 +318,7 @@ class Media:
                 if answer:
                     at = max(round((answer.item.taken - start) * 1000), 0)
                     if waiting and at - waiting[0].at >= CLUSTER * 1000:
-                        await asyncio.to_thread(_append, video.path, waiting.copy())
-                        waiting.clear()
+                        await _bring(video.path, waiting)
                         if await asyncio.to_thread(self._room) <= 0:
                             return "no_space"
                     begun = clock.now()
@@ -387,6 +386,17 @@ def _append(path: Path, pictures: list[webm.Picture]) -> None:
         file.write(webm.cluster(pictures))
         file.flush()
         os.fsync(file.fileno())
+
+
+async def _bring(path: Path, waiting: list[webm.Picture]) -> None:
+    """Empties `waiting` onto the card. When this program ends meanwhile, the write is waited for and not done again."""
+    work = asyncio.ensure_future(asyncio.to_thread(_append, path, waiting.copy()))
+    try:
+        await asyncio.shield(work)
+    finally:
+        await asyncio.wait([work])
+        if not work.exception():
+            waiting.clear()
 
 
 def _remove(path: Path) -> bool:

@@ -8,6 +8,7 @@ import signal
 import struct
 import subprocess
 import sys
+import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -330,6 +331,29 @@ async def test_a_video_program_that_dies_costs_only_the_rest(make: Make) -> None
     assert last.why == "failed"
     [video] = media.files()
     assert video.seconds
+
+
+@needs_video
+async def test_the_end_of_the_recorder_during_a_write_writes_nothing_twice(
+    make: Make, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    written: list[list[int]] = []
+    append = module._append  # pyright: ignore[reportPrivateUsage]
+
+    def slow(path: Path, pictures: list[Picture]) -> None:
+        written.append([p.at for p in pictures])
+        time.sleep(0.5)  # a card
+        append(path, pictures)
+
+    monkeypatch.setattr(module, "_append", slow)
+    media = make()
+    await media.begin(None)
+    await until(lambda: written)
+    await media.close()
+    times = [at for part in written for at in part]
+    assert times == sorted(set(times))
+    [video] = media.files()
+    assert video.seconds == (times[-1] + webm.LAST_SHOWN) / 1000
 
 
 def test_pictures_leave_room_for_the_recordings_of_the_robot(tmp_path: Path) -> None:
