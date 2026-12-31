@@ -146,9 +146,9 @@ class Trial:
         plan = self.body.plan(self.observation(), wish, end_by)
         plan = replace(
             plan,
-            first=self._rules.rounded(plan.first),
-            second=self._rules.rounded(plan.second),
-            ending=[replace(point, joints=self._rules.rounded(point.joints)) for point in plan.ending],
+            first=self._rules.rounded(plan.first, self.commanded),
+            second=self._rules.rounded(plan.second, self.commanded),
+            ending=[replace(point, joints=self._rules.rounded(point.joints, self.commanded)) for point in plan.ending],
         )
         rows = np.array([plan.first, plan.second, *(point.joints for point in plan.ending)])
         times = [point.seconds for point in plan.ending]

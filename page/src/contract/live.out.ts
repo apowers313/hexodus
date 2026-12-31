@@ -54,6 +54,7 @@ export interface State {
   wish?: WishInForce;
   moved: [number, number, number];
   walked?: Walked;
+  walking?: Walking;
   gripped: boolean;
   commanded: (number | null)[];
   measured: (number | null)[];
@@ -132,6 +133,7 @@ export interface WishInForce {
      */
     [k: string]: number;
   };
+  gait?: string;
 }
 /**
  * Height of the body above the floor in meters, roll and pitch in radians.
@@ -157,6 +159,12 @@ export interface Walked {
   gone: number;
   reached: boolean;
   done: boolean;
+}
+/**
+ * The walk that goes on, as the gait does it.
+ */
+export interface Walking {
+  velocity: [number, number, number];
 }
 /**
  * Shown, never obeyed (section 10.1).

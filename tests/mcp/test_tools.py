@@ -193,6 +193,8 @@ async def test_a_move_says_when_it_was_slowed_down(tools: Client) -> None:
     await call(tools, "posture", to="stand")
     assert "too fast" not in await call(tools, "move", forward=0.1, seconds=0.2)
     assert "slowed down to 0.15 m/s forward" in await call(tools, "move", forward=5, seconds=0.2)
+    text = await call(tools, "move", forward=0.1, meters=0.02, gait="wave")
+    assert "too fast for this gait, so it was slowed down to 0.03 m/s" in text
     text = await call(tools, "move", turn=20, seconds=0.5)
     assert "turned 1" in text and "too fast" not in text, "asked and answered in degrees"
 

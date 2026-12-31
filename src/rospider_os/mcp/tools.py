@@ -178,6 +178,7 @@ class Assistant:
         meters: float | None = None,
         degrees: float | None = None,
         steps: int | None = None,
+        gait: str | None = None,
     ) -> str:
         """turn: degrees a second."""
         ends = {"seconds": seconds, "meters": meters, "degrees": degrees, "steps": steps}
@@ -189,6 +190,8 @@ class Assistant:
             radians = None if degrees is None else math.radians(degrees)
             robot = self.robot().description
             fastest = robot.max_speed or (0.0, 0.0, 0.0)
+            if chosen := robot.gaits.get(gait or ""):  # one that it has not is refused by walk()
+                fastest = chosen.max_speed
             unit, amount = walk_end(asked, {"meters": meters, "radians": radians, "steps": steps}, fastest, math.inf)
             most = MOST_STEPS if unit == "steps" else (LONGEST - GENTLY) * walk_rate(slowed(asked, fastest), unit)
             if amount > most:
@@ -197,13 +200,13 @@ class Assistant:
                     f"That takes longer than the {LONGEST:g} seconds of one move. At this speed at most "
                     f"{math.floor(most * 100) / 100:g} {given[0]}. Divide it into several moves."
                 )
-            moved = self.control().walk(*asked, meters=meters, radians=radians, steps=steps)
+            moved = self.control().walk(*asked, meters=meters, radians=radians, steps=steps, gait=gait)
             walked = f"Walked {ends[given[0]]:g} {given[0]}"
         else:
             seconds = 2.0 if seconds is None else seconds
             if not 0 < seconds <= LONGEST:
                 raise ToolError(f"A move lasts more than 0 and at most {LONGEST:g} seconds, not {seconds:g}.")
-            moved = self.control().walk(*asked, seconds=seconds)
+            moved = self.control().walk(*asked, seconds=seconds, gait=gait)
             walked = f"Walked for {seconds:g} s"
         way, speed = moved.estimated, moved.speed
         text = (
@@ -213,7 +216,8 @@ class Assistant:
         )
         if math.dist(asked, speed) > SAME_SPEED:
             text += (
-                f" That was too fast for this robot, so it was slowed down to {speed.forward:.2f} m/s forward, "
+                f" That was too fast for this {'gait' if gait else 'robot'}, so it was slowed down to "
+                f"{speed.forward:.2f} m/s forward, "
                 f"{speed.left:.2f} m/s to the left and {math.degrees(speed.turn):.0f} degrees a second."
             )
         return text
@@ -402,6 +406,7 @@ def make_server() -> MCPServer[None]:
         meters: Amount = None,
         degrees: Amount = None,
         steps: Steps = None,
+        gait: Literal["wave", "ripple", "tripod"] | None = None,
     ) -> str:
         """Walks for at most 10 seconds, after a sound, and returns when the robot stands still. It must stand first.
 
@@ -409,9 +414,11 @@ def make_server() -> MCPServer[None]:
         turn: degrees a second, to the left; 15 is usual.
         Then one end: seconds, 2 if none is given; meters, the way; degrees, the angle turned; or steps, in each of
         which every leg moves once. meters needs forward or left, degrees needs turn. All are above 0.
+        gait: leave it out, and the robot chooses as fits the speed. wave: one foot in the air at a time, steady, at
+        most 0.03 forward. ripple: two feet, at most 0.08. tripod: three feet, the fastest.
         The answer says how far it came by calculation. Feet that slip are not noticed."""
         return await or_else(
-            lambda: session.move(forward, left, turn, seconds, meters, degrees, steps), session.release_control
+            lambda: session.move(forward, left, turn, seconds, meters, degrees, steps, gait), session.release_control
         )
 
     @server.tool(annotations=MOVES)

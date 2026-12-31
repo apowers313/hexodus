@@ -27,6 +27,7 @@ class Rules:
         self._low, self._high = np.array([joint.limits for joint in robot.joints.values()]).T
         one = 10.0**DECIMALS
         self._least, self._greatest = np.ceil(self._low * one) / one, np.floor(self._high * one) / one
+        self._grips = np.array([joint.opening is not None for joint in robot.joints.values()])
         self._speed = np.array([joint.speed for joint in robot.joints.values()])
         pairs = robot.pair_limits
         self._pairs = np.zeros((len(pairs), len(self._names)))
@@ -35,9 +36,14 @@ class Rules:
                 self._pairs[i, self._names.index(joint)] += factor
         self._most = np.array([pair.max for pair in pairs])
 
-    def rounded(self, joints: JointVector) -> JointVector:
+    def rounded(self, joints: JointVector, commanded: JointVector) -> JointVector:
         """As it goes to the guard: four decimals keep a plan within the longest line, and stay inside the limits."""
-        return np.clip(np.round(joints, DECIMALS), self._least, self._greatest)
+        return np.clip(np.round(joints, DECIMALS), *self._allowed(commanded, self._least, self._greatest))
+
+    def _allowed(self, commanded: JointVector, low: JointVector, high: JointVector) -> tuple[JointVector, JointVector]:
+        """A gripper found beyond its limits comes back from where it is, as the guard allows it."""
+        out = self._grips & np.isfinite(commanded)
+        return np.where(out, np.fmin(low, commanded), low), np.where(out, np.fmax(high, commanded), high)
 
     def broken(self, commanded: JointVector, rows: Array, ending: Sequence[float]) -> Broken | None:
         """rows: first, second, then one row for each way point at the seconds in `ending`. None: all is well.
@@ -47,7 +53,8 @@ class Rules:
         dt = self._robot.round_seconds
         if not np.isfinite(rows).all():
             return Broken("malformed", self._worst(np.where(np.isfinite(rows), 0.0, 1.0)))
-        outside = np.maximum(self._low - rows, rows - self._high)
+        low, high = self._allowed(commanded, self._low, self._high)
+        outside = np.maximum(low - rows, rows - high)
         if outside.max() > ROUNDING:
             return Broken("limits", self._worst(outside))
         if len(self._most):

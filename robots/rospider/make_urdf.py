@@ -221,7 +221,7 @@ def draw(robot: RobotFile) -> str:
     d.turning("limb_roll", "limb_wrist_link", "limb_roll_link", (0, 0, 0.0495), (0, 0, 1))
 
     # Each jaw hangs on two parallel links and stays upright; the lower one is a gear that its neighbor turns along.
-    # Between the jaws: 0 mm at -0.5, 28 mm at 0, 56 mm at 1.22.
+    # Between the jaws: 0 mm at -0.5, 28 mm at 0, 54 mm at 0.71.
     limits = d.joints["gripper"].limits
     for side, factor in (("left", -1), ("right", 1)):
         arm, bar, jaw = (f"gripper_{side}_{name}" for name in ("arm_link", "bar_link", "link"))

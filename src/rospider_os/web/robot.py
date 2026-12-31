@@ -4,7 +4,7 @@ import os
 import socket
 
 from rospider_os import __version__, settings
-from rospider_os.messages.http import BatteryLimits, JointInfo, LegInfo, RobotInfo, SensorInfo
+from rospider_os.messages.http import BatteryLimits, GaitInfo, JointInfo, LegInfo, RobotInfo, SensorInfo
 from rospider_os.robotfile import RobotFile
 from rospider_os.settings import Joined
 from rospider_os.web import INTERFACE
@@ -31,7 +31,7 @@ def robot_info(joined: Joined, robot: RobotFile) -> RobotInfo:
             lie_down=supply.lie_down,
             unlock=supply.unlock,
         )
-    pose = body.pose
+    pose, gaits = body.pose, settings.description(joined).gaits
     return RobotInfo(
         name=robot_name(),
         title=robot.title,
@@ -41,6 +41,11 @@ def robot_info(joined: Joined, robot: RobotFile) -> RobotInfo:
         board=settings.load_board(joined.owner.board).title,
         round_seconds=robot.round_seconds,
         max_speed=(joined.speed.x, joined.speed.y, joined.speed.turn) if joined.speed else None,
+        gaits=[
+            GaitInfo(name=g.name, title=g.title, text=g.text, max_speed=gaits[g.name])
+            for g in robot.gait
+            if g.name in gaits
+        ],
         max_tilt=body.max_tilt,
         lie_down_after=joined.owner.lie_down_after,
         battery=battery,

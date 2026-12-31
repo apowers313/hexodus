@@ -399,6 +399,34 @@
      "title": "Walked",
      "type": "object"
     },
+    "Walking": {
+     "additionalProperties": false,
+     "description": "The walk that goes on, as the gait does it.",
+     "properties": {
+      "velocity": {
+       "maxItems": 3,
+       "minItems": 3,
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "title": "Velocity",
+       "type": "array"
+      }
+     },
+     "required": [
+      "velocity"
+     ],
+     "title": "Walking",
+     "type": "object"
+    },
     "Warn": {
      "properties": {
       "code": {
@@ -474,6 +502,12 @@
        },
        "title": "Leg",
        "type": "object"
+      },
+      "gait": {
+       "default": null,
+       "pattern": "^[a-z][a-z0-9_]{0,39}$",
+       "title": "Gait",
+       "type": "string"
       }
      },
      "required": [
@@ -672,6 +706,10 @@
     },
     "walked": {
      "$ref": "#/$defs/Walked",
+     "default": null
+    },
+    "walking": {
+     "$ref": "#/$defs/Walking",
      "default": null
     },
     "gripped": {

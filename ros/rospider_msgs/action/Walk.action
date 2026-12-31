@@ -5,6 +5,7 @@ geometry_msgs/Twist velocity  # linear x and y, angular z: direction and speed. 
 float64 meters
 float64 radians
 uint32 steps                  # in one step every leg moves once
+string gait                   # wave, ripple or tripod. Empty: the robot chooses, as fits the speed
 ---
 string error_string           # empty when it arrived, else a code of contracts/errors.json, a colon and a sentence
 float64 gone                  # in the unit of the goal, also when it ended early

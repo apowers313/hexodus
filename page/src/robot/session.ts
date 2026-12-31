@@ -10,6 +10,8 @@ import { type Fault, faultsNow, lost, sentence } from './words.ts';
 
 export interface Session {
   info: RobotInfo;
+  /** seconds that the robot stands with nobody in control; it counts at once */
+  setLieDownAfter: (seconds: number) => Promise<void>;
   shape: Shape | undefined;
   /** the same with every part as it looks; a robot without such a drawing keeps the simple shapes. Asked for once */
   look: () => Promise<Shape | undefined>;
@@ -129,6 +131,10 @@ export async function begin(told: Told): Promise<Session> {
   live.setVisible(!document.hidden);
   return {
     info,
+    setLieDownAfter: async (seconds) => {
+      await api.lieDownAfter(seconds);
+      info.lie_down_after = seconds;
+    },
     shape,
     look: () =>
       (look ??= api.model().then(

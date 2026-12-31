@@ -74,6 +74,11 @@ using Tune = std::vector<Note>;  // empty: silence
 enum class Chime : std::uint8_t { must_lie_down, something_wrong, about_to_move, sleep, battery_low, ready, trial };
 constexpr std::array kChimes = {"must_lie_down", "something_wrong", "about_to_move", "sleep", "battery_low", "ready"};
 
+struct Gait {
+  std::string name;
+  std::array<double, 3> max_speed{};  // forward, left, turn
+};
+
 struct Robot {
   std::string name, driver;
   bool walks = false;  // a body model exists for it
@@ -87,6 +92,7 @@ struct Robot {
   double max_ending = 0, step_cycle = 0, max_tilt = 0, posture_within = 0;
   std::array<double, 3> max_speed{};  // forward, left, turn
   std::array<Range, 3> pose{};        // height, roll, pitch
+  std::vector<Gait> gaits;            // that a wish may name. Empty with an own walking program
   std::vector<Step> stand, lie_down, rest_limb, raise_limb;
   JointSet carrying;  // the joints that bear the body: those that standing up moves
   JointSet grippers;
@@ -110,5 +116,8 @@ Robot load_robot(const std::filesystem::path& robot, const std::filesystem::path
 Robot make_robot(const nlohmann::json& file, const nlohmann::json& settings);
 // [[at, hertz, seconds], ...]. Throws when it is no such list, or when the buzzer or the ear could not follow.
 Tune read_tune(const nlohmann::json& notes);
+
+// Seconds that a robot may be told to stand with nobody in control.
+constexpr bool may_stand_alone(double seconds) { return seconds >= 10 && seconds <= 600; }
 
 }  // namespace rospider::guard

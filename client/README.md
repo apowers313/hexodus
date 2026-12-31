@@ -40,7 +40,8 @@ is **not an emergency stop**. A stop is cleared by a person: on the page.
 calculated from the movement of the legs, so feet that slip are not noticed. An error that ends a walk early says how far it came,
 in its text and as `moved`. A walk may take 10 minutes at most at the speed asked for.
 
-A walk that is too fast is slowed down: `robot.description.max_speed` says to what, and `walk()` returns the speed it had. A key
+A walk that is too fast is slowed down: `robot.description.max_speed` says to what, and `walk()` returns the speed it had.
+`walk(..., gait="tripod")` chooses the gait, one of `robot.description.gaits`; without it the robot does, by the speed. A key
 can have 4 sensor connections at a time, one for each stream; a fifth is refused with the code `busy`.
 
 Meters, radians and seconds; x forward, y left, z up. Every time named `taken` is on the robot's own clock, `robot.now()`.

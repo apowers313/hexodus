@@ -1,5 +1,5 @@
 {
-  "what": "Rules that stand in the guard and in Python, on purpose, so that one checks the other. guard/tests/both_sides_test.cpp and tests/test_both_sides.py read these examples of the ROSpider. plans: joints that are not named are at 0, before too; motion and guard: the check that refuses it, or null. legs: where the foot is at these angles of hip, upper and lower leg, in meters from the middle of the body; angles null: out of reach. arm: what is nearer than 5 mm to the arm of a robot that stands, with these angles changed; gaps in millimeters were worked out by MuJoCo.",
+  "what": "Rules that stand in the guard and in Python, on purpose, so that one checks the other. guard/tests/both_sides_test.cpp and tests/test_both_sides.py read these examples of the ROSpider. plans: joints that are not named are at 0, before too unless `before` names them; motion and guard: the check that refuses it, or null. legs: where the foot is at these angles of hip, upper and lower leg, in meters from the middle of the body; angles null: out of reach. arm: what is nearer than 5 mm to the arm of a robot that stands, with these angles changed; gaps in millimeters were worked out by MuJoCo.",
   "plans": [
     { "name": "nothing moves", "motion": null, "guard": null },
     { "name": "the last angle inside", "ending": [[0.3, { "lf_hip": 0.6 }], [0.6, {}]], "motion": null, "guard": null },
@@ -16,7 +16,10 @@
     { "name": "too fast between way points", "ending": [[0.3, { "lf_upper": 0.5 }], [0.4, {}]], "motion": "speed", "guard": "speed", "joint": "lf_upper" },
     { "name": "the longest ending", "ending": [[0.3, {}], [0.9, {}]], "motion": null, "guard": null },
     { "name": "an ending too long", "ending": [[0.3, {}], [0.91, {}]], "motion": "too_long", "guard": "too_long" },
-    { "name": "times that do not rise", "ending": [[0.3, {}], [0.3, {}]], "motion": "too_long", "guard": "not_at_rest" }
+    { "name": "times that do not rise", "ending": [[0.3, {}], [0.3, {}]], "motion": "too_long", "guard": "not_at_rest" },
+    { "name": "a gripper found too far open closes", "before": { "gripper": 0.9 }, "first": { "gripper": 0.86 }, "second": { "gripper": 0.82 }, "ending": [[0.3, { "gripper": 0.8 }], [0.6, { "gripper": 0.7 }]], "motion": null, "guard": null },
+    { "name": "it opens no farther", "before": { "gripper": 0.9 }, "first": { "gripper": 0.91 }, "second": { "gripper": 0.9 }, "ending": [[0.3, { "gripper": 0.8 }], [0.6, { "gripper": 0.7 }]], "motion": "limits", "guard": "limits", "joint": "gripper" },
+    { "name": "one inside stays inside", "before": { "gripper": 0.7 }, "first": { "gripper": 0.72 }, "second": { "gripper": 0.7 }, "ending": [[0.3, { "gripper": 0.7 }], [0.6, { "gripper": 0.7 }]], "motion": "limits", "guard": "limits", "joint": "gripper" }
   ],
   "legs": [
     { "leg": "lf", "angles": [0.0, 0.76, -0.677], "foot": [0.1900737, 0.147874, -0.0938082] },

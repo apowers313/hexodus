@@ -758,11 +758,11 @@ void Core::judge_nobody(Time now) {
   }
   const Time since = nobody_since_.value_or(now);
   nobody_since_ = since;
-  if (!nobody_sounded_ && now - since >= robot_.lie_down_after) {
+  if (!nobody_sounded_ && now - since >= lie_down_after_) {
     nobody_sounded_ = true;
     play(Chime::sleep, now, kSoundAlone);
   }
-  if (now - since >= robot_.lie_down_after + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
+  if (now - since >= lie_down_after_ + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
 }
 
 // ---------------------------------------------------------------- stop, lease, permission
@@ -1059,9 +1059,11 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   return true;
 }
 
-// A joint that is held beyond its limits. Only standing up and lying down bring it inside (10.3, rule 9).
+// A joint that is held beyond its limits. Only standing up and lying down bring it inside (10.3, rule 9). A gripper is
+// none: it comes inside with the next wish.
 std::optional<JointIndex> Core::outside() const {
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    if (robot_.grippers[j]) continue;
     const double target = player_.targets()[j];
     if (known_[j] && (target < robot_.joints[j].low - kSame || target > robot_.joints[j].high + kSame)) return j;
   }

@@ -5,6 +5,8 @@ rear leg to the front leg, and the right side follows half a cycle behind the le
 
     share 0.15: one foot in the air at a time        share 0.45: three feet, the tripod
 
+Without other orders the speed decides about the share. A wish may name a gait: that one keeps its share at every speed.
+
 A foot always takes the same time through the air; walking faster means less time on the floor. Each foot lifts a
 little after the one behind it has landed, so at least three feet carry the robot at every moment, whatever the share.
 
@@ -36,6 +38,7 @@ AIR = 0.36  # seconds a foot takes through the air. Shorter asks more of the ser
 STROKE = 0.045  # meters a foot on the floor moves back under the body, up to the speed at which the tripod is reached
 LONG_STROKE = 0.07  # the most it may move, at higher speeds
 SHARES = (0.15, 0.45)  # one foot in the air; tripod
+GAITS = {"wave": SHARES[0], "ripple": 0.3, "tripod": SHARES[1]}  # 0.3: one foot of each side, the next as it lands
 LAG = 0.9  # a foot lifts share/LAG of a cycle after the one behind it: 40 ms after that has landed
 SHARE_RATE = 0.4  # how fast the share may change, as a part of itself in a second. Faster would pull feet back up
 LIFTS = (0.025, 0.018, 0.012)  # meters: the highest that the legs can do at this speed and in this pose
@@ -115,6 +118,7 @@ class Body:
         self._around = float(np.hypot(self._middle[:, 0], self._middle[:, 1]).max())
         self._most = np.clip(robot.max_speed, 1e-9, [settings.walk_speed, settings.walk_speed, math.inf])
         self._slowest = max(SHARES[0], AIR / robot.step_cycle)
+        self._shares = self._slowest, SHARES[1]  # the least and the most that the wished gait allows
         self._around_middle = [self._middle + np.array([x, y, LIFTS[-1]]) for x in (-0.02, 0.02) for y in (-0.02, 0.02)]
         self._ending_times = [max(i + 1, round(t / self._dt)) * self._dt for i, (t, _) in enumerate(ENDING)]
         numbers = {self._names[n]: i for i, n in enumerate(self._leg_joints.flat)}
@@ -157,6 +161,8 @@ class Body:
     def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan:
         joints, velocity = _known(now), np.array(wish.velocity)
         velocity[np.abs(velocity) < NOTHING] = 0.0
+        named = GAITS.get(wish.gait or "")
+        self._shares = (self._slowest, SHARES[1]) if named is None else (max(named, self._slowest),) * 2
         self._count(wish)
         if self._all_stepped():
             velocity[:] = 0.0
@@ -327,7 +333,8 @@ class Body:
             if self._allowed(joints, plan, room):
                 self._mode, self._stance = _Mode.REST if pace is None else _Mode.WALK, first
                 self._joints = plan.first[self._leg_joints]
-                return self._send(plan)
+                x, y, turn = speed.tolist()
+                return self._send(replace(plan, aims=(x, y, turn) if velocity.any() else None))
         return None
 
     def _leg_of(self, wish: Wish) -> int | None:
@@ -387,7 +394,7 @@ class Body:
         """The next round of a walk. Leg by leg in plain numbers: for so few, arrays take several times as long."""
         dt, asked = self._dt, self._foot_speed(goal)
         # the clock, and the share that the speed asks for
-        share = max(_share(asked, self._slowest), was.share * (1 - SHARE_RATE * dt))
+        share = max(_share(asked, *self._shares), was.share * (1 - SHARE_RATE * dt))
         share = min(share, was.share * (1 + SHARE_RATE * dt))
         turned = share / AIR * dt + min(0.0, 2 * (share - was.share) / LAG)
         cycle = AIR / share
@@ -462,7 +469,7 @@ class Body:
 
     def _begin(self, stance: _Stance, goal: Array, pace: Array) -> _Stance:
         """From rest: chooses which foot lifts first, so that none is left behind too far, and the worst goes first."""
-        share = _share(self._foot_speed(goal), self._slowest)
+        share = _share(self._foot_speed(goal), *self._shares)
         begins = np.array([rank * share / LAG + half for rank, half in self._order])
         waits = (begins - begins[:, None]) % 1.0  # row: begin with this leg; column: cycles until that leg lifts
         waits[waits > 1 - 1e-9] = 0.0
@@ -517,11 +524,11 @@ class Body:
     def _fit(self, velocity: Array) -> tuple[Array, float]:
         """The fastest walk in this direction that the legs can do in the present pose, and how high the feet lift."""
         pose = self._stance.pose
-        key = (velocity.tobytes(), pose.tobytes())
+        key = (velocity.tobytes(), pose.tobytes(), self._shares)
         if self._fitted and self._fitted[0] == key:
             return self._fitted[1]
         speed = velocity / max(1.0, float(np.linalg.norm(velocity / self._most)))  # as the guard limits it
-        speed = speed * min(1.0, _speed_at(SHARES[1]) / max(self._foot_speed(speed), 1e-9))
+        speed = speed * min(1.0, _speed_at(self._shares[1]) / max(self._foot_speed(speed), 1e-9))
         found = speed * 0.0, LIFTS[-1]
         for parts in PARTS if self._foot_speed(speed) > 1e-9 else ():
             good = np.argwhere(self._cycles_fit(speed, parts, pose))
@@ -534,7 +541,7 @@ class Body:
     def _cycles_fit(self, speed: Array, parts: Array, pose: Array) -> NDArray[np.bool_]:
         """parts x lifts: does a whole steady cycle at this part of the speed stay inside limits and joint speeds?"""
         foot, fastest = np.array(self._foot_speeds(speed)), self._foot_speed(speed)
-        shares = np.array([_share(fastest * part, self._slowest) for part in parts.tolist()])
+        shares = np.array([_share(fastest * part, *self._shares) for part in parts.tolist()])
         floor = AIR * (1 - shares) / shares  # seconds on the floor
         along = MOMENTS_ACROSS * (AIR + floor[:, None]) - MOMENTS * AIR - floor[:, None] / 2  # seconds of body speed
         feet = np.empty((len(parts), len(LIFTS), len(MOMENTS), len(foot), 3))
@@ -611,7 +618,8 @@ class Body:
         return replace(plan, velocity_estimate=(x, y, turn), done=done, coasts=coasts, steps=self._steps())
 
     def _allowed(self, joints: JointVector, plan: Plan, room: float) -> bool:
-        rows = self._rules.rounded(np.array([plan.first, plan.second, *(point.joints for point in plan.ending)]))
+        rows = np.array([plan.first, plan.second, *(point.joints for point in plan.ending)])
+        rows = self._rules.rounded(rows, joints)
         legs = rows[:, self._leg_joints]
         if room and not ((legs > self._low + room) & (legs < self._high - room)).all():
             return False
@@ -650,9 +658,9 @@ def _between(times: Array, places: Array, at: Array) -> Array:
     return places[i] + (places[j] - places[i]) * part.reshape(-1, *[1] * (places.ndim - 1))
 
 
-def _share(foot_speed: float, slowest: float) -> float:
+def _share(foot_speed: float, least: float, most: float) -> float:
     """At full stroke: slower means more time on the floor."""
-    return min(max(foot_speed * AIR / (STROKE + foot_speed * AIR), slowest), SHARES[1])
+    return min(max(foot_speed * AIR / (STROKE + foot_speed * AIR), least), most)
 
 
 def _speed_at(share: float) -> float:

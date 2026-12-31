@@ -147,7 +147,7 @@ describe('the hand', () => {
             go(0.004, 0, () => chain(hand, q).tip.r > 0.2);
             go(0, -0.004, () => false);
             go(-0.004, 0, () => false);
-            for (const gripper of [-0.5, 0, 0.36, 0.74, 1.22]) {
+            for (const gripper of [-0.5, 0, 0.36, 0.71]) {
               const [z, deep] = lowest({ ...q, gripper });
               expect(z, `${name}, ${f}, ${roll}, ${gripper}: floor`).toBeGreaterThan(0);
               // the safety program refuses what comes nearer than 5 mm

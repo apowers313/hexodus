@@ -859,6 +859,7 @@ stateDiagram-v2
    When only the arm is out of place, only the arm folds first: beyond a limit, in the way, or farther from the last pose of `rest_limb` than a limp arm sinks (`posture_within`). Such an arm may lie on the floor or on the robot, so on its way it is first brought upright (`raise_limb`), the shoulder before the rest: that lifts it off the floor wherever it lies. The same goes for lying down when the robot does not stand. A robot that stands does not sink: an arm beyond a limit is folded, and that is all. With posture `not_known` it is refused with `wrong_posture`. A wish with a speed, a pose or a leg is refused with
    `wrong_posture` unless the posture is `standing`. Arm and gripper joints are allowed in every posture. When servos are limp, `lie_down` first reads all joints and holds them where they are, as in arming. It is then refused for the same reasons as arming, the lock of the update service included. While any servo holds, a silent one is no such reason: the others bring the robot down, as when it lies down by itself.
 9. **A joint found outside its limits**, as when other software left it there or a calibration is narrower, comes inside only by standing up or lying down, whether asked for or not. It starts where it is and takes the whole time of the first stored pose, never faster than its own speed. Arming always accepts it: a limb that was bumped is no reason to keep the motors off (the owner, 2026-12-31). Until it is inside, every other movement is refused with `outside_limits` and the joint named. A Stop holds it on the way.
+   **A gripper is the exception**, because too far open it can break: found beyond its limits it may be armed in every posture, closes with any order for it, and comes inside with the next wish of any kind. It keeps no other movement from beginning, and never opens farther.
 10. **What a page orders is silent; every other movement from rest is announced by a sound**, listed in 10.4. Arming stays silent too, because it moves nothing.
 11. **Before the body sinks, every foot is where the first pose of `lie_down` has it.** A walk leaves feet up to 6 cm away. Dragged there under load, two opposite feet could catch, carry the whole robot
     and hold a knee back (seen in the simulator, at a friction of 0.7 and more). So the guard first levels the body while every foot stays where it stands, then lifts the feet over one by one, the farthest first: 0.4 s each, 2.4 s for all six.
@@ -959,8 +960,8 @@ The commands that write a servo's number, offset or stored limits do not exist i
 
 **The arm and the robot's own body.** The guard has every solid of `robot.urdf` as a box (11.2) and measures the gaps between those of arm and gripper and all others. Three rules keep this from trapping the robot. An arm that is too near already, because somebody
 pushed it while it was limp, may go anywhere but nearer. Lying down is never checked: it must stay possible, and it folds the arm. Where the arm would be in the way of standing up, that folds it first in the same way. Nor is standing up checked with an arm that sank onto the robot while it was limp, because that lifts it (10.3, rule 12). Stop needs no movement. The 25 mm are what a step brings a leg nearer than it stands: at most 24 mm in 60 walks of our gait (calculated).
-From standing, the stored positions of the ROSpider keep 34 mm from the body and more from legs and lidar. The page and `Limb` have stricter rules of their own and find ways round; the guard only refuses.
-Not looked at: the floor, which only the page knows, what the gripper holds, and the arm against itself. One look compares some ten pairs of boxes, a plan at most a few hundred; a test counts them.
+The boxes of the ROSpider enclose every part of `model.json`: `make_urdf.py` puts them round the parts, and a test cuts every triangle along them. Folded, its arm keeps 9 mm from the body (the box over the top plate); the other stored positions keep 24 mm, all of them more from legs and lidar. The page and `Limb` have stricter rules of their own and find ways round; the guard only refuses.
+Not looked at: the floor, which only the page knows, what the gripper holds, and the arm against itself. One look compares some ten pairs of boxes, a plan at most a few hundred; a test counts them. That stays so with many boxes, because a ball round all boxes of a link tells first which links are near.
 
 **The ranges are built in.** All 18 leg servos store the full range as their own limit (measured), so the limits in the robot file are the only ones. That file says which numbers were seen on a robot and which come from drawings or calculation. Zero points are those that the
 corrections stored in the servos give. So a robot stands and walks without a calibration (record [0021](docs/decisions/0021-calibration-is-optional.md)).
@@ -1087,14 +1088,14 @@ title = "Gripper"
 number = 24
 kind = "position"
 wire = { servo = 24, zero_count = 500, direction = 1 }
-limits = [-0.5, 1.22]
+limits = [-0.5, 0.71]
 speed = 2.0
 group = "gripper"
 direct = true                        # may stand in a wish. Default: false
 keep_within = 0.10                   # radians, see 10.3. Default: 0.02
 # blocked_at = 0.087                 # radians of mean error, see 10.4. The default
 # zero_within = 0.02                 # how far a calibration may move the zero point. The default
-gripper = { closed = -0.5, open = 1.22, squeeze = 0.07 }   # the angles of 0 and 100 percent open
+gripper = { closed = -0.5, open = 0.71, squeeze = 0.07 }   # the angles of 0 and 100 percent open
 temperature = { warn = 55.0, lie_down = 65.0 }
 
 [[pair_limit]]                       # neighboring hips may not close on each other
@@ -1118,6 +1119,12 @@ max_tilt = 0.61
 # posture_within = 0.35              # radians a leg joint may be off a stored posture and still count as in it. The default
 max_speed = { x = 0.15, y = 0.10, turn = 0.5 }                 # both only with motion
 pose = { height = [0.060, 0.125], roll = [-0.15, 0.15], pitch = [-0.15, 0.15] }   # lowest, highest
+
+[[gait]]                             # one that a walk may ask for by name (11.4); only with motion
+name = "wave"
+title = "Wave"
+text = "One foot in the air at a time, from the rear leg to the front leg: the steadiest gait and the slowest."
+max_speed = { x = 0.03, y = 0.02, turn = 0.14 }
 
 [[pose_list.lie_down]]               # played by the guard, without motion. Feet elsewhere step to where the first pose has them, see 10.3
 seconds = 1.2                        # at least; longer when a joint would exceed its speed, or an arm joint half of its speed
@@ -1169,6 +1176,7 @@ stop_button = "Button K1 on the control board"
 - **IMU samples** in all our messages are already turned into the body's axes: rad/s and m/s2, +9.8 on z at rest. They are not corrected by the calibration of the tilt sensor, so a new calibration can be taken from them. The `tilt` in the state is corrected, and page and rules use that one.
 - **`frame` names a link of `robot.urdf`; that file alone says where the link sits and what it hangs on.**
 - **`direct`**: the guard refuses a joint without it in a wish, with `not_supported`. Leg joints have none; they are moved only by a gait. Allowing them later means this one value and code in motion.
+- **The open end of a gripper** is where it stays whole, not where its servo ends. The gears of the ROSpider's two fingers can part beyond 48 degrees, 700 counts of servo 24 (calculated from the maker's drawings, not tried); its servo would go on to 72. So `open` is 40.7 degrees: what `keep_within` and `zero_within` allow stays below 48 as well.
 - **`squeeze`** is how far the closed gripper presses on what it holds (11.5). It must be smaller than the tolerance of the rule for blocked joints and than `keep_within`.
 
 **What the guard reads.** `python -m rospider_os.robotfile compile` checks `robot.toml` and writes `robot.json` beside it: the same names and structure as JSON, every default filled in, optional parts that are not there left out, and `*` in pose lists written out into joint names. The copy is kept in the repository, and a test fails when it is not current. So the guard needs no second file parser,
@@ -1262,8 +1270,9 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `allow_assistant`; `end_permission`; `lock` | `seen`, `client`; nothing; nothing |
 | `stop` | `reason`?; on `web.sock` also `by`?, for a Stop that came over HTTP |
 | `try_chime` | `notes`: a list of [when it begins, hertz, seconds]; plays them once. Only `web` may, for a signed-in page. `not_supported` with `sounds = false`, `busy` while a chime of the robot plays |
+| `lie_down_after` | `seconds`, 10 to 600: how long the robot stands with nobody in control. Only `web` may, when the owner has set it on the page. It counts at once and until the guard ends; `web` tells it again to each guard that starts. A time that is over already still leaves the 2 seconds of the melody |
 | `show` | `text`: at most 18 ASCII characters for the second line of the robot's display. The guard writes the first line, the state, itself, and clears the second when this connection closes |
-| `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`?, `walked`? |
+| `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`?, `walked`?, `walking`? |
 
 - **Who speaks.** On `ros.sock` the kind is `ros`, on `watch.sock` `program`. Where a name is left out, the kind stands for it.
 - **When the result comes.** At once, when the command is accepted; how a movement goes on is told by the state and by events. Four wait: `take`, until a former holder's movement has settled; `arm`, `clear_stop` and `lie_down` with limp servos, until all joints have answered; `allow_assistant`, which does everything in one step: it ends any lease, arms and hands the new lease to the assistant, and is refused for the same reasons as `arm`.
@@ -1299,6 +1308,8 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 **A walk with an end of its own** is a wish with `until`: `{"number":7,"unit":"meters","amount":0.5}`. The unit is `meters` (length of the way), `radians` (angle turned) or `steps` (in one step every leg moves once); the amount is above 0, and the direction is that of `velocity`. The walking program ends the walk there (11.5). The guard passes `until` on, and `walked` back in the state: `number`, `gone` in the same unit, `reached`, and `done` once the feet are at rest.
 The client repeats the wish as for every walk until it reads `done` with its number, so silence, lease, Stop and all limits hold unchanged. A new walk has a new number; the same number goes on with the walk before. Then the client sends a wish without `until`.
 
+**A walk with a gait of its own** is a wish with `gait`: `wave`, `ripple` or `tripod`, those of the robot file. Without it the walking program chooses by the speed, as ever. The guard slows the speed down to what this gait can do, and the answer's `velocity` says so; it passes the name on, also in the state. A name that the robot does not have, and any name while an own walking program walks, is refused with `not_supported`, part `gait`. The gait may change with every wish.
+
 `leg` names the three joints of one leg, with their angles: that leg moves alone and slowly while the others stand. It is for the self-check. It follows the rules of a pose (the robot must stand), and its angles the limits of joints and of pairs; together with a speed it is refused with `not_supported`. Unlike a pose it is not kept: as soon as a wish does not name it, or no wish comes, the foot goes back to where it stood.
 The guard learns nothing new for it. Every plan on the way is checked as ever and ends with six feet on the floor, so silence and Stop put the foot down within a second. `legged` sends such a foot at most 4 cm below the floor; what presses too long is stopped as a blocked joint. An own gait may ignore `leg`; then nothing moves.
 
@@ -1326,6 +1337,7 @@ The guard learns nothing new for it. Every plan on the way is checked as ever an
 - `gripped`: the gripper holds something, as motion last reported it; false when it is limp.
 - `moved`: `[x, y, turn]` since the guard started, summed from `velocity_estimate`.
 - `walked`: how far the last walk with `until` is, as the walking program says; absent before the first one.
+- `walking`: only while the robot walks. Its `velocity` is the speed that the gait walks up to: that of `wish`, or less where the legs cannot do it. An own gait may leave it out.
 - `cannot`: a map from an action refused now to its error code, for example `{"stand":"locked_hot"}`, filled by the same function that refuses the command. The actions are `arm`, `walk`, `pose`, `joints`, `stand`, `lie_down`, `motors_off`, `clear_stop` and `lock`. It is answered as for a client that is in control and has armed, so `no_lease`, `held_by_other` and `not_armed` never stand here; the holder says that. Python package, ROS and the assistant's tools leave out `motors_off`, `clear_stop` and `lock`, because they may not ask for these at any time.
 - `counters`: rounds late, longest round, plans missed, plans refused, readings failed, bad checksums, messages skipped. The longest round includes its waiting: about 33.5 ms is normal at 30 rounds a second (measured on a robot, 2026-12-31).
 - `lost`: per joint, the readings that its servo left without an answer while it had power, since the guard started.
@@ -1367,6 +1379,7 @@ class Wish:                            # complete: joints a client left out are 
     within: float
     until: Until | None = None         # where the walk ends by itself: number, unit, amount. A gait need not look at it
     leg: Mapping[str, float]           # three joints of one leg that moves alone; empty: all stand
+    gait: str | None = None            # one of ours by name; None: the body chooses. An own gait is never asked for one
 @dataclass(frozen=True)
 class Plan:
     first: JointVector                 # target for the coming round
@@ -1377,6 +1390,7 @@ class Plan:
     gripped: bool = False              # the gripper holds something
     coasts: float = 0.0                # seconds: a wish without speed now would lead so much farther, at this velocity_estimate
     steps: int | None = None           # that every leg has made since the walk of this Wish.until began. None: not counted
+    aims: tuple[float, float, float] | None = None    # the speed that it walks up to; `walking` in the state says it to everybody
 
 class Body(Protocol):
     """No clock, files or sockets. After reset(), the same sequence of calls gives the same sequence of plans."""
@@ -1415,6 +1429,17 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
   | 0.15, 0, 0.5 | 0.09, 0, 0.31 |
   | 0.15, 0.10, 0 | 0.09, 0.06, 0 |
   | 0.15, 0.10, 0.5 | 0.08, 0.05, 0.27 |
+
+  **Three members of this family have names**, for a wish with `gait`. Their speeds are those of the robot file, calculated at the height it stands up to; lower or higher, and slantwise, the legs may do less, and `walking` in the state says how much.
+
+  | Gait | Feet in the air at a time | Ahead, aside, turn at most |
+  |---|---|---|
+  | `wave` | one | 0.03, 0.02, 0.14 |
+  | `ripple` | two | 0.08, 0.05, 0.35 |
+  | `tripod` | three | 0.15, 0.10, 0.5 |
+
+  Without a name it is the steadiest that does the speed. To the side that costs height: at 0.03 m/s the robot then lifts its feet 12 mm, with `ripple` or `tripod` 25 mm (calculated). So on carpet one of these may walk farther; nobody has tried it on a robot.
+  **Changing the gait needs no waiting for a phase**: the share of the step that a foot is in the air runs from one gait to the other within a second, and every member on the way keeps three feet or more on the floor. Tests change it at every moment of a step.
 
   **Two numbers that nobody has measured hold it at 0.15 m/s** (calculated): the speed of a leg servo, 3.3 rad/s, of which the gait uses 85 % in the air, and the range of the hips, 0.6 rad to each side, of which the way of the body in an ending must stay free. A higher `max_speed` alone makes it slower,
   because the gait then breaks off steps. With 4.4 rad/s and 0.28 s in the air it could walk with about 0.17 m/s, with hips that turn 0.75 rad as well about 0.20 m/s; with wider hips alone no faster.
@@ -1591,6 +1616,7 @@ the Zenoh transport lacks them.
 - **The bridge plays `follow_joint_trajectory` and `gripper_cmd`** by stepping through the path, and merges them with `cmd_pose` and a fresh `cmd_vel` into one wish. When `cmd_vel` goes silent, velocity is left out. A path that is too fast for a joint is refused before it starts.
   ROS does not tell the bridge that the program behind an action has died; such a path runs to its end unless it is canceled or the robot is stopped. When the lease ends, for any reason, the bridge ends all actions with an error and drops their paths; it accepts a new one only while it holds the lease. `gripper_cmd` reports `gripped` as `stalled`. The two actions for the arm exist only when the robot has an arm or a gripper.
 - **`walk` takes the place of `cmd_vel`** until its end (`until`, 11.4), beside paths of the arm and `cmd_pose`. A `cmd_vel` or a newer goal ends it as `replaced`, a cancel lets the robot come to rest. A goal that makes no sense or takes more than 10 minutes fails with a sentence. Like a path it goes on when only the program behind it has died. Nav2's own actions for a distance and an angle know neither steps nor walking sideways.
+- **The gait**: field `gait` of the goal of `walk`; for `cmd_vel` the parameter `gait` of the node, which may change at any time. Empty: the robot chooses.
 - **All ROS programs together are one client.** `cmd_vel` is obeyed after `take_control`. When two programs send `cmd_vel` within one second, the bridge refuses both and says why. A program that only announces the topic does not count.
 - A `cmd_vel` with a time stamp older than 0.3 s, a `cmd_pose` older than 0.5 s, or one in the future, is dropped, with a hint about clocks. Why a wish was refused, with the range allowed, stands in the log and for 5 s in `diagnostics`. The bridge adds the round number it received to this and to services without fields, so the rules of freshness and silence hold as for everybody, and it sends `keep`. It works out its own offset between the robot's clock and wall-clock time, on the robot and on a laptop.
 - **There is no service to clear a stop, none to turn off the motors, and no topic for raw joints.** ROS does not say who calls, so these stay with the page.
@@ -1668,7 +1694,8 @@ class Control:
     def stand(self) -> None: ...
     def lie_down(self) -> None: ...
     def walk(self, forward: float = 0, left: float = 0, turn: float = 0, *, seconds: float | None = None,
-             meters: float | None = None, radians: float | None = None, steps: int | None = None) -> Moved: ...    # one of the four
+             meters: float | None = None, radians: float | None = None, steps: int | None = None,    # one of the four
+             gait: str | None = None) -> Moved: ...                  # by name; None: the robot chooses
     def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None: ...
     def move_joints(self, joints: Mapping[str, float], *, seconds: float) -> None: ...   # longer if a joint would be too fast
     def follow(self, path: Sequence[tuple[float, Mapping[str, float]]]) -> None: ...      # refused before it starts if too fast
@@ -1676,7 +1703,8 @@ class Control:
     # 2 STREAM
     def drive(self, forward: float = 0, left: float = 0, turn: float = 0, *,
               height: float | None = None, roll: float | None = None, pitch: float | None = None,
-              joints: Mapping[str, float] | None = None, within: float = 0.1) -> Velocity: ...
+              joints: Mapping[str, float] | None = None, within: float = 0.1,
+              gait: str | None = None) -> Velocity: ...
 ```
 
 **What the package promises**
@@ -1687,6 +1715,7 @@ class Control:
   `lie_down()` and a pose that has begun are finished; `stop()` ends them.
 - **`walk` ends after a time, a way, an angle or a number of steps.** `estimated` in its answer is calculated from the movement of the legs; feet that slip are not noticed. No amount, two, zero, one without end, or a speed that does not lead there raises `ValueError`; a walk of more than 10 minutes at the asked speed raises `OutOfLimits`. That is as long as a permission of the assistant, and the most that `lie_down_after` allows. Steps count with the longest cycle, 2.4 s, so at most 250.
   A walk that ends early raises as before, and `moved` of the error says how far it came, without the last centimeter or two of coming to rest. When the gait cannot go on, the code is `walk_ended`.
+- **`gait`** of `walk` and `drive` is a name from `description.gaits`, which also tells what it is and how fast. One that is too slow for the speed walks as fast as it can, and the returned speed says so. Another name raises `Refused`, code `not_supported`.
 - End a `drive` loop with `walk(seconds=0)`: it returns when the robot is at rest and keeps control. When streaming a path, send the point that lies `within` ahead, or the joints lag by that time.
 - Leaving the `with` block, or `release()`, gives control back. `lie_down()` returns normally although control ends with it; leaving the block afterward is silent, and standing up again needs a new `control()`.
 - `control()` again on the same `Robot` gives a new `Control` and ends the old one; the robot settles first. When the holder has the same name and computer, the message of `HeldByOther` says "an earlier connection of this program".
@@ -1740,6 +1769,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET chimes`; `POST chimes` | when the robot is heard, with which notes, and the chimes to choose from; another one for a situation, `{"situation":"ready","chime":"C6:0.2 G6:0.4"}` or `"off"`. Counts from the next start | page |
 | `POST chimes/check`, `POST chimes/play` | the notes of a chime or what is wrong with it; lets the robot play it once, `busy` while it plays one of its own | page |
 | `POST settings/battery-warning` | below which charge the robot warns, `{"percent":10}`; counts from the next start | page |
+| `POST settings/lie-down-after` | how long the robot stands with nobody in control, `{"seconds":60}`; counts at once | page |
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
 | `POST calibration` | stores the tilt sensor's rest values; refused unless stopped with motors off | page |
 | `GET self-check`; `POST self-check`, `self-check/end` | how the check of the servos goes on, or what the last one found; start it (on the floor, not standing, nobody in control); end it in order | page |
@@ -1897,7 +1927,7 @@ Later layers win over earlier ones, except that limits can only get tighter:
 | Board file, robot file | in the release | release |
 | Calibration (10.5) | `/var/lib/rospider/web/calibration.toml` | `web`: the tilt sensor. Joints: by hand, on a terminal |
 | Owner's file | `/etc/rospider/robot.toml` | owner |
-| Set on the page | `/var/lib/rospider/web/page.toml`: only `battery_warning` and `[chimes]`, each only while it differs from the owner's file. A damaged one is ignored | `web` |
+| Set on the page | `/var/lib/rospider/web/page.toml`: only `battery_warning`, `lie_down_after` and `[chimes]`, each only while it differs from the owner's file. A damaged one is ignored | `web` |
 | Secrets | `/etc/rospider/secrets/`, one file per use | setup service; `web` for password, program key and sign-in cookies |
 
 - A mistake is refused with file, line, reason and allowed range. Unknown names are mistakes. Nothing is guessed. The last good settings stay in use, as a whole, so that page and sensors work; page and system log name the line. **The guard refuses to arm until it is corrected**, because the refused file may hold a limit the owner has just tightened.
@@ -2099,7 +2129,7 @@ camera/            C++ program; sources/aurora930, sources/recorded, sources/sim
 compute/           C header, CPU version, cuda/, Python wrapper, stored pictures
 page/              TypeScript, React, Vite
 ros/               rospider_msgs, rospider_bridge, launch files. The only folder with ROS in it
-robots/rospider/   robot.toml; made from it: robot.json, robot.urdf, model.json (what the page draws)
+robots/rospider/   robot.toml; made from it: robot.json, model.json (what the page draws), robot.urdf (boxes round those parts)
 boards/jetson-nano/  jetson-orin/  raspberry-pi/  laptop/
 host/              setup service, network service, update service
 deploy/            Dockerfile, systemd units of the release, release scripts

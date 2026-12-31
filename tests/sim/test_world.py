@@ -6,6 +6,7 @@ from math import hypot, pi
 import numpy as np
 import pytest
 from numpy.typing import NDArray
+from tests.robots.block import hand_over
 
 from rospider_os import robotfile
 from rospider_os.lidar.turns import Turns
@@ -116,10 +117,7 @@ def test_the_gripper_holds_a_block() -> None:
     _hold(world)
     _go(world, up | {"gripper": 0.6}, 1.5)
     world.advance(world.now + 0.5)
-    tip = world.model.body("gripper_tip").id
-    world.data.joint("block").qpos[:7] = [*world.data.xpos[tip], 1, 0, 0, 0]
-    world.data.joint("block").qvel[:] = 0
-    world.data.joint("block").qpos[2] -= 0.01
+    hand_over(world)
     for angle in np.arange(0.5, -0.5, -0.1):
         _go(world, {"gripper": float(angle)}, 0.05)
     world.advance(world.now + 1.0)
@@ -129,8 +127,9 @@ def test_the_gripper_holds_a_block() -> None:
 
 
 def test_the_lidar_sees_the_room(world: World) -> None:
+    _go(world, dict.fromkeys(world.servos.names[:18], 0.0), 0.5)  # no leg in the way
     lidar, turns = Lidar(world, ROBOT.sensor[0]), Turns(ROBOT.sensor[0].blind)
-    scans = [scan for i in range(1, 101) for scan in turns.feed(lidar.run(i * 0.01), i * 0.01)]
+    scans = [scan for i in range(1, 101) for scan in turns.feed(lidar.run(world.now + i * 0.01), i * 0.01)]
     assert turns.bad == 0
     assert len(scans) >= 8
     scan = scans[4]

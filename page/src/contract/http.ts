@@ -148,6 +148,15 @@ export interface ErrorDetail {
   by?: Party;
 }
 /**
+ * A way to set the feet that a walk may ask for by name. Without a name the robot chooses by the speed.
+ */
+export interface GaitInfo {
+  name: string;
+  title: string;
+  text: string;
+  max_speed: [number, number, number];
+}
+/**
  * Shown, never obeyed (section 10.1).
  */
 export interface Gamepad {
@@ -359,6 +368,7 @@ export interface RobotInfo {
   board: string;
   round_seconds: number;
   max_speed?: [number, number, number];
+  gaits: GaitInfo[];
   max_tilt: number;
   lie_down_after: number;
   battery?: BatteryLimits;
@@ -460,6 +470,12 @@ export interface SetChime {
   chime: string;
 }
 /**
+ * POST settings/lie-down-after.
+ */
+export interface SetLieDownAfter {
+  seconds: number;
+}
+/**
  * POST setup, only while the robot has no password. On a network `code` and `password`; the answer signs in.
  * On the robot's own Wi-Fi `password` and the Wi-Fi to join; the answer comes before the robot leaves.
  */
@@ -541,6 +557,7 @@ export interface State {
   wish?: WishInForce;
   moved: [number, number, number];
   walked?: Walked;
+  walking?: Walking;
   gripped: boolean;
   commanded: (number | null)[];
   measured: (number | null)[];
@@ -590,6 +607,7 @@ export interface WishInForce {
      */
     [k: string]: number;
   };
+  gait?: string;
 }
 /**
  * Where a walk ends by itself. The walking program decides that; a new walk has a new number.
@@ -607,6 +625,12 @@ export interface Walked {
   gone: number;
   reached: boolean;
   done: boolean;
+}
+/**
+ * The walk that goes on, as the gait does it.
+ */
+export interface Walking {
+  velocity: [number, number, number];
 }
 /**
  * One line of GET stops, newest first.

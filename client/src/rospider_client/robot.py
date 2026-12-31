@@ -13,7 +13,7 @@ from typing import Any, Self
 from rospider_client import model
 from rospider_client.errors import ConnectionLost, ControlLost, HeldByOther, OutOfLimits, Refused, RobotError
 from rospider_client.link import Lease, Link, find_address, find_key
-from rospider_client.model import Computer, Description, Event, Media, Moved, State, Velocity
+from rospider_client.model import Computer, Description, Event, Gait, Media, Moved, State, Velocity
 from rospider_client.order import Unit, seen_from, walk_end, walk_rate, way
 from rospider_client.own_body import OwnBody
 from rospider_client.path import WITHIN, JointPath, check_joints, shortest
@@ -297,19 +297,25 @@ class Control:
         meters: float | None = None,
         radians: float | None = None,
         steps: int | None = None,
+        gait: str | None = None,
     ) -> Moved:
         """Walks for that time, that far, by that angle or that many steps, then comes to rest. Give one of the four.
 
         A step: every leg has moved once. seconds=0: only comes to rest, and keeps control.
+        gait: one of `description.gaits` by name; None: the robot chooses, as fits the speed. A gait that is slower than
+        the speeds walks as fast as it can; `speed` of the answer says how fast.
         Where it went is calculated from the movement of the legs: feet that slip are not noticed.
         A walk that ends early raises; `moved` of the error says how far it came."""
         speeds = (float(forward), float(left), float(turn))
         going: Wish = {"velocity": list(speeds)}
+        fastest = self._robot.description.max_speed or (0, 0, 0)
+        if gait is not None:
+            going["gait"], fastest = gait, self._gait(gait).max_speed
         ends: dict[Unit, float | None] = {"meters": meters, "radians": radians, "steps": steps}
         if any(end is not None for end in ends.values()):
             if seconds is not None:
                 raise ValueError("Say where the walk ends with one of seconds, meters, radians, steps, not with two")
-            return self._walk_until(going, *walk_end(speeds, ends, self._robot.description.max_speed or (0, 0, 0)))
+            return self._walk_until(going, *walk_end(speeds, ends, fastest))
         if seconds is None:
             raise ValueError("Say where the walk ends: with seconds, meters, radians or steps")
         _check_time(seconds)
@@ -318,6 +324,13 @@ class Control:
                 self._begin(going)
             commanded, speed = self._play(lambda t: going if t < seconds else {}, seconds)
             return Moved(commanded, seen_from(before, self._link.state["moved"]), speed)
+
+    def _gait(self, name: str) -> Gait:
+        known = self._robot.description.gaits
+        if name not in known:
+            has = f"It has {', '.join(known)}." if known else "It has none to choose from."
+            raise Refused(f'This robot has no gait "{name}". {has}', "not_supported")
+        return known[name]
 
     def _walk_until(self, going: Wish, unit: str, amount: float) -> Moved:
         """The walking program ends it. Here the wish is only repeated until that says so."""
@@ -402,15 +415,19 @@ class Control:
         pitch: float | None = None,
         joints: Mapping[str, float] | None = None,
         within: float = 0.1,
+        gait: str | None = None,
     ) -> Velocity:
         """One wish for the whole robot, valid for half a second: call it 5 to 30 times a second.
 
         What is not named keeps its last target. When a thing slipped out of the gripper, the same angle again does not
-        move it; another one does. `within`: seconds in which the joints get there.
+        move it; another one does. `within`: seconds in which the joints get there. `gait`: as for walk().
         Returns the speed the robot accepted."""
         wish: Wish = {"velocity": [float(forward), float(left), float(turn)], "within": within}
         if pose := {k: float(v) for k, v in (("height", height), ("roll", roll), ("pitch", pitch)) if v is not None}:
             wish["pose"] = pose
+        if gait is not None:
+            self._gait(gait)
+            wish["gait"] = gait
         if joints:
             check_joints(joints, self._robot.description.joints)
             wish["joints"] = {name: float(target) for name, target in joints.items()}
