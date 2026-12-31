@@ -455,6 +455,25 @@ def test_a_walk_of_a_distance_an_angle_and_steps(standing: Control, served: Fake
     assert "until" not in served.commands("wish")[-1]  # no walk is left over
 
 
+def test_a_walk_with_a_gait_by_name(standing: Control, robot: Robot, served: FakeRobot) -> None:
+    assert robot.description.gaits["wave"].max_speed.forward == 0.03
+    way = standing.walk(forward=0.1, meters=0.02, gait="wave")
+    assert way.speed.forward == pytest.approx(0.03)
+    assert {w.get("gait") for w in served.commands("wish") if w.get("until")} == {"wave"}
+    assert standing.drive(forward=0.1, gait="wave").forward == pytest.approx(0.03)
+    assert standing.drive(forward=0.1).forward == pytest.approx(0.1)
+    assert "gait" not in served.commands("wish")[-1]
+    sent = len(served.commands("wish"))
+    with pytest.raises(OutOfLimits, match="too far"):
+        standing.walk(forward=0.1, meters=20, gait="wave")  # without the gait it would come 60 m far
+    with pytest.raises(Refused, match='no gait "gallop"') as unknown:
+        standing.walk(0.1, steps=1, gait="gallop")
+    assert unknown.value.code == "not_supported"
+    with pytest.raises(Refused, match="no gait"):
+        standing.drive(0.1, gait="gallop")
+    assert len(served.commands("wish")) == sent
+
+
 @pytest.mark.parametrize(
     ("ends", "why"),
     [

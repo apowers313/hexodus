@@ -698,7 +698,7 @@
    },
    "limits": [
     -0.5,
-    1.22
+    0.71
    ],
    "speed": 2.0,
    "group": "gripper",
@@ -712,7 +712,7 @@
    },
    "gripper": {
     "closed": -0.5,
-    "open": 1.22,
+    "open": 0.71,
     "squeeze": 0.07
    },
    "words": [
@@ -972,6 +972,38 @@
    ]
   }
  },
+ "gait": [
+  {
+   "name": "wave",
+   "title": "Wave",
+   "text": "One foot in the air at a time, from the rear leg to the front leg: the steadiest gait and the slowest.",
+   "max_speed": {
+    "x": 0.03,
+    "y": 0.02,
+    "turn": 0.14
+   }
+  },
+  {
+   "name": "ripple",
+   "title": "Ripple",
+   "text": "Two feet in the air, one on each side, half a step apart: faster than wave, and four feet still carry the robot.",
+   "max_speed": {
+    "x": 0.08,
+    "y": 0.05,
+    "turn": 0.35
+   }
+  },
+  {
+   "name": "tripod",
+   "title": "Tripod",
+   "text": "Three feet in the air, then the other three: the fastest gait, with quick short steps when it walks slowly.",
+   "max_speed": {
+    "x": 0.15,
+    "y": 0.1,
+    "turn": 0.5
+   }
+  }
+ ],
  "pose_list": {
   "stand": [
    {

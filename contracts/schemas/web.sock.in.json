@@ -230,6 +230,42 @@
    "title": "LieDown",
    "type": "object"
   },
+  "LieDownAfter": {
+   "additionalProperties": false,
+   "description": "The shared connection of the web program only: the owner set this on the page. It counts until the guard ends.",
+   "properties": {
+    "v": {
+     "maximum": 1,
+     "minimum": 1,
+     "title": "V",
+     "type": "integer"
+    },
+    "id": {
+     "maximum": 9007199254740991,
+     "minimum": 0,
+     "title": "Id",
+     "type": "integer"
+    },
+    "t": {
+     "const": "lie_down_after",
+     "title": "T",
+     "type": "string"
+    },
+    "seconds": {
+     "maximum": 600,
+     "minimum": 10,
+     "title": "Seconds",
+     "type": "number"
+    }
+   },
+   "required": [
+    "v",
+    "t",
+    "seconds"
+   ],
+   "title": "LieDownAfter",
+   "type": "object"
+  },
   "MotorsOff": {
    "additionalProperties": false,
    "description": "Page only. Without `code` the result says what will happen and gives the code.",
@@ -745,6 +781,11 @@
      "title": "Leg",
      "type": "object",
      "additionalProperties": false
+    },
+    "gait": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Gait",
+     "type": "string"
     }
    },
    "required": [
@@ -766,6 +807,7 @@
    "hello": "#/$defs/WebHello",
    "keep": "#/$defs/Keep",
    "lie_down": "#/$defs/LieDown",
+   "lie_down_after": "#/$defs/LieDownAfter",
    "motors_off": "#/$defs/MotorsOff",
    "release": "#/$defs/Release",
    "show": "#/$defs/Show",
@@ -822,6 +864,9 @@
   },
   {
    "$ref": "#/$defs/TryChime"
+  },
+  {
+   "$ref": "#/$defs/LieDownAfter"
   }
  ]
 }

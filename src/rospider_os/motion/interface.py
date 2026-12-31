@@ -54,6 +54,7 @@ class Wish:
     within: float
     until: Until | None = None
     leg: Mapping[str, float] = field(default_factory=dict[str, float])  # this leg moves alone; empty: all stand
+    gait: str | None = None  # by name; None: the body chooses, as fits the speed. An own gait may ignore it
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,7 @@ class Plan:
     gripped: bool = False  # the gripper holds something
     coasts: float = 0.0  # seconds: what the body still goes, at this speed, when the next wish has none
     steps: int | None = None  # whole ones since wish.until.number was new. None: this gait does not count
+    aims: tuple[float, float, float] | None = None  # the speed it walks up to: wished, or less. None: not told
 
 
 class Body(Protocol):

@@ -1,7 +1,6 @@
 // The three groups of controls, for walking, the body and the arm, and what belongs to them. The buttons carry only their
 // mark: press.ts finds them by it, for the mouse and for their key.
 import { type ReactNode, useEffect, useSyncExternalStore } from 'react';
-import type { Path } from '../robot/live.ts';
 import { looksAside } from '../robot/hand.ts';
 import { floorInView, lookDown, measured, poseNow, poseTitle } from '../robot/moves.ts';
 import type { RobotInfo } from '../contract/http.ts';
@@ -9,7 +8,7 @@ import { bodyUnknown, deg } from '../robot/words.ts';
 import { type Action, ready, slow, useApp } from './app.ts';
 import { LieButton } from './banner.tsx';
 import { Seg, Switch } from './buttons.tsx';
-import { ACTS, digitOf, GOES, goPose, isWalk, pathOf, SHARE, type Speed } from './controls.ts';
+import { ACTS, digitOf, GOES, goPose, isWalk, SHARE, type Speed } from './controls.ts';
 import { ActSign } from './signs.tsx';
 
 export function useControls() {
@@ -327,4 +326,3 @@ export function CameraNote() {
     </div>
   ); // prettier-ignore
 }
-export const pointedPath = (id: string): Path | undefined => (isWalk(id) ? pathOf(id) : undefined);

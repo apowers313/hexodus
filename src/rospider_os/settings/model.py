@@ -73,6 +73,7 @@ class Motion(FileModel):
 
 
 BatteryWarning = Annotated[int, Field(ge=5, le=50)]  # percent
+LieDownAfter = Annotated[float, Field(ge=10, le=600)]  # seconds
 
 
 class Camera(FileModel):
@@ -109,12 +110,11 @@ class OwnerFile(FileModel):
         ),
     ] = True
     lie_down_after: Annotated[
-        float,
+        LieDownAfter,
         Field(
-            ge=10,
-            le=600,
             description="How long the robot stands with nobody in control before it lies down by itself. It says so "
-            "2 seconds ahead. Hot servos or an empty battery bring it down earlier.",
+            "2 seconds ahead. Hot servos or an empty battery bring it down earlier. The page can set it too, and what "
+            "was set there counts.",
             json_schema_extra=unit("s"),
         ),
     ] = 60.0
@@ -145,6 +145,7 @@ class PageFile(FileModel):
 
     format: Literal[1]
     battery_warning: BatteryWarning | None = None
+    lie_down_after: LieDownAfter | None = None
     chimes: dict[str, Chime] = Field(default_factory=dict[str, Chime])
 
 

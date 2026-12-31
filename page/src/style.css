@@ -1076,6 +1076,12 @@ canvas {
   stroke: var(--ink);
   stroke-width: 3;
 }
+.pend {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 2;
+}
 .phead {
   fill: var(--ink);
 }
@@ -1159,6 +1165,24 @@ canvas {
 }
 .fact b {
   font-weight: 600;
+}
+.wayline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  left: 0;
+  bottom: 34px;
+  margin: 0;
+  padding: 2px 10px;
+  background: var(--panel);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.wayline i {
+  width: 22px;
+  border-top: 3px solid var(--ink);
 }
 
 #pop {

@@ -26,7 +26,7 @@ def test_plans(example: dict[str, Any]) -> None:
     rows = np.array(
         [angles(row) for row in (example.get("first", {}), example.get("second", {}), *(q for _, q in ending))]
     )
-    broken = Rules(ROBOT).broken(angles({}), rows, [seconds for seconds, _ in ending])
+    broken = Rules(ROBOT).broken(angles(example.get("before", {})), rows, [seconds for seconds, _ in ending])
     assert broken == (Broken(example["motion"], example.get("joint", "")) if example["motion"] else None)
 
 

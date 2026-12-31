@@ -152,7 +152,7 @@ def draw(robot: RobotFile) -> str:
     d.link("limb_roll_link", 0.080, [("box", (0.030, 0.050, 0.030), (0, 0, 0.015))])
     d.turning("limb_roll", "limb_wrist_link", "limb_roll_link", (0, 0, 0.0495), (0, 0, 1))
 
-    # Each jaw hangs on a short arm and stays parallel to the other. Between the jaws: 9 mm at -0.5, 67 mm at 1.22.
+    # Each jaw hangs on a short arm and stays parallel to the other. Between the jaws: 9 mm at -0.5, 55 mm at 0.71.
     limits = d.joints["gripper"].limits
     for side, factor in (("left", -1), ("right", 1)):
         out = -factor

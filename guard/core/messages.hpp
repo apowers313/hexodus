@@ -35,6 +35,7 @@ enum class Type : std::uint8_t {
   stop,
   show,
   try_chime,
+  lie_down_after,
   lock,
   plan
 };
@@ -61,11 +62,13 @@ struct Command {
   std::optional<std::vector<std::string>> joints;       // motors_off
   double within = 0.1;
   std::optional<Until> until;
+  std::optional<std::string> gait;
   std::int64_t client = 0;
   std::string reason, text;
   std::optional<Party> by;
   std::optional<Plan> plan;
-  Tune notes;  // try_chime
+  Tune notes;          // try_chime
+  double seconds = 0;  // lie_down_after
 };
 
 struct Parsed {

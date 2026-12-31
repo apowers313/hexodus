@@ -287,8 +287,8 @@ function Rules() {
       </div>
       <h2>Limits</h2>
       <p>
-        These, and the time before it lies down, are set in the robot's settings file: see Robot settings. Limits can be
-        made tighter there, never looser.
+        These are set in the robot's settings file: see Robot settings. Limits can be made tighter there, never looser.
+        The time before it lies down is set on the page Robot settings.
       </p>
       <div className="lines">
         {speed && <Row label="Top walking speed">{speed[0].toFixed(2)} m/s</Row>}
@@ -312,7 +312,7 @@ function Rules() {
 // ---------------------------------------------------------------- the robot's settings, to read
 
 const askSettings = () => api.settings();
-/** The one setting of the robot that is changed here: it warns, and limits nothing. */
+/** It warns, and limits nothing. */
 function BatteryWarning({ now, next, saved }: { now: number; next: number; saved: () => void }) {
   const app = useApp();
   const [text, setText] = useState<string>();
@@ -369,6 +369,56 @@ function BatteryWarning({ now, next, saved }: { now: number; next: number; saved
     </form>
   );
 }
+/** Counts at once: neither the programs nor the robot start again. */
+function LieDownAfter() {
+  const { info, setLieDownAfter } = useApp();
+  const [text, setText] = useState<string>();
+  const [told, setTold] = useState<{ text: string; ok: boolean }>();
+  const save = (e: SubmitEvent) => {
+    e.preventDefault();
+    const seconds = Number(text ?? info.lie_down_after);
+    if (!(seconds >= 10 && seconds <= 600)) {
+      setTold({ text: 'Enter a number from 10 to 600.', ok: false });
+      return;
+    }
+    setLieDownAfter(seconds).then(
+      () => {
+        setText(undefined);
+        setTold({ text: `Saved. The robot now lies down after ${seconds} s.`, ok: true });
+      },
+      (error: unknown) => setTold({ text: said(error), ok: false }),
+    );
+  };
+  return (
+    <form onSubmit={save} noValidate>
+      <label>
+        Lie down when nobody is in control for (seconds)
+        <input
+          type="number"
+          min={10}
+          max={600}
+          inputMode="decimal"
+          value={text ?? String(info.lie_down_after)}
+          aria-describedby="alone-rule"
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      <p id="alone-rule">
+        10 to 600. The motors get warm while the robot stands. It plays a few notes 2 seconds before it lies down.
+      </p>
+      {told && (
+        <p className={told.ok ? undefined : 'err'} role={told.ok ? 'status' : 'alert'}>
+          {told.text}
+        </p>
+      )}
+      <div className="two">
+        <Button submit look="main">
+          Save
+        </Button>
+      </div>
+    </form>
+  );
+}
 function RobotSettings() {
   const [report, again, wrong] = useAsked<SettingsReport>(askSettings);
   const [changed, setChanged] = useState<'all' | 'changed'>('all');
@@ -399,6 +449,7 @@ function RobotSettings() {
       {report && info.battery?.warning !== undefined && (
         <BatteryWarning now={info.battery.warning} next={report.battery_warning} saved={again} />
       )}
+      <LieDownAfter />
       <details>
         <summary>All settings in the robot's settings file</summary>
         <p>They are changed in the file /etc/rospider/robot.toml on the robot. Restart the programs after a change.</p>

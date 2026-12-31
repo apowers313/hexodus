@@ -77,6 +77,8 @@ class Web:
         self.connections = Connections()
         self.door = Door()
         self.shared = Shared(paths.guard_socket("web"))
+        if (seconds := settings.lie_down_after(joined)) != joined.owner.lie_down_after:
+            self.lies_down_after(seconds)  # set on the page since the guard's file was written
         self.live = Live(paths.guard_socket("web"), self.shared)
         self.seen = meters.Seen()
         self.sensors = Sensors(self.robot.sensor, self.seen)
@@ -90,6 +92,11 @@ class Web:
         self.update_socket = paths.run_dir() / "update.sock"
         self.network_socket = paths.run_dir() / "network.sock"
         self._keeping: asyncio.Task[None] | None = None
+
+    def lies_down_after(self, seconds: float) -> None:
+        """What GET robot says, and every guard hears that starts from now on."""
+        self.info = self.info.model_copy(update={"lie_down_after": seconds})
+        self.shared.lie_down_after = seconds
 
     @property
     def certificate(self) -> Path | None:
@@ -626,6 +633,18 @@ def _care_routes(app: FastAPI, web: Web) -> None:
             text = "The robot could not store that. Its card may be full or damaged."
             raise Refused("no_space", text) from None
 
+    @app.post(f"{API}/settings/lie-down-after", status_code=204, openapi_extra=_takes(bodies.SetLieDownAfter))
+    async def post_lie_down_after(_: Page, request: Request) -> None:
+        """How long the robot stands with nobody in control before it lies down by itself. It counts at once."""
+        body = await _body(request, bodies.SetLieDownAfter)
+        try:
+            await asyncio.to_thread(settings.store_lie_down_after, body.seconds, web.joined)
+        except OSError:
+            text = "The robot could not store that. Its card may be full or damaged."
+            raise Refused("no_space", text) from None
+        web.lies_down_after(body.seconds)
+        await web.shared.tell_lie_down_after()
+
     @app.get(f"{API}/chimes", response_model=bodies.Chimes)
     async def get_chimes(_: Page) -> Response:
         """When the robot is heard and with which notes, and the chimes to choose from."""
@@ -863,6 +882,7 @@ def _openapi(app: FastAPI) -> dict[str, Any]:
         bodies.DisplayText,
         bodies.NewVideo,
         bodies.SetBatteryWarning,
+        bodies.SetLieDownAfter,
         bodies.SetChime,
         bodies.ChimeText,
         bodies.SetUp,

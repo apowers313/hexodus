@@ -1,6 +1,7 @@
 // The one connection for state and commands: control, moves while pressed, Stop, and how slow the connection is.
 import type { LiveIn } from '../contract/live.in.ts';
 import type { Event, LiveHelloAnswer, LiveOut, Result, State, WishInForce } from '../contract/live.out.ts';
+import type { Way } from './way.ts';
 import { walkingWords } from './words.ts';
 
 type Without<T> = T extends unknown ? Omit<T, 'v' | 'id'> : never;
@@ -8,13 +9,11 @@ type Without<T> = T extends unknown ? Omit<T, 'v' | 'id'> : never;
 export type Command = Without<LiveIn>;
 export type Wish = Partial<Omit<WishInForce, 'within'>>;
 
-/** How a walk is drawn: ahead, left and turning, at full speed about 1, 0.6 and 1.3. */
-export type Path = [number, number, number];
-
 /** What the pressed controls ask for. `next` gives the wish of this moment; null when nothing is on any more. */
 export interface Motion {
   doing: string;
-  path?: Path;
+  /** where it walks */
+  way?: Way;
   next: () => Wish | null;
 }
 
@@ -206,10 +205,10 @@ export class Live {
     return true;
   }
   /** What it is called now, and the way it walks. */
-  showMotion(doing: string, path: Path | undefined) {
+  showMotion(doing: string, way: Way | undefined) {
     const { motion } = this.view;
-    if (!motion || (motion.doing === doing && String(motion.path) === String(path))) return;
-    this.set({ motion: Object.assign(motion, { doing, path }) });
+    if (!motion || (motion.doing === doing && String(motion.way) === String(way))) return;
+    this.set({ motion: Object.assign(motion, { doing, way }) });
   }
   /** The zero wish still goes out, until the robot rests. */
   get resting() {

@@ -123,6 +123,9 @@
     },
     "walked": {
      "$ref": "#/$defs/Walked"
+    },
+    "walking": {
+     "$ref": "#/$defs/Walking"
     }
    },
    "required": [
@@ -170,6 +173,34 @@
     "done"
    ],
    "title": "Walked",
+   "type": "object"
+  },
+  "Walking": {
+   "additionalProperties": false,
+   "description": "The walk that goes on, as the gait does it.",
+   "properties": {
+    "velocity": {
+     "maxItems": 3,
+     "minItems": 3,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "title": "Velocity",
+     "type": "array"
+    }
+   },
+   "required": [
+    "velocity"
+   ],
+   "title": "Walking",
    "type": "object"
   },
   "WayPoint": {

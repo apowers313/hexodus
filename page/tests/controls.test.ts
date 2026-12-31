@@ -4,7 +4,7 @@ import { chain, DEG, handOf, standing } from '../src/robot/hand.ts';
 import type { Live } from '../src/robot/live.ts';
 import { poseNow } from '../src/robot/moves.ts';
 import { readUrdf } from '../src/robot/shape.ts';
-import { ACTS, Controls, digitOf, goPose, keysOf } from '../src/ui/controls.ts';
+import { ACTS, Controls, digitOf, goPose, keysOf, wayOf } from '../src/ui/controls.ts';
 import { Line, pass } from './line.ts';
 
 type Sent = Extract<LiveIn, { t: 'wish' }>;
@@ -43,6 +43,48 @@ const tip = () => {
   if (!hand) throw new Error('no arm');
   return chain(hand, Object.fromEntries(info.joints.map((j) => [j.name, at(j.name)])));
 };
+
+describe('the way that is shown', () => {
+  const way = () => line.live.view.motion?.way;
+  const [x, turn] = [0.15, 0.5];
+  it('is what the wish says, for three seconds, and none when nothing walks', async () => {
+    c.choose({ speed: 'Fast' });
+    c.press('walk-forward', 'key');
+    await pass(400);
+    expect(way()).toEqual([x, 0, 0, 3]);
+    c.press('walk-turn-left', 'key');
+    await pass(400);
+    expect(way()?.[0]).toBeCloseTo(x / Math.SQRT2, 9); // both at once are too much: slower, on the same circle
+    expect(way()?.[2]).toBeCloseTo(turn / Math.SQRT2, 9);
+    c.letGo('walk-forward', 'key');
+    c.letGo('walk-turn-left', 'key');
+    await rests();
+    c.press('body-up', 'key');
+    await pass(400);
+    expect(way()).toBeUndefined();
+  });
+  it('of a click is one step, and gets shorter as that is done', async () => {
+    c.choose({ speed: 'Fast' });
+    c.press('walk-forward', 'key');
+    await pass(100);
+    c.letGo('walk-forward', 'key');
+    const first = way();
+    expect(first?.slice(0, 3)).toEqual(wayOf(line.robot.info, 'walk-forward', 1).slice(0, 3));
+    expect(first?.[3]).toBeLessThanOrEqual(wayOf(line.robot.info, 'walk-forward', 1)[3]);
+    await pass(200);
+    expect(way()?.[3]).toBeLessThan(first?.[3] ?? 0);
+  });
+  it('of a run of steps ends with it', async () => {
+    c.choose({ steps: 3 });
+    expect(wayOf(line.robot.info, 'walk-back', 3)).toEqual([-x / 2, 0, 0, 3]);
+    c.press('walk-back', 'button', 3);
+    await pass(60);
+    c.letGo('walk-back', 'button');
+    await pass(2000);
+    expect(way()?.[3]).toBeGreaterThan(0.5);
+    expect(way()?.[3]).toBeLessThan(1.5);
+  });
+});
 
 describe('a press', () => {
   it('moves its own part a little when it is short, whatever the control, and then all rests', async () => {

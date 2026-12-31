@@ -1706,7 +1706,10 @@ Times and thresholds are the stack's where it gives one, and starting values oth
 - Only the newest command ever waits to be sent. Nothing queues, so nothing bursts out when the
   delay clears (Valetudo's pattern).
 - The path the present command will produce is drawn on the camera picture and on the lidar
-  picture. With a long delay, drawing the path cut task time in one study; a display of the
+  picture, to scale: where the robot will be 3 s from now, at the speed that it says it walks at, or at the end of the steps
+  it was told. At its end stands the outline of the robot, so that turning in place shows too. On the lidar picture one label says what the line
+  is: "Next 3 s: 0.22 m, turn 43 deg", and over a button "One step: 0.04 m". Nothing is drawn while the robot stands. It is
+  worked out in `page/src/robot/way.ts`, without drawing; feet that slip are not in it. With a long delay, drawing the path cut task time in one study; a display of the
   network state alone did nothing (abstract only).
 - A picture older than 1 s is shown as paused, with its age.
 - A lidar is called silent only when the robot says that it sends nothing, for more than 2 s. A gap in the

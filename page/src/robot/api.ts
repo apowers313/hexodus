@@ -76,6 +76,7 @@ export const api = {
     (await (await post('video', seconds === undefined ? undefined : { seconds }, 30)).json()) as Http.VideoState,
   endVideo: async () => (await (await post('video/end', undefined, 30)).json()) as Http.VideoState,
   batteryWarning: (percent: number) => post('settings/battery-warning', { percent }),
+  lieDownAfter: (seconds: number) => post('settings/lie-down-after', { seconds }),
   chimes: () => read<Http.Chimes>('chimes'),
   setChime: (body: Http.SetChime) => post('chimes', body),
   checkChime: async (body: Http.ChimeText) => (await (await post('chimes/check', body)).json()) as Http.Chime,

@@ -113,6 +113,22 @@
     "default": null,
     "maximum": 12,
     "minimum": 1
+   },
+   "gait": {
+    "anyOf": [
+     {
+      "enum": [
+       "wave",
+       "ripple",
+       "tripod"
+      ],
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null
    }
   }
  },

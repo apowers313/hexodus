@@ -1046,6 +1046,43 @@
     ]
    }
   },
+  "/api/v1/settings/lie-down-after": {
+   "post": {
+    "summary": "Post Lie Down After",
+    "description": "How long the robot stands with nobody in control before it lies down by itself. It counts at once.",
+    "operationId": "post_lie_down_after_api_v1_settings_lie_down_after_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetLieDownAfter"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
   "/api/v1/chimes": {
    "get": {
     "summary": "Get Chimes",
@@ -2055,6 +2092,49 @@
     ],
     "title": "ErrorDetail"
    },
+   "GaitInfo": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "title": "Name"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "max_speed": {
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array",
+      "maxItems": 3,
+      "minItems": 3,
+      "title": "Max Speed"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "title",
+     "text",
+     "max_speed"
+    ],
+    "title": "GaitInfo",
+    "description": "A way to set the feet that a walk may ask for by name. Without a name the robot chooses by the speed."
+   },
    "Gamepad": {
     "properties": {
      "taken": {
@@ -2975,6 +3055,13 @@
       "minItems": 3,
       "title": "Max Speed"
      },
+     "gaits": {
+      "items": {
+       "$ref": "#/components/schemas/GaitInfo"
+      },
+      "type": "array",
+      "title": "Gaits"
+     },
      "max_tilt": {
       "type": "number",
       "title": "Max Tilt"
@@ -3124,6 +3211,7 @@
      "interface",
      "board",
      "round_seconds",
+     "gaits",
      "max_tilt",
      "lie_down_after",
      "joints",
@@ -3382,6 +3470,23 @@
      "chime"
     ],
     "title": "SetChime",
+    "type": "object"
+   },
+   "SetLieDownAfter": {
+    "additionalProperties": false,
+    "description": "POST settings/lie-down-after.",
+    "properties": {
+     "seconds": {
+      "maximum": 600,
+      "minimum": 10,
+      "title": "Seconds",
+      "type": "number"
+     }
+    },
+    "required": [
+     "seconds"
+    ],
+    "title": "SetLieDownAfter",
     "type": "object"
    },
    "SetUp": {
@@ -3731,6 +3836,9 @@
      },
      "walked": {
       "$ref": "#/components/schemas/Walked"
+     },
+     "walking": {
+      "$ref": "#/components/schemas/Walking"
      },
      "gripped": {
       "type": "boolean",
@@ -4284,6 +4392,34 @@
     "title": "Walked",
     "description": "How far the walk with this number is, by calculation: a foot that slips is not noticed."
    },
+   "Walking": {
+    "properties": {
+     "velocity": {
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array",
+      "maxItems": 3,
+      "minItems": 3,
+      "title": "Velocity"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "velocity"
+    ],
+    "title": "Walking",
+    "description": "The walk that goes on, as the gait does it."
+   },
    "Warn": {
     "properties": {
      "code": {
@@ -4410,6 +4546,11 @@
       "maxProperties": 3,
       "minProperties": 3,
       "title": "Leg"
+     },
+     "gait": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "title": "Gait"
      }
     },
     "type": "object",
