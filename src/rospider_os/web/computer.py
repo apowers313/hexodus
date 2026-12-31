@@ -43,6 +43,10 @@ def addresses() -> dict[str, str]:
     return found
 
 
+def has_wifi() -> bool:
+    return any((entry / "phy80211").exists() for entry in Path("/sys/class/net").iterdir())
+
+
 def network_of(address: str) -> str:
     """All addresses that one device can take for itself: for IPv4 one, for IPv6 the /64."""
     try:

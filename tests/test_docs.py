@@ -119,7 +119,7 @@ def test_own_code_on_the_graphics_processor(tmp_path: Path) -> None:
 
 def test_the_setup_file_on_the_page_is_accepted() -> None:
     setup, _ = setupfile.read(blocks("how-to/setup-file.md")["setup.toml"].encode())
-    assert setup.page and setup.ssh_keys and setup.wifi
+    assert setup.web_server is None and setup.wifi
 
 
 def test_every_example_named_on_a_page_is_there_and_the_index_knows_every_page() -> None:

@@ -1,7 +1,8 @@
 """python -m rospider_os.web [--loopback PORT]
 
-Listens on /run/rospider/web/api.sock always; with HTTPS on port 8443 when the setup file switched the page on; and with
---loopback in plain HTTP on 127.0.0.1, for the simulator.
+Listens on /run/rospider/web/api.sock always; with HTTPS on port 8443 unless the setup file switched the page off; with
+plain HTTP for the first setup on the robot's own Wi-Fi, only while that is open (first_setup.py); and with --loopback
+in plain HTTP on 127.0.0.1, for the simulator.
 """
 
 import argparse
@@ -23,13 +24,14 @@ from rospider_os.messages import Refusal
 from rospider_os.messages.guard import State
 from rospider_os.messages.update import SetupResult
 from rospider_os.transport import notify
-from rospider_os.web import check, display, updates
-from rospider_os.web.app import Web, create_app
-from rospider_os.web.computer import addresses
+from rospider_os.web import check, display, first_setup, updates
+from rospider_os.web.app import Web, create_app, create_setup_app
+from rospider_os.web.computer import addresses, has_wifi
 from rospider_os.web.door import Door, Protocol, local_listener, network_listener
 
 TIDY_SECONDS = 60.0
 DISPLAY_SECONDS = 3.0
+OWN_WIFI_SECONDS = 1.0
 FIRST_CHECK_SECONDS = 20.0  # after the start: by then every program should run
 FLAT_AGAIN_SECONDS = 60.0
 AGAIN_SECONDS = 3.0
@@ -56,10 +58,10 @@ class Server(uvicorn.Server):
         self.open.set()
 
 
-def make_server(web: Web, certificate: Path | None = None) -> Server:
+def make_server(web: Web, certificate: Path | None = None, app: Any = None) -> Server:
     key = certificate.with_name("certificate-key.pem") if certificate else None
     config = uvicorn.Config(
-        create_app(web),
+        app or create_app(web),
         http=cast("Any", partial(Protocol, web.door)),
         lifespan="off",
         log_config=None,
@@ -107,14 +109,47 @@ async def _tidy(web: Web) -> None:
         await asyncio.sleep(TIDY_SECONDS)
 
 
+def _texts(web: Web) -> list[str]:
+    found = [address for address in addresses().values() if address != first_setup.OWN_ADDRESS]
+    return display.lines(web.info.name, found, web.setup, first_setup.told(), locked=web.locked, wifi=has_wifi())
+
+
 async def show_address(web: Web) -> None:
     while True:
-        found = list((await asyncio.to_thread(addresses)).values())
-        for text in display.lines(web.info.name, found, web.setup):
+        texts = await asyncio.to_thread(_texts, web)
+        for text in texts:
             own, until = web.own_text  # sent again each time, because a guard that restarts has forgotten it
             with contextlib.suppress(Refusal):  # the guard is away: it is shown when it is back
                 await web.shared.show(own if clock.now() < until else text)
             await asyncio.sleep(DISPLAY_SECONDS)
+            if await asyncio.to_thread(_texts, web) != texts:
+                break  # what is new is shown at once
+
+
+async def own_wifi_page(web: Web) -> None:
+    """The plain page of the first setup: open exactly as long as the robot's own Wi-Fi is."""
+    server: Server | None = None
+    running: asyncio.Task[None] | None = None
+    try:
+        while True:
+            told = first_setup.told()
+            wanted = web.locked and told.own_wifi in ("open", "joined")
+            if server and running and (not wanted or running.done()):
+                server.should_exit = True
+                await running
+                server = running = None
+            elif wanted and not server:
+                try:
+                    listener = network_listener(first_setup.OWN_ADDRESS, first_setup.OWN_PORT, web.door, told.interface)
+                except OSError as error:  # the address is on its way
+                    log.info("The page of the first setup waits: %s", error)
+                else:
+                    server = make_server(web, app=create_setup_app(web))
+                    running = asyncio.create_task(server.serve([listener]))
+            await asyncio.sleep(OWN_WIFI_SECONDS)
+    finally:
+        if server:
+            server.should_exit = True
 
 
 async def _alive() -> None:
@@ -193,7 +228,7 @@ async def serve(loopback: int | None = None) -> None:
     beside = [
         _alive,
         web.shared.run,
-        *(partial(work, web) for work in (_tidy, show_address, _first_check, spare_the_battery)),
+        *(partial(work, web) for work in (_tidy, show_address, own_wifi_page, _first_check, spare_the_battery)),
     ]
     async with asyncio.TaskGroup() as group:
         tasks = [group.create_task(ready()), *(group.create_task(_lasting(work)) for work in beside)]

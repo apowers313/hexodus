@@ -94,6 +94,7 @@ class SetupResult(Message):
     page: bool  # the page may be reached over the network
     ok: bool  # the setup file was applied, or had not changed
     message: str = ""  # else: line and reason, never the text of the line
+    short: str = ""  # the reason once more, for the 18 signs of the robot's display
 
 
 UpdateAnswer = Annotated[UpdateStatus | UpdateResult, Field(discriminator="t")]

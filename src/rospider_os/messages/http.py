@@ -21,6 +21,7 @@ from rospider_os.messages.common import (
     Vector,
     Version,
 )
+from rospider_os.messages.network import Failure, Password, WifiName, WifiNetwork
 
 Range = tuple[float, float]
 MEDIA_NAME = r"^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.webm)$"
@@ -48,13 +49,51 @@ class ComputerName(Request):
 
 
 class SessionInfo(Message):
-    """GET session: the one answer that needs no sign-in. Then it holds the first two fields only."""
+    """GET session: the one answer that needs no sign-in. Then it holds the first three fields only."""
 
     name: Name  # of the robot
     signed_in: bool
+    # Left out: the robot has a password. code: the code on its display sets it up. own_wifi: this is the page of its
+    # own Wi-Fi, where being there is the proof. closed: nobody set it up within an hour of its start.
+    setup: Maybe[Literal["code", "own_wifi", "closed"]] = None
     computer: Maybe[Name] = None  # name of this browser's computer
     program_key: Maybe[bool] = None  # whether one has been made
     assistant: Maybe[bool] = None  # whether the setup file names a key for it
+
+
+class SetUp(Request):
+    """POST setup, only while the robot has no password. On a network `code` and `password`; the answer signs in.
+    On the robot's own Wi-Fi `password` and the Wi-Fi to join; the answer comes before the robot leaves."""
+
+    code: Maybe[Annotated[str, Field(max_length=100)]] = None
+    name: Maybe[Name] = None  # of this browser's computer, as for login
+    password: Password  # of the robot. Empty: the one that was kept after a Wi-Fi that failed
+    network: Maybe[WifiName] = None
+    wifi_password: Maybe[Password] = None
+
+
+class SetupInfo(Message):
+    """GET setup, only on the robot's own Wi-Fi: what its page shows."""
+
+    code: str  # of that Wi-Fi, so that the reader can compare it with the display
+    networks: list[WifiNetwork]
+    failed: Maybe[Failure] = None  # the last try, and with which network
+    network: str = ""
+    password_kept: bool = False
+
+
+class WifiList(Message):
+    """GET wifi: which networks the robot sees, the strongest first."""
+
+    card: bool  # false: its computer has no Wi-Fi
+    networks: list[WifiNetwork]
+
+
+class JoinWifi(Request):
+    """POST wifi. Answered when the robot is in it, or not. The network the robot was in before may be gone then."""
+
+    network: WifiName
+    password: Password
 
 
 class NetworkInfo(Message):

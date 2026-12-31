@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 import platform
-from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
+from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping, Sequence
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 
@@ -25,12 +25,13 @@ from rospider_os.messages import Message, Refusal, explain
 from rospider_os.messages import http as bodies
 from rospider_os.messages.guard import State
 from rospider_os.messages.media import AskVideo, DeleteMedia, EndVideo, ListMedia, RecordVideo, TakePicture
+from rospider_os.messages.network import NetworkTold
 from rospider_os.messages.sensors import Form
 from rospider_os.messages.update import SetupResult, UpdateResult, UpdateStatus
 from rospider_os.meters import Reader as MeterReader
 from rospider_os.settings import Joined, reference
 from rospider_os.transport import Answer
-from rospider_os.web import INTERFACE, calibration, check, meters, updates
+from rospider_os.web import INTERFACE, calibration, check, first_setup, meters, updates
 from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
 from rospider_os.web.computer import Computer
 from rospider_os.web.connections import Connections, Who
@@ -79,10 +80,16 @@ class Web:
         self.stops = StopList(own / "stops.json")
         self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot, self.shared.cleared))
         self.update_socket = paths.run_dir() / "update.sock"
+        self.network_socket = paths.run_dir() / "network.sock"
 
     @property
     def certificate(self) -> Path | None:
         return self.secrets / "certificate.pem" if self.setup and self.setup.page else None
+
+    @property
+    def locked(self) -> bool:
+        """A robot that shows its page to the network and has no password yet: nothing answers but its first setup."""
+        return self.setup is not None and self.setup.page and not self.access.has_password
 
     async def check(self) -> bodies.CheckReport:
         return await check.check(self.shared, self.sensors, self.robot, self.joined, self.certificate)
@@ -157,6 +164,8 @@ def _own_address(connection: HTTPConnection) -> bool | None:
 
 
 def _identify(connection: HTTPConnection) -> Who:
+    if _web(connection).locked:
+        raise Refused("not_signed_in", "This robot has no password yet. Set it up in a browser first.")
     who = _web(connection).access.identify(connection)
     if who is None:
         raise Refused("not_signed_in")
@@ -275,9 +284,11 @@ def _access_routes(app: FastAPI, web: Web) -> None:
     @app.get(f"{API}/session", response_model=bodies.SessionInfo, dependencies=[Depends(_anybody)])
     async def get_session(request: Request) -> Response:
         """The robot's name, and whether this browser is signed in."""
-        who = access.identify(request)
+        who = None if web.locked else access.identify(request)
         if who is None or who.kind != "page":
-            return _json(bodies.SessionInfo(name=web.info.name, signed_in=False))
+            told = first_setup.told() if web.locked else None
+            setup = "code" if told and told.code else "closed" if told and told.closed else None
+            return _json(bodies.SessionInfo(name=web.info.name, signed_in=False, setup=setup))
         answer = _json(
             bodies.SessionInfo(
                 name=web.info.name,
@@ -298,6 +309,25 @@ def _access_routes(app: FastAPI, web: Web) -> None:
         cookie = await access.sign_in(_address(request), body.password, body.name, before.browser if before else "")
         answer = Response(status_code=204)
         _set_cookie(request, answer, cookie)
+        return answer
+
+    @app.post(f"{API}/setup", status_code=204, openapi_extra=_takes(bodies.SetUp), dependencies=[Depends(_anybody)])
+    async def set_up(request: Request) -> Response:
+        """The first setup: with the code on the robot's display, a password is set and this browser is signed in."""
+        if not first_setup.own_host(request, web.info.name):
+            raise Refused("not_allowed", "Open the robot's page at the address on its display.")
+        body = await _body(request, bodies.SetUp)
+        if not web.locked:
+            raise Refused("not_allowed", "This robot has a password now. Sign in with it.")
+        access.count_try(_address(request))
+        if not (code := first_setup.told().code):
+            raise Refused("not_allowed", "Setup is closed. Switch the robot off and on.")
+        if not first_setup.same_code(body.code or "", code):
+            log.warning("A setup from %s had a wrong code", _address(request) or "the local socket")
+            raise Refused("not_signed_in", "That is not the code on the display.")
+        await first_setup.set_up(web.network_socket, bodies.SetUp(password=body.password))
+        answer = Response(status_code=204)
+        _set_cookie(request, answer, await access.let_in(body.name or "Computer"))
         return answer
 
     @app.post(f"{API}/logout", status_code=204)
@@ -329,6 +359,56 @@ def _access_routes(app: FastAPI, web: Web) -> None:
         new = Refused("not_signed_in", "A new program key was made. The old one no longer works.", reason="new_key")
         connections.end(lambda w: w.kind == "program", new)
         return _json(bodies.ProgramKey(key=key))
+
+
+def create_setup_app(web: Web) -> FastAPI:
+    """The one plain page of the robot's own Wi-Fi: whoever is there has typed the code of the display already.
+
+    It knows its own files and the first setup, and nothing of the robot: no state, no camera, no control."""
+    app = FastAPI(openapi_url=None)
+    app.state.web = web
+    app.add_middleware(_Headers)
+    app.add_exception_handler(Refusal, _refused)
+    app.add_exception_handler(HTTPException, _no_such)
+    app.add_exception_handler(Exception, _own_mistake)
+
+    def here(request: Request) -> NetworkTold:
+        """Raises Refused for a page from elsewhere: its name, not the robot's number, stands in Host or Origin."""
+        right = request.headers.get("host", "") == first_setup.OWN_ADDRESS
+        if request.method not in ("GET", "HEAD"):
+            right = right and request.headers.get("origin", "") == f"http://{first_setup.OWN_ADDRESS}"
+        if not right:
+            raise Refused("not_allowed", f"Open the robot's page at http://{first_setup.OWN_ADDRESS}")
+        told = first_setup.told()
+        if not web.locked or told.own_wifi not in ("open", "joined"):
+            raise Refused("not_allowed", "Setup is over. Look at the robot's display.")
+        return told
+
+    @app.get(f"{API}/session")
+    async def session(_: Annotated[NetworkTold, Depends(here)]) -> Response:
+        return _json(bodies.SessionInfo(name=web.info.name, signed_in=False, setup="own_wifi"))
+
+    @app.get(f"{API}/setup")
+    async def look(told: Annotated[NetworkTold, Depends(here)]) -> Response:
+        return _json(
+            bodies.SetupInfo(
+                code=told.wifi_code,
+                networks=told.networks,
+                failed=told.failed,
+                network=told.network,
+                password_kept=told.password_kept,
+            )
+        )
+
+    @app.post(f"{API}/setup", status_code=204, dependencies=[Depends(here)])
+    async def set_up(request: Request) -> None:
+        body = await _body(request, bodies.SetUp)
+        if body.network is None:
+            raise Refused("bad_message", "Choose a Wi-Fi.")
+        await first_setup.set_up(web.network_socket, body)
+
+    _page_files(app, dependencies=[Depends(here)])
+    return app
 
 
 def _set_cookie(request: Request, answer: Response, value: str) -> None:
@@ -512,6 +592,17 @@ def _care_routes(app: FastAPI, web: Web) -> None:
         calibration.check_state(web.shared.state)
         await calibration.store(body, web.robot)
 
+    @app.get(f"{API}/wifi", response_model=bodies.WifiList)
+    async def get_wifi(_: Page) -> Response:
+        """The Wi-Fi networks that the robot sees now. It takes some seconds."""
+        return _json(await first_setup.wifi_list(web.network_socket))
+
+    @app.post(f"{API}/wifi", status_code=204, openapi_extra=_takes(bodies.JoinWifi))
+    async def join_wifi(_: Page, request: Request) -> None:
+        """Joins a Wi-Fi, with all motors off. Answered when the robot is in it, or not: up to a minute."""
+        body = await _body(request, bodies.JoinWifi)
+        await first_setup.ask(web.network_socket, t="join", network=body.network, wifi_password=body.password)
+
     @app.get(f"{API}/update", response_model=UpdateStatus)
     async def get_update(_: Page) -> Response:
         """The releases on the card, and how an action goes on."""
@@ -576,8 +667,8 @@ async def _serve(
 # ---------------------------------------------------------------- the page itself
 
 
-def _page_files(app: FastAPI) -> None:
-    @app.get("/{path:path}", include_in_schema=False)
+def _page_files(app: FastAPI, dependencies: Sequence[Any] = ()) -> None:
+    @app.get("/{path:path}", include_in_schema=False, dependencies=dependencies)
     async def page(path: str) -> Response:
         found = None if path.startswith("api/") else await asyncio.to_thread(_page_file, path)
         if found is None:
@@ -665,6 +756,9 @@ def _openapi(app: FastAPI) -> dict[str, Any]:
         bodies.DisplayText,
         bodies.NewVideo,
         bodies.SetBatteryWarning,
+        bodies.SetUp,
+        bodies.SetupInfo,  # only on the robot's own Wi-Fi, so it has no address here
+        bodies.JoinWifi,
     ]
     models = [(model, "validation") for model in (*taken, bodies.InstallUpdate)]
     _, more = models_json_schema(cast("Any", models), ref_template="#/components/schemas/{model}")

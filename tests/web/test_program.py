@@ -217,7 +217,7 @@ def test_display() -> None:
     assert display.lines("robot-7f3a", ["192.168.100.123"], applied) == ["robot-7f3a", "192.168.100.123", "port 8443"]
     assert display.lines("robot-7f3a", ["10.0.0.7"], None) == ["robot-7f3a", "10.0.0.7", "Web page: off"]
     wrong = SetupResult(format=1, page=False, ok=False, message="setup.toml, line 4: the password is too short")
-    assert display.lines("r" * 40, [], wrong) == ["setup.toml line 4", "r" * 18, "Web page: off"]
+    assert display.lines("r" * 40, [], wrong) == ["Setup file line 4", "r" * 18, "Web page: off"]
 
 
 def test_a_setup_file_that_cannot_be_read_leaves_the_page_off(folders: Path) -> None:

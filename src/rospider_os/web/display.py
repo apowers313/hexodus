@@ -1,27 +1,66 @@
-"""The second line of the robot's display: name and address in turn, or what is wrong with the setup file (13.3)."""
+"""The second line of the robot's display: how to reach the robot, or what is wrong (sections 13.3 and 13.4)."""
 
 import re
 
+from rospider_os.messages.network import NetworkTold
 from rospider_os.messages.update import SetupResult
+from rospider_os.web.first_setup import OWN_ADDRESS
 
 WIDTH = 18
 PORT = 8443
+WHY = {
+    "wrong_password": "wrong password?",
+    "not_found": "network not found",
+    "no_address": "no address given",
+    "failed": "could not join",
+}
 
 
-def lines(name: str, addresses: list[str], setup: SetupResult | None) -> list[str]:
-    """Shown one after the other."""
+def lines(
+    name: str,
+    addresses: list[str],
+    setup: SetupResult | None,
+    told: NetworkTold | None = None,
+    *,
+    locked: bool = False,
+    wifi: bool = True,
+) -> list[str]:
+    """Shown one after the other. `locked`: the robot has a page and no password. `wifi`: its computer has a card."""
+    told = told or NetworkTold(format=1)
     shown: list[str] = []
     if setup and not setup.ok:
         line = re.search(r"\bline (\d+)", setup.message)
-        shown.append(f"setup.toml line {line[1]}" if line else "setup.toml: error")
-    shown.append(name)
-    page = setup is not None and setup.page
-    for address in addresses:
-        both = f"{address}:{PORT}"
+        shown.append(f"Setup file line {line[1]}" if line else "Setup file: error")
+        if setup.short:
+            shown.append(setup.short)
+    if told.failed and told.own_wifi != "joining":
+        shown += ["Wi-Fi failed:", WHY[told.failed]]
+
+    if told.own_wifi == "joining":
+        shown.append("Joining Wi-Fi...")
+    elif locked and told.own_wifi == "joined":
+        shown += ["Open in a browser:", OWN_ADDRESS]
+    elif locked and told.own_wifi == "open":
+        shown += ["Join the Wi-Fi", name, "Wi-Fi password:", told.wifi_code, told.wifi_code]
+    elif not addresses and not wifi:
+        shown += ["No network.", "Plug in a cable"]
+    elif locked and told.code and addresses:
+        shown += ["Open in a browser:", *_address(f"{name}.local")]
+        for address in addresses:
+            shown += _address(f"or {address}")
+        shown.append(f"code {told.code}")
+    elif locked and told.closed:
+        shown += ["Setup closed.", "Switch off and on"]
+    else:
+        page = setup is not None and setup.page
+        shown.append(name)
+        for address in addresses:
+            shown += _address(address) if page else [address]  # for SSH
         if not page:
-            shown.append(address)  # for SSH
-        else:
-            shown += [both] if len(both) <= WIDTH else [address, f"port {PORT}"]
-    if not page:
-        shown.append("Web page: off")
+            shown.append("Web page: off")
     return [re.sub(r"[^ -~]", "?", text)[:WIDTH] for text in shown]
+
+
+def _address(host: str) -> list[str]:
+    both = f"{host}:{PORT}"
+    return [both] if len(both) <= WIDTH else [host, f"port {PORT}"]

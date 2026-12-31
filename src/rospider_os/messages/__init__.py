@@ -13,7 +13,7 @@ from typing import Any, get_args
 
 from pydantic import TypeAdapter, ValidationError
 
-from rospider_os.messages import guard, http, live, media, sensors, update
+from rospider_os.messages import guard, http, live, media, network, sensors, update
 from rospider_os.messages.common import (
     MAX_FROM_GUARD,
     MAX_JOINTS,
@@ -47,6 +47,8 @@ CHANNELS: dict[str, Any] = {
     "recorder.sock.out": media.MediaAnswer,
     "update.sock.in": update.UpdateRequest,
     "update.sock.out": update.UpdateAnswer,
+    "network.sock.in": network.NetworkRequest,
+    "network.sock.out": network.NetworkAnswer,
 }
 HTTP: dict[str, type[Message]] = {
     model.__name__: model

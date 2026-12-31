@@ -92,6 +92,12 @@ class Access:
         self._ahead: float | None = None  # the wall clock, when it was first seen right, minus the robot's clock
 
     @property
+    def has_password(self) -> bool:
+        """Read again until there is one: the setup service writes it while this program runs."""
+        self._password = self._password or self._read("password")
+        return bool(self._password)
+
+    @property
     def has_program_key(self) -> bool:
         return bool(self._program_key)
 
@@ -151,11 +157,10 @@ class Access:
     # ------------------------------------------------------------ password
 
     async def _check(self, address: str, password: str) -> bool:
-        if not self._password:
+        if not self.has_password:
             text = "No password is set. Set one in the setup file on the robot's card, then restart the robot."
             raise Refused("not_signed_in", text)
-        if not self._rate(address).ok():
-            raise Refused("busy", "Too many tries. Try again in 1 minute.")
+        self.count_try(address)
         if self._waiting >= MAX_WAITING:
             raise Refused("busy", "Too many sign-ins at the same time. Try again in a moment.")
         self._waiting += 1
@@ -164,6 +169,11 @@ class Access:
             return await loop.run_in_executor(self._thread, password_fits, password, self._password)
         finally:
             self._waiting -= 1
+
+    def count_try(self, address: str) -> None:
+        """Of a password, or of the code of the first setup. Raises Refused."""
+        if not self._rate(address).ok():
+            raise Refused("busy", "Too many tries. Try again in 1 minute.")
 
     def _rate(self, address: str) -> Rate:
         """One for each address. For IPv6 from elsewhere one for each network, because a computer has many addresses in
@@ -182,6 +192,10 @@ class Access:
         if not await self._check(address, password):
             log.warning("A sign-in from %s had a wrong password", address or "the local socket")
             raise Refused("not_signed_in", "Wrong password.")
+        return await self.let_in(name, before)
+
+    async def let_in(self, name: str, before: str = "") -> str:
+        """The new cookie of a browser that has proved who it is."""
         self._browsers.pop(before, None)
         if len(self._browsers) >= MAX_BROWSERS:
             del self._browsers[min(self._browsers, key=lambda d: self._browsers[d].used)]
