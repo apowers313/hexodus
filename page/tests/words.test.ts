@@ -129,6 +129,18 @@ it('turns a refusal into a sentence with its part and limits', () => {
   expect(sentence({ error: 'nobody_knows_this' })).toBe("That didn't work. Try again.");
 });
 
+it('says that a leg moves when one is moved alone, as in the check of the servos', async () => {
+  await words('standing');
+  const { view } = line.live;
+  // the guard names all joints of the arm in every wish in force, also while the arm is still
+  const wish = { velocity: [0, 0, 0], pose: {}, joints: { limb_yaw: 0 }, within: 0.5 } as const;
+  const said = (more: object) => {
+    const state = view.state && { ...view.state, status: 'moving' as const, wish: { ...wish, ...more } };
+    return stateWords({ ...view, state } as typeof view)[1];
+  };
+  expect(said({ leg: { lf_hip: 0.1, lf_upper: 1, lf_lower: -1 } })).toBe('Moving a leg');
+  expect(said({})).toBe('Moving the arm');
+});
 it('names a silent control board as the fault, and not as a lost connection', async () => {
   const { state, faults } = await words('noBoard');
   expect(state).toBe('Control board silent');

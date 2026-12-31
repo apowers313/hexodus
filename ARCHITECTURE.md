@@ -966,7 +966,7 @@ move the real limits. A file that is damaged, so that it cannot be read or does 
 For each such joint the file also holds the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most and the range only inward. This catches most exchanged servos. Without such joints nothing is compared.
 
 **The self-check of the servos** (record [0023](docs/decisions/0023-the-robot-checks-its-servos-and-corrects-nothing.md)) needs no hands. `selfcheck` runs inside `web`, but moves the robot as an ordinary program: its own connection of the kind `program`, the lease, wishes, `stand` and `lie_down`. So every rule of the guard holds, and pages see who is in control. It adds rules of its own, all stricter: it turns back when a joint is 6 degrees behind,
-and sends a Stop when the body tilts by 8 degrees while a leg moves or a foot finds no floor. It ends by lying down when a servo is warm or silent, or when no page has asked for its progress for 5 s. It stores nothing but its report (`/var/lib/rospider/web/self-check.json`, written in one step).
+and sends a Stop when the body tilts by 8 degrees while a leg moves or a foot finds no floor. It ends by lying down when a servo is warm or silent, or when no visible page has shown the screen **Check servos** for 5 s: that screen asks once a second for the progress, and a hidden page does not ask. It stores nothing but its report (`/var/lib/rospider/web/self-check.json`, written in one step).
 
 ### 10.6 What stays unsafe
 

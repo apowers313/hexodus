@@ -153,6 +153,7 @@ class Check:
         lease = (await self._ask(Take, name="Self-check")).lease
         self._lease, self._taken = lease or "", self._now.round
         await self._ask(Arm)
+        self._sent.clear()  # targets from before were no orders: limp, the arm sank since then or was turned by hand
         self._pose = {name: self._commanded(name) for name in self._limb}
         self._say = self._wish
         await self._part("limb", self._check_limb())
@@ -192,12 +193,16 @@ class Check:
             await self._ask(LieDown)
             for _ in range(900):
                 await self._round()
+                if self._now.status == "stopped":
+                    raise Problem("The robot was stopped while it lay down. Clear the stop, then let it lie down.")
                 if self._now.force == "limp" and self._now.posture == "lying":
                     break
+            else:
+                raise Problem("The robot did not come to lie with its motors off.")
             if self._lease:
                 await self._ask(Release)
         except Problem as problem:
-            self.ended = self.ended or str(problem)
+            self.ended = f"{self.ended} {problem}".strip()
         except (ConnectionError, TimeoutError, LineTooLong):
             self.ended = self.ended or "The safety program stopped answering. The robot settles by itself."
 
@@ -220,14 +225,16 @@ class Check:
 
     async def _check_limb(self) -> None:
         """Upright first: there nothing is near, and the servos carry little. Then each joint to both sides."""
-        folded = dict(self._pose)
-        upright = {k: v for k, v in self._robot.limb_pose.get("straight_up", {}).items() if k in self._at}
+        start, poses = dict(self._pose), self._robot.limb_pose
+        upright = {k: v for k, v in poses.get("straight_up", {}).items() if k in self._at}
+        # Not where it was: limp, somebody may have laid it against a leg or the lidar, and from there it cannot fold.
+        folded = {k: v for k, v in poses.get("carry", start).items() if k in self._at}
         self.doing = "Raising the arm"
         try:
             await self._move(upright)
         except _Held as held:
             self._blame(held.joint)
-            await self._back(folded)
+            await self._back(start)
             return
         for name in self._limb:
             self.doing = self._joint[name].title
@@ -248,7 +255,9 @@ class Check:
     async def _back(self, pose: Mapping[str, float]) -> None:
         """A joint that is stuck is left where it is; the others go back."""
         stuck = [name for name in pose if name in self._stuck]
-        self._pose |= {name: self._measured(name) for name in stuck if name in self._limb}
+        for name in stuck:
+            if name in self._limb:
+                self._pose[name] = min(max(self._measured(name), self._limits[name][0]), self._limits[name][1])
         try:
             await self._move({name: at for name, at in pose.items() if name not in stuck})
         except _Held as held:
@@ -413,10 +422,19 @@ class Check:
             await self._round()
         result = self._results.pop(number)
         if not result.ok:
-            if result.part in self.found:
-                self._note(str(result.part), _WHY.get(result.error or "", "The robot could not use this servo."))
-            raise Problem(result.message or _REFUSED.get(result.error or "", f"The robot refused: {result.error}."))
+            raise self._refused(result)
         return result
+
+    def _refused(self, result: Result) -> Problem:
+        part, error = str(result.part), result.error or ""
+        if error == "outside_limits" and part in self._limb:  # no fault: limp, it stays where somebody turned it
+            return Problem(
+                f"{self._joint[part].title}: this joint of the arm lies beyond its range. Turn it a little toward its "
+                "middle by hand, then start again. If that does not help, its horn may be mounted one tooth off."
+            )
+        if part in self.found:
+            self._note(part, _WHY.get(error, "The robot could not use this servo."))
+        return Problem(result.message or _REFUSED.get(error, f"The robot refused: {result.error}."))
 
     async def _round(self) -> None:
         """Until the next state of the guard, which comes 30 times a second."""
@@ -436,10 +454,7 @@ class Check:
                 if message.id is not None:
                     self._results[message.id] = message
                 elif not message.ok and message.error != "no_lease":
-                    if message.part in self.found:
-                        self._note(str(message.part), _WHY.get(message.error or "", "The robot could not use it."))
-                    why = message.message or _REFUSED.get(message.error or "", f"The robot refused: {message.error}.")
-                    raise Problem(why)
+                    raise self._refused(message)
             elif isinstance(message, Event):
                 if message.offsets:  # read by the guard only after our hello
                     self._offsets = dict(zip(self._names, message.offsets, strict=True))
@@ -481,7 +496,7 @@ class Check:
         if self.end:
             raise Problem("You ended the check.")
         if not self._watched():
-            raise Problem("The page was closed, so the check ended.")
+            raise Problem("Nobody watched the Check servos screen any more, so the check ended.")
         if now.tilt and self._lease:
             was = self._level or (0.0, 0.0)
             if max(abs(now.tilt[0] - was[0]), abs(now.tilt[1] - was[1])) > (TIPPED if self._level else SETTLES):

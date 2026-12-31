@@ -127,6 +127,21 @@ def test_the_next_order_is_a_new_walk() -> None:
             assert test.way()[0] == pytest.approx(0.1, abs=0.005)
 
 
+@pytest.mark.parametrize("velocity", [AHEAD, (0.06, 0.0, 0.0), ROUND])
+@pytest.mark.parametrize("walked", range(20, 60, 3))  # rounds: some feet are in the air, others down
+def test_an_order_in_steps_while_the_robot_already_walks(velocity: tuple[float, float, float], walked: int) -> None:
+    test, order = trial()
+    test.go(dataclasses.replace(test.still(), velocity=velocity, pose=KEEP), walked)
+    wish = dataclasses.replace(test.still(), velocity=velocity, until=Until(1, "steps", 2), pose=KEEP)
+    gone = [0.0]
+    while not order.done:
+        assert len(gone) < FOREVER, "the walk has no end"
+        test.go(wish, 1)
+        gone.append(order.gone)
+    assert gone == sorted(gone)  # the message for the guard takes none below 0
+    assert (order.reached, order.gone) == (True, 2)
+
+
 def test_what_the_guard_did_with_late_and_refused_plans_counts() -> None:
     test, order = trial()
     wish = dataclasses.replace(test.still(), velocity=AHEAD, until=Until(1, "meters", 0.5), pose=KEEP)

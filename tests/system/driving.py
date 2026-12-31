@@ -20,6 +20,7 @@ from websockets.sync.client import connect
 from patience import HANG
 from rospider_os import clock
 from rospider_os.sim import Simulation
+from rospider_os.sim.world import World
 from rospider_os.transport import BlockingLines
 
 WALK = {"velocity": [0.1, 0.0, 0.0]}
@@ -32,6 +33,18 @@ def until(true: Callable[[], object], what: Callable[[], object] = str) -> None:
     while not true():
         assert clock.now() < end, f"it did not happen: {what()}"
         time.sleep(0.005)
+
+
+def by_hand(robot: Simulation, pose: dict[str, float]) -> None:
+    """Somebody turns limp joints and lets go. With physics they may sink from there."""
+    body = robot.hardware.body
+    with robot.hardware.lock:
+        for name, angle in pose.items():
+            i = body.servos.names.index(name)
+            assert not body.servos.on[i], f"{name} is not limp"
+            body.servos.angle[i] = body.servos.wanted[i] = angle
+            if isinstance(body, World):
+                body.data.joint(name).qpos[0], body.data.joint(name).qvel[0] = angle, 0.0
 
 
 class Talk:

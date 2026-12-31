@@ -199,9 +199,9 @@ class Body:
         self._counting, self._most_lifts = (until.number, until.amount) if until else (None, math.inf)
 
     def _steps(self) -> int:
-        """How often every leg has moved: lifted, and down again."""
+        """How often every leg has moved: lifted, and down again. One in the air when the count began counts later."""
         flies = self._stance.flies or [False] * len(self._order)
-        return min(n - flying for n, flying in zip(self._stance.lifts, flies, strict=True))
+        return max(0, min(n - flying for n, flying in zip(self._stance.lifts, flies, strict=True)))
 
     def _all_stepped(self) -> bool:
         return self._steps() >= self._most_lifts
