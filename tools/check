@@ -92,13 +92,13 @@ page() {
   npm run check # tsc, eslint, prettier, vitest and the build
 }
 
-browsers() { # the page in Chromium, Firefox and WebKit: once on a made-up robot, once on the simulated one
+browsers() { # the page in Chromium, Firefox and WebKit, or only in $BROWSER: on a made-up robot, then on the simulated one
   compile build/dev
   cd page
   [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
-  npx playwright install
-  npm run browsers # builds the page first
-  npm run simulated
+  npx playwright install ${BROWSER:-}
+  npm run browsers -- ${BROWSER:+--project=$BROWSER} # builds the page first
+  npm run simulated -- ${BROWSER:+--project=$BROWSER}
 }
 
 ros() {

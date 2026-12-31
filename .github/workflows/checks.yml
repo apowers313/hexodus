@@ -11,8 +11,18 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
+    # Each group on a computer of its own, all at once. One that fails does not stop the others.
+    name: ${{ matrix.group }} ${{ matrix.browser }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [python, cpp docs, package]
+        include:
+          - { group: browsers, browser: chromium }
+          - { group: browsers, browser: firefox }
+          - { group: browsers, browser: webkit }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,18 +35,13 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: tools/setup
-      # The page first: some tests of the web program need it built. Each group runs, also when another one failed.
+      # The page first: some tests of the web program need it built.
       - run: tools/check page
-      - run: tools/check python
-        if: ${{ !cancelled() }}
-      - run: tools/check cpp docs
-        if: ${{ !cancelled() }}
-      - run: cd page && npx playwright install --with-deps
-        if: ${{ !cancelled() }}
-      - run: tools/check browsers
-        if: ${{ !cancelled() }}
-      - run: tools/check package
-        if: ${{ !cancelled() }}
+      - run: cd page && npx playwright install --with-deps ${{ matrix.browser }}
+        if: matrix.browser
+      - run: tools/check ${{ matrix.group }}
+        env:
+          BROWSER: ${{ matrix.browser }}
   sandbox:
     # Ubuntu 26.04 with ROS 2 and systemd: the ROS packages, the unit files, accounts and firewall.
     runs-on: ubuntu-24.04
