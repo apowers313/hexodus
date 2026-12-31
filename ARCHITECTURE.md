@@ -166,7 +166,7 @@ walking, ROS or the web exist; it knows sockets and joints. Knowledge of one *ki
 | Knowledge of | May appear only in |
 |---|---|
 | ROS 2 types and libraries | `ros/` |
-| The control board's packets, servo numbers, counts | `guard/drivers/rospider_board/`, its simulation, and the robot file |
+| The control board's packets, servo numbers, counts | `guard/drivers/rospider_board/`, its simulation, and the robot file; `guard/core/core.cpp`, which holds the time between two motion samples of this board, to notice a short loss of servo power |
 | Legs, gaits, feet | `motion/`; `guard/core/way_down.cpp`, which works out from the `leg` entries of the robot file how the feet step before a lie-down (10.3, rule 11) |
 | The GPU, CUDA | `compute/cuda/`; the files in which the kernel tells its load: `meters.py` |
 | The closed camera library | `camera/sources/aurora930/` |
@@ -1021,7 +1021,7 @@ class BoardDriver {
 };
 ```
 
-Rules every driver obeys, checked by a shared test set:
+Rules every driver obeys, checked by the tests of the ROSpider driver:
 
 - No call waits. No call sends a move except `begin_round` and `brake`. An empty `SafeTargets` sends no move.
 - `open` sends nothing that moves. For the ROSpider board both serial control lines are switched off **in one system call**: one line on and the other off is
