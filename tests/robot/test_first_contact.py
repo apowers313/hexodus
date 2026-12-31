@@ -45,9 +45,11 @@ class Person:
     def __init__(self, hardware: Hardware, folder: Path, *script: str) -> None:
         self.hardware, self.out = hardware, folder / "files"
         self._fd, other = os.openpty()
-        # The system's own Python: the script must run where nothing is installed.
+        # The system's own Python: the script must run where nothing is installed. Ctrl-C is ignored at its start, as in
+        # a program that a script starts in the background.
         self._process = subprocess.Popen(
             [
+                *("sh", "-c", 'trap "" INT; exec "$@"', "sh"),
                 "/usr/bin/python3",
                 "-I",
                 *(script or [str(SCRIPT)]),

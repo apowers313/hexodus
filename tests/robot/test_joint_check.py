@@ -1,6 +1,7 @@
 """The check of all joints, played against the simulated board by the simulated person of test_first_contact.py."""
 
 import json
+import signal
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -116,6 +117,14 @@ def test_a_key_ends_it(begin: Callable[..., Person], hardware: Hardware) -> None
     assert "A key or button K1 stopped it." in person.text
     assert holding(hardware) == []
     assert hardware.board.counts["moves"] == moves
+
+
+def test_ctrl_c_ends_it(begin: Callable[..., Person], hardware: Hardware) -> None:
+    person = begin()
+    person.until('"s" to leave it out: ')
+    person.signal(signal.SIGINT)
+    assert person.ends() == 1
+    assert "It was ended before all was done." in person.text
 
 
 def test_one_lost_answer_is_asked_for_again(begin: Callable[..., Person], hardware: Hardware) -> None:

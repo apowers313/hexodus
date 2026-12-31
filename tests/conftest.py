@@ -4,6 +4,7 @@ The simulator measures that itself, apart from what the test looks for. A comput
 anything about this test: then it is skipped, and the summary says that it was NOT CHECKED here.
 """
 
+import signal
 from collections.abc import Generator
 
 import pytest
@@ -15,6 +16,9 @@ ATTEMPTS = 3
 LATE = pytest.StashKey[bool]()
 REPEATED = pytest.StashKey[list[str]]()
 UNKNOWN = "NOT CHECKED: this computer was too late, every time"
+
+# A run that a script started in the background ignores Ctrl-C, and so would every program that a test starts.
+signal.signal(signal.SIGINT, signal.default_int_handler)
 
 
 @pytest.hookimpl(wrapper=True)
