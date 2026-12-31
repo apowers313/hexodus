@@ -27,6 +27,8 @@ const LONG = 600;
 const METER_LONG = 300;
 
 export class History {
+  /** the computer's own time from which on this page has seen everything */
+  readonly since = Date.now();
   log: Entry[] = [];
   active: SeenFault[] = [];
   ended: SeenFault[] = [];
@@ -37,6 +39,10 @@ export class History {
   /** smallest difference seen between the computer's clock and the robot's, milliseconds */
   private behind = Infinity;
   private boot: string | undefined;
+  /** who told the robot to lie down: it says so when it begins, not when it lies */
+  private lyingBy: Event['by'];
+  /** the stops that wait to be cleared, by what the log says of them */
+  private readonly stops = new Set<string>();
   private walk: { doing: string; from: readonly number[]; who: string } | undefined;
 
   /** The computer's own time for a time of the robot's clock. */
@@ -61,6 +67,7 @@ export class History {
       while (state.now - (list[0]?.[0] ?? state.now) > LONG) list.shift();
       this.heat.set(joint.name, list);
     });
+    if (['watching', 'ready', 'moving'].includes(state.status)) this.stops.clear();
     // a walk becomes one line when it ends or turns into another movement
     const [sign, words] = stateWords(view);
     const doing = sign === 'arrow' && /^(Walk|Step|Turn)/.test(words) ? words : '';
@@ -82,8 +89,16 @@ export class History {
     this.meters.set(key, list);
   }
   readEvent(event: Event, view: View, info: RobotInfo) {
-    const entry = eventEntry(event, view, info, this.timeOf(event.now));
-    if (entry) this.add(entry);
+    if (event.what === 'lying_down') this.lyingBy = event.by;
+    const by = event.by ?? (event.what === 'lay_down' && event.reason === 'asked' ? this.lyingBy : undefined);
+    const entry = eventEntry({ ...event, by }, view, info, this.timeOf(event.now));
+    if (!entry) return;
+    if (event.what === 'stopped') {
+      // one press arrives on two roads, and one stop is one line until it is cleared
+      if (this.stops.has(entry.text)) return;
+      this.stops.add(entry.text);
+    }
+    this.add(entry);
   }
   readRefusal(result: Result, info: RobotInfo) {
     this.add({ at: Date.now(), text: bare(sentence(result, info)), kind: 'move', from: '', result: 'Refused' });

@@ -22,6 +22,10 @@ The first release, 0.1.0.
   - Its address is the name of the robot alone: `robot-7f3a.local`. The address with `:8443` still works. A robot with an older system on its card keeps that one.
   - It can be installed as an app from Chrome, Edge and Safari, and from Firefox on Windows. **Settings** shows how.
   - While the robot is off, the page opens in a browser that knows it, says so, and goes on by itself.
+  - It says "Motors off" only when they are off, also of a robot that was stopped while it stood up. When the robot stops or lies down by itself, the page says why and what to do, and the reason stays in sight.
+  - The light buttons (gripper, stored positions, **Level**) begin with the press, as their keys do.
+  - A silent lidar or camera stays a fault on every screen until it sends again.
+  - Two computers of one kind get two names: "Linux computer" and "Linux computer 2".
   - Display and system check say when another computer in the network has the same name.
   - The part with the gripper is called the arm. Names in programs stay: `limb_yaw`, `rest_limb`, `limb_controller/follow_joint_trajectory`.
 - Nothing has to be calibrated. **Set level** on the page is there for repairs. It replaced a calibration by hand: `JointCalibration`, `Calibration.joints` and `JointInfo.zero` are gone.

@@ -118,7 +118,9 @@ export function ServoMore({ joint }: One) {
             joints={leg.joints}
             title={`Turn off the motors of the ${lower(leg.title)} leg?`}
             text="The leg will go limp, and the robot may tip over."
-          />
+          >
+            {"Turn off this leg's motors..."}
+          </MotorsOffButton>
         </div>
       )}
     </>

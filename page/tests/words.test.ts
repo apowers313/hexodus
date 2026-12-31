@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SCENARIOS } from '../fake/scenarios.ts';
 import { FakeServer } from '../fake/server.ts';
 import { faultsNow, sentence, stateWords, stopInfo } from '../src/robot/words.ts';
+import { History } from '../src/robot/history.ts';
 import { Line, pass } from './line.ts';
 
 let line: Line;
@@ -65,7 +66,7 @@ it.each([
 });
 it.each([
   ['part_missing', 'lm_hip', 'Check the cable of servo 11.'],
-  ['no_temperature', 'gripper', 'The robot does not walk. Check the cable of servo 24.'],
+  ['no_temperature', 'gripper', 'The robot will not start a new walk. Check the cable of servo 24.'],
   ['motor_off', 'rm_lower', 'Check servo 8 before standing up.'],
 ])('names the servo by its number where somebody must find it: %s', async (code, part, more) => {
   await words('standing');
@@ -103,7 +104,7 @@ it('names the servo that stopped the robot by its number', async () => {
     const stop = view.state?.last_stop && { ...view.state.last_stop, reason, part: 'lm_hip' };
     return stopInfo({ ...view, state: view.state && { ...view.state, last_stop: stop } }, line.robot.info, [])?.body;
   };
-  expect(said('joint_silent')).toBe('Check the cable of servo 11.');
+  expect(said('joint_silent')).toBe('Standing with motors on. Check the cable of servo 11.');
   expect(said('joint_blocked')).toContain('Something may be pressing against servo 11.');
 });
 it('says every situation of the fake robot in plain sentences', async () => {
@@ -132,4 +133,88 @@ it('names a silent control board as the fault, and not as a lost connection', as
   const { state, faults } = await words('noBoard');
   expect(state).toBe('Control board silent');
   expect(faults[0]).toBe("warning: The control board doesn't answer");
+});
+it('says Motors off only when they are off: not of a robot that was halted while it stood up', async () => {
+  await words('lying');
+  void line.live.stand();
+  await pass(300);
+  expect(stateWords(line.live.view)[1]).toBe('Standing up...');
+  line.live.stop();
+  await pass(1000);
+  const { info } = line.robot;
+  expect(line.live.view.state).toMatchObject({ status: 'stopped', posture: 'lying', force: 'holding' });
+  expect(stopInfo(line.live.view, info, [])?.body).toBe('Motors on.');
+  void line.live.clearStop(false);
+  await pass(300);
+  expect(stateWords(line.live.view)[1]).toBe('Motors on');
+});
+it('says of a hot servo what the robot does at that moment, and what a person can do', async () => {
+  await words('standing');
+  const { robot, live } = line;
+  const more = () => faultsNow(live.view, robot.info, { mistakes: [] }).find((f) => f.key.startsWith('servo_hot'));
+  robot.heat('rf_lower', 81);
+  await pass(300);
+  expect(live.view.state?.status).toBe('lying_down');
+  expect(more()?.more).toBe('The robot lies down to protect it.');
+  live.stop();
+  await pass(1000);
+  expect(live.view.state).toMatchObject({ status: 'stopped', force: 'holding' });
+  expect(more()?.more).toBe('Let the robot lie down.');
+  robot.limpNow();
+  await pass(300);
+  expect(more()?.more).toBe('The robot lay down to protect it.');
+  expect(more()?.facts.map(([name]) => name)).toEqual(['Servo', 'Temperature', 'Limit', 'Usual causes']);
+});
+it('tells a robot that lies to be charged, not to lie down', async () => {
+  for (const volts of [10.4, 9.9]) {
+    line.robot.volts = volts;
+    await pass(300);
+    const [fault] = faultsNow(line.live.view, line.robot.info, { mistakes: [] });
+    expect(fault?.more).toBe('Charge it before standing up.');
+  }
+});
+it('does not say of a robot that walks that it does not walk', async () => {
+  await words('standing');
+  const { view } = line.live;
+  const state = view.state && { ...view.state, warnings: [{ code: 'no_tilt' }] };
+  const [fault] = faultsNow({ ...view, state }, line.robot.info, { mistakes: [] });
+  expect([fault?.title, fault?.more]).toEqual([
+    'The tilt sensor sends nothing',
+    'The robot will not start a new walk.',
+  ]);
+});
+it('keeps the silent control board in the bar when nobody answers a Stop', async () => {
+  await words('noBoard');
+  const { view } = line.live;
+  expect(stateWords({ ...view, stop: 'fail' })[1]).toBe('Control board silent');
+  expect(stateWords({ ...view, stop: 'fail', link: 'lost' })[1]).toBe('No connection');
+  const [fault] = faultsNow(view, line.robot.info, { mistakes: [] });
+  expect(fault?.more).toMatch(/^The robot can't be moved or stopped from this page\. .*turn off its power switch/);
+});
+it('logs who made the robot lie down, and one stop once', async () => {
+  line.end();
+  const log = new History();
+  const { info } = line.robot;
+  line = new Line(undefined, {
+    onEvent: (event) => log.readEvent(event, line.live.view, info),
+    onState: (state) => log.readState(state, line.live.view, info),
+  });
+  await words('standing');
+  void line.live.lieDown();
+  await pass(12_000);
+  expect(log.log[0]).toMatchObject({ text: 'Lay down', from: '', more: undefined });
+  line.robot.standNow();
+  await pass(25_000);
+  expect(log.log[0]).toMatchObject({ text: 'Lay down by itself', from: 'Robot' });
+  line.robot.standNow();
+  await pass(300);
+  const stops = () => log.log.filter((e) => e.text === 'Stopped').length;
+  for (const wanted of [1, 2]) {
+    line.live.stop();
+    line.live.stop(); // as the second road does
+    await pass(1000);
+    expect(stops()).toBe(wanted);
+    void line.live.clearStop(false);
+    await pass(500);
+  }
 });

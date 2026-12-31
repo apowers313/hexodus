@@ -31,7 +31,7 @@ export interface View {
   weak: boolean;
   /** what became of a press on Stop that the robot has not confirmed */
   stop: '' | 'sent' | 'wait' | 'fail';
-  /** the last press on Stop came from this page, so its banner opens by itself */
+  /** the banner's details are open: by a click, after a press on Stop here, or when the robot stopped itself */
   panel: boolean;
   clearing: '' | 'Clearing...' | 'Checking servos...';
   clearFailed: { text: string; part?: string } | null;
@@ -165,6 +165,7 @@ export class Live {
     this.endMotion(false);
     this.restFrom = 0;
     if (this.view.clearing) this.set({ clearing: '' });
+    if (this.view.note) this.set({ note: null });
     if (!this.view.stop) {
       this.stopAt = this.now();
       this.stopNow = this.view.state?.now ?? 0;
@@ -534,6 +535,12 @@ export class Live {
     if (this.view.stop && !this.clears && state.now > this.stopNow && (state.status === 'stopped' || stopping)) {
       change.stop = '';
       change.guardSilent = false;
+    }
+    if (stopping || state.status === 'stopped') {
+      if (before && !this.view.stopping && before.status !== 'stopped') change.note = null; // "Stop cleared" is over
+      // the robot's own reason needs somebody to do something
+      if (state.status === 'stopped' && before?.status !== 'stopped' && state.last_stop?.by.kind === 'guard')
+        change.panel = true;
     }
     this.set(change);
     if (this.restFrom && this.now() - this.restFrom > (state.status === 'moving' ? REST : 200)) this.restFrom = 0;

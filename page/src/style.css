@@ -1422,7 +1422,7 @@ progress {
   position: absolute;
   z-index: 4;
   left: 50%;
-  top: 126px;
+  bottom: 16px;
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 32px);

@@ -279,3 +279,28 @@ it('stands up and lies down', async () => {
   expect((await lay).ok).toBe(true);
   expect(line.live.view.state).toMatchObject({ posture: 'lying', force: 'limp' });
 });
+it('shows the details of a stop that the robot made itself, and drops a note that is no longer true', async () => {
+  const { robot, live } = line;
+  robot.standNow();
+  await pass(300);
+  live.stop();
+  await pass(300);
+  live.setPanel(false);
+  void live.clearStop(false);
+  await pass(300);
+  expect(live.view.note?.text).toBe('Stop cleared');
+  robot.latch({ kind: 'guard', name: 'guard' }, 'joint_blocked', 'lf_upper');
+  await pass(300);
+  expect(live.view).toMatchObject({ panel: true, note: null });
+  void live.clearStop(false);
+  await pass(300);
+  expect(live.view.note?.text).toBe('Stop cleared');
+  live.stop();
+  expect(live.view.note).toBeNull();
+  await pass(300);
+  void live.clearStop(false);
+  await pass(300);
+  robot.latch({ kind: 'page', name: 'Laptop' }, 'stop_button');
+  await pass(300);
+  expect(live.view).toMatchObject({ panel: false, note: null }); // who pressed there reads it there
+});
