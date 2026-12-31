@@ -249,6 +249,19 @@ def test_without_supply(wire: Wire) -> None:
     assert wire.ask(Sub.HOLDING, HIP)[1] == b"\x00\x00"
 
 
+def test_the_rest_of_a_packet_reaches_servos_that_have_power_again(wire: Wire) -> None:
+    here = {number: wire.position(number) for number in range(1, 25)}
+    wire.move(here)
+    wire.wait(0.006)
+    wire.board.switch(False)
+    wire.wait(0.006)
+    wire.board.switch(True)
+    wire.wait(0.1)
+    holding = [wire.ask(Sub.HOLDING, number)[1][1] for number in here]
+    assert holding[0] == 0  # it had its target before, and forgot it
+    assert holding == sorted(holding) and holding[-1] == 1
+
+
 def test_hang_and_reset(wire: Wire) -> None:
     wire.wait(1.0)
     wire.board.hang()

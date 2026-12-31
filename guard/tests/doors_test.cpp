@@ -155,12 +155,14 @@ TEST_CASE("who does not read misses states, holds up nobody, and gets the newest
   slow.say("{\"t\":\"hello\",\"v\":1}\n");
   fast.say("{\"t\":\"hello\",\"v\":1}\n");
   place.turn();
-  std::size_t states = 0;
+  RoundNumber states = 0;
+  const RoundNumber begin = place.core->round();
   for (int i = 0; i < 400; ++i) {
     place.turns(1, 0.05);
     for (const json& line : fast.hear()) states += line.at("t") == "state" ? 1 : 0;
   }
-  CHECK(states > 390);
+  CHECK(states >= place.core->round() - begin - 1);
+  CHECK(states > 300);
   CHECK(place.doors->skipped() > 100);
   std::size_t late = slow.hear().size();
   CHECK(late < 60);

@@ -70,6 +70,7 @@ class Servos:
         self.blocked = np.zeros(n, dtype=bool)
         self.silent = np.zeros(n, dtype=bool)
         self.powered = True
+        self._now = self._power_since = float("-inf")
         self.temperature = np.full(n, ROOM + 5)
         self.strained = np.zeros(n, dtype=bool)  # a test may say so: these get hot while they hold short of the target
         self.heated_to = np.full(n, np.nan)  # a fault: this temperature is reached soon, whatever the load
@@ -132,13 +133,19 @@ class Servos:
     def power(self, on: bool) -> None:
         """Without a supply a servo forgets that it held."""
         self.powered = on
-        if not on:
+        if on:
+            self._power_since = self._now
+        else:
             self._told_to_hold[:] = False
-            self._waiting.clear()
 
     def _later(self, t: float, what: Callable[[float], None]) -> None:
-        if self.powered:
-            self._waiting.append((t + DEAD_TIME, what))
+        """One packet moves many servos, one after the other: the last of them may have power again."""
+
+        def obey(now: float) -> None:
+            if self.powered and t >= self._power_since:
+                what(now)
+
+        self._waiting.append((t + DEAD_TIME, obey))
 
     def _take_hold(self, i: int) -> None:
         self._told_to_hold[i] = True
@@ -152,6 +159,7 @@ class Servos:
 
     def drive(self, now: float) -> None:
         """One STEP of what the servos want."""
+        self._now = now
         while self._waiting and self._waiting[0][0] <= now:
             t, what = self._waiting.popleft()
             what(t)

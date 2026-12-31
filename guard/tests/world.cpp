@@ -368,7 +368,8 @@ json World::make_plan(const json& round) {
   const auto& names = robot.joints;
   const std::size_t count = names.size();
   Angles now(count);
-  for (std::size_t j = 0; j < count; ++j) now[j] = round["commanded"][j];
+  for (std::size_t j = 0; j < count; ++j)  // null: that servo let go
+    now[j] = round[round["commanded"][j].is_null() ? "measured" : "commanded"][j];
   const auto& velocity = round["wish"]["velocity"];
   const bool walks = velocity[0] != 0.0 || velocity[1] != 0.0 || velocity[2] != 0.0;
   const auto next = [&](const Angles& from, double phase) {
