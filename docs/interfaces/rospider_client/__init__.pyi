@@ -129,7 +129,7 @@ class Lens(NamedTuple):
 @dataclass(frozen=True)
 class Frame:                                         # everything in it is from one exposure
     number: int
-    taken: float
+    taken: float                                     # when it reached the robot's computer. The exposure was earlier, by how much is not measured
     frame: str                                       # link in the URDF
     color: NDArray[np.uint8]                         # h x w x 3. Asking for a part that was not requested raises AttributeError
     gray: NDArray[np.uint8]                          # h x w
