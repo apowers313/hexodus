@@ -81,7 +81,12 @@ LIBRARY = sorted((TREE / "client/src/rospider_client").rglob("*.py"))
 def test_the_library_and_what_it_will_take_need_nothing_else_of_ours(path: Path) -> None:
     """Each import is written down to the file, because a package may load more than the library will have."""
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "rospider_os":
+        if isinstance(node, ast.Import):
+            assert "rospider_os" not in {n.name.split(".")[0] for n in node.names}, "write: from rospider_os... import"
+        elif isinstance(node, ast.ImportFrom):
+            assert node.module and not node.level, "write imports in full"
+            if node.module.split(".")[0] != "rospider_os":
+                continue
             module = node.module.removeprefix("rospider_os").removeprefix(".")
             found = {module} if module in SHARED else {f"{module}.{n.name}".removeprefix(".") for n in node.names}
             assert found <= SHARED
