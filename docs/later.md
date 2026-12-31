@@ -77,7 +77,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Whether a walking plan is allowed: the walking program could ask the safety program instead of keeping its own copy of the rule. Measure first how long the question takes. The safety program goes on checking every plan itself.
 - Which warnings are serious: one table for page and ROS. Written, not tested, on the branch `one-source-later`.
 - Sentences for refusals: the page replaces some of those in `src/rospider_os/errors.py`. Put the better wording there.
-- Which lidar points are the robot's own body: work it out once, on the robot.
 - The three imitation robots in the tests of page, client and ROS: use the real safety program with the simulated board where possible.
 - Times after which a connection counts as lost, how much free space is enough, the clock of the robot on another computer, the name of who is in control, what programs may not do: each stands in more than one place.
 

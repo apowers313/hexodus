@@ -241,7 +241,7 @@ export function readScan(item: Item): Scan {
   return { points };
 }
 /** This near to the lidar, or to the middle line of a part of the robot, is the robot itself. */
-const SELF = 0.05; // meters
+const SELF = 0.08; // meters
 const minus = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 function awayFrom([from, to]: [Vec, Vec], p: Vec): number {
