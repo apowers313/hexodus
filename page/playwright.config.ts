@@ -1,11 +1,13 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'browser',
   outputDir: 'node_modules/.playwright',
   reporter: 'list',
-  // the robot of each test runs in the same process as the test; more at once would slow its clock
-  workers: 6,
+  // Each test needs about four cores: its browser with a video, and its robot. With fewer the page is late, and the robot
+  // stops for it, as it should.
+  workers: Math.max(1, Math.min(6, Math.floor(availableParallelism() / 4))),
   fullyParallel: true,
   forbidOnly: true,
   timeout: 45_000,
