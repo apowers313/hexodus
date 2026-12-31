@@ -193,22 +193,30 @@ function Inside({ session }: { session: Session }) {
   const [choices, choose] = useReducer((old: Choices, change: Partial<Choices>) => ({ ...old, ...change }), {
     home: 'parts',
   });
-  const [pop, setPop] = useState<Pop | null>(null);
+  const [pop, setPopNow] = useState<Pop | null>(null);
   const seenKey = `used ${info.name}`;
   const [used, setUsed] = useState(() => localStorage.getItem(seenKey) === 'yes');
   const { state } = view;
 
   const [controls] = useState(() => new Controls(session));
   useEffect(() => controls.start(), [controls]);
+  // whatever lies over the screen lets go of the robot: it is never driven with the pictures covered
+  const setPop = useCallback(
+    (next: Pop | null) => {
+      if (next) controls.letGoAll();
+      setPopNow(next);
+    },
+    [controls],
+  );
   // before the page is seen: from then on every key counts, Esc above all
-  useLayoutEffect(() => listen(controls, info, () => setPop(allKeys(info))), [controls, info]);
+  useLayoutEffect(() => listen(controls, info, () => setPop(allKeys(info))), [controls, info, setPop]);
 
-  const close = useCallback(() => setPop(null), []);
+  const close = useCallback(() => setPop(null), [setPop]);
   const leave = useCallback(() => {
     setPop(null);
     controls.letGoAll();
     live.setPanel(false);
-  }, [live, controls]);
+  }, [live, controls, setPop]);
   useEffect(() => {
     addEventListener('popstate', leave); // the browser's Back and Forward, and every step of our own
     return () => removeEventListener('popstate', leave);
@@ -224,7 +232,7 @@ function Inside({ session }: { session: Session }) {
   const asIs = [state?.status, state?.posture, state?.force, view.link, view.stop, refusal(state, 'clear_stop')].join();
   const [asked, setAsked] = useState<{ pop: Pop | null; asIs: string }>({ pop: null, asIs });
   if (asked.pop !== pop) setAsked({ pop, asIs });
-  else if (pop?.ask && asked.asIs !== asIs) setPop(null);
+  else if (pop?.ask && asked.asIs !== asIs) setPopNow(null);
 
   const confirm = useCallback<App['confirm']>(
     (near, { title, text, yes, red }, act) =>
@@ -234,7 +242,7 @@ function Inside({ session }: { session: Session }) {
         label: title,
         body: <Question title={title} text={text} yes={yes} red={red} close={close} act={act} />,
       }),
-    [close],
+    [close, setPop],
   );
   const signOut = useCallback(() => {
     void api.logout().finally(() => location.assign('/'));
@@ -246,13 +254,13 @@ function Inside({ session }: { session: Session }) {
     localStorage.setItem('told', 'yes');
     live.note(KEEP_OPEN);
   }, [view.inControl, live]);
-  // the screen stays awake as long as the assistant may move the robot
-  const permitted = state?.permission !== undefined;
+  // the screen stays awake while this browser is in control, and as long as the assistant may move the robot
+  const awake = view.inControl || state?.permission !== undefined;
   useEffect(() => {
-    if (!permitted || !('wakeLock' in navigator)) return;
+    if (!awake || !('wakeLock' in navigator)) return;
     const lock = navigator.wakeLock.request('screen').catch(() => undefined);
     return () => void lock.then((l) => l?.release());
-  }, [permitted]);
+  }, [awake]);
 
   useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -262,6 +270,7 @@ function Inside({ session }: { session: Session }) {
         live.stop();
         return;
       }
+      controls.letGoAll(); // a button that is being held acts no more
       if (document.querySelector('#pop')) {
         setPop(null);
         return;
@@ -270,12 +279,12 @@ function Inside({ session }: { session: Session }) {
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [live, controls]);
+  }, [live, controls, setPop]);
 
   const faultList = session.faults();
   const app: App = useMemo(
     () => ({ ...session, controls, view, state, faultList, path, go, choices, choose, pop: setPop, confirm, signOut }),
-    [session, controls, view, state, faultList, path, go, choices, confirm, signOut],
+    [session, controls, view, state, faultList, path, go, choices, setPop, confirm, signOut],
   );
   const known = path === '/settings' ? '/settings/check' : path;
   const [, screen = '', part = ''] = known.split('/');

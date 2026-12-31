@@ -10,6 +10,7 @@ import { Button, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
 import { type Look, look, setLook } from '../ui/look.ts';
 import { setSound, soundOn } from '../ui/sound.ts';
 import { Sign } from '../ui/signs.tsx';
+import { temps } from '../ui/temp.tsx';
 import { CheckServos } from './check-servos.tsx';
 import { Install } from './install.tsx';
 import { AboutStop } from './sign-in.tsx';
@@ -158,9 +159,9 @@ function Check() {
               <>
                 <span>{item.title}</span>
                 {item.ok === false && <Mark level={SERIOUS.has(item.name) ? 'warning' : 'caution'} />}
-                {item.ok !== false && <span>{item.text.replace(/\.$/, '')}</span>}
+                {item.ok !== false && <span>{temps(item.text.replace(/\.$/, ''))}</span>}
                 {item.ok === true && <Sign name="check" />}
-                {item.ok === false && <span className="hint">{`${item.text} ${item.fix ?? ''}`}</span>}
+                {item.ok === false && <span className="hint">{temps(`${item.text} ${item.fix ?? ''}`)}</span>}
               </>
             );
             return link ? (
@@ -262,7 +263,7 @@ function Rules() {
   const b = info.battery;
   const rule = (when: string, does: string) => (
     <div className="line" key={when}>
-      <span>{when}</span>
+      <span>{temps(when)}</span>
       <span>{does}</span>
     </div>
   );

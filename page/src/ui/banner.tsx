@@ -19,6 +19,7 @@ import {
 import { type App, ready, slow, useApp } from './app.ts';
 import { Button, Hold, Open } from './buttons.tsx';
 import { Sign } from './signs.tsx';
+import { colorOf, Temp, temps } from './temp.tsx';
 
 // ---------------------------------------------------------------- actions
 
@@ -192,8 +193,8 @@ export function bannerNow(app: App): Banner | null {
         <>
           <p>The robot lay down to protect it. {when}</p>
           <label className="cool">
-            <progress max={COOLER} value={Math.max(0, hot.joint.temperature[1] - at)} />
-            {at} C, ready at {cool} C
+            <progress max={COOLER} value={Math.max(0, hot.joint.temperature[1] - at)} style={{ color: colorOf(at) }} />
+            <span><Temp heat={at} />, ready at <Temp heat={cool} /></span>
           </label>
           {state.status === 'stopped' && <p>The robot is also stopped.</p>}
           {failed}
@@ -217,7 +218,7 @@ export function bannerNow(app: App): Banner | null {
       body: (
         <>
           <p>{stop.body}</p>
-          {heavy && <p>{`${heavy.title}. ${heavy.more}`}</p>}
+          {heavy && <p>{temps(`${heavy.title}. ${heavy.more}`)}</p>}
           {failed}
         </>
       ),
@@ -277,7 +278,7 @@ export function bannerNow(app: App): Banner | null {
 function faultBanner([first, ...rest]: App['faultList']): Banner | null {
   if (!first) return null;
   return {
-    key: first.key, icon: first.level, look: first.level === 'warning' ? 'red' : 'caution', title: `${first.title}. ${first.more}`.trim(),
+    key: first.key, icon: first.level, look: first.level === 'warning' ? 'red' : 'caution', title: temps(`${first.title}. ${first.more}`.trim()),
     link: rest.length ? '/faults' : first.link, more: rest.length,
   }; // prettier-ignore
 }

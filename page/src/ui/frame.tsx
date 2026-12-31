@@ -111,6 +111,7 @@ const Menu = () => (
 /** It acts on the press, not on the release, and never changes. */
 function StopButton({ stop }: { stop: () => void }) {
   const [down, setDown] = useState(false);
+  const pressed = useRef(false);
   const act = () => {
     setDown(true);
     setTimeout(() => setDown(false), 300);
@@ -120,7 +121,13 @@ function StopButton({ stop }: { stop: () => void }) {
     <button type="button" id="stop" className={`stop ${down ? 'down' : ''}`} aria-label="Stop" aria-keyshortcuts="Escape" title={STOPS_HERE}
       onPointerDown={(e) => {
         e.preventDefault();
+        pressed.current = e.pointerType === 'touch';
         act();
+      }}
+      onTouchStart={() => {
+        // while another finger scrolls, a browser tells of this one only here
+        if (!pressed.current) act();
+        pressed.current = false;
       }}
       onClick={(e) => {
         if (e.detail === 0) act();
@@ -141,11 +148,14 @@ export function PopOver({ pop, close }: { pop: Pop; close: () => void }) {
     const top = document.querySelector('.bar')?.getBoundingClientRect().bottom ?? 64;
     const r = near?.getBoundingClientRect();
     const [w, h] = [el.offsetWidth, el.offsetHeight];
-    const x = r ? Math.min(r.left, innerWidth - w - 8) : (innerWidth - w) / 2;
+    // inside the padding of the body, which keeps clear of the notch and the home bar
+    const edge = getComputedStyle(document.body);
+    const [left, right, foot] = [edge.paddingLeft, edge.paddingRight, edge.paddingBottom].map((v) => 8 + parseFloat(v)) as [number, number, number]; // prettier-ignore
+    const x = r ? Math.min(r.left, innerWidth - w - right) : (innerWidth - w) / 2;
     const below = r ? r.bottom + 8 : top + 60;
-    const y = r && below + h > innerHeight - 8 ? r.top - h - 8 : below;
-    el.style.left = `${Math.max(8, x)}px`;
-    el.style.top = `${Math.max(top + 4, Math.min(y, innerHeight - h - 8))}px`;
+    const y = r && below + h > innerHeight - foot ? r.top - h - 8 : below;
+    el.style.left = `${Math.max(left, x)}px`;
+    el.style.top = `${Math.max(top + 4, Math.min(y, innerHeight - h - foot))}px`;
     el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     return () => {
       if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });

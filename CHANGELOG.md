@@ -25,7 +25,7 @@ The first release, 0.1.0.
   - A caution about the connection appears only when driving suffers: "Weak connection" when answers usually take 300 ms or more, "Connection keeps breaking off" when nothing arrives for half a second twice within half a minute. A single late answer and a busy browser do not count.
   - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
   - The line in the pictures of **Drive** shows where the robot will really be in 3 seconds, or after its steps, to scale; a label says how far. Programs read the speed that the gait walks at in `State.walking`, `Walking`.
-  - Home shows the temperature of every servo in color, under **Temperatures**.
+  - Every temperature has a color, from blue (20 C or colder) to red (80 C or hotter), the same for servos and computer: numbers, limits, lines and bars. Home shows that of every servo, under **Temperatures**.
   - The one action that works now stands at the top of **Home**, in sight in a low window too. A click on the state or on a value of a servo says what it means.
   - A picture or video has its own address: reload and bookmarks show it again. An address that names nothing says so.
   - Home shows the robot in three dimensions, under **Model**: as its joints are measured, to be turned and enlarged with the mouse or with buttons, which stay in sight in a low window. A click on a part opens it. Every visible part has its true size and place, and each of the 24 servos is a part of its own, which opens that servo. For programs: `GET robot/model`.
@@ -35,6 +35,9 @@ The first release, 0.1.0.
   - It can be installed as an app from Chrome, Edge and Safari, and from Firefox on Windows. **Settings** shows how.
   - While the robot is off, the page opens in a browser that knows it, says so, and goes on by itself.
   - It says "Motors off" only when they are off, also of a robot that was stopped while it stood up. When the robot stops or lies down by itself, the page says why and what to do, and the reason stays in sight.
+  - On a touch screen several fingers work at once: each control follows its own finger, and STOP, **Clear stop** and every other button work beside a control that is held. Two fingers no longer enlarge the page.
+  - What was held when the robot was stopped, or when control or the connection was lost, does nothing afterward until it is pressed anew. So **Clear stop** never starts a motion.
+  - A phone keeps its screen on while its page is in control, and nothing lies under its notch or home bar.
   - The light buttons (gripper, stored positions, **Level**) begin with the press, as their keys do.
   - A silent lidar or camera stays a fault on every screen until it sends again.
   - Two computers of one kind get two names: "Linux computer" and "Linux computer 2".

@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, hide, hold, holdMouse, keepStanding, middle, shows, tap, test } from './setup.ts';
 
 test('taking control does not interrupt the video', async ({ page, open }) => {
@@ -113,19 +114,32 @@ test.describe('driving', () => {
     await page.waitForTimeout(300);
     expect(server.robot.status).toBe('ready');
   });
-  for (const [what, event] of [
-    ['loses the focus', 'blur'],
-    ['is resized', 'resize'],
-  ] as const)
+  for (const [what, happens] of [
+    ['loses the focus', (page) => page.evaluate(() => dispatchEvent(new Event('blur')))],
+    ['is turned', (page) => page.setViewportSize({ width: 856, height: 1100 })],
+  ] as [string, (page: Page) => Promise<unknown>][])
     test(`the wish ends when the window ${what}`, async ({ page, server }) => {
       await page.keyboard.down('w');
       await expect.poll(() => server.robot.status).toBe('moving');
-      await page.evaluate((name) => dispatchEvent(new Event(name)), event);
+      await happens(page);
       await expect.poll(() => server.robot.status).toBe('ready');
       await page.keyboard.down('w'); // still the same press, now only a repeat
       await page.waitForTimeout(300);
       expect(server.robot.status).toBe('ready');
     });
+  test('a bar of the browser that comes or goes ends nothing', async ({ page, server }) => {
+    const { robot } = server;
+    await expect(page.locator('.cam img')).toBeVisible();
+    await page.keyboard.down('w');
+    await expect.poll(() => robot.status).toBe('moving');
+    for (const height of [780, 856]) {
+      await page.setViewportSize({ width: 1440, height });
+      const at = robot.stand.y;
+      await expect.poll(() => robot.stand.y - at).toBeGreaterThan(0.1); // farther than one step
+    }
+    await page.keyboard.up('w');
+    await expect.poll(() => robot.status).toBe('ready');
+  });
   test('the wish ends when the page goes away, and control goes back', async ({ page, server }) => {
     await page.keyboard.down('w');
     await expect.poll(() => server.robot.status).toBe('moving');

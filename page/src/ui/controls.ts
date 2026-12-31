@@ -78,7 +78,7 @@ const TWICE = 600;
 /** What is pressed this soon after a stop was meant for the time before it. */
 const MEANT_BEFORE = 500;
 const PARTS = ['height', 'roll', 'pitch'] as const;
-/** What the mouse draws on the lidar picture to steer with: ahead, left and turning, and where each is full speed. */
+/** What a pointer draws on the lidar picture to steer with: ahead, left and turning, and where each is full speed. */
 export type Curve = [number, number, number];
 const FULL: Curve = [1, 0.6, 1.3];
 
@@ -94,6 +94,8 @@ export const wayOf = (info: RobotInfo, id: string, steps: number): Way => {
   const asked = (['x', 'y', 'turn'] as const).map((a, k) => ACTS[id]?.axis === a ? ACTS[id].way * SHARE.Slow * (top[k] ?? 0) : 0); // prettier-ignore
   return [...limited(asked, top), (steps > 1 ? steps * STEP : LEAST(id)) / 1000];
 };
+/** The name of what holds a control: a finger by its number, or the mouse by its own. A key is `key` and its place. */
+export const pointerOf = ({ pointerId }: { pointerId: number }) => `pointer ${pointerId}`;
 export const isWalk = (id: string) => id.startsWith('walk');
 const isBody = (id: string) => id.startsWith('body');
 const isArm = (id: string) => id.startsWith('arm') || id.startsWith('joint');
@@ -160,6 +162,12 @@ export class Controls {
   private run: { id: string; steps: number; since: number; step: number } | null = null;
   private drag: Drag | null = null;
   private steering: Curve | null = null;
+  /** the pointer that drags, and the one that steers */
+  private dragFrom = '';
+  private steerFrom = '';
+  private readonly holders = new Set<(from?: string) => void>();
+  /** this page could move the robot when it last heard of it */
+  private could = false;
   private shift = false;
   private wantF = 0;
   private tickAt = 0;
@@ -231,11 +239,17 @@ export class Controls {
   private follow() {
     const { view } = this.robot;
     const { state } = view;
-    if (this.motion && view.motion !== this.motion) {
+    const can = (['walk', 'pose', 'joints'] as const).some((action) => ready({ view, state }, action));
+    const cannot = this.could && !can;
+    this.could = can;
+    const ended = this.motion !== null && view.motion !== this.motion;
+    // Stop, no control, no connection, lying, refused or too slow: whatever was held is forgotten, and what is still down
+    // when the robot can move again does nothing until it is pressed anew
+    if (ended || cannot) {
       this.pinch ||= this.going.get('grip')?.id === 'grip-close';
-      this.motion = null; // Stop, no control, no connection, refused or too slow: whatever was on is off
-      this.forget();
-      if (slow(view)) this.robot.note(slow(view));
+      if (ended) this.motion = null;
+      this.letGoAll();
+      if (ended && slow(view)) this.robot.note(slow(view));
     }
     if (state && state !== this.seen?.state) {
       const q = this.angles();
@@ -273,12 +287,13 @@ export class Controls {
 
   /**
    * Something moves, or did within the last second: by the robot's own report, whoever moves it, or because a control of
-   * this page is on. While somebody else is in control it may move at any moment, so a pause counts as moving. Esc and
+   * this page is on: held, on its way by itself, or about to be, as the gripper is while its stop is cleared. While somebody else is in control it may move at any moment, so a pause counts as moving. Esc and
    * Space both ask this and nothing else.
    */
   moving(): boolean {
     const { view } = this.robot;
     if (view.link !== 'on' || !view.state || this.motion || view.stop) return true; // not known is not at rest
+    if (this.opens) return true;
     if (view.state.status === 'stopped') return false;
     return this.robotMoves(view.state) || other(view) !== null || this.now() - this.movedAt < 1000;
   }
@@ -400,7 +415,7 @@ export class Controls {
     return this.begin();
   }
   /**
-   * A short press still lasts its least time, so that it is a small step that can be seen. `clicked`: the mouse was let go
+   * A short press still lasts its least time, so that it is a small step that can be seen. `clicked`: the pointer was let go
    * on the button; only then a short press begins a run of steps.
    */
   letGo(id: string, from: string, clicked = true) {
@@ -413,12 +428,26 @@ export class Controls {
     } else held.up = now;
     this.show();
   }
-  /** The one way in which everything ends that is no release. */
+  /** `end` runs when everything is let go of, or, with its name, when one pointer is. Whatever can be held asks for it. */
+  onLetGo(end: (from?: string) => void) {
+    this.holders.add(end);
+    return () => void this.holders.delete(end);
+  }
+  /** One pointer is up, or gone: what it drags or presses ends. The others go on. */
+  lift(from: string) {
+    for (const end of this.holders) end(from);
+    if (this.dragFrom === from) this.drag = null;
+    if (this.steerFrom === from) this.steering = null;
+    this.show();
+  }
+  /** The one way in which everything ends that is no release: after it no release may ever arrive. */
   letGoAll(why?: string) {
     const some = this.motion !== null;
-    this.forget();
-    if (this.robot.view.motion) this.robot.letGo();
     this.motion = null;
+    this.shift = false;
+    this.forget();
+    for (const end of this.holders) end();
+    if (this.robot.view.motion) this.robot.letGo();
     if (some && why) this.robot.note(why);
     this.show();
   }
@@ -510,10 +539,11 @@ export class Controls {
     this.begin();
   }
 
-  /** Dragging a part in a drawing: it follows the pointer until the button is let go. */
-  dragTo(drag: Drag, first = false): boolean {
+  /** Dragging a part in a drawing: it follows its pointer until that is let go. `from`: the pointer that begins it. */
+  dragTo(drag: Drag, from = ''): boolean {
+    if (from && this.drag && from !== this.dragFrom) return false; // another finger has it
     if (!this.drag) {
-      if (!first) return false; // it has ended although the mouse button is still down
+      if (!from) return false; // it has ended although the pointer is still down
       const no = this.blocked(drag.what === 'body' ? 'body-drag' : 'arm-drag');
       if (no) {
         this.robot.note(no);
@@ -521,21 +551,24 @@ export class Controls {
       }
       if (drag.what === 'body') this.going.delete('level');
       else this.going.delete('arm');
+      this.dragFrom = from;
     }
     this.drag = drag;
     this.chosen.dragged = true;
     return this.motion !== null || this.begin();
   }
-  /** Walking on a curve that the mouse draws on the lidar picture. */
-  steer(curve: Curve, first = false): boolean {
+  /** Walking on a curve that a pointer draws on the lidar picture. */
+  steer(curve: Curve, from = ''): boolean {
+    if (from && this.steering && from !== this.steerFrom) return false;
     if (!this.steering) {
-      if (!first) return false;
+      if (!from) return false;
       const no = this.blocked('walk-drag') || (this.seeing ? '' : PAUSED);
       if (no) {
         this.robot.note(no);
         return false;
       }
       this.run = null;
+      this.steerFrom = from;
     }
     this.steering = curve;
     this.chosen.steered = true;
@@ -543,11 +576,6 @@ export class Controls {
   }
   get isSteering() {
     return this.steering !== null;
-  }
-  /** The mouse button is up. */
-  endDrag() {
-    this.drag = this.steering = null;
-    this.show();
   }
 
   // ---------------------------------------------------------------- the wish

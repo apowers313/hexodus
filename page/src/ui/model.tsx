@@ -49,7 +49,7 @@ export function Model({ shape, lit, setLit, fail }: ModelProps) {
   const { info, state, view, go } = app;
   const stage = useRef<HTMLDivElement>(null);
   const picture = useRef<ReturnType<typeof draw>>(undefined);
-  const drag = useRef<{ x: number; y: number; far: boolean } | null>(null);
+  const drag = useRef<{ by: number; x: number; y: number; far: boolean } | null>(null);
   const parts = useMemo(() => (shape ? belongings(info, shape) : new Map<string, never>()), [info, shape]);
   const [wide, setWide] = useState(0); // as many times as high; 0 before it is known
   const [own, setOwn] = useState<Eye>();
@@ -136,21 +136,23 @@ export function Model({ shape, lit, setLit, fail }: ModelProps) {
   };
   const move = (e: PointerEvent) => {
     const from = drag.current;
+    if (from && from.by !== e.pointerId) return;
     if (!from) {
       point(under(e));
       return;
     }
     const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
     if (!from.far && Math.hypot(dx, dy) < 5) return; // a click with a hand that trembles
-    drag.current = { x: e.clientX, y: e.clientY, far: true };
+    drag.current = { ...from, x: e.clientX, y: e.clientY, far: true };
     setDragged(true);
     look((eye) => turned(eye, -dx / 120, dy / 120));
   };
   const end = (e: PointerEvent, click: boolean) => {
     const from = drag.current;
+    if (from?.by !== e.pointerId) return;
     drag.current = null;
     setDragged(false);
-    const part = click && from && !from.far ? under(e) : undefined;
+    const part = click && !from.far ? under(e) : undefined;
     if (part) go(part.to);
   };
   const front = model?.floor && eye ? seenAt(eye, wide, [FRONT, 0, 0]) : undefined;
@@ -166,9 +168,9 @@ export function Model({ shape, lit, setLit, fail }: ModelProps) {
           title={dragged ? undefined : over}
           className={`stage ${dragged ? 'dragged' : over ? 'over' : ''}`}
           onPointerDown={(e) => {
-            if (e.button) return;
+            if (e.button || (drag.current && drag.current.by !== e.pointerId)) return;
             e.currentTarget.setPointerCapture(e.pointerId);
-            drag.current = { x: e.clientX, y: e.clientY, far: false };
+            drag.current = { by: e.pointerId, x: e.clientX, y: e.clientY, far: false };
           }}
           onPointerMove={move}
           onPointerUp={(e) => end(e, true)}

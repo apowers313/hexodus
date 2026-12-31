@@ -460,11 +460,11 @@ describe('the hand', () => {
   });
   it('follows the pointer, and stays when it is let go', async () => {
     const from = tip().tip;
-    c.dragTo({ what: 'hand', r: from.r + 0.02, z: from.z + 0.03 }, true);
+    c.dragTo({ what: 'hand', r: from.r + 0.02, z: from.z + 0.03 }, 'pointer 1');
     await pass(2000);
     expect(tip().tip.r).toBeCloseTo(from.r + 0.02, 2);
     expect(tip().tip.z).toBeCloseTo(from.z + 0.03, 2);
-    c.endDrag();
+    c.lift('pointer 1');
     await rests();
   });
 });
@@ -518,7 +518,7 @@ describe('everything ends', () => {
   });
   it('that the mouse steers, when picture or scan stops', async () => {
     for (const what of ['seeing', 'scanning'] as const) {
-      c.steer([1, 0, 0], true);
+      c.steer([1, 0, 0], 'pointer 1');
       await pass(300);
       expect(last()?.velocity?.[0]).toBeGreaterThan(0);
       c.see(what !== 'seeing', what !== 'scanning');
@@ -526,6 +526,78 @@ describe('everything ends', () => {
       expect(c.isSteering).toBe(false);
       c.see(true, true);
     }
+  });
+});
+
+describe('one finger, one control', () => {
+  const velocity = () => last()?.velocity;
+  it('two hold two controls, and lifting one leaves the other', async () => {
+    c.press('walk-forward', 'pointer 1');
+    c.press('body-up', 'pointer 2');
+    await pass(400);
+    expect(velocity()?.[0]).toBeGreaterThan(0);
+    expect(last()?.pose).toBeDefined();
+    c.letGo('walk-forward', 'pointer 2'); // not its own
+    c.letGo('walk-forward', 'pointer 1');
+    await pass(400);
+    expect(c.shown.on).toEqual(['body-up']);
+    expect(last()?.pose).toBeDefined();
+    c.letGo('body-up', 'pointer 2');
+    await rests();
+  });
+  it('one steers and another leads the body: each ends with its own, and nobody takes it over', async () => {
+    c.steer([1, 0, 0], 'pointer 1');
+    c.dragTo({ what: 'body', to: { height: 0.09 } }, 'pointer 2');
+    expect(c.steer([-1, 0, 0], 'pointer 3')).toBe(false);
+    expect(c.dragTo({ what: 'body', to: { height: 0.05 } }, 'pointer 3')).toBe(false);
+    await pass(300);
+    expect(velocity()?.[0]).toBeGreaterThan(0);
+    c.lift('pointer 3');
+    expect(c.isSteering).toBe(true);
+    c.lift('pointer 1');
+    expect(c.isSteering).toBe(false);
+    expect(c.shown.dragging).toBe('body');
+    c.lift('pointer 2');
+    await rests();
+  });
+  it.each<[string, () => unknown, () => unknown]>([
+    ['a stop that is cleared', () => { line.live.stop(); }, () => line.live.clearStop(false)],
+    ['a stop at the robot that is cleared', () => { line.robot.button(); }, () => line.live.clearStop(false)],
+    ['a lost connection that is back', () => { line.cut(); }, () => line.live.take()],
+    ['control given away and taken back', () => line.live.release(), () => line.live.take()],
+  ])('what is held through %s moves nothing until it is pressed anew', async (_, away, back) => {
+    const lifted: (string | undefined)[] = [];
+    c.onLetGo((from) => lifted.push(from));
+    c.press('walk-forward', 'pointer 1');
+    c.press('arm-up', 'key KeyY');
+    c.steer([1, 0, 0], 'pointer 2');
+    c.setShift(true);
+    await pass(300);
+    away();
+    await pass(2500);
+    expect(lifted).toContain(undefined); // whatever is held besides has been told
+    expect(c.shown).toMatchObject({ on: [], speed: 'Slow' });
+    line.sent = [];
+    void back();
+    await pass(3000);
+    // what the fingers that are still down go on to say
+    expect(c.steer([1, 0, 0])).toBe(false);
+    c.letGo('walk-forward', 'pointer 1');
+    await pass(1000);
+    expect(line.live.view.state?.status).toBe('ready');
+    expect(wishes().filter(moves)).toEqual([]);
+    expect(c.press('walk-forward', 'pointer 1')).toBe(true);
+    await pass(300);
+    expect(velocity()?.[0]).toBeGreaterThan(0);
+  }); // prettier-ignore
+  it('lets go of what is held when the robot cannot move any more, though no motion was on', async () => {
+    let told = 0;
+    c.onLetGo(() => told++);
+    await pass(500);
+    expect(told).toBe(0);
+    line.robot.button();
+    await pass(1500);
+    expect(told).toBe(1);
   });
 });
 
@@ -621,6 +693,34 @@ describe('something moves', () => {
     await pass(1500);
     expect(c.moving()).toBe(false);
     line.cut();
+    expect(c.moving()).toBe(true);
+  });
+  it('while something goes by itself: a stored position, the gripper, also while its stop is cleared, and steps', async () => {
+    await pass(2000);
+    c.go('go-straight_up');
+    await pass(300);
+    expect(c.moving()).toBe(true);
+    await pass(9000);
+    expect(c.moving()).toBe(false);
+    c.go('grip-open');
+    await pass(300);
+    expect(c.moving()).toBe(true);
+    await pass(9000);
+    c.press('walk-forward', 'pointer 1', 3);
+    await pass(60);
+    c.letGo('walk-forward', 'pointer 1');
+    await pass(2000);
+    expect(c.moving()).toBe(true);
+    await pass(5000);
+    expect(c.moving()).toBe(false);
+    line.robot.gripped = true;
+    line.live.stop();
+    await pass(1500);
+    line.delay = 100;
+    expect(c.moving()).toBe(false);
+    c.go('grip-open');
+    await pass(50);
+    expect(line.live.view.state?.status).toBe('stopped');
     expect(c.moving()).toBe(true);
   });
   it('or may at any moment, because somebody else is in control while the robot pauses', async () => {

@@ -4,6 +4,7 @@ import { bodyUnknown, deg, isDown, linkOf, lower, servoOf } from '../robot/words
 import { type App, useApp } from './app.ts';
 import { MotorsOffButton } from './banner.tsx';
 import { Mark } from './buttons.tsx';
+import { TempLabel, TempLine, temps } from './temp.tsx';
 import { aged, HEALTH_PERIOD, heatText } from './values.tsx';
 
 function Chart({ joint, app }: { joint: JointInfo; app: App }) {
@@ -24,18 +25,15 @@ function Chart({ joint, app }: { joint: JointInfo; app: App }) {
       <path className="g" d={[20, 40, 60].map((c) => `M34 ${y(c)}H434`).join('')} />
       {limits && <path className="lim" d={limits.map((c) => `M34 ${y(c)}H434`).join('')} />}
       {[20, 40, 60].map((c) => (
-        <text key={c} x={28} y={y(c) + 4} textAnchor="end">
-          {c}
-        </text>
+        <TempLabel key={c} heat={c} x={6} y={y(c)} />
       ))}
-      {limits?.map((c, i) => (
-        <text key={c} x={440} y={y(c) + 5 - i}>
-          {c} C
-        </text>
+      {limits?.map((c) => (
+        <TempLabel key={c} heat={c} x={440} y={y(c)} unit=" C" />
       ))}
       {last && (
-        <path
-          className="ln"
+        <TempLine
+          id="line10"
+          y={y}
           d={`M${[...points, [now, last[1]] as const].map(([t, c]) => `${x(t).toFixed(1)} ${y(c).toFixed(1)}`).join('L')}`}
         />
       )}
@@ -119,16 +117,16 @@ export function ServoNow({ joint, i }: One) {
                   <>
                     <h2>
                       {name}
-                      <b>{value}</b>
+                      <b>{temps(value)}</b>
                     </h2>
-                    <p>{what}</p>
+                    <p>{temps(what)}</p>
                   </>
                 ),
               })
             }
           >
             <i>{name}</i>
-            <span>{value}</span>
+            <span>{temps(value)}</span>
           </button>
         ))}
       </div>
@@ -187,7 +185,7 @@ export function ServoCell({ joint, i, selected }: { joint: JointInfo; i: number;
       onClick={() => go(linkOf(info, joint.name))}
     >
       <ServoNumber joint={joint} />
-      {value}
+      <span>{temps(value)}</span>
       {fault && <Mark level={fault.level} word={false} />}
     </button>
   );

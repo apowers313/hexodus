@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { SCENARIOS } from '../fake/scenarios.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
 import { expect, holdMouse, keepStanding, test } from './setup.ts';
 
@@ -159,6 +160,7 @@ test('Temperatures shows every servo by color, number and sign', async ({ page, 
   await expect(page.locator('.armrow .said.caution')).toHaveText('56');
   const disc = (n: number) => page.locator('.heat .sv').filter({ has: page.getByText(String(n), { exact: true }) }).locator('.disc'); // prettier-ignore
   await expect(disc(5)).toHaveCSS('fill', 'rgb(44, 95, 168)');
+  await expect(disc(21)).toHaveCSS('fill', 'rgb(234, 203, 188)'); // one color is one temperature, whatever the servo may get
   await expect(disc(14)).toHaveCSS('fill', 'rgb(201, 32, 31)');
   await expect(button('Servo 5, left front hip, 20 C')).toBeVisible();
   await expect(button(/^Servo 21, elbow, 56 C/)).toBeVisible();
@@ -231,7 +233,7 @@ test('the meters of the computer: a few for everybody, the rest when asked for',
   await expect(page.getByText('Missed rounds')).toHaveCount(0);
   await page.getByRole('button', { name: /^Temperature/ }).click();
   await expect(page.getByRole('dialog')).toContainText('At 97 C it switches itself off.');
-  await expect(page.getByRole('dialog')).toContainText('Normal: 40 to 75 C');
+  await expect(page.getByRole('dialog')).toContainText('Normal: 40 C to 75 C');
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByText('More, for finding a fault').click();
   await expect(page.getByText('Missed rounds')).toBeVisible();
@@ -482,3 +484,63 @@ test('speed has one unit, and a position of the arm one name', async ({ page, op
   await expect(keys).toContainText('Fold');
   await expect(keys).not.toContainText('Carry');
 });
+
+/** Every number of degrees Celsius in sight that stands on no patch of its color. */
+const bare = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const [el, text] = [node.parentElement, node.textContent ?? ''];
+      // a number and its C may be two texts beside each other
+      if (!el?.checkVisibility() || el.closest('.sr, .temp, .templabel') || !/\d ?C\b/.test(el.textContent)) continue;
+      if (/\d ?C\b/.test(text) || [...el.childNodes].every((n) => n.nodeType === Node.TEXT_NODE)) found.push(text);
+    }
+    return found;
+  });
+test('every temperature stands on its color, on every screen and in every explanation', async ({ page, open, server }) => {
+  const { robot } = server;
+  let seen = 0;
+  const look = async (where: string) => {
+    expect.soft(await bare(page), where).toEqual([]);
+    seen += await page.locator('.temp, .templabel').filter({ visible: true }).count();
+  };
+  await open('/', 'warm');
+  await expect(page.locator('.msg .temp')).toHaveText('71 C');
+  await expect(page.locator('.msg .temp')).toHaveCSS('background-color', 'rgb(223, 109, 89)');
+  const screens = ['/', '/legs', '/arm', '/faults', '/log', '/sensors', '/computer', '/settings/rules', '/settings/check', '/settings/servos', '/drive']; // prettier-ignore
+  for (const state of ['warm', 'hot'])
+    for (const path of screens) {
+      SCENARIOS[state]?.(server);
+      await page.goto(server.url + path);
+      await expect(page.locator('.msg')).toBeVisible();
+      await expect(page.locator('main')).not.toContainText(/Measuring|Asking/);
+      if (path === '/computer') await page.getByText('More, for finding a fault').click();
+      await look(`${state} ${path}`);
+    }
+  // the bar that fills while the servo cools
+  SCENARIOS['hot']?.(server);
+  await page.goto(server.url + '/');
+  await page.getByRole('button', { name: 'Left front knee overheated Show details' }).click();
+  await expect(page.locator('.cool .temp')).toHaveText([/8\d C|7\d C/, '65 C']);
+  await look('the banner');
+  await page.goto(server.url + '/');
+  for (const value of await page.locator('.parts .val').all()) {
+    await value.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await look(`explanation of ${await value.textContent()}`);
+    await page.keyboard.press('Escape');
+  }
+  await page.getByRole('button', { name: 'Temperatures' }).click();
+  await expect(page.locator('.tempscale .temp')).toHaveText(['20 C', '35 C', '50 C', '65 C', '80 C']);
+  await look('the scale');
+  for (const [path, name] of [['/legs', /^Temperature: /], ['/computer', /^Temperature: /], ['/computer', /^Temperature by place/]] as const) {
+    await page.goto(server.url + path);
+    if (String(name).includes('place')) await page.getByText('More, for finding a fault').click();
+    await page.getByRole('button', { name }).click();
+    await expect(page.getByRole('dialog').locator('.temp').first()).toBeVisible();
+    await look(`explanation on ${path}`);
+  }
+  expect(seen).toBeGreaterThan(100);
+  expect(robot.status).not.toBe('moving');
+}); // prettier-ignore
