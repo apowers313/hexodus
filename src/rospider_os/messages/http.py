@@ -57,7 +57,8 @@ class SessionInfo(Message):
 
 class NetworkInfo(Message):
     name: Maybe[str] = None  # of the Wi-Fi network
-    signal: Maybe[int] = None  # dBm
+    signal: Maybe[int] = None  # dBm, as the Wi-Fi card receives the access point. Left out: no Wi-Fi
+    bars: Maybe[Annotated[int, Field(ge=1, le=4)]] = None  # the same in words: 1 weak, 2 fair, 3 good, 4 strong
     addresses: list[str]
 
 
@@ -132,6 +133,13 @@ class Meters(Message):
     sensors: dict[str, SensorMeters] = Field(default_factory=dict)  # imu: the motion sensor
     counters: dict[Code, int] = Field(default_factory=dict)  # those of GET state
     lost: dict[JointName, int] = Field(default_factory=dict)  # answers that a servo did not give, as in GET state
+
+
+class DisplayText(Request):
+    """POST display: the second line of the robot's small display, in place of its name and address."""
+
+    text: Annotated[str, Field(pattern=r"^[ -~]{0,18}$")]  # empty: ends the text before
+    seconds: Annotated[float, Field(gt=0, le=3600)] = 10  # then name and address return
 
 
 class ProgramKey(Message):

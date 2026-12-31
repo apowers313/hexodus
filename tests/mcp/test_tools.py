@@ -98,7 +98,8 @@ async def test_state(tools: Client, fake: FakeRobot) -> None:
     text = await call(tools, "get_state")
     assert "State: watching. Posture: lying. Motors: limp." in text
     assert "In control: nobody." in text
-    assert "11.4 V" in text
+    assert "about 48 percent, 11.4 V" in text
+    assert "Tilt of the body: 6 degrees forward, 3 degrees left." in text
     assert "too low to walk" in text
     fake.press_stop()
     await asyncio.sleep(0.2)  # the next state

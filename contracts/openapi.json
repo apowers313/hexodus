@@ -420,6 +420,46 @@
     ]
    }
   },
+  "/api/v1/display": {
+   "post": {
+    "summary": "Display",
+    "description": "Shows a text on the robot's small display for some seconds, in place of its name and address.",
+    "operationId": "display_api_v1_display_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DisplayText"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   }
+  },
   "/api/v1/stop": {
    "post": {
     "summary": "Stop",
@@ -823,6 +863,12 @@
       "type": "number",
       "title": "Judged"
      },
+     "charge": {
+      "type": "integer",
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Charge"
+     },
      "taken": {
       "type": "number",
       "minimum": 0.0,
@@ -1061,6 +1107,29 @@
      "reason"
     ],
     "title": "ControlEnd"
+   },
+   "DisplayText": {
+    "additionalProperties": false,
+    "description": "POST display: the second line of the robot's small display, in place of its name and address.",
+    "properties": {
+     "text": {
+      "pattern": "^[ -~]{0,18}$",
+      "title": "Text",
+      "type": "string"
+     },
+     "seconds": {
+      "default": 10,
+      "exclusiveMinimum": 0,
+      "maximum": 3600,
+      "title": "Seconds",
+      "type": "number"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "DisplayText",
+    "type": "object"
    },
    "ErrorBody": {
     "properties": {
@@ -1701,6 +1770,12 @@
      "signal": {
       "type": "integer",
       "title": "Signal"
+     },
+     "bars": {
+      "type": "integer",
+      "maximum": 4.0,
+      "minimum": 1.0,
+      "title": "Bars"
      },
      "addresses": {
       "items": {

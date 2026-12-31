@@ -26,6 +26,7 @@ from rospider_client.errors import (
 )
 from rospider_client.model import (
     Battery,
+    Computer,
     ControlEnd,
     Description,
     Event,
@@ -61,6 +62,7 @@ def __getattr__(name: str) -> Any:
 __all__ = [
     "Battery",
     "Camera",
+    "Computer",
     "ConnectionLost",
     "Control",
     "ControlEnd",

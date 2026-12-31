@@ -163,8 +163,21 @@ def imu(sample: Sequence[float]) -> Imu:
     return message
 
 
+def tilt(state: State) -> Imu | None:
+    """The newest sample with roll and pitch, as the guard works them out. The heading is not known."""
+    if state.tilt is None or not state.imu:
+        return None
+    message = imu(state.imu[-1])
+    (roll, pitch), turned = (angle / 2 for angle in state.tilt), message.orientation
+    turned.x, turned.y = math.sin(roll) * math.cos(pitch), math.cos(roll) * math.sin(pitch)
+    turned.z, turned.w = -math.sin(roll) * math.sin(pitch), math.cos(roll) * math.cos(pitch)
+    spread = math.radians(2) ** 2  # not measured
+    message.orientation_covariance = [spread, 0.0, 0.0, 0.0, spread, 0.0, 0.0, 0.0, 1e6]
+    return message
+
+
 def battery(state: State, is_battery: bool) -> BatteryState:
-    nan, voltage = math.nan, state.battery.voltage
+    nan, voltage, charge = math.nan, state.battery.voltage, state.battery.charge
     return BatteryState(
         voltage=nan if voltage is None else voltage,
         temperature=nan,
@@ -172,7 +185,7 @@ def battery(state: State, is_battery: bool) -> BatteryState:
         charge=nan,
         capacity=nan,
         design_capacity=nan,
-        percentage=nan,
+        percentage=nan if charge is None else charge / 100,  # ROS counts 0 to 1
         present=is_battery and voltage is not None,
     )
 

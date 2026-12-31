@@ -132,6 +132,7 @@ class Bridge:
         self._commanded = make(JointState, "commanded_joint_states", reliable(5))
         self._commanded_pose = make(PoseStamped, "commanded_pose", reliable(1, kept=True))
         self._imu = make(Imu, "imu/data_raw", reliable(10))
+        self._tilt = make(Imu, "imu/data", reliable(5))
         self._battery_state = make(BatteryState, "battery_state", reliable(1, kept=True))
         self._odom = make(Odometry, "odom", reliable(5))
         self._tf = make(TFMessage, "/tf", reliable(100))
@@ -304,6 +305,8 @@ class Bridge:
             self._send(self._commanded_pose, convert.commanded_pose(pose), state.now, "")
         for sample in state.imu:
             self._send(self._imu, convert.imu(sample), sample[0], self._imu_frame)
+        if tilt := convert.tilt(state):
+            self._send(self._tilt, tilt, state.imu[-1][0], self._imu_frame)
         self._walked.add(state)
         odometry = self._walked.odometry(self._prefix + "odom", self._prefix + "base_link")
         odometry.header.stamp = self._wall(state.now)

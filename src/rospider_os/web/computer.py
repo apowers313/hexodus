@@ -89,12 +89,20 @@ def _signal(interface: str) -> int | None:
     return None
 
 
+def bars(signal: int) -> int:
+    """1 weak, 2 fair, 3 good, 4 strong."""
+    # From -67 dBm on makers of access points promise calls without gaps, under -75 much gets lost. # not measured
+    return 1 + sum(signal >= limit for limit in (-75, -67, -60))
+
+
 def network() -> NetworkInfo:
     found = addresses()
     wifi = next((name for name in found if _wifi_name(name)), None)
+    signal = _signal(wifi) if wifi else None
     return NetworkInfo(
         name=_wifi_name(wifi) if wifi else None,
-        signal=_signal(wifi) if wifi else None,
+        signal=signal,
+        bars=None if signal is None else bars(signal),
         addresses=list(found.values()),
     )
 

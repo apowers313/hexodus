@@ -166,6 +166,9 @@ json Core::state(Time now) {
     state["battery"]["voltage"] = r3(*volts);
     state["battery"]["taken"] = r3(health_.battery.taken());
     if (const auto judged = health_.battery.judged(now)) state["battery"]["judged"] = r3(*judged);
+    // 0 is where the robot lay down for it and will not stand up, and nothing else.
+    if (const auto charge = health_.battery.charge(now); charge)
+      state["battery"]["charge"] = locked_battery_ ? 0 : *charge;
   }
   if (armed_) {
     json pose = json::object();

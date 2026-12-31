@@ -11,8 +11,10 @@ namespace {
 
 constexpr double kGravitySeconds = 0.5;  // how slowly gravity corrects the turn rates
 constexpr double kJudgeSeconds = 10;     // battery (10.4)
-constexpr double kHoldSettles = 0.2;     // s after a first target in which "limp" is an old answer
-constexpr double kLostFor = 1;           // s without any answer about a servo, after which each more counts as silence
+constexpr double kChargeSeconds = 120;  // how slowly the charge follows: a battery needs minutes to recover from a load
+constexpr double kChargeSteps = 0.75;   // percent it must have moved, so that the number does not flicker
+constexpr double kHoldSettles = 0.2;    // s after a first target in which "limp" is an old answer
+constexpr double kLostFor = 1;          // s without any answer about a servo, after which each more counts as silence
 constexpr std::size_t kMostReadings = 32;  // more never fit into a round
 
 using Vector = std::array<double, 3>;
@@ -82,10 +84,37 @@ std::array<double, 2> Tilt::roll_pitch() const {
 
 double Tilt::angle() const { return up_ ? std::acos(std::clamp((*up_)[2], -1.0, 1.0)) : 0; }
 
-void Battery::add(double volts, Time taken) {
+void Battery::add(double volts, Time taken, double drop) {
+  if (!table_.empty()) {
+    const double seconds = readings_ == 0 ? 0 : taken - this->taken();
+    ++readings_;
+    // At first the plain mean of all, so that the first number is right at once.
+    const double weight = std::clamp(seconds / (kChargeSeconds + seconds), 1.0 / readings_, 1.0);
+    rest_ += weight * (volts + drop - rest_);
+    const double percent = percent_at_rest();
+    if (!shown_ || std::abs(percent - *shown_) >= kChargeSteps)
+      shown_ = std::max(1, static_cast<int>(std::lround(percent)));
+  }
   samples_.emplace_back(taken, volts);
   while (taken - samples_.front().first > kJudgeSeconds + 0.5) samples_.pop_front();
 }
+
+void Battery::clear() {
+  samples_.clear();
+  readings_ = 0;
+  shown_.reset();
+}
+
+double Battery::percent_at_rest() const {
+  const auto above = std::ranges::upper_bound(table_, rest_, {}, &std::pair<double, double>::first);
+  if (above == table_.begin()) return table_.front().second;
+  if (above == table_.end()) return table_.back().second;
+  const auto& [low, from] = *std::prev(above);
+  const auto& [high, to] = *above;
+  return from + (to - from) * (rest_ - low) / (high - low);
+}
+
+std::optional<int> Battery::charge(Time now) const { return judged(now) ? shown_ : std::nullopt; }
 
 std::optional<double> Battery::voltage() const {
   if (samples_.empty()) return std::nullopt;
@@ -101,6 +130,7 @@ std::optional<double> Battery::judged(Time now) const {
 
 Health::Health(const Robot& robot)
     : tilt(robot),
+      battery(robot.power),
       robot_(robot),
       joints_(robot.joints.size()),
       errors_(robot.joints.size()),

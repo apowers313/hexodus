@@ -45,6 +45,16 @@ class Description:                                   # GET robot
 @dataclass(frozen=True)
 class Battery:
     voltage: float | None                            # None: not known
+    charge: float | None                             # percent, about; 0: it had to lie down. None: not known, or no battery
+@dataclass(frozen=True)
+class Computer:                                      # the one in the robot. None: not known
+    temperature: float | None                        # degrees Celsius
+    load: float                                      # 0 to 1
+    memory: tuple[float, float]                      # bytes: free, all
+    storage: tuple[float, float]
+    wifi: str | None                                 # name of the network
+    signal: float | None                             # dBm
+    bars: int | None                                 # the signal in words: 1 weak, 2 fair, 3 good, 4 strong
 @dataclass(frozen=True)
 class Joints:                                        # arrays in the order of Description.joints; nan: not known
     commanded: Floats
@@ -161,6 +171,8 @@ class Robot:
     def events(self) -> Iterator[Event]: ...                         # from now on; none skipped
     def sensor(self, name: str) -> Sensor: ...
     def meters(self) -> Mapping[str, Any]: ...                       # GET meters: for finding a fault; docs/reference/web.md
+    def computer(self) -> Computer: ...                              # not for the assistant's key
+    def display(self, text: str, seconds: float = 10) -> None: ...   # up to 18 plain characters on the small display. "" ends it
     def now(self) -> float: ...                                      # the robot's clock; on the robot equal to time.monotonic()
     def stop(self, reason: str = "") -> None: ...                    # returns when latched, not when at rest; needs no control; from any thread
     # Takes control. Raises HeldByOther; Stopped; Refused, code busy, while the robot settles or lies down, as it does 10 s after the last program ended

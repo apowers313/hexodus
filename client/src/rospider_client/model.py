@@ -56,6 +56,20 @@ class Description:
 @dataclass(frozen=True)
 class Battery:
     voltage: float | None  # None: not known
+    charge: float | None  # percent, about; 0: it had to lie down. None: not known, or no battery
+
+
+@dataclass(frozen=True)
+class Computer:
+    """The computer in the robot. None: not known."""
+
+    temperature: float | None  # degrees Celsius
+    load: float  # 0 to 1
+    memory: tuple[float, float]  # bytes: free, all
+    storage: tuple[float, float]
+    wifi: str | None  # name of the network
+    signal: float | None  # dBm
+    bars: int | None  # the signal in words: 1 weak, 2 fair, 3 good, 4 strong
 
 
 @dataclass(frozen=True, eq=False)
@@ -183,9 +197,17 @@ def state(data: Mapping[str, Any]) -> State:
         velocity=Velocity(*(wish["velocity"] if wish else (0.0, 0.0, 0.0))),
         moved=(data["moved"][0], data["moved"][1], data["moved"][2]),
         gripped=data["gripped"],
-        battery=Battery(data["battery"].get("voltage")),
+        battery=Battery(data["battery"].get("voltage"), data["battery"].get("charge")),
         joints=Joints(*(_floats(data[k]) for k in ("commanded", "measured", "taken", "temperature", "voltage"))),
         imu=Imu(imu[:, 0], imu[:, 1:4], imu[:, 4:7]),
+    )
+
+
+def computer(data: Mapping[str, Any]) -> Computer:
+    network = data.get("network", {})
+    used = (data["memory"][0], data["memory"][1]), (data["storage"][0], data["storage"][1])
+    return Computer(
+        data.get("temperature"), data["load"], *used, network.get("name"), network.get("signal"), network.get("bars")
     )
 
 

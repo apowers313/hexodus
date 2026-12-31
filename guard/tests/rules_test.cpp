@@ -144,6 +144,9 @@ TEST_CASE("the battery is judged over 10 s: below 10.0 V no new walking, below 9
   keep_for(world, world.page, 12);
   CHECK(world.status() == "ready");
   CHECK_FALSE(warns(world.page, "battery_low"));
+  const auto charge = [&] { return world.page.state()["battery"].value("charge", -1); };
+  CHECK(charge() > 40);
+  CHECK(charge() < 60);
 
   world.board.volts = 9.9;
   keep_for(world, world.page, 14);
@@ -157,14 +160,33 @@ TEST_CASE("the battery is judged over 10 s: below 10.0 V no new walking, below 9
   REQUIRE(world.until([&] { return world.status() == "watching"; }));
   CHECK(world.page.state()["force"] == "limp");
   CHECK(warns(world.page, "battery_empty"));
+  CHECK(charge() == 0);  // where it must lie down, whatever the voltage does then
   world.board.volts = 11.0;
   world.run(15);
+  CHECK(charge() == 0);
   world.page.lease.clear();
   world.page.take();
   CHECK(world.page.ask({{"t", "arm"}})["error"] == "locked_battery");
   world.board.volts = 11.2;
   keep_for(world, world.page, 15);
   world.page.arm();
+  CHECK(charge() > 0);
+}
+
+TEST_CASE("the charge is not known without servo supply, nor on a bench supply") {
+  json settings = test_settings();
+  bool bench = false;
+  SUBCASE("battery") {}
+  SUBCASE("bench supply") { bench = true; }
+  if (bench) settings["owner"]["power"] = "bench";
+  World world(test_robot(), settings);
+  world.start();
+  TestClient page = world.new_page();
+  world.run(12);
+  CHECK(page.state()["battery"].contains("charge") == !bench);
+  world.board.power = Supply::off;
+  world.run(3);
+  CHECK_FALSE(page.state()["battery"].contains("charge"));
 }
 
 TEST_CASE("a flat battery while lying: sound and warning after 5 minutes; never with a bench supply") {

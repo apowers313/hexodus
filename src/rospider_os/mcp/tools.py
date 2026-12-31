@@ -203,14 +203,19 @@ def _last_stop(stop: Event, now: float, latched: bool) -> str:
 
 
 def _describe(state: State) -> str:
-    volts = state.battery.voltage
+    volts, charge = state.battery.voltage, state.battery.charge
+    about = "" if charge is None else f"about {charge:.0f} percent, "
     lines = [
         f"State: {state.status.replace('_', ' ')}. Posture: {state.posture.replace('_', ' ')}. "
         f"Motors: {state.force.replace('_', ' ')}.",
         f"In control: {_who(state.holder)}.",
-        "Battery: not known." if volts is None else f"Battery: {volts:.1f} V.",
+        "Battery: not known." if volts is None else f"Battery: {about}{volts:.1f} V.",
         *(f"Warning{f' about {w.part}' if w.part else ''}: {WARNINGS.get(w.code, w.code)}" for w in state.warnings),
     ]
+    if state.tilt:
+        roll, pitch = (round(math.degrees(angle)) for angle in state.tilt)
+        side, way = "right" if roll > 0 else "left", "forward" if pitch > 0 else "back"
+        lines.append(f"Tilt of the body: {abs(pitch)} degrees {way}, {abs(roll)} degrees {side}.")
     for code in dict.fromkeys(state.cannot.values()):
         names = [ACTIONS[action] for action, why in state.cannot.items() if why == code and action in ACTIONS]
         if names:
@@ -274,7 +279,7 @@ def make_server() -> MCPServer[None]:
 
     @server.tool(annotations=READS)
     async def get_state() -> str:
-        """What the robot does, who is in control, battery, warnings, and the last stop."""
+        """What the robot does, who is in control, battery, tilt, warnings, and the last stop."""
         return await run(session.get_state)
 
     @server.tool(annotations=READS)

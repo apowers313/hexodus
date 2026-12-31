@@ -241,6 +241,8 @@ class Permission(Message):
 class Battery(Message):
     voltage: Maybe[float] = None
     judged: Maybe[float] = None  # mean of the last 10 s, which the rules use
+    # percent, about, worked out from the voltage it would have without load. 0: it had to lie down. Left out: not known
+    charge: Maybe[Annotated[int, Field(ge=0, le=100)]] = None
     taken: Maybe[Seconds] = None
 
 
