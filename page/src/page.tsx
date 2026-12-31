@@ -122,7 +122,7 @@ function Screen({ path }: { path: string }) {
     case 'camera':
       return <Camera />;
     case 'limb':
-      return <Limb />;
+      return <Limb joint={rest} />;
     case 'legs':
       return <Legs joint={rest} />;
     case 'lidar':

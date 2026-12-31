@@ -652,7 +652,7 @@ that people do not learn to ignore the place. It shows one thing, the highest of
 - **Changing screens never moves the robot and never gives or takes control.** Leaving Drive while
   an arrow is pressed counts as letting go.
 - **Landmarks and headings** mark the bar, the navigation and the content. The body drawing is
-  one stop of the Tab order, inside which the arrow keys move from part to part.
+  one stop of the Tab order. Inside it Up and Down go from part to part, Left and Right also to each servo.
 
 ## 9. The main screens
 
@@ -674,9 +674,17 @@ rail at the left and the screen's own content, which scrolls, in two columns or 
 
 Purpose: answer "is everything all right, and what can I do now" with no click.
 
-- **The body is the center of the screen**: a flat top-down drawing made from the positions in the
-  robot's description. Every part is a real button, so it works with a screen reader. A part with
-  a fault carries the mark of its level; nothing else is written on it.
+- **The body is the center of the screen**: a flat top-down drawing in which everything stands where
+  `robot.urdf` has it. Every part and every servo of a leg is a real button, so it works with a screen
+  reader. A servo is a circle with its number, the one by which it is called on the bus, dark while its
+  motor holds. The circles lie above the deck, because the hips sit partly under it. A part with a fault
+  carries the mark of its level; nothing else is written on it.
+- **From above the legs do not follow the measured angles.** Every leg joint is drawn at 0, the middle of
+  its servo, as in the drawings of the specification. The standing robot differs from it by 7 degrees at the
+  corner hips. Measured angles would hide servos just when somebody looks for one: on a robot that
+  lies down each knee is above the leg's second servo. Buttons would also move under the mouse.
+- The arm is one part here, in the pose it is carried in: from above two of its servos lie exactly over
+  each other. Its servos are drawn from the side, on its own screen.
 - **One card shows the action that works now**, never a list of steps:
 
 | The robot | The card |
@@ -851,6 +859,10 @@ same page, because the camera shows what the gripper reaches for.
 The drawing, poses and gripper are in the main pane, and the camera tile and the joints in the side
 pane, all on screen together.
 
+- **The drawing follows the measured angles.** It looks at right angles to where the arm reaches: when the base
+  turns, the robot below it turns in the picture, and the word at the right end says where the arm points. So the six
+  servos stay apart in every named pose. Each is a button with its number, as on Legs.
+- The table and the details of a servo are those of Legs (9.7).
 - A pose button moves the limb only while it is pressed, and the drawing shows where it will end
   up. In "Step" one click on a pose moves a bounded part of the way, and one click on a joint button
   moves it 2 degrees. The choice applies to the whole page.
@@ -892,7 +904,7 @@ SERVOS   Show: legs v   Sort: nearest its limit v
 -----------------------------------------------------
  Servo 7, left front knee
  58 C     11.3 V
- Commanded 512    Measured 510
+ Commanded 512    Measured 510    Motor On
  +---------------------------------------------------+
  | Temperature, last 10 min. Lines at 70 and 80 C.   |
  +---------------------------------------------------+
@@ -903,6 +915,8 @@ SERVOS   Show: legs v   Sort: nearest its limit v
 
 A chart first asks the robot for what its record holds, then goes live, and says so in its
 explanation. It is not empty after a reload, and the rise that caused a fault is on it.
+
+The load is not shown: these servos do not tell it.
 
 A servo of the limb or the gripper also has "Move" with its two direction buttons. The joints of a leg
 move only by walking.
@@ -1306,8 +1320,8 @@ values.
 | tilted before, and the tilt sensor fell silent | red: "Stopped: robot was tilted" | "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level." | Clear stop; Hold to lie down; Turn off motors... |
 | servo check failed | red: "Stopped: servo 7 didn't respond" | "Check servo 7, then clear the stop." | Clear stop; View servo; Hold to lie down; Turn off motors... |
 | a leg failed | red: "Stopped: right middle leg failed" | "The robot is standing on five legs and may fall." Once lying: "Check the right middle leg before standing up." | Hold to lie down. Once lying: Clear stop; View leg |
-| a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Something may be pressing against it. Move the robot free, then clear the stop." | Clear stop; View leg; Hold to lie down; Turn off motors... |
-| a servo is silent | red: "Stopped: left middle hip isn't responding" | "Check the cable of that leg." | Hold to lie down; View leg |
+| a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Something may be pressing against servo 14. Move the robot free, then clear the stop." | Clear stop; View leg; Hold to lie down; Turn off motors... |
+| a servo is silent | red: "Stopped: left middle hip isn't responding" | "Check the cable of servo 11." | Hold to lie down; View leg |
 
 - The page says "Stopped" only after the robot has confirmed it. The red banner never contains that
   word, and differs in color, shape and sound.

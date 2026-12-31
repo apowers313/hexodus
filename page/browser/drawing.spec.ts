@@ -1,0 +1,75 @@
+// Every servo of the drawings can be seen, clicked and reached with the keys, and shows itself in detail.
+import { expect, keepStanding, test } from './setup.ts';
+
+for (const [screen, group, first, last] of [
+  ['/legs', 'The robot from above', 1, 18],
+  ['/limb', 'The arm from the side', 19, 24],
+] as const)
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 720],
+  ] as const)
+    test(`${screen}: a click on each servo selects just that one, at ${width} x ${height}`, async ({ page, open }) => {
+      await page.setViewportSize({ width, height });
+      await open(screen, 'standing');
+      await keepStanding(page);
+      const drawing = page.getByRole('group', { name: group });
+      for (let n = first; n <= last; n++) {
+        const servo = drawing.getByRole('button', { name: new RegExp(`^Servo ${n},`) });
+        const box = await servo.boundingBox();
+        if (!box) throw new Error(`servo ${n} is not drawn`);
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
+        // in the middle and near the rim, where a neighbor may be close
+        for (const [x, y] of [
+          [0.5, 0.5],
+          [0.2, 0.5],
+          [0.8, 0.5],
+          [0.5, 0.2],
+          [0.5, 0.8],
+        ] as const) {
+          await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+          await expect(page.getByRole('heading', { name: new RegExp(`^Servo ${n},`) })).toBeVisible();
+        }
+        await expect(servo).toHaveAttribute('aria-current', 'true');
+        await expect(page.locator('.cell[aria-current]')).toHaveAccessibleName(new RegExp(`, servo ${n},`));
+      }
+    });
+
+test('the arrow keys reach every part and every servo', async ({ page, open }) => {
+  await open('/legs/lf_hip', 'lying');
+  const now = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+  await page
+    .getByRole('group', { name: 'The robot from above' })
+    .getByRole('button', { name: 'Left front leg' })
+    .focus();
+  const reached = new Set<string>();
+  for (let i = 0; i < 27; i++) {
+    reached.add((await now()) ?? '');
+    await page.keyboard.press('ArrowRight');
+  }
+  expect([...reached].filter((name) => name.startsWith('Servo '))).toHaveLength(18);
+  expect([...reached].filter((name) => !name.startsWith('Servo ') && name.endsWith(' leg'))).toHaveLength(6);
+  expect([...reached].slice(-3)).toEqual(['Lidar', 'Arm', 'Camera']);
+  expect(await now()).toBe('Left front leg');
+  await page.keyboard.press('ArrowDown'); // the next part, not the next servo
+  expect(await now()).toBe('Left middle leg');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Servo 3, left front upper leg' })).toBeVisible();
+});
+
+test('the servos of the arm stay apart when its base has turned, and the picture says where it points', async ({
+  page,
+  open,
+  server,
+}) => {
+  const { robot } = server;
+  await open('/limb', 'lying');
+  await expect(page.locator('.side .way')).toHaveText('Front');
+  robot.measured[robot.index('limb_yaw')] = Math.PI / 2;
+  await expect(page.locator('.side .way')).toHaveText('Left');
+  await page.getByRole('button', { name: 'Servo 24, gripper' }).click();
+  await expect(page.getByRole('heading', { name: 'Servo 24, gripper' })).toBeVisible();
+});

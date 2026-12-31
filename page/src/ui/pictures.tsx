@@ -12,10 +12,11 @@ import type { RobotInfo } from '../contract/http.ts';
 import type { Path } from '../robot/live.ts';
 import { measured } from '../robot/moves.ts';
 import { depthAt, feed, type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
+import { fromAbove } from '../robot/drawing.ts';
 import { inward, place, type Shape, type Vec } from '../robot/shape.ts';
 import { blind, whyNothing } from '../robot/words.ts';
 import { type App, pictureEvery, useApp, useFeed } from './app.ts';
-import { legsOf, outlinePath } from './body.tsx';
+import { outlinePath } from './body.tsx';
 import { Button } from './buttons.tsx';
 
 /** live: fresh; paused: its last item is shown with its age; none: there is nothing to show. */
@@ -292,7 +293,7 @@ interface AroundProps {
   steer?: { start: (el: HTMLElement, path: Path) => boolean; turn: (path: Path) => void; hint: boolean };
 }
 export function AroundPicture({ reading, zoom = 1, steer }: AroundProps) {
-  const { info, view } = useApp();
+  const { info, shape, view } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const drawing = useRef<SVGSVGElement>(null);
   const from = useRef<{ x: number; y: number; going: boolean } | null>(null);
@@ -395,8 +396,11 @@ export function AroundPicture({ reading, zoom = 1, steer }: AroundProps) {
             <ScanPoints points={scan.points} item={reading.item} />
           </g>
           <g transform={`scale(${METER / 1000})`} className="me">
-            {legsOf(info, 1000).map((l) => (
-              <path key={l.slot} d="M0 0H130" transform={`translate(${l.x} ${l.y}) rotate(${l.angle})`} />
+            {(shape ? fromAbove(info, shape).legs : []).map(({ slot, spots: [hip], foot }) => (
+              <path
+                key={slot}
+                d={`M${(hip?.at ?? foot).map((v) => v * 1000).join(' ')}L${foot.map((v) => v * 1000).join(' ')}`}
+              />
             ))}
             <path d={outlinePath(info, 1000)} />
           </g>

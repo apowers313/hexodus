@@ -580,14 +580,19 @@ main:focus {
   font-size: 14px;
 }
 
-/* ---------- body drawing ---------- */
-.bodybox {
+/* ---------- the robot from above, and its arm from the side ---------- */
+.bodybox,
+.sidebox {
   position: relative;
-  aspect-ratio: 500 / 344;
+  aspect-ratio: 500 / 412;
   width: 100%;
   margin: auto;
 }
-.bodybox > svg {
+.sidebox {
+  aspect-ratio: 5 / 4;
+}
+.bodybox > svg,
+.sidebox > svg {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -597,6 +602,7 @@ main:focus {
   height: 100%;
   display: block;
   stroke-linejoin: round;
+  stroke-linecap: round;
   stroke: var(--metal-line);
   stroke-width: 1.4;
 }
@@ -604,50 +610,35 @@ main:focus {
   fill: var(--metal);
   stroke-width: 2;
 }
-.plate {
-  fill: var(--metal2);
-}
-.vents {
+.bone,
+.bone2,
+.jaws {
   fill: none;
-  stroke-width: 2.4;
-  stroke-linecap: round;
+  stroke: var(--metal-line);
+  stroke-width: 15;
 }
-.hole {
-  fill: var(--panel);
+.bone2 {
+  stroke: var(--metal2);
+  stroke-width: 12;
 }
-.link {
-  fill: var(--metal2);
+.jaws {
+  stroke-width: 5;
 }
 .foot {
-  fill: var(--metal-line);
-}
-.sv rect {
-  fill: var(--panel);
-}
-.sv circle {
-  fill: var(--panel);
-}
-.sv.on rect {
-  fill: var(--metal-line);
-}
-.sv.on circle {
-  fill: var(--metal);
+  fill: var(--metal2);
 }
 .lid {
   fill: var(--metal-line);
 }
-.lid2 {
-  fill: var(--metal2);
-}
-.tick {
-  stroke: var(--metal);
-  stroke-width: 3;
-}
+.lid2,
 .turn {
   fill: var(--metal2);
 }
-.jaw {
-  fill: var(--metal2);
+.turn.bad {
+  fill: var(--amber);
+}
+.turn.warning {
+  fill: var(--red);
 }
 .cbody {
   fill: var(--ink);
@@ -655,24 +646,83 @@ main:focus {
 .lens {
   fill: var(--wash);
 }
-.sv.bad rect {
-  fill: var(--amber) !important;
-  stroke: var(--ink);
-  stroke-width: 3.5;
-}
-.sv.bad.warning rect {
-  fill: var(--red) !important;
-}
-.sv.bad circle {
-  fill: var(--panel) !important;
-}
-.part.lit > *:not(.tick) {
+.part.lit > *:not(.bone2) {
   stroke: var(--accent);
+}
+.part.lit > *:not(.bone):not(.bone2) {
   stroke-width: 4.5;
 }
-.part.lit .sv > * {
-  stroke: var(--accent);
+/* a servo: light while its motor is off, dark while it holds */
+.sv .disc {
+  fill: var(--panel);
+  stroke: var(--metal-line);
+  stroke-width: 2.5;
+}
+.sv text {
+  fill: var(--ink);
+  stroke: none;
+  font-size: 15px;
+  font-weight: 700;
+}
+.sv.on .disc {
+  fill: var(--metal-line);
+  stroke: var(--panel);
+}
+.sv.on > text {
+  fill: var(--panel);
+}
+.sv.bad .disc {
+  fill: var(--amber);
+  stroke: var(--ink);
+}
+.sv.bad > text {
+  fill: #000;
+}
+.sv.bad.warning .disc {
+  fill: var(--red);
+}
+.sv.bad.warning > text {
+  fill: #fff;
+}
+.sv.unknown .disc {
+  stroke-dasharray: 4 3;
+}
+/* on any color */
+.sv.colored > text {
+  fill: #000;
+  stroke: #fff;
   stroke-width: 3;
+  paint-order: stroke;
+}
+.sv .ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 5;
+}
+.sv .said text {
+  font-size: 15px;
+  stroke: var(--panel);
+  stroke-width: 3;
+  paint-order: stroke;
+}
+.sv .said.caution text,
+.sv .said.warning text {
+  stroke: none;
+}
+.said path {
+  stroke: none;
+}
+.said.caution path {
+  fill: var(--amber);
+}
+.sv .said.caution text {
+  fill: #000;
+}
+.said.warning path {
+  fill: var(--red);
+}
+.sv .said.warning text {
+  fill: #fff;
 }
 .here {
   fill: var(--accent);
@@ -680,6 +730,7 @@ main:focus {
   stroke-width: 4;
 }
 .leaders {
+  fill: none;
   stroke-width: 1.2;
   stroke: var(--soft);
 }
@@ -690,6 +741,18 @@ main:focus {
 .hit:focus-visible {
   outline-offset: -2px;
 }
+.hit.servo {
+  aspect-ratio: 1;
+  min-width: 24px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.hit.servo:hover {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.hit.servo:focus-visible {
+  outline-offset: 2px;
+}
 .lab {
   position: absolute;
   font-size: 14px;
@@ -697,46 +760,8 @@ main:focus {
   white-space: nowrap;
   font-weight: 500;
 }
-/* leg names stand at their own foot: beside the front and rear feet, under the middle ones */
-.h-left-front .lab,
-.h-left-rear .lab {
-  left: 0;
-  width: 40%;
-  text-align: right;
-}
-.h-right-front .lab,
-.h-right-rear .lab {
-  left: 60%;
-  width: 40%;
-}
-.h-left-front .lab,
-.h-right-front .lab {
-  top: calc(11.6% - 8px);
-}
-.h-left-rear .lab,
-.h-right-rear .lab {
-  bottom: calc(11.6% - 8px);
-}
-.h-left-middle .lab {
-  left: 2px;
-  top: calc(50% + 14px);
-}
-.h-right-middle .lab {
-  right: 2px;
-  top: calc(50% + 14px);
-  text-align: right;
-}
-.h-lidar .lab {
-  left: 0;
-  right: 0;
-  top: 34%;
-  text-align: center;
-}
-.h-limb .lab {
-  top: 16%;
-}
-.h-camera .lab {
-  top: 13%;
+.lab.ends {
+  transform: translateX(-100%);
 }
 .lvl {
   display: inline-flex;
@@ -1254,10 +1279,6 @@ input {
 .lab .lvl {
   width: max-content;
 }
-.h-left-front .lab .lvl,
-.h-left-rear .lab .lvl {
-  margin-left: auto;
-}
 
 .parts li {
   gap: 8px;
@@ -1699,9 +1720,11 @@ td .mvs {
 .ctlrow b {
   display: block;
 }
-.limbpic,
 .campic {
   height: 280px;
+}
+.limbpic,
+.campic {
   border-radius: 8px;
   overflow: hidden;
 }
@@ -1709,7 +1732,7 @@ td .mvs {
   background: var(--panel);
   border: 1px solid var(--line);
 }
-.limbpic svg {
+.limbpic .side {
   width: 100%;
   height: 100%;
   display: block;
@@ -1725,40 +1748,36 @@ td .mvs {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.arm path {
-  fill: none;
-  stroke-linecap: round;
+.side {
   stroke-linejoin: round;
+  stroke-linecap: round;
 }
-.arm .bone {
-  stroke: var(--metal-line);
+.side .bone {
   stroke-width: 17;
 }
-.arm .bone2 {
-  stroke: var(--metal2);
+.side .bone2 {
   stroke-width: 13;
 }
-.arm circle {
-  fill: var(--panel);
+.trunk,
+.post {
+  fill: var(--metal2);
   stroke: var(--metal-line);
-  stroke-width: 4;
+  stroke-width: 2;
 }
-.arm .grip {
-  stroke: var(--metal-line);
-  stroke-width: 5;
-}
-.arm .eye {
+
+.eye {
   fill: var(--ink);
 }
-.ghost path {
+.ghost {
   fill: none;
   stroke: var(--accent);
   stroke-width: 4;
   stroke-dasharray: 7 6;
   stroke-linejoin: round;
 }
-.limbpic text {
+.side .way {
   fill: var(--soft);
+  font-size: 20px;
 }
 .tablebox {
   border: 1px solid var(--line);
@@ -1798,6 +1817,8 @@ td.act {
   white-space: normal;
 }
 .cell {
+  display: inline-flex;
+  align-items: center;
   min-width: 68px;
   min-height: 44px;
   margin-left: -10px;
@@ -1812,13 +1833,22 @@ td.act {
   color: var(--on-accent);
   font-weight: 600;
 }
+/* the number of a servo, round as in the drawings */
+.no {
+  display: inline-grid;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  font-style: normal;
+}
 .cell .lvl {
   margin-left: 5px;
   padding: 2px 4px;
-}
-.sv.sel rect {
-  stroke: var(--accent);
-  stroke-width: 5;
 }
 .figs {
   display: flex;
@@ -2197,7 +2227,7 @@ td.act {
 }
 .zeropic {
   width: min(420px, 100%);
-  aspect-ratio: 500 / 344;
+  aspect-ratio: 500 / 412;
 }
 .calib .tablebox {
   width: 100%;

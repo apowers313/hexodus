@@ -4,16 +4,19 @@ import { angle, atLimit, measured, poseNow, toPose, turnJoint } from '../robot/m
 import { bodyUnknown, deg, isDown, readable, upper } from '../robot/words.ts';
 import { ready, slow, useApp } from '../ui/app.ts';
 import { MotorsOffButton, NextStep } from '../ui/banner.tsx';
-import { LimbDrawing } from '../ui/body.tsx';
-import { Mark, Move, Seg } from '../ui/buttons.tsx';
+import { LimbPicture } from '../ui/body.tsx';
+import { Move, Seg } from '../ui/buttons.tsx';
 import { cameraOf, CameraTile } from '../ui/pictures.tsx';
-import { heatText, limbOf } from '../ui/values.tsx';
+import { ServoCard, ServoCell } from '../ui/servo.tsx';
+import { limbOf } from '../ui/values.tsx';
 
-export function Limb() {
+export function Limb({ joint: wanted }: { joint: string }) {
   const app = useApp();
   const { info, view, state, live, choices, choose, faultList } = app;
   const go = ready(app, 'joints') && !slow(view);
   const limb = limbOf(app);
+  const named = (name: string | undefined) => limb.find((l) => l.joint.name === name);
+  const shown = named(wanted) ?? named(faultList.flatMap((f) => f.parts).find(named)) ?? limb[0];
   const now = () => live.get().state;
   const target = view.motion?.kind.startsWith('pose:') ? view.motion.kind.slice(5) : undefined;
   const here = poseNow(info, state);
@@ -43,7 +46,7 @@ export function Limb() {
           {bodyUnknown(view) ? (
             <p className="noscan">No data</p>
           ) : (
-            <LimbDrawing angles={measured(info, state)} target={target} />
+            <LimbPicture angles={measured(info, state)} target={target} selected={shown?.joint.name} />
           )}
         </div>
         {go ? (
@@ -105,7 +108,7 @@ export function Limb() {
                 {go && <th />}
                 <th>Angle</th>
                 {go && <th />}
-                <th>Temperature</th>
+                <th>Servo</th>
               </tr>
             </thead>
             <tbody>
@@ -121,7 +124,6 @@ export function Limb() {
                     : `At its limit, ${at === undefined ? '?' : deg(at)} deg`;
                   return turn(joint, way, upper(word), `${joint.title}, ${word}`, stop);
                 };
-                const fault = faultList.find((f) => f.parts.includes(joint.name));
                 return (
                   <tr key={joint.name}>
                     <td>{joint.title}</td>
@@ -135,7 +137,7 @@ export function Limb() {
                     </td>
                     {go && <td className="act">{button(two)}</td>}
                     <td>
-                      {heatText(app, i)} {fault && !bodyUnknown(view) && <Mark level={fault.level} />}
+                      <ServoCell joint={joint} i={i} selected={joint === shown?.joint} />
                     </td>
                   </tr>
                 );
@@ -143,6 +145,7 @@ export function Limb() {
             </tbody>
           </table>
         </div>
+        {shown && <ServoCard joint={shown.joint} i={shown.i} />}
       </div>
     </div>
   );
