@@ -136,6 +136,8 @@ class Media:
                     self._finish(path)
             except OSError as error:
                 log.warning("%s could not be repaired: %s", path.name, error.strerror)
+            except Exception:  # one strange file never keeps the others, or the recorder, from working
+                log.exception("%s could not be repaired", path.name)
 
     def _finish(self, path: Path) -> None:
         try:
@@ -180,6 +182,11 @@ class Media:
                 file.flush()
                 os.fsync(file.fileno())
             new.replace(path)
+            folder = os.open(self._folder, os.O_RDONLY)
+            try:
+                os.fsync(folder)  # its name too: "saved" holds although the robot is switched off at once
+            finally:
+                os.close(folder)
         except OSError:
             new.unlink(missing_ok=True)
             raise
@@ -309,13 +316,13 @@ class Media:
         try:
             while True:
                 if answer:
-                    begun = clock.now()
                     at = max(round((answer.item.taken - start) * 1000), 0)
                     if waiting and at - waiting[0].at >= CLUSTER * 1000:
                         await asyncio.to_thread(_append, video.path, waiting.copy())
                         waiting.clear()
                         if await asyncio.to_thread(self._room) <= 0:
                             return "no_space"
+                    begun = clock.now()
                     if data := await first.encoder.turn(answer.data[0], at, not waiting):
                         waiting.append(webm.Picture(at, data))
                     took = clock.now() - begun

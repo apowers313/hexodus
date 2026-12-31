@@ -1,8 +1,10 @@
 // rospider-video: turns JPEG pictures into VP8 video, one for one. The recorder starts it for each video and puts what
-// it gives into a WebM file (src/rospider_os/recorder/video.py), so a mistake in here costs a video and nothing else.
+// it gives into a WebM file (src/rospider_os/recorder/webm.py), so a mistake in here costs a video and nothing else.
 //
-// In, on standard input:    "k" for a picture that can be shown alone, or "-"; milliseconds; bytes of the JPEG; the
-// JPEG Out, on standard output:  bytes of the VP8 frame; the frame. 0 bytes for a picture that could not be used
+// On standard input: "k" for a picture that can be shown alone, or "-"; milliseconds; bytes of the JPEG; the JPEG.
+//
+// On standard output: bytes of the VP8 frame; the frame. 0 bytes for a picture that could not be used.
+//
 // Numbers have 32 bits, little endian. It ends when standard input ends.
 #include <sys/resource.h>
 #include <vpx/vp8cx.h>

@@ -3,8 +3,10 @@
 Whose files are whose is read from the units and the lists of accounts and folders: a test has one account only.
 """
 
+import asyncio
 import contextlib
 import hashlib
+import io
 import json
 import os
 import random
@@ -23,6 +25,7 @@ from typing import Any
 import pytest
 from fastapi.routing import APIRoute, APIWebSocketRoute
 from mcap.reader import make_reader
+from PIL import Image
 from tests.host.test_install import sandbox
 from tests.system.units import (
     HERE,
@@ -42,9 +45,11 @@ from tests.web.test_http import ANYBODY
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import unix_connect
 
-from rospider_os import settings
+from rospider_os import clock, settings
+from rospider_os.messages.sensors import Part
 from rospider_os.messages.update import SetupResult
 from rospider_os.paths import TREE
+from rospider_os.transport import SensorServer
 from rospider_os.web.app import Web, create_app
 
 __all__ = ["computer"]
@@ -406,13 +411,14 @@ def test_what_each_program_can_write() -> None:
     allowed = {
         GUARD: {"/run/rospider/guard"},
         "rospider-settings.service": {"/run/rospider/settings", "/var/lib/rospider/settings"},
-        "rospider-recorder.service": {"/var/lib/rospider/recordings"},
+        "rospider-recorder.service": {"/run/rospider/recorder", "/var/lib/rospider/recordings"},
         "rospider-camera.service": {"/run/rospider/sensors/camera"},
         "rospider-lidar.service": {"/run/rospider/sensors/lidar"},
         WEB: {"/run/rospider/web", "/var/lib/rospider/web", "/etc/rospider/secrets/web"},
     }
     folders = {path: (int(mode, 8), owner, group) for _, path, mode, owner, group in tmpfiles()}
     used = {"/etc/rospider/secrets/mcp": "rospider-mcp"}  # only read
+    by_systemd: set[str] = set()  # made for the account of the unit at its start, and gone with it
     for unit in SERVICES:
         found = read_unit(unit)
         assert found["ProtectSystem"] == ["strict"] and found["PrivateTmp"] == ["yes"], unit.name
@@ -420,6 +426,7 @@ def test_what_each_program_can_write() -> None:
         assert set(writable) == allowed.get(unit.name, set()), unit.name
         assert not {"root", "0"} & set(words(found, "User") + words(found, "Group")), unit.name
         used |= dict.fromkeys(writable, found["User"][0])
+        by_systemd |= {f"/run/{name}" for name in words(found, "RuntimeDirectory")}
         shown = {path.split(":")[0] for path in words(found, "BindPaths")}
         assert shown <= {*writable, "/etc/rospider"}, unit.name
     for path, (bits, owner, group) in folders.items():
@@ -428,7 +435,9 @@ def test_what_each_program_can_write() -> None:
         assert group == owner, path
         if "secrets/" in path:
             assert bits & 0o077 == 0
-    assert used.keys() <= folders.keys()
+    assert by_systemd == {"/run/rospider/recorder"}
+    assert used.keys() == folders.keys() & used.keys() | by_systemd
+    assert not by_systemd & folders.keys()  # it would take away a folder of the host
     release = (TREE / "host/rospider_host/releases.py").read_text()
     assert '"loop,ro,nodev,nosuid"' in release  # programs on the card are read-only
 
@@ -548,6 +557,48 @@ def test_no_secret_in_logs_and_recordings(computer: Computer) -> None:
         assert not any(secret.encode() in text for text in shown), secret
     for file in computer.secrets.iterdir():
         assert not stat.S_IMODE(file.stat().st_mode) & 0o077 or file.name == "password", file
+
+
+async def test_a_video_is_kept_by_the_recorder_and_read_by_the_web_program(computer: Computer) -> None:
+    """Each in the rooms of its unit: who writes, who only reads, and where the program that makes videos lies."""
+    computer.set_up()
+    computer.board()
+    computer.once("rospider-settings.service")
+    out = io.BytesIO()
+    Image.new("RGB", (64, 48), (30, 90, 160)).save(out, "JPEG", subsampling="4:2:0")
+    part = Part.model_validate({"kind": "color", "as": "jpeg", "bytes": out.tell(), "width": 64, "height": 48})
+
+    def render(item: bytes, _kind: str, _form: str) -> tuple[Part, bytes]:
+        return part, item
+
+    camera = SensorServer[bytes](computer.run / "sensors/camera/camera.sock", "camera", {"color": ("jpeg",)}, render)
+    await camera.start()
+
+    async def look() -> None:
+        while True:
+            camera.publish(out.getvalue(), clock.now())
+            await asyncio.sleep(0.1)
+
+    def use() -> None:
+        for unit in (GUARD, "rospider-recorder.service", WEB):
+            computer.start(unit)
+        with computer.http(**computer.sign_in()) as page:
+            until(lambda: page.get("/api/v1/media").status_code == 200)
+            answer = page.post("/api/v1/video", json={"seconds": 2})
+            assert answer.status_code == 200, answer.text + computer.log("rospider-recorder.service")
+            until(lambda: "video" not in page.get("/api/v1/video").json())
+            [video] = page.get("/api/v1/media").json()["files"]
+            assert video["seconds"] > 1
+            assert len(page.get(f"/api/v1/media/{video['name']}").content) == video["bytes"]
+            assert page.delete(f"/api/v1/media/{video['name']}").status_code == 204
+            assert page.get("/api/v1/media").json()["files"] == []
+
+    looking = asyncio.create_task(look())
+    try:
+        await asyncio.to_thread(use)
+    finally:
+        looking.cancel()
+        await camera.close()
 
 
 # ---------------------------------------------------------------- servos without power (Q10)
