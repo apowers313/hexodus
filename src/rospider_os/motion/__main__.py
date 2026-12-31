@@ -21,6 +21,7 @@ from rospider_os.robotfile import RobotDescription
 from rospider_os.transport import BlockingLines, notify
 
 AGAIN = 0.2  # seconds until the guard is looked for again
+ALIVE = 1.0  # seconds between two words to systemd, which ends this program after 10 without one (WatchdogSec)
 COLLECT = 10.0  # seconds between two collections of unused memory, while nothing moves
 CURRENT, FUTURE, ON_FAULT = 1, 2, 4  # of mlockall: only what is really used, not whole empty stacks
 
@@ -38,11 +39,15 @@ class Program:
         self._lines, self._body, self._robot, self._rules = lines, body, robot, Rules(robot)
         self._fresh, self._collected = True, clock.now()  # fresh: reset() comes before the next plan
         self._said = ""
+        self._told = float("-inf")
 
     def run(self) -> None:
         """Until the guard goes away (ConnectionError)."""
         self._lines.send(guard.Hello(t="hello", v=1, name="motion").to_line())
         while True:
+            if clock.now() - self._told >= ALIVE:
+                self._told = clock.now()
+                notify("WATCHDOG=1")
             newest: guard.MotionRound | None = None
             for line in self._lines.wait(1.0):
                 message = messages.parse("motion.sock.out", line)
@@ -149,7 +154,8 @@ def main() -> int:
         log.info("This robot does not walk")
         notify("READY=1")
         while True:  # an end would only make systemd start it again
-            signal.pause()
+            notify("WATCHDOG=1")
+            time.sleep(ALIVE)
     try:
         body = gaits.load(joined.owner.motion.program)(robot, MotionSettings(joined.speed.x))
     except gaits.GaitMissing as error:
@@ -159,6 +165,7 @@ def main() -> int:
     notify("READY=1")
     path, said = paths.guard_socket("motion"), False
     while True:
+        notify("WATCHDOG=1")
         try:
             lines = BlockingLines(path)
         except OSError as error:

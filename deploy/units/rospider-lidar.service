@@ -11,6 +11,8 @@ User=rospider-lidar
 Group=rospider-sensors
 Restart=always
 RestartSec=3
+# Fed once a second. Nothing waits for this program in a hurry, so it gets as long as the camera's and the page's.
+WatchdogSec=30
 
 RootDirectory=/run/rospider/release
 MountAPIVFS=yes

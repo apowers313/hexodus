@@ -15,7 +15,7 @@ from rospider_os import clock, paths, settings
 from rospider_os.lidar.turns import Scan, Turns
 from rospider_os.messages.sensors import Form, Part
 from rospider_os.robotfile import load_robot
-from rospider_os.transport import SensorServer, notify
+from rospider_os.transport import SensorServer, alive, notify
 
 PORT = Path("/dev/rospider/lidar")
 SILENCE = 5.0  # seconds without a scan until the lidar counts as missing. After power-on it needs up to 3
@@ -103,6 +103,7 @@ async def run(port: Path) -> None:
     server = SensorServer(paths.sensor_socket(sensor.socket), sensor.frame, {"scan": ("raw",)}, render)
     await server.start()
     notify("READY=1")
+    living = asyncio.create_task(alive())
     said = ""
     try:
         while True:
@@ -114,6 +115,7 @@ async def run(port: Path) -> None:
             said = reason
             await asyncio.sleep(AGAIN)
     finally:
+        living.cancel()
         await server.close()
 
 

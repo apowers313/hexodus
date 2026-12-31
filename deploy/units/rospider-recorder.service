@@ -12,6 +12,8 @@ Group=rospider-recorder
 SupplementaryGroups=rospider-watch rospider-sensors
 Restart=always
 RestartSec=5
+# Fed once a second. Nothing waits for this program in a hurry, so it gets as long as the camera's and the page's.
+WatchdogSec=30
 RuntimeDirectory=rospider/recorder
 
 RootDirectory=/run/rospider/release
