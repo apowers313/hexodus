@@ -18,6 +18,7 @@ TOOTH = 2 * math.pi / 25  # radians: the output shaft of these servos has 25 tee
 TRIED = TOOTH * np.array([-2.0, -1.0, 1.0, 2.0])  # a horn sits on one tooth or another, never between
 LEAST_AWAY = 0.010  # meters, root of the sum of squares over all touches: below this the feet agree
 EXPLAINS = 0.6  # what is left must be less than this part, or a single joint is not the reason
+UNSURE = 1.5  # the other way must leave so many times more, or nobody knows which way the horn is off
 NOWHERE = 0.05  # meters, for a stand that is impossible
 
 
@@ -35,7 +36,7 @@ class Verdict:
     away: float  # meters: how badly the feet disagree
     leg: int = -1  # -1: no single joint explains it
     joint: int = 0  # 1 upper, 2 lower. A hip turns the foot along the floor, so nothing of it shows here
-    teeth: int = 0  # that the joint is really farther than its servo says
+    teeth: int = 0  # that the joint is really farther than its servo says. 0: nobody can say which way
 
 
 def _heights(feet: Array, leg: int) -> Array:
@@ -91,9 +92,9 @@ def judge(legs: Legs, touches: Sequence[Touch]) -> Verdict:
     left, leg, joint = min(tries, key=lambda one: float(one[0].min()))
     if left.min() > EXPLAINS * now:
         return Verdict(now)
-    teeth = round(float(TRIED[int(left.argmin())]) / TOOTH)
-    one = int(math.copysign(1, teeth))
-    # Two are hard to tell from one. One is likelier, and the next check finds the other.
-    if left[list(np.round(TRIED / TOOTH)).index(one)] < EXPLAINS * now:
-        teeth = one
-    return Verdict(now, leg, joint, teeth)
+    down, up = float(left[:2].min()), float(left[2:].min())
+    if max(down, up) < EXPLAINS * now or max(down, up) < UNSURE * min(down, up):
+        return Verdict(now, leg, joint)
+    # Two teeth are hard to tell from one. One is likelier, and the next check finds the other.
+    one, two = (left[2], 2) if up < down else (left[1], -2)
+    return Verdict(now, leg, joint, two // 2 if one < EXPLAINS * now else two)

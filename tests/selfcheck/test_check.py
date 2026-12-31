@@ -80,7 +80,8 @@ def test_each_planted_fault_is_found_at_its_own_servo_and_the_rest_is_checked_al
         check = run(robot, later)
         assert check.ended == ""
         assert wrong(check) == {"limb_elbow", "lm_lower", "rr_hip"}
-        assert "one tooth" in " ".join(check.found["lm_lower"].said)
+        assert "Its horn seems" in " ".join(check.found["lm_lower"].said)
+        assert "lower than" not in " ".join(check.found["lm_lower"].said)  # it points higher
         assert "did not follow" in " ".join(check.found["rr_hip"].said)
         good = {name for name, found in check.found.items() if found.result == "good"}
         assert good >= {name for name in check.found if name[1] in "fmr" and name not in wrong(check)} - {

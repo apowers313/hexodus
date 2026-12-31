@@ -39,7 +39,8 @@ def test_a_good_robot_on_an_ordinary_floor(seed: int) -> None:
 def test_one_leg_may_be_missing(missing: int) -> None:
     seen = [touch for touch in touches((1, 2, TOOTH), 0.001) if touch.leg != missing]
     found = judge(LEGS, seen)
-    assert (found.leg, found.joint, found.teeth) == (1, 2, 1)
+    assert (found.leg, found.joint) == (1, 2)
+    assert found.teeth in (0, 1)  # it may not know which way, and says so
 
 
 def test_what_all_feet_have_in_common_is_no_fault() -> None:

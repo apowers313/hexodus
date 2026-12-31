@@ -34,7 +34,7 @@ Stop works all the time. The check also ends when the robot is lifted or tilts, 
 |---|---|
 | did not follow its order | motors off; look whether something is in the way, then cable and screw of the horn |
 | does not answer | the plugs of its cable, and of the servo before it |
-| horn one tooth off | take the horn off, turn it by one tooth, check again |
+| horn one tooth off | take the horn off, mount it one tooth farther as the text says, check again. Where it does not say which way, compare the leg with the others |
 | rests short of its order | tighten the screw of the horn; the gears may be worn |
 | warmed much more than the others | look whether the joint moves freely |
 | the feet do not agree about the floor | try a flatter floor |
