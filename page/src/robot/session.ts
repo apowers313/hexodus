@@ -25,14 +25,27 @@ interface Told {
   faultsBegan: (faults: Fault[]) => void;
 }
 
+/** Which build of the page this is: its program has another name in each. */
+const build = () => document.querySelector('script[type="module"]')?.getAttribute('src') ?? '';
+/** The robot serves another page than this one. It got another release while this one stood open, or slept in the browser. */
+async function older(): Promise<boolean> {
+  const now = await api.page();
+  // once: a page that is still the same after it was loaded anew is used
+  return now !== '' && !now.includes(build()) && sessionStorage.getItem('reloadedFrom') !== build();
+}
 /** The note that the connection is back must outlive the page that would show it. */
-function loadAnew() {
-  sessionStorage.setItem('back', 'yes');
+function loadAnew(note = true) {
+  if (note) sessionStorage.setItem('back', 'yes');
+  sessionStorage.setItem('reloadedFrom', build());
   location.reload();
 }
 
 export async function begin(told: Told): Promise<Session> {
-  const info = await api.robot();
+  const [info, old] = await Promise.all([api.robot(), older()]);
+  if (old) {
+    loadAnew(false);
+    return new Promise(() => undefined);
+  }
   const shape = await api.urdf().then(readUrdf, () => undefined);
   const history = new History();
   const recorder = new Recorder();
@@ -50,8 +63,8 @@ export async function begin(told: Told): Promise<Session> {
     onRefusal: (result) => history.readRefusal(result, info),
     // after a restart the robot may be another one: calibrated, with other limits
     onBack: () =>
-      void api.robot().then((now) => {
-        if (JSON.stringify(now) !== JSON.stringify(info) && !live.view.stop) loadAnew();
+      void Promise.all([api.robot(), older()]).then(([now, old]) => {
+        if ((old || JSON.stringify(now) !== JSON.stringify(info)) && !live.view.stop) loadAnew();
       }, () => undefined), // prettier-ignore
     onEvent: (event) => history.readEvent(event, live.view, info),
     onState: (state) => {
@@ -95,7 +108,10 @@ export async function begin(told: Told): Promise<Session> {
   if (films) askVideo();
   const videoTimer = films ? setInterval(askVideo, 2000) : undefined;
   const seen = () => live.setVisible(!document.hidden);
+  const leave = () => live.leave();
   document.addEventListener('visibilitychange', seen);
+  addEventListener('pagehide', leave);
+  addEventListener('pageshow', seen);
   // a Stop that nobody confirmed goes on after the page was loaded anew
   const unconfirmed = sessionStorage.getItem('stop') === 'sent';
   const watched = live.subscribe(() => {
@@ -121,6 +137,8 @@ export async function begin(told: Told): Promise<Session> {
       clearInterval(videoTimer);
       watched();
       document.removeEventListener('visibilitychange', seen);
+      removeEventListener('pagehide', leave);
+      removeEventListener('pageshow', seen);
       live.end();
     },
   };

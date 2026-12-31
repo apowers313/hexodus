@@ -12,7 +12,7 @@ You need the robot with a [written card](jetson-nano.md#3-write-the-card), a com
 1. Switch the robot on. After a minute or two its display shows what to do next.
 2. **Without a cable:** the display says "Join the Wi-Fi", then the robot's name, such as `robot-7f3a`, and a password of 12 signs. Join that Wi-Fi on your computer. It has no internet; stay
    in it all the same. Then open `http://192.168.7.1`.
-   **With a network cable** between robot and router: the display shows an address and a code. Open `https://robot-7f3a.local:8443`. Your browser warns, because the robot made its certificate itself.
+   **With a network cable** between robot and router: the display shows an address and a code. Open that address, for example `robot-7f3a.local`. Your browser warns, because the robot made its certificate itself.
    For a device in your own home that is expected. In Chrome and Edge choose "Advanced", then "Proceed"; in Firefox "Advanced", then "Accept the Risk and Continue"; in Safari "Show Details", then
    "visit this website".
 3. Follow the page. You choose a password for the robot, and your Wi-Fi or the code. Write the password down: the robot has no reset button.
@@ -39,7 +39,7 @@ The body lies on something firm, such as a box, and all feet hang free. Nothing 
 
 ## 3. Look before anything moves
 
-Switch the robot on, open the page and sign in. Nothing moves at a start. Then look:
+Switch the robot on, type its name and `.local` into the browser, and sign in. [If the page does not open](setup-file.md#open-the-page). Nothing moves at a start. Then look:
 
 - **Settings**, **System check**: every line should be good.
 - **Legs**: every servo shows an angle and a temperature. Turn a joint gently by hand, and its number changes. If a servo is missing, check its cable.

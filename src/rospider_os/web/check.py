@@ -19,9 +19,11 @@ from rospider_os.messages.http import CheckItem, CheckReport
 from rospider_os.robotfile import RobotFile
 from rospider_os.robotfile.model import Joint, Sensor
 from rospider_os.settings import Joined
+from rospider_os.web import address
 from rospider_os.web.computer import read_only, wall_time
 from rospider_os.web.guard import Shared
 from rospider_os.web.refused import sentence
+from rospider_os.web.robot import robot_name
 from rospider_os.web.sensors import Sensors
 
 GIB = 1024**3
@@ -146,6 +148,15 @@ def _certificate(path: Path) -> CheckItem:
     return _item("certificate", "Certificate", text, f"Valid to {ends:%Y-%m-%d}.", fix)
 
 
+def _name(name: str) -> CheckItem:
+    other = address.renamed(name)
+    text = (
+        f"Another computer in this network has the name {name}. This robot is {other}.local for now." if other else None
+    )
+    fix = "Give one of them another `name` in its setup file. The browser warns until then."
+    return _item("name", "Name in the network", text, f"{name}.local.", fix)
+
+
 def _release(made: float) -> CheckItem:
     if not clock_set():
         return _not_checked("release", "Release", "Its age is not known: the robot's clock is not set.")
@@ -169,7 +180,7 @@ def computer_items(certificate: Path | None) -> list[CheckItem]:
         _release((paths.PACKAGE / "__init__.py").stat().st_mtime),
         _host(),
     ]
-    return items + ([_certificate(certificate)] if certificate else [])
+    return items + ([_certificate(certificate), _name(robot_name())] if certificate else [])
 
 
 async def _sensor(sensors: Sensors, sensor: Sensor) -> CheckItem:

@@ -30,6 +30,13 @@ ASSISTANT = 'restrict,command="nc -N -U /run/rospider/mcp.sock"'
 PAGE_RULES = """add rule inet rospider input tcp dport 8443 accept
 add rule inet rospider input udp dport 5353 accept
 """
+# The ports that a browser takes by itself. `web` has no right to them, so they are sent to the ones it listens on. 8080
+# is open for what came to 80 only.
+SHORT_RULES = """add chain inet rospider arrive { type nat hook prerouting priority dstnat; }
+add rule inet rospider arrive tcp dport 443 redirect to :8443
+add rule inet rospider arrive tcp dport 80 redirect to :8080
+add rule inet rospider input tcp dport 8080 ct original proto-dst 80 accept
+"""
 
 
 def main(place: Place) -> int:
@@ -121,8 +128,7 @@ def apply(place: Place, folder: Path) -> bool:
     except Refused as refused:
         wrong = refused.mistakes
     now = read_json(state)
-    firewall(bool(now.get("page")))
-    tell(place, folder, now, wrong, begun, old_names)
+    tell(place, folder, now, wrong, begun, old_names, short=firewall(bool(now.get("page"))))
     return not wrong
 
 
@@ -286,13 +292,19 @@ def released(place: Place) -> datetime | None:
         return None
 
 
-def firewall(page: bool) -> None:
-    """rospider-firewall.service has closed everything but SSH. Opens the page's port and the robot's name."""
+def firewall(page: bool) -> bool:
+    """rospider-firewall.service has closed everything but SSH. Opens the page's port and the robot's name.
+
+    True when the page has its short address too. A kernel that cannot send on a port leaves the page at 8443."""
     if page:
         try:
             run("nft", "-f", "-", give=PAGE_RULES)
+            run("nft", "-f", "-", give=SHORT_RULES)
         except ToolFailed as error:
             print(error, file=sys.stderr)
+        else:
+            return True
+    return False
 
 
 def finish_erasing(place: Place, file: Path, raw: bytes) -> bytes:
@@ -342,9 +354,15 @@ def tell(
     wrong: list[Mistake],
     begun: bool,
     old_names: tuple[str, ...] = (),
+    *,
+    short: bool,
 ) -> None:
     """The result beside the file, for `web` and the display, and in the system log."""
     page = bool(state.get("page"))
+    if short:
+        write(place.run / "short-address", "")
+    else:
+        remove(place.run / "short-address")
     first = {"message": str(wrong[0])[:400], "short": wrong[0].short} if wrong else {}
     write_json(place.run / "setup.json", {"format": 1, "page": page, "ok": not wrong} | first)
     now = wall_time()
@@ -360,7 +378,7 @@ def tell(
     lines += [f"{name} is now called {setupfile.OLD_NAMES[name]}. The old name still works." for name in old_names]
     if name := state.get("name"):
         lines.append(f"Name of the robot: {name}")
-        lines.append(f"Web page: https://{name}.local:8443" if page else "Web page: off")
+        lines.append(f"Web page: https://{name}.local{'' if short else ':8443'}" if page else "Web page: off")
         if page and not has_password(place):
             lines.append("It has no password yet. Open the page: the robot's display shows a code for that.")
         with contextlib.suppress(ToolFailed, OSError):

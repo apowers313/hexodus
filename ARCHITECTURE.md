@@ -446,7 +446,7 @@ RestartSec=200ms
 | `python -m rospider_os.motion`, `.recorder` | one program each; they read `settings.json` |
 | `rospider-video` | started by the recorder while a video is recorded: JPEG pictures in, VP8 pictures out. In the working tree `ROSPIDER_VIDEO` may name another one |
 | `python -m rospider_os.lidar [--port DEVICE]` | the lidar program; without `--port` it opens `/dev/rospider/lidar` |
-| `python -m rospider_os.web [--loopback PORT]` | the web program: `api.sock` always, HTTPS on 8443 when `setup.json` says so (13.3), the plain setup page on 8081 while the robot's own Wi-Fi is open (13.4), and with `--loopback` plain HTTP on 127.0.0.1, for the simulator |
+| `python -m rospider_os.web [--loopback PORT]` | the web program: `api.sock` always; HTTPS on 8443 when `setup.json` says so (13.3), then also 8080, which only leads a browser on to HTTPS, if the host has the short address (14); the plain setup page on 8081 while the robot's own Wi-Fi is open (13.4); and with `--loopback` plain HTTP on 127.0.0.1, for the simulator |
 | `python -m rospider_os.mcp` | the assistant's tools, on standard input and output |
 | `rospider-camera --source aurora930, recorded or simulated --robot FILE --settings FILE --run FOLDER` | the camera program; for `recorded` also `--path FOLDER` (format: [README](camera/sources/recorded/README.md)); for `simulated` the same option names the folder of the simulator's socket; for `aurora930` the same option names another place of the camera library than `/opt/rospider/camera`. `FILE`s as for the guard, `--run` is `/run/rospider/sensors/camera`. It serves the `[[sensor]]` that has the kind `color` |
 | `python -m rospider_os.sim` | a whole simulated robot on a laptop |
@@ -573,8 +573,8 @@ sequenceDiagram
   end
 ```
 
-From key or mouse press to the first byte at the serial port: 5 ms network, about 10 ms web, 5 ms plan, up to 33 ms until the next round, and up to 33 ms while the page waits
-for its next sending time; about 85 ms at worst (calculated). The page sends the first change at once and only repeats at 50 ms.
+From key or mouse press to the first byte at the serial port: 5 ms network, about 10 ms web, 5 ms plan (the median on the Nano, 11.5), up to 33 ms until the next round, and up to 33 ms while the page waits
+for its next sending time; about 86 ms at worst (calculated). The page sends the first change at once and only repeats at 50 ms.
 
 ### 9.2 Stop
 
@@ -1369,7 +1369,15 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
 - **The gripper may press on what it holds.** When the closing gripper no longer follows, motion sets its own target once to the measured position plus the squeeze and reports `gripped`; this counts as `done`. The ending carries the same target. The guard's rule for blocked joints stays
   unchanged; it does not fire, because the squeeze is smaller than its tolerance. When the thing no longer resists, because it slipped out or is soft, the gripper closes on. A gripper closes with at most 1 rad/s, and its target stays within 0.15 rad of the last reading; before `gripped` is known, the ending
   goes back to the last reading and the squeeze. So a Stop at the moment of contact does not leave a joint that counts as blocked.
-- Python is fast enough: with a wish that changes every round, half of the plans take less than 1.1 ms and 99 of 100 less than 2.2 ms on a desktop (measured). There is half a round for one, 16 ms. The Nano's processor is about five times slower; `rospider_os.motion.check` measures it there, and `tests/board/check.py` fails when 99 of 100 plans need more than half a round.
+- Python is fast enough. On the Nano it had no reserve. Half a round is the time there is for a plan, 16.7 ms. Measured with a wish that changes every round, 3000 plans, processor time:
+
+  | | Median | 95 % | 99 % | Longest | Over 16.7 ms |
+  |---|---|---|---|---|---|
+  | On the Nano, before the gait was made faster | 14.0 ms | 19.2 ms | 24.1 ms | 31.6 ms | 554 |
+  | On the Nano, since then (1500 plans) | 5.0 ms | 9.9 ms | 10.6 ms | 16.5 ms | none |
+
+  The Nano takes about 14 times as long for this as the desktop on which it was written. The faster gait does a little less than half the work a plan, in lines and in calls (counted). With the one before, about one plan a minute came late in real walks, and the second target bridged it.
+  Small arrays cost more than what is computed in them: for one leg or one place take plain numbers and `math`, for many poses at once take numpy. `rospider_os.motion.check` measures a gait on the computer it runs on, and `tests/board/check.py` fails when 99 of 100 plans need more than half a round on the Nano.
   The program locks its memory. After start-up it calls `gc.freeze()` and switches automatic collection off; it collects only while the robot is not moving.
 
 ### 11.6 Sensors
@@ -1552,7 +1560,7 @@ One plain package, `rospider_client`, without ROS, for Python 3.12 or newer. It 
 # Walk half a meter, take a picture, lie down. The same program runs against robot and simulator.
 from rospider_client import Robot
 
-with Robot() as robot:                                # or Robot("https://robot-7f3a.local:8443")
+with Robot() as robot:                                # or Robot("https://robot-7f3a.local")
     print(robot.state().battery.voltage)
     with robot.control("first walk") as c:            # raises HeldByOther if somebody drives
         c.arm()
@@ -1861,6 +1869,8 @@ The setup service (host) and `web`, `mcp` and `guard` (release) meet in these fi
 | `web/certificate.pem`, `web/certificate-key.pem` | certificate of the robot and its key | setup service | `web` |
 | `mcp/assistant-key` | the assistant's key itself, for the variable `ROSPIDER_KEY` of `rospider-mcp@.service` | setup service | `mcp` |
 
+Two more files of the host are not in `setup.json`, because older releases refuse a field that they do not know. The empty file `/run/rospider/short-address` says that the page is reached without a port (section 14). `/run/rospider/name-in-network` holds what avahi answers to `GetHostName`, asked every minute: when another computer had the name first, avahi puts a number behind ours, and display and system check tell it.
+
 The host makes the empty file `/run/rospider/host-update` when a newer host system waits for the next start; the system check tells it.
 
 The folder `web/` belongs to the account of `web`, `mcp/` to that of `mcp`; nobody else may read them. A missing file means "none": no sign-in, no programs, no assistant.
@@ -1893,14 +1903,16 @@ An older host has no `network.json`: `web` then has nothing to set up, and says 
 
 | Matter | Rule |
 |---|---|
-| Open on a fresh system | One HTTPS port with the locked setup screen (13.4), the answer to `robot-7f3a.local` (UDP 5353), and SSH, with a key only; no password login, no root login. A firewall drops the rest, as a second barrier. With `web_server = false` SSH alone |
+| Open on a fresh system | The page's HTTPS address with the locked setup screen (13.4), the answer to `robot-7f3a.local` (UDP 5353), and SSH, with a key only; no password login, no root login. A firewall drops the rest, as a second barrier. With `web_server = false` SSH alone |
 | First setup | Needs a code that only the display shows, or the Wi-Fi whose password only the display shows. For an hour after a start, and never again once there is a password. What remains is listed in [SECURITY.md](SECURITY.md#who-could-disturb-the-first-setup) |
-| Page | One HTTPS port, 8443, and the name are answered, unless the setup file says `web_server = false`. Then `web` listens only on a local socket file; programs can reach it through SSH: `ssh -L 8080:/run/rospider/web/api.sock robot` |
+| Page | The page and the name are answered: `https://robot-7f3a.local`, see below, unless the setup file says `web_server = false`. Then `web` listens only on a local socket file; programs can reach it through SSH: `ssh -L 8080:/run/rospider/web/api.sock robot` |
+| Address of the page | `https://robot-7f3a.local`, without a port. `web` has no right to a port under 1024, so the firewall sends 443 to its 8443, and 80 to its 8080. A browser that comes to 80 gets one short page, whatever it asks for: why the next screen warns, and "Continue" to `https://` and the robot's own name; never the name that the request gave. A browser that trusts or has accepted the certificate goes on by itself. A request to `/api` is sent to `https://` without the page. A browser that asks for the page at `robot-7f3a.local:8443` is sent to the short address, so that one robot is one app; `/api` answers there too, for programs. By number both stay open. With an older host system the page is at `:8443` as before, and the robot shows that |
 | Certificate | Made on the robot for its name. The browser warns at the first visit. The owner copies the certificate over SSH, or from the card, and installs it, and the warning does not return; or compares the fingerprint the browser shows with the one read over SSH or in `result.txt`. The key that signed it is deleted at once, so it can sign nothing else. It is valid for 825 days, the most Apple's systems accept, counted from the release's date if the clock is behind it. The system check tells 60 days before the end; a start in the last 30 days, or with a new name, makes a new one, and the browser warns once more |
 | Plain HTTP over the network | Only the one setup page on the robot's own, encrypted Wi-Fi, whose password was on the display. Not offered anywhere else (record [0010](docs/decisions/0010-web-access.md)) |
 | Password | One, for the owner; no user names, no roles. None until the owner chooses it (13.4), and without one nothing can be signed in to; at least 15 characters, no other rules; stored as a slow salted hash: `scrypt` from Python's standard library with N=2^14, r=8, p=5, which needs 16 MiB [S9]. One check at a time for the whole robot, in a thread of its own; a few may wait, the rest are refused with `busy`. 10 attempts a minute per address, for IPv6 from outside the robot's own networks per /64; this slows new sign-ins only, never a browser that is signed in, so nobody can take Stop away |
 | Many connections | `web` keeps at most 200 open. When one more comes, one that has not signed in is closed: the oldest one of the address with the most, where addresses with up to 6, as many as a browser opens, count alike and an IPv6 /64 is one address; then one of a program. A signed-in page is never closed for that |
 | Signed-in browsers | A random value in a cookie (`HttpOnly`, `Secure`, `SameSite=Strict`), stored on the robot as a hash with the computer's name. It ends 90 days after its last use and never while its page is open. A sign-in works also when the cookie cannot be stored, for example on a full card; it then lasts until `web` restarts |
+| What the page leaves in a browser | A manifest, so that it can be installed, and a service worker that keeps no file. When the robot does not answer within 5 s, the worker shows a page of its own that says so and goes on when the robot is back. The page itself always comes from the robot, so an old one cannot drive a newer robot. A tab that was kept open or frozen compares its own script with the one the robot serves now, and loads itself anew before it takes control. The manifest is answered by `web` with the robot's name. The rule `default-src 'self'` covers both files. [How to take the worker away](docs/how-to/release.md#take-away-the-program-that-the-page-leaves-in-browsers) |
 | New or forgotten password | Changed in the page's settings, which signs out all other browsers; or set with the setup file, which signs out every browser. The page closes those connections at once; if one of them was in control, the robot settles as after a lost connection. It does not change the program key or the assistant's key |
 | Lost laptop | From another computer, over SSH or with the card in it: in the setup file take out the laptop's keys (the owner's and the assistant's), set a new password, restart. Then make a new program key on the page |
 | Programs | One program key for all of the owner's programs, stored as a hash. It cannot clear a stop, turn off the motors, take over, allow the assistant or change the password. Asked for on the local socket and through the SSH tunnel too. Made on the page and shown once. A new key ends every connection made with the old one at once; if one was in control, the robot settles |
@@ -2137,7 +2149,7 @@ Each scenario of the requirements was walked through this design before it was b
 | Q22 | Memory: 1.5 GiB free; exhaustion never ends the guard | Ceilings per program; guard locked and exempt. The reserve is 8 MiB (8.4) | Trial 7 |
 | Q23 | Nobody watches the camera | Nothing is converted without a request; library stopped after 30 s | Paper; trial 5 |
 | Q24 | One slow viewer | Pictures are pulled; one JPEG for all | Paper. The simulated run compares a good viewer with a weak one. That the good one loses less than 10 % is measured in trial 7 |
-| Q25 | Driving from the page: press to serial port 100 ms, picture 300 ms, old data marked | 85 ms worst case (9.1); every value has its time | Trial 7. On the robot: `tests/robot/key_to_servo.py`, and the age of a picture in `tests/board/check.py` |
+| Q25 | Driving from the page: press to serial port 100 ms, picture 300 ms, old data marked | 86 ms worst case (9.1); every value has its time | Trial 7. On the robot: `tests/robot/key_to_servo.py`, and the age of a picture in `tests/board/check.py` |
 | Q26 | Newcomer drives the simulator in 30 minutes | `pip install`, `python -m rospider_os.sim`; no container, no ROS. Linux only; Windows through its Linux subsystem | Tested by a program: installed in seconds, ready in 2 s; no new person has tried it yet |
 | Q27 | Safety code tested without a robot, with faults, in 15 minutes | Real guard and packets against the simulated board | Tested; `tests/sim`, `tests/guard` and `guard/tests` hold every fault of the list |
 | Q28 | A new sensor | New program with the sensor socket, one entry in the robot file; for a new kind one converter and one panel | Paper |

@@ -278,8 +278,13 @@ export class Live {
       }
       this.loseControl();
       if (this.view.stop) this.sendStop();
-    }
+    } else this.retry(); // whoever comes back does not wait for the next try
     this.send({ t: 'visible', visible });
+  }
+  /** The browser puts the page away and may bring it back as it was: then it begins with a new connection. */
+  leave() {
+    this.setVisible(false);
+    this.lost();
   }
   retry() {
     if (this.view.link === 'lost') this.open();

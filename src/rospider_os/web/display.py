@@ -4,10 +4,10 @@ import re
 
 from rospider_os.messages.network import NetworkTold
 from rospider_os.messages.update import SetupResult
+from rospider_os.web.address import PORT
 from rospider_os.web.first_setup import OWN_ADDRESS
 
 WIDTH = 18
-PORT = 8443
 WHY = {
     "wrong_password": "wrong password?",
     "not_found": "network not found",
@@ -24,8 +24,11 @@ def lines(
     *,
     locked: bool = False,
     wifi: bool = True,
+    short: bool = False,
+    renamed: str = "",
 ) -> list[str]:
-    """Shown one after the other. `locked`: the robot has a page and no password. `wifi`: its computer has a card."""
+    """Shown one after the other. `locked`: the robot has a page and no password. `wifi`: its computer has a card.
+    `short`: the page needs no port. `renamed`: the network calls this robot so."""
     told = told or NetworkTold(format=1)
     shown: list[str] = []
     if setup and not setup.ok:
@@ -45,22 +48,27 @@ def lines(
     elif not addresses and not wifi:
         shown += ["No network.", "Plug in a cable"]
     elif locked and told.code and addresses:
-        shown += ["Open in a browser:", *_address(f"{name}.local")]
+        shown += ["Open in a browser:", *_address(f"{renamed or name}.local", short)]
         for address in addresses:
-            shown += _address(f"or {address}")
+            shown += _address(f"or {address}", short)
         shown.append(f"code {told.code}")
     elif locked and told.closed:
         shown += ["Setup closed.", "Switch off and on"]
     else:
         page = setup is not None and setup.page
-        shown.append(name)
+        if renamed:
+            shown += ["name used twice", f"now {renamed}"]
+        whole = f"{name}.local"
+        shown.append(whole if page and short and len(whole) <= WIDTH else name)
         for address in addresses:
-            shown += _address(address) if page else [address]  # for SSH
+            shown += _address(address, short or not page)  # without a page it is for SSH
         if not page:
             shown.append("Web page: off")
     return [re.sub(r"[^ -~]", "?", text)[:WIDTH] for text in shown]
 
 
-def _address(host: str) -> list[str]:
+def _address(host: str, short: bool) -> list[str]:
+    if short:
+        return [host]
     both = f"{host}:{PORT}"
     return [both] if len(both) <= WIDTH else [host, f"port {PORT}"]

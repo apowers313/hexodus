@@ -33,6 +33,11 @@ const update = async (what: string, body?: object) =>
   (await (await post(`update/${what}`, body, 60)).json()) as Http.UpdateResult;
 
 export const api = {
+  /** The page as the robot serves it now; empty when it does not. */
+  page: () =>
+    fetch('/', { cache: 'no-cache', signal: AbortSignal.timeout(10_000) })
+      .then((answer) => (answer.ok ? answer.text() : ''))
+      .catch(() => ''),
   session: () => read<Http.SessionInfo>('session'),
   robot: () => read<Http.RobotInfo>('robot'),
   urdf: async () => (await ask('robot/urdf', {}, 10)).text(),

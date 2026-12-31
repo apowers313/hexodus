@@ -94,6 +94,7 @@ page() {
 
 browsers() { # the page in Chromium, Firefox and WebKit, or only in $BROWSER: on a made-up robot, then on the simulated one
   compile build/dev
+  ulimit -c 0 # what a crashed browser leaves would lie in page/, and `page` fails at a file that large
   cd page
   [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
   npx playwright install ${BROWSER:-}

@@ -455,6 +455,16 @@ async def test_the_page_is_served(robot: Robot, monkeypatch: pytest.MonkeyPatch,
         )
     script = await client.get("http://robot/assets/a-1f.js")
     assert "javascript" in script.headers["content-type"] and "immutable" in script.headers["cache-control"]
+    assert (await client.get("http://robot/manifest.webmanifest")).status_code == 404  # a release without one
+    (built / "manifest.webmanifest").write_text('{"id": "/", "name": "Robot"}')
+    (built / "worker.js").write_text("1")
+    manifest = await client.get("http://robot/manifest.webmanifest")
+    name = robot.web.info.name
+    assert manifest.json() == {"id": "/", "name": name, "short_name": name}
+    assert manifest.headers["content-type"] == "application/manifest+json"
+    worker = await client.get("http://robot/worker.js")
+    assert "javascript" in worker.headers["content-type"]
+    assert {a.headers["cache-control"] for a in (manifest, worker)} == {"no-cache"}  # a new release counts at once
     odd = ("..%2fsecret.txt", "assets/%2e%2e/%2e%2e/secret.txt", "none.js", "%00", "assets/%00x")
     for address in (*odd, "api/v2/state", "api/v1/nothing"):
         assert (await client.get(f"http://robot/{address}")).status_code == 404, address

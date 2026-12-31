@@ -16,12 +16,14 @@ from base64 import b64encode
 from pathlib import Path
 
 from starlette.requests import HTTPConnection
-from starlette.responses import HTMLResponse
+from starlette.responses import HTMLResponse, RedirectResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from rospider_os import clock, paths
 from rospider_os.messages import Refusal, http, parse
 from rospider_os.messages.network import NetworkResult, Networks, NetworkTold
 from rospider_os.transport import Lines, LineTooLong
+from rospider_os.web import address
 from rospider_os.web.refused import Refused
 
 ANSWER_WITHIN = 180.0  # seconds: joining takes up to a minute, and an earlier request may be before this one
@@ -55,7 +57,8 @@ def own_host(connection: HTTPConnection, name: str) -> bool:
     """Whether the browser asked for this robot. A foreign page that made its own name lead here is told by it."""
     host = connection.headers.get("host", "").lower()
     host = re.sub(r":\d+$", "", host).strip("[]")
-    if host in (name.lower(), f"{name.lower()}.local", "localhost"):
+    names = [one.lower() for one in (name, address.renamed(name)) if one]
+    if host in (*names, *(f"{one}.local" for one in names), "localhost"):
         return True
     server = connection.scope.get("server") or ("", None)
     try:  # by a number: that at which it arrived
@@ -96,11 +99,11 @@ async def wifi_list(path: Path) -> http.WifiList:
     return http.WifiList(card=found.card, networks=found.networks)
 
 
-def before_warning(name: str, address: str) -> HTMLResponse:
+def before_warning(name: str, page: str) -> HTMLResponse:
     """What a browser gets that came without https: our own words, before its red ones.
 
-    A browser that has accepted the certificate can reach `address`, and goes on by itself."""
-    name, address = html.escape(name), html.escape(address)
+    A browser that has accepted the certificate can reach `page`, and goes on by itself."""
+    name, page = html.escape(name), html.escape(page)
     script = 'const a=document.querySelector("a").href;fetch(a,{mode:"no-cors"}).then(()=>location.replace(a),()=>{})'
     proof = b64encode(hashlib.sha256(script.encode()).digest()).decode()
     return HTMLResponse(
@@ -115,7 +118,7 @@ For a device in your own home that is expected.</p>
 <ul><li>Firefox: "Advanced", then "Accept the Risk and Continue".</li>
 <li>Safari: "Show Details", then "visit this website".</li></ul>
 <p>Do this for this address only. Never for a website on the internet.</p>
-<p><a href="{address}/">Continue</a></p>
+<p><a href="{page}/">Continue</a></p>
 <script>{script}</script></html>""",
         headers={
             "Content-Security-Policy": f"default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{proof}'; "
@@ -124,3 +127,14 @@ For a device in your own home that is expected.</p>
             "Cache-Control": "no-store",
         },
     )
+
+
+def without_https(name: str, page: str) -> ASGIApp:
+    """All that answers on the plain port in a network: the way to `page`, whatever is asked. For programs only that."""
+    words, onward = before_warning(name, page), RedirectResponse(f"{page}/", 307)
+
+    async def answer(scope: Scope, receive: Receive, send: Send) -> None:
+        read = scope["type"] == "http" and scope["method"] in ("GET", "HEAD") and not scope["path"].startswith("/api/")
+        await (words if read else onward)(scope, receive, send)
+
+    return answer

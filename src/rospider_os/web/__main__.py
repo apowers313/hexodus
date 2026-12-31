@@ -1,8 +1,9 @@
 """python -m rospider_os.web [--loopback PORT]
 
-Listens on /run/rospider/web/api.sock always; with HTTPS on port 8443 unless the setup file switched the page off; with
-plain HTTP for the first setup on the robot's own Wi-Fi, only while that is open (first_setup.py); and with --loopback
-in plain HTTP on 127.0.0.1, for the simulator.
+Listens on /run/rospider/web/api.sock always; with HTTPS on port 8443 unless the setup file switched the page off, and
+then on port 8080 to lead a browser there that came without https, if the host has the short address; with plain HTTP
+for the first setup on the robot's own Wi-Fi, only while that is open (first_setup.py); and with --loopback in plain
+HTTP on 127.0.0.1, for the simulator.
 """
 
 import argparse
@@ -24,7 +25,7 @@ from rospider_os.messages import Refusal
 from rospider_os.messages.guard import State
 from rospider_os.messages.update import SetupResult
 from rospider_os.transport import notify
-from rospider_os.web import check, display, first_setup, updates
+from rospider_os.web import address, check, display, first_setup, updates
 from rospider_os.web.app import Web, create_app, create_setup_app
 from rospider_os.web.computer import addresses, has_wifi
 from rospider_os.web.door import Door, Protocol, local_listener, network_listener
@@ -79,10 +80,10 @@ def make_server(web: Web, certificate: Path | None = None, app: Any = None) -> S
     return Server(config)
 
 
-def _secure_listeners(door: Door) -> list[socket.socket]:
-    found: list[socket.socket] = [network_listener("0.0.0.0", display.PORT, door)]
+def _listeners(port: int, door: Door) -> list[socket.socket]:
+    found: list[socket.socket] = [network_listener("0.0.0.0", port, door)]
     try:
-        found.append(network_listener("::", display.PORT, door))
+        found.append(network_listener("::", port, door))
     except OSError as error:
         log.info("No IPv6: %s", error)
     return found
@@ -110,8 +111,11 @@ async def _tidy(web: Web) -> None:
 
 
 def _texts(web: Web) -> list[str]:
-    found = [address for address in addresses().values() if address != first_setup.OWN_ADDRESS]
-    return display.lines(web.info.name, found, web.setup, first_setup.told(), locked=web.locked, wifi=has_wifi())
+    found = [one for one in addresses().values() if one != first_setup.OWN_ADDRESS]
+    return display.lines(
+        web.info.name, found, web.setup, first_setup.told(),
+        locked=web.locked, wifi=has_wifi(), short=web.short, renamed=address.renamed(web.info.name),
+    )  # fmt: skip
 
 
 async def show_address(web: Web) -> None:
@@ -206,7 +210,12 @@ async def serve(loopback: int | None = None) -> None:
         try:
             secure = make_server(web, certificate)
             secure.config.load()
-            servers.append((secure, _secure_listeners(web.door)))
+            servers.append((secure, _listeners(address.PORT, web.door)))
+            if web.short:
+                plain = make_server(
+                    web, app=first_setup.without_https(web.info.name, address.of(web.info.name, web.short))
+                )
+                servers.append((plain, _listeners(address.PLAIN_PORT, web.door)))
         except OSError as error:  # ssl.SSLError is one of them
             log.error("The page cannot be opened to the network: %s", error)
 

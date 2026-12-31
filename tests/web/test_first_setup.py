@@ -170,7 +170,8 @@ async def test_a_foreign_page_cannot_send_the_form(host: Host, page: Page) -> No
         answer = await page.browser(headers=headers).post("setup", json=body)
         assert _text(answer)[0] == "not_allowed", headers
     assert not host.password()
-    name = f"{page.web.info.name}.local"
+    (paths.run_dir() / "name-in-network").write_text(f's "{page.web.info.name}-2"\n')  # another robot had the name
+    name = f"{page.web.info.name}-2.local"
     named = page.browser(headers={"Host": name, "Origin": f"http://{name}"})
     assert (await named.post("setup", json=body)).status_code == 204
 
@@ -368,6 +369,14 @@ def test_what_the_display_shows(addresses: list[str], seen: NetworkTold, locked:
     assert display.lines("robot-7f3a", addresses, ON, seen, locked=locked) == wanted
     long = display.lines("r" * 32, addresses, ON, seen, locked=locked)
     assert all(len(text) <= display.WIDTH for text in long)
+
+
+def test_the_display_with_the_short_address_and_a_name_used_twice() -> None:
+    def shown(renamed: str) -> list[str]:
+        return display.lines("robot-7f3a", ["192.0.2.57"], ON, told(**CODES), locked=True, short=True, renamed=renamed)
+
+    assert shown("") == ["Open in a browser:", "robot-7f3a.local", "or 192.0.2.57", "code k7m2-9xpw"]
+    assert shown("robot-7f3a-2")[1] == "robot-7f3a-2.local"
 
 
 def test_the_display_without_a_network_card_and_with_a_mistake() -> None:

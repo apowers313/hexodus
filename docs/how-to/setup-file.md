@@ -33,6 +33,7 @@ password = 'the password of your Wi-Fi'
 ```
 
 - Between single quotes every sign means itself. If the password holds a `'`, use double quotes, and write `\\` for each `\`.
+- `name`: small letters, digits and `-`. Each robot in your network needs another one. Without a name the robot makes one, such as `robot-7f3a`.
 - `sign_in_password`: at least 15 characters. With a password in the file the browser asks for no code. Left empty, it is chosen in the browser, with the code on the display.
 - `ssh_keys`: the content of `~/.ssh/id_ed25519.pub` on your computer. If you have none, `ssh-keygen -t ed25519` makes one. Take the `#` away. Without a key nobody gets in by SSH.
 - `web_server = false`: no page and no setup in a browser. Then only SSH answers, so the file needs a key.
@@ -46,21 +47,58 @@ password = 'the password of your Wi-Fi'
 
 ## Open the page
 
-The address stands in `result.txt` and on the display, for example `https://robot-7f3a.local:8443`.
+Type the name of the robot and `.local` into the browser: `robot-7f3a.local`. After its first start the robot needs a minute or two.
 
-The browser warns at the first visit, because the robot made its certificate itself. Two ways to be sure that this is your robot:
+If you do not know the name, look here, in this order:
 
-- Compare the fingerprint that the browser shows with the one in `result.txt`.
-- Or install the certificate, and the warning does not come back. It lies beside the setup file as `certificate-for-browsers.crt`. In Firefox: Settings, "View Certificates",
-  "Authorities", "Import". Chrome and Edge use the list of the computer; on a Mac it is the program Keychain Access, on Windows a double click on the file.
+1. The robot's display. It shows name and number in turn.
+2. `result.txt` beside the setup file.
+3. The list of devices in your router.
 
-**Not tried:** the steps in the browsers on a real robot.
+**The page does not open?**
+
+- The display shows the number with `:8443` or `port 8443`: the system on the card is an older one. Type `https://robot-7f3a.local:8443`.
+- Names with `.local` work only inside one network. They often fail in a guest network, in some mesh and office networks, and while a VPN is on. Put robot and
+  computer into the same network, or type the number from the display: `https://192.168.1.20`. The browser then warns although it trusts the certificate, because
+  that is made for the name.
+- The display says "name used twice": another computer in the network had the name first, and the robot now has a number behind its own, such as `robot-7f3a-2`. Its
+  certificate does not fit that. Give one of the two another `name`.
+
+## Let the browser trust the robot
+
+The browser warns at the first visit, because the robot made its certificate itself. To go on once, compare the fingerprint that the browser shows with the one in
+`result.txt`. To end the warning, install the certificate. You need that once on each computer, and before you install the page as an app.
+
+Copy `certificate-for-browsers.crt`, which lies beside the setup file, to your computer. Then:
+
+| Browser | Steps |
+|---|---|
+| Safari, Chrome, Edge on a Mac | Double-click the file; it goes into Keychain Access. Double-click it there, open "Trust", and choose "Always Trust" |
+| Chrome, Edge on Windows | Double-click the file. "Install Certificate", "Current User", "Place all certificates in the following store", "Trusted Root Certification Authorities" |
+| Chrome, Edge on Linux | Open `chrome://settings/certificates`, "Manage Certificates" of this computer, and import the file under the trusted ones |
+| Firefox, everywhere | Settings, "View Certificates", "Authorities", "Import". Choose "Trust this CA to identify websites" |
+
+Restart the browser. The key that signed the certificate is thrown away on the robot, so nobody can make certificates for other sites with it. It ends after about two
+years; the system check on the page tells it 60 days before, and the robot then makes a new one, which you install the same way.
+
+## Install the page as an app
+
+It then has an icon and a window of its own, and says so when the robot is switched off. On the page: **Settings**, **This computer**, **Install this page**.
+
+| Browser | Steps |
+|---|---|
+| Chrome, Edge | The button **Install...** on the page |
+| Safari on a Mac, from macOS 14 | "File", "Add to Dock", "Add" |
+| Firefox on Windows | The web apps icon in the address bar, "Add to taskbar" |
+| Firefox on a Mac or Linux | Not possible. Make a bookmark, or use another browser |
+
+**Not tried:** the steps of these two sections on a Mac and on Windows.
 
 ## Programs on another computer
 
 1. On the page: **Settings**, **Program key**. It is shown once. Save it on your computer as `~/.config/rospider/key` (`mkdir -p ~/.config/rospider` makes the folder), and let nobody else read that file: `chmod 600 ~/.config/rospider/key`.
 2. Copy `certificate.pem`, which lies beside the setup file, to `~/.config/rospider/certificate.pem`.
-3. In the program: `Robot("https://robot-7f3a.local:8443")`.
+3. In the program: `Robot("https://robot-7f3a.local")`.
 
 ## Forgotten password
 

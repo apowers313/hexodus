@@ -19,6 +19,10 @@ The first release, 0.1.0.
   - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
   - Home shows the temperature of every servo in color, under **Temperatures**.
   - A click on a servo in the drawing selects that servo. Back leaves **Legs** at once.
+  - Its address is the name of the robot alone: `robot-7f3a.local`. The address with `:8443` still works. A robot with an older system on its card keeps that one.
+  - It can be installed as an app from Chrome, Edge and Safari, and from Firefox on Windows. **Settings** shows how.
+  - While the robot is off, the page opens in a browser that knows it, says so, and goes on by itself.
+  - Display and system check say when another computer in the network has the same name.
   - The part with the gripper is called the arm. Names in programs stay: `limb_yaw`, `rest_limb`, `limb_controller/follow_joint_trajectory`.
 - Nothing has to be calibrated. **Set level** on the page is there for repairs. It replaced a calibration by hand: `JointCalibration`, `Calibration.joints` and `JointInfo.zero` are gone.
 - A robot that stands with nobody in control lies down after 60 seconds. `lie_down_after` in the owner's settings changes that: 10 to 600.

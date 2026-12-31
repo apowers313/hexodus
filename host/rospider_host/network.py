@@ -392,7 +392,8 @@ class Network:
         if told.own_wifi in ("open", "joined"):
             text = f"Join the Wi-Fi {name}, password {told.wifi_code}, then open http://{OWN_ADDRESS}"
         elif told.code and (found := addresses()):
-            text = f"Open https://{name}.local:8443 or https://{next(iter(found.values()))}:8443, code {told.code}"
+            port = "" if (self.place.run / "short-address").exists() else ":8443"
+            text = f"Open https://{name}.local{port} or https://{next(iter(found.values()))}{port}, code {told.code}"
         else:
             text = ""
         if text and text != getattr(self, "_said", ""):

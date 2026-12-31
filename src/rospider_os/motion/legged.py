@@ -16,7 +16,8 @@ plan before, which has passed. So whatever is wished for, the robot can always c
 """
 
 import math
-from dataclasses import dataclass, field, replace
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from enum import Enum, auto
 
 import numpy as np
@@ -41,7 +42,7 @@ LANDING_RATE = 0.06  # m/s: how fast the place where a foot will land may follow
 LANDING_FIXED = 0.6  # part of the time in the air after which that place stays
 LEAN = 0.17  # radians the lower leg leans outward in the middle place
 ACCELERATION = 0.8  # m/s2
-POSE_RATE = np.array([0.04, 0.25, 0.25])  # m/s, rad/s, rad/s
+POSE_RATE = (0.04, 0.25, 0.25)  # m/s, rad/s, rad/s
 SPEED_USED = 0.85  # part of a joint's speed that walking may ask for; the rest is for changes
 ROOM = 0.02  # radians kept to the limits of a joint
 WALK_ROOM = 0.1  # radians that a steady walk keeps, so that starting and turning still fit
@@ -51,6 +52,8 @@ AROUND = np.array([[math.cos(a), math.sin(a)] for a in np.linspace(0, 2 * math.p
 NOTHING = np.array([0.002, 0.002, 0.01])  # a slower wish than this is none
 HEAVY = (0.015, 0.030)  # meters the center of mass may be off the middle: full speed; two thirds of it
 ENDING = ((0.1, 0.7), (0.2, 0.4), (0.3, 0.1), (0.4, 0.0))  # seconds, and what is left of the height of a lifted foot
+LOWERED = np.array([[left] for _, left in ENDING])
+PARTS = np.array([1.0, 0.9, 0.8]), np.linspace(0.7, 0.1, 7)  # of a speed: mostly one of the first three can be walked
 HALF = 0.5  # part of a joint's speed that an ending may ask for
 SAME = 1e-4  # radians: the guard sent what we planned, which was rounded on the way
 
@@ -71,7 +74,7 @@ class _Stance:
     landing: Array  # legs x 2: where each foot in the air will come down, if the body stood still
     phase: float = 0.0  # of the clock, in cycles
     share: float = SHARES[0]
-    skips: NDArray[np.bool_] = field(default_factory=lambda: np.zeros(0, np.bool_))  # stays down this once
+    skips: Sequence[bool] = ()  # stays down this once
 
 
 class Body:
@@ -89,21 +92,31 @@ class Body:
         self._others = np.setdiff1d(np.arange(len(self._names)), self._leg_joints)
         side, along = np.sign(self._legs.hip[:, 1]), self._legs.hip[:, 0]
         rank = [int((along[side == s] < x).sum()) for s, x in zip(side, along, strict=True)]
-        self._rank, self._half = np.array(rank, np.float64), np.where(side > 0, 0.0, 0.5)
+        # how many legs of its side lift before it, and at which half of the cycle that side begins
+        self._order = [(n, 0.0 if s > 0 else 0.5) for n, s in zip(rank, side, strict=True)]
         limits = np.array([joint.limits for joint in robot.joints.values()])[self._leg_joints]
         self._low, self._high = limits[..., 0], limits[..., 1]
         self._speed = np.array([joint.speed for joint in robot.joints.values()])[self._leg_joints]
         self._pose_range = np.array([robot.pose_limits[part] for part in ("height", "roll", "pitch")]).T
         self._easy = np.array([self._pose_range[:, 0].mean(), 0.0, 0.0])
         self._middle = self._middle_places()
+        # the same for _step(), which counts leg by leg
+        self._middles: list[tuple[float, float]] = [(x, y) for x, y, _ in self._middle.tolist()]
         self._around = float(np.hypot(self._middle[:, 0], self._middle[:, 1]).max())
         self._most = np.clip(robot.max_speed, 1e-9, [settings.walk_speed, settings.walk_speed, math.inf])
         self._slowest = max(SHARES[0], AIR / robot.step_cycle)
-        self._pairs = [
-            (*(np.argwhere(self._leg_joints == self._names.index(name))[0] for name in pair.joints), pair)
-            for pair in robot.pair_limits
-            if all(self._names.index(name) in self._leg_joints for name in pair.joints)
+        self._around_middle = [self._middle + np.array([x, y, LIFTS[-1]]) for x in (-0.02, 0.02) for y in (-0.02, 0.02)]
+        self._ending_times = [max(i + 1, round(t / self._dt)) * self._dt for i, (t, _) in enumerate(ENDING)]
+        numbers = {self._names[n]: i for i, n in enumerate(self._leg_joints.flat)}
+        pairs = [pair for pair in robot.pair_limits if all(name in numbers for name in pair.joints)]
+        self._pairs = [  # of both joints of all pairs: which joint of the legs, and its factor
+            (
+                np.array([numbers[pair.joints[n]] for pair in pairs], np.intp),
+                np.array([pair.factors[n] for pair in pairs]),
+            )
+            for n in (0, 1)
         ]
+        self._pair_most = np.array([pair.max for pair in pairs]) - WALK_ROOM
         self._mode = _Mode.REST
         self._sent: list[Plan] = []  # the last three, the newest first
 
@@ -259,113 +272,128 @@ class Body:
             if pace is None:
                 first = replace(stance, pose=self._lean(stance.pose, pose))
                 second = replace(stance, pose=self._lean(first.pose, pose))
-                times, ending = [self._dt, 2 * self._dt], [second, second]
+                times, ending = [self._dt, 2 * self._dt], [second.feet, second.feet]
             else:
                 if self._mode is _Mode.REST:
                     stance = self._begin(stance, speed, pace)
                 first = self._step(stance, pace, pose, height)
                 second = self._step(first, pace, pose, height)
-                times, ending = self._ending(second)
-            stances = [first, second, *ending]
-            seen = into_body(np.array([s.feet for s in stances]), np.array([s.pose for s in stances]))
-            plan = self._joined(now, joints, wish, self._legs.angles(seen), times, first.velocity, reached=False)
-            stands = pace is None or (self._stands(first) and self._stands(second))
-            if stands and self._allowed(joints, plan, room):
+                times, ending = self._ending_times, self._ending(second)
+            feet = np.array([first.feet, second.feet, *ending])
+            poses = np.array([first.pose, second.pose, *[second.pose] * len(ending)])
+            if pace is not None and not self._stands(feet[:2], poses[:2]):
+                continue
+            legs = self._legs.angles(into_body(feet, poses))
+            plan = self._joined(now, joints, wish, legs, times, first.velocity, reached=False)
+            if self._allowed(joints, plan, room):
                 self._mode, self._stance = _Mode.REST if pace is None else _Mode.WALK, first
                 self._joints = plan.first[self._leg_joints]
                 return self._send(plan)
         return None
 
     def _step(self, was: _Stance, goal: Array, pose: Array, lift: float) -> _Stance:
-        """The next round of a walk."""
-        dt, middle = self._dt, self._middle
+        """The next round of a walk. Leg by leg in plain numbers: for so few, arrays take several times as long."""
+        dt, asked = self._dt, self._foot_speed(goal)
         # the clock, and the share that the speed asks for
-        share = _share(self._foot_speed(goal), self._slowest)
-        share = float(np.clip(share, was.share * (1 - SHARE_RATE * dt), was.share * (1 + SHARE_RATE * dt)))
-        slip = self._rank * (share - was.share) / LAG
+        share = max(_share(asked, self._slowest), was.share * (1 - SHARE_RATE * dt))
+        share = min(share, was.share * (1 + SHARE_RATE * dt))
         turned = share / AIR * dt + min(0.0, 2 * (share - was.share) / LAG)
-        before = (was.phase - self._rank * was.share / LAG - self._half) % 1.0
-        after = before + turned - slip
         cycle = AIR / share
+        before = [(was.phase - rank * was.share / LAG - half) % 1.0 for rank, half in self._order]
+        after = [
+            place + turned - rank * (share - was.share) / LAG
+            for place, (rank, _) in zip(before, self._order, strict=True)
+        ]
+        lifts = [place >= 1.0 for place in after]
+        flew = [place < was.share and not skips for place, skips in zip(before, was.skips, strict=True)]
 
         # how fast the body goes: no foot on the floor may be left behind too far before its turn comes
-        lifts = after >= 1.0
-        flew = (before < was.share) & ~was.skips
-        flies = lifts | (flew & (after < share))
-        aim = goal * min(1.0, _speed_at(share) / max(self._foot_speed(goal), 1e-9))
-        away, back = was.feet[:, :2] - middle[:, :2], self._foot_speeds(aim) * ((1 - after) * cycle)[:, None]
-        change = aim * _longest(away[~flies], back[~flies], STRAY) - was.velocity
-        size = max(math.hypot(change[0], change[1]), abs(change[2]) * self._around)
+        aim = goal * min(1.0, _speed_at(share) / max(asked, 1e-9))
+        aims, feet, part = self._foot_speeds(aim), was.feet.tolist(), 1.0
+        for leg, (x, y, _) in enumerate(feet):
+            if not (lifts[leg] or (flew[leg] and after[leg] < share)):
+                (middle_x, middle_y), left = self._middles[leg], (1 - after[leg]) * cycle
+                part = min(part, _longest(x - middle_x, y - middle_y, aims[leg][0] * left, aims[leg][1] * left, STRAY))
+        change = aim * part - was.velocity
+        x, y, turn = change.tolist()
+        size = max(math.hypot(x, y), abs(turn) * self._around)
         velocity = was.velocity + change * min(1.0, ACCELERATION * dt / max(size, 1e-9))
 
-        # feet on the floor go back as one rigid body; so do the others, and they catch up from there
-        turn, feet = -velocity[2] * dt, was.feet.copy()
+        way_x, way_y, turn = (velocity * dt).tolist()
         c, s = math.cos(turn), math.sin(turn)
-        back_turned = np.array([[c, s], [-s, c]])
-        feet[:, :2] = (feet[:, :2] - velocity[:2] * dt) @ back_turned
-        landing = (was.landing - velocity[:2] * dt) @ back_turned
 
-        # where a foot comes down: ahead of its middle place, so that this lies in the middle of its time on the floor
-        moves = lifts | flew
-        s0 = np.where(lifts, 0.0, before / was.share)
-        s1 = np.minimum(np.where(lifts, after - 1.0, after) / share, 1.0)
-        best = middle[:, :2] + self._foot_speeds(velocity) * ((1 - s1) * AIR)[:, None]
-        best += self._foot_speeds(aim) * (1 - share) * cycle / 2
-        change = best - landing
-        size = np.hypot(change[:, 0], change[:, 1])
-        near = LANDING_RATE * dt * (s1 < LANDING_FIXED) / np.maximum(size, 1e-9)
-        landing += change * np.where(lifts, 1.0, np.minimum(near, 1.0))[:, None]
+        def back(x: float, y: float) -> tuple[float, float]:
+            """Where a place on the floor lies after the body has gone on."""
+            x, y = x - way_x, y - way_y
+            return c * x + s * y, c * y - s * x
 
-        s0, s1 = s0[moves], s1[moves]
-        done = 1 - (1 - _across(s1)) / np.maximum(1 - _across(s0), 1e-12)
-        feet[moves, :2] += (landing[moves] - feet[moves, :2]) * done[:, None]
-        left = (1 - s1) / np.maximum(1 - s0, 1e-12)
-        feet[moves, 2] = np.maximum(lift * _up(s1) + (feet[moves, 2] - lift * _up(s0)) * left, 0.0)
-        skips = was.skips & (after < share)
-        return _Stance(feet, self._lean(was.pose, pose), velocity, landing, (was.phase + turned) % 1.0, share, skips)
+        speeds, landing = self._foot_speeds(velocity), was.landing.tolist()
+        for leg, ((x, y, z), (land_x, land_y)) in enumerate(zip(feet, landing, strict=True)):
+            # feet on the floor go back as one rigid body; so do the others, and they catch up from there
+            (x, y), (land_x, land_y) = back(x, y), back(land_x, land_y)
+
+            # where a foot comes down: so far ahead that its middle place lies in the middle of its time on the floor
+            s0 = 0.0 if lifts[leg] else before[leg] / was.share
+            s1 = min((after[leg] - 1.0 if lifts[leg] else after[leg]) / share, 1.0)
+            in_air, on_floor = (1 - s1) * AIR, (1 - share) * cycle / 2
+            best_x = self._middles[leg][0] + speeds[leg][0] * in_air + aims[leg][0] * on_floor - land_x
+            best_y = self._middles[leg][1] + speeds[leg][1] * in_air + aims[leg][1] * on_floor - land_y
+            near = 1.0
+            if not lifts[leg]:
+                rate = LANDING_RATE * dt if s1 < LANDING_FIXED else 0.0
+                near = min(rate / max(math.hypot(best_x, best_y), 1e-9), 1.0)
+            land_x, land_y = land_x + best_x * near, land_y + best_y * near
+
+            if lifts[leg] or flew[leg]:
+                done = 1 - (1 - _across(s1)) / max(1 - _across(s0), 1e-12)
+                x, y = x + (land_x - x) * done, y + (land_y - y) * done
+                left = (1 - s1) / max(1 - s0, 1e-12)
+                z = max(lift * _up(s1) + (z - lift * _up(s0)) * left, 0.0)
+            feet[leg], landing[leg] = (x, y, z), (land_x, land_y)
+        skips = [skips and place < share for skips, place in zip(was.skips, after, strict=True)]
+        phase = (was.phase + turned) % 1.0
+        return _Stance(np.array(feet), self._lean(was.pose, pose), velocity, np.array(landing), phase, share, skips)
 
     def _begin(self, stance: _Stance, goal: Array, pace: Array) -> _Stance:
         """From rest: chooses which foot lifts first, so that none is left behind too far, and the worst goes first."""
         share = _share(self._foot_speed(goal), self._slowest)
-        begins = self._rank * share / LAG + self._half
+        begins = np.array([rank * share / LAG + half for rank, half in self._order])
         waits = (begins - begins[:, None]) % 1.0  # row: begin with this leg; column: cycles until that leg lifts
         waits[waits > 1 - 1e-9] = 0.0
         away = stance.feet[:, :2] - self._middle[:, :2]
-        behind = away - self._foot_speeds(pace) * (waits * AIR / share)[..., None]
+        behind = away - np.array(self._foot_speeds(pace)) * (waits * AIR / share)[..., None]
         worst = np.hypot(behind[..., 0], behind[..., 1]).max(1) + (np.hypot(away[:, 0], away[:, 1]) * waits).max(1) / 10
         leg = int(worst.argmin())
         # A little before its turn: then the first step lifts it like every other, with a new place to land. If it began
         # in the air, it would come down where it was although the body has gone on: feet strayed by 11 cm.
         phase = float(begins[leg] - 1e-9) % 1.0
         place = (phase - begins) % 1.0
-        return replace(stance, phase=phase, share=share, skips=place < share)
+        return replace(stance, phase=phase, share=share, skips=(place < share).tolist())
 
-    def _ending(self, stance: _Stance) -> tuple[list[float], list[_Stance]]:
-        """From any moment of a walk: the body slows down within the first part, lifted feet go straight down."""
-        rounds = [max(i + 1, round(seconds / self._dt)) for i, (seconds, _) in enumerate(ENDING)]
-        times = [n * self._dt for n in rounds]
-        way = stance.velocity * times[0] / 2
+    def _ending(self, stance: _Stance) -> Array:
+        """Feet at each way point: the body slows down within the first part, lifted feet go straight down."""
+        way = stance.velocity * self._ending_times[0] / 2
         c, s = math.cos(-way[2]), math.sin(-way[2])
-        feet = stance.feet.copy()
-        feet[:, :2] = (feet[:, :2] - way[:2]) @ np.array([[c, s], [-s, c]])
-        return times, [replace(stance, feet=feet * [1, 1, height]) for _, height in ENDING]
+        feet = np.repeat(stance.feet[None], len(ENDING), 0)
+        feet[..., :2] = (stance.feet[:, :2] - way[:2]) @ np.array([[c, s], [-s, c]])
+        feet[..., 2] *= LOWERED
+        return feet
 
     def _lean(self, pose: Array, goal: Array) -> Array:
         """One round toward the pose, all three parts arriving together."""
         way = goal - pose
-        rounds = float((np.abs(way) / (POSE_RATE * self._dt)).max())
+        rounds = max(abs(part) / (rate * self._dt) for part, rate in zip(way.tolist(), POSE_RATE, strict=True))
         return goal if rounds <= 1 else pose + way / rounds
 
     # ------------------------------------------------------------ what can be done
 
-    def _foot_speeds(self, velocity: Array) -> Array:
-        """How fast the body passes over the middle place of each foot: legs x 2."""
-        x, y = self._middle[:, 0], self._middle[:, 1]
-        return np.stack([velocity[0] - velocity[2] * y, velocity[1] + velocity[2] * x], -1)
+    def _foot_speeds(self, velocity: Array) -> list[tuple[float, float]]:
+        """How fast the body passes over the middle place of each foot."""
+        ahead, aside, turn = velocity.tolist()
+        return [(ahead - turn * y, aside + turn * x) for x, y in self._middles]
 
     def _foot_speed(self, velocity: Array) -> float:
-        speeds = self._foot_speeds(velocity)
-        return float(np.hypot(speeds[:, 0], speeds[:, 1]).max())
+        return max(math.hypot(x, y) for x, y in self._foot_speeds(velocity))
 
     def _speed_left(self, joints: JointVector) -> float:
         """With the limb far out the center of mass moves off the middle, and the robot walks slower."""
@@ -375,10 +403,10 @@ class Body:
             self._heavy = others.copy(), float(np.interp(math.hypot(*self._center[:2]), HEAVY, (1.0, 2 / 3)))
         return self._heavy[1]
 
-    def _stands(self, stance: _Stance) -> bool:
-        """The feet on the floor carry the center of mass with something to spare."""
-        feet = stance.feet[stance.feet[:, 2] < LANDED] - from_body(self._center, stance.pose)
-        return bool((feet[:, :2] @ AROUND).max(0, initial=-1.0).min() > SPARE)
+    def _stands(self, feet: Array, poses: Array) -> bool:
+        """At each of these moments the feet on the floor carry the center of mass with something to spare."""
+        away = feet - from_body(self._center[None, None], poses)
+        return bool(np.where(feet[..., 2:] < LANDED, away[..., :2] @ AROUND, -1.0).max(1).min() > SPARE)
 
     def _fit(self, velocity: Array) -> tuple[Array, float]:
         """The fastest walk in this direction that the legs can do in the present pose, and how high the feet lift."""
@@ -389,38 +417,32 @@ class Body:
         speed = velocity / max(1.0, float(np.linalg.norm(velocity / self._most)))  # as the guard limits it
         speed = speed * min(1.0, _speed_at(SHARES[1]) / max(self._foot_speed(speed), 1e-9))
         found = speed * 0.0, LIFTS[-1]
-        for parts in (np.ones(1), np.linspace(0.9, 0.1, 9)):  # mostly the first is enough
-            good = self._cycles_fit(speed, parts, pose)
-            for lift, fits in zip(LIFTS, good.T, strict=True):
-                if fits.any():
-                    best = speed * parts[int(fits.argmax())]
-                    if self._foot_speed(best) > self._foot_speed(found[0]) + 1e-9:
-                        found = best, lift
-            if good.any():
+        for parts in PARTS if self._foot_speed(speed) > 1e-9 else ():
+            good = np.argwhere(self._cycles_fit(speed, parts, pose))
+            if len(good):  # the first is the fastest, and of these the one that lifts the feet highest
+                found = speed * parts[good[0, 0]], LIFTS[good[0, 1]]
                 break
         self._fitted = key, found
         return found
 
     def _cycles_fit(self, speed: Array, parts: Array, pose: Array) -> NDArray[np.bool_]:
         """parts x lifts: does a whole steady cycle at this part of the speed stay inside limits and joint speeds?"""
-        foot = self._foot_speeds(speed)
-        shares = np.array([_share(self._foot_speed(speed) * part, self._slowest) for part in parts])
+        foot, fastest = np.array(self._foot_speeds(speed)), self._foot_speed(speed)
+        shares = np.array([_share(fastest * part, self._slowest) for part in parts.tolist()])
         floor = AIR * (1 - shares) / shares  # seconds on the floor
-        s = np.linspace(0.0, 1.0, 13)
-        along = _across(s) * (AIR + floor[:, None]) - s * AIR - floor[:, None] / 2  # seconds of body speed
-        feet = np.empty((len(parts), len(LIFTS), len(s), len(foot), 3))
+        along = MOMENTS_ACROSS * (AIR + floor[:, None]) - MOMENTS * AIR - floor[:, None] / 2  # seconds of body speed
+        feet = np.empty((len(parts), len(LIFTS), len(MOMENTS), len(foot), 3))
         feet[..., :2] = self._middle[:, :2] + ((parts[:, None] * along)[..., None, None] * foot)[:, None]
-        feet[..., 2] = np.outer(LIFTS, _up(s))[None, :, :, None]
-        angles = self._legs.angles(into_body(feet, pose))
+        feet[..., 2] = MOMENTS_UP[..., None]
+        angles = self._legs.angles(into_body(feet.reshape(-1, 3), pose).reshape(feet.shape))
         with np.errstate(invalid="ignore"):
             inside = (angles > self._low + WALK_ROOM) & (angles < self._high - WALK_ROOM)
-            slow = np.abs(np.diff(angles, axis=2)) < self._speed * SPEED_USED * AIR * s[1]
+            slow = np.abs(angles[:, :, 1:] - angles[:, :, :-1]) < self._speed * (SPEED_USED * AIR * MOMENTS[1])
         fits = inside.all((2, 3, 4)) & slow.all((2, 3, 4))
-        for a, b, pair in self._pairs:  # the two at their worst, even if never at the same moment
-            worst = (pair.factors[0] * angles[:, :, :, a[0], a[1]]).max(2)
-            worst += (pair.factors[1] * angles[:, :, :, b[0], b[1]]).max(2)
-            fits &= worst < pair.max - WALK_ROOM
-        return fits
+        joints = angles.reshape(*angles.shape[:3], -1)
+        # the two of a pair at their worst, even if never at the same moment
+        worst = sum((joints[..., numbers] * factors).max(2) for numbers, factors in self._pairs)
+        return fits & (worst < self._pair_most).all(2)
 
     def _aim(self, wish: Wish, walking: bool) -> Array:
         """The wished pose, or the nearest one that the legs can reach."""
@@ -436,12 +458,12 @@ class Body:
             return now
         sets = [self._stance.feet] if self._mode is _Mode.REST else []
         if walking or not sets:
-            around = [(x, y, LIFTS[-1]) for x in (-0.02, 0.02) for y in (-0.02, 0.02)]
-            sets += [self._middle + np.array(shift) for shift in around]
-        feet, room = np.array(sets), WALK_ROOM if walking else ROOM
+            sets += self._around_middle
+        feet, room = np.concatenate(sets), WALK_ROOM if walking else ROOM
 
         def reached(poses: Array) -> NDArray[np.bool_]:
-            angles = self._legs.angles(into_body(feet[None], poses[:, None]))
+            seen = into_body(feet, poses).reshape(len(poses), len(sets), *self._middle.shape)
+            angles = self._legs.angles(seen)
             with np.errstate(invalid="ignore"):
                 return ((angles > self._low + room) & (angles < self._high - room)).all((1, 2, 3))
 
@@ -488,7 +510,7 @@ class Body:
             return False
         times = [point.seconds for point in plan.ending]
         # Half speed in the ending: whoever joins it a round late can still follow it.
-        ways = np.abs(np.diff(legs[1:], axis=0)).max((1, 2))
+        ways = np.abs(legs[2:] - legs[1:-1]).max((1, 2))
         slow = bool((ways <= HALF * self._speed.min() * np.diff([0.0, *times])).all())
         # The way there from the first target may become a round shorter (see _follow_ending).
         slow = slow and bool(np.abs(legs[2] - legs[0]).max() <= 0.75 * self._speed.min() * times[0])
@@ -524,28 +546,37 @@ def _speed_at(share: float) -> float:
     return LONG_STROKE * share / ((1 - share) * AIR)
 
 
-def _longest(away: Array, back: Array, most: float) -> float:
-    """The largest part of the way `back` that leaves every foot within `most`, or at least no farther than it is."""
-    square = (back**2).sum(1)
-    along = (away * back).sum(1)
-    room = np.maximum(most**2 - (away**2).sum(1), 0.0)
-    goes = square > 1e-9  # the others lift at once
-    part = (along[goes] + np.sqrt(along[goes] ** 2 + square[goes] * room[goes])) / square[goes]
-    return float(np.clip(part.min(initial=1.0), 0.0, 1.0))
+def _longest(x: float, y: float, back_x: float, back_y: float, most: float) -> float:
+    """The largest part of the way back that leaves a foot at x, y within `most`, or at least no farther than it is."""
+    square = back_x**2 + back_y**2
+    if square <= 1e-9:  # it lifts at once
+        return 1.0
+    along = x * back_x + y * back_y
+    room = max(most**2 - x**2 - y**2, 0.0)
+    return min(max((along + math.sqrt(along**2 + square * room)) / square, 0.0), 1.0)
 
 
-def _across(s: Array) -> Array:
+def _across(s: float) -> float:
     """Way of a foot over the floor, 0 to 1. Nearly even: the knees have no speed to spare for a softer one."""
-    return _even(np.minimum(s / 0.95, 1.0), 0.12)  # there before it is down, or it would scrape
+    return _even(min(s / 0.95, 1.0), 0.12)  # there before it is down, or it would scrape
 
 
-def _up(s: Array) -> Array:
+def _up(s: float) -> float:
     """Height of a foot in the air: 0, 1 in the middle, 0."""
-    return _even(1 - np.abs(2 * s - 1), 0.15)
+    return _even(1 - abs(2 * s - 1), 0.15)
 
 
-def _even(s: Array, edge: float) -> Array:
+def _even(s: float, edge: float) -> float:
     """From 0 to 1 at even speed, but for a soft part of this length at both ends."""
     top = 1 / (1 - edge)
-    ends = top * s**2 / (2 * edge), 1 - top * (1 - s) ** 2 / (2 * edge)
-    return np.where(s < edge, ends[0], np.where(s > 1 - edge, ends[1], top * (s - edge / 2)))
+    if s < edge:
+        return top * s**2 / (2 * edge)
+    if s > 1 - edge:
+        return 1 - top * (1 - s) ** 2 / (2 * edge)
+    return top * (s - edge / 2)
+
+
+# A foot's way through the air at moments evenly spread over it, for each of LIFTS
+MOMENTS = np.linspace(0.0, 1.0, 13)
+MOMENTS_ACROSS = np.array([_across(s) for s in MOMENTS.tolist()])
+MOMENTS_UP = np.outer(LIFTS, [_up(s) for s in MOMENTS.tolist()])
