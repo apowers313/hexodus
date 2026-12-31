@@ -10,19 +10,25 @@ const TUNES: Record<Name, [number, number][]> = {
   warning: [[880, 0.14], [660, 0.14], [880, 0.14], [660, 0.2]],
 }; // prettier-ignore
 // Made while the page loads: Firefox stands still for that long, and a first press would reach the robot too late.
-const context = new AudioContext();
+// Without one, or where it fails, the page works as ever and its sound is off.
+let context: AudioContext | undefined;
+try {
+  context = new AudioContext();
+} catch {
+  // no sound
+}
 let pressed = false;
 
-export const soundOn = () => localStorage.getItem('sound') !== 'off';
+export const soundOn = () => context !== undefined && localStorage.getItem('sound') !== 'off';
 export const setSound = (on: boolean) => localStorage.setItem('sound', on ? 'on' : 'off');
 function wake() {
   pressed = true;
-  if (context.state === 'suspended') context.resume().catch(() => undefined);
+  if (context?.state === 'suspended') context.resume().catch(() => undefined);
 }
 for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, wake, { once: true });
 
 export function play(name: Name) {
-  if (!pressed || !soundOn()) return;
+  if (!context || !pressed || !soundOn()) return;
   let at = context.currentTime;
   for (const [pitch, length] of TUNES[name]) {
     if (pitch) {

@@ -481,7 +481,7 @@ const REFUSED: Record<string, string> = {
   busy: 'The robot is busy. Try again in a moment.',
   too_old: 'The connection is too slow. Try again.',
   stopped: 'The robot is stopped. Clear the stop first.',
-  not_armed: 'The robot is not ready to move. Try again.',
+  not_armed: 'The robot is not ready to move. A motor may be off. Let it lie down, then stand up.',
   newer_stop: 'The robot was stopped again. Look at it, then clear the stop.',
   joint_silent: "A servo doesn't respond. Check its cable.",
 };
@@ -540,7 +540,7 @@ export function eventEntry(event: Event, view: View, info: RobotInfo, at: number
     case 'control_taken':
       return from && from !== 'Robot' ? line('control', `${from} took control`) : undefined;
     case 'control_ended':
-      return event.reason && ['silent', 'idle', 'closed', 'permission_ended'].includes(event.reason)
+      return event.reason && ['silent', 'idle', 'closed', 'permission_ended', 'supply_off'].includes(event.reason)
         ? line('control', `${from && from !== 'Robot' ? from : 'This computer'} lost control`, reason)
         : undefined;
     case 'permission_given':

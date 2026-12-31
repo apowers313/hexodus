@@ -134,6 +134,10 @@ export class Live {
   private era = 0;
   /** requests to clear a stop that have no answer yet: until then "stopped" may still mean the old stop */
   private clears = 0;
+  /** the request to let the robot move that has no answer yet */
+  private arming: Promise<Result> | undefined;
+  /** the motion that has asked for it: each press asks once */
+  private armedFor: Motion | null = null;
   private noteId = 0;
 
   constructor(outside: Outside) {
@@ -350,8 +354,24 @@ export class Live {
     const nothing: Result = { t: 'result', now: 0, ok: true };
     const state = this.view.state;
     if (!this.lease || state?.posture !== 'standing' || state.force === 'limp') return nothing;
-    const result = await this.command({ t: 'arm', lease: this.lease, seen: this.seen() });
-    return result.ok ? result : this.refused(result);
+    this.arming ??= this.command({ t: 'arm', lease: this.lease, seen: this.seen() }).then((result) => {
+      this.arming = undefined;
+      return result.ok ? result : this.refused(result);
+    });
+    return this.arming;
+  }
+  /**
+   * The robot did not let itself be moved when this page took control, for example because the connection was held up.
+   * Who presses now asks for it again, once for each press. Where a motor is off nobody has asked to switch it on.
+   */
+  private armFor(motion: Motion): boolean {
+    if (this.armedFor === motion) return this.arming !== undefined;
+    if (this.view.state?.force !== 'holding') return false;
+    this.armedFor = motion;
+    void this.armIfStanding().then(({ ok }) => {
+      if (!ok && this.view.motion === motion) this.endMotion(false); // it has said why
+    });
+    return true;
   }
   private loseControl() {
     this.lease = '';
@@ -605,7 +625,9 @@ export class Live {
       this.loseControl();
       return;
     }
-    if (this.view.motion) {
+    const { motion } = this.view;
+    if (motion) {
+      if (result.error === 'not_armed' && this.armFor(motion)) return; // its wish goes on, and counts from then on
       this.endMotion(false);
       this.refused(result);
     }

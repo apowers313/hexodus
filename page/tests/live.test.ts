@@ -128,6 +128,114 @@ describe('moving', () => {
   });
 });
 
+describe('a robot that did not let itself be moved when control was taken', () => {
+  const arms = () => line.sent.filter((m) => m.t === 'arm').length;
+  /** The robot refuses, or with `null` is slow to answer, every request to allow motion. */
+  function refuse(error: string | null) {
+    const answer = line.robot.answer.bind(line.robot);
+    line.robot.answer = (client, message) => {
+      if (message.t !== 'arm') return answer(client, message);
+      if (error) return { t: 'result', now: line.robot.now, ok: false, error, id: message.id };
+      setTimeout(() => client.tell(answer(client, message) as never), 300);
+      return { t: 'result', now: line.robot.now, ok: true }; // without a number it answers nothing
+    };
+    return () => (line.robot.answer = answer);
+  }
+  async function refusedOnce(error = 'too_old') {
+    line.robot.standNow();
+    await pass(300);
+    const again = refuse(error);
+    void line.live.take();
+    await pass(200);
+    again();
+    expect(line.live.view).toMatchObject({ inControl: true, note: { text: `refused: ${error}` } });
+    expect(line.robot.status).toBe('watching');
+    line.sent = [];
+  }
+
+  it('walks at the next press, after the connection was held up for half a second', async () => {
+    line.robot.standNow();
+    await pass(380); // the news of the page is some 80 ms old
+    line.heldUntil = Date.now() + 460;
+    void line.live.take();
+    await pass(1000);
+    expect(line.live.view.note?.text).toBe('refused: too_old');
+    expect(line.robot.status).toBe('watching');
+    line.sent = [];
+    await pass(5000);
+    expect(arms()).toBe(0); // nobody asks for anything
+    expect(line.live.move(forward())).toBe(true);
+    await pass(2000);
+    expect(line.robot.status).toBe('moving');
+    expect(line.robot.stand.y).toBeGreaterThan(0.1);
+    expect(arms()).toBe(1);
+  });
+  it('asks once for each press while the robot refuses, and says why', async () => {
+    await refusedOnce();
+    refuse('joint_silent');
+    for (const press of [1, 2]) {
+      line.live.note('');
+      expect(line.live.move(forward())).toBe(true);
+      await pass(3000);
+      expect(line.live.view).toMatchObject({ motion: null, note: { text: 'refused: joint_silent' } });
+      expect(arms()).toBe(press);
+    }
+  });
+  it('does not ask without end when the robot agrees and still does not move', async () => {
+    await refusedOnce();
+    line.robot.answer = (_, { t, id }) =>
+      t === 'wish' ? { t: 'result', now: 0, ok: false, error: 'not_armed', id } : { t: 'result', now: 0, ok: true, id };
+    line.live.move(forward());
+    await pass(3000);
+    expect(line.live.view).toMatchObject({ motion: null, note: { text: 'refused: not_armed' } });
+    expect(arms()).toBe(1);
+  });
+  it('waits for the answer that is on its way, and does not ask beside it', async () => {
+    line.robot.standNow();
+    await pass(300);
+    refuse(null);
+    void line.live.take();
+    await pass(50);
+    expect(line.live.move(forward())).toBe(true);
+    await pass(1000);
+    expect(line.robot.status).toBe('moving');
+    expect(arms()).toBe(1);
+    expect(line.live.view.note).toBeNull();
+  });
+  it('does not walk when the control was let go before the robot agreed', async () => {
+    await refusedOnce();
+    refuse(null);
+    line.live.move(forward());
+    await pass(100);
+    line.live.letGo();
+    await pass(1000);
+    expect(arms()).toBe(1);
+    expect(line.robot.status).toBe('ready');
+    expect(line.robot.stand.y).toBe(0);
+  });
+  it.each([
+    ['a Stop', () => line.live.stop()],
+    ['the motors were turned off', () => line.robot.limpNow()],
+    ['the motors of one part were turned off', () => (line.robot.holding[line.robot.holding.length - 1] = false)],
+    [
+      'another computer took control',
+      () => {
+        const laptop = { id: 99, kind: 'page' as const, name: 'Laptop', visible: true, tell: () => undefined };
+        line.robot.clients.set(99, laptop);
+        line.robot.answer(laptop, { v: 1, t: 'take', seen: line.robot.round, from_other: true });
+      },
+    ],
+  ])('does not ask after %s', async (_, happens) => {
+    await refusedOnce();
+    happens();
+    await pass(1000);
+    line.live.move(forward());
+    await pass(1000);
+    expect(arms()).toBe(0);
+    expect(line.live.view.motion).toBeNull();
+  });
+});
+
 describe('stop', () => {
   it('goes out on both roads, whatever happens, and is confirmed by the state of the robot alone', async () => {
     await inControl();

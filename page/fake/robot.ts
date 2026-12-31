@@ -694,7 +694,7 @@ export class FakeRobot {
       this.wish = moving ? { velocity, pose, joints, ends: Infinity } : undefined;
       return {};
     }
-    if (!this.armed) throw new No(this.why('arm') ?? 'not_armed');
+    if (!this.armed) throw new No('not_armed'); // and not why: that is the answer to `arm`
     if (velocity.some(Boolean) && this.status !== 'moving') this.must('walk');
     if (Object.keys(pose).length) this.must('pose');
     if (Object.keys(joints).length) this.must('joints');

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SCENARIOS } from '../fake/scenarios.ts';
 import { FakeServer } from '../fake/server.ts';
-import { faultsNow, sentence, stateWords, stopInfo } from '../src/robot/words.ts';
+import { eventEntry, faultsNow, sentence, stateWords, stopInfo } from '../src/robot/words.ts';
 import { History } from '../src/robot/history.ts';
 import { Line, pass } from './line.ts';
 
@@ -246,4 +246,13 @@ it('logs who made the robot lie down, and one stop once', async () => {
     void line.live.clearStop(false);
     await pass(500);
   }
+});
+it('tells in the log that control ended because the servos lost their power', async () => {
+  await pass(300);
+  const event = { t: 'event' as const, now: 1, round: 1, what: 'control_ended', client: 1, reason: 'supply_off' };
+  expect(eventEntry(event, line.live.view, line.robot.info, 0)).toMatchObject({
+    kind: 'control',
+    text: 'This computer lost control',
+    more: 'The servos lost their power.',
+  });
 });

@@ -29,6 +29,42 @@ test('the first press does not wait for the sound of this computer', async ({ pa
   await page.getByRole('button', { name: 'Keep standing' }).click();
   await expect.poll(() => server.robot.holder?.kind).toBe('page');
 });
+for (const [what, has] of [
+  ['has no sound', false],
+  ['fails to open the sound', true],
+] as const)
+  test(`a browser that ${what} shows the page and drives`, async ({ page, open, server }) => {
+    await page.addInitScript((has) => {
+      const broken = function () {
+        throw new Error('no sound device');
+      };
+      Object.defineProperty(window, 'AudioContext', { value: has ? broken : undefined });
+    }, has);
+    await open('/drive', 'standing');
+    await keepStanding(page);
+    await holdMouse(page, 'Walk forward');
+    await expect.poll(() => server.robot.status).toBe('moving');
+    await page.mouse.up();
+  });
+test('W walks although the robot refused when control was taken', async ({ page, open, server }) => {
+  const { robot } = server;
+  const answer = robot.answer.bind(robot);
+  let refused = 0;
+  robot.answer = (client, message) => {
+    if (message.t !== 'arm' || refused) return answer(client, message);
+    refused += 1; // as when the connection was held up at the click
+    return { t: 'result', now: robot.now, ok: false, error: 'too_old', id: message.id };
+  };
+  await open('/drive', 'standing');
+  await keepStanding(page);
+  await expect.poll(() => refused).toBe(1);
+  await expect(page.locator('.toast')).toContainText('The connection is too slow');
+  expect(robot.status).toBe('watching');
+  await page.keyboard.down('w');
+  await expect.poll(() => robot.status).toBe('moving');
+  await page.keyboard.up('w');
+  await expect.poll(() => robot.status).toBe('ready');
+});
 
 test.describe('driving', () => {
   test.beforeEach(async ({ page, open }) => {

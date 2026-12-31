@@ -19,6 +19,8 @@ export class Line {
   deaf = false;
   /** milliseconds each way */
   delay = 0;
+  /** the page hears nothing before this time, and then all of it in order */
+  heldUntil = 0;
   private socket: (Socket & { client?: Client }) | null = null;
   private ids = 0;
   private readonly timer: ReturnType<typeof setInterval>;
@@ -54,7 +56,7 @@ export class Line {
   private connect(): Socket {
     const send = (message: unknown) => {
       const text = JSON.stringify(message);
-      setTimeout(() => socket.onmessage?.({ data: text }), this.delay);
+      setTimeout(() => socket.onmessage?.({ data: text }), Math.max(this.delay, this.heldUntil - Date.now()));
     };
     let states: ReturnType<typeof setInterval> | undefined;
     const client: Client = { id: ++this.ids, kind: 'page', name: 'Desk', visible: true, tell: send };
