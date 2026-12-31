@@ -484,8 +484,8 @@ class Simulation:
         return self.hardware.late > self.robot.round_seconds
 
     def _excused(self, troubled: list[Program]) -> bool:
-        """Whether a failure of this run may come from the delay alone. Not when a program ended by a mistake of its own,
-        nor when a target broke a limit whenever it arrived."""
+        """Whether a failure of this run may come from the delay alone. Not when a program ended by its own mistake, nor
+        when a target broke a limit whenever it arrived."""
         return self.too_late and not troubled and not any(v.certain for v in self.judge.violations)
 
     def _lateness(self) -> str:
