@@ -35,6 +35,9 @@ The first release, 0.1.0.
   - It can be installed as an app from Chrome, Edge and Safari, and from Firefox on Windows. **Settings** shows how.
   - While the robot is off, the page opens in a browser that knows it, says so, and goes on by itself.
   - It says "Motors off" only when they are off, also of a robot that was stopped while it stood up. When the robot stops or lies down by itself, the page says why and what to do, and the reason stays in sight.
+  - On a touch screen several fingers work at once: each control follows its own finger, and STOP, **Clear stop** and every other button work beside a control that is held. Two fingers no longer enlarge the page.
+  - What was held when the robot was stopped, or when control or the connection was lost, does nothing afterward until it is pressed anew. So **Clear stop** never starts a motion.
+  - A phone keeps its screen on while its page is in control, and nothing lies under its notch or home bar.
   - The light buttons (gripper, stored positions, **Level**) begin with the press, as their keys do.
   - A silent lidar or camera stays a fault on every screen until it sends again.
   - Two computers of one kind get two names: "Linux computer" and "Linux computer 2".

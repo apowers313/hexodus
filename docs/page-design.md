@@ -591,7 +591,7 @@ Rules:
 - **Every press sends Stop**, also while the robot is stopped, while the page is offline and while
   an earlier press is unconfirmed. Sending it twice is harmless. If the stop banner is closed, the
   press also opens it.
-- It acts on press, not on release. Moving the mouse from an arrow to Stop lets go of the arrow, so
+- It acts on press, not on release, whatever other fingers do meanwhile: hold a control, rest or scroll. Moving the mouse from an arrow to Stop lets go of the arrow, so
   the walk has ended before the press; Esc is the shorter way. A press makes the page stop sending
   every motion command and the message that holds control at
   once, so that the robot's silence rule is a second road to the same stop.
@@ -834,7 +834,7 @@ its button; on another screen it says where the button is. "All keys", or "?", s
   second) and is checked before it begins; where the straight way is barred the arm goes over its raised position. It is
   checked again on the way, and ends short of what has come nearer, such as the floor when the body is lowered.
 - **Everything ends** with: STOP, a right click, a key with Ctrl, Cmd or Alt, another window in front, a hidden page, another screen,
-  a changed window size, a lost or slow connection, lost control. No release is needed for that, and nothing goes on by itself
+  a phone that is turned (not a mere change of the window's height), an explanation or list that opens over the screen, a lost or slow connection, lost control. No release is needed for that, and nothing goes on by itself
   afterward. The next press of a key works at once: the keys stay on. "Keys" is a switch for those who want none.
 - **Space is STOP** while the robot moves or has moved within the last second, and whenever somebody else is in control. Else it does nothing. It never presses a
   button that moves the robot; Enter does. A click with the mouse leaves the keyboard on no button, and the page itself
@@ -1790,7 +1790,7 @@ state and is never shown as an empty battery.
   off the motors, move the arm, change anything, or give itself control.
 - It moves the robot only while at least one signed-in page is visible on some computer. Visible, not
   focused: a click into a terminal beside the page changes nothing. Three seconds after the last one
-  is gone the permission ends. A visible page keeps its screen awake as long as the permission lasts.
+  is gone the permission ends. A visible page keeps its screen awake as long as the permission lasts, and while it is in control.
 - When the time ends the robot stands still with nothing in control: "Lying down in 60 s" with "Keep
   standing".
 

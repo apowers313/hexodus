@@ -18,7 +18,7 @@ import { type Place, placesOf, type Way } from '../robot/way.ts';
 import { blind, whyNothing } from '../robot/words.ts';
 import { type App, pictureEvery, useApp, useFeed } from './app.ts';
 import { outlinePath } from './body.tsx';
-import type { Curve } from './controls.ts';
+import { type Curve, pointerOf } from './controls.ts';
 import { Sign } from './signs.tsx';
 
 /** live: fresh; paused: its last item is shown with its age; none: there is nothing to show. */
@@ -297,13 +297,20 @@ interface AroundProps {
   way?: Way;
   /** what the line of that way is */
   label?: string;
-  /** walking on a curve that the mouse draws; both tell whether it goes on */
-  steer?: { start: (curve: Curve) => boolean; turn: (curve: Curve) => boolean; hint: boolean; on: boolean };
+  /** walking on a curve that a pointer draws; both tell whether it goes on */
+  steer?: { start: (curve: Curve, by: string) => boolean; turn: (curve: Curve) => boolean; hint: boolean; on: boolean };
 }
 export function AroundPicture({ reading, zoom = 1, way, label, steer }: AroundProps) {
-  const { info, shape, view } = useApp();
+  const { info, shape, view, controls } = useApp();
   const drawing = useRef<SVGSVGElement>(null);
-  const from = useRef<{ x: number; y: number; going: boolean } | null>(null);
+  const from = useRef<{ by: string; x: number; y: number; going: boolean } | null>(null);
+  useEffect(
+    () =>
+      controls.onLetGo((by) => {
+        if (by === undefined || by === from.current?.by) from.current = null;
+      }),
+    [controls],
+  );
   const health = healthOf(reading, blind(view));
   const scanner = scannerOf(info);
   const nothing = health === 'none' || !reading.item;
@@ -336,19 +343,18 @@ export function AroundPicture({ reading, zoom = 1, way, label, steer }: AroundPr
     <div
       className={`aroundbox ${steer ? 'steer' : ''} ${steer?.on ? 'pressed' : ''}`}
       onPointerDown={(e) => {
-        if (steer && !e.button && !(e.target as Element).closest('button'))
-          from.current = { x: e.clientX, y: e.clientY, going: false };
+        if (steer && !e.button && !from.current && !(e.target as Element).closest('button'))
+          from.current = { by: pointerOf(e), x: e.clientX, y: e.clientY, going: false };
       }}
       onPointerMove={(e) => {
         const f = from.current;
-        if (!steer || !f) return;
-        if (!(e.buttons & 1)) from.current = null;
-        else if (f.going) {
+        if (!steer || f?.by !== pointerOf(e) || !(e.buttons & 1)) return;
+        if (f.going) {
           if (!steer.turn(curve(e))) from.current = null;
         }
         // walking begins with the drag, not with a click
         else if (Math.hypot(e.clientX - f.x, e.clientY - f.y) > 8) {
-          if (!steer.start(curve(e))) {
+          if (!steer.start(curve(e), f.by)) {
             from.current = null;
             return;
           }
@@ -356,8 +362,9 @@ export function AroundPicture({ reading, zoom = 1, way, label, steer }: AroundPr
           e.currentTarget.setPointerCapture(e.pointerId);
         }
       }}
-      onPointerUp={() => (from.current = null)}
-      onPointerLeave={() => (from.current = null)}
+      onPointerLeave={(e) => {
+        if (pointerOf(e) === from.current?.by) from.current = null;
+      }}
     >
       {nothing ? (
         <div className="noscan">

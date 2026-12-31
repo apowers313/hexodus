@@ -92,7 +92,7 @@ export function Drive() {
                       hint: !steered,
                       on: controls.isSteering,
                       turn: (to) => controls.steer(to),
-                      start: (to) => controls.steer(to, true),
+                      start: (to, by) => controls.steer(to, by),
                     }
                   : undefined
               }
