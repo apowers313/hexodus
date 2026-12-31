@@ -9,6 +9,7 @@ import signal
 import sys
 import time
 from types import FrameType
+from typing import NoReturn
 
 import numpy as np
 
@@ -159,6 +160,14 @@ def keep_in_memory() -> None:
     gc.disable()
 
 
+def _idle() -> NoReturn:
+    """An end would only make systemd start it again."""
+    notify("READY=1")
+    while True:
+        notify("WATCHDOG=1")
+        time.sleep(ALIVE)
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s", stream=sys.stderr)
     signal.signal(signal.SIGTERM, _end)
@@ -166,15 +175,17 @@ def main() -> int:
     robot = settings.description(joined)
     if joined.speed is None:
         log.info("This robot does not walk")
-        notify("READY=1")
-        while True:  # an end would only make systemd start it again
-            notify("WATCHDOG=1")
-            time.sleep(ALIVE)
+        _idle()
     try:
-        body = gaits.load(joined.owner.motion.program)(robot, MotionSettings(joined.speed.x))
+        gait = gaits.load(joined.owner.motion.program)
     except gaits.GaitMissing as error:
         log.error("%s", error)
         return 1
+    try:
+        body = gait(robot, MotionSettings(joined.speed.x))
+    except ValueError as error:  # it is not for this robot
+        log.error("%s", error)
+        _idle()
     keep_in_memory()
     notify("READY=1")
     path, said = paths.guard_socket("motion"), False

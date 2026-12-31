@@ -173,6 +173,7 @@ CHANGES = {
     'battery = false': ("battery = true", "battery needs"),
     'speed = 4.0': ("speed = -4.0", "more than 0"),
     'driver = "rospider_board"': ('driver = "rospider_board"\nmotion = "legged"', "needs max_speed"),
+    'title = ': ('motion = "trot"\ntitle = ', "legged"),
     'usb = "1a86:55d4"': ('usb = ', "cannot be understood"),
 }  # fmt: skip
 
@@ -189,7 +190,7 @@ def test_mistake_is_told_with_its_line(old: str, tmp_path: Path) -> None:
     mistake = refused.value.mistakes[0]
     assert said in str(mistake)
     line = text[: text.index(old)].count("\n") + 1
-    if "motion" in new:  # what is missing is missing in [body]
+    if "legged" in new:  # what is missing is missing in [body]
         line = text[: text.index("[body]")].count("\n") + 2
     if "battery" in new:  # and here in the table, one line up
         line -= 1
