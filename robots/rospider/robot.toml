@@ -333,14 +333,16 @@ title = "Gripper"
 number = 24
 kind = "position"
 wire = { servo = 24, zero_count = 500, direction = 1 }
-limits = [-0.5, 0.74]                # not measured
+limits = [-0.5, 1.22]                # -28.6 and 69.9 degrees. The empty jaws end at -28.6 and 71.8 (measured 2026-12-31)
 speed = 2.0                          # not measured
 group = "gripper"
 temperature = { warn = 55.0, lie_down = 65.0 }
 words = ["close", "open"]
 direct = true
 keep_within = 0.10                   # not measured
-gripper = { closed = -0.5, open = 0.74, squeeze = 0.07 }  # not measured. At -0.5 the drawn jaws are 9 mm apart
+# Both angles measured, see the limits; squeeze is not. The drawn jaws are 9 mm apart when closed and 67 mm when open. Open
+# they stay 20 mm from the camera and 34 mm from the wrist, however the wrist turns (calculated from the drawing).
+gripper = { closed = -0.5, open = 1.22, squeeze = 0.07 }
 
 # ---------------------------------------------------------------- neighbors
 # Two neighboring legs come within 1 mm when both hips are turned toward each other by 0.55 rad (stretched out) or
@@ -484,6 +486,9 @@ look_down = { limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wri
 look_ahead = { limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wrist = -1.05, limb_roll = 0.0 }
 reach_forward = { limb_yaw = 0.0, limb_shoulder = -0.60, limb_elbow = -0.80, limb_wrist = -0.30, limb_roll = 0.0 }
 straight_up = { limb_yaw = 0.0, limb_shoulder = 0.0, limb_elbow = 0.0, limb_wrist = 0.0, limb_roll = 0.0 }
+
+[limb_pose_title]                    # what people read, where the name does not say it
+carry = "Fold"
 
 # ---------------------------------------------------------------- sensors
 

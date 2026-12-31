@@ -855,8 +855,8 @@ same page, because the camera shows what the gripper reaches for.
  (o) Continuous   ( ) Step
 -----------------------------------------------------
  Poses
- {Rest}   {Lowered}   {Reach forward}
- {Look at gripper}   {Carry}
+ {Fold}   {Look down}   {Look ahead}
+ {Reach forward}   {Straight up}
 -----------------------------------------------------
  Gripper   60% open
  {Open}   {Close}
@@ -1278,7 +1278,7 @@ Two holds, plus the driving, without leaving the screen.
    joints step by step.
 2. The camera tile on the same page shows what the gripper is reaching for.
 3. Press "Close". It ends closed, or when it no longer follows: "Holding something".
-4. Press "Carry".
+4. Press "Fold".
 
 **6. Take a picture, record a video, keep a recording, fetch them later** (recordings: step 2).
 1. Camera, "Take picture": "Picture saved on the robot". "Record video", walk about, "End video".

@@ -119,6 +119,13 @@ def test_rospider_lies_down_the_same_way() -> None:
     assert [{k: v for k, v in s.items() if k not in hips} for s in down] == up[::-1]
 
 
+def test_the_gripper_opens_as_far_as_was_measured() -> None:
+    """The jaws end at -28.6 and 71.8 degrees. Closed and open are the ends of what may be asked for."""
+    gripper = next(j for j in load_robot("rospider").joint if j.gripper)
+    assert gripper.gripper and gripper.limits == (gripper.gripper.closed, gripper.gripper.open)
+    assert [round(math.degrees(angle)) for angle in gripper.limits] == [-29, 70]
+
+
 def test_actions_follow_from_the_file() -> None:
     assert load_robot("rospider").actions() == ["walk", "pose", "stand", "lie_down", "joints", "gripper"]
     assert load_robot("small").actions() == ["stand", "lie_down"]

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { JointInfo } from '../contract/http.ts';
-import { angle, atLimit, measured, poseNow, toPose, turnJoint } from '../robot/moves.ts';
-import { bodyUnknown, deg, isDown, readable, upper } from '../robot/words.ts';
+import { angle, atLimit, measured, poseNow, poseTitle, toPose, turnJoint } from '../robot/moves.ts';
+import { bodyUnknown, deg, isDown, upper } from '../robot/words.ts';
 import { ready, slow, useApp } from '../ui/app.ts';
 import { MotorsOffButton, NextStep } from '../ui/banner.tsx';
 import { LimbPicture } from '../ui/body.tsx';
@@ -69,12 +69,12 @@ export function Limb({ joint: wanted }: { joint: string }) {
                   {Object.keys(info.poses).map((pose) => (
                     <Move
                       key={pose}
-                      name={readable(pose)}
+                      name={poseTitle(info, pose)}
                       kind={`pose:${pose}`}
                       why={here === pose && !view.motion ? 'The arm is in this pose' : ''}
                       motion={(once) => toPose(info, pose, once, now)}
                     >
-                      {readable(pose)}
+                      {poseTitle(info, pose)}
                     </Move>
                   ))}
                 </div>

@@ -265,6 +265,7 @@
   "rest_limb": []
  },
  "limb_pose": {},
+ "limb_pose_title": {},
  "sensor": [],
  "power": {
   "bench-supply": {

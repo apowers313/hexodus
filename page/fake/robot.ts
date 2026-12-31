@@ -29,6 +29,7 @@ interface RobotFile {
   body: { outline: [number, number][]; max_tilt: number; max_speed?: { x: number; y: number; turn: number }; pose?: RobotInfo['pose_limits'] };
   pose_list: Record<string, Keyframe[]>;
   limb_pose: Record<string, Record<string, number>>;
+  limb_pose_title: Record<string, string>;
   sensor: { name: string; title: string; kinds: string[]; frame: string; rate: number; blind: [number, number][] }[];
   power: Record<string, { battery: boolean; caution?: number; refuse_walk?: number; lie_down?: number; unlock?: number; charge?: [number, number][] }>;
   texts: Record<string, string>; places?: RobotInfo['places'];
@@ -143,7 +144,7 @@ export class FakeRobot {
       })),
       legs: file.leg.map(({ name, title, joints, hip_at }) => ({ name, title, joints, hip_at })),
       actions: ['stand', 'lie_down', ...(walks ? (['walk'] as const) : []), ...(body.pose ? (['pose'] as const) : []), ...(file.joint.some((j) => j.direct) ? (['joints'] as const) : []), ...(file.joint.some((j) => j.gripper) ? (['gripper'] as const) : [])],
-      pose_limits: body.pose ?? {}, poses: file.limb_pose,
+      pose_limits: body.pose ?? {}, poses: file.limb_pose, pose_titles: file.limb_pose_title,
       sensors: file.sensor.map(({ name, title, kinds, frame, rate, blind }) => ({ name, title, kinds, frame, rate, ...(blind.length && { blind }) })),
       outline: body.outline, texts: file.texts, places: file.places,
     }; // prettier-ignore

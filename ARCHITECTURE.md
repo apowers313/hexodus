@@ -1047,14 +1047,14 @@ title = "Gripper"
 number = 24
 kind = "position"
 wire = { servo = 24, zero_count = 500, direction = 1 }
-limits = [-0.5, 0.74]
+limits = [-0.5, 1.22]
 speed = 2.0
 group = "gripper"
 direct = true                        # may stand in a wish. Default: false
 keep_within = 0.10                   # radians, see 10.3. Default: 0.02
 # blocked_at = 0.087                 # radians of mean error, see 10.4. The default
 # zero_within = 0.02                 # how far a calibration may move the zero point. The default
-gripper = { closed = -0.5, open = 0.74, squeeze = 0.07 }
+gripper = { closed = -0.5, open = 1.22, squeeze = 0.07 }   # the angles of 0 and 100 percent open
 temperature = { warn = 55.0, lie_down = 65.0 }
 
 [[pair_limit]]                       # neighboring hips may not close on each other
@@ -1086,6 +1086,9 @@ joints = { "*_upper" = 0.760, "*_lower" = -0.677 }   # a joint not named keeps i
 
 [limb_pose]                          # named poses for page and programs
 straight_up = { limb_yaw = 0.0, limb_shoulder = 0.0, limb_elbow = 0.0, limb_wrist = 0.0, limb_roll = 0.0 }
+
+[limb_pose_title]                    # what people read. Default: the name in words, "Straight up"
+carry = "Fold"
 
 [[sensor]]
 name = "scan"
@@ -1647,7 +1650,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `POST password` | changes the password, given the current one; signs out all other browsers | page |
 | `POST program-key` | makes a new program key, shown once; it replaces the old one | page |
 | `GET state`, `GET stops` | state; last stops with reasons | page or key |
-| `GET robot` | name, `round_seconds`, joints (limits in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, battery thresholds, largest tilt, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named arm poses, sensors with their kinds, release and interface version | page or key |
+| `GET robot` | name, `round_seconds`, joints (limits in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, battery thresholds, largest tilt, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named arm poses and their titles where the name does not serve, sensors with their kinds, release and interface version | page or key |
 | `GET robot/urdf` | the drawing | page or key |
 | `GET computer` | the board: temperature, load, memory, storage, time since its start, whether the clock is set, network with the strength of the Wi-Fi in dBm and in `bars` from 1 to 4 | page or key |
 | `GET meters` | for finding a fault: processor with each core, clock, memory, GPU, temperatures with the points where the computer slows down and switches off, its supply, card, network, USB, rate and age of the sensors, counters and lost answers of the guard, processor time, memory and restarts of our programs. What the computer cannot tell is absent. Measured when asked, at most once a second (8.5) | page or key; assistant |

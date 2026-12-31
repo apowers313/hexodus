@@ -170,6 +170,9 @@ class RobotFile(FileModel):
     body: Body
     pose_list: PoseLists = PoseLists()
     limb_pose: dict[Id, dict[Id, float]] = Field(default_factory=dict[Id, dict[Id, float]])
+    limb_pose_title: dict[Id, Annotated[str, Field(min_length=1, max_length=40)]] = Field(
+        default_factory=dict[Id, str]
+    )  # for people, where the name of the pose does not serve
     sensor: list[Sensor] = Field(default_factory=list[Sensor])
     power: dict[Annotated[str, Field(pattern=r"^[a-z0-9-]{1,40}$")], Power]
     texts: dict[Id, str] = Field(default_factory=dict[Id, str])  # where to find buttons and switches, for people
@@ -198,6 +201,9 @@ class RobotFile(FileModel):
                 if not joints[joint].direct:
                     raise At(("limb_pose", name, joint), "is not a joint that may be moved directly")
             self._check_pose(("limb_pose", name), pose)
+        for name in self.limb_pose_title:
+            if name not in self.limb_pose:
+                raise At(("limb_pose_title", name), "is not a pose of limb_pose")
         self._check_lists(joints)
         return self
 

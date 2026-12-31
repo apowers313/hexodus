@@ -229,6 +229,7 @@ class RobotInfo(Message):
     actions: list[Literal["walk", "pose", "stand", "lie_down", "joints", "gripper"]]
     pose_limits: dict[Literal["height", "roll", "pitch"], Range]
     poses: dict[Code, dict[JointName, float]]
+    pose_titles: dict[Code, str]  # for people, where the name in words does not serve
     sensors: list[SensorInfo]
     outline: list[Range]  # corners of the body from above, meters, for the drawing
     texts: dict[Code, str]  # stop_button, supply_switch: where they are, in words

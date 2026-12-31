@@ -2464,6 +2464,15 @@
       "type": "object",
       "title": "Poses"
      },
+     "pose_titles": {
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,39}$": {
+        "type": "string"
+       }
+      },
+      "type": "object",
+      "title": "Pose Titles"
+     },
      "sensors": {
       "items": {
        "$ref": "#/components/schemas/SensorInfo"
@@ -2532,6 +2541,7 @@
      "actions",
      "pose_limits",
      "poses",
+     "pose_titles",
      "sensors",
      "outline",
      "texts"

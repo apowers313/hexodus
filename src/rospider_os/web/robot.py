@@ -60,6 +60,7 @@ def robot_info(joined: Joined, robot: RobotFile) -> RobotInfo:
         actions=robot.actions(),
         pose_limits={"height": pose.height, "roll": pose.roll, "pitch": pose.pitch} if pose else {},
         poses=robot.limb_pose,
+        pose_titles=robot.limb_pose_title,
         sensors=[
             SensorInfo(name=s.name, title=s.title, kinds=s.kinds, frame=s.frame, rate=s.rate, blind=s.blind or None)
             for s in robot.sensor

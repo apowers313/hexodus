@@ -188,6 +188,7 @@ const known = (info: RobotInfo, pose: BodyPose) =>
 
 // ---------------------------------------------------------------- named poses of the arm
 
+export const poseTitle = (info: RobotInfo, pose: string) => info.pose_titles[pose] ?? readable(pose);
 /** Name of the pose the arm is in, if it is in one. */
 export function poseNow(info: RobotInfo, state: State | undefined): string | undefined {
   return Object.keys(info.poses).find((pose) =>
@@ -199,7 +200,7 @@ export function poseNow(info: RobotInfo, state: State | undefined): string | und
 export function limbWords(info: RobotInfo, state: State): string {
   if (state.gripped) return 'Holding something';
   const pose = poseNow(info, state);
-  return pose ? readable(pose) : 'Between poses';
+  return pose ? poseTitle(info, pose) : 'Between poses';
 }
 
 /** How far below the middle of the camera's picture the floor lies that is 0.6 m ahead; undefined when it is not in view. */

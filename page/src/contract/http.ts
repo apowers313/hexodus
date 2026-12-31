@@ -335,6 +335,13 @@ export interface RobotInfo {
       [k: string]: number;
     };
   };
+  pose_titles: {
+    /**
+     * This interface was referenced by `RobotInfo`'s JSON-Schema definition
+     * via the `patternProperty` "^[a-z][a-z0-9_]{0,39}$".
+     */
+    [k: string]: string;
+  };
   sensors: SensorInfo[];
   outline: [number, number][];
   texts: {

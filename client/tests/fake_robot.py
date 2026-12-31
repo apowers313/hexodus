@@ -512,6 +512,7 @@ class FakeRobot:
             "actions": actions,
             "pose_limits": {"height": (0.05, 0.15)} if body.pose else {},
             "poses": {"rest": {"limb_yaw": 0.0}} if gripper else {},
+            "pose_titles": {},
             "sensors": [
                 {"name": n, "title": n, "kinds": k, "frame": self._frame(n), "rate": 10.0}
                 for n, k in self.sensors.items()

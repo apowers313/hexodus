@@ -839,7 +839,7 @@
     <parent link="limb_roll_link" />
     <child link="gripper_left_arm_link" />
     <axis xyz="-1 0 0" />
-    <limit lower="-0.5" upper="0.74" effort="1.5" velocity="2.0" />
+    <limit lower="-0.5" upper="1.22" effort="1.5" velocity="2.0" />
   </joint>
   <link name="gripper_left_link">
     <inertial>
@@ -866,7 +866,7 @@
     <parent link="gripper_left_arm_link" />
     <child link="gripper_left_link" />
     <axis xyz="1 0 0" />
-    <limit lower="-0.5" upper="0.74" effort="1.5" velocity="2.0" />
+    <limit lower="-0.5" upper="1.22" effort="1.5" velocity="2.0" />
     <mimic joint="gripper" multiplier="1" />
   </joint>
   <link name="gripper_right_arm_link">
@@ -894,7 +894,7 @@
     <parent link="limb_roll_link" />
     <child link="gripper_right_arm_link" />
     <axis xyz="1 0 0" />
-    <limit lower="-0.5" upper="0.74" effort="1.5" velocity="2.0" />
+    <limit lower="-0.5" upper="1.22" effort="1.5" velocity="2.0" />
     <mimic joint="gripper" multiplier="1" />
   </joint>
   <link name="gripper_right_link">
@@ -922,7 +922,7 @@
     <parent link="gripper_right_arm_link" />
     <child link="gripper_right_link" />
     <axis xyz="1 0 0" />
-    <limit lower="-0.74" upper="0.5" effort="1.5" velocity="2.0" />
+    <limit lower="-1.22" upper="0.5" effort="1.5" velocity="2.0" />
     <mimic joint="gripper" multiplier="-1" />
   </joint>
   <link name="gripper_tip" />
