@@ -252,8 +252,8 @@ TEST_CASE("damaged packets are counted, and the good one behind is not lost") {
 
 TEST_CASE("sound, display and letting go") {
   Cable cable;
-  cable.driver->sound({0.1, 5});  // once a second
-  CHECK(cable.sent() == seal({2, 8, 0x6C, 0x07, 100, 0, 0x84, 0x03, 5, 0}));
+  cable.driver->sound({1900, 0.1});  // once. A pause of 0 would be a tone without end
+  CHECK(cable.sent() == seal({2, 8, 0x6C, 0x07, 100, 0, 0x84, 0x03, 1, 0}));
   cable.driver->show("Ready", "");
   CHECK(cable.sent().size() == 5 + 7 + 5 + 2);
   cable.driver->show("Ready", "");

@@ -216,6 +216,7 @@ export interface RobotInfo {
   round_seconds: number;
   max_speed?: [number, number, number];
   max_tilt: number;
+  lie_down_after: number;
   battery?: BatteryLimits;
   joints: JointInfo[];
   legs: LegInfo[];

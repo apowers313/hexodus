@@ -29,7 +29,7 @@ Keep this terminal open. Address, key and password are new at every start. The `
 4. Choose **Drive** at the side. Hold the key W: the robot walks for as long as you hold it. A and D go sideways, Q and E turn, S goes back.
 
 Let go, and the robot puts its feet down and stands. It stands as long as this page is in front of you. Close the page, or look at another tab, and
-nobody is in control any more: after 10 seconds the robot lies down. If you come back before that, **Keep standing** prevents it.
+nobody is in control any more: after a minute the robot lies down. If you come back before that, **Keep standing** prevents it.
 
 ## 3. Stop it
 

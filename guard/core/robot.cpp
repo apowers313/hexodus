@@ -158,6 +158,9 @@ void join(Robot& robot, const json& file, const json& settings) {
   if (settings.at("owner").at("robot") != robot.name) throw std::runtime_error("they are for another robot");
   robot.power = power(file.at("power").at(settings.at("owner").at("power").get<std::string>()));
   robot.sounds = settings.at("owner").value("sounds", true);
+  const double alone = settings.at("owner").value("lie_down_after", robot.lie_down_after);
+  if (!(alone >= 10 && alone <= 600)) throw std::runtime_error("lie_down_after must be 10 to 600");
+  robot.lie_down_after = alone;
   const json& joints = settings.at("joint");
   for (JointIndex j = 0; j < robot.joints.size(); ++j) {
     Joint& joint = robot.joints[j];

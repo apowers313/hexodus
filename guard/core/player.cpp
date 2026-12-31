@@ -10,6 +10,7 @@ namespace rospider::guard {
 namespace {
 constexpr double kSame = 2e-4;         // radians; the rounding of a message
 constexpr double kPartOfRound = 1e-3;  // rounding of seconds to rounds
+constexpr double kLimbSpeed = 0.5;     // part of a joint's speed at which a stored list moves the limb
 }  // namespace
 
 RoundNumber Path::length() const {
@@ -178,7 +179,8 @@ Path Player::list(const std::vector<Step>& steps) const {
     for (const auto& [joint, angle] : step.joints) to[joint] = angle;
     double seconds = step.seconds;
     for (JointIndex j = 0; j < to.size(); ++j)
-      seconds = std::max(seconds, std::abs(to[j] - from[j]) / robot_.joints[j].speed);
+      seconds = std::max(seconds,
+                         std::abs(to[j] - from[j]) / (robot_.joints[j].speed * (robot_.carrying[j] ? 1 : kLimbSpeed)));
     at += static_cast<RoundNumber>(std::ceil(seconds / robot_.round_seconds - kPartOfRound));
     path.points.push_back({static_cast<double>(at), to});
     from = to;

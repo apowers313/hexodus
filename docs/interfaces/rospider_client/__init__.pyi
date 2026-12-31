@@ -162,7 +162,7 @@ class Robot:
     def sensor(self, name: str) -> Sensor: ...
     def now(self) -> float: ...                                      # the robot's clock; on the robot equal to time.monotonic()
     def stop(self, reason: str = "") -> None: ...                    # returns when latched, not when at rest; needs no control; from any thread
-    # Takes control. Raises HeldByOther; Stopped; Refused, code busy, while the robot settles or lies down, as it does 10 s after the last program ended
+    # Takes control. Raises HeldByOther; Stopped; Refused, code busy, while the robot settles or lies down, as it does a minute after the last program ended
     def control(self, name: str) -> Control: ...                     # name: 1 to 40 printable characters
 
 class Control:

@@ -406,7 +406,9 @@ def main() -> int:
         print(f"MOTORS MAY STILL HOLD: {', '.join(still)}. Support the arm before you switch the robot off.")
     print(f"Everything sent and received is in {log}")
     print("The robot's programs are still stopped. Start them with: systemctl start rospider.target")
-    print("If motors hold then, the robot beeps and lies down by itself after 10 seconds. Keep hands away.")
+    print(
+        "If motors hold then, the robot plays a few notes and lies down by itself after a minute, or what lie_down_after in its settings says. Keep hands away."
+    )
     return 1 if wrong else 0
 
 

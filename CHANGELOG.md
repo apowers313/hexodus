@@ -9,9 +9,10 @@ marks what goes in the next minor release.
 The first release, 0.1.0.
 
 - A safety program that checks every movement, stops the robot, and lets it lie down before servos get too hot or the battery is empty.
-- Walking, a limb with gripper, and own gaits.
+- Walking, a limb with gripper, and own gaits. Without other orders the limb is folded, with the camera level ahead.
 - A web page to drive, see and update the robot.
-- Short beeps before the robot moves without an order from the page, and none for what the page asks. `sounds = false` in the owner's settings silences them.
+- A robot that stands with nobody in control lies down after 60 seconds. `lie_down_after` in the owner's settings changes that: 10 to 600.
+- A short melody before the robot lies down by itself, two notes before any other movement that the page did not ask for, and none for what the page asks. `sounds = false` in the owner's settings silences them.
 - Nothing has to be calibrated. A calibration on the page is there for repairs.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.

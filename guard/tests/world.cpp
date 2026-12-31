@@ -42,7 +42,7 @@ json test_robot() {
 }
 
 json test_settings() {
-  json settings = {{"owner", {{"robot", "tiny"}, {"power", "pack"}}},
+  json settings = {{"owner", {{"robot", "tiny"}, {"power", "pack"}, {"lie_down_after", 10}}},
                    {"speed", {{"x", 0.2}, {"y", 0.1}, {"turn", 0.5}}},
                    {"refused", json::array()}};
   for (const char* name : {"leg_a", "leg_b", "leg_c", "hand"})

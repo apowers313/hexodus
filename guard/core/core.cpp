@@ -21,10 +21,7 @@ constexpr double kPortEvery = 2;
 constexpr double kFirstLook = 3;  // the longest wait for joints that do not answer, at the start and before arming
 constexpr double kAtRest = 0.01;  // radians between two readings of a limp joint that rests
 constexpr double kLevelFor = 2;
-constexpr double kNobody = 10;
-constexpr double kSoundAlone = 2;   // before the robot moves by itself
 constexpr double kSoundPerson = 5;  // the same after a person's stop
-constexpr double kBeep = 0.1;       // one for each second of those
 constexpr double kSpareAfter = 1;   // at rest, after which a servo should have arrived
 constexpr double kSame = 1e-4;      // radians: rounding on the way to the walking program and back
 constexpr double kAssistantMoves = 10;
@@ -38,7 +35,6 @@ constexpr double kHoldAgain = 1;  // longer than the time between two readings o
 constexpr double kSupplyTold = 2.5;
 constexpr double kSupplyOn = 0.2;   // motion data so much newer than any servo's answer: the supply is on
 constexpr double kTiltCounts = 5;   // s without tilt data after which the last value refuses nothing any more
-constexpr double kLimbSpeed = 0.5;  // part of a joint's speed at which a limb that sank comes back
 constexpr int kSilentReadings = 3;
 constexpr int kMessagesPerRound = 20;
 constexpr std::size_t kConnections = 16;  // for each socket
@@ -336,6 +332,7 @@ void Core::begin_round(Time now, bool at_once) {
     driver_.begin_round(safe, order);
   }
   repeat_let_go(now);
+  play_on(now);
 
   const bool walks = (status_ == Status::moving && playing_ == Playing::nothing) || status_ == Status::settling;
   notes_.round(rounds_.number(), now, walks && !restart_ending_ ? player_.ending() : std::nullopt);
@@ -439,7 +436,7 @@ void Core::finish_start(Time now) {
   settle_reason_ = reason::robot_restarted;
   settle_by_.reset();
   status_ = Status::settling;
-  sound(kSoundShort, now);
+  play(kHeard, now);
   sound_until_ = now + kSoundShort;
 }
 
@@ -471,7 +468,7 @@ void Core::judge_battery(Time now) {
     flat_since_ = now;
   } else if (!flat_ && now - *flat_since_ >= kFlatFor) {
     flat_ = true;
-    sound(kSoundAlone, now);
+    play(kSleepy, now);
   }
 }
 
@@ -609,16 +606,17 @@ void Core::judge_nobody(Time now) {
                      (status_ == Status::watching || status_ == Status::stopped);
   if (!alone) {
     nobody_since_.reset();
+    if (nobody_sounded_) tune_ = {};
     nobody_sounded_ = false;
     return;
   }
   const Time since = nobody_since_.value_or(now);
   nobody_since_ = since;
-  if (!nobody_sounded_ && now - since >= kNobody) {
+  if (!nobody_sounded_ && now - since >= robot_.lie_down_after) {
     nobody_sounded_ = true;
-    sound(kSoundAlone, now);
+    play(kSleepy, now);
   }
-  if (now - since >= kNobody + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
+  if (now - since >= robot_.lie_down_after + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
 }
 
 // ---------------------------------------------------------------- stop, lease, permission
@@ -658,6 +656,7 @@ void Core::latch(const Party& by, std::string why, std::optional<JointIndex> par
       break;
     case Status::lying_down:
       if (!halts) break;
+      tune_ = {};
       hold_everything();
       status_ = Status::stopped;
       break;
@@ -1111,18 +1110,13 @@ JointSet Core::advance_moving(Time now) {
 // While its servos were off the limb may have sunk, in front of the lidar for example. False: it rests, there is none,
 // or a servo of it is off.
 bool Core::lift_limb() {
-  std::vector<Step> list = robot_.rest_limb;
-  Angles from = player_.targets();
   bool sank = false;
-  for (Step& step : list)
+  for (const Step& step : robot_.rest_limb)
     for (const auto& [j, angle] : step.joints) {
       if (!known_[j]) return false;
-      const double way = std::abs(angle - from[j]);
-      sank = sank || way > robot_.joints[j].keep_within;
-      step.seconds = std::max(step.seconds, way / (kLimbSpeed * robot_.joints[j].speed));
-      from[j] = angle;
+      sank = sank || std::abs(angle - player_.targets()[j]) > robot_.joints[j].keep_within;
     }
-  if (sank) player_.play(player_.list(list));
+  if (sank) player_.play(player_.list(robot_.rest_limb));
   return sank;
 }
 
@@ -1185,7 +1179,7 @@ void Core::begin_lying(std::string_view why, double seconds, bool limb_only, Tim
   phase_ = LyingPhase::sound;
   phase_until_ = now + seconds;
   rest_limb_first_ = limb_only;
-  if (seconds > 0) sound(seconds, now);
+  if (seconds > 0) play(kSleepy, now, static_cast<int>(std::ceil(seconds / kSoundAlone)));
   event(event::lying_down, more, now);
 }
 
@@ -1299,8 +1293,22 @@ void Core::end(Time now) {
   }
 }
 
-void Core::sound(double seconds, Time /*now*/) {
-  if (robot_.sounds) driver_.sound({kBeep, std::max(1, static_cast<int>(std::lround(seconds)))});
+void Core::play(Tune tune, Time now, int times) {
+  if (!robot_.sounds) return;
+  tune_ = tune;
+  note_ = 0;
+  tune_times_ = times;
+  tune_began_ = now;
+  if (!in_round_) play_on(now);
+}
+
+void Core::play_on(Time now) {
+  if (tune_.empty() || now - tune_began_ < tune_[note_].at - robot_.round_seconds / 2) return;
+  driver_.sound(tune_[note_].sound);
+  if (++note_ < tune_.size()) return;
+  note_ = 0;
+  tune_began_ += kSoundAlone;
+  if (--tune_times_ <= 0) tune_ = {};
 }
 
 // ---------------------------------------------------------------- posture

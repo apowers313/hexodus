@@ -43,7 +43,7 @@ sudo python3 tests/robot/joint_check.py
 
 It has four parts and asks before each. With `--all` it asks only at the end, before the arm goes limp. Any key stops it: the legs go limp, the arm keeps holding. It also stops when a joint is
 held back, the body tilts, a servo reaches 60 C or the battery is low. A joint that lies outside its limits is brought inside, and the check says so. At the end it prints a table and "All good",
-or what was not. Then start the robot's programs again: `sudo systemctl start rospider.target`. If motors still hold, the robot beeps and lies down by itself after 10 seconds.
+or what was not. Then start the robot's programs again: `sudo systemctl start rospider.target`. If motors still hold, the robot plays a few notes and lies down by itself after a minute.
 
 ## 4. Stand up, still on the stand
 
@@ -59,7 +59,7 @@ On a floor with some grip, such as a thin carpet, with two meters of room to eac
 
 - Stand beside the robot, not in front of it, with one hand near its main power switch. Somebody else works the page, or you have the computer beside you.
 - **STOP** on the page is the normal stop. The power switch is for the case that STOP does not work: the robot then drops, and a computer on its battery loses power too.
-- Keep the page open and in front. When you leave it, it gives up control, and 10 seconds later the robot beeps and lies down.
+- Keep the page open and in front. When you leave it, it gives up control, and a minute later the robot plays a few notes and lies down (`lie_down_after` in the settings).
 
 1. Stand up. The body rises evenly and stays level. Wait half a minute and look at the temperatures of the servos.
 2. Press **STOP**, clear the stop, and lie down.

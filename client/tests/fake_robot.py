@@ -456,6 +456,7 @@ class FakeRobot:
             "board": "laptop",
             "round_seconds": ROUND,
             "max_tilt": 0.6,
+            "lie_down_after": 60,
             "max_speed": (self.max_speed, 0.1, 0.5),
             "joints": [_given(j) for j in joints],
             "legs": [],

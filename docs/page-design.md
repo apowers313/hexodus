@@ -44,7 +44,7 @@ How to read it:
    up. It names the one in control only when it is not this computer, and then offers "Take
    control", one click.
 7. **The robot stops by itself** half a second after the last valid command, and lies down after
-   10 s with nothing in control, counted down on every page. It does not lie down for absence after
+   60 s with nothing in control, counted down on every page. It does not lie down for absence after
    Stop was pressed on a page. A returning connection starts nothing.
 8. **Driving is one composed screen**: camera, and the lidar's top-down picture with the predicted
    path, side by side. Three ways to walk: arrow buttons or keys that move the robot while pressed,
@@ -102,12 +102,12 @@ during all of them.
 |---|---|---|
 | Names of the stopping actions | Stop, Lie down, Turn off motors | button labels |
 | What Stop does | Body and limb come to rest (about 0.2 s by calculation), lifted feet go down, all servos hold. From every signed-in page, always, no control needed, no confirmation. Latched until it is cleared on a page; clearing moves nothing and gives control to the page that cleared. Stop ends the present control | "Clear stop", one click |
-| After a Stop on a page | The robot does not lie down merely because nothing is in control. Only heat or low battery may lie it down, after 5 s of beeps | Section 12.8: Stop is also how to leave the robot standing |
+| After a Stop on a page | The robot does not lie down merely because nothing is in control. Only heat or low battery may lie it down, after 5 s of warning sounds | Section 12.8: Stop is also how to leave the robot standing |
 | The robot's own button | Stops the robot. It is small and out of reach on a robot that moves. A stop made with it is cleared like any other | "Stopped at the robot" |
-| Lie down | Beeps unless a page asked, lowers the belly, rests the limb, lets go. From whatever is in control, or the robot itself; from any page when nothing is in control or after a Stop, which stays in force | Section 11.1 |
+| Lie down | Sounds unless a page asked, lowers the belly, rests the limb, lets go. From whatever is in control, or the robot itself; from any page when nothing is in control or after a Stop, which stays in force | Section 11.1 |
 | Turn off motors | All motors, or those of one leg or the limb, let go at once; with all of them the robot drops. From a signed-in page only, after a confirmation, when the robot is stopped, at rest and level. Not a program or the assistant. The robot never chooses it while it stands | The banner after Stop |
 | Lost client | A command is valid for 0.5 s. Then the robot stands still with all feet down, control ends, nothing is latched. While it stands, control also ends after 3 s without any message, when its page is hidden, and 5 minutes after its last command. The page sends a small message ten times a second to hold control while the robot stands; while the robot stands up, 0.5 s without it halts the robot where it is. A returning client gets nothing back | Section 12.1 |
-| Nothing in control | Motors on with nothing in control for 10 s, and no Stop from a page: beeps for 2 s, then lie down | A countdown on every page |
+| Nothing in control | Motors on with nothing in control for 60 s (the owner can set 10 to 600), and no Stop from a page: a sound 2 s ahead, then lie down | A countdown on every page |
 | Taking control | A page takes free control as part of standing up, "Keep standing" and "Clear stop", and may take it from anything else; the robot stands still first. Every client sees what is in control, since when, and why the last one lost it. The requirements ask that every page shows a change within 1 s | Sections 11.4 and 12.5 |
 | Allowing motion | Holding control moves nothing by itself; a separate request (`arm`) allows motion. It reads all joints first and is refused, with the joint named, if one does not answer | The page never shows this word. It sends the request together with taking control when the robot stands, and with standing up when it lies (judgment). "On a stand" travels with it (section 11.7) |
 | Programs | All programs of the owner sign in with one program key. A program may take control when it is free, never from another; it may Stop; it may not clear a stop, turn off the motors or allow the assistant | Section 12.7 |
@@ -352,7 +352,7 @@ sunlight are tests by name.
 | 3 | Video in Safari | An endless MJPEG stream; or single pictures. The stream leaks a connection each time a camera is closed | Single JPEG pictures that the page asks for, as the stack design does |
 | 4 | How many stopping actions, and their names | Two; or three, with different names | Three, named as in the stack |
 | 5 | Silence before the robot stops | 0.3 s; or 0.5 s | 0.5 s, the stack's |
-| 6 | What Spot does on a lost link | Sits after 3 s, motors off after 8 s (a 2019 guide); or halts, then sits and powers off after 9 s (current) | The current figure. Our 10 s is in line with it |
+| 6 | What Spot does on a lost link | Sits after 3 s, motors off after 8 s (a 2019 guide); or halts, then sits and powers off after 9 s (current) | The current figure. Our 60 s is longer: the owner found 10 s too short, 2026-12-31 |
 | 7 | One control right or two | One for walking and one for limb and gripper; or one | One, held whole |
 | 8 | A lock switch on motion controls besides control itself | Both | No lock switch. Control comes with standing up (principle 6) |
 | 9 | A "click to start, click to stop" mode | Offer it for people who cannot hold; or never offer it | Not offered. Steps, and a bounded run of steps, serve a person who cannot hold. Reasons: in the Stretch interface a click-to-start command overrode the robot's contact protection, and most errors in the study came in the continuous modes |
@@ -706,7 +706,7 @@ name in the bar and from Home.
 robot-7f3a                                   | SAFETY RULES
 Six-legged walker, software 0.4.2            |
 robot-7f3a.local, 192.0.2.50                 | No command for 0.5 s       Stands still
-On for 1 h 12 min                            | Nothing in control 10 s    Lies down
+On for 1 h 12 min                            | Nothing in control 60 s    Lies down
                                              | Battery under 10.0 V       No walking
 [Check system]                               | Battery under 9.6 V        Lies down
 [Restart programs]                           | Leg servo at 70 C          No walking
@@ -1214,7 +1214,7 @@ Two holds, plus the driving, without leaving the screen.
 1. The robot stands still half a second after the last command it heard, and control ends.
 2. After 1 s the page says "Connection lost. Reconnecting... To stop the robot, use the button on
    the robot. It should stop by itself, but this page can't confirm it." The page behind is dimmed.
-3. After 10 s with nothing in control the robot sounds for 2 s and lies down.
+3. After 60 s with nothing in control the robot sounds and, 2 s later, lies down.
 4. The connection returns: "Reconnected". Nothing moves. Home shows the present state and, under
    "Recent activity", "Lay down by itself". A Stop that was never confirmed is sent again.
 
@@ -1239,7 +1239,7 @@ programs".
 
 **12. Look away for a few minutes and come back.** Press STOP. The robot stays standing. On return:
 "Clear stop", one click, and drive on; the camera still points where it did. Without STOP the page
-gives up control when it is hidden, and the robot lies down after 10 s.
+gives up control when it is hidden, and the robot lies down after 60 s.
 
 ## 11. Exact wording
 
@@ -1466,9 +1466,9 @@ Times and thresholds are the stack's where it gives one, and starting values oth
 
 | Since the last valid command from the page in control | The robot | That page | The owner's other pages |
 |---|---|---|---|
-| 0.5 s | stands still, sets its feet down, holds; control ends; nothing has to be cleared | may not know yet | "Standing", then "Lying down in 10 s" with "Keep standing" |
+| 0.5 s | stands still, sets its feet down, holds; control ends; nothing has to be cleared | may not know yet | "Standing", then "Lying down in 60 s" with "Keep standing" |
 | 1 s | -- | "Connection lost" with its banner, section 11.7; everything behind the banner is dimmed; STOP stays | -- |
-| 10 s with nothing in control | sounds for 2 s, lies down, motors off | the same | "Lying down...", then "Motors off" |
+| 60 s with nothing in control | sounds, 2 s later lies down, motors off | the same | "Lying down...", then "Motors off" |
 | the connection returns | nothing | "Reconnected"; nothing is replayed. An unconfirmed Stop is sent again | -- |
 
 - A gap shorter than a second can end control without the page noticing. The arrows then give way to
@@ -1548,7 +1548,7 @@ state and is never shown as an empty battery.
 - A second window on the same computer is treated like another computer.
 - A page that reconnects gets nothing back by itself.
 - 5 minutes after its last command the page in control loses it, so
-  that a forgotten robot does not stand on hot servos: "Lying down in 10 s" with "Keep standing".
+  that a forgotten robot does not stand on hot servos: "Lying down in 60 s" with "Keep standing".
 - Every change of control is a line in the log.
 
 ### 12.6 The assistant in control
@@ -1571,7 +1571,7 @@ state and is never shown as an empty battery.
 - It moves the robot only while at least one signed-in page is visible on some computer. Visible, not
   focused: a click into a terminal beside the page changes nothing. Three seconds after the last one
   is gone the permission ends. A visible page keeps its screen awake as long as the permission lasts.
-- When the time ends the robot stands still with nothing in control: "Lying down in 10 s" with "Keep
+- When the time ends the robot stands still with nothing in control: "Lying down in 60 s" with "Keep
   standing".
 
 ### 12.7 A program in control
@@ -1594,7 +1594,7 @@ state and is never shown as an empty battery.
 
 A page that is hidden (another tab in front, the window minimized, the screen locked) cannot show
 its user anything. So it lets go of every motion control at
-once and gives up control. Ten seconds later the robot sounds and lies down. That is right for a
+once and gives up control. A minute later the robot sounds and lies down. That is right for a
 person who walked away, and costly for a person who works with the robot all day. What keeps the
 cost small:
 
@@ -1606,7 +1606,7 @@ cost small:
   motion control that is pressed is let go when the window loses focus.
 - **Every visible page counts down** to an automatic lie-down and offers "Keep standing".
 - **The page says why.** Back in front, it says until it is in control again: "You left this page, so it gave up
-  control. With nobody in control for 10 seconds, the robot lies down."
+  control. With nobody in control for 60 seconds, the robot lies down."
 - **The record has no hole.** Charts read the robot's own record, and a recording gets a marker
   when the robot lay down by itself during it.
 - A sign-in does not end while its page is open.

@@ -74,10 +74,20 @@ class OwnerFile(FileModel):
     sounds: Annotated[
         bool,
         Field(
-            description="Whether the robot beeps before it moves without an order from the page, and when a battery is "
-            "empty. Without them it waits as long, in silence. The control board itself also beeps below 9.6 V."
+            description="Whether the robot plays a few notes before it moves without an order from the page, and when a "
+            "battery is empty. Without them it waits as long, in silence. The control board itself also beeps below 9.6 V."
         ),
     ] = True
+    lie_down_after: Annotated[
+        float,
+        Field(
+            ge=10,
+            le=600,
+            description="How long the robot stands with nobody in control before it lies down by itself. It says so "
+            "2 seconds ahead. Hot servos or an empty battery bring it down earlier.",
+            json_schema_extra=unit("s"),
+        ),
+    ] = 60.0
     limits: Annotated[Limits, Field(description="May be tighter than the robot file, never looser.")] = Limits()
     ros: Ros = Ros()
     motion: Motion = Motion()

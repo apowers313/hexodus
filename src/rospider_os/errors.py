@@ -90,7 +90,7 @@ REASONS: Mapping[str, str] = {
     "stopped": "The robot was stopped.",
     "closed": "The connection closed.",
     # lying down by itself
-    "nobody": "Nobody was in control for 10 seconds.",
+    "nobody": "Nobody was in control for a while.",
     "hot": "A servo was too hot.",
     "battery": "The battery was too low.",
     "no_temperature": "The temperature of a servo was not known for 30 seconds.",
