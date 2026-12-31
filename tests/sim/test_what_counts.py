@@ -1,4 +1,4 @@
-"""When a run on the simulated robot fails, when it must be repeated, and what it leaves behind."""
+"""When a run on the simulated robot fails, when its failure does not count, and what it leaves behind."""
 
 import os
 import subprocess
@@ -21,19 +21,19 @@ def _late(robot: Simulation) -> None:
     time.sleep(0.05)
 
 
-def test_a_late_computer_proves_nothing() -> None:
+def test_a_failure_on_a_late_computer_does_not_count() -> None:
     robot = Simulation(physics=False, programs=set())
-    with pytest.raises(ComputerTooLate, match="does not count: repeat it"), robot:
+    with robot:
         _late(robot)
-    assert not robot.folder.exists()
+    assert not robot.folder.exists()  # all has held in spite of it
     robot = Simulation(physics=False, programs=set())
-    with pytest.raises(ComputerTooLate) as found, robot:
+    with pytest.raises(ComputerTooLate, match="does not count: repeat the test") as found, robot:
         _late(robot)
         raise AssertionError("too slow")
     assert isinstance(found.value.__cause__, AssertionError)
 
 
-def test_a_test_on_a_late_computer_is_repeated(tmp_path: Path) -> None:
+def test_a_failure_on_a_late_computer_is_repeated(tmp_path: Path) -> None:
     """tests/conftest.py, in a pytest of its own."""
     (tmp_path / "conftest.py").write_bytes((Path(__file__).parents[1] / "conftest.py").read_bytes())
     (tmp_path / "test_it.py").write_text(
@@ -46,7 +46,8 @@ def test_a_test_on_a_late_computer_is_repeated(tmp_path: Path) -> None:
     )
     command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--rootdir", str(tmp_path), str(tmp_path)]
     done = subprocess.run(command, capture_output=True, text=True, check=False)
-    assert "2 failed, 2 passed" in done.stdout, done.stdout
+    assert "1 failed, 2 passed, 1 skipped" in done.stdout, done.stdout
+    assert "NOT CHECKED: this computer was too late, every time: test_it.py::test_always" in done.stdout
 
 
 def test_a_wake_at_the_very_end_fails() -> None:

@@ -3,7 +3,9 @@
 import dataclasses
 import math
 import random
-import time
+import sys
+import tracemalloc
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -11,9 +13,9 @@ import numpy as np
 import pytest
 from parts import without
 
-from rospider_os.motion import LastPlan, Wish, legged
+from rospider_os.motion import LastPlan, Plan, Wish, legged
 from rospider_os.motion.geometry import Legs, from_body, pose_over, tilt
-from rospider_os.motion.trial import GaitFailed, Trial, plan_seconds, robot_for, sliding
+from rospider_os.motion.trial import GaitFailed, Trial, robot_for, sliding
 
 ROBOT, OWN, STANDING = robot_for("rospider")
 DT = ROBOT.round_seconds
@@ -214,29 +216,41 @@ def test_no_foot_strays_however_often_a_walk_begins() -> None:
         assert np.hypot(*away.T).max() < 0.06
 
 
-def slowness() -> float:
-    """How much longer this computer needs for such work than the one on which the limits below were set."""
+def work(doing: Callable[[], object]) -> tuple[int, int]:
+    """What it costs on any computer: lines of Python that ran, and bytes of memory that were asked for at most."""
+    lines, watch, tool = 0, sys.monitoring, sys.monitoring.PROFILER_ID
 
-    def work() -> float:
-        begin, a = time.perf_counter(), np.arange(18.0).reshape(6, 3)
-        for _ in range(200):
-            a = np.cos(a) @ np.eye(3) + 0.1
-            sum(float(x) for x in a[0])
-        return time.perf_counter() - begin
+    def line(*_: object) -> None:
+        nonlocal lines
+        lines += 1
 
-    return max(1.0, float(np.median([work() for _ in range(300)])) / 0.00044)
+    watch.use_tool_id(tool, "work")
+    watch.register_callback(tool, watch.events.LINE, line)
+    watch.set_events(tool, watch.events.LINE)
+    tracemalloc.start()
+    try:
+        doing()
+        return lines, tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+        watch.set_events(tool, 0)
+        watch.free_tool_id(tool)
 
 
-def test_a_plan_is_made_in_time() -> None:
-    """With a wish that changes every round, as from a gamepad or from navigation.
+def test_a_plan_costs_the_same_however_long_the_robot_walks() -> None:
+    """How long one takes on the robot's computer is measured there, by tests/board/check.py."""
+    test, costs = trial(), list[tuple[int, int]]()
 
-    Motion is asked half a round, 16 ms, before the targets are due, and the Nano is about five times slower than the
-    computer of these limits.
-    """
-    slow = slowness()
-    taken = plan_seconds(legged.Body, "rospider")
-    assert np.median(taken) < 0.0015 * slow
-    assert np.percentile(taken, 95) < 0.003 * slow
+    def plan(i: int) -> Plan:  # with a wish that changes every round, as from a gamepad or from navigation
+        x, y, turn = 0.15 * math.sin(i / 50), 0.1 * math.sin(i / 37 + 1), 0.5 * math.sin(i / 91)
+        return test.body.plan(test.observation(), walking(test, x, y, turn), None)
+
+    for i in range(2400):
+        if i % 2300 < 100:  # the first hundred plans, and a hundred after 77 seconds
+            costs.append(work(lambda i=i: plan(i % 2300)))
+        test.use(plan(i % 2300).first, LastPlan("first"))
+    first, last = np.array(costs[1:100]).max(0), np.array(costs[100:]).max(0)  # without the very first: it sets up
+    assert (last <= 1.1 * first).all(), f"lines and bytes of the dearest plan: {first} at first, {last} later"
 
 
 def test_a_robot_without_six_such_legs_is_refused() -> None:

@@ -1974,7 +1974,7 @@ The two GPU driver trees are fetched from the account of the volunteer project t
 **The simulated board has two bodies.** A servo model alone, for speed: 25 ms before anything moves, 20 ms lag, 3.3 rad/s at most, and a stop 0 to 3 counts short of the target. All but the speed was fitted to a robot with its feet in the air. And MuJoCo, with lidar and camera, for walking. Its answers are compared with recordings of the real board from trial 1. A simulator proves
 timing and logic; it does not prove that the real robot stands.
 
-A run in which the build machine itself was late by more than one round is repeated and does not count as passed.
+**No test there passes or fails by how fast the computer is** ([how](CONTRIBUTING.md#tests-do-not-measure-the-computer)). A run that failed while the build machine itself was late by more than one round, as the simulator measures it, is repeated; after three such runs the test counts as not checked, and the output says so. Times that the robot must keep are measured on the robot: `tests/board/check.py` and `tests/robot/key_to_servo.py`.
 
 Expected time for "every change": 15 minutes.
 
