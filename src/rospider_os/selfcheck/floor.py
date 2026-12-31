@@ -45,8 +45,8 @@ def _heights(feet: Array, leg: int) -> Array:
 
     The floor is the plane through three of the other feet that has none of the others below it, and the middle of the
     body above their triangle. So a leg that is too short may hang in the air, and one that is too long tips the body.
-    Where the middle of the weight is, is known to MIDDLE only. Near an edge the body may stand on either side of it; then
-    the side counts that puts the foot nearer to the floor.
+    Where the middle of the weight is, is known to MIDDLE only. Near an edge the body may stand on either
+    side of it; then the side counts that puts the foot nearer to the floor.
     """
     others = [i for i in range(feet.shape[1]) if i != leg]
     height = np.full(len(feet), NOWHERE)
