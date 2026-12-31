@@ -49,18 +49,19 @@ export interface Hand {
 }
 /** A corner of what the arm is made of: along its bone, over it and to its left. */
 interface Corner {
-  bone: 'fore' | 'hand';
+  bone: number; // 0 upper arm, 1 forearm, 2 hand
   rolls: boolean;
   at: Vec;
 }
 
 const MARGIN = 0.01; // meters around the robot's own boxes, for the middle line of the arm
+const LONG = 0.02; // half of a side
 const CORNER_MARGIN = 0.005; // the same for its corners: what the safety program keeps free
-// Meters from the line of a leg at the beginning and end of hip, upper and lower leg. A leg is 26 mm thick and swings while
+// Meters from the line of a leg at the beginning and end of hip, upper and lower leg. A leg is 44 mm wide and swings while
 // it walks, so its line grows thicker to the foot. For the middle line of the arm, and for the corners of what it is made of.
 type Room = [number, number][];
 const LEG_ROOM: Room = [[0.035, 0.035], [0.035, 0.045], [0.045, 0.055]]; // prettier-ignore
-const CORNER_ROOM: Room = [[0.015, 0.02], [0.02, 0.045], [0.045, 0.04]]; // prettier-ignore
+const CORNER_ROOM: Room = [[0.03, 0.03], [0.03, 0.045], [0.045, 0.04]]; // prettier-ignore
 const MOST_ROOM = Math.max(...LEG_ROOM.flat(), ...CORNER_ROOM.flat()) ** 2;
 const FLOOR = 0.004;
 const KEPT = 0.101; // radians of roll and pitch together that a walk leaves alone; leaning back counts double
@@ -98,22 +99,27 @@ export function handOf(info: RobotInfo, shape: Shape | undefined): Hand | undefi
   const [closed, open] = jaws?.opening ?? [0, 0];
   const shut = place(shape, jaws ? { [jaws.name]: closed } : {});
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const boneOf = (link: string) => [s, e, w, roll].filter((j) => j && under(shape, link, j.child)).length - 1; // 3 rolls
   const corners = [0, 0.25, 0.5, 0.75, 1].flatMap((part) => {
     const places = place(shape, jaws ? { [jaws.name]: mix(closed, open, part) } : {});
-    return shape.solids.flatMap(({ link, at: middle, half }): Corner[] => {
-      const to = under(shape, link, e.child) && places.get(link);
-      if (!to || (part && same(to, shut.get(link)))) return [];
-      const bone = under(shape, link, w.child) ? 'hand' : 'fore';
-      const from = bone === 'hand' ? wrist : elbow;
-      return [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
-        const side = (i: 0 | 1 | 2) => middle[i] + (k & (1 << i) ? half[i] : -half[i]);
-        const p = outward(to, [side(0), side(1), side(2)]);
-        return {
-          bone,
-          rolls: !!roll && under(shape, link, roll.child),
-          at: [p[2] - from[2], from[0] - p[0], p[1] - from[1]],
-        };
+    // a corner inside another part of the same bone matters to nobody
+    const hidden = (p: Vec, own: string) =>
+      shape.solids.some(({ link, at: middle, half }) => {
+        const to = link !== own && boneOf(link) === boneOf(own) && places.get(link);
+        return to && inward(to, p).every((v, i) => Math.abs(v - (middle[i] ?? 0)) < (half[i] ?? 0));
       });
+    return shape.solids.flatMap(({ link, at: middle, half }): Corner[] => {
+      const to = boneOf(link) >= 0 && places.get(link);
+      if (!to || (part && same(to, shut.get(link)))) return [];
+      const rolls = boneOf(link) === 3;
+      const bone = rolls ? 2 : boneOf(link);
+      const from = [shoulder, elbow, wrist][bone] ?? wrist;
+      // on long sides one between the corners, too: an edge of the body fits between two
+      const [xs, ys, zs] = half.map((h, i) => (h > LONG ? [-h, 0, h] : [-h, h]).map((v) => v + (middle[i] ?? 0)));
+      return (xs ?? []).flatMap((x) => (ys ?? []).flatMap((y) => (zs ?? []).flatMap((z): Corner[] => {
+        const p = outward(to, [x, y, z]);
+        return hidden(p, link) ? [] : [{ bone, rolls, at: [p[2] - from[2], from[0] - p[0], p[1] - from[1]] }];
+      }))); // prettier-ignore
     });
   });
   return {
@@ -155,7 +161,7 @@ export function chain(hand: Hand, q: Angles) {
   const elbow = go(shoulder, l1, f1);
   const wrist = go(elbow, l2, f2);
   const eye = hand.eye && go(go(wrist, hand.eye[0], f), hand.eye[1], f - Math.PI / 2);
-  return { f2, shoulder, elbow, wrist, eye, middle: go(wrist, l3 / 2, f), knuckle: go(wrist, l3 * 0.6, f), tip: go(wrist, l3, f), f }; // prettier-ignore
+  return { f1, f2, shoulder, elbow, wrist, eye, middle: go(wrist, l3 / 2, f), knuckle: go(wrist, l3 * 0.6, f), tip: go(wrist, l3, f), f }; // prettier-ignore
 }
 /** Joint angles that put the tip at r, z pointing along f: both ways to bend the elbow. */
 function bends(hand: Hand, r: number, z: number, f: number): [number, number, number][] {
@@ -232,7 +238,8 @@ function cornersOf(hand: Hand, q: Angles): Vec[] {
   const [turn, roll] = [q[hand.yaw] ?? 0, (hand.roll && q[hand.roll]) || 0];
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
   return hand.corners.map(({ bone, rolls, at: [far, up, left] }) => {
-    const [from, f] = bone === 'hand' ? [c.wrist, c.f] : [c.elbow, c.f2];
+    const from = [c.shoulder, c.elbow, c.wrist][bone] ?? c.wrist;
+    const f = [c.f1, c.f2, c.f][bone] ?? c.f;
     const [rc, rs] = rolls ? [Math.cos(roll), Math.sin(roll)] : [1, 0];
     const [over, aside] = [up * rc + left * rs, left * rc - up * rs];
     const r = from.r + far * Math.sin(f) - over * Math.cos(f);
@@ -255,28 +262,37 @@ export function touches(hand: Hand, q: Angles, around: Around, body: Body = arou
       return { part: `The hand would hit the ${leg.title}`, k, a, d, long: d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1 };
     }),
   );
-  const solid = (p: Vec, less: number) => {
-    for (const { name, low, high } of hand.boxes) {
-      const aside = Math.min(p[0] - low[0], high[0] - p[0], p[1] - low[1], high[1] - p[1]);
-      see(`The hand would hit the ${name}`, Math.min(aside, p[2] < low[2] ? 0.05 : high[2] - p[2]) - less); // nor from below
-    }
+  const boxes = hand.boxes.map(({ name, ...box }) => ({ ...box, part: `The hand would hit the ${name}` }));
+  // nothing but the hand is higher; this runs a thousand times for one step of a hand that is barred
+  const top = Math.max(...boxes.map((b) => b.high[2]), ...lines.map((l) => l.a[2] + Math.max(0, l.d[2]) + Math.sqrt(MOST_ROOM)));
+  const floor = (p: Vec) => {
     see('The hand is at the floor', FLOOR - overFloor(p, body));
+  };
+  const solid = (p: Vec, less: number) => {
+    for (const { part, low, high } of boxes) {
+      const aside = Math.min(p[0] - low[0], high[0] - p[0], p[1] - low[1], high[1] - p[1]);
+      see(part, Math.min(aside, p[2] < low[2] ? 0.05 : high[2] - p[2]) - less); // nor from below
+    }
   };
   const swing = (p: Vec, room: Room) => {
     for (const { part, k, a, d, long } of lines) {
       const [x, y, z] = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
       const t = Math.max(0, Math.min(1, (x * d[0] + y * d[1] + z * d[2]) / long));
       const far = (x - t * d[0]) ** 2 + (y - t * d[1]) ** 2 + (z - t * d[2]) ** 2;
-      if (far > MOST_ROOM) continue; // this runs a thousand times for one step of a hand that is barred
+      if (far > MOST_ROOM) continue;
       const [thick, end] = room[k] ?? [0, 0];
       see(part, mix(thick, end, t) - Math.sqrt(far));
     }
   };
   for (const p of cornersOf(hand, q)) {
+    floor(p);
+    if (p[2] > top) continue;
     solid(p, MARGIN - CORNER_MARGIN);
     swing(p, CORNER_ROOM);
   }
   for (const p of pointsOf(hand, q)) {
+    floor(p);
+    if (p[2] > top) continue;
     solid(p, 0);
     swing(p, LEG_ROOM);
   }

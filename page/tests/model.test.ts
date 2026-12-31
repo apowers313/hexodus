@@ -38,8 +38,13 @@ const part = (m: Model, link: string): Part => {
   return found;
 };
 /** A point from the middle of the body, as the rest of the project counts; the model counts from the floor. */
-const fromBody = (m: Model, [x, y, z]: Vec): Vec => [x, y, z - (part(m, 'base_link').at[2] - 0.008)];
-const footOf = (m: Model, leg: string) => outward(part(m, `${leg}_foot`), [0.006, 0, 0]);
+const fromBody = (m: Model, [x, y, z]: Vec): Vec => [x, y, z - originOf(m, 'base_link')[2]];
+/** Where the joint of a link is: the parts are drawn from their own middles. */
+const originOf = (m: Model, link: string) => {
+  const [x = 0, y = 0, z = 0] = shape.visuals.find((v) => v.link === link)?.at ?? [];
+  return outward(part(m, link), [-x, -y, -z]);
+};
+const footOf = (m: Model, leg: string) => originOf(m, `${leg}_foot`);
 
 describe('the model', () => {
   const { legs } = JSON.parse(readFileSync('../tests/both_sides.json', 'utf8')) as {
@@ -59,11 +64,11 @@ describe('the model', () => {
     const angles = { ...info.poses[pose], limb_yaw: 0.4 };
     const m = model(at(angles));
     const { wrist, f } = chain(hand, angles);
-    const r = wrist.r + 0.0645 * Math.sin(f); // the box behind the gripper
-    const [x, y, z] = fromBody(m, part(m, 'limb_roll_link').at);
+    const r = wrist.r + 0.0495 * Math.sin(f); // the joint that turns the gripper
+    const [x, y, z] = fromBody(m, originOf(m, 'limb_roll_link'));
     expect(x).toBeCloseTo(hand.x + r * Math.cos(0.4), 4);
     expect(y).toBeCloseTo(r * Math.sin(0.4), 4);
-    expect(z).toBeCloseTo(wrist.z + 0.0645 * Math.cos(f), 4);
+    expect(z).toBeCloseTo(wrist.z + 0.0495 * Math.cos(f), 4);
   });
   it('stands on its feet, and lies on its belly with the knees up', () => {
     const up = model({ ...standing, tilt: [0, 0] });
@@ -93,7 +98,7 @@ describe('the model', () => {
     for (const state of [change('measured', 'lf_upper', null), change('taken', 'lf_upper', standing.now - 2)]) {
       const m = model(state);
       // everything that hangs on it is as uncertain
-      expect(m.parts.filter((p) => p.sure === 'ordered').map((p) => p.link)).toEqual(['lf_upper_link', 'lf_lower_link', 'lf_foot']); // prettier-ignore
+      expect([...new Set(m.parts.filter((p) => p.sure === 'ordered').map((p) => p.link))]).toEqual(['lf_upper_link', 'lf_lower_link', 'lf_foot']); // prettier-ignore
       expect(notes(info, m)[0]).toBe('Striped parts are only ordered to be there, not measured: Servo 3, left front upper leg'); // prettier-ignore
     }
     expect(model(change('taken', 'lf_upper', standing.now - 1.5)).ordered).toEqual([]);

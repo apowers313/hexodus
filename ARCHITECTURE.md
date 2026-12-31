@@ -964,8 +964,8 @@ The commands that write a servo's number, offset or stored limits do not exist i
 
 **The arm and the robot's own body.** The guard has every solid of `robot.urdf` as a box (11.2) and measures the gaps between those of arm and gripper and all others. Three rules keep this from trapping the robot. An arm that is too near already, because somebody
 pushed it while it was limp, may go anywhere but nearer. Lying down is never checked: it must stay possible, and it folds the arm. Where the arm would be in the way of standing up, that folds it first in the same way. A walk that names no joint of the arm folds an arm that is too near the legs, and is refused only when it asks for that place. Nor is standing up checked with an arm that sank onto the robot while it was limp, because that lifts it (10.3, rule 12). Stop needs no movement. The 25 mm are what a step brings a leg nearer than it stands: at most 24 mm in 60 walks of our gait (calculated).
-From standing, the stored positions of the ROSpider keep 34 mm from the body and more from legs and lidar. The page and `Limb` have stricter rules of their own and find ways round; the guard only refuses.
-Not looked at: the floor, which only the page knows, what the gripper holds, and the arm against itself. One look compares some ten pairs of boxes, a plan at most a few hundred; a test counts them.
+The boxes of the ROSpider enclose every part of `model.json`: `make_urdf.py` puts them round the parts, and a test cuts every triangle along them. Folded, its arm keeps 9 mm from the body (the box over the top plate); the other stored positions keep 24 mm, all of them more from legs and lidar. The page and `Limb` have stricter rules of their own and find ways round; the guard only refuses.
+Not looked at: the floor, which only the page knows, what the gripper holds, and the arm against itself. One look compares some ten pairs of boxes, a plan at most a few hundred; a test counts them. That stays so with many boxes, because a ball round all boxes of a link tells first which links are near.
 
 **The ranges are built in.** All 18 leg servos store the full range as their own limit (measured), so the limits in the robot file are the only ones. That file says which numbers were seen on a robot and which come from drawings or calculation. Zero points are those that the
 corrections stored in the servos give. So a robot stands and walks without a calibration (record [0021](docs/decisions/0021-calibration-is-optional.md)).
@@ -2137,7 +2137,7 @@ camera/            C++ program; sources/aurora930, sources/recorded, sources/sim
 compute/           C header, CPU version, cuda/, Python wrapper, stored pictures
 page/              TypeScript, React, Vite
 ros/               rospider_msgs, rospider_bridge, launch files. The only folder with ROS in it
-robots/rospider/   robot.toml; made from it: robot.json, robot.urdf, model.json (what the page draws)
+robots/rospider/   robot.toml; made from it: robot.json, model.json (what the page draws), robot.urdf (boxes round those parts)
 boards/jetson-nano/  jetson-orin/  raspberry-pi/  laptop/
 host/              setup service, network service, update service
 deploy/            Dockerfile, systemd units of the release, release scripts
