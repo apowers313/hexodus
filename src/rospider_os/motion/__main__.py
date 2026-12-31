@@ -119,6 +119,7 @@ class Program:
                 "gripped": bool(plan.gripped),
             }
             | ({"walked": walked} if walked else {})
+            | ({"walking": {"velocity": tuple(round(float(v), 4) for v in plan.aims)}} if plan.aims else {})
         )
 
 

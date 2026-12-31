@@ -320,6 +320,20 @@ TEST_CASE("where a walk ends is passed on to motion, and how far it is to everyb
   }
 }
 
+TEST_CASE("the speed that the gait walks up to is passed on while the robot walks") {
+  Walking world;
+  world.motion_makes = [&](const json& round) {
+    json plan = world.make_plan(round);
+    if (!plan.is_null() && round["wish"]["velocity"][0] > 0) plan["walking"] = {{"velocity", {0.06, 0.0, 0.0}}};
+    return plan;
+  };
+  world.wish_for(world.page, 0.5, {{"velocity", {0.1, 0.0, 0.0}}});
+  CHECK(world.page.state()["wish"]["velocity"][0] == 0.1);
+  CHECK(world.page.state()["walking"] == json{{"velocity", {0.06, 0.0, 0.0}}});
+  world.wish_for(world.page, 0.5, {{"velocity", {0.0, 0.0, 0.0}}});
+  CHECK_FALSE(world.page.state().contains("walking"));
+}
+
 TEST_CASE("a line on motion.sock that is no plan gets a result, and the plan counts as malformed") {
   Walking world;
   world.run(0.02);

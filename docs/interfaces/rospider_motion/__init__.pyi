@@ -87,6 +87,7 @@ class Plan:
     gripped: bool = False                            # the gripper holds something
     coasts: float = 0.0                              # seconds: what the body still goes, at this speed, when the next wish has none
     steps: int | None = None                         # whole ones since wish.until.number was new. None: this gait does not count
+    aims: tuple[float, float, float] | None = None   # the speed it walks up to: the wished one, or less where the legs cannot do it. None: not told
 
 class Body(Protocol):
     """No clock, no files, no sockets. After reset(), the same sequence of calls gives the same sequence of plans."""

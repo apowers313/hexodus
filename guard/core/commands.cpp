@@ -523,6 +523,7 @@ void Core::wish(Client& client, const Command& command, Time now) {
   accept();
   if (status_ == Status::ready && !empty) {
     status_ = Status::moving;
+    walking_.reset();
     misses_ = 0;
   }
   if (wish == wish_) return;
@@ -687,6 +688,7 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
   if (!wants_plans() || (status_ == Status::settling && !end_by_)) return;
   const bool gripped = plan.gripped;
   const auto walked = plan.walked;
+  const auto walking = plan.walking;
   std::optional<PlanFault> fault;
   if (plan.lease != last_plan_lease_)
     fault = PlanFault{plan_check::wrong_lease, {}};
@@ -696,6 +698,7 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
   if (!fault) {
     gripped_ = gripped;
     if (walked) walked_ = walked;
+    walking_ = walking;
     return;
   }
   ++count_.plans_refused;

@@ -265,6 +265,7 @@ class Core final : public EventSink {
   bool gave_up_plans_ = false;
   bool played_ending_ = false;
   WishInForce wish_;
+  std::optional<std::array<double, 3>> walking_;  // as the last plan had it
   std::optional<Walked> walked_;
   std::optional<RoundNumber> wish_told_;  // the round in which motion heard of the present wish
   std::string settle_reason_;

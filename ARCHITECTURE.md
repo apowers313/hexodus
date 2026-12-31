@@ -1261,7 +1261,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `stop` | `reason`?; on `web.sock` also `by`?, for a Stop that came over HTTP |
 | `try_chime` | `notes`: a list of [when it begins, hertz, seconds]; plays them once. Only `web` may, for a signed-in page. `not_supported` with `sounds = false`, `busy` while a chime of the robot plays |
 | `show` | `text`: at most 18 ASCII characters for the second line of the robot's display. The guard writes the first line, the state, itself, and clears the second when this connection closes |
-| `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`?, `walked`? |
+| `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`?, `walked`?, `walking`? |
 
 - **Who speaks.** On `ros.sock` the kind is `ros`, on `watch.sock` `program`. Where a name is left out, the kind stands for it.
 - **When the result comes.** At once, when the command is accepted; how a movement goes on is told by the state and by events. Four wait: `take`, until a former holder's movement has settled; `arm`, `clear_stop` and `lie_down` with limp servos, until all joints have answered; `allow_assistant`, which does everything in one step: it ends any lease, arms and hands the new lease to the assistant, and is refused for the same reasons as `arm`.
@@ -1324,6 +1324,7 @@ The guard learns nothing new for it. Every plan on the way is checked as ever an
 - `gripped`: the gripper holds something, as motion last reported it; false when it is limp.
 - `moved`: `[x, y, turn]` since the guard started, summed from `velocity_estimate`.
 - `walked`: how far the last walk with `until` is, as the walking program says; absent before the first one.
+- `walking`: only while the robot walks. Its `velocity` is the speed that the gait walks up to: that of `wish`, or less where the legs cannot do it. An own gait may leave it out.
 - `cannot`: a map from an action refused now to its error code, for example `{"stand":"locked_hot"}`, filled by the same function that refuses the command. The actions are `arm`, `walk`, `pose`, `joints`, `stand`, `lie_down`, `motors_off`, `clear_stop` and `lock`. It is answered as for a client that is in control and has armed, so `no_lease`, `held_by_other` and `not_armed` never stand here; the holder says that. Python package, ROS and the assistant's tools leave out `motors_off`, `clear_stop` and `lock`, because they may not ask for these at any time.
 - `counters`: rounds late, longest round, plans missed, plans refused, readings failed, bad checksums, messages skipped. The longest round includes its waiting: about 33.5 ms is normal at 30 rounds a second (measured on a robot, 2026-12-31).
 - `lost`: per joint, the readings that its servo left without an answer while it had power, since the guard started.
@@ -1375,6 +1376,7 @@ class Plan:
     gripped: bool = False              # the gripper holds something
     coasts: float = 0.0                # seconds: a wish without speed now would lead so much farther, at this velocity_estimate
     steps: int | None = None           # that every leg has made since the walk of this Wish.until began. None: not counted
+    aims: tuple[float, float, float] | None = None    # the speed that it walks up to; `walking` in the state says it to everybody
 
 class Body(Protocol):
     """No clock, files or sockets. After reset(), the same sequence of calls gives the same sequence of plans."""

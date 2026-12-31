@@ -541,6 +541,7 @@ export interface State {
   wish?: WishInForce;
   moved: [number, number, number];
   walked?: Walked;
+  walking?: Walking;
   gripped: boolean;
   commanded: (number | null)[];
   measured: (number | null)[];
@@ -607,6 +608,12 @@ export interface Walked {
   gone: number;
   reached: boolean;
   done: boolean;
+}
+/**
+ * The walk that goes on, as the gait does it.
+ */
+export interface Walking {
+  velocity: [number, number, number];
 }
 /**
  * One line of GET stops, newest first.

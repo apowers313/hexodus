@@ -127,6 +127,8 @@ json Core::state(Time now) {
                        {"gone", r4(walked_->gone)},
                        {"reached", walked_->reached},
                        {"done", walked_->done}};
+  if (walking_ && status_ == Status::moving && playing_ == Playing::nothing)
+    state["walking"] = {{"velocity", numbers(*walking_)}};
   if (health_.tilt.fresh(now)) state["tilt"] = numbers(health_.tilt.roll_pitch());
   switch (playing_) {
     case Playing::stand:

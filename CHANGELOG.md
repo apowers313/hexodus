@@ -19,6 +19,7 @@ The first release, 0.1.0.
   - Stored positions of the arm and the gripper go there after one click. The hand moves out, in, up and down, and stops before it hits a leg, the body, the lidar or the floor. Camera and open jaws count too, also while the legs walk. With the hand low under a strongly tilted body the robot walks only after the hand is raised.
   - Hand, body and walking can also be dragged in the pictures. Space is STOP while the robot moves, like Esc. Both also stop it whenever a program, the assistant or another computer is in control, even while it pauses.
   - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
+  - The line in the pictures of **Drive** shows where the robot will really be in 3 seconds, or after its steps, to scale; a label says how far. Programs read the speed that the gait walks at in `State.walking`, `Walking`.
   - Home shows the temperature of every servo in color, under **Temperatures**.
   - The one action that works now stands at the top of **Home**, in sight in a low window too. A click on the state or on a value of a servo says what it means.
   - A picture or video has its own address: reload and bookmarks show it again. An address that names nothing says so.

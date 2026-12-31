@@ -214,6 +214,11 @@ Plan plan(Fields& fields, const std::string& lease) {
     to.done = parts.yes("done", false);
     parts.done();
   }
+  if (const json* walking = fields.find("walking")) {
+    Fields parts(*walking);
+    plan.walking = three(parts.need("velocity"), "walking");
+    parts.done();
+  }
   return plan;
 }
 

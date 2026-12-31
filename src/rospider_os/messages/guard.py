@@ -65,6 +65,12 @@ class Walked(Request):
     done: bool  # it is over, and the feet are at rest
 
 
+class Walking(Request):
+    """The walk that goes on, as the gait does it."""
+
+    velocity: Vector  # it walks up to this: the accepted speed, or less where the legs cannot do it
+
+
 # ---------------------------------------------------------------- to the guard
 
 
@@ -213,6 +219,7 @@ class Plan(Request):
     done: bool
     gripped: bool = False
     walked: Maybe[Walked] = None
+    walking: Maybe[Walking] = None
 
 
 # ---------------------------------------------------------------- from the guard
@@ -319,6 +326,7 @@ class State(GuardMessage):
     wish: Maybe[WishInForce] = None
     moved: Vector
     walked: Maybe[Walked] = None  # the last walk with an `until`
+    walking: Maybe[Walking] = None  # while it walks. An own gait may leave it out
     gripped: bool
     commanded: Measured
     measured: Measured

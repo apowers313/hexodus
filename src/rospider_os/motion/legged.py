@@ -327,7 +327,8 @@ class Body:
             if self._allowed(joints, plan, room):
                 self._mode, self._stance = _Mode.REST if pace is None else _Mode.WALK, first
                 self._joints = plan.first[self._leg_joints]
-                return self._send(plan)
+                x, y, turn = speed.tolist()
+                return self._send(replace(plan, aims=(x, y, turn) if velocity.any() else None))
         return None
 
     def _leg_of(self, wish: Wish) -> int | None:

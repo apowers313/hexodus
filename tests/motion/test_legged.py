@@ -45,6 +45,20 @@ def test_it_goes_where_it_is_told(velocity: tuple[float, float, float]) -> None:
     assert test.way() == pytest.approx(test.estimated(), abs=0.005)
 
 
+def test_it_says_how_fast_it_will_walk_and_does_that() -> None:
+    """The page draws the way of the next seconds from it."""
+    test = trial()
+    test.go(walking(test, 0, 0, 0), 5)
+    assert test.plans[-1].aims is None
+    for asked in [(0.075, 0.0, 0.0), (0.106, 0.0, 0.354), (0.08, 0.05, 0.3)]:
+        test.go(walking(test, *asked), 90)
+        aims = np.array(test.plans[-1].aims)
+        part = aims / np.where(np.array(asked) > 0, asked, 1)
+        assert np.ptp(part[np.array(asked) > 0]) < 1e-6  # slower, but on the same circle
+        test.go(walking(test, *asked), 90)
+        assert np.mean([plan.velocity_estimate for plan in test.plans[-90:]], 0) == pytest.approx(aims, rel=0.05)
+
+
 def test_it_starts_and_brakes_gently() -> None:
     test = trial()
     test.go(walking(test, 0.15, 0, 0), 60)
