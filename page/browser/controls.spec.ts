@@ -4,7 +4,7 @@ import type { FakeServer } from '../fake/server.ts';
 import { poseNow } from '../src/robot/moves.ts';
 import { ACTS, digitOf, keysOf } from '../src/ui/controls.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, holdMouse, keepStanding, test } from './setup.ts';
+import { expect, holdMouse, keepStanding, tap, test } from './setup.ts';
 
 interface Wish {
   velocity?: number[];
@@ -45,17 +45,19 @@ const drive = async (page: Page, open: (path: string, state: string) => Promise<
   await open(path, 'standing');
   await keepStanding(page);
 };
-/** The marked point of the hand, or the body, in the drawing, once the drawing has found its size. */
+/**
+ * The marked point of the hand, or the body, in the drawing, once the drawing has found its size. It is drawn from measured
+ * angles, so it trembles by a part of a pixel for ever: at rest is less than a pixel from where it was, not the same number.
+ */
 const handle = async (page: Page, what: '.handle' | '.bodygrip'): Promise<[number, number]> => {
-  let last = '';
   let at: [number, number] = [NaN, NaN];
   await expect
     .poll(async () => {
       const box = await page.locator(what).boundingBox();
-      if (box) at = [box.x + box.width / 2, box.y + box.height / 2];
-      const [before, now] = [last, String(at.map(Math.round))];
-      last = now;
-      return box !== null && now === before;
+      if (!box) return false;
+      const [x, y] = at;
+      at = [box.x + box.width / 2, box.y + box.height / 2];
+      return Math.hypot(at[0] - x, at[1] - y) < 1;
     })
     .toBe(true);
   return at;
@@ -203,7 +205,7 @@ test.describe('on Drive', () => {
       'ten steps',
       async (page) => {
         await page.getByRole('button', { name: '10', exact: true }).click();
-        await act(page, 'walk-left').click();
+        await tap(act(page, 'walk-left'));
       },
     ],
     ['a stored position', (page) => go(page, 'go-straight_up').click()],
@@ -433,7 +435,7 @@ test.describe('on Drive', () => {
       ['j', 'joints'],
       ['r', 'pose'],
     ] as const) {
-      await act(page, 'walk-forward').click();
+      await tap(act(page, 'walk-forward'));
       await expect(page.locator('.runbox')).toBeVisible();
       await page.keyboard.down(key); // at once, within the time of a double click
       await expect(page.locator('.runbox')).toHaveCount(0);
@@ -561,6 +563,16 @@ for (const [width, height] of [
       }
     }
   });
+test('a hand that trembles across the border of two pixels is at rest, one that moves is not', async () => {
+  const reads = [100, 140, 180, 220.4, 220.6, 220.4];
+  let count = 0;
+  const boundingBox = () => {
+    const x = reads[count++] ?? (count % 2 ? 220.6 : 220.4);
+    return Promise.resolve({ x, y: x, width: 0, height: 0 });
+  };
+  const page = { locator: () => ({ boundingBox }) } as unknown as Page;
+  expect(await handle(page, '.handle')).toEqual([220.6, 220.6]);
+});
 test('the hand is led from the drawing of Arm too, and one joint by its button', async ({ page, open, server }) => {
   await drive(page, open, '/arm');
   const wishes = listen(server);
