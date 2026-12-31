@@ -119,9 +119,10 @@ class Camera:
                 if not select.select([listener], [], [], 0.1)[0]:
                     continue
                 reader, _ = listener.accept()
-                eye = eye or self._make()
-                with reader, contextlib.suppress(OSError):  # the reader has gone
-                    self._serve(reader, eye)
+                with reader:
+                    eye = eye or self._make()
+                    with contextlib.suppress(OSError):  # the reader has gone
+                        self._serve(reader, eye)
         self._path.unlink(missing_ok=True)
         return eye
 

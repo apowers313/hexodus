@@ -49,17 +49,20 @@ pytestmark = pytest.mark.skipif(not _built(), reason="the guard is not built: to
 
 
 class Use(NamedTuple):
-    memory: int  # bytes that it holds, shared libraries included: more than systemd counts
+    memory: int  # bytes of its own, without the files of its libraries
     files: int
     seconds: float  # of a processor
 
 
 def use(process: int) -> Use:
     about = Path(f"/proc/{process}")
-    resident = int((about / "statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    # Its own memory. The pages of library files count for its limit too, but the system takes them back when short.
+    # How many of them are present differs from computer to computer.
+    lines = dict(line.split(":", 1) for line in (about / "status").read_text().splitlines())
+    own = sum(int(lines[kind].split()[0]) * 1024 for kind in ("RssAnon", "RssShmem"))
     times = (about / "stat").read_text().rpartition(")")[2].split()
     busy = (int(times[11]) + int(times[12])) / os.sysconf("SC_CLK_TCK")
-    return Use(resident, len(list((about / "fd").iterdir())), busy)
+    return Use(own, len(list((about / "fd").iterdir())), busy)
 
 
 class Records:
@@ -81,7 +84,7 @@ class Records:
         for name in self.of.keys() & CEILINGS.keys():
             most = CEILINGS[name]
             held = max(u.memory for u in self.of[name]) / MIB
-            assert held < most, f"{name} holds {held:.0f} MiB of {most}"
+            assert held < 0.75 * most, f"{name} holds {held:.0f} MiB of {most}"  # the rest is for its libraries
         for name, uses in self.of.items():
             assert self.robot.programs[name].starts == 1, name
             third = len(uses) // 3

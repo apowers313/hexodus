@@ -3,6 +3,7 @@
 import dataclasses
 import math
 import random
+import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -213,14 +214,29 @@ def test_no_foot_strays_however_often_a_walk_begins() -> None:
         assert np.hypot(*away.T).max() < 0.06
 
 
+def slowness() -> float:
+    """How much longer this computer needs for such work than the one on which the limits below were set."""
+
+    def work() -> float:
+        begin, a = time.perf_counter(), np.arange(18.0).reshape(6, 3)
+        for _ in range(200):
+            a = np.cos(a) @ np.eye(3) + 0.1
+            sum(float(x) for x in a[0])
+        return time.perf_counter() - begin
+
+    return max(1.0, float(np.median([work() for _ in range(300)])) / 0.00044)
+
+
 def test_a_plan_is_made_in_time() -> None:
     """With a wish that changes every round, as from a gamepad or from navigation.
 
-    Motion is asked half a round, 16 ms, before the targets are due, and the Nano is about five times slower.
+    Motion is asked half a round, 16 ms, before the targets are due, and the Nano is about five times slower than the
+    computer of these limits.
     """
+    slow = slowness()
     taken = plan_seconds(legged.Body, "rospider")
-    assert np.median(taken) < 0.0015
-    assert np.percentile(taken, 95) < 0.003
+    assert np.median(taken) < 0.0015 * slow
+    assert np.percentile(taken, 95) < 0.003 * slow
 
 
 def test_a_robot_without_six_such_legs_is_refused() -> None:

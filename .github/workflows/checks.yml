@@ -21,6 +21,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      # The simulated camera draws without a graphics card; the security tests make name spaces.
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: tools/setup
       - run: tools/check python cpp page docs
       - run: cd page && npx playwright install --with-deps
@@ -35,6 +38,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri
       - run: tools/setup --sandbox
       - run: tools/check ros
       - run: tools/dev python -m pytest tests/host
