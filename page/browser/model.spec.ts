@@ -10,8 +10,9 @@ const count = (page: Page) =>
   page.addInitScript(() => {
     const seen = { draws: 0, contexts: [] as WebGL2RenderingContext[] };
     Object.assign(window, { seen });
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- called on its own object below
-    const { drawElements } = WebGL2RenderingContext.prototype;
+    const { drawElements } = WebGL2RenderingContext.prototype as {
+      drawElements: (this: WebGL2RenderingContext, ...args: Parameters<WebGL2RenderingContext['drawElements']>) => void;
+    };
     WebGL2RenderingContext.prototype.drawElements = function (...args) {
       seen.draws += 1;
       if (!seen.contexts.includes(this)) seen.contexts.push(this);
