@@ -779,17 +779,22 @@ its button; on another screen it says where the button is. "All keys", or "?", s
 - **A short press is one small step**: at least 0.6 s of walking and 0.2 s of anything else, so that it can be seen. Every
   walk begins slowly. "Click = 1, 3, 10 steps" makes a click on a walking button a run of steps, with "Step 4 of 10" and
   "Cancel". Any other control ends the run and does its own; the same button pressed again within 0.6 s is a double click
-  and changes nothing, later it ends the run.
+  and changes nothing, later it ends the run. A short press whose mouse slides off the button is one step, never a run.
 - **Goes there by itself after one press**: the light buttons, for the stored positions, the gripper and "Level". Meanwhile the button
-  reads "Cancel", and pressing it again cancels. Pointing at a position draws the arm there, dashed. The way is slow (40 degrees a
-  second) and is checked before it begins; where the straight way is barred the arm goes over its raised position.
+  reads "Cancel", and pressing it again cancels; the second click of a double one does not begin it anew. Pointing at a position draws the arm there, dashed. The way is slow (40 degrees a
+  second) and is checked before it begins; where the straight way is barred the arm goes over its raised position. It is
+  checked again on the way, and ends short of what has come nearer, such as the floor when the body is lowered.
 - **Everything ends** with: STOP, a right click, a key with Ctrl, Cmd or Alt, another window in front, a hidden page, another screen,
   a changed window size, a lost or slow connection, lost control. No release is needed for that, and nothing goes on by itself
   afterward. The next press of a key works at once: the keys stay on. "Keys" is a switch for those who want none.
 - **Space is STOP** while the robot moves or has moved within the last second, and else does nothing. It never presses a
-  button that moves the robot; Enter does. A click with the mouse leaves the keyboard on no button.
+  button that moves the robot; Enter does. A click with the mouse leaves the keyboard on no button, and the page itself
+  never puts it on one that moves the robot.
+- **Other keyboards**: a letter counts as printed on the button; where the keys give other letters (Cyrillic, Greek), by its
+  place. A key is let go by its place, so a changed layout or Shift never leaves it held. The digit block moves nothing.
 - **The hand** (Y H I K T G) moves in the plane of the arm; the page finds the angles from the robot's description. It checks
-  hand and gripper against the floor, the body, the lidar and the legs, keeps 10 mm away, and says what is in the way:
+  forearm, camera and gripper with their thickness against the floor, the body and the lidar, and their middle lines with more
+  room against the legs, and says what is in the way:
   "The hand would hit the left front leg". A joint at its limit is named, and marked in the drawing. The robot's own limits come after that.
 - **The arm never runs ahead**: its target is at most 0.35 s before the angles the robot reports. Else the arm would swing at full
   speed as soon as the feet are down.
@@ -809,7 +814,9 @@ its button; on another screen it says where the button is. "All keys", or "?", s
   "Blind spot" behind the robot. Under it stands "Lidar can't see stairs or low
   objects."
 - **After a stop with something in the gripper**, or while it closed, the banner has a second button: "Clear stop and open
-  gripper". N does the same.
+  gripper". N does the same, but not in the first half second: then it was meant for the time before the stop.
+- **Until the feet have stood still once** since the page was opened, body and arm do not move and say so: the page does
+  not know yet where the floor is.
 - **When the robot cannot walk**, the card of Home takes the place of the controls, for example "Hold to
   stand up" or "Take control". Nobody has to leave Drive to make the robot stand. The controls never
   take control by themselves.
