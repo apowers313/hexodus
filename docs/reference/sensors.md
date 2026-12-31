@@ -11,8 +11,8 @@ for programs and degrees on the page. "--" means: not there, and the last table 
 | Turn rates and acceleration, about 114 samples a second | Sensors, the newest | `state.imu` | `State.imu` | `imu/data_raw` | -- | `Observation.imu` |
 | Battery: charge in percent, about | bar, Home, Sensors | `state.battery.charge` | `State.battery.charge` | `battery_state`, `percentage`, from 0 to 1 as ROS counts | `get_state` | -- |
 | Battery: volts | Home, Sensors | `state.battery.voltage`; `judged`: mean of 10 s | `State.battery.voltage` | `battery_state`, `voltage` | `get_state` | -- |
-| Each servo: angle | Legs | `state.measured` | `State.joints.measured` | `joint_states` | -- | `Observation.measured` |
-| Each servo: temperature, volts | Legs | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
+| Each servo: angle | Legs, Limb | `state.measured` | `State.joints.measured` | `joint_states` | -- | `Observation.measured` |
+| Each servo: temperature, volts | Legs; for the arm the temperature, under Limb | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
 | Lidar | Lidar, Drive | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
 | Camera: color, gray, depth, features | Camera, Drive | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
 | Wi-Fi: name, dBm, bars from 1 to 4 | bar, Home, Sensors | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
@@ -29,8 +29,9 @@ for programs and degrees on the page. "--" means: not there, and the last table 
 | Buzzer | the safety program only: before it moves by itself, and when it needs somebody |
 | Button K1 on the control board | Stop. The page, `state.last_stop` and `control_state` tell that it was this button |
 | Button K2 on the control board | **Never hold it.** The board then moves the legs by itself |
+| Buttons RST and BOOT on the control board | the board itself. RST restarts it, and meanwhile no servo is commanded: not while the robot stands |
 | Buttons KEY1 and KEY2, and the light, on the board beside the computer | nobody |
-| Light LED1 on the control board | nobody |
+| Lights LED1 to LED3 on the control board | nobody |
 | Lights of servos, power and charger | the parts themselves |
 | Microphone and loudspeaker of the kit | not connected |
 
@@ -44,7 +45,7 @@ present load is known to take away, follows with a time constant of 120 s, and l
 - **It is not known** in the first 10 s, with the servo supply off, and on a supply that is no battery.
 - **It is about right, not exact.** The table is the middle of a published measurement and a table of the trade, not measured on this
   pack, and the board may read up to half a volt wrong. Near 11.4 V, 0.1 V is about 10 percent.
-- Played over the recordings of one robot, it never moved by more than 4 percent within a minute while the robot stood up and walked.
+- Played over the recordings of one robot, it never moved by more than 5 percent within a minute while the robot stood up and walked.
 
 ## How strong the Wi-Fi is
 
@@ -64,4 +65,5 @@ The signal mark beside it in the bar is something else: how long a message takes
 | Gamepad in Python | Nobody has asked for it |
 | Buttons K2, KEY1, KEY2 as inputs | K2 is dangerous; the others have no task yet |
 | Buzzer and lights for programs | A sound of the robot is a warning. It must not mean anything else |
-| Speed of the fan, power of the computer | The readings of this board are useless |
+| Speed of the fan | It always reads 0, also when the fan is driven |
+| Power that the computer draws | Its chip has never been read on this robot |

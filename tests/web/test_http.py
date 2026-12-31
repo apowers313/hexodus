@@ -4,6 +4,7 @@ import asyncio
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -11,7 +12,7 @@ from fastapi.routing import APIRoute
 from tests.web.fakes import ASSISTANT, KEY, OWNER_FILE, PASSWORD, Robot, until
 
 from rospider_os import clock, errors, paths, settings
-from rospider_os.messages import HTTP, http
+from rospider_os.messages import HTTP, Refusal, http
 from rospider_os.messages.sensors import SensorItem
 from rospider_os.web import __main__, openapi
 from rospider_os.web.__main__ import show_address, spare_the_battery
@@ -113,13 +114,19 @@ async def test_a_text_on_the_display_stays_for_its_time(robot: Robot, monkeypatc
     program = robot.client(KEY)
     assert (await program.post("display", json={"text": "Hello", "seconds": 0.5})).status_code == 204
     await asyncio.sleep(0.3)
-    assert shown()[-1] == "Hello", "name and address wait"
+    assert shown()[-3:] == ["Hello"] * 3, "name and address wait, and a guard that restarted gets the text again"
     await until(lambda: shown()[-1] != "Hello")
     assert (await program.post("display", json={"text": "Again", "seconds": 60})).status_code == 204
     assert (await program.post("display", json={"text": ""})).status_code == 204
     await until(lambda: shown()[-1] not in ("Again", ""))
     for wrong in ({"text": "x" * 19}, {"text": "Gr\u00fc\u00dfe"}, {"text": "x", "seconds": 0}, {}):
         assert (await program.post("display", json=wrong)).status_code == 400
+    with monkeypatch.context() as away:
+        away.setattr(robot.web.shared, "show", AsyncMock(side_effect=Refusal("guard_silent")))
+        assert (await program.post("display", json={"text": "Lost", "seconds": 60})).is_error
+    before = len(shown())
+    await until(lambda: len(shown()) > before + 2)
+    assert "Lost" not in shown(), "a text that was refused does not hide name and address"
     task.cancel()
 
 

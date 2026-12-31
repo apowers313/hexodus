@@ -88,6 +88,7 @@ class FakeRobot:
         self.clients: list[Client] = []
         self.received: list[dict[str, Any]] = []
         self.stops_by_http: list[str] = []
+        self.tilt = [-0.05, 0.1]
         self.displayed: list[tuple[str, float]] = []
         self.sensor_connections = 0
         self._numbers = 0
@@ -263,7 +264,7 @@ class FakeRobot:
             "force": self.force,
             "posture": self.posture,
             "supply": "on",
-            "tilt": [-0.05, 0.1],
+            "tilt": self.tilt,
             "playing": self.playing,
             "last_stop": self.last_stop,
             "warnings": [{"code": "battery_low"}],
