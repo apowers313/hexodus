@@ -10,6 +10,7 @@ import { Button, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
 import { type Look, look, setLook } from '../ui/look.ts';
 import { setSound, soundOn } from '../ui/sound.ts';
 import { Sign } from '../ui/signs.tsx';
+import { Install } from './install.tsx';
 import { AboutStop } from './sign-in.tsx';
 import { timeText } from './home.tsx';
 
@@ -681,6 +682,7 @@ function ThisComputer() {
           }}
         />
       </div>
+      <Install />
     </>
   ); // prettier-ignore
 }

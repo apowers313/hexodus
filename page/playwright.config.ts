@@ -12,7 +12,7 @@ export default defineConfig({
   forbidOnly: true,
   timeout: 45_000,
   expect: { timeout: 8000 },
-  use: { viewport: { width: 1440, height: 856 }, actionTimeout: 8000 },
+  use: { viewport: { width: 1440, height: 856 }, actionTimeout: 8000, serviceWorkers: 'block' },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     { name: 'firefox', use: { browserName: 'firefox' } },

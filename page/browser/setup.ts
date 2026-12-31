@@ -12,12 +12,16 @@ interface Place {
 interface Options {
   folder: string;
 }
-async function serve(folder: string): Promise<FakeServer> {
+/** `again`: the address of a server that was closed, as a robot that is switched on again has it. */
+export async function serve(
+  folder = '../../robots/rospider/',
+  options: ConstructorParameters<typeof FakeServer>[1] = { open: true },
+  again?: number,
+): Promise<FakeServer> {
   for (;;) {
     try {
-      return await new FakeServer(new URL(folder, import.meta.url), { open: true }).listen(
-        9000 + Math.floor(Math.random() * 1000),
-      );
+      const server = new FakeServer(new URL(folder, import.meta.url), options);
+      return await server.listen(again ?? 9000 + Math.floor(Math.random() * 1000));
     } catch (error) {
       if ((error as { code?: string }).code !== 'EADDRINUSE') throw error;
     }

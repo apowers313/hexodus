@@ -256,7 +256,7 @@ def create_app(web: Web) -> FastAPI:
     _robot_routes(app, web)
     _care_routes(app, web)
     _sockets(app, web)
-    _page_files(app)
+    _page_files(app, web)
     app.openapi = lambda: _openapi(app)
     return app
 
@@ -487,7 +487,15 @@ async def _serve(
 # ---------------------------------------------------------------- the page itself
 
 
-def _page_files(app: FastAPI) -> None:
+def _page_files(app: FastAPI, web: Web) -> None:
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def manifest() -> Response:
+        """What a browser needs to install the page. The app is named after the robot: two robots, two names."""
+        if (found := _page_file("manifest.webmanifest")) is None:
+            raise HTTPException(404)
+        told = json.loads(found[0].read_text(encoding="ascii")) | {"name": web.info.name, "short_name": web.info.name}
+        return Response(json.dumps(told), media_type="application/manifest+json", headers={"Cache-Control": found[1]})
+
     @app.get("/{path:path}", include_in_schema=False)
     async def page(path: str) -> Response:
         found = None if path.startswith("api/") else await asyncio.to_thread(_page_file, path)

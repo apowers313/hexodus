@@ -1,6 +1,7 @@
 // Serves a fake robot with the routes and WebSockets of the real one, and the built page beside them.
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer as createSecure } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { extname } from 'node:path';
 import { type WebSocket, WebSocketServer } from 'ws';
@@ -19,6 +20,8 @@ const TYPES: Record<string, string> = {
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
 };
 /** The rules for the browser that the real robot sends: nothing from outside, nothing written into the page itself. */
 const RULES = "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'";
@@ -55,6 +58,10 @@ export class FakeServer {
   lookFails: { error?: string; message?: string } = {};
   /** what a check of the system finds wrong, by the name of the item */
   wrong: Record<string, [text: string, fix: string]> = {};
+  /** files of the page as another release has them */
+  files: Record<string, string> = {};
+  /** the files that browsers asked for */
+  readonly asked = new Set<string>();
   stopsReceived = 0;
   calibrated: Calibration[] = [];
 
@@ -65,10 +72,15 @@ export class FakeServer {
   private readonly muted = new WeakSet<WebSocket>();
   private count = 0;
 
-  constructor(folder: URL, { open = false } = {}) {
+  private readonly secure: boolean;
+
+  /** `tls`: a certificate and its key, for https as on the robot */
+  constructor(folder: URL, { open = false, tls }: { open?: boolean; tls?: { key: string; cert: string } } = {}) {
     this.robot = new FakeRobot(folder);
     this.open = open;
-    this.http = createServer((q, a) => void this.request(q, a));
+    this.secure = tls !== undefined;
+    const answer = (q: IncomingMessage, a: ServerResponse) => void this.request(q, a);
+    this.http = tls ? createSecure(tls, answer) : createServer(answer);
     this.http.on('upgrade', (request, socket, head) => {
       if (this.dark) {
         socket.destroy();
@@ -111,7 +123,7 @@ export class FakeServer {
     await new Promise((done) => this.http.close(done));
   }
   get url() {
-    return `http://127.0.0.1:${this.port}`;
+    return `${this.secure ? 'https' : 'http'}://127.0.0.1:${this.port}`;
   }
   /** Breaks every open connection. */
   cut() {
@@ -265,14 +277,20 @@ export class FakeServer {
         'Content-Type': type,
         'Content-Security-Policy': RULES,
         'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'no-store',
+        'Cache-Control': path.startsWith('/api/') ? 'no-store' : 'no-cache',
       });
       answer.end(body === undefined || typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
     try {
       if (!path.startsWith('/api/')) {
         const file = extname(path) ? path.slice(1) : 'index.html';
-        const bytes = await readFile(new URL(file, DIST)).catch(() => undefined);
+        this.asked.add(file);
+        let bytes: Buffer | string | undefined =
+          this.files[file] ?? (await readFile(new URL(file, DIST)).catch(() => undefined));
+        if (bytes && file === 'manifest.webmanifest') {
+          const { name } = this.robot.info;
+          bytes = JSON.stringify({ ...(JSON.parse(bytes.toString()) as object), name, short_name: name });
+        }
         if (bytes) reply(200, bytes, TYPES[extname(file)] ?? 'application/octet-stream');
         else reply(404, '');
         return;
