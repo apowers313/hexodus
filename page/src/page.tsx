@@ -1,5 +1,14 @@
 // The page: signed in or not, which screen, and the keys that work everywhere.
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { api, Refused } from './robot/api.ts';
 import { begin, type Session } from './robot/session.ts';
 import { lost, refusal } from './robot/words.ts';
@@ -160,7 +169,8 @@ function Inside({ session }: { session: Session }) {
 
   const [controls] = useState(() => new Controls(session));
   useEffect(() => controls.start(), [controls]);
-  useEffect(() => listen(controls, info, () => setPop(allKeys(info))), [controls, info]);
+  // before the page is seen: from then on every key counts, Esc above all
+  useLayoutEffect(() => listen(controls, info, () => setPop(allKeys(info))), [controls, info]);
 
   const close = useCallback(() => setPop(null), []);
   const leave = useCallback(() => {
@@ -213,7 +223,7 @@ function Inside({ session }: { session: Session }) {
     return () => void lock.then((l) => l?.release());
   }, [permitted]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const { view: now } = live;
