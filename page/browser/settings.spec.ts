@@ -184,3 +184,24 @@ test('the assistant asks, and is allowed for ten minutes', async ({ page, open, 
   await page.getByRole('button', { name: 'Allow for 10 minutes' }).click();
   await expect.poll(() => robot.permission?.client).toBe(assistant.id);
 });
+test('what is used comes first: buttons over the check, the settings file closed under the one setting', async ({
+  page,
+  open,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open('/settings', 'lying');
+  for (const name of ['Check system', 'Restart programs', 'Shut down...'])
+    await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Safety rules' }).click();
+  await expect(page.getByText('the time before it lies down, are set in the')).toBeVisible();
+  const joint = page.getByText('Left front hip (servo 5)');
+  await expect(joint).toBeHidden();
+  await page.getByText('How far each joint moves').click();
+  await expect(joint).toBeVisible();
+  await page.getByRole('button', { name: 'Robot settings' }).click();
+  await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
+  await expect(page.getByText('speed.x')).toBeHidden();
+  await page.getByText("All settings in the robot's settings file").click();
+  await expect(page.getByText('They are changed in the file /etc/rospider/robot.toml')).toBeVisible();
+  await expect(page.getByText('speed.x')).toBeVisible();
+});

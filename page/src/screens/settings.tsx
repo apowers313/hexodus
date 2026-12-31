@@ -6,7 +6,7 @@ import { api, Refused } from '../robot/api.ts';
 import { deg, isDown, lost, numbered, sentence, tiltOf } from '../robot/words.ts';
 import { type App, useApp } from '../ui/app.ts';
 import { LieButton, TakeButton } from '../ui/banner.tsx';
-import { Button, LinkRow, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
+import { Button, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
 import { type Look, look, setLook } from '../ui/look.ts';
 import { setSound, soundOn } from '../ui/sound.ts';
 import { Sign } from '../ui/signs.tsx';
@@ -132,6 +132,23 @@ function Check() {
     <>
       <h1>System check</h1>
       <p role="status">{checking ? 'Checking...' : wrong || (bad ? `${bad} ${bad > 1 ? 'problems' : 'problem'} found at ${at}.` : `No problems found at ${at}.`)}</p>
+      <div className="two">
+        <Button look={mistaken ? '' : 'main'} busy={checking} act={start}>
+          {checking ? 'Checking...' : 'Check system'}
+        </Button>
+        {state && mayRestart(app) && (
+          <>
+            <RestartButton look={mistaken ? 'main' : ''} />
+            <Button act={(el) =>
+                confirm(el, { title: "Shut down the robot's computer?", text: 'To start it again, use the power switch.', yes: 'Shut down' }, () =>
+                  void api.powerOff().then((r) => (r.ok ? setOff(true) : live.note(r.message ?? "It didn't shut down.")), (e: unknown) => live.note(said(e))),
+                )
+              }>
+              Shut down...
+            </Button>
+          </>
+        )}
+      </div>
       {report && (
         <div className="lines">
           {report.items.map((item) => {
@@ -157,23 +174,6 @@ function Check() {
           })}
         </div>
       )}
-      <div className="two">
-        <Button look={mistaken ? '' : 'main'} busy={checking} act={start}>
-          {checking ? 'Checking...' : 'Check system'}
-        </Button>
-        {state && mayRestart(app) && (
-          <>
-            <RestartButton look={mistaken ? 'main' : ''} />
-            <Button act={(el) =>
-                confirm(el, { title: "Shut down the robot's computer?", text: 'To start it again, use the power switch.', yes: 'Shut down' }, () =>
-                  void api.powerOff().then((r) => (r.ok ? setOff(true) : live.note(r.message ?? "It didn't shut down.")), (e: unknown) => live.note(said(e))),
-                )
-              }>
-              Shut down...
-            </Button>
-          </>
-        )}
-      </div>
     </>
   ); // prettier-ignore
 }
@@ -285,17 +285,25 @@ function Rules() {
         {info.actions.includes('walk') && rule('The walking program fails', 'Stops')}
       </div>
       <h2>Limits</h2>
+      <p>
+        These, and the time before it lies down, are set in the robot's settings file: see Robot settings. Limits can be
+        made tighter there, never looser.
+      </p>
       <div className="lines">
         {speed && <Row label="Top walking speed">{speed[0].toFixed(2)} m/s</Row>}
         {speed && <Row label="Top speed sideways">{speed[1].toFixed(2)} m/s</Row>}
         {speed && <Row label="Top turning speed">{deg(speed[2])} deg/s</Row>}
-        {info.joints.map((j) => (
-          <Row key={j.name} label={numbered(j)}>
-            {deg(j.limits[0])} to {deg(j.limits[1])} deg
-          </Row>
-        ))}
       </div>
-      <p className="soft">Limits are set in the robot's settings file. They can be made tighter there, never looser.</p>
+      <details>
+        <summary>How far each joint moves</summary>
+        <div className="lines">
+          {info.joints.map((j) => (
+            <Row key={j.name} label={numbered(j)}>
+              {deg(j.limits[0])} to {deg(j.limits[1])} deg
+            </Row>
+          ))}
+        </div>
+      </details>
     </>
   );
 }
@@ -390,41 +398,44 @@ function RobotSettings() {
       {report && info.battery?.warning !== undefined && (
         <BatteryWarning now={info.battery.warning} next={report.battery_warning} saved={again} />
       )}
-      <Seg
-        label="Show"
-        now={changed}
-        choose={setChanged}
-        list={[
-          { value: 'all', text: 'All' },
-          { value: 'changed', text: 'Changed' },
-        ]}
-      />
-      {report && (
-        <div className="lines rules">
-          {rows.map((v) => (
-            <div className="line" key={v.path}>
-              <span>
-                <b>{v.path}</b>
-              </span>
-              <span>
-                {v.value.replace(/^"(.*)"$/, '$1')} {v.unit}
-              </span>
-              <span className="hint">
-                {[
-                  v.text,
-                  v.range && `Range: ${v.range}.`,
-                  v.default !== undefined && `Default: ${v.default.replace(/^"(.*)"$/, '$1')}.`,
-                  `From ${v.origin}.`,
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-              </span>
-            </div>
-          ))}
-          {rows.length === 0 && <div className="line">Every setting has its default value</div>}
-        </div>
-      )}
-      <p className="soft">All these are set in the robot's settings file. Restart the programs after a change.</p>
+      <details>
+        <summary>All settings in the robot's settings file</summary>
+        <p>They are changed in the file /etc/rospider/robot.toml on the robot. Restart the programs after a change.</p>
+        <Seg
+          label="Show"
+          now={changed}
+          choose={setChanged}
+          list={[
+            { value: 'all', text: 'All' },
+            { value: 'changed', text: 'Changed' },
+          ]}
+        />
+        {report && (
+          <div className="lines rules">
+            {rows.map((v) => (
+              <div className="line" key={v.path}>
+                <span>
+                  <b>{v.path}</b>
+                </span>
+                <span>
+                  {v.value.replace(/^"(.*)"$/, '$1')} {v.unit}
+                </span>
+                <span className="hint">
+                  {[
+                    v.text,
+                    v.range && `Range: ${v.range}.`,
+                    v.default !== undefined && `Default: ${v.default.replace(/^"(.*)"$/, '$1')}.`,
+                    `From ${v.origin}.`,
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                </span>
+              </div>
+            ))}
+            {rows.length === 0 && <div className="line">Every setting has its default value</div>}
+          </div>
+        )}
+      </details>
     </>
   );
 }
@@ -843,7 +854,7 @@ const Stop = () => (
   </>
 );
 
-const TABS: [path: string, name: string, show: () => ReactNode][] = [
+export const TABS: [path: string, name: string, show: () => ReactNode][] = [
   ['check', 'System check', () => <Check />],
   ['rules', 'Safety rules', () => <Rules />],
   ['robot', 'Robot settings', () => <RobotSettings />],
@@ -873,7 +884,6 @@ export function Settings({ tab }: { tab: string }) {
               {path === 'update' && news && <span>{news}</span>}
             </button>
           ))}
-          <LinkRow label="Robot's computer" to="/computer" />
         </div>
         <div>
           <Button act={(el) =>
