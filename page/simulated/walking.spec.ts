@@ -14,7 +14,7 @@ test('walks, and does not go on without camera or lidar', async ({ page }) => {
   await expect(state(page)).toHaveText('Standing');
   await page.keyboard.up('w');
   await atRobot('clear camera-missing');
-  await expect(button(page, 'Continuous')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+  await expect(button(page, 'Continuous')).toHaveAttribute('aria-pressed', 'true');
 
   const box = await page.locator('svg.around').boundingBox();
   if (!box) throw new Error();

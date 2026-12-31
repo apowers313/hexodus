@@ -82,6 +82,15 @@ export const holdMouse = async (page: Page, name: string) => {
   await page.mouse.move(...(await middle(page, name)));
   await page.mouse.down();
 };
+/** From now on notes whether the page ever shows this text. The function returned tells it. */
+export async function shows(page: Page, text: string): Promise<() => Promise<boolean>> {
+  await page.evaluate((wanted) => {
+    new MutationObserver(() => {
+      if (document.body.innerText.includes(wanted)) document.body.dataset[btoa(wanted).replace(/\W/g, '')] = 'seen';
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  }, text);
+  return () => page.evaluate((w) => btoa(w).replace(/\W/g, '') in document.body.dataset, text);
+}
 /** Presses a "Hold to ..." button until it acts. */
 export const hold = async (page: Page, name: string) => {
   await holdMouse(page, name);

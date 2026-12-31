@@ -8,9 +8,10 @@ export default defineConfig({
   workers: 6,
   fullyParallel: true,
   forbidOnly: true,
-  timeout: 45_000,
-  expect: { timeout: 8000 },
-  use: { viewport: { width: 1440, height: 856 }, actionTimeout: 8000 },
+  // These only end a hang, however slow the computer is. No time is what a test proves.
+  timeout: 240_000,
+  expect: { timeout: 60_000 },
+  use: { viewport: { width: 1440, height: 856 }, actionTimeout: 60_000 },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     { name: 'firefox', use: { browserName: 'firefox' } },

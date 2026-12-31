@@ -31,12 +31,12 @@ export async function enter(page: Page) {
 export async function stand(page: Page) {
   await hold(page, 'Hold to stand up');
   await expect(state(page)).toContainText('Standing up');
-  await expect(state(page)).toHaveText('Standing', { timeout: 30_000 });
+  await expect(state(page)).toHaveText('Standing');
 }
 export async function lie(page: Page) {
   await hold(page, 'Hold to lie down');
   await expect(state(page)).toContainText('Lying down');
-  await expect(state(page)).toContainText('Motors off', { timeout: 30_000 });
+  await expect(state(page)).toContainText('Motors off');
 }
 /** A page that has signed in to the robot, which lies where it began: one fault fails one test, not all after it. */
 export const test = base.extend<{ entered: undefined }>({

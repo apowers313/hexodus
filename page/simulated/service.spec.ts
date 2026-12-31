@@ -18,7 +18,7 @@ test('calibrates, and the programs restart with the new calibration', async ({ p
   await button(page, 'Set level').click();
   await expect(page.getByText('The calibration is saved.')).toBeVisible();
   await button(page, 'Restart programs').click();
-  await expect(page.getByText('Reconnected').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Reconnected').first()).toBeVisible();
   const clear = button(page, 'Clear stop');
   const down = button(page, 'Hold to lie down'); // the legs are as the pose for the calibration left them
   await expect(clear.or(down).first()).toBeVisible();

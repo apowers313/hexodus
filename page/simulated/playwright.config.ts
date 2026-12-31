@@ -8,6 +8,4 @@ export default defineConfig({
   outputDir: '../node_modules/.playwright-simulated',
   workers: 1,
   fullyParallel: false,
-  timeout: 100_000,
-  expect: { timeout: 15_000 },
 });
