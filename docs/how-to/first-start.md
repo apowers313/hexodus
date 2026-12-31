@@ -59,7 +59,7 @@ file**: with it the simulator can be compared with a real robot. Afterward start
 
 ### Check all joints, before every new version
 
-This check moves every joint of the legs and the arm through the angles that standing up needs. Do it on the stand before a new version goes on the floor, and after a repair. It takes
+This check moves every joint of the legs and the arm through the angles that standing up needs. It tests the servos and these angles, with the robot's own programs stopped. Do it on the stand before a new version goes on the floor, and after a repair. It takes
 about 6 minutes. The gripper must be empty.
 
 ```sh
