@@ -395,7 +395,7 @@ function RobotSettings() {
       {(report?.mistakes.length ?? 0) > 0 && (
         <p>The robot uses the last good settings and doesn't move. Correct the file, then restart the programs.</p>
       )}
-      {(report?.ignored.length ?? 0) > 0 && <p>A chime with a mistake is replaced by its original.</p>}
+      {(report?.ignored.length ?? 0) > 0 && <p>An entry with a mistake isn't used. The robot moves without it.</p>}
       {report && info.battery?.warning !== undefined && (
         <BatteryWarning now={info.battery.warning} next={report.battery_warning} saved={again} />
       )}

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from rospider_os import __version__, files, paths, settings
+from rospider_os import __version__, files, paths, robotfile, settings
 from rospider_os.paths import TREE
 from rospider_os.settings import FileRefused, __main__, reference
 from rospider_os.settings.chimes import WrongChime
@@ -140,18 +140,59 @@ def test_every_mistake_is_told_at_once() -> None:
 
 
 @pytest.mark.parametrize(
-    ("old", "new", "said"),
+    ("old", "new", "line", "said"),
     [
-        ("-0.35", "-0.7", "robot file"),
-        ("zero = 0.01", "zero = 0.03", "-0.02 to 0.02"),
-        ("lf_hip", "wing", "no such joint"),
-        ("range", "ranges", "not a known name"),
-        ("[-0.35, 0.5]", "[0.42, 0.5]", "leaves nothing"),
+        ("-0.35", "-0.7", 3, "robot file"),
+        ("zero = 0.01", "zero = 0.03", 4, "-0.02 to 0.02"),
+        ("lf_hip", "wing", 3, "no such joint"),
+        ("offset", "ofset", 5, "not a known name"),
+        ("[-0.35, 0.5]", '"wide"', 3, "valid array"),
+        ("[0.1, 0.0, 9.8]", "[0.0, 6.93, 6.93]", 7, "level ground"),
+        ("[tilt]", "[tlit]", 6, "not a known name"),
+        ("[joint.lf_hip]", "joint = 3\n[other]", 2, "an object"),
     ],
 )
-def test_mistake_in_the_calibration(old: str, new: str, said: str) -> None:
-    settings.calibration_path().write_text(CALIBRATION.replace(old, new), encoding="utf-8")
-    with pytest.raises(FileRefused, match=said):
+def test_a_wrong_entry_of_the_calibration_is_said_and_the_others_count(
+    old: str, new: str, line: int, said: str
+) -> None:
+    text = CALIBRATION + "[joint.rf_hip]\nrange = [-0.5, 0.5]\n"
+    if old == "[joint.lf_hip]":
+        text = CALIBRATION
+    settings.calibration_path().write_text(text.replace(old, new), encoding="utf-8")
+    joined = settings.join_and_store()
+    assert not joined.refused and joined.owner.limits.walk_speed == 0.12
+    mistake = settings.ignored(joined)[0]
+    assert (mistake.file, mistake.line) == (str(settings.calibration_path()), line) and said in str(mistake)
+    in_tilt = "tilt" in old or "9.8" in old
+    assert (joined.tilt is None) == in_tilt and joined.joint["lf_hip"].calibrated == in_tilt
+    assert joined.joint["rf_hip"].calibrated == ("rf_hip" in text)
+    assert __main__.main(["check"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("joint", "stored", "said"),
+    [
+        ("lf_hip", [0.42, 0.5], "leaves nothing of the owner's limits"),
+        ("lf_upper", [-0.5, 1.0], "stand needs lf_upper"),
+    ],
+)
+def test_a_stored_range_that_leaves_too_little_is_ignored(joint: str, stored: list[float], said: str) -> None:
+    text = f"format = 1\n[joint.{joint}]\nrange = {stored}\nzero = 0.01\noffset = -5\n"
+    settings.calibration_path().write_text(text, encoding="utf-8")
+    joined, robot = settings.join(), robotfile.load_robot("rospider")
+    (mistake,) = settings.ignored(joined)
+    assert mistake.line == 3 and said in str(mistake)
+    limits = next(j.limits for j in robot.joint if j.name == joint)
+    own = joined.joint[joint]
+    assert own.limits == joined.owner.limits.joints.get(joint, limits) and (own.zero, own.offset) == (0.01, -5)
+
+
+def test_the_owners_limit_and_a_stored_range_together_leave_too_little() -> None:
+    settings.calibration_path().write_text("format = 1\n[joint.lf_upper]\nrange = [0.5, 2.0]\n", encoding="utf-8")
+    settings.owner_path().write_text(OWNER.replace("lf_hip = [-0.40, 0.40]", "lf_upper = [0.0, 0.4]"), encoding="utf-8")
+    with pytest.raises(
+        FileRefused, match=r"line .*limits\.joints\.lf_upper the stored motion"
+    ):  # the owner's own mistake
         settings.join()
 
 
@@ -305,8 +346,9 @@ def test_the_tilt_sensor_must_be_measured_on_level_ground(up: tuple[float, float
     if level:
         assert settings.join().tilt
         return
-    with pytest.raises(FileRefused, match=r"line 7: tilt\.acceleration was not measured on level ground"):
-        settings.join()
+    joined = settings.join()
+    assert joined.tilt is None
+    assert "line 7: tilt.acceleration was not measured on level ground" in str(settings.ignored(joined)[0])
 
 
 @pytest.mark.parametrize(("turn", "at_rest"), [((0.0, 0.35, 0.0), True), ((0.6, 0, 0), False), ((0.3, -0.3, 0), False)])

@@ -11,7 +11,7 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from rospider_os import files, paths, robotfile
 from rospider_os.robotfile import RobotDescription, RobotFile
@@ -63,7 +63,11 @@ def load_board(name: str) -> BoardFile:
 
 
 def join(owner: Path | None = None, calibration: Path | None = None) -> Joined:
-    """All layers together. Raises FileRefused with every mistake found. A calibration may be missing or damaged."""
+    """All layers together. Raises FileRefused with every mistake of the owner's file.
+
+    A calibration may be missing or damaged. A wrong entry in it is not used and stands in `ignored`: what only makes
+    the robot better never keeps it from moving (record 0024).
+    """
     owner_file = TomlFile(owner or owner_path())
     settings = owner_file.read(OwnerFile)
     chosen, page_file = _set_on_page()
@@ -84,19 +88,14 @@ def join(owner: Path | None = None, calibration: Path | None = None) -> Joined:
     if robot.motion and program != LEGGED and not (paths.etc_dir() / "gaits" / program).is_dir():
         mistakes.append(owner_file.mistake(("motion", "program"), f"there is no folder gaits/{program}", '"legged"'))
 
-    measured, calibration_file = CalibrationFile(format=1), None
-    path = calibration or calibration_path()
-    if path.exists() and not calibration_damaged(path):
-        try:
-            calibration_file = TomlFile(path, str(calibration_path()))
-            measured = calibration_file.read(CalibrationFile)
-        except FileRefused as refused:
-            mistakes += refused.mistakes
-    if calibration_file:
-        mistakes += check_calibration(robot, measured, calibration_file)
-    mistakes += _check_limits(robot, settings, measured, owner_file)
+    mistakes += _check_limits(robot, settings, owner_file)
     if mistakes:
         raise FileRefused(mistakes)
+    measured = CalibrationFile(format=1)
+    path = calibration or calibration_path()
+    if path.exists() and not calibration_damaged(path):
+        measured, wrong = _usable(robot, settings, TomlFile(path, str(calibration_path())))
+        ignored += wrong
 
     if chosen.battery_warning is not None:
         settings = settings.model_copy(update={"battery_warning": chosen.battery_warning})
@@ -138,6 +137,40 @@ def _with_chimes(
             if file is page:
                 set_on_page.append(".".join(path))
     return settings.model_copy(update={"chimes": Chimes(**used)}), set_on_page, ignored
+
+
+def _usable(robot: RobotFile, settings: OwnerFile, file: TomlFile) -> tuple[CalibrationFile, list[Mistake]]:
+    """The entries of the calibration that can be used, each looked at by itself, and what is wrong with the others."""
+    data = file.data
+    entries: list[dict[str, Any]] = []
+    for key, value in data.items():
+        if key == "joint" and isinstance(value, dict):
+            entries += [{key: {name: own}} for name, own in cast("dict[str, Any]", value).items()]
+        elif key != "format":
+            entries.append({key: value})
+    used, found = CalibrationFile(format=1), list[Mistake]()
+    for entry in ({}, *entries):
+        file.data = {"format": data["format"]} | entry
+        try:
+            one = file.read(CalibrationFile)
+            wrong = check_calibration(robot, one, file)
+        except FileRefused as refused:
+            if not entry:  # not a format we know: so nothing else in it is either
+                return used, refused.mistakes
+            found += refused.mistakes
+            continue
+        found += wrong
+        if not wrong:
+            used = used.model_copy(update={"joint": used.joint | one.joint, "tilt": one.tilt or used.tilt})
+    joints = {joint.name: joint for joint in robot.joint}
+    for name, own in used.joint.items():
+        low, high = combine(robot, settings, used).joint[name].limits
+        reason = "leaves nothing of the owner's limits" if low >= high else _too_narrow(robot, name, (low, high))
+        if reason:  # what was measured of the zero point holds all the same
+            found.append(file.mistake(("joint", name, "range"), reason))
+            whole = own.model_copy(update={"range": joints[name].limits})
+            used = used.model_copy(update={"joint": used.joint | {name: whole}})
+    return used, found
 
 
 def combine(robot: RobotFile, settings: OwnerFile, measured: CalibrationFile) -> Joined:
@@ -230,14 +263,16 @@ def calibration_text(measured: CalibrationFile) -> str:
 def store_calibration(measured: CalibrationFile) -> None:
     """Writes the whole file; it counts from the next start.
 
-    Raises FileRefused, and leaves the old file, when the robot could not start with it: a range outside the robot file,
-    or one that leaves no room for a stored motion.
+    Raises FileRefused, and leaves the old file, when a part of it would not be used: a range outside the robot file, or
+    one that leaves no room for a stored motion.
     """
     text = calibration_text(measured)
     with tempfile.NamedTemporaryFile(suffix=".toml") as new:
         new.write(text.encode())
         new.flush()
-        join(calibration=Path(new.name))
+        joined = join(calibration=Path(new.name))
+    if wrong := [mistake for mistake in ignored(joined) if mistake.file == str(calibration_path())]:
+        raise FileRefused(wrong)
     files.write(calibration_path(), text, 0o644)
 
 
@@ -313,7 +348,7 @@ def store_chime(name: str, text: str) -> None:
         _keep_from_page(chimes=kept)
 
 
-def _check_limits(robot: RobotFile, settings: OwnerFile, measured: CalibrationFile, file: TomlFile) -> list[Mistake]:
+def _check_limits(robot: RobotFile, settings: OwnerFile, file: TomlFile) -> list[Mistake]:
     found: list[Mistake] = []
     limits, speed = settings.limits, robot.body.max_speed
     highest = {"walk_speed": speed.x if speed else 0.0, "turn_speed": speed.turn if speed else 0.0}
@@ -330,29 +365,19 @@ def _check_limits(robot: RobotFile, settings: OwnerFile, measured: CalibrationFi
         lowest, most = joint.limits
         if not lowest <= low < high <= most:
             found.append(file.mistake(path, "is not inside the range of the robot file", f"{lowest} to {most}"))
-            continue
-        own = measured.joint.get(name)
-        if own and max(low, own.range[0]) >= min(high, own.range[1]):
-            allowed = f"{own.range[0]} to {own.range[1]}"
-            found.append(file.mistake(path, "leaves nothing of the calibrated range", allowed))
-    if not found:
-        found += _check_stored_motions(robot, settings, measured, file)
+        elif reason := _too_narrow(robot, name, (low, high)):
+            found.append(file.mistake(path, reason))
     return found
 
 
-def _check_stored_motions(
-    robot: RobotFile, settings: OwnerFile, measured: CalibrationFile, file: TomlFile
-) -> list[Mistake]:
+def _too_narrow(robot: RobotFile, joint: str, limits: tuple[float, float]) -> str | None:
     """The guard plays stand-up and lie-down inside the limits in force, so those must leave room for them."""
-    joints = combine(robot, settings, measured).joint
-    found: dict[str, Mistake] = {}
     for title in ("stand", "lie_down", "rest_limb"):
         for step in getattr(robot.pose_list, title):
-            for name, angle in step.joints.items():
-                if name in joints and not joints[name].limits[0] <= angle <= joints[name].limits[1]:
-                    reason = f"the stored motion {title} needs {name} at {angle}, outside its limits now"
-                    found.setdefault(name, file.mistake(("limits", "joints", name), reason))
-    return list(found.values())
+            angle = step.joints.get(joint)
+            if angle is not None and not limits[0] <= angle <= limits[1]:
+                return f"the stored motion {title} needs {joint} at {angle}, outside its limits now"
+    return None
 
 
 def defaults(owner: Path | None = None) -> Joined:
@@ -443,7 +468,7 @@ def mistakes(joined: Joined) -> list[Mistake]:
 
 
 def ignored(joined: Joined) -> list[Mistake]:
-    """The mistakes for which nothing was refused: chimes that cannot be played."""
+    """The mistakes for which nothing was refused: chimes that cannot be played, wrong entries of the calibration."""
     return _as_mistakes(joined.ignored)
 
 

@@ -137,7 +137,7 @@ class Body:
         rise = np.arcsin(np.clip((l2 * math.cos(LEAN) - self._pose_range[:, 0].mean()) / l1, -1, 1))
         reach = l0 + l1 * np.cos(rise) + l2 * math.sin(LEAN)
         aside = np.sign(self._legs.hip[:, 1]) * math.pi / 2 - self._legs.zero[:, 0]
-        way = self._legs.zero[:, 0] + (self._low[:, 0] + self._high[:, 0]) / 2 + np.clip(aside, -SPLAY, SPLAY)
+        way = self._legs.zero[:, 0] + np.clip(aside, -SPLAY, SPLAY)
         places = np.stack([reach * np.cos(way), reach * np.sin(way), np.zeros_like(way)], -1)
         places[:, :2] += self._legs.hip[:, :2]
         return places
