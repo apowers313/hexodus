@@ -60,7 +60,12 @@ class Camera:
         return self.process.wait(10)
 
     async def reader(self) -> SensorReader:
-        return await SensorReader.connect(self.socket)
+        while True:
+            try:
+                return await SensorReader.connect(self.socket)
+            except ConnectionRefusedError:  # the file is there a moment before anybody listens
+                assert self.process.poll() is None, self.log.read_text()
+                await asyncio.sleep(0.01)
 
 
 type Start = Callable[..., Camera]
