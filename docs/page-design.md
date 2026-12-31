@@ -1158,6 +1158,34 @@ nervous double click does nothing. Section 11.3 has every text.
   checks all servos first; if one fails, the robot stays stopped.
 - Every stop says where it came from, unless it was this page.
 
+### 9.16 The robot's computer
+
+Purpose: see at a glance whether the computer is well, and find out which part is not. Opened from Computer on Home and
+from the settings.
+
+```
+-----------------------------------------------------------------
+ Jetson Nano
+ [Processor 34%]  [Memory 48%]  [GPU 12%]  [Temperature 61 C]
+  line, bar        line, bar     line, bar  line, bar
+ v More, for finding a fault
+   Computer         each core, clocks, places of heat, running for
+   Power            supply of the computer, lowest battery voltage
+   Card             space in use, writing now
+   Network          data, connections lost
+   Sensors          rate and age of each, USB connected again
+   Safety program   missed rounds, missed plans, lost answers, by servo
+   Programs         processor, memory, restarts of each
+-----------------------------------------------------------------
+```
+
+- Four meters for everybody. The rest opens with one click and is not measured before.
+- What is odd says so in words with the sign for caution: "Slowed down", "Almost full", "Too hot", "Silent", "Restarted".
+- Each meter is a button. Its explanation says what it is, what is normal, and where the number comes from.
+- A line shows the last 5 minutes where a change over time matters. It exists only as long as the page was open.
+- A meter that this computer cannot tell is absent. Without a GPU there are three.
+- The camera rests while nobody looks at it, and the screen says so instead of starting it.
+
 ## 10. Flows for twelve key tasks
 
 Each step is what the owner does, then what the screen says.

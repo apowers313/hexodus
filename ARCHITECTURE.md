@@ -168,7 +168,7 @@ walking, ROS or the web exist; it knows sockets and joints. Knowledge of one *ki
 | ROS 2 types and libraries | `ros/` |
 | The control board's packets, servo numbers, counts | `guard/drivers/rospider_board/`, its simulation, and the robot file |
 | Legs, gaits, feet | `motion/` |
-| The GPU, CUDA | `compute/cuda/` |
+| The GPU, CUDA | `compute/cuda/`; the files in which the kernel tells its load: `meters.py` |
 | The closed camera library | `camera/sources/aurora930/` |
 | Names of computer boards | `boards/` |
 | Browsers, the password | `web/` |
@@ -507,6 +507,14 @@ The chosen base has 3472 MiB of usable memory (measured, see 20.3), which is wha
 The camera needs less than planned: the maker's set-up used about 94 percent of a core, but the library alone, called from a small program of ours, used about 6 percent
 (both measured, see 20.3). So the 120 percent above is mostly room for computed features. One entry is still at risk: a Python bridge copying raw pictures may cost much of a
 core (not measured). If the sum does not hold, give up in this order: recorder, picture size, ROS raw pictures. Never the guard.
+
+### 8.5 What the meters cost
+
+`meters.py` reads small files of the kernel and starts no program. One reading took 2.2 ms of processor time for 56 files on a laptop-class
+computer (measured, 2026-12-31). For the Nano 10 to 20 ms are estimated: less than 1 percent of a core while the page asks every 2 s. All who ask within
+a second share one reading, and nothing is measured while nobody asks, except that the web program looks once a minute which of our
+programs have started again. The GPU is asked first whether it is switched off, because the question for its load would wake it. The camera
+is not started for its meter. The memory that the GPU uses is shown to the administrator only, so it is left out; it is part of the computer's memory.
 
 ---
 
@@ -1230,7 +1238,8 @@ Arming forgets the targets of earlier wishes, so an old movement never comes bac
 - `gripped`: the gripper holds something, as motion last reported it; false when it is limp.
 - `moved`: `[x, y, turn]` since the guard started, summed from `velocity_estimate`.
 - `cannot`: a map from an action refused now to its error code, for example `{"stand":"locked_hot"}`, filled by the same function that refuses the command. The actions are `arm`, `walk`, `pose`, `joints`, `stand`, `lie_down`, `motors_off`, `clear_stop` and `lock`. It is answered as for a client that is in control and has armed, so `no_lease`, `held_by_other` and `not_armed` never stand here; the holder says that. Python package, ROS and the assistant's tools leave out `motors_off`, `clear_stop` and `lock`, because they may not ask for these at any time.
-- `counters`: rounds late, longest round, plans missed, plans refused, readings failed, bad checksums, messages skipped.
+- `counters`: rounds late, longest round, plans missed, plans refused, readings failed, bad checksums, messages skipped. The longest round includes its waiting: about 33.5 ms is normal at 30 rounds a second (measured on a robot, 2026-12-31).
+- `lost`: per joint, the readings that its servo left without an answer while it had power, since the guard started.
 
 **The other messages.**
 
@@ -1461,7 +1470,7 @@ the Zenoh transport lacks them.
 | `camera/color/camera_info`, `camera/depth/camera_info` | topic | `sensor_msgs/CameraInfo` | with each picture; also alone | reliable 1 | ros-bridge |
 | `<sensor>/<kind>`, for example `camera/features` | topic | `sensor_msgs/PointCloud2`: every computed table, with its named columns | only with a subscriber | reliable 1 | ros-bridge |
 | `joy` | topic | `sensor_msgs/Joy` | about 20/s | reliable 1 | ros-bridge |
-| `diagnostics` | topic | `diagnostic_msgs/DiagnosticArray`, with the guard's counters | 1/s | ROS default | ros-bridge |
+| `diagnostics` | topic | `diagnostic_msgs/DiagnosticArray`: the guard's counters and lost answers per joint; `computer` with the values of `GET meters`, except those of card, network and sensors, which this program cannot see. Measured only while somebody listens | 1/s | ROS default | ros-bridge |
 | `take_control` | service | `rospider_msgs/TakeControl`: name in; ok, reason, holder out | -- | default | ros-bridge |
 | `release_control`, `arm`, `stand`, `lie_down`, `stop` | service | `std_srvs/Trigger` | -- | default | ros-bridge |
 | `limb_controller/follow_joint_trajectory` | action | `control_msgs/FollowJointTrajectory` | feedback 10/s | default | ros-bridge |
@@ -1600,6 +1609,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET robot` | name, `round_seconds`, joints (limits and zero point in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, battery thresholds, largest tilt, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named limb poses, sensors with their kinds, release and interface version | page or key |
 | `GET robot/urdf` | the drawing | page or key |
 | `GET computer` | the board: temperature, load, memory, storage, time since its start, whether the clock is set, network | page or key |
+| `GET meters` | for finding a fault: processor with each core, clock, memory, GPU, temperatures with the points where the computer slows down and switches off, its supply, card, network, USB, rate and age of the sensors, counters and lost answers of the guard, processor time, memory and restarts of our programs. What the computer cannot tell is absent. Measured when asked, at most once a second (8.5) | page or key; assistant |
 | `POST stop` | Stop | page or key |
 | `GET sensors/{name}/{kind}?as=...` | one item; the body is its bytes, the answer line of 11.6 stands in the header `Robot-Item` | page or key |
 | `GET settings` | settings with their origin, secrets left out; the line and reason of a mistake | page |
@@ -1649,6 +1659,7 @@ and has the same restrictions as every program. The socket unit has `MaxConnecti
 |---|---|---|
 | `get_state` | State, who drives, battery, warnings, last stop in one sentence | -- |
 | `take_picture` | One color picture with its age | camera absent |
+| `get_meters` | How computer, sensors and programs are doing, one value a line, by the names of `GET meters` | -- |
 | `look_around` | Nearest distances in eight directions, without the robot's own parts; backward "not known" | lidar absent |
 | `request_control(reason)` | Asks on every open page; waits up to 60 s | the owner does not allow it, or no page is open |
 | `move(forward, left, turn, seconds)` | Sound, then at most 10 s of walking; speeds in meters and degrees a second. Says when the robot was slowed down to its limit; reports the *estimated* distance as an estimate | no permission, not armed, stopped |

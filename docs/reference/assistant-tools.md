@@ -6,6 +6,7 @@ What an AI assistant finds when it is connected through MCP. How to connect one:
 | Tool | Takes | Does |
 |---|---|---|
 | `get_state` | | What the robot does, who is in control, battery, tilt, warnings, and the last stop. |
+| `get_meters` | | For finding a fault: processor, GPU, memory, heat, card, network, sensors, rounds, lost answers, programs. One value a line. load: 0 to 1; memory, storage, written: bytes; clock: hertz, now and the most allowed; rate: a second; age, up, runs: seconds; lost: answers each servo did not give. What is not known is absent. |
 | `take_picture` | | One color picture from the robot's camera, and how old it is. |
 | `look_around` | | The nearest distance in eight directions, from the lidar. Backward it is not known. |
 | `request_control` | `reason` | Asks the owner for permission to move the robot, on every open page. Waits up to 60 seconds for the answer. reason: what you want to do, in words the owner understands. It is shown to the owner. |
