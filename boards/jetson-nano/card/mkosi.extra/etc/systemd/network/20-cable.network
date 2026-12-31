@@ -1,0 +1,7 @@
+# Asks for an address on a network cable. A file that netplan makes, 10-netplan-*, comes before this one.
+[Match]
+Kind=!*
+Type=ether
+
+[Network]
+DHCP=yes
