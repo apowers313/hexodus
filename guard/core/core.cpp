@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <utility>
 
 #include "core/way_down.hpp"
 #include "errors.hpp"
@@ -40,6 +41,7 @@ constexpr double kSupplyOn = 0.2;   // motion data so much newer than any servo'
 constexpr double kTiltCounts = 5;   // s without tilt data after which the last value refuses nothing any more
 constexpr double kLimbSpeed = 0.5;  // part of a joint's speed at which a limb that sank comes back
 constexpr int kSilentReadings = 3;
+constexpr double kMotionGone = 0.025;  // s; the board sends motion data every 0.01 s while it has the servo supply
 constexpr int kMessagesPerRound = 20;
 constexpr std::size_t kConnections = 16;  // for each socket
 
@@ -189,7 +191,16 @@ void Core::reading(const Reading& reading) {
   health_.add(reading);
   if (!reading.value) {
     ++count_.readings_failed;
+    if (!reading.lost) mute_.set(reading.joint);
+    if (mute_.count() > 1 && reading.taken - health_.tilt.taken() > kMotionGone && !power_doubted_)
+      doubt_power(reading.taken);
     return;
+  }
+  mute_.reset();
+  // What a servo did not answer meanwhile says nothing about it, and whether it still holds must be asked anew.
+  if (std::exchange(power_doubted_, false)) {
+    health_.ask_again();
+    look_until_ = reading.taken + kFirstLook;
   }
   const JointHealth& joint = health_.joint(reading.joint);
   if (reading.what == What::holding) {
@@ -212,6 +223,7 @@ void Core::reading(const Reading& reading) {
 
 void Core::imu(const ImuSample& sample) {
   health_.add(sample);
+  mute_.reset();
   for (auto* list : {&imu_state_, &imu_motion_})
     if (list->size() < 64) list->push_back(sample);
 }
@@ -226,7 +238,20 @@ void Core::supply(Supply supply) {
   tilted_ = false;
   if (supply == Supply::not_known || (supply == Supply::on && before == Supply::not_known)) return;
   out_.log(supply == Supply::on ? "the servo supply is on" : "the servo supply is off");
-  // Without power every servo let go. When it returns they are limp and wait for a target.
+  power_lost(now);
+}
+
+// The board measures the supply once a second, and a shorter loss of power it does not tell at all.
+void Core::doubt_power(Time now) {
+  if (health_.supply() == Supply::off) return;
+  power_doubted_ = true;
+  look_until_ = now + kSupplyTold;
+  out_.log("servos and motion sensor fell silent together: as if their power was gone");
+  power_lost(now);
+}
+
+// Without power every servo let go. When it returns they are limp and wait for a target.
+void Core::power_lost(Time now) {
   forget(all());
   if (!started_ || status_ == Status::not_known) return;
   cancel_waiting({error::supply_off, {}, {}, {}}, now);
@@ -580,6 +605,8 @@ std::string_view Core::must_lie(Time now, bool& limb_only) const {
 }
 
 void Core::judge_lying(Time now) {
+  // After a doubt about their power it waits until the servos have said whether they hold: limp ones stay limp.
+  if (now < look_until_ && (power_doubted_ || health_.force() == Force::not_known)) return;
   if (!holds()) {
     if (ending_program_ && status_ != Status::lying_down) ended_ = true;
     return;

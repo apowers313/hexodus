@@ -23,3 +23,4 @@ chmod 755 "$2"
 # The maker's library first, so that the adapter never lies there without it. A rename replaces a file as a whole.
 mv -f "$new/$name"* "$2/"
 mv -f "$new/librospider_camera_aurora930.so" "$2/"
+sync "$2"/*.so* "$2" # the power switch may be next

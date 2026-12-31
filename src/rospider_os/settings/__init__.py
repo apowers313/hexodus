@@ -5,11 +5,10 @@ Service at start:   python -m rospider_os.settings join
 """
 
 import math
-import os
 import sys
 from pathlib import Path
 
-from rospider_os import paths, robotfile
+from rospider_os import files, paths, robotfile
 from rospider_os.robotfile import RobotDescription, RobotFile
 from rospider_os.settings.model import (
     BoardFile,
@@ -50,7 +49,7 @@ def load_board(name: str) -> BoardFile:
 
 
 def join(owner: Path | None = None, calibration: Path | None = None) -> Joined:
-    """All layers together. Raises FileRefused with every mistake found. A missing calibration is none."""
+    """All layers together. Raises FileRefused with every mistake found. A calibration may be missing or damaged."""
     owner_file = TomlFile(owner or owner_path())
     settings = owner_file.read(OwnerFile)
     mistakes: list[Mistake] = []
@@ -71,7 +70,7 @@ def join(owner: Path | None = None, calibration: Path | None = None) -> Joined:
 
     measured, calibration_file = CalibrationFile(format=1), None
     path = calibration or calibration_path()
-    if path.exists():
+    if path.exists() and not calibration_damaged(path):
         try:
             calibration_file = TomlFile(path, str(calibration_path()))
             measured = calibration_file.read(CalibrationFile)
@@ -151,6 +150,15 @@ def check_calibration(robot: RobotFile, measured: CalibrationFile, file: TomlFil
     return found
 
 
+def calibration_damaged(path: Path | None = None) -> bool:
+    """It is there, but is no text or not even begins as it must, as after a fault of the card."""
+    path = path or calibration_path()
+    try:
+        return path.exists() and "format" not in TomlFile(path).data
+    except FileRefused:
+        return True
+
+
 def load_calibration() -> CalibrationFile:
     """The stored calibration; an empty one when there is none. Raises FileRefused."""
     path = calibration_path()
@@ -175,9 +183,9 @@ def store_calibration(measured: CalibrationFile) -> None:
     """
     new = calibration_path().with_name("calibration.toml.new")
     try:
-        _write_text(new, calibration_text(measured))
+        files.write(new, calibration_text(measured), 0o644)
         join(calibration=new)
-        new.replace(calibration_path())
+        files.rename(new, calibration_path())
     finally:
         new.unlink(missing_ok=True)
 
@@ -294,18 +302,8 @@ def _read(path: Path) -> Joined:
 
 
 def _write(path: Path, joined: Joined) -> None:
-    """In one step, so that no reader and no power cut finds half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    new = path.with_name(path.name + ".new")
-    _write_text(new, joined.model_dump_json(indent=1, exclude_none=True) + "\n")
-    new.replace(path)
-
-
-def _write_text(path: Path, text: str) -> None:
-    with path.open("w", encoding="utf-8") as file:
-        file.write(text)
-        file.flush()
-        os.fsync(file.fileno())
+    files.write(path, joined.model_dump_json(indent=1, exclude_none=True) + "\n", 0o644)
 
 
 def load_joined(path: Path | None = None) -> Joined:

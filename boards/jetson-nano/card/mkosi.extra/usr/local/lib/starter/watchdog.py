@@ -1,4 +1,4 @@
-"""python3 watchdog.py show|off: the second watchdog on the Tegra chip, set to 60 s by the starter.
+"""python3 watchdog.py show|off: the second watchdog on the Tegra chip, set to 180 s by the starter.
 
 Register use as in the kernel's drivers/watchdog/tegra_wdt.c. The starter uses timer 5 and watchdog 1; the kernel's own
 driver uses others.

@@ -25,10 +25,22 @@ card=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)")
 [ "$(lsblk -no PKNAME "$device")" = "$card" ] || stop "$device is on another card"
 ! findmnt -n "$device" > /dev/null || stop "$device is in use"
 [ "$(lsblk -no PKNAME "$(readlink -f /dev/disk/by-partlabel/rescue)")" = "$card" ] || stop "rescue is on another card"
-[ "$(blockdev --getsize64 "$device")" -gt $(($(du -sxB1 "$new" | cut -f1) + 1000000000)) ] || stop "$device is too small"
+# What belongs to this robot is never part of the system that was built: network, keys, identity, settings, calibration.
+mine=()
+for file in /etc/netplan/*.yaml /etc/ssh/ssh_host_* /etc/ssh/rospider /etc/hostname /etc/hosts /etc/machine-id \
+  /etc/rospider /etc/rospider-host/allowed-signers /etc/rospider-host/release-page /etc/rospider-host/setup \
+  /etc/jetson-nano /opt/rospider /var/lib/rospider-host /var/lib/systemd/timesync /home/ubuntu /var/lib/rospider/*; do
+  # Recordings can be many gigabytes, and stay on the old system.
+  [ ! -e "$file" ] || [ "$file" = /var/lib/rospider/recordings ] || mine+=("$file")
+done
+room=$(blockdev --getsize64 "$device")
+kept=$(du -scB1 "${mine[@]}" | tail -n 1 | cut -f1) # alone: du counts nothing twice, and the build may lie in the home folder
+[ "$room" -gt $(($(du -sxB1 "$new" | cut -f1) + kept + 1000000000)) ] ||
+  stop "$device is too small for the new system and what is kept of this one"
 
 # What the starter would start now must be the running system: the spare is about to be erased.
 rescue=$(mktemp -d)
+# Never open for longer than a moment: a power cut may leave it so that the built-in memory cannot open it.
 mount /dev/disk/by-partlabel/rescue "$rescue"
 trap 'umount "$rescue"; rmdir "$rescue"' EXIT
 good=$(cat "$rescue/good" 2> /dev/null || true)
@@ -37,23 +49,18 @@ case $good in system-a | system-b) ;; *) good=system-a ;; esac # as starter/init
   "(journalctl -u mark-good says why it is not), or choose by hand: README.md, 'A newer system, on the running robot'"
 rm -f "$rescue/try" # an earlier system that was never tried
 sync -f "$rescue"
+umount "$rescue"
+trap 'rmdir "$rescue"' EXIT
 
-mkfs.ext4 -q -F -L "$spare" "$device"
+mkfs.ext4 -q -F -O ^orphan_file -L "$spare" "$device"
 to=$(mktemp -d)
 mount "$device" "$to"
-trap 'umount "$to" "$rescue"; rmdir "$to" "$rescue"' EXIT
+trap 'umount "$to"; rmdir "$to" "$rescue"' EXIT
 cp -a "$new/." "$to/"
 
-# What belongs to this robot is never part of the system that was built: network, keys, identity, settings, calibration.
-carry() { # path: a file or folder of the running system, when it is there
-  [ -e "$1" ] || return 0
-  mkdir -p "$to$(dirname "$1")"
-  cp -a "$1" "$to$(dirname "$1")/"
-}
-for file in /etc/netplan/*.yaml /etc/ssh/ssh_host_* /etc/ssh/rospider /etc/hostname /etc/hosts /etc/machine-id \
-  /etc/rospider /etc/rospider-host/allowed-signers /etc/rospider-host/release-page /etc/rospider-host/setup \
-  /etc/jetson-nano /opt/rospider /var/lib/rospider-host /var/lib/systemd/timesync /home/ubuntu; do
-  carry "$file"
+for file in "${mine[@]}"; do
+  mkdir -p "$to$(dirname "$file")"
+  cp -a "$file" "$to$(dirname "$file")/"
 done
 # A release that was built into the new system is the one to start, also when it has the same number as the running one.
 notes=var/lib/rospider-host
@@ -62,16 +69,16 @@ if [ -s "$new/$notes/release" ]; then
   cp -a "$new/$notes/." "$to/$notes/"
   [ -z "$running" ] || grep -qx "good $running" "$to/$notes/release" || echo "previous $running" >> "$to/$notes/release"
 fi
-mkdir -p "$to/var/lib/rospider"
-for file in /var/lib/rospider/*; do
-  [ "$file" = /var/lib/rospider/recordings ] || carry "$file" # they can be many gigabytes, and stay on the old system
-done
 sync -f "$to"
 
+umount "$to"
+trap 'umount "$rescue"; rmdir "$to" "$rescue"' EXIT
+mount /dev/disk/by-partlabel/rescue "$rescue"
 echo "$spare" > "$rescue/try.new"
 sync "$rescue/try.new"
 mv "$rescue/try.new" "$rescue/try"
 sync -f "$rescue"
 # The system check on the page tells it; gone after the restart. A system without our programs has no such folder.
 [ ! -d /run/rospider ] || touch /run/rospider/host-update
-echo "$spare is written. It is tried once at the next start; $here_now stays the good one until it has proved healthy."
+echo "$spare is written. It is tried once at the next start; $here_now stays the good one until it has proved healthy." \
+  "Leave the robot switched on for two minutes after that start, or the one after it takes $here_now again."

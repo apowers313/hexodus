@@ -10,11 +10,11 @@ file, and the display of the robot names the line.
 
 - **With the card:** switch the robot off, put its card into a computer, open the drive `ROBOT-SETUP`.
 - **Over SSH:** `sudo mkdir -p /mnt/setup && sudo mount /dev/disk/by-label/ROBOT-SETUP /mnt/setup`, then `sudo nano /mnt/setup/setup.toml`, then
-  `sudo umount /mnt/setup`. Not tried on a robot.
+  `sudo umount /mnt/setup`, which also brings the change to the card. Not tried on a robot.
 - **On a board without such a partition**, any but the Jetson Nano: the file is `/etc/rospider-host/setup/setup.toml`, and everything that this page
-  calls "beside the setup file" lies in that folder. Only the administrator can read it.
+  calls "beside the setup file" lies in that folder. Only the administrator can read it. Run `sync` after you have saved it.
 
-Save it and start the robot again. Lay it down first.
+Save it and start the robot again: let it lie down, then turn the power switch off and on.
 
 ## The first time
 

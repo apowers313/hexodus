@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from rospider_host import HOST
-from rospider_host.files import Place, ToolFailed, read_json, remove, run, wall_time, write, write_json
+from rospider_host.files import Place, ToolFailed, read_json, remove, run, sync_folder, wall_time, write, write_json
 
 VERSION = re.compile(r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
 UNIT = re.compile(r"rospider(-[a-z]+)*@?\.(service|socket|target)")
@@ -253,7 +253,13 @@ class Releases:
             return 0
         notes = self.notes()
         if notes.tried:  # power failed, or the computer restarted, before it had passed its check
-            notes = self.failed(notes)
+            notes = self.failed(notes, "The robot was switched off or restarted before its check was done. Try again.")
+        if not notes.good:  # new, or the file was lost: a release that is there is better than none
+            notes = self.found()
+            if notes.good:
+                print(f"Nothing says which release is the good one. The newest is taken: {notes.good}")
+                with contextlib.suppress(OSError):  # then the next start finds the same once more
+                    self.note(notes)
         tries = [(notes.trial, True)] if notes.trial else []
         for version, trial in [*tries, (notes.good, False), (notes.previous, False)]:
             if not version:
@@ -275,6 +281,12 @@ class Releases:
             return 0
         print("No release on this computer can be started. SSH works.", file=sys.stderr)
         return 1
+
+    def found(self) -> Notes:
+        """The newest complete releases on the card, for when nothing says which one is good."""
+        there = [file.stem for file in self.folder.glob("*.squashfs") if VERSION.fullmatch(file.stem)]
+        newest = sorted((v for v in there if self.list(v)), key=order, reverse=True)
+        return Notes(*newest[:2])
 
     def try_out(self, version: str) -> None:
         """Ends the running programs and starts this release once."""
@@ -368,6 +380,7 @@ class Releases:
                 raise Failed("bad_signature", "The file does not match the list of the release.")
             write(own.with_suffix(".list"), data)
             part.replace(own)
+            sync_folder(self.folder)
         except OSError as error:
             raise Failed("no_space" if error.errno == 28 else "internal", str(error)) from None
         finally:

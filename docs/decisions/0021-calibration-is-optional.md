@@ -8,7 +8,7 @@ The robot moved only after its owner had turned all 24 joints by hand on a stand
 
 ## Decision
 
-Without a calibration the robot stands, walks and lies down. Joint ranges are those of the robot file, zero points those that the servos' own stored corrections give, and the tilt sensor is used as it comes. The page offers a calibration for repairs and never calls it missing. An existing one still counts, and only makes ranges tighter. A damaged one still keeps the robot from moving.
+Without a calibration the robot stands, walks and lies down. Joint ranges are those of the robot file, zero points those that the servos' own stored corrections give, and the tilt sensor is used as it comes. The page offers a calibration for repairs and never calls it missing. An existing one still counts, and only makes ranges tighter. A damaged one still keeps the robot from moving; since 2026-12-31 it counts as none ([record 24](0024-the-power-switch-is-the-way-off.md)).
 
 ## Rejected
 

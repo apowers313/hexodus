@@ -1,5 +1,5 @@
 [Unit]
-Description=Tell the starter that the new system is up (switches its 60 s reset off)
+Description=Tell the starter that the new system is up (switches its reset after 180 s off)
 After=ssh.service
 [Service]
 Type=oneshot

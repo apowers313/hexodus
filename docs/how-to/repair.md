@@ -38,7 +38,8 @@ Your own things are in a few places on the robot. Copy them from time to time:
 | `/srv/` | own programs, if you put them there |
 
 On a new card ([Jetson Nano](jetson-nano.md)), copy them back after the first start, as administrator. `calibration.toml` must belong to the
-account of the web program: `sudo chown rospider-web: /var/lib/rospider/web/calibration.toml`. Then start the robot again.
+account of the web program: `sudo chown rospider-web: /var/lib/rospider/web/calibration.toml`. Then run `sync`, or a power cut within the next half minute can
+leave the copies empty, and start the robot again.
 
 Password, program key and certificate are not among them. The new card makes new ones.
 
@@ -48,4 +49,6 @@ Password, program key and certificate are not among them. The new card makes new
   before: [which release starts](own-release.md).
 - **SSH does not answer:** the display of the robot shows its name, or the line of `setup.toml` that is wrong. Put the card into a computer
   and read `result.txt` beside [the setup file](setup-file.md).
-- **Nothing answers:** switch it off and on once more. A Nano then takes the system before, if it has one. Otherwise use a second card.
+- **Nothing answers:** wait five minutes, because a start after a power cut may have to repair the card. Then switch it off and on once more. When a Nano cannot read its system, it takes the other one on the card by itself, if
+  there is one, and it leaves a new system that never became healthy. If still nothing answers, use a second card.
+- **The page says that the calibration is damaged:** the robot works without it. [Set level](#set-level) again if you had done so, or delete `/var/lib/rospider/web/calibration.toml`, and restart the programs.

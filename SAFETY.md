@@ -18,7 +18,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 - **The robot does not see table edges, stairs, low things, or anything behind it.** It does not avoid obstacles by itself.
 - **The robot may fall over.** The gait is tested not to, on a level floor in the simulator. Nobody checks the balance while it walks.
 - **A damaged command can pass.** Commands to the servos carry a short checksum. About 1 in 256 damaged ones passes it, and is corrected about a thirtieth of a second later.
-- **Shutting down the computer does not switch the robot off.** Only the power switch does.
+- **Shutting down the computer does not switch the robot off.** Only the power switch does. The software needs no shutdown first ([below](#switch-it-off)).
 
 ## Before the first movement
 
@@ -40,6 +40,17 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 | **Turn off motors** | Everything lets go at once, and the robot drops. Only possible after a Stop | when something is caught |
 
 Whoever clears a stop looks first: somebody may have a hand under the robot. It is cleared on the page, also a stop from button K1.
+
+## Switch it off
+
+Turn the power switch. That is the ordinary way, at any time, and nothing has to be shut down first.
+
+- **Let the robot lie down before.** If it stands, it drops: by about 8 cm in the simulator, and the arm falls too. What many such drops do to the gears is not known.
+- Keep your hands out from under body and arm.
+- After it is switched on again, all motors are off and nothing moves until somebody asks for it. A Stop from before is forgotten.
+- Between off and on, wait a few seconds. If the servos alone lose their power for a moment, the robot stays limp and says that control has ended (tried only in the simulator).
+
+What a power cut can cost is in [first start](docs/how-to/first-start.md#6-switch-it-off).
 
 ## What the robot does by itself
 

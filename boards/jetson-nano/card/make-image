@@ -14,6 +14,9 @@ mkdir "$source/setup" "$source/system"
 cp "$here/../../host/setup.toml" "$source/setup/"
 mount --bind "$work/system" "$source/system"
 trap 'umount "$source/system"' EXIT
+# The kernel in the Nano's built-in memory does not know this feature, and refuses a file system that was open for writing
+# when the power was cut.
+export SYSTEMD_REPART_MKFS_OPTIONS_EXT4='-O ^orphan_file'
 systemd-repart --definitions "$here/card/repart.d" --copy-source "$source" --empty=create --size="$size" --offline=yes \
   --dry-run=no "$source/card.img"
 umount "$source/system"

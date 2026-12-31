@@ -11,7 +11,11 @@ chmod 440 /etc/sudoers.d/90-owner
 visudo -cq
 find /etc/ssh -name 'ssh_host_*' -delete # every robot makes its own at its first start
 mkdir -p /mnt/rescue
-echo 'PARTLABEL=rescue /mnt/rescue ext4 noauto 0 2' > /etc/fstab
+# With the first line, and "ro" in kernel/cmdline, the running system is checked at every start and then opened for writing.
+cat > /etc/fstab << 'END'
+/dev/root / ext4 errors=remount-ro 0 1
+PARTLABEL=rescue /mnt/rescue ext4 noauto 0 2
+END
 for kernel in /usr/lib/modules/*; do depmod "${kernel##*/}"; done
 ldconfig
 systemctl enable ssh.socket sshd-keygen.service systemd-networkd systemd-resolved systemd-timesyncd avahi-daemon \

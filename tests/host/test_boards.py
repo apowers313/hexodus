@@ -152,6 +152,143 @@ def test_programs_that_lock_their_memory_may_do_so() -> None:
         assert "\nLimitMEMLOCK=infinity\n" in (TREE / f"deploy/units/rospider-{name}.service").read_text()
 
 
+# ---- the starter, and what it is told
+
+
+STARTER_TOOLS = {
+    # The first word is the tool, as with busybox. A partition is a folder in disks/; one that is not there is damaged.
+    "busybox": """tool=$1; shift
+case $tool in
+  sleep | sync | devmem) ;;
+  mount) for word; do from=$at; at=$word; done
+    case "$*" in *remount*) exit ;; *tmpfs*) mkdir -p "$at"; exit ;; esac
+    echo "$(basename "$from") $*" >> ROOT/mounted
+    [ -d "ROOT/disks/$(basename "$from")" ] && rmdir "$at" && ln -s "ROOT/disks/$(basename "$from")" "$at" ;;
+  umount) rm "$1" && mkdir "$1" ;;
+  *) exec "$tool" "$@" ;;
+esac""",
+    "kexec": """case $1 in
+  -l) echo "$@" > ROOT/loaded; cat ROOT/run/Image >> ROOT/loaded; echo 1 > ROOT/sys/kernel/kexec_loaded ;;
+  -e) [ ! -s ROOT/loaded ] || echo started >> ROOT/loaded; kill $PPID ;;
+esac""",
+}
+
+
+def start(root: Path, good: str, attempt: str = "", *, unreadable: str = "", bare: str = "") -> str:
+    """Runs starter/init below a folder, with every absolute path moved into it. Returns what was started."""
+    for folder in ("bin", "sbin", "dev", "run", "proc/sys/kernel", "sys/kernel", "sys/class/block"):
+        (root / folder).mkdir(parents=True)
+    for file in ("proc/version", "dev/kmsg", "proc/sysrq-trigger"):
+        (root / file).touch()
+    (root / "good").write_text(good + "\n")
+    if attempt:
+        (root / "try").write_text(attempt + "\n")
+    for name in ("system-a", "system-b"):
+        device = f"card-{name}"
+        (root / "dev" / device).touch()
+        (root / "sys/class/block" / name).mkdir()
+        (root / "sys/class/block" / name / "uevent").write_text(f"DEVNAME={device}\nPARTNAME={name}\n")
+        if name not in unreadable.split():
+            (root / "disks" / device / "boot").mkdir(parents=True)
+            for file in ("Image", "start.dtb", "cmdline"):
+                if name != bare or file != "Image":
+                    (root / "disks" / device / "boot" / file).write_text(f"{file} of {name}\n")
+    for place, tool in (("bin", "busybox"), ("sbin", "kexec")):
+        (root / place / tool).write_text(f"#!/bin/bash\n{STARTER_TOOLS[tool].replace('ROOT', str(root))}\n")
+        (root / place / tool).chmod(0o755)
+    text = (NANO / "starter/init").read_text().split("\n", 1)[1]
+    text = re.sub(r"(?<![\w}/.])/(?=(bin|sbin|dev|proc|sys|run|good|try|tried)\b)", f"{root}/", text)
+    text = text.replace('[ -b "$device" ]', '[ -e "$device" ]')
+    assert "/proc/sysrq" not in text.replace(f"{root}/proc/sysrq", "")
+    (root / "init").write_text(text)
+    subprocess.run(["bash", str(root / "init")], capture_output=True, timeout=60)
+    loaded = root / "loaded"
+    return loaded.read_text() if loaded.exists() and "started" in loaded.read_text() else ""
+
+
+def test_the_starter_starts_the_good_system_and_a_new_one_once(tmp_path: Path) -> None:
+    said = start(tmp_path / "1", "system-b")
+    assert "root=PARTLABEL=system-b cmdline of system-b" in said and "Image of system-b" in said
+    assert "Image of system-b" in start(tmp_path / "2", "system-a", "system-b")
+    assert not (tmp_path / "2/try").exists()
+    assert "Image of system-a" in start(tmp_path / "3", "")
+
+
+def test_the_starter_takes_the_other_system_when_one_cannot_be_read(tmp_path: Path) -> None:
+    for number, broken in enumerate(({"unreadable": "system-b"}, {"bare": "system-b"})):
+        said = start(tmp_path / str(number), "system-b", **broken)
+        assert "root=PARTLABEL=system-a cmdline of system-a" in said and "Image of system-a" in said
+        assert (tmp_path / str(number) / "good").read_text() == "system-b\n"  # only a healthy system changes that
+    assert start(tmp_path / "none", "system-a", unreadable="system-a system-b") == ""
+
+
+def test_the_running_system_is_checked_at_every_start() -> None:
+    """With "rw" the kernel opens it before anything can check it, and systemd then leaves the check out."""
+    words = (NANO / "kernel/cmdline").read_text().split()
+    assert "ro" in words and "rw" not in words and "fsck.repair=yes" in words
+    inside = (NANO / "card/mkosi.postinst.chroot").read_text()
+    assert "/dev/root / ext4 errors=remount-ro 0 1" in inside
+    # A repair takes longer than a start: the starter's watchdog must wait for it.
+    timer = re.search(r"\$\(\(5 \| (\d+) << 4", (NANO / "starter/init").read_text())
+    assert timer and 180 <= int(timer[1]) <= 255
+
+
+def test_no_file_system_of_the_card_has_what_the_old_kernel_does_not_know() -> None:
+    """While ext4 is open for writing, "orphan_file" leaves a mark that the kernel in the built-in memory refuses."""
+    assert "\nexport SYSTEMD_REPART_MKFS_OPTIONS_EXT4='-O ^orphan_file'\n" in (NANO / "card/make-image").read_text()
+    assert "\nmkfs.ext4 -q -F -O ^orphan_file " in (NANO / "card/put-on-spare").read_text()
+
+
+HEALTH_TOOLS = {
+    "sleep": 'echo >> "$CARD/minutes"',
+    "systemctl": '[ "$1" != is-system-running ] || echo running',
+    "ip": '[ "$(wc -l < "$CARD/minutes")" -lt "$NETWORK_AFTER" ] || echo default via 10.0.0.1',
+    "python3": 'cat "$CARD/ill" 2> /dev/null || true',
+    "mount": """echo "$*" >> "$CARD/mounts"
+for at; do :; done
+[ -L "$at" ] || { rmdir "$at"; ln -s "$CARD/rescue" "$at"; }""",
+    "umount": 'rm "$1"; mkdir "$1"',
+    "sync": ":",
+}
+
+
+def mark_good(folder: Path, good: str, *, ill: str = "", network_after: int = 0) -> list[str]:
+    """Runs mark-good on system-b. Returns how the first partition was opened."""
+    for name in ("tools", "rescue"):
+        (folder / name).mkdir(parents=True)
+    (folder / "rescue/good").write_text(good + "\n")
+    if ill:
+        (folder / "ill").write_text(ill)
+    for tool, text in HEALTH_TOOLS.items():
+        (folder / "tools" / tool).write_text(f"#!/bin/bash\n{text}\n")
+        (folder / "tools" / tool).chmod(0o755)
+    (folder / "cmdline").write_text("root=PARTLABEL=system-b ro\n")
+    text = (NANO / "card/mkosi.extra/usr/local/lib/starter/mark-good").read_text()
+    (folder / "mark-good").write_text(text.replace("/proc/cmdline", str(folder / "cmdline")))
+    environment = {"PATH": f"{folder}/tools:/usr/bin:/bin", "CARD": str(folder), "NETWORK_AFTER": str(network_after)}
+    subprocess.run(["bash", str(folder / "mark-good")], env=environment, check=True, capture_output=True)
+    mounts = folder / "mounts"
+    return mounts.read_text().splitlines() if mounts.exists() else []
+
+
+def test_a_healthy_system_is_marked_and_the_first_partition_opened_for_writing_only_for_that(tmp_path: Path) -> None:
+    (once,) = mark_good(tmp_path / "again", "system-b")
+    assert "-o ro " in once
+    first, second = mark_good(tmp_path / "new", "system-a")
+    assert "-o ro " in first and "remount,rw" in second
+    assert (tmp_path / "new/rescue/good").read_text() == "system-b\n"
+
+
+def test_a_system_whose_programs_do_not_answer_is_not_marked(tmp_path: Path) -> None:
+    assert mark_good(tmp_path, "system-a", ill="The web program does not answer.") == []
+    assert len((tmp_path / "minutes").read_text()) == 10
+
+
+def test_a_network_that_comes_late_is_waited_for(tmp_path: Path) -> None:
+    mark_good(tmp_path, "system-a", network_after=4)
+    assert (tmp_path / "rescue/good").read_text() == "system-b\n"
+
+
 # Fakes for a card with the partitions rescue, system-a and system-b, of which system-a runs. "mount" shows a folder.
 FAKE_CARD = {
     "findmnt": 'case "$*" in *PARTLABEL*) echo system-a ;; *SOURCE*) echo /dev/loop0 ;; *) exit 1 ;; esac',
@@ -268,6 +405,29 @@ def test_a_power_cut_while_writing_leaves_the_good_system_and_no_try(card: Path)
     assert (card / "calls").exists()
     assert (card / "rescue/good").read_text() == "system-a\n"
     assert not (card / "rescue/try").exists()
+
+
+def test_the_first_partition_is_closed_while_the_new_system_is_written(card: Path) -> None:
+    """A cut while it is open for writing may leave it so that the built-in memory cannot open it."""
+    (card / "tools/cp").write_text(
+        '#!/bin/sh\n[ ! -e "$CARD/open" ] || echo cp while open >> "$CARD/calls"\nexec /bin/cp "$@"\n'
+    )
+    (card / "tools/cp").chmod(0o755)
+    mount, umount = (card / "tools/mount").read_text(), (card / "tools/umount").read_text()
+    (card / "tools/mount").write_text(mount + 'case $1 in *rescue) touch "$CARD/open" ;; esac\n')
+    closed = '[ "$(basename "$(/usr/bin/readlink "$at")")" != rescue ] || rm "$CARD/open"'
+    (card / "tools/umount").write_text(umount.replace("for at; do", f"for at; do {closed};"))
+    done = put_on_spare(card)
+    assert done.returncode == 0, done.stderr
+    assert (card / "calls").read_text() == "erased\n"
+    assert (card / "rescue/try").read_text() == "system-b\n" and not (card / "open").exists()
+
+
+def test_there_must_be_room_for_what_is_carried_over_too(card: Path) -> None:
+    (card / "tools/blockdev").write_text("#!/bin/sh\necho 1050000000\n")
+    assert put_on_spare(card).returncode == 0
+    done = put_on_spare(card, "head -c 60M /dev/zero > /var/lib/rospider/photos")
+    assert done.returncode == 1 and "is too small" in done.stderr
 
 
 def test_a_release_is_built_with_the_tools_of_the_build_only(tmp_path: Path) -> None:

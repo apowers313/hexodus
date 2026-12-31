@@ -217,6 +217,73 @@ TEST_CASE("servo supply off: said, control ends, arming refused, nothing jumps w
   CHECK(world.status() == "ready");
 }
 
+TEST_CASE("servos that lost their power for a moment get no target from before") {
+  double gap = 0;
+  bool walks = false;
+  SUBCASE("0.05 s, standing") { gap = 0.05; }
+  SUBCASE("0.3 s, standing") { gap = 0.3; }
+  SUBCASE("1 s, standing") { gap = 1; }
+  SUBCASE("0.05 s, walking") { gap = 0.05, walks = true; }
+  SUBCASE("0.3 s, walking") { gap = 0.3, walks = true; }
+  SUBCASE("1 s, walking") { gap = 1, walks = true; }
+  Walking world;
+  if (walks) world.walk(0.7);
+  world.board.power = Supply::off;  // the board goes on, and has not told of it when the power is back
+  world.run(gap);
+  world.lay();  // it fell
+  const auto moves = world.board.moves.size();
+  world.board.power = Supply::on;
+  world.wish_for(world.page, 3, {{"velocity", {0.1, 0.0, 0.0}}});
+  CHECK(world.board.moves.size() == moves);
+  CHECK(world.status() == "watching");
+  CHECK(world.page.state()["posture"] == "lying");
+  CHECK(world.page.state()["force"] == "limp");
+  CHECK(world.page.state()["last_end"]["reason"] == "supply_off");
+  world.page.lease.clear();
+  world.stand_up(world.page);
+}
+
+TEST_CASE("a lie-down that the guard began ends with a short loss of power, and does not begin again") {
+  double gap = 0;
+  bool warm = false;
+  SUBCASE("0.05 s, battery") { gap = 0.05; }
+  SUBCASE("0.3 s, battery") { gap = 0.3; }
+  SUBCASE("0.9 s, battery") { gap = 0.9; }
+  SUBCASE("0.3 s, a warm servo") { gap = 0.3, warm = true; }
+  SUBCASE("0.9 s, a warm servo") { gap = 0.9, warm = true; }
+  Walking world;
+  if (warm)
+    world.board.servos[1].temperature = 82;
+  else
+    world.board.volts = 9.2;
+  REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 20));
+  world.board.power = Supply::off;
+  world.run(gap);
+  world.lay();
+  const auto moves = world.board.moves.size();
+  world.board.power = Supply::on;
+  world.run(10);
+  CHECK(world.board.moves.size() == moves);
+  CHECK(world.status() == "watching");
+  CHECK(world.page.state()["force"] == "limp");
+}
+
+TEST_CASE("servos that kept their power although none answered for a moment are held where they stand") {
+  Walking world;
+  world.board.no_imu = true;
+  for (auto& servo : world.board.servos) servo.silent = true;
+  world.run(0.2);
+  world.board.no_imu = false;
+  for (auto& servo : world.board.servos) servo.silent = false;
+  const auto moves = world.board.moves.size();
+  world.run(2);
+  CHECK(world.board.moves.size() == moves);
+  CHECK(world.page.state()["force"] == "holding");
+  CHECK(world.status() == "watching");
+  REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }, 30));  // nobody comes: it lies down
+  CHECK(world.page.state()["posture"] == "lying");
+}
+
 TEST_CASE("no tilt data for 0.5 s: no new walking") {
   Walking world;
   world.board.no_imu = true;

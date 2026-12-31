@@ -43,6 +43,19 @@ def main(place: Place) -> int:
     return 0  # going back is a result of the judge, not a fault of the system: a new system must still count as healthy
 
 
+def healthy(place: Place) -> str:
+    """What is wrong with the robot's programs in a new system. Empty: nothing, or no release is on this computer.
+
+    systemd cannot tell: its units start again for ever, so none ever counts as failed.
+    """
+    releases = Releases(place)
+    if not releases.notes().good:
+        return ""
+    if not (version := releases.running()):
+        return "No release runs."
+    return check(place, version, [])
+
+
 def check(place: Place, version: str, sensors_before: list[str]) -> str:
     """What is wrong. Empty: nothing.
 

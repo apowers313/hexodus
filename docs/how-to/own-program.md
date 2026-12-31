@@ -45,7 +45,7 @@ WantedBy=multi-user.target
 ```
 
 4. Try it: `sudo systemctl start my-program`. What it prints: `journalctl -u my-program`. To start it with the robot from now on:
-   `sudo systemctl enable my-program`.
+   `sudo systemctl enable my-program`, then `sync`: files written in the last half minute may be empty after a power cut.
 
 In the program, `Robot()` without an address finds the robot. Right after a start the robot may not be ready; catch `ConnectionLost`
 and try again.

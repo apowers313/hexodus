@@ -172,3 +172,21 @@ def test_an_arm_servo_that_rests_short_of_its_target_stays_cool() -> None:
         page.rest(20)  # it warmed by 6 degrees in this time
         assert servos.temperature[i] < begin + 1
         assert abs(robot.hardware.angle("limb_yaw") - place) < COUNT
+
+
+@pytest.mark.parametrize("gap", [0.05, 0.3, 1.0])
+@pytest.mark.parametrize("walks", [False, True])
+def test_a_short_loss_of_power_leaves_it_limp_and_ready_to_stand_up_again(gap: float, walks: bool) -> None:
+    """The servos lose their supply, computer and board do not. No joint may snap back to where it stood."""
+    with Simulation(programs={"guard", "motion"}) as robot, contextlib.closing(Page(robot)) as page:
+        page.stand_up()
+        if walks:
+            page.walk(1.3)
+        robot.hardware.fault("supply-off")
+        page.rest(gap)
+        robot.hardware.clear("supply-off")
+        page.lease = ""
+        page.rest(3)
+        assert not robot.hardware.board.judge.violations
+        assert (page.state["status"], page.state["force"], page.state["posture"]) == ("watching", "limp", "lying")
+        page.stand_up()
