@@ -1,21 +1,22 @@
-"""What ROS programs want, put together into one wish for the whole robot. No ROS, no socket and no clock in here.
+"""What several programs want, put together into one wish for the whole robot. No ROS, no socket and no clock in here.
 
 Once a round `Driver.step` looks at the new state of the robot and says what to send: a wish, `keep`, or nothing.
-All times are on the robot's clock.
+All times are on the robot's clock. Used by the ROS bridge.
 """
 
 import asyncio
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, NamedTuple
 
 from rospider_client.order import Pose as Place
 from rospider_client.order import seen_from
 from rospider_client.path import WITHIN, JointPath
+
+# ponytail: still files of rospider_os, so this module needs it installed. They are the next to move into this package.
 from rospider_os import errors
 from rospider_os.messages.guard import Keep, Pose, Result, State, Until, Wish
-from rospider_os.robotfile import RobotDescription
 
 # A cmd_vel counts for so long. Shorter than the 0.45 s for which the guard believes a wish, so that silence
 # on cmd_vel stops the robot by a wish without speed, and control stays.
@@ -113,7 +114,9 @@ class Movement:
         off = dict.fromkeys(final, math.inf)
         for name, target in final.items():
             angle, taken = view.measured[name], view.taken[name]
-            if None not in (self._arrived, angle, taken) and taken >= self._arrived + SERVO_DELAY:
+            if self._arrived is None or angle is None or taken is None:
+                continue
+            if taken >= self._arrived + SERVO_DELAY:
                 off[name] = abs(angle - target)
         allowed = {name: self.tolerance.goal.get(name, CLOSE_ENOUGH) for name in final}
         if self.grips and view.gripped and t > self.path.seconds + SERVO_DELAY:
@@ -166,10 +169,10 @@ class Speed(NamedTuple):
 
 
 class Driver:
-    """The one client that all ROS programs are together."""
+    """One client, whose wishes may come from several programs. joints: the names, in the robot's order."""
 
-    def __init__(self, robot: RobotDescription, log: Callable[[str], None]) -> None:
-        self.robot, self._names, self._log = robot, list(robot.joints), log
+    def __init__(self, joints: Iterable[str], log: Callable[[str], None]) -> None:
+        self._names, self._log = list(joints), log
         self.client: int | None = None  # our number at the guard
         self.lease: str | None = None
         self.state: State | None = None

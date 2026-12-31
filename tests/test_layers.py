@@ -72,10 +72,14 @@ def test_imports(path: Path) -> None:
             assert part in homes, f"{library} does not belong in {part}"
 
 
-@pytest.mark.parametrize("name", sorted(SHARED))
-def test_what_the_library_will_take_needs_nothing_else(name: str) -> None:
+LIBRARY = sorted((TREE / "client/src/rospider_client").rglob("*.py"))
+
+
+@pytest.mark.parametrize(
+    "path", [SOURCE / f"{name.replace('.', '/')}.py" for name in sorted(SHARED)] + LIBRARY, ids=lambda p: p.stem
+)
+def test_the_library_and_what_it_will_take_need_nothing_else_of_ours(path: Path) -> None:
     """Each import is written down to the file, because a package may load more than the library will have."""
-    path = SOURCE / f"{name.replace('.', '/')}.py"
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "rospider_os":
             module = node.module.removeprefix("rospider_os").removeprefix(".")
