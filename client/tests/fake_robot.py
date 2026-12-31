@@ -59,6 +59,7 @@ class FakeRobot:
         # faults and knobs
         self.answers = True  # False: commands get no answer
         self.events_late = 0.0  # seconds by which the states overtake the events
+        self.when_answered: dict[str, Callable[[], object]] = {}  # command -> what happens as its answer leaves
         self.held: set[str] = set()  # sensors that send nothing
         self.missing: dict[str, str] = {}  # sensor -> error
         self.full = False  # refuse further sensor connections
@@ -96,6 +97,7 @@ class FakeRobot:
         self.tilt = [-0.05, 0.1]
         self.displayed: list[tuple[str, float]] = []
         self.sensor_connections = 0
+        self.counters: dict[str, int] = {}
         self.media: list[dict[str, Any]] = []
         self.video: dict[str, Any] | None = None
         self._numbers = 0
@@ -153,14 +155,36 @@ class FakeRobot:
     def press_stop(self, name: str = "Laptop") -> None:
         self.call(lambda: self._stop({"kind": "page", "name": name}, "stop_button"))
 
+    def stop_told_last(self) -> None:
+        """A Stop of which every client gets the state at rest first and the news right behind it."""
+
+        def stop() -> None:
+            lines = [(client, client.out) for client in self.clients]
+            for client, _ in lines:
+                client.out = asyncio.Queue()
+            self._stop({"kind": "page", "name": "Laptop"}, "stop_button")
+            self._step()
+            for client, out in lines:
+                out.put_nowait(self._state())
+                while not client.out.empty():
+                    out.put_nowait(client.out.get_nowait())
+                client.out = out
+
+        self.call(stop)
+
     def take_over(self) -> None:
         self.call(lambda: self._settle("taken_over", {"kind": "page", "name": "Desktop"}))
 
     def end_permission(self) -> None:
         self.call(lambda: self._settle("permission_ended"))
 
-    def hang_up(self, last: dict[str, Any] | None = None) -> None:
+    def hang_up(self, last: dict[str, Any] | None = None, behind: int = 0) -> None:
+        """last: the last line, which says why. behind: so many states come before it, each long to read."""
+        self.counters = {f"c{number}": number for number in range(5000)} if behind else {}
+        state = self._state()
         for client in self.clients:
+            for _ in range(behind):
+                self._send(client, state)
             if last:
                 self._send(client, self._message("result", ok=False, **last))
             client.out.put_nowait(None)
@@ -299,7 +323,7 @@ class FakeRobot:
             "voltage": [11.0] * n,
             "health_taken": [now - 1] * n,
             "holding": [self.force == "holding"] * n,
-            "counters": {},
+            "counters": self.counters,
         }
         if self.holder:
             body["holder"] = {**self.holder.party, "client": self.holder.number, "since": now - 1}
@@ -415,6 +439,7 @@ class FakeRobot:
         assert message.t == m["t"]
         if "id" in m or not result["ok"]:
             self._send(client, self._message("result", id=m.get("id"), **result))
+        self.when_answered.get(m["t"], lambda: None)()
 
     def _ask(self, client: Client, m: dict[str, Any]) -> None:
         if client not in self.clients:

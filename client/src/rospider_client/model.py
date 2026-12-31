@@ -214,6 +214,21 @@ def state(data: Mapping[str, Any]) -> State:
     )
 
 
+class Pace:
+    """Which states a reader gets that asked for `rate` a second. The newest wins: a slow reader skips some."""
+
+    def __init__(self, rate: float, round_seconds: float) -> None:
+        self._period, self._early = 1 / rate, round_seconds / 2
+        self._last, self._due = -1, -math.inf
+
+    def is_due(self, state: Mapping[str, Any]) -> bool:
+        return state["round"] != self._last and state["now"] >= self._due - self._early
+
+    def taken(self, state: Mapping[str, Any]) -> None:
+        self._last, now = state["round"], state["now"]
+        self._due = self._due + self._period if self._due + self._period > now else now + self._period
+
+
 def computer(data: Mapping[str, Any]) -> Computer:
     network = data.get("network", {})
     used = (data["memory"][0], data["memory"][1]), (data["storage"][0], data["storage"][1])
