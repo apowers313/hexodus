@@ -177,9 +177,11 @@ test('changes the password', async ({ page, open, server }) => {
 test('the assistant asks, and is allowed for ten minutes', async ({ page, open, server }) => {
   const { robot } = server;
   await open('/', 'standing');
+  await expect(page.locator('.msg')).toContainText('Lying down in'); // nobody is in control, as most often when it asks
   const assistant = server.join('assistant', 'assistant');
   robot.answer(assistant, { v: 1, t: 'ask', reason: 'To look around the table.' });
   await expect(page.getByText('To look around the table.')).toBeVisible();
+  await expect(page.locator('#panel')).toContainText('With nobody in control, the robot lies down in');
   await page.waitForTimeout(600); // what opens under the mouse is dead for half a second
   await page.getByRole('button', { name: 'Allow for 10 minutes' }).click();
   await expect.poll(() => robot.permission?.client).toBe(assistant.id);

@@ -619,8 +619,8 @@ that people do not learn to ignore the place. It shows one thing, the highest of
 1. A Stop that is being sent, or that the robot has not confirmed.
 2. Connection lost.
 3. Stopped, or cooling down.
-4. "Lying down in 7 s", with "Keep standing".
-5. The assistant's request.
+4. The assistant's request. It says as well in how many seconds the robot lies down.
+5. "Lying down in 7 s", with "Keep standing".
 6. An active Warning, then an active Caution. A count ("+1") stands for the others.
 
 - A banner with details is an ordinary expanding banner: the whole line is the target, with a
@@ -1539,7 +1539,7 @@ events are shown in the computer's own time.
 | Servo hot, the end of the arm | "Wrist motor overheated (66 C). The arm is resting." |
 | The same fault a third time in an hour | in its details: "Third time in an hour. Turn off the robot and check the leg." |
 | Another servo than the one calibrated | "Left front knee (servo 1) has another servo". "The robot moves all the same, a little less exactly." [View leg] |
-| The assistant asks | "Assistant wants to move the robot". "It can stand up, walk and lie down. Its reason: 'walk to the kitchen door'" [Not now] [Allow for 10 minutes] |
+| The assistant asks | "Assistant wants to move the robot". "It can stand up, walk and lie down. Its reason: 'walk to the kitchen door'". With nothing in control: "With nobody in control, the robot lies down in 7 s." [Not now] [Allow for 10 minutes] |
 | Command refused | short note: "The arm can't reach 31 cm. Its limit is 28 cm." |
 | A dimmed control, clicked | short note: "The body is at its highest" |
 | A key without its button on this screen | short note: "Walking is on Drive" |

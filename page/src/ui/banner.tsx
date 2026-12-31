@@ -215,22 +215,18 @@ export function bannerNow(app: App): Banner | null {
       key: 'battery', icon: 'warning', look: 'red', title: 'Charge the battery', short: 'You can stand up again when the battery is charged.',
       body: <p>The robot lay down to protect it. You can stand up again at {info.battery?.unlock ?? '?'} V. Do not charge a pack that reads below 9 V.</p>,
     }; // prettier-ignore
-  if (state.lie_down_in !== undefined && !state.holder)
-    return {
-      key: 'countdown',
-      icon: 'clock',
-      look: 'strong',
-      title: `Lying down in ${Math.ceil(state.lie_down_in)} s`,
-      inline: <TakeButton look="main inline">Keep standing</TakeButton>,
-    };
+  const alone = state.lie_down_in !== undefined && !state.holder ? Math.ceil(state.lie_down_in) : undefined;
   const asked = view.asked;
   if (asked && !view.motion)
     return {
       key: 'asked', icon: 'assistant', look: 'strong', title: 'Assistant wants to move the robot', fixed: true,
       body: (
-        <p>
-          It can stand up, walk and lie down. {asked.reason && <>Its reason: <span className="quote">'{asked.reason}'</span></>}
-        </p>
+        <>
+          <p>
+            It can stand up, walk and lie down. {asked.reason && <>Its reason: <span className="quote">'{asked.reason}'</span></>}
+          </p>
+          {alone !== undefined && <p>With nobody in control, the robot lies down in {alone} s.</p>}
+        </>
       ),
       acts: (
         <>
@@ -239,6 +235,14 @@ export function bannerNow(app: App): Banner | null {
         </>
       ),
     }; // prettier-ignore
+  if (alone !== undefined)
+    return {
+      key: 'countdown',
+      icon: 'clock',
+      look: 'strong',
+      title: `Lying down in ${alone} s`,
+      inline: <TakeButton look="main inline">Keep standing</TakeButton>,
+    };
   const [first, ...rest] = faultList;
   if (first)
     return {
