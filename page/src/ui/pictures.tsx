@@ -11,19 +11,20 @@ import {
 import type { RobotInfo } from '../contract/http.ts';
 import type { Path } from '../robot/live.ts';
 import { measured } from '../robot/moves.ts';
-import { depthAt, feed, type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
+import { depthAt, type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
 import { inward, place, type Shape, type Vec } from '../robot/shape.ts';
 import { blind, whyNothing } from '../robot/words.ts';
 import { type App, pictureEvery, useApp, useFeed } from './app.ts';
 import { legsOf, outlinePath } from './body.tsx';
-import { Button } from './buttons.tsx';
+import { Sign } from './signs.tsx';
 
 /** live: fresh; paused: its last item is shown with its age; none: there is nothing to show. */
 export type Health = 'live' | 'paused' | 'none' | 'starting';
-export function healthOf(reading: Reading, blinded: boolean): Health {
+/** `every`: milliseconds between two items, where they are asked for less than ten times a second. */
+export function healthOf(reading: Reading, blinded: boolean, every = 0): Health {
   if (blinded) return 'none';
   if (reading.age === undefined) return reading.error && reading.error !== 'no_data' ? 'none' : 'starting';
-  return reading.age > 10 ? 'none' : reading.age > 1 ? 'paused' : 'live';
+  return reading.age > 10 ? 'none' : reading.age > 1 + every / 1000 ? 'paused' : 'live';
 }
 function Why({ reading }: { reading: Reading }) {
   const why = whyNothing(reading.error);
@@ -51,7 +52,7 @@ function points([vx, vy, w]: Path): [number, number, number][] {
   }
   return out;
 }
-/** The path on the floor as the camera sees it, from the lens, the pose of the limb and the height of the body. */
+/** The path on the floor as the camera sees it, from the lens, the pose of the arm and the height of the body. */
 function FloorPath({
   path,
   shape,
@@ -150,9 +151,13 @@ export function CameraPicture({ reading, children }: { reading: Reading; childre
                 ? `Video paused. Last image ${seconds(reading)} s ago.`
                 : 'No video'}
           </p>
-          {health === 'none' && !blind(view) && <Why reading={reading} />}
-          {(health === 'paused' || health === 'none') && !blind(view) && camera && (
-            <Button act={() => feed(camera.name).again()}>Retry</Button>
+          {(health === 'paused' || health === 'none') && !blind(view) && (
+            <>
+              <Why reading={reading} />
+              <p>
+                <Sign name="spin" /> Trying again by itself...
+              </p>
+            </>
           )}
         </div>
       )}
@@ -170,16 +175,18 @@ const NEAR = 0.3;
 const FAR = 5;
 export function DepthPicture({
   reading,
+  every,
   at,
   setAt,
 }: {
   reading: Reading;
+  every: number;
   at: [number, number];
   setAt: (at: [number, number]) => void;
 }) {
   const { view } = useApp();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const health = healthOf(reading, blind(view));
+  const health = healthOf(reading, blind(view), every);
   const item = reading.item;
   const part = item?.parts.get('depth')?.part;
   useLayoutEffect(() => {

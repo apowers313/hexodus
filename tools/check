@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dev=tools/dev
-jobs=6
+jobs=$(($(nproc) < 6 ? $(nproc) : 6)) # more would only make each other wait
 
 python() {
   $dev ruff check
@@ -113,7 +113,7 @@ ros() {
     export CMAKE_GENERATOR=Ninja ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST PYTHONPATH=/src/src:/src/client/src:$PYTHONPATH
     log="--log-base build/ros/log"
     colcon $log build --base-paths ros --build-base build/ros/build --install-base build/ros/install \
-      --parallel-workers 6
+      --parallel-workers $(($(nproc) < 6 ? $(nproc) : 6))
     . build/ros/install/setup.sh
     # As on the robot: a network that holds nothing but loopback.
     unshare --net sh -c "ip link set lo up; exec \"\$@\"" sh \

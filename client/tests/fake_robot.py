@@ -445,7 +445,6 @@ class FakeRobot:
                 "group": j.group,
                 "direct": j.direct,
                 "opening": (j.gripper.closed, j.gripper.open) if j.gripper else None,
-                "zero": 0.0,
             }
             for j in self.file.joint
         ]

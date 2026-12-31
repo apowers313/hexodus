@@ -16,7 +16,6 @@ namespace {
 
 constexpr double kCode = 60;           // s in which "turn off the motors" must be confirmed
 constexpr double kAssistantSound = 1;  // before its first movement from rest
-constexpr double kProgramSound = 0.5;  // before a program stands the robot up
 constexpr double kNoTemperature = 5;   // s without one: no walking
 constexpr double kSame = 1e-4;         // rounding of a number in a message
 
@@ -137,6 +136,12 @@ Core::Refusal Core::refuse_by_rules(Action action) const {
       }))
     return {error::motion_missing, {}, {}, {}};
   if (body && posture != Posture::standing) return {error::wrong_posture, {}, {}, {}};
+  if (by_motion)
+    if (const auto joint = outside())
+      return {error::outside_limits,
+              robot_.joints[*joint].name,
+              Range{robot_.joints[*joint].low, robot_.joints[*joint].high},
+              {}};
   if (action == Action::stand && posture != Posture::lying && posture != Posture::standing)
     return {error::wrong_posture, {}, {}, {}};
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
@@ -486,8 +491,8 @@ void Core::stand(Client& client, const Command& command, Time now) {
   authority_.wish(now, rounds_.start_of(command.seen).value_or(0));
   sound_until_ = 0;
   if (client.who.kind != "page") {
-    sound(kProgramSound, now);
-    sound_until_ = now + kProgramSound;
+    sound(kSoundShort, now);
+    sound_until_ = now + kSoundShort;
   }
   event(event::standing_up, {{"by", {{"kind", client.who.kind}, {"name", client.who.name}}}}, now);
   done(client, command, now);
@@ -517,7 +522,7 @@ void Core::lie_down(Client& client, const Command& command, Time now) {
     start_waiting({Waiting::For::lie_down, client.number, command.id, 0, false, now}, now);
     return;
   }
-  begin_lying("", kProgramSound, false, now);
+  begin_lying("", notice(), false, now);
   done(client, command, now);
 }
 

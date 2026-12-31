@@ -76,6 +76,7 @@ class Board:
         self.gamepad: Gamepad | None = None
         self.damaged = 0.0  # share of packets that are damaged, in both directions
         self.lost = 0.0  # the same for packets that vanish
+        self.lose = 0  # so many of the next packets to the board vanish
         self.unanswered = UNANSWERED  # share of questions that a servo leaves open
         self.hung = False  # by hang(), until reset()
 
@@ -253,7 +254,8 @@ class Board:
             # It was sent, so it is judged, whatever becomes of it.
             if not self._judged(t, function, payload) or deaf:
                 continue
-            if self._random.random() < self.lost + self.damaged:
+            if self.lose or self._random.random() < self.lost + self.damaged:
+                self.lose = max(0, self.lose - 1)
                 self.counts["bad"] += 1
                 continue
             size = len(payload) + 5

@@ -1,7 +1,7 @@
 # Requirements for the robot software
 
 This file says what the software must do, how well, and within which limits. It does
-not choose the design. The first robot is the Hiwonder ROSpider, a six-legged walker with a 6-servo limb.
+not choose the design. The first robot is the Hiwonder ROSpider, a six-legged walker with a 6-servo arm.
 Nothing here was tried on the robot.
 
 ## 0. How to read this file
@@ -128,7 +128,7 @@ flowchart LR
 |---|---|---|---|
 | F1 | walks forward, sideways and turns, from one velocity command in m/s and rad/s | OWNER (driving) | Must |
 | F2 | stands up, lies down, holds, and sets body height and tilt | PROPOSED | Must |
-| F3 | moves the limb and gripper to joint targets, and follows a timed joint path | PROPOSED | Must |
+| F3 | moves the arm and gripper to joint targets, and follows a timed joint path | PROPOSED | Must |
 | F4 | checks every joint target against position, speed and step-size limits, whoever sent it | OWNER | Must |
 | F5 | watches temperature, voltage and position error of every servo and acts before a servo lets go | OWNER | Must |
 | F6 | watches the battery and acts before it is damaged or fails | OWNER | Must |
@@ -156,7 +156,7 @@ flowchart LR
 
 | | Stop | Lie down | Go limp |
 |---|---|---|---|
-| Robot does | Body and limb stop. Feet in the air go down on the spot. Then all hold | Lowers the belly to the floor, rests the limb, then lets the servos go | Lets all servos go at once. **It drops** |
+| Robot does | Body and arm stop. Feet in the air go down on the spot. Then all hold | Lowers the belly to the floor, rests the arm, then lets the servos go | Lets all servos go at once. **It drops** |
 | Who | Anyone, always, without lease or confirmation | The lease holder; the robot itself | A person, as a second, separate step |
 | After it | Latched: motion needs a deliberate new start by a person | Disarmed | Disarmed |
 
@@ -185,7 +185,7 @@ that test an owner's requirement.
 | Q6 Owner | The servo owner crashes or hangs | Walking | Servos hold the last target, and each target is safe to hold. The program restarts, reads real positions and stays disarmed | No target asks for more than 100 ms of motion while walking. Restart to first temperature reading: 5 s. Largest joint movement caused by the restart: 3 counts (0.72 degrees) | H,H | sim, robot |
 | Q7 Owner | The computer hangs, or its supply fails | Standing or walking | Hang: a hardware watchdog restarts it, then as Q6. No supply: the servos hold until heat or an empty battery frees them | Hang to servo watch running again: 120 s. **Failed supply: no measure is possible; documented risk** | H,H | computer, robot |
 | Q8 | The control board stops answering, or its cable is pulled | Walking | Seen, shown, latched. The program never claims that the robot has stopped | Detected in 0.25 s. The state shown is "not known", never the last good one | H,M | sim, robot |
-| Q9 | A joint does not follow: blocked, unplugged or dead | Walking or limb motion | Motion toward the obstacle ends; the joint is named | Error above 5 degrees for 1 s is reported within 2 s. A servo silent 3 times in a row is reported by joint name | H,M | sim, robot |
+| Q9 | A joint does not follow: blocked, unplugged or dead | Walking or arm motion | Motion toward the obstacle ends; the joint is named | Error above 5 degrees for 1 s is reported within 2 s. A servo silent 3 times in a row is reported by joint name | H,M | sim, robot |
 | Q10 | The board runs from USB alone and reports about 3.4 V (measured) and sends no IMU data | Servo supply off | Reported as "servo supply off", not as an empty battery. Arming refused, with the reason | Correct state within 3 s in 20 of 20 starts | M,L | sim, robot |
 
 Why 0.5 s: a wireless control standard, says the time without a valid
@@ -382,10 +382,10 @@ reserve.
 ### 7.3 What this requires (PROPOSED)
 
 1. **30 rounds a second while walking, as a setting, with 5 reads in each round.** Then every leg position is at
-   most about 0.2 s old, and that of a resting limb about 0.6 s (measured on the simulated robot, see
+   most about 0.2 s old, and that of a resting arm about 0.6 s (measured on the simulated robot, see
    ARCHITECTURE.md, 8.1), if 4 of the 5 reads are positions; the fifth read visits all 24
    temperatures and all 24 voltages in turn, once every 1.6 s. That is well inside the 5 s of Q4.
-2. While walking and moving the limb: 3 reads a round. All 24 positions (2 reads a round) are 0.4 s old at worst,
+2. While walking and moving the arm: 3 reads a round. All 24 positions (2 reads a round) are 0.4 s old at worst,
    temperatures and voltages 1.6 s. Still enough for Q4 and Q9.
 3. Standing still sends few or no moves, so nearly the whole wire is free for reading.
 4. The servos make the motion between targets themselves: each move carries a time. So the move time should
@@ -493,7 +493,7 @@ Python; a page for phones or tablets; a command line tool.
 
 | Point | Positions | Used here |
 |---|---|---|
-| What Stop does with feet in the air | All joints stop where they are; or never freeze on three legs, put the feet down | Body and limb stop; lifted feet go straight down. A few tenths of a second more motion for six feet on the floor. Must be tried on the robot |
+| What Stop does with feet in the air | All joints stop where they are; or never freeze on three legs, put the feet down | Body and arm stop; lifted feet go straight down. A few tenths of a second more motion for six feet on the floor. Must be tried on the robot |
 | When lost control must have stopped the robot | All motion ended at 0.5 s; or the stop *begins* there | Begins at 0.5 s, feet down at 1.0 s. If 0.5 s must be the end, the timeout becomes about 0.1 s and weak Wi-Fi will stop the robot often |
 | Hold still after a restart, or lie down? | "Never move by itself after a fault" against "servos overheat while holding" | Hold first. The ordinary rules for heat, battery and an absent driver may then lie it down, after a sound |
 | "Nothing else open by default" and a web interface | They exclude each other on a fresh system | The page is off until the setup file on the card switches it on |

@@ -27,7 +27,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 3. Know **STOP** on the page. That is the normal stop. Button **K1** on the control board stops too, with a short press, but it is small and sits inside the body:
    never reach for it while the robot moves. Nobody has tried a long press of it.
 4. Clear the floor around it. Never let it walk on a table.
-5. Keep fingers, hair and cables away from the joints. The limb moves too when the robot stands up or lies down. Take care of children and animals.
+5. Keep fingers, hair and cables away from the joints. The arm moves too when the robot stands up or lies down. Take care of children and animals.
 6. Let it stand up on the stand before it carries its own weight, and look whether all legs stand alike ([first start](docs/how-to/first-start.md)). Nothing in the software asks for this or notices a servo that sits wrongly on its axis.
 7. Stay with the robot whenever its motors are on.
 
@@ -36,7 +36,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 | | What it does | Use it |
 |---|---|---|
 | **Stop** | The feet come down, then everything holds. The body is almost at rest after 0.2 s, in the simulator. It stays stopped until a person clears it | whenever something is not right |
-| **Lie down** | After a walk the feet first step back under the body, one at a time. Then the belly goes to the floor and the motors let go. It takes up to 7 seconds after the sound | to end, and when servos are hot |
+| **Lie down** | After a walk the feet first step back under the body, one at a time. Then the belly goes to the floor and the motors let go. It takes up to 7 seconds. The robot beeps first unless a page asked | to end, and when servos are hot |
 | **Turn off motors** | Everything lets go at once, and the robot drops. Only possible after a Stop | when something is caught |
 
 Whoever clears a stop looks first: somebody may have a hand under the robot. It is cleared on the page, also a stop from button K1.
@@ -47,7 +47,7 @@ These rules cannot be switched off. The names are those that programs and logs u
 
 | When | It |
 |---|---|
-| nobody has been in control for 10 seconds (`nobody`) | lies down, after a sound |
+| nobody has been in control for 10 seconds (`nobody`) | lies down, after beeps (`sounds = false` in the settings silences them) |
 | the program or page in control sends nothing for half a second (`silent`) | sets its feet down and stands; then the rule above |
 | a joint does not go where it should (`joint_blocked`) | stops |
 | a servo does not answer (`joint_silent`) | stops |
@@ -56,8 +56,8 @@ These rules cannot be switched off. The names are those that programs and logs u
 | the safety program finds a mistake of its own (`own_fault`) | stops |
 | the control board falls silent (`board_silent`) | says that its state is not known. It cannot do more |
 | the computer has restarted while the servos held (`restarted`) | stays stopped until a person looks |
-| a leg servo reaches 70 C, one at the end of the limb 55 C (`servo_warm`) | does not start to walk |
-| a leg servo reaches 80 C, one at the end of the limb 65 C (`hot`) | lies down, and waits until it has cooled |
+| a leg servo reaches 70 C, one at the end of the arm 55 C (`servo_warm`) | does not start to walk |
+| a leg servo reaches 80 C, one at the end of the arm 65 C (`hot`) | lies down, and waits until it has cooled |
 | no temperature is known for 30 seconds (`no_temperature`) | lies down |
 | the battery is under 10.0 V (`battery_low`) | does not start to walk |
 | the battery is under 9.6 V (`battery`) | lies down, and waits for 11.1 V |

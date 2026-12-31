@@ -16,7 +16,7 @@ export function SensorScreen({ name }: { name: string }) {
   const { item } = reading;
   const rows = item && health !== 'none' ? sensor.kinds.flatMap((kind) => lastRow(item, kind)) : [];
   return (
-    <div className="calib">
+    <div className="single">
       <section className="job">
         <h1>{sensor.title}</h1>
         {health === 'paused' && <p>No new values for {Math.round(reading.age ?? 0)} s.</p>}

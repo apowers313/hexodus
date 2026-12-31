@@ -328,7 +328,8 @@ def test_guard_and_sensor_programs_take_any_bytes(running: Computer, name: str) 
     with socket.socket(socket.AF_UNIX) as sock:  # the next one is heard as before
         sock.settimeout(HANG)
         sock.connect(str(running.run / name))
-        sock.sendall(hello)
+        with contextlib.suppress(BrokenPipeError):  # a door for one client may answer "busy" and close before this
+            sock.sendall(hello)
         assert sock.recv(4096)
     with running.http(Authorization=f"Bearer {KEY}") as client:
         assert client.get("/api/v1/state").json()["status"] in ("watching", "stopped")

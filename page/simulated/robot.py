@@ -27,14 +27,6 @@ RELEASE = "0.4.1"
 PAGE = Path(__file__).resolve().parent.parent
 
 
-def turn(robot: Simulation, end: str) -> None:
-    """The owner's hands: every joint to its lower or upper end, or to the drawn pose."""
-    servos = robot.hardware.body.servos
-    with robot.hardware.lock:
-        for i, joint in enumerate(robot.robot.joint):
-            servos.angle[i] = servos.wanted[i] = {"lower": joint.limits[0], "upper": joint.limits[1], "zero": 0.0}[end]
-
-
 def clear_stop(robot: Simulation) -> None:
     """As a page does it, and gone again at once."""
     lines = BlockingLines(robot.run / "guard/web.sock")
@@ -88,11 +80,9 @@ def update_service(robot: Simulation, place: Place, connection: socket.socket) -
 
 
 def hand(robot: Simulation, connection: socket.socket) -> None:
-    """One line of a test: `home`, `turn lower`, or a command of the simulator."""
+    """One line of a test: `home`, or a command of the simulator."""
     line = connection.recv(200).decode().strip()
-    if line.startswith("turn "):
-        turn(robot, line[5:])
-    elif line == "home":
+    if line == "home":
         home(robot)
     else:
         obey(robot, line)
@@ -143,7 +133,6 @@ def test(what: str, physics: bool) -> int:
 
 
 def main() -> int:
-    # Without weight nothing holds the joints while the hands turn them, as on a stand.
     return max(test("walking", physics=True), test("service", physics=False))
 
 

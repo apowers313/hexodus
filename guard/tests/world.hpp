@@ -56,7 +56,7 @@ class TestBoard final : public BoardDriver {
   void brake(const SafeTargets& targets) override;
   void forget(const JointSet& joints) override;
   void let_go(const JointSet& joints, const LimpPermit& permit) override;
-  void sound(Sound sound) override { sounds.emplace_back(clock_.now(), sound.seconds); }
+  void sound(Sound sound) override { sounds.emplace_back(clock_.now(), sound); }
   void show(std::string_view line1, std::string_view line2) override {
     lines = {std::string(line1), std::string(line2)};
   }
@@ -66,7 +66,7 @@ class TestBoard final : public BoardDriver {
 
   std::vector<Servo> servos;
   std::vector<Move> moves;
-  std::vector<std::pair<Time, double>> sounds;
+  std::vector<std::pair<Time, Sound>> sounds;
   std::vector<std::pair<Time, JointSet>> releases;
   std::array<std::string, 2> lines;
   double volts = 11.5;

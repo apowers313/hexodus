@@ -254,10 +254,14 @@ void RospiderBoard::forget(const JointSet& joints) {
 }
 
 void RospiderBoard::sound(Sound sound) {
-  const auto milliseconds = static_cast<unsigned>(std::clamp(sound.seconds * 1000, 1.0, 10000.0));
   constexpr unsigned kPitch = 1900;
-  send(kBuzzer, {kPitch % 256, kPitch / 256, static_cast<std::uint8_t>(milliseconds & 0xFFU),
-                 static_cast<std::uint8_t>(milliseconds >> 8U), 10, 0, 1, 0});
+  const auto on = static_cast<unsigned>(std::lround(std::clamp(sound.seconds * 1000, 1.0, 990.0)));
+  Bytes payload;
+  for (const unsigned value : {kPitch, on, 1000 - on, static_cast<unsigned>(std::clamp(sound.times, 1, 10))}) {
+    payload.push_back(static_cast<std::uint8_t>(value & 0xFFU));
+    payload.push_back(static_cast<std::uint8_t>(value >> 8U));
+  }
+  send(kBuzzer, payload);
 }
 
 void RospiderBoard::show(std::string_view line1, std::string_view line2) {

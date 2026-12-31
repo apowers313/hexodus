@@ -31,6 +31,7 @@ using MakeSource = std::function<std::unique_ptr<Source>()>;  // throws SourceEr
 
 std::unique_ptr<Source> open_recorded(const std::string& folder);
 std::unique_ptr<Source> open_simulated(const std::string& folder);
-std::unique_ptr<Source> open_aurora930(const std::string& library_folder);
+std::unique_ptr<Source> open_aurora930(const std::string& library_folder,
+                                       const std::string& usb_devices = "/sys/bus/usb/devices");
 
 }  // namespace rospider::camera

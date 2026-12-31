@@ -69,7 +69,7 @@ TEST_CASE("a hot leg servo: rest, sound, lie down, locked until 15 C cooler") {
   CHECK(world.status() == "settling");
   CHECK(world.page.state()["last_end"]["reason"] == "hot");
   REQUIRE(world.until([&] { return world.status() == "lying_down"; }));
-  CHECK(world.board.sounds.back().second == 2);
+  CHECK(world.board.sounds.back().second == Sound{0.1, 2});
   REQUIRE(world.until([&] { return world.status() == "watching"; }));
   CHECK(world.page.state()["force"] == "limp");
   CHECK(warns(world.page, "servo_hot", "leg_b"));
@@ -250,10 +250,11 @@ TEST_CASE("a blocked joint that is pushed is held where it is now, not where it 
   file["pose_list"]["lie_down"][0]["seconds"] = 6.0;
   Walking world(file);
   TestBoard::Servo& servo = world.board.servos[0];
+  REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+  world.run(0.1);
   servo.blocked = true;
   servo.angle += 0.3;
-  REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
-  world.run(1.6);  // just before the sum of errors is judged
+  world.run(1.5);  // just before the sum of errors is judged
   REQUIRE(world.status() == "lying_down");
   world.board.answers_lost = true;  // nobody knows yet where something pushes it
   servo.angle += 0.3;
@@ -440,7 +441,7 @@ TEST_CASE("told to end: rest, 2 s of sound, down, limp, gone") {
   }
   world.core->end(world.clock.time);
   REQUIRE(world.until([&] { return world.core->ended(); }, 20));
-  CHECK(world.board.sounds.back().second == (stopped ? 5 : 2));
+  CHECK(world.board.sounds.back().second == Sound{0.1, stopped ? 5 : 2});
   CHECK(world.page.state()["force"] == "limp");
   CHECK(world.page.state()["posture"] == "lying");
   CHECK(world.page.state()["last_end"]["reason"] == (stopped ? "stopped" : "shutting_down"));
@@ -479,7 +480,7 @@ TEST_CASE("heat moves a robot that a person stopped, after 5 s of sound; stopped
   world.run(0.5);
   world.board.servos[1].temperature = 82;
   REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 3));
-  CHECK(world.board.sounds.back().second == 5);
+  CHECK(world.board.sounds.back().second == Sound{0.1, 5});
   CHECK(world.page.state()["lie_down_in"].get<double>() > 4);
   const Time begin = world.clock.time;
   REQUIRE(world.until([&] { return world.page.state().contains("playing"); }));
@@ -665,7 +666,8 @@ TEST_CASE("lying down with a joint outside its limits: it comes back as slowly a
           page.lease = page.result(id)["lease"];
           page.ask({{"t", "arm"}});
           world.run(1);
-          if (cause != "heat") CHECK(page.result(id + 1)["error"] == "outside_limits");  // heat lies it down again
+          if (cause != "heat" && joint != 3)  // heat lies it down again; with only the hand outside it can stand up
+            CHECK(page.result(id + 1)["error"] == "outside_limits");
         } else {
           REQUIRE(world.until([&] { return page.state()["force"] == "limp"; }));
         }
@@ -813,14 +815,14 @@ TEST_CASE("tilted while lying down: it stops, but not when heat lies it down") {
   bool heat = false;
   SUBCASE("asked") {
     world.page.ask({{"t", "lie_down"}});
-    world.run(0.8);
+    world.run(0.3);
   }
   SUBCASE("asked, with a stop latched") {
     world.page.tell({{"t", "stop"}});
     world.run(0.3);
     world.page.lease.clear();
     world.page.ask({{"t", "lie_down"}});
-    world.run(0.8);
+    world.run(0.3);
   }
   SUBCASE("heat") {
     heat = true;
@@ -923,4 +925,39 @@ TEST_CASE("a servo that let go a moment before arming ended is made to hold agai
     ++saved;
   }
   CHECK(saved > 0);
+}
+
+TEST_CASE("the robot is heard before it moves by itself or for a program, never for what a page asks") {
+  for (const bool sounds : {true, false}) {
+    CAPTURE(sounds);
+    json settings = test_settings();
+    if (!sounds) settings["owner"]["sounds"] = false;
+    Walking world(test_robot(), settings);
+    CHECK(world.board.sounds.empty());
+    world.walk(1);
+    const Time asked = world.clock.time;
+    REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+    REQUIRE(world.until([&] { return world.status() == "lying_down"; }));
+    CHECK(world.clock.time - asked < 1);
+    const double hand = world.board.servos[1].goal;
+    world.run(0.15);
+    CHECK(world.board.servos[1].goal != hand);  // at once
+    REQUIRE(world.until([&] { return world.status() == "watching"; }));
+    CHECK(world.board.sounds.empty());
+
+    TestClient ros = world.join(Door::ros);
+    ros.take();
+    ros.arm();
+    REQUIRE(ros.ask({{"t", "stand"}})["ok"] == true);
+    CHECK(world.board.sounds.size() == (sounds ? 1 : 0));
+    for (int i = 0; i < 80; ++i) {
+      ros.tell({{"t", "keep"}});
+      world.run(0.05);
+    }
+    REQUIRE(ros.ask({{"t", "lie_down"}})["ok"] == true);
+    CHECK(world.board.sounds.size() == (sounds ? 2 : 0));
+    const double goal = world.board.servos[1].goal;
+    world.run(0.4);
+    CHECK(world.board.servos[1].goal == goal);  // the time to step back stays, with or without a sound
+  }
 }

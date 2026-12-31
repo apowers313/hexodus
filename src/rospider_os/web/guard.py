@@ -90,7 +90,6 @@ class Shared:
         self._stopped: dict[tuple[str, str], float] = {}  # when a speaker's newest Stop was sent
         self.boot = ""
         self.cleared = 0  # how often a stop was, or may have been, cleared
-        self.offsets: dict[str, int | None] = {}  # stored in the servos, by joint
         self.on_state: list[Callable[[State, str], None]] = []  # with the line as it came
 
     @property
@@ -126,7 +125,6 @@ class Shared:
         lines, hello = await connect(self._path, WebHello(t="hello", v=1))
         try:
             self._lines, self.boot = lines, hello.boot
-            self.offsets = dict(zip(hello.joints, hello.offsets, strict=False))
             self.cleared += 1  # perhaps while we were not connected
             log.info("Connected to the guard")
             while True:
@@ -153,8 +151,6 @@ class Shared:
                 log.warning("The guard refused: %s", message.error)
         elif isinstance(message, Event):
             self.cleared += message.what == "stop_cleared"
-            if message.offsets:
-                self.offsets = dict(zip(self.offsets, message.offsets, strict=False))
 
     def _lost(self) -> None:
         self._lines, self._state = None, None

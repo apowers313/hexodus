@@ -1,29 +1,17 @@
 // Calibration and updates with the real web program and the real update service.
 import { expect } from '@playwright/test';
-import { atRobot, button, lie, PAGE_ADDRESS, stand, test } from './hands.ts';
+import { button, lie, PAGE_ADDRESS, stand, test } from './hands.ts';
 
-test('calibrates, and the programs restart with the new calibration', async ({ page }) => {
-  await page.goto(`${PAGE_ADDRESS}/calibration`);
-  await button(page, 'Start').click();
-  await expect(page.getByText('of 24 measured')).toBeVisible();
-  for (const end of ['lower', 'upper']) {
-    await atRobot(`turn ${end}`);
-    await page.waitForTimeout(2500); // the guard reads the servos of a limp robot one after the other
-  }
-  await expect(page.getByText('24 of 24 measured')).toBeVisible();
-  await button(page, 'Continue').click();
-  await atRobot('turn zero');
-  await page.waitForTimeout(2500);
-  await button(page, 'Set pose').click();
+test('measures what is level, and the programs restart with it', async ({ page }) => {
+  await page.goto(`${PAGE_ADDRESS}/settings/level`);
+  await page.locator('#stop').click();
   await button(page, 'Set level').click();
-  await expect(page.getByText('The calibration is saved.')).toBeVisible();
+  await expect(page.getByText('Level is saved.')).toBeVisible();
   await button(page, 'Restart programs').click();
   await expect(page.getByText('Reconnected').first()).toBeVisible();
   const clear = button(page, 'Clear stop');
-  const down = button(page, 'Hold to lie down'); // the legs are as the pose for the calibration left them
-  await expect(clear.or(down).first()).toBeVisible();
+  await expect(clear.or(button(page, 'Hold to stand up')).first()).toBeVisible();
   if (await clear.isVisible()) await clear.click();
-  await lie(page);
   await stand(page);
   await lie(page);
   await page.goto(`${PAGE_ADDRESS}/settings/check`);

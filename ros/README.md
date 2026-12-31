@@ -11,7 +11,7 @@ The bridge is a client like any other: it can be late, crash or be stopped witho
 | work from a laptop, through SSH | `ros2 launch rospider_bridge laptop.launch.py robot:=NAME` |
 | look at everything | `rviz2 -d $(ros2 pkg prefix --share rospider_bridge)/config/robot.rviz` |
 | map a room and walk through it | `ros2 launch rospider_bridge navigation.launch.py` |
-| plan motions of the limb | `ros2 launch rospider_bridge moveit.launch.py`, on a laptop with `robot:=NAME` |
+| plan motions of the arm | `ros2 launch rospider_bridge moveit.launch.py`, on a laptop with `robot:=NAME` |
 
 Before anything moves, somebody must take control, arm the robot and let it stand:
 

@@ -71,6 +71,13 @@ class OwnerFile(FileModel):
             description="What feeds the servos; the robot file lists the names. A battery has thresholds of voltage.",
         ),
     ]
+    sounds: Annotated[
+        bool,
+        Field(
+            description="Whether the robot beeps before it moves without an order from the page, and when a battery is "
+            "empty. Without them it waits as long, in silence. The control board itself also beeps below 9.6 V."
+        ),
+    ] = True
     limits: Annotated[Limits, Field(description="May be tighter than the robot file, never looser.")] = Limits()
     ros: Ros = Ros()
     motion: Motion = Motion()

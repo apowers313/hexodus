@@ -129,7 +129,7 @@ Press Ctrl-C in the terminal of the bridge, then in that of the simulator.
 ## Go on
 
 - [All topics, services and actions](../reference/ros.md).
-- [ros/README.md](../../ros/README.md): RViz, mapping a room and walking through it with Nav2, planning motions of the limb with MoveIt, and the
+- [ros/README.md](../../ros/README.md): RViz, mapping a room and walking through it with Nav2, planning motions of the arm with MoveIt, and the
   bridge on a laptop with a robot elsewhere.
 - [Start your own program with the robot](../how-to/own-program.md), also one for ROS.
 

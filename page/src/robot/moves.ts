@@ -110,7 +110,7 @@ export function toPose(info: RobotInfo, pose: string, once: boolean, now: Now): 
   const to = Object.fromEntries(
     Object.keys(end).map((n) => [n, (from[n] ?? 0) + ((end[n] ?? 0) - (from[n] ?? 0)) * part]),
   );
-  return lead(`pose:${pose}`, 'Moving the limb', from, to, POSE_RATE, once, now, info);
+  return lead(`pose:${pose}`, 'Moving the arm', from, to, POSE_RATE, once, now, info);
 }
 /** One joint toward its larger (1) or smaller (-1) angle, or the gripper toward open (1) or closed (-1). */
 export function turnJoint(info: RobotInfo, name: string, way: 1 | -1, once: boolean, now: Now): Motion | undefined {
@@ -124,7 +124,7 @@ export function turnJoint(info: RobotInfo, name: string, way: 1 | -1, once: bool
   const to = once ? from + between(end - from, [-step, step]) : end;
   return lead(
     `joint:${name}:${way}`,
-    'Moving the limb',
+    'Moving the arm',
     { [name]: from },
     { [name]: to },
     opening ? grip * 0.3 : JOINT_RATE,
@@ -186,9 +186,9 @@ export function level(info: RobotInfo, from: BodyPose, tell: (pose: BodyPose) =>
 const known = (info: RobotInfo, pose: BodyPose) =>
   Object.fromEntries(Object.entries(pose).filter(([part]) => info.pose_limits[part as BodyPart]));
 
-// ---------------------------------------------------------------- named poses of the limb
+// ---------------------------------------------------------------- named poses of the arm
 
-/** Name of the pose the limb is in, if it is in one. */
+/** Name of the pose the arm is in, if it is in one. */
 export function poseNow(info: RobotInfo, state: State | undefined): string | undefined {
   return Object.keys(info.poses).find((pose) =>
     Object.entries(info.poses[pose] ?? {}).every(

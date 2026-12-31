@@ -3,6 +3,10 @@
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
+#include <fstream>
+#include <system_error>
+#include <utility>
 
 #include "../../source.hpp"
 #include "adapter.h"
@@ -35,9 +39,26 @@ void check(rospider_camera_result result, const Error& text) {
   if (result != ROSPIDER_CAMERA_OK) throw SourceError(error::sensor_missing, text.data());
 }
 
+// Bus and number of the camera, as the kernel lists it; empty without one. Each time it is plugged in the number is
+// new.
+std::string plugged_in(const std::string& usb_devices) {
+  std::error_code none;
+  for (auto device = std::filesystem::directory_iterator(usb_devices, none); device != end(device);
+       device.increment(none)) {
+    const auto read = [&](const char* name) {
+      std::string word;
+      std::ifstream(device->path() / name) >> word;
+      return word;
+    };
+    if (read("idVendor") == "3251" && read("idProduct") == "1930") return read("busnum") + ":" + read("devnum");
+  }
+  return {};
+}
+
 class Adapted : public Source {
  public:
-  explicit Adapted(const rospider_camera_adapter& adapter) : adapter_(adapter) {
+  Adapted(const rospider_camera_adapter& adapter, std::string usb_devices)
+      : adapter_(adapter), usb_devices_(std::move(usb_devices)), place_(plugged_in(usb_devices_)) {
     Error text{};
     rospider_camera_lens lens{};
     check(adapter_.open(&camera_, &lens, text.data()), text);
@@ -56,7 +77,12 @@ class Adapted : public Source {
     Error text{};
     rospider_camera_set got{};
     const auto result = adapter_.next_set(camera_, static_cast<int32_t>(seconds * 1000), &got, text.data());
-    if (result == ROSPIDER_CAMERA_NOTHING_YET) return nullptr;
+    if (result == ROSPIDER_CAMERA_NOTHING_YET) {
+      // The library waits in silence for a device that is no more. The kernel knows.
+      if (!place_.empty() && plugged_in(usb_devices_) != place_)
+        throw SourceError(error::sensor_missing, "The camera was unplugged");
+      return nullptr;
+    }
     check(result, text);
     auto set = std::make_shared<PictureSet>();
     set->taken = got.taken;
@@ -74,14 +100,15 @@ class Adapted : public Source {
 
  private:
   const rospider_camera_adapter& adapter_;
+  std::string usb_devices_, place_;
   rospider_camera* camera_ = nullptr;
   Lens lens_;
 };
 
 }  // namespace
 
-std::unique_ptr<Source> open_aurora930(const std::string& library_folder) {
-  return std::make_unique<Adapted>(load(library_folder));
+std::unique_ptr<Source> open_aurora930(const std::string& library_folder, const std::string& usb_devices) {
+  return std::make_unique<Adapted>(load(library_folder), usb_devices);
 }
 
 }  // namespace rospider::camera

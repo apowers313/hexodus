@@ -2,9 +2,9 @@
 
 This document describes the web page that a small robot serves from its own computer on a home
 network, in enough detail to draw and build its screens. With the page the owner sees the robot's
-state and sensors, drives it, moves the limb, takes pictures and keeps recordings, changes
+state and sensors, drives it, moves the arm, takes pictures and keeps recordings, changes
 settings, sees faults, and stops it at once. The first robot is a six-legged walker: 18 leg
-servos, a limb of 6 servos that carries a gripper and a depth camera, a lidar, a tilt sensor, a
+servos, an arm of 6 servos that carries a gripper and a depth camera, a lidar, a tilt sensor, a
 battery, two buttons, a small display and a buzzer, on a Jetson Nano computer. The same interface
 must later serve other robots and other computer boards without being rewritten. It is for browsers on
 a computer: current Chrome, Edge, Firefox and Safari, a window at least 1024 pixels wide, mouse and
@@ -70,9 +70,9 @@ connected at once, and sometimes a program or an AI assistant as well.
 
 | Who | Computer and place | Wants | May do |
 |---|---|---|---|
-| The owner | laptop or desktop, often with a terminal beside the page; at home, sometimes outdoors with no internet | see, drive, move the limb, take pictures, keep recordings, find out why something failed, stop | everything the page offers. Limits are changed only in the robot's settings file |
+| The owner | laptop or desktop, often with a terminal beside the page; at home, sometimes outdoors with no internet | see, drive, move the arm, take pictures, keep recordings, find out why something failed, stop | everything the page offers. Limits are changed only in the robot's settings file |
 | The owner's program | connects with the program key | move the robot and read sensors in a few lines | take control when it is free, move within limits, Stop. Not: take control from another, clear a stop, turn off the motors |
-| The AI assistant | connects with its own key | a few clear tools with honest answers | only while the owner allows it: stand up, walk, lie down. Pictures and Stop at any time. Not: move the limb, clear a stop, turn off the motors, change anything |
+| The AI assistant | connects with its own key | a few clear tools with honest answers | only while the owner allows it: stand up, walk, lie down. Pictures and Stop at any time. Not: move the arm, clear a stop, turn off the motors, change anything |
 | Bystander | is called to the computer when something goes wrong, or stands at the robot | make it stop | Stop on a page that is signed in; the power switch otherwise, and the robot drops |
 
 The page must also work with a keyboard alone, with a switch or head pointer, with a screen reader, with a tremor, for
@@ -88,7 +88,7 @@ What follows from this (judgment):
   pressed within 2 seconds by five people out of five.
 - The same pages serve driving and developing: each object ends with a "Developer details" section.
 
-The jobs, in the order of how often they happen: check the robot's state; drive it; move the limb
+The jobs, in the order of how often they happen: check the robot's state; drive it; move the arm
 and gripper; take a picture or keep a recording and fetch it later; look at what is around the
 robot; deal with a fault and find its cause; change a value and try again; watch a program or the
 assistant work; set the robot up; add a sensor. Stop is not a job among these; it is available
@@ -101,26 +101,26 @@ during all of them.
 | Point | What the stack says | Effect here |
 |---|---|---|
 | Names of the stopping actions | Stop, Lie down, Turn off motors | button labels |
-| What Stop does | Body and limb come to rest (about 0.2 s by calculation), lifted feet go down, all servos hold. From every signed-in page, always, no control needed, no confirmation. Latched until it is cleared on a page; clearing moves nothing and gives control to the page that cleared. Stop ends the present control | "Clear stop", one click |
-| After a Stop on a page | The robot does not lie down merely because nothing is in control. Only heat or low battery may lie it down, after 5 s of sound | Section 12.8: Stop is also how to leave the robot standing |
+| What Stop does | Body and arm come to rest (about 0.2 s by calculation), lifted feet go down, all servos hold. From every signed-in page, always, no control needed, no confirmation. Latched until it is cleared on a page; clearing moves nothing and gives control to the page that cleared. Stop ends the present control | "Clear stop", one click |
+| After a Stop on a page | The robot does not lie down merely because nothing is in control. Only heat or low battery may lie it down, after 5 s of beeps | Section 12.8: Stop is also how to leave the robot standing |
 | The robot's own button | Stops the robot. It is small and out of reach on a robot that moves. A stop made with it is cleared like any other | "Stopped at the robot" |
-| Lie down | Sounds, lowers the belly, rests the limb, lets go. From whatever is in control, or the robot itself; from any page when nothing is in control or after a Stop, which stays in force | Section 11.1 |
-| Turn off motors | All motors, or those of one leg or the limb, let go at once; with all of them the robot drops. From a signed-in page only, after a confirmation, when the robot is stopped, at rest and level. Not a program or the assistant. The robot never chooses it while it stands | The banner after Stop |
+| Lie down | Beeps unless a page asked, lowers the belly, rests the arm, lets go. From whatever is in control, or the robot itself; from any page when nothing is in control or after a Stop, which stays in force | Section 11.1 |
+| Turn off motors | All motors, or those of one leg or the arm, let go at once; with all of them the robot drops. From a signed-in page only, after a confirmation, when the robot is stopped, at rest and level. Not a program or the assistant. The robot never chooses it while it stands | The banner after Stop |
 | Lost client | A command is valid for 0.5 s. Then the robot stands still with all feet down, control ends, nothing is latched. While it stands, control also ends after 3 s without any message, when its page is hidden, and 5 minutes after its last command. The page sends a small message ten times a second to hold control while the robot stands; while the robot stands up, 0.5 s without it halts the robot where it is. A returning client gets nothing back | Section 12.1 |
-| Nothing in control | Motors on with nothing in control for 10 s, and no Stop from a page: sound for 2 s, then lie down | A countdown on every page |
+| Nothing in control | Motors on with nothing in control for 10 s, and no Stop from a page: beeps for 2 s, then lie down | A countdown on every page |
 | Taking control | A page takes free control as part of standing up, "Keep standing" and "Clear stop", and may take it from anything else; the robot stands still first. Every client sees what is in control, since when, and why the last one lost it. The requirements ask that every page shows a change within 1 s | Sections 11.4 and 12.5 |
 | Allowing motion | Holding control moves nothing by itself; a separate request (`arm`) allows motion. It reads all joints first and is refused, with the joint named, if one does not answer | The page never shows this word. It sends the request together with taking control when the robot stands, and with standing up when it lies (judgment). "On a stand" travels with it (section 11.7) |
 | Programs | All programs of the owner sign in with one program key. A program may take control when it is free, never from another; it may Stop; it may not clear a stop, turn off the motors or allow the assistant | Section 12.7 |
-| Assistant | Connects with a key of its own that can do nothing else. Motion only after the owner has allowed it on a page, for 10 minutes. The permission ends on Stop, when a page takes control, when the robot has lain down, and 3 s after the last visible page is gone. Its tools: read the state, take a picture, read distances around, ask for control (the question waits up to 60 s), walk for at most 10 s after a sound, stand up or lie down, give control back, Stop. No tool moves the limb, clears a stop, turns off the motors or changes a setting | Section 12.6 |
+| Assistant | Connects with a key of its own that can do nothing else. Motion only after the owner has allowed it on a page, for 10 minutes. The permission ends on Stop, when a page takes control, when the robot has lain down, and 3 s after the last visible page is gone. Its tools: read the state, take a picture, read distances around, ask for control (the question waits up to 60 s), walk for at most 10 s after a sound, stand up or lie down, give control back, Stop. No tool moves the arm, clears a stop, turns off the motors or changes a setting | Section 12.6 |
 | Handheld controller | In the stack's first release it is shown and does not drive | Never in control in this design |
-| Rules the robot follows by itself | Section 12 lists them with their numbers: servo heat (70 and 80 C; 55 and 65 C for the four servos at the end of the limb), battery (10.0 and 9.6 V, judged over 10 s), a servo or the walking program gone silent, a joint that does not follow, tilt past 35 degrees. While it is tilted, the robot refuses to clear the stop, to lie down on request and to turn off the motors | Sections 11.3, 12.3 and 12.4 |
+| Rules the robot follows by itself | Section 12 lists them with their numbers: servo heat (70 and 80 C; 55 and 65 C for the four servos at the end of the arm), battery (10.0 and 9.6 V, judged over 10 s), a servo or the walking program gone silent, a joint that does not follow, tilt past 35 degrees. While it is tilted, the robot refuses to clear the stop, to lie down on request and to turn off the motors | Sections 11.3, 12.3 and 12.4 |
 | Old data | A value older than 3 of its periods is marked; older than 10 it is replaced by "no data". The safety program's state reaches the page 10 times a second. A control board silent for 0.25 s gives the state "not known", never the last good state | Sections 11.6 and 12.1 |
 | Pictures | Fetched one at a time on a connection of their own: the page asks for the next picture and gets the newest. All viewers share one JPEG. The camera is told to stop 30 s after the last request | Pictures can never delay state or Stop; a slow viewer delays nobody |
 | Recorder | Records small data (state, joints, temperatures, voltage, tilt, scans; no pictures) while a servo holds and for one minute afterward, events always, in a ring of 4 GB, about 11 hours of standing and walking. After a fault the last 10 minutes are set aside. The last stops are kept with their source and reason | Section 9.9; "why did it stop" is in the log |
 | Access | A fresh robot answers only SSH. A setup file on the card, filled in when the card is written, gives Wi-Fi and SSH keys, switches the page on and sets the password; the robot erases the passwords from it. The page is then one HTTPS port with a certificate the robot made; the browser warns until the owner installs it. Plain HTTP is not offered. One password, no user names, no roles. A browser stays signed in for 90 days after its last use. Changing the password signs out all others; forgotten, it is set again with the setup file | Sections 9.12 to 9.14 |
 | Settings | One file that the owner edits, read at start. A file with a mistake is refused, the last good settings stay in use, the robot does not move until it is corrected, and the page names the line. Limits can only be made tighter than the robot's own file, and no limit is changed by a web request | Limits are shown read-only, with where they are set; a mistake in the file is a Caution with its line |
 | System check, logs, updates | The robot checks itself at every start and when the page asks. The page can fetch the logs, install a newer signed release, go back to the one before, restart the robot's programs, and shut the computer down; the last four only while every motor is off, or the servo supply is off | Sections 9.2 and 9.12 |
-| Joint ranges | Built into the release. A guided calibration on the page (robot on a stand, stopped, motors off, joints turned by hand) can make them tighter, for repairs. The robot moves without it | The page never calls it a missing step |
+| Joint ranges | Built into the release. Nobody sets a joint by hand | The page offers no calibration of joints |
 | The robot's own devices | Buzzer: sound before motion that no page commanded. Display: state and address | The address the owner types; section 3.2 asks for more |
 | Lidar | Blind from 120 to 240 degrees, behind the robot. The robot does not see table edges, stairs or low things | The lidar picture shows the blind spot and says what it can't see |
 | Servo supply | A board fed from USB alone is reported as "servo supply off", not as an empty battery | "Servo power off", a state of its own |
@@ -146,7 +146,7 @@ what the stack offers. Point 2 is met by `lie_down_in` in the state.
     or out of a doorway before it lies down.
 8. What the Stop button on the robot can still do when the safety program itself is not running.
 9. The display reading "Web page: off" until the page is switched on, never a bare address.
-10. Motors on for the limb alone while the legs stay off, so that the camera can be aimed with the
+10. Motors on for the arm alone while the legs stay off, so that the camera can be aimed with the
     robot lying on a desk.
 11. A bounded move ("walk 3 steps", at most 10 s) that the robot's web program carries out by
     itself, as the assistant's walking tool does, so that a step does not depend on the timing of
@@ -161,7 +161,7 @@ drawn twice, and marks each screen with its step.
 
 | Step | Screens |
 |---|---|
-| 1, with the stack's first release | the frame (bar, Stop, banner); sign-in, Password and access; Home; Robot details with system check, calibration, update, log download and shutting down; Drive; Camera; Limb; Legs and the servo list; Servo; Lidar; Faults; Log; Settings, read-only |
+| 1, with the stack's first release | the frame (bar, Stop, banner); sign-in, Password and access; Home; Robot details with system check, update, log download and shutting down; Drive; Camera; Arm; Legs and the servo list; Servo; Lidar; Faults; Log; Settings, read-only |
 | 2 | Pictures and recordings kept on the robot; changing settings; the list of programs. Charts read the robot's own record from this step on; in step 1 a chart shows what the page has received since it was opened, and says so |
 | Later | section 16 |
 
@@ -187,9 +187,9 @@ it does; the outcome is told right under it, in the bar and the banner. A failed
 other words ("Robot may still be moving"), and has a color, a shape and a sound of its own (judgment).
 
 **3. Three stopping actions, because on a walking robot cutting power is a hazard and standing still
-is not rest.** A servo without holding force turns freely, so the body drops and the limb falls with
+is not rest.** A servo without holding force turns freely, so the body drops and the arm falls with
 the camera; servos warm while the robot only stands and let go by themselves at 85 C (70 C at the
-end of the limb) (the maker's document, confirmed; never seen on this robot). Spot's tablet app has
+end of the arm) (the maker's document, confirmed; never seen on this robot). Spot's tablet app has
 two steps: the first STOP suspends motion, the button then reads CUT POWER (confirmed). Limit:
 Spot's browser console has a single STOP that takes power from the motors, and none of the
 products looked at shows three stop controls. Three is our design and must be tested with strangers. The one
@@ -353,13 +353,13 @@ sunlight are tests by name.
 | 4 | How many stopping actions, and their names | Two; or three, with different names | Three, named as in the stack |
 | 5 | Silence before the robot stops | 0.3 s; or 0.5 s | 0.5 s, the stack's |
 | 6 | What Spot does on a lost link | Sits after 3 s, motors off after 8 s (a 2019 guide); or halts, then sits and powers off after 9 s (current) | The current figure. Our 10 s is in line with it |
-| 7 | One control right or two | One for walking and one for limb and gripper; or one | One, held whole |
+| 7 | One control right or two | One for walking and one for arm and gripper; or one | One, held whole |
 | 8 | A lock switch on motion controls besides control itself | Both | No lock switch. Control comes with standing up (principle 6) |
 | 9 | A "click to start, click to stop" mode | Offer it for people who cannot hold; or never offer it | Not offered. Steps, and a bounded run of steps, serve a person who cannot hold. Reasons: in the Stretch interface a click-to-start command overrode the robot's contact protection, and most errors in the study came in the continuous modes |
 | 10 | Limit the speed when the link is weak | Yes, from 150 to 200 ms; but the 170 ms figure is from a simulated car, and at a walking speed of 48 mm/s, 200 ms is 10 mm of travel | Show the delay when it is not normal. No speed limit from delay. Moving while pressed switches off only when commands would arrive older than 0.5 s, because the robot discards those anyway |
 | 11 | Is an on-screen stick a poor input | The worst of four in one phone game study from 2013 with 12 players | Unproven. Arrows and dragging on the lidar picture are both offered |
 | 12 | Click a goal and let the robot walk there | Common in other products; but the numbers cited are for steering along a drawn arc, which needs no planner | Dragging to steer now. Click-to-go waits until obstacle avoidance exists |
-| 13 | Limb: goals or joints first | Pick a goal in the picture (6.2 against 3.1 to 3.7 objects grasped); or named poses, then joints | Named poses and joints first. Goal picking needs a motion planner |
+| 13 | Arm: goals or joints first | Pick a goal in the picture (6.2 against 3.1 to 3.7 objects grasped); or named poses, then joints | Named poses and joints first. Goal picking needs a motion planner |
 | 14 | Component library | React Aria Components (unstyled); or Mantine | React Aria Components (section 14) |
 | 15 | Where a setting lives | On its object; or on a settings page | Both: the value lives on its object, and a settings index lists every setting and opens it in place |
 | 16 | Light or dark | Apple: no switch inside the app. QGroundControl and a usability study: let people choose | Follow the system; offer Auto, Light and Dark; one "More contrast" look that the system setting switches on and that a person in the sun can switch on by hand in Settings, This computer |
@@ -383,8 +383,8 @@ Things with a page of their own:
 | Home | robot | the whole machine; a second page is "Robot details" |
 | Legs | legged base | the six legs as the unit that carries the robot; on a wheeled robot the same kind is shown as "Wheels" |
 | Leg: Left front, Left middle, Left rear, Right front, Right middle, Right rear | joint group | named by where it sits |
-| Limb | manipulator | the six-servo limb on top |
-| Gripper | gripper | a section of the Limb page, and a page of its own |
+| Arm | manipulator | the six-servo arm on top |
+| Gripper | gripper | a section of the Arm page, and a page of its own |
 | Servo 7 (left front knee) | joint servo | always the number and the joint name together |
 | Camera | camera | |
 | Lidar | range scanner | |
@@ -425,12 +425,12 @@ value and no mark.
 | Robot | 1 | the state in the bar, section 11.2 | Stand up, Lie down, Drive, Take control, Restart programs, Shut down |
 | Legs | 1 | Motors off, Standing, Walking | Stand up, Lie down, Set body height, Tilt the body, Level, Change walking style. Walking itself is on Drive only |
 | Leg | 6 | Motors off | Turn off motors, this leg only (while stopped) |
-| Limb | 1 | Motors off, a named pose, Moving | Go to a pose, Move a joint; Turn off motors, the limb only (while stopped) |
+| Arm | 1 | Motors off, a named pose, Moving | Go to a pose, Move a joint; Turn off motors, the arm only (while stopped) |
 | Gripper | 1 | Open, Closed, Holding something, Moving | Open, Close, Set opening |
-| Servo | 24 | Motor off | limb and gripper only: Move by a step within limits |
+| Servo | 24 | Motor off | arm and gripper only: Move by a step within limits |
 | Camera | 1 | Live, Paused, No video | choose the pictures to show (color, depth, and what else the camera offers), Take picture, Restart camera |
 | Lidar | 1 | Live, Paused, No data | none |
-| Tilt sensor | 1 | none | Calibrate (guided) |
+| Tilt sensor | 1 | none | Set level, in Settings, for repairs |
 | Battery | 1 | Low, Empty | none; its alarm levels are limits |
 | Computer | 1 | Hot, Storage almost full, Updating | Check system, Download logs, Update (guided), Go back |
 | Network | 1 | Strong, Weak | none; it is set with the setup file or over SSH |
@@ -452,7 +452,7 @@ data it uses, how it is calculated, and how old it is.
 | Robot | state; battery; connection; active faults; who is in control; the last stop with its source and reason; recording; name; address; model; software version; time since start |
 | Legs | temperature of the warmest servo; standing or lying; body height; speed now and speed limit; walking style |
 | Leg | place on the body; temperature of its warmest servo; foot position |
-| Limb | pose or joint angles; its warmest servo; what the gripper holds |
+| Arm | pose or joint angles; its warmest servo; what the gripper holds |
 | Gripper | opening in percent and millimeters; its limit |
 | Servo | number; joint; temperature, its limit and its age; voltage; position, labeled commanded or measured; joint limits; motor on or off |
 | Camera | frames per second, measured; live picture; which pictures it offers; age of the last picture; where it points |
@@ -474,13 +474,13 @@ show at once.
 
 ### 6.4 Relationships
 
-- The robot has legs, a limb, sensors, a battery, a computer, a network and programs.
-- Legs has six legs; a leg has three servos. The limb has five joint servos and carries the
+- The robot has legs, an arm, sensors, a battery, a computer, a network and programs.
+- Legs has six legs; a leg has three servos. The arm has five joint servos and carries the
   gripper (one servo) and the camera. 18 and 6 servos make 24.
-- The camera is mounted on the limb: moving the limb changes what the camera sees. The Limb page
-  shows the camera's tile; the Camera page shows the limb's row and its pose buttons.
+- The camera is mounted on the arm: moving the arm changes what the camera sees. The Arm page
+  shows the camera's tile; the Camera page shows the arm's row and its pose buttons.
 - A movement is commanded by the one in control, is checked by the safety program, and moves one
-  or more of legs, limb and gripper.
+  or more of legs, arm and gripper.
 - In control is one computer, one program, or the assistant; or nothing.
 - A fault is about exactly one part, or about the robot as a whole; it may have ended one
   movement, and it links to the stretch of recording the robot set aside for it.
@@ -501,12 +501,12 @@ There is one owner and one password. Every signed-in page can do everything in t
 | Take control when it is free | yes, as part of "Hold to stand up", "Keep standing" and "Clear stop" | yes | only while the owner allows it |
 | Take control from another | yes, one click; the robot stands still first | no | no |
 | Stand up, walk | while in control | while in control | while in control; a walk lasts at most 10 s a call |
-| Limb, gripper, body height and tilt | while in control | while in control | no |
+| Arm, gripper, body height and tilt | while in control | while in control | no |
 | Lie down | while in control, when nothing is in control, and after a Stop | while in control | while in control |
 | Clear stop; turn off motors | yes | no | no |
 | Allow the assistant | yes | no | no |
 | Recordings and pictures on the robot | yes | keep and download | no |
-| Password, program key, updates, system check, calibration; settings in step 2 | yes, all but limits | no | no |
+| Password, program key, updates, system check, set level; settings in step 2 | yes, all but limits | no | no |
 
 Pictures, recordings and clearing a stop need no control; only motion does.
 
@@ -517,7 +517,7 @@ Four views, designed once per kind and used everywhere:
 - **Row**: name, one value, and a mark if something is wrong. Used in lists and in the parts list on
   Home. On the body drawing a part is its name and, if something is wrong, the mark.
 - **Tile**: the live view of an object at a small size, used where one object is shown beside
-  another: the camera on the Limb page, the corner of Drive.
+  another: the camera on the Arm page, the corner of Drive.
 - **Page**: the object's own page. Sections in this order, each shown only when it holds
   something:
   1. **Now**: the live view and the main values.
@@ -638,15 +638,17 @@ that people do not learn to ignore the place. It shows one thing, the highest of
 - **Home is the robot.** From Home every part is one click away, on the drawing or in the list.
   From a part, its related objects are one click away as rows.
 - **Fixed entries**, in this order: Home, Drive, then the parts the robot's description marks as
-  main (here Camera, Limb, Legs, Lidar), then Media, Faults, Log, Settings. A robot with no limb
-  has no Limb entry.
+  main (here Camera, Arm, Legs, Lidar), then Media, Faults, Log, Settings. A robot with no arm
+  has no Arm entry.
   They stand in a rail at the left.
 - **Every object has its own address** (for example `/legs/left-front/servo-7`), so the browser's
-  back button works, a page can be bookmarked, and a fault can link to its part.
+  back button works, a page can be bookmarked, and a fault can link to its part. Choosing one servo after
+  the other on Legs is no step: Back leaves the screen. Back also closes an open pop-over and lets go of
+  what is pressed.
 - **Nothing the page links to takes the user off the page.** Help and the guide open in a sheet
   inside the page; downloads start without leaving it. Leaving the page costs control (section
   12.8).
-- **Guided procedures** (calibrate, update) start from the
+- **Guided procedures** (update) start from the
   object they change and show all their steps at once. The button of a later step is dimmed until
   the earlier one is done.
 - **Changing screens never moves the robot and never gives or takes control.** Leaving Drive while
@@ -677,6 +679,12 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 - **The body is the center of the screen**: a flat top-down drawing made from the positions in the
   robot's description. Every part is a real button, so it works with a screen reader. A part with
   a fault carries the mark of its level; nothing else is written on it.
+- **"Temperatures" above the drawing** shows every servo in the color of its temperature, from blue (20 C)
+  over yellow to red (80 C), with the number beside it. The arm lies below the body as a row of its servos.
+  From the first limit on, the number stands on the yellow diamond of a Caution, from the second on the red
+  triangle of a Warning, so nobody has to tell colors apart. "?" with a dashed outline means that there is no
+  fresh value. The scale below has both pairs of limits marked and says what happens there. The choice
+  stays until the page is closed.
 - **One card shows the action that works now**, never a list of steps:
 
 | The robot | The card |
@@ -689,7 +697,7 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 | stopped, banner closed | "Clear stop" |
 | stopped, banner open; no connection | no card: the banner has the actions |
 
-- **The parts list** has one value a row and no "OK": Legs "58 C" (the warmest servo), Limb "Rest",
+- **The parts list** has one value a row and no "OK": Legs "58 C" (the warmest servo), Arm "Rest",
   Camera "11 fps", Lidar "0.42 m ahead", Tilt "2 deg", Battery "11.4 V", Computer "61 C", Network
   "Strong". Limits are in each explanation: "Walking stops at 10.0 V."
 - Below it: "Faults" ("1 active"; else how many "since this page opened", because the page knows no others), "Robot details", and "Recent activity", the last
@@ -737,7 +745,7 @@ On for 1 h 12 min                            | Nothing in control 10 s    Lies d
 - "Check system" lists every device, setting, port and version with pass or fail and what to do. The
   robot does the same check at every start; the last result stands there with its time.
 - "Restart programs" is shown only while every motor is off, or the servo supply is off. A changed settings file
-  or a new calibration counts from then on.
+  or a new level counts from then on.
 - "Shut down..." is shown under the same condition. When it is done the page says "Computer is off. Now
   use the power switch." Shutting down only lowers the drain on the battery.
 
@@ -762,15 +770,16 @@ controls under them, all without scrolling in a window of 1024 by 700.
   stand up" or "Take control". Nobody has to leave Drive to make the robot stand. The arrows never
   take control by themselves.
 - **The camera picture** carries the predicted path on the floor and no figures while it is
-  healthy. A stalled picture gets a plain dark overlay: "Video paused. Last image 3 s ago." with
-  "Restart camera"; after 10 s "No video". While it is paused only single steps are possible.
+  healthy. A stalled picture gets a plain dark overlay: "Video paused. Last image 3 s ago." with "Trying
+  again by itself..."; after 10 s "No video" with the reason. There is nothing to click: the page asks
+  again every second, and takes a new connection when one stays silent for 3 s (section 12.2). While it is paused only single steps are possible.
 - **The lidar picture** shows the robot, rings at 1 m and 2 m, the predicted path and the hatched
   "Blind spot" behind the robot. Under it stands "Lidar can't see stairs or low
   objects."
 - **Backward** is possible at the Slow speed or by steps only. The picture then says "No view behind
   the robot".
-- **"Hold to lower camera"** appears only when the limb's pose does not show the floor ahead. The
-  limb moves only while it is pressed.
+- **"Hold to lower camera"** appears only when the arm's pose does not show the floor ahead. The
+  arm moves only while it is pressed.
 - **Keyboard control** is a switch. When on: "WASD to move, Q and E to turn, Esc to
   stop". It goes off when the page loses focus.
 - **Speed** (Slow, Normal, Fast) is a choice of the moment, not a stored setting. Body height and
@@ -792,7 +801,7 @@ Purpose: watch, choose which pictures to see, take a picture, see where the came
 -----------------------------------------------------
  [Take picture]
 -----------------------------------------------------
- Limb   Lowered                                    >
+ Arm   Lowered                                    >
  {Lowered}  {Look at gripper}  {Rest}
 -----------------------------------------------------
  Last pictures   14:07  14:02  13:55               >
@@ -810,20 +819,25 @@ The picture fills the main pane, and the side pane holds the rest.
 - The depth scale runs from dark (near) to light (far), with no red, and is labeled at both ends.
   The exact distance at a point is fetched when the user clicks it; with keys, the arrow keys move
   the measuring point.
-- The pose buttons are the limb's, under the limb's names. They are absent while the motors are off.
-- Step 1: Take picture saves the picture to the computer that pressed it. Step 2: it is also kept
+- The pose buttons are the arm's, under the arm's names. They are absent while the motors are off.
+- Take picture gives a file at once, in the downloads of the browser. The picture and the name of the file
+  appear under the button, with a link to Media, where the browser keeps a copy. Without a live picture, or
+  when the copy cannot be kept, the page says so.
+- Color and depth are asked for apart, depth at most 5 times a second, and once a second when only the
+  distance at the center is shown: a depth picture has half a megabyte, and would fill the Wi-Fi.
+- Step 2: a picture is also kept
   on the robot and appears under "Last pictures".
 - Developer details give the picture rate at three points: made by the camera, received by the
   web program, drawn by this page.
 
-### 9.5 Limb
+### 9.5 Arm
 
 Purpose: named poses first, the gripper second, joint by joint third. The camera's tile is on the
 same page, because the camera shows what the gripper reaches for.
 
 ```
 -----------------------------------------------------
- Limb
+ Arm
  (side drawing; each joint is a button)
 -----------------------------------------------------
  (o) Continuous   ( ) Step
@@ -851,7 +865,7 @@ same page, because the camera shows what the gripper reaches for.
 The drawing, poses and gripper are in the main pane, and the camera tile and the joints in the side
 pane, all on screen together.
 
-- A pose button moves the limb only while it is pressed, and the drawing shows where it will end
+- A pose button moves the arm only while it is pressed, and the drawing shows where it will end
   up. In "Step" one click on a pose moves a bounded part of the way, and one click on a joint button
   moves it 2 degrees. The choice applies to the whole page.
 - Each joint has two buttons named by direction, with the words from the robot's description.
@@ -861,7 +875,7 @@ pane, all on screen together.
 - A joint that is blocked is named: "Elbow is blocked. Something may be pressing against it." A gripper that
   closed on something is not blocked: its state reads "Holding something".
 - "Turn off motors..." on this page and on a leg's page concerns that part only, and the dialog says
-  so: "Turn off the limb's motors? The limb will fall." It frees a caught part without dropping the
+  so: "Turn off the arm's motors? The arm will fall." It frees a caught part without dropping the
   whole robot.
 
 ### 9.6 Legs, and the list of servos
@@ -882,6 +896,8 @@ SERVOS   Show: legs v   Sort: nearest its limit v
  ...  18 rows; 24 with "Show: all"
 ```
 
+- A click on a servo in the drawing selects that servo; the one under the mouse is outlined. The keyboard
+  selects a leg, and shows its faulty or middle servo.
 - One list answers "which servo is warm, slow or silent" without opening 24 pages. It sorts by
   any column and opens a servo on a click on its name.
 - Walking is on Drive only. Standing up and lying down are here because they are the legs' own.
@@ -904,7 +920,7 @@ SERVOS   Show: legs v   Sort: nearest its limit v
 A chart first asks the robot for what its record holds, then goes live, and says so in its
 explanation. It is not empty after a reload, and the rise that caused a fault is on it.
 
-A servo of the limb or the gripper also has "Move" with its two direction buttons. The joints of a leg
+A servo of the arm or the gripper also has "Move" with its two direction buttons. The joints of a leg
 move only by walking.
 
 ### 9.8 Lidar
@@ -1014,13 +1030,13 @@ events. Opened from an object, it is filtered to it.
 -----------------------------------------------------
  Log   Show: all v    Part: all v    Today v
  Left front knee overheated, lay down               14:06:02 >
- Limb can't reach 31 cm                             14:03:12 >
+ Arm can't reach 31 cm                             14:03:12 >
  Stopped from laptop                                14:02:07 >
  Laptop took control                                14:01:40 >
  Walked forward 1.2 m                               14:01:10 >
 -----------------------------------------------------
  (one entry, opened as a sheet)
- Limb can't reach 31 cm                    14:03:12
+ Arm can't reach 31 cm                    14:03:12
  Its limit is 28 cm.
  From   Laptop
  Developer details >
@@ -1044,7 +1060,7 @@ Password and access                          > |  5 to 30. Default 15.
 Robot                 name, units            > |  Restarts the camera.
 Limits                                       > |
 Legs                                         > | [Apply]   [Reset]
-Limb                                         > |
+Arm                                         > |
 Camera                                       > |
 Network                                      > |
 Computer              check, updates, logs   > |
@@ -1149,7 +1165,7 @@ nervous double click does nothing. Section 11.3 has every text.
   STOP pressed while the stop is being cleared wins.
 - **"Hold to lie down"** works from a stop. The stop stays in force afterward.
 - **"Turn off motors..."** is set apart, as red text. It opens a dialog: "Turn off motors? The robot
-  will drop to the floor and the limb will fall. Use this only if something is caught." with "Cancel"
+  will drop to the floor and the arm will fall. Use this only if something is caught." with "Cancel"
   and "Turn off motors". STOP stays reachable. The dialog closes if the robot's state changes, and
   its red button is dead for the first half second.
 - **Only actions that work now are shown.** Lying: "Clear stop". Tilted: none until the robot is
@@ -1188,15 +1204,15 @@ part with its value, and a mark on whatever is wrong.
 
 Two holds, plus the driving, without leaving the screen.
 
-**5. Move the limb and pick something up.**
-1. Limb, robot standing. Press "Reach forward" until the drawing and the limb arrive, or move
+**5. Move the arm and pick something up.**
+1. Arm, robot standing. Press "Reach forward" until the drawing and the arm arrive, or move
    joints step by step.
 2. The camera tile on the same page shows what the gripper is reaching for.
 3. Press "Close". It ends closed, or when it no longer follows: "Holding something".
 4. Press "Carry".
 
 **6. Take a picture, keep a recording, fetch them later** (step 2 for all but the first line).
-1. Camera, "Take picture": "Picture saved".
+1. Camera, "Take picture": the browser downloads the file, and the page shows it.
 2. Something odd just happened: Media, "Save last 10 minutes". Or, before a trial, "Start
    recording"; the time runs in the bar; "Add marker" when it matters; "End recording".
 3. Later: Media, tick the rows, "Download".
@@ -1251,7 +1267,7 @@ the assistant's tools and in the documentation. Section 11.8 has the rules for e
 | | Stop | Lie down | Turn off motors |
 |---|---|---|---|
 | Button | **STOP** | **Hold to lie down** | **Turn off motors...** |
-| The robot | body and limb come to rest; lifted feet are set down; then everything holds | sounds, lowers the belly to the floor, rests the limb, then switches the motors off | switches every motor off at once; the body drops and the limb falls |
+| The robot | body and arm come to rest; lifted feet are set down; then everything holds | lowers the belly to the floor, rests the arm, then switches the motors off | switches every motor off at once; the body drops and the arm falls |
 | When to use | anything unexpected; before touching the robot; to leave it standing while looking away | end of a session; low battery; warm servo | something is caught |
 | How | one press, never a question | hold for one second; Stop interrupts it | only while stopped, at rest and level; one click and a dialog |
 | From where | every signed-in page; a program; the assistant; the button on the robot | the page in control, any page when nothing is in control or after a stop; a program or the assistant in control; the robot by itself | a signed-in page; never a program or the assistant |
@@ -1273,7 +1289,7 @@ values.
 | "Motors off" | open ring | on its belly; all servos released; joints move freely | Hold to stand up |
 | "Standing up...", "Lying down..." | arrowhead | carrying out a stored motion. Lying down runs to its end; standing up halts when the page is gone | Stop |
 | "Standing" | filled dot | motors on, no motion | move it; Hold to lie down |
-| "Walking forward", "Turning left", "Moving the limb" | arrowhead | carrying out a command | let go; Cancel a run of steps; Stop |
+| "Walking forward", "Turning left", "Moving the arm" | arrowhead | carrying out a command | let go; Cancel a run of steps; Stop |
 | "Sending stop...", "Stopping..." | spinner | not confirmed yet; coming to rest | wait a moment |
 | "Stopped" | eight-sided sign | motors as they were; every motion refused | the banner, section 11.3 |
 | "Cooling down" | clock | lying, motors off, after a servo overheated | wait |
@@ -1392,11 +1408,11 @@ events are shown in the computer's own time.
 | Battery under 9.6 V | "Charge the battery". "The robot lay down to protect it." In the details: "Do not charge a pack that reads below 9 V." |
 | Servo warm | "Left front knee is warm (71 C). Let it cool before walking." |
 | Servo hot, a leg | "Left front knee overheated". "The robot lay down to protect it. You can stand up again in about 6 minutes." With a progress bar, "71 C, ready at 65 C". If a stop is also in force: "The robot is also stopped." [Clear stop] |
-| Servo hot, the end of the limb | "Wrist motor overheated (66 C). The limb is resting." |
+| Servo hot, the end of the arm | "Wrist motor overheated (66 C). The arm is resting." |
 | The same fault a third time in an hour | in its details: "Third time in an hour. Turn off the robot and check the leg." |
-| Another servo than the one calibrated | "Left front knee has another servo". "The robot moves all the same. Calibrate again for exact angles." [Calibrate] |
+| Another servo than the one calibrated | "Left front knee has another servo". "The robot moves all the same, a little less exactly." [View leg] |
 | The assistant asks | "Assistant wants to move the robot". "It can stand up, walk and lie down. Its reason: 'walk to the kitchen door'" [Not now] [Allow for 10 minutes] |
-| Command refused | short note: "The limb can't reach 31 cm. Its limit is 28 cm." |
+| Command refused | short note: "The arm can't reach 31 cm. Its limit is 28 cm." |
 | A dimmed control, clicked | short note: "Set the speed to Slow to walk backward" |
 | A press that was too short | short note: "Press and hold to move"; on a "Hold to" button: "Press and hold" |
 | Shut down | dialog: "Shut down the robot's computer?" "To start it again, use the power switch." [Cancel] [Shut down]. Afterward: "Computer is off. Now use the power switch." |
@@ -1414,7 +1430,7 @@ words.
 1. One line: a verb, or a verb and a noun. Normally at most three words.
 2. Never a status, a reason, a consequence, a duration or a second line on a button. A label never
    changes to report something, except "Clearing..." and the like while the button works.
-3. "Hold to" stands only on "Hold to stand up", "Hold to lie down" and a limb move that lasts while
+3. "Hold to" stands only on "Hold to stand up", "Hold to lie down" and an arm move that lasts while
    pressed ("Hold to lower camera"). Everything else is a click.
 4. "Stop" is the label of one button and of no other. Other things end with "Cancel", "End
    recording", "Close".
@@ -1445,11 +1461,11 @@ words.
 | Clear | only in "Clear stop" |
 | Motors off | servos released, joints move freely. "Turn off motors" leads to it at once, "Lie down" gently |
 | Standing | motors on, body up, still |
-| Pose | a named position of the limb. The body has a height and a tilt |
+| Pose | a named position of the arm. The body has a height and a tilt |
 | Continuous, Step | the two ways to move |
 | Paused | a picture that has stalled. No button pauses a picture |
 | Recording | sensor data kept for a computer, never video |
-| Limb | the robot's arm with the gripper |
+| Arm | the robot's arm with the gripper |
 
 **For screen readers** every sign and short form has a spoken name: "Connection 38 ms", "Laptop is in
 control", "Walk forward". A click without a press on a "Hold to" button opens a dialog instead:
@@ -1495,6 +1511,9 @@ Times and thresholds are the stack's where it gives one, and starting values oth
   picture. With a long delay, drawing the path cut task time in one study; a display of the
   network state alone did nothing (abstract only).
 - A picture older than 1 s is shown as paused, with its age.
+- A lidar is called silent only when the robot says that it sends nothing, for more than 2 s. A gap in the
+  connection, or a page that was hidden, is no fault of the lidar.
+- A page that is hidden asks for no pictures. It has them again when it is seen.
 - Pictures travel on their own connection and are asked for one at a time, so they never stand
   in line ahead of the state or of a Stop. A page that is not in control asks for pictures at a
   slower rate, two a second as a start: the stack's budget is for one viewer.
@@ -1516,10 +1535,10 @@ state and is never shown as an empty battery.
 
 ### 12.4 Overheating servo
 
-| Level | When (leg servos; in brackets the four at the end of the limb) | The robot | The page |
+| Level | When (leg servos; in brackets the four at the end of the arm) | The robot | The page |
 |---|---|---|---|
 | Caution | 70 C (55 C) | refuses new walking | the banner "... is warm"; the leg and the Legs row marked |
-| Warning | 80 C (65 C) | sounds, lies down, motors off until 15 C cooler. For a servo of the limb alone it rests the limb first | "Cooling down" in the bar; the banner with the time left and the progress bar |
+| Warning | 80 C (65 C) | sounds, lies down, motors off until 15 C cooler. For a servo of the arm alone it rests the arm first | "Cooling down" in the bar; the banner with the time left and the progress bar |
 | No temperature from a servo for 5 s | -- | refuses walking; after 30 s lies down | a Caution; the safety rule is shown as not active |
 | A servo switched itself off | -- | stopped | "Stopped: right middle leg failed" |
 
@@ -1567,7 +1586,7 @@ state and is never shown as an empty battery.
 - "Take control" is one click, as everywhere. Later commands of the assistant are refused, and the
   refusals are in the log.
 - It may stop the robot at any time. Its permission ends on any Stop, and when the robot has lain down. It may not clear a stop, turn
-  off the motors, move the limb, change anything, or give itself control.
+  off the motors, move the arm, change anything, or give itself control.
 - It moves the robot only while at least one signed-in page is visible on some computer. Visible, not
   focused: a click into a terminal beside the page changes nothing. Three seconds after the last one
   is gone the permission ends. A visible page keeps its screen awake as long as the permission lasts.
@@ -1704,7 +1723,7 @@ What the description holds:
   the drawing, its attributes (name, unit, range, how often it is measured, the explanation), its
   actions, its settings, its developer details, and for a joint the two direction words;
 - which parts get a navigation entry;
-- the safety rules and their values; the limb's poses; walking styles; speed steps;
+- the safety rules and their values; the arm's poses; walking styles; speed steps;
 - where the robot's own Stop button is, and the physical act that switches the servo supply on;
 - which composed screens can work on this robot.
 
@@ -1721,7 +1740,7 @@ What is generated, and what is made by hand:
   number gets its value and a small chart over time; a picture gets a live tile; a distance with
   a direction is also drawn on the top-down picture; an action is a button. So a sensor of a new
   kind is useful on the day it is added.
-- Made by hand, once: one page for each kind this robot has (camera, limb, legs, servo, lidar and
+- Made by hand, once: one page for each kind this robot has (camera, arm, legs, servo, lidar and
   the others of section 9), the bar and Stop, Drive, the guided procedures.
 
 Rules the interface keeps:
@@ -1762,7 +1781,7 @@ zero changed files in the web interface for a new robot or board.
 | Speed limits that follow link delay | evidence is from cars | tried on the robot |
 | Driving with the handheld controller | the stack's first release only shows it | the stack lets it drive |
 | Maps and mapping | the Lidar page shows the live scan | mapping is fitted |
-| Saved motions, and editing walking styles | no screen needs them yet; the limb's poses stay | asked for |
+| Saved motions, and editing walking styles | no screen needs them yet; the arm's poses stay | asked for |
 | Repeating a movement from the log | it would start motion with nothing pressed | never |
 | A button that pauses the live picture | a paused picture looks like a failed camera; Take picture gives a still | never, unless asked |
 | A 3-D view of the body | serves none of the jobs of section 2, and would show commanded angles as a moving robot | a job needs it |
@@ -1773,7 +1792,7 @@ zero changed files in the web interface for a new robot or board.
 | Recording pictures | the stack's recorder keeps small data only | the stack offers it |
 | Changing limits in the page | the stack allows it only in the owner's file | never, unless the stack changes |
 | Starting and stopping programs from the page | the web program has no such rights in the stack design | the stack offers it |
-| Separate control of legs and limb | they share wire, battery and balance | a program must move the limb while the owner walks the robot |
+| Separate control of legs and arm | they share wire, battery and balance | a program must move the arm while the owner walks the robot |
 | User accounts, roles, a list of signed-in browsers, one key per program | one owner; changing the password signs out every other browser | somebody else must have access without the owner's rights |
 | Passkeys, a second sign-in factor, access without a password at home | passkeys need a trusted certificate and a fixed name; other people's devices share the home network | asked for |
 | Making the robot beep and blink to identify it | there is one robot | asked for |

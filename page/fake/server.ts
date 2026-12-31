@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { extname } from 'node:path';
 import { type WebSocket, WebSocketServer } from 'ws';
 import errors from '../../contracts/errors.json' with { type: 'json' };
-import type { CheckReport, ErrorDetail, SettingsReport, UpdateStatus } from '../src/contract/http.ts';
+import type { Calibration, CheckReport, ErrorDetail, SettingsReport, UpdateStatus } from '../src/contract/http.ts';
 import type { LiveIn } from '../src/contract/live.in.ts';
 import type { SensorIn } from '../src/contract/sensors.in.ts';
 import type { Part, SensorItem } from '../src/contract/sensors.out.ts';
@@ -33,8 +33,6 @@ class Wrong extends Error {
 const known = errors.errors as Record<string, { http: number; text: string }>;
 const textOf = (code: string) => known[code]?.text ?? code;
 
-type Joints = Record<string, { range: [number, number]; zero: number } | undefined>;
-
 export class FakeServer {
   readonly robot: FakeRobot;
   readonly http: Server;
@@ -58,11 +56,13 @@ export class FakeServer {
   /** what a check of the system finds wrong, by the name of the item */
   wrong: Record<string, [text: string, fix: string]> = {};
   stopsReceived = 0;
-  calibrated: { joints?: Joints }[] = [];
+  calibrated: Calibration[] = [];
 
   private readonly names = new Map<string, string>();
   private readonly sockets = new WebSocketServer({ noServer: true });
   private readonly ends = new AbortController();
+  private readonly sensing = new Set<WebSocket>();
+  private readonly muted = new WeakSet<WebSocket>();
   private count = 0;
 
   constructor(folder: URL, { open = false } = {}) {
@@ -116,6 +116,10 @@ export class FakeServer {
   /** Breaks every open connection. */
   cut() {
     for (const ws of this.sockets.clients) ws.terminate();
+  }
+  /** What a gap in the Wi-Fi does to pictures and scans: those connections stay open and fall silent; new ones work. */
+  muteSensors() {
+    for (const ws of this.sensing) this.muted.add(ws);
   }
   /** Another client of the robot that this process plays, such as a program, the assistant or a second computer. */
   join(kind: Client['kind'], name: string, tell: Client['tell'] = () => undefined): Client {
@@ -191,15 +195,21 @@ export class FakeServer {
 
   // ---------------------------------------------------------------- sensors
 
+  /** how many connections ask for pictures or scans */
+  get sensorConnections() {
+    return this.sensing.size;
+  }
   private sensor(ws: WebSocket, name: string) {
     const { robot } = this;
     const sensor = robot.info.sensors.find((s) => s.name === name);
     let first = true;
+    this.sensing.add(ws);
+    ws.on('close', () => this.sensing.delete(ws));
     ws.on('message', (data: Buffer) => {
       const { want, after, wait_ms = 500 } = JSON.parse(data.toString()) as SensorIn;
       const until = Date.now() + wait_ms;
       const answer = () => {
-        if (this.dark || ws.readyState !== ws.OPEN) return;
+        if (this.dark || this.muted.has(ws) || ws.readyState !== ws.OPEN) return;
         const item = sensor && robot.item(sensor);
         if (!sensor || !item) {
           ws.send(JSON.stringify({ now: robot.now, error: 'sensor_missing', message: textOf('sensor_missing') }));
@@ -356,7 +366,7 @@ export class FakeServer {
       case 'GET logs':
         return 'Log of a robot that is only a program.\n';
       case 'POST calibration': {
-        this.calibrate(body);
+        this.calibrate(body as unknown as Calibration);
         return;
       }
       case 'GET update':
@@ -386,14 +396,6 @@ export class FakeServer {
   }
   private restart() {
     const { robot } = this;
-    const measured: Joints = Object.fromEntries(this.calibrated.flatMap((b) => Object.entries(b.joints ?? {})));
-    robot.info = {
-      ...robot.info,
-      joints: robot.info.joints.map((j) => {
-        const own = measured[j.name];
-        return own ? { ...j, limits: own.range, zero: own.zero } : j;
-      }),
-    };
     robot.mistakes = [];
     robot.status = 'watching';
     this.cut();
@@ -419,19 +421,10 @@ export class FakeServer {
       this.cut();
     }, 2800);
   }
-  private calibrate(body: { joints?: Joints }) {
+  private calibrate(body: Calibration) {
     const { robot } = this;
     if (robot.status !== 'stopped') throw new Wrong('not_stopped');
     if (robot.state().force !== 'limp') throw new Wrong('motors_on');
-    const joints = body.joints ?? {};
-    for (const joint of robot.info.joints) {
-      const found = joints[joint.name];
-      if (!found) continue;
-      if (Math.abs(found.zero) > 0.02)
-        throw new Wrong('outside_limits', undefined, { part: joint.name, allowed: [-0.02, 0.02] });
-      if (found.range[0] < joint.limits[0] - 1e-6 || found.range[1] > joint.limits[1] + 1e-6)
-        throw new Wrong('outside_limits', undefined, { part: joint.name, allowed: joint.limits });
-    }
     this.calibrated.push(body);
     return undefined;
   }

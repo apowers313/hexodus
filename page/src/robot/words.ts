@@ -1,6 +1,6 @@
 // Every sentence the page makes from the robot's state. No drawing and no connection here.
 import errors from '../../../contracts/errors.json';
-import type { RobotInfo } from '../contract/http.ts';
+import type { Calibration, RobotInfo } from '../contract/http.ts';
 import type { Event, Party, Result, State } from '../contract/live.out.ts';
 import type { View } from './live.ts';
 
@@ -32,11 +32,16 @@ export const legOf = (info: RobotInfo, joint: string | undefined) =>
   info.legs.find((leg) => joint !== undefined && leg.joints.includes(joint));
 export const jointTitle = (info: RobotInfo, name: string | undefined) =>
   jointOf(info, name)?.title ?? readable(name ?? 'A part');
-/** Joints that may be moved one by one: the limb and its gripper. */
+/** The mean of what the tilt sensor sent while the robot lay still on level ground. */
+export function tiltOf(samples: State['imu']): Calibration['tilt'] {
+  const mean = (k: number) => samples.reduce((sum, s) => sum + (s[k] ?? 0), 0) / Math.max(1, samples.length);
+  return { turn: [mean(1), mean(2), mean(3)], acceleration: [mean(4), mean(5), mean(6)] };
+}
+/** Joints that may be moved one by one: the arm and its gripper. */
 export const isLimb = (info: RobotInfo, joint: string) => jointOf(info, joint)?.direct === true;
-export const linkOf = (info: RobotInfo, joint: string) => (isLimb(info, joint) ? '/limb' : `/legs/${joint}`);
+export const linkOf = (info: RobotInfo, joint: string) => (isLimb(info, joint) ? '/arm' : `/legs/${joint}`);
 export const viewOf = (info: RobotInfo, joint: string) =>
-  isLimb(info, joint) ? 'View limb' : legOf(info, joint) ? 'View leg' : 'View servo';
+  isLimb(info, joint) ? 'View arm' : legOf(info, joint) ? 'View leg' : 'View servo';
 
 // ---------------------------------------------------------------- who
 
@@ -94,11 +99,11 @@ export function walkingWords(velocity: readonly number[]): string {
 }
 function doing(view: View, state: State): string {
   if (state.status !== 'moving') return '';
-  if (state.playing === 'rest_limb') return 'Moving the limb';
+  if (state.playing === 'rest_limb') return 'Moving the arm';
   if (view.motion) return view.motion.doing;
   const walking = state.wish && walkingWords(state.wish.velocity);
   if (walking) return walking;
-  return state.wish && Object.keys(state.wish.joints).length > 0 ? 'Moving the limb' : 'Moving';
+  return state.wish && Object.keys(state.wish.joints).length > 0 ? 'Moving the arm' : 'Moving';
 }
 export function stateWords(view: View): [Sign, string] {
   const { state } = view;
@@ -124,8 +129,8 @@ export function stateWords(view: View): [Sign, string] {
 // ---------------------------------------------------------------- faults
 
 export interface Around {
-  /** seconds since the newest scan; undefined while no lidar is watched */
-  scanAge?: number;
+  /** for how many seconds the robot has been saying that the lidar gives nothing */
+  scanLacks?: number;
   mistakes: { file: string; line?: number; reason: string }[];
 }
 const LEVEL: Record<string, Level> = {
@@ -200,7 +205,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
             code + title,
             'warning',
             `${title} motor overheated${heat === undefined ? '' : ` (${Math.round(heat)} C)`}`,
-            'The limb is resting.',
+            'The arm is resting.',
             at,
           );
         else add(code + title, 'warning', `${title} overheated`, 'The robot lay down to protect it.', at);
@@ -232,8 +237,13 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         break;
       }
       case 'servo_exchanged':
-        add(code, 'caution', several ? `${list.length} servos are not those that were calibrated` : `${title} has another servo`,
-          'The robot moves all the same. Calibrate again for exact angles.', { link: '/calibration', view: 'Calibrate' }); // prettier-ignore
+        add(
+          code,
+          'caution',
+          several ? `${list.length} servos are not those that were calibrated` : `${title} has another servo`,
+          'The robot moves all the same, a little less exactly.',
+          at,
+        );
         break;
       case 'motor_off': {
         const leg = legOf(info, first?.part);
@@ -288,7 +298,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       facts: [['Voltage', `${judged.toFixed(1)} V`], ['Limit', `${info.battery.caution} V`]],
     }); // prettier-ignore
   const scanner = info.sensors.find((s) => s.kinds.includes('scan'));
-  if (scanner && around.scanAge !== undefined && around.scanAge > 2)
+  if (scanner && (around.scanLacks ?? 0) > 2)
     add('scan_old', 'caution', `${scanner.title} isn't sending data`, 'Check its cable.', {
       parts: [scanner.name],
       link: '/lidar',
