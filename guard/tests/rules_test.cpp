@@ -329,6 +329,88 @@ TEST_CASE("servos that lost their power for a moment get no target from before")
   world.stand_up(world.page);
 }
 
+TEST_CASE("no servo that lost its power for some milliseconds gets a target, whenever that was") {
+  std::string doing;
+  SUBCASE("standing") { doing = "stand"; }
+  SUBCASE("walking") { doing = "walk"; }
+  SUBCASE("standing up") { doing = "rise"; }
+  SUBCASE("lying down") { doing = "lie"; }
+  bool twice = false;
+  bool stalled = false;  // the guard, so that it hears nothing meanwhile and has no question open
+  SUBCASE("once") {}
+  SUBCASE("twice") { twice = true; }
+  SUBCASE("while the guard could not run") { stalled = true; }
+  for (const double gap : {0.02, 0.03, 0.05})
+    for (int phase = 0; phase < 10; ++phase) {  // in a round of 50 ms
+      CAPTURE(gap);
+      CAPTURE(phase);
+      Walking world;
+      if (doing == "walk") world.walk(0.7);
+      if (doing == "rise") {
+        REQUIRE(world.page.ask({{"t", "stand"}})["ok"] == true);
+        world.run(0.3);
+      }
+      if (doing == "lie") {
+        REQUIRE(world.page.ask({{"t", "lie_down"}})["ok"] == true);
+        world.run(0.3);
+      }
+      world.run(phase * 0.005);
+      const auto lose_power = [&] {
+        world.board.power = Supply::off;
+        if (stalled) {
+          for (auto& servo : world.board.servos) servo.holding = false;
+          world.clock.time += gap;
+        } else {
+          world.run(gap);
+        }
+        world.board.power = Supply::on;
+      };
+      lose_power();
+      const auto moves = world.board.moves.size();
+      if (twice) {
+        world.run(0.02);
+        lose_power();
+      }
+      world.run(2);
+      CHECK(world.board.moves.size() == moves);
+      CHECK(world.status() == "watching");  // no stop is latched: nothing is wrong with a joint
+      CHECK(world.page.state()["force"] == "limp");
+    }
+}
+
+TEST_CASE("a servo that alone lost its power for a moment gets no target from before") {
+  for (int phase = 0; phase < 10; ++phase) {
+    CAPTURE(phase);
+    Walking world;
+    world.walk(0.7);
+    world.run(phase * 0.005);
+    TestBoard::Servo& servo = world.board.servos[0];
+    servo.silent = true;
+    servo.holding = false;
+    const auto unanswered = [&] { return world.page.state()["lost"].at(0).get<int>(); };
+    const int before = unanswered();
+    REQUIRE(world.until([&] { return unanswered() > before; }, 1));
+    servo.silent = false;
+    const auto moves = world.board.moves.size();
+    world.walk(1);
+    for (std::size_t i = moves; i < world.board.moves.size(); ++i) CHECK_FALSE(world.board.moves[i].woke);
+    CHECK(world.page.state()["last_stop"]["part"] == "leg_a");
+  }
+}
+
+TEST_CASE("interrupted motion data does not stop servos that say that they hold") {
+  Walking world;
+  world.walk(0.7);
+  for (int i = 0; i < 10; ++i) {
+    world.board.no_imu = true;
+    world.walk(0.05);
+    world.board.no_imu = false;
+    world.walk(0.1);
+  }
+  CHECK(world.status() == "moving");
+  CHECK(world.page.state()["counters"]["plans_missed"] == 0);
+}
+
 TEST_CASE("a lie-down that the guard began ends with a short loss of power, and does not begin again") {
   double gap = 0;
   bool warm = false;

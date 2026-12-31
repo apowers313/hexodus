@@ -38,7 +38,9 @@ constexpr double kSupplyTold = 2.5;
 constexpr double kSupplyOn = 0.2;  // motion data so much newer than any servo's answer: the supply is on
 constexpr double kTiltCounts = 5;  // s without tilt data after which the last value refuses nothing any more
 constexpr int kSilentReadings = 3;
-constexpr double kMotionGone = 0.025;  // s; the board sends motion data every 0.01 s while it has the servo supply
+constexpr double kMotionGone = 0.025;   // s; the board sends motion data every 0.01 s while it has the servo supply
+constexpr double kMotionLate = 0.015;   // s; of 96,000 samples on a robot none came more than 0.0125 s after the last
+constexpr double kAnswerWithin = 0.02;  // s; the driver gives up a question before that
 constexpr int kMessagesPerRound = 20;
 constexpr std::size_t kConnections = 16;  // for each socket
 
@@ -188,12 +190,17 @@ void Core::reading(const Reading& reading) {
   health_.add(reading);
   if (!reading.value) {
     ++count_.readings_failed;
-    if (!reading.lost) mute_.set(reading.joint);
+    if (!reading.lost) {
+      mute_.set(reading.joint);
+      if (health_.joint(reading.joint).should_hold) fell_silent_.set(reading.joint);
+    }
     if (mute_.count() > 1 && reading.taken - health_.tilt.taken() > kMotionGone && !power_doubted_)
       doubt_power(reading.taken);
+    if (asked_first_ == reading.joint) answered_first(reading);
     return;
   }
   mute_.reset();
+  if (asked_first_ == reading.joint && reading.what == What::holding) answered_first(reading);
   // What a servo did not answer meanwhile says nothing about it, and whether it still holds must be asked anew.
   if (std::exchange(power_doubted_, false)) {
     health_.ask_again();
@@ -219,6 +226,8 @@ void Core::reading(const Reading& reading) {
 }
 
 void Core::imu(const ImuSample& sample) {
+  if (sample.taken - motion_last_ > kMotionLate) motion_missed_ = true;
+  motion_last_ = sample.taken;
   health_.add(sample);
   mute_.reset();
   for (auto* list : {&imu_state_, &imu_motion_})
@@ -253,6 +262,58 @@ void Core::doubt_power(Time now) {
   look_until_ = now + kSupplyTold;
   out_.log("servos and motion sensor fell silent together: as if their power was gone");
   power_lost(now);
+}
+
+// Servos that lost their power for some milliseconds are limp, and the next target would throw them back. Afterward
+// nothing shows that: not their positions, and not whether they hold, because that target made them hold again. But
+// motion data was missing meanwhile, or a servo was silent. After either one of them must first say that it still
+// holds.
+std::optional<JointIndex> Core::doubtful(Time now) const {
+  const bool missed = health_.tilt.fresh(now) && (motion_missed_ || now - motion_last_ > kMotionLate);
+  std::optional<JointIndex> silent;
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const JointHealth& joint = health_.joint(j);
+    if (!joint.should_hold) continue;
+    // The first of all: its last target was the first on the wire, so it came while the power was still off.
+    if (missed && joint.failures == 0) return j;
+    if (!silent && fell_silent_[j] && !asked_[j] && joint.failures < kSilentReadings) silent = j;
+  }
+  return silent;
+}
+
+// True: the round waits, for some milliseconds, until that servo has answered. When nothing comes it goes on: the rules
+// for a silent board and for silent servos are part of it.
+bool Core::ask_first(Time now) {
+  if (!started_ || now - std::max(board_last_, port_since_) > kBoardSilent || now - next_round_ > kBoardSilent) {
+    asked_first_.reset();
+    return false;
+  }
+  if (asked_first_ && now < asked_at_ + kAnswerWithin) return true;
+  asked_first_ = doubtful(now);
+  if (!asked_first_) return false;
+  asked_at_ = now;
+  driver_.begin_round({}, {{*asked_first_, What::holding}});
+  return true;
+}
+
+void Core::answered_first(const Reading& reading) {
+  const JointIndex j = reading.joint;
+  asked_first_.reset();
+  if (reading.lost) return;  // it is asked again
+  asked_.set(j);
+  const bool missed = motion_missed_ || reading.taken - motion_last_ > kMotionLate;
+  const bool holds = reading.value && health_.joint(j).holding != false;
+  if (holds) fell_silent_.reset(j);
+  if (missed && !holds && !power_doubted_) {
+    doubt_power(reading.taken);
+  } else if (missed) {
+    motion_missed_ = false;
+    motion_last_ = reading.taken;
+  } else if (reading.value && !holds) {
+    limp_unasked_[j] = 2;  // it let go, and perhaps others on the same cable: each is asked now
+    fell_silent_ |= told_to_hold();
+    fell_silent_.reset(j);
+  }
 }
 
 // Without power every servo let go. When it returns they are limp and wait for a target.
@@ -300,6 +361,7 @@ void Core::look_after_port(Time now) {
 // ---------------------------------------------------------------- rounds
 
 Time Core::next() const {
+  if (asked_first_) return asked_at_ + kAnswerWithin;
   if (round_at_once_) return 0;
   Time due = next_round_;
   if (tell_motion_at_) due = std::min(due, *tell_motion_at_);
@@ -311,7 +373,7 @@ void Core::step(Time now) {
   look_after_port(now);
   // A wish that ends does so at its own time and not at the next round: the ending begins within the half second.
   const bool silent = status_ == Status::moving && authority_.holder && now >= authority_.holder->wish_until;
-  if (round_at_once_ || silent || now >= next_round_) begin_round(now, round_at_once_ || silent);
+  if ((round_at_once_ || silent || now >= next_round_) && !ask_first(now)) begin_round(now, round_at_once_ || silent);
   if (tell_motion_at_ && now >= *tell_motion_at_) tell_motion(now);
 }
 
@@ -325,6 +387,7 @@ void Core::begin_round(Time now, bool at_once) {
   next_round_ = !at_once && now - next_round_ < length ? next_round_ + length : now + length;
   round_at_once_ = false;
   in_round_ = true;
+  asked_.reset();
   rounds_.begin(now);
   for (auto& [number, client] : clients_) client.messages = 0;
 
@@ -539,7 +602,7 @@ void Core::judge_joints(Time now) {
   // All servos silent at once: probably their supply was switched off, which the board tells within two seconds.
   // Not while motion data goes on: the board has none without that supply.
   const double silence = now - health_.last_answer();
-  const bool perhaps_no_supply = silence > 1.5 * robot_.round_seconds && silence < kSupplyTold &&
+  const bool perhaps_no_supply = (power_doubted_ || silence > 1.5 * robot_.round_seconds) && silence < kSupplyTold &&
                                  health_.tilt.taken() - health_.last_answer() < kSupplyOn;
   const bool still = status_ == Status::watching || status_ == Status::stopped || status_ == Status::ready;
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
@@ -1008,6 +1071,7 @@ void Core::forget(const JointSet& joints) {
   known_ &= ~joints;
   to_pin_ &= ~joints;
   pinned_ &= ~joints;
+  fell_silent_ &= ~joints;
   if ((joints & robot_.carrying).any()) stood_up_ = false;
 }
 
