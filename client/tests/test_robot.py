@@ -580,26 +580,36 @@ def test_lying_down_is_finished_after_ctrl_c(standing: Control, served: FakeRobo
 # ------------------------------------------------------------------ the connection
 
 
-def test_why_the_robot_hung_up_though_a_command_finds_the_closed_line_first(robot: Robot, served: FakeRobot) -> None:
-    """The robot's last line waits behind many states while the command is sent."""
-    last = {"error": "guard_silent", "message": "The safety program does not answer."}
-    why: list[str] = []
+def test_why_the_robot_hung_up_though_a_command_finds_the_closed_line_first(
+    served: FakeRobot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The robot's last line has come but is not read yet when the command is sent."""
+    send, recv = Connection.send, Connection.recv
+    held, found_closed = threading.Event(), threading.Event()
 
-    def ask() -> None:
-        with pytest.raises(ConnectionLost) as lost:
+    def send_when_closed(line: Connection, text: str) -> None:
+        until(lambda: line.close_code is not None)
+        try:
+            send(line, text)
+        finally:
+            found_closed.set()
+
+    def read_late(line: Connection, timeout: float | None = None) -> str | bytes:
+        text = recv(line, timeout)
+        if "safety program" in str(text):
+            held.set()
+            found_closed.wait(HANG)
+            time.sleep(0.2)  # as on a busy computer: a command that does not wait for the reason has failed by now
+        return text
+
+    monkeypatch.setattr(Connection, "recv", read_late)
+    with Robot() as robot:
+        monkeypatch.setattr(Connection, "send", send_when_closed)
+        served.call(lambda: served.hang_up({"error": "guard_silent", "message": "The safety program does not answer."}))
+        until(held.is_set)  # if this fails, the library no longer reads with this class: hold back what it uses now
+        with pytest.raises(ConnectionLost, match="safety program"):
             robot.control("test")
-        why.append(str(lost.value))
-
-    served.call(lambda: served.hang_up(last, behind=30))
-    asking: list[threading.Thread] = []
-    while not why:  # one after the other, so that some find the line closed and its last message not yet read
-        asking.append(threading.Thread(target=ask))
-        asking[-1].start()
-        time.sleep(0.001)
-    for thread in asking:
-        thread.join(HANG)
-    assert len(why) == len(asking)
-    assert all("safety program" in reason for reason in why)
+    assert found_closed.is_set()
 
 
 def test_the_robot_hangs_up_during_a_walk(standing: Control, robot: Robot, served: FakeRobot) -> None:

@@ -97,7 +97,6 @@ class FakeRobot:
         self.tilt = [-0.05, 0.1]
         self.displayed: list[tuple[str, float]] = []
         self.sensor_connections = 0
-        self.counters: dict[str, int] = {}
         self.media: list[dict[str, Any]] = []
         self.video: dict[str, Any] | None = None
         self._numbers = 0
@@ -178,13 +177,9 @@ class FakeRobot:
     def end_permission(self) -> None:
         self.call(lambda: self._settle("permission_ended"))
 
-    def hang_up(self, last: dict[str, Any] | None = None, behind: int = 0) -> None:
-        """last: the last line, which says why. behind: so many states come before it, each long to read."""
-        self.counters = {f"c{number}": number for number in range(5000)} if behind else {}
-        state = self._state()
+    def hang_up(self, last: dict[str, Any] | None = None) -> None:
+        """last: the last line, which says why."""
         for client in self.clients:
-            for _ in range(behind):
-                self._send(client, state)
             if last:
                 self._send(client, self._message("result", ok=False, **last))
             client.out.put_nowait(None)
@@ -323,7 +318,7 @@ class FakeRobot:
             "voltage": [11.0] * n,
             "health_taken": [now - 1] * n,
             "holding": [self.force == "holding"] * n,
-            "counters": self.counters,
+            "counters": {},
         }
         if self.holder:
             body["holder"] = {**self.holder.party, "client": self.holder.number, "since": now - 1}
