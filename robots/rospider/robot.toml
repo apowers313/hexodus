@@ -254,9 +254,10 @@ words = ["in", "out"]
 # Limits lie inside those stored in the servos (measured). At 0 the limb points straight up.
 # Where the joints end, turned by the motors on one robot that lay, one joint after the other (measured 2026-12-31):
 #   shoulder -2.03 (nothing in the way) and 1.76 (it lies on the top plate; limp it was found at 1.80), elbow +-1.89,
-#   wrist -1.74 and 1.95. The wrist and the front of the shoulder stay off their stops. The back of the shoulder and the
-#   elbow come to rest on theirs when limp: that must lie within the limits, or the limb could not move before the
-#   robot stood up. An order at such a limit presses by less than 3 degrees; at 5 the joint would count as blocked.
+#   wrist tilt -1.74 and 1.95, wrist turn -1.88 and 1.84. The limits of wrist tilt, wrist turn and the front of the
+#   shoulder stay off these ends. The back of the shoulder and the elbow come to rest on theirs when limp: that must lie
+#   within the limits, or the limb could not move before the robot stood up. An order at such a
+#   limit presses by less than 3 degrees; at 5 the joint would count as blocked.
 # Nothing checks whether the limb meets legs, lidar, body or floor: in 16 of 100 poses within the limits before these
 # it did, in 21 of 100 within these (calculated from the maker's drawings). A joint that is held stops the robot.
 # Stored switch-off temperature of servos 21 to 24: 70 C (measured).
@@ -319,7 +320,7 @@ title = "Wrist turn"
 number = 23
 kind = "position"
 wire = { servo = 23, zero_count = 500, direction = 1 }
-limits = [-1.88, 1.88]               # not measured
+limits = [-1.86, 1.82]               # measured
 speed = 2.0                          # not measured
 group = "limb"
 temperature = { warn = 55.0, lie_down = 65.0 }
@@ -471,8 +472,8 @@ joints = { limb_yaw = 0.0 }
 # ---------------------------------------------------------------- named poses of the limb
 
 # carry: folded, the camera looks level ahead. Wherever the limb needs a place of its own it is this one, so the stored
-# motions above name the same angles. Of all poses that lean back and look level it has its
-# weight lowest. The upper part lies 9 mm above the top plate, the rest stays 25 mm from legs in any pose (calculated from the
+# motions above name the same angles. Of all poses that lean back and look level it has its weight lowest. The upper
+# part lies 9 mm above the top plate, and all of it stays 25 mm from the legs in any pose of theirs (calculated from the
 # drawings). Limp, it sinks by at most 8 degrees, onto the plate and onto the stop of the elbow.
 # Nothing looks out for the legs on the way there. First folded, then turned, it touches one in 1 of 600 free places it
 # may begin from; both at once, in 1 of 100 (calculated from the drawings).

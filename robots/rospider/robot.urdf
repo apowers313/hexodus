@@ -812,7 +812,7 @@
     <parent link="limb_wrist_link" />
     <child link="limb_roll_link" />
     <axis xyz="0 0 1" />
-    <limit lower="-1.88" upper="1.88" effort="1.5" velocity="2.0" />
+    <limit lower="-1.86" upper="1.82" effort="1.5" velocity="2.0" />
   </joint>
   <link name="gripper_left_arm_link">
     <inertial>

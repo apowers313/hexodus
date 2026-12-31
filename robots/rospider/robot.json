@@ -668,8 +668,8 @@
     "direction": 1
    },
    "limits": [
-    -1.88,
-    1.88
+    -1.86,
+    1.82
    ],
    "speed": 2.0,
    "group": "limb",
