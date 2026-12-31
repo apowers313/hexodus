@@ -709,6 +709,15 @@
      },
      "title": "Counters",
      "type": "object"
+    },
+    "lost": {
+     "default": null,
+     "items": {
+      "type": "integer"
+     },
+     "maxItems": 64,
+     "title": "Lost",
+     "type": "array"
     }
    },
    "required": [

@@ -40,8 +40,6 @@ function Value({
 }
 const three = (values: number[], factor: number, unit: string) =>
   `${values.map((v) => (v * factor).toFixed(1)).join(', ')} ${unit}`;
-const gigabytes = ([free, all]: readonly [number, number]) =>
-  `${(free / 1e9).toFixed(1)} of ${(all / 1e9).toFixed(1)} GB free`;
 
 export function Sensors() {
   const app = useApp();
@@ -76,11 +74,8 @@ export function Sensors() {
         <h1>Computer</h1>
         <div className="lines">
           <Value label="Wi-Fi" topic="network">{computer ? networkText(computer.network) : NONE}</Value>
-          <Value label="Temperature" topic="computer">{computer?.temperature === undefined ? NONE : `${Math.round(computer.temperature)} C`}</Value>
-          <Value label="Load" about="How busy the processor is. 100% means that every core works all the time.">{computer ? `${Math.round(computer.load * 100)}%` : NONE}</Value>
-          <Value label="Memory" about="What programs could still take.">{computer ? gigabytes(computer.memory) : NONE}</Value>
-          <Value label="Storage" about="Free space on the memory card. Recordings and logs use it.">{computer ? gigabytes(computer.storage) : NONE}</Value>
         </div>
+        <Open to="/computer">Open meters</Open>
       </section>
       <Display />
     </div>

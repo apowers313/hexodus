@@ -27,9 +27,10 @@ from rospider_os.messages.guard import State
 from rospider_os.messages.media import AskVideo, DeleteMedia, EndVideo, ListMedia, RecordVideo, TakePicture
 from rospider_os.messages.sensors import Form
 from rospider_os.messages.update import SetupResult, UpdateResult, UpdateStatus
+from rospider_os.meters import Reader as MeterReader
 from rospider_os.settings import Joined, reference
 from rospider_os.transport import Answer
-from rospider_os.web import INTERFACE, calibration, check, updates
+from rospider_os.web import INTERFACE, calibration, check, meters, updates
 from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
 from rospider_os.web.computer import Computer
 from rospider_os.web.connections import Connections, Who
@@ -69,7 +70,10 @@ class Web:
         self.door = Door()
         self.shared = Shared(paths.guard_socket("web"))
         self.live = Live(paths.guard_socket("web"), self.shared)
-        self.sensors = Sensors(self.robot.sensor)
+        self.seen = meters.Seen()
+        self.sensors = Sensors(self.robot.sensor, self.seen)
+        self.meters = MeterReader(own)
+        self.shared.on_state.append(self.seen.state)
         self.computer = Computer(self.info.board, own)
         self.own_text: tuple[str, float] = ("", 0.0)  # what somebody put on the display, and until when
         self.stops = StopList(own / "stops.json")
@@ -358,6 +362,12 @@ def _robot_routes(app: FastAPI, web: Web) -> None:
     async def get_computer(_: PageOrProgram) -> Response:
         """The computer in the robot."""
         return _json(await asyncio.to_thread(web.computer.info))
+
+    @app.get(f"{API}/meters", response_model=bodies.Meters)
+    async def get_meters(_: Reader) -> Response:
+        """How computer, sensors and programs are doing, for finding a fault. Measured only when asked."""
+        names = [sensor.name for sensor in web.robot.sensor]
+        return _json(await meters.read(web.meters, web.seen, web.shared, names))
 
     @app.post(f"{API}/display", status_code=204, openapi_extra=_takes(bodies.DisplayText))
     async def display(_: PageOrProgram, request: Request) -> None:

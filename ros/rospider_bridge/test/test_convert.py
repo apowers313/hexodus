@@ -15,6 +15,7 @@ from sensor_msgs_py import point_cloud2
 
 from rospider_os.messages import parse
 from rospider_os.messages.guard import Pose, State
+from rospider_os.messages.http import Meters
 from rospider_os.messages.sensors import Column, Lens, Part
 from rospider_os.paths import TREE
 
@@ -188,6 +189,20 @@ def test_a_table_keeps_its_columns() -> None:
     assert cloud.point_step == rows.dtype.itemsize and cloud.width == 3 and len(cloud.data) == rows.nbytes
     read = point_cloud2.read_points(cloud, field_names=["x", "when", "n"])
     assert list(read["x"]) == [1, 2, 3] and list(read["n"]) == [4, 5, 6] and read["when"][0] == 1e9
+
+
+def test_meters_in_the_diagnostics() -> None:
+    given = {"now": 1.0, "up": 5.0, "load": 0.25, "cores": [0.25], "memory": [1, 4], "temperature": 61.5,
+             "temperatures": {"cpu": 61.5}, "network": {}, "programs": {}, "slowed": True}  # fmt: skip
+    meters = Meters.model_validate_json(json.dumps(given))
+    lost = [0] * (len(NAMES) - 1) + [4]
+    found = {s.name: s for s in convert.diagnostics(state(lost=lost), NAMES, {}, [], meters).status}
+    computer = found["computer"]
+    assert computer.level == DiagnosticStatus.WARN and "61.5 C" in computer.message
+    values = {pair.key: pair.value for pair in computer.values}
+    assert values["load"] == "0.25" and values["cores.0"] == "0.25" and values["temperatures.cpu"] == "61.5"
+    assert {pair.key: pair.value for pair in found["guard"].values}[f"lost.{NAMES[-1]}"] == "4"
+    assert "computer" not in {s.name for s in convert.diagnostics(state(), NAMES, {}, []).status}
 
 
 def test_diagnostics() -> None:

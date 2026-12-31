@@ -80,6 +80,7 @@ async def test_the_tools_are_those_of_the_architecture(tools: Client) -> None:
     listed = (await tools.list_tools()).tools
     assert {tool.name for tool in listed} == {
         "get_state",
+        "get_meters",
         "take_picture",
         "save_picture",
         "record_video",
@@ -110,6 +111,11 @@ async def test_state(tools: Client, fake: FakeRobot) -> None:
     assert "Tilt of the body: level." in text
     assert "by the page on Laptop. Stop was pressed on a page. It is still stopped" in text
     assert "Not possible now: to stand up. The robot is stopped." in text
+
+
+async def test_meters(tools: Client) -> None:
+    lines = (await call(tools, "get_meters")).splitlines()
+    assert "gpu.load: 0.4" in lines and "programs.guard.restarts: 0" in lines
 
 
 async def test_picture(tools: Client) -> None:

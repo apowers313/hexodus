@@ -89,6 +89,7 @@ class Shared:
         self._stops: dict[tuple[str, str], asyncio.Task[None]] = {}  # not sent yet, by speaker
         self._stopped: dict[tuple[str, str], float] = {}  # when a speaker's newest Stop was sent
         self.boot = ""
+        self.joints: list[str] = []  # in the order of all lists with one value a joint
         self.cleared = 0  # how often a stop was, or may have been, cleared
         self.on_state: list[Callable[[State, str], None]] = []  # with the line as it came
 
@@ -124,7 +125,7 @@ class Shared:
     async def _talk(self) -> None:
         lines, hello = await connect(self._path, WebHello(t="hello", v=1))
         try:
-            self._lines, self.boot = lines, hello.boot
+            self._lines, self.boot, self.joints = lines, hello.boot, hello.joints
             self.cleared += 1  # perhaps while we were not connected
             log.info("Connected to the guard")
             while True:

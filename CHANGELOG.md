@@ -22,6 +22,7 @@ The first release, 0.1.0.
 - A text of your own on the small display: `display()`, `POST display` (`DisplayText`), or the page.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
+- Meters for finding a fault: processor, memory, GPU, temperatures, supply, card, network, sensors, lost answers of each servo (`lost`) and all programs, on the page, as `GET meters`, `Robot.meters`, `get_meters`, and as `computer` in the ROS diagnostics.
 - Updates that go back by themselves when the new release does not work.
 - A simulator that runs all of it on a laptop.
 - A complete system for the Jetson Nano, made from files.

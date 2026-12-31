@@ -10,6 +10,7 @@ import type {
   CheckReport,
   ErrorDetail,
   MediaFile,
+  Meters,
   SettingsReport,
   UpdateStatus,
   VideoState,
@@ -64,6 +65,9 @@ export class FakeServer {
   /** what a check of the system finds wrong, by the name of the item */
   wrong: Record<string, [text: string, fix: string]> = {};
   stopsReceived = 0;
+  metersAsked = 0;
+  /** meters that a test sets otherwise */
+  measured: Partial<Meters> = {};
   /** texts for the small display */
   displayed: string[] = [];
   calibrated: Calibration[] = [];
@@ -74,6 +78,34 @@ export class FakeServer {
   videoEnded: VideoState['last'];
   /** what every request about pictures and videos is refused with */
   mediaFails: string | undefined;
+
+  /** What a Jetson Nano tells while the camera is watched. */
+  private meters(): Meters {
+    const { robot } = this;
+    const wave = Math.sin(robot.now / 9) / 10;
+    const program = (load: number, memory: number, more = {}) => ({
+      load,
+      memory: memory * 1e6,
+      runs: 4300,
+      restarts: 0,
+      ...more,
+    });
+    return {
+      now: robot.now, up: 4320, load: 0.34 + wave, cores: [0.41 + wave, 0.3, 0.36, 0.22], clock: [1.224e9, 1.479e9], slowed: false,
+      memory: [2.1e9, 4e9], temperature: 61 + 10 * wave, temperatures: { cpu: 61, gpu: 58, pllx: 57, mem: 59 }, slows_at: 96.5, off_at: 96.5,
+      gpu: { load: 0.12 + wave, clock: [3.07e8, 6.14e8], asleep: false },
+      input_voltage: 5.02 + wave / 5, input_power: 6.1, storage: [18e9, 29e9], written: 3.4e8, writing: 9.2e4,
+      network: { wlan0: { received: 2.1e4, sent: 5.1e5, errors: 0, again: 0 } }, usb_again: 0,
+      programs: {
+        guard: program(0.06, 9), motion: program(0.11, 61), web: program(0.22, 118, { memory_limit: 4e8 }),
+        camera: program(0.71, 240, { memory_limit: 6e8 }), lidar: program(0.08, 38),
+      },
+      battery_lowest: 10.9,
+      sensors: { camera: {}, lidar: { rate: 9.9, age: 0.1 }, imu: { rate: 113.6, age: 0.02 } },
+      counters: { rounds_late: 0, longest_round_us: 33545, plans_missed: 2, readings_failed: 17, bad_checksums: 0 },
+      lost: { rm_lower: 12, limb_yaw: 5 },
+    }; // prettier-ignore
+  }
 
   private readonly names = new Map<string, string>();
   private readonly sockets = new WebSocketServer({ noServer: true });
@@ -443,12 +475,15 @@ export class FakeServer {
           title: 'Jetson Nano',
           up: 4320,
           clock_set: true,
-          temperature: 61,
-          load: 0.34,
+          temperature: this.meters().temperature,
+          load: this.meters().load,
           memory: [2.1e9, 4e9],
           storage: [18e9, 29e9],
           network: { name: 'home-wifi', signal: -54, bars: 4, addresses: ['192.0.2.50'] },
         };
+      case 'GET meters':
+        this.metersAsked++;
+        return { ...this.meters(), ...this.measured };
       case 'POST display':
         this.displayed.push(String(body['text']));
         return undefined;

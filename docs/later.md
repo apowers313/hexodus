@@ -73,3 +73,8 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Walk a distance, turn by an angle, and walk a number of steps, beside walking for a time. In the Python library, and from there for ROS and the assistant.
   - Distance and angle first: the time follows from the speed. The answer says how far the robot went by calculation; a foot that slips is not noticed.
   - One step means that every leg has moved once. The walking program has to count, and to come to rest after the last one.
+- More meters, each left out for a reason:
+  - Memory that the GPU uses: only the administrator may read it, and it is part of the computer's memory.
+  - Wear of the memory card: these cards do not tell it. The page shows how much is written instead.
+  - The exact count of restarts that systemd keeps: our programs may not ask systemd. The web program looks once a minute, so several restarts within a minute count as one.
+  - Meters as a recording over days. The recorder keeps the state of the robot, not that of the computer.

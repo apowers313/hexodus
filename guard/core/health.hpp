@@ -23,6 +23,7 @@ struct JointHealth {
   std::optional<bool> holding;
   std::optional<int> offset;
   std::optional<double> switch_off;
+  int lost_answers = 0;            // readings without an answer while the servos had power, since the guard started
   int failures = 0;                // readings in a row in which the servo was silent
   std::optional<Time> lost_since;  // the first of the answers in a row that got lost or came too late
   bool answered = false;           // ever, since the guard started

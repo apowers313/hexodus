@@ -70,6 +70,8 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/lidar', 'lying', '4 m', click('Zoom out')],
   ['/lidar', 'lidarPaused', 'Lidar paused.'],
   ['/lidar', 'noLidar', 'The sensor is not connected.'],
+  ['/computer', 'lying', 'Memory'],
+  ['/computer', 'lying', 'Safety program', (page) => page.getByText('More, for finding a fault').click()],
   ['/sensors', 'lying', 'Acceleration'],
   ['/sensors', 'noBoard', 'Strong'],
   ['/media', 'lying', 'Nothing saved yet'],
@@ -230,6 +232,29 @@ test("the browser's Back goes through the screens", async ({ page, open }) => {
   await page.goBack();
   await at('Home');
 });
+test('the meters of the computer: a few for everybody, the rest when asked for', async ({ page, open, server }) => {
+  await open('/', 'lying');
+  await expect(page.getByRole('navigation', { name: 'Screens' })).toBeVisible();
+  expect(server.metersAsked).toBe(0); // measured only while somebody looks
+  await open('/computer', 'lying');
+  for (const name of [/^Processor: \d+%/, /^Memory: 48%/, /^GPU: \d+%/, /^Temperature: 6\d C/])
+    await expect(page.getByRole('button', { name })).toBeVisible();
+  await expect(page.getByText('Servo power')).toHaveCount(0);
+  await expect(page.getByText('Missed rounds')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Temperature/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('At 97 C it switches itself off.');
+  await expect(page.getByRole('dialog')).toContainText('Normal: 40 to 75 C');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByText('More, for finding a fault').click();
+  await expect(page.getByText('Missed rounds')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Right middle knee \(servo \d+\): 12 lost answers/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Camera: Nobody looks at it/ })).toBeVisible();
+  server.measured = { slowed: true, temperature: 90 };
+  await expect(page.getByRole('button', { name: /^Processor: .* Slowed down/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Temperature: 90 C. Too hot/ })).toBeVisible();
+  await expect.poll(() => page.locator('.meter .trend path').first().getAttribute('d')).toMatch(/^M.*L/);
+});
+
 test('the bar shows charge, Wi-Fi and tilt on every screen, and says what each is', async ({ page, open, server }) => {
   const { robot } = server;
   await open('/drive', 'lying');

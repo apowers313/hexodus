@@ -4,6 +4,7 @@ import { api, Refused } from './robot/api.ts';
 import { begin, type Session } from './robot/session.ts';
 import { lost, refusal } from './robot/words.ts';
 import { Camera } from './screens/camera.tsx';
+import { ComputerScreen } from './screens/computer.tsx';
 import { Drive } from './screens/drive.tsx';
 import { Home } from './screens/home.tsx';
 import { Legs } from './screens/legs.tsx';
@@ -141,6 +142,8 @@ function Screen({ path }: { path: string }) {
       return <Log />;
     case 'settings':
       return <Settings tab={rest} />;
+    case 'computer':
+      return <ComputerScreen />;
     default:
       return <Home />;
   }

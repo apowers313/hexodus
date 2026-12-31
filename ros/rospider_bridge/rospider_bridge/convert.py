@@ -27,7 +27,9 @@ from sensor_msgs.msg import (
 from rospider_client.model import NOT_FOR_PROGRAMS
 from rospider_os import errors
 from rospider_os.messages.guard import Pose, State
+from rospider_os.messages.http import Meters
 from rospider_os.messages.sensors import Lens, Part
+from rospider_os.meters import flat
 
 # How wrong the estimate of the walked distance may be, as a part of the distance. Walking slips. # not measured
 SLIP = 0.1  # meters a meter, and radians a radian
@@ -296,11 +298,15 @@ def _status(name: str, level: bytes, text: str, values: dict[str, object] | None
 
 
 def diagnostics(
-    state: State | None, names: Sequence[str], sensors: dict[str, str | None], notes: Sequence[str]
+    state: State | None,
+    names: Sequence[str],
+    sensors: dict[str, str | None],
+    notes: Sequence[str],
+    meters: Meters | None = None,
 ) -> DiagnosticArray:
     """`sensors`: name -> code of what is wrong; empty: nothing is; None: not known.
 
-    `notes`: what the bridge itself has to say.
+    `notes`: what the bridge itself has to say. `meters`: how the computer is doing, under the names of GET meters.
     """
     ok, warn, error = DiagnosticStatus.OK, DiagnosticStatus.WARN, DiagnosticStatus.ERROR
     if state is None:
@@ -311,8 +317,10 @@ def diagnostics(
             f"{w.part}: {errors.WARNINGS.get(w.code, w.code)}" if w.part else errors.WARNINGS.get(w.code, w.code)
             for w in state.warnings
         ]
+        lost = {f"lost.{name}": count for name, count in zip(names, state.lost or [], strict=False)}
+        values = {"status": state.status} | dict(state.counters) | lost
         found = [
-            _status("guard", level, " ".join(texts) or "No warnings.", {"status": state.status} | dict(state.counters)),
+            _status("guard", level, " ".join(texts) or "No warnings.", values),
             _joint_status("temperature of the servos", "C", names, state.temperature),
             _joint_status("voltage at the servos", "V", names, state.voltage),
         ]
@@ -320,6 +328,12 @@ def diagnostics(
         text = errors.ERRORS[code].text if code in errors.ERRORS else code or "No problem seen."
         text = "Not asked, because nobody listens." if code is None else text
         found.append(_status(f"sensor {name}", warn if code else ok, text))
+    if meters:
+        text = f"{meters.load:.0%} load"
+        if meters.temperature is not None:
+            text += f", {meters.temperature:.1f} C"
+        text += ". The processor has been slowed down." if meters.slowed else "."
+        found.append(_status("computer", warn if meters.slowed else ok, text, dict(flat(meters))))
     found.append(_status("bridge", warn if notes else ok, " ".join(notes) or "Nothing to report."))
     return DiagnosticArray(status=found)
 

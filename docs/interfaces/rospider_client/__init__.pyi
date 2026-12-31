@@ -177,6 +177,7 @@ class Robot:
     def states(self, rate: float = 10) -> Iterator[State]: ...       # up to 30; newest wins
     def events(self) -> Iterator[Event]: ...                         # from now on; none skipped
     def sensor(self, name: str) -> Sensor: ...
+    def meters(self) -> Mapping[str, Any]: ...                       # GET meters: for finding a fault; docs/reference/web.md
     def computer(self) -> Computer: ...                              # not for the assistant's key
     def display(self, text: str, seconds: float = 10) -> None: ...   # up to 18 plain characters on the small display. "" ends it
     def now(self) -> float: ...                                      # the robot's clock; on the robot equal to time.monotonic()

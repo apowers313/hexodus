@@ -29,6 +29,7 @@ from rospider_client.robot import AssistantRobot
 from rospider_os import __version__
 from rospider_os.errors import ERRORS, REASONS, WARNINGS
 from rospider_os.messages.http import LONGEST_VIDEO
+from rospider_os.meters import flat
 
 LONGEST = 10.0  # seconds of walking in one call; the guard ends it then as well
 ACTIONS = {"walk": "to walk", "stand": "to stand up", "lie_down": "to lie down"}  # what the assistant has a tool for
@@ -110,6 +111,9 @@ class Assistant:
     def get_state(self) -> str:
         robot = self.robot()
         return _describe(robot.state())
+
+    def get_meters(self) -> str:
+        return "\n".join(f"{name}: {value}" for name, value in flat(self.robot().meters()).items())
 
     def take_picture(self) -> list[Any]:
         robot = self.robot()
@@ -297,6 +301,14 @@ def make_server() -> MCPServer[None]:
     async def get_state() -> str:
         """What the robot does, who is in control, battery, tilt, warnings, and the last stop."""
         return await run(session.get_state)
+
+    @server.tool(annotations=READS)
+    async def get_meters() -> str:
+        """For finding a fault: processor, GPU, memory, heat, card, network, sensors, rounds, lost answers, programs.
+
+        One value a line. load: 0 to 1; memory, storage, written: bytes; clock: hertz, now and the most allowed;
+        rate: a second; age, up, runs: seconds; lost: answers each servo did not give. What is not known is absent."""
+        return await run(session.get_meters)
 
     @server.tool(annotations=READS, structured_output=False)
     async def take_picture() -> list[Any]:

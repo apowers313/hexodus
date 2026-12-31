@@ -20,6 +20,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `GET /api/v1/robot` | What this robot is and has. | page or program key |
 | `GET /api/v1/robot/urdf` | The drawing of the robot. | page or program key |
 | `GET /api/v1/computer` | The computer in the robot. | page or program key |
+| `GET /api/v1/meters` | How computer, sensors and programs are doing, for finding a fault. Measured only when asked. | page or program key |
 | `POST /api/v1/display` | Shows a text on the robot's small display for some seconds, in place of its name and address. | page or program key |
 | `POST /api/v1/stop` | Stop. Answered when the stop is latched, which is before the robot is at rest. | page or program key |
 | `GET /api/v1/sensors/{name}/{kind}` | The newest item of a sensor. Left out, `as` is jpeg for color, table for computed kinds, else raw. | page or program key |
@@ -67,7 +68,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `hello` | `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints`, `offsets`, `kind`, `name`, `interface` | |
 | `result` | `ok`, `lease`?, `velocity`?, `code`?, `joints`?, `drops`?, `error`?, `message`?, `part`?, `allowed`?, `holder`?, `reason`?, `by`? | |
 | `round` | `round` | Once a round to every connection that gets no `state`. |
-| `state` | `round`, `status`, `force`, `posture`, `supply`, `tilt`?, `playing`?, `holder`?, `last_end`?, `permission`?, `last_stop`?, `warnings`, `cannot`, `lie_down_in`?, `battery`, `imu`, `wish`?, `moved`, `gripped`, `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`, `gamepad`?, `counters` | |
+| `state` | `round`, `status`, `force`, `posture`, `supply`, `tilt`?, `playing`?, `holder`?, `last_end`?, `permission`?, `last_stop`?, `warnings`, `cannot`, `lie_down_in`?, `battery`, `imu`, `wish`?, `moved`, `gripped`, `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`, `gamepad`?, `counters`, `lost`? | |
 
 Every message to the robot also carries `t`, `v` (now 1) and, if you want an answer to it, `id`. Every message from the robot carries `t` and `now`.
 

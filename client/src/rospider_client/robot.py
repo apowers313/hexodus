@@ -106,6 +106,11 @@ class Robot:
         """The robot's clock; on the robot equal to time.monotonic()."""
         return self._link.now()
 
+    def meters(self) -> Mapping[str, Any]:
+        """How computer, sensors and programs are doing, for finding a fault: `GET meters` in docs/reference/web.md.
+        What the robot cannot tell is absent. It is measured when asked, at most once a second."""
+        return self._link.http("GET", "meters").json()
+
     def computer(self) -> Computer:
         """Temperature, load, memory, storage and Wi-Fi of the computer in the robot. Not for the assistant's key."""
         return model.computer(self._link.http("GET", "computer").json())

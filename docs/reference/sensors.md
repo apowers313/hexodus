@@ -16,7 +16,8 @@ for programs and degrees on the page. "--" means: not there, and the last table 
 | Lidar | Lidar, Drive | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
 | Camera: color, gray, depth, features | Camera, Drive | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
 | Wi-Fi: name, dBm, bars from 1 to 4 | bar, Home, Sensors | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
-| Computer: temperature, load, memory, storage | Home, Sensors | `GET computer` | `Robot.computer()` | -- | -- | -- |
+| Computer: temperature, load, memory, storage | Home, Robot's computer | `GET computer` | `Robot.computer()` | `diagnostics`, `computer`, without storage | `get_meters` | -- |
+| All meters of computer, sensors and programs, for finding a fault | Robot's computer | `GET meters` | `Robot.meters()` | `diagnostics`, `computer`: without card and network | `get_meters` | -- |
 | Gamepad of the kit. Shown, never obeyed | Sensors, while it is on | `state.gamepad` | -- | `joy` | -- | -- |
 
 ## What shows, sounds or is pressed
@@ -59,11 +60,10 @@ The signal mark beside it in the bar is something else: how long a message takes
 |---|---|
 | Load or current of a servo | These servos do not tell it |
 | Current of the battery, touch of the feet, compass | The robot has no such sensor |
-| Wi-Fi and computer in ROS | The ROS programs live in a network of their own that sees no Wi-Fi, and may run on another computer. Ask `GET computer` |
-| Wi-Fi and computer for the assistant | It does not need them, and the name of a network is private |
+| Wi-Fi in ROS | The ROS programs live in a network of their own that sees no Wi-Fi. Ask `GET computer` |
+| Name of the Wi-Fi for the assistant | It is private |
 | Battery, tilt and cameras in an own gait | A gait may not wait for them. Run a program beside it |
 | Gamepad in Python | Nobody has asked for it |
 | Buttons K2, KEY1, KEY2 as inputs | K2 is dangerous; the others have no task yet |
 | Buzzer and lights for programs | A sound of the robot is a warning. It must not mean anything else |
 | Speed of the fan | It always reads 0, also when the fan is driven |
-| Power that the computer draws | Its chip has never been read on this robot |

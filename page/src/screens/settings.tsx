@@ -6,7 +6,7 @@ import { api, Refused } from '../robot/api.ts';
 import { deg, isDown, lost, sentence, tiltOf } from '../robot/words.ts';
 import { type App, useApp } from '../ui/app.ts';
 import { LieButton, TakeButton } from '../ui/banner.tsx';
-import { Button, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
+import { Button, LinkRow, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
 import { type Look, look, setLook } from '../ui/look.ts';
 import { setSound, soundOn } from '../ui/sound.ts';
 import { Sign } from '../ui/signs.tsx';
@@ -732,6 +732,7 @@ export function Settings({ tab }: { tab: string }) {
               {path === 'update' && news && <span>{news}</span>}
             </button>
           ))}
+          <LinkRow label="Robot's computer" to="/computer" />
         </div>
         <div>
           <Button act={(el) =>

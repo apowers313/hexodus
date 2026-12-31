@@ -198,6 +198,9 @@ json Core::state(Time now) {
   }
   for (std::size_t i = 0; i < arrays.size(); ++i) state[arrays.at(i)] = std::move(columns.at(i));
 
+  state["lost"] = json::array();
+  for (JointIndex j = 0; j < count; ++j) state["lost"].push_back(health_.joint(j).lost_answers);
+
   if (gamepad_ && now - gamepad_->taken < 1)
     state["gamepad"] = {
         {"taken", r3(gamepad_->taken)}, {"axes", numbers(gamepad_->axes)}, {"buttons", gamepad_->buttons}};

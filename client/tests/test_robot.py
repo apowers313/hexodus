@@ -90,6 +90,11 @@ def test_state_and_description(robot: Robot, served: FakeRobot) -> None:
     assert state.imu.acceleration[0].tolist() == [0.0, 0.0, 9.8]
 
 
+def test_meters(robot: Robot) -> None:
+    meters = robot.meters()
+    assert meters["gpu"]["load"] == 0.4 and meters["programs"]["guard"]["restarts"] == 0
+
+
 def test_battery_computer_and_display(robot: Robot, served: FakeRobot) -> None:
     assert robot.state().battery == Battery(voltage=11.4, charge=48)
     computer = robot.computer()

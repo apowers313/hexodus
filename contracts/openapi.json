@@ -383,6 +383,43 @@
     ]
    }
   },
+  "/api/v1/meters": {
+   "get": {
+    "summary": "Get Meters",
+    "description": "How computer, sensors and programs are doing, for finding a fault. Measured only when asked.",
+    "operationId": "get_meters_api_v1_meters_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Meters"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   }
+  },
   "/api/v1/display": {
    "post": {
     "summary": "Display",
@@ -1505,6 +1542,41 @@
     "title": "Gamepad",
     "description": "Shown, never obeyed (section 10.1)."
    },
+   "GpuMeters": {
+    "properties": {
+     "load": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Load"
+     },
+     "clock": {
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array",
+      "maxItems": 2,
+      "minItems": 2,
+      "title": "Clock"
+     },
+     "asleep": {
+      "type": "boolean",
+      "title": "Asleep"
+     }
+    },
+    "type": "object",
+    "required": [
+     "load",
+     "asleep"
+    ],
+    "title": "GpuMeters",
+    "description": "The graphics processor. It has no memory of its own: it shares that of the computer."
+   },
    "Holder": {
     "properties": {
      "kind": {
@@ -1827,6 +1899,178 @@
     "title": "MediaList",
     "description": "GET media, newest first."
    },
+   "Meters": {
+    "properties": {
+     "now": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Now"
+     },
+     "up": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Up"
+     },
+     "load": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Load"
+     },
+     "cores": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array",
+      "title": "Cores"
+     },
+     "clock": {
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array",
+      "maxItems": 2,
+      "minItems": 2,
+      "title": "Clock"
+     },
+     "slowed": {
+      "type": "boolean",
+      "title": "Slowed"
+     },
+     "memory": {
+      "prefixItems": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "integer"
+       }
+      ],
+      "type": "array",
+      "maxItems": 2,
+      "minItems": 2,
+      "title": "Memory"
+     },
+     "temperature": {
+      "type": "number",
+      "title": "Temperature"
+     },
+     "temperatures": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object",
+      "title": "Temperatures"
+     },
+     "slows_at": {
+      "type": "number",
+      "title": "Slows At"
+     },
+     "off_at": {
+      "type": "number",
+      "title": "Off At"
+     },
+     "gpu": {
+      "$ref": "#/components/schemas/GpuMeters",
+      "title": "Gpu"
+     },
+     "input_voltage": {
+      "type": "number",
+      "title": "Input Voltage"
+     },
+     "input_power": {
+      "type": "number",
+      "title": "Input Power"
+     },
+     "storage": {
+      "prefixItems": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "integer"
+       }
+      ],
+      "type": "array",
+      "maxItems": 2,
+      "minItems": 2,
+      "title": "Storage"
+     },
+     "written": {
+      "type": "integer",
+      "title": "Written"
+     },
+     "writing": {
+      "type": "number",
+      "title": "Writing"
+     },
+     "network": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/NetworkMeters"
+      },
+      "type": "object",
+      "title": "Network"
+     },
+     "usb_again": {
+      "type": "integer",
+      "title": "Usb Again"
+     },
+     "programs": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ProgramMeters"
+      },
+      "type": "object",
+      "title": "Programs"
+     },
+     "battery_lowest": {
+      "type": "number",
+      "title": "Battery Lowest"
+     },
+     "sensors": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/SensorMeters"
+      },
+      "type": "object",
+      "title": "Sensors"
+     },
+     "counters": {
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,39}$": {
+        "type": "integer"
+       }
+      },
+      "type": "object",
+      "title": "Counters"
+     },
+     "lost": {
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,39}$": {
+        "type": "integer"
+       }
+      },
+      "type": "object",
+      "title": "Lost"
+     }
+    },
+    "type": "object",
+    "required": [
+     "now",
+     "up",
+     "load",
+     "cores",
+     "memory",
+     "temperatures",
+     "network",
+     "programs"
+    ],
+    "title": "Meters",
+    "description": "GET meters: for finding a fault. Read only when somebody asks. What this computer cannot tell is left out."
+   },
    "Mistake": {
     "properties": {
      "file": {
@@ -1886,6 +2130,34 @@
      "addresses"
     ],
     "title": "NetworkInfo"
+   },
+   "NetworkMeters": {
+    "properties": {
+     "received": {
+      "type": "number",
+      "title": "Received"
+     },
+     "sent": {
+      "type": "number",
+      "title": "Sent"
+     },
+     "errors": {
+      "type": "integer",
+      "title": "Errors"
+     },
+     "again": {
+      "type": "integer",
+      "title": "Again"
+     }
+    },
+    "type": "object",
+    "required": [
+     "received",
+     "sent",
+     "errors",
+     "again"
+    ],
+    "title": "NetworkMeters"
    },
    "NewPassword": {
     "additionalProperties": false,
@@ -2031,6 +2303,38 @@
     ],
     "title": "ProgramKey",
     "description": "Answer of POST program-key: shown once."
+   },
+   "ProgramMeters": {
+    "properties": {
+     "load": {
+      "type": "number",
+      "title": "Load"
+     },
+     "memory": {
+      "type": "integer",
+      "title": "Memory"
+     },
+     "memory_limit": {
+      "type": "integer",
+      "title": "Memory Limit"
+     },
+     "runs": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Runs"
+     },
+     "restarts": {
+      "type": "integer",
+      "title": "Restarts"
+     }
+    },
+    "type": "object",
+    "required": [
+     "load",
+     "memory",
+     "runs"
+    ],
+    "title": "ProgramMeters"
    },
    "RobotInfo": {
     "properties": {
@@ -2284,6 +2588,21 @@
      "rate"
     ],
     "title": "SensorInfo"
+   },
+   "SensorMeters": {
+    "properties": {
+     "rate": {
+      "type": "number",
+      "title": "Rate"
+     },
+     "age": {
+      "type": "number",
+      "title": "Age"
+     }
+    },
+    "type": "object",
+    "title": "SensorMeters",
+    "description": "Both are left out while nobody reads the sensor over this interface."
    },
    "SessionInfo": {
     "properties": {
@@ -2681,6 +3000,14 @@
       },
       "type": "object",
       "title": "Counters"
+     },
+     "lost": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "maxItems": 64,
+      "title": "Lost"
      }
     },
     "type": "object",

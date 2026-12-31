@@ -114,6 +114,14 @@ export interface Gamepad {
   axes: number[];
   buttons: boolean[];
 }
+/**
+ * The graphics processor. It has no memory of its own: it shares that of the computer.
+ */
+export interface GpuMeters {
+  load: number;
+  clock?: [number, number];
+  asleep: boolean;
+}
 export interface Holder {
   kind: 'page' | 'program' | 'ros' | 'assistant' | 'button' | 'guard';
   name: string;
@@ -175,6 +183,75 @@ export interface MediaFile {
 export interface MediaList {
   files: MediaFile[];
   room: number;
+}
+/**
+ * GET meters: for finding a fault. Read only when somebody asks. What this computer cannot tell is left out.
+ */
+export interface Meters {
+  now: number;
+  up: number;
+  load: number;
+  cores: number[];
+  clock?: [number, number];
+  slowed?: boolean;
+  memory: [number, number];
+  temperature?: number;
+  temperatures: {
+    [k: string]: number;
+  };
+  slows_at?: number;
+  off_at?: number;
+  gpu?: GpuMeters;
+  input_voltage?: number;
+  input_power?: number;
+  storage?: [number, number];
+  written?: number;
+  writing?: number;
+  network: {
+    [k: string]: NetworkMeters;
+  };
+  usb_again?: number;
+  programs: {
+    [k: string]: ProgramMeters;
+  };
+  battery_lowest?: number;
+  sensors?: {
+    [k: string]: SensorMeters;
+  };
+  counters?: {
+    /**
+     * This interface was referenced by `Meters`'s JSON-Schema definition
+     * via the `patternProperty` "^[a-z][a-z0-9_]{0,39}$".
+     */
+    [k: string]: number;
+  };
+  lost?: {
+    /**
+     * This interface was referenced by `Meters`'s JSON-Schema definition
+     * via the `patternProperty` "^[a-z][a-z0-9_]{0,39}$".
+     */
+    [k: string]: number;
+  };
+}
+export interface NetworkMeters {
+  received: number;
+  sent: number;
+  errors: number;
+  again: number;
+}
+export interface ProgramMeters {
+  load: number;
+  memory: number;
+  memory_limit?: number;
+  runs: number;
+  restarts?: number;
+}
+/**
+ * Both are left out while nobody reads the sensor over this interface.
+ */
+export interface SensorMeters {
+  rate?: number;
+  age?: number;
 }
 export interface Mistake {
   file: string;
@@ -354,6 +431,7 @@ export interface State {
      */
     [k: string]: number;
   };
+  lost?: number[];
 }
 export interface StopRecord {
   round: number;

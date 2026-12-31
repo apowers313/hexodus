@@ -149,7 +149,7 @@ def test_state_topics(bridge: Launched, robot: FakeRobot, program: Program) -> N
     assert battery[-1].voltage == pytest.approx(11.4) and battery[-1].percentage == pytest.approx(0.48)
     assert tilt[-1].orientation.y == pytest.approx(math.sin(0.05)) and tilt[-1].header.frame_id == "imu_link"
     notes = {s.name: s for s in tell[-1].status}
-    assert notes.keys() >= {"guard", "bridge", "sensor scan", "sensor camera"}
+    assert notes.keys() >= {"guard", "bridge", "computer", "sensor scan", "sensor camera"}
     assert notes["sensor camera"].message == "Not asked, because nobody listens."
 
 
