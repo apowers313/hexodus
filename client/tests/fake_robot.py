@@ -73,6 +73,8 @@ class FakeRobot:
         self.round, self.status, self.posture, self.force = 0, "watching", "lying", "limp"
         self.playing: str | None = None
         self.play_until = 0.0
+        self.takes = 0.3  # seconds that standing up and lying down take
+        self.last_end = ""  # why control ended last
         self.q = dict.fromkeys(self.names, 0.0)
         self.target = dict(self.q)
         self.pose: dict[str, float] = {}
@@ -225,7 +227,7 @@ class FakeRobot:
     def _end(self, reason: str, by: dict[str, str] | None = None) -> None:
         if holder := self.holder:
             self.holder = self.lease = None
-            self.armed = False
+            self.armed, self.last_end = False, reason
             self.event("control_ended", client=holder.number, reason=reason, by=by)
 
     def _stop(self, by: dict[str, str], reason: str) -> None:
@@ -334,7 +336,7 @@ class FakeRobot:
         return self.lease
 
     def _play(self, what: str, status: str) -> None:
-        self.playing, self.play_until, self.status = what, self.now() + 0.3, status
+        self.playing, self.play_until, self.status = what, self.now() + self.takes, status
 
     def _wish(self, client: Client, m: dict[str, Any]) -> dict[str, Any]:
         if not self.armed:

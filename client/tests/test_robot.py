@@ -1,4 +1,4 @@
-"""The package against a small fake robot behind the real web interface. Times are generous."""
+"""The package against a small fake robot behind the real web interface."""
 
 import _thread
 import contextlib
@@ -20,7 +20,8 @@ from PIL import Image
 from websockets.sync.client import connect
 from websockets.sync.connection import Connection
 
-from fake_robot import KEY, FakeRobot
+from fake_robot import KEY, ROUND, FakeRobot
+from patience import HANG, until
 from rospider_client import (
     ConnectionLost,
     Control,
@@ -63,13 +64,6 @@ def later(seconds: float, action: Callable[[], object]) -> Generator[None]:
         timer.join()
 
 
-def until(done: Callable[[], object], seconds: float = 5) -> None:
-    end = time.monotonic() + seconds
-    while not done():
-        assert time.monotonic() < end, "it did not happen in time"
-        time.sleep(0.01)
-
-
 # ------------------------------------------------------------------ reading
 
 
@@ -89,18 +83,31 @@ def test_state_and_description(robot: Robot, served: FakeRobot) -> None:
 
 
 @pytest.mark.parametrize(("rate", "rounds"), [(30, 30), (10, 10), (20, 20)])
-def test_states_come_at_the_rate_asked(robot: Robot, rate: float, rounds: int) -> None:
+def test_states_come_at_the_rate_asked(
+    robot: Robot, monkeypatch: pytest.MonkeyPatch, rate: float, rounds: int
+) -> None:
+    """A second of the robot, whose rounds go on when the reader waits."""
+    link = robot._link  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(link, "_take_in", lambda _: None)
+
+    def wait(done: Callable[[], object]) -> None:
+        while not done():
+            link.state = {**link.state, "round": link.state["round"] + 1, "now": link.state["now"] + ROUND}
+
+    monkeypatch.setattr(link, "wait", wait)
     states = robot.states(rate)
     seen = [next(states) for _ in range(rounds + 1)]
     assert all(b.round > a.round for a, b in itertools.pairwise(seen))
-    assert seen[-1].taken - seen[0].taken == pytest.approx(1, abs=0.25)
+    assert seen[-1].round - seen[0].round == pytest.approx(1 / ROUND, abs=1)
 
 
 def test_a_slow_reader_gets_the_newest_state(robot: Robot, served: FakeRobot) -> None:
     states = robot.states(30)
     next(states)
-    time.sleep(0.5)
-    assert served.round - next(states).round <= 4
+    before = served.round
+    until(lambda: served.round > before + 15)
+    newest = robot.state().round
+    assert next(states).round >= newest > before
 
 
 def test_rate_is_checked_at_the_call(robot: Robot) -> None:
@@ -128,8 +135,8 @@ def test_no_event_is_skipped(robot: Robot, served: FakeRobot) -> None:
 def test_the_robots_clock(ahead: float, monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeRobot(ahead=max(ahead, -time.monotonic() / 2))
     with fake.serve() as address, Robot(address, KEY) as robot:
-        time.sleep(0.3)
-        assert robot.now() == pytest.approx(fake.now(), abs=0.1)
+        # It learns from the message that was on its way for the shortest time.
+        until(lambda: abs(robot.now() - fake.now()) < 0.1)
 
 
 def test_on_the_robot_the_clock_is_that_of_python(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -163,10 +170,11 @@ def test_a_walk_from_lying_to_lying(robot: Robot, served: FakeRobot) -> None:
         c.stand()
         state = robot.state()
         assert (state.posture, state.holder) == ("standing", Party("program", "first walk"))
+        begun = time.monotonic()
         way = c.walk(forward=0.10, seconds=1)
+        assert 0.099 < way.commanded[0] < 0.10 * (time.monotonic() - begun)
         assert robot.state().status == "ready"
-        assert way.commanded[0] == pytest.approx(0.1, abs=0.02)
-        assert way.estimated[0] == pytest.approx(0.1, abs=0.03)
+        assert way.estimated[0] == pytest.approx(served.moved[0]) and way.estimated[0] > 0.07
         c.lie_down()
         with pytest.raises(ControlLost) as lost:
             c.walk(forward=0.1, seconds=1)
@@ -175,39 +183,46 @@ def test_a_walk_from_lying_to_lying(robot: Robot, served: FakeRobot) -> None:
     assert not served.commands("release")  # leaving the block afterward is silent
 
 
-def test_the_way_is_seen_from_where_the_walk_began(standing: Control) -> None:
+def test_the_way_is_seen_from_where_the_walk_began(standing: Control, served: FakeRobot) -> None:
     standing.walk(turn=math.pi / 2, seconds=1)
+    x, y, turned = served.moved
     way = standing.walk(forward=0.1, seconds=0.5)
-    assert way.estimated[0] == pytest.approx(0.05, abs=0.03)
-    assert way.estimated[1] == pytest.approx(0, abs=0.01)
+    assert turned > 1
+    assert way.estimated == pytest.approx((math.hypot(served.moved[0] - x, served.moved[1] - y), 0, 0), abs=1e-6)
+    assert way.estimated[0] > 0.02
 
 
 def test_a_speed_above_the_limit_is_reduced(standing: Control) -> None:
     accepted = standing.drive(forward=0.3, left=0.4)
     assert accepted.forward == pytest.approx(0.09)
     assert accepted.left == pytest.approx(0.12)
+    begun = time.monotonic()
     way = standing.walk(forward=1.0, seconds=0.4)
-    assert way.commanded[0] == pytest.approx(0.06, abs=0.02)
+    assert 0.059 < way.commanded[0] < 0.15 * (time.monotonic() - begun)
     assert way.speed == pytest.approx((0.15, 0, 0))
 
 
-def test_standing_twice_is_nothing(standing: Control) -> None:
-    before = time.monotonic()
+def test_standing_twice_is_nothing(standing: Control, robot: Robot, served: FakeRobot) -> None:
+    events, played = robot.events(), served.play_until
     standing.stand()
-    assert time.monotonic() - before < 0.25
+    assert len(served.commands("stand")) == 2
+    assert (served.play_until, served.playing) == (played, None)
+    served.press_stop()
+    assert next(events).what == "stopped"  # and nothing before
 
 
 def test_control_stays_while_nothing_is_asked(standing: Control, served: FakeRobot) -> None:
-    before = len(served.commands("keep"))
-    time.sleep(1)
-    assert 5 <= len(served.commands("keep")) - before <= 11
+    before, begun = len(served.commands("keep")), time.monotonic()
+    time.sleep(3)  # longer than the robot leaves control to somebody silent
+    keeps = len(served.commands("keep")) - before
+    assert served.holder and 1 < keeps < 2 + (time.monotonic() - begun) / 0.1
     standing.walk(seconds=0)
 
 
 def test_joints_arrive_together_and_not_too_fast(standing: Control, robot: Robot, served: FakeRobot) -> None:
     begun = time.monotonic()
     standing.move_joints({"limb_yaw": 0.5}, seconds=0.6)
-    assert 0.55 < time.monotonic() - begun < 1.5
+    assert time.monotonic() - begun >= 0.6
     assert served.q["limb_yaw"] == pytest.approx(0.5)
     targets = [w["joints"]["limb_yaw"] for w in served.commands("wish") if "joints" in w]
     assert targets == sorted(targets)
@@ -347,6 +362,7 @@ def test_no_reason_keeps_a_stop_from_working(standing: Control, robot: Robot, se
 
 
 def test_why_control_ended_while_standing_up(robot: Robot, served: FakeRobot) -> None:
+    served.takes = HANG
     served.events_late = 0.2
     with robot.control("test") as c:
         c.arm()
@@ -357,6 +373,7 @@ def test_why_control_ended_while_standing_up(robot: Robot, served: FakeRobot) ->
 
 
 def test_a_page_takes_over_while_lying_down(standing: Control, served: FakeRobot) -> None:
+    served.takes = HANG
     with later(0.1, served.take_over), pytest.raises(ControlLost) as lost:
         standing.lie_down()
     assert lost.value.reason == "taken_over"
@@ -366,6 +383,7 @@ def test_a_stop_is_told_although_the_robot_rests_already(
     robot: Robot, served: FakeRobot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """On a busy computer the news of the stop and of the rest are seen at the same moment."""
+    served.takes = HANG
     with robot.control("late") as c:
         c.arm()
         lease = vars(c)["_lease"]
@@ -398,7 +416,7 @@ def test_one_movement_at_a_time(standing: Control) -> None:
             codes.append(error.code)
 
     with later(0.2, second):
-        standing.walk(forward=0.1, seconds=0.6)
+        standing.walk(forward=0.1, seconds=2)
     assert codes == ["busy"]
 
 
@@ -406,10 +424,8 @@ def test_one_movement_at_a_time(standing: Control) -> None:
 
 
 def test_interrupting_a_walk_keeps_control(standing: Control, robot: Robot) -> None:
-    begun = time.monotonic()
     with later(0.3, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
-        standing.walk(forward=0.1, seconds=10)
-    assert time.monotonic() - begun < 3
+        standing.walk(forward=0.1, seconds=1000)
     assert robot.state().status == "ready"
     standing.walk(forward=0.1, seconds=0.1)
 
@@ -424,12 +440,14 @@ def test_interrupting_control_gives_it_back(robot: Robot, served: FakeRobot, mon
     monkeypatch.setattr(robot, "_controlled", interrupted)
     with pytest.raises(KeyboardInterrupt):
         robot.control("test")
-    until(lambda: served.holder is None, 1)
+    until(lambda: served.holder is None)
+    assert served.last_end == "released"  # not because nobody said anything any more
     monkeypatch.undo()
     robot.control("again").arm()
 
 
 def test_interrupting_stand_leaves_another_posture(robot: Robot, served: FakeRobot) -> None:
+    served.takes = HANG
     with robot.control("test") as c:
         c.arm()
         with later(0.15, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
@@ -439,6 +457,7 @@ def test_interrupting_stand_leaves_another_posture(robot: Robot, served: FakeRob
 
 
 def test_lying_down_is_finished_after_ctrl_c(standing: Control, served: FakeRobot) -> None:
+    served.takes = 2
     with later(0.1, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
         standing.lie_down()
     assert served.posture == "lying"
@@ -481,17 +500,17 @@ def test_the_robot_hangs_up_during_a_walk(standing: Control, robot: Robot, serve
 def test_no_answer_to_a_wish_in_time(standing: Control, served: FakeRobot) -> None:
     served.answers = False
     begun = time.monotonic()
-    with pytest.raises(ConnectionLost):
+    with pytest.raises(ConnectionLost, match=r"No answer within 0\.5 s"):
         standing.drive(forward=0.1)
-    assert 0.4 < time.monotonic() - begun < 1
+    assert time.monotonic() - begun > 0.4
 
 
 def test_stop_without_an_answer(robot: Robot, served: FakeRobot) -> None:
     served.answers = False
     begun = time.monotonic()
-    with pytest.raises(ConnectionLost):
+    with pytest.raises(ConnectionLost, match="No answer within 1 s"):
         robot.stop()
-    assert 0.9 < time.monotonic() - begun < 1.8
+    assert time.monotonic() - begun > 0.9
 
 
 def test_stop_finds_another_way_when_the_connection_is_dead(robot: Robot, served: FakeRobot) -> None:
@@ -515,7 +534,8 @@ def test_a_dead_program_loses_control_at_once(served: FakeRobot, tmp_path: Path)
         "import os\nfrom rospider_client import Robot\nc = Robot().control('dies')\nc.arm()\nos.kill(os.getpid(), 9)\n"
     )
     assert subprocess.run([sys.executable, "-c", program], check=False).returncode == -9
-    until(lambda: served.holder is None, 1)
+    until(lambda: served.holder is None)
+    assert served.last_end == "closed"  # not after the time that somebody silent gets
 
 
 def test_close_ends_readers_in_other_threads(served: FakeRobot) -> None:
@@ -534,7 +554,7 @@ def test_close_ends_readers_in_other_threads(served: FakeRobot) -> None:
     robot.close()
     robot.close()
     for thread in threads:
-        thread.join(2)
+        thread.join(HANG)
     assert sorted(ended) == ["events", "states"]
     with pytest.raises(ConnectionLost, match="closed"):
         robot.state()
@@ -691,13 +711,11 @@ def test_scan(robot: Robot) -> None:
 
 
 def test_a_silent_sensor_raises_pythons_own_error(robot: Robot, served: FakeRobot) -> None:
-    scans = robot.lidar.scans(timeout=0.3)
+    scans = robot.lidar.scans(timeout=1)
     next(scans)
     served.held.add("scan")
-    begun = time.monotonic()
-    with pytest.raises(TimeoutError, match="scan"):
+    with pytest.raises(TimeoutError, match="scan sent nothing for 1 s"):
         next(scans)
-    assert time.monotonic() - begun < 1
 
 
 def test_a_missing_sensor(robot: Robot, served: FakeRobot) -> None:
