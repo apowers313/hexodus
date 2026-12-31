@@ -25,6 +25,7 @@ from rospider_host import network, setup
 from rospider_os import paths, settings
 from rospider_os.messages.network import NetworkTold, WifiNetwork
 from rospider_os.messages.update import SetupResult
+from rospider_os.transport import Lines, LineServer
 from rospider_os.web import __main__, display, first_setup
 from rospider_os.web.__main__ import make_server, own_wifi_page
 from rospider_os.web.access import Access
@@ -321,6 +322,25 @@ async def test_wifi_later_needs_a_signed_in_page(host: Host, page: Page, monkeyp
     stranger = page.browser()
     assert _text(await stranger.post("wifi", json={"network": "home", "password": WIFI}))[0] == "not_signed_in"
     assert _text(await stranger.get("wifi"))[0] == "not_signed_in"
+
+
+async def test_only_a_few_wait_for_the_network_service(folders: Path) -> None:
+    """On the robot's own Wi-Fi the form needs no sign-in, and a request goes on when whoever sent it has gone."""
+    asked, answer = list[Lines](), asyncio.Event()
+
+    async def service(lines: Lines) -> None:
+        asked.append(lines)
+        await answer.wait()
+        await lines.send(b'{"t":"result","ok":true}\n')
+
+    server = LineServer(folders / "run/network.sock", service, 1000)
+    await server.start()
+    tries = [asyncio.create_task(first_setup.ask(folders / "run/network.sock", t="networks")) for _ in range(10)]
+    await until(lambda: len(asked) == 4 and sum(one.done() for one in tries) == 6)
+    answer.set()
+    found = await asyncio.gather(*tries, return_exceptions=True)
+    assert [one.code for one in found if isinstance(one, first_setup.Refused)] == ["busy"] * 6
+    await server.close()
 
 
 async def test_an_older_host_says_what_to_do(page: Page, host: Host) -> None:

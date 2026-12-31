@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import ctypes
 import errno
+import gc
 import json
 import os
 import signal
@@ -15,6 +16,7 @@ import sys
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -169,6 +171,50 @@ async def _use(web: Web, port: int, trusted: ssl.SSLContext) -> None:
     with pytest.raises(httpx.HTTPError):  # nothing readable on this port
         async with httpx.AsyncClient() as plain:
             await plain.get(f"http://localhost:{port}/api/v1/session")
+
+
+def _cut_off(port: int, trusted: ssl.SSLContext, ask: bytes) -> None:
+    """A visitor that asks, reads the first of the answer and is gone without a goodbye."""
+    with (
+        socket.create_connection(("127.0.0.1", port), HANG) as plain,
+        trusted.wrap_socket(plain, server_hostname="localhost") as visitor,
+    ):
+        visitor.sendall(ask)
+        assert visitor.recv(1000)
+        visitor.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+
+
+async def test_visitors_that_were_cut_off_leave_nothing(secrets: Path) -> None:
+    """Nobody needs a password for that, and the memory of this program has a ceiling."""
+
+    def left() -> int:
+        return sum(type(one) is door.Protocol for one in gc.get_objects())
+
+    async with _open_to_the_network(secrets) as (_, port, trusted):
+        before = left()
+        gc.collect()
+        gc.disable()  # it runs by the number of objects, not by the bytes that they hold
+        try:
+            for _ in range(20):
+                ask = b"GET /api/v1/session HTTP/1.1\r\nHost: localhost\r\n\r\n"
+                await asyncio.to_thread(_cut_off, port, trusted, ask)
+            await until(lambda: left() <= before)
+        finally:
+            gc.enable()
+
+
+async def test_a_stranger_gets_small_buffers(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    held: list[tuple[int, int]] = []
+    made = door.Protocol.connection_made
+
+    def seen(self: door.Protocol, transport: Any) -> None:
+        made(self, transport)
+        held.append((len(transport._ssl_protocol._ssl_buffer), transport.get_read_buffer_limits()[1]))
+
+    monkeypatch.setattr(door.Protocol, "connection_made", seen)
+    async with _open_to_the_network(secrets) as (_, port, trusted), httpx.AsyncClient(verify=trusted) as client:
+        assert (await client.get(f"https://localhost:{port}/api/v1/session")).status_code == 200
+    assert held == [(door.INCOMING, door.INCOMING)]
 
 
 @pytest.mark.parametrize("short", [False, True])
