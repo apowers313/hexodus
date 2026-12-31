@@ -45,6 +45,7 @@ export const api = {
   logout: () => post('logout'),
   password: (body: Http.NewPassword) => post('password', body),
   computerName: (name: string) => post('computer-name', { name }),
+  display: (body: Http.DisplayText) => post('display', body),
   programKey: async () => ((await (await post('program-key')).json()) as Http.ProgramKey).key,
   calibrate: (body: Http.Calibration) => post('calibration', body),
   updateCheck: () => update('check'),

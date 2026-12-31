@@ -76,7 +76,7 @@ export async function begin(told: Told): Promise<Session> {
     void api.computer().then((c) => (computer = c), () => (computer = undefined)); // prettier-ignore
   };
   askComputer();
-  const timer = setInterval(askComputer, 5000);
+  const timer = setInterval(askComputer, 2000);
   const seen = () => live.setVisible(!document.hidden);
   document.addEventListener('visibilitychange', seen);
   // a Stop that nobody confirmed goes on after the page was loaded anew
