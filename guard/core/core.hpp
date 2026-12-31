@@ -152,6 +152,8 @@ class Core final : public EventSink {
   void play_lying();
   void let_go(const JointSet& joints, Time now);
   void repeat_let_go(Time now);
+  void doubt_power(Time now);
+  void power_lost(Time now);
   void board_silent(Time now);
   void look_after_port(Time now);
   void pass_on_assistant(Time now);
@@ -273,6 +275,8 @@ class Core final : public EventSink {
   JointSet to_pin_, pinned_;       // joints far from their target: to be held, and held, where they are
   std::vector<int> limp_unasked_;  // readings in a row
   Time hold_again_until_ = 0;      // something moved a joint at rest: until then all targets are sent again
+  JointSet mute_;                  // said to be silent since a servo or the motion sensor was last heard
+  bool power_doubted_ = false;     // until a servo answers again
   JointSet unheard_;               // did not answer the last time it was asked
   JointSet known_silent_;          // since they last answered this was acted on
 

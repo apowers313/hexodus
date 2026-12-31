@@ -142,3 +142,21 @@ def test_standing_up_lifts_a_limb_that_sank() -> None:
         rests = FILE.limb_pose["carry"]
         for name in sunk:
             assert abs(robot.hardware.angle(name) - rests[name]) < 0.05, name
+
+
+@pytest.mark.parametrize("gap", [0.05, 0.3, 1.0])
+@pytest.mark.parametrize("walks", [False, True])
+def test_a_short_loss_of_power_leaves_it_limp_and_ready_to_stand_up_again(gap: float, walks: bool) -> None:
+    """The servos lose their supply, computer and board do not. No joint may snap back to where it stood."""
+    with Simulation(programs={"guard", "motion"}) as robot, contextlib.closing(Page(robot)) as page:
+        page.stand_up()
+        if walks:
+            page.walk(1.3)
+        robot.hardware.fault("supply-off")
+        page.rest(gap)
+        robot.hardware.clear("supply-off")
+        page.lease = ""
+        page.rest(3)
+        assert not robot.hardware.board.judge.violations
+        assert (page.state["status"], page.state["force"], page.state["posture"]) == ("watching", "limp", "lying")
+        page.stand_up()
