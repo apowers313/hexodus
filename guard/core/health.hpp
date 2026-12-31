@@ -69,14 +69,24 @@ class Tilt {
 
 class Battery {
  public:
-  void add(double volts, Time taken);
-  void clear() { samples_.clear(); }
+  Battery() = default;
+  explicit Battery(const Power& power) : table_(power.charge) {}
+  void add(double volts, Time taken, double drop = 0);  // drop: what the present load is known to take away
+  void clear();
   std::optional<double> voltage() const;
   std::optional<double> judged(Time now) const;  // mean of the last 10 s; empty until there are 10 s
+  // Percent, about: from the voltage it would have at rest, which follows slowly. 1 to 100; empty while not known.
+  std::optional<int> charge(Time now) const;
   Time taken() const { return samples_.empty() ? 0 : samples_.back().first; }
 
  private:
+  double percent_at_rest() const;
+
   std::deque<std::pair<Time, double>> samples_;
+  std::vector<std::pair<double, double>> table_;
+  double rest_ = 0;  // volts without load
+  int readings_ = 0;
+  std::optional<int> shown_;
 };
 
 class Health {

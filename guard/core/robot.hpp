@@ -41,6 +41,8 @@ struct Step {
 struct Power {  // volts; none for a supply that is no battery
   bool battery = false;
   double refuse_walk = 0, lie_down = 0, unlock = 0, power_off = 0;
+  std::vector<std::pair<double, double>> charge;  // volts at rest, percent; rising. Empty: the charge is not told
+  double drop_holding = 0, drop_walking = 0;      // volts lost while the servos hold, and while it walks
 };
 struct Range {
   double low = 0, high = 0;

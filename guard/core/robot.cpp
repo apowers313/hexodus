@@ -52,6 +52,11 @@ Power power(const json& entry) {
   result.lie_down = number(entry, "lie_down");
   result.unlock = number(entry, "unlock");
   result.power_off = number(entry, "power_off");
+  result.charge = entry.value("charge", result.charge);
+  if (entry.contains("drop")) {
+    result.drop_holding = number(entry.at("drop"), "holding");
+    result.drop_walking = number(entry.at("drop"), "walking");
+  }
   return result;
 }
 

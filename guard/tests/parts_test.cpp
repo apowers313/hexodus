@@ -155,6 +155,38 @@ TEST_CASE("the battery is judged from ten seconds") {
   CHECK(battery.voltage().value_or(0) == 10);
 }
 
+TEST_CASE(
+    "the charge is worked out from the voltage at rest, stays calm under load, and is not known without a table") {
+  Power power;
+  power.battery = true;
+  power.charge = {{9.6, 0}, {11.0, 10}, {11.5, 50}, {12.6, 100}};
+  Battery battery(power);
+  battery.add(11.5, 0);
+  CHECK_FALSE(battery.charge(0).has_value());  // as long as there is no mean of ten seconds
+  for (int i = 1; i <= 60; ++i) battery.add(11.5, i);
+  CHECK(battery.charge(60) == 50);
+
+  // It walks: the voltage sinks by the usual 0.4 V, and once by more. Without the load that would be 32 points.
+  for (int i = 61; i <= 90; ++i) battery.add(11.1, i, 0.4);
+  CHECK(battery.charge(90) == 50);
+  for (int i = 91; i <= 100; ++i) battery.add(11.0, i, 0.4);
+  CHECK(battery.charge(100).value_or(0) >= 49);
+
+  // it really sinks: the number follows within some minutes
+  for (int i = 101; i <= 900; ++i) battery.add(11.0, i);
+  CHECK(battery.charge(900) == 10);
+  for (int i = 901; i <= 1800; ++i) battery.add(9.0, i);
+  CHECK(battery.charge(1800) == 1);  // 0 is for the guard to say: then the robot lies down
+
+  battery.clear();
+  for (int i = 1801; i <= 1812; ++i) battery.add(13.0, i);
+  CHECK(battery.charge(1812) == 100);  // another pack: nothing is left of the one before
+
+  Battery unknown;
+  for (int i = 0; i < 20; ++i) unknown.add(11.5, i);
+  CHECK_FALSE(unknown.charge(19).has_value());
+}
+
 TEST_CASE("which round began when") {
   Rounds rounds;
   rounds.set_first(1000);
