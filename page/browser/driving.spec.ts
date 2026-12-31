@@ -404,6 +404,42 @@ test('the connection is lost and comes back', async ({ page, open, server }) => 
   server.dark = false;
   await expect(page.locator('.bar')).toContainText('Standing');
 });
+test('a robot that stays away is asked without a WebSocket, and the page comes back with it', async ({
+  page,
+  open,
+  server,
+}) => {
+  await page.addInitScript(() => {
+    // Browsers hold a WebSocket back after others have failed, Firefox longer each time. So none may fail in vain.
+    window.WebSocket = class extends WebSocket {
+      constructor(address: string | URL) {
+        super(address);
+        document.body.dataset.sockets = `${Number(document.body.dataset.sockets) + 1}`;
+      }
+    };
+    addEventListener('DOMContentLoaded', () => (document.body.dataset.sockets = '0'));
+  });
+  let asked = 0;
+  page.on('request', (request) => (asked += Number(request.url().endsWith('/session'))));
+  const sockets = async () => Number(await page.locator('body').getAttribute('data-sockets'));
+  await open('/drive', 'standing');
+  await expect(page.locator('.cam img')).toBeVisible();
+  server.dark = true;
+  server.cut();
+  const retry = page.getByRole('button', { name: 'Retry' });
+  const tried = async (times: number) => {
+    const from = asked + (await sockets());
+    const press = () => retry.click().then(sockets);
+    await expect.poll(async () => (await press()) + asked - from).toBeGreaterThan(times);
+    return sockets();
+  };
+  const opened = await tried(8);
+  expect(await tried(4)).toBe(opened);
+  server.dark = false;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(page.locator('.cam img')).toBeVisible();
+});
 test('opens and closes the gripper from its row of the table', async ({ page, open, server }) => {
   const { robot } = server;
   await open('/arm', 'standing');

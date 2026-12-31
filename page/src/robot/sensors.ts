@@ -37,6 +37,10 @@ const NOTHING = ['no_data', 'sensor_missing'];
 
 const url = (name: string) => `${location.origin.replace(/^http/, 'ws')}/api/v1/sensors/${name}`;
 
+let held = false;
+/** While the robot is away no sensor is asked for: each try that fails makes the browser hold back the next connections. */
+export const hold = (away: boolean) => void (held = away);
+
 /**
  * One sensor in one form. It keeps itself going while the page is visible and somebody watches, or the sensor is silent: a
  * fault that nobody looks at any more is neither forgotten nor kept when it is over.
@@ -112,6 +116,7 @@ class Feed {
     }
   }
   private open() {
+    if (held) return;
     const socket = new WebSocket(url(this.name));
     socket.binaryType = 'arraybuffer';
     this.socket = socket;

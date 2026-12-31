@@ -28,6 +28,7 @@ export class Line {
     this.timer = setInterval(() => this.robot.tick(), this.robot.dt * 1000);
     this.live = new Live({
       connect: () => this.connect(),
+      answers: () => Promise.resolve(!this.deaf),
       postStop: () => {
         this.posted += 1;
         return Promise.resolve({ guardSilent: false });
