@@ -21,6 +21,8 @@ export class Line {
   delay = 0;
   /** the page hears nothing before this time, and then all of it in order */
   heldUntil = 0;
+  private upUntil = 0;
+  private asleep = 0;
   private socket: (Socket & { client?: Client }) | null = null;
   private ids = 0;
   private readonly timer: ReturnType<typeof setInterval>;
@@ -53,13 +55,35 @@ export class Line {
     if (socket?.client) this.robot.leave(socket.client);
     socket?.onclose?.();
   }
+  /** Nothing passes for a time, either way, and then all of it at once: a Wi-Fi that had to send again. */
+  gap(milliseconds: number) {
+    this.heldUntil = this.upUntil = Date.now() + milliseconds;
+  }
+  /** The browser does nothing for a time. When it goes on, its timers may come before the messages that wait. */
+  stall(milliseconds: number) {
+    this.heldUntil = Date.now() + milliseconds + 1;
+    this.asleep = Date.now() + milliseconds;
+    const { live } = this as unknown as { live: { tick: () => void } };
+    const tick = live.tick.bind(live);
+    live.tick = () => {
+      if (Date.now() < this.asleep) return;
+      live.tick = tick;
+      tick();
+    };
+  }
   private connect(): Socket {
     const send = (message: unknown) => {
       const text = JSON.stringify(message);
       setTimeout(() => socket.onmessage?.({ data: text }), Math.max(this.delay, this.heldUntil - Date.now()));
     };
     let states: ReturnType<typeof setInterval> | undefined;
-    const client: Client = { id: ++this.ids, kind: 'page', name: 'Desk', visible: true, tell: send };
+    const client: Client = {
+      id: ++this.ids,
+      kind: 'page',
+      name: 'Desk',
+      visible: true,
+      tell: (event) => !this.deaf && send(event),
+    };
     const socket: Socket & { client?: Client } = {
       readyState: 0, bufferedAmount: 0, onopen: null, onmessage: null, onclose: null, client,
       close: () => {
@@ -77,7 +101,7 @@ export class Line {
             send({ t: 'hello', v: 1, now: robot.now, boot: robot.boot, round: robot.round, round_seconds: robot.dt, release: '1', robot: 'r', client: client.id, joints: [], offsets: [], kind: 'page', name: 'Desk', interface: '1.0' });
             states = setInterval(() => !this.deaf && send(robot.state()), 100);
           } else send(robot.answer(client, message));
-        }, this.delay);
+        }, Math.max(this.delay, this.upUntil - Date.now()));
       },
     }; // prettier-ignore
     this.socket = socket;

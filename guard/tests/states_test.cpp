@@ -357,9 +357,10 @@ TEST_CASE("silence while walking: the ending, then watching, then a sound and ly
   CHECK(world.clock.time - last < 0.5);
   REQUIRE(world.until([&] { return world.status() == "watching"; }));
   CHECK(world.clock.time - last < 1.2);
-  CHECK(world.page.state()["last_end"]["reason"] == "silent");
   CHECK(std::abs(world.board.servos[0].goal) < 1e-3);
   CHECK(world.page.events("ending_played").size() == 1);
+  REQUIRE(world.until([&] { return !world.page.state().contains("holder"); }));
+  CHECK(world.page.state()["last_end"]["reason"] == "silent");
   CHECK(world.board.sounds.empty());
   const Time rest = world.clock.time;
   REQUIRE(world.until([&] { return world.status() == "lying_down"; }));
@@ -601,7 +602,7 @@ TEST_CASE("standing up: keep stands in for the wish, silence halts it, an empty 
   page.ask({{"t", "stand"}});
   SUBCASE("silence") {
     REQUIRE(world.until([&] { return page.state()["status"] == "watching"; }, 1));
-    CHECK(page.state()["last_end"]["reason"] == "silent");
+    CHECK(page.state()["holder"]["kind"] == "page");
   }
   SUBCASE("an empty wish") {
     world.run(0.3);

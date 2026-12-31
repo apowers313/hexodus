@@ -425,10 +425,13 @@ void lose_answers(bool motion_gone, const std::string& what) {
         if (world.round() != round) before = world.board.asked_before_round;
         round = world.round();
         most = std::max(most, world.board.asked_before_round - before);
-        return world.page.state().contains("last_end") && world.board.brakes > 0;
+        return world.status() != "moving" && world.board.brakes > 0;
       },
       5));
-  CHECK(world.page.state()["last_end"]["reason"] == what);
+  if (what == "silent")
+    CHECK(world.page.state().contains("holder"));  // for some seconds more
+  else
+    CHECK(world.page.state()["last_end"]["reason"] == what);
   CHECK(most > 0);
   CHECK(most <= 3);
 }

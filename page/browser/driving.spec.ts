@@ -52,13 +52,13 @@ test('W walks although the robot refused when control was taken', async ({ page,
   let refused = 0;
   robot.answer = (client, message) => {
     if (message.t !== 'arm' || refused) return answer(client, message);
-    refused += 1; // as when the connection was held up at the click
-    return { t: 'result', now: robot.now, ok: false, error: 'too_old', id: message.id };
+    refused += 1; // as when a servo missed a question at the click
+    return { t: 'result', now: robot.now, ok: false, error: 'joint_silent', id: message.id };
   };
   await open('/drive', 'standing');
   await keepStanding(page);
   await expect.poll(() => refused).toBe(1);
-  await expect(page.locator('.toast')).toContainText('The connection is too slow');
+  await expect(page.locator('.toast')).toContainText("doesn't respond");
   expect(robot.status).toBe('watching');
   await page.keyboard.down('w');
   await expect.poll(() => robot.status).toBe('moving');

@@ -624,15 +624,16 @@ sequenceDiagram
   Note over P,W: Wi-Fi gone
   Note over G: 0.45 s after arrival, at most 0.5 s after round 500:<br/>the wish expires
   G->>B: ending: body stops, feet down, hold
-  Note over G: lease ended, disarmed,<br/>reason: the laptop went silent
+  Note over G: disarmed. The page keeps its lease<br/>for 3 s after its last message
   Note over P,W: Wi-Fi back, old wishes arrive in a bundle
-  W->>G: wishes with the old lease and round 500
-  G-->>W: refused: lease ended
+  W->>G: wishes with round 500
+  G-->>W: refused: too old
+  Note over P: back within 3 s: the next press walks on.<br/>Later: the lease has ended, reason: silent
   Note over G: 60 s without anyone in control (lie_down_after)
   G->>B: the chime "sleep", 2 s ahead
   G->>B: lie down, then let the servos go
   P->>W: reconnected
-  W-->>P: what happened, in one sentence. Nothing resumes
+  W-->>P: what happened, in one sentence. Nothing resumes by itself
 ```
 
 If the web program itself dies, its socket closes and the guard acts at once.
@@ -761,8 +762,9 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 - **Freshness.** The guard sends its round number 30 times a second. `take`, `arm`, `stand`, `lie_down`, `clear_stop`, `motors_off`, `allow_assistant`, `keep` and `wish` return the newest number their sender has seen (`seen`). Such a command is refused with `too_old` when that round is more
   than 0.5 s ago, or larger than the present one. A wish is valid until 0.45 s after its arrival, and never longer than 0.5 s after *that round*. No common clock is needed, and an old command that was stuck in the network does nothing. Clearing
   a stop is also refused, with `newer_stop`, when the present stop was latched after round `seen`: its sender has not seen that stop. Stop itself never needs `seen`.
-- **Losing it.** While the body or the arm moves: when the wish expires. While the robot stands still, the message `keep` holds the lease: it ends after 3 s without any message, and 5 minutes after the last other command of
-  this client. This one rule holds for page, program, ROS and assistant. `keep` never renews a wish. Always: when the connection closes, on Stop, when the robot has lain down, or when a page takes over. A page also gives it up when it is hidden.
+- **Losing it.** While the body or the arm moves: when the wish expires. Then the robot comes to rest and is disarmed. A program, ROS or the assistant has lost control with it. A page keeps the lease
+  under the rule for a robot at rest: a Wi-Fi often holds messages up for half a second, and the person is still there. The robot walks on only after a new press. While the robot stands still, the message `keep` holds the lease: it ends after 3 s without any message, and 5 minutes after the last other command of
+  this client. This holds for page, program, ROS and assistant alike. `keep` never renews a wish. Always: when the connection closes, on Stop, when the robot has lain down, or when a page takes over. A page also gives it up when it is hidden.
 - **Standing up** is a movement without a wish, because the guard plays a stored list. Meanwhile a `keep` younger than 0.5 s stands in for the wish; without it the robot holds where it is, and lies down after the usual time alone. An empty wish (no speed, pose or joint) also ends the standing up, but control stays; any other wish is refused with `busy`.
   A lie-down that has begun is finished unless somebody presses Stop.
 - **In the web interface a lease belongs to one `live` connection.** When that closes, the lease ends at once.

@@ -51,7 +51,8 @@ class No extends Error {
     this.more = more;
   }
 }
-const LIMP_AT = 0.5; // seconds of silence after which control ends
+const LIMP_AT = 0.5; // seconds of silence after which nothing moves any more
+const KEPT = 3; // and after which a page has lost control
 const NOBODY = 10;
 const near = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -233,7 +234,11 @@ export class FakeRobot {
     this.round += 1;
     this.phase += this.dt * 2.6;
     const { now } = this;
-    if (this.holder && this.holder.kind !== 'ros' && now - this.holder.heard > LIMP_AT) this.endControl('silent');
+    if (this.holder && this.holder.kind !== 'ros') {
+      const quiet = now - this.holder.heard;
+      if (quiet > (this.holder.kind === 'page' ? KEPT : LIMP_AT)) this.endControl('silent');
+      else if (quiet > LIMP_AT && this.status === 'moving') this.silence();
+    }
     if (this.permission && now > this.permission.until) this.endPermission('permission_ended');
     if (this.asked && now > this.asked.until) this.endAsk('timeout');
     if (this.tilt.some((v) => Math.abs(v) > this.info.max_tilt)) {
@@ -318,14 +323,13 @@ export class FakeRobot {
   /** when the last step has ended */
   private downAt = 0;
   private moveOn() {
-    if (this.downAt && this.now > this.downAt) {
+    if (this.downAt && this.now > this.downAt + 0.1 && !this.speed.some(Boolean)) {
       this.downAt = 0;
       this.wish = undefined;
-      if (this.status === 'moving') this.rest(0.1);
+      if (this.status === 'moving') this.status = 'ready';
     }
     if (this.wish && this.now > this.wish.ends) {
-      this.wish = undefined;
-      if (this.status === 'moving') this.rest(0.4);
+      this.silence();
     }
     const goal = this.wish?.velocity ?? [0, 0, 0];
     const share = this.dt * 3;
@@ -442,6 +446,12 @@ export class FakeRobot {
     const who = { kind: holder.kind, name: holder.name };
     this.last_end = { now: this.now, who, reason, ...(by && { by }) };
     this.holder = undefined;
+    this.silence();
+    this.event('control_ended', { client: holder.client, by: by ?? who, reason });
+    if (this.permission?.client === holder.client && reason !== 'silent') this.endPermission(reason);
+  }
+  /** It comes to rest, and nothing moves before somebody allows it again. Who is in control stays so. */
+  silence() {
     this.armed = false;
     this.wish = undefined;
     if (this.status === 'moving') this.rest(0.4);
@@ -454,8 +464,6 @@ export class FakeRobot {
       this.playing = undefined;
       this.status = 'watching';
     }
-    this.event('control_ended', { client: holder.client, by: by ?? who, reason });
-    if (this.permission?.client === holder.client && reason !== 'silent') this.endPermission(reason);
   }
   private endPermission(reason: string) {
     if (!this.permission) return;
