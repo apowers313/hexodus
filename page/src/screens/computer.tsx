@@ -58,7 +58,7 @@ function Bar({ share }: { share: number }) {
     </svg>
   );
 }
-/** The last minutes. What it shows stands as numbers in the explanation. */
+/** The last minutes. The newest value stands beside it as a number. */
 function Trend({ meter, now }: { meter: Meter; now: number }) {
   const list = useApp().history.meters.get(meter.key) ?? [];
   if (meter.track === undefined) return null;
@@ -97,7 +97,7 @@ function Explain({ meter }: { meter: Meter }) {
       </p>
       <p className="how">
         {meter.from}
-        {meter.track !== undefined && ` The line shows the last ${minutes > 1 ? `${minutes} minutes` : 'minutes'}, as long as this page was open.`}
+        {meter.track !== undefined && ` The line shows the last ${minutes > 1 ? `${minutes} minutes` : 'minutes'}, as long as this page was open.${meter.most === undefined ? ' Its height runs from the lowest to the highest value of that time, so small changes look large.' : ''}`}
       </p>
     </>
   ); // prettier-ignore
