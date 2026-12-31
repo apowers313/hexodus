@@ -463,3 +463,31 @@ def test_the_page_before_the_warning_holds_only_its_own_script():
     proof = b64encode(hashlib.sha256(script.encode()).digest()).decode()
     assert f"script-src 'sha256-{proof}'" in page.headers["content-security-policy"]
     assert "<script>x" not in bytes(first_setup.before_warning("<script>x", "https://a").body).decode()
+
+
+@pytest.mark.parametrize(
+    ("asked", "arrived", "there"),
+    [
+        ("192.0.2.7", "192.0.2.7", "192.0.2.7"),
+        ("192.0.2.7:80", "192.0.2.7", "192.0.2.7"),
+        ("[2001:db8::7]", "2001:db8::7", "[2001:db8::7]"),
+        ("robot-7f3a.local", "192.0.2.7", "robot-7f3a.local"),
+        ("192.0.2.8", "192.0.2.7", "robot-7f3a.local"),  # not the robot's: a foreign page cannot choose where it leads
+        ("evil.example", "192.0.2.7", "robot-7f3a.local"),
+    ],
+)
+async def test_who_comes_by_number_without_https_keeps_the_number(asked: str, arrived: str, there: str) -> None:
+    """The name may not work on that computer."""
+    app = first_setup.without_https("robot-7f3a", "https://robot-7f3a.local")
+
+    async def answer(path: str) -> httpx.Response:
+        async def on_robot(scope: Any, receive: Any, send: Any) -> None:
+            await app(scope | {"server": (arrived, 8080)}, receive, send)
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(on_robot), base_url="http://x") as client:
+            return await client.get(path, headers={"Host": asked})
+
+    page = (await answer("/")).text
+    assert f'<a href="https://{there}/">Continue</a>' in page and f'"Proceed to {there}"' in page
+    onward = await answer("/api/v1/session")
+    assert (onward.status_code, onward.headers["location"]) == (307, f"https://{there}/")
