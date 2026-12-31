@@ -1812,7 +1812,7 @@ The setup service reads it at every start, before the network and our programs:
 
 1. **Check all of it, then apply all of it or nothing.** A mistake, an unknown name or a damaged file changes nothing: what was applied before stays in use. On a first start that means the setup in a browser, as without a file. A partition that is not found counts as a missing file. The Wi-Fi comes first, because the network tool may still refuse it. After that only a full or broken card can stop the applying in the middle: the result then says "only in part", and every start tries again.
 2. **Apply.** The password is kept as a hash; the certificate and the assistant's key for `web` are made here; SSH keys and Wi-Fi go to the host. An empty password or a missing line changes nothing. A listed key is let in, and a key taken off the list is not. A new password signs out every browser.
-3. **Erase.** First the results are safely on the card. Then both passwords are overwritten, the file is written again without them, and other files a text editor left on this partition are deleted. A power cut at any point leads to the same steps again at the next start.
+3. **Erase.** First the results are safely on the card. Then both passwords are overwritten, the file is written again without them, and other files a text editor left on this partition are deleted. A power cut at any point leads to the same steps again at the next start. What the file had to become is noted before, because FAT can lose a file whose place is being taken.
 4. **Tell.** `result.txt` beside the file, the robot's display and the system log say "applied" or name line and reason, never the text of the line. A Wi-Fi that could not be joined is told in `result.txt` and on the display, with the reason. `result.txt` also holds the robot's name and the certificate's fingerprint; the certificate lies beside it. The display shows the name too.
 
 - **Old names.** `page_password` is read as `sign_in_password` and `page` as `web_server`; `result.txt` says what to write now.
@@ -2131,7 +2131,8 @@ The two GPU driver trees are fetched from the account of the volunteer project t
 | Contracts, layers, secrets | Section 15.3; the stand-ins for the guard in the tests of page, client and ROS bridge give its answers (`tests/guard_answers.json`); the import table of section 5, a search for secrets and private names in release and repository | every change |
 | Setup file | Every kind of mistake, Windows line ends and byte order mark, a damaged file, program cut off at each step; no password found afterward in any file or log | every change |
 | First setup | With a stand-in for `wpa_supplicant` and real `networkd` and firewall in a network namespace: own Wi-Fi opened, closed, died; wrong password, no network, no address; cut off at each step. Forged host name, form sent by another page, second computer, many codes, `network.sock` with a password present; nothing but the setup answers. The screens in three browsers, with the keyboard only | every change; with a real radio by hand |
-| Update | Wrong signature, wrong board, older release, malformed requests, robot standing, failing self-check, program cut off at each step; newest release on the oldest supported host; install, mark good, calibrate, go back, arm | every change; on the board per release. What a cut leaves on the card itself is not tested automatically yet ([later](docs/later.md#switching-off)) |
+| Update | Wrong signature, wrong board, older release, malformed requests, robot standing, failing self-check, program cut off at each step; newest release on the oldest supported host; install, mark good, calibrate, go back, arm | every change; on the board per release |
+| Power cut | Section 17.1: what a cut leaves on the card itself | `tools/check power`: after a change of what is written, and before a release |
 | Computer, no motion | Port scan with page off and on, 30 minutes of full load, memory exhaustion 20 times, hung kernel | per release |
 | Robot, by hand | One page of steps, first on a stand, then on soft floor: wire timing, stop at each phase of a step, killed guard, warm lie-down | per release that touches `guard/` or `motion/` |
 
@@ -2143,6 +2144,18 @@ timing and logic; it does not prove that the real robot stands.
 **No test there passes or fails by how fast the computer is** ([how](CONTRIBUTING.md#tests-do-not-measure-the-computer)). A run that failed while the build machine itself was late by more than one round, as the simulator measures it, is repeated; after three such runs the test counts as not checked, and the output says so. Two things always count, because no delay explains them: a target that breaks a limit in itself, and a program that ended by its own mistake. Times that the robot must keep are measured on the robot: `tests/board/check.py` and `tests/robot/key_to_servo.py`.
 
 Expected time for "every change": 15 minutes.
+
+### 17.1 Cutting the power
+
+Killing a program between two steps does not show what never reached the card. `tests/power/` does. It makes a card with the partitions of `card/repart.d`, the starter, Ubuntu with our host, and a small release whose programs only answer. QEMU starts it, without an administrator: with KVM where `/dev/kvm` may be used, else slower.
+
+- **Four stories, with the real code:** the first start with a filled-in setup file; password, Wi-Fi and settings stored while the recorder writes and the camera takes pictures and videos; a release installed as from the page, left again, and tried once more by hand; `put-on-spare`, the first start of the new system, its trial and its mark.
+- **The cut.** QEMU keeps a log of every write and flush of the disk. A cut is a place in this log: the disk gets all that was flushed before it, and of the later writes none, some, some broken off after a sector, or all. So one story gives thousands of cuts. Another seed takes other ones; the same seed and log (`--again`) give the same disks.
+- **What the programs had been told** stands in the same log, on a partition of its own. So the test knows what had been called stored when the power went.
+- **After each cut** the computer starts from this disk. It must come up without a failed unit, on a system that may run then, with one of the two noted as good. SSH, setup file, password with Wi-Fi, settings and release are the old or the new ones, and what was called stored is there. The recorder repairs its files without a gap, and no half-written file is left lying. A new system that is still on trial is cut once more, and the good one must come back, unless the new one had been marked good by then.
+- **Proof that a cut loses something:** each run also writes a file with a flush and one without. After the cut the first is whole and the second is not.
+
+**Only the real card can show:** a card that breaks its promise to have stored something, or damages other places when its power fails; the kernel 4.9 in the built-in memory opening the first partition after a cut; the kernel of the Nano, its handover and its watchdog; how long a repair takes there; servos and sensors. The real camera and guard programs do not run here either.
 
 ---
 

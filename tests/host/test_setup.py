@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import os
 import ssl
 import stat
 import subprocess
@@ -10,6 +11,7 @@ import tomllib
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from tests.host.conftest import Computer
@@ -457,6 +459,36 @@ def test_a_power_cut_before_each_step_leads_to_the_same_end(
     assert number > 15
 
 
+def test_what_a_power_cut_left_of_a_file_goes_with_the_next_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It may hold a password or a key, and there would be one more after each cut."""
+    file, others = tmp_path / "password", tmp_path / ".password.txt.12345678-12345678"
+    others.write_text("of a file with another name")
+
+    def cut(*_: object) -> None:
+        raise PowerCut
+
+    def nothing(*_: object, **__: object) -> None: ...
+
+    def left() -> list[Path]:
+        return sorted(tmp_path.glob(".password.*"))
+
+    with monkeypatch.context() as patch:  # what is still there when the power has gone
+        patch.setattr(Path, "replace", cut)
+        patch.setattr(Path, "unlink", nothing)
+        with pytest.raises(PowerCut):
+            files.write(file, "new")
+    assert len(left()) == 2
+    files.write(file, "newer")
+    assert len(left()) == 2  # in the same start somebody may still be writing it
+    (tmp_path / "next-start").write_text("0123abcd-1111-2222-3333-444455556666\n")
+    monkeypatch.setattr(files, "BOOT", tmp_path / "next-start")
+    assert not files.write(file, "newer")  # nothing new is written, and still it is tidied up
+    assert left() == [others]
+    assert file.read_text() == "newer"
+
+
 def test_half_overwritten_passwords_are_finished(computer: Computer, folder: Path, laptop: str, helper: str) -> None:
     """A card writes in blocks: any beginning of the new content can stand before the end of the old one."""
     raw = full(laptop, helper).encode()
@@ -470,6 +502,49 @@ def test_half_overwritten_passwords_are_finished(computer: Computer, folder: Pat
         assert given.sign_in_password in ("", PASSWORD), cut
         assert given.wifi and given.wifi.password in ("", WIFI), cut
         assert given.sign_in_password or PASSWORD[3:].encode() not in file.read_bytes(), cut
+
+
+def test_a_setup_file_emptied_by_a_power_cut_comes_back(
+    computer: Computer, folder: Path, laptop: str, helper: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What the check of the file system leaves when FAT had freed the old file and not yet noted the new one."""
+    file, real = folder / "setup.toml", files.write
+    file.write_text(full(laptop, helper))
+
+    def cut(path: Path, *rest: Any) -> bool:
+        if path == file:
+            raise PowerCut
+        return real(path, *rest)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(setup, "write", cut)
+        with pytest.raises(PowerCut):
+            setup.apply(computer.place, folder)
+    file.write_bytes(b"")
+    assert setup.apply(computer.place, folder), result(computer).message
+    assert tomllib.loads(file.read_text())["name"] == "robot-one"
+    assert PASSWORD not in file.read_text() and not (computer.place.host_var / "erasing.json").exists()
+
+
+def test_a_file_is_on_the_card_under_its_name_when_writing_returns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FAT writes where a renamed file lies only when that file is synchronized again."""
+    done: list[str] = []
+    sync, replace = os.fsync, Path.replace
+
+    def syncing(file: int) -> None:
+        done.append("folder" if stat.S_ISDIR(os.fstat(file).st_mode) else "file")
+        sync(file)
+
+    def replacing(old: Path, new: Path) -> Path:
+        done.append("rename")
+        return replace(old, new)
+
+    monkeypatch.setattr(os, "fsync", syncing)
+    monkeypatch.setattr(Path, "replace", replacing)
+    files.write(tmp_path / "one", "text")
+    assert done == ["file", "rename", "file", "folder"]
 
 
 def test_a_file_corrected_after_the_power_cut_is_not_taken_for_a_half_erased_one(laptop: str, helper: str) -> None:

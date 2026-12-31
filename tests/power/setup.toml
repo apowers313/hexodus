@@ -1,0 +1,8 @@
+format = 1
+name = 'robot-in-the-dark'
+sign_in_password = 'the first password of all'
+ssh_keys = ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDEpy/vRSceLDigP38+yQMq3pF4VHG6AI9hd5tSXpbDn laptop']
+[wifi]
+network = 'home'
+password = 'secret of the home'
+country = 'US'

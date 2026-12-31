@@ -22,8 +22,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## Switching off
 
-- Tests that cut the power of an emulated computer: start the Nano's kernel with an Ubuntu disk in QEMU, do something, end QEMU hard, start again and look. Tried by hand on 2026-12-31, about a minute for each start. The present tests stop a program between two steps, and cannot see content that never reached the card.
-- On the robot: switch it off in the middle of a start, while it writes a new system, and during a trial; and see how long a full check of the card takes. The starter allows 180 s.
+- On the robot, for what an emulated computer [cannot show](../ARCHITECTURE.md#171-cutting-the-power): switch it off in the middle of a start, while it writes a new system, and during a trial. Above all, whether the old kernel in the built-in memory still opens the first partition when the power went while a note was written there. And see how long a full check of the card takes. The starter allows 180 s.
 - Measure whether falls from standing harm gears or arm.
 - Signing out on a card that takes no more writes is answered as done. After the next start that browser counts as signed in again, for whoever has copied its cookie. Say so on the page, as a new password does.
 - A loss of servo power below about 10 ms, or one of a few servos only while they move, can pass the guard unnoticed. If servos let go in so short a time, they are sent back to their last targets: by up to about 0.2 rad in the simulator. Find out on the stand whether a real servo lets go that fast, and whether motion data stops and returns together with the power of the servos.

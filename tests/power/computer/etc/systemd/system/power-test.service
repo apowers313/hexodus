@@ -1,0 +1,12 @@
+[Unit]
+Description=Does what tests/power/run.py asks for, on the second disk
+After=multi-user.target
+
+[Service]
+Type=exec
+Environment=PYTHONPATH=/power/src:/power/lib:/usr/lib/rospider-host PYTHONDONTWRITEBYTECODE=1
+Environment=ROSPIDER_VIDEO=/power/rospider-video
+ExecStart=/usr/bin/python3 /power/inside.py
+
+[Install]
+WantedBy=multi-user.target

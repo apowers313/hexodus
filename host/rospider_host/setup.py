@@ -313,11 +313,13 @@ def firewall(page: bool) -> bool:
 
 
 def finish_erasing(place: Place, file: Path, raw: bytes) -> bytes:
-    """A power cut during the overwriting can leave a file that is no TOML any more. What it had to become is noted."""
+    """A power cut during the overwriting can leave a file that is no TOML any more, or one whose end is gone: FAT frees
+    the old file before it notes where the new one lies. What it had to become is noted."""
     note = read_json(place.host_var / "erasing.json")
     if note:
         blanks = setupfile.Blanks(note["text"].encode("latin-1"), [(a, b) for a, b in note["spans"]], b"")
-        if setupfile.half_erased(raw, blanks):
+        cut_off = len(raw) < len(blanks.same_length) and blanks.same_length.startswith(raw)
+        if cut_off or setupfile.half_erased(raw, blanks):
             overwrite(file, blanks.same_length)
             return blanks.same_length
     return raw
