@@ -5,7 +5,8 @@ import { type App, type Pop, useApp } from './app.ts';
 import { BannerLine, bannerNow, BannerPanel, isOpen } from './banner.tsx';
 import { Sign } from './signs.tsx';
 import { play } from './sound.ts';
-import { batteryText, type Topic, useExplain, servosName } from './values.tsx';
+import { Meters } from './status.tsx';
+import { type Topic, useExplain, servosName } from './values.tsx';
 import { cameraOf, scannerOf } from './pictures.tsx';
 
 export const STOPS_HERE = 'Stop (Esc)';
@@ -24,6 +25,7 @@ function entries(app: App): [name: string, path: string][] {
     info.joints.some((j) => !j.direct) && [servosName(app), '/legs'],
     scanner !== undefined && [scanner.title, '/lidar'],
     ...more.map((s): [string, string] => [s.title, `/sensors/${s.name}`]),
+    ['Sensors', '/sensors'],
     ['Media', '/media'],
     ['Faults', '/faults'],
     ['Log', '/log'],
@@ -87,7 +89,7 @@ function Bar({ menu }: { menu: boolean }) {
         <>
           {by && item('who', 'who', <><Sign name={by.kind === 'assistant' ? 'assistant' : 'device'} />{by.name}</>, `${by.name} is in control`)}
           {item('link', `lk ${view.weak ? 'amber' : ''}`, <><Sign name="link" />{view.weak && `${view.delay} ms`}</>, `Connection ${view.delay} ms`)}
-          {info.battery && item('battery', 'bt', <><Sign name="battery" />{batteryText(app)}</>, `Battery ${batteryText(app)}`)}
+          <Meters item={item} />
           {level && item('faults', 'fl', <span className={`chip ${level}`}><Sign name={level} />{faultList.length}</span>, faultCount(faultList))}
         </>
       )}

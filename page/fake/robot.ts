@@ -30,7 +30,7 @@ interface RobotFile {
   pose_list: Record<string, Keyframe[]>;
   limb_pose: Record<string, Record<string, number>>;
   sensor: { name: string; title: string; kinds: string[]; frame: string; rate: number; blind: [number, number][] }[];
-  power: Record<string, { battery: boolean; caution?: number; refuse_walk?: number; lie_down?: number; unlock?: number }>;
+  power: Record<string, { battery: boolean; caution?: number; refuse_walk?: number; lie_down?: number; unlock?: number; charge?: [number, number][] }>;
   texts: Record<string, string>; places?: RobotInfo['places'];
 } // prettier-ignore
 
@@ -700,7 +700,7 @@ export class FakeRobot {
       ...(this.permission && { permission: this.permission }), ...(this.last_stop && { last_stop: this.last_stop }),
       warnings: this.warnings(), cannot,
       ...(alone && waited > 1 && { lie_down_in: Math.max(0, NOBODY - waited) }),
-      battery: this.info.battery ? { voltage: this.volts, judged: this.volts, taken: now - 0.3 } : {},
+      battery: this.info.battery ? { voltage: this.volts, judged: this.volts, ...(this.charge() !== undefined && { charge: this.charge() }), taken: now - 0.3 } : {},
       imu: Array.from({ length: 5 }, (_, i) => [now - i * 0.02, 0.01, -0.02, 0, 0.1, -0.05, 9.81] as [number, number, number, number, number, number, number]),
       ...(this.wish && this.status === 'moving' && { wish: { velocity: this.wish.velocity, pose: this.wish.pose, joints: this.wish.joints, within: 0.5 } }),
       moved: this.moved, gripped: this.gripped,
@@ -708,6 +708,18 @@ export class FakeRobot {
       temperature: values(this.temperature), voltage: values(this.voltage), health_taken: values(this.temperature.map((_, i) => now - (i % 16) / 10)),
       holding: values(this.holding), counters: {},
     }; // prettier-ignore
+  }
+
+  /** As the safety program tells it, only without its patience. */
+  private charge(): number | undefined {
+    const table = Object.values(this.file.power).find((p) => p.battery)?.charge;
+    if (!table || this.supply === 'off') return undefined;
+    if (this.emptyLock) return 0;
+    const i = table.findIndex(([volts]) => volts > this.volts);
+    const [low, high] = [table[i - 1], table[i]];
+    if (!high) return 100;
+    if (!low) return 1;
+    return Math.max(1, Math.round(low[1] + ((high[1] - low[1]) * (this.volts - low[0])) / (high[0] - low[0])));
   }
 
   // ---------------------------------------------------------------- what the sensors see

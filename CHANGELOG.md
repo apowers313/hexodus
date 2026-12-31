@@ -12,6 +12,8 @@ The first release, 0.1.0.
 - Walking, a limb with gripper, and own gaits.
 - A web page to drive, see and update the robot.
 - Nothing has to be calibrated. A calibration on the page is there for repairs.
+- The charge of the battery in percent, the strength of the Wi-Fi and the tilt of the body on every screen of the page, and a screen with all sensors. For programs: `charge` of `Battery`, `bars` of `NetworkInfo`, `Computer` with `computer()`, and the topic `imu/data`. [Which value is where](docs/reference/sensors.md).
+- A text of your own on the small display: `display()`, `POST display` (`DisplayText`), or the page.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - Meters for finding a fault: processor, memory, GPU, temperatures, supply, card, network, sensors, lost answers of each servo (`lost`) and all programs, on the page, as `GET meters`, `Robot.meters`, `get_meters`, and as `computer` in the ROS diagnostics.

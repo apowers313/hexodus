@@ -13,6 +13,7 @@ import { Lidar } from './screens/lidar.tsx';
 import { Limb } from './screens/limb.tsx';
 import { Faults, Log, Media } from './screens/lists.tsx';
 import { SensorScreen } from './screens/sensor.tsx';
+import { Sensors } from './screens/sensors.tsx';
 import { Settings } from './screens/settings.tsx';
 import { FirstUse, SignIn } from './screens/sign-in.tsx';
 import { type App, AppContext, type Choices, type Pop, useApp } from './ui/app.ts';
@@ -129,7 +130,7 @@ function Screen({ path }: { path: string }) {
     case 'lidar':
       return <Lidar />;
     case 'sensors':
-      return <SensorScreen key={rest} name={rest} />;
+      return rest ? <SensorScreen key={rest} name={rest} /> : <Sensors />;
     case 'media':
       return <Media />;
     case 'faults':

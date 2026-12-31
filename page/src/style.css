@@ -180,6 +180,9 @@ i {
   flex: none;
   vertical-align: -2px;
 }
+.sign.wide {
+  width: 24px;
+}
 .sr {
   position: absolute;
   width: 1px;
@@ -2074,6 +2077,10 @@ td.act {
 .calib .job {
   max-width: 720px;
 }
+.stack {
+  display: grid;
+  gap: 16px;
+}
 
 /* ---------- a window zoomed in strongly: one column, the navigation behind "Menu" ---------- */
 .bar .menu {
@@ -2106,7 +2113,7 @@ td.act {
     padding: 1px 6px;
   }
   .robot .bar .lk,
-  .robot .bar .bt {
+  .robot .bar .tl {
     display: none;
   }
   .home,
@@ -2375,4 +2382,10 @@ td.act {
 }
 .meterline .trend {
   height: 22px;
+}
+/* two lines hold no more; Home and Sensors still have it */
+@media (max-width: 480px) {
+  .robot .bar .wf {
+    display: none;
+  }
 }

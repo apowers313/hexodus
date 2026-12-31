@@ -61,6 +61,8 @@ export class FakeServer {
   metersAsked = 0;
   /** meters that a test sets otherwise */
   measured: Partial<Meters> = {};
+  /** texts for the small display */
+  displayed: string[] = [];
   calibrated: { joints?: Joints }[] = [];
 
   /** What a Jetson Nano tells while the camera is watched. */
@@ -373,11 +375,14 @@ export class FakeServer {
           load: this.meters().load,
           memory: [2.1e9, 4e9],
           storage: [18e9, 29e9],
-          network: { name: 'home-wifi', signal: -54, addresses: ['192.0.2.50'] },
+          network: { name: 'home-wifi', signal: -54, bars: 4, addresses: ['192.0.2.50'] },
         };
       case 'GET meters':
         this.metersAsked++;
         return { ...this.meters(), ...this.measured };
+      case 'POST display':
+        this.displayed.push(String(body['text']));
+        return undefined;
       case 'POST stop':
         this.stopsReceived++;
         if (this.guardSilent) throw new Wrong('guard_silent');

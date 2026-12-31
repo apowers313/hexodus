@@ -72,6 +72,8 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/lidar', 'noLidar', 'The sensor is not connected.'],
   ['/computer', 'lying', 'Memory'],
   ['/computer', 'lying', 'Safety program', (page) => page.getByText('More, for finding a fault').click()],
+  ['/sensors', 'lying', 'Acceleration'],
+  ['/sensors', 'noBoard', 'Strong'],
   ['/media', 'lying', 'Take picture'],
   ['/faults', 'lying', 'No active faults'],
   ['/faults', 'warm', 'Let it cool before walking.', keepStanding],
@@ -151,6 +153,36 @@ test('the meters of the computer: a few for everybody, the rest when asked for',
   await expect.poll(() => page.locator('.meter .trend path').first().getAttribute('d')).toMatch(/^M.*L/);
 });
 
+test('the bar shows charge, Wi-Fi and tilt on every screen, and says what each is', async ({ page, open, server }) => {
+  const { robot } = server;
+  await open('/drive', 'lying');
+  const bar = page.locator('.bar');
+  await expect(bar.getByRole('button', { name: /^Battery 4\d%$/ })).toBeVisible();
+  robot.volts = 12.05;
+  await bar.getByRole('button', { name: 'Battery 81%' }).click();
+  await expect(page.getByRole('dialog')).toContainText('81%, 12.1 V');
+  await expect(page.getByRole('dialog')).toContainText('At 0% the robot must lie down.');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await bar.getByRole('button', { name: 'Wi-Fi Strong' }).click();
+  await expect(page.getByRole('dialog')).toContainText('home-wifi: -54 dBm');
+  await page.getByRole('button', { name: 'Close' }).click();
+  robot.tilt = [-0.1, 0.2];
+  await bar.getByRole('button', { name: 'Tilt 13 deg' }).click();
+  await expect(page.getByRole('dialog')).toContainText('11 deg forward, 6 deg left');
+  await page.getByRole('button', { name: 'Close' }).click();
+  robot.supply = 'off';
+  await expect(bar.getByRole('button', { name: /^Battery \d+%$/ })).toHaveCount(0);
+});
+
+test('Sensors puts a text on the small display', async ({ page, open, server }) => {
+  await open('/sensors', 'lying');
+  await expect(page.getByText('0.0, -0.1, 9.8 m/s2').or(page.getByText('0.1, -0.1, 9.8 m/s2'))).toBeVisible();
+  await page.getByLabel('Text').fill('Hello');
+  await page.getByRole('button', { name: 'Show text' }).click();
+  await expect(page.locator('.toast')).toHaveText('The display shows it');
+  expect(server.displayed).toEqual(['Hello']);
+});
+
 test('dark, light and more contrast all keep text readable', async ({ page, open }) => {
   await open('/settings/computer', 'lying');
   for (const look of ['Dark', 'Light']) {
@@ -177,7 +209,7 @@ test.describe('a robot with eight servos and nothing else', () => {
   test('shows what it has and no more', async ({ page, open }) => {
     await open('/', 'standing');
     const names = await page.getByRole('navigation', { name: 'Screens' }).getByRole('button').allInnerTexts();
-    expect(names).toEqual(['Home', 'Servos', 'Media', 'Faults', 'Log', 'Settings']);
+    expect(names).toEqual(['Home', 'Servos', 'Sensors', 'Media', 'Faults', 'Log', 'Settings']);
     await expect(page.locator('.bar')).not.toContainText('V');
     await keepStanding(page);
     expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);

@@ -33,7 +33,7 @@ export type Topic =
   | 'network'
   | 'speed';
 
-const NONE = 'No data';
+export const NONE = 'No data';
 /** A value with its age: plain while fresh, with its age when older than three periods, gone after ten. */
 export function aged(text: string | undefined, age: number | undefined, period: number): string {
   if (text === undefined || age === undefined || age < -0.5 || age > 10 * period) return NONE;
@@ -57,14 +57,25 @@ export function warmest(app: App) {
   const heat = (i: number) => app.state?.temperature[i] ?? -Infinity;
   return servosOf(app).sort((a, b) => heat(b.i) - heat(a.i))[0];
 }
-export function batteryText(app: App): string {
+export function batteryText(app: App, both = false): string {
   const { state } = app;
   const volts = state?.battery.judged ?? state?.battery.voltage;
   if (bodyUnknown(app.view) || !state || volts === undefined) return NONE;
-  return aged(`${volts.toFixed(1)} V`, state.now - (state.battery.taken ?? 0), 1);
+  const { charge } = state.battery;
+  const text = charge === undefined ? '' : `${charge}%`;
+  return aged(
+    text && !both ? text : `${text && `${text}, `}${volts.toFixed(1)} V`,
+    state.now - (state.battery.taken ?? 0),
+    1,
+  );
 }
-const signal = (dbm: number | undefined) =>
-  dbm === undefined ? 'Connected' : dbm >= -60 ? 'Strong' : dbm >= -72 ? 'Good' : 'Weak';
+type Net = NonNullable<ReturnType<App['computer']>>['network'];
+export const networkText = (network: Net) =>
+  network?.bars === undefined
+    ? network
+      ? 'Connected'
+      : 'No network'
+    : (['', 'Weak', 'Fair', 'Good', 'Strong'][network.bars] ?? '');
 /** The slowest and the fastest: what the robot walks at now, out of what it may. */
 export function speedText(app: App): string {
   const { state, info } = app;
@@ -79,7 +90,7 @@ export const tiltText = (app: App) => {
   if (bodyUnknown(view) || !state?.tilt) return NONE;
   return `${deg(Math.hypot(...state.tilt))} deg`;
 };
-const leaning = (tilt: readonly [number, number]) => {
+export const tiltWords = (tilt: readonly [number, number]) => {
   const [roll, pitch] = [deg(tilt[0]), deg(tilt[1])];
   const words = [
     pitch && `${Math.abs(pitch)} deg ${pitch > 0 ? 'forward' : 'back'}`,
@@ -163,7 +174,7 @@ export function usePartRows(): PartRow[] {
     rows.push({
       topic: 'battery',
       name: 'Battery',
-      value: batteryText(app),
+      value: batteryText(app, true),
       level: level(['battery']),
       to: '/settings/check',
     });
@@ -183,7 +194,7 @@ export function usePartRows(): PartRow[] {
     rows.push({
       topic: 'network',
       name: 'Network',
-      value: blind(view) || !computer ? NONE : view.weak ? 'Weak' : signal(computer.network?.signal),
+      value: blind(view) || !computer ? NONE : view.weak ? 'Weak' : networkText(computer.network),
       level: level(['network']),
       to: '/settings/check',
     });
@@ -326,18 +337,18 @@ function useAbout(topic: Topic): About {
     case 'tilt':
       return [
         'Tilt',
-        state?.tilt ? leaning(state.tilt) : NONE,
+        state?.tilt ? tiltWords(state.tilt) : NONE,
         `How far the body leans. The robot stops past ${deg(info.max_tilt)} deg.`,
-        ago(0.1),
+        `Worked out from the motion sensor on the control board. ${ago(0.1)}`,
         ...CHECK,
       ];
     case 'battery':
       return [
         'Battery',
-        batteryText(app),
+        batteryText(app, true),
         limits &&
-          `Walking stops at ${limits.refuse_walk.toFixed(1)} V. The robot lies down at ${limits.lie_down.toFixed(1)} V.`,
-        `Averaged over 10 s. ${ago(now - (state?.battery.taken ?? 0))}`,
+          `${state?.battery.charge === undefined ? '' : 'About what is left, worked out from the voltage. '}Walking stops at ${limits.refuse_walk.toFixed(1)} V. The robot lies down at ${limits.lie_down.toFixed(1)} V.`,
+        `At 0% the robot must lie down. The percentage follows slowly, so that it stays calm while the robot walks. The voltage is averaged over 10 s. ${ago(now - (state?.battery.taken ?? 0))}`,
         ...CHECK,
       ];
     case 'computer': {
@@ -347,7 +358,7 @@ function useAbout(topic: Topic): About {
         'Computer',
         computer.temperature === undefined ? computer.title : `${Math.round(computer.temperature)} C`,
         `${computer.title}. ${free.toFixed(1)} GB of storage are free, and ${Math.round(100 * (1 - computer.memory[0] / Math.max(1, computer.memory[1])))}% of the memory is used.`,
-        'Read every 5 s.',
+        'Read every 2 s.',
         '/computer',
         'Computer',
       ];
@@ -355,11 +366,11 @@ function useAbout(topic: Topic): About {
     case 'network':
       return [
         'Network',
-        view.weak ? 'Weak' : signal(computer?.network?.signal),
+        view.weak ? 'Weak' : networkText(computer?.network),
         computer?.network?.name
-          ? `How well the robot receives the Wi-Fi network ${computer.network.name}.`
+          ? `How well the robot receives the Wi-Fi network ${computer.network.name}${computer.network.signal === undefined ? '' : `: ${computer.network.signal} dBm. Nearer to 0 is stronger; below -75 is weak`}.`
           : 'How the robot is connected.',
-        'Read every 5 s.',
+        'Read every 2 s.',
         ...CHECK,
       ];
     case 'speed':
