@@ -34,7 +34,7 @@ TCP_NOTSENT_LOWAT = 25  # linux/tcp.h; Python has no name for it
 UNWANTED = 64 * 1024  # bytes of a request that may follow its answer
 UNSENT = 4096  # bytes that the kernel keeps back: more would be old before a slow viewer gets it
 # With HTTPS every connection has buffers for what comes in, also before the handshake. asyncio makes them 256 KiB, for
-# uploads. Here a request is small, and 200 connections of strangers must fit beside everything else (board.toml).
+# uploads. Here a request is small, and those of all strangers must fit beside everything else (board.toml).
 SSLProtocol.max_size = INCOMING = 16 * 1024  # bytes; one record of TLS
 
 
