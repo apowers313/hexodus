@@ -143,8 +143,10 @@ def test_the_robot_takes_a_list_that_was_signed_and_no_changed_one(computer: Com
         robot.check_list(made, signature)  # a key nobody has allowed
     signers.write_text(f"rospider-os {(tmp_path / 'key.pub').read_text()}")
     assert robot.check_list(made, signature)["size"] == len(b"release")
+    changed = made.replace(b'"size": 7', b'"size": 8')
+    assert changed != made
     with pytest.raises(Failed):
-        robot.check_list(made.replace(b"0.1.0", b"0.1.1"), signature)
+        robot.check_list(changed, signature)
 
 
 def test_programs_that_lock_their_memory_may_do_so() -> None:
