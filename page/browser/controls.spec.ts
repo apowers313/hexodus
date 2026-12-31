@@ -550,6 +550,8 @@ for (const [width, height] of [
         };
       });
       expect(found, screen).toEqual({ hidden: [], wide: 0, drawing: true });
+      // scrolled down, the picture that stays in sight covers text on purpose
+      await page.evaluate(() => document.querySelector('main')?.scrollTo(0, 0));
       const faults = await page.evaluate(faultsOfLayout, { zoomed: width < 1000, signIn: false });
       // under the pictures that stay in sight the rest scrolls away: that is no fault of a low window
       if (width >= 1024 && height > 600) expect(faults, screen).toEqual([]);

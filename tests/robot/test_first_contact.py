@@ -564,14 +564,14 @@ def test_a_large_movement_is_refused(script: Any) -> None:
     robot.where[robot.gripper.servo] = time.monotonic(), 0.0
     with pytest.raises(script.GiveUp, match="further"):
         robot.move({robot.gripper: 0.2}, 0.1)
-    robot.where[robot.gripper.servo] = time.monotonic(), 0.7
+    robot.where[robot.gripper.servo] = time.monotonic(), 1.18
     with pytest.raises(script.GiveUp, match="limits"):
-        robot.move({robot.gripper: 0.78}, 0.1)
-    robot.where[robot.gripper.servo] = time.monotonic(), 0.9  # found outside: it may only come back
+        robot.move({robot.gripper: 1.26}, 0.1)
+    robot.where[robot.gripper.servo] = time.monotonic(), 1.34  # found outside: it may only come back
     with pytest.raises(script.GiveUp, match="limits"):
-        robot.move({robot.gripper: 0.95}, 0.1)
+        robot.move({robot.gripper: 1.39}, 0.1)
     with pytest.raises(AttributeError):  # allowed, and there is no port
-        robot.move({robot.gripper: 0.85}, 0.1)
+        robot.move({robot.gripper: 1.29}, 0.1)
 
 
 ROBOT_JSON = SCRIPT.parents[2] / "robots/rospider/robot.json"

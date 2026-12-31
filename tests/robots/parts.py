@@ -48,7 +48,7 @@ def without(folder: Path, *parts: str) -> Path:
         for joint in gone:
             block = re.sub(rf"(, *)?\b{joint} = [-\d.]+", "", block)
         block = re.sub(r"\{ *, *", "{ ", block)
-        if block.startswith(("[[pose_list.rest_limb]]", "[limb_pose]")) and "limb" in parts:
+        if block.startswith(("[[pose_list.rest_limb]]", "[limb_pose]", "[limb_pose_title]")) and "limb" in parts:
             continue
         kept.append(block)
     folder.mkdir(parents=True, exist_ok=True)

@@ -74,7 +74,9 @@ export const keepStanding = async (page: Page) => {
 };
 /** The middle of an element, for the mouse. */
 export async function middle(page: Page, name: string): Promise<[number, number]> {
-  const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+  const button = page.getByRole('button', { name, exact: true });
+  await button.scrollIntoViewIfNeeded(); // the mouse does not reach what is outside the window
+  const box = await button.boundingBox();
   if (!box) throw new Error(`${name} is not there`);
   return [box.x + box.width / 2, box.y + box.height / 2];
 }
