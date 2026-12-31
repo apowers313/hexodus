@@ -91,6 +91,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/settings/check', 'mistake', '1 problem found'],
   ['/settings/rules', 'lying', 'Top walking speed'],
   ['/settings/robot', 'lying', 'speed.x'],
+  ['/settings/sounds', 'lying', 'It lies down to sleep'],
   ['/settings/update', 'lying', 'Version 0.4.2 is available'],
   ['/settings/update', 'standing', 'The robot must lie with its motors off.', keepStanding],
   ['/settings/password', 'lying', 'At least 15 characters'],

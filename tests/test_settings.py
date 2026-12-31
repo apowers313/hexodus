@@ -11,6 +11,7 @@ import pytest
 from rospider_os import __version__, files, paths, settings
 from rospider_os.paths import TREE
 from rospider_os.settings import FileRefused, __main__, reference
+from rospider_os.settings.chimes import WrongChime
 from rospider_os.settings.model import BoardFile
 
 OWNER = """\
@@ -219,7 +220,7 @@ def test_damaged_last_good_file_does_no_harm() -> None:
 def test_joined_file_is_as_documented() -> None:
     settings.join_and_store()
     content = json.loads(settings.joined_path().read_text(encoding="utf-8"))
-    assert set(content) == {"format", "owner", "speed", "joint", "origins", "refused"}
+    assert set(content) == {"format", "owner", "speed", "joint", "origins", "refused", "ignored", "chimes"}
     assert content["origins"]["limits.walk_speed"] == str(settings.owner_path())
     assert "ros.enabled" not in content["origins"]
     assert not stat.S_IMODE(settings.joined_path().stat().st_mode) & 0o002
@@ -295,3 +296,77 @@ def test_a_name_too_long_for_a_folder_is_no_folder() -> None:
     """Before Python 3.14 the system's own complaint came through, and the programs did not start."""
     with pytest.raises(FileNotFoundError, match="is not the name of a folder"):
         paths.robot_dir("x" * 300)
+
+
+SLEEP = "E7:0.12 D7:0.12 C7:0.15 G6:0.21 -:0.03 C6:0.42"
+
+
+def test_the_chimes_of_the_owners_file() -> None:
+    joined = settings.join()
+    assert joined.owner.chimes.sleep == SLEEP
+    assert joined.chimes["sleep"][0] == (0.0, 2637, 0.12) and len(joined.chimes) == 6
+    settings.owner_path().write_text(OWNER + '[chimes]\nsleep = "off"\nready = "C6:0.3"\n', encoding="utf-8")
+    joined = settings.join()
+    assert joined.chimes["sleep"] == [] and joined.chimes["ready"] == [(0.0, 1047, 0.3)]
+    assert joined.chimes["battery_low"]
+    assert joined.origins["chimes.sleep"] == str(settings.owner_path())
+    assert not joined.ignored
+
+
+@pytest.mark.parametrize("wrong", ['"C6"', '"C6:0.9 C6:0.9 C6:0.9"', "false", "3", "[1, 2]", '""'])
+def test_a_wrong_chime_is_said_and_the_original_is_played(wrong: str) -> None:
+    settings.owner_path().write_text(f"{OWNER}[chimes]\nready = 'off'\nsleep = {wrong}\n", encoding="utf-8")
+    joined = settings.join_and_store()
+    assert not joined.refused and joined.owner.limits.walk_speed == 0.12
+    assert joined.owner.chimes.sleep == SLEEP and joined.chimes["ready"] == []
+    (mistake,) = settings.ignored(joined)
+    assert (mistake.line, mistake.path) == (14, "chimes.sleep")
+    assert "chimes.sleep" not in joined.origins
+
+
+def test_a_chime_with_a_wrong_name_is_a_mistake_like_others() -> None:
+    (mistake,) = _refused(OWNER + '[chimes]\nslep = "off"\n')
+    assert (mistake.line, mistake.path) == (13, "chimes.slep")
+
+
+def test_a_chime_set_on_the_page() -> None:
+    settings.owner_path().write_text(OWNER + '[chimes]\nready = "off"\n', encoding="utf-8")
+    joined = settings.join()
+    settings.store_chime("ready", "  C6:0.3   E6:0.3 ")
+    settings.store_chime("sleep", "off")
+    assert settings.next_chimes(joined)["ready"] == "C6:0.3 E6:0.3"
+    joined = settings.join()
+    assert joined.owner.chimes.ready == "C6:0.3 E6:0.3" and joined.chimes["sleep"] == []
+    assert joined.origins["chimes.ready"] == "the page"
+    # What the owner's file says too is not kept: a later change there counts.
+    settings.store_chime("ready", "off")
+    settings.store_chime("sleep", SLEEP)
+    assert not settings.page_path().exists()
+    with pytest.raises(WrongChime, match=r"0\.5 are the most"):
+        settings.store_chime("about_to_move", "C6:0.6")
+    # Damaged, or of another release: as if it were not there.
+    settings.page_path().write_text("format = 1\n[chimes]\nsleep = 'X'\nother = 'off'\n")
+    joined = settings.join()
+    assert joined.owner.chimes.sleep == SLEEP
+    assert [m.file for m in settings.ignored(joined)] == [str(settings.page_path())]
+    settings.page_path().write_text("[[[")
+    assert not settings.join().ignored
+
+
+def test_what_the_page_set_is_kept_side_by_side() -> None:
+    joined = settings.join()
+    settings.store_chime("ready", "off")
+    settings.store_battery_warning(25, joined)
+    settings.store_chime("sleep", "off")
+    joined = settings.join()
+    assert (joined.owner.battery_warning, joined.owner.chimes.ready, joined.owner.chimes.sleep) == (25, "off", "off")
+    settings.store_battery_warning(10, joined)
+    assert settings.join().owner.chimes.sleep == "off" and settings.battery_warning(joined) == 10
+
+
+def test_with_a_mistake_elsewhere_no_chime_is_stored() -> None:
+    joined = settings.join_and_store()
+    settings.owner_path().write_text("format = 2\n", encoding="utf-8")
+    assert settings.next_chimes(joined) == joined.owner.chimes.model_dump()
+    with pytest.raises(FileRefused):
+        settings.store_chime("sleep", "off")

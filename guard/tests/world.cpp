@@ -46,9 +46,30 @@ json test_settings() {
   json settings = {{"owner", {{"robot", "tiny"}, {"power", "pack"}, {"lie_down_after", 10}}},
                    {"speed", {{"x", 0.2}, {"y", 0.1}, {"turn", 0.5}}},
                    {"refused", json::array()}};
+  // The owner's six: when each note begins, hertz, seconds.
+  settings["chimes"] = {
+      {"ready", {{0.0, 1047, 0.09}, {0.11, 1319, 0.09}, {0.22, 1568, 0.09}, {0.33, 2093, 0.27}}},
+      {"sleep", {{0.0, 2637, 0.12}, {0.14, 2349, 0.12}, {0.28, 2093, 0.15}, {0.45, 1568, 0.21}, {0.71, 1047, 0.42}}},
+      {"about_to_move", {{0.0, 1568, 0.09}, {0.11, 1568, 0.09}, {0.22, 2093, 0.18}}},
+      {"battery_low", {{0.0, 1245, 0.15}, {0.17, 1047, 0.24}, {0.67, 1245, 0.15}, {0.84, 1047, 0.24}}},
+      {"must_lie_down", {{0.0, 2093, 0.21}, {0.23, 1568, 0.21}, {0.46, 1245, 0.21}, {0.69, 1047, 0.42}}},
+      {"something_wrong",
+       {{0.0, 1397, 0.09},
+        {0.11, 1976, 0.09},
+        {0.22, 1397, 0.09},
+        {0.33, 1976, 0.09},
+        {0.44, 1397, 0.09},
+        {0.55, 1976, 0.18}}}};
   for (const char* name : {"leg_a", "leg_b", "leg_c", "hand"})
     settings["joint"][name] = {{"limits", {-1.0, 1.0}}, {"zero", 0.0}, {"offset", 3}};
   return settings;
+}
+
+std::vector<double> World::tones(Chime chime, int times) const {
+  std::vector<double> all;
+  for (int i = 0; i < times; ++i)
+    for (const Note& note : robot.chimes.at(static_cast<std::size_t>(chime))) all.push_back(note.sound.pitch);
+  return all;
 }
 
 TestBoard::TestBoard(const HandClock& clock, const Robot& robot)

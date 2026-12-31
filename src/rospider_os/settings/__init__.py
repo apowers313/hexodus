@@ -4,15 +4,20 @@ Programs:           joined = load_joined(); robot = description(joined)
 Service at start:   python -m rospider_os.settings join
 """
 
+import json
 import math
 import sys
+import threading
 from pathlib import Path
+from typing import Any
 
 from rospider_os import files, paths, robotfile
 from rospider_os.robotfile import RobotDescription, RobotFile
+from rospider_os.settings.chimes import SITUATIONS, WrongChime, parse
 from rospider_os.settings.model import (
     BoardFile,
     CalibrationFile,
+    Chimes,
     Joined,
     JointCalibration,
     JointInForce,
@@ -24,6 +29,7 @@ from rospider_os.settings.model import (
 from rospider_os.tomlfile import FileRefused, Mistake, TomlFile
 
 LEGGED = "legged"
+_storing = threading.Lock()
 LEVEL_WITHIN = math.radians(10)  # how far from level the tilt sensor may be mounted; about 3 degrees were measured
 FALLBACK_BOARD = "laptop"  # needs nothing of the computer it runs on
 
@@ -57,6 +63,8 @@ def join(owner: Path | None = None, calibration: Path | None = None) -> Joined:
     """All layers together. Raises FileRefused with every mistake found. A calibration may be missing or damaged."""
     owner_file = TomlFile(owner or owner_path())
     settings = owner_file.read(OwnerFile)
+    chosen, page_file = _set_on_page()
+    settings, set_on_page, ignored = _with_chimes(settings, owner_file, chosen, page_file)
     mistakes: list[Mistake] = []
     try:
         robot = robotfile.load_robot(settings.robot)
@@ -87,18 +95,46 @@ def join(owner: Path | None = None, calibration: Path | None = None) -> Joined:
     if mistakes:
         raise FileRefused(mistakes)
 
-    chosen = _set_on_page()
-    if chosen is not None:
-        settings = settings.model_copy(update={"battery_warning": chosen})
+    if chosen.battery_warning is not None:
+        settings = settings.model_copy(update={"battery_warning": chosen.battery_warning})
     joined = combine(robot, settings, measured)
     origins = {
         ".".join(map(str, key)): owner_file.name
         for key in owner_file.lines
         if key and not any(isinstance(part, int) for part in key)
     }
-    if chosen is not None:
+    if chosen.battery_warning is not None:
         origins["battery_warning"] = "the page"
-    return joined.model_copy(update={"origins": origins})
+    for mistake in ignored:
+        if mistake.file == owner_file.name:
+            origins.pop(mistake.path, None)
+    origins |= dict.fromkeys(set_on_page, "the page")
+    return joined.model_copy(update={"origins": origins, "ignored": [_row(m) for m in ignored]})
+
+
+def _with_chimes(
+    settings: OwnerFile, owner_file: TomlFile, chosen: PageFile, page: TomlFile | None
+) -> tuple[OwnerFile, list[str], list[Mistake]]:
+    """The settings with chimes that can all be played, which of them the page set, and what was wrong with others.
+
+    A wrong chime must not keep the robot from moving, so it counts as if it were not there.
+    """
+    used, set_on_page, ignored = dict[str, str](), list[str](), list[Mistake]()
+    for name, situation in SITUATIONS.items():
+        used[name] = situation.versions[0]
+        path = ("chimes", name)
+        for file, text in ((owner_file, getattr(settings.chimes, name)), (page, chosen.chimes.get(name))):
+            if file is None or text is None:
+                continue
+            try:
+                parse(text, situation.longest)
+            except WrongChime as wrong:
+                ignored.append(file.mistake(path, str(wrong)))
+                continue
+            used[name] = text
+            if file is page:
+                set_on_page.append(".".join(path))
+    return settings.model_copy(update={"chimes": Chimes(**used)}), set_on_page, ignored
 
 
 def combine(robot: RobotFile, settings: OwnerFile, measured: CalibrationFile) -> Joined:
@@ -124,6 +160,7 @@ def combine(robot: RobotFile, settings: OwnerFile, measured: CalibrationFile) ->
         speed=Speed(x=min(speed.x, walk), y=min(speed.y, walk), turn=min(speed.turn, turn)) if speed else None,
         joint=joints,
         tilt=measured.tilt,
+        chimes={name: parse(text) for name, text in settings.chimes.model_dump().items()},
     )
 
 
@@ -200,17 +237,30 @@ def store_calibration(measured: CalibrationFile) -> None:
         new.unlink(missing_ok=True)
 
 
-def _set_on_page() -> int | None:
+def _set_on_page() -> tuple[PageFile, TomlFile | None]:
     """The page's own file only makes the robot better, so a damaged one is as good as none (record 0024)."""
     try:
-        return TomlFile(page_path()).read(PageFile).battery_warning
-    except (OSError, FileRefused):
-        return None
+        file = TomlFile(page_path())
+        return file.read(PageFile), file
+    except FileRefused:
+        return PageFile(format=1), None
+
+
+def _keep_from_page(**changes: Any) -> None:
+    """What was set on the page. It counts from the next start. To be called with _storing held."""
+    new = _set_on_page()[0].model_copy(update=changes)
+    lines = ["format = 1"]
+    lines += [f"battery_warning = {new.battery_warning}"] if new.battery_warning is not None else []
+    lines += ["[chimes]", *(f"{name} = {json.dumps(text)}" for name, text in new.chimes.items())] if new.chimes else []
+    if len(lines) == 1:
+        page_path().unlink(missing_ok=True)
+    else:
+        files.write(page_path(), "\n".join(lines) + "\n", 0o644)
 
 
 def battery_warning(joined: Joined) -> int:
     """The percent that count from the next start: what the files say now."""
-    chosen = _set_on_page()
+    chosen = _set_on_page()[0].battery_warning
     return _set_by_owner(joined) if chosen is None else chosen
 
 
@@ -225,10 +275,36 @@ def store_battery_warning(percent: int, joined: Joined) -> None:
     """Keeps what was set on the page; it counts from the next start. The same as in the owner's file needs no keeping,
     and a later change there counts again.
     """
-    if percent == _set_by_owner(joined):
-        page_path().unlink(missing_ok=True)
-    else:
-        files.write(page_path(), f"format = 1\nbattery_warning = {percent}\n", 0o644)
+    with _storing:
+        _keep_from_page(battery_warning=None if percent == _set_by_owner(joined) else percent)
+
+
+def _chimes(page: bool) -> dict[str, str]:
+    """What the files say now, with or without what was set on the page. Raises FileRefused."""
+    file = TomlFile(owner_path())
+    chosen = _set_on_page() if page else (PageFile(format=1), None)
+    return _with_chimes(file.read(OwnerFile), file, *chosen)[0].chimes.model_dump()
+
+
+def next_chimes(joined: Joined) -> dict[str, str]:
+    """Those that count from the next start of the programs."""
+    try:
+        return _chimes(page=True)
+    except FileRefused:  # the last good settings hold on
+        return joined.owner.chimes.model_dump()
+
+
+def store_chime(name: str, text: str) -> None:
+    """Keeps what was set on the page; it counts from the next start. The same as in the owner's file needs no keeping,
+    and a later change there counts again. Raises WrongChime, FileRefused and OSError.
+    """
+    parse(text, SITUATIONS[name].longest)
+    text = " ".join(text.split())
+    with _storing:
+        kept = _set_on_page()[0].chimes | {name: text}
+        if _chimes(page=False)[name] == text:
+            del kept[name]
+        _keep_from_page(chimes=kept)
 
 
 def _check_limits(robot: RobotFile, settings: OwnerFile, measured: CalibrationFile, file: TomlFile) -> list[Mistake]:
@@ -322,10 +398,13 @@ def join_and_store() -> Joined:
             print(f"The settings are not kept as the last good ones: {error}", file=sys.stderr)
     except FileRefused as refused:
         joined = _last_good() or defaults()
-        mistakes = [{k: v for k, v in m._asdict().items() if v is not None} for m in refused.mistakes]
-        joined = joined.model_copy(update={"refused": mistakes})
+        joined = joined.model_copy(update={"refused": [_row(m) for m in refused.mistakes]})
     _write(joined_path(), joined)
     return joined
+
+
+def _row(mistake: Mistake) -> dict[str, str | int]:
+    return {name: value for name, value in mistake._asdict().items() if value is not None}
 
 
 def _last_good() -> Joined | None:
@@ -353,7 +432,16 @@ def load_joined(path: Path | None = None) -> Joined:
 
 
 def mistakes(joined: Joined) -> list[Mistake]:
-    """The mistakes of the refused files, as objects again."""
+    """The mistakes of the refused files."""
+    return _as_mistakes(joined.refused)
+
+
+def ignored(joined: Joined) -> list[Mistake]:
+    """The mistakes for which nothing was refused: chimes that cannot be played."""
+    return _as_mistakes(joined.ignored)
+
+
+def _as_mistakes(rows: list[dict[str, str | int]]) -> list[Mistake]:
     return [
         Mistake(
             str(m.get("file", "")),
@@ -362,7 +450,7 @@ def mistakes(joined: Joined) -> list[Mistake]:
             str(m.get("reason", "")),
             str(m.get("allowed", "")),
         )
-        for m in joined.refused
+        for m in rows
     ]
 
 
@@ -395,6 +483,7 @@ __all__ = [
     "combine",
     "defaults",
     "description",
+    "ignored",
     "join",
     "join_and_store",
     "joined_path",
@@ -403,7 +492,10 @@ __all__ = [
     "load_calibration",
     "load_joined",
     "mistakes",
+    "next_chimes",
     "owner_path",
+    "page_path",
     "store_battery_warning",
     "store_calibration",
+    "store_chime",
 ]

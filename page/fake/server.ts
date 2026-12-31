@@ -19,6 +19,7 @@ import type {
 import type { LiveIn } from '../src/contract/live.in.ts';
 import type { SensorIn } from '../src/contract/sensors.in.ts';
 import type { Part, SensorItem } from '../src/contract/sensors.out.ts';
+import { chimes, readChime } from './chimes.ts';
 import { type Client, FakeRobot } from './robot.ts';
 import { HEIGHT, LENS, WIDTH } from './room.ts';
 
@@ -33,7 +34,7 @@ const TYPES: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
 };
 /** The rules for the browser that the real robot sends: nothing from outside, nothing written into the page itself. */
-const RULES = "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'";
+const RULES = "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'";
 
 class Wrong extends Error {
   readonly detail: ErrorDetail;
@@ -79,6 +80,12 @@ export class FakeServer {
   displayed: string[] = [];
   calibrated: Calibration[] = [];
   batteryWarning = 10; // what counts from the next restart
+  /** by situation; what is missing is the original. `chimesNow`: until the next restart */
+  chimes: Record<string, string> = {};
+  chimesNow: Record<string, string> = {};
+  sounds = true;
+  /** what the robot was asked to play */
+  tried: string[] = [];
 
   /** pictures and videos that the robot keeps, newest first */
   media: MediaFile[] = [];
@@ -520,6 +527,16 @@ export class FakeServer {
       case 'POST settings/battery-warning':
         this.batteryWarning = Number(body.percent);
         return;
+      case 'GET chimes':
+        return chimes(this.chimesNow, this.chimes, this.sounds);
+      case 'POST chimes':
+        this.chimes = { ...this.chimes, [String(body.situation)]: String(body.chime) };
+        return;
+      case 'POST chimes/check':
+        return readChime(String(body.chime), body.situation as string | undefined);
+      case 'POST chimes/play':
+        this.tried.push(String(body.chime));
+        return;
       case 'POST calibration': {
         this.calibrate(body as unknown as Calibration);
         return;
@@ -551,6 +568,7 @@ export class FakeServer {
   }
   private restart() {
     const { robot } = this;
+    this.chimesNow = this.chimes;
     robot.mistakes = [];
     robot.status = 'watching';
     if (robot.info.battery)
@@ -589,6 +607,7 @@ export class FakeServer {
     const file = '/etc/rospider/robot.toml';
     return {
       mistakes: this.robot.mistakes,
+      ignored: [],
       battery_warning: this.batteryWarning,
       values: [
         { path: 'robot', value: '"rospider"', origin: 'default', default: '"rospider"', text: 'Which robot this is.' },

@@ -484,6 +484,64 @@
    "title": "Take",
    "type": "object"
   },
+  "TryChime": {
+   "additionalProperties": false,
+   "description": "The shared connection of the web program only: lets somebody at the page hear a chime on the robot.",
+   "properties": {
+    "v": {
+     "maximum": 1,
+     "minimum": 1,
+     "title": "V",
+     "type": "integer"
+    },
+    "id": {
+     "maximum": 9007199254740991,
+     "minimum": 0,
+     "title": "Id",
+     "type": "integer"
+    },
+    "t": {
+     "const": "try_chime",
+     "title": "T",
+     "type": "string"
+    },
+    "notes": {
+     "items": {
+      "maxItems": 3,
+      "minItems": 3,
+      "prefixItems": [
+       {
+        "maximum": 3,
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "maximum": 5000,
+        "minimum": 100,
+        "type": "number"
+       },
+       {
+        "maximum": 0.99,
+        "minimum": 0.03,
+        "type": "number"
+       }
+      ],
+      "type": "array"
+     },
+     "maxItems": 32,
+     "minItems": 1,
+     "title": "Notes",
+     "type": "array"
+    }
+   },
+   "required": [
+    "v",
+    "t",
+    "notes"
+   ],
+   "title": "TryChime",
+   "type": "object"
+  },
   "WebHello": {
    "additionalProperties": false,
    "description": "The web program says for whom this connection speaks. Without `kind` it is the shared one.",
@@ -666,6 +724,7 @@
    "stand": "#/$defs/Stand",
    "stop": "#/$defs/WebStop",
    "take": "#/$defs/Take",
+   "try_chime": "#/$defs/TryChime",
    "wish": "#/$defs/Wish"
   },
   "propertyName": "t"
@@ -712,6 +771,9 @@
   },
   {
    "$ref": "#/$defs/Show"
+  },
+  {
+   "$ref": "#/$defs/TryChime"
   }
  ]
 }

@@ -11,6 +11,7 @@ from tests.motion.test_geometry import LEGS, ROBOT
 
 from rospider_os.motion.geometry import into_body
 from rospider_os.robotfile import load_robot
+from rospider_os.settings.chimes import SITUATIONS, parse
 from rospider_os.sim import Simulation
 from rospider_os.sim.body import COUNT
 from rospider_os.sim.engine import mujoco
@@ -18,6 +19,7 @@ from rospider_os.sim.engine import mujoco
 pytestmark = pytest.mark.skipif(GUARD is None, reason="the guard is not built: tools/check cpp")
 FILE = load_robot("rospider")
 NAMES = list(ROBOT.joints)
+SLEEP = parse(SITUATIONS["sleep"].versions[0])
 STANDING = dict.fromkeys(NAMES, 0.0) | FILE.limb_pose["carry"] | FILE.pose_list.stand[-1].joints
 
 
@@ -161,7 +163,7 @@ def test_standing_up_brings_joints_inside_their_limits() -> None:
             assert low < robot.hardware.angle(name) < high, name
 
 
-def test_left_alone_it_plays_its_melody_and_lies_down() -> None:
+def test_left_alone_it_plays_its_chime_and_lies_down() -> None:
     robot = Simulation(physics=False, programs={"guard"}, owner="lie_down_after = 10")
     with robot, contextlib.closing(Page(robot)) as page:
         page.stand_up()
@@ -172,14 +174,14 @@ def test_left_alone_it_plays_its_melody_and_lies_down() -> None:
         begun = page.state["round"]
         page.until(lambda: page.state.get("playing") == "lie_down")
         assert 11.5 < (page.state["round"] - begun) / 30 < 13  # seconds of the guard
-        assert [s.pitch for s in sounds] == [1319, 1568, 2093, 2637, 2093, 1568, 1047]
+        assert [(s.pitch, s.on) for s in sounds] == [(pitch, on) for _, pitch, on in SLEEP]
         assert all(s.times == 1 and s.off > 0 for s in sounds)  # none goes on for ever
         starts = [s.time for s in sounds]
         for note, following in itertools.pairwise(sounds):
             assert note.time + note.on < following.time + 0.01, "the board cuts a tone off when the next one comes"
-        assert np.diff(starts) == pytest.approx([0.1, 0.1, 0.1, 0.2, 0.15, 0.15], abs=0.05)
+        assert np.diff(starts) == pytest.approx(np.diff([at for at, _, _ in SLEEP]), abs=0.05)
         page.until(lambda: page.state["force"] == "limp")
-        assert len(sounds) == 7
+        assert len(sounds) == len(SLEEP)
 
 
 def test_an_arm_servo_that_rests_short_of_its_target_stays_cool() -> None:

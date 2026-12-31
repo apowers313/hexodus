@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/player.hpp"
+#include "core/robot.hpp"
 #include "core/types.hpp"
 
 namespace rospider::guard {
@@ -33,6 +34,7 @@ enum class Type : std::uint8_t {
   clear_stop,
   stop,
   show,
+  try_chime,
   lock,
   plan
 };
@@ -53,6 +55,7 @@ struct Command {
   std::string reason, text;
   std::optional<Party> by;
   std::optional<Plan> plan;
+  Tune notes;  // try_chime
 };
 
 struct Parsed {

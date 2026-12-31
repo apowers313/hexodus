@@ -44,6 +44,9 @@ def _default(field: FieldInfo) -> str:
 
 def _allowed(field: FieldInfo) -> str:
     kind = field.annotation
+    extra: Any = field.json_schema_extra or {}
+    if "allowed" in extra:
+        return extra["allowed"]
     if get_origin(kind) is Literal:
         return ", ".join(json.dumps(value) for value in get_args(kind))
     if kind is bool:

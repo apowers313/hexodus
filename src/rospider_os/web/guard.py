@@ -13,7 +13,19 @@ from typing import Any
 from rospider_os import clock
 from rospider_os.messages import MAX_FROM_GUARD, Refusal, parse
 from rospider_os.messages.common import Party
-from rospider_os.messages.guard import Command, EndPermission, Event, GuardHello, Result, Show, State, WebHello, WebStop
+from rospider_os.messages.guard import (
+    Command,
+    EndPermission,
+    Event,
+    GuardHello,
+    Result,
+    Show,
+    State,
+    TryChime,
+    WebHello,
+    WebStop,
+)
+from rospider_os.settings.chimes import Notes
 from rospider_os.transport import Lines, LineTooLong, Rate
 from rospider_os.web.refused import Refused
 
@@ -200,6 +212,9 @@ class Shared:
 
     async def show(self, text: str) -> None:
         await self.ask(Show, t="show", text=text)
+
+    async def try_chime(self, notes: Notes) -> None:
+        await self.ask(TryChime, t="try_chime", notes=notes)
 
     async def end_permission(self) -> None:
         await self.ask(EndPermission, t="end_permission")

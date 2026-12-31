@@ -322,6 +322,55 @@ class SettingsReport(Message):
     values: list[SettingRow]
     mistakes: list[Mistake]
     battery_warning: int  # percent; what counts from the next start of the programs
+    ignored: list[Mistake]  # chimes that cannot be played: the originals are, and the robot moves
+
+
+class ChimeText(Request):
+    """POST chimes/check and chimes/play: notes as "C7:0.21 -:0.03 C6:0.42", short enough for `situation`."""
+
+    chime: Annotated[str, Field(max_length=1000)]
+    situation: Maybe[Code] = None
+
+
+class SetChime(Request):
+    """POST chimes: what is heard from the next start of the programs. "off": nothing."""
+
+    situation: Code
+    chime: Annotated[str, Field(max_length=1000)]
+
+
+class Chime(Message):
+    """`notes`: when each begins, hertz, seconds. A wrong one has no notes, and says what is wrong."""
+
+    chime: str
+    notes: list[tuple[float, float, float]]
+    seconds: float
+    problem: Maybe[str] = None
+
+
+class ChimeRow(Message):
+    """One situation in which the robot is heard."""
+
+    name: Code
+    title: str
+    longest: float  # seconds
+    now: str  # until the programs start again
+    next: Chime  # from then on
+    original: str
+    problem: Maybe[str] = None  # with what stands in the settings file or was set on the page
+
+
+class LibraryChime(Message):
+    title: str
+    chime: Chime
+
+
+class Chimes(Message):
+    """GET chimes."""
+
+    sounds: bool  # false: the owner's settings silence all
+    situations: list[ChimeRow]
+    library: list[LibraryChime]
 
 
 class CheckItem(Message):

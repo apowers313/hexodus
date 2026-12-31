@@ -33,6 +33,12 @@ Supply = Literal["on", "off", "not_known"]
 Playing = Literal["stand", "lie_down", "rest_limb", "ending"]
 
 
+# A note of a chime: when it begins, its pitch and its length. The buzzer can do no more (settings/chimes.py).
+NoteBegin = Annotated[float, Field(ge=0, le=3)]
+Hertz = Annotated[float, Field(ge=100, le=5000)]
+NoteSeconds = Annotated[float, Field(ge=0.03, le=0.99)]
+
+
 class Pose(Request):
     """Height of the body above the floor in meters, roll and pitch in radians."""
 
@@ -154,6 +160,13 @@ class Show(Command):
 
     t: Literal["show"]
     text: Annotated[str, Field(pattern=r"^[ -~]{0,18}$")]  # empty: clear the line
+
+
+class TryChime(Command):
+    """The shared connection of the web program only: lets somebody at the page hear a chime on the robot."""
+
+    t: Literal["try_chime"]
+    notes: Annotated[list[tuple[NoteBegin, Hertz, NoteSeconds]], Field(min_length=1, max_length=32)]
 
 
 class Lock(Command):
@@ -375,7 +388,8 @@ WebCommand = Annotated[
     | MotorsOff
     | ClearStop
     | WebStop
-    | Show,
+    | Show
+    | TryChime,
     Field(discriminator="t"),
 ]
 WatchCommand = Annotated[Hello | Stop, Field(discriminator="t")]

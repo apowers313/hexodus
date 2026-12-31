@@ -623,7 +623,7 @@ sequenceDiagram
   W->>G: wishes with the old lease and round 500
   G-->>W: refused: lease ended
   Note over G: 60 s without anyone in control (lie_down_after)
-  G->>B: a melody, 2 s ahead
+  G->>B: the chime "sleep", 2 s ahead
   G->>B: lie down, then let the servos go
   P->>W: reconnected
   W-->>P: what happened, in one sentence. Nothing resumes
@@ -704,7 +704,7 @@ sequenceDiagram
   G2->>V: what was going on?
   alt walking less than 5 s ago, every joint within its keep_within of the last target (10.3), no person's stop
     G2->>V: delete the notes on this ending
-    G2->>B: two notes, 0.5 s later the stored ending: feet down
+    G2->>B: the chime "about to move", 0.5 s later the stored ending: feet down
   else anything does not fit
     Note over G2: hold still
   end
@@ -783,7 +783,7 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 - **Never hold button K2.** On the one robot we tried, holding it for about 2 s made the control board move the legs by itself, like a walk, for 9 s, against the targets of the guard (2026-12-30).
   The guard ignores K2 and cannot switch this off. It holds against it by sending its own targets again (section 10.4), which was tried only in the simulator. The published firmware does not show it; the board probably runs another version. Nobody has tried a long press of K1.
 - **Permission for the assistant** is given on any page, for 10 minutes. It ends early on Stop, on a take-over, and 3 s after the last visible page of the owner is
-  gone. It also ends when the robot has lain down, because the assistant cannot arm. The page that allows it takes the lease, whoever had it, arms the robot and hands the lease over. One movement lasts at most 10 s and is announced by two notes, 1 s ahead. The guard sees to both: the first wish of the assistant that would move the robot from rest is accepted, but the guard sounds for 1 s before it passes it on; and after 10 s in `moving` its wishes count as empty until one is empty.
+  gone. It also ends when the robot has lain down, because the assistant cannot arm. The page that allows it takes the lease, whoever had it, arms the robot and hands the lease over. One movement lasts at most 10 s and is announced by a chime, 1 s ahead. The guard sees to both: the first wish of the assistant that would move the robot from rest is accepted, but the guard sounds for 1 s before it passes it on; and after 10 s in `moving` its wishes count as empty until one is empty.
 - **Gamepad.** In the first release it is only *shown* (state and the ROS topic `joy`); it does not drive. The board may go on repeating the last report of a gamepad that is
   switched off, which nobody has tested. Driving needs that test, a button that must be held, and an entry in the settings.
 
@@ -874,7 +874,7 @@ After such a halt the time without anybody in control begins again, so the robot
 | No temperature of a servo for 5 s | Refuse walking; after 30 s lie down. Time in which the board was silent or the supply off does not count: nothing could be read, and nothing may move when it returns |
 | Battery below 10.0 V, judged over 10 s | Refuse new walking |
 | Battery below 9.6 V, judged over 10 s | Lie down; lock until 11.1 V or more over 10 s |
-| Lying with motors off, battery below 9.3 V for 5 minutes, `power` is a battery, supply not off | The melody, and the warning `battery_flat`; when `web` sees that warning it sends `power_off` (15.1). The pack must not be charged below 9 V (hardware specification) |
+| Lying with motors off, battery below 9.3 V for 5 minutes, `power` is a battery, supply not off | The chime `must_lie_down`, and the warning `battery_flat`; when `web` sees that warning it sends `power_off` (15.1). The pack must not be charged below 9 V (hardware specification) |
 | The driver reports that the servo supply is off | "Servo supply off"; arming refused |
 | No tilt data for 0.5 s while the servo supply is on | Refuse new walking; name it |
 | A joint far from its target. Each reading is compared with the target valid when it was read, summed over one step cycle or 1 s, whichever is longer. The sum starts anew when a lie-down or arming begins. A joint held in the middle of a swing of few degrees is not found | Stop; name the joint; set its target to where a reading of the last round finds it; offer to turn off this joint's motor |
@@ -895,7 +895,25 @@ Because a missing `motion` latches nothing while the robot stands still, restart
 
 A plain rule such as "5 degrees off for 1 s" would never report a blocked leg at 0.15 m/s, because each part of a step lasts only 0.4 to 0.9 s (calculated). Hence the sum over a cycle.
 
-**Every sound that the guard makes.** The buzzer has one tone at a time and no loudness, so a sound is a run of short notes; the guard sends each note in the round in which it is due, and a new sound replaces the one before. There are two. *Lying down*: seven notes in a second, up from 1319 to 2637 Hz and slower down to 1047 Hz; with a lead of 5 s it is played three times, 2 s apart. *Heard*: 1568 and 2093 Hz, a quarter of a second, for every other movement. A Stop ends the melody, and so does somebody who takes control in time. The owner's setting `sounds = false` silences all of them; the lead times stay. How they sound on the robot's own buzzer is not yet heard.
+**Every sound that the guard makes.** The buzzer has one tone at a time and no loudness, so a chime is a run of short notes. Each situation has its own. Up means beginning and down means ending; major is good, minor needs something, and a tritone, the most restless interval, is trouble. The owner chose these six by ear on 2026-12-31. In the order in which they give way to each other, the first before all others:
+
+| Situation | Chime as delivered | Heard | Why it sounds so |
+|---|---|---|---|
+| `must_lie_down`: a servo is too hot, no temperature is known, or the battery is empty | C7 G6 Eb6 C6 | as often as it fits into the time before the robot lies down: once in 2 s, three times in 5 s. Once with the warning `battery_flat` | slow heavy steps down in minor |
+| `something_wrong`: the guard latched a stop by itself. Never for the Stop of a person or a program | F6 B6 F6 B6 F6 B6 | once | a fast tritone: come and look |
+| `about_to_move`: every other movement from rest that no page ordered | G6 G6 C7 | 0.5 s ahead, for the assistant 1 s | two equal notes and a jump up, left open |
+| `sleep`: nobody was in control for `lie_down_after`, or the guard is told to end | E7 D7 C7 G6 C6 | as often as it fits: once in 2 s, three times in 5 s | down, each note longer than the last, ending at home |
+| `battery_low`: the warning `battery_warning` or `battery_low` began | Eb6 C6, Eb6 C6 | when no other chime plays or announces a movement; again after 5 minutes while the warning lasts | a falling minor third: tired, not alarming |
+| `ready`: the robot can be used after its computer started | C6 E6 G6 C7 | once | a major chord up to the home note |
+
+- **When the robot is ready.** The guard finds no notes of an earlier guard in `/run`, which is empty after a start of the computer; `web` has connected, and so has the walking program if the robot walks; and arming would not be refused, so board and servos have answered. A stop before that, whatever its cause, ends the wait: such a start has no "ready". A restart of the programs or an update has none either.
+- **Rounds.** The guard sends each note in the round in which it is due and never waits for one. A note is not sent into the one before it. A chime gives way only to one further up in the table.
+- **A Stop ends a chime that announces a movement**, and so does somebody who takes control in time.
+- **The owner's choice.** `[chimes]` in the settings file (13.2) or **Settings**, **Sounds** on the page gives any situation another chime, or `"off"`. The times before a movement stay the same, also in silence, so a chime may last no longer than the time before its movement, and 3 s where there is none. `sounds = false` silences all.
+- **Trying one.** `try_chime` (11.4) plays notes once, when no chime of the robot plays. Any chime of the robot cuts it off.
+- **Outside the limits of the buzzer nothing is sent**: 100 to 5000 Hz, 0.03 to 0.99 s a note. The settings are checked for it, the guard checks what it reads, and the driver holds each note within them. A chime that the guard cannot read stays silent, and the robot moves all the same.
+
+How they sound with the rounds of a real robot is not yet heard.
 
 **How long a robot may stand alone.** Standing costs heat. On the first robot an arm servo that strained against a pose warmed by 16 C in 55 s and by 21 C in 172 s (measured 2026-12-31, the first before rule 13 was built), and the worst leg servo by 15 C in the first 50 s after standing up, later by 1 to 2 C in 10 s (measured the same day, standing and walking in turn). So 50 s more than the 10 s of earlier builds cost at most about 15 C in one arm servo and in a leg. The heat rules above hold during all of the time and are not changed by the setting.
 
@@ -1219,6 +1237,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `clear_stop` | `seen`. The result carries a new `lease` |
 | `allow_assistant`; `end_permission`; `lock` | `seen`, `client`; nothing; nothing |
 | `stop` | `reason`?; on `web.sock` also `by`?, for a Stop that came over HTTP |
+| `try_chime` | `notes`: a list of [when it begins, hertz, seconds]; plays them once. Only `web` may, for a signed-in page. `not_supported` with `sounds = false`, `busy` while a chime of the robot plays |
 | `show` | `text`: at most 18 ASCII characters for the second line of the robot's display. The guard writes the first line, the state, itself, and clears the second when this connection closes |
 | `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`? |
 
@@ -1669,6 +1688,8 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET media`; `GET media/{name}`, `GET media/{name}/cover` | the pictures and videos on the robot and the space for more; one file, or a part of it with `Range`; a picture for a list | page or program key |
 | `DELETE media/{name}` | deletes it | page |
 | `GET settings` | settings with their origin, secrets left out; the line and reason of a mistake | page |
+| `GET chimes`; `POST chimes` | when the robot is heard, with which notes, and the chimes to choose from; another one for a situation, `{"situation":"ready","chime":"C6:0.2 G6:0.4"}` or `"off"`. Counts from the next start | page |
+| `POST chimes/check`, `POST chimes/play` | the notes of a chime or what is wrong with it; lets the robot play it once, `busy` while it plays one of its own | page |
 | `POST settings/battery-warning` | below which charge the robot warns, `{"percent":10}`; counts from the next start | page |
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
 | `POST calibration` | stores the tilt sensor's rest values; refused unless stopped with motors off | page |
@@ -1689,7 +1710,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 - **Sensors.** Names are those of `[[sensor]]` in the robot file; others are refused. `as=raw` gives unaltered pictures to an owner's program; `web` passes the bytes on without reading them. Asking for `gray` costs a third of the bytes of raw color.
 - **Slow work never runs in the loop that carries wishes and Stop.**
 - **Pictures and videos.** A name that is not of the form in section 6 is refused, so none leads out of the folder. The content type follows from the ending. A video goes on without the client that began it; anybody signed in can see and end it.
-- Every page is sent with `Content-Security-Policy: default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'`.
+- Every page is sent with `Content-Security-Policy: default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'`.
 
 "Page" is a browser that is signed in; "key" is a program with the program key, sent as `Authorization: Bearer KEY` with every request and WebSocket. The assistant's key opens what section 12.4 lists and nothing else.
 
@@ -1777,6 +1798,10 @@ power = "lipo-3s"                    # thresholds of the battery; or "bench-supp
 lie_down_after = 60                  # seconds that it stands with nobody in control: 10 to 600
 battery_warning = 10                 # percent of charge below which it warns: 5 to 50
 
+[chimes]                             # another chime for a situation, or "off"; what is left out stays as delivered
+sleep = "C7:0.12 G6:0.15 E6:0.21 C6:0.42"   # note and octave, then seconds; -:0.2 is a rest
+battery_low = "off"
+
 [limits]                             # may be tighter than the robot file, never looser
 walk_speed = 0.10
 joints = { lf_hip = [-0.40, 0.40] }
@@ -1796,7 +1821,9 @@ keep_gib = 4
 
 `walk_speed` caps forward and sideways speed alike; there is also `turn_speed`. A limit that leaves no room for a stored motion, such as standing up, is a mistake too.
 
-**What the programs read** is one file, `/run/rospider/settings/settings.json`, written by `python -m rospider_os.settings join`: `owner` (the settings above with their defaults), `speed` (x, y, turn in force), `joint` (for each joint `limits` in force, `zero`, `offset`, `calibrated`), `tilt`, `origins` (which file set what), and `refused`, the list of mistakes. With a mistake the other fields hold the last good settings,
+**A chime is the one mistake that is forgiven.** A text in `[chimes]` that cannot be played counts as if it were not there; the page and `python -m rospider_os.settings` name the line, and the robot moves. A name in `[chimes]` that does not exist is an ordinary mistake.
+
+**What the programs read** is one file, `/run/rospider/settings/settings.json`, written by `python -m rospider_os.settings join`: `owner` (the settings above with their defaults), `speed` (x, y, turn in force), `joint` (for each joint `limits` in force, `zero`, `offset`, `calibrated`), `tilt`, `origins` (which file set what), `chimes` (the notes of each: when, hertz, seconds), `ignored` (the chimes that could not be played), and `refused`, the list of mistakes. With a mistake the other fields hold the last good settings,
 kept in `/var/lib/rospider/settings/settings-good.json`, and the guard does not arm while `refused` is not empty. `join` begins by putting the values of the release in the place of the old file, with one entry in `refused`: when it cannot finish, those hold, the page says so, and the guard does not arm. While a release is on trial the file `/run/rospider/on-trial` exists, and the guard does not arm either.
 
 ```toml
@@ -1819,13 +1846,13 @@ Later layers win over earlier ones, except that limits can only get tighter:
 | Board file, robot file | in the release | release |
 | Calibration (10.5) | `/var/lib/rospider/web/calibration.toml` | `web`: the tilt sensor. Joints: by hand, on a terminal |
 | Owner's file | `/etc/rospider/robot.toml` | owner |
-| Set on the page | `/var/lib/rospider/web/page.toml`: only `battery_warning`, and only while it differs from the owner's file. A damaged one is ignored | `web` |
+| Set on the page | `/var/lib/rospider/web/page.toml`: only `battery_warning` and `[chimes]`, each only while it differs from the owner's file. A damaged one is ignored | `web` |
 | Secrets | `/etc/rospider/secrets/`, one file per use | setup service; `web` for password, program key and sign-in cookies |
 
 - A mistake is refused with file, line, reason and allowed range. Unknown names are mistakes. Nothing is guessed. The last good settings stay in use, as a whole, so that page and sensors work; page and system log name the line. **The guard refuses to arm until it is corrected**, because the refused file may hold a limit the owner has just tightened.
   **So a limit that was meant to become tighter is not tighter yet**, and the page shows a Caution.
 - **Limits are checked twice, by different code**: when the layers are joined (Python) and when the guard starts (C++, against the limits built into the release). If they disagree, the guard watches and does not arm.
-- No limit is a ROS parameter, a web request or a tool argument. The page stores the rest values of the tilt sensor and below which charge the robot warns, nothing else. Settings are read at start. After a change the owner presses "Restart programs" on the page, which works only while every motor is off, or the servo supply is off, or restarts the programs over SSH, with the robot lying down.
+- No limit is a ROS parameter, a web request or a tool argument. The page stores the rest values of the tilt sensor, below which charge the robot warns, and its chimes, nothing else. Settings are read at start. After a change the owner presses "Restart programs" on the page, which works only while every motor is off, or the servo supply is off, or restarts the programs over SSH, with the robot lying down.
 - **Secrets** are the hashes of the password, the program key and the sign-in cookies, the assistant's key, the certificate key and the SSH keys. Without an assistant's key there is no assistant. They are never in the release, the repository, logs, recordings, state messages or downloaded logs. All but the owner's password and public keys are made on the robot.
 - **SSH and network** settings belong to the host, are not on the page, and are changed with the host's own tools: `sshd -t` tests an SSH configuration before use, and `netplan try` returns to the old network unless it is confirmed within 2 minutes. A network in the setup file is added
   beside the earlier ones, so a mistyped one takes nothing away.

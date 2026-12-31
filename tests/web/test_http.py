@@ -451,7 +451,7 @@ async def test_the_page_is_served(robot: Robot, monkeypatch: pytest.MonkeyPatch,
         answer = await client.get(address)
         assert answer.text.startswith("<!doctype") and answer.headers["cache-control"] == "no-cache"
         assert answer.headers["content-security-policy"] == (
-            "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'"
+            "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'"
         )
     script = await client.get("http://robot/assets/a-1f.js")
     assert "javascript" in script.headers["content-type"] and "immutable" in script.headers["cache-control"]
@@ -514,3 +514,59 @@ async def test_a_flat_battery_is_seen_by_the_shared_connection(robot: Robot) -> 
     await asyncio.sleep(0.2)
     assert robot.updates.got == [{"t": "power_off"}]
     task.cancel()
+
+
+async def test_chimes(robot: Robot) -> None:
+    page = await robot.page()
+    report = http.Chimes.model_validate_json((await page.get("chimes")).content)
+    rows = {row.name: row for row in report.situations}
+    assert len(rows) == 6 and report.sounds
+    assert rows["sleep"].next.chime == rows["sleep"].original == rows["sleep"].now and rows["sleep"].next.notes
+    assert len(report.library) == 15 and all(entry.chime.notes for entry in report.library)
+
+    assert (await page.post("chimes", json={"situation": "sleep", "chime": "off"})).status_code == 204
+    report = http.Chimes.model_validate_json((await page.get("chimes")).content)
+    row = next(row for row in report.situations if row.name == "sleep")
+    assert (row.next.chime, row.now) == ("off", row.original), "it counts from the next start"
+
+    for body in (
+        {"situation": "nap", "chime": "off"},
+        {"situation": "about_to_move", "chime": "C6:0.9"},
+        {"chime": "off"},
+    ):
+        assert _code(await page.post("chimes", json=body)) == "bad_message"
+    answer = (await page.post("chimes/check", json={"chime": "C6:0.9", "situation": "about_to_move"})).json()
+    assert answer["problem"] == "This lasts 0.90 seconds, and 0.5 are the most here." and not answer["notes"]
+    answer = (await page.post("chimes/check", json={"chime": "C6:0.9"})).json()
+    assert answer["notes"] == [[0.0, 1047, 0.9]] and "problem" not in answer
+
+
+async def test_a_chime_is_heard_on_the_robot_for_a_page_only(robot: Robot) -> None:
+    page = await robot.page()
+    body = {"chime": "C6:0.2 E6:0.2"}
+    assert (await page.post("chimes/play", json=body)).status_code == 204
+    assert robot.guard.of("try_chime")[0]["notes"] == [[0.0, 1047, 0.2], [0.22, 1319, 0.2]]
+    for wrong in ("off", "C6", "-:0.5"):
+        assert _code(await page.post("chimes/play", json={"chime": wrong})) == "bad_message"
+    robot.guard.answers["try_chime"] = {"ok": False, "error": "busy"}
+    answer = await page.post("chimes/play", json=body)
+    assert _code(answer) == "busy" and "chime of its own" in answer.text
+    count = len(robot.guard.of("try_chime"))
+    for client in (robot.client(KEY), robot.client(ASSISTANT)):
+        assert _code(await client.post("chimes/play", json=body)) == "not_allowed"
+        assert _code(await client.post("chimes", json={"situation": "sleep", "chime": "off"})) == "not_allowed"
+    settings.owner_path().write_text(OWNER_FILE + "sounds = false\n")
+    robot.web.joined = settings.join()
+    assert "sounds = false" in (await page.post("chimes/play", json=body)).text
+    assert len(robot.guard.of("try_chime")) == count
+
+
+async def test_a_wrong_chime_in_the_file_is_shown_and_the_robot_moves(robot: Robot) -> None:
+    settings.owner_path().write_text(OWNER_FILE + "[chimes]\nsleep = 'C6'\n")
+    robot.web.joined = settings.join_and_store()
+    page = await robot.page()
+    report = http.SettingsReport.model_validate_json((await page.get("settings")).content)
+    assert not report.mistakes and [m.path for m in report.ignored] == ["chimes.sleep"]
+    found = http.Chimes.model_validate_json((await page.get("chimes")).content)
+    row = next(row for row in found.situations if row.name == "sleep")
+    assert row.problem and "line 6" in row.problem and row.now == row.original

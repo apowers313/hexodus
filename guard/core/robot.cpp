@@ -162,7 +162,6 @@ void join(Robot& robot, const json& file, const json& settings) {
   };
   if (settings.at("owner").at("robot") != robot.name) throw std::runtime_error("they are for another robot");
   robot.power = power(file.at("power").at(settings.at("owner").at("power").get<std::string>()));
-  robot.sounds = settings.at("owner").value("sounds", true);
   const double alone = settings.at("owner").value("lie_down_after", robot.lie_down_after);
   if (!(alone >= 10 && alone <= 600)) throw std::runtime_error("lie_down_after must be 10 to 600");
   robot.lie_down_after = alone;
@@ -217,6 +216,24 @@ void join(Robot& robot, const json& file, const json& settings) {
   }
 }
 
+// The defaults, and what the owner may write, are in src/rospider_os/settings/chimes.py. Here only what can be played.
+void read_chimes(Robot& robot, const json& settings) {
+  try {
+    robot.sounds = settings.at("owner").value("sounds", true);
+    if (!robot.sounds) return;
+    const json& chimes = settings.at("chimes");
+    for (std::size_t i = 0; i < kChimes.size(); ++i) {
+      try {
+        robot.chimes.at(i) = read_tune(chimes.at(kChimes.at(i)));
+      } catch (const std::exception& error) {
+        robot.notes.push_back(std::string("no chime ") + kChimes.at(i) + ": " + error.what());
+      }
+    }
+  } catch (const json::exception& error) {
+    robot.notes.push_back(std::string("no chimes: ") + error.what());
+  }
+}
+
 json read(const std::filesystem::path& path) {
   std::ifstream stream(path);
   if (!stream) throw std::runtime_error("cannot be opened");
@@ -231,9 +248,27 @@ std::optional<JointIndex> Robot::find(std::string_view joint) const {
   return std::nullopt;
 }
 
+Tune read_tune(const json& notes) {
+  constexpr std::size_t kMostNotes = 32;
+  constexpr double kLongest = 3;
+  Tune tune;
+  double free = 0;  // from when on the buzzer has ended the note before
+  if (!notes.is_array() || notes.size() > kMostNotes) throw std::runtime_error("no list of at most 32 notes");
+  for (const json& entry : notes) {
+    const auto [at, pitch, seconds] = entry.get<std::array<double, 3>>();
+    if (!(at >= free && at + seconds <= kLongest && pitch >= kLeastSound.pitch && pitch <= kMostSound.pitch &&
+          seconds >= kLeastSound.seconds && seconds <= kMostSound.seconds))
+      throw std::runtime_error("a note that the buzzer cannot play");
+    tune.push_back({at, {pitch, seconds}});
+    free = at + seconds;
+  }
+  return tune;
+}
+
 Robot make_robot(const json& file, const json& settings) {
   Robot plain = read_robot(file);
   plain.power = strictest(file.at("power"));
+  read_chimes(plain, settings);  // also when the rest cannot be used
   Robot robot = plain;
   try {
     join(robot, file, settings);

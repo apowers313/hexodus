@@ -27,6 +27,13 @@
   {"name": "show nothing", "error": null, "message": {"t": "show", "v": 1, "text": ""}},
   {"name": "show without a text", "error": "bad_message", "message": {"t": "show", "v": 1}},
   {"name": "show more than fits", "error": "bad_message", "message": {"t": "show", "v": 1, "text": "xxxxxxxxxxxxxxxxxxx"}},
-  {"name": "show a letter the display lacks", "error": "bad_message", "message": {"t": "show", "v": 1, "text": "K\u00fcche"}}
+  {"name": "show a letter the display lacks", "error": "bad_message", "message": {"t": "show", "v": 1, "text": "K\u00fcche"}},
+  {"name": "a chime on trial", "error": null, "message": {"t": "try_chime", "v": 1, "id": 7, "notes": [[0, 1047, 0.2], [0.22, 1319.5, 0.99]]}},
+  {"name": "a chime without notes", "error": "bad_message", "message": {"t": "try_chime", "v": 1, "notes": []}},
+  {"name": "a chime too low for the buzzer", "error": "bad_message", "message": {"t": "try_chime", "v": 1, "notes": [[0, 99, 0.2]]}},
+  {"name": "a chime that never ends", "error": "bad_message", "message": {"t": "try_chime", "v": 1, "notes": [[0, 1047, 60]]}},
+  {"name": "a chime that begins before now", "error": "bad_message", "message": {"t": "try_chime", "v": 1, "notes": [[-1, 1047, 0.2]]}},
+  {"name": "a chime of texts", "error": "bad_message", "message": {"t": "try_chime", "v": 1, "notes": [["0", 1047, 0.2]]}},
+  {"name": "half a note", "error": "bad_message", "message": {"t": "try_chime", "v": 1, "notes": [[0, 1047]]}}
  ]
 }

@@ -58,7 +58,7 @@ These rules cannot be switched off. The names are those that programs and logs u
 
 | When | It |
 |---|---|
-| nobody has been in control for 60 seconds (`nobody`; the settings can say 10 to 600) | lies down, after a few notes (`sounds = false` in the settings silences them) |
+| nobody has been in control for 60 seconds (`nobody`; the settings can say 10 to 600) | lies down, after a chime |
 | the program or page in control sends nothing for half a second (`silent`) | sets its feet down and stands; then the rule above |
 | a joint does not go where it should (`joint_blocked`) | stops |
 | a servo does not answer (`joint_silent`) | stops |
@@ -85,6 +85,9 @@ Known gaps:
 
 Limits of joints and speeds are checked by the safety program for every command, whoever sends it: page, Python, ROS, assistant or an own gait. A settings file can
 make them tighter, never looser. How this works: [section 10 of the architecture](ARCHITECTURE.md#10-control-ownership-and-safety).
+
+Before a movement that no page ordered, the robot plays a chime: [which one means what](docs/how-to/sounds.md). **The owner can turn each of
+them off, and then the robot moves without a warning.** It still waits as long before it moves. Leave them on where others are near the robot.
 
 ## Tell us
 

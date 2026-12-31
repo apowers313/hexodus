@@ -23,10 +23,6 @@ class HandClock final : public Clock {
   Time time = 1000;
 };
 
-// What the guard plays: before it lies down, and before other movements that no page asked for.
-inline std::vector<double> sleep_tones() { return {1319, 1568, 2093, 2637, 2093, 1568, 1047}; }
-inline std::vector<double> heard_tones() { return {1568, 2093}; }
-
 json test_robot();     // leg_a, leg_b, leg_c and hand; 20 rounds a second
 json test_settings();  // with a calibration for each servo, and with the battery "pack"
 
@@ -130,6 +126,7 @@ class World : public Outbox {
   void line(ClientNumber client, const std::string& text);
   void stand_up(TestClient& client);                             // from lying, through take, arm and stand
   void wish_for(TestClient& client, double seconds, json wish);  // repeats it every 50 ms
+  std::vector<double> tones(Chime chime, int times = 1) const;   // as board.pitches() gives them
   JointIndex joint(const std::string& name) const { return robot.find(name).value_or(kMaxJoints); }
   void lay();  // the robot lies, limp
   RoundNumber round() const { return core->round(); }
@@ -174,6 +171,7 @@ struct Walking : World {  // up, with a page in control and the walking program 
     page = new_page();
     run(2);
     stand_up(page);
+    board.sounds.clear();  // it said that it is ready
   }
   void walk(double seconds) { wish_for(page, seconds, {{"velocity", {0.1, 0.0, 0.0}}}); }
   std::string status() const { return page.state()["status"]; }

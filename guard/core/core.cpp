@@ -31,6 +31,8 @@ constexpr double kNotesCount = 5;  // how old a walk may be that a restarted gua
 constexpr double kNoTemperatureLie = 30;
 constexpr double kFlatFor = 300;
 constexpr int kWarnAgain = 5;  // percent the charge must rise before a warning ends: under load it sinks and comes back
+constexpr double kLowAgain = 300;
+constexpr double kBetweenTunes = 0.4;
 constexpr double kLetGoEvery = 0.3;
 constexpr double kLetGoFor = 3;
 constexpr double kHoldAgain = 1;  // longer than the time between two readings of a joint at rest
@@ -73,6 +75,7 @@ Core::Core(const Robot& robot, BoardDriver& driver, Outbox& out, Notes& notes, S
     last_stop_ = found_.stop;
     will_ = found_.will;
   }
+  ready_due_ = !found_.any;
   wish_.joints = player_.targets();
   for (const std::string& note : robot.notes) out_.log(note);
 }
@@ -366,11 +369,12 @@ void Core::begin_round(Time now, bool at_once) {
     driver_.begin_round(safe, order);
   }
   repeat_let_go(now);
-  play_on(now);
 
   const bool walks = (status_ == Status::moving && playing_ == Playing::nothing) || status_ == Status::settling;
   notes_.round(rounds_.number(), now, walks && !restart_ending_ ? player_.ending() : std::nullopt);
   warn(now);
+  tell_condition(now);
+  play_on(now);
   tell_clients(now);
   tell_motion_at_ = at_once ? now : now + length / 2;
   show(now);
@@ -470,7 +474,7 @@ void Core::finish_start(Time now) {
   settle_reason_ = reason::robot_restarted;
   settle_by_.reset();
   status_ = Status::settling;
-  play(kHeard, now);
+  play(Chime::about_to_move, now);
   sound_until_ = now + kSoundShort;
 }
 
@@ -506,7 +510,7 @@ void Core::judge_battery(Time now) {
     flat_since_ = now;
   } else if (!flat_ && now - *flat_since_ >= kFlatFor) {
     flat_ = true;
-    play(kSleepy, now);
+    play(Chime::must_lie_down, now);
   }
 }
 
@@ -646,7 +650,7 @@ void Core::judge_nobody(Time now) {
                      (status_ == Status::watching || status_ == Status::stopped);
   if (!alone) {
     nobody_since_.reset();
-    if (nobody_sounded_) tune_ = {};
+    if (nobody_sounded_ && chime_ == Chime::sleep) silence();
     nobody_sounded_ = false;
     return;
   }
@@ -654,7 +658,7 @@ void Core::judge_nobody(Time now) {
   nobody_since_ = since;
   if (!nobody_sounded_ && now - since >= robot_.lie_down_after) {
     nobody_sounded_ = true;
-    play(kSleepy, now);
+    play(Chime::sleep, now, kSoundAlone);
   }
   if (now - since >= robot_.lie_down_after + kSoundAlone) begin_lying(reason::nobody, 0, false, now);
 }
@@ -682,6 +686,9 @@ void Core::latch(const Party& by, std::string why, std::optional<JointIndex> par
   }
   if (halts && by_heat(lying_reason_) && weight >= 2) will_.no_lying = true;
   note_stop();
+  // What was announced does not come. A stop by the robot itself says that something is wrong.
+  if (chime_ == Chime::must_lie_down || chime_ == Chime::about_to_move || chime_ == Chime::sleep) silence();
+  if (by.kind == "guard" && (before == nullptr || halts)) play(Chime::something_wrong, now);
   json more = {{"round", stop.round}, {"by", {{"kind", by.kind}, {"name", by.name}}}, {"reason", stop.reason}};
   if (part) more["part"] = robot_.joints[*part].name;
   if (counts || halts) event(event::stopped, more, now);
@@ -696,7 +703,6 @@ void Core::latch(const Party& by, std::string why, std::optional<JointIndex> par
       break;
     case Status::lying_down:
       if (!halts) break;
-      tune_ = {};
       hold_everything();
       status_ = Status::stopped;
       break;
@@ -1220,7 +1226,8 @@ void Core::begin_lying(std::string_view why, double seconds, bool limb_only, Tim
   phase_ = LyingPhase::sound;
   phase_until_ = now + seconds;
   rest_limb_first_ = limb_only;
-  if (seconds > 0) play(kSleepy, now, static_cast<int>(std::ceil(seconds / kSoundAlone)));
+  const Chime chime = why.empty() ? Chime::about_to_move : by_heat(why) ? Chime::must_lie_down : Chime::sleep;
+  if (seconds > 0) play(chime, now, seconds);
   event(event::lying_down, more, now);
 }
 
@@ -1334,22 +1341,55 @@ void Core::end(Time now) {
   }
 }
 
-void Core::play(Tune tune, Time now, int times) {
-  if (!robot_.sounds) return;
+// ---------------------------------------------------------------- chimes
+
+void Core::play(Chime chime, Time now, double lead) {
+  const Tune& tune = chime == Chime::trial ? trial_ : robot_.chimes.at(static_cast<std::size_t>(chime));
+  if (tune.empty() || (now < tune_until_ && chime_ < chime)) return;
+  chime_ = chime;
   tune_ = tune;
   note_ = 0;
-  tune_times_ = times;
+  note_until_ = 0;
+  const double length = tune.back().at + tune.back().sound.seconds;
+  tune_every_ = length + kBetweenTunes;
+  tune_times_ = std::max(1, static_cast<int>(std::floor((lead + kBetweenTunes) / tune_every_)));
   tune_began_ = now;
+  tune_until_ = now + tune_times_ * tune_every_ - kBetweenTunes;
   if (!in_round_) play_on(now);
 }
 
 void Core::play_on(Time now) {
-  if (tune_.empty() || now - tune_began_ < tune_[note_].at - robot_.round_seconds / 2) return;
+  // In the round that is nearest, but never into the note before.
+  if (tune_.empty() || now < note_until_ - 1e-6 || now - tune_began_ < tune_[note_].at - robot_.round_seconds / 2)
+    return;
   driver_.sound(tune_[note_].sound);
+  note_until_ = now + tune_[note_].sound.seconds;
   if (++note_ < tune_.size()) return;
   note_ = 0;
-  tune_began_ += kSoundAlone;
+  tune_began_ += tune_every_;
   if (--tune_times_ <= 0) tune_ = {};
+}
+
+// The two chimes that belong to no movement wait until no other one plays.
+void Core::tell_condition(Time now) {
+  if (stopped_) ready_due_ = false;  // it started with a fault, or somebody wanted it still
+  // Nor between the chime of a movement and the movement.
+  if (now < tune_until_ || nobody_sounded_ || status_ == Status::lying_down) return;
+  // The owner's level, or the one at which it refuses to walk: the same chime, and the same 5 minutes.
+  const bool low = warnings_.contains({warning::battery_warning, std::nullopt}) ||
+                   warnings_.contains({warning::battery_low, std::nullopt});
+  if (low && now - low_told_.value_or(-kLowAgain) >= kLowAgain) {
+    low_told_ = now;
+    play(Chime::battery_low, now);
+    return;
+  }
+  // The web program connects when it serves the page.
+  const bool served = std::ranges::any_of(
+      clients_, [](const auto& entry) { return entry.second.door == Door::web && entry.second.greeted; });
+  if (!ready_due_ || !started_ || !served || (robot_.walks && motion_client() == nullptr) || refuse(Action::arm))
+    return;
+  ready_due_ = false;
+  play(Chime::ready, now);
 }
 
 // ---------------------------------------------------------------- posture
