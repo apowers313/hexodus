@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { FakeRobot } from '../fake/robot.ts';
+import type { RobotInfo } from '../src/contract/http.ts';
+import {
+  type Angles,
+  chain,
+  DEG,
+  handOf,
+  legLines,
+  slide,
+  standing,
+  touches,
+  wayTo,
+  worse,
+} from '../src/robot/hand.ts';
+import { place, readUrdf } from '../src/robot/shape.ts';
+import { ROSPIDER, SMALL } from './line.ts';
+
+const made = (folder = ROSPIDER) => {
+  const robot = new FakeRobot(folder);
+  robot.standNow();
+  const shape = readUrdf(robot.urdf);
+  const angles: Angles = Object.fromEntries(robot.info.joints.map((j, i) => [j.name, robot.commanded[i] ?? 0]));
+  return {
+    info: robot.info,
+    shape,
+    angles,
+    hand: handOf(robot.info, shape),
+    around: standing(shape, robot.info, angles),
+  };
+};
+const all = () => {
+  const { hand, around, ...more } = made();
+  if (!hand || !around) throw new Error('no arm, or no feet');
+  return { hand, around, ...more };
+};
+const title = (info: RobotInfo) => (n: string) => info.joints.find((j) => j.name === n)?.title ?? n;
+const DT = 0.05;
+
+describe('the hand', () => {
+  it('is where the drawing of the robot has it', () => {
+    const { hand, shape, angles, info } = all();
+    for (const pose of Object.values(info.poses)) {
+      const q = { ...angles, ...pose, [hand.yaw]: 0.4 };
+      const at = place(shape, q).get('gripper_tip')?.at ?? [];
+      const { r, z } = chain(hand, q).tip;
+      expect(at[0]).toBeCloseTo(hand.x + r * Math.cos(0.4), 4);
+      expect(at[1]).toBeCloseTo(hand.y + r * Math.sin(0.4), 4);
+      expect(at[2]).toBeCloseTo(z, 4);
+    }
+  });
+  it('is not led on a robot without such an arm', () => {
+    expect(made(SMALL).hand).toBeUndefined();
+    const { info, shape } = all();
+    const askew = {
+      ...shape,
+      joints: shape.joints.map((j) =>
+        j.name === 'limb_elbow' ? { ...j, axis: [1, 0, 0] as [number, number, number] } : j,
+      ),
+    };
+    expect(handOf(info, askew)).toBeUndefined();
+  });
+  it('goes the way that was asked for, inside the limits, touching nothing', () => {
+    const { hand, around, angles, info } = all();
+    for (const pose of Object.values(info.poses))
+      for (const [r, z] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        let q: Angles = { ...angles, ...pose };
+        const from = chain(hand, q);
+        const before = touches(hand, q, around);
+        for (let k = 0; k < 200; k++) {
+          const was = chain(hand, q).tip;
+          const next = slide(hand, title(info), q, { r: r * 0.004, z: z * 0.004 }, from.f, around, DT);
+          if (!next.q) {
+            expect(next.why).toBeTruthy();
+            break;
+          }
+          const now = chain(hand, next.q).tip;
+          expect((now.r - was.r) * r + (now.z - was.z) * z).toBeGreaterThan(-1e-9);
+          for (const [n, [low, high]] of Object.entries(hand.limits)) {
+            expect(next.q[n]).toBeGreaterThanOrEqual(low);
+            expect(next.q[n]).toBeLessThanOrEqual(high);
+          }
+          q = next.q;
+        }
+        for (const [part, deep] of touches(hand, q, around)) expect(deep).toBeLessThan((before.get(part) ?? 0) + 1e-3);
+      }
+  });
+  it('comes to the floor from every stored position: out past the body, then down', () => {
+    const { hand, around, angles, info } = all();
+    for (const [pose, at] of Object.entries(info.poses)) {
+      let q: Angles = { ...angles, ...at };
+      const { f } = chain(hand, q);
+      const go = (r: number, z: number, there: () => boolean) => {
+        for (let k = 0; k < 600 && !there(); k++) {
+          const next = slide(hand, title(info), q, { r, z }, f, around, DT);
+          if (next.why && !next.q) return next.why;
+          q = next.q ?? q;
+        }
+        return '';
+      };
+      const out = go(0.004, 0, () => chain(hand, q).tip.r > 0.2);
+      expect(chain(hand, q).tip.r, `${pose}, out: ${out}`).toBeGreaterThan(0.17);
+      const down = go(0, -0.004, () => false);
+      expect(chain(hand, q).tip.z + around.body.height, `${pose}, down: ${down}`).toBeLessThan(0.05);
+    }
+  });
+  it('finds a way from every stored position to every other, and touches nothing on it', () => {
+    const { hand, around, angles, info } = all();
+    for (const [one, from] of Object.entries(info.poses))
+      for (const [two, to] of Object.entries(info.poses)) {
+        const found = wayTo(hand, { ...angles, ...from }, to, around);
+        expect(found.way, `${one} to ${two}: ${found.why ?? ''}`).toBeDefined();
+      }
+  });
+  it('goes by way of the raised arm where the straight way is barred, and says so when that is barred too', () => {
+    const { hand, around, angles, info } = all();
+    const [yaw, s, e, w] = [hand.yaw, ...hand.tilts];
+    // the hand hangs beside the front left leg, low; the other side of the robot is the goal
+    const low = { ...angles, [yaw]: 1.2, [s]: -0.9, [e]: -1.0, [w]: -0.6 };
+    const found = wayTo(hand, low, { ...info.poses.look_ahead, [yaw]: -1.2, [s]: -0.9, [e]: -1.0, [w]: -0.6 }, around);
+    expect(found.way).toHaveLength(2);
+    expect(found.way?.[0]?.[s]).toBe(0);
+    const roof = {
+      ...hand,
+      boxes: [
+        ...hand.boxes,
+        { name: 'roof', low: [-1, -1, 0.3] as [number, number, number], high: [1, 1, 0.4] as [number, number, number] },
+      ],
+    };
+    expect(wayTo(roof, low, { [yaw]: -1.2 }, around).why).toMatch(
+      /^The hand (would hit|is at) .*\. Raise the hand first\.$/,
+    );
+  });
+  it('may leave what it already touches, and not go deeper', () => {
+    const { hand, around, angles } = all();
+    const [s, e, w] = hand.tilts;
+    const at = (deep: number) => ({ ...angles, [hand.yaw]: 0, [s]: 0.6 - deep, [e]: -1.9, [w]: -1.6 });
+    expect([...touches(hand, at(0.2), around).keys()].length).toBeGreaterThan(0);
+    expect(worse(hand, at(0.25), at(0.2), around)).not.toBe('');
+    expect(worse(hand, at(0.15), at(0.2), around)).toBe('');
+  });
+});
+describe('height and tilt', () => {
+  it('follow from the angles of the legs, and are not known while a foot is up', () => {
+    const { shape, info, angles, around } = all();
+    const feet = [...place(shape, angles)].filter(([link]) => link.endsWith('_foot')).map(([, p]) => p.at[2]);
+    expect(around.body.height).toBeCloseTo(-Math.min(...feet), 3);
+    expect(Math.abs(around.body.roll) + Math.abs(around.body.pitch)).toBeLessThan(0.5 * DEG);
+    const leg = info.legs[0]?.joints[1] ?? '';
+    expect(standing(shape, info, { ...angles, [leg]: (angles[leg] ?? 0) + 0.3 })).toBeUndefined();
+  });
+  it('knows the knees from where the feet stand', () => {
+    const { shape, angles, hand, around, info } = all();
+    const places = place(shape, angles);
+    hand.legs.forEach((leg, i) => {
+      const lines = legLines(leg, around.feet[i] ?? [0, 0, 0], around.body, around.body);
+      const lower = places.get(shape.joints.find((j) => j.name === info.legs[i]?.joints[2])?.child ?? '')?.at ?? [];
+      lines[1]?.[1].forEach((v, k) => expect(v).toBeCloseTo(lower[k] ?? 9, 3));
+    });
+  });
+});
