@@ -320,10 +320,11 @@ class Driver:
                 movement.began += passed
         speed = self._speed if self._speed and state.now - self._speed.at <= FRESH else None
         walks = self._walk is not None and not self._walk.done.done()
-        said = {"id": number, "seen": speed.seen if speed else state.round}
+        seen = speed.seen if speed else state.round
         if movements or speed or walks or self._last.pose:
-            return self._last.model_copy(update=said)
-        return Wish(t="wish", v=1, lease=self._last.lease, within=WITHIN, **said)  # nobody wants it any more
+            return self._last.model_copy(update={"id": number, "seen": seen})
+        # nobody wants it any more
+        return Wish(t="wish", v=1, id=number, seen=seen, lease=self._last.lease, within=WITHIN)
 
     def _wish(self, state: State, number: int) -> Wish | None:
         assert self.lease
