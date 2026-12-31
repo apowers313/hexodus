@@ -56,6 +56,30 @@ async def test_sign_in_is_kept_over_a_restart(secrets: Path) -> None:
     assert again.identify(_browser(cookie)) is None and Access(secrets).identify(_browser(cookie)) is None
 
 
+async def test_two_computers_of_one_kind_get_two_names(secrets: Path) -> None:
+    access = Access(secrets)
+    first, second, third = [await access.sign_in("", PASSWORD, "Linux computer") for _ in range(3)]
+
+    def name(cookie: str) -> str:
+        who = access.identify(_browser(cookie))
+        assert who
+        return who.name
+
+    assert [name(c) for c in (first, second, third)] == ["Linux computer", "Linux computer 2", "Linux computer 3"]
+    who = access.identify(_browser(second))
+    assert who
+    again = await access.sign_in("", PASSWORD, "Linux computer", who.browser)  # the same browser keeps its number
+    assert name(again) == "Linux computer 2"
+    who = access.identify(_browser(third))
+    assert who
+    for wanted, given in (("L" * 40, "L" * 40), ("Linux computer", "Linux computer 3")):
+        await access.rename(who, wanted)
+        assert name(third) == given
+    await access.rename(who, "L" * 40)
+    long = await access.sign_in("", PASSWORD, "L" * 40)
+    assert name(long) == "L" * 36 + " 2"
+
+
 async def test_keys(secrets: Path) -> None:
     access = Access(secrets)
     who = access.identify(_asks(authorization=f"Bearer {KEY}"))

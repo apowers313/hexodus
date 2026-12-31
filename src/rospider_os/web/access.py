@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import itertools
 import json
 import logging
 import os
@@ -200,9 +201,15 @@ class Access:
         if len(self._browsers) >= MAX_BROWSERS:
             del self._browsers[min(self._browsers, key=lambda d: self._browsers[d].used)]
         cookie = secrets.token_urlsafe(32)
-        self._browsers[_digest(cookie)] = _Browser(name=name, used=self._today())
+        self._browsers[_digest(cookie)] = _Browser(name=self._free(name), used=self._today())
         await self._save_browsers()
         return cookie
+
+    def _free(self, name: str, own: str = "") -> str:
+        """This name, or with a number when another browser has it: by their names people tell computers apart."""
+        taken = {b.name for digest, b in self._browsers.items() if digest != own}
+        names = itertools.chain([name], (f"{name[:36]} {n}" for n in itertools.count(2)))
+        return next(free for free in names if free not in taken)
 
     async def sign_out(self, browser: str) -> None:
         self._browsers.pop(browser, None)
@@ -220,7 +227,7 @@ class Access:
 
     async def rename(self, who: Who, name: str) -> None:
         if browser := self._browsers.get(who.browser):
-            self._browsers[who.browser] = browser.model_copy(update={"name": name})
+            self._browsers[who.browser] = browser.model_copy(update={"name": self._free(name, who.browser)})
             await self._save_browsers()
 
     async def new_program_key(self) -> str:
