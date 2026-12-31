@@ -70,6 +70,24 @@ def test_a_joint_let_go_stays_limp_until_the_guard_arms(wire: Wire) -> None:
     assert texts(wire) == "gripper should be limp and got a target; the guard was ready"
 
 
+def test_what_counts_also_on_a_late_computer(wire: Wire) -> None:
+    """Only what the packets say by themselves, not when they came or where a limp joint was by then."""
+    judge = wire.board.judge
+    hold_all(wire)
+    wire.move({YAW: 700}, 0.033)
+    wire.wait(0.1)
+    assert [v.certain for v in judge.violations if "rad from the last target" in v.text] == [True]
+    judge.violations.clear()
+    _let_go_and_wake(wire)
+    wire.send(5, bytes((Sub.RELEASE, GRIPPER)))
+    wire.wait(1.0)
+    wire.move({GRIPPER: 700}, 0.033)
+    wire.wait(1.0)
+    said = [v.text for v in judge.violations]
+    assert any("from where the limp joint is" in t for t in said) and any("nobody had asked" in t for t in said)
+    assert not any(v.certain for v in judge.violations)
+
+
 @pytest.mark.parametrize("status", ["", "watching"])
 def test_a_wake_just_before_the_end(wire: Wire, status: str) -> None:
     wire.position(GRIPPER)
