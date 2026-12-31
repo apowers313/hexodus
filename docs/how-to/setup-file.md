@@ -17,6 +17,9 @@ file, and the display of the robot names the line and the reason. `result.txt` a
 - **On a board without such a partition**, any but the Jetson Nano: the file is `/etc/rospider-host/setup/setup.toml`, and everything that this page
   calls "beside the setup file" lies in that folder. Only the administrator can read it. Run `sync` after you have saved it.
 
+**Keep nothing else on this drive.** At each start the robot deletes every file and folder there but `setup.toml` and what it writes itself: `result.txt` and the two certificates. A copy
+that a text editor left could hold your passwords.
+
 Save it and start the robot again: let it lie down, then turn the power switch off and on.
 
 ## The first time
