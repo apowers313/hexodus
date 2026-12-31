@@ -61,7 +61,7 @@ These rules cannot be switched off. The names are those that programs and logs u
 | nobody has been in control for 60 seconds (`nobody`; the settings can say 10 to 600) | lies down, after a chime |
 | the program or page in control sends nothing for half a second (`silent`) | sets its feet down and stands; then the rule above |
 | a joint does not go where it should (`joint_blocked`) | stops |
-| a servo does not answer (`joint_silent`) | stops |
+| a servo does not answer (`joint_silent`) | stops. About 30 seconds later it lies down once, for `no_temperature`: wait for that before you look at a cable |
 | the body tilts by more than 35 degrees (`tilted`) | stops, and does nothing else until it is level |
 | the walking program fails (`walking_silent`) | brings the feet down and stops |
 | the safety program finds a mistake of its own (`own_fault`) | stops |

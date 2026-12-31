@@ -52,6 +52,7 @@ The simulator measures how late the computer was. A run that failed then is repe
 - Some files are made from the code and must be made again after a change. The tests say which, and with which command.
 - **What touches `guard/` or `motion/`** needs a run on a real robot, on a stand, before a release: `tests/robot/joint_check.py` ([how](docs/how-to/first-start.md#check-all-joints-before-every-new-version)). Say in the pull request whether you did that.
 - Plain ASCII, American spelling. No names of persons, addresses of your network, or keys.
+- Another robot needs [its files](docs/how-to/new-robot.md), and nothing in `guard/` when it has the same control board. How the feet step before a lie-down is worked out there, in `guard/core/way_down.cpp`, for legs with three joints like those of the ROSpider.
 - Do not copy code or texts of a robot's maker. Facts you may use, with their source.
 
 By sending a change you agree that it is published under the [Apache License 2.0](LICENSE). Kernel patches are under the GPL, version 2.

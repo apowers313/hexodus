@@ -77,7 +77,7 @@ state and the watch over heat and battery. It is C++, one thread, with no ROS an
 targets. If it crashes or hangs, the guard notices the missing plan within one round.
 
 **Every plan ends safely.** Because each plan carries its own ending, the guard can bring lifted feet to the floor when walking code,
-client or network fails, without knowing what a leg is.
+client or network fails, without the walking program.
 
 **ROS 2 is a complete interface, not the foundation.** One program, `ros-bridge`, turns the robot into ordinary ROS 2 topics, services
 and actions. A new ROS release changes that program and nothing else.
@@ -167,7 +167,7 @@ walking, ROS or the web exist; it knows sockets and joints. Knowledge of one *ki
 |---|---|
 | ROS 2 types and libraries | `ros/` |
 | The control board's packets, servo numbers, counts | `guard/drivers/rospider_board/`, its simulation, and the robot file |
-| Legs, gaits, feet | `motion/` |
+| Legs, gaits, feet | `motion/`; `guard/core/way_down.cpp`, which works out from the `leg` entries of the robot file how the feet step before a lie-down (10.3, rule 11) |
 | The GPU, CUDA | `compute/cuda/`; the files in which the kernel tells its load: `meters.py` |
 | The closed camera library | `camera/sources/aurora930/` |
 | Names of computer boards | `boards/` |
@@ -779,8 +779,8 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 | Button K2 on the robot | -- | -- | -- | -- | nothing; never hold it, see below |
 | The robot itself | -- | ends any lease | yes | no | no |
 
-- **How the guard knows who is speaking.** Each door has its own Unix socket, and file permissions decide which system account may connect. The kernel also tells
-  the guard the account of the caller [S3]. Only `web` may say which computer or program a connection speaks for, because it has checked the sign-in.
+- **How the guard knows who is speaking.** Each door has its own Unix socket, and file permissions alone decide which system account may connect:
+  the guard does not ask the kernel who calls. Only `web` may say which computer or program a connection speaks for, because it has checked the sign-in.
 - **Every signed-in page is the owner.** There are no roles. A browser left signed in on an unlocked computer can do everything a page can do.
 - **Clearing a stop on a page gives that page the lease, in the same step.** Otherwise a waiting program could take it in the moment between the two. Nothing moves.
 - **Never hold button K2.** On the one robot we tried, holding it for about 2 s made the control board move the legs by itself, like a walk, for 9 s, against the targets of the guard (2026-12-30).
@@ -1200,7 +1200,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 
 - `t` names the type. Every message to the guard and into `live` carries `"v":1`. Every message from the guard carries `now`.
 - **Commands are read strictly**: an unknown field, a missing field, null, a whole number given as `1.0` or `"1"`, a number that is not finite, a text with control characters, or a value outside its range is `bad_message`. A command that exists but not on this socket, or not for this kind of client, is `not_allowed`. Readers of the guard's messages ignore fields and events they do not know.
-- **`stop` is the exception: it is obeyed whatever else is wrong in its message**, on every connection and with or without a `v`. What cannot be read is left out, and a reason is cut to 200 characters, with a space for each that cannot be printed. A robot older than a client, or a program that puts the text of an error into the reason, must not lose a Stop. Only a line that is no JSON, or longer than 4 KiB on a local socket (64 KiB on `live`), is no Stop.
+- **`stop` is the exception: it is obeyed whatever else is wrong in its message**, on `web.sock`, `ros.sock` and `watch.sock`, and with or without a `v`. The other two sockets know no `stop`: the update service has no need of one, and a walking program that finds a fault sends no more plans, which stops a moving robot after three rounds. What cannot be read is left out, and a reason is cut to 200 characters, with a space for each that cannot be printed. A robot older than a client, or a program that puts the text of an error into the reason, must not lose a Stop. Only a line that is no JSON, or longer than 4 KiB on a local socket (64 KiB on `live`), is no Stop.
 - **A field that does not apply is left out, never null.** Only inside arrays null stands for "not known".
 - `id` is optional and chosen by the sender. A command with an `id` gets exactly one `result` with the same `id`. Without one, only a refusal is answered.
 - A line that is too long is answered with `bad_message`, and the connection is closed. So is a connection that has not said `hello` within 5 s, except that `stop` is obeyed before `hello`. A 17th connection gets `busy` and is closed.
@@ -1210,7 +1210,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 |---|---|---|---|
 | `web.sock` | account of `web` | take, release, keep, allow_assistant, end_permission, arm, wish, stand, lie_down, motors_off, clear_stop (the answer carries a new lease), stop, show | hello, round, state, event, result |
 | `ros.sock` | account of `ros-bridge`, owner | take, release, keep, arm, wish, stand, lie_down, stop | same |
-| `service.sock` | administrator, for the update service | lock: refuse arming until this connection closes or the guard restarts; granted only when every servo is known to be limp, or the servo supply is off | hello, result |
+| `service.sock` | administrator, for the update service | lock: refuse arming until this connection closes or the guard restarts; granted only when every servo is known to be limp, or was told to let go and is silent, or the servo supply is off | hello, result |
 | `watch.sock` | group `rospider-watch` | stop | same as `web.sock` |
 | `motion.sock` | account of `motion` | plan | hello, round, result (only for a line that is no plan) |
 
