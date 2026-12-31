@@ -32,8 +32,10 @@ class Pace:
         self._waited_for = False
 
     def add(self, number: int, taken: float) -> None:
-        if self._items and number < self._items[-1][0]:
-            self._items.clear()
+        if self._items:
+            last, when = self._items[-1]
+            if number < last or (number == last and taken > when):
+                self._items.clear()  # the program of the sensor has started again, and counts from 1
         if not self._items or number > self._items[-1][0]:
             self._items.append((number, taken))
         while taken - self._items[0][1] > WINDOW:
