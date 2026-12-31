@@ -381,7 +381,7 @@ class Board:
             case Sub.OFFSET:
                 return (s.offset[i],)
             case Sub.ANGLE_LIMITS:
-                return (0, 1000)
+                return s.stored_limits[i]
             case Sub.VOLTAGE_LIMITS:
                 return (4500, 14000)
             case _:

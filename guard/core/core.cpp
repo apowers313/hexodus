@@ -628,7 +628,8 @@ void Core::judge_joints(Time now) {
   const bool still = status_ == Status::watching || status_ == Status::stopped || status_ == Status::ready;
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const JointHealth& joint = health_.joint(j);
-    const bool off = joint.position && std::abs(*joint.position - player_.targets()[j]) > robot_.joints[j].blocked_at;
+    const auto here = health_.holds_at(j);
+    const bool off = here && std::abs(*here - player_.targets()[j]) > robot_.joints[j].blocked_at;
     // Somebody else gave the servos targets, as the ROSpider's board does while K2 is held: ours are sent again until
     // the joints stay. To a servo that only something presses this says nothing new, and it is judged as ever.
     if (still && off && known_[j] && joint.should_hold && joint.holding != false && !unheard_[j] &&
@@ -1017,7 +1018,7 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   const bool lying = posture() == Posture::lying && !robot_.stand.empty();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const Joint& joint = robot_.joints[j];
-    const auto& measured = health_.joint(j).position;
+    const auto measured = health_.holds_at(j);
     if (!measured) {
       if (to_lie_down && does_without(j)) continue;
       why = {error::joint_silent, joint.name, {}, {}};
@@ -1194,7 +1195,7 @@ JointSet Core::advance(Time now) {
     case Status::stopped:
       for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
         const JointHealth& joint = health_.joint(j);
-        const auto& measured = joint.position;
+        const auto measured = health_.holds_at(j);
         if (!to_pin_[j] || !measured) continue;
         // Something may push it: only a reading of the last round tells where it is, or the last one of a silent servo.
         if (now - joint.taken > 1.5 * robot_.round_seconds && joint.failures < kSilentReadings) continue;
@@ -1374,11 +1375,12 @@ void Core::play_lying() {
     // are: the way down is worked out from where the feet stand.
     for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
       const JointHealth& joint = health_.joint(j);
-      if (!joint.position) continue;
+      const auto here = health_.holds_at(j);
+      if (!here) continue;
       if (known_[j] && joint.should_hold && joint.holding != false && !far_from_target(j)) continue;
       if (will_.off[j]) continue;  // a person turned it off, perhaps to free something: the others bring the robot down
       if (joint.holding != true) wake(j);
-      player_.set_target(j, *joint.position);
+      player_.set_target(j, *here);
       known_.set(j);
     }
     if (lies || rest_limb_first_) {

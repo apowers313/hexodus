@@ -36,8 +36,8 @@ constexpr int kBrakes = 3;                // sets of targets that Stop may send 
 constexpr double kMostVolts = 20;         // more than any pack for these servos has: a damaged report
 constexpr double kSupplyVolts = 4.5;      // below it no servo works, by its stored limit; 3.4 V come from USB alone
 
-constexpr std::array<std::uint8_t, kWhats> kReads = {kReadPosition, kReadTemperature, kReadVoltage,
-                                                     kReadHolding,  kReadOffset,      kReadSwitchOff};
+constexpr std::array<std::uint8_t, kWhats> kReads = {kReadPosition, kReadTemperature, kReadVoltage, kReadHolding,
+                                                     kReadOffset,   kReadSwitchOff,   kReadLimits};
 
 int word(std::span<const std::uint8_t> bytes, std::size_t at) { return bytes[at] + 256 * bytes[at + 1]; }
 
@@ -365,8 +365,9 @@ void RospiderBoard::on_answer(std::span<const std::uint8_t> payload, EventSink& 
   wire_free_ = clock_.now();
 
   std::optional<double> value;
+  double high = 0;
   const bool two = what.what == What::position || what.what == What::voltage;
-  if (payload[2] == 0 && payload.size() == (two ? 5U : 4U)) {
+  if (payload[2] == 0 && payload.size() == (what.what == What::limits ? 7U : two ? 5U : 4U)) {
     const Servo& servo = servos_[what.joint];
     const int raw = two ? word(payload, 3) : payload[3];
     // The board may pass on an answer with bytes missing, so what cannot be is no answer.
@@ -391,9 +392,15 @@ void RospiderBoard::on_answer(std::span<const std::uint8_t> payload, EventSink& 
       case What::switch_off:
         if (raw >= 50 && raw <= 120) value = raw;
         break;
+      case What::limits:
+        if (const int most = word(payload, 5), least = word(payload, 3); least < most && most <= 1000) {
+          value = servo.direction * ((servo.direction > 0 ? least : most) - servo.zero_count) * kCount;
+          high = servo.direction * ((servo.direction > 0 ? most : least) - servo.zero_count) * kCount;
+        }
+        break;
     }
   }
-  out.reading({what.joint, what.what, value, clock_.now()});
+  out.reading({what.joint, what.what, value, clock_.now(), false, high});
   if (held_back_) {
     move(*held_back_);
     held_back_.reset();

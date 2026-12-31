@@ -327,10 +327,13 @@ void Core::hello(Client& client, const Command& command, Time now) {
   if (command.name) client.who.name = *command.name;
   json joints = json::array();
   json offsets = json::array();
+  json limits = json::array();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     joints.push_back(robot_.joints[j].name);
     const auto& offset = health_.joint(j).offset;
     offsets.push_back(offset ? json(*offset) : json());
+    const auto& stored = health_.joint(j).stored_limits;
+    limits.push_back(stored ? json::array({stored->low, stored->high}) : json());
   }
   const json message = {{"t", "hello"},
                         {"v", 1},
@@ -342,7 +345,8 @@ void Core::hello(Client& client, const Command& command, Time now) {
                         {"robot", robot_.name},
                         {"client", client.number},
                         {"joints", joints},
-                        {"offsets", offsets}};
+                        {"offsets", offsets},
+                        {"stored_limits", limits}};
   out_.send(client.number, message.dump(), Outbox::Kind::event);
   if (client.door == Door::motion) wish_told_.reset();
 }

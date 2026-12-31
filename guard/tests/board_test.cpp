@@ -115,10 +115,10 @@ TEST_CASE("checksum and packets as in the specification") {
 
 TEST_CASE("only what is on the short list can be sent") {
   const auto ok = [](std::uint8_t function, const Bytes& payload) { return board::allowed(function, payload); };
-  // Every servo command with one byte of target: only the seven of the list.
+  // Every servo command with one byte of target: only the eight of the list.
   int count = 0;
   for (int command = 0; command < 256; ++command) count += ok(5, {static_cast<std::uint8_t>(command), 1}) ? 1 : 0;
-  CHECK(count == 7);
+  CHECK(count == 8);
   for (int function = 0; function < 256; ++function)
     if (function != 2 && function != 5 && function != 10) CHECK_FALSE(ok(static_cast<std::uint8_t>(function), {5, 1}));
   CHECK_FALSE(ok(5, {0x0B, 254}));  // all servos at once
@@ -171,6 +171,30 @@ TEST_CASE("a round: moves in one packet, then one reading after the other") {
   cable.driver->forget(JointSet(0b0001));
   cable.driver->begin_round(cable.targets(angle), {});
   CHECK(cable.sent() == seal({0x05, 7, 0x01, 100, 0, 1, 11, 0x58, 0x02}));
+}
+
+TEST_CASE("the limits stored in a servo are angles, the smaller one first") {
+  Cable cable;
+  const auto answered = [&](JointIndex joint, const Bytes& answer) {
+    const auto number = static_cast<std::uint8_t>(11 + joint);
+    cable.driver->begin_round({}, {{joint, What::limits}});
+    CHECK(cable.sent() == seal({5, 2, 0x32, number}));
+    Bytes packet = {5, static_cast<std::uint8_t>(3 + answer.size()), number, 0x32, 0};
+    packet.insert(packet.end(), answer.begin(), answer.end());
+    cable.answer(seal(packet));
+    return cable.heard.readings.back();
+  };
+  constexpr double kCount = 0.24 * std::numbers::pi / 180;
+  const Bytes from_100_to_950 = {100, 0, 0xB6, 0x03};
+  Reading reading = answered(0, from_100_to_950);
+  CHECK(reading.value == doctest::Approx(-400 * kCount));
+  CHECK(reading.high == doctest::Approx(450 * kCount));
+  reading = answered(3, from_100_to_950);  // it turns the other way
+  CHECK(reading.value == doctest::Approx(-450 * kCount));
+  CHECK(reading.high == doctest::Approx(400 * kCount));
+  CHECK_FALSE(answered(0, {100, 0, 0xE9, 0x03}).value);  // 1001
+  CHECK_FALSE(answered(0, {100, 0, 100, 0}).value);
+  CHECK_FALSE(answered(0, {100, 0, 0xB6}).value);  // a byte is missing
 }
 
 TEST_CASE("an answer that is missing: new moves wait for it, then the newest go; a brake does not wait") {

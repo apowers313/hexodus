@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from math import radians
 from pathlib import Path
 
 import pytest
@@ -94,6 +95,26 @@ def test_a_robot_that_nobody_calibrated_does_the_same(tmp_path: Path) -> None:
             control.stand()
             control.walk(forward=0.05, seconds=3)
             control.lie_down()
+        assert not _happened(robot, "warning") and not _happened(robot, "stopped")
+
+
+@pytest.mark.parametrize("joint", ["limb_elbow", "limb_wrist"])
+def test_an_arm_joint_that_was_pushed_beyond_what_its_servo_allows(joint: str) -> None:
+    """On 2026-12-31 the servo of a real elbow ran back by itself, and the guard went on waiting at the old place."""
+    with Simulation(physics=False) as robot, Robot(robot.address, robot.key) as client:
+        servos = robot.hardware.body.servos
+        i = servos.names.index(joint)
+        with robot.hardware.lock:
+            servos.angle[i] = radians(-119)
+        until(lambda: robot.witness.state["measured"][i] < radians(-115))
+        until(lambda: _happened(robot, "offsets"))  # by then the guard has read all that a servo stores
+        with client.control("test") as control:
+            control.arm()
+            time.sleep(5)
+            state = robot.witness.state
+        assert state["status"] == "ready"
+        assert state["commanded"][i] == pytest.approx(state["measured"][i], abs=0.02)
+        assert state["commanded"][i] == pytest.approx(servos.angle_of(i, servos.stored_limits[i][0]), abs=0.002)
         assert not _happened(robot, "warning") and not _happened(robot, "stopped")
 
 

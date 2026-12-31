@@ -79,10 +79,10 @@ def test_a_limp_arm_that_moved_since_it_was_last_driven_is_healthy() -> None:
 
 def test_an_arm_left_beyond_its_range_is_no_fault_of_the_servo() -> None:
     with Simulation(physics=False) as robot, Live(robot) as page:
-        by_hand(robot, {"limb_yaw": 2.05})
+        by_hand(robot, {"limb_shoulder": -2.05})  # its servo has stored no limit that would bring it back
         page.http.post("self-check").raise_for_status()
         until(lambda: not asked(page)["running"])
-        assert "Base turn" in str(asked(page)["ended"])
+        assert "Shoulder" in str(asked(page)["ended"])
         assert "by hand" in str(asked(page)["ended"])
         assert attention(page) == []
 

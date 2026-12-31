@@ -13,8 +13,8 @@
 
 namespace rospider::guard {
 
-enum class What : std::uint8_t { position, temperature, voltage, holding, offset, switch_off };
-constexpr std::size_t kWhats = 6;
+enum class What : std::uint8_t { position, temperature, voltage, holding, offset, switch_off, limits };
+constexpr std::size_t kWhats = 7;
 
 struct Reading {
   JointIndex joint = 0;
@@ -22,6 +22,7 @@ struct Reading {
   std::optional<double> value;  // rad before the calibration, C, V, 0 or 1, counts, C. Empty: no answer
   Time taken = 0;
   bool lost = false;  // empty because nothing came. Of a silent servo the board says so itself
+  double high = 0;    // of `limits`, whose lower one is the value: rad before the calibration
 };
 struct Wanted {
   JointIndex joint = 0;

@@ -112,7 +112,9 @@ class Judge:
             self.wake(t, i)
         # One step at the joint's speed from the last target, or a target where the joint is.
         step = joint.speed * min(max(seconds, self._round), LONGEST) + 2 * HALF_COUNT
-        near = abs(angle - here) <= joint.keep_within + 3 * COUNT
+        # A servo beyond the limits stored in it runs there by itself, whatever it is told.
+        runs_to = self._servos.angle_of(i, self._servos.cut(i, self._servos.counts(i)))
+        near = min(abs(angle - here), abs(angle - runs_to)) <= joint.keep_within + 3 * COUNT
         jump = abs(angle - (here if before is None else before))
         if not near and not 0 < seconds <= LONGEST:
             text = f"{joint.name}: a target {seconds:.3f} s ahead; a motion may take up to {LONGEST} s"

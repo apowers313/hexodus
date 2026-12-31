@@ -30,7 +30,10 @@ SafeTargets Limiter::check(const Targets& targets, const Health& health, RoundNu
     const double step = joint.speed * robot_.round_seconds + 2 * kRounding;
     const bool from_last = known_[j] && std::abs(angle - last_[j]) <= step;
     const double here = std::clamp(position.value_or(last_[j]), low, high);
-    const bool from_here = position && std::abs(angle - here) <= std::max(step, joint.keep_within);
+    const double near = std::max(step, joint.keep_within);
+    // What the servo stores may have been read after this target was chosen, so both places count.
+    const bool from_here =
+        position && (std::abs(angle - here) <= near || std::abs(angle - health.holds_at(j).value_or(here)) <= near);
     if (!from_last && !from_here) {
       const double from = known_[j] ? last_[j] : here;
       angle = std::clamp(angle, from - step, from + step);

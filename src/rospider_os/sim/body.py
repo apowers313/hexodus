@@ -42,6 +42,16 @@ COOLED = 1.0  # degrees C below its limit at which a servo that let go from heat
 OHM = 0.02  # volts lost at full load of one servo
 
 
+# Counts that the servos of the ROSpider's arm have stored as their limits (read on a robot). The others: 0 and 1000.
+STORED_LIMITS = {
+    "limb_yaw": (20, 980),
+    "limb_elbow": (50, 950),
+    "limb_wrist": (80, 980),
+    "limb_roll": (50, 950),
+    "gripper": (380, 800),
+}
+
+
 def stored_offset(i: int) -> int:
     """Counts that joint number i has stored in its servo as delivered: different ones, as in a real robot."""
     return (7 * i) % 11 - 5
@@ -78,6 +88,7 @@ class Servos:
         self.heated_to = np.full(n, np.nan)  # a fault: this temperature is reached soon, whatever the load
         # Stored in the servo.
         self.offset = [stored_offset(i) for i in range(n)]
+        self.stored_limits = [STORED_LIMITS.get(name, (0, 1000)) for name in self.names]  # it cuts every target to them
         self.switch_off = np.array([j.temperature.lie_down + 5 if j.temperature else 85.0 for j in joints])
         self._waiting: deque[tuple[float, Callable[[float], None]]] = deque()
 
@@ -115,6 +126,11 @@ class Servos:
         """The joint angle at which servo i reports these counts."""
         return float((counts - self._zero_count[i]) * self._direction[i] * COUNT - self._zero[i])
 
+    def cut(self, i: int, counts: int) -> int:
+        """Where servo i goes when it is sent to these counts."""
+        low, high = self.stored_limits[i]
+        return min(max(counts, low), high)
+
     # Commands: they reach the servo at time t and take effect after its dead time.
 
     def move(self, t: float, i: int, counts: int, seconds: float) -> None:
@@ -122,7 +138,7 @@ class Servos:
             if not self._told_to_hold[i]:
                 self._take_hold(i)
             self._start[i] = self._setpoint(now)[i]
-            self._target[i] = self.angle_of(i, min(counts, 1000))
+            self._target[i] = self.angle_of(i, self.cut(i, counts))
             self._begin[i], self._seconds[i] = now, seconds
 
         self._later(t, begin)

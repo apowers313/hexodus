@@ -12,7 +12,7 @@ from rospider_os.sim.body import COUNT, Body
 from rospider_os.sim.packets import Function, Parser, Sub, packet
 
 ROBOT = robotfile.load_robot("rospider")
-GRIPPER, HIP = 24, 5  # servo numbers
+GRIPPER, ELBOW, HIP = 24, 21, 5  # servo numbers
 
 
 class Wire:
@@ -98,6 +98,19 @@ def test_every_reading(wire: Wire) -> None:
     assert struct.unpack("<bHH", wire.ask(Sub.ANGLE_LIMITS, HIP)[1]) == (0, 0, 1000)
     assert struct.unpack("<bHH", wire.ask(Sub.VOLTAGE_LIMITS, HIP)[1]) == (0, 4500, 14000)
     assert struct.unpack("<bb", wire.ask(Sub.OFFSET, HIP)[1])[1] == -5
+
+
+def test_a_servo_cuts_a_target_to_the_limits_stored_in_it(wire: Wire) -> None:
+    assert struct.unpack("<bHH", wire.ask(Sub.ANGLE_LIMITS, ELBOW)[1]) == (0, 50, 950)
+    servos = wire.board.servos
+    i = servos.index[ELBOW]
+    servos.angle[i] = radians(-119)
+    wire.wait(0.1)
+    assert servos.angle[i] == pytest.approx(radians(-119))  # limp, it stays where somebody put it
+    wire.position(ELBOW)
+    wire.move({ELBOW: servos.counts(i)}, 0.1)
+    wire.wait(0.5)
+    assert servos.counts(i) == pytest.approx(50, abs=4)
 
 
 def test_silence_costs_five_milliseconds(wire: Wire) -> None:

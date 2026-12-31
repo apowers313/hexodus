@@ -844,6 +844,7 @@ stateDiagram-v2
 2. **Arming** reads all joints first. A joint that was told to hold and holds keeps its last target, unless it stands farther from it than `blocked_at` (0.087 rad, 5 degrees) or was found blocked. A limp one keeps it only within its
    `keep_within` (0.02 rad, about 1.2 degrees, unless the robot file says more). For every other joint, and for all after a restart of the guard, the measured position becomes the target. A servo that carries weight gives way: on the floor one stood 0.04 rad from its target at the median and 0.070 at most, and the elbow of the arm 0.038 in the air
    (measured on a robot, 2026-12-31). Taking that for the new target would let the body sink with every arming, and it did until then. A joint that a hand holds away by less than `blocked_at` goes on pushing, as it did before arming. All joints answer, and stand inside their limits, or arming is refused and the joint named; rule 9 says when one may be outside. A limp joint must be read twice at the same place, because the arm still falls for a moment after a lie-down, and a target where it was would pull it back with full force.
+   A servo cuts every target to the limits stored in itself, and one beyond them runs there as soon as it holds: an elbow, limp at -119 degrees, ran by itself to its stored -108.5 (measured on a robot, 2026-12-31). So a joint found beyond them counts as standing at them, and target and servo agree.
 3. **In Settling, whatever the cause, a plan may improve the ending but not lengthen it.** The latest end time is fixed when Settling begins, and motion receives it as `end_by`.
 4. **A person's Stop is respected longer than others.** After it the robot does not lie down merely because nobody is there. Only heat and battery may move it, after 5 s of
    sound. If a person stops *that* lie-down, perhaps because a hand is caught, the robot holds and does not try again by itself. It says when the servos will probably let go,
@@ -1002,13 +1003,14 @@ One driver per control board, compiled into the guard. It owns the *timing* of i
 (record [0007](docs/decisions/0007-driver-owns-the-wire-plan.md)). The guard asks for a round; how many readings fit is the driver's business.
 
 ```cpp
-enum class What { position, temperature, voltage, holding, offset, switch_off };  // the last two are read after a start
+enum class What { position, temperature, voltage, holding, offset, switch_off, limits };  // the last three are read after a start
 
 struct Reading {                                   // the driver delivers these when they arrive, each as an event
   JointIndex joint;
   What what;
   std::optional<double> value;                     // empty: the servo did not answer
   Time taken;                                      // seconds, from a clock that never jumps
+  double high;                                     // of `limits`: the upper one; `value` is the lower one
 };
 using ReadOrder = std::vector<Wanted>;             // joint and What, most urgent first
 enum class Supply { on, off, not_known };          // servo supply, an event like the others
@@ -1264,7 +1266,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 - **Who speaks.** On `ros.sock` the kind is `ros`, on `watch.sock` `program`. Where a name is left out, the kind stands for it.
 - **When the result comes.** At once, when the command is accepted; how a movement goes on is told by the state and by events. Four wait: `take`, until a former holder's movement has settled; `arm`, `clear_stop` and `lie_down` with limp servos, until all joints have answered; `allow_assistant`, which does everything in one step: it ends any lease, arms and hands the new lease to the assistant, and is refused for the same reasons as `arm`.
 
-**Answers.** `hello` gives `v`, `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints` (the order of all arrays) and `offsets`. Every round each connection gets either `state` or, when it asked for no state, the short message `round` with the number alone.
+**Answers.** `hello` gives `v`, `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints` (the order of all arrays), `offsets` and `stored_limits`: the lowest and the highest angle that each servo has stored, `null` until it is read. Every round each connection gets either `state` or, when it asked for no state, the short message `round` with the number alone.
 A `result` that says `ok: false` carries `error` and, where they apply, `part` and `allowed` (`outside_limits`), `holder` (`held_by_other`), `reason` and `by` (`no_lease`, `stopped`). `reason` is a code when guard, button or web program chose it, and free text when a person or program sent it with a Stop.
 
 **Codes.** `src/rospider_os/errors.py` is the one table of error codes, reasons, warnings, events and failed plan checks, each with a plain sentence. `contracts/errors.json` is its copy for page and programs, `contracts/errors.hpp` that for C++.

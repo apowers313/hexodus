@@ -60,6 +60,7 @@ bool allowed(std::uint8_t function, std::span<const std::uint8_t> payload) {
         case kReadTemperature:
         case kReadHolding:
         case kReadOffset:
+        case kReadLimits:
         case kReadSwitchOff:
           return payload.size() == 2 && payload[1] >= 1 && payload[1] <= 253;  // never all servos at once
         default:

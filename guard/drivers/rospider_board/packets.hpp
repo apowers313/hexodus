@@ -28,6 +28,7 @@ enum ServoCommand : std::uint8_t {
   kRelease = 0x0B,  // the maker's library calls this one "enable torque"; by all other sources the servo lets go
   kReadHolding = 0x0D,
   kReadOffset = 0x22,
+  kReadLimits = 0x32,
   kReadSwitchOff = 0x3A,
 };
 

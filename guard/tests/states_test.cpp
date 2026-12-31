@@ -297,6 +297,45 @@ TEST_CASE("arming refuses a joint far outside its limits, and pulls in one that 
   CHECK(world.board.servos[3].goal == doctest::Approx(0.5));
 }
 
+TEST_CASE("a joint beyond the limits stored in its servo counts as standing at them: there the servo runs") {
+  json settings = test_settings();
+  settings["joint"]["hand"]["zero"] = 0.02;
+  World world(test_robot(), settings);
+  world.start();
+  world.start_motion();
+  TestBoard::Servo& hand = world.board.servos[3];
+  hand.low = -0.8;
+  hand.high = 0.9;
+  hand.angle = 1.2;  // limp, and beyond the limit of the robot file too
+  world.run(3);
+  TestClient page = world.new_page();
+  const json hello = world.heard[page.number].front();
+  CHECK(hello["stored_limits"][3][0].get<double>() == doctest::Approx(-0.8));
+  CHECK(hello["stored_limits"][3][1].get<double>() == doctest::Approx(0.9));
+  page.take();
+  SUBCASE("armed") {
+    page.arm();
+    for (int i = 0; i < 100; ++i) {
+      page.tell({{"t", "keep"}});
+      world.run(0.05);
+    }
+    CHECK(page.state()["status"] == "ready");
+    CHECK(page.state()["commanded"][3].get<double>() == doctest::Approx(0.9));
+  }
+  SUBCASE("told to lie down") {
+    world.board.servos[0].angle = 0;  // a leg is not where it lies
+    world.run(1);
+    page.ask({{"t", "lie_down"}});
+    world.run(5);
+    CHECK(world.board.servos[3].angle == doctest::Approx(0.1));
+  }
+  for (const TestBoard::Move& move : world.board.moves)
+    if (move.joint == 3) CHECK(move.angle <= 0.9 + 1e-9);
+  CHECK(page.events("stopped").empty());
+  CHECK(page.events("warning").empty());
+  for (const std::string& line : world.logged) CHECK(line.find("was moved at rest") == std::string::npos);
+}
+
 TEST_CASE("standing up brings a joint inside that a lying robot has beyond its limit, slowly") {
   for (const JointIndex joint : {JointIndex{3}, JointIndex{1}})
     for (const bool stopped : {false, true}) {

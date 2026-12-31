@@ -50,6 +50,7 @@ The first release, 0.1.0.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - Meters for finding a fault: processor, memory, GPU, temperatures, supply, card, network, sensors, lost answers of each servo (`lost`) and all programs, on the page, as `GET meters`, `Robot.meters`, `get_meters`, and as `computer` in the ROS diagnostics.
+- An arm joint that somebody pushed far out while its motor was off no longer stops the robot after the motors are turned on. Its servo runs back to the limit that it has stored, by itself and fast, and the guard now expects it there. For programs that send messages themselves: `stored_limits` in the answer to `hello`.
 - Updates that go back by themselves when the new release does not work.
 - A simulator that runs all of it on a laptop.
 - A complete system for the Jetson Nano, made from files.

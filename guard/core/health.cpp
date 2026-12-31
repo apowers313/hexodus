@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <tuple>
 
 namespace rospider::guard {
 
@@ -194,6 +195,11 @@ void Health::add(const Reading& reading) {
     case What::switch_off:
       joint.switch_off = value;
       break;
+    case What::limits: {
+      const double zero = robot_.joints[reading.joint].zero;
+      joint.stored_limits = Range{value - zero, reading.high - zero};
+      break;
+    }
   }
 }
 
@@ -213,6 +219,7 @@ void Health::set_supply(Supply supply, Time now) {
       joint.should_hold = false;
       joint.offset.reset();
       joint.switch_off.reset();
+      joint.stored_limits.reset();
       joint.forget_silence();
     }
   }
@@ -294,6 +301,8 @@ ReadOrder Health::order(Time now, std::optional<Time> since, const JointSet& urg
     rest.emplace_back(age(j, What::holding) + (answers && (check_holding_[j] || !joints_[j].holding) ? 1e6 : 0), j);
     if (!joints_[j].offset) rest.emplace_back(age(j, What::offset) + (answers ? 1e3 : 0), j + count);
     if (!joints_[j].switch_off) rest.emplace_back(age(j, What::switch_off) + (answers ? 1e3 : 0), j + 2 * count);
+    // Arming needs them (10.3, rule 2), so they come before the other two.
+    if (!joints_[j].stored_limits) rest.emplace_back(age(j, What::limits) + (answers ? 2e3 : 0), j + 3 * count);
   }
   const auto older = [](const auto& a, const auto& b) { return a.first > b.first; };
   std::ranges::stable_sort(positions, older);
@@ -310,7 +319,7 @@ ReadOrder Health::order(Time now, std::optional<Time> since, const JointSet& urg
       if (of_the_rest) {
         if (r < rest.size()) {
           const std::size_t index = rest[r++].second;
-          constexpr std::array kinds = {What::holding, What::offset, What::switch_off};
+          constexpr std::array kinds = {What::holding, What::offset, What::switch_off, What::limits};
           order.push_back({index % count, kinds.at(index / count)});
         }
       } else if (v < values.size()) {
@@ -320,6 +329,12 @@ ReadOrder Health::order(Time now, std::optional<Time> since, const JointSet& urg
     }
   }
   return order;
+}
+
+std::optional<double> Health::holds_at(JointIndex joint) const {
+  const auto& [position, limits] = std::tie(joints_[joint].position, joints_[joint].stored_limits);
+  if (!position || !limits) return position;
+  return std::clamp(*position, limits->low, limits->high);
 }
 
 Force Health::force() const {
