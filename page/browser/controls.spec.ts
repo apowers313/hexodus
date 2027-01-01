@@ -25,7 +25,7 @@ const moves = (w: Wish | undefined) => !!w && ((w.velocity ?? []).some(Boolean) 
 const rests = async ({ robot }: FakeServer) => {
   await expect.poll(() => robot.status).toBe('ready');
 };
-const go = (page: Page, id: string) => page.locator(`.ctl [data-go="${id}"], .armctl [data-go="${id}"]`);
+const go = (page: Page, id: string) => page.locator(`.dash [data-go="${id}"], .armctl [data-go="${id}"]`);
 const act = (page: Page, id: string) => page.locator(`[data-act="${id}"]`);
 const at = ({ robot }: FakeServer, joint: string) => robot.measured[robot.index(joint)] ?? 0;
 const pose = ({ robot }: FakeServer) => poseNow(robot.info, robot.state());
@@ -219,7 +219,7 @@ test.describe('on Drive', () => {
         (page: Page) =>
           page.evaluate(() =>
             document
-              .querySelector('.strip p')
+              .querySelector('.rows')
               ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
           ),
       ],
@@ -389,7 +389,7 @@ test.describe('on Drive', () => {
     await expect.poll(() => server.robot.tilt[1]).toBeGreaterThan(0.08);
     await page.keyboard.up('ArrowUp');
     await rests(server);
-    await expect(page.locator('.group[aria-label="Body"] h2')).toContainText('forward');
+    await expect(page.locator('.group[aria-label="Body"] header')).toContainText(/Tilt [4-9] deg/);
     await page.keyboard.down('ArrowRight');
     await expect.poll(() => server.robot.tilt[0]).toBeGreaterThan(0.08);
     await page.keyboard.up('ArrowRight');
@@ -406,7 +406,7 @@ test.describe('on Drive', () => {
     expect(Math.max(...offs)).toBeLessThan(5);
     await page.keyboard.press('x');
     await expect.poll(() => Math.abs(server.robot.tilt[1])).toBeLessThan(0.01);
-    await expect(page.locator('.group[aria-label="Body"] h2')).toContainText('level');
+    await expect(page.locator('.group[aria-label="Body"] header')).toContainText('Tilt 0 deg');
   });
 
   test('says where the camera looks, and the button beside it takes the note away at every height', async ({
@@ -532,6 +532,7 @@ for (const [width, height] of [
     await keepStanding(page);
     for (const screen of ['Drive', 'Servos']) {
       if (screen === 'Servos') await page.goto(new URL('/servos/limb_yaw', page.url()).href);
+      if (await page.locator('.opener').first().isVisible()) await page.locator('.opener').last().click();
       await expect(page.locator(screen === 'Drive' ? '.g6' : '.movers')).toBeVisible();
       const found = await page.evaluate(() => {
         const main = document.querySelector('main');
@@ -541,15 +542,15 @@ for (const [width, height] of [
           el.scrollIntoView({ block: 'nearest' });
           const box = el.getBoundingClientRect();
           const on = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-          if (!el.contains(on)) hidden.push(el.textContent);
+          // the knob of the speed lies on the speed that is chosen
+          if (!el.contains(on) && !on?.matches('.knob')) hidden.push(el.textContent);
         }
         const side = document.querySelector('.side')?.getBoundingClientRect();
         return {
           hidden,
           wide: (main?.scrollWidth ?? 0) - (main?.clientWidth ?? 0),
           drawing:
-            !document.querySelector('.drive') ||
-            Boolean(side && main && side.height >= 150 && side.top >= main.getBoundingClientRect().top - 1),
+            !side?.height || Boolean(main && side.height >= 150 && side.top >= main.getBoundingClientRect().top - 1),
         };
       });
       expect(found, screen).toEqual({ hidden: [], wide: 0, drawing: true });
@@ -597,10 +598,9 @@ test('a light button begins with the press of the mouse, and its click does noth
   await keepStanding(page);
   const at = () => robot.measured[robot.index('gripper')] ?? 0;
   const [closed, wide] = robot.info.joints[robot.index('gripper')]?.opening ?? [0, 0];
-  await expect(page.getByText('Open, Close, Level and positions: one press.')).toBeVisible();
   for (const [name, end] of [
-    ['Open', wide],
-    ['Close', closed],
+    ['Open gripper', wide],
+    ['Close gripper', closed],
   ] as const) {
     await holdMouse(page, name);
     await expect.poll(at).toBeCloseTo(end, 1); // the mouse is still down

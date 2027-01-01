@@ -202,10 +202,6 @@ canvas {
 .steertext {
   z-index: 1;
 }
-.drive .ctl.wait {
-  display: block !important;
-  padding: 8px;
-}
 .notlive {
   position: absolute;
   inset: 0;

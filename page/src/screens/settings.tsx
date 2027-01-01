@@ -3,11 +3,11 @@ import { type SubmitEvent, type ReactNode, useCallback, useEffect, useState } fr
 import type { CheckReport, Origin, SettingsReport, UpdateStatus, WifiList } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import { api, Refused } from '../robot/api.ts';
-import { deg, isDown, lost, numbered, sentence, tiltOf } from '../robot/words.ts';
+import { deg, isDown, lost, numbered, sentence, tiltOf, upper } from '../robot/words.ts';
 import { type App, useApp } from '../ui/app.ts';
-import { LieButton, TakeButton } from '../ui/banner.tsx';
+import { PostureSwitch, TakeButton } from '../ui/banner.tsx';
 import { Button, Mark, Seg, Switch } from '../ui/buttons.tsx';
-import { type Look, look, setLook } from '../ui/look.ts';
+import { DRIVING, kept, type Look, look, setLook } from '../ui/look.ts';
 import { setSound, soundOn } from '../ui/sound.ts';
 import { Sign } from '../ui/signs.tsx';
 import { Facts, FarEnd, Table } from '../ui/table.tsx';
@@ -54,7 +54,7 @@ export function LieFirst() {
     <>
       <p>The robot must lie with its motors off.</p>
       {isDown(state) || view.stopping ? null : view.inControl || !state.holder || state.status === 'stopped' ? (
-        <LieButton look="main" />
+        <PostureSwitch />
       ) : (
         <TakeButton />
       )}
@@ -869,8 +869,13 @@ function Key() {
 
 // ---------------------------------------------------------------- this computer, logs
 
+const DRIVES = [
+  ['controls', 'Drive controls'],
+  ['walkJoystick', 'Walk joystick'],
+  ['armJoysticks', 'Arm joysticks'],
+] as const;
 function ThisComputer() {
-  const { live, view } = useApp();
+  const { live, view, info } = useApp();
   const [name, setName] = useState<string>();
   const [, draw] = useState(0);
   const [session] = useAsked(askSession);
@@ -900,6 +905,13 @@ function ThisComputer() {
         <span>Appearance</span>
         <Seg label="Appearance" now={now.theme} choose={(theme) => change({ theme })} list={[{ value: 'auto', text: 'Auto' }, { value: 'light', text: 'Light' }, { value: 'dark', text: 'Dark' }]} />
       </div>
+ {info.actions.includes('walk') && DRIVES.map(([key, title]) => (
+        <div className="keys" key={key}>
+          <span>{title}</span>
+          <Seg label={title} now={kept<string>(key, DRIVING[key])} choose={(value) => { localStorage.setItem(key, value); draw((n) => n + 1); }}
+            list={DRIVING[key].map((value: string) => ({ value, text: upper(value) }))} />
+        </div>
+      ))}
       <Switch label="More contrast" on={now.contrast} set={(contrast) => change({ contrast })} />
       <Switch label="Sound" on={soundOn()} set={(on) => {
           setSound(on);

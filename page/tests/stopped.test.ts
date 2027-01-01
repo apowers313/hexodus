@@ -73,7 +73,7 @@ it('shows "Clear stop" wherever the robot is stopped, dimmed while it cannot be 
     const faultList = faultsNow(view, info, { mistakes: [] });
     const app = {
       info, view, state, faultList, path: '/', live: {}, confirm: () => undefined, go: () => undefined,
-      controls: { freesHand: () => false }, history: { timeOf: () => 0, minutesTo: () => 5 },
+      controls: { freesHand: () => false, onLetGo: () => () => undefined }, history: { timeOf: () => 0, minutesTo: () => 5 },
     } as unknown as App; // prettier-ignore
     const banner = bannerNow(app);
     const shown = isOpen(app, banner);

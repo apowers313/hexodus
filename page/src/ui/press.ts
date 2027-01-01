@@ -4,7 +4,7 @@ import type { RobotInfo } from '../contract/http.ts';
 import { ACTS, type Controls, isWalk, keysOf, pointerOf } from './controls.ts';
 
 /** Whatever can move the robot, or lets it move. Space never presses it. */
-const MOVERS = '[data-act], [data-go], .hold, .panel .b, .msg .b, .next .b, #pop .main, #pop .danger';
+const MOVERS = '[data-act], [data-go], .hold, .psw, .panel .b, .msg .b, .next .b, #pop .main, #pop .danger';
 /** The light buttons begin with the press, as their keys do. The banner's "Clear stop and open gripper" is a click. */
 const GOES_AT_ONCE = '.go[data-go]';
 const BUTTON = 'button, [role="switch"]';
@@ -27,7 +27,7 @@ const keyOf = ({ key, code }: KeyboardEvent) => {
 };
 const isLeft = (id: string) => isWalk(id) || (id.startsWith('body') && id in ACTS);
 const LET_GO_FIRST = 300;
-const LET_GO = 'Let go of the walking and body controls first';
+const LET_GO = 'Release the walk and body controls first';
 
 export function listen(controls: Controls, info: RobotInfo, showKeys: () => void): () => void {
   const end = new AbortController();
@@ -101,10 +101,6 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
       if (!key.startsWith('Arrow')) live.note(controls.whyNotHere(id, location.pathname));
       return;
     }
-    if (!controls.shown.keys) {
-      live.note('Keyboard control is off');
-      return;
-    }
     if (id in ACTS) {
       if (key.startsWith('Arrow') && !arrows) {
         arrows = true;
@@ -115,7 +111,7 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
       return;
     }
     // the digits and X lie over the left hand, that walks
-    const near = [...down.values()].some(isLeft) || performance.now() - leftAt < LET_GO_FIRST;
+    const near = controls.drives() || [...down.values()].some(isLeft) || performance.now() - leftAt < LET_GO_FIRST;
     if (!id.startsWith('grip') && near) live.note(LET_GO);
     else controls.go(id);
   };
@@ -144,7 +140,8 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     const from = pointerOf(e);
     if (e.button || held.has(from)) return;
     if (goes) {
-      if (!goes.startsWith('grip') && [...held.values()].some(({ id }) => isLeft(id))) live.note(LET_GO);
+      if (!goes.startsWith('grip') && (controls.drives() || [...held.values()].some(({ id }) => isLeft(id))))
+        live.note(LET_GO);
       else controls.go(goes);
     }
     const el = within(e.target, '[data-act]');
@@ -170,7 +167,7 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     else if (act && e.detail === 0 && controls.press(act, 'click')) controls.letGo(act, 'click');
   };
   const contextmenu = (e: MouseEvent) => {
-    const quiet = within(e.target, `.pane, ${MOVERS}`);
+    const quiet = within(e.target, `.pane, .dash, ${MOVERS}`);
     if (quiet) e.preventDefault();
     // A finger that rests on a control asks for the menu, too, and holds on: none opens there.
     if (quiet && kind === 'touch') return;

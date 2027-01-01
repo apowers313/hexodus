@@ -1,6 +1,6 @@
 import { PASSWORD } from '../fake/server.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, hold, test, goTo } from './setup.ts';
+import { expect, test, slide, posture, goTo } from './setup.ts';
 
 test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await open('/', 'lying', { first: true });
@@ -56,7 +56,7 @@ test('measures what is level, and turns no joint', async ({ page, open, server }
   ]);
   await page.getByRole('button', { name: 'Restart programs' }).click();
   await expect(page.locator('.toast')).toHaveText('Reconnected');
-  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
+  await expect(posture(page)).toBeVisible();
 });
 test('sets below which charge the robot warns', async ({ page, open, server }) => {
   await open('/settings/robot', 'lying');
@@ -160,7 +160,7 @@ test('stands up by itself when the legs are out of place, and says that it folds
   await open('/', 'lying');
   server.robot.posture = 'other'; // limp, and somebody moved the legs
   await expect(page.getByText('The robot will fold its arm and draw in its legs, then stand up.')).toBeVisible();
-  await hold(page, 'Hold to stand up');
+  await slide(page, 'stand up');
   await expect(page.locator('.bar .st strong')).toHaveText('Folding legs...');
   await expect(page.locator('.next')).toContainText('Then it stands up.');
   await expect(page.locator('.bar .st strong')).toHaveText('Standing up...');

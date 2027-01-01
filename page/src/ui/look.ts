@@ -10,6 +10,15 @@ export function look(): Look {
     contrast: localStorage.getItem('contrast') === 'on',
   };
 }
+/** What this computer chose of a few; the first one is how it is delivered. */
+export const kept = <T extends string>(key: string, list: readonly T[]): T =>
+  list.find((value) => value === localStorage.getItem(key)) ?? (list[0] as T);
+/** The controls of Drive, by the name under which this computer keeps them. */
+export const DRIVING = {
+  controls: ['joysticks', 'keyboard'],
+  walkJoystick: ['left', 'right'],
+  armJoysticks: ['show', 'hide'],
+} as const;
 export function setLook({ theme, contrast }: Look) {
   localStorage.setItem('theme', theme);
   localStorage.setItem('contrast', contrast ? 'on' : 'off');

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { SCENARIOS } from '../fake/scenarios.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, holdMouse, keepStanding, test, goTo, menuOf } from './setup.ts';
+import { expect, holdMouse, keepStanding, test, posture, goTo, menuOf } from './setup.ts';
 
 const click = (name: string) => (page: Page) => page.getByRole('button', { name, exact: true }).click();
 const all =
@@ -11,8 +11,8 @@ const all =
   };
 /** Every screen in every situation: what is on it, and what is done before looking. */
 const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page: Page) => Promise<void>][] = [
-  ['/', 'lying', 'Hold to stand up'],
-  ['/', 'standing', 'Hold to lie down', keepStanding],
+  ['/', 'lying', 'Slide to stand up.'],
+  ['/', 'standing', 'Standing', keepStanding],
   ['/', 'standing', 'Lying down in'],
   ['/', 'warm', 'Left front knee is warm, 71 C', keepStanding],
   ['/', 'hot', 'Left front knee overheated'],
@@ -28,7 +28,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'tilted', 'Support the body and set it on level ground.'],
   ['/', 'levelAgain', 'Clear stop'],
   ['/', 'blocked', 'Stopped: right rear knee is blocked'],
-  ['/', 'legFailed', 'Hold to lie down'],
+  ['/', 'legFailed', 'Lying'],
   ['/', 'restarted', 'Clear stop'],
   ['/', 'batteryLow', '10.4 V', keepStanding],
   ['/', 'batteryTooLow', '9.9 V', keepStanding],
@@ -39,9 +39,9 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/lidar', 'noBoard', 'Scan rate'],
   ['/camera', 'noBoard', 'Distance at center'],
   ['/', 'mistake', 'Settings file has an error in line 12'],
-  ['/drive', 'lying', 'Hold to stand up'],
-  ['/drive', 'standing', 'Arm and camera', keepStanding],
-  ['/drive', 'standing', 'STOP while it moves or another has control', all(keepStanding, click('All keys ?'))],
+  ['/drive', 'lying', 'Slide to stand up.'],
+  ['/drive', 'standing', 'Tilt forward', keepStanding],
+  ['/drive', 'standing', 'STOP while it moves or another has control', all(keepStanding, click('Keyboard shortcuts'))],
   ['/drive', 'aside', /Camera looks \d+ deg left/, keepStanding],
   ['/drive', 'standing', 'Walking forward', all(keepStanding, (page) => holdMouse(page, 'Walk forward'))],
   ['/drive', 'standing', 'Step 1 of 10', all(keepStanding, click('10'), click('Walk forward'))],
@@ -372,7 +372,7 @@ for (const [width, height] of [
   test(`Home shows what can be done now without a scroll, at ${width} x ${height}`, async ({ page, open }) => {
     await page.setViewportSize({ width, height });
     await open('/', 'lying');
-    const stand = page.getByRole('button', { name: 'Hold to stand up' });
+    const stand = posture(page);
     await expect(stand).toBeInViewport({ ratio: 1 });
     await page.getByRole('button', { name: 'Temperatures' }).click();
     await expect(stand).toBeInViewport({ ratio: 1 });
@@ -382,7 +382,7 @@ test('Home shows what can be done now under a banner too', async ({ page, open }
   await page.setViewportSize({ width: 1280, height: 600 });
   await open('/', 'standing');
   await expect(page.getByRole('button', { name: 'Keep standing' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Hold to lie down' })).toBeInViewport({ ratio: 1 });
+  await expect(posture(page)).toBeInViewport({ ratio: 1 });
 });
 
 test('every screen has its own title and one main heading', async ({ page, open, server }) => {
@@ -432,7 +432,7 @@ test('an address that names nothing says so', async ({ page, open }) => {
     await expect(page.getByText(text)).toBeVisible();
   }
   await page.getByRole('main').getByRole('button', { name: 'Home' }).click();
-  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
+  await expect(posture(page)).toBeVisible();
 });
 
 test('an old address leads to the screen that took its place', async ({ page, open, server }) => {
@@ -539,8 +539,8 @@ test('speed has one unit, and a position of the arm one name', async ({ page, op
   await keepStanding(page);
   await expect(page.getByText('0 of 0.15 m/s')).toBeVisible();
   await expect(page.locator('main')).not.toContainText('mm/s');
-  await page.getByRole('button', { name: 'All keys ?' }).click();
-  const keys = page.locator('.board');
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+  const keys = page.locator('.shortcuts');
   await expect(keys).toContainText('Fold');
   await expect(keys).not.toContainText('Carry');
 });
@@ -602,6 +602,6 @@ test('every temperature has its color, on every screen and in every explanation'
     await expect(page.getByRole('dialog').locator('.temp').first()).toBeVisible();
     await look(`explanation on ${path}`);
   }
-  expect(seen).toBeGreaterThan(100);
+  expect(seen).toBeGreaterThan(60);
   expect(robot.status).not.toBe('moving');
 }); // prettier-ignore

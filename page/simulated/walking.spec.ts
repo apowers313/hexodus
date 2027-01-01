@@ -31,6 +31,36 @@ test('walks, and does not go on without camera or lidar', async ({ page }) => {
   await lie(page);
 });
 
+test('walks by a joystick, faster the farther it is pushed', async ({ page }) => {
+  const sent: number[] = [];
+  page.on('websocket', (socket) => {
+    socket.on('framesent', ({ payload }) => {
+      const wish =
+        typeof payload === 'string' ? (JSON.parse(payload) as { t: string; velocity?: number[] }) : undefined;
+      if (wish?.t === 'wish' && wish.velocity) sent.push(wish.velocity[0] ?? 0);
+    });
+  });
+  await page.reload();
+  await goTo(page, 'Drive');
+  await stand(page);
+  await button(page, 'Joysticks').click();
+  await expect(page.locator('.cam img')).toBeVisible();
+  const ring = await page.locator('[data-stick=walk] .ring').boundingBox();
+  if (!ring) throw new Error('no joystick');
+  const [x, y] = [ring.x + ring.width / 2, ring.y + ring.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 25, { steps: 3 });
+  await expect(state(page)).toContainText('Walking forward');
+  const slow = sent.at(-1) ?? 0;
+  await page.mouse.move(x, y - 60, { steps: 3 });
+  await expect.poll(() => sent.at(-1)).toBeGreaterThan(1.5 * slow);
+  expect(slow).toBeGreaterThan(0);
+  await page.mouse.up();
+  await expect(state(page)).toHaveText('Standing');
+  await lie(page);
+});
+
 test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({ page }) => {
   const air = await wifi(PAGE_ADDRESS);
   await page.goto(air.address); // the same computer at another port: it stays signed in
@@ -151,14 +181,14 @@ function follow(page: Page) {
 test('goes to every stored position, opens and closes the gripper, changes height and tilt', async ({ page }) => {
   await goTo(page, 'Drive');
   await stand(page);
-  const positions = page.locator('.ctl [data-go^="go-"]');
+  const positions = page.locator('.dash [data-go^="go-"]');
   const going = page.locator('.going');
   for (let i = (await positions.count()) - 1; i >= 0; i--) {
     await positions.nth(i).click();
     await expect(positions.nth(i)).toHaveAttribute('aria-current', 'true');
     await expect(going).toHaveCount(0);
   }
-  const arm = page.locator('.group[aria-label^="Arm"] h2');
+  const arm = page.locator('.group[aria-label="Arm"] header');
   await page.keyboard.press('n');
   await expect(arm).toContainText(/(9\d|100)% open/);
   await expect(going).toHaveCount(0);
@@ -166,9 +196,9 @@ test('goes to every stored position, opens and closes the gripper, changes heigh
   await expect(arm).toContainText(/ \d% open/);
   await expect(going).toHaveCount(0);
 
-  const body = page.locator('.group[aria-label="Body"] h2');
+  const body = page.locator('.group[aria-label="Body"] header');
   const act = (id: string) => page.locator(`[data-act="${id}"]`);
-  const height = async () => Number(/(\d+) mm/.exec(await body.innerText())?.[1]);
+  const height = async () => Number(/(\d+) mm/.exec((await body.textContent()) ?? '')?.[1]);
   for (const [key, id] of [
     ['f', 'body-down'],
     ['r', 'body-up'],
@@ -181,19 +211,14 @@ test('goes to every stored position, opens and closes the gripper, changes heigh
     expect(Math.abs((await height()) - before)).toBeGreaterThan(15);
   }
   await page.keyboard.press('f', { delay: 900 });
-  for (const [key, way] of [
-    ['ArrowUp', 'forward'],
-    ['ArrowDown', 'back'],
-    ['ArrowLeft', 'left'],
-    ['ArrowRight', 'right'],
-  ] as const) {
+  for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
     await page.keyboard.down(key);
-    await expect(body).toContainText(new RegExp(`[3-9] deg ${way}`));
+    await expect(body).toContainText(/Tilt [3-9] deg/);
     await page.keyboard.up(key);
     await expect(state(page)).toHaveText('Standing');
     await page.waitForTimeout(350); // X right after a body key counts as a slip of the finger
     await page.keyboard.press('x');
-    await expect(body).toContainText('level');
+    await expect(body).toContainText('Tilt 0 deg');
     await expect(going).toHaveCount(0);
   }
   await lie(page);
@@ -205,7 +230,7 @@ test('walks while the arm turns, and the arm does not run when the walk ends', a
   await goTo(page, 'Drive');
   await stand(page);
   const turned = () => (seen.at(-1)?.at['limb_yaw'] ?? NaN) - start;
-  await page.locator('.ctl [data-go="go-look_ahead"]').click();
+  await page.locator('.dash [data-go="go-look_ahead"]').click();
   await expect(page.locator('.going')).toHaveCount(0);
   const start = seen.at(-1)?.at['limb_yaw'] ?? NaN;
   await page.keyboard.down('w');

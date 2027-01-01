@@ -6,8 +6,12 @@ import { FakeServer } from '../fake/server.ts';
 export { expect };
 interface Place {
   server: FakeServer;
-  /** opens a screen with the robot in a situation, known to this browser unless `first` */
-  open: (path?: string, state?: string, options?: { first?: boolean }) => Promise<void>;
+  /** opens a screen with the robot in a situation, known to this browser unless `first`; Drive shows its keys */
+  open: (
+    path?: string,
+    state?: string,
+    options?: { first?: boolean; controls?: 'joysticks' | 'keyboard' },
+  ) => Promise<void>;
 }
 interface Options {
   folder: string;
@@ -53,16 +57,20 @@ export const test = base.extend<Place & Options>({
       const url = request.url();
       if (!url.startsWith(server.url) && !url.startsWith('blob:')) wrong.push(`asks another address: ${url}`);
     });
-    await use(async (path = '/', state = 'lying', { first = false } = {}) => {
+    await use(async (path = '/', state = 'lying', { first = false, controls = 'keyboard' } = {}) => {
       const scenario = SCENARIOS[state];
       if (!scenario) throw new Error(`no state ${state}`);
       scenario(server);
       if (first) server.open = false;
       else
-        await page.addInitScript((name) => {
-          localStorage.setItem(`used ${name}`, 'yes');
-          localStorage.setItem('told', 'yes');
-        }, server.robot.info.name);
+        await page.addInitScript(
+          ([name, controls]) => {
+            localStorage.setItem(`used ${name}`, 'yes');
+            localStorage.setItem('told', 'yes');
+            if (!localStorage.getItem('controls')) localStorage.setItem('controls', controls);
+          },
+          [server.robot.info.name, controls] as const,
+        );
       await page.goto(server.url + path);
       if (!first) await expect(page.locator('.bar .item').filter({ visible: true }).first()).toBeVisible();
     });
@@ -120,6 +128,22 @@ export const hold = async (page: Page, name: string) => {
   await page.waitForTimeout(1150);
   await expect(page.locator('.hold.holding')).toHaveCount(0); // a page that is late began to count later
   await page.mouse.up();
+};
+export const posture = (page: Page) => page.getByRole('switch', { name: 'Standing' });
+/** Drags the knob of the switch with the mouse, `part` of the way to its other end, and lets go unless `keep`. */
+export const slide = async (page: Page, to: 'stand up' | 'lie down', part = 1, keep = false) => {
+  await expect(posture(page)).not.toHaveAttribute('aria-disabled');
+  await posture(page).scrollIntoViewIfNeeded();
+  const [knob, track] = [
+    await page.locator('.psw .knob').boundingBox(),
+    await page.locator('.psw .track').boundingBox(),
+  ];
+  if (!knob || !track) throw new Error('no switch');
+  const [x, y] = [knob.x + knob.width / 2, knob.y + knob.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + (to === 'stand up' ? 1 : -1) * part * (track.width - knob.width), y, { steps: 5 });
+  if (!keep) await page.mouse.up();
 };
 /**
  * A press with the mouse that is short for the page however late the computer is: it is let go in the same moment, or
