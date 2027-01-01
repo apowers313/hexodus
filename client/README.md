@@ -54,4 +54,28 @@ robot 12 programs can be connected at a time: close each `Robot` that is no long
 
 Meters, radians and seconds; x forward, y left, z up. Every time named `taken` is on the robot's own clock, `robot.now()`.
 
+## With an event loop
+
+`hexodus.aio` has the same names and arguments for programs that use `asyncio`. What waits above is awaited here:
+
+```python
+import asyncio
+
+from hexodus.aio import Robot
+
+
+async def main() -> None:
+    async with Robot() as robot, await robot.control("first walk") as c:
+        await c.arm()
+        await c.stand()
+        await c.walk(forward=0.10, seconds=5)
+        await c.lie_down()
+
+
+asyncio.run(main())
+```
+
+Canceling a call ends its movement first, for up to 2 s, and control stays. Nothing may block the loop for half a second: the
+robot stops then, as with every program that falls silent.
+
 The folder `examples/` holds complete programs, from the first ten lines to an own gait.

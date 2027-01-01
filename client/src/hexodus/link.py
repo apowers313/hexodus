@@ -1,4 +1,4 @@
-"""The connection to the robot for calls that wait: a thread with an event loop, which receives and sends `keep`."""
+"""The connection to the robot under aio.Robot: reads, asks, keeps control, and sends what a waiting call wants."""
 
 import asyncio
 import contextlib
@@ -6,29 +6,33 @@ import itertools
 import json
 import os
 import sys
-import threading
 import time
 import weakref
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Coroutine, Mapping
 from contextlib import AbstractContextManager
-from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, get_args
+
+from pydantic import ValidationError
 
 from hexodus.codes import BUSY
 from hexodus.errors import ConnectionLost, Refused, RobotError, from_answer
 from hexodus.local import Local, run_dir
-from hexodus.model import Event, event
+from hexodus.model import WORDS, Event, event
+from hexodus.moving import Driver
 from hexodus.wire import clock
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages import MAX_TO_GUARD, Refusal
+from hexodus.wire.messages.guard import Playing, Result, State
 
 if TYPE_CHECKING:
     from hexodus import sensors
     from hexodus.remote import Web
 
 KEEP = 0.1  # seconds between two `keep`
+ANSWER = 0.5  # seconds: a wish is not valid for longer
 OPENING = 20.0  # seconds: no way needs longer to say that there is no robot
+CLOSED = "This Robot is closed. Make a new one"
 
 
 class Way(Protocol):
@@ -66,6 +70,18 @@ def _boot() -> str:
         return "not known"  # not Linux, so not the robot
 
 
+def _typed(line: bytes) -> State:
+    """For the Driver. A word of a later robot does not end the movement: it counts as not known."""
+    try:
+        return State.model_validate_json(line)
+    except ValidationError:
+        message: dict[str, Any] = json.loads(line)
+        message |= {part: "not_known" for part, known in WORDS.items() if message[part] not in known}
+        if "playing" in message and message["playing"] not in get_args(Playing):
+            message["playing"] = "ending"  # some stored movement, which no wish may disturb
+        return State.model_validate_json(json.dumps(message))
+
+
 class Lease:
     """Control, from the moment the robot gave it. `ended` holds the reason once it is over."""
 
@@ -88,22 +104,25 @@ class Events:
     def add(self, new: Event) -> None:
         self._waiting.append(new)
 
-    def __iter__(self) -> "Events":
+    def __aiter__(self) -> "Events":
         return self
 
-    def __next__(self) -> Event:
+    async def __anext__(self) -> Event:
         try:
-            self._link.wait(lambda: self._waiting or self._link.closed)
+            await self._link.wait(lambda: self._waiting or self._link.closed)
         except RobotError:
             if not self._waiting:
                 raise
         if not self._waiting:
-            raise StopIteration  # close() was called
+            raise StopAsyncIteration  # close() was called
         return self._waiting.pop(0)
 
 
 class Link:
-    """One connection. Its one thread receives, and sends `keep` while there is a lease; never a movement."""
+    """One connection, in the event loop that opened it. One task reads it.
+
+    While there is a lease, each state is answered: with what the Driver of a waiting call says, else with `keep`.
+    So no movement goes out unless a call waits for it."""
 
     def __init__(self, way: Way) -> None:
         self.way = way
@@ -112,54 +131,66 @@ class Link:
         self.state: dict[str, Any] = {}  # the newest
         self.answered = float("-inf")  # the robot's clock at the last result
         self.lease: Lease | None = None
+        self.driver: Driver | None = None  # of the call that waits for a movement
+        self._kept = float("-inf")
         self._seen = 0  # the newest round
         self._clock = clock.Offset()
         self._ended: Mapping[str, Any] | None = None  # why the connection is over
-        self._failed: RobotError | None = None  # why there was none
         self._last_refusal: Mapping[str, Any] | None = None
         self._numbers = itertools.count(1)
         self._results: dict[int, dict[str, Any] | None] = {}
         self._events: weakref.WeakSet[Events] = weakref.WeakSet()
-        self._changed = threading.Condition()
-        self._loop = asyncio.new_event_loop()
-        self._receiving = self._loop.create_task(self._receive())
-        self._sending: set[asyncio.Task[None]] = set()
-        self._thread = threading.Thread(target=self._run, name="hexodus", daemon=True)
-        self._thread.start()
-        try:
-            if not self.wait(lambda: self._failed or (self.hello and self.state), OPENING):
-                raise ConnectionLost("The robot accepted the connection but sends no state")
-            if self._failed:
-                raise self._failed
-        except BaseException:
-            self.close()
-            raise
+        self._changed = asyncio.Event()
+        self._connection: Connection | None = None
+        self._tasks: set[asyncio.Task[None]] = set()  # the loop itself keeps none
+        self._reading: asyncio.Task[None] | None = None
 
-    def close(self) -> None:
-        with self._changed:
-            self.closed = True
-            self._changed.notify_all()
-        self._in_loop(self._receiving.cancel)
-        self._thread.join(2)
+    async def open(self) -> None:
+        """Raises RobotError. Then, too, somebody has to close it."""
+        self._connection = connection = await self.way.open(_program())
+        self._reading = self._start(self._receive(connection))
+        if not await self.wait(lambda: self.hello and self.state, OPENING):
+            raise ConnectionLost("The robot accepted the connection but sends no state")
+
+    async def close(self) -> None:
+        self.closed = True
+        self._tell()
+        if self._reading:
+            self._reading.cancel()
+            await asyncio.wait([self._reading])
         self.way.close()
+
+    def _start(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
+        task = asyncio.create_task(work)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return task
+
+    def _tell(self) -> None:
+        """Everybody who waits looks again."""
+        self._changed.set()
+        self._changed = asyncio.Event()
 
     # ------------------------------------------------------------ asking
 
-    def wait(self, done: Callable[[], object], seconds: float | None = None, lease: Lease | None = None) -> bool:
+    async def wait(self, done: Callable[[], object], seconds: float | None = None, lease: Lease | None = None) -> bool:
         """Until `done` or the time is over; says which. Raises when connection or control ends first."""
-        until = None if seconds is None else time.monotonic() + seconds
-        with self._changed:
-            while True:
-                if lease:
-                    lease.check()  # before `done`: a robot that was stopped also comes to rest
-                # A state can overtake the event that says why control ended. That reason is worth waiting for.
-                if not (lease and self._holder() != self.hello["client"]) and done():
-                    return True
-                self.check()
-                rest = None if until is None else until - time.monotonic()
-                if rest is not None and rest <= 0:
-                    return False
-                self._changed.wait(rest)
+        try:
+            async with asyncio.timeout(seconds):
+                while not self._is(done, lease):
+                    await self._changed.wait()
+        except TimeoutError:
+            return self._is(done, lease)
+        return True
+
+    def _is(self, done: Callable[[], object], lease: Lease | None) -> bool:
+        if lease:
+            lease.check()  # before `done`: a robot that was stopped also comes to rest
+        # A state can overtake the event that says why control ended. That reason is worth waiting for.
+        if not (lease and self._holder() != self.hello["client"]) and done():
+            return True
+        self.check()
+        return False
 
     def _holder(self) -> int | None:
         """The number of the client in control, by the newest state."""
@@ -168,11 +199,13 @@ class Link:
     def check(self) -> None:
         """Raises when the connection is over."""
         if self.closed:
-            raise ConnectionLost("This Robot is closed. Make a new one")
+            raise ConnectionLost(CLOSED)
         if self._ended:
             raise from_answer(self._ended)
 
-    def request(self, message: Mapping[str, object], timeout: float, lease: Lease | None = None) -> dict[str, Any]:
+    async def request(
+        self, message: Mapping[str, object], seconds: float, lease: Lease | None = None
+    ) -> dict[str, Any]:
         """Sends a command and returns its result. Without one in time the connection counts as lost."""
         if lease:
             lease.check()
@@ -181,17 +214,20 @@ class Link:
         self._results[number] = None
         try:
             self._send({**message, "id": number})
-            if not self.wait(lambda: self._results[number], timeout, lease):
-                self._lose(f"No answer within {timeout:g} s. The robot may still be moving")
-                raise from_answer(self._ended or {})
+            if not await self.wait(lambda: self._results[number], seconds, lease):
+                self._silent(seconds)
+                self.check()
             result = self._results[number] or {}
         finally:
             del self._results[number]
         if not result["ok"]:
-            if result["error"] == "busy" and self.state["status"] in BUSY:
-                result = {"message": BUSY[self.state["status"]], **result}
-            raise from_answer(result)
+            raise self.refusal(result)
         return result
+
+    def refusal(self, result: Mapping[str, Any]) -> RobotError:
+        if result["error"] == "busy" and self.state["status"] in BUSY:
+            result = {"message": BUSY[self.state["status"]], **result}
+        return from_answer(result)
 
     def _send(self, message: dict[str, object]) -> None:
         """When the connection has ended, nothing is sent; whoever waits for the answer learns why from `check`."""
@@ -201,73 +237,48 @@ class Link:
         line = json.dumps({"v": 1, **message}, allow_nan=False).encode() + b"\n"
         if len(line) > MAX_TO_GUARD:
             raise Refused("That is too much for one message.", "bad_message")
-        self._in_loop(partial(self._start, line, stop))
+        self._start(self._pass_on(line, stop))
 
-    def _start(self, line: bytes, stop: bool) -> None:
-        task = self._loop.create_task(self._pass_on(line, stop))
-        self._sending.add(task)  # the loop itself keeps none
-        task.add_done_callback(self._sending.discard)
-
-    async def _pass_on(self, line: bytes, stop: bool) -> None:
+    async def _pass_on(self, line: bytes, stop: bool = False) -> None:
         with contextlib.suppress(Refusal):  # it has ended
-            await self._connection.pass_on(line, stop=stop)
+            if self._connection:
+                await self._connection.pass_on(line, stop=stop)
 
-    def _in_loop(self, call: Callable[[], object]) -> None:
-        with contextlib.suppress(RuntimeError):  # the loop is closed, and with it the connection
-            self._loop.call_soon_threadsafe(call)
+    def _silent(self, seconds: float) -> None:
+        self._lose(f"No answer within {seconds:g} s. The robot may still be moving")
+        if self._reading:
+            self._reading.cancel()
 
     def _lose(self, text: str) -> None:
         """The first reason stays."""
-        with self._changed:
-            if self._ended is None:
-                self._ended = {"error": "guard_silent", "message": text}
-            self.end_lease(self._ended)
-            self._changed.notify_all()
-        self._in_loop(self._receiving.cancel)
+        if self._ended is None:
+            self._ended = {"error": "guard_silent", "message": text}
+        self.end_lease(self._ended)
+        self._tell()
 
     def give_back(self) -> None:
         """Ends control that nobody can use, because the call that asked for it was interrupted."""
-        with self._changed:  # what the thread is taking in is finished first
-            if lease := self.lease:
-                self._send({"t": "release", "lease": lease.name})
-                self.end_lease({"error": "no_lease", "reason": "released", "message": "Control was given back."})
+        if lease := self.lease:
+            self._send({"t": "release", "lease": lease.name})
+            self.end_lease({"error": "no_lease", "reason": "released", "message": "Control was given back."})
 
     def end_lease(self, why: Mapping[str, Any]) -> None:
-        with self._changed:
-            if self.lease:
-                self.lease.ended, self.lease = why, None
+        if self.lease:
+            self.lease.ended, self.lease = why, None
 
     # ------------------------------------------------------------ clock
 
     def now(self) -> float:
-        """The robot's clock."""
-        with self._changed:
-            here = time.monotonic()
-            return here if self.hello.get("boot") == _BOOT else self._clock.robot(here)  # the same computer
+        """The robot's clock; from any thread."""
+        here = time.monotonic()
+        return here if self.hello.get("boot") == _BOOT else self._clock.robot(here)  # the same computer
 
-    # ------------------------------------------------------------ the thread
+    # ------------------------------------------------------------ reading
 
-    def _run(self) -> None:
-        async def wait() -> None:
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._receiving
-
-        with asyncio.Runner(loop_factory=lambda: self._loop) as runner:  # ends what is still being sent, too
-            runner.run(wait())
-
-    async def _receive(self) -> None:
-        try:
-            self._connection = connection = await self.way.open(_program())
-        except RobotError as error:
-            with self._changed:
-                self._failed = error
-                self._changed.notify_all()
-            return
-        keeping = asyncio.create_task(self._keep())
+    async def _receive(self, connection: Connection) -> None:
         try:
             self._lose(await self._read(connection))
         finally:
-            keeping.cancel()
             await connection.close()
 
     async def _read(self, connection: Connection) -> str:
@@ -275,29 +286,22 @@ class Link:
         line = connection.line
         try:
             while True:
-                with self._changed:
-                    self._take_in(json.loads(line))
-                    self._changed.notify_all()
+                self._take_in(line)
+                self._tell()
                 line = await connection.read()
         except Refusal as silent:
             if isinstance(silent.__cause__, TimeoutError):
                 return f"The robot sent nothing for {connection.silent:g} s"
-        except Exception as error:  # nobody may wait for a thread that has died
+        except Exception as error:  # nobody may wait for a task that has ended
             return f"The robot sent something this package does not understand: {error!r}"
-        with self._changed:
-            if self._last_refusal and self._ended is None:  # the robot's last line says why it closed
-                self._ended = self._last_refusal
-                if self._ended.get("reason") == "new_key":
-                    self.end_lease({**self._ended, "error": "no_lease"})
+        if self._last_refusal and self._ended is None:  # the robot's last line says why it closed
+            self._ended = self._last_refusal
+            if self._ended.get("reason") == "new_key":
+                self.end_lease({**self._ended, "error": "no_lease"})
         return "The robot closed the connection"
 
-    async def _keep(self) -> None:
-        while True:
-            if lease := self.lease:
-                self._send({"t": "keep", "lease": lease.name})
-            await asyncio.sleep(KEEP)
-
-    def _take_in(self, message: dict[str, Any]) -> None:
+    def _take_in(self, line: bytes) -> None:
+        message: dict[str, Any] = json.loads(line)
         kind = message["t"]
         if kind == "hello":
             self.hello = message
@@ -305,18 +309,40 @@ class Link:
         self._seen = max(self._seen, message.get("round", 0))
         if kind == "state":
             self.state = message
+            if self.lease:
+                self._go_on(self.lease, line)
         elif kind == "event":
             self._take_event(message)
         elif kind == "result":
-            if message.get("id") in self._results:
-                self._results[message["id"]] = message
-                self.answered = message["now"]
-                if lease := message.get("lease"):
-                    self.lease = Lease(lease)
-            elif lease := message.get("lease"):  # whoever asked was interrupted
-                self._send({"t": "release", "lease": lease})
-            elif not message["ok"]:
-                self._last_refusal = message if message["error"] in _FAREWELLS else None
+            self._take_result(message, line)
+
+    def _take_result(self, message: dict[str, Any], line: bytes) -> None:
+        if message.get("id") in self._results:
+            self._results[message["id"]] = message
+            self.answered = message["now"]
+            if lease := message.get("lease"):
+                self.lease = Lease(lease)
+        elif lease := message.get("lease"):  # whoever asked was interrupted
+            self._send({"t": "release", "lease": lease})
+        elif self.driver and self.driver.answered(Result.model_validate_json(line)):
+            self.answered = message["now"]
+        elif not message["ok"]:
+            last = message.get("id") is None and message["error"] in _FAREWELLS  # else a late answer to a wish
+            self._last_refusal = message if last else None
+
+    def _go_on(self, lease: Lease, line: bytes) -> None:
+        """Once a round."""
+        now = self.state["now"]
+        if self.driver is None:
+            if now - self._kept >= KEEP:
+                self._kept = now
+                self._send({"t": "keep", "lease": lease.name})
+            return
+        if command := self.driver.step(_typed(line), next(self._numbers)):
+            self._start(self._pass_on(command.to_line()))
+        oldest = self.driver.unanswered
+        if oldest is not None and (self._seen - oldest) * self.hello["round_seconds"] > ANSWER:
+            self._silent(ANSWER)
 
     def _take_event(self, message: dict[str, Any]) -> None:
         what, mine = message["what"], message.get("client") == self.hello["client"]
@@ -333,8 +359,7 @@ class Link:
 
     def events(self) -> Events:
         reader = Events(self)
-        with self._changed:
-            self._events.add(reader)
+        self._events.add(reader)
         return reader
 
 

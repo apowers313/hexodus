@@ -1720,7 +1720,7 @@ class Control:
 **What the package promises**
 
 - A program can never get round the guard, clear a stop, turn off the motors or take control from another client.
-- While the robot stands still, control stays for 5 minutes after the last command of the program. **One background thread receives and sends `keep` ten times a second. It never sends a movement.** A program that dies loses control at once, because its connection closes.
+- While the robot stands still, control stays for 5 minutes after the last command of the program. **One background thread receives, and sends `keep` ten times a second. Only while a call waits for a movement does it repeat the wish of that movement, once a round; between calls it never sends one.** If no wish is answered for 0.5 s, the connection counts as lost. A program that dies loses control at once, because its connection closes.
 - **Interrupting a waiting call** (Ctrl-C, a notebook's stop button): the package repeats the zero wish until the robot is at rest, at most 2 s, then raises `KeyboardInterrupt`; control stays. During `stand()` it sends one empty wish; the robot then holds where it is, and its posture is `other`.
   `lie_down()` and a pose that has begun are finished; `stop()` ends them.
 - **`walk` ends after a time, a way, an angle or a number of steps.** `estimated` in its answer is calculated from the movement of the legs; feet that slip are not noticed. No amount, two, zero, one without end, or a speed that does not lead there raises `ValueError`; a walk of more than 10 minutes at the asked speed raises `OutOfLimits`. That is as long as a permission of the assistant, and the most that `lie_down_after` allows. Steps count with the longest cycle, 2.4 s, so at most 250.
@@ -1746,7 +1746,9 @@ class Control:
 - Words of a state that a later robot may send are read as `not_known`, and unknown messages and fields are left out.
 - **For `https` the package trusts only the robot's certificate**, read from `~/.config/rospider/certificate.pem`, or from the file named in `HEXODUS_CERTIFICATE`. Without it the connection fails and the message says where to get the file. There is no switch to turn the check off. `http://` is accepted only for this computer (the SSH tunnel and the simulator).
 
-An `async` version, classes for recording and replay, and a transform function are left out; each can be added without breaking anything (`description.urdf` serves any kinematics library).
+**`hexodus.aio` is the same library for programs with an event loop**, [`docs/interfaces/hexodus/aio.pyi`](docs/interfaces/hexodus/aio.pyi): `from hexodus.aio import Robot`, then `async with Robot() as robot, await robot.control("first walk") as c: await c.arm()`. Names and arguments are the same, and a test compares them. There is one implementation: the waiting `Robot` is a cover that runs this form in its background thread, and both move the robot with `moving.py`, as the ROS bridge does. Canceling a call does what Ctrl-C does. A loop that something blocks for half a second stops the robot. Sensors, and what only the web server has, are still read in threads.
+
+Classes for recording and replay, and a transform function are left out; each can be added without breaking anything (`description.urdf` serves any kinematics library).
 
 **Programs for `client/examples/`**, each run in every build: first ten lines; keep distance; notebook, cell by cell; stream arm targets; walk and move the arm; record joints, IMU and pictures on one time line; color and depth of one exposure; record pictures; own GPU code on gray pictures; tell
 somebody when the robot stops; read a sensor without a class; center every joint of any robot; react to errors; log what was accepted, for learning; own gait. 

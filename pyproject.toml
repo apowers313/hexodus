@@ -74,6 +74,9 @@ extend-exclude = ["third_party", "tmp", "ros", "docs", "*.md"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "C4", "PTH", "RET", "RUF", "SIM", "S102", "S307", "S602"]
 
+[tool.ruff.lint.per-file-ignores]
+"client/src/hexodus/aio.py" = ["ASYNC109"]  # `timeout`, as in the form that waits
+
 [tool.pyright]
 include = ["src", "client", "host", "deploy", "boards", "tests", "robots", "tools"]
 exclude = ["**/node_modules", "**/__pycache__", ".venv", "tmp", "build"]

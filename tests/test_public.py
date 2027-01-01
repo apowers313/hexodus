@@ -86,6 +86,7 @@ def public(read: Callable[[str], str]) -> dict[str, str]:
     for package in ("hexodus", "rospider_motion"):
         names = _python(read(f"docs/interfaces/{package}/__init__.pyi"))
         found |= {f"{package.replace('_motion', '_os.motion')}.{name}": text for name, text in names.items()}
+    found |= {f"hexodus.aio.{name}": text for name, text in _python(read("docs/interfaces/hexodus/aio.pyi")).items()}
     for kind, names in json.loads(read("contracts/ros.json")).items():
         found |= {name: f"{kind} {text}" for name, text in names.items()}
     for file in ("msg/ControlState.msg", "srv/TakeControl.srv", "action/Walk.action"):
@@ -187,6 +188,7 @@ def test_a_change_must_be_named() -> None:
         ("contracts/schemas/about.json", '"sockets"', '"files"', "about about.sockets"),
         ("contracts/openapi.json", '"/api/v1/robot"', '"/api/v1/body"', "GET /api/v1/robot"),
         ("docs/interfaces/hexodus/__init__.pyi", "def stand(", "def rise(", "hexodus.Control.stand"),
+        ("docs/interfaces/hexodus/aio.pyi", "def stand(", "def rise(", "hexodus.aio.Control.stand"),
         ("docs/interfaces/rospider_motion/__init__.pyi", "    urdf:", "    form:",
          "rospider_os.motion.RobotDescription.urdf"),
         ("contracts/ros.json", '"cmd_vel"', '"velocity"', "cmd_vel"),

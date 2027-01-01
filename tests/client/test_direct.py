@@ -2,11 +2,12 @@
 
 import asyncio
 import json
+import math
 import os
 import signal
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ import pytest
 
 from hexodus import (
     ConnectionLost,
+    Control,
     HeldByOther,
     NotArmed,
     NotSignedIn,
@@ -23,6 +25,7 @@ from hexodus import (
     Refused,
     Robot,
     Stopped,
+    aio,
 )
 from hexodus.wire.lines import Lines
 from patience import HANG, until
@@ -74,6 +77,100 @@ def test_a_walk_from_lying_to_lying(sim: Simulation) -> None:
                 other.control("mine")
             c.lie_down()
         assert robot.state().force == "limp"
+
+
+type Call = Callable[[Control, Robot], object]
+ENDED_BY_CTRL_C: dict[str, Call] = {
+    "walk": lambda c, robot: c.walk(forward=0.1, seconds=600),
+    "walk so far": lambda c, robot: c.walk(forward=0.1, meters=50),
+    "move_joints": lambda c, robot: c.move_joints({"limb_yaw": 1.0}, seconds=600),
+    "follow": lambda c, robot: c.follow([(300.0, {"limb_yaw": 1.0}), (600.0, {"limb_yaw": 0.0})]),
+}
+
+
+@pytest.mark.parametrize("name", ENDED_BY_CTRL_C)
+def test_ctrl_c_in_the_middle_of_a_movement(sim: Simulation, name: str) -> None:
+    with Robot() as robot, robot.control("interrupted") as c:
+        c.arm()
+        c.stand()
+        before = robot.state()
+
+        def begun() -> bool:
+            now = sim.witness.state
+            turned = max(abs(a - b) for a, b in zip(now["commanded"], before.joints.commanded, strict=True))
+            return bool(now["status"] == "moving" and turned > 0.01)
+
+        _interrupt(begun, lambda: ENDED_BY_CTRL_C[name](c, robot))
+        state = robot.state()
+        assert (state.status, state.posture, state.holder) == ("ready", "standing", Party("program", "interrupted"))
+        rest = state.joints.commanded
+        assert c.walk(forward=0.1, seconds=0.5).commanded[0] > 0.02, "nothing of the movement before is left"
+        yaw = list(robot.description.joints).index("limb_yaw")
+        assert robot.state().joints.commanded[yaw] == pytest.approx(rest[yaw])
+
+
+def test_ctrl_c_while_it_stands_up_changes_its_body_or_lies_down(sim: Simulation) -> None:
+    with Robot() as robot, robot.control("interrupted") as c:
+        c.arm()
+        _interrupt(lambda: sim.witness.state["status"] == "moving", c.stand)
+        until(lambda: robot.state().status == "ready")
+        assert robot.state().posture in ("lying", "other"), "it holds where it is"
+        c.stand()
+        _interrupt(lambda: sim.witness.state["status"] == "moving", lambda: c.pose(height=0.09))
+        bent = robot.state()
+        assert bent.status == "ready"
+        c.pose(height=0.09)
+        assert robot.state().joints.commanded == pytest.approx(bent.joints.commanded, abs=0.001), "it was finished"
+        _interrupt(lambda: sim.witness.state["status"] == "lying_down", c.lie_down)
+        assert robot.state().force == "limp"
+
+
+def _interrupt(begun: Callable[[], bool], call: Callable[[], object]) -> None:
+    """Ctrl-C for this thread, once the robot moves."""
+
+    def press() -> None:
+        until(begun)
+        signal.raise_signal(signal.SIGINT)
+
+    pressing = threading.Thread(target=press)
+    pressing.start()
+    with pytest.raises(KeyboardInterrupt):
+        call()
+    pressing.join()
+
+
+def test_a_path_from_an_elbow_outside_its_range(sim: Simulation) -> None:
+    """The robot folds the arm first. The path then begins where the arm is, and ends at its goal; a walk goes after."""
+    with Robot() as robot, robot.control("outside") as c:
+        servos, i = sim.hardware.body.servos, list(robot.description.joints).index("limb_elbow")
+        least = robot.description.joints["limb_elbow"].limits[0]
+        with sim.hardware.lock:  # turned by hand
+            place = servos.names.index("limb_elbow")
+            servos.angle[place] = servos.wanted[place] = least - math.radians(10)
+        until(lambda: (robot.state().joints.measured[i] or 0) < least - 0.1)
+        c.arm()
+        c.follow([(1.0, {"limb_elbow": -1.7}), (2.0, {"limb_elbow": -1.6, "limb_shoulder": 1.2})])
+        state = robot.state()
+        assert (state.status, state.joints.commanded[i]) == ("ready", pytest.approx(-1.6, abs=0.01))
+        c.stand()
+        assert c.walk(forward=0.1, seconds=1).commanded[0] == pytest.approx(0.1, abs=0.02)
+
+
+async def test_the_form_to_await(sim: Simulation) -> None:
+    async with aio.Robot() as robot, await robot.control("first walk") as c:
+        await c.arm()
+        await c.stand()
+        assert (await c.walk(forward=0.1, seconds=1)).commanded[0] == pytest.approx(0.1, abs=0.02)
+        walk = asyncio.create_task(c.walk(forward=0.1, seconds=600))
+        async for state in robot.states():
+            if state.status == "moving":
+                break
+        walk.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await walk
+        assert (await robot.state()).status == "ready"
+        await c.lie_down()
+        assert (await robot.state()).force == "limp"
 
 
 def test_a_loop_without_a_pause_keeps_its_connection_and_a_stop_ends_it(sim: Simulation) -> None:
@@ -168,7 +265,7 @@ def test_a_robot_of_a_later_release(sim: Simulation, tmp_path: Path, monkeypatch
     (future / "settings/about.json").write_text(json.dumps(about))
     hello: dict[str, Any] = {}
     with Robot() as robot:
-        hello |= robot._link.hello  # pyright: ignore[reportPrivateUsage]
+        hello |= robot._robot._link.hello  # pyright: ignore[reportPrivateUsage]
     new = {"status": "charging", "posture": "sitting", "playing": "wave", "supply": "solar", "wheels": [1]}
 
     async def talk(lines: Lines) -> None:
