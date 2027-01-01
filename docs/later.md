@@ -81,7 +81,8 @@ One line for each piece of work that was put off. Who finishes one deletes its l
   - Not done: sensors without threads in `hexodus.aio`. Each wait for a picture or scan takes a thread; with many streams at once that costs memory. Nobody needs it yet.
   - Before the first public release, register the names `hexodus` and `rospider-os` on the public Python index (on 2027-01-01 nobody had them). Our programs require the library by its name; whoever took the name first would be installed in its place wherever the wheel of the library is not given too. Until then give `pip` both wheels, as the README does.
   - `tools/move_into_library.py` goes when no branch from before the move is open any more.
-  - Tests that are missing: a path for ROS that begins at an elbow outside its range, and Ctrl-C during `gripper`, `arm` and `release`.
+  - Three places of the library still do a thing of their own beside `Connection`, each for a reason. `Link.request` waits for an answer as `Connection.ask` does, but it also gives control back when the call that asked was interrupted, and it reads the answers of a later robot, which the checked types refuse. `Local.stop` sends hello and Stop in one piece and waits for neither, so that a safety program that hangs has the Stop before it as soon as it goes on. Sensors have a reader for threads (`SensorSocket`) and one for an event loop (`wire/sensors.py`). Joining them pays when one of them has to change anyway.
+  - Tests that are missing: a path for ROS that begins at a joint outside its range, and Ctrl-C during `gripper`, `arm` and `release`.
 - Whether a walking plan is allowed: the walking program could ask the safety program instead of keeping its own copy of the rule. Measure first how long the question takes. The safety program goes on checking every plan itself.
 
 ## To do at the robot before the first release
@@ -92,7 +93,7 @@ On the computer of the robot, motors off:
 
 - A program in an account with the groups `rospider-ros` and `rospider-sensors` connects without address and key; one in an account without them is told which groups are missing.
 - The same program goes on after `systemctl stop rospider-web`.
-- Processor and memory of web server and library, with the release from before the library and with this one: 30 states a second, `drive` 48 times a second, pictures as JPEG and raw. On the desktop computer, one run of 8 s each: states took 1.7 % of a core before and 2.3 % now, `drive` 3.4 and 4.4 %, `walk` 2.4 and 3.2 %, raw pictures 1.4 % both times. If the robot is 10 to 20 times slower, which is not measured, the difference is 6 to 20 % of a core. The way to save: read a state once, in `link.py`, in place of twice.
+- Processor and memory of web server and library, with the release from before the library and with this one: 30 states a second, `drive` 48 times a second, pictures as JPEG and raw. On the desktop computer, before a movement read each state only once, one run of 8 s each: states took 1.7 % of a core before and 2.3 % now, `drive` 3.4 and 4.4 %, `walk` 2.4 and 3.2 %, raw pictures 1.4 % both times. If the robot is 10 to 20 times slower, which is not measured, the difference is 6 to 20 % of a core.
 - `tests/robot/key_to_servo.py`, before and after: the way from a key to the servo has not become longer.
 
 On the stand, feet in the air, then once on the floor:

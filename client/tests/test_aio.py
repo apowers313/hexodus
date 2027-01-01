@@ -76,10 +76,10 @@ async def test_a_canceled_walk_comes_to_rest_first_and_keeps_control(
     assert (await robot.state()).status == "ready"
     with pytest.raises(TimeoutError):
         async with asyncio.timeout(0.2):
-            await standing.follow([(100.0, {"limb_yaw": 0.5})])
+            await standing.follow([(30.0, {"limb_yaw": 0.5})])
     yaw = real.q("limb_yaw")
     await standing.walk(forward=0.1, seconds=0.5)
-    assert real.q("limb_yaw") == pytest.approx(yaw), "the path before is forgotten"
+    assert real.q("limb_yaw") == pytest.approx(yaw, abs=0.001), "the path before is forgotten"
 
 
 async def test_a_second_movement_is_refused(standing: aio.Control, real: SimulatedRobot) -> None:

@@ -2,21 +2,24 @@
 
 import asyncio
 import json
-import math
 import os
 import signal
+import socket
 import threading
 import time
-from collections.abc import Callable, Iterator
-from contextlib import suppress
+from collections.abc import Callable, Generator, Iterator
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.system.driving import by_hand
 
 from hexodus import (
     ConnectionLost,
     Control,
+    ControlLost,
+    Event,
     HeldByOther,
     NotArmed,
     NotSignedIn,
@@ -27,6 +30,7 @@ from hexodus import (
     Stopped,
     aio,
 )
+from hexodus.link import _program  # pyright: ignore[reportPrivateUsage]
 from hexodus.wire.lines import Lines
 from patience import HANG, until
 from rospider_os import paths
@@ -83,8 +87,8 @@ type Call = Callable[[Control, Robot], object]
 ENDED_BY_CTRL_C: dict[str, Call] = {
     "walk": lambda c, robot: c.walk(forward=0.1, seconds=600),
     "walk so far": lambda c, robot: c.walk(forward=0.1, meters=50),
-    "move_joints": lambda c, robot: c.move_joints({"limb_yaw": 1.0}, seconds=600),
-    "follow": lambda c, robot: c.follow([(300.0, {"limb_yaw": 1.0}), (600.0, {"limb_yaw": 0.0})]),
+    "move_joints": lambda c, robot: c.move_joints({"limb_yaw": 1.0}, seconds=60),
+    "follow": lambda c, robot: c.follow([(60.0, {"limb_yaw": 1.0}), (120.0, {"limb_yaw": 0.0})]),
 }
 
 
@@ -106,7 +110,8 @@ def test_ctrl_c_in_the_middle_of_a_movement(sim: Simulation, name: str) -> None:
         rest = state.joints.commanded
         assert c.walk(forward=0.1, seconds=0.5).commanded[0] > 0.02, "nothing of the movement before is left"
         yaw = list(robot.description.joints).index("limb_yaw")
-        assert robot.state().joints.commanded[yaw] == pytest.approx(rest[yaw])
+        # Had the arm gone on, it would be 0.01 further. The last digit of a state may still change after "ready".
+        assert robot.state().joints.commanded[yaw] == pytest.approx(rest[yaw], abs=0.001)
 
 
 def test_ctrl_c_while_it_stands_up_changes_its_body_or_lies_down(sim: Simulation) -> None:
@@ -139,19 +144,30 @@ def _interrupt(begun: Callable[[], bool], call: Callable[[], object]) -> None:
     pressing.join()
 
 
-def test_a_path_from_an_elbow_outside_its_range(sim: Simulation) -> None:
+def test_a_path_from_a_shoulder_outside_its_range(sim: Simulation, monkeypatch: pytest.MonkeyPatch) -> None:
     """The robot folds the arm first. The path then begins where the arm is, and ends at its goal; a walk goes after."""
     with Robot() as robot, robot.control("outside") as c:
-        servos, i = sim.hardware.body.servos, list(robot.description.joints).index("limb_elbow")
-        least = robot.description.joints["limb_elbow"].limits[0]
-        with sim.hardware.lock:  # turned by hand
-            place = servos.names.index("limb_elbow")
-            servos.angle[place] = servos.wanted[place] = least - math.radians(10)
-        until(lambda: (robot.state().joints.measured[i] or 0) < least - 0.1)
+        i = list(robot.description.joints).index("limb_shoulder")
+        most = robot.description.joints["limb_shoulder"].limits[1]
+        by_hand(sim, {"limb_shoulder": most + 0.15})
+        until(lambda: (robot.state().joints.measured[i] or 0) > most + 0.1)
         c.arm()
-        c.follow([(1.0, {"limb_elbow": -1.7}), (2.0, {"limb_elbow": -1.6, "limb_shoulder": 1.2})])
+        seen: list[dict[str, Any]] = []
+        take = sim.witness._take  # pyright: ignore[reportPrivateUsage]
+
+        def remember(message: dict[str, Any]) -> None:
+            take(message)
+            seen.append(message)
+
+        monkeypatch.setattr(sim.witness, "_take", remember)
+        c.follow([(1.0, {"limb_shoulder": 1.3}), (2.0, {"limb_shoulder": 1.2, "limb_elbow": -1.6})])
+        folding = [message["commanded"][i] for message in seen if message.get("playing") == "rest_limb"]
+        assert folding and folding[-1] < most - 0.1
+        last = max(n for n, message in enumerate(seen) if message.get("playing") == "rest_limb")
+        after = [message["commanded"][i] for message in seen[last:] if message["t"] == "state"]
+        assert max(after) == pytest.approx(folding[-1], abs=0.01), "it does not go back to where the hand had left it"
         state = robot.state()
-        assert (state.status, state.joints.commanded[i]) == ("ready", pytest.approx(-1.6, abs=0.01))
+        assert (state.status, state.joints.commanded[i]) == ("ready", pytest.approx(1.2, abs=0.01))
         c.stand()
         assert c.walk(forward=0.1, seconds=1).commanded[0] == pytest.approx(0.1, abs=0.02)
 
@@ -235,11 +251,74 @@ def test_a_safety_program_that_hangs_and_one_that_ends(sim: Simulation) -> None:
         robot.stop("heard")  # over a new connection, because the first one counts as lost
     with Robot() as robot:
         stop = robot.state().last_stop
-        assert stop and stop.reason == "heard"
+        assert stop and (stop.reason, stop.by) == ("heard", Party("program", _program()))
         sim.kill("guard")
         with pytest.raises(ConnectionLost):
             for _ in robot.states():
                 pass
+
+
+def test_a_stop_while_nobody_takes_up_new_connections(sim: Simulation) -> None:
+    """Tries that gave up stay in the queue of a safety program that hangs, until it is full."""
+    with Robot() as robot:
+        guard = sim.programs["guard"].pid
+        assert guard
+        os.kill(guard, signal.SIGSTOP)
+        try:
+            with pytest.raises(ConnectionLost):
+                robot.stop("the connection is lost then")
+            with suppress(BlockingIOError):
+                while True:
+                    with socket.socket(socket.AF_UNIX) as one:
+                        one.setblocking(False)
+                        one.connect(str(sim.run / "guard/ros.sock"))
+            with pytest.raises(ConnectionLost, match="may still be moving"):
+                robot.stop("it must say so, and not wait for ever")
+            with pytest.raises(ConnectionLost, match="does not answer"):
+                Robot()
+        finally:
+            os.kill(guard, signal.SIGCONT)
+
+
+STOOD_STILL = 2.5  # seconds: longer than the silence after which a connection counts as lost
+
+
+async def test_a_program_that_stood_still_itself_keeps_its_connection(sim: Simulation) -> None:
+    """The robot sent states all the time, and they are read first."""
+    async with aio.Robot() as robot:
+        before = (await robot.state()).round
+        time.sleep(STOOD_STILL)  # noqa: ASYNC251  a calculation without await
+        async for state in robot.states():
+            if state.round > before + 2 * STOOD_STILL / robot.description.round_seconds:
+                break
+        async with await robot.control("late") as c:
+            await c.arm()
+            await c.stand()
+            walk = asyncio.create_task(c.walk(forward=0.1, seconds=600))
+            async for state in robot.states():
+                if state.status == "moving":
+                    break
+            time.sleep(STOOD_STILL)  # noqa: ASYNC251
+            with pytest.raises(ControlLost) as lost:
+                await walk
+            assert lost.value.reason == "silent"
+        async for state in robot.states():  # those of before are read in turn
+            if state.holder is None:
+                break
+
+
+@pytest.mark.parametrize("turns", [1, 3])
+async def test_lying_down_is_finished_also_when_canceled_before_its_answer(sim: Simulation, turns: int) -> None:
+    async with aio.Robot() as robot, await robot.control("canceled") as c:
+        await c.arm()
+        await c.stand()
+        call = asyncio.create_task(c.lie_down())
+        for _ in range(turns):  # of the loop: the command leaves, and nothing has come back
+            await asyncio.sleep(0)
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+        assert (await robot.state()).force == "limp"
 
 
 def test_nobody_there_and_no_permission(no_key: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -256,45 +335,100 @@ def test_nobody_there_and_no_permission(no_key: None, tmp_path: Path, monkeypatc
     (tmp_path / "guard").chmod(0o700)
 
 
-def test_a_robot_of_a_later_release(sim: Simulation, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An installed library cannot be repaired: a state with words and fields that it does not know must not end it."""
-    future = tmp_path / "run"
-    (future / "settings").mkdir(parents=True)
+# What a later release may put into a state and into the answer to a wish, beside what this one knows.
+PARTY = {"kind": "gamepad", "name": "pad"}
+LATER_FIELDS: dict[str, Any] = {
+    "supply": "solar",
+    "wheels": [1],
+    "last_stop": {"round": 1, "now": 1.0, "by": PARTY, "reason": "asked", "new": 1},
+    "last_end": {"now": 1.0, "who": PARTY, "reason": "closed", "new": 1},
+    "gamepad": {"new": 1},
+    "permission": {"new": 1},
+}
+
+
+def _later(message: dict[str, Any], words: dict[str, str]) -> dict[str, Any]:
+    message["new"] = 1
+    if message["t"] == "state":
+        message |= LATER_FIELDS | words
+        for name in ("walked", "walking", "holder", "battery"):
+            if name in message:
+                message[name]["new"] = 1
+        if wish := message.get("wish"):
+            wish["pose"]["yaw"], wish["until"] = 0.0, {"number": 3, "unit": "seconds", "amount": 2.0, "new": 1}
+    elif message["t"] == "result":
+        message["by"] = PARTY
+    return message
+
+
+@contextmanager
+def _later_release(sim: Simulation, run: Path, words: dict[str, str]) -> Generator[None]:
+    """The real robot, with something new in each line that it says."""
+    (run / "settings").mkdir(parents=True)
+    (run / "guard").mkdir()
     about = json.loads((sim.run / "settings/about.json").read_text())
     about["robot"]["new"] = about["new"] = {"of": "later"}
-    (future / "settings/about.json").write_text(json.dumps(about))
-    hello: dict[str, Any] = {}
-    with Robot() as robot:
-        hello |= robot._robot._link.hello  # pyright: ignore[reportPrivateUsage]
-    new = {"status": "charging", "posture": "sitting", "playing": "wave", "supply": "solar", "wheels": [1]}
+    (run / "settings/about.json").write_text(json.dumps(about))
 
-    async def talk(lines: Lines) -> None:
-        with suppress(ConnectionError):
-            await lines.read()
-            await lines.send(json.dumps(hello | {"new": 1}).encode() + b"\n")
-            while True:
-                state = sim.witness.state | new | {"now": time.monotonic()}
-                await lines.send(b'{"t":"news","now":1.0}\n', json.dumps(state).encode() + b"\n")
-                await asyncio.sleep(0.03)
+    async def talk(program: Lines) -> None:
+        guard = await Lines.connect(sim.run / "guard/ros.sock")
+
+        async def back() -> None:
+            while (line := await guard.read()) is not None:
+                later = json.dumps(_later(json.loads(line), words)).encode()
+                await program.send(later + b"\n", b'{"t":"news","now":1.0}\n')
+
+        answering = asyncio.create_task(back())
+        try:
+            while (line := await program.read()) is not None:
+                await guard.send(line + b"\n")
+        finally:
+            answering.cancel()
+            await asyncio.wait([answering])
+            await guard.close()
 
     ready, over = threading.Event(), threading.Event()
 
     async def serve() -> None:
-        made = LineServer(future / "guard/ros.sock", talk, 4096)
+        made = LineServer(run / "guard/ros.sock", talk, 4096)
         await made.start()
         ready.set()
         await asyncio.to_thread(over.wait)
         await made.close()
 
-    (future / "guard").mkdir()
     serving = threading.Thread(target=lambda: asyncio.run(serve()))
     serving.start()
     assert ready.wait(HANG)
-    monkeypatch.setenv("HEXODUS_RUN", str(future))
     try:
-        with Robot() as robot:
-            state = robot.state()
-            assert (state.status, state.posture, state.supply) == ("not_known",) * 3
+        yield
     finally:
         over.set()
         serving.join()
+
+
+def test_a_robot_of_a_later_release(sim: Simulation, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An installed library cannot be repaired: words and fields that it does not know must not end it."""
+    words = {"status": "charging", "posture": "sitting", "playing": "wave"}
+    with _later_release(sim, tmp_path / "run", words):
+        monkeypatch.setenv("HEXODUS_RUN", str(tmp_path / "run"))
+        with Robot() as robot:
+            state = robot.state()
+            assert (state.status, state.posture, state.supply) == ("not_known",) * 3
+
+
+def test_a_robot_of_a_later_release_moves(sim: Simulation, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with _later_release(sim, tmp_path / "run", {}):
+        monkeypatch.setenv("HEXODUS_RUN", str(tmp_path / "run"))
+        with Robot() as robot, robot.control("old") as c:
+            c.arm()
+            c.stand()
+            assert c.walk(forward=0.1, seconds=0.5).commanded[0] > 0.02
+            assert c.walk(forward=0.1, meters=0.05).estimated[0] == pytest.approx(0.05, abs=0.02)
+            c.pose(height=0.09)
+            c.move_joints({"limb_yaw": 0.2}, seconds=0.5)
+            c.follow([(0.5, {"limb_yaw": 0.0})])
+            c.gripper(0.5)
+            with pytest.raises(OutOfLimits):
+                c.pose(height=0.5)
+            assert robot.state().last_stop == Event(1, 1.0, "stopped", "asked", Party("gamepad", "pad"), None, None)
+            c.lie_down()
