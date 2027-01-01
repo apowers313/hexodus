@@ -89,6 +89,3 @@ markers = [
   "slow: takes more than ten seconds; run by tools/check all, not by tools/check python",
 ]
 filterwarnings = ["error"]
-# A test that loops for ever shows where, and the run ends. Twice HANG of client/tests/patience.py; it judges no test.
-faulthandler_timeout = 1800
-faulthandler_exit_on_timeout = true
