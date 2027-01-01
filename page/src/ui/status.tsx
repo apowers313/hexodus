@@ -68,7 +68,7 @@ export function Bar({ menu }: { menu: ReactNode }) {
       <span className="grow" />
       {filmed !== undefined && item('video', 'vd', <><i className="reddot" /><span>{clock(filmed)}</span></>, `Recording video, ${clock(filmed)}`)}
       {level && (
-        <button type="button" className={`item fl ${level}`} onClick={() => go('/logs/faults')}
+        <button type="button" className={`item fl ${level}`} onClick={() => go('/logs/active')}
           aria-label={`${faultList.length} active ${faultList.length === 1 ? 'fault' : 'faults'}`}>
           <b><Sign name={level} />{faultList.length}</b>
         </button>

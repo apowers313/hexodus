@@ -83,8 +83,9 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/camera', 'lying', 'Picture saved on the robot', click('Take picture')],
   ['/camera', 'lying', 'seconds', click('For a time')],
   ['/camera', 'lying', 'End video', click('Record video')],
-  ['/logs/faults', 'lying', 'No active faults'],
-  ['/logs/faults', 'warm', 'Let it cool before walking.', keepStanding],
+  ['/logs/active', 'lying', 'No active faults'],
+  ['/logs/active', 'warm', 'Let it cool before walking.', keepStanding],
+  ['/logs/faults', 'hot', 'Warning'],
   ['/logs/all', 'lying', 'Download logs'],
   ['/logs/all', 'stoppedElsewhere', 'Stopped from Laptop'],
   ['/settings', 'lying', 'No problems found'],
@@ -268,14 +269,44 @@ test('the strip shows servo, signal and battery on every screen, and says what e
   await expect(bar.locator('.fl')).toHaveAccessibleName('1 active fault');
   await expect(bar.locator('.ht')).toHaveCount(0);
   await bar.locator('.fl').click();
-  await expect(page).toHaveURL(/\/logs\/faults$/);
+  await expect(page).toHaveURL(/\/logs\/active$/);
 });
 test('the line opens its fault under Logs', async ({ page, open }) => {
   await open('/', 'warm');
   await keepStanding(page);
   await page.locator('.msg .msgmain').click();
-  await expect(page).toHaveURL(/\/logs\/faults$/);
+  await expect(page).toHaveURL(/\/logs\/active$/);
   await expect(page.getByRole('heading', { name: 'Left front knee is warm' })).toBeVisible();
+});
+
+test('Logs opens on what is wrong now, and its filters divide the rest', async ({ page, open, server }) => {
+  const { robot } = server;
+  await open('/logs', 'warm');
+  const tab = (name: string | RegExp) => page.getByRole('tab', { name });
+  await expect(tab(/^Active faults/)).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(/^Active faults/)).toHaveText('Active faults1');
+  const entries = page.locator('.entry');
+  await expect(entries).toHaveCount(1);
+  await expect(entries.first()).toHaveText(/^\d\d:\d\d:\d\dCautionRobotLeft front knee is warm \(71 C\)Active$/);
+  const chosen = page.getByRole('region', { name: 'Chosen entry' });
+  await expect(chosen).toContainText(
+    /What to doLet it cool before walking\.LevelCautionActive since\d\d:\d\d:\d\dOccurrences1/,
+  );
+  robot.heat('lf_lower', 50);
+  await expect(page.getByText('No active faults')).toBeVisible();
+  await tab(/^Faults/).click();
+  await expect(entries.first()).toContainText(/Until \d\d:\d\d:\d\d$/);
+  await page.locator('#stop').click();
+  await expect.poll(() => robot.status).toBe('stopped');
+  await tab('Stops').click();
+  await expect(entries.first()).toContainText(/StopThis browserStopped/);
+  await expect(entries.filter({ hasText: 'Caution' })).toHaveCount(0);
+  await tab('All').click();
+  await expect(entries.filter({ hasText: 'Caution' })).toHaveCount(1);
+  await entries.filter({ hasText: 'Caution' }).click();
+  await expect(chosen.getByRole('heading', { level: 2 })).toHaveText('Left front knee is warm (71 C)');
+  await chosen.getByRole('button', { name: 'View leg' }).click();
+  await expect(page).toHaveURL(/\/servos\/lf_lower$/);
 });
 
 test('over a weak Wi-Fi the questions about the computer do not pile up', async ({ page, open }) => {
@@ -442,7 +473,7 @@ test('an old address leads to the screen that took its place', async ({ page, op
     ['/legs/lf_hip', '/servos/lf_hip', 'Walking stops at'],
     ['/arm', '/servos/limb_yaw', 'Base turn'],
     ['/limb/gripper', '/servos/gripper', '0 to 100% open'],
-    ['/faults', '/logs/faults', 'No active faults'],
+    ['/faults', '/logs/active', 'No active faults'],
     ['/log', '/logs/all', 'Download logs'],
   ] as const) {
     await page.goto(server.url + from);
@@ -569,7 +600,7 @@ test('every temperature has its color, on every screen and in every explanation'
   await open('/', 'warm');
   await expect(page.locator('.msg .temp')).toHaveText('71 C');
   await expect(page.locator('.msg .temp i')).toHaveCSS('background-color', 'rgb(213, 81, 104)');
-  const screens = ['/', '/servos', '/servos/gripper', '/logs/faults', '/logs/all', '/sensors', '/computer', '/settings/rules', '/settings/check', '/settings/servos', '/drive']; // prettier-ignore
+  const screens = ['/', '/servos', '/servos/gripper', '/logs/active', '/logs/all', '/sensors', '/computer', '/settings/rules', '/settings/check', '/settings/servos', '/drive']; // prettier-ignore
   for (const state of ['warm', 'hot'])
     for (const path of screens) {
       SCENARIOS[state]?.(server);

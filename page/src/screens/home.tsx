@@ -82,7 +82,7 @@ export function Home() {
                   ? `${seen} since this page opened`
                   : 'None since this page opened'
             }
-            to="/logs/faults"
+            to="/logs/active"
           />
           <LinkRow label="Safety rules" to="/settings/rules" />
         </section>

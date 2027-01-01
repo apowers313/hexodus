@@ -87,7 +87,7 @@ const holderName = (holder: Party, me: string | undefined) =>
 
 export type Sign =
   | 'spin' | 'offline' | 'device' | 'check' | 'ring' | 'dot' | 'arrow' | 'octagon' | 'warning' | 'caution' | 'assistant'
-  | 'link' | 'battery' | 'clock' | 'question' | 'plug' | 'cross' | 'minus' | 'plus'; // prettier-ignore
+  | 'link' | 'battery' | 'clock' | 'question' | 'plug' | 'cross' | 'minus' | 'plus' | 'info' | 'download'; // prettier-ignore
 
 /** No value on the page can be trusted: no connection, or a Stop that nobody has answered. */
 export const blind = (view: View) => view.link !== 'on' || !view.state || view.stop === 'wait' || view.stop === 'fail';
@@ -383,6 +383,12 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       facts: [['Latency', `${view.delay} ms`], ['Limit', '500 ms']],
     }); // prettier-ignore
   return found.sort((a, b) => Number(b.level === 'warning') - Number(a.level === 'warning'));
+}
+/** What the robot did by itself, and what a person is to do, from the sentences of a fault. */
+export function didAndDo(more: string): [did: string, todo: string] {
+  const all = more.split(/(?<=\.) /);
+  const did = (s: string) => /^(The robot (?!can't)|The arm |It )/.test(s);
+  return [all.filter(did).join(' '), all.filter((s) => !did(s)).join(' ')];
 }
 export const bare = (text: string) => text.replace(/\.$/, '');
 export const switchOn = (info: RobotInfo) =>

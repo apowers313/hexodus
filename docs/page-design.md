@@ -1093,62 +1093,32 @@ ONE RECORDING, OPENED (a sheet beside the list)
 - An item made by a program, the assistant or the robot carries that mark. An item made on a page
   carries none.
 
-### 9.10 Logs, Faults
+### 9.10 Logs
 
-One of the two tabs of Logs, and the one that opens while a fault is active. Purpose: one list of what needs a person, most urgent first.
-
-```
------------------------------------------------------
- Faults  (o) Active 2   ( ) Today 5   ( ) All
------------------------------------------------------
- (triangle) Warning                       since 14:06
- Left front knee overheated
- The robot lay down to protect it. You can stand up
- again in about 6 minutes.
- [View leg]   [View data]                          v
------------------------------------------------------
- (diamond) Caution                        since 14:01
- Battery low (9%)
- Walk the robot to where it can lie down.
- [View battery]                                    v
-```
-
-The list is in the main pane and the chosen fault in the side pane.
-
-- A button names what it opens. "View data" opens the 10 minutes before the fault and 1 after.
-  The chevron opens the details: servo number, values, limits, times, how often today, help.
-- One cause gives one entry: a pulled servo cable is one fault, not 24.
-- A fault stays while its cause lasts, then moves to "Today" with the time it ended. There is
-  nothing to acknowledge. A Caution ends 5 C or 0.2 V past the value that raised it, so that it
-  does not flicker.
-- Each fault has a stable name and its own help, opened in a sheet.
-
-### 9.11 Logs, Log
-
-Purpose: one list of what happened: movements, stops, changes of control, faults, refusals,
-events. Opened from an object, it is filtered to it.
+One screen, one list. Purpose: what needs a person now, and what happened.
 
 ```
------------------------------------------------------
- Log   Show: all v    Part: all v    Today v
- Left front knee overheated, lay down               14:06:02 >
- Arm can't reach 31 cm                             14:03:12 >
- Stopped from laptop                                14:02:07 >
- Laptop took control                                14:01:40 >
- Walked forward 1.2 m                               14:01:10 >
------------------------------------------------------
- (one entry, opened as a sheet)
- Arm can't reach 31 cm                    14:03:12
- Its limit is 28 cm.
- From   Laptop
- Developer details >
+--------------------------------------------------------------------------------------------
+ Logs  (Active faults 1)  Faults  Stops  Movements  All      [Download logs (7 days)]
+--------------------------------------------------------------------------------------------
+ Time      Kind         From    Event                       State | Left front knee overheated
+ 18:21:40  ! Warning    Robot   Left front knee overheated  Active| What the robot did
+ 18:08:51  > Movement   Laptop  Walked forward 1.2 m              |  The robot lay down to ...
+ 17:47:20  o Stop       Robot   Stopped: a joint was blocked      | Level            Warning
+ Older entries: stops only                                        | Active since     18:21:40
+                                                                  | ...     View leg >
+--------------------------------------------------------------------------------------------
 ```
 
-A line names its source only when that is not a page: "Walked forward 1.2 m, assistant". For a stop
-or a change of control it names the computer, unless it is this one. An opened entry always names it. A
-movement cannot be repeated from the log. Two presses on Stop are one line until the stop is cleared. Over a filled list
-stands from when it counts: "Since this page opened at 08:36. Before that, only stops are listed. The logs you can
-download hold the last 7 days."
+- It opens on Active faults when there is one, otherwise on All. The bar and the line under it lead to Active faults.
+- **A fault is named by its level, Warning or Caution**, at every width; the other kinds are Stop, Movement and Event. From has a column
+  where the list has room for it. On a phone an entry is two lines, its title is never cut, and the chosen entry stands under the list.
+- The chosen entry tells what the robot did, what to do, its facts as a label and a value each, and the way to its part.
+- One cause gives one entry: a pulled servo cable is one fault, not 24. Two presses on Stop are one line until the stop is cleared.
+- A fault stays active while its cause lasts, then says until when. There is nothing to acknowledge. A Caution ends 5 C or 0.2 V past the
+  value that raised it, so that it does not flicker.
+- The list counts from when the website was opened, apart from stops, and its last row says so. The logs that can be downloaded hold 7 days.
+- A movement cannot be repeated from here. An old "Stopped" is not shown while a new Stop is on its way.
 
 ### 9.12 Settings
 

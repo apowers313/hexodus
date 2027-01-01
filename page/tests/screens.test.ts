@@ -18,7 +18,7 @@ it.each([
   ['/arm', '/servos/limb_yaw'],
   ['/arm/gripper', '/servos/gripper'],
   ['/limb/gripper', '/servos/gripper'],
-  ['/faults', '/logs/faults'],
+  ['/faults', '/logs/active'],
   ['/log', '/logs/all'],
   ['/computer', '/computer'],
   ['/media/a.jpg', '/media/a.jpg'],

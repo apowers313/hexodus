@@ -12,7 +12,7 @@ const SCREENS: [path: string, state: string][] = [
   ['/sensors', 'lying'],
   ['/computer', 'lying'],
   ['/media', 'media'],
-  ['/logs/faults', 'hot'],
+  ['/logs/active', 'hot'],
   ['/logs/all', 'stopped'],
   ...['check', 'servos', 'rules', 'robot', 'sounds', 'update', 'network', 'password', 'key', 'computer', 'level'].map(
     (tab): [string, string] => [`/settings/${tab}`, 'lying'],

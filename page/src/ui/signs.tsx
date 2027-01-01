@@ -18,6 +18,14 @@ const PATHS: Record<Name, React.ReactNode> = {
   cross: <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" strokeWidth="2.4" />,
   minus: <path d="M3 8h10" stroke="currentColor" strokeWidth="2.2" />,
   plus: <path d="M3 8h10M8 3v10" stroke="currentColor" strokeWidth="2.2" />,
+  info: (
+    <path
+      d="M8 1.3a6.7 6.7 0 1 0 0 13.4A6.700 6.700 0 0 0 8 1.300zM7.200 4.500h1.600v1.700H7.200zm0 2.800h1.600v4.200H7.200z"
+      fill="currentColor"
+      fillRule="evenodd"
+    />
+  ),
+  download: <path d="M7 1.500h2v6.300h2.800L8 12 4.200 7.800H7zM2.500 13h11v1.800h-11z" fill="currentColor" />,
   ring: <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="2.4" />,
   dot: <circle cx="8" cy="8" r="5.6" fill="currentColor" />,
   arrow: <path d="M4 2.5 L13.5 8 L4 13.5 Z" fill="currentColor" />,

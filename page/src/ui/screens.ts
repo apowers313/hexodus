@@ -48,7 +48,7 @@ export function leadsTo(info: RobotInfo, path: string): string {
   const arm = info.joints.find((j) => j.direct)?.name;
   const servo = rest || (screen === 'legs' ? undefined : arm);
   if (screen === 'legs' || screen === 'arm' || screen === 'limb') return servo ? `/servos/${servo}` : '/servos';
-  return path === '/faults' ? '/logs/faults' : path === '/log' ? '/logs/all' : path;
+  return path === '/faults' ? '/logs/active' : path === '/log' ? '/logs/all' : path;
 }
 /** Choosing another servo, picture or filter is no step: Back leaves the screen, and does not go through all that were looked at. */
 export const isStep = (from: string, to: string) => {

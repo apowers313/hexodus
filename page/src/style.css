@@ -1215,7 +1215,7 @@ div.line:hover {
   left: 20px;
 }
 
-/* Media, Faults, Log: a list, and the chosen entry beside it */
+/* Media: a list, and the chosen entry beside it */
 .split {
   display: grid;
   grid-template: 't t' auto 'l d' auto / minmax(0, 1fr) minmax(0, 1fr);
@@ -1245,9 +1245,6 @@ div.line:hover {
 }
 .list .line span:first-child {
   min-width: 0;
-}
-.list .chip {
-  padding: 2px 4px;
 }
 .detail .lvl {
   justify-self: start;

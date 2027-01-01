@@ -323,7 +323,7 @@ export function BannerLine({ banner, open }: { banner: Banner | null; open: bool
           className="msgmain"
           onClick={() => {
             choose({ fault });
-            go('/logs/faults');
+            go('/logs/active');
           }}
         >
           {inner}
