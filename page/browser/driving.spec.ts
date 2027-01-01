@@ -519,8 +519,7 @@ test('opens and closes the gripper on Servos', async ({ page, open, server }) =>
     [wide, 100],
     [(closed + wide) / 2, 50],
   ] as const) {
-    robot.measured[robot.index('gripper')] = angle;
-    robot.commanded[robot.index('gripper')] = angle;
+    robot.put({ gripper: angle });
     await expect(page.locator('.pair')).toContainText(`Measured${percent}% open`);
   }
   for (const [name, way] of [

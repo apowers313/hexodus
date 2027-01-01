@@ -106,24 +106,6 @@ export const looksOther = (a: Model | undefined, b: Model | undefined): boolean 
     return far > 0.001 || p.turn.some((row, k) => row.some((v, n) => Math.abs(v - (q.turn[k]?.[n] ?? 0)) > STEP));
   });
 
-/**
- * The robot on its way from one report to the next: `part` is 0 at the first and 1 at the second. Everything that is no
- * angle is as the second says at once, and so is an angle that one of the two does not know.
- */
-export function between(from: State, to: State, part: number): State {
-  const mix = <T extends number | null>(a: readonly T[] | undefined, b: readonly T[]): T[] =>
-    b.map((v, i) => {
-      const was = a?.[i];
-      return typeof was === 'number' && typeof v === 'number' ? ((was + part * (v - was)) as T) : v;
-    });
-  return {
-    ...to,
-    measured: mix(from.measured, to.measured),
-    commanded: mix(from.commanded, to.commanded),
-    ...(to.tilt && { tilt: mix(from.tilt, to.tilt) as [number, number] }),
-  };
-}
-
 /** What the picture cannot show by itself, a sentence for each. */
 export function notes(info: RobotInfo, model: Model): string[] {
   const who = (names: string[]) => (names.length > 3 ? `${names.length} servos` : names.map((n) => servoOf(info, n)).join('; '));

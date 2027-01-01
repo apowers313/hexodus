@@ -42,7 +42,7 @@ void main() {
 }`;
 /** Edges of a box and lines of the floor are one pixel and a half wide at every size. */
 const FRAGMENT = `precision highp float;
-uniform vec3 color, line, ground, blank; uniform float edges, stripes, floorlike, dot_, fade, alpha, flat_;
+uniform vec3 color, line, ground, blank, gone; uniform float edges, stripes, floorlike, dot_, fade, alpha, flat_;
 varying vec3 way, spot; varying vec2 on;
 #ifdef MESH
 varying vec3 off; varying vec4 coat;
@@ -64,7 +64,9 @@ void main() {
   edge *= 1. - flat_;
 #endif
   if (floorlike > .5) {
-    vec2 cell = abs(fract(spot.xy * 20. - .5) - .5) / fwidth(spot.xy * 20.);
+    // the floor stays where it is, and the robot in the middle goes over it
+    vec2 place = vec2(spot.x * cos(gone.z) - spot.y * sin(gone.z), spot.x * sin(gone.z) + spot.y * cos(gone.z)) + gone.xy;
+    vec2 cell = abs(fract(place * 20. - .5) - .5) / fwidth(place * 20.);
     light = color; edge = .55 * step(min(cell.x, cell.y), .75);
   }
   if (stripes > .5 && edge < .5 && across > 3.) discard;
@@ -175,6 +177,8 @@ export interface Look3 {
   ghost?: Part[];
   /** something bars it */
   barred?: boolean;
+  /** how far the robot has gone over the floor, in meters, and turned */
+  gone?: readonly [number, number, number];
   /** without the floor and the mark ahead, for a small picture */
   bare?: boolean;
 }
@@ -245,7 +249,7 @@ function make() {
   return {
     canvas,
     /** `dot`: pixels of the screen for one of the page. True when nothing is missing any more, such as a shader. */
-    paint: ({ model, eye, colors, paintOf, outlined = [], through = false, ghost = [], barred = false, bare = false }: Look3, dot: number): boolean => {
+    paint: ({ model, eye, colors, paintOf, outlined = [], through = false, ghost = [], barred = false, gone: [far, left, turn] = [0, 0, 0], bare = false }: Look3, dot: number): boolean => {
       // ponytail: a material for each color of a simple shape; a robot drawn by hundreds of those should join them, too
       const paint = (name: Color, style: Style, { edges = false, stripes = false, floor = false, mesh = false } = {}) => {
         const key = [mesh || name, style, edges, stripes, floor].join();
@@ -254,7 +258,7 @@ function make() {
           made = new ShaderMaterial(key, scene, { vertexSource: VERTEX, fragmentSource: FRAGMENT }, {
             attributes: ['position', 'normal', 'uv', ...(mesh ? ['rim', 'shift', 'paint'] : [])],
             defines: mesh ? ['#define MESH'] : [],
-            uniforms: ['world', 'viewProjection', 'color', 'line', 'ground', 'blank', 'halo', 'edges', 'stripes', 'floorlike', 'dot_', 'fade', 'alpha', 'flat_', 'pixel'],
+            uniforms: ['world', 'viewProjection', 'color', 'line', 'ground', 'blank', 'halo', 'edges', 'stripes', 'floorlike', 'dot_', 'fade', 'alpha', 'flat_', 'pixel', 'gone'],
             needAlphaBlending: style === 'ghost',
           });
           made.setFloat('edges', Number(edges)).setFloat('stripes', Number(stripes)).setFloat('floorlike', Number(floor));
@@ -291,7 +295,7 @@ function make() {
       camera.minZ = eye.far / 20;
       camera.maxZ = eye.far * 4;
       ground.setEnabled(model.floor && !bare);
-      ground.material = paint(colors.floor, 'solid', { floor: true });
+      ground.material = paint(colors.floor, 'solid', { floor: true }).setVector3('gone', new Vector3(far % 0.05, left % 0.05, turn));
       ahead.setEnabled(model.floor && !bare);
       ahead.material = paint(colors.grid, 'solid');
       const coat = (part: Part) => named(coatOf(part));
