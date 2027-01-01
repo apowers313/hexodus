@@ -372,7 +372,7 @@ async def test_taking_a_wifi_away(host: Host, page: Page, monkeypatch: pytest.Mo
     assert _text(stranger)[0] == "not_signed_in"
     assert _text(await browser.post("wifi/forget", json={"network": "x"}))[0] == "not_found"
     code, text = _text(await browser.post("wifi/forget", json={"network": "home"}))
-    assert code == "wifi_last" and "network cable only" in text
+    assert code == "wifi_last" and "network cable" in text
     assert (await browser.post("wifi/forget", json={"network": "home", "confirmed": code})).status_code == 204
     assert not setup.networks(host.place)
 

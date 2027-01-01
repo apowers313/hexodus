@@ -62,10 +62,16 @@ test.describe('on Home', () => {
 
   test('a short press of each key moves its own part its own way, and then all rests', async ({ page, server }) => {
     const wishes = listen(server);
+    server.robot.limp_at = 2; // a busy computer, whose browser pauses for a moment, does not end control
     for (const [id, { key, axis, way }] of Object.entries(ACTS)) {
       wishes.length = 0;
-      await page.keyboard.press(key, { delay: 60 });
-      await expect.poll(() => wishes.some(moves), { message: id }).toBe(true);
+      // the page may refuse a press while the connection was silent for a moment; then it says so, and it is pressed again
+      const refused = page.locator('.toast').filter({ hasText: /No connection|too slow|busy/ });
+      while (!wishes.some(moves)) {
+        await expect(refused).toHaveCount(0);
+        await page.keyboard.press(key, { delay: 60 });
+        await expect.poll(async () => wishes.some(moves) || (await refused.count()) > 0, { message: id }).toBe(true);
+      }
       await expect(act(page, id), id).not.toHaveClass(/pressed/);
       await rests(server);
       const asked = wishes.filter(moves);

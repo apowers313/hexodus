@@ -1,5 +1,7 @@
 // How large everything is, with a mouse and with a finger.
+import { deckOf } from '../src/ui/deck.ts';
 import { GROUPS } from '../src/ui/screens.ts';
+import type { Page } from '@playwright/test';
 import { faultsOfLayout } from './faults-of-layout.ts';
 import { expect, keepStanding, test } from './setup.ts';
 
@@ -33,6 +35,22 @@ test.describe('with a finger', () => {
     }); // prettier-ignore
 });
 
+/** The page measures a new window only after it is drawn: until then a button may be there that this window has not. */
+async function laidOut(page: Page, keys: boolean, w: number, h: number) {
+  const drawn = () =>
+    page.evaluate(() => ({
+      layout: document.querySelector('.home')?.getAttribute('data-layout'),
+      opens: [...document.querySelectorAll('.opener')].some((e) => e.textContent === 'Body'),
+      room: document.querySelector('.home')?.parentElement?.clientHeight ?? 0,
+    }));
+  await expect
+    .poll(async () => {
+      const { layout, opens, room } = await drawn();
+      const deck = deckOf({ w, h, room, finger: true, keys, arm: true });
+      return layout === deck.layout && opens === (layout !== 'wide' && !deck.body);
+    })
+    .toBe(true);
+}
 test.describe('Home with a finger', () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
   const WINDOWS = [[844, 390], [390, 844], [390, 664], [375, 667], [360, 640], [320, 568], [667, 375], [760, 320], [1024, 768], [768, 1024]] as const;
@@ -45,6 +63,7 @@ test.describe('Home with a finger', () => {
         if (state === 'standing') await keepStanding(page);
         for (const [width, height] of WINDOWS) {
           await page.setViewportSize({ width, height });
+          await laidOut(page, controls === 'keyboard', width, height);
           for (const tray of ['', 'Body', 'Arm']) {
             const opener = page.locator('.opener', { hasText: tray });
             if (tray && (state !== 'standing' || !(await opener.isVisible()))) continue;
@@ -59,7 +78,7 @@ test.describe('Home with a finger', () => {
       });
 }); // prettier-ignore
 
-test('with a mouse a list is one line a row', async ({ page, open }) => {
+test('with a mouse a list is one line a row', async ({ page, open, server }) => {
   const rows = (of: string) =>
     page.locator(of).evaluateAll((all) => [...new Set(all.map((e) => Math.round(e.getBoundingClientRect().height)))]);
   await open('/settings/safety', 'lying');
@@ -71,6 +90,10 @@ test('with a mouse a list is one line a row', async ({ page, open }) => {
   for (const height of await rows('.t tbody tr')) expect(height).toBeLessThanOrEqual(28);
   await open('/settings/maintenance', 'lying');
   await expect(page.getByText('No problems found')).toBeVisible();
+  for (const height of await rows('.t tbody tr')) expect(height).toBeLessThanOrEqual(28);
+  const all = Object.fromEntries(server.robot.info.joints.map((j) => [j.name, 'good' as const]));
+  server.selfCheck = { ...server.selfCheck, servos: server.servos(all, 'Turns from -34 to 34 degrees.') };
+  await expect(page.getByRole('columnheader', { name: 'Range (deg)' })).toHaveCount(2);
   for (const height of await rows('.t tbody tr')) expect(height).toBeLessThanOrEqual(28);
 });
 

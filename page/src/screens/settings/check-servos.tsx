@@ -30,6 +30,7 @@ type Servo = SelfCheck['servos'][number];
 function Servos({ servos }: { servos: Servo[] }) {
   const { info } = useApp();
   const half = Math.ceil(servos.length / 2);
+  const ranges = servos.some((s) => s.reached); // before the first check there are none
   return (
     <div className="two24">
       {[servos.slice(0, half), servos.slice(half)].map((part, i) => (
@@ -47,7 +48,7 @@ function Servos({ servos }: { servos: Servo[] }) {
                 </>
               ),
             },
-            { head: 'Range (deg)', of: (s: Servo) => s.reached && range(s.reached), number: true },
+            ...(ranges ? [{ head: 'Range (deg)', of: (s: Servo) => s.reached && range(s.reached), number: true }] : []),
           ]}
           rows={part}
           keyOf={(s) => s.joint}

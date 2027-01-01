@@ -50,7 +50,7 @@ Stop works all the time. The check also ends when the robot is lifted or tilts, 
 
 **Look yourself at what the robot cannot feel:** the middle legs point straight out to the sides, and the folded arm points straight ahead. If not, a hip or a joint of the arm is mounted askew, and only you can set that right.
 
-**What it sets right by itself:** a knee whose two ends both show that its horn sits up to one tooth off, and the range of a leg joint that is held at the same place in two checks ([why only these](../decisions/0028-the-robot-measures-its-joints-and-stores-what-two-ends-prove.md)). The page then says, for example, "Set by itself: left middle knee, 7 degrees", and the programs restart. **Undo** on the same screen takes all of it back; the motors must be off.
+**What it sets right by itself:** a knee whose two ends both show that its horn sits up to one tooth off, and the range of a leg joint that is held at the same place in two checks ([why only these](../decisions/0028-the-robot-measures-its-joints-and-stores-what-two-ends-prove.md)). The website then says, for example, "Set by itself: left middle knee, 7 degrees", and the programs restart. **Undo** on the same screen takes all of it back; the motors must be off.
 
 **Never tried on a real robot**, and no knee was ever pushed against its own metal. Its thresholds come from the simulator and a few readings of one robot. What to try first stands in [What is left for later](../later.md).
 
