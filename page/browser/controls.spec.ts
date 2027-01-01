@@ -121,7 +121,7 @@ test.describe('on Home', () => {
     for (const name of Object.keys(info.poses)) {
       const digit = digitOf(info, name);
       await page.keyboard.down('Shift');
-      await page.keyboard.press(digit === '-' ? 'Minus' : digit === '=' ? 'Equal' : `Digit${digit}`);
+      await page.keyboard.press({ '-': 'Minus', '=': 'Equal' }[digit] ?? `Digit${digit}`);
       await page.keyboard.up('Shift');
       await arrives(page, server, name);
     }

@@ -1,13 +1,17 @@
 // The robot of the mockups: robot3d.ts as the website has it, on a robot that is only a program. Between them are the
 // website's own controls and its own connection, so the arm here goes as fast, as far and as softly as on the website.
-import { type Angles, chain, type Hand, handOf } from '../../src/robot/hand.ts';
+import { type Angles, chain, DEG, type Hand, handOf, landing } from '../../src/robot/hand.ts';
 import { HEAT, heatOf } from '../../src/robot/heat.ts';
 import type { Part } from '../../src/robot/model.ts';
-import { Controls, goPose, pointerOf } from '../../src/ui/controls.ts';
+import { poseNow } from '../../src/robot/moves.ts';
+import { inward } from '../../src/robot/shape.ts';
+import { Controls, goPose, pointerOf, type Speed, type StickName } from '../../src/ui/controls.ts';
 import style from '../../src/ui/robot3d.css?inline';
 import { robot3d, type Shows } from '../../src/ui/robot3d.ts';
 import type { Color, Colors } from '../../src/ui/scene.ts';
+import { Block } from '../block.ts';
 import { Line } from '../line.ts';
+import { draw, HEIGHT, LENS, WIDTH } from '../room.ts';
 
 export { HEAT, heatOf };
 /** The CSS color of a temperature by the limit of its own part. */
@@ -16,7 +20,7 @@ export const colorOf = (heat: number, limit: number) => `rgb(${heatOf(heat, limi
 type Pose = 'standing' | 'lying';
 export interface Options {
   pose?: Pose;
-  /** how the arm is at first: carry, look_down, look_ahead, reach_forward, straight_up */
+  /** how the arm is at first: carry, look_down, look_ahead, reach_forward, straight_up, reach_down */
   arm?: string;
   small?: boolean;
   /** '' the hand can be dragged, a sentence why not, undefined no handle */
@@ -25,6 +29,8 @@ export interface Options {
   scrolls?: boolean;
   chosen?: string;
   temps?: Record<string, number | null>;
+  /** blocks on the floor to take, each with its meters ahead and to the left */
+  blocks?: [ahead: number, left: number][];
   /** milliseconds between two reports; left out: 100, as of the real robot */
   every?: number;
 }
@@ -89,6 +95,8 @@ export function robot(host: HTMLElement, options: Options = {}) {
   if (pose === 'standing') fake.standNow();
   fake.poseNow(options.arm ?? (pose === 'standing' ? 'look_ahead' : 'carry'));
 
+  fake.blocks = (options.blocks ?? []).map(([ahead, left]) => new Block(-left, ahead));
+
   const limitOf = (joint: string) => info.joints.find((j) => j.name === joint)?.temperature?.[1] ?? 80;
   const paint = (): Shows['paintOf'] => (part: Part) => {
     if (part.servo === undefined) return part.look ?? 'metal';
@@ -97,6 +105,8 @@ export function robot(host: HTMLElement, options: Options = {}) {
   }; // prettier-ignore
   /** what bars the hand that is led; undefined while nobody leads it */
   let leading: string | undefined;
+  /** what the last picture of the camera was made from, and the path in it */
+  let pictured = ['', ''];
   const view = robot3d(host, {
     point: (part) => {
       handlers.point?.(part?.servo);
@@ -178,6 +188,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
     out: ['arm-out', 'arm-in'], up: ['arm-up', 'arm-down'], turn: ['arm-left', 'arm-right'], tilt: ['arm-tilt-up', 'arm-tilt-down'],
     wrist: ['arm-roll-left', 'arm-roll-right'], forward: ['walk-forward', 'walk-back'], left: ['walk-left', 'walk-right'],
     spin: ['walk-turn-left', 'walk-turn-right'], height: ['body-up', 'body-down'],
+    roll: ['body-right', 'body-left'], pitch: ['body-forward', 'body-back'],
   }; // prettier-ignore
   const hold = (ways: Ways) => {
     for (const [name, [more, less]] of Object.entries(WAYS)) {
@@ -207,10 +218,76 @@ export function robot(host: HTMLElement, options: Options = {}) {
       }
       if (next.arm !== undefined) controls.go(goPose(next.arm));
     },
-    /** -1, 0 or 1 for each: out, up, turn (left is 1), tilt, wrist, and forward, left, spin, height. What is not named rests. */
+    /** as its keys do, -1, 0 or 1 for each: out, up, turn (left is 1), tilt, wrist, and forward, left, spin, height. What is not named rests. */
     move: (ways: Ways) => {
       if (begun) hold(ways);
       else asked = ways;
+    },
+    /** a joystick of the website: how far it is pushed to the right and up, each -1 to 1; 0 and 0 lets go of it */
+    push: (stick: StickName, right: number, up: number) => {
+      const from = `mockup ${stick}`;
+      const held = controls.get().thumbs.includes(stick);
+      if (!right && !up) {
+        if (held) controls.lift(from);
+      } else if (begun && (held || controls.hold(stick, from))) controls.push(stick, from, right, up);
+    },
+    /** how fast it goes: it counts as on the website, a higher one from the next push */
+    speed: (speed: Speed, shift: boolean) => {
+      controls.choose({ speed });
+      controls.setShift(shift);
+    },
+    level: () => controls.go('body-level'),
+    /** these joints are there at once */
+    put: (joints: Angles) => fake.put(joints),
+    /** what the arm is at: degrees, millimeters, the gripper in percent, the position it is in and the one it goes to */
+    now: () => {
+      const q = controls.armNow() ?? {};
+      const { tip, f } = chain(arm, q);
+      const grip = info.joints.find((j) => j.opening);
+      const [closed, open] = grip?.opening ?? [0, 1];
+      const jaws = fake.seat('gripper_tip');
+      const { x, y, heading } = fake.stand;
+      // how far each block lies from the point between the jaws: ahead and to the left, as the robot looks, in millimeters
+      const blocks = fake.blocks.map(({ place }) => {
+        const [right, ahead] = [place.at[0] - x, place.at[1] - y];
+        const [c, s] = [Math.cos(heading), Math.sin(heading)];
+        return [
+          1000 * (c * ahead - s * right - (jaws?.at[0] ?? 0)),
+          1000 * (-s * ahead - c * right - (jaws?.at[1] ?? 0)),
+        ];
+      });
+      return {
+        out: tip.r * 1000, up: tip.z * 1000, points: f / DEG, swing: (q[arm.yaw] ?? 0) / DEG, wrist: (q[arm.roll ?? ''] ?? 0) / DEG,
+        grip: (100 * ((q[grip?.name ?? ''] ?? 0) - closed)) / (open - closed), holds: fake.gripped, blocks,
+        pose: poseNow(info, line.live.view.state) ?? '', going: controls.get().pose, on: controls.get().on, moves: fake.status === 'moving',
+      };
+    }, // prettier-ignore
+    /** Draws what the camera sees from where it truly is. Gives where the jaws come down, as the path of a drawing. */
+    look: (canvas: HTMLCanvasElement, fine = 1) => {
+      // at rest nothing new is to be seen; a servo trembles by less than this
+      const held = fake.measured.map((v, i) => Math.abs((v ?? 0) - (fake.commanded[i] ?? 9)) < 0.005);
+      const now = JSON.stringify([
+        fine,
+        fake.commanded,
+        held,
+        fake.stand.x,
+        fake.stand.y,
+        fake.stand.heading,
+        fake.blocks,
+      ]);
+      if (now === pictured[0]) return pictured[1];
+      const seat = fake.seat(info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
+      if (!seat) return '';
+      [canvas.width, canvas.height] = [WIDTH * fine, HEIGHT * fine];
+      const { rgba } = draw(fake.stand, seat, fake.round, fake.things(), fine);
+      canvas.getContext('2d')?.putImageData(new ImageData(rgba, canvas.width, canvas.height), 0, 0);
+      const q = Object.fromEntries(info.joints.map((j, i) => [j.name, fake.measured[i] ?? 0]));
+      const body = controls.standsNow();
+      const seen = body ? landing(arm, info, shape, q, body).map((line) => line.map((p) => inward(seat, p))) : [];
+      const at = ([x, y, z]: number[]) => `${(LENS.fx * (x ?? 0)) / (z ?? 1) + LENS.cx} ${(LENS.fy * (y ?? 0)) / (z ?? 1) + LENS.cy}`; // prettier-ignore
+      const near = seen.flat().some(([, , far]) => far < 0.02);
+      pictured = [now, near ? '' : seen.map((line) => `M${line.map(at).join('L')}`).join('')];
+      return pictured[1];
     },
     /** the mockup has control of its robot, which takes a moment after the start */
     ready,

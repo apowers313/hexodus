@@ -26,6 +26,18 @@ canvas {
 .pfill {
   fill: #ffffff30;
 }
+/* light on dark, so that it shows on every floor */
+[data-path='jaws'] path {
+  fill: none;
+  stroke: #ffbf00;
+  stroke-width: 3;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+[data-path='jaws'] .under {
+  stroke: #10181d;
+  stroke-width: 7;
+}
 [data-path='floor'] .pline {
   fill: none;
   stroke: #fff;

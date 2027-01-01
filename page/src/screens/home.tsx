@@ -96,7 +96,7 @@ function More({ keys, choice }: { keys: boolean; choice: ((next: Shows) => void)
 export function Home() {
   const app = useApp();
   const { info, view, live, state } = app;
-  const [controls, { steps, limit, dragging, focus }] = useControls();
+  const [controls, { steps, limit, dragging, focus, pose: going }] = useControls();
   const [shows, setShows] = useState<Shows>(() => kept('controls', DRIVING.controls));
   const keys = shows === 'keyboard';
   const [box, { layout, four, body: beside, ring, small }] = useDeck(keys);
@@ -107,6 +107,12 @@ export function Home() {
   const wide = layout === 'wide';
   const tall = layout === 'upright';
   const tray = go && !wide && !(beside && opened === 'body') ? opened : '';
+  // the arm sets out for the floor: its group lies where the floor is seen, so it gives way to the small joysticks
+  const [went, setWent] = useState('');
+  if (went !== going) {
+    setWent(going);
+    if (controls.pointsDown(info.poses[going] ?? {})) setTray('');
+  }
   const swaps = tall || layout === 'low'; // an open group takes the place of the rows
   const has = { map: scanner !== undefined, robot: app.shape !== undefined };
   const panels = usePanels(box, (['map', 'robot'] as const).filter((name) => has[name]), tall, swaps && !tall && tray !== ''); // prettier-ignore

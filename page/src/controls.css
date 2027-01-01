@@ -236,6 +236,8 @@
   display: flex;
   gap: 4px;
   margin-top: 4px;
+  width: 0; /* as wide as the buttons above, whatever the names */
+  min-width: 100%;
 }
 .goes > span {
   flex: 1 1 0;
@@ -566,10 +568,13 @@ kbd svg {
   right: 0;
   margin-inline: auto;
 }
-/* a narrow window: the names of the positions in the small size, under their keys */
-@media (max-width: 480px) {
-  [data-shows='keyboard'] .dash .goes .go b {
+/* the names of the positions in the small size, under their keys */
+[data-shows='keyboard'] .dash .goes .go b {
+  font-size: var(--fs-x);
+  padding-top: 10px;
+}
+@media (max-width: 380px) {
+  .dash .goes .go b {
     font-size: var(--fs-x);
-    padding-top: 10px;
   }
 }

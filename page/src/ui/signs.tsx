@@ -123,12 +123,16 @@ const ACT: Record<string, React.ReactNode> = {
   'arm-tilt-up': turned(HAND, 'rotate(-35 6 12)'),
   'arm-tilt-down': turned(HAND, 'rotate(35 6 12)'),
   'arm-roll-left': line('M4 15a8 8 0 0 1 16 0M4 15l-2-4M4 15l4-2'),
+  'grip-open': line('M12 22v-5M12 17l-8-4V4M12 17l8-4V4'),
+  'grip-close': line('M12 22v-5M12 17l-5-4 3-4V3M12 17l5-4-3-4V3'),
   'arm-roll-right': turned(line('M4 15a8 8 0 0 1 16 0M4 15l-2-4M4 15l4-2'), MIRROR),
   'grip:1': line('M12 21v-5M12 16L4 10l3-7M12 16l8-6-3-7'),
   'grip:-1': line('M12 21v-5M12 16L7 10l4-7M12 16l5-6-4-7'),
 }; // prettier-ignore
+/** The gripper has one sign, and one pair of keys, whichever control moves it. */
+export const signOf = (id: string) => id.replace(/^joint:.*:(-?)1$/, (_, less) => (less ? 'grip-close' : 'grip-open'));
 export const ActSign = ({ id }: { id: string }) => (
   <svg className="mvs" viewBox="0 0 24 24" aria-hidden="true">
-    {ACT[id]}
+    {ACT[signOf(id)]}
   </svg>
 );

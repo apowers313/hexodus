@@ -1,7 +1,7 @@
 // The three groups of controls, for walking, the body and the arm, and what belongs to them. The buttons carry only their
 // mark: press.ts finds them by it, for the mouse and for their key.
 import { type ReactNode, useRef, useSyncExternalStore } from 'react';
-import { looksAside } from '../robot/hand.ts';
+import { landing, looksAside } from '../robot/hand.ts';
 import { floorInView, lookDown, measured, poseNow, poseTitle } from '../robot/moves.ts';
 import type { RobotInfo } from '../contract/http.ts';
 import { speedNow } from '../robot/way.ts';
@@ -213,12 +213,10 @@ export function ArmGroup({ sticks, hidden, close }: { sticks?: boolean } & Card)
         <div className="g6">
           <Act id="arm-tilt-up" word="Tilt up" />
           {sticks && <Act id="arm-tilt-down" word="Tilt down" />}
-          {sticks && <Act id="arm-roll-left" word="Wrist left" />}
-          {sticks && <Act id="arm-roll-right" word="Wrist right" />}
           {arm('up', 'Up')}
-          {!sticks && <Act id="arm-roll-left" word="Wrist left" />}
+          <Act id="arm-roll-left" word="Wrist left" />
           {arm('out', 'Out')}
-          {!sticks && <Act id="arm-roll-right" word="Wrist right" />}
+          <Act id="arm-roll-right" word="Wrist right" />
           {opens}
           {!sticks && <Act id="arm-tilt-down" word="Tilt down" />}
           {arm('down', 'Down')}
@@ -353,12 +351,15 @@ export function shortcuts(info: RobotInfo) {
 
 /** What the picture does not say by itself: where the camera looks when it is not where the robot walks. */
 export function useCameraNote(): ReactNode {
-  const { info, shape, state } = useApp();
+  const { info, shape, state, controls } = useApp();
   if (!shape) return null;
   const angles = measured(info, state);
+  const body = controls.standsNow();
   const aside = Math.round(looksAside(info, shape, angles) ?? 0);
   const turned = Math.abs(aside) > 15;
   if (!turned && floorInView(info, shape, angles) !== undefined) return null;
+  // over the floor, to take something from it, nobody looks for the way ahead: the note would lie on the thing
+  if (!turned && controls.hand && body && landing(controls.hand, info, shape, angles, body).length) return null;
   const pose = lookDown(info, shape, angles);
   return (
     <>

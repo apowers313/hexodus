@@ -4,7 +4,7 @@
 import type { RobotInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import {
-  aimAt, type Aim, type Angles, type Around, chain, type Hand, handOf, lead, standing, tipOf,
+  aimAt, type Aim, type Angles, type Around, chain, type Hand, handOf, landing, lead, standing, tipOf,
 } from '../robot/hand.ts'; // prettier-ignore
 import {
   dragged, type Eye, firstEye, inSight, looksOther, type Model, modelOf, nearer, type Part, partAt, seenAt, turned,
@@ -59,6 +59,8 @@ export interface Tells {
 const PAST = 0.03; // meters from the tip of the gripper to the handle, so that the handle hides nothing
 const BESIDE = 30; // pixels, at least, from the tip to the middle of the handle: in a small picture 0.03 m is nothing
 const INSIDE = 30; // pixels that the middle of the handle keeps from every edge of the picture
+/** Degrees from the hand's own line to where the handle stands: beside the hand, where there is no room ahead of it. */
+const SIDES = [0, 45, -45, 90, -90, 135, -135, 180];
 const AHEAD = 0.03; // meters that the robot's arm is led along the way, so that it goes round what the way goes round
 const TIRED = 6; // milliseconds of a picture that the arm's way may take to work out
 const SEEN = { little: 0.25, enough: 0.4 }; // of the chosen servo: between them nothing changes, so nothing flickers
@@ -90,8 +92,8 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   ahead.hidden = true; // until the robot is drawn
   const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   lines.setAttribute('class', 'handlines');
-  lines.innerHTML = '<path class="drop"/><path class="tether"/><path class="stem"/>';
-  const [drop, tether, stem] = lines.children;
+  lines.innerHTML = '<path class="drop"/><path class="jaws"/><path class="tether"/><path class="stem"/>';
+  const [drop, jaws, tether, stem] = lines.children;
   host.append(lines);
   const grip = put(host, 'div', 'handgrip');
   grip.setAttribute('role', 'img');
@@ -106,7 +108,11 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   let until = 0; // milliseconds of this page: as long is the movement played
   let hand: Hand | undefined;
   let wide = 0; // as many times as high; 0 before it is known
+  /** the view that fits the robot; `first` is the same, gone back as far as the handle needs just now */
+  let fitted: Eye | undefined;
   let first: Eye | undefined;
+  /** where the handle stands, of SIDES: while the hand is led it stays there */
+  let side = 0;
   let own: Eye | undefined;
   let over: Part | undefined;
   let hidden = false;
@@ -131,22 +137,26 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     const q = led?.q ?? armNow(drawn);
     const tip = outward(model.body, tipOf(hand, q, PAST));
     const [end, far] = [pixels(outward(model.body, tipOf(hand, q)), eye), pixels(tip, eye)];
-    if (!end || !far) return { tip, end, at: far };
+    if (!end || !far) return { tip, end, at: far, way: side, fits: !!far };
     const [dx, dy] = [far[0] - end[0], far[1] - end[1]];
-    const long = Math.hypot(dx, dy);
-    const [ux, uy] = long > 1 ? [dx / long, dy / long] : [0, -1];
-    return { tip, end, at: long < BESIDE ? ([end[0] + ux * BESIDE, end[1] + uy * BESIDE] as const) : far };
+    const ahead = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : -Math.PI / 2;
+    const long = Math.max(BESIDE, Math.hypot(dx, dy));
+    const [w, h] = [stage.clientWidth, stage.clientHeight];
+    const stand = (way: number) => {
+      const a = ahead + (way * Math.PI) / 180;
+      const from = way ? BESIDE : long;
+      const at = [end[0] + Math.cos(a) * from, end[1] + Math.sin(a) * from] as const;
+      return { way, at, room: Math.min(at[0], w - at[0], at[1], h - at[1]) - INSIDE };
+    };
+    // where it stands already it stays until there is no room any more; elsewhere it needs a little more, so it never flickers
+    const spot = led ? stand(side) : SIDES.map(stand).find((s) => s.room >= (s.way === side ? 0 : 4));
+    const { way, at, room } = spot ?? stand(0);
+    return { tip, end, at, way, fits: room >= 0 || w < 4 * INSIDE || h < 4 * INSIDE };
   };
   /** The eye goes back until the handle is whole inside the picture: what cannot be seen cannot be taken. */
   const keepHand = (eye: Eye): Eye => {
     let kept = eye;
-    for (let step = 0; step < 40; step++) {
-      const at = gripAt(kept)?.at;
-      const [w, h] = [stage.clientWidth, stage.clientHeight];
-      if (!at || w < 4 * INSIDE || h < 4 * INSIDE) return kept;
-      if (at[0] >= INSIDE && at[0] <= w - INSIDE && at[1] >= INSIDE && at[1] <= h - INSIDE) return kept;
-      kept = { ...kept, far: kept.far * 1.04 };
-    }
+    for (let step = 0; step < 40 && gripAt(kept)?.fits === false; step++) kept = { ...kept, far: kept.far * 1.04 };
     return kept;
   };
   /** What a pointer means: what it is on, and for a finger the servo beside it. */
@@ -211,6 +221,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     const front = model.floor && !small && seenAt(eye, wide, [FRONT, 0, 0]);
     place(ahead, front && Math.max(...front.map(Math.abs)) < 0.96 ? pixels([FRONT, 0, 0]) : undefined);
     const held = gripAt();
+    if (held) side = held.way;
     const tip = held?.tip;
     place(grip, held?.at);
     grip.classList.toggle('off', !!shows.hand);
@@ -222,12 +233,19 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     lines.style.display = held?.at ? '' : 'none';
     stem?.setAttribute('d', held?.at && held.end ? path([held.end, held.at]) : '');
     if (!led || !tip) {
-      for (const line of [drop, tether]) line?.setAttribute('d', '');
+      for (const line of [drop, jaws, tether]) line?.setAttribute('d', '');
       return;
     }
     // how high the hand is, and where over the floor: the picture alone does not show how far away a thing is
     const ring = Array.from({ length: 25 }, (_, i) => pixels([tip[0] + 0.014 * Math.cos((i * Math.PI) / 12), tip[1] + 0.014 * Math.sin((i * Math.PI) / 12), 0])); // prettier-ignore
     drop?.setAttribute('d', path([pixels(tip), pixels([tip[0], tip[1], 0])]) + path(ring));
+    // and where its open jaws will come down, as in the camera's picture
+    const { body } = led.around;
+    const down = hand && shows.shape ? landing(hand, info, shows.shape, led.q, body) : [];
+    jaws?.setAttribute(
+      'd',
+      down.map((line) => path(line.map((p) => pixels(outward((model as Model).body, p))))).join(''),
+    );
     tether?.setAttribute('d', why ? path([pixels(tip), pixels(led.at)]) : '');
     lines.classList.toggle('barred', !!why);
   };
@@ -303,6 +321,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     if (!model || !wide) return;
     first = firstEye(model, wide);
     if (shows?.small) first = { ...first, far: first.far * 0.9 };
+    fitted = first;
     first = keepHand(first);
   };
 
@@ -313,8 +332,9 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     // the first view fits the robot as it was then, and does not follow a robot that stands up, unless it grows out of it
     const out = !own && first && model && !led && model.parts.some((p) => Math.max(...(seenAt(first as Eye, wide, p.at) ?? [9]).map(Math.abs)) > 1); // prettier-ignore
     if (!first || out) fit();
-    // the arm was moved by something else than the handle: in the first view the handle stays in sight
-    else if (!own && !led) first = keepHand(first);
+    // the arm was moved by something else than the handle: in the first view the handle stays in sight, no farther away than
+    // that needs
+    else if (!own && !led) first = keepHand(fitted ?? first);
     tells.drawn?.(model, eyeNow());
   };
 

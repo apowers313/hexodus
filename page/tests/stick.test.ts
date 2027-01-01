@@ -30,8 +30,10 @@ it('of two things one at a time: the way out of the middle holds until the knob 
   // height begins later than turning
   expect(pushOf(0, -13, 40, { ...split, lock: '' }).push[1]).toBe(0);
   expect(pushOf(13, 0, 40, { ...split, lock: '' }).push[0]).toBeGreaterThan(0);
-  // and so does the gripper
-  expect(pushOf(13, 0, 40, { split: true, least: [0.35, 0.35], lock: '' }).push[0]).toBe(0);
+  // height and gripper on one joystick: both begin late, so that a thumb that drifts while it lifts opens nothing
+  const both = { split: true, least: [0.35, 0.35] as const, lock: '' as const };
+  for (const way of [13, -13]) expect(pushOf(way, 0, 40, both).push).toEqual([0, 0]);
+  expect(pushOf(30, 0, 40, both).push[0]).toBeGreaterThan(0.5);
 });
 
 const room = (size: string, more: Partial<Room> = {}): Room => {

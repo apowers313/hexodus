@@ -108,6 +108,10 @@
 .handlines .stem {
   stroke-width: 2px;
 }
+.handlines .jaws {
+  stroke: #ffbf00;
+  stroke-width: 3px;
+}
 .handlines.barred .tether {
   stroke: #ffbf00;
   stroke-width: 3px;

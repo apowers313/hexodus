@@ -721,8 +721,9 @@ While the robot can be driven, nothing lies over the middle of the picture.
 button stays in its corner; that of the map keeps the distance of the nearest thing.
 
 - Three icons stand in the title: a frame in a frame resizes, one arrow toward the other side moves, a cross closes. The lower inner
-  corner resizes too, and the title can be dragged. The title is cut before an icon is.
-- When the other corner is taken and has no room for two, the panels change places.
+  corner resizes too, and the title can be dragged. All three are there at every width: the title is cut before an icon is, and under a finger no panel
+  is narrower than 148. A size that would be as wide as the present one is passed over.
+- When the other corner is taken and has no room for two, the panels change places, and the one that was moved stays in sight.
 - On a phone both start closed, and upright one shows at a time. While a group is open on a phone held sideways they wait.
 - A panel never shares a pixel with a joystick or its name, and ends 8 above whatever takes a touch.
 - Without a connection both are dimmed, and their titles say how old they are.
@@ -740,6 +741,7 @@ finger landed.
   not for 1.8 s. When the order is not known either, the part is left out.
 - Dragging turns it. A tap does nothing, so a stray thumb never leaves Home; "Servos" in the title does. In a panel of 200 or wider
   the round handle leads the hand, as on Servos.
+- Why the hand goes no farther lies over the upper edge of the drawing, so the robot keeps its size.
 - It never turns by itself and does not glide. Its program is fetched when the panel is open, and it draws only when something changed. When the browser
   has no WebGL or the file does not arrive, one sentence says so in the panel.
 
@@ -814,7 +816,7 @@ On for 1 h 12 min                            | Nothing in control 60 s    Lies d
 ### 9.3 The controls of Home
 
 **The joysticks** are shown first. The large pair moves the robot, the small pair above it the arm. One rule holds for both:
-the left one moves across the floor, the right one in height and about its own axis.
+the left one moves across the floor, the right one in height, and turns the robot or works the gripper.
 
 | Joystick | Up, down | Left, right |
 |---|---|---|
@@ -826,11 +828,16 @@ the left one moves across the floor, the right one in height and about its own a
 - The middle is where the thumb lands, and the ring is drawn there. So a touch alone moves nothing, and within 11 pixels
   nothing does: a thumb rolls as it settles. Pushed farther is faster, up to the chosen speed.
 - The two at the right do one of their two things at a time: the way that the knob leaves the middle holds until it is back.
+- **To take something from the floor**: "Reach down" (key =) brings the hand over the floor ahead and opens the gripper on the way,
+  unless it holds something; then the left small joystick brings it over the thing, and the right one lowers it, closes it and lifts. Two amber lines in the camera picture show where the
+  jaws will come down; the group "Arm" closes by itself, and sideways the picture moves up until it ends above the
+  rows, so that nothing covers them. Led down, the hand keeps its direction
+  until the floor stops it. The arm turns aside no faster than the hand moves out and in.
+- The gripper moves while its joystick is pushed, and may do so while the arm is on its way. An arm without a gripper has
+  the turn of its wrist on that joystick.
 - A finger stays with the joystick it began in, wherever it slides. Four fingers move four joysticks at once.
 - Where four do not fit, as on a phone held sideways under a line of warning, the small pair gives way, and the group "Arm"
   has all its buttons. While a joystick is held nothing is laid out anew.
-- To take something from the floor: **Reach down** (key =) brings the open gripper over the floor in front of the robot. The left small
-  joystick brings it over the thing, the right one lowers it, closes it and lifts.
 - While the robot cannot be driven the joysticks are away. One that is still held afterward does nothing until it is pushed anew.
 
 **The rows** stay in every state: the switch "Lying / Standing" and the speed; "Take photo", "Record video", and "More". The choice "Joysticks" or
@@ -961,7 +968,8 @@ the keys of the arm are on Home.
 - **Nothing lies over the robot but the handle of its hand.** The buttons for the view stand under it. "?" tells what the picture leaves
   out. Under a finger, sideways turns the robot and up and down scrolls the screen.
 - **The handle leads the hand.** The arm follows at its own speed by its own reckoning of the joints; a see-through arm shows where it
-  goes. Seen from the side the hand moves in an upright plane, from above in a level one. Letting go stops it. At a limit, near the
+  goes, and two lines show where the open jaws would come down. Seen from the side the hand moves in an upright plane, from above
+  in a level one. Letting go stops it. At a limit, near the
   robot's own body, or while the robot may not be moved, the sentence under the picture says why.
 - **The tables show one kind of value at a time**, with its unit once, in the head. Every cell is a button. A temperature fills its cell
   with its color; a servo over a limit has a sign, too. Timeouts are the answers that did not come since the robot was switched on.
@@ -1292,8 +1300,8 @@ Two slides, plus the driving, without leaving the screen.
 
 **5. Move the arm and pick something up.**
 1. Home, robot standing. Walk up to the thing and click "Reach down": the arm goes over the floor in front of the robot, with the gripper open.
-2. Lower the hand with H until it says "The hand is at the floor". The camera shows it.
-3. Click "Close gripper". It ends closed, or when it no longer follows: "Holds something".
+2. Bring the two lines in the camera picture over the thing, and lower the hand (H, or the right small joystick down) until it says "The hand is at the floor".
+3. Click "Close gripper", or push that joystick to the right. It ends closed, or when it no longer follows: "Holds something".
 4. Click "Fold".
 
 **6. Take a picture, record a video, keep a recording, fetch them later** (recordings: step 2).

@@ -1,6 +1,8 @@
 // Every control follows its own finger. Only Chromium lets a test put two fingers on the glass at once.
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { Block } from '../fake/block.ts';
 import type { FakeServer } from '../fake/server.ts';
+import { poseNow } from '../src/robot/moves.ts';
 import { expect, hide, keepStanding, middle, test, clearable } from './setup.ts';
 
 type Point = [x: number, y: number];
@@ -452,15 +454,98 @@ test.describe('four joysticks', () => {
     }
     const turned = await push('turn', 50, 45);
     expect(turned.every((w) => walks(w) && !w.pose)).toBe(true);
-    const wrist = () => joint(server, 'limb_roll');
-    const [from, before] = [wrist(), arm(server)];
-    await push('lift', 30, 26);
-    expect(wrist()).toBeCloseTo(from, 2);
+    const [from, before] = [joint(server, 'gripper'), arm(server)];
+    await push('lift', 30, 26); // up, and the thumb drifts: the gripper stays as it is
+    expect(joint(server, 'gripper')).toBeCloseTo(from, 2);
     expect(arm(server)).not.toEqual(before);
+    await push('lift', -60, 26);
+    expect(joint(server, 'gripper')).toBeGreaterThan(from + 0.03); // to the left opens, as fast as it is pushed
     const yaw = joint(server, 'limb_yaw');
     expect((await push('reach', -90, 26)).some(walks)).toBe(false);
     expect(joint(server, 'limb_yaw')).toBeGreaterThan(yaw + 0.01); // to the left
   }); // prettier-ignore
+
+  for (const [width, height] of [[844, 390], [390, 844], [1440, 900]] as const)
+    test(`at ${width} x ${height} the thumbs take a block from the floor, ahead and to the side`, async ({ page, server }) => {
+      await page.setViewportSize({ width, height });
+      const sticks = page.locator('.stick').filter({ visible: true });
+      await expect(sticks).toHaveCount(4);
+      const { robot } = server;
+      /** a thumb goes down on a joystick, pushes it, and lets go when that is so */
+      const thumb = async (stick: StickName, deg: number, far: number, until: () => boolean, says = '') => {
+        const at = await center(page, stick);
+        await finger.down(1, at);
+        await finger.move(1, toward(at, deg, far));
+        await expect.poll(until, { intervals: [20], message: `${stick} ${deg}` }).toBe(true);
+        if (says) await expect(page.getByText(says).filter({ visible: true }).first()).toBeVisible();
+        await finger.lift(1);
+        await expect(heldSticks(page)).toHaveCount(0);
+      };
+      const tap = async (button: Locator) => {
+        const box = await button.boundingBox();
+        if (!box) throw new Error('no button');
+        await finger.tap(1, [box.x + box.width / 2, box.y + box.height / 2]);
+      };
+      const reachDown = async () => {
+        const button = page.getByRole('button', { name: 'Reach down', exact: true });
+        const opener = page.locator('.opener', { hasText: 'Arm' });
+        if (width < 1000 && !(await button.isVisible())) {
+          await expect(opener).not.toHaveAttribute('aria-disabled');
+          await tap(opener);
+        }
+        await tap(button);
+        await expect.poll(() => poseNow(robot.info, robot.state())).toBe('reach_down');
+        await expect(page.locator('.going')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Close arm' })).toBeHidden(); // its group gave way to the floor
+        await expect(page.locator('[data-path=jaws]')).toBeVisible(); // where the jaws will come down
+        await expect(page.locator('.vnote')).toHaveCount(0); // and no note lies on the thing
+      };
+      const takes = async () => {
+        const low = () => robot.seat('gripper_tip')?.at[2] ?? 0;
+        let [was, same] = [9, 0];
+        await thumb('lift', 180, 26, () => {
+          same = Math.abs(low() - was) < 0.001 ? same + 1 : 0;
+          was = low();
+          return same > 30 && low() + robot.stand.height < 0.045; // by itself it stops over the floor
+        }, 'The hand is at the floor');
+        await thumb('lift', 90, 26, () => robot.gripped);
+        await thumb('lift', 0, 26, () => (robot.blocks[0]?.place.at[2] ?? 0) > 0.1);
+        expect(robot.gripped).toBe(true);
+      };
+      /** how far the block lies from the point between the jaws, in the robot's directions */
+      const off = () => {
+        const [x = 0, y = 0] = robot.seat('gripper_tip')?.at ?? [];
+        const [to = 0, ahead = 0] = robot.blocks[0]?.place.at ?? [];
+        return { ahead: ahead - robot.stand.y - x, left: robot.stand.x - to - y };
+      };
+      /** the small left joystick brings the jaws over the block, one way after the other, and back if they went too far */
+      const over = async () => {
+        const next = () => (['left', 'ahead'] as const).find((way) => Math.abs(off()[way]) > 0.004);
+        for (let way = next(); way; way = next()) {
+          const on = way;
+          const from = Math.sign(off()[on]);
+          await thumb('reach', on === 'left' ? -90 * from : 90 - 90 * from, 22, () => off()[on] * from < 0.003);
+          await still(server);
+        }
+      };
+      robot.blocks = [new Block(0, 0.25)];
+      await reachDown();
+      await over();
+      await takes();
+      await finger.tap(1, await middle(page, 'Stop'));
+      await expect.poll(() => robot.status).toBe('stopped');
+      await clearable(page);
+      await finger.tap(1, await middle(page, 'Clear stop'));
+      await expect(sticks).toHaveCount(4);
+      // 20 cm ahead of the robot and 12 cm to its left: the arm does not get there, the robot steps aside
+      const { x, y } = robot.stand;
+      robot.blocks = [new Block(x - 0.12, y + 0.2)];
+      await reachDown();
+      await thumb('walk', -90, 42, () => robot.stand.x < x - 0.105);
+      await still(server);
+      await over();
+      await takes();
+    }); // prettier-ignore
 
   test('where four do not fit the small pair gives way, and the Arm group does its work', async ({ page }) => {
     const moves = page.locator('.group[aria-label=Arm] [data-act]').filter({ visible: true });

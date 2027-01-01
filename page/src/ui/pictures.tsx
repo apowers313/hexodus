@@ -1,9 +1,11 @@
 // The live pictures of the camera: color and depth. The lidar's is in map.tsx. An old picture never passes for a live one.
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RobotInfo } from '../contract/http.ts';
+import type { Lens } from '../contract/sensors.out.ts';
+import { landing } from '../robot/hand.ts';
 import { measured } from '../robot/moves.ts';
 import { depthAt, type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
-import { inward, place, type Shape, type Vec } from '../robot/shape.ts';
+import { inward, place, type Shape, type Turn, type Vec } from '../robot/shape.ts';
 import { placesOf, type Way } from '../robot/way.ts';
 import { blind, whyNothing } from '../robot/words.ts';
 import { type App, useApp } from './app.ts';
@@ -34,6 +36,32 @@ export const scannerOf = (info: RobotInfo) => info.sensors.find((s) => s.kinds.i
 export const front = (info: RobotInfo) => Math.max(0, ...info.outline.map(([x]) => x));
 const LANE = 0.13; // meters from the middle of the way to each of its lines
 
+/** Where the camera sees a point of the body's axes, as a path has it; nothing for one that is nearer than `near`. */
+function seenAt(eye: { at: Vec; turn: Turn }, lens: Lens, point: Vec, near: number): string[] {
+  const v = inward(eye, point);
+  return v[2] < near
+    ? []
+    : [`${((lens.fx * v[0]) / v[2] + lens.cx).toFixed(1)} ${((lens.fy * v[1]) / v[2] + lens.cy).toFixed(1)}`];
+}
+/** Where the open jaws will come down, while the hand points at the floor. */
+function Landing({ lens, frame }: { lens: Lens; frame: string }) {
+  const { info, shape, state, controls } = useApp();
+  const body = controls.standsNow();
+  const eye = shape && place(shape, measured(info, state)).get(frame);
+  if (!shape || !controls.hand || !body || !eye) return null;
+  const lines = landing(controls.hand, info, shape, measured(info, state), body).map((line) =>
+    line.flatMap((p) => seenAt(eye, lens, p, 0.02)),
+  );
+  if (!lines.length || lines.some((line) => line.length < 2)) return null;
+  const d = lines.map((line) => `M${line.join('L')}`).join('');
+  return (
+    <g data-path="jaws">
+      <path className="under" d={d} />
+      <path d={d} />
+    </g>
+  );
+}
+
 /** The way of the robot's front on the floor as the camera sees it, from the lens, the arm and the height of the body. */
 function FloorWay({
   way,
@@ -55,12 +83,7 @@ function FloorWay({
   const eye = places.get(frame);
   if (!lens || !eye || way[0] <= 0) return null;
   const floor = Math.min(...[...places.values()].map((p) => p.at[2]));
-  const pixel = (right: number, ahead: number): string[] => {
-    const v: Vec = inward(eye, [ahead, -right, floor]);
-    return v[2] < 0.12
-      ? []
-      : [`${((lens.fx * v[0]) / v[2] + lens.cx).toFixed(1)} ${((lens.fy * v[1]) / v[2] + lens.cy).toFixed(1)}`];
-  };
+  const pixel = (right: number, ahead: number) => seenAt(eye, lens, [ahead, -right, floor], 0.12);
   const nose = front(info);
   const side = (s: number) =>
     placesOf(way).flatMap(([x, y, a]) =>
@@ -149,6 +172,7 @@ export function CameraPicture({
                 frame={camera.frame}
               />
             )}
+            {health === 'live' && part?.lens && camera && <Landing lens={part.lens} frame={camera.frame} />}
             <path className="aim" d={`M${w / 2} ${h / 2 - w / 46}v${w / 23}M${w / 2 - w / 46} ${h / 2}h${w / 23}`} />
           </svg>
         </>
