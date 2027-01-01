@@ -35,7 +35,7 @@ namespace {
 using namespace simulated_time;
 namespace fs = std::filesystem;
 
-constexpr Nanoseconds kHang = 3600 * kSecond;  // real: far more than any test computes without waiting once
+constexpr Nanoseconds kTell = 600 * kSecond;  // real
 
 Nanoseconds real_time(clockid_t which) {
   timespec time{};
@@ -363,10 +363,10 @@ int main(int argc, char** argv) {
       continue;
     }
     nap(std::min(1'000'000, 10'000 * (1 + idle++ / 8)));
-    if (real_time(CLOCK_MONOTONIC) - moved > kHang) {
-      std::cerr << "simulated time: it has stood still for an hour, because somebody works or waits for ever:\n";
+    if (real_time(CLOCK_MONOTONIC) - moved > kTell) {
+      std::cerr
+          << "simulated time: it has stood still for ten minutes, because somebody works, or all wait for ever:\n";
       conductor.tell();
-      ::kill(child, SIGKILL);
       moved = real_time(CLOCK_MONOTONIC);
     }
   }
