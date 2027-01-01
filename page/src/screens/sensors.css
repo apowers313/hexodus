@@ -2,7 +2,7 @@
 .sensors {
   padding: 12px;
 }
-.sensors > .headrow > .way {
+.sensors .headrow > .way {
   display: none;
   margin-left: auto;
 }
@@ -31,7 +31,7 @@
   .sensors {
     padding: 8px;
   }
-  .sensors > .headrow > .way {
+  .sensors .headrow > .way {
     display: inline-flex;
   }
   .sgroups {

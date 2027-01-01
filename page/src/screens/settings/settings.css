@@ -92,7 +92,7 @@ details.box > p {
 .box > .intro {
   padding: 8px;
 }
-.box > h3,
+.settings .box > h3,
 .key > h3 {
   padding: 6px 8px 0;
   color: var(--ink);

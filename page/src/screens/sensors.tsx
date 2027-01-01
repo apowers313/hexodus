@@ -38,60 +38,62 @@ export function Sensors({ computer }: { computer: boolean }) {
   const axis = (k: number) => ({ head: 'XYZ'.charAt(k), number: true, of: (r: { at: number[] | undefined }) => r.at?.[k]?.toFixed(1) }); // prettier-ignore
   return (
     <div className="sensors" ref={page}>
-      <div className="headrow">
-        <h1>Sensors</h1>
-        <button type="button" className="way" onClick={toComputer}>
-          Computer
-          <i className="chev down" />
-        </button>
-      </div>
       <div className="sgroups">
-        <div className="own">
-          {info.battery && (
+        <div>
+          <div className="headrow">
+            <h1>Sensors</h1>
+            <button type="button" className="way" onClick={toComputer}>
+              Computer
+              <i className="chev down" />
+            </button>
+          </div>
+          <div className="own">
+            {info.battery && (
+              <section className="box">
+                <h2>Battery</h2>
+                <Facts list={[
+                  ['Charge', charge !== undefined && <span className="charge" key=""><Bar share={charge / 100} />{charge}%</span>],
+                  ['Voltage', volts !== undefined && `${volts.toFixed(1)} V`],
+                  ['Lowest, last 60 s', m?.battery_lowest !== undefined && `${m.battery_lowest.toFixed(1)} V`],
+                ]} />
+              </section>
+            )}
             <section className="box">
-              <h2>Battery</h2>
+              <h2>IMU tilt</h2>
               <Facts list={[
-                ['Charge', charge !== undefined && <span className="charge" key=""><Bar share={charge / 100} />{charge}%</span>],
-                ['Voltage', volts !== undefined && `${volts.toFixed(1)} V`],
-                ['Lowest, last 60 s', m?.battery_lowest !== undefined && `${m.battery_lowest.toFixed(1)} V`],
+                ['Forward', body?.tilt && `${deg(body.tilt[1])} deg`],
+                ['Right', body?.tilt && `${deg(body.tilt[0])} deg`],
               ]} />
             </section>
-          )}
-          <section className="box">
-            <h2>IMU tilt</h2>
-            <Facts list={[
-              ['Forward', body?.tilt && `${deg(body.tilt[1])} deg`],
-              ['Right', body?.tilt && `${deg(body.tilt[0])} deg`],
-            ]} />
-          </section>
-          <section className="box">
-            <h2>IMU motion</h2>
-            <Table label="IMU motion" keyOf={(r) => r.name} columns={[{ head: '', of: (r) => r.name }, axis(0), axis(1), axis(2)]}
-              rows={[
-                { name: 'Turning (deg/s)', at: motion?.slice(1, 4).map((v) => (v * 180) / Math.PI) },
-                { name: 'Acceleration (m/s2)', at: motion?.slice(4, 7) },
-              ]} />
-          </section>
-          {sensors.length > 0 && (
             <section className="box">
-              <h2>Sensor data</h2>
-              <Table label="Sensor data" keyOf={(r) => r.key} rows={sensors} columns={[
-                { head: 'Sensor', of: (r) => r.name },
-                { head: 'Rate (Hz)', number: true, of: (r) => r.rate },
-                { head: 'Last reading', of: (r) => (r.odd ? <Mark level="caution" word={r.last} /> : r.last) },
-                { head: 'Reconnects', number: true, of: (r) => r.reconnects },
-              ]} />
-              {m?.usb_again !== undefined && <Facts list={[['USB reconnects', String(m.usb_again)]]} />}
+              <h2>IMU motion</h2>
+              <Table label="IMU motion" keyOf={(r) => r.name} columns={[{ head: '', of: (r) => r.name }, axis(0), axis(1), axis(2)]}
+                rows={[
+                  { name: 'Turning (deg/s)', at: motion?.slice(1, 4).map((v) => (v * 180) / Math.PI) },
+                  { name: 'Acceleration (m/s2)', at: motion?.slice(4, 7) },
+                ]} />
             </section>
-          )}
-          {otherSensors(info).map((s) => <LinkRow key={s.name} label={s.title} to={`/sensors/${s.name}`} />)}
-          <section className="box">
-            <h2>Gamepad</h2>
-            <Facts list={pad
-              ? [['State', 'Connected, display only'], ['Axes', pad.axes.map((a) => a.toFixed(1)).join(', ')],
-                ['Buttons pressed', pad.buttons.flatMap((on, i) => (on ? [i + 1] : [])).join(', ') || 'None']]
-              : [['State', body && 'Not connected']]} />
-          </section>
+            {sensors.length > 0 && (
+              <section className="box">
+                <h2>Sensor data</h2>
+                <Table label="Sensor data" keyOf={(r) => r.key} rows={sensors} columns={[
+                  { head: 'Sensor', of: (r) => r.name },
+                  { head: 'Rate (Hz)', number: true, of: (r) => r.rate },
+                  { head: 'Last reading', of: (r) => (r.odd ? <Mark level="caution" word={r.last} /> : r.last) },
+                  { head: 'Reconnects', number: true, of: (r) => r.reconnects },
+                ]} />
+                {m?.usb_again !== undefined && <Facts list={[['USB reconnects', String(m.usb_again)]]} />}
+              </section>
+            )}
+            {otherSensors(info).map((s) => <LinkRow key={s.name} label={s.title} to={`/sensors/${s.name}`} />)}
+            <section className="box">
+              <h2>Gamepad</h2>
+              <Facts list={pad
+                ? [['State', 'Connected, display only'], ['Axes', pad.axes.map((a) => a.toFixed(1)).join(', ')],
+                  ['Buttons pressed', pad.buttons.flatMap((on, i) => (on ? [i + 1] : [])).join(', ') || 'None']]
+                : [['State', body && 'Not connected']]} />
+            </section>
+          </div>
         </div>
         <Computer m={m} wrong={blind(view) ? 'No data' : m ? '' : wrong} />
       </div>

@@ -1221,7 +1221,7 @@ One screen. Purpose: what the robot measures of itself, whether its computer is 
 ---------------------------------------------------------------------------------------------
 ```
 
-- **Computer is a section, not a tab and not an entry of the menu.** From 1000 wide it stands beside the sensors. Narrower it follows them,
+- **Computer is a section, not a tab and not an entry of the menu.** From 1000 wide it stands beside the sensors, its title on the line of theirs and the first cards of both at one height. Narrower it follows them,
   and "Computer" in the title row brings it to the top. `/computer` opens the screen there.
 - All of its tables are always open. The lidar sends one scan a second meanwhile; the camera rests, and its row says "Not in use".
 - Each of the four meters is a button, with the sign that says so: its explanation says what is normal. Its line shows the last
