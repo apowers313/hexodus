@@ -41,7 +41,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Stop at each phase of a step, the safety program ended in the middle of a step, and an orderly lie-down of a warm robot: write the steps, then try them on the stand and on a soft floor.
 - Walk as far and as straight as ordered. Measured with the lidar on 2026-12-31: on carpet the robot comes 73 to 75 % of the way forward, about 50 % sideways, and turns 77 %; on tiles 86 to 93 %. It also drifts to the left.
   - Hold the heading with the motion sensor, and measure the way with the lidar instead of counting steps.
-  - Lift the feet higher when walking sideways: 12 mm today against 25 mm of the named gaits. Compare on carpet first.
+  - Walk 0.3 m to the left at 0.04 m/s on the same carpet: the feet now lift 25 mm in place of 12. If brushing the pile is the cause, the robot comes about three quarters of the way in place of half.
 - The camera dropped off its USB cable twice on 2026-12-31 while the robot was handled, never while it walked. Look at plug and cable.
 
 ## Documentation before the first public release

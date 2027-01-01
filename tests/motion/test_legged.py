@@ -376,8 +376,11 @@ def test_a_plan_costs_the_same_however_long_the_robot_walks() -> None:
         if i % 2300 < 100:  # the first hundred plans, and a hundred after 77 seconds
             costs.append(work(lambda i=i: plan(i % 2300)))
         test.use(plan(i % 2300).first, LastPlan("first"))
-    first, last = np.array(costs[1:100]).max(0), np.array(costs[100:]).max(0)  # without the very first: it sets up
-    assert (last <= 1.1 * first).all(), f"lines and bytes of the dearest plan: {first} at first, {last} later"
+    costs = costs[1:]  # without the very first: it sets up
+    first, last = (np.quantile(part, 0.9, axis=0) for part in (costs[:99], costs[99:]))
+    assert (last <= 1.1 * first).all(), f"lines and bytes of nine in ten plans: {first} at first, {last} later"
+    # The dearest is one for which the first way to go on breaks a rule: then it tries others, three at most.
+    assert max(lines for lines, _ in costs) < 3.3 * first[0]
 
 
 def test_a_robot_without_six_such_legs_is_refused() -> None:

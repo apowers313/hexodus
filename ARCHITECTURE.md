@@ -1445,7 +1445,7 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
   | `ripple` | two | 0.08, 0.05, 0.35 |
   | `tripod` | three | 0.15, 0.10, 0.5 |
 
-  Without a name it is the steadiest that does the speed. To the side that costs height: at 0.03 m/s the robot then lifts its feet 12 mm, with `ripple` or `tripod` 25 mm (calculated). So on carpet one of these may walk farther; nobody has tried it on a robot.
+  Without a name it is the steadiest that does the speed and lifts the feet 25 mm, or else as high as the legs can. To the side that needs more feet in the air than ahead: two at 0.04 m/s (calculated). Before, the robot lifted them only 12 mm there, and came about half of its way on a carpet, against three quarters ahead (measured 2026-12-31). The higher lift is tried in the simulator alone. Above 0.06 m/s to the side and 0.1 m/s ahead the knees are too slow for 25 mm.
   **Changing the gait needs no waiting for a phase**: the share of the step that a foot is in the air runs from one gait to the other within a second, and every member on the way keeps three feet or more on the floor. Tests change it at every moment of a step.
 
   **Two numbers that nobody has measured hold it at 0.15 m/s** (calculated): the speed of a leg servo, 3.3 rad/s, of which the gait uses 85 % in the air, and the range of the hips, 0.6 rad to each side, of which the way of the body in an ending must stay free. A higher `max_speed` alone makes it slower,
