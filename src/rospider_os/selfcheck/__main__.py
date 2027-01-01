@@ -1,6 +1,6 @@
 """The self-check in small steps, for its first trials on a robot:
 
-    python -m rospider_os.selfcheck --joints lf_lower --touches 1 --past 3
+    python -m rospider_os.selfcheck --joints NAMES --touches 1 --past 3
 
 Only the named joints move, with fewer touches and with targets no farther past a drawn end than so many degrees. It
 says where each of them ended and the lowest voltage, and stores nothing. Ctrl-C ends it in order: the robot lies down.
