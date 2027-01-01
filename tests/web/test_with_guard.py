@@ -14,7 +14,7 @@ from tests.web.fakes import ASSISTANT, until
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
-from patience import HANG
+from patience import HANG, passed
 from rospider_os import clock, paths
 from rospider_os.messages import Refusal
 from rospider_os.messages.guard import WebHello
@@ -141,11 +141,11 @@ async def test_stand_walk_stop_turn_off_and_calibrate(robot: Simulation) -> None
     page = Page(robot)
     live = await page.open("Desktop")
     await _stand(live)
-    start = clock.now()
-    while clock.now() - start < 1.5:
+    over = passed(live, 1.5)
+    while not over():
         answer = await live.ask("wish", lease=live.lease, velocity=[0.05, 0.0, 0.0])
         assert answer["ok"] and answer["velocity"][0] == pytest.approx(0.05), answer
-        await asyncio.sleep(0.05)
+        await until(passed(live, 0.05))
     assert live.state["status"] == "moving" and live.state["moved"][0] > 0.02
     assert (await page.http.post("stop", json={"reason": "stop_button"})).status_code == 204
     live.lease = ""
@@ -192,7 +192,7 @@ async def test_a_page_that_vanishes_in_mid_walk_loses_control(robot: Simulation)
     await _stand(driver)
     for _ in range(20):
         await driver.ask("wish", lease=driver.lease, velocity=[0.05, 0.0, 0.0])
-        await asyncio.sleep(0.05)
+        await until(passed(driver, 0.05))
     assert watcher.state["status"] == "moving"
     driver._socket.transport.abort()  # pyright: ignore[reportPrivateUsage]
     await until(lambda: "holder" not in watcher.state and watcher.state["status"] == "watching")
@@ -278,11 +278,10 @@ async def test_the_guard_restarts(robot: Simulation) -> None:
     await until(lambda: live.last.get("error") == "guard_silent")
     await live.close()
 
-    async with asyncio.timeout(HANG):
-        while True:
-            if (await page.http.get("state")).status_code == 200:
-                break
-            await asyncio.sleep(0.1)
+    async def back() -> bool:
+        return (await page.http.get("state")).status_code == 200
+
+    await until(back)
     again = await page.open("Desktop")
     assert again.state["t"] == "state"
     await again.close()

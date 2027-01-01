@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from patience import HANG, happens, until
 from rospider_os.messages import Refusal
 from rospider_os.messages.sensors import SensorItem, SensorRequest
 from rospider_os.robotfile import load_robot
@@ -26,22 +27,20 @@ SMALL = Path(__file__).parents[1] / "robots/small/robot.toml"
 
 def _ask(socket: Path, **want: str) -> tuple[SensorItem, list[bytes]]:
     async def ask() -> tuple[SensorItem, list[bytes]]:
-        for _ in range(200):
-            try:
-                reader = await SensorReader.connect(socket)
-                break
-            except OSError:
-                await asyncio.sleep(0.05)
-        else:
-            raise AssertionError(f"{socket} did not appear")
+        async def connected() -> SensorReader | None:
+            with contextlib.suppress(OSError):
+                return await SensorReader.connect(socket)
+            return None
+
+        async def answered() -> tuple[SensorItem, list[bytes]] | None:
+            with contextlib.suppress(Refusal):  # the sensor starts
+                answer = await reader.ask(SensorRequest.model_validate({"want": want, "wait_ms": 1000}))
+                return answer.item, answer.data
+            return None
+
+        reader = await happens(connected)
         try:
-            for _ in range(50):
-                try:
-                    answer = await reader.ask(SensorRequest.model_validate({"want": want, "wait_ms": 1000}))
-                    return answer.item, answer.data
-                except Refusal:  # the sensor starts
-                    await asyncio.sleep(0.1)
-            raise AssertionError(f"{socket} has no data")
+            return await happens(answered)
         finally:
             await reader.close()
 
@@ -70,8 +69,7 @@ def test_sensors_arrive_through_their_programs(compiled: bool) -> None:
         folder, first = robot.folder, robot.programs["lidar"].pid
         assert first
         robot.kill("lidar")
-        time.sleep(1.0)
-        assert robot.programs["lidar"].pid not in (None, first)
+        until(lambda: robot.programs["lidar"].pid not in (None, first))
         _ask(robot.run / "sensors/lidar/lidar.sock", scan="raw")
         second = robot.programs["lidar"].pid
     assert not folder.exists()
@@ -94,7 +92,7 @@ def test_no_other_simulator_takes_a_port_before_the_web_program_listens() -> Non
         web = network_listener(*address, Door())
         with contextlib.closing(web):
             web.listen()
-            socket.create_connection(address, timeout=1).close()
+            socket.create_connection(address, timeout=HANG).close()
 
 
 def test_a_test_that_breaks_a_rule_fails(tmp_path: Path) -> None:

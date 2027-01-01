@@ -247,9 +247,10 @@ HERE = {"Host": "127.0.0.1", "Origin": "http://127.0.0.1"}
 
 
 async def _wait(port: int, *, open_: bool = True) -> None:
-    async with asyncio.timeout(HANG):
-        while await _reached(port) != open_:  # noqa: ASYNC110  (the other side is a socket, not an event)
-            await asyncio.sleep(0.02)
+    async def so() -> bool:
+        return await _reached(port) == open_
+
+    await until(so)
 
 
 async def test_password_and_wifi_on_the_robots_own_wifi(host: Host, page: Page, plain: int) -> None:

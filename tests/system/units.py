@@ -15,8 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Self
 
@@ -24,7 +23,7 @@ import httpx
 import pytest
 from websockets.sync.client import ClientConnection, unix_connect
 
-from patience import HANG
+from patience import HANG, until
 from rospider_os import paths, robotfile, settings
 from rospider_os.paths import TREE
 from rospider_os.sim.hardware import Hardware
@@ -231,7 +230,7 @@ class Computer:
             program = subprocess.Popen(command, env=env, stdin=stdin, stdout=output, stderr=log)
         self.started[unit] = program
         if wait:
-            until(lambda: self.ready > before or program.poll() is not None, f"{unit} is not ready")
+            until(lambda: self.ready > before or program.poll() is not None, lambda: f"{unit} is not ready")
             assert program.poll() is None, self.log(unit)
         return program
 
@@ -274,7 +273,7 @@ class Computer:
             live.send('{"t":"hello","v":1}')
             seen, sent, lease = 0, False, ""
             while True:
-                message: dict[str, Any] = json.loads(live.recv(10))
+                message: dict[str, Any] = json.loads(live.recv(HANG))
                 seen = max(seen, message.get("round", 0))
                 known = message["t"] == "state" and (message["status"], message["supply"]) == ("watching", "on")
                 if known and not sent:
@@ -315,10 +314,3 @@ def computer() -> Iterator[Computer]:
             yield found
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-
-
-def until(true: Callable[[], object], what: str = "it did not happen") -> None:
-    end = time.monotonic() + HANG
-    while not true():
-        assert time.monotonic() < end, what
-        time.sleep(0.02)

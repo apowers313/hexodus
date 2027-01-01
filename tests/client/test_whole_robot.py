@@ -8,7 +8,6 @@ import json
 import re
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import AsyncGenerator, Iterator
 from pathlib import Path
@@ -20,7 +19,7 @@ from websockets.asyncio.client import connect
 
 from hexodus import ConnectionLost, HeldByOther, OutOfLimits, Robot, Stopped
 from mcp import Client
-from patience import HANG, until
+from patience import HANG, meanwhile, pause, until
 from rospider_os import paths
 from rospider_os.mcp.tools import make_server
 from rospider_os.sim import Simulation
@@ -67,7 +66,7 @@ def test_example(sim: Simulation, tmp_path: Path, name: str) -> None:
 def test_a_program_records_a_video(sim: Simulation, tmp_path: Path) -> None:
     with Robot() as robot:
         begun, name = time.monotonic(), robot.record_video(seconds=20)
-        time.sleep(3)
+        pause(sim.witness, 3)
         robot.end_video()
         [video] = robot.media()
         assert (video.name, video.kind) == (name, "video")
@@ -116,11 +115,14 @@ def test_a_program_drives(sim: Simulation) -> None:
         assert robot.lidar.scan().ranges.size
         with Robot() as second, pytest.raises(HeldByOther):
             second.control("another")
-        stopping = threading.Timer(0.5, lambda: robot.stop("enough"))
-        stopping.start()
-        with pytest.raises(Stopped) as stopped:
+
+        def soon() -> None:
+            until(lambda: sim.witness.state["status"] == "moving")
+            pause(sim.witness, 0.5)
+            robot.stop("enough")
+
+        with meanwhile(soon), pytest.raises(Stopped) as stopped:
             c.walk(forward=0.1, seconds=10)
-        stopping.join()  # its answer may come after the walk has ended
         assert stopped.value.reason == "enough"
     with Robot() as robot, pytest.raises(Stopped):
         robot.control("again")
@@ -130,13 +132,13 @@ def test_one_program_right_after_another(sim: Simulation) -> None:
     """After a walk the limb may fall for a while when the servos let go. The simulated board fails the run when the
     next program's arming pulls it back."""
     with Robot() as robot:
-        for pause in (0.12, 0.2, 0.0):  # seconds, as the start of a program takes
+        for seconds in (0.12, 0.2, 0.0):  # as the start of a program takes
             with robot.control("walk") as c:
                 c.arm()
                 c.stand()
                 c.walk(forward=0.1, seconds=5)
                 c.lie_down()
-            time.sleep(pause)
+            pause(sim.witness, seconds)
 
 
 def test_a_guard_that_dies(sim: Simulation) -> None:

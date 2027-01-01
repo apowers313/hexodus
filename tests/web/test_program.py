@@ -13,7 +13,7 @@ import ssl
 import struct
 import subprocess
 import sys
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterator
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
@@ -39,14 +39,28 @@ from rospider_os.web.robot import robot_name
 MOST = 10  # connections in the test of HTTPS
 
 
+@pytest.fixture(autouse=True)
+def held() -> Iterator[None]:
+    yield
+    while HELD:
+        HELD.pop().close()
+
+
+HELD: list[socket.socket] = []
+
+
 def _free_port() -> int:
+    """It stays ours until the end of the test: others that run at the same time look for one as well."""
     for port in range(9700, 10000):
-        with socket.socket() as probe:
-            try:
-                probe.bind(("127.0.0.1", port))
-            except OSError:
-                continue
-            return port
+        holder = socket.socket()
+        try:
+            holder.bind(("127.0.0.1", port))
+        except OSError:
+            holder.close()
+            continue
+        holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # afterward: for the program under test
+        HELD.append(holder)
+        return port
     raise AssertionError("no free port")
 
 
@@ -238,8 +252,7 @@ async def test_one_robot_has_one_address(secrets: Path, monkeypatch: pytest.Monk
     if short:
         (paths.run_dir() / "short-address").touch()
     monkeypatch.setattr(address, "PORT", port := _free_port())
-    with socket.create_server(("127.0.0.1", port)):  # another one, then
-        monkeypatch.setattr(address, "PLAIN_PORT", plain := _free_port())
+    monkeypatch.setattr(address, "PLAIN_PORT", plain := _free_port())
     here = {"0.0.0.0": "127.0.0.1", "::": "::1"}
 
     def listen(at: str, port: int, to: door.Door) -> door.Listener:
@@ -256,12 +269,13 @@ async def test_one_robot_has_one_address(secrets: Path, monkeypatch: pytest.Monk
             async def ask(host: str, path: str = "") -> httpx.Response:
                 return await client.get(f"https://localhost:{port}/{path}", headers={"Host": host})
 
-            async with asyncio.timeout(20):
-                while True:
-                    with contextlib.suppress(httpx.ConnectError):
-                        await ask("localhost")
-                        break
-                    await asyncio.sleep(0.05)
+            async def opened() -> bool:
+                with contextlib.suppress(httpx.ConnectError):
+                    await ask("localhost")
+                    return True
+                return False
+
+            await until(opened)
             old = await ask(f"{name}.local:{port}", "settings/this?x=1")
             assert (old.status_code == 307) is short
             assert old.headers.get("location") == (f"https://{name}.local/settings/this" if short else None)

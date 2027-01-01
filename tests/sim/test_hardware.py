@@ -1,5 +1,6 @@
 """The real clock: ports, faults and the camera's socket."""
 
+import contextlib
 import json
 import os
 import select
@@ -48,23 +49,20 @@ class Computer:
         termios.tcflush(self.fd, termios.TCIFLUSH)
         self._parser = Parser()
 
-    def listen(self, seconds: float) -> list[tuple[int, bytes]]:
-        """Raises OSError when the port has gone."""
+    def there(self) -> list[tuple[int, bytes]]:
+        """What has come. Raises OSError when the port has gone."""
         got: list[tuple[int, bytes]] = []
-        end = time.monotonic() + seconds
-        while (left := end - time.monotonic()) > 0:
-            if select.select([self.fd], [], [], left)[0]:
-                data = os.read(self.fd, 4096)
-                if not data:
-                    raise OSError("the port has gone")
-                got += self._parser.feed(data)
+        while select.select([self.fd], [], [], 0)[0]:
+            data = os.read(self.fd, 4096)
+            if not data:
+                raise OSError("the port has gone")
+            got += self._parser.feed(data)
         return got
 
     def ask(self, sub: Sub, number: int) -> bytes:
         os.write(self.fd, packet(5, bytes((sub, number))))
-        end = time.monotonic() + HANG
-        while time.monotonic() < end:
-            for function, payload in self.listen(0.001):
+        while select.select([self.fd], [], [], HANG)[0]:
+            for function, payload in self.there():
                 if function == Function.SERVO_BUS:
                     return payload
         raise AssertionError("no answer")
@@ -72,11 +70,18 @@ class Computer:
 
 def test_the_port_answers_in_real_time(plain: Hardware) -> None:
     computer = Computer(plain.board_path)
-    began = time.monotonic()
-    got = computer.listen(2.2)
-    passed, late = time.monotonic() - began, plain.late
-    assert 107 * (passed - late) < sum(f == Function.IMU for f, _ in got) < 118 * (passed + late)
-    assert abs(sum(f == Function.SYSTEM for f, _ in got) - passed) < 1 + late
+    with plain.lock:
+        computer.there()
+        last = plain.board.now
+    counted, got = 0.0, list[int]()
+    while counted < 2.2:
+        until(lambda since=last: plain.board.now > since + 0.1)
+        with plain.lock:
+            new, seconds, last = computer.there(), plain.board.now - last, plain.board.now
+        if seconds < 0.8:  # the port holds what comes in about a second: who reads later has lost some
+            counted, got = counted + seconds, [*got, *(function for function, _ in new)]
+    assert 107 * counted < got.count(Function.IMU) < 118 * counted
+    assert abs(got.count(Function.SYSTEM) - counted) < 1
     began = time.monotonic()
     for i in range(100):
         assert computer.ask(Sub.POSITION, i % 24 + 1)[2] == 0
@@ -88,18 +93,23 @@ def test_a_killed_program_can_be_started_again(plain: Hardware) -> None:
     first = Computer(plain.board_path)
     assert first.ask(Sub.ID, 3)
     os.close(first.fd)  # never gave the port back
-    time.sleep(0.1)
-    again = Computer(plain.board_path)
+
+    def opened() -> Computer | None:
+        with contextlib.suppress(OSError):  # it is still taken
+            return Computer(plain.board_path)
+        return None
+
+    again = until(opened)
     assert again.ask(Sub.ID, 3)
     os.close(again.fd)
 
 
 def test_the_cable_is_pulled_and_put_back(plain: Hardware) -> None:
     computer = Computer(plain.board_path)
-    computer.listen(0.1)
+    until(computer.there)
     plain.fault("port-gone")
     with pytest.raises(OSError):
-        computer.listen(HANG)
+        until(lambda: computer.there() and False)
     assert not plain.board_path.exists()
     os.close(computer.fd)
     plain.clear("port-gone")
@@ -123,7 +133,8 @@ def test_faults_begin_and_end(plain: Hardware) -> None:
     with pytest.raises(ValueError, match="takes no joint"):
         plain.fault("tilted", "gripper")
     plain.fault("servo-silent", "gripper")
-    time.sleep(1.2)  # the board was reset
+    reset = plain.board.now
+    until(lambda: plain.board.now > reset + 1.2)
     computer = Computer(plain.board_path)
     assert computer.ask(Sub.POSITION, 24)[2] == 0xFF
     assert computer.ask(Sub.POSITION, 23)[2] == 0
@@ -179,10 +190,10 @@ def test_body_lidar_and_camera_together(tmp_path: Path) -> None:
     assert board.ask(Sub.POSITION, 5)[2] == 0
     volts = struct.unpack("<bH", board.ask(Sub.VOLTAGE, 5)[2:])[1]
     assert 11000 < volts < 11700
-    began, data = time.monotonic(), b""  # how much waits depends on when old packets were last thrown away
-    while time.monotonic() - began < 0.2:
+    data = b""
+    while data.count(b"\x54\x2c") <= 5:
+        assert select.select([lidar], [], [], HANG)[0]
         data += os.read(lidar, 4096)
-    assert data.count(b"\x54\x2c") > 5
     hardware.fault("camera-missing")
     until(lambda: not (tmp_path / SOCKET).exists())
     hardware.clear("camera-missing")

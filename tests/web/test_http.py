@@ -4,6 +4,7 @@ import asyncio
 import json
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -143,10 +144,15 @@ async def test_a_text_on_the_display_stays_for_its_time(robot: Robot, monkeypatc
     shown = lambda: [m["text"] for m in robot.guard.of("show")]  # noqa: E731
     await until(lambda: len(shown()) > 1)
     program = robot.client(KEY)
-    assert (await program.post("display", json={"text": "Hello", "seconds": 0.5})).status_code == 204
-    await asyncio.sleep(0.3)
-    assert shown()[-3:] == ["Hello"] * 3, "name and address wait, and a guard that restarted gets the text again"
-    await until(lambda: shown()[-1] != "Hello")
+    assert (await program.post("display", json={"text": "Hello", "seconds": 60})).status_code == 204
+    await until(lambda: "Hello" in shown() and len(shown()) >= shown().index("Hello") + 3)
+    first = shown().index("Hello")
+    assert shown()[first : first + 3] == ["Hello"] * 3, (
+        "name and address wait, and a guard that restarted gets the text again"
+    )
+    with monkeypatch.context() as later:
+        later.setattr(__main__, "clock", SimpleNamespace(now=lambda: clock.now() + 60))
+        await until(lambda: shown()[-1] != "Hello")
     assert (await program.post("display", json={"text": "Again", "seconds": 60})).status_code == 204
     assert (await program.post("display", json={"text": ""})).status_code == 204
     await until(lambda: shown()[-1] not in ("Again", ""))
@@ -252,7 +258,7 @@ async def test_stops_that_come_together_are_joined(robot: Robot) -> None:
     page, program = await robot.page(), robot.client(KEY)
     begun = clock.now()
     flood = [asyncio.create_task(program.post("stop")) for _ in range(100)]
-    await asyncio.sleep(0.01)
+    await until(lambda: robot.guard.of("stop"))
     assert (await page.post("stop", json={"reason": "stop_button"})).status_code == 204
     assert {(await one).status_code for one in flood} == {204}
     most = 2 + (clock.now() - begun) / STOP_EVERY
@@ -568,11 +574,13 @@ async def test_a_flood_of_sign_ins_does_not_delay_stop(robot: Robot, monkeypatch
 
 async def test_a_flat_battery_is_seen_by_the_shared_connection(robot: Robot) -> None:
     task = asyncio.create_task(spare_the_battery(robot.web))
-    await asyncio.sleep(0.1)
+    here = robot.guard.round
+    await until(lambda: robot.web.shared.round > here + 2)
     assert not robot.updates.got
     robot.guard.fields = {"warnings": [{"code": "battery_flat"}]}
     await until(lambda: robot.updates.got)
-    await asyncio.sleep(0.2)
+    here = robot.guard.round
+    await until(lambda: robot.web.shared.round > here + 5)
     assert robot.updates.got == [{"t": "power_off"}]
     task.cancel()
 

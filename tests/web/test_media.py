@@ -65,10 +65,13 @@ async def test_a_video_goes_on_without_the_client_that_began_it(robot: Robot) ->
     assert begun.video.longest == 60
     page = await robot.page()
     assert (await page.post("video")).json()["error"]["code"] == "busy"
-    await asyncio.sleep(0.5)
-    now = http.VideoState.model_validate_json((await page.get("video")).content)
-    assert now.video
-    assert now.video.seconds > 0.4
+
+    async def goes_on() -> bool:
+        now = http.VideoState.model_validate_json((await page.get("video")).content)
+        assert now.video
+        return now.video.seconds > 0.4
+
+    await until(goes_on)
     ended = http.VideoState.model_validate_json((await page.post("video/end")).content)
     assert ended.video is None
     assert ended.last == http.VideoEnd(name=begun.video.name, why="asked")

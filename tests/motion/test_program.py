@@ -19,7 +19,7 @@ from tests.robots.block import hand_over
 
 from hexodus import ControlLost, Moved, Robot, Stopped
 from hexodus.order import seen_from
-from patience import HANG, until
+from patience import HANG, meanwhile, pause, until
 from rospider_os import paths, settings
 from rospider_os.messages import parse
 from rospider_os.motion.rules import Rules
@@ -219,12 +219,7 @@ def test_it_walks_and_stops_on_the_simulated_robot() -> None:
             for pose in ((0.06, 0.0, 0.0), (0.12, 0.1, -0.05), (0.06, 0.15, 0.15), (0.09, 0.0, 0.0)):
                 control.pose(*pose)
                 assert place()[2] == pytest.approx(pose[0], abs=0.01)
-            threading.Timer(1.3, client.stop).start()
-            with pytest.raises(Stopped):
-                control.walk(0.15, seconds=4)
-        until(lambda: robot.witness.state["status"] == "stopped")
-        counters = robot.witness.state["counters"]
-        assert counters["plans_refused"] == 0
+            _stopped(client, 1.3, lambda: control.walk(0.15, seconds=4), robot)
 
 
 def _seen(start: tuple[float, float, float], end: tuple[float, float, float]) -> tuple[float, float, float]:
@@ -321,8 +316,12 @@ def test_a_walk_of_a_distance_that_ends_in_the_middle(why: str) -> None:
 
 
 def _stopped(client: Robot, seconds: float, moves: Callable[[], object], robot: Simulation) -> None:
-    threading.Timer(seconds, client.stop).start()
-    with pytest.raises(Stopped):
+    def stop() -> None:
+        until(lambda: robot.witness.state["status"] == "moving")
+        pause(robot.witness, seconds)
+        client.stop()
+
+    with meanwhile(stop), pytest.raises(Stopped):
         moves()
     until(lambda: robot.witness.state["status"] == "stopped")
     assert robot.witness.state["counters"]["plans_refused"] == 0
@@ -356,14 +355,14 @@ def test_the_gripper_and_a_block(stop: bool) -> None:
         control.arm()
         control.stand()
         control.move_joints({"limb_shoulder": 0.4, "limb_elbow": -0.4, "limb_wrist": 0.0, "gripper": 0.6}, seconds=2)
-        time.sleep(0.5)
+        pause(robot.witness, 0.5)
         with robot.hardware.lock:
             hand_over(world)
         if stop:
             _stopped(client, 0.85, lambda: control.gripper(0.0), robot)
             held = robot.witness.state["commanded"][gripper]
             assert abs(held - robot.witness.state["measured"][gripper]) < 0.087
-            time.sleep(3)  # as long as the guard needs to call a joint blocked
+            pause(robot.witness, 3)  # as long as the guard needs to call a joint blocked
             assert robot.witness.state["commanded"][gripper] == held
             return
         assert control.gripper(0.0)

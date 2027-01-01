@@ -2,7 +2,6 @@
 
 import asyncio
 import socket
-from contextlib import suppress
 
 import pytest
 from tests.web.fakes import KEY, Robot, hear, say, until
@@ -115,7 +114,6 @@ async def test_nothing_beside_the_requests_ends_the_program(monkeypatch: pytest.
         tries += 1
         raise OSError(24, "Too many open files")
 
-    with suppress(TimeoutError):
-        async with asyncio.timeout(0.1):
-            await program._lasting(fails)  # pyright: ignore[reportPrivateUsage]
-    assert tries > 1
+    task = asyncio.create_task(program._lasting(fails))  # pyright: ignore[reportPrivateUsage]
+    await until(lambda: tries > 1)
+    task.cancel()

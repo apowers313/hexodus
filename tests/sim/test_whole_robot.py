@@ -3,7 +3,6 @@
 import contextlib
 import subprocess
 import sys
-import time
 from collections.abc import Callable
 from math import radians
 from pathlib import Path
@@ -12,7 +11,7 @@ import pytest
 from tests.robots.block import block_in_hand, hand_over, let_go
 
 from hexodus import Control, ControlLost, Refused, Robot, Stopped
-from patience import HANG, until
+from patience import HANG, pause, until
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.sim.world import World
@@ -82,7 +81,7 @@ def test_the_guard_answers_a_fault(fault: str, joint: str, what: str, reason: st
         except (ControlLost, Stopped):
             pass  # giving back what the guard has taken
         robot.hardware.clear(fault, joint)
-        time.sleep(2)
+        pause(robot.witness, 2)
         assert robot.witness.state["status"] != "not_known"
 
 
@@ -114,7 +113,7 @@ def test_an_arm_joint_that_was_pushed_beyond_what_its_servo_allows(joint: str) -
         until(lambda: robot.witness.state["supply"] == "on")
         with client.control("test") as control:
             control.arm()
-            time.sleep(5)
+            pause(robot.witness, 5)
             state = robot.witness.state
         assert state["status"] == "ready"
         assert state["commanded"][i] == pytest.approx(state["measured"][i], abs=0.02)
@@ -143,7 +142,7 @@ def test_a_bad_cable_does_not_stop_it() -> None:
         control.stand()
         for fault in ("packets-damaged", "packets-lost", "battery-dip"):
             robot.hardware.fault(fault)
-        time.sleep(5)
+        pause(robot.witness, 5)
         state = robot.witness.state
         assert state["status"] == "ready"
         assert state["counters"]["bad_checksums"] > 5
@@ -235,7 +234,7 @@ def test_it_carries_a_block(close: Callable[[Control], None]) -> None:
         control.arm()
         control.stand()
         control.move_joints({"limb_shoulder": 0.4, "limb_elbow": -0.4, "limb_wrist": 0.0, "gripper": 0.6}, seconds=2)
-        time.sleep(0.5)
+        pause(robot.witness, 0.5)
         with robot.hardware.lock:  # a person holds a block between the jaws
             block = world.data.joint("block")
             hand_over(world)

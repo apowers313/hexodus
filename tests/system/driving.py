@@ -7,7 +7,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Generator, Iterator
 from itertools import count
 from pathlib import Path
 from typing import Any, Self
@@ -17,8 +17,7 @@ import numpy as np
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
-from patience import HANG
-from rospider_os import clock
+from patience import HANG, ROUND, pause, until
 from rospider_os.sim import Simulation
 from rospider_os.sim.world import World
 from rospider_os.transport import BlockingLines
@@ -26,13 +25,6 @@ from rospider_os.transport import BlockingLines
 WALK = {"velocity": [0.1, 0.0, 0.0]}
 MOVED = 0.012  # radians, almost 3 counts: what a joint may turn and still counts as at rest (Q6)
 COMMANDS = {"take", "arm", "stand", "wish", "keep", "lie_down", "clear_stop", "motors_off", "allow_assistant"}
-
-
-def until(true: Callable[[], object], what: Callable[[], object] = str) -> None:
-    end = clock.now() + HANG
-    while not true():
-        assert clock.now() < end, f"it did not happen: {what()}"
-        time.sleep(0.005)
 
 
 def by_hand(robot: Simulation, pose: dict[str, float]) -> None:
@@ -145,7 +137,7 @@ class Talk:
     def walk(self, seconds: float = 1.0) -> None:
         self.wish = WALK
         self.becomes(status="moving")
-        time.sleep(seconds)
+        pause(self, seconds)
 
     def lie_down(self) -> None:
         self.do("lie_down")
@@ -239,9 +231,6 @@ class Ros(Talk):
 # ---------------------------------------------------------------- the joints
 
 
-ROUND = 1 / 30
-
-
 class Joints(threading.Thread):
     """Looks every few milliseconds at where the simulated joints really are.
 
@@ -251,8 +240,9 @@ class Joints(threading.Thread):
     def __init__(self, robot: Simulation) -> None:
         super().__init__(daemon=True)
         self._servos, self._lock, self._witness = robot.hardware.body.servos, robot.hardware.lock, robot.witness
+        self._body = robot.hardware.body
         self._place = self.angles()
-        self.moved = clock.now()  # when a joint moved last, or a look earlier: the last time that is certain
+        self.moved = self.body_time()  # when a joint moved last, or a look earlier: the last time that is certain
         self.moved_in = 0  # the same as a round of the guard
         self._first: dict[str, int] = {}
         self._end = threading.Event()
@@ -262,13 +252,18 @@ class Joints(threading.Thread):
         with self._lock:
             return np.array(self._servos.angle)
 
+    def body_time(self) -> float:
+        """In seconds. It goes on while nobody counts rounds."""
+        with self._lock:
+            return self._body.now
+
     def round(self) -> int:
         return self._witness.state.get("round", 0)
 
     def run(self) -> None:
-        before = clock.now(), self.round()
+        before = self.body_time(), self.round()
         while not self._end.wait(0.004):
-            now, place = (clock.now(), self.round()), self.angles()
+            now, place = (self.body_time(), self.round()), self.angles()
             if np.abs(place - self._place).max() > MOVED:
                 (self.moved, self.moved_in), self._place = before, place
             before = now
@@ -289,14 +284,14 @@ class Joints(threading.Thread):
         return max(0, self.moved_in - since) * ROUND
 
     def rest_without_guard(self, since: float, still: float = 0.4) -> float:
-        """The same in seconds of the clock, while nobody counts rounds."""
-        until(lambda: clock.now() - max(self.moved, since) > still)
+        """The same in seconds of the body, while nobody counts rounds."""
+        until(lambda: self.body_time() - max(self.moved, since) > still)
         return max(0.0, self.moved - since)
 
     def stay(self, seconds: float) -> None:
         """Nothing moves for so long."""
         before = self.angles()
-        time.sleep(seconds)
+        pause(self._witness, seconds)
         assert np.abs(self.angles() - before).max() <= MOVED, "it moved"
 
     def close(self) -> None:

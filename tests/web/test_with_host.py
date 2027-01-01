@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from patience import HANG
 from rospider_host.files import Place
 from rospider_host.update import Service
 from rospider_os.web import updates
@@ -47,7 +48,7 @@ def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     yield path
     listener.shutdown(socket.SHUT_RDWR)
     listener.close()
-    thread.join(5)
+    thread.join(HANG)
 
 
 async def test_status_log_and_a_refusal(service: Path) -> None:
