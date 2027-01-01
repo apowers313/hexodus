@@ -23,6 +23,11 @@ export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST PYTHONPATH=/src/src:/src/client/s
 . /opt/ros/lyrical/setup.sh
 . /src/build/ros/install/setup.sh
 ip link set lo up
+# Its own memory: what killed programs of ROS leave there would fill that of this computer. Only the robot is in both.
+mount --bind "$HEXODUS_RUN" /mnt
+mount -t tmpfs tmpfs /dev/shm
+mkdir "$HEXODUS_RUN"
+mount --bind /mnt "$HEXODUS_RUN"
 exec python3 -m pytest -p no:cacheprovider "$@"
 """
 

@@ -275,6 +275,7 @@ def control_state(state: State | None, client: int | None, wall: Callable[[float
 
 # ---------------------------------------------------------------- diagnostics
 
+
 def _status(name: str, level: bytes, text: str, values: dict[str, object] | None = None) -> DiagnosticStatus:
     pairs = [KeyValue(key=key, value=str(value)) for key, value in (values or {}).items()]
     return DiagnosticStatus(name=name, level=level, message=text, hardware_id="", values=pairs)

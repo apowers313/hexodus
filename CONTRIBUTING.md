@@ -42,6 +42,8 @@ A test runs on a laptop, on a small computer of GitHub and beside other work. No
 
 The simulator measures how late the computer was. A run that failed then is repeated, and counts as not checked when it was late three times; the last lines of the output say how many failures were excused and name them. A run that passed counts, late or not. A target that breaks a limit in itself, and a program that ended by a mistake, are never excused.
 
+**Nothing imitates the safety program**, except in the page's own tests. `SimulatedRobot` in `client/tests/simulated.py` runs the real one without physics, for library, assistant and ROS. For a message that a real robot never sends, write a `Script` (`client/tests/script.py`).
+
 ## Change something
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) tells how the parts fit together: sections 1 to 6 in half an hour. A change that goes against it, or against a [decision](docs/decisions/README.md), begins with an issue.

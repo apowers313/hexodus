@@ -88,7 +88,7 @@ venv = ".venv"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "client/tests"]
-pythonpath = ["client/tests", "tests/robots", "tests/robot"]  # fake_robot.py, also for the assistant's tools; parts.py; scripts
+pythonpath = ["client/tests", "tests/robots", "tests/robot"]  # simulated.py and script.py, for others too; parts.py; scripts
 addopts = "--strict-markers -q --import-mode=importlib"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

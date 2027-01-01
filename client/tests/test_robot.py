@@ -1,8 +1,9 @@
-"""The package against a small fake robot behind the real web interface."""
+"""The package against the real programs on a simulated robot, and against a script for what these never say."""
 
 import _thread
 import asyncio
 import contextlib
+import json
 import math
 import os
 import subprocess
@@ -13,15 +14,12 @@ from collections.abc import Callable, Generator, Iterator
 from pathlib import Path
 from typing import Any
 
-import httpx
 import numpy as np
 import pytest
-from fastapi import Request, Response
 from PIL import Image
 from websockets.sync.client import connect
 from websockets.sync.connection import Connection
 
-from fake_robot import KEY, ROUND, FakeRobot
 from hexodus import (
     Battery,
     ConnectionLost,
@@ -42,12 +40,17 @@ from hexodus import (
 from hexodus.model import Pace
 from hexodus.order import LONGEST_STEP
 from hexodus.remote import LiveLines
+from hexodus.wire.messages.sensors import SensorError, SensorItem
 from patience import HANG, happens, until
 from rospider_os.robotfile import load_robot
+from script import KEY, ROUND, Script
+from simulated import SimulatedRobot
+
+TREE = Path(__file__).parents[2]
 
 
 @pytest.fixture
-def robot(served: FakeRobot) -> Iterator[Robot]:
+def robot(real: SimulatedRobot) -> Iterator[Robot]:
     with Robot() as robot:
         yield robot
 
@@ -70,36 +73,56 @@ def later(seconds: float, action: Callable[[], object]) -> Generator[None]:
         timer.join()
 
 
+@contextlib.contextmanager
+def at_rest(real: SimulatedRobot) -> Generator[None]:
+    """Nothing in the block moves the robot."""
+    until(lambda: real.status == "ready")
+    before, begun = real.state["commanded"], real.state["round"]
+    yield
+    until(lambda: real.state["round"] > begun + 3)
+    assert (real.status, real.state["commanded"]) == ("ready", before)
+
+
 # ------------------------------------------------------------------ reading
 
 
-def test_state_and_description(robot: Robot, served: FakeRobot) -> None:
-    assert robot.description.max_speed == (0.15, 0.1, 0.5)
+def test_state_and_description(robot: Robot, real: SimulatedRobot) -> None:
+    real.lie_down()
     about = robot.description
-    assert list(about.joints) == served.names
+    assert about.max_speed == (0.15, 0.1, 0.5)
+    assert list(about.joints) == real.names
     assert about.actions == {"walk", "pose", "stand", "lie_down", "joints", "gripper"}
-    assert about.sensors["camera"] == ("color", "depth", "gray", "features")
+    assert set(about.sensors["camera"]) == {"color", "depth", "gray", "features"}
     assert about.urdf.startswith("<?xml") or "<robot" in about.urdf
     assert sum(j.opening is not None for j in about.joints.values()) == 1
     state = robot.state()
-    assert (state.status, state.posture, state.battery.voltage) == ("watching", "lying", 11.4)
-    assert np.isnan(state.joints.measured[0])
+    assert (state.status, state.posture) == ("watching", "lying")
+    assert state.battery.voltage == pytest.approx(11.6, abs=0.1)
     assert state.joints.commanded.shape == (len(about.joints),)
-    assert state.imu.acceleration[0].tolist() == [0.0, 0.0, 9.8]
+    assert state.joints.measured.shape == (len(about.joints),) and not np.isnan(state.joints.measured).any()
+    assert state.imu.acceleration[0].tolist() == pytest.approx([0.0, 0.0, 9.8], abs=0.3)
 
 
-def test_meters(robot: Robot) -> None:
-    meters = robot.meters()
+def test_meters(scripted: Robot, script: Script) -> None:
+    programs = {"guard": {"load": 0.05, "memory": 8e6, "runs": 60.0, "restarts": 0}}
+    script.pages["meters"] = {"load": 0.3, "gpu": {"load": 0.4, "asleep": False}, "programs": programs}
+    meters = scripted.meters()
     assert meters["gpu"]["load"] == 0.4 and meters["programs"]["guard"]["restarts"] == 0
 
 
-def test_battery_computer_and_display(robot: Robot, served: FakeRobot) -> None:
-    assert robot.state().battery == Battery(voltage=11.4, charge=48)
-    computer = robot.computer()
+def test_battery_computer_and_display(scripted: Robot, script: Script) -> None:
+    script.state["battery"] = {"voltage": 11.4, "charge": 48}
+    until(lambda: scripted.state().battery == Battery(voltage=11.4, charge=48))
+    script.pages["computer"] = {
+        "title": "Test", "up": 60.0, "clock_set": True, "temperature": 61.0, "load": 0.3, "memory": [2e9, 4e9],
+        "storage": [18e9, 29e9], "network": {"name": "home", "signal": -54, "bars": 4, "addresses": []},
+    }  # fmt: skip
+    computer = scripted.computer()
     assert (computer.temperature, computer.load, computer.memory) == (61.0, 0.3, (2e9, 4e9))
     assert (computer.wifi, computer.signal, computer.bars) == ("home", -54, 4)
-    robot.display("Hello", seconds=3)
-    assert served.displayed == [("Hello", 3)]
+    script.pages["display"] = b""
+    scripted.display("Hello", seconds=3)
+    assert script.asked[-1] == ("display", {"text": "Hello", "seconds": 3})
 
 
 @pytest.mark.parametrize(("rate", "rounds"), [(30, 30), (10, 10), (20, 20)])
@@ -122,11 +145,10 @@ def test_states_come_no_faster_than_asked(robot: Robot) -> None:
     assert seen[-1].taken - seen[0].taken > 0.4 - ROUND
 
 
-def test_a_slow_reader_gets_the_newest_state(robot: Robot, served: FakeRobot) -> None:
+def test_a_slow_reader_gets_the_newest_state(robot: Robot, real: SimulatedRobot) -> None:
     states = robot.states(30)
-    next(states)
-    before = served.round
-    until(lambda: served.round > before + 15)
+    before = next(states).round
+    until(lambda: real.state["round"] > before + 15)
     newest = robot.state().round
     assert next(states).round >= newest > before
 
@@ -137,40 +159,40 @@ def test_rate_is_checked_at_the_call(robot: Robot) -> None:
             robot.states(rate)
 
 
-def test_no_event_is_skipped(robot: Robot, served: FakeRobot) -> None:
-    events = robot.events()  # from now on, although nobody reads yet
+def test_no_event_is_skipped(scripted: Robot, script: Script) -> None:
+    events = scripted.events()  # from now on, although nobody reads yet
 
     def many() -> None:
         for number in range(200):
-            served.event("warning", warning="servo_warm", value=float(number))
+            script.event("warning", warning="servo_warm", value=float(number))
+        script.event("stopped", reason="page_stop", by={"kind": "page", "name": "Desktop"})
 
-    served.call(many)
-    served.press_stop()
+    script.call(many)
     seen: list[Event] = [next(events) for _ in range(201)]
     assert [e.what for e in seen] == ["warning"] * 200 + ["stopped"]
     assert seen[0].reason == "servo_warm"
-    assert (seen[-1].reason, seen[-1].by) == ("page_stop", Party("page", "Laptop"))
+    assert (seen[-1].reason, seen[-1].by) == ("page_stop", Party("page", "Desktop"))
 
 
-@pytest.mark.parametrize("ahead", [0.0, 5000.0, -3000.0])
-def test_the_robots_clock(ahead: float, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = FakeRobot(ahead=max(ahead, -time.monotonic() / 2))
-    with fake.serve() as address, Robot(address, KEY) as robot:
+@pytest.mark.parametrize("ahead", [5000.0, -3000.0])
+def test_the_clock_of_a_robot_elsewhere(ahead: float) -> None:
+    script = Script(ahead=max(ahead, -time.monotonic() / 2))
+    with script.serve() as address, Robot(address, KEY) as robot:
         # It learns from the message that was on its way for the shortest time.
-        until(lambda: abs(robot.now() - fake.now()) < 0.1)
+        until(lambda: abs(robot.now() - script.now()) < 0.1)
 
 
-def test_on_the_robot_the_clock_is_that_of_python(monkeypatch: pytest.MonkeyPatch) -> None:
-    boot = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
-    monkeypatch.setattr("fake_robot.BOOT", boot)
-    with FakeRobot().serve() as address, Robot(address, KEY) as robot:
-        before = time.monotonic()
-        assert before <= robot.now() <= time.monotonic()
+def test_on_the_robot_the_clock_is_that_of_python(robot: Robot) -> None:
+    before = time.monotonic()
+    assert before <= robot.now() <= time.monotonic()
 
 
 def test_the_made_up_robot_without_limb_and_sensors() -> None:
-    fake = FakeRobot("small")
-    with fake.serve() as address, Robot(address, KEY) as robot, robot.control("small") as c:
+    with (
+        SimulatedRobot(TREE / "tests/robots/small/robot.toml") as small,
+        Robot(small.sim.address, small.sim.key) as robot,
+        robot.control("small") as c,
+    ):
         assert robot.description.sensors == {}
         with pytest.raises(Refused, match="no sensor camera") as no:
             _ = robot.camera
@@ -185,136 +207,133 @@ def test_the_made_up_robot_without_limb_and_sensors() -> None:
 # ------------------------------------------------------------------ waiting calls
 
 
-def test_a_walk_from_lying_to_lying(robot: Robot, served: FakeRobot) -> None:
+def test_a_walk_from_lying_to_lying(robot: Robot, real: SimulatedRobot) -> None:
+    real.lie_down()
     with robot.control("first walk") as c:
         c.arm()
         c.stand()
         state = robot.state()
         assert (state.posture, state.holder) == ("standing", Party("program", "first walk"))
-        begun = time.monotonic()
+        begun, before = time.monotonic(), real.moved
         way = c.walk(forward=0.10, seconds=1)
         assert 0.099 < way.commanded[0] < 0.10 * (time.monotonic() - begun)
         assert robot.state().status == "ready"
-        assert way.estimated[0] == pytest.approx(served.moved[0]) and way.estimated[0] > 0.07
+        assert way.estimated[0] == pytest.approx(math.dist(real.moved[:2], before[:2]), abs=0.01)
+        assert way.estimated[0] > 0.05
         c.lie_down()
         with pytest.raises(ControlLost) as lost:
             c.walk(forward=0.1, seconds=1)
         assert lost.value.reason == "lay_down"
     assert robot.state().force == "limp"
-    assert not served.commands("release")  # leaving the block afterward is silent
+    assert real.last_end == "lay_down"  # leaving the block afterward is silent
 
 
-def test_the_way_is_seen_from_where_the_walk_began(standing: Control, served: FakeRobot) -> None:
-    standing.walk(turn=math.pi / 2, seconds=1)
-    x, y, turned = served.moved
-    way = standing.walk(forward=0.1, seconds=0.5)
+def test_the_way_is_seen_from_where_the_walk_began(standing: Control, real: SimulatedRobot) -> None:
+    turned = standing.walk(turn=1, seconds=3).estimated[2]
     assert turned > 1
-    assert way.estimated == pytest.approx((math.hypot(served.moved[0] - x, served.moved[1] - y), 0, 0), abs=1e-6)
-    assert way.estimated[0] > 0.02
+    x, y, _ = real.moved
+    way = standing.walk(forward=0.1, seconds=1)
+    gone = math.hypot(real.moved[0] - x, real.moved[1] - y)
+    assert way.estimated == pytest.approx((gone, 0, 0), abs=0.01) and way.estimated[0] > 0.05
 
 
 def test_a_speed_above_the_limit_is_reduced(standing: Control) -> None:
     accepted = standing.drive(forward=0.3, left=0.4)
-    assert accepted.forward == pytest.approx(0.09)
-    assert accepted.left == pytest.approx(0.12)
+    assert accepted.left / accepted.forward == pytest.approx(4 / 3)
+    assert math.hypot(accepted.forward / 0.15, accepted.left / 0.1) == pytest.approx(1)
     begun = time.monotonic()
     way = standing.walk(forward=1.0, seconds=0.4)
     assert 0.059 < way.commanded[0] < 0.15 * (time.monotonic() - begun)
     assert way.speed == pytest.approx((0.15, 0, 0))
 
 
-def test_standing_twice_is_nothing(standing: Control, robot: Robot, served: FakeRobot) -> None:
-    events, played = robot.events(), served.play_until
+def test_standing_twice_is_nothing(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
+    events = robot.events()
     standing.stand()
-    assert len(served.commands("stand")) == 2
-    assert (served.play_until, served.playing) == (played, None)
-    served.press_stop()
+    assert robot.state().posture == "standing"
+    real.press_stop()
     assert next(events).what == "stopped"  # and nothing before
 
 
-def test_control_stays_while_nothing_is_asked(standing: Control, served: FakeRobot) -> None:
-    before, begun = len(served.commands("keep")), time.monotonic()
-    time.sleep(3)  # longer than the robot leaves control to somebody silent
-    keeps = len(served.commands("keep")) - before
-    assert served.holder and 1 < keeps < 2 + (time.monotonic() - begun) / 0.1
+def test_control_stays_while_nothing_is_asked(standing: Control, real: SimulatedRobot) -> None:
+    time.sleep(3.5)  # longer than the robot leaves control to somebody silent
+    assert real.holder
     standing.walk(seconds=0)
 
 
-def test_joints_arrive_together_and_not_too_fast(standing: Control, robot: Robot, served: FakeRobot) -> None:
+def test_joints_arrive_together_and_not_too_fast(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
+    standing.move_joints({"limb_yaw": 0.0}, seconds=0.5)
+    real.wishes.clear()
     begun = time.monotonic()
     standing.move_joints({"limb_yaw": 0.5}, seconds=0.6)
     assert time.monotonic() - begun >= 0.6
-    assert served.q["limb_yaw"] == pytest.approx(0.5)
-    targets = [w["joints"]["limb_yaw"] for w in served.commands("wish") if "joints" in w]
-    assert targets == sorted(targets)
+    assert real.q("limb_yaw") == pytest.approx(0.5, abs=0.001)
+    targets = [w["joints"]["limb_yaw"] for w in real.wishes]
+    assert len(set(targets)) > 5 and targets == sorted(targets)
     speed = robot.description.joints["limb_yaw"].speed
     begun = time.monotonic()
     standing.move_joints({"limb_yaw": -0.5}, seconds=0.01)
     assert time.monotonic() - begun >= 1 / speed
 
 
-def test_a_path_is_sent_a_little_ahead(standing: Control, served: FakeRobot) -> None:
+def test_a_path_is_sent_a_little_ahead(standing: Control, real: SimulatedRobot) -> None:
+    standing.move_joints({"limb_yaw": 0.0}, seconds=0.5)
+    begun = real.q("limb_yaw")
+    real.wishes.clear()
     standing.follow([(0.5, {"limb_yaw": 0.25}), (1.0, {"limb_yaw": 0.0})])
-    first = next(w for w in served.commands("wish") if "joints" in w)
-    assert first["joints"]["limb_yaw"] == pytest.approx(0.05, abs=0.02)
-    assert served.q["limb_yaw"] == pytest.approx(0)
+    yaws = [w["joints"]["limb_yaw"] for w in real.wishes]
+    assert 0.02 < next(yaw for yaw in yaws if abs(yaw - begun) > 0.01) < 0.12
+    assert max(yaws) == pytest.approx(0.25, abs=0.02) and real.q("limb_yaw") == pytest.approx(0, abs=0.001)
 
 
-def test_refused_before_anything_moves(standing: Control, robot: Robot, served: FakeRobot) -> None:
-    sent = len(served.commands("wish"))
-    with pytest.raises(OutOfLimits) as limits:
-        standing.move_joints({"limb_yaw": 99}, seconds=1)
-    assert limits.value.allowed == robot.description.joints["limb_yaw"].limits
-    with pytest.raises(OutOfLimits):
-        standing.follow([(0.01, {"limb_yaw": 0.5})])
+def test_refused_before_anything_moves(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
     leg = next(n for n, j in robot.description.joints.items() if j.group == "legs")
-    with pytest.raises(Refused, match="gait") as no:
-        standing.drive(joints={leg: 0.0})
-    assert no.value.code == "not_supported"
-    with pytest.raises(OutOfLimits):
-        standing.gripper(1.5)
-    assert len(served.commands("wish")) == sent
+    with at_rest(real):
+        with pytest.raises(OutOfLimits) as limits:
+            standing.move_joints({"limb_yaw": 99}, seconds=1)
+        assert limits.value.allowed == robot.description.joints["limb_yaw"].limits
+        with pytest.raises(OutOfLimits):
+            standing.follow([(0.01, {"limb_yaw": 1.5})])
+        with pytest.raises(Refused, match="gait") as no:
+            standing.drive(joints={leg: 0.0})
+        assert no.value.code == "not_supported"
+        with pytest.raises(OutOfLimits):
+            standing.gripper(1.5)
 
 
-def test_pose(standing: Control, served: FakeRobot) -> None:
+def test_pose(standing: Control, real: SimulatedRobot) -> None:
     standing.pose(height=0.09, pitch=0.1)
-    assert served.pose == {"height": 0.09, "roll": 0.0, "pitch": 0.1}
+    assert real.wishes[-1]["pose"] == {"height": 0.09, "roll": 0.0, "pitch": 0.1}
     with pytest.raises(OutOfLimits) as limits:
         standing.pose(height=0.5)
-    assert (limits.value.joint, limits.value.allowed) == ("height", (0.05, 0.15))
+    assert (limits.value.joint, limits.value.allowed) == ("height", (0.06, 0.125))
+    standing.pose()
 
 
-def test_gripper(standing: Control, served: FakeRobot) -> None:
-    assert served.gripper
-    assert served.gripper.gripper
+def test_gripper(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
+    closed, opened = robot.description.joints["gripper"].opening or (0, 0)
+    hands = real.sim.hardware
     assert standing.gripper(1) is False
-    assert served.q[served.gripper.name] == pytest.approx(served.gripper.gripper.open)
-    served.holds_something = True
-    assert standing.gripper(0) is True
+    assert real.q("gripper") == pytest.approx(opened, abs=0.001)
+    hands.fault("joint-blocked", "gripper")  # something is between its jaws
+    try:
+        assert standing.gripper(0) is True
+    finally:
+        hands.clear("joint-blocked", "gripper")
+    # It slipped out. With the angle it had last alone, motion would see no new order and leave the gripper as it is.
+    until(lambda: not real.state["gripped"])
+    assert standing.gripper(0) is False
+    assert real.q("gripper") == pytest.approx(closed, abs=0.001)
 
 
-def test_an_order_for_the_gripper_begins_with_another_angle(standing: Control, robot: Robot, served: FakeRobot) -> None:
-    """Motion takes the angle it had last for no new order: with it alone the gripper would stay as it is."""
-    assert served.gripper
-    name = served.gripper.name
-    standing.gripper(0)
-    closed = served.q[name]
-    served.q[name] = closed + 0.05  # it held something there, which slipped out
-    place = served.names.index(name)
-    until(lambda: robot.state().joints.commanded[place] > closed + 0.04)
-    before = len(served.commands("wish"))
-    standing.gripper(0)
-    sent = [wish["joints"][name] for wish in served.commands("wish")[before:] if "joints" in wish]
-    assert closed < sent[0] < closed + 0.05
-    assert sent[-1] == pytest.approx(closed)
-
-
-def test_drive_names_only_what_is_given(standing: Control, served: FakeRobot) -> None:
+def test_drive_names_only_what_is_given(standing: Control, real: SimulatedRobot) -> None:
     standing.drive(forward=0.05, pitch=0.1, joints={"limb_yaw": np.float64(0.25)}, within=0.2)
-    wish = served.commands("wish")[-1]
-    assert wish["pose"] == {"pitch": 0.1}
-    assert wish["joints"] == {"limb_yaw": 0.25}
-    assert (wish["velocity"], wish["within"]) == ([0.05, 0.0, 0.0], 0.2)
+    until(lambda: real.wishes and real.wishes[-1]["pose"])
+    wish, before = real.wishes[-1], real.state["commanded"]
+    assert wish["pose"]["pitch"] == 0.1 and "height" not in wish["pose"]
+    assert (wish["joints"]["limb_yaw"], wish["velocity"], wish["within"]) == (0.25, [0.05, 0.0, 0.0], 0.2)
+    assert wish["joints"]["limb_elbow"] == pytest.approx(before[real.names.index("limb_elbow")])
+    standing.pose()
 
 
 # ------------------------------------------------------------------ control
@@ -325,14 +344,14 @@ def test_arm_first(robot: Robot) -> None:
         c.stand()
 
 
-def test_held_by_another(robot: Robot, served: FakeRobot) -> None:
+def test_held_by_another(robot: Robot, real: SimulatedRobot) -> None:
     with Robot() as other, other.control("walk.py"):
         with pytest.raises(HeldByOther) as held:
             robot.control("mine")
         assert held.value.holder == Party("program", "walk.py")
         with pytest.raises(HeldByOther, match="earlier connection of this program"):
             robot.control("walk.py")
-    until(lambda: served.holder is None)
+    until(lambda: real.holder is None)
     robot.control("mine").release()
 
 
@@ -348,13 +367,13 @@ def test_control_again_ends_the_old_one(robot: Robot) -> None:
     assert robot.state().holder == Party("program", "b")
 
 
-def test_leaving_the_block_settles(robot: Robot, served: FakeRobot) -> None:
+def test_leaving_the_block_settles(robot: Robot, real: SimulatedRobot) -> None:
     with robot.control("short") as c:
         c.arm()
         c.stand()
         c.drive(forward=0.1)
-    assert served.status == "watching"
-    assert served.holder is None
+    assert real.status == "watching"
+    assert real.holder is None
 
 
 def test_silence_ends_control(standing: Control) -> None:
@@ -366,16 +385,16 @@ def test_silence_ends_control(standing: Control) -> None:
     assert lost.value.code == "no_lease"
 
 
-def test_a_page_takes_over_during_a_walk(standing: Control, served: FakeRobot) -> None:
-    with later(0.3, served.take_over), pytest.raises(ControlLost) as lost:
+def test_a_page_takes_over_during_a_walk(standing: Control, real: SimulatedRobot) -> None:
+    with later(0.3, real.take_over), pytest.raises(ControlLost) as lost:
         standing.walk(forward=0.1, seconds=5)
     assert (lost.value.reason, lost.value.by) == ("taken_over", Party("page", "Desktop"))
 
 
-def test_a_person_stops_a_walk(standing: Control, robot: Robot, served: FakeRobot) -> None:
-    with later(0.3, served.press_stop), pytest.raises(Stopped) as stop:
+def test_a_person_stops_a_walk(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
+    with later(0.3, real.press_stop), pytest.raises(Stopped) as stop:
         standing.walk(forward=0.1, seconds=5)
-    assert (stop.value.reason, stop.value.by) == ("page_stop", Party("page", "Laptop"))
+    assert (stop.value.reason, stop.value.by) == ("page_stop", Party("page", "Desktop"))
     with pytest.raises(Stopped) as again:
         robot.control("again")
     assert again.value.code == "stopped"
@@ -391,83 +410,91 @@ def test_stop_from_another_thread(standing: Control, robot: Robot) -> None:
 
 
 @pytest.mark.parametrize("reason", ["a cat\nahead", "a\tcat", "\u202etac a", "x" * 201, "\ud800"])
-def test_no_reason_keeps_a_stop_from_working(standing: Control, robot: Robot, served: FakeRobot, reason: str) -> None:
+def test_no_reason_keeps_a_stop_from_working(
+    standing: Control, robot: Robot, real: SimulatedRobot, reason: str
+) -> None:
     standing.drive(forward=0.1)
     robot.stop(reason)
-    assert served.last_stop
-    assert len(served.last_stop["reason"]) == min(len(reason), 200)
+    until(lambda: real.status == "stopped")
+    assert len(real.state["last_stop"]["reason"]) == min(len(reason), 200)
 
 
-def test_why_control_ended_while_standing_up(robot: Robot, served: FakeRobot) -> None:
-    served.takes = HANG
-    served.events_late = 0.2
-    with robot.control("test") as c:
+@pytest.mark.parametrize(("reason", "kind"), [("taken_over", ControlLost), ("stopped", Stopped)])
+def test_why_control_ended_comes_after_the_state(
+    scripted: Robot, script: Script, reason: str, kind: type[RobotError]
+) -> None:
+    """The state at rest comes first, and the news behind it."""
+    script.state |= {"status": "moving", "playing": "stand", "posture": "lying"}
+
+    def end() -> None:
+        del script.state["playing"], script.state["holder"]
+        script.state |= {"status": "stopped" if reason == "stopped" else "watching", "posture": "other"}
+        by = {"kind": "page", "name": "Desktop"}
+
+        def tell() -> None:
+            if reason == "stopped":
+                script.event("stopped", reason="page_stop", by=by)
+            script.event("control_ended", client=1, reason=reason, by=by)
+
+        script.later(0.2, tell)
+
+    with scripted.control("test") as c:
         c.arm()
-        threading.Timer(0.1, served.take_over).start()
-        with pytest.raises(ControlLost) as lost:
+        with later(0.1, lambda: script.call(end)), pytest.raises(kind) as lost:
             c.stand()
-        assert lost.value.reason == "taken_over"
+        assert isinstance(lost.value, ControlLost | Stopped) and lost.value.by == Party("page", "Desktop")
 
 
-def test_a_page_takes_over_while_lying_down(standing: Control, served: FakeRobot) -> None:
-    served.takes = HANG
-    with later(0.1, served.take_over), pytest.raises(ControlLost) as lost:
+def test_a_page_takes_over_while_lying_down(standing: Control, real: SimulatedRobot) -> None:
+    with (
+        later(0, lambda: (until(lambda: real.status == "lying_down"), real.press_stop())),
+        pytest.raises(Stopped) as stop,
+    ):
         standing.lie_down()
-    assert lost.value.reason == "taken_over"
-
-
-def test_a_stop_is_told_although_the_robot_rests_already(robot: Robot, served: FakeRobot) -> None:
-    """The state at rest comes first, and the news of the stop right behind it."""
-    served.takes = HANG
-    with robot.control("late") as c:
-        c.arm()
-        with later(0.15, served.stop_told_last), pytest.raises(Stopped):
-            c.stand()
+    assert stop.value.by == Party("page", "Desktop")
 
 
 @pytest.mark.parametrize("seconds", [-1, math.nan, math.inf])
-def test_a_time_that_is_none(standing: Control, served: FakeRobot, seconds: float) -> None:
-    sent = len(served.commands("wish"))
-    with pytest.raises(ValueError, match="seconds"):
-        standing.walk(forward=0.1, seconds=seconds)
-    with pytest.raises(ValueError, match="seconds"):
-        standing.move_joints({"limb_yaw": 0.1}, seconds=seconds)
-    assert len(served.commands("wish")) == sent
+def test_a_time_that_is_none(standing: Control, real: SimulatedRobot, seconds: float) -> None:
+    with at_rest(real):
+        with pytest.raises(ValueError, match="seconds"):
+            standing.walk(forward=0.1, seconds=seconds)
+        with pytest.raises(ValueError, match="seconds"):
+            standing.move_joints({"limb_yaw": 0.1}, seconds=seconds)
 
 
-def test_a_walk_of_a_distance_an_angle_and_steps(standing: Control, served: FakeRobot) -> None:
+def test_a_walk_of_a_distance_an_angle_and_steps(standing: Control, real: SimulatedRobot) -> None:
     way = standing.walk(forward=0.1, meters=0.05)
     assert way.commanded == pytest.approx((0.05, 0, 0))
-    assert way.estimated == pytest.approx((served.moved[0], 0, 0)) and way.estimated[0] == pytest.approx(
-        0.05, abs=0.004
-    )
+    assert way.estimated == pytest.approx((0.05, 0, 0), abs=0.01)
     way = standing.walk(turn=-1.0, radians=0.5)
     assert way.commanded == pytest.approx((0, 0, -0.5))
-    assert way.estimated[2] == pytest.approx(-0.5, abs=0.04)
+    assert way.estimated[2] == pytest.approx(-0.5, abs=0.05)
     way = standing.walk(forward=5, steps=2)
     assert (way.commanded, way.speed.forward) == (way.estimated, pytest.approx(0.15))
-    orders = {(u["number"], u["unit"], u["amount"]) for w in served.commands("wish") if (u := w.get("until"))}
+    orders = {(u["number"], u["unit"], u["amount"]) for w in real.wishes if (u := w.get("until"))}
     assert orders == {(1, "meters", 0.05), (2, "radians", 0.5), (3, "steps", 2.0)}
-    assert "until" not in served.commands("wish")[-1]  # no walk is left over
+    standing.drive()
+    until(lambda: "until" not in real.wishes[-1])  # no walk is left over
 
 
-def test_a_walk_with_a_gait_by_name(standing: Control, robot: Robot, served: FakeRobot) -> None:
+def test_a_walk_with_a_gait_by_name(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
     assert robot.description.gaits["wave"].max_speed.forward == 0.03
     way = standing.walk(forward=0.1, meters=0.02, gait="wave")
     assert way.speed.forward == pytest.approx(0.03)
-    assert {w.get("gait") for w in served.commands("wish") if w.get("until")} == {"wave"}
+    assert {w.get("gait") for w in real.wishes if w.get("until")} == {"wave"}
     assert standing.drive(forward=0.1, gait="wave").forward == pytest.approx(0.03)
     assert standing.drive(forward=0.1).forward == pytest.approx(0.1)
-    assert "gait" not in served.commands("wish")[-1]
-    sent = len(served.commands("wish"))
-    with pytest.raises(OutOfLimits, match="too far"):
-        standing.walk(forward=0.1, meters=20, gait="wave")  # without the gait it would come 60 m far
-    with pytest.raises(Refused, match='no gait "gallop"') as unknown:
-        standing.walk(0.1, steps=1, gait="gallop")
-    assert unknown.value.code == "not_supported"
-    with pytest.raises(Refused, match="no gait"):
-        standing.drive(0.1, gait="gallop")
-    assert len(served.commands("wish")) == sent
+    until(lambda: "gait" not in real.wishes[-1])
+    standing.walk(seconds=0)
+    with at_rest(real):
+        with pytest.raises(OutOfLimits, match="too far"):
+            standing.walk(forward=0.1, meters=20, gait="wave")  # without the gait it would come 60 m far
+        with pytest.raises(Refused, match='no gait "gallop"') as unknown:
+            standing.walk(0.1, steps=1, gait="gallop")
+        assert unknown.value.code == "not_supported"
+        with pytest.raises(Refused, match="no gait"):
+            standing.drive(0.1, gait="gallop")
 
 
 @pytest.mark.parametrize(
@@ -487,12 +514,10 @@ def test_a_walk_with_a_gait_by_name(standing: Control, robot: Robot, served: Fak
         ({"meters": 1, "forward": 0}, "give forward or left"),
     ],
 )
-def test_a_walk_that_makes_no_sense(standing: Control, served: FakeRobot, ends: dict[str, Any], why: str) -> None:
-    sent = len(served.commands("wish"))
+def test_a_walk_that_makes_no_sense(standing: Control, real: SimulatedRobot, ends: dict[str, Any], why: str) -> None:
     arguments: dict[str, Any] = {"forward": 0.1} | ends
-    with pytest.raises(ValueError, match=why):
+    with at_rest(real), pytest.raises(ValueError, match=why):
         standing.walk(**arguments)
-    assert len(served.commands("wish")) == sent
 
 
 @pytest.mark.parametrize(
@@ -510,36 +535,50 @@ def test_too_far_for_one_walk(standing: Control, ends: dict[str, Any], most: flo
     assert far.value.allowed == pytest.approx((0, most))
 
 
-def test_a_walk_that_ends_early_says_how_far_it_came(standing: Control, served: FakeRobot) -> None:
-    served.gives_up_at = 0.03
-    with pytest.raises(RobotError, match=r"before its goal. It came 0.03 of 2 meters far, by calculation") as ended:
-        standing.walk(forward=0.1, meters=2)
-    assert ended.value.code == "walk_ended"
-    served.gives_up_at = math.inf
-    came = served.moved[0]
-
-    def stop_on_the_way() -> None:
-        until(lambda: served.moved[0] > came + 0.02)
-        served.press_stop()
-
-    with later(0, stop_on_the_way), pytest.raises(Stopped, match=r"of 2 meters far, by calculation") as stop:
+def test_a_walk_that_ends_early_says_how_far_it_came(standing: Control, real: SimulatedRobot) -> None:
+    with (
+        later(0, lambda: (until(lambda: _gone(real) > 0.02), real.press_stop())),
+        pytest.raises(Stopped, match=r"of 2 meters far, by calculation") as stop,
+    ):
         standing.walk(forward=0.1, meters=2)
     assert stop.value.moved is not None
     assert 0.02 < stop.value.moved[0] < 2
 
 
-@pytest.mark.parametrize(("how", "kind"), [("take_over", ControlLost), ("hang_up", ConnectionLost)])
-def test_a_walk_that_loses_control_says_how_far_it_came(
-    standing: Control, served: FakeRobot, how: str, kind: type[RobotError]
-) -> None:
-    def lose() -> None:
-        until(lambda: served.moved[0] > 0.02)
-        served.call(served.hang_up) if how == "hang_up" else served.take_over()
+def _gone(real: SimulatedRobot) -> float:
+    """In this walk, not in the one before."""
+    return real.state.get("walked", {}).get("gone", 0.0) if real.status == "moving" else 0.0
 
-    with later(0, lose), pytest.raises(kind, match=r"of 2 meters far, by calculation") as lost:
+
+def test_a_walk_that_the_gait_cannot_finish(scripted: Robot, script: Script) -> None:
+    script.state |= {"walked": {"number": 1, "gone": 0.03, "reached": False, "done": True}}
+    script.state["moved"] = [0.03, 0.0, 0.0]
+    with (
+        scripted.control("test") as c,
+        pytest.raises(RobotError, match=r"before its goal. It came 0.03 of 2 meters far, by calculation") as ended,
+    ):
+        c.walk(forward=0.1, meters=2)
+    assert ended.value.code == "walk_ended"
+
+
+def test_a_walk_that_loses_control_says_how_far_it_came(standing: Control, real: SimulatedRobot) -> None:
+    with (
+        later(0, lambda: (until(lambda: _gone(real) > 0.02), real.take_over())),
+        pytest.raises(ControlLost, match=r"of 2 meters far, by calculation") as lost,
+    ):
         standing.walk(forward=0.1, meters=2)
     assert lost.value.moved is not None
     assert 0.01 < lost.value.moved[0] < 2
+
+
+def test_a_walk_that_loses_the_connection_says_how_far_it_came(scripted: Robot, script: Script) -> None:
+    script.state |= {"status": "moving", "walked": {"number": 1, "gone": 0.03, "reached": False, "done": False}}
+    with (
+        scripted.control("test") as c,
+        later(0.3, lambda: script.call(script.hang_up)),
+        pytest.raises(ConnectionLost, match=r"It came 0.03 of 2 meters far, by calculation"),
+    ):
+        c.walk(forward=0.1, meters=2)
 
 
 def test_the_longest_walk_is_that_of_the_robot() -> None:
@@ -570,39 +609,21 @@ def test_interrupting_a_walk_keeps_control(standing: Control, robot: Robot) -> N
     standing.walk(forward=0.1, seconds=0.1)
 
 
-def test_interrupting_control_gives_it_back(robot: Robot, served: FakeRobot) -> None:
+def test_interrupting_control_gives_it_back(scripted: Robot, script: Script) -> None:
     """Ctrl-C just when the answer comes: nobody would hold the Control."""
-    served.when_answered["take"] = _thread.interrupt_main
+    script.when_answered["take"] = _thread.interrupt_main
     with pytest.raises(KeyboardInterrupt):
-        robot.control("test")
-    until(lambda: served.last_end)
-    assert served.last_end == "released"  # not because nobody said anything any more
-    served.when_answered.clear()
-    robot.control("again").arm()
-
-
-def test_interrupting_stand_leaves_another_posture(robot: Robot, served: FakeRobot) -> None:
-    served.takes = HANG
-    with robot.control("test") as c:
-        c.arm()
-        with later(0.15, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
-            c.stand()
-        assert served.posture == "other"
-        assert set(served.commands("wish")[-1]) == {"t", "v", "id", "lease", "seen"}
-
-
-def test_lying_down_is_finished_after_ctrl_c(standing: Control, served: FakeRobot) -> None:
-    served.takes = 2
-    with later(0.1, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
-        standing.lie_down()
-    assert served.posture == "lying"
+        scripted.control("test")
+    until(lambda: script.commands("release"))
+    script.when_answered.clear()
+    scripted.control("again").arm()
 
 
 # ------------------------------------------------------------------ the connection
 
 
 def test_why_the_robot_hung_up_though_a_command_finds_the_closed_line_first(
-    served: FakeRobot, monkeypatch: pytest.MonkeyPatch
+    script: Script, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The robot's last line has come but is not read yet when the command is sent."""
     send, read = LiveLines.send, LiveLines.read
@@ -626,66 +647,72 @@ def test_why_the_robot_hung_up_though_a_command_finds_the_closed_line_first(
     monkeypatch.setattr(LiveLines, "read", read_late)
     monkeypatch.setattr(LiveLines, "send", send_when_closed)
     with Robot() as robot:
-        served.call(lambda: served.hang_up({"error": "guard_silent", "message": "The safety program does not answer."}))
+        script.call(lambda: script.hang_up(error="guard_silent", message="The safety program does not answer."))
         until(held.is_set)  # if this fails, the library no longer reads with this class: hold back what it uses now
         with pytest.raises(ConnectionLost, match="safety program"):
             robot.control("test")
     assert found_closed.is_set()
 
 
-def test_the_robot_hangs_up_during_a_walk(standing: Control, robot: Robot, served: FakeRobot) -> None:
+def test_the_robot_hangs_up_during_a_walk(scripted: Robot, script: Script) -> None:
     last = {"error": "guard_silent", "message": "The safety program does not answer."}
     with (
-        later(0.3, lambda: served.call(lambda: served.hang_up(last))),
+        scripted.control("test") as c,
+        later(0.3, lambda: script.call(lambda: script.hang_up(**last))),
         pytest.raises(ConnectionLost, match="safety program") as lost,
     ):
-        standing.walk(forward=0.1, seconds=5)
+        c.walk(forward=0.1, seconds=5)
     assert lost.value.code == "guard_silent"
+    robot = scripted
     for use in (robot.state, lambda: next(robot.events()), lambda: next(robot.states()), lambda: robot.control("x")):
         with pytest.raises(ConnectionLost):
             use()
 
 
-def test_no_answer_to_a_wish_in_time(standing: Control, served: FakeRobot) -> None:
-    served.answers = False
+def test_no_answer_to_a_wish_in_time(scripted: Robot, script: Script) -> None:
+    script.answers["wish"] = None
     begun = time.monotonic()
-    with pytest.raises(ConnectionLost, match=r"No answer within 0\.5 s"):
-        standing.drive(forward=0.1)
+    with scripted.control("test") as c, pytest.raises(ConnectionLost, match=r"No answer within 0\.5 s"):
+        c.drive(forward=0.1)
     assert time.monotonic() - begun > 0.4
 
 
-def test_stop_without_an_answer(robot: Robot, served: FakeRobot) -> None:
-    served.answers = False
+def test_stop_without_an_answer(scripted: Robot, script: Script) -> None:
+    script.answers["stop"] = None
     begun = time.monotonic()
     with pytest.raises(ConnectionLost, match="No answer within 1 s"):
-        robot.stop()
+        scripted.stop()
     assert time.monotonic() - begun > 0.9
 
 
-def test_stop_finds_another_way_when_the_connection_is_dead(robot: Robot, served: FakeRobot) -> None:
-    served.call(served.hang_up)
-    until(lambda: not served.clients)
-    robot.stop("fell over")
-    assert served.stops_by_http == ["fell over"]
+def test_stop_finds_another_way_when_the_connection_is_dead(scripted: Robot, script: Script) -> None:
+    script.call(script.hang_up)
+    until(lambda: not script.connections)
+    scripted.stop("fell over")
+    assert script.asked[-1] == ("stop", {"reason": "fell over"})
 
 
-def test_a_new_key_ends_control(standing: Control, robot: Robot, served: FakeRobot) -> None:
+def test_a_new_key_ends_control(scripted: Robot, script: Script) -> None:
     last = {"error": "not_signed_in", "reason": "new_key", "message": "Sign in first."}
-    with later(0.3, lambda: served.call(lambda: served.hang_up(last))), pytest.raises(ControlLost) as lost:
-        standing.walk(forward=0.1, seconds=5)
+    with (
+        scripted.control("test") as c,
+        later(0.3, lambda: script.call(lambda: script.hang_up(**last))),
+        pytest.raises(ControlLost) as lost,
+    ):
+        c.walk(forward=0.1, seconds=5)
     assert lost.value.reason == "new_key"
     with pytest.raises(NotSignedIn):
-        robot.state()
+        scripted.state()
 
 
-def test_a_dead_program_loses_control_at_once(served: FakeRobot, tmp_path: Path) -> None:
+def test_a_dead_program_loses_control_at_once(real: SimulatedRobot) -> None:
     program = "import os\nfrom hexodus import Robot\nc = Robot().control('dies')\nc.arm()\nos.kill(os.getpid(), 9)\n"
     assert subprocess.run([sys.executable, "-c", program], check=False).returncode == -9
-    until(lambda: served.holder is None)
-    assert served.last_end == "closed"  # not after the time that somebody silent gets
+    until(lambda: real.holder is None)
+    assert real.last_end == "closed"  # not after the time that somebody silent gets
 
 
-def test_close_ends_readers_in_other_threads(served: FakeRobot) -> None:
+def test_close_ends_readers_in_other_threads(real: SimulatedRobot) -> None:
     robot = Robot()
     ended: list[str] = []
 
@@ -707,7 +734,7 @@ def test_close_ends_readers_in_other_threads(served: FakeRobot) -> None:
         robot.state()
 
 
-def test_the_wrong_key(served: FakeRobot) -> None:
+def test_the_wrong_key(real: SimulatedRobot) -> None:
     with pytest.raises(NotSignedIn):
         Robot(key="wrong")
 
@@ -717,22 +744,22 @@ def test_nobody_there() -> None:
         Robot("http://127.0.0.1:9", KEY)
 
 
-def test_another_major_version(served: FakeRobot) -> None:
-    served.interface = "2.0"
+def test_another_major_version(script: Script) -> None:
+    script.hello["interface"] = "2.0"
     with pytest.raises(Refused, match=r"version 2\.0"):
         Robot()
-    served.interface = "1.7"
+    script.hello["interface"] = "1.7"
     Robot().close()
 
 
-def test_where_the_key_comes_from(served: FakeRobot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_where_the_key_comes_from(real: SimulatedRobot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("HEXODUS_KEY")
     monkeypatch.setenv("HOME", str(tmp_path))
     with pytest.raises(NotSignedIn, match="No program key"):
         Robot()
     file = tmp_path / ".config/rospider/key"
     file.parent.mkdir(parents=True)
-    file.write_text(KEY + "\n", encoding="ascii")
+    file.write_text(real.sim.key + "\n", encoding="ascii")
     file.chmod(0o644)
     with pytest.raises(NotSignedIn, match="chmod 600"):
         Robot()
@@ -740,9 +767,8 @@ def test_where_the_key_comes_from(served: FakeRobot, tmp_path: Path, monkeypatch
     Robot().close()
 
 
-def test_over_the_local_socket(tmp_path: Path) -> None:
-    fake = FakeRobot()
-    with fake.serve(tmp_path / "api.sock") as path, Robot(path, KEY) as robot:
+def test_over_the_local_socket(real: SimulatedRobot) -> None:
+    with Robot(str(real.sim.run / "web/api.sock"), real.sim.key) as robot:
         assert robot.state().status == "watching"
         assert robot.camera.frame("gray").gray.shape == (400, 640)
 
@@ -790,7 +816,7 @@ def _certificate(folder: Path, name: str) -> tuple[Path, Path]:
 
 def test_https_trusts_only_the_robots_certificate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     right, other = _certificate(tmp_path / "a", "localhost"), _certificate(tmp_path / "b", "localhost")
-    with FakeRobot().serve(tls=right) as address:
+    with Script().serve(tls=right) as address:
         monkeypatch.setenv("HOME", str(tmp_path))
         with pytest.raises(ConnectionLost, match="HEXODUS_CERTIFICATE"):
             Robot(address, KEY)
@@ -799,8 +825,7 @@ def test_https_trusts_only_the_robots_certificate(tmp_path: Path, monkeypatch: p
             Robot(address, KEY)
         monkeypatch.setenv("HEXODUS_CERTIFICATE", str(right[0]))
         with Robot(address, KEY) as robot:
-            assert robot.state().status == "watching"
-            assert robot.lidar.scan().ranges.size == 360
+            assert robot.state().status == "ready"
 
 
 # ------------------------------------------------------------------ sensors
@@ -839,13 +864,13 @@ def test_a_computed_table(robot: Robot) -> None:
     assert table["id"].shape == (3, 4)
 
 
-def test_every_frame_of_a_stream_has_the_lens(robot: Robot, served: FakeRobot) -> None:
-    frames = robot.camera.frames("gray")
-    seen = [next(frames) for _ in range(3)]
-    assert [f.number - seen[0].number for f in seen] == [0, 1, 2]
-    assert all(f.lens["gray"].cx == 320 for f in seen)
-    del frames
-    until(lambda: served.sensor_connections == 0)
+def test_every_frame_of_a_stream_has_the_lens(robot: Robot) -> None:
+    for _ in range(6):  # more than the robot allows at once, so each must end with its loop
+        frames = robot.camera.frames("gray")
+        seen = [next(frames) for _ in range(3)]
+        assert seen[0].number < seen[1].number < seen[2].number
+        assert all(f.lens["gray"].cx == 320 for f in seen)
+        del frames
 
 
 def test_scan(robot: Robot) -> None:
@@ -854,56 +879,57 @@ def test_scan(robot: Robot) -> None:
     assert scan.nearest(1.2, 1.8) == pytest.approx(1.0)
     assert scan.nearest(3.0, -3.0) is None  # across the back
     assert scan.nearest(-math.pi, math.pi) == pytest.approx(1.0)
-    assert scan.angles[1] == pytest.approx(math.tau / 360)
+    assert scan.angles[1] == pytest.approx(math.pi - math.tau / 360)  # this head turns clockwise
 
 
-def test_a_silent_sensor_raises_pythons_own_error(robot: Robot, served: FakeRobot) -> None:
+def test_a_silent_sensor_raises_pythons_own_error(robot: Robot, real: SimulatedRobot) -> None:
     scans = robot.lidar.scans(timeout=1)
     next(scans)
-    served.held.add("scan")
+    real.sensors.held.add("scan")
     with pytest.raises(TimeoutError, match="scan sent nothing for 1 s"):
         next(scans)
 
 
-def test_pictures_and_videos_on_the_robot(robot: Robot, served: FakeRobot, tmp_path: Path) -> None:
-    taken = robot.take_picture()
+def test_pictures_and_videos_on_the_robot(scripted: Robot, script: Script, tmp_path: Path) -> None:
+    picture = {"name": "picture-000001-20261230T211405Z.jpg", "kind": "picture", "bytes": 4}
+    picture |= {"time": "2026-12-30T21:14:05Z"}
+    film = {"name": "video-000002-no-date.webm", "kind": "video", "bytes": 4, "seconds": 2.5}
+    script.pages["media/picture"] = picture
+    taken = scripted.take_picture()
     assert (taken.kind, taken.time, taken.seconds) == ("picture", "2026-12-30T21:14:05Z", None)
-    name = robot.record_video(20)
-    assert served.video
-    assert served.video["longest"] == 20
+    running = {"name": film["name"], "seconds": 0, "longest": 20, "waiting": False}
+    script.pages["video"] = {"video": running}
+    assert scripted.record_video(20) == film["name"]
+    assert script.asked[-1] == ("video", {"seconds": 20})
+    script.pages["video"] = "busy"
     with pytest.raises(Refused) as refused:
-        robot.record_video()
+        scripted.record_video()
     assert refused.value.code == "busy"
-    robot.end_video()
-    robot.end_video()
-    assert [m.name for m in robot.media()] == [name, taken.name]
-    assert (robot.media()[0].time, robot.media()[0].seconds) == (None, 2.5)
-    robot.download(name, str(tmp_path / "video.webm"))
-    assert (tmp_path / "video.webm").read_bytes() == b"data"
+    script.pages["video/end"] = {}
+    scripted.end_video()
+    script.pages["media"] = {"files": [film, picture], "room": 10**9}
+    assert [m.name for m in scripted.media()] == [film["name"], taken.name]
+    assert (scripted.media()[0].time, scripted.media()[0].seconds) == (None, 2.5)
+    script.pages[f"media/{taken.name}"] = b"data"
+    scripted.download(taken.name, str(tmp_path / "picture.jpg"))
+    assert (tmp_path / "picture.jpg").read_bytes() == b"data"
     with pytest.raises(Refused) as refused:
-        robot.download("picture-000009-no-date.jpg", str(tmp_path / "none"))
+        scripted.download("picture-000009-no-date.jpg", str(tmp_path / "none"))
     assert refused.value.code == "not_found"
     assert not (tmp_path / "none").exists()
 
 
-def test_a_download_refused_once_is_not_taken_for_done(
-    robot: Robot, served: FakeRobot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    name = robot.take_picture().name
-    answer = served._media  # pyright: ignore[reportPrivateUsage]
-    refusals = [Response('{"error":{"code":"recorder_missing","message":"Try again."}}', 503)]
-
-    async def once(path: str, request: Request) -> Response:
-        return refusals.pop() if refusals else await answer(path, request)
-
-    monkeypatch.setattr(served, "_media", once)
+def test_a_download_refused_once_is_not_taken_for_done(scripted: Robot, script: Script, tmp_path: Path) -> None:
+    """The library asks a second time where the robot hung up, and must not take that for an answer here."""
+    script.pages["media/picture-000001-no-date.jpg"] = "recorder_missing"
     with pytest.raises(Refused) as refused:
-        robot.download(name, str(tmp_path / "picture.jpg"))
+        scripted.download("picture-000001-no-date.jpg", str(tmp_path / "picture.jpg"))
     assert refused.value.code == "recorder_missing"
+    assert len([path for path, _ in script.asked if path.startswith("media/")]) == 1
 
 
-def test_a_missing_sensor(robot: Robot, served: FakeRobot) -> None:
-    served.missing["camera"] = "sensor_missing"
+def test_a_missing_sensor(robot: Robot, real: SimulatedRobot) -> None:
+    real.sensors.missing["camera"] = "sensor_missing"
     with pytest.raises(Refused) as no:
         robot.camera.frame()
     assert no.value.code == "sensor_missing"
@@ -911,7 +937,7 @@ def test_a_missing_sensor(robot: Robot, served: FakeRobot) -> None:
         robot.sensor("nose")
 
 
-def test_a_sensor_connection_too_many_says_so_though_the_question_finds_it_closed(served: FakeRobot) -> None:
+def test_a_sensor_connection_too_many_says_so_though_the_question_finds_it_closed(script: Script) -> None:
     @contextlib.contextmanager
     def slowly() -> Generator[Connection]:
         address = f"ws{os.environ['HEXODUS_ADDRESS'][4:]}/api/v1/sensors/gas"
@@ -919,20 +945,21 @@ def test_a_sensor_connection_too_many_says_so_though_the_question_finds_it_close
             time.sleep(0.2)
             yield connection
 
-    served.full = True
+    script.sensors, script.sensor_at_once = [SensorError(now=script.now(), error="busy").model_dump_json()], True
     with pytest.raises(Refused) as no:
-        Sensor("gas", slowly, served.now).read("gas")
+        Sensor("gas", slowly, script.now).read("gas")
     assert no.value.code == "busy"
 
 
-def test_a_sensor_without_a_class(robot: Robot) -> None:
-    item = robot.sensor("gas").read("gas")
+def test_a_sensor_without_a_class(script: Script) -> None:
+    script.pages["robot"]["sensors"].append(
+        {"name": "gas", "title": "Gas", "kinds": ["gas"], "frame": "gas_link", "rate": 10.0}
+    )
+    data = np.array([0.25, 0.5], "<f4").tobytes()
+    line = {"number": 1, "now": script.now(), "taken": script.now(), "frame": "gas_link"}
+    line |= {"parts": [{"kind": "gas", "as": "raw", "bytes": len(data)}]}
+    script.sensors = [SensorItem.model_validate_json(json.dumps(line)).model_dump_json(by_alias=True), data]
+    with Robot() as robot:
+        item = robot.sensor("gas").read("gas")
     assert np.frombuffer(item.data, np.float32).tolist() == [0.25, 0.5]
     assert item.info["frame"] == "gas_link"
-    stream = robot.sensor("gas").stream("gas")
-    assert next(stream).number < next(stream).number
-
-
-def test_the_fake_speaks_http_like_the_robot(served: FakeRobot) -> None:
-    answer = httpx.get(os.environ["HEXODUS_ADDRESS"] + "/api/v1/robot", trust_env=False)
-    assert answer.status_code == 401

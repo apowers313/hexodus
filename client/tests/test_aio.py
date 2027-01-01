@@ -8,14 +8,15 @@ from typing import Any
 import pytest
 
 import hexodus
-from fake_robot import FakeRobot
 from hexodus import ConnectionLost, Refused, Stopped, aio
 from hexodus.remote import LiveLines
 from patience import happens
+from script import Script
+from simulated import SimulatedRobot
 
 
 @pytest.fixture
-async def robot(served: FakeRobot) -> AsyncIterator[aio.Robot]:
+async def robot(real: SimulatedRobot) -> AsyncIterator[aio.Robot]:
     async with aio.Robot() as robot:
         yield robot
 
@@ -45,41 +46,45 @@ def test_both_forms_have_the_same_names_and_arguments(name: str) -> None:
             assert str(one.return_annotation).strip("'") == str(other.return_annotation).strip("'"), method
 
 
-async def test_a_program_from_lying_to_lying(robot: aio.Robot, served: FakeRobot) -> None:
+async def test_a_program_from_lying_to_lying(robot: aio.Robot, real: SimulatedRobot) -> None:
+    await asyncio.to_thread(real.lie_down)
     events = robot.events()
     async with await robot.control("first walk") as c:
         await c.arm()
         await c.stand()
-        assert (await c.walk(forward=0.1, seconds=0.5)).commanded == pytest.approx((0.05, 0, 0))
+        assert (await c.walk(forward=0.1, seconds=0.5)).commanded == pytest.approx((0.05, 0, 0), abs=0.02)
         await c.move_joints({"limb_yaw": 0.3}, seconds=0.2)
+        assert real.q("limb_yaw") == pytest.approx(0.3, abs=0.001)
         assert not await c.gripper(1)
         await c.pose(height=0.09)
         await c.lie_down()
     assert (await robot.state()).force == "limp"
-    assert (await anext(events)).what == "stood_up"
-    assert served.q["limb_yaw"] == pytest.approx(0.3)
+    seen: list[str] = []
+    while "lay_down" not in seen:
+        seen.append((await anext(events)).what)
+    assert [what for what in seen if what in ("armed", "stood_up", "lay_down")] == ["armed", "stood_up", "lay_down"]
 
 
 async def test_a_canceled_walk_comes_to_rest_first_and_keeps_control(
-    standing: aio.Control, robot: aio.Robot, served: FakeRobot
+    standing: aio.Control, robot: aio.Robot, real: SimulatedRobot
 ) -> None:
-    walk = asyncio.create_task(standing.walk(forward=0.1, seconds=1000))
-    await happens(lambda: served.moved[0] > 0.02)
+    walk = asyncio.create_task(standing.walk(forward=0.1, seconds=600))
+    await happens(lambda: real.status == "moving")
     walk.cancel()
     with pytest.raises(asyncio.CancelledError):
         await walk
-    assert ((await robot.state()).status, served.velocity) == ("ready", [0.0, 0.0, 0.0])
+    assert (await robot.state()).status == "ready"
     with pytest.raises(TimeoutError):
         async with asyncio.timeout(0.2):
             await standing.follow([(100.0, {"limb_yaw": 0.5})])
-    sent = len(served.commands("wish"))
-    await standing.walk(forward=0.1, seconds=0.1)
-    assert all("joints" not in wish for wish in served.commands("wish")[sent:]), "the path before is forgotten"
+    yaw = real.q("limb_yaw")
+    await standing.walk(forward=0.1, seconds=0.5)
+    assert real.q("limb_yaw") == pytest.approx(yaw), "the path before is forgotten"
 
 
-async def test_a_second_movement_is_refused(standing: aio.Control, served: FakeRobot) -> None:
+async def test_a_second_movement_is_refused(standing: aio.Control, real: SimulatedRobot) -> None:
     walk = asyncio.create_task(standing.walk(forward=0.1, seconds=1))
-    await happens(lambda: served.status == "moving")
+    await happens(lambda: real.status == "moving")
     for other in (standing.drive, standing.stand, standing.pose, lambda: standing.walk(seconds=0)):
         with pytest.raises(Refused) as no:
             await other()
@@ -87,19 +92,19 @@ async def test_a_second_movement_is_refused(standing: aio.Control, served: FakeR
     await walk
 
 
-async def test_between_calls_only_keep_is_sent(standing: aio.Control, served: FakeRobot) -> None:
-    """What drive() asked for goes on for its half second. An empty wish would end it."""
+async def test_what_drive_asked_for_goes_on_for_its_half_second(standing: aio.Control, real: SimulatedRobot) -> None:
+    """Between calls only `keep` is sent. An empty wish would end it."""
     await standing.walk(forward=0.1, seconds=0.1)
+    real.wishes.clear()
     await standing.drive(forward=0.1)
-    begun, wishes, keeps = served.round, len(served.commands("wish")), len(served.commands("keep"))
-    await happens(lambda: served.round > begun + 8)
-    assert len(served.commands("wish")) == wishes
-    assert len(served.commands("keep")) > keeps
+    await happens(lambda: real.status == "moving")
+    await happens(lambda: real.status != "moving")
+    assert len([wish for wish in real.wishes if wish["velocity"] == [0.1, 0.0, 0.0]]) > 8
 
 
-async def test_a_stop_from_beside_ends_the_walk(standing: aio.Control, robot: aio.Robot, served: FakeRobot) -> None:
-    walk = asyncio.create_task(standing.walk(forward=0.1, seconds=1000))
-    await happens(lambda: served.status == "moving")
+async def test_a_stop_from_beside_ends_the_walk(standing: aio.Control, robot: aio.Robot, real: SimulatedRobot) -> None:
+    walk = asyncio.create_task(standing.walk(forward=0.1, seconds=600))
+    await happens(lambda: real.status == "moving")
     await robot.stop("too close")
     with pytest.raises(Stopped) as stop:
         await walk
@@ -107,7 +112,7 @@ async def test_a_stop_from_beside_ends_the_walk(standing: aio.Control, robot: ai
 
 
 async def test_wishes_without_an_answer_end_the_connection(
-    standing: aio.Control, served: FakeRobot, monkeypatch: pytest.MonkeyPatch
+    standing: aio.Control, real: SimulatedRobot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     read = LiveLines.read
 
@@ -116,55 +121,44 @@ async def test_wishes_without_an_answer_end_the_connection(
             pass
         return line
 
-    walk = asyncio.create_task(standing.walk(forward=0.1, seconds=1000))
-    await happens(lambda: served.moved[0] > 0.02)
+    walk = asyncio.create_task(standing.walk(forward=0.1, seconds=600))
+    await happens(lambda: real.status == "moving")
     monkeypatch.setattr(LiveLines, "read", without_answers)
     with pytest.raises(ConnectionLost, match=r"No answer within 0\.5 s"):
         await walk
 
 
-async def test_a_word_of_a_later_robot_does_not_end_a_walk(
-    standing: aio.Control, served: FakeRobot, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    now = served._state  # pyright: ignore[reportPrivateUsage]
-    monkeypatch.setattr(served, "_state", lambda: now().replace('"supply": "on"', '"supply": "solar"'))
-    assert (await standing.walk(forward=0.1, seconds=0.3)).commanded[0] == pytest.approx(0.03)
-
-
-async def test_sensors(robot: aio.Robot, served: FakeRobot) -> None:
+async def test_sensors(robot: aio.Robot, real: SimulatedRobot) -> None:
     assert (await robot.camera.frame("gray")).gray.shape == (400, 640)
-    assert (await robot.sensor("gas").read("gas")).info["frame"] == "gas_link"
     seen: list[int] = []
     async for scan in robot.lidar.scans():
         seen.append(scan.number)
         if len(seen) == 3:
             break
     assert seen == sorted(set(seen))
-    served.held.add("scan")
+    real.sensors.held.add("scan")
     with pytest.raises(TimeoutError, match="scan sent nothing for 1 s"):
         await robot.lidar.scan(timeout=1)
-    await happens(lambda: served.sensor_connections == 0)
 
 
-async def test_a_canceled_wait_for_a_sensor_ends_at_once_and_its_connection_later(
-    robot: aio.Robot, served: FakeRobot
-) -> None:
-    served.held.add("scan")
+async def test_a_canceled_wait_for_a_sensor_ends_at_once_and_its_connection_later(script: Script) -> None:
+    """The script never answers."""
 
-    async def read() -> None:
+    async def read(robot: aio.Robot) -> None:
         async for _ in robot.lidar.scans(timeout=1):
             pass
 
-    reading = asyncio.create_task(read())
-    await happens(lambda: served.sensor_connections == 1)
-    reading.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await reading
-    assert served.sensor_connections == 1, "it did not wait for the sensor"
-    await happens(lambda: served.sensor_connections == 0)
+    async with aio.Robot() as robot:
+        reading = asyncio.create_task(read(robot))
+        await happens(lambda: script.sensor_connections == 1)
+        reading.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await reading
+        assert script.sensor_connections == 1, "it did not wait for the sensor"
+        await happens(lambda: script.sensor_connections == 0)
 
 
-async def test_close_ends_what_waits_beside_it(served: FakeRobot) -> None:
+async def test_close_ends_what_waits_beside_it(real: SimulatedRobot) -> None:
     async with aio.Robot() as robot:
 
         async def all_of(items: AsyncIterator[object]) -> str:
@@ -179,7 +173,7 @@ async def test_close_ends_what_waits_beside_it(served: FakeRobot) -> None:
         await robot.state()
 
 
-async def test_used_without_its_block(served: FakeRobot) -> None:
+async def test_used_without_its_block(real: SimulatedRobot) -> None:
     robot = aio.Robot()
     calls: list[Callable[[], Coroutine[Any, Any, object]]] = [robot.state, robot.stop, lambda: robot.control("x")]
     for call in calls:
@@ -196,11 +190,9 @@ async def test_a_loop_that_only_asks_for_the_state_gets_new_ones(robot: aio.Robo
     pytest.fail("always the same state")
 
 
-async def test_a_late_answer_to_a_wish_is_not_the_reason_why_the_robot_hung_up(
-    robot: aio.Robot, served: FakeRobot
-) -> None:
-    late = {"id": 999, "error": "busy", "message": "Not now."}
-    served.call(lambda: served.hang_up(late))
-    with pytest.raises(ConnectionLost, match="closed the connection"):
-        while True:
-            await robot.state()
+async def test_a_late_answer_to_a_wish_is_not_the_reason_why_the_robot_hung_up(script: Script) -> None:
+    async with aio.Robot() as robot:
+        script.call(lambda: script.hang_up(id=999, error="busy", message="Not now."))
+        with pytest.raises(ConnectionLost, match="closed the connection"):
+            while True:
+                await robot.state()

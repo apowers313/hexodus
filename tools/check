@@ -23,6 +23,7 @@ slow() {
 package() { # the Python packages, as a newcomer installs them, on every Python they are for
   tools/wheels
   $dev python tests/package.py
+  compile build/dev # the tests of the assistant's tools run the safety program
   # the tests themselves run on the newest Python; here those of files, messages, settings and tools on the oldest
   UV_PROJECT_ENVIRONMENT=$PWD/build/python-3.12 $dev uv sync -q --locked --python 3.12
   $dev build/python-3.12/bin/python -m pytest -m "not slow" tests/test_*.py tests/system/test_settings.py tests/mcp
@@ -117,6 +118,7 @@ browsers() { # the page in Chromium, Firefox and WebKit, or only in $BROWSER: on
 ros() {
   $dev ruff check ros/*
   $dev ruff format --check ros/*
+  compile build/dev # its tests run the safety program itself
   # In Ubuntu 26.04 with ROS 2 Lyrical: tools/setup --sandbox makes it.
   tools/sandbox/enter bash -c '
     set -eo pipefail
@@ -128,11 +130,11 @@ ros() {
     colcon $log build --base-paths ros --build-base build/ros/build --install-base build/ros/install \
       --parallel-workers $(($(nproc) < 6 ? $(nproc) : 6))
     . build/ros/install/setup.sh
-    # As on the robot: a network that holds nothing but loopback.
-    unshare --net sh -c "ip link set lo up; exec \"\$@\"" sh \
+    # As on the robot: a network that holds nothing but loopback. And a memory of their own for the files that ROS
+    # leaves when it is killed: they filled the one of this computer.
+    unshare --net sh -c "ip link set lo up; mount -t tmpfs tmpfs /dev/shm; exec \"\$@\"" sh \
       colcon $log test --base-paths ros --build-base build/ros/build --install-base build/ros/install \
         --event-handlers console_direct+ --return-code-on-test-failure'
-  compile build/dev
   $dev python ros/simulated.py -q
 }
 

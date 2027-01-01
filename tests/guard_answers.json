@@ -1,5 +1,5 @@
 {
-  "what": "What the guard answers to a short list of commands. tests/system/test_answers.py asks the real guard and the stand-ins of the Python client and of the ROS bridge, page/tests/robot.test.ts asks the page's fake robot: all must answer the same. seen_ago: rounds since the last state that the client has read. '*': some value. then: what the state shows before the next command.",
+  "what": "What the guard answers to a short list of commands. tests/system/test_answers.py asks the real guard, page/tests/robot.test.ts asks the page's fake robot: both must answer the same. seen_ago: rounds since the last state that the client has read. '*': some value. then: what the state shows before the next command.",
   "everybody": [
     { "ask": { "t": "arm", "lease": "00000000" }, "answer": { "ok": false, "error": "no_lease" } },
     { "ask": { "t": "take" }, "answer": { "ok": true, "lease": "*" } },
