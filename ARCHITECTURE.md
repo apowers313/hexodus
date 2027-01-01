@@ -2237,7 +2237,9 @@ Expected time for "every change": 15 minutes.
 
 ### 17.1 Cutting the power
 
-Killing a program between two steps does not show what never reached the card. `tests/power/` does. It makes a card with the partitions of `card/repart.d`, the starter, Ubuntu with our host, and a small release whose programs only answer. QEMU starts it, without an administrator: with KVM where `/dev/kvm` may be used, else slower.
+Killing a program between two steps does not show what never reached the card. `tests/power/` does. It makes a card with the partitions of `card/repart.d`, the starter, Ubuntu with our host, and a small release whose programs only answer. QEMU starts it, without an administrator.
+
+- **The same answer on any computer.** The clock of the emulated computer follows the instructions it has executed, 1 ns for each (`-icount shift=0`), about as fast as the Nano. So every time limit of the real programs and of systemd holds there as on the robot, however slow the computer below is. Only while all its processors wait, for the disk or for a time to pass, does its clock go with the real one: only an answer of the real disk that takes as long as a time limit of those programs could still disturb it. When it has reported, it switches itself off. KVM could do none of this, so it is not used.
 
 - **Four stories, with the real code:** the first start with a filled-in setup file; password, Wi-Fi and settings stored while the recorder writes and the camera takes pictures and videos; a release installed as from the page, left again, and tried once more by hand; `put-on-spare`, the first start of the new system with the files of the owner, its trial and its mark.
 - **The cut.** QEMU keeps a log of every write and flush of the disk. A cut is a place in this log: the disk gets all that was flushed before it, and of the later writes none, some, some broken off after a sector, or all. So one story gives thousands of cuts. Another seed takes other ones; the same seed and log (`--again`) give the same disks.
