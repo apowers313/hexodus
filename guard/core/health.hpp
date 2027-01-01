@@ -44,9 +44,10 @@ struct JointHealth {
 class Errors {
  public:
   void add(Time now, double error, double place, double span);
-  // Too much in the mean, once the span is covered. Of a joint that stands still although its target moves on, half of
-  // that is too much: held in the middle of its swing it is never far from its target.
-  bool above(Time now, double limit, double span) const;
+  // Too much in the mean, once the span is covered. Of a leg that stands still although its target moves on, a quarter
+  // of that is too much: held in the middle of its swing it is never far from its target. swings: it is a leg. A limb
+  // does not go to and fro, and a gripper stands still on purpose when it has closed on something.
+  bool above(Time now, double limit, double span, bool swings) const;
   void clear() { errors_.clear(); }
 
  private:

@@ -1250,6 +1250,7 @@ void Core::pin_pushed(Time now) {
     const double target = player_.targets()[j];
     player_.set_target(
         j, std::clamp(*measured, std::min(target, robot_.joints[j].low), std::max(target, robot_.joints[j].high)));
+    health_.clear_errors(j);  // they belong to the target before
     pinned_.set(j);
     known_.set(j);
     to_pin_.reset(j);
@@ -1497,6 +1498,7 @@ void Core::play_lying() {
       if (will_.off[j]) continue;  // a person turned it off, perhaps to free something: the others bring the robot down
       if (joint.holding != true) wake(j);
       player_.set_target(j, *here);
+      health_.clear_errors(j);  // they belong to the target before
       known_.set(j);
     }
     // The list of lying down moves the whole limb at once. One that lies on the floor could push into it.
