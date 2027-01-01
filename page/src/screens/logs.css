@@ -1,0 +1,171 @@
+/* Logs: one entry a line, and the chosen one beside the list. On a phone an entry is two lines, and its title is never cut. */
+.logs {
+  padding: 12px;
+}
+.logs .headrow .tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+}
+.logs .headrow > .b {
+  gap: 4px;
+}
+.lgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 30vw, 400px);
+  gap: 12px;
+  align-items: start;
+}
+.lgrid > .box {
+  container-type: inline-size;
+}
+.entry,
+.lhead {
+  display: grid;
+  grid-template-columns: 62px 104px 150px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  width: 100%;
+  min-height: var(--row);
+  padding: 2px 8px;
+  text-align: left;
+}
+.lhead {
+  min-height: 22px;
+  font-size: var(--fs-s);
+  font-weight: 600;
+  color: var(--soft);
+}
+.entry,
+.lgrid .foot {
+  border-top: 1px solid var(--line);
+}
+.entry:hover,
+.entry[aria-current] {
+  background: var(--wash);
+}
+.entry[aria-current] {
+  box-shadow: inset 4px 0 var(--accent);
+}
+.entry[aria-current] .what {
+  font-weight: 700;
+}
+.entry :is(time, .from, .st) {
+  color: var(--soft);
+}
+.entry .from {
+  overflow-wrap: anywhere;
+}
+.entry .st,
+.lgrid .foot {
+  font-size: var(--fs-s);
+}
+.entry .kind {
+  display: flex;
+}
+.entry .lvl {
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font-size: var(--fs-s);
+}
+.entry .lvl:is(.warning, .caution) {
+  font-weight: 700;
+}
+.entry .lvl.warning {
+  --on-mark: var(--panel);
+}
+.entry .warning .sign {
+  color: var(--danger);
+}
+.entry .caution .sign {
+  color: var(--warn);
+}
+.lgrid .foot {
+  padding: 4px 8px;
+  color: var(--soft);
+}
+.lgrid .chosen {
+  position: sticky;
+  top: 12px;
+}
+.lgrid .chosen > :is(h3, p) {
+  padding: 0 8px;
+}
+.lgrid .chosen > h3 {
+  margin-top: 8px;
+  color: var(--soft);
+}
+.lgrid .chosen > h2 + p {
+  padding-top: 8px;
+}
+.lgrid .chosen > .kv {
+  border-radius: 0;
+}
+.lgrid .chosen > * + .kv {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.lgrid .chosen > h2 + .kv {
+  margin-top: 0;
+  border-top: 0;
+}
+.lgrid .chosen > .way {
+  margin: 4px 8px;
+}
+
+/* beside the menu and the chosen entry, a list of this width has no room for it */
+@container (max-width: 559px) {
+  .lgrid .from {
+    display: none;
+  }
+  .entry,
+  .lhead {
+    grid-template-columns: 62px 96px minmax(0, 1fr) auto;
+  }
+}
+@media (max-width: 760px) {
+  .logs {
+    padding: 8px;
+  }
+  .logs .headrow h1 {
+    flex: 1;
+  }
+  .logs .headrow .tabs {
+    order: 1;
+    flex-basis: 100%;
+    gap: 0;
+  }
+  .logs .headrow .tabs button {
+    padding: 0 7px; /* all five in view */
+  }
+  .lgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lgrid .chosen {
+    position: static;
+  }
+  .lhead {
+    display: none;
+  }
+  .lhead + .entry {
+    border-top: 0;
+  }
+  .entry {
+    grid-template: 'what what what' auto 'kind when st' auto / auto minmax(0, 1fr) auto;
+    padding: 4px 8px;
+  }
+  .entry .kind {
+    grid-area: kind;
+  }
+  .entry .what {
+    grid-area: what;
+  }
+  .entry time {
+    grid-area: when;
+    font-size: var(--fs-s);
+  }
+  .entry .st {
+    grid-area: st;
+  }
+}

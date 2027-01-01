@@ -1,48 +1,22 @@
 // The robot from the side: right is where the arm points, so the arm is never seen shortened. Hand and body can be dragged.
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { type Body, chain, type Hand, linesOf, mix } from '../robot/hand.ts';
+import { type Body, chain, linesOf, mix } from '../robot/hand.ts';
 import { measured } from '../robot/moves.ts';
 import { direction } from '../robot/sensors.ts';
-import { childOf, place, type Shape, type Vec } from '../robot/shape.ts';
-import type { RobotInfo } from '../contract/http.ts';
+import type { Vec } from '../robot/shape.ts';
 import { bodyUnknown, upper } from '../robot/words.ts';
 import { ready, slow, useApp } from './app.ts';
 import { pointerOf } from './controls.ts';
-import { Picture, servoStop, Servos, useMarks } from './body.tsx';
 import { useControls } from './groups.tsx';
 
 type Point = [number, number];
 const line = (list: Point[]) => list.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
 
-const R = 12; // pixels: half of the least size of a button
-/**
- * The places of the arm's servos in the picture. `to`: from the plane of the arm, `along` it and up. A servo that turns
- * the arm about itself stands beside it, because its axis runs through its neighbor.
- */
-export function armSpots(info: RobotInfo, shape: Shape, hand: Hand | undefined, angles: Record<string, number>, along: (x: number, y: number) => number, to: (r: number, z: number) => Point) {
-  const places = place(shape, angles);
-  const spots = info.joints.filter((j) => j.direct).flatMap(({ name }) => {
-    const found = places.get(childOf(shape, name))?.at;
-    return found ? [{ joint: name, at: to(along(found[0], found[1]), found[2]) }] : [];
-  });
-  return spots.map(({ joint, at: [x, y] }, i) => {
-    const side = joint === hand?.yaw ? 1 : joint === hand?.roll ? -1 : 0;
-    const [nx, ny] = spots[i + 1]?.at ?? [x, y - 1];
-    const long = Math.hypot(nx - x, ny - y) || 1;
-    const away = (side * 1.85 * R) / long;
-    return { joint, at: [x - away * (ny - y), y + away * (nx - x)] as Point };
-  });
-} // prettier-ignore
-
-/**
- * `point`: a stored position to be drawn dashed although nobody goes there yet. `selected`: with it every servo of the arm
- * is a button with its number.
- */
-export function SidePicture({ point, selected }: { point: string; selected?: string }) {
+/** `point`: a stored position to be drawn dashed although nobody goes there yet. */
+export function SidePicture({ point }: { point: string }) {
   const app = useApp();
   const { info, shape, state, view } = app;
   const [controls, shown] = useControls();
-  const { bad, on } = useMarks();
   const svg = useRef<SVGSVGElement>(null);
   const [[w, h], setSize] = useState<Point>([0, 0]);
   const from = useRef<{ by: string; what: 'hand' | 'body'; r: number; z: number } | null>(null);
@@ -165,9 +139,8 @@ export function SidePicture({ point, selected }: { point: string; selected?: str
   };
   const goal = shown.dragging === 'hand' ? now.to(...aim) : undefined;
   const [bx, by] = now.to(hull[0] * 0.6 + hull[1] * 0.4, (deck[0] + deck[1]) / 2);
-  const spots = selected === undefined || !w ? [] : armSpots(info, shape, hand, angles, along, now.to);
-  const inside = (
-    <>
+  return (
+    <div className="side">
       <svg ref={svg} role="img" aria-label="The robot from the side of its arm" onPointerDown={grab} onPointerMove={(e) => { follow(e); }}>
         {w > 0 && (
           <>
@@ -208,15 +181,11 @@ export function SidePicture({ point, selected }: { point: string; selected?: str
               </>
             )}
             {goal && arm && <><path className={`dashed ${shown.limit ? 'barred' : ''}`} d={line([arm.tip, goal])} /><circle className={`dashed ${shown.limit ? 'barred' : ''}`} cx={goal[0]} cy={goal[1]} r="10" /></>}
-            <Servos spots={spots} r={R} bad={bad} on={on} selected={selected} />
           </>
         )}
       </svg>
       {shown.limit ? <p className="limit">{shown.limit}</p> : !shown.dragged && can && <p className="draghint">Drag the hand or the body</p>}
-    </>
+    </div>
   );
-  if (selected === undefined) return <div className="side">{inside}</div>;
-  const stops = spots.map((s) => servoStop(app, s, R, s.joint, { bad }));
-  return <Picture name="The arm from the side" look="side" box={[0, 0, w || 1, h || 1]} stops={stops} selected={selected}>{inside}</Picture>;
 } // prettier-ignore
 const behind = (hip: Vec | undefined, yaw: number) => !!hip && -hip[0] * Math.sin(yaw) + hip[1] * Math.cos(yaw) > 0;

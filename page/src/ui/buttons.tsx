@@ -19,8 +19,10 @@ interface Tap extends Dims {
   /** it does nothing yet, and says nothing */
   rests?: boolean;
   submit?: boolean;
+  /** what it does, where it shows only a sign */
+  name?: string;
 }
-export function Button({ children, act, look = '', why, busy, rests, submit }: Tap) {
+export function Button({ children, act, look = '', why, busy, rests, submit, name }: Tap) {
   const { live } = useApp();
   const off = why !== undefined && why !== '';
   return (
@@ -28,6 +30,8 @@ export function Button({ children, act, look = '', why, busy, rests, submit }: T
       type={submit ? 'submit' : 'button'}
       className={`b ${look} ${off ? 'off' : ''} ${busy ? 'busy' : ''} ${rests ? 'rests' : ''}`}
       aria-disabled={off || busy || rests || undefined}
+      aria-label={name}
+      title={name}
       onClick={(e) => {
         if (off || busy || rests) {
           e.preventDefault();
@@ -164,10 +168,10 @@ export function LinkRow({ label, value, to }: { label: ReactNode; value?: ReactN
     </button>
   );
 }
-export const Mark = ({ level, word = true }: { level: 'warning' | 'caution'; word?: boolean }) => (
+export const Mark = ({ level, word = true }: { level: 'warning' | 'caution'; word?: boolean | string }) => (
   <em className={`lvl ${level}`}>
     <Sign name={level} />
-    {word && readable(level)}
+    {word === true ? readable(level) : word}
   </em>
 );
 /** A row with its name and the switch at its end: a press anywhere on the row turns it. `bare`: the switch alone, in a table. */

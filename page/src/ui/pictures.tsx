@@ -123,7 +123,18 @@ function usePicture(item: Item | undefined): string | undefined {
   return jpeg && url;
 }
 
-export function CameraPicture({ reading, way, children }: { reading: Reading; way?: Way; children?: ReactNode }) {
+/** `whole`: nothing of it is cut off; else it fills its box. */
+export function CameraPicture({
+  reading,
+  way,
+  whole,
+  children,
+}: {
+  reading: Reading;
+  way?: Way;
+  whole?: boolean;
+  children?: ReactNode;
+}) {
   const { info, shape, state, view } = useApp();
   const camera = cameraOf(info);
   const health = healthOf(reading, blind(view));
@@ -132,11 +143,16 @@ export function CameraPicture({ reading, way, children }: { reading: Reading; wa
   const [w, h] = [part?.width ?? 640, part?.height ?? 400];
   const shown = (health === 'live' || health === 'paused') && url;
   return (
-    <div className={`cam ${shown ? '' : 'gone'}`}>
+    <div className={`cam ${shown ? '' : 'gone'} ${whole ? 'whole' : ''}`}>
       {shown && (
         <>
           <img src={url} alt="Live video from the robot" />
-          <svg className="over" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <svg
+            className="over"
+            viewBox={`0 0 ${w} ${h}`}
+            preserveAspectRatio={`xMidYMid ${whole ? 'meet' : 'slice'}`}
+            aria-hidden="true"
+          >
             {way && health === 'live' && shape && reading.item && camera && (
               <FloorWay
                 way={way}
@@ -249,15 +265,14 @@ export function DepthPicture({
         onKeyDown={key}
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
-          // the picture fills the box and is cut at two sides
-          const k = Math.max(box.width / aspect, box.height);
-          setAt([
-            0.5 + (e.clientX - box.left - box.width / 2) / (k * aspect),
-            0.5 + (e.clientY - box.top - box.height / 2) / k,
-          ]);
+          // the whole picture stands in the middle of the box, with black at two sides
+          const k = Math.min(box.width / aspect, box.height);
+          const x = 0.5 + (e.clientX - box.left - box.width / 2) / (k * aspect);
+          const y = 0.5 + (e.clientY - box.top - box.height / 2) / k;
+          if (Math.min(x, y) >= 0 && Math.max(x, y) < 1) setAt([x, y]);
         }}
       />
-      <svg className="over" viewBox={`0 0 ${100 * aspect} 100`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <svg className="over" viewBox={`0 0 ${100 * aspect} 100`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         <circle className="mark" cx={at[0] * 100 * aspect} cy={at[1] * 100} r={2.4} strokeWidth={0.7} />
       </svg>
       <div className="scale">

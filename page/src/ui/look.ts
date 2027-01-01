@@ -1,4 +1,6 @@
-// Light, dark and contrast of this computer. As delivered the page follows the computer's own choice.
+// Light, dark, contrast and text size of this device, and what its window is like. As delivered the page follows the computer's own choice.
+import { useCallback, useSyncExternalStore } from 'react';
+
 export interface Look {
   theme: 'auto' | 'light' | 'dark';
   contrast: boolean;
@@ -35,3 +37,15 @@ export function showLook() {
 /** Whether the screen stays awake while this browser is in control. */
 export const awakeOn = () => localStorage.getItem('awake') !== 'off';
 export const setAwake = (on: boolean) => localStorage.setItem('awake', on ? 'on' : 'off');
+/** Whether the window is as `query` says, and again when that changes. */
+export function useMedia(query: string): boolean {
+  const tells = useCallback(
+    (tell: () => void) => {
+      const list = matchMedia(query);
+      list.addEventListener('change', tell);
+      return () => list.removeEventListener('change', tell);
+    },
+    [query],
+  );
+  return useSyncExternalStore(tells, () => matchMedia(query).matches);
+}

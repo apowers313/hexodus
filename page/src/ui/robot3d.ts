@@ -83,7 +83,7 @@ export function bars(info: RobotInfo, why: string, part: Part): boolean {
 export function robot3d(host: HTMLElement, tells: Tells) {
   const stage = put(host, 'div', 'stage');
   stage.setAttribute('role', 'img');
-  stage.setAttribute('aria-label', 'The robot in three dimensions, as it is now');
+  stage.setAttribute('aria-label', 'Robot model');
   const ahead = put(host, 'span', 'ahead');
   ahead.textContent = 'Front';
   const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

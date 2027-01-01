@@ -71,7 +71,7 @@ export function leadsTo(info: RobotInfo, path: string): string {
   if (screen === 'legs' || screen === 'arm' || screen === 'limb') return servo ? `/servos/${servo}` : '/servos';
   if (screen === 'settings' && rest === 'logs') return '/logs/all';
   if (screen === 'settings' && rest && Object.hasOwn(WENT, rest)) return `/settings/${WENT[rest]}`;
-  return path === '/faults' ? '/logs/faults' : path === '/log' ? '/logs/all' : path;
+  return path === '/faults' ? '/logs/active' : path === '/log' ? '/logs/all' : path;
 }
 /** Choosing another servo, picture or filter is no step: Back leaves the screen, and does not go through all that were looked at. */
 export const isStep = (from: string, to: string) => {

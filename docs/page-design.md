@@ -387,7 +387,7 @@ Things with a page of their own:
 | Legs | legged base | the six legs as the unit that carries the robot; on a wheeled robot the same kind is shown as "Wheels" |
 | Leg: Left front, Left middle, Left rear, Right front, Right middle, Right rear | joint group | named by where it sits |
 | Arm | manipulator | the six-servo arm on top |
-| Gripper | gripper | a section of the Arm page, and a page of its own |
+| Gripper | gripper | one of the six servos of the arm, with its own facts on Servos |
 | Servo 7 (left front knee) | joint servo | always the number and the joint name together |
 | Camera | camera | |
 | Lidar | range scanner | |
@@ -431,7 +431,7 @@ value and no mark.
 | Arm | 1 | Motors off, a named pose, Moving | Go to a pose, Move a joint; Turn off motors, the arm only (while stopped) |
 | Gripper | 1 | Open, Closed, Holding something, Moving | Open, Close, Set opening |
 | Servo | 24 | Motor off | arm and gripper only: Move by a step within limits; all of them: Check servos (guided by the robot itself, in Settings) |
-| Camera | 1 | Live, Paused, No video | choose the pictures to show (color, depth, and what else the camera offers), Take picture, Record video, End video, Restart camera |
+| Camera | 1 | Live, Paused, No video | choose the pictures to show (color, depth, and what else the camera offers), Take photo, Record video, Stop recording, Restart camera |
 | Lidar | 1 | Live, Paused, No data | none |
 | Tilt sensor | 1 | none | Calibrate IMU, in Settings, for repairs |
 | Battery | 1 | Low, Empty | none; its alarm levels are limits |
@@ -481,8 +481,8 @@ show at once.
 - The robot has legs, an arm, sensors, a battery, a computer, a network and programs.
 - Legs has six legs; a leg has three servos. The arm has five joint servos and carries the
   gripper (one servo) and the camera. 18 and 6 servos make 24.
-- The camera is mounted on the arm: moving the arm changes what the camera sees. The Arm page
-  shows the camera's tile; the Camera page shows the arm's row.
+- The camera is mounted on the arm: moving the arm changes what the camera sees. Drive shows both;
+  the Camera page shows the arm's row.
 - A movement is commanded by the one in control, is checked by the safety program, and moves one
   or more of legs, arm and gripper.
 - In control is one computer, one program, or the assistant; or nothing.
@@ -521,7 +521,7 @@ Four views, designed once per kind and used everywhere:
 - **Row**: name, one value, and a mark if something is wrong. Used in lists and in the parts list on
   Home. On the body drawing a part is its name and, if something is wrong, the mark.
 - **Tile**: the live view of an object at a small size, used where one object is shown beside
-  another: the camera on the Arm page, the corner of Drive.
+  another: the corner of Drive.
 - **Page**: the object's own page. Sections in this order, each shown only when it holds
   something:
   1. **Now**: the live view and the main values.
@@ -568,7 +568,7 @@ One bar of 48 pixels, on every screen. It never scrolls away, and no dialog or s
 | Menu | always | "Menu" | the list of the screens, section 8 |
 | State | always | a dot, filled while the motors are on, and the word: "Standing"; section 11.2 | its explanation |
 | Who is in control, or the robot's name | always, where there is room | "Laptop in control"; while it is this computer or nobody, "robot-7f3a" | the same |
-| Video | only while one is recorded | red dot and "2:14" | its explanation, with "End video" |
+| Video | only while one is recorded | red dot and "2:14" | its explanation, with "Stop recording" |
 | Faults | only when one is active | shape of the worst level, and the count | Logs, Faults |
 | Warmest servo | while no fault is active | "Servo", the square of its color and "54 C" | its name and its limits |
 | Signal | always | bars, none to four; in amber while it hampers driving | its strength, the latency, the network, and which of the two limits it |
@@ -916,130 +916,79 @@ them in four tables.
 
 ### 9.4 Camera
 
-Purpose: watch, choose which pictures to see, take a picture, see where the camera points.
+Purpose: watch, choose what to see, take a photo, record a video.
 
 ```
 -----------------------------------------------------
- Camera
- +---------------------------------------------------+
- |           (live picture, color)                   |
- +---------------------------------------------------+
- Show  [x] Color  [ ] Depth
- Distance at the center   1.12 m
------------------------------------------------------
- [Take picture]
- [Record video]  (o) Until I end it  ( ) For a time [30] seconds
------------------------------------------------------
- Aim the camera   Lowered                         >
------------------------------------------------------
- Last pictures   14:07  14:02  13:55               >
- Settings >   Log >   Developer details >
+ Camera  Media
+ +------------------------------+ [Color|Depth|Both]
+ |                              | [Take photo]
+ |   (live picture, whole)      | [Record video]
+ |                              | Length [Until stopped v]
+ |                              | Distance at center  1.12 m
+ |                              | Frame rate          15 fps
+ +------------------------------+ Arm controls >
 ```
 
-The picture fills the main pane, and the side pane holds the rest.
+Nothing of the picture is cut off. Whenever the window is wider than tall, the controls stand in a column at its
+right, so that they are in view on a phone held sideways; else they stand under it.
 
-- With two kinds of picture ticked they are shown side by side, so color and depth can be compared
-  without switching. The list of kinds comes from the camera's
-  description.
+- **Both** shows color and depth side by side, each with its name.
 - A stalled picture looks as on Drive, wherever it is shown, and so does a stalled lidar scan. An
   old picture must never pass for a live one.
-- There is no button that pauses the live picture. Take picture gives a still to study.
+- There is no button that pauses the live picture. A photo gives a still to study.
 - The depth scale runs from dark (near) to light (far), with no red, and is labeled at both ends.
-  The exact distance at a point is fetched when the user clicks it; with keys, the arrow keys move
-  the measuring point.
-- The arm aims the camera. Its buttons are on Drive and on Arm; the row "Aim the camera" says in which position it is and opens Arm.
-- Take picture keeps the picture on the robot, shows it, and offers "Open in Media" and "Download".
+  A click measures the distance at a point; with keys, the arrow keys move the measuring point.
+- The arm aims the camera. "Arm controls" leads to them, on Drive.
+- "Take photo" keeps the photo on the robot and says "Photo saved". It is the first one in Media.
 - Color and depth are asked for apart, depth at most 5 times a second, and once a second when only the
   distance at the center is shown: a depth picture has half a megabyte, and would fill the Wi-Fi.
-- Record video begins at once. Beside it stands how long it is to be: "Until I end it", 30 minutes at
-  most, or a number of seconds. While it is recorded, "Recording video, 0:12" and "End video" stand in
-  this place. When it ended by itself for want of space or by a fault, one sentence says so here.
-- Developer details give the picture rate at three points: made by the camera, received by the
-  web program, drawn by this page.
+- "Record video" begins at once and becomes "Stop recording". **Length**: Until stopped (30 minutes at most), 1 min,
+  5 min or 30 min. When a video ended by itself for want of space or by a fault, one sentence says so here.
 
-### 9.5 Servos, Arm
+### 9.5 Servos
 
-One of the two tabs of Servos. Purpose: the arm alone, for work with the hand. The camera's picture is on the
-same page, because the camera shows what the gripper reaches for.
+One screen for all 24. Purpose: which servo is warm, slow or silent, and where it sits. Height and tilt of the body, walking and
+the keys of the arm are on Drive.
 
 ```
---------------------------------------------------------------------------
- Robot from the side                  | Camera
- (hand and body can be dragged)       |
---------------------------------------------------------------------------
- Arm              Gripper 60% open    | Joint       Angle      Servo
- [T][Y][U][I][O] {Open gripper}       | Base turn   {left}  12 deg {right}
- [G][H][J][K][L] {Close gripper}      | Shoulder    ...
- {Fold}  {Look ahead} ...             | Elbow       ...
- (Lying / Standing)  Speed  {?}       | Gripper     {close} 60% {open}
---------------------------------------------------------------------------
- [Turn off arm motors...]     only while stopped
+-------------------------------------------------------------------------------------------
+ Servos   Warmest  Left front knee [] 71 C   Over limit  1
+-------------------------------------------------------------------------------------------
+ (the robot in three dimensions, every servo | (Temperature) Angle  Voltage  Timeouts
+  in the color of its temperature, a round   | Legs, Temperature (C)   Hip  Upper leg  Knee
+  handle beside the gripper)                 |  Left front              44      51     ! 71
+                                             |  ...
+                                             | Arm, Temperature (C)   Base turn ... Gripper
+                                             |  Now                     50  45  52  47  54  49
+                                             |  Stops at                70  70  55  55  55  55
+ why the arm goes no farther                 | Left front knee   Warm
+      [Reset view][Top][Side][+][-][?]       |  Temperature 71 C       Servo number 1
+ (the scales; Over first limit, Over max,    |  ...                    ...
+  No reading)                                |  (last 10 min)
+                                             |       [Turn off this leg's motors...]
 ```
 
-- The switch "Lying / Standing" stands beside the speed, and in a low window the two pictures are lower: so it is in sight at 1366 x 640.
-- The group "Arm" is the one of Drive, with the same keys. Walking and body keys say here that they are on Drive.
-- The picture shows the robot from the side of its arm: right is where the arm points, so the arm is never seen shortened.
-- **The picture follows the measured angles, and every servo of the arm is a button in it**, with its number, as on Legs. The two
-  that turn the arm about itself, base turn and wrist turn, stand beside it, so that all six stay apart. The word at the edge
-  says where the front of the robot is, or where the arm points when it points to a side.
-- The table and the details of a servo are those of Legs (9.7). Its values stand beside the controls, so that they are in sight in a
-  window of 1280 x 720; its last ten minutes stand under the table.
-- Each joint has two buttons named by direction, with the words from the robot's description.
-  There is no slider. At its limit the button is dimmed and
-  answers "At its limit, 95 deg". The explanation of an angle says that it is the commanded value
-  and gives the measured one.
-- A joint that is blocked is named: "Elbow is blocked. Something may be pressing against it." A gripper that
-  closed on something is not blocked: its state reads "Holding something".
-- "Turn off arm motors..." on this page and "Turn off this leg's motors..." on Legs concern that part only, and so does
-  the dialog: "Turn off the arm's motors? The arm will fall." It frees a caught part without dropping the
-  whole robot.
-
-### 9.6 Servos, Legs
-
-The other tab of Servos. Without a servo in the address it opens the one with a fault, or the one nearest to its limit. Purpose: the six legs and every servo in one list. Height and tilt of the body are on Drive; a line here leads there.
-
-```
--------------------------------------------------------------------------------------------------
-Legs                                         | Move the body: height and tilt are on Drive  >
-(top-down drawing; the six legs are buttons) |
-                                             | Walking style  (o) Three legs  ( ) One leg
-                                             | (Lying / Standing)
-SERVOS   Show: legs v   Sort: nearest its limit v
- No.  Joint               Temperature    Voltage   Commanded   Measured   Last 10 min
-  7   Left front knee     58 C           11.3 V    512         510        (chart)
-  4   Left middle hip     55 C           11.3 V    498         498        (chart)
- 15   Right rear ankle    51 C           11.2 V    430         431        (chart)
- ...  18 rows; 24 with "Show: all"
-```
-
-- A click on a servo in the drawing selects that servo; the one under the mouse is outlined. The keyboard
-  selects a leg, and shows its faulty or middle servo.
-- One list answers "which servo is warm, slow or silent" without opening 24 pages. It sorts by
-  any column and opens a servo on a click on its name.
-- Walking, and moving the body, are on Drive only. Standing up and lying down are here because they are the legs' own.
-
-### 9.7 Servo
-
-```
------------------------------------------------------
- Servo 7, left front knee
- 58 C     11.3 V              (a click on a value explains it)
- Commanded 512    Measured 510    Motor On
- +---------------------------------------------------+
- | Temperature, last 10 min. Lines at 70 and 80 C.   |
- +---------------------------------------------------+
- Left front leg                                    >
- Limits   45 to 180 deg, no walking above 70 C
- Log >    Developer details >
-```
-
-A chart first asks the robot for what its record holds, then goes live, and says so in its
-explanation. It is not empty after a reload, and the rise that caused a fault is on it.
-
-The load is not shown: these servos do not tell it.
-
-A servo of the arm or the gripper also has "Move" with its two direction buttons. The joints of a leg
-move only by walking.
+- **The robot is the model** of 9.1. A servo without a reading is striped. The one under the mouse is outlined; a press chooses it, and
+  one that others hide is seen through them. When the screen opens nobody has chosen a servo: none is marked on the robot, so every
+  color is seen, and the facts are those of the warmest. A fault marks its servo.
+- **Nothing lies over the robot but the handle of its hand.** The buttons for the view stand under it. "?" tells what the picture leaves
+  out. Under a finger, sideways turns the robot and up and down scrolls the screen.
+- **The handle leads the hand.** The arm follows at its own speed by its own reckoning of the joints; a see-through arm shows where it
+  goes. Seen from the side the hand moves in an upright plane, from above in a level one. Letting go stops it. At a limit, near the
+  robot's own body, or while the robot may not be moved, the sentence under the picture says why.
+- **The tables show one kind of value at a time**, with its unit once, in the head. Every cell is a button. A temperature fills its cell
+  with its color; a servo over a limit has a sign, too. Timeouts are the answers that did not come since the robot was switched on.
+- **The facts of the chosen servo** are a label and a value each. Its temperature over the last 10 minutes has both limits as dashed lines.
+  The load is not shown: these servos do not tell it.
+- **A joint of the arm has two hold buttons** with the words of the robot's description. At its limit a button is dimmed and answers "At its
+  limit, 95 deg". The joints of a leg move only by walking.
+- "Turn off this leg's motors..." and "Turn off arm motors..." stand at the far end, dimmed until the robot is stopped, and concern that part
+  only: a caught part comes free without dropping the whole robot.
+- A joint that is blocked is named: "Elbow is blocked. Something may be pressing against it."
+- On a phone, from the top: the robot, the chosen servo in one line that leads to its facts, the buttons for the view, the tables, the
+  facts, the scales. No box is ever squeezed: where the window is low, the column scrolls.
+- A robot without legs has one table of its servos. Without WebGL the tables and the facts are there, and a sentence in the robot's place.
 
 ### 9.8 Lidar
 
@@ -1063,28 +1012,33 @@ blind from 120 to 240 degrees, behind the robot.
 
 ### 9.9 Media
 
-Purpose: pictures and videos as things: take, look at, download, delete.
+Purpose: photos and videos as things: look at, download, delete.
 
 ```
 -----------------------------------------------------
- [Take picture] [Record video] (o) Until I end it ( ) For a time     Kept on the robot. Space for 9.4 GB more.
- [ ] All   [Delete 2...]
- [ ] (small picture)  Picture              14:07:20  |  Video 14:06:02
- [x] (small picture)  Video     1:32       14:06:02  |  (player)
- [x] (small picture)  Picture  29 Dec 2026, 13:20:11 |  Length, size, name of the file
- [ ] (small picture)  Picture          Time not set  |  [Download]  [Delete...]
+ Camera  Media                     Storage 9.4 GB free
+ [Grid|List] [Select all]                 [Delete 2...]
+ +--------+ +--------+ +--------+ | (photo, or player)
+ |[x]     | |[x]     | |[ ]     | | Kind         Video
+ |        | | 1 min 32 s        | | Taken        18:40
+ +--------+ +--------+ +--------+ | Length  1 min 32 s
+  18:40      18:12      No date   | [Download] [Delete...]
 ```
 
+- **Grid** has small pictures with their date: the time alone for today. **List** is a table with Kind, Taken, Length
+  and Size. The browser remembers which.
+- The chosen one stands beside them. In a window of 760 or narrower it opens over them, so that its facts and both
+  buttons are in view at once; **Close**, Escape or a press beside it closes it.
 - The address names the chosen one, so it is still there after a reload. Choosing one after the other is no step for Back.
-- Both lie on the robot, so every computer sees the same list, newest first. The robot numbers them,
-  so the order is right although its clock was not set.
+- All lie on the robot, so every computer sees the same list, newest first. It renews itself every 5 seconds, and
+  what is ticked stays ticked. The robot numbers them, so the order is right although its clock was not set.
 - A video goes on when the page is closed. The bar shows it on every screen (section 7.1). Only one is
   recorded at a time. It can be played when it has ended.
 - Delete asks once, for one or for all that are ticked. There is no trash and no "Undo".
 - A downloaded file has the robot's name and the time of this computer in its name. Videos are WebM
   files: every current browser plays them, some players of an operating system do not.
 - Recordings of the robot's data are not in this list. They are for another reader and another program,
-  most owners never need them, and among pictures they would only be in the way.
+  most owners never need them, and among photos they would only be in the way.
 
 **Recordings of the robot's data** get a screen of their own later (step 2). Until then a
 [how-to](how-to/recordings.md) says how to copy them. The design for it:
@@ -1119,8 +1073,8 @@ ONE RECORDING, OPENED (a sheet beside the list)
 - The explanation of "Recording" says what it is: sensor data for a computer, not a video. It opens
   in a viewer such as Lichtblick. Pictures are not in it yet.
 - Recording is done on the robot, so a dropped browser loses nothing. A running recording shows
-  in the bar on every screen. Its buttons are "End recording" and "Add marker"; no button but Stop
-  carries the word "Stop".
+  in the bar on every screen. Its buttons are "End recording" and "Add marker"; no button but
+  STOP and "Stop recording" carries the word "Stop".
 - The robot keeps a stretch by itself at every Warning, every failed movement and every stop it
   made itself: the 10 minutes before and 1 minute after. The fault and the log entry link to it.
 - One recording at a time. It ends by itself when a stated reserve of space is reached, with a
@@ -1133,62 +1087,32 @@ ONE RECORDING, OPENED (a sheet beside the list)
 - An item made by a program, the assistant or the robot carries that mark. An item made on a page
   carries none.
 
-### 9.10 Logs, Faults
+### 9.10 Logs
 
-One of the two tabs of Logs, and the one that opens while a fault is active. Purpose: one list of what needs a person, most urgent first.
-
-```
------------------------------------------------------
- Faults  (o) Active 2   ( ) Today 5   ( ) All
------------------------------------------------------
- (triangle) Warning                       since 14:06
- Left front knee overheated
- The robot lay down to protect it. You can stand up
- again in about 6 minutes.
- [View leg]   [View data]                          v
------------------------------------------------------
- (diamond) Caution                        since 14:01
- Battery low (9%)
- Walk the robot to where it can lie down.
- [View battery]                                    v
-```
-
-The list is in the main pane and the chosen fault in the side pane.
-
-- A button names what it opens. "View data" opens the 10 minutes before the fault and 1 after.
-  The chevron opens the details: servo number, values, limits, times, how often today, help.
-- One cause gives one entry: a pulled servo cable is one fault, not 24.
-- A fault stays while its cause lasts, then moves to "Today" with the time it ended. There is
-  nothing to acknowledge. A Caution ends 5 C or 0.2 V past the value that raised it, so that it
-  does not flicker.
-- Each fault has a stable name and its own help, opened in a sheet.
-
-### 9.11 Logs, Log
-
-Purpose: one list of what happened: movements, stops, changes of control, faults, refusals,
-events. Opened from an object, it is filtered to it.
+One screen, one list. Purpose: what needs a person now, and what happened.
 
 ```
------------------------------------------------------
- Log   Show: all v    Part: all v    Today v
- Left front knee overheated, lay down               14:06:02 >
- Arm can't reach 31 cm                             14:03:12 >
- Stopped from laptop                                14:02:07 >
- Laptop took control                                14:01:40 >
- Walked forward 1.2 m                               14:01:10 >
------------------------------------------------------
- (one entry, opened as a sheet)
- Arm can't reach 31 cm                    14:03:12
- Its limit is 28 cm.
- From   Laptop
- Developer details >
+--------------------------------------------------------------------------------------------
+ Logs  (Active faults 1)  Faults  Stops  Movements  All      [Download logs (7 days)]
+--------------------------------------------------------------------------------------------
+ Time      Kind         From    Event                       State | Left front knee overheated
+ 18:21:40  ! Warning    Robot   Left front knee overheated  Active| What the robot did
+ 18:08:51  > Movement   Laptop  Walked forward 1.2 m              |  The robot lay down to ...
+ 17:47:20  o Stop       Robot   Stopped: a joint was blocked      | Level            Warning
+ Older entries: stops only                                        | Active since     18:21:40
+                                                                  | ...     View leg >
+--------------------------------------------------------------------------------------------
 ```
 
-A line names its source only when that is not a page: "Walked forward 1.2 m, assistant". For a stop
-or a change of control it names the computer, unless it is this one. An opened entry always names it. A
-movement cannot be repeated from the log. Two presses on Stop are one line until the stop is cleared. Over a filled list
-stands from when it counts: "Since this page opened at 08:36. Before that, only stops are listed. The logs you can
-download hold the last 7 days."
+- It opens on Active faults when there is one, otherwise on All. The bar and the line under it lead to Active faults.
+- **A fault is named by its level, Warning or Caution**, at every width; the other kinds are Stop, Movement and Event. From has a column
+  where the list has room for it. On a phone an entry is two lines, its title is never cut, and the chosen entry stands under the list.
+- The chosen entry tells what the robot did, what to do, its facts as a label and a value each, and the way to its part.
+- One cause gives one entry: a pulled servo cable is one fault, not 24. Two presses on Stop are one line until the stop is cleared.
+- A fault stays active while its cause lasts, then says until when. There is nothing to acknowledge. A Caution ends 5 C or 0.2 V past the
+  value that raised it, so that it does not flicker.
+- The list counts from when the website was opened, apart from stops, and its last row says so. The logs that can be downloaded hold 7 days.
+- A movement cannot be repeated from here. An old "Stopped" is not shown while a new Stop is on its way.
 
 ### 9.12 Settings
 
@@ -1388,7 +1312,7 @@ Two slides, plus the driving, without leaving the screen.
 4. Click "Fold".
 
 **6. Take a picture, record a video, keep a recording, fetch them later** (recordings: step 2).
-1. Camera, "Take picture": "Picture saved on the robot". "Record video", walk about, "End video".
+1. Camera, "Take photo": "Photo saved". "Record video", walk about, "Stop recording".
 2. Something odd just happened: Recordings, "Save last 10 minutes". Or, before a trial, "Start
    recording"; the time runs in the bar; "Add marker" when it matters; "End recording".
 3. Later: Media, choose a picture or video, "Download".
@@ -1654,7 +1578,7 @@ words.
 | Step | what one short press moves |
 | Paused | a picture that has stalled. No button pauses a picture |
 | Recording | sensor data kept for a computer, never video |
-| Video | what the camera saw, kept on the robot. "Record video" begins it, "End video" ends it |
+| Video | what the camera saw, kept on the robot. "Record video" begins it, "Stop recording" ends it |
 | Arm | the robot's arm with the gripper |
 
 **For screen readers** every sign and short form has a spoken name: "Connection 38 ms", "Laptop is in
@@ -2006,7 +1930,7 @@ zero changed files in the web interface for a new robot or board.
 | Maps and mapping | the Lidar page shows the live scan | mapping is fitted |
 | Saved motions, and editing walking styles | no screen needs them yet; the arm's poses stay | asked for |
 | Repeating a movement from the log | it would start motion with nothing pressed | never |
-| A button that pauses the live picture | a paused picture looks like a failed camera; Take picture gives a still | never, unless asked |
+| A button that pauses the live picture | a paused picture looks like a failed camera; a photo is a still | never, unless asked |
 | Video better than single JPEGs (H.264 over WebRTC from a media server) | raising the camera's rate matters more | the JPEG path is measured and found too slow. Before that step, name the measure of "paused": the browser reports each frame it shows, to be compared with a frame count the robot sends |
 | Comparing sensors side by side; a chart library; a second data cache | no requirement asks for it; color and depth already stand side by side on the Camera page | asked for |
 | Search | ten entries need none | asked for |

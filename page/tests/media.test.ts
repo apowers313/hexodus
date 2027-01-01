@@ -1,17 +1,21 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import type { VideoState } from '../src/contract/http.ts';
-import { Recorder } from '../src/robot/media.ts';
+import { expect, it, vi } from 'vitest';
+import { lengthText, whenText } from '../src/robot/media.ts';
 
-afterEach(() => vi.unstubAllGlobals());
-
-it('takes what a button has just told before an older answer that comes late', async () => {
-  let answer: (response: Response) => void = () => undefined;
-  vi.stubGlobal('fetch', () => new Promise<Response>((done) => (answer = done)));
-  const recorder = new Recorder();
-  const asked = recorder.ask();
-  const video = { name: 'video-000001-no-date.webm', seconds: 0, longest: 60, waiting: false };
-  recorder.tell({ video } satisfies VideoState);
-  answer(Response.json({}));
-  await asked;
-  expect(recorder.state?.video).toEqual(video);
+it('says how long a video is', () => {
+  expect([0.4, 12, 59.7, 92.4, 3725].map(lengthText)).toEqual([
+    '0 s',
+    '12 s',
+    '1 min 00 s',
+    '1 min 32 s',
+    '1 h 02 min',
+  ]);
+});
+it('says when something was taken: the time alone today, the year only when it was another one', () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 31, 20, 0) });
+  const at = (...when: [number, number, number, number, number]) => whenText(new Date(...when).toISOString());
+  expect(at(2026, 11, 31, 18, 40)).toBe('18:40');
+  expect(at(2026, 11, 30, 0, 5)).toBe('Dec 30, 00:05');
+  expect(at(2025, 11, 31, 18, 40)).toBe('Dec 31, 2025, 18:40');
+  expect(whenText(undefined)).toBe('No date');
+  vi.useRealTimers();
 });

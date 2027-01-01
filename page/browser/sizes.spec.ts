@@ -13,7 +13,7 @@ const SCREENS: [path: string, state: string][] = [
   ['/sensors', 'lying'],
   ['/computer', 'lying'],
   ['/media', 'media'],
-  ['/logs/faults', 'hot'],
+  ['/logs/active', 'hot'],
   ['/logs/all', 'stopped'],
   ['/settings', 'lying'],
   ...Object.keys(GROUPS).map((group): [string, string] => [`/settings/${group}`, 'lying']),

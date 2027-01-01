@@ -295,7 +295,7 @@ function Inside({ session }: { session: Session }) {
     };
   }, [title, info]);
   // these begin with a heading that everybody sees; the others are known by their place in the navigation
-  const headed = screen === 'settings' || (screen === 'sensors' && part);
+  const headed = ['settings', 'servos', 'logs'].includes(screen) || (screen === 'sensors' && part);
   const tabs = tabsOf(info, path);
   return (
     <AppContext value={app}>

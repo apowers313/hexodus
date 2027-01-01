@@ -45,6 +45,7 @@ test('a robot that is slow to answer at first gets one connection from one page'
 });
 test('measures what is level, and turns no joint', async ({ page, open, server }) => {
   await open('/settings/maintenance', 'lying');
+  await expect(page.getByText('No problems found')).toBeVisible(); // above it: what comes later moves the button
   const button = page.getByRole('button', { name: 'Calibrate' });
   await button.click({ force: true }); // dimmed, and says why
   await expect(page.locator('.toast')).toHaveText('Stop the robot and turn off its motors first');

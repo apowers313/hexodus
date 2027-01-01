@@ -63,7 +63,7 @@ test('a silent lidar and camera stay a fault on every screen until they send aga
   robot.stalled.set('scan', null).set('camera', null);
   await expect(page.locator('.bar .fl')).toHaveText('2');
   await page.locator('.bar .fl').click();
-  const list = page.locator('.lines');
+  const list = page.getByRole('region', { name: 'Entries' });
   await page.waitForTimeout(1500);
   await expect(list).toContainText("Lidar isn't sending data");
   await expect(list).toContainText("Camera isn't sending data");
@@ -80,13 +80,13 @@ test('Home says that the camera records', async ({ page, open }) => {
   await goTo(page, 'Home');
   await expect(page.getByRole('button', { name: /^Camera: Recording video, 0:\d\d$/ })).toBeVisible();
 });
-test('a filled Log and the list of all faults say from when they count', async ({ page, open }) => {
+test('a filled list of Logs says from when it counts', async ({ page, open }) => {
   await open('/log', 'standing');
   await page.locator('#stop').click();
-  await expect(page.getByText(/^Since this page opened at \d\d:\d\d\. Before that, only stops/)).toBeVisible();
+  await expect(page.getByText('Older entries: stops only')).toBeVisible();
   await open('/faults', 'warm');
-  await page.getByRole('tab', { name: 'All', exact: true }).click();
-  await expect(page.getByText(/^Since this page opened at \d\d:\d\d\./)).toBeVisible();
+  await page.getByRole('tab', { name: 'Faults', exact: true }).click();
+  await expect(page.getByText(/^Since \d\d:\d\d:\d\d, when this website was opened$/)).toBeVisible();
 });
 test('a short note lies at the bottom, away from "Clear stop"', async ({ page, open, server }) => {
   await open('/', 'stopped');

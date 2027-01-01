@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SCENARIOS } from '../fake/scenarios.ts';
 import { FakeServer } from '../fake/server.ts';
-import { eventEntry, faultsNow, sentence, stateWords, stopInfo } from '../src/robot/words.ts';
+import { didAndDo, eventEntry, faultsNow, sentence, stateWords, stopInfo } from '../src/robot/words.ts';
 import { History } from '../src/robot/history.ts';
 import { Line, pass } from './line.ts';
 
@@ -260,3 +260,18 @@ it('tells in the log that control ended because the servos lost their power', as
     more: 'The servos lost their power.',
   });
 });
+
+it.each([
+  ['The robot lay down to protect it.', 'The robot lay down to protect it.', ''],
+  ['Let it cool before walking.', '', 'Let it cool before walking.'],
+  [
+    'The robot will not start a new walk. Check the cables.',
+    'The robot will not start a new walk.',
+    'Check the cables.',
+  ],
+  [
+    "The robot can't be moved or stopped from this page. Before you touch it, turn off its power switch.",
+    '',
+    "The robot can't be moved or stopped from this page. Before you touch it, turn off its power switch.",
+  ],
+])('what a fault says: %s', (more, did, todo) => expect(didAndDo(more)).toEqual([did, todo]));

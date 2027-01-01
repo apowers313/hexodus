@@ -1,4 +1,4 @@
-/* The controls of walking, body and arm, on Drive and on Arm. The rules for narrow and low windows stand last. */
+/* The controls of walking, body and arm, on Drive. The rules for narrow and low windows stand last. */
 .drive {
   position: relative;
   height: 100%;
@@ -14,20 +14,15 @@
   gap: 1px;
   background: var(--line);
 }
-.pics .pane,
-.limbpic.pane {
+.pics .pane {
   grid-area: auto;
   min-width: 0;
   border: 0;
   background: var(--panel);
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
-.pics h2,
-.limbpic h2 {
+.pics h2 {
   background: var(--ground);
-}
-.limbpic.pane {
-  border: 1px solid var(--line);
 }
 
 /* The controls are dark, in every look: they belong to the picture that they will lie on. */
@@ -43,12 +38,6 @@
   padding: 8px var(--pad);
   background: #10181d;
   color: #eef3f5;
-}
-.armctl.dash {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  border-radius: 8px;
 }
 @media (pointer: coarse) {
   .dash {
@@ -730,45 +719,12 @@ kbd svg {
   stroke-linecap: round;
 }
 
-/* Arm */
-.cols.limb .limbpic,
-.cols.limb .campic {
-  height: clamp(190px, 100dvh - 420px, 280px);
-}
-.limbtable .mv {
-  width: 72px;
-}
 @media (max-width: 1060px) {
   .drive .ctl,
   .drive .strip {
     padding-inline: 8px;
     gap: 8px;
   }
-}
-@media (max-width: 1150px) {
-  .limbtable .mv {
-    width: 58px;
-  }
-  .limbtable td:not(.act),
-  .limbtable th {
-    padding-inline: 8px;
-  }
-}
-/* the drawing and the camera stay in sight while the joints under them are scrolled */
-.cols.limb {
-  align-items: stretch;
-}
-.cols.limb > div {
-  align-content: start;
-}
-.cols.limb .limbpic,
-.cols.limb .campic {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-}
-main:has(.limbpic) {
-  scroll-padding-top: 290px;
 }
 
 /* keyboard shortcuts */
@@ -801,33 +757,6 @@ main:has(.limbpic) {
   .pics .pane h2 {
     font-size: var(--fs-s);
     padding: 2px 8px;
-  }
-  .cols.limb {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 10px;
-    padding-top: 0;
-  }
-  .cols.limb > div {
-    display: contents;
-  }
-  .cols.limb > div > * {
-    grid-column: 1 / -1;
-  }
-  .cols.limb .limbpic,
-  .cols.limb .campic {
-    grid-column: auto;
-    order: -1;
-    height: 190px;
-  }
-  .cols.limb:not(:has(.campic)) .limbpic {
-    grid-column: 1 / -1;
-  }
-  .limbpic h2 {
-    font-size: var(--fs-s);
-    padding: 2px 8px;
-  }
-  main:has(.limbpic) {
-    scroll-padding-top: 200px;
   }
   /* one line, so that it leaves the picture free: the arrow says what the words said */
   .look {
@@ -943,15 +872,6 @@ main:has(.limbpic) {
   left: 50%;
   right: auto;
   transform: translateX(-50%);
-}
-@media (max-height: 400px) {
-  .cols.limb .limbpic,
-  .cols.limb .campic {
-    position: static;
-  }
-  main:has(.limbpic) {
-    scroll-padding-top: 0;
-  }
 }
 
 /* a window enlarged four times: everything one under the other, and it scrolls */

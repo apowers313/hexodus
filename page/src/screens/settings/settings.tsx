@@ -1,10 +1,10 @@
 // Settings: six groups. In a wide window they are tabs; in a narrow one Settings is a list of the six, each with its state.
-import { type ReactNode, useSyncExternalStore } from 'react';
+import type { ReactNode } from 'react';
 import { api } from '../../robot/api.ts';
 import { upper } from '../../robot/words.ts';
 import { type App, useApp } from '../../ui/app.ts';
 import { useAsked } from '../../ui/asked.ts';
-import { DRIVING, kept } from '../../ui/look.ts';
+import { DRIVING, kept, useMedia } from '../../ui/look.ts';
 import { GROUPS, type Group } from '../../ui/screens.ts';
 import { Tabs } from '../../ui/tabs.tsx';
 import { askSession, Device } from './device.tsx';
@@ -24,20 +24,10 @@ const SHOW: Record<Group, () => ReactNode> = {
   maintenance: () => <Maintenance />,
 };
 const NAMES = Object.entries(GROUPS) as [Group, string][];
-const narrow = matchMedia('(max-width: 759px)');
-const useNarrow = () =>
-  useSyncExternalStore(
-    (tell) => {
-      narrow.addEventListener('change', tell);
-      return () => narrow.removeEventListener('change', tell);
-    },
-    () => narrow.matches,
-  );
-
 /** `group`: from the address; empty for Settings itself. */
 export function Settings({ group }: { group: Group | '' }) {
   const { go } = useApp();
-  const list = useNarrow();
+  const list = useMedia('(max-width: 759px)');
   const [update] = useAsked(askUpdate);
   const mark = newer(update) && 'Update available';
   if (list && !group) return <List mark={mark} />;

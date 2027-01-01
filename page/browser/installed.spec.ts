@@ -90,9 +90,9 @@ test('pictures and videos pass by the worker, and it keeps none', async ({ page,
   await workerReady(page);
   await page.reload();
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
-  for (const kind of ['Picture', 'Video']) {
-    await page.getByRole('region', { name: 'Pictures and videos' }).getByRole('button', { name: kind }).first().click();
-    await expect(page.getByRole('heading', { name: new RegExp(`^${kind}`) })).toBeVisible();
+  for (const kind of ['Photo', 'Video']) {
+    await page.getByRole('region', { name: 'Photos and videos' }).getByRole('button', { name: kind }).first().click();
+    await expect(page.getByRole('region', { name: 'Selected' }).getByText(kind, { exact: true })).toBeVisible();
     const loading = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download' }).click();
     expect(await (await loading).failure()).toBeNull();
@@ -110,7 +110,7 @@ test('a servo, a sensor and the meters are there again after a reload and after 
   await page.goto(server.url);
   await workerReady(page);
   for (const [path, heading] of [
-    ['/arm/gripper', 'Servo 24, gripper'],
+    ['/arm/gripper', 'Gripper'],
     ['/sensors/scan', 'Lidar'],
     ['/computer', 'Computer'],
   ] as const) {
@@ -136,7 +136,7 @@ test('a servo, a sensor and the meters are there again after a reload and after 
 test('a video goes on when the page is left, and control goes back', async ({ page, open, server }) => {
   await open('/camera', 'standing');
   await page.getByRole('button', { name: 'Record video' }).click();
-  await expect(page.getByRole('button', { name: 'End video' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
   await goTo(page, 'Drive');
   await keepStanding(page);
   await expect.poll(() => server.robot.holder).toBeDefined();

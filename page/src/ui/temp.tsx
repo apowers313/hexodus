@@ -53,7 +53,6 @@ export function TempScale({
   names?: readonly [string, string];
 }) {
   const at = 100 * Math.max(0, (2 * first) / most - 1);
-  const close = at > 80; // then the names stand side by side at the hot end
   return (
     <div className="tempscale" role="img" aria-label={`${of}: blue is ${most / 2} C or colder, red is ${most} C`}>
       <b>{of}</b>
@@ -61,8 +60,8 @@ export function TempScale({
         <i style={{ left: `${at}%` }} />
         <i style={{ left: '100%' }} />
       </div>
-      <p className={close ? undefined : 'apart'}>
-        <span style={close ? undefined : { left: `${at}%` }}>{`${names[0]} ${first}`}</span>
+      <p style={{ gridTemplateColumns: `minmax(max-content, ${at}%) minmax(max-content, 1fr)` }}>
+        <span>{`${names[0]} ${first}`}</span>
         <span>{`${names[1]} ${most} C`}</span>
       </p>
     </div>

@@ -42,7 +42,7 @@ it('gives one servo one color, in the drawings, the tables and the robot in 3D',
 }); // prettier-ignore
 it('names the marks of its scale, each where it is', () => {
   const scale = (limits: [number, number]) => renderToStaticMarkup(createElement(TempScale, { of: 'Legs', limits }));
-  expect(scale([70, 80])).toContain('<span style="left:75%">Stops 70</span><span>Max 80 C</span>');
+  expect(scale([70, 80])).toContain('75%) minmax(max-content, 1fr)"><span>Stops 70</span><span>Max 80 C</span>');
   expect(scale([98, 102])).toContain('<span>Stops 98</span><span>Max 102 C</span>'); // too close for that: side by side
 });
 it('finds every temperature in a sentence, and nothing else', () => {
