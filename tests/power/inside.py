@@ -26,12 +26,13 @@ from typing import Any
 
 from mcap.reader import make_reader
 
+from hexodus.wire import clock
+from hexodus.wire.messages.sensors import Part
 from rospider_host import setup
 from rospider_host.files import Place, read_json
 from rospider_host.releases import Releases
 from rospider_host.setupfile import Wifi
-from rospider_os import clock, files, paths, settings
-from rospider_os.messages.sensors import Part
+from rospider_os import files, paths, settings
 from rospider_os.recorder import media as recorder_media
 from rospider_os.recorder import webm
 from rospider_os.recorder.media import Media

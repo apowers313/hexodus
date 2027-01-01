@@ -1,4 +1,4 @@
-// One line from a reader (section 11.6; the messages are defined in src/rospider_os/messages/sensors.py).
+// One line from a reader (section 11.6; the messages are defined in client/src/hexodus/wire/messages/sensors.py).
 #pragma once
 
 #include <cstdint>

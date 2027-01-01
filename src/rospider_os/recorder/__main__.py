@@ -11,15 +11,18 @@ import signal
 import sys
 import time
 
-from rospider_os import clock, paths, settings
-from rospider_os.messages import Refusal, parse
-from rospider_os.messages.guard import Event, GuardHello, Hello, State
-from rospider_os.messages.sensors import SensorRequest
+from hexodus.wire import clock
+from hexodus.wire.lines import Lines, LineTooLong
+from hexodus.wire.messages import Refusal, parse
+from hexodus.wire.messages.guard import Event, GuardHello, Hello, State
+from hexodus.wire.messages.sensors import SensorRequest
+from hexodus.wire.sensors import SensorReader
+from rospider_os import paths, settings
 from rospider_os.recorder import viewer
 from rospider_os.recorder.media import Media, serve
 from rospider_os.recorder.store import Item, Store
 from rospider_os.robotfile import load_robot
-from rospider_os.transport import Lines, LineTooLong, SensorReader, alive, notify
+from rospider_os.transport import alive, notify
 
 TAIL = 60.0  # seconds after the last servo has let go
 FLUSH = 2.0  # seconds between two writes: what a power cut can cost

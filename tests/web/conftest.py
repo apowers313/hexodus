@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 from tests.web.fakes import ASSISTANT, KEY, OWNER_FILE, PASSWORD, Guard, Robot, UpdateService, until
 
+from hexodus.wire.messages.sensors import Form, Part
 from patience import HANG
 from rospider_os import paths, settings
-from rospider_os.messages.sensors import Form, Part
 from rospider_os.transport import SensorServer
 from rospider_os.web import sensors
 from rospider_os.web.__main__ import make_server

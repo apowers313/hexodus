@@ -15,13 +15,13 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from hexodus.wire.lines import BlockingLines
+from hexodus.wire.messages import parse
 from rospider_host.files import Place, write_json
 from rospider_host.update import Service
-from rospider_os.messages import parse
 from rospider_os.sim import Simulation
 from rospider_os.sim.__main__ import obey
 from rospider_os.sim.world import World
-from rospider_os.transport import BlockingLines
 
 RELEASE = "0.4.1"
 PAGE = Path(__file__).resolve().parent.parent

@@ -19,10 +19,12 @@ from starlette.requests import HTTPConnection
 from starlette.responses import HTMLResponse, RedirectResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from rospider_os import clock, paths
-from rospider_os.messages import Refusal, http, parse
+from hexodus.wire import clock
+from hexodus.wire.lines import Lines, LineTooLong
+from hexodus.wire.messages import Refusal, parse
+from rospider_os import paths
+from rospider_os.messages import http
 from rospider_os.messages.network import NetworkResult, Networks, NetworkTold
-from rospider_os.transport import Lines, LineTooLong
 from rospider_os.web import address
 from rospider_os.web.computer import addresses, interface_has
 from rospider_os.web.refused import Refused

@@ -19,9 +19,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, Self
 
-from rospider_os import clock, files, paths
-from rospider_os.errors import ERRORS
-from rospider_os.messages import MAX_TO_GUARD, Message, Refusal, parse
+from hexodus.codes import ERRORS
+from hexodus.wire import clock
+from hexodus.wire.lines import Lines, LineTooLong
+from hexodus.wire.messages import MAX_TO_GUARD, Message, Refusal, parse
+from hexodus.wire.messages.sensors import SensorRequest
+from hexodus.wire.sensors import Answer, SensorReader
+from rospider_os import files, paths
 from rospider_os.messages.http import LONGEST_VIDEO, MEDIA_NAME, MediaFile, MediaList, VideoEnd, VideoNow, VideoState
 from rospider_os.messages.media import (
     AskVideo,
@@ -33,9 +37,8 @@ from rospider_os.messages.media import (
     RecordVideo,
     TakePicture,
 )
-from rospider_os.messages.sensors import SensorRequest
 from rospider_os.recorder import webm
-from rospider_os.transport import Answer, Lines, LineServer, LineTooLong, SensorReader
+from rospider_os.transport import LineServer
 
 CLUSTER = 2.0  # seconds between two writes: what a power cut can cost
 CAMERA_WAKES = 8000  # milliseconds: a resting camera needs a moment

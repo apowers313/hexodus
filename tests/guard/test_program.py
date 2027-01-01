@@ -13,11 +13,12 @@ from typing import Any
 
 import pytest
 
+from hexodus.wire import clock
+from hexodus.wire.lines import BlockingLines
+from hexodus.wire.messages import parse
 from patience import HANG, until
-from rospider_os import clock, paths
-from rospider_os.messages import parse
+from rospider_os import paths
 from rospider_os.sim import Simulation
-from rospider_os.transport import BlockingLines
 
 
 def _guard() -> Path | None:

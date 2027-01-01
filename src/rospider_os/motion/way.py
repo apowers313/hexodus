@@ -18,12 +18,12 @@ from typing import NamedTuple, Protocol
 
 import numpy as np
 
-from rospider_os.messages.common import Refusal
-from rospider_os.messages.sensors import SensorRequest
+from hexodus.wire.messages.common import Refusal
+from hexodus.wire.messages.sensors import SensorRequest
+from hexodus.wire.sensors import SensorReader
 from rospider_os.motion.heading import Heading
 from rospider_os.motion.interface import Until
 from rospider_os.motion.scans import Seen, Way, since
-from rospider_os.transport import SensorReader
 
 EVERY = 0.15  # seconds from one scan to the next that is asked for: every second of a lidar with ten turns a second
 SERVO_LAG = 0.1  # seconds from a target to the body that is there (measured 2026-12-30)

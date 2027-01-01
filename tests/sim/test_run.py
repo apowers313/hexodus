@@ -13,12 +13,12 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from rospider_os.messages import Refusal
-from rospider_os.messages.sensors import SensorItem, SensorRequest
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.sensors import SensorItem, SensorRequest
+from hexodus.wire.sensors import SensorReader
 from rospider_os.robotfile import load_robot
 from rospider_os.sim import Simulation, SimulationFailed
 from rospider_os.sim.run import Program, hold_port
-from rospider_os.transport import SensorReader
 from rospider_os.web.door import Door, network_listener
 
 SMALL = Path(__file__).parents[1] / "robots/small/robot.toml"

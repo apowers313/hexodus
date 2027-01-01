@@ -16,8 +16,8 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+from hexodus.wire.messages.sensors import Form, Lens, Part
 from rospider_os import paths, settings
-from rospider_os.messages.sensors import Form, Lens, Part
 from rospider_os.robotfile import load_robot
 from rospider_os.sim.camera import SOCKET
 from rospider_os.transport import SensorServer, notify

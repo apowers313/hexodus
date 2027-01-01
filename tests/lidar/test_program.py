@@ -14,12 +14,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from hexodus.wire import clock
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.sensors import SensorRequest
+from hexodus.wire.sensors import SensorReader
 from patience import HANG
-from rospider_os import clock, settings
+from rospider_os import settings
 from rospider_os.lidar.turns import checksum
-from rospider_os.messages import Refusal
-from rospider_os.messages.sensors import SensorRequest
-from rospider_os.transport import SensorReader
 
 SCAN = SensorRequest(want={"scan": "raw"}, wait_ms=3000)
 

@@ -21,14 +21,15 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Self, cast
 
-from rospider_os import clock, paths, robotfile, settings
+from hexodus.wire import clock
+from hexodus.wire.lines import BlockingLines, LineTooLong
+from rospider_os import paths, robotfile, settings
 from rospider_os.robotfile import RobotFile
 from rospider_os.settings import CalibrationFile, JointCalibration, Tilt
 from rospider_os.sim.board import REST_ACCELERATION, REST_TURN
 from rospider_os.sim.body import GRAVITY, stored_offset
 from rospider_os.sim.hardware import Hardware
 from rospider_os.tomlfile import TomlFile
-from rospider_os.transport import BlockingLines, LineTooLong
 
 BOARD = "laptop"
 AGAIN = 0.2  # seconds until a program that ended by itself is started again, as systemd does

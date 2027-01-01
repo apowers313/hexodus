@@ -21,10 +21,10 @@ import uvicorn
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from PIL import Image
 
-from rospider_os.errors import ERRORS
-from rospider_os.messages import Refusal, parse
+from hexodus.codes import ERRORS
+from hexodus.wire.messages import Refusal, parse
+from hexodus.wire.messages.sensors import SensorError, SensorItem
 from rospider_os.messages.http import RobotInfo
-from rospider_os.messages.sensors import SensorError, SensorItem
 from rospider_os.robotfile import load_robot, urdf_text
 
 KEY, ASSISTANT_KEY = "program-key-of-the-test", "assistant-key-of-the-test"

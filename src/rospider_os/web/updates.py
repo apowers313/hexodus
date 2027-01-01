@@ -4,9 +4,9 @@ import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from rospider_os.messages import Refusal, parse
+from hexodus.wire.lines import Lines, LineTooLong
+from hexodus.wire.messages import Refusal, parse
 from rospider_os.messages.update import Action, UpdateResult, UpdateStatus
-from rospider_os.transport import Lines, LineTooLong
 from rospider_os.web.refused import Refused
 
 ANSWER_WITHIN = 60.0  # seconds: before accepting an action the service may ask guard and release page

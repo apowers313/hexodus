@@ -4,9 +4,9 @@ import asyncio
 from collections.abc import Callable
 from pathlib import Path
 
-from rospider_os.messages import Refusal, parse
-from rospider_os.messages.guard import Command, Event, GuardHello, Hello, Result, State
-from rospider_os.transport import Lines, LineTooLong
+from hexodus.wire.lines import Lines, LineTooLong
+from hexodus.wire.messages import Refusal, parse
+from hexodus.wire.messages.guard import Command, Event, GuardHello, Hello, Result, State
 
 SILENT = 2.0  # seconds without a line, while a state should come every round: the guard hangs
 ANSWER_WITHIN = 10.0  # seconds. `arm` waits for all joints, `take` until the robot has settled

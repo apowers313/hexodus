@@ -24,11 +24,11 @@ from sensor_msgs.msg import (
     PointField,
 )
 
+from hexodus.codes import ERRORS, WARNINGS
 from hexodus.model import NOT_FOR_PROGRAMS
-from rospider_os import errors
-from rospider_os.messages.guard import Pose, State
+from hexodus.wire.messages.guard import Pose, State
+from hexodus.wire.messages.sensors import Lens, Part
 from rospider_os.messages.http import Meters
-from rospider_os.messages.sensors import Lens, Part
 from rospider_os.meters import flat
 
 # How wrong the estimate of the walked distance may be, as a part of the distance. Walking slips. # not measured
@@ -310,11 +310,11 @@ def diagnostics(
     """
     ok, warn, error = DiagnosticStatus.OK, DiagnosticStatus.WARN, DiagnosticStatus.ERROR
     if state is None:
-        found = [_status("guard", error, errors.ERRORS["guard_silent"].text)]
+        found = [_status("guard", error, ERRORS["guard_silent"].text)]
     else:
         level = error if any(w.code in SEVERE for w in state.warnings) else warn if state.warnings else ok
         texts = [
-            f"{w.part}: {errors.WARNINGS.get(w.code, w.code)}" if w.part else errors.WARNINGS.get(w.code, w.code)
+            f"{w.part}: {WARNINGS.get(w.code, w.code)}" if w.part else WARNINGS.get(w.code, w.code)
             for w in state.warnings
         ]
         lost = {f"lost.{name}": count for name, count in zip(names, state.lost or [], strict=False)}
@@ -325,7 +325,7 @@ def diagnostics(
             _joint_status("voltage at the servos", "V", names, state.voltage),
         ]
     for name, code in sensors.items():
-        text = errors.ERRORS[code].text if code in errors.ERRORS else code or "No problem seen."
+        text = ERRORS[code].text if code in ERRORS else code or "No problem seen."
         text = "Not asked, because nobody listens." if code is None else text
         found.append(_status(f"sensor {name}", warn if code else ok, text))
     if meters:

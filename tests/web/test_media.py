@@ -8,7 +8,8 @@ import pytest
 from PIL import Image
 from tests.web.fakes import ASSISTANT, KEY, Robot, until
 
-from rospider_os import clock, paths
+from hexodus.wire import clock
+from rospider_os import paths
 from rospider_os.messages import http
 from rospider_os.recorder.media import Media, serve
 

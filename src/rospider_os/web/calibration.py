@@ -3,8 +3,8 @@
 import asyncio
 import math
 
+from hexodus.wire.messages.guard import State
 from rospider_os import settings
-from rospider_os.messages.guard import State
 from rospider_os.messages.http import Calibration
 from rospider_os.robotfile import RobotFile
 from rospider_os.web.refused import Refused

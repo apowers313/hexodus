@@ -13,11 +13,11 @@ import math
 import signal
 import sys
 
+from hexodus.wire.lines import Lines
+from hexodus.wire.messages import MAX_FROM_GUARD, Refusal, parse
+from hexodus.wire.messages.guard import GuardHello, WebHello
 from rospider_os import paths, robotfile, settings
-from rospider_os.messages import MAX_FROM_GUARD, Refusal, parse
-from rospider_os.messages.guard import GuardHello, WebHello
 from rospider_os.selfcheck.check import TOUCHES, Check
-from rospider_os.transport import Lines
 
 
 def _options() -> argparse.Namespace:

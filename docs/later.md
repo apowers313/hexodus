@@ -91,7 +91,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
   - Ready for it: what joins the wishes of several programs into one, `moving.py` of the library, used by ROS; tests of the library that do not know its inside; and files of `rospider_os` that need nothing else of ours, listed as `SHARED` in `tests/test_layers.py`. The next step moves those into the library. Until then `moving.py` needs `rospider_os` installed; nothing public uses it.
 - Whether a walking plan is allowed: the walking program could ask the safety program instead of keeping its own copy of the rule. Measure first how long the question takes. The safety program goes on checking every plan itself.
 - Which warnings are serious: one table for page and ROS. Written, not tested, on the branch `one-source-later`.
-- Sentences for refusals: the page replaces some of those in `src/rospider_os/errors.py`. Put the better wording there.
+- Sentences for refusals: the page replaces some of those in `client/src/hexodus/codes.py`. Put the better wording there.
 - The three imitation robots in the tests of page, client and ROS: use the real safety program with the simulated board where possible.
 - Times after which a connection counts as lost, how much free space is enough, the clock of the robot on another computer, the name of who is in control, what programs may not do: each stands in more than one place.
 

@@ -45,9 +45,10 @@ from tests.web.test_http import ANYBODY
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import unix_connect
 
+from hexodus.wire import clock
+from hexodus.wire.messages.sensors import Part
 from patience import HANG
-from rospider_os import clock, settings
-from rospider_os.messages.sensors import Part
+from rospider_os import settings
 from rospider_os.messages.update import SetupResult
 from rospider_os.paths import TREE
 from rospider_os.transport import SensorServer

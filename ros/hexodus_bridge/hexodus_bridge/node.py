@@ -44,16 +44,13 @@ from std_srvs.srv import Trigger
 from tf2_msgs.msg import TFMessage
 from trajectory_msgs.msg import JointTrajectoryPoint
 
+from hexodus.codes import ERRORS, EVENTS
 from hexodus.errors import OutOfLimits, Refused
 from hexodus.moving import SETTLE, Driver, Movement, Outcome, Tolerance, View, Walk, sentence
 from hexodus.order import walk_end
 from hexodus.path import WITHIN, JointPath, shortest
-from hexodus_bridge import convert
-from hexodus_bridge.guard import Guard
-from hexodus_bridge.sensors import Stream, Topic, heard
-from rospider_os import __version__, errors, paths, settings
-from rospider_os.messages import Refusal, explain
-from rospider_os.messages.guard import (
+from hexodus.wire.messages import Refusal, explain
+from hexodus.wire.messages.guard import (
     Arm,
     Command,
     Event,
@@ -66,6 +63,10 @@ from rospider_os.messages.guard import (
     Stop,
     Take,
 )
+from hexodus_bridge import convert
+from hexodus_bridge.guard import Guard
+from hexodus_bridge.sensors import Stream, Topic, heard
+from rospider_os import __version__, paths, settings
 from rospider_os.meters import Reader as MeterReader
 from rospider_os.robotfile import load_robot
 from rospider_os.settings.model import Joined
@@ -361,7 +362,7 @@ class Bridge:
             except OSError as error:
                 why = error.strerror or str(error) or "It sends nothing"
             if self._driver.client is not None:
-                self.node.get_logger().error(errors.ERRORS["guard_silent"].text)
+                self.node.get_logger().error(ERRORS["guard_silent"].text)
             else:
                 self._hint(
                     f"No connection to the safety program. {why}. Does it run, and is this account in the groups "
@@ -392,7 +393,7 @@ class Bridge:
                 if message.what in WORTH_A_LINE:
                     by = f" By {message.by.kind} {message.by.name}." if message.by else ""
                     why = f" {sentence(message.reason)}" if message.reason else ""
-                    self.node.get_logger().info(f"{errors.EVENTS[message.what]}{by}{why}")
+                    self.node.get_logger().info(f"{EVENTS[message.what]}{by}{why}")
             case Result() if not self._driver.answered(message) and message.error:
                 self.node.get_logger().debug(f"Refused: {sentence(message.error)}")
             case _:

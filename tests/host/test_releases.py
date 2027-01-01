@@ -24,11 +24,11 @@ from typing import Any
 import pytest
 from tests.host.conftest import STAND_IN, Computer
 
+from hexodus.wire.messages import Refusal, parse
 from patience import HANG
 from rospider_host import HOST, origin, releases, trial, update
 from rospider_host.__main__ import main as command
 from rospider_host.releases import UNITS, Failed, Notes, Releases
-from rospider_os.messages import Refusal, parse
 from rospider_os.messages.update import UpdateResult, UpdateStatus
 from rospider_os.paths import TREE
 

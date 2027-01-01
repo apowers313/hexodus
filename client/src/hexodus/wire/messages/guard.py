@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from rospider_os.messages.common import (
+from hexodus.wire.messages.common import (
     ClientNumber,
     Code,
     Id,

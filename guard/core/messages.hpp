@@ -1,5 +1,5 @@
-// Lines from the sockets, read strictly (11.4). The rules are those of src/rospider_os/messages/guard.py; both readers
-// are tested with contracts/examples.
+// Lines from the sockets, read strictly (11.4). The rules are those of client/src/hexodus/wire/messages/guard.py; both
+// readers are tested with contracts/examples.
 #pragma once
 
 #include <array>

@@ -14,10 +14,11 @@ from tests.web.fakes import ASSISTANT, until
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
+from hexodus.wire import clock
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.guard import WebHello
 from patience import HANG
-from rospider_os import clock, paths
-from rospider_os.messages import Refusal
-from rospider_os.messages.guard import WebHello
+from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.web import guard
 

@@ -43,7 +43,7 @@ from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from conftest import Launched, Program, wait_until
 from fake_robot import FakeRobot
 from hexodus.path import WITHIN
-from rospider_os.messages import guard as g
+from hexodus.wire.messages import guard as g
 
 FOLLOW = "limb_controller/follow_joint_trajectory"
 GRIP = "gripper_controller/gripper_cmd"

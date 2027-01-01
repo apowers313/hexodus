@@ -15,15 +15,17 @@ import numpy as np
 import pytest
 from mcap.reader import make_reader
 
+from hexodus.wire import clock
+from hexodus.wire.lines import Lines
+from hexodus.wire.messages import parse
+from hexodus.wire.messages.sensors import Part
 from patience import HANG
-from rospider_os import clock, settings
-from rospider_os.messages import parse
-from rospider_os.messages.sensors import Part
+from rospider_os import settings
 from rospider_os.paths import TREE
 from rospider_os.recorder import viewer
 from rospider_os.recorder.__main__ import TAIL, Recorder
 from rospider_os.recorder.store import Item, Store
-from rospider_os.transport import Lines, LineServer, SensorServer
+from rospider_os.transport import LineServer, SensorServer
 
 EXAMPLES: dict[str, dict[str, Any]] = {
     e["name"]: e["message"]

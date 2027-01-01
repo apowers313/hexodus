@@ -11,7 +11,8 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
-from rospider_os import clock, paths
+from hexodus.wire import clock
+from rospider_os import paths
 from rospider_os.messages.http import ComputerInfo, NetworkInfo
 from rospider_os.meters import cores, share, temperatures, text
 

@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from rospider_os.messages.common import Code, Maybe, Message, One, Request, SignedVersion, Version
+from hexodus.wire.messages.common import Code, Maybe, Message, One, Request, SignedVersion, Version
 
 Action = Literal["check", "install", "go_back", "restart", "power_off", "logs"]
 

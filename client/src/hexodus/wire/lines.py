@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Self
 
-from rospider_os.messages.common import MAX_FROM_GUARD
+from hexodus.wire.messages.common import MAX_FROM_GUARD
 
 
 class LineTooLong(Exception):
