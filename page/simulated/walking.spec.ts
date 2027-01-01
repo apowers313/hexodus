@@ -131,9 +131,9 @@ test('a second computer learns who has control', async ({ page, browser }) => {
   await second.getByLabel('Password').fill(PAGE_PASSWORD);
   await second.keyboard.press('Enter');
   await button(second, 'Continue').click();
-  await expect(second.getByRole('heading', { name: /^(Mac|\w+ PC)( \d+)? is in control$/ })).toBeVisible();
+  await expect(second.getByText(/^(Mac|\w+ PC)( \d+)? is in control\.$/)).toBeVisible();
   await button(second, 'Take control').click();
-  await expect(page.getByRole('heading', { name: /^(Mac|\w+ PC)( \d+)? is in control$/ })).toBeVisible();
+  await expect(page.getByText(/^(Mac|\w+ PC)( \d+)? is in control\.$/)).toBeVisible();
   await lie(second);
   await context.close();
 });
