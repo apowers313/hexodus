@@ -222,8 +222,7 @@ class Access:
     async def sign_out(self, browser: str) -> None:
         """Raises Refused when only this program forgets it, and not the card."""
         self._browsers.pop(browser, None)
-        await self._save_browsers()
-        if self._changed:
+        if not await self._save_browsers():
             raise Refused(
                 "no_space",
                 "You are signed out, but the robot could not store that: its card may be full or damaged. After its "
@@ -286,11 +285,14 @@ class Access:
         kept = {d: b.model_dump() for d, b in self._browsers.items() if only in ("", d)}
         return json.dumps({"format": 1, "browsers": kept})
 
-    async def _save_browsers(self) -> None:
-        """A full card does not keep the owner out: the sign-in then lasts until this program restarts."""
+    async def _save_browsers(self) -> bool:
+        """False when the card did not take it. A full one does not keep the owner out: the sign-in then lasts until
+        this program restarts."""
+        stored = True
         async with self._saving:
-            self._changed = False
+            self._changed = False  # a browser that is used meanwhile sets it again
             try:
                 await self._write("sessions.json", self._text())
             except Refused:
-                self._changed = True
+                self._changed, stored = True, False
+        return stored

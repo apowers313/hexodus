@@ -8,6 +8,7 @@ import stat
 import time
 from contextlib import suppress
 from pathlib import Path
+from typing import Any
 
 import pytest
 from starlette.requests import HTTPConnection
@@ -55,6 +56,25 @@ async def test_sign_in_is_kept_over_a_restart(secrets: Path) -> None:
     assert cookie not in file.read_text() and stat.S_IMODE(file.stat().st_mode) == 0o600
     await again.sign_out(who.browser)
     assert again.identify(_browser(cookie)) is None and Access(secrets).identify(_browser(cookie)) is None
+
+
+async def test_a_stored_sign_out_is_not_called_lost_because_another_browser_asked(
+    secrets: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    access = Access(secrets)
+    laptop, phone = [await access.sign_in("", PASSWORD, name) for name in ("Laptop", "Phone")]
+    who = access.identify(_browser(laptop))
+    assert who
+    write = module.files.write
+
+    def meanwhile(*given: Any) -> bool:
+        monkeypatch.setattr(access, "_today", lambda: 2 * module.DAY)  # the first time today that the phone asks
+        assert access.identify(_browser(phone))
+        return write(*given)
+
+    monkeypatch.setattr(module.files, "write", meanwhile)
+    await access.sign_out(who.browser)
+    assert who.browser not in json.loads((secrets / "sessions.json").read_text())["browsers"]
 
 
 async def test_two_computers_of_one_kind_get_two_names(secrets: Path) -> None:
