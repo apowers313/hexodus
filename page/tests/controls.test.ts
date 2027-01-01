@@ -4,7 +4,7 @@ import { chain, DEG, handOf, standing } from '../src/robot/hand.ts';
 import type { Live } from '../src/robot/live.ts';
 import { poseNow } from '../src/robot/moves.ts';
 import { readUrdf } from '../src/robot/shape.ts';
-import { ACTS, Controls, digitOf, goPose, keysOf, wayOf } from '../src/ui/controls.ts';
+import { ACTS, Controls, digitOf, goPose, keysOf, type StickName, wayOf } from '../src/ui/controls.ts';
 import { Line, pass } from './line.ts';
 
 type Sent = Extract<LiveIn, { t: 'wish' }>;
@@ -289,7 +289,7 @@ describe('what goes by itself', () => {
       line.live.note('');
       press();
       expect(line.live.view.motion).toBeNull();
-      expect(note()).toBe('The robot must stand still once before that');
+      expect(note()).toBe('Let the robot stand still first');
     }
     expect(early.press('walk-forward', 'key')).toBe(true);
     early.letGoAll();
@@ -401,7 +401,7 @@ describe('the hand', () => {
     c.press('walk-forward', 'key');
     await pass(800);
     expect(last()?.velocity?.[0]).toBeCloseTo((line.robot.info.max_speed?.[0] ?? 0) / 2);
-    expect(c.shown.limit).toBe('The hand is close to the floor: walking slowly');
+    expect(c.shown.limit).toBe('Hand near the floor: walking slowly');
     c.press('arm-up', 'key');
     await pass(2500);
     expect(last()?.velocity?.[0]).toBeCloseTo(line.robot.info.max_speed?.[0] ?? 0);
@@ -754,5 +754,158 @@ describe('something moves', () => {
     const live = Object.create(line.live, { view: { value: { ...line.live.view, state: undefined } } }) as Live;
     const early = new Controls({ live, info: line.robot.info, shape: undefined }, () => Date.now());
     expect(early.moving()).toBe(true);
+  });
+});
+
+describe('joysticks', () => {
+  const push = async (...pushes: [stick: StickName, x: number, y: number][]) => {
+    for (const [stick, right, up] of pushes) c.push(stick, `finger ${stick}`, right, up);
+    await pass(100);
+  };
+  const touch = (...sticks: StickName[]) => {
+    for (const stick of sticks) expect(c.hold(stick, `finger ${stick}`), note()).toBe(true);
+  };
+  const top = () => line.robot.info.max_speed ?? [0, 0, 0];
+
+  it('move nothing by a touch, walk as fast as they are pushed, and end with the finger', async () => {
+    touch('walk');
+    await pass(500);
+    expect(moves(last())).toBe(false);
+    expect(line.live.view.motion).toBeNull();
+    c.choose({ speed: 'Fast' });
+    await push(['walk', 0, 0.4]);
+    expect(last()?.velocity?.[0]).toBeCloseTo(0.4 * top()[0], 9);
+    expect(line.live.view.motion?.doing).toBe('Walking forward');
+    await push(['walk', -0.5, 0]);
+    expect(last()?.velocity).toEqual([0, 0.5 * top()[1], 0]);
+    expect(line.live.view.motion?.doing).toBe('Stepping left');
+    await push(['walk', 0, 0]);
+    await rests();
+    expect(c.shown.thumbs).toEqual(['walk']);
+    await push(['walk', 0, 1]);
+    expect(last()?.velocity?.[0]).toBeCloseTo(top()[0], 9);
+    c.lift('finger walk');
+    await rests();
+    expect(c.shown.thumbs).toEqual([]);
+  });
+  it('are four at once: walking, height, the hand out and up, and each ends on its own', async () => {
+    touch('walk', 'turn', 'reach', 'lift');
+    const hand = tip().tip;
+    await push(['walk', 0, 1], ['turn', 0, 1], ['reach', 0, 1], ['lift', 0, 1]);
+    await pass(400);
+    expect(Object.keys(last() ?? {})).toEqual(expect.arrayContaining(['velocity', 'pose', 'joints']));
+    expect(tip().tip.z).toBeGreaterThan(hand.z + 0.005);
+    c.lift('finger reach');
+    c.lift('finger lift');
+    await pass(300);
+    expect(last()?.joints).toBeUndefined();
+    expect(last()?.velocity?.[0]).toBeGreaterThan(0);
+    c.lift('finger walk');
+    c.lift('finger turn');
+    await rests();
+  });
+  it('raise the body at the speed they are pushed', async () => {
+    const rise = async (by: number) => {
+      const from = c.bodyNow()?.height ?? NaN;
+      touch('turn');
+      await push(['turn', 0, by]);
+      await pass(300);
+      c.lift('finger turn');
+      const to = c.bodyNow()?.height ?? NaN;
+      await rests();
+      return to - from;
+    };
+    const slow = await rise(0.25);
+    expect(slow).toBeGreaterThan(0);
+    expect((await rise(1)) / slow).toBeCloseTo(4, 0);
+  });
+  it('add to the keys, and both together are no faster than one', async () => {
+    touch('walk', 'turn');
+    c.press('walk-forward', 'key w');
+    await pass(400);
+    await push(['walk', 0, 1], ['turn', 0.5, 0]);
+    expect(last()?.velocity?.[0]).toBeCloseTo(top()[0] / 2, 9);
+    expect(last()?.velocity?.[2]).toBeCloseTo(-top()[2] / 4, 9);
+  });
+  it('belong to the finger that began, and a finger that stays through a stop does nothing until it is set down anew', async () => {
+    touch('walk', 'reach');
+    expect(c.hold('walk', 'another finger')).toBe(false);
+    c.push('walk', 'another finger', 0, 1);
+    await pass(100);
+    expect(line.live.view.motion).toBeNull();
+    await push(['walk', 0, 1], ['reach', 0, 1]);
+    expect(moves(last())).toBe(true);
+    c.letGoAll();
+    await push(['walk', 0, 0.9], ['reach', 0, 0.9]);
+    await rests();
+    touch('walk');
+    await push(['walk', 0, 1]);
+    expect(moves(last())).toBe(true);
+  });
+  it('give one step without a fresh picture, and end when the picture stops', async () => {
+    c.see(false, true);
+    touch('walk');
+    await push(['walk', 0, 1]);
+    await pass(300);
+    expect(last()?.velocity?.[0]).toBeGreaterThan(0);
+    await pass(600);
+    expect(note()).toBe('Video paused: one step at a time');
+    await push(['walk', 0, 0.8]);
+    await rests();
+    await push(['walk', 0, 0]);
+    c.see(true, true);
+    await push(['walk', 0, 1]);
+    await pass(1000);
+    expect(last()?.velocity?.[0]).toBeGreaterThan(0);
+    c.see(false, true);
+    await pass(200);
+    expect(line.live.view.motion).toBeNull();
+  });
+  it('take the arm from a stored position, and a stored position takes it from them', async () => {
+    c.go(goPose('straight_up'));
+    await pass(200);
+    touch('lift');
+    await push(['lift', 0, 1]);
+    expect(c.shown.pose).toBe('');
+    c.go(goPose('straight_up'));
+    await push(['lift', 0, 0.9]);
+    expect(c.shown.pose).toBe('straight_up');
+    await pass(12_000);
+    expect(poseNow(line.robot.info, line.live.view.state)).toBe('straight_up');
+  });
+  it('count as moving while a finger is on one, so that Space and Esc stop', () => {
+    touch('reach');
+    expect(c.moving()).toBe(true);
+    expect(c.drives()).toBe(false);
+    touch('turn');
+    expect(c.drives()).toBe(true);
+  });
+});
+
+describe('the speed', () => {
+  const ahead = () => last()?.velocity?.[0];
+  const top = () => line.robot.info.max_speed?.[0] ?? 0;
+  it('when higher applies from the next push, when lower at once; Shift is Fast while it is held', async () => {
+    c.press('walk-forward', 'key');
+    await pass(400);
+    c.choose({ speed: 'Fast' });
+    await pass(400);
+    expect(ahead()).toBeCloseTo(top() / 2, 9);
+    expect(c.shown).toMatchObject({ speed: 'Slow', chosen: 'Fast' });
+    c.setShift(true);
+    await pass(100);
+    expect(ahead()).toBeCloseTo(top(), 9);
+    c.setShift(false);
+    await pass(100);
+    expect(ahead()).toBeCloseTo(top() / 2, 9);
+    c.letGo('walk-forward', 'key');
+    await rests();
+    expect(c.shown.speed).toBe('Fast');
+    c.press('walk-forward', 'key');
+    await pass(400);
+    expect(ahead()).toBeCloseTo(top(), 9);
+    c.choose({ speed: 'Normal' });
+    await pass(100);
+    expect(ahead()).toBeCloseTo(0.75 * top(), 9);
   });
 });

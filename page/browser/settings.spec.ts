@@ -1,6 +1,6 @@
 import { PASSWORD } from '../fake/server.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, hold, test } from './setup.ts';
+import { expect, test, slide, posture } from './setup.ts';
 
 test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await open('/', 'lying', { first: true });
@@ -56,7 +56,7 @@ test('measures what is level, and turns no joint', async ({ page, open, server }
   ]);
   await page.getByRole('button', { name: 'Restart programs' }).click();
   await expect(page.locator('.toast')).toHaveText('Reconnected');
-  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
+  await expect(posture(page)).toBeVisible();
 });
 test('sets below which charge the robot warns', async ({ page, open, server }) => {
   await open('/settings/robot', 'lying');
@@ -162,7 +162,7 @@ test('stands up by itself when the legs are out of place, and says that it folds
   await expect(
     page.getByText('It first raises and folds its arm and draws in its legs, then it stands up'),
   ).toBeVisible();
-  await hold(page, 'Hold to stand up');
+  await slide(page, 'stand up');
   await expect(page.locator('.bar .st')).toHaveText('Folding legs...');
   await expect(page.locator('.next')).toContainText('Then it stands up.');
   await expect(page.locator('.bar .st')).toHaveText('Standing up...');

@@ -548,7 +548,7 @@ sequenceDiagram
   participant G as guard
   participant M as motion
   participant B as Control board
-  Note over P: "Hold to stand up". Taking control is part of it
+  Note over P: The switch slid to "Standing". Taking control is part of it
   P->>W: over live: take, arm, stand, each with the newest round number
   W->>G: take, on the connection opened for this page
   G-->>P: lease 7f3a
@@ -769,7 +769,7 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
   A lie-down that has begun is finished unless somebody presses Stop.
 - **In the web interface a lease belongs to one `live` connection.** When that closes, the lease ends at once.
 - **A lease moves nothing by itself.** The robot must also be armed, by a separate request.
-- **The owner does not manage the lease.** "Hold to stand up", "Keep standing" and "Clear stop" on a page take a free lease as part of what they do, and lying down
+- **The owner does not manage the lease.** The switch slid to "Standing", "Keep standing" and "Clear stop" on a page take a free lease as part of what they do, and lying down
   gives it back. Only when another computer, a program or the assistant holds it does the page show "Take control", one click. The robot settles before the lease
   moves. The drive controls never take it.
 - Every client sees at all times who holds the lease, since when, and why the last one ended.

@@ -1,5 +1,5 @@
 // What the page says about motors, stops, faults, control and the record, as somebody reads it.
-import { expect, hold, keepStanding, test } from './setup.ts';
+import { expect, keepStanding, test, slide, posture } from './setup.ts';
 
 test('after a reload the place of the controls says how to get them', async ({ page, open }) => {
   await open('/drive', 'standing');
@@ -21,7 +21,7 @@ test('over a connection too slow to drive, the place of the controls says so', a
 test('a robot that was halted while it stood up is not said to have its motors off', async ({ page, open, server }) => {
   const { robot } = server;
   await open('/', 'lying');
-  await hold(page, 'Hold to stand up');
+  await slide(page, 'stand up');
   await expect.poll(() => robot.playing).toBe('stand');
   await page.locator('#stop').click();
   await expect(page.locator('.panel')).toContainText('Motors on.');
@@ -30,8 +30,8 @@ test('a robot that was halted while it stood up is not said to have its motors o
   await page.getByRole('button', { name: 'Clear stop' }).click();
   await expect(page.locator('.bar .st')).toHaveText('Motors on');
   expect(robot.posture).toBe('lying');
-  await expect(page.getByRole('button', { name: 'Hold to lie down' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
+  await expect(posture(page)).toBeEnabled();
+  await expect(posture(page)).not.toBeChecked();
   await expect(page.locator('.parts')).not.toContainText('Motors off');
 });
 test('the robot stops for a blocked joint: what to do is in sight, on every page', async ({ page, open, server }) => {
@@ -40,8 +40,9 @@ test('the robot stops for a blocked joint: what to do is in sight, on every page
   server.robot.latch({ kind: 'guard', name: 'guard' }, 'joint_blocked', 'lf_upper');
   const panel = page.locator('.panel');
   await expect(panel).toContainText('Standing with motors on. Something may be pressing against servo');
-  for (const name of ['View leg', 'Hold to lie down', 'Turn off motors...', 'Clear stop'])
+  for (const name of ['View leg', 'Turn off motors...', 'Clear stop'])
     await expect(panel.getByRole('button', { name })).toBeVisible();
+  await posture(page).click({ trial: true }); // in the rows, and the panel leaves it free
   await expect(page.locator('.sr[role=alert]')).toHaveText('Stopped: left front upper leg is blocked');
 });
 test('the reason stays while the robot lies down to protect itself, and after STOP', async ({ page, open, server }) => {

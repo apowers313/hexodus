@@ -4,7 +4,7 @@ import { angle } from '../robot/moves.ts';
 import { bodyUnknown, deg, isDown, upper } from '../robot/words.ts';
 import { ready, slow, useApp } from '../ui/app.ts';
 import { MotorsOffButton, NextStep } from '../ui/banner.tsx';
-import { Act, ArmGroup, Strip, useControls } from '../ui/groups.tsx';
+import { Act, ArmGroup, Rows, useControls } from '../ui/groups.tsx';
 import { cameraOf, CameraTile } from '../ui/pictures.tsx';
 import { ServoCell, ServoMore, ServoNow } from '../ui/servo.tsx';
 import { SidePicture } from '../ui/side.tsx';
@@ -36,9 +36,9 @@ export function Limb({ joint: wanted }: { joint: string }) {
           <SidePicture point={go ? pose : ''} selected={shown?.joint.name} />
         </section>
         {go ? (
-          <div className="armctl">
+          <div className="armctl dash">
             <ArmGroup point={setPose} />
-            <Strip />
+            <Rows />
           </div>
         ) : (
           <NextStep drive />

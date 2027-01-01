@@ -70,10 +70,9 @@ test('one finger: a tap acts once, in every browser', async ({ page, open }) => 
   });
   await page.getByRole('button', { name: 'Fast', exact: true }).tap();
   await expect(page.getByRole('button', { name: 'Fast', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  const keys = page.getByRole('switch', { name: 'Keyboard control' });
-  await keys.tap();
-  await expect(keys).toHaveAttribute('aria-checked', 'false'); // a second click would have turned it back
-  await page.getByRole('button', { name: /^All keys/ }).tap();
+  await page.getByRole('button', { name: 'Joysticks', exact: true }).tap();
+  await expect(page.getByRole('button', { name: 'Joysticks', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).tap();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).last().tap();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -100,11 +99,11 @@ test.describe('two fingers', () => {
   test('hold two controls; lifting one leaves the other', async ({ page, server }) => {
     const finger = await glass(page);
     await finger.down(1, await middle(page, 'Walk forward'));
-    await finger.down(2, await middle(page, 'Turn the arm left'));
+    await finger.down(2, await middle(page, 'Turn arm left'));
     await expect.poll(() => wishes.some((w) => walks(w) && w.joints)).toBe(true);
     await finger.lift(1);
     await expect.poll(() => walks(wishes.at(-1))).toBe(false);
-    await pressed(page, 'Turn the arm left');
+    await pressed(page, 'Turn arm left');
     expect(wishes.at(-1)?.joints).toBeDefined();
     await finger.lift(2);
     await ends(page, server);
@@ -118,11 +117,16 @@ test.describe('two fingers', () => {
     await finger.down(1, await middle(page, 'Walk forward'));
     await expect.poll(() => walks(wishes.at(-1))).toBe(true);
     await finger.tap(2, await middle(page, 'Fast'));
+    await expect(page.getByText('Fast from the next push')).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(wishes.at(-1)?.velocity?.[0]).toBeCloseTo((robot.info.max_speed?.[0] ?? 0) / 2, 9);
+    await finger.lift(1);
+    await finger.down(1, await middle(page, 'Walk forward'));
     await expect.poll(() => wishes.at(-1)?.velocity?.[0]).toBe(robot.info.max_speed?.[0]);
-    await finger.tap(2, await middle(page, 'Open'));
+    await finger.tap(2, await middle(page, 'Open gripper'));
     await expect.poll(grip).toBeGreaterThan(at + 0.1);
     await finger.tap(2, await middle(page, 'Straight up'));
-    await expect(page.locator('.toast')).toHaveText('Let go of the walking and body controls first');
+    await expect(page.locator('.toast')).toHaveText('Release the walk and body controls first');
     await expect(page.locator('[data-go="go-straight_up"]')).not.toHaveClass(/going/);
     await pressed(page, 'Walk forward');
     await finger.lift(1);
@@ -157,9 +161,9 @@ test.describe('two fingers', () => {
 
   test('STOP works while another finger scrolls', async ({ page, server }) => {
     await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto(`${server.url}/legs`); // Drive has nothing to scroll
     const main = page.locator('main');
-    const box = await main.boundingBox();
-    if (!box) throw new Error('no screen');
+    await expect(main.getByRole('heading', { level: 1 })).toBeAttached();
     // a place that is no control, so that the finger scrolls
     const at = await page.evaluate(() => {
       for (let y = innerHeight - 10; y > 100; y -= 10)
@@ -184,7 +188,7 @@ test.describe('two fingers', () => {
     [
       'an explanation covers the screen',
       async (page, finger) => {
-        await finger.tap(3, await middle(page, /^All keys/));
+        await finger.tap(3, await middle(page, 'Keyboard shortcuts'));
         await expect(page.getByRole('dialog')).toBeVisible();
       },
     ],
@@ -193,7 +197,7 @@ test.describe('two fingers', () => {
     test(`both end at once when ${what}`, async ({ page, server }) => {
       const finger = await glass(page);
       await finger.down(1, await middle(page, 'Walk forward'));
-      await finger.down(2, await middle(page, 'Turn the arm left'));
+      await finger.down(2, await middle(page, 'Turn arm left'));
       await expect.poll(() => wishes.some((w) => walks(w) && w.joints)).toBe(true);
       await happens(page, finger);
       await ends(page, server);
@@ -274,6 +278,321 @@ test.describe('two fingers', () => {
       expect(pop.y + pop.height).toBeLessThanOrEqual(height - insets.bottom);
       await page.keyboard.press('Escape');
     }
+  });
+});
+
+// ---------------------------------------------------------------- joysticks
+type StickName = 'walk' | 'turn' | 'reach' | 'lift';
+const FOUR: StickName[] = ['walk', 'turn', 'reach', 'lift'];
+const ring = (page: Page, stick: StickName) => page.locator(`[data-stick=${stick}] .ring`);
+/** The middle of a joystick at rest. */
+async function center(page: Page, stick: StickName): Promise<Point> {
+  const box = await ring(page, stick).boundingBox();
+  if (!box) throw new Error(`no joystick ${stick}`);
+  return [box.x + box.width / 2, box.y + box.height / 2];
+}
+const heldSticks = (page: Page) => page.locator('.stick.on');
+/** Degrees from straight up, to the right. */
+const toward = ([x, y]: Point, deg: number, far: number): Point => [
+  x + Math.sin((deg * Math.PI) / 180) * far,
+  y - Math.cos((deg * Math.PI) / 180) * far,
+];
+const joysticks = { controls: 'joysticks' } as const;
+
+test('a joystick follows the mouse, faster the farther it is pushed, and a speed chosen meanwhile waits', async ({
+  page,
+  open,
+  server,
+}) => {
+  await open('/drive', 'standing', joysticks);
+  await keepStanding(page);
+  await expect(page.locator('.cam img')).toBeVisible();
+  const wishes = listen(server);
+  const most = server.robot.info.max_speed?.[0] ?? 0;
+  const at = await center(page, 'walk');
+  await page.mouse.move(...at);
+  await page.mouse.down();
+  await expect(heldSticks(page)).toHaveCount(1);
+  await page.waitForTimeout(250);
+  expect(wishes.filter(moves)).toEqual([]); // a touch alone moves nothing
+  await page.mouse.move(...toward(at, 0, 28), { steps: 3 });
+  await expect.poll(() => walks(wishes.at(-1))).toBe(true);
+  const slow = wishes.at(-1)?.velocity?.[0] ?? 0;
+  expect(slow).toBeLessThan(most / 2);
+  await page.mouse.move(...toward(at, 0, 90), { steps: 3 });
+  await expect.poll(() => wishes.at(-1)?.velocity?.[0]).toBeCloseTo(most / 2, 9); // Slow, pushed all the way
+  await page.getByRole('button', { name: 'Fast', exact: true }).evaluate((b: HTMLElement) => b.click());
+  await expect(page.getByText('Fast from the next push')).toBeVisible();
+  await page.waitForTimeout(200);
+  expect(wishes.at(-1)?.velocity?.[0]).toBeCloseTo(most / 2, 9);
+  await page.mouse.up();
+  await expect(heldSticks(page)).toHaveCount(0);
+  await expect.poll(() => walks(wishes.at(-1))).toBe(false);
+  await page.mouse.move(...at);
+  await page.mouse.down();
+  await page.mouse.move(...toward(at, 0, 90), { steps: 3 });
+  await expect.poll(() => wishes.at(-1)?.velocity?.[0]).toBeCloseTo(most, 9);
+  await page.mouse.up();
+  await expect.poll(() => server.robot.status).toBe('ready');
+});
+test('the knob of the speed can be dragged, and a press that only lands sets nothing', async ({ page, open }) => {
+  await open('/drive', 'standing', joysticks);
+  await keepStanding(page);
+  const stop = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.mouse.move(...(await middle(page, 'Fast')));
+  await page.mouse.down();
+  await page.waitForTimeout(150);
+  await expect(stop('Slow')).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(5, 300);
+  await page.mouse.up();
+  await expect(stop('Slow')).toHaveAttribute('aria-pressed', 'true');
+  for (const name of ['Fast', 'Normal']) {
+    const knob = await page.locator('.speed .knob').boundingBox();
+    if (!knob) throw new Error('no knob');
+    await page.mouse.move(knob.x + 7, knob.y + 7);
+    await page.mouse.down();
+    await page.mouse.move(...(await middle(page, name)), { steps: 4 });
+    await page.mouse.up();
+    await expect(stop(name)).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(200); // the knob goes there
+  }
+});
+
+test.describe('four joysticks', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'the test tool gives the other browsers one finger only');
+  test.use({ viewport: { width: 844, height: 390 } });
+  let wishes: Wish[] = [];
+  let finger: Awaited<ReturnType<typeof glass>>;
+  test.beforeEach(async ({ page, open, server }) => {
+    await open('/drive', 'standing', joysticks);
+    await keepStanding(page);
+    await expect(page.locator('.cam img')).toBeVisible();
+    wishes = listen(server);
+    finger = await glass(page);
+  });
+  const joint = ({ robot }: FakeServer, name: string) => robot.measured[robot.index(name)] ?? 0;
+  const arm = (server: FakeServer) =>
+    ['limb_yaw', 'limb_shoulder', 'limb_elbow', 'limb_wrist', 'limb_roll'].map((name) => joint(server, name));
+  const still = async (server: FakeServer) => {
+    await expect.poll(() => server.robot.status).not.toMatch(/moving|settling/);
+  };
+
+  for (const [width, height] of [[844, 390], [390, 844], [390, 664], [360, 640], [1024, 768]] as const)
+    test(`at ${width} x ${height} four fingers hold all four at once, and one more presses STOP`, async ({ page, server }) => {
+      await page.setViewportSize({ width, height });
+      await expect(page.locator('.stick')).toHaveCount(4);
+      await page.waitForTimeout(200);
+      const boxes = await page.locator('#stop, .stick .reach').evaluateAll((all) =>
+        all.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as [number, number, number, number]; }));
+      for (const [i, a] of boxes.entries()) {
+        expect(a[0] >= 0 && a[1] >= 0 && a[2] <= width && a[3] <= height, 'inside the window').toBe(true);
+        for (const b of boxes.slice(i + 1)) expect(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3], 'over each other').toBe(false);
+      }
+      const at = [await center(page, 'walk'), await center(page, 'turn'), await center(page, 'reach'), await center(page, 'lift')] as const;
+      const [body, before] = [server.robot.stand.height, arm(server)];
+      for (const [i, point] of at.entries()) await finger.down(i + 1, point);
+      await expect(heldSticks(page)).toHaveCount(4);
+      for (const [i, point] of at.entries()) await finger.move(i + 1, toward(point, 0, i < 2 ? 42 : 26));
+      await expect.poll(() => wishes.some((w) => walks(w) && w.pose && w.joints)).toBe(true);
+      await expect.poll(() => server.robot.stand.height).toBeGreaterThan(body + 0.002);
+      await expect.poll(() => Math.max(...arm(server).map((v, i) => Math.abs(v - (before[i] ?? 0))))).toBeGreaterThan(0.03);
+      // a finger stays with the joystick it began in: that of the small left one slides down onto the large one
+      await finger.move(3, [at[0][0], at[0][1] + 10]);
+      await page.waitForTimeout(150);
+      await expect(heldSticks(page)).toHaveCount(4);
+      expect(wishes.at(-1)?.velocity?.[0]).toBeGreaterThan(0);
+      await finger.lift(3);
+      await expect(heldSticks(page)).toHaveCount(3);
+      expect(wishes.at(-1)?.velocity?.[0]).toBeGreaterThan(0);
+      await finger.tap(5, await middle(page, 'Stop'));
+      await expect.poll(() => server.robot.status).toBe('stopped');
+      await expect(page.locator('.stick')).toHaveCount(0);
+    }); // prettier-ignore
+
+  test('a thumb that lands anywhere on a joystick, or settles there, moves nothing', async ({ page }) => {
+    for (const [width, height] of [[844, 390], [667, 375], [390, 844], [1024, 768]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(200);
+      for (const stick of FOUR) {
+        const box = await ring(page, stick).boundingBox();
+        if (!box) throw new Error(stick);
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        const outer = x < width / 2 ? box.x + 10 : box.x + box.width - 10;
+        for (const at of [[x, y + 20], [x, box.y + box.height - 10], [outer, y], [x, box.y + 4]] as Point[]) {
+          await finger.down(1, at);
+          await finger.move(1, [at[0] + 6, at[1] + 7]); // it rolls as it settles
+          await expect(page.locator(`[data-stick=${stick}]`)).toHaveClass(/ on/);
+          await page.waitForTimeout(120);
+          await finger.lift(1);
+          await expect(heldSticks(page)).toHaveCount(0);
+        }
+      }
+    }
+    expect(wishes.filter(moves)).toEqual([]);
+  }); // prettier-ignore
+
+  test('the right joysticks do one of their two things at a time', async ({ page, server }) => {
+    const push = async (stick: StickName, deg: number, far: number) => {
+      const at = await center(page, stick);
+      wishes.length = 0;
+      await finger.down(1, at);
+      for (let i = 1; i <= 5; i++) await finger.move(1, toward(at, deg, (far * i) / 5));
+      await expect.poll(() => wishes.filter(moves).length).toBeGreaterThan(5);
+      await finger.lift(1);
+      await still(server);
+      return wishes.filter(moves);
+    };
+    for (const deg of [180, 168, 20, 30, 40]) { // down and up, so that it reaches no end
+      const sent = await push('turn', deg, 45);
+      expect(sent.some(walks), `${deg} deg off straight`).toBe(false);
+      expect(sent.some((w) => w.pose), `${deg} deg off straight`).toBe(true);
+    }
+    const turned = await push('turn', 50, 45);
+    expect(turned.every((w) => walks(w) && !w.pose)).toBe(true);
+    const wrist = () => joint(server, 'limb_roll');
+    const [from, before] = [wrist(), arm(server)];
+    await push('lift', 30, 26);
+    expect(wrist()).toBeCloseTo(from, 2);
+    expect(arm(server)).not.toEqual(before);
+    const yaw = joint(server, 'limb_yaw');
+    expect((await push('reach', -90, 26)).some(walks)).toBe(false);
+    expect(joint(server, 'limb_yaw')).toBeGreaterThan(yaw + 0.01); // to the left
+  }); // prettier-ignore
+
+  test('where four do not fit the small pair gives way, and the Arm group does its work', async ({ page }) => {
+    const moves = page.locator('.group[aria-label=Arm] [data-act]').filter({ visible: true });
+    const opener = page.locator('.opener', { hasText: 'Arm' });
+    await opener.click();
+    await expect(moves).toHaveCount(2); // tilt
+    for (const [width, height] of [[760, 320], [320, 568]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(page.locator('.stick')).toHaveCount(2);
+      await expect(page.locator('.stick.small')).toHaveCount(0);
+      await expect(moves).toHaveCount(10);
+    }
+  }); // prettier-ignore
+
+  const LOST: [string, (page: Page, server: FakeServer) => Promise<unknown>, (page: Page, server: FakeServer) => Promise<unknown>][] = [
+    ['a stop', (page) => page.keyboard.press('Escape'), async (page) => {
+      await page.waitForTimeout(600); // what opens under a finger is dead for half a second
+      await finger.tap(5, await middle(page, 'Clear stop'));
+    }],
+    ['a lost connection', async (page, server) => {
+      server.dark = true;
+      server.cut();
+      await expect(page.getByText('Connection lost').first()).toBeVisible();
+    }, async (page, server) => {
+      server.dark = false;
+      await expect(page.getByRole('button', { name: 'Keep standing' })).toBeVisible();
+      await page.waitForTimeout(600);
+      await finger.tap(5, await middle(page, 'Keep standing'));
+    }],
+    ['another in control', (_, server) => Promise.resolve(server.robot.answer(server.join('page', 'Laptop'), { v: 1, t: 'take', seen: server.robot.round, from_other: true })), async (page) => {
+      await page.waitForTimeout(600);
+      await finger.tap(5, await middle(page, 'Take control'));
+    }],
+  ]; // prettier-ignore
+  for (const [what, leave, back] of LOST)
+    test(`joysticks that are held through ${what} do nothing until they are pushed anew`, async ({ page, server }) => {
+      const [large, small] = [await center(page, 'walk'), await center(page, 'reach')];
+      await finger.down(1, large);
+      await finger.down(2, small);
+      await finger.move(1, toward(large, 0, 40));
+      await finger.move(2, toward(small, 0, 24));
+      await expect.poll(() => wishes.some((w) => walks(w) && w.joints)).toBe(true);
+      await leave(page, server);
+      await expect(page.locator('.stick')).toHaveCount(0);
+      await back(page, server);
+      await expect(page.locator('.stick')).toHaveCount(4, { timeout: 20_000 });
+      wishes.length = 0;
+      await finger.move(1, toward(large, 0, 44)); // the fingers are still there and still move
+      await finger.move(2, toward(small, 0, 26));
+      await page.waitForTimeout(300);
+      expect(wishes.filter(moves)).toEqual([]);
+      await finger.lift(1);
+      await finger.lift(2);
+      const again = await center(page, 'walk');
+      await finger.down(1, again);
+      await finger.move(1, toward(again, 0, 40));
+      await expect.poll(() => walks(wishes.at(-1))).toBe(true);
+      await finger.lift(1);
+      await still(server);
+    });
+  for (const [what, happens] of [
+    ['the window loses the focus', (page) => page.evaluate(() => dispatchEvent(new Event('blur')))],
+    ['the tab is hidden', (page) => hide(page)],
+    ['the phone is turned', (page) => page.setViewportSize({ width: 390, height: 844 })],
+    ['the browser takes the touch', () => finger.cancel()],
+  ] as [string, (page: Page) => Promise<unknown>][])
+    test(`a joystick lets go when ${what}`, async ({ page, server }) => {
+      const at = await center(page, 'walk');
+      await finger.down(1, at);
+      await finger.move(1, toward(at, 0, 40));
+      await expect.poll(() => walks(wishes.at(-1))).toBe(true);
+      await happens(page);
+      await expect(heldSticks(page)).toHaveCount(0);
+      await still(server);
+    });
+  test('a bar of the browser that takes some of the height takes no joystick out of a hand', async ({
+    page,
+    server,
+  }) => {
+    const at = await center(page, 'reach');
+    const walk = await center(page, 'walk');
+    await finger.down(1, walk);
+    await finger.down(2, at);
+    await finger.move(1, toward(walk, 0, 40));
+    await expect.poll(() => walks(wishes.at(-1))).toBe(true);
+    await page.setViewportSize({ width: 844, height: 300 }); // four do not fit here
+    await page.waitForTimeout(300);
+    await expect(heldSticks(page)).toHaveCount(2);
+    expect(walks(wishes.at(-1))).toBe(true);
+    await finger.lift(1);
+    await finger.lift(2);
+    await expect(page.locator('.stick')).toHaveCount(2);
+    await still(server);
+  });
+  test('a second finger opens groups and chooses the speed while a joystick is held', async ({ page, server }) => {
+    const at = await center(page, 'walk');
+    await finger.down(1, at);
+    await finger.move(1, toward(at, 0, 40));
+    await expect.poll(() => walks(wishes.at(-1))).toBe(true);
+    const fast = await middle(page, 'Fast');
+    await finger.down(2, fast);
+    await page.waitForTimeout(150);
+    await expect(page.getByRole('button', { name: 'Fast', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await finger.lift(2);
+    await expect(page.getByText('Fast from the next push')).toBeVisible();
+    await finger.tap(2, await middle(page, 'Arm'));
+    await finger.tap(2, await middle(page, 'Open gripper'));
+    await expect.poll(() => joint(server, 'gripper')).toBeGreaterThan(0.6);
+    await finger.tap(2, await middle(page, 'Close arm'));
+    await expect(page.locator('.group').filter({ visible: true })).toHaveCount(0);
+    expect(walks(wishes.at(-1))).toBe(true);
+    await finger.lift(1);
+    await still(server);
+  });
+  test('the switch answers to a finger that slides its knob all the way, and to nothing less', async ({
+    page,
+    server,
+  }) => {
+    const [knob, track] = [
+      await page.locator('.psw .knob').boundingBox(),
+      await page.locator('.psw .track').boundingBox(),
+    ];
+    if (!knob || !track) throw new Error('no switch');
+    const [x, y, way] = [knob.x + knob.width / 2, knob.y + knob.height / 2, track.width - knob.width];
+    for (const part of [0, 0.5, 0.8]) {
+      await finger.down(1, [x, y]);
+      await finger.move(1, [x - part * way, y]);
+      await finger.lift(1);
+    }
+    await page.waitForTimeout(300);
+    expect(server.robot.playing).toBeUndefined();
+    await finger.down(1, [x, y]);
+    await finger.move(1, [x - way, y]);
+    await finger.lift(1);
+    await expect.poll(() => server.robot.state().force).toBe('limp');
   });
 });
 

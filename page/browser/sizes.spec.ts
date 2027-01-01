@@ -1,6 +1,6 @@
 // How large everything is, with a mouse and with a finger.
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, test } from './setup.ts';
+import { expect, keepStanding, test } from './setup.ts';
 
 const SCREENS: [path: string, state: string][] = [
   ['/', 'lying'],
@@ -32,6 +32,30 @@ test.describe('with a finger', () => {
       }
     }); // prettier-ignore
 });
+
+test.describe('Drive with a finger', () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
+  const WINDOWS = [[844, 390], [390, 844], [390, 664], [360, 640], [320, 568], [667, 375], [1024, 768], [768, 1024]] as const;
+  for (const controls of ['joysticks', 'keyboard'] as const)
+    for (const state of ['lying', 'standing', 'stopped', 'other'])
+      test(`${controls}, ${state}: everything fits in every window, with each group open`, async ({ page, open }) => {
+        await open('/drive', state, { controls });
+        if (state === 'standing') await keepStanding(page);
+        for (const [width, height] of WINDOWS) {
+          await page.setViewportSize({ width, height });
+          for (const tray of ['', 'Body', 'Arm']) {
+            const opener = page.locator('.opener', { hasText: tray });
+            if (tray && (state !== 'standing' || !(await opener.isVisible()))) continue;
+            if (tray) await opener.click();
+            await page.waitForTimeout(150);
+            const faults = await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false });
+            expect.soft(faults, `${width} x ${height} ${tray}`).toEqual([]);
+            const shut = page.locator('.shut').filter({ visible: true });
+            if (tray && (await shut.count())) await shut.click();
+          }
+        }
+      });
+}); // prettier-ignore
 
 test('with a mouse a list is one line a row', async ({ page, open }) => {
   const rows = (of: string) =>

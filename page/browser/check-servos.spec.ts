@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, hide, hold, test } from './setup.ts';
+import { expect, hide, hold, holdMouse, tap, test } from './setup.ts';
 
 /** What stands beside each servo, by its number and short name, in the order of the page. */
 const words = (page: Page) =>
@@ -63,6 +63,25 @@ test('ends the check, and offers one while the robot stands', async ({ page, ope
   await open('/settings/servos', 'standing');
   await expect(page.getByText('If the robot stands, it lies down first.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hold to start' })).toBeVisible();
+});
+test('a hold acts after a second, not before; it goes on when the button moves away under a still hand, and ends when the hand slides off', async ({
+  page,
+  open,
+  server,
+}) => {
+  await open('/settings/servos', 'lying');
+  await tap(page.getByRole('button', { name: 'Hold to start' }), 100);
+  await page.waitForTimeout(1200);
+  await holdMouse(page, 'Hold to start');
+  await page.mouse.move(5, 300);
+  await page.waitForTimeout(1300);
+  await page.mouse.up();
+  expect(server.selfCheck.running).toBe(false);
+  await holdMouse(page, 'Hold to start');
+  await page.waitForTimeout(200);
+  await page.locator('.hold').evaluate((el) => (el.style.marginTop = '90px'));
+  await expect.poll(() => server.selfCheck.running).toBe(true);
+  await page.mouse.up();
 });
 test('while the robot is stopped the button stays, dimmed, and says why', async ({ page, open, server }) => {
   await open('/settings/servos', 'stopped');

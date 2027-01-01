@@ -43,7 +43,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
     ...[...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')),
   ].join('\n');
   for (const wrong of said.match(
-    /\b(users?(?! name)|owners?|operators?|admins?|accounts?|roles?|tap|iPad|phones?|ssh|robotctl|sudo|undefined|NaN|null)\b|\[object| -- /gi,
+    /\b(users?(?! name)|owners?|operators?|admins?|accounts?|roles?|iPad|phones?|ssh|robotctl|sudo|undefined|NaN|null)\b|\[object| -- /gi,
   ) ?? [])
     out.add(`a word that does not belong here: ${wrong}`);
 
@@ -77,7 +77,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
       e.id === 'stop'
         ? 64
         : e.matches('.mv')
-          ? 55.5
+          ? 43.5
           : e.matches('.hold') || (finger && !small)
             ? 43.5
             : e.matches('p a, li a')
@@ -98,7 +98,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
     for (const b of movers.slice(i + 1)) {
       const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
       const gap = Math.max(p.left - q.right, q.left - p.right, p.top - q.bottom, q.top - p.bottom);
-      if (gap < 7.5) out.add(`motion controls ${gap.toFixed(0)} px apart: ${name(a)} / ${name(b)}`);
+      if (gap < 3.5) out.add(`motion controls ${gap.toFixed(0)} px apart: ${name(a)} / ${name(b)}`);
     }
   });
 

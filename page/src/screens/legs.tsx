@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { JointInfo } from '../contract/http.ts';
 import { upper } from '../robot/words.ts';
 import { ready, useApp } from '../ui/app.ts';
-import { LieButton, NextStep } from '../ui/banner.tsx';
+import { NextStep, PostureSwitch } from '../ui/banner.tsx';
 import { BodyPicture } from '../ui/body.tsx';
 import { LinkRow } from '../ui/buttons.tsx';
 import { ServoCard, ServoCell } from '../ui/servo.tsx';
@@ -43,7 +43,7 @@ export function Legs({ joint: wanted }: { joint: string }) {
               <LinkRow label="Move the body" value="Height and tilt are on Drive" to="/drive" />
             )}
             <div>
-              <LieButton />
+              <PostureSwitch />
             </div>
           </section>
         ) : (

@@ -82,7 +82,7 @@ python3 tests/robot/key_to_servo.py
 
 ## 5. Stand up, still on the stand
 
-1. Hold **Hold to stand up**. The legs move as if to stand. All six must look alike. If one stands at another angle, its servo sits wrongly on its axis: do not put the robot on the floor, and see [repairs](repair.md#replace-a-servo).
+1. Slide the switch from **Lying** to **Standing**. The legs move as if to stand. All six must look alike. If one stands at another angle, its servo sits wrongly on its axis: do not put the robot on the floor, and see [repairs](repair.md#replace-a-servo).
 2. Press **STOP**, then **Clear stop**. Do not go on before that works. You may try button K1 on the control board too, while the robot stands still: a short press stops, and **Clear stop** on the page
    clears it. Nobody has tried a long press. **Never hold button K2**: the board then moves the legs by itself.
 3. Walk with the feet in the air, at the speed **Slow**.

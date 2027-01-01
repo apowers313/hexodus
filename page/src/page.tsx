@@ -32,7 +32,7 @@ import { Button, Open } from './ui/buttons.tsx';
 import { KEEP_OPEN } from './ui/banner.tsx';
 import { Controls } from './ui/controls.ts';
 import { entryName, Frame, PopOver } from './ui/frame.tsx';
-import { allKeys } from './ui/groups.tsx';
+import { shortcuts } from './ui/groups.tsx';
 import { listen } from './ui/press.ts';
 import { cameraOf, scannerOf } from './ui/pictures.tsx';
 import { play } from './ui/sound.ts';
@@ -209,7 +209,7 @@ function Inside({ session }: { session: Session }) {
     [controls],
   );
   // before the page is seen: from then on every key counts, Esc above all
-  useLayoutEffect(() => listen(controls, info, () => setPop(allKeys(info))), [controls, info, setPop]);
+  useLayoutEffect(() => listen(controls, info, () => setPop(shortcuts(info))), [controls, info, setPop]);
 
   const close = useCallback(() => setPop(null), [setPop]);
   const leave = useCallback(() => {

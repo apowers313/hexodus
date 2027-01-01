@@ -222,16 +222,17 @@ program, would otherwise mix commands on the same legs.
 InOrbit: "Teleoperation is disabled by default, to avoid accidental clicks" (confirmed). DJI: a
 controller that reconnects gets nothing back (confirmed). The industry guide: "Only a deliberate and
 conscious action shall allow mobile devices to control machinery." With one owner, taking control
-from nothing would be a ceremony before every use. So the deliberate act is "Hold to stand up",
+from nothing would be a ceremony before every use. So the deliberate act is the switch slid to "Standing",
 "Keep standing" or "Clear stop", and control comes with it. Only when something else has control is
 there a "Take control", one click: the robot comes to rest before control moves, so the click can only
 make it safer. The page shows the one action that works now, never a list of what must come first
 (judgment).
 
-**7. Never confirm stopping. Hold to start what moves the whole body. Confirm only what does harm.**
+**7. Never confirm stopping. Slide to start what moves the whole body. Confirm only what does harm.**
 QGroundControl makes critical actions press-and-hold (current guide), and DJI's takeoff button works
-that way. "Do not use confirmation dialogs for routine actions" (Nielsen 2018, confirmed). So the
-hold is kept for standing up and lying down, and the one dialog for turning off the motors. Clearing
+that way. "Do not use confirmation dialogs for routine actions" (Nielsen 2018, confirmed). So
+standing up and lying down are one switch, "Lying / Standing", whose knob is slid all the way; a touch or a short slide does
+nothing. The one hold that is left starts "Check servos", and the one dialog is for turning off the motors. Clearing
 a stop is a plain click, as on Spot's tablet: the standard for machine controls IEC 60204-1, as quoted
 by a maker of controllers, asks only that a reset "shall not restart the machinery but only permit
 restarting". The UK safety regulator's definitions of a bounded step and of slow motion while a
@@ -247,12 +248,11 @@ when users selected either press-release or click-click as their preferred mode"
 a mouse on a desktop, as this page does. Keep the
 default only if tests show no more errors than steps. BlueOS, Valetudo and Cockpit
 show how to build it: send repeatedly while pressed, send zero on release, keep only the newest
-command, stop when the page is hidden (confirmed in their source). The second kind, "Hold to stand
-up" and "Hold to lie down", starts something that then runs by itself; a ring fills while it is
-pressed. The two kinds never share a look. A screen reader, a switch and a keyboard produce presses
+command, stop when the page is hidden (confirmed in their source). The second kind, the switch
+"Lying / Standing" and "Hold to start" of Check servos, starts something that then runs by itself. The two kinds never share a look. A screen reader, a switch and a keyboard produce presses
 without length, and the explanation of the accessibility rule on keyboards names a key that "must be
-held down for an extended period" as not allowed (part read). So a plain click on a hold control
-opens a dialog, "Stand up?", with "Cancel" and "Stand up".
+held down for an extended period" as not allowed (part read). So Enter on the switch, and a plain click on a hold control,
+open a dialog, "Stand up?", with "Cancel" and "Stand up".
 Stored positions of the arm, the gripper and "Level" go to their end by themselves after one press: they have an end that
 is known and drawn before, they are slow, and a second click, Esc, Space and everything that ends a hold ends them. Moving
 only while pressed was tried first there, and a click that did nothing was taken for a broken button (one owner).
@@ -502,7 +502,7 @@ There is one owner and one password. Every signed-in page can do everything in t
 |---|---|---|---|
 | See everything; take a picture, record a video | yes | yes | read the state, take a picture, record a video, read distances |
 | Stop | yes | yes | yes |
-| Take control when it is free | yes, as part of "Hold to stand up", "Keep standing" and "Clear stop" | yes | only while the owner allows it |
+| Take control when it is free | yes, as part of the switch "Lying / Standing", "Keep standing" and "Clear stop" | yes | only while the owner allows it |
 | Take control from another | yes, one click; the robot stands still first | no | no |
 | Stand up, walk | while in control | while in control | while in control; a walk lasts at most 10 s a call |
 | Arm, gripper, body height and tilt | while in control | while in control | no |
@@ -749,11 +749,11 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 
 | The robot | The card |
 |---|---|
-| motors off | "Hold to stand up" |
-| legs or arm out of place, because somebody moved them or standing up was stopped halfway | "Its legs or arm are out of place. It first raises and folds its arm and draws in its legs, then it stands up.", "Hold to stand up" |
-| standing | "Drive" and "Hold to lie down" |
-| motors on, neither standing nor moving, as after a stop while it stood up | "Hold to stand up", "Hold to lie down" |
-| standing, this page not in control, over a connection too slow to drive | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router.", "Hold to lie down" |
+| motors off | the switch "Lying / Standing" |
+| legs or arm out of place, because somebody moved them or standing up was stopped halfway | "Its legs or arm are out of place. It first raises and folds its arm and draws in its legs, then it stands up.", the switch "Lying / Standing" |
+| standing | "Drive" and the switch "Lying / Standing" |
+| motors on, neither standing nor moving, as after a stop while it stood up | the switch, its knob in the middle |
+| standing, this page not in control, over a connection too slow to drive | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router.", the switch "Lying / Standing" |
 | another computer moves it | "Laptop is driving", "Take control" |
 | the assistant is in control | "Assistant is in control until 14:30", "Take control" |
 | stopped; no connection | no card: the banner has the actions |
@@ -814,11 +814,37 @@ On for 1 h 12 min                            | Nothing in control 60 s    Lies d
 ### 9.3 Drive
 
 Purpose: the one screen for walking, with everything that is needed on the way: body, arm and gripper. Camera, lidar and
-the robot from the side stand beside each other. Under them is one line for speed and keys, and under that the three groups
-"Walk", "Body" and "Arm and camera". Nothing scrolls in a window of 1024 by 724.
+the robot from the side stand beside each other, and the controls under them, dark in every look. Nothing scrolls, but in a
+window that is enlarged four times.
+
+**The joysticks** are shown first. The large pair moves the robot, the small pair above it the arm. One rule holds for both:
+the left one moves across the floor, the right one in height and about its own axis.
+
+| Joystick | Up, down | Left, right |
+|---|---|---|
+| Walk | walk ahead, back | step left, right |
+| Turn, height | raise, lower the body | turn left, right |
+| Arm: reach, turn | hand out, in | turn the arm left, right |
+| Arm: height, wrist | hand up, down | turn the wrist left, right |
+
+- The middle is where the thumb lands, and the ring is drawn there. So a touch alone moves nothing, and within 11 pixels
+  nothing does: a thumb rolls as it settles. Pushed farther is faster, up to the chosen speed.
+- The two at the right do one of their two things at a time: the way that the knob leaves the middle holds until it is back.
+- A finger stays with the joystick it began in, wherever it slides. Four fingers move four joysticks at once.
+- Where four do not fit, as on a phone held sideways under a line of warning, the small pair gives way, and the group "Arm"
+  has all its buttons. While a joystick is held nothing is laid out anew.
+- While the robot cannot be driven the joysticks are away. One that is still held afterward does nothing until it is pushed anew.
+
+**The rows** under the controls stay in every state: the switch "Lying / Standing", the speed, and the choice "Joysticks" or
+"Keyboard", which this computer keeps. "Body" and "Arm" open those groups where there is no room for both; on a phone
+the group then takes the place of the rows. **Settings**, **This computer** puts the walk joystick at the right, or hides the arm's.
+
+**The layout** (`page/src/ui/deck.ts`): both groups open beside each other in a wide window; one at a time in a narrower one.
+On a phone held sideways the controls lie over the camera picture, upright they stand under it; the lidar and the side view are not in sight there.
 
 **The keys.** Each stands on its button. A key and its button are one control, and a key works only on a screen that shows
-its button; on another screen it says where the button is. "All keys", or "?", shows the keyboard.
+its button; on another screen it says where the button is. On Drive all of them work, with the joysticks in sight too. "?" shows
+them in four tables.
 
 | Keys | Do |
 |---|---|
@@ -834,7 +860,7 @@ its button; on another screen it says where the button is. "All keys", or "?", s
 - **Moves while pressed**: the dark buttons with a sign. Several act together, the mouse's and the keys'. The page makes one
   wish of all of them and sends it 20 times a second. Each ends with its own release.
 - **A short press is one small step**: at least 0.6 s of walking and 0.2 s of anything else, so that it can be seen. Every
-  walk begins slowly. "Click = 1, 3, 10 steps" makes a click on a walking button a run of steps, with "Step 4 of 10" and
+  walk begins slowly. "Steps per tap", 1, 3 or 10, makes a click on a walking button a run of steps, with "Step 4 of 10" and
   "Cancel". Any other control ends the run and does its own; the same button pressed again within 0.6 s is a double click
   and changes nothing, later it ends the run. A short press whose mouse slides off the button is one step, never a run.
 - **Goes there by itself after one press**, and begins with it, as its key does: the light buttons, for the stored positions, the gripper and "Level". Meanwhile the button
@@ -843,7 +869,7 @@ its button; on another screen it says where the button is. "All keys", or "?", s
   checked again on the way, and ends short of what has come nearer, such as the floor when the body is lowered.
 - **Everything ends** with: STOP, a right click, a key with Ctrl, Cmd or Alt, another window in front, a hidden page, another screen,
   a phone that is turned (not a mere change of the window's height), an explanation or list that opens over the screen, a lost or slow connection, lost control. No release is needed for that, and nothing goes on by itself
-  afterward. The next press of a key works at once: the keys stay on. "Keys" is a switch for those who want none.
+  afterward. The next press of a key works at once. While the window has no focus, "Click here to use the keys" stands in the rows.
 - **Space is STOP** while the robot moves or has moved within the last second, and whenever somebody else is in control. Else it does nothing. It never presses a
   button that moves the robot; Enter does. A click with the mouse leaves the keyboard on no button, and the page itself
   never puts it on one that moves the robot.
@@ -857,8 +883,8 @@ its button; on another screen it says where the button is. "All keys", or "?", s
   speed as soon as the feet are down.
 - **With the hand close to the floor the robot walks slowly**, whatever speed is chosen, and says so. It does not walk
   while the body leans so strongly that a walk would level it a little and bring the hand to the floor or a leg: "Walking levels the
-  body a little. Raise the hand first." The page judges that, because only it keeps the hand off the floor. Backward is always slow, and the camera picture then says "No view
-  behind the robot".
+  body a little. Raise the hand first." The page judges that, because only it keeps the hand off the floor. Backward is always slow, and the camera picture then says "No rear
+  view".
 - **Dragging**: the lidar picture walks (length is speed, direction the curve), the marked hand in the picture from the side leads the
   hand, the body its height. Letting go drops the rest of the way. A hint stands there until the first drag.
 - **The camera picture** says where the camera looks when it is turned more than 15 degrees aside, with an arrow to the way ahead,
@@ -876,13 +902,14 @@ its button; on another screen it says where the button is. "All keys", or "?", s
   gripper". N does the same, but not in the first half second: then it was meant for the time before the stop.
 - **Until the feet have stood still once** since the page was opened, body and arm do not move and say so: the page does
   not know yet where the floor is.
-- **When the robot cannot walk**, the card of Home takes the place of the controls, for example "Hold to
-  stand up" or "Take control". Nobody has to leave Drive to make the robot stand. The controls never
+- **When the robot cannot walk**, the card of Home takes the place of the controls, for example with
+  "Take control". Nobody has to leave Drive to make the robot stand. The controls never
   take control by themselves.
-- **Speed** (Slow, Normal, Fast) is a choice of the moment, not a stored setting. It holds for walking and for the arm.
-- At least 8 pixels of dead space lie between any two controls that move while pressed.
+- **Speed** (Slow, Normal, Fast) is a slider with three stops: a stop is chosen when the finger is let go on it, or by dragging the
+  knob. It is a choice of the moment, not a stored setting, and holds for walking and for the arm. A higher one that is chosen during a walk counts from the next push on,
+  so the robot never becomes faster by itself: "Fast from the next push". A lower one counts at once.
+- At least 4 pixels of dead space lie between any two controls that move while pressed.
 - When the safety program slows or refuses a command, a short note says why, with the limit.
-- **Below 1000 pixels of width, or 600 of height**, the groups wrap and scroll under the pictures, which stay in sight.
 
 ### 9.4 Camera
 
@@ -937,17 +964,17 @@ same page, because the camera shows what the gripper reaches for.
  Robot from the side                  | Camera
  (hand and body can be dragged)       |
 --------------------------------------------------------------------------
- Arm and camera   Gripper 60% open    | Joint       Angle      Servo
- [T][Y][U][I][O] {Open}               | Base turn   {left}  12 deg {right}
- [G][H][J][K][L] {Close}              | Shoulder    ...
+ Arm              Gripper 60% open    | Joint       Angle      Servo
+ [T][Y][U][I][O] {Open gripper}       | Base turn   {left}  12 deg {right}
+ [G][H][J][K][L] {Close gripper}      | Shoulder    ...
  {Fold}  {Look ahead} ...             | Elbow       ...
- Speed   Keys   {All keys}            | Gripper     {close} 60% {open}
+ (Lying / Standing)  Speed  {?}       | Gripper     {close} 60% {open}
 --------------------------------------------------------------------------
  [Turn off arm motors...]     only while stopped
 ```
 
-- "Hold to lie down" stands beside the speed, above the hints, and in a low window the two pictures are lower: so it is in sight at 1366 x 640.
-- The group "Arm and camera" is the one of Drive, with the same keys. Walking and body keys say here that they are on Drive.
+- The switch "Lying / Standing" stands beside the speed, and in a low window the two pictures are lower: so it is in sight at 1366 x 640.
+- The group "Arm" is the one of Drive, with the same keys. Walking and body keys say here that they are on Drive.
 - The picture shows the robot from the side of its arm: right is where the arm points, so the arm is never seen shortened.
 - **The picture follows the measured angles, and every servo of the arm is a button in it**, with its number, as on Legs. The two
   that turn the arm about itself, base turn and wrist turn, stand beside it, so that all six stay apart. The word at the edge
@@ -973,7 +1000,7 @@ Purpose: the six legs and every servo in one list. Height and tilt of the body a
 Legs                                         | Move the body: height and tilt are on Drive  >
 (top-down drawing; the six legs are buttons) |
                                              | Walking style  (o) Three legs  ( ) One leg
-                                             | [Hold to lie down]
+                                             | (Lying / Standing)
 SERVOS   Show: legs v   Sort: nearest its limit v
  No.  Joint               Temperature    Voltage   Commanded   Measured   Last 10 min
   7   Left front knee     58 C           11.3 V    512         510        (chart)
@@ -1319,13 +1346,13 @@ nervous double click does nothing. Section 11.3 has every text.
   control in the same step, so that a waiting program cannot take it in between. The robot stays
   standing until this page moves it. A control that was held down must be let go and pressed again.
   STOP pressed while the stop is being cleared wins.
-- **"Hold to lie down"** works from a stop. The stop stays in force afterward.
+- **the switch "Lying / Standing"** works from a stop. The stop stays in force afterward.
 - **"Turn off motors..."** is set apart, as red text. It opens a dialog: "Turn off motors? The robot
   will drop to the floor and the arm will fall. Use this only if something is caught." with "Cancel"
   and "Turn off motors". STOP stays reachable. The dialog closes if the robot's state changes, and
   its red button is dead for the first half second.
 - **Only actions that work now are shown.** Lying: "Clear stop". Tilted: none until the robot is
-  level. A failed leg: "Hold to lie down".
+  level. A failed leg: the switch "Lying / Standing".
 - **After a tilt** the page sees by itself when the robot has been level for 2 s. "Clear stop" then
   checks all servos first; if one fails, the robot stays stopped.
 - Every stop says where it came from, unless it was this page.
@@ -1375,21 +1402,20 @@ part with its value, and a mark on whatever is wrong.
 **3. Stop it at once** (a stranger is called to the computer).
 1. One press on STOP, at the top right. It acts on press.
 2. The banner reads "Sending stop...", then "Stopping...", then "Stopped". A sound plays.
-3. The banner opens with "Clear stop", "Hold to lie down" and, set apart, "Turn off motors...".
+3. The banner opens with "Clear stop", the switch "Lying / Standing" and, set apart, "Turn off motors...".
 4. If the robot does not answer within 2 s, a red banner says "Robot may still be moving" and shows
    where the robot's own Stop button is. A different sound repeats.
 
 **4. Drive it across the room and put it down.**
-1. Drive. "Hold to stand up" is in the place of the controls. Hold it for a second; the ring
-   fills. "Standing up...", then "Standing". A short note, once: "Keep this page open. The robot
+1. Drive. Slide the switch under the controls from "Lying" to "Standing". "Standing up...", then "Standing". A short note, once: "Keep this page open. The robot
    lies down if you leave it."
-2. Hold W, or its button: "Walking forward", with the predicted path drawn. Let go: the robot stands still.
-3. "Hold to lie down": "Lying down...", then "Motors off".
+2. Push the walk joystick, or hold W: "Walking forward", with the predicted path drawn. Let go: the robot stands still.
+3. Slide the switch back: "Lying down...", then "Motors off".
 
-Two holds, plus the driving, without leaving the screen.
+Two slides, plus the driving, without leaving the screen.
 
 **5. Move the arm and pick something up.**
-1. Drive, robot standing. Click "Open", then "Reach forward": the arm goes there.
+1. Drive, robot standing. Click "Open gripper", then "Reach forward": the arm goes there.
 2. Lower the hand with H until it says "The hand is at the floor", and walk up to the thing with W. The camera shows it.
 3. Click "Close". It ends closed, or when it no longer follows: "Holds something".
 4. Click "Fold".
@@ -1402,13 +1428,13 @@ Two holds, plus the driving, without leaving the screen.
 
 **7. A servo runs hot.**
 1. At 70 C an amber banner: "Left front knee is warm (71 C). Let it cool before walking." The leg
-   and the Legs row are marked. Home offers "Hold to lie down".
+   and the Legs row are marked. Home offers the switch "Lying / Standing".
 2. A click on the banner opens the leg, with the temperature of the last 10 minutes.
 3. If nothing is done, at 80 C the robot sounds and lies down. The bar reads "Cooling down". The
    banner: "Left front knee overheated. The robot lay down to protect it. You can stand up again in
    about 6 minutes." with a progress bar, "71 C, ready at 65 C". While it still lies down: "The robot
    lies down to protect it."
-4. When it has cooled, "Hold to stand up" is back. The fault links to the data around it.
+4. When it has cooled, the switch "Lying / Standing" is back. The fault links to the data around it.
 
 **8. The connection drops while walking, and comes back.**
 1. The robot stands still half a second after the last command it heard, and control ends.
@@ -1450,10 +1476,10 @@ the assistant's tools and in the documentation. Section 11.8 has the rules for e
 
 | | Stop | Lie down | Turn off motors |
 |---|---|---|---|
-| Button | **STOP** | **Hold to lie down** | **Turn off motors...** |
+| Button | **STOP** | The switch, slid to **Lying** | **Turn off motors...** |
 | The robot | body and arm come to rest; lifted feet are set down; then everything holds | lowers the belly to the floor, rests the arm, then switches the motors off | switches every motor off at once; the body drops and the arm falls |
 | When to use | anything unexpected; before touching the robot; to leave it standing while looking away | end of a session; low battery; warm servo | something is caught |
-| How | one press, never a question | hold for one second; Stop interrupts it | only while stopped, at rest and level; one click and a dialog |
+| How | one press, never a question | slide the knob all the way; Stop interrupts it | only while stopped, at rest and level; one click and a dialog |
 | From where | every signed-in page; a program; the assistant; the button on the robot | the page in control, any page when nothing is in control or after a stop; a program or the assistant in control; the robot by itself | a signed-in page; never a program or the assistant |
 
 **Clear stop** allows motion again and moves nothing. It works on every signed-in page; never from a program, the assistant or a reconnect.
@@ -1470,10 +1496,10 @@ values.
 
 | Shown as | Shape | The robot | What can be done |
 |---|---|---|---|
-| "Motors off" | open ring | on its belly; all servos released; joints move freely | Hold to stand up |
+| "Motors off" | open ring | on its belly; all servos released; joints move freely | Slide the switch to "Standing" |
 | "Folding legs...", "Standing up...", "Lying down..." | arrowhead | carrying out a stored motion. Lying down runs to its end; folding before standing up and standing up itself halt when the page is gone | Stop |
-| "Standing" | filled dot | motors on, no motion | move it; Hold to lie down |
-| "Motors on" | filled dot | motors on, but not standing, as after a Stop while it stood up | Hold to stand up; Hold to lie down |
+| "Standing" | filled dot | motors on, no motion | move it; the switch to "Lying" |
+| "Motors on" | filled dot | motors on, but not standing, as after a Stop while it stood up | Slide the switch to either end |
 | "Walking forward", "Turning left", "Moving the arm" | arrowhead | carrying out a command | let go; Cancel a run of steps; Stop |
 | "Sending stop...", "Stopping..." | spinner | not confirmed yet; coming to rest | wait a moment |
 | "Stopped" | eight-sided sign | motors as they were; every motion refused | the banner, section 11.3 |
@@ -1501,17 +1527,17 @@ values.
 | 0.5 to 2 s without an answer | "Still sending stop..." | | |
 | no answer after 2 s; at once if the connection is already known to be lost | red, triangle: "Robot may still be moving" | "It didn't respond to Stop. If it moves, turn off its power switch. The robot will drop." Where the switch is. Then: "Still trying to reach the robot." | none; it cannot be closed |
 | confirmed, feet still going down | "Stopping..." | | |
-| stopped on this page | "Stopped", with the time | "Standing with motors on.", "Motors on." or "Motors off." | Clear stop; Hold to lie down; Turn off motors... |
+| stopped on this page | "Stopped", with the time | "Standing with motors on.", "Motors on." or "Motors off." | Clear stop; the switch to "Lying"; Turn off motors... |
 | stopped elsewhere | "Stopped from laptop"; "Stopped by assistant"; "Stopped by program gait-test" | the same | the same |
-| the computer restarted while the robot stood with its motors on | "Stopped: robot restarted" | "Somebody may have stopped it before. Look at the robot, then clear the stop." | Clear stop; Hold to lie down; Turn off motors... |
-| the robot's own button | "Stopped at the robot" | "Standing with motors on." or "Motors off." | Clear stop; Hold to lie down; Turn off motors... |
+| the computer restarted while the robot stood with its motors on | "Stopped: robot restarted" | "Somebody may have stopped it before. Look at the robot, then clear the stop." | Clear stop; the switch to "Lying"; Turn off motors... |
+| the robot's own button | "Stopped at the robot" | "Standing with motors on." or "Motors off." | Clear stop; the switch to "Lying"; Turn off motors... |
 | tilted | red: "Stopped: robot is tilted" | "Support the body and set it on level ground." | none |
-| level again | "Stopped: robot is level again" | "Make sure all six feet are on the ground, then clear the stop." | Clear stop; Hold to lie down; Turn off motors... |
-| tilted before, and the tilt sensor fell silent | red: "Stopped: robot was tilted" | "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level." | Clear stop; Hold to lie down; Turn off motors... |
-| servo check failed | red: "Stopped: servo 7 didn't respond" | "Standing with motors on. Check servo 7, then clear the stop." | Clear stop; View servo; Hold to lie down; Turn off motors... |
-| a leg failed | red: "Stopped: right middle leg failed" | "The robot is standing on five legs and may fall." Once lying: "Check servo 8 before standing up." | Hold to lie down. Once lying: Clear stop; View leg |
-| a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Standing with motors on. Something may be pressing against servo 14. Move the robot free, then clear the stop." | Clear stop; View leg; Hold to lie down; Turn off motors... |
-| a servo is silent | red: "Stopped: left middle hip didn't respond" | "Standing with motors on. Check the cable of servo 11." | Hold to lie down; View leg |
+| level again | "Stopped: robot is level again" | "Make sure all six feet are on the ground, then clear the stop." | Clear stop; the switch to "Lying"; Turn off motors... |
+| tilted before, and the tilt sensor fell silent | red: "Stopped: robot was tilted" | "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level." | Clear stop; the switch to "Lying"; Turn off motors... |
+| servo check failed | red: "Stopped: servo 7 didn't respond" | "Standing with motors on. Check servo 7, then clear the stop." | Clear stop; View servo; the switch to "Lying"; Turn off motors... |
+| a leg failed | red: "Stopped: right middle leg failed" | "The robot is standing on five legs and may fall." Once lying: "Check servo 8 before standing up." | the switch to "Lying". Once lying: Clear stop; View leg |
+| a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Standing with motors on. Something may be pressing against servo 14. Move the robot free, then clear the stop." | Clear stop; View leg; the switch to "Lying"; Turn off motors... |
+| a servo is silent | red: "Stopped: left middle hip didn't respond" | "Standing with motors on. Check the cable of servo 11." | the switch to "Lying"; View leg |
 
 - The page says "Stopped" only after the robot has confirmed it. The red banner never contains that
   word, and differs in color, shape and sound.
@@ -1527,7 +1553,7 @@ values.
 | In control | Bar | Card on Home and Drive |
 |---|---|---|
 | this page | nothing | the action that works now |
-| nothing | nothing | motors off: "Hold to stand up". Standing: "Hold to lie down", and the banner "Lying down in 7 s" with "Keep standing". On Drive, Arm and Legs the place of the controls says: "Nobody is in control. Press "Keep standing", above, to take control." |
+| nothing | nothing | motors off: the switch "Lying / Standing". Standing: the switch "Lying / Standing", and the banner "Lying down in 7 s" with "Keep standing". On Drive, Arm and Legs the place of the controls says: "Nobody is in control. Press "Keep standing", above, to take control." |
 | another computer | "Laptop" | "Laptop is driving", or "Laptop is in control" while the robot stands; "Take control" |
 | another window on this computer | "Another window" | "Another window is in control"; "Take control" |
 | a program | "Program gait-test" | "Program gait-test is in control"; "Take control" |
@@ -1626,7 +1652,7 @@ words.
 1. One line: a verb, or a verb and a noun. Normally at most three words.
 2. Never a status, a reason, a consequence, a duration or a second line on a button. A label never
    changes to report something, except "Clearing..." and the like while the button works.
-3. "Hold to" stands only on "Hold to stand up" and "Hold to lie down". What moves while it is pressed has a sign and its
+3. "Hold to" stands only on "Hold to start" of Check servos. What moves while it is pressed has a sign and its
    key. Everything else is a click.
 4. "Stop" is the label of one button and of no other. Other things end with "Cancel", "End
    recording", "Close".
@@ -1735,7 +1761,7 @@ volts the rule uses; the first level goes by the charge in percent, as the bar s
 | Level | When | The robot | The page |
 |---|---|---|---|
 | Caution | charge under 10%; the owner can set 5 to 50% under Settings, Robot settings | nothing | "Battery low (9%)...", while there is still time to walk the robot somewhere |
-| Caution, new text | under 10.0 V | refuses a new walk; a walk under way ends when the control is let go | one more sound; "Battery too low to walk (9.9 V)..."; the controls give way to "Hold to lie down" |
+| Caution, new text | under 10.0 V | refuses a new walk; a walk under way ends when the control is let go | one more sound; "Battery too low to walk (9.9 V)..."; the controls give way to the switch "Lying / Standing" |
 | Warning | under 9.6 V for 10 s | sounds, lies down, motors off until 11.1 V or more over 10 s | "Battery empty" in the bar; "Charge the battery" in the banner; the robot's buzzer |
 | Warning, lying | under 9.3 V for 5 minutes | sounds, shuts its computer down | "Computer is off. Now use the power switch." |
 
@@ -1762,7 +1788,7 @@ state and is never shown as an empty battery.
   use has the wrong threshold; it is changed in the software, not silenced by the user.
 - While the robot cools down it refuses motion and nothing else. If somebody presses Stop during a
   lie-down that the robot began for heat or battery, perhaps because a hand is caught, the robot
-  stands still and does not try again by itself. The banner then offers "Hold to lie down" and "Turn
+  stands still and does not try again by itself. The banner then offers the switch "Lying / Standing" and "Turn
   off motors...". Protection must never trap a person, or the robot on a hot servo.
 
 ### 12.5 A second computer

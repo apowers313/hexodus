@@ -73,7 +73,7 @@ it('shows "Clear stop" wherever the robot is stopped, or says what to do first',
     const faultList = faultsNow(view, info, { mistakes: [] });
     const app = {
       info, view, state, faultList, path: '/', live: {}, confirm: () => undefined, go: () => undefined,
-      controls: { freesHand: () => false }, history: { timeOf: () => 0, minutesTo: () => 5 },
+      controls: { freesHand: () => false, onLetGo: () => () => undefined }, history: { timeOf: () => 0, minutesTo: () => 5 },
     } as unknown as App; // prettier-ignore
     const banner = bannerNow(app);
     const shown = isOpen(app, banner);
@@ -82,7 +82,7 @@ it('shows "Clear stop" wherever the robot is stopped, or says what to do first',
     const line = html(createElement(BannerLine, { banner, open: shown }), banner && shown && createElement(BannerPanel, { banner })); // prettier-ignore
     const what = JSON.stringify(now);
     const clears = line.split('Clear stop<').length - 1;
-    const lies = line.includes('Hold to lie down') && line.includes('may fall');
+    const lies = line.includes('role="switch"') && line.includes('may fall');
     if (clear !== 'tilted' && !lies) {
       expect(clears, what).toBe(1);
       seen.clear += 1;

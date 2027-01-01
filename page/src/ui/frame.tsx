@@ -276,7 +276,7 @@ export function Frame({ children, start = false }: { children: ReactNode; start?
       return;
     }
     if (!had.current || had.current.isConnected || !document.hasFocus()) return;
-    const next = document.querySelector<HTMLElement>('.panel .b, .strip button, .next .b');
+    const next = document.querySelector<HTMLElement>('.panel .b, .rows button, .next .b');
     if (next && !next.closest('[inert]')) {
       next.focus({ preventScroll: true });
       had.current = null;

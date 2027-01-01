@@ -17,29 +17,23 @@ import {
   sentence,
 } from '../robot/words.ts';
 import { type App, ready, slow, useApp } from './app.ts';
-import { Button, Hold, Open } from './buttons.tsx';
+import { Button, Open } from './buttons.tsx';
+import { Posture } from './posture.tsx';
 import { Sign } from './signs.tsx';
 import { FarEnd } from './table.tsx';
 import { colorOf, Temp, temps } from './temp.tsx';
 
 // ---------------------------------------------------------------- actions
 
-export function StandButton() {
+/** The switch Lying / Standing where it can go to an end. On Drive it stands in the rows, in every state. */
+export function PostureSwitch() {
   const app = useApp();
-  return (
-    <Hold look="main" ask="Stand up" act={() => void app.live.stand()}>
-      Hold to stand up
-    </Hold>
-  );
-}
-export function LieButton({ look }: { look?: string }) {
-  const app = useApp();
-  if (refusal(app.state, 'lie_down') !== undefined) return null;
-  return (
-    <Hold look={look} ask="Lie down" act={() => void app.live.lieDown()}>
-      Hold to lie down
-    </Hold>
-  );
+  const { state, path } = app;
+  const no = (action: 'stand' | 'lie_down') => refusal(state, action) !== undefined;
+  if (path === '/drive' || !state) return null;
+  const stands = state.posture === 'standing' || state.status === 'stopped'; // a stopped robot can only lie down
+  if (isDown(state) ? no('stand') : no('lie_down') && (stands || no('stand'))) return null;
+  return <Posture />;
 }
 /** Turns off all motors, or those of one part. The robot itself asks for a second message. */
 export function MotorsOffButton({
@@ -225,7 +219,7 @@ export function bannerNow(app: App): Banner | null {
       ),
       acts: lies ? (
         <>
-          <LieButton look="main" />
+          <PostureSwitch />
           <MotorsOffButton />
         </>
       ) : (
@@ -233,7 +227,7 @@ export function bannerNow(app: App): Banner | null {
           <ClearButton />
           <FreeButton />
           {stop.link && <Open to={stop.link.to}>{stop.link.label}</Open>}
-          {!isDown(state) && state.cannot.clear_stop !== 'tilted' && <LieButton />}
+          {!isDown(state) && state.cannot.clear_stop !== 'tilted' && <PostureSwitch />}
           {state.cannot.clear_stop !== 'tilted' && <MotorsOffButton />}
         </>
       ),
@@ -413,12 +407,12 @@ function Next({ drive }: { drive: boolean }) {
     if (why === 'settings_refused') return <Card><Open to="/settings/check">Open system check</Open></Card>; // prettier-ignore
     const failed = faultList.find((f) => f.key.startsWith('motor_off'));
     if (failed) return <Card><Open to={failed.link}>{failed.view}</Open></Card>; // prettier-ignore
-    if (why === undefined) return <Card text={foldsFirst}><StandButton /></Card>; // prettier-ignore
+    if (why === undefined) return <Card text={foldsFirst ?? 'Slide to stand up.'}><PostureSwitch /></Card>; // prettier-ignore
     return <Card text={sentence({ error: why }, info)} />;
   }
   // standing up was stopped halfway
   if (state.posture !== 'standing')
-    return <Card text={foldsFirst}>{refusal(state, 'stand') === undefined && <StandButton />}<LieButton /></Card>; // prettier-ignore
+    return <Card text={foldsFirst}><PostureSwitch /></Card>; // prettier-ignore
   const waits = !view.inControl && banner?.inline !== undefined;
   const text =
     !view.inControl && slow(view)
@@ -434,7 +428,7 @@ function Next({ drive }: { drive: boolean }) {
         </Open>
       )}
       {!view.inControl && !waits && !drive && <TakeButton />}
-      <LieButton />
+      <PostureSwitch />
     </Card>
   );
 }

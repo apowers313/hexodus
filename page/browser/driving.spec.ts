@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, hide, hold, holdMouse, keepStanding, middle, shows, tap, test } from './setup.ts';
+import { expect, hide, holdMouse, keepStanding, middle, shows, tap, test, slide, posture } from './setup.ts';
 
 test('taking control does not interrupt the video', async ({ page, open }) => {
   const cameras: string[] = [];
@@ -150,14 +150,16 @@ test.describe('driving', () => {
     await page.waitForTimeout(300);
     expect(moving(server.robot.status)).toBe(false);
   });
-  test('a hold outlives a moment in which the robot is busy', async ({ page, server }) => {
-    await holdMouse(page, 'Hold to lie down');
-    await page.waitForTimeout(300);
+  test('a slide to lie down outlives a moment in which the robot is busy', async ({ page, server }) => {
+    await slide(page, 'lie down', 0.5, true);
     server.robot.waiting = true; // a command of this page waits for the servos
     await page.waitForTimeout(250);
     server.robot.waiting = false;
-    await expect(page.locator('.bar .st')).toContainText('Lying down');
+    await page.waitForTimeout(250);
+    const track = await page.locator('.psw .track').boundingBox();
+    await page.mouse.move((track?.x ?? 0) - 10, track?.y ?? 0);
     await page.mouse.up();
+    await expect(page.locator('.bar .st')).toContainText('Lying down');
   });
   test('the wish ends when the tab is hidden, and control goes back', async ({ page, server }) => {
     await page.keyboard.down('w');
@@ -181,13 +183,9 @@ test.describe('driving', () => {
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect.poll(() => server.robot.status).toBe('stopped');
   });
-  test('a shortcut of the browser and typing are no drive keys', async ({ page, server }) => {
+  test('a shortcut of the browser is no drive key', async ({ page, server }) => {
     await page.keyboard.press('Control+d');
     await page.waitForTimeout(200);
-    expect(server.robot.status).toBe('ready');
-    await page.getByRole('switch', { name: 'Keyboard control' }).click();
-    await page.keyboard.down('w');
-    await page.waitForTimeout(300);
     expect(server.robot.status).toBe('ready');
   });
   test('a click is one step', async ({ page, server }) => {
@@ -214,7 +212,7 @@ test.describe('driving', () => {
     await expect(async () => {
       await page.mouse.move(1, 1); // on a slow computer the buttons may have been away when the mouse came
       await page.getByRole('button', { name: 'Walk forward' }).hover();
-      await expect(page.getByText(/One step: 0.0[45] m/)).toBeVisible({ timeout: 5000 });
+      await expect(page.getByText(/1 step: 0.0[45] m/)).toBeVisible({ timeout: 5000 });
     }).toPass();
     await page.keyboard.down('w');
     await expect(page.getByText(/Next 3 s: 0.2[23] m/)).toBeVisible(); // Slow, half of 0.15 m/s
@@ -318,12 +316,12 @@ test.describe('driving', () => {
     await expect.poll(() => server.robot.status).toBe('moving');
     await page.evaluate(() => dispatchEvent(new Event('blur')));
     await expect.poll(() => server.robot.status).toBe('ready');
-    await expect(page.getByText('Click this page to use the keys again.')).toBeVisible();
+    await expect(page.getByText('Click here to use the keys')).toBeVisible();
     await page.evaluate(() => dispatchEvent(new Event('focus')));
     await page.keyboard.up('w');
     await page.keyboard.down('w');
     await expect.poll(() => server.robot.status).toBe('moving');
-    await expect(page.getByRole('switch', { name: 'Keyboard control' })).toBeChecked();
+    await expect(page.getByText('Click here to use the keys')).toHaveCount(0);
   });
   test('changing the screen lets go', async ({ page, server }) => {
     await page.keyboard.down('w');
@@ -356,7 +354,7 @@ test.describe('Stop', () => {
     await keepStanding(page);
     await expect.poll(() => server.robot.status).toBe('ready');
     await page.waitForTimeout(300);
-    await page.getByRole('button', { name: /^Hold to lie down/ }).focus();
+    await posture(page).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toContainText('Lie down?');
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
@@ -395,42 +393,41 @@ test.describe('Stop', () => {
   });
 });
 
-test('stands up after a second of pressing, not before, and lies down', async ({ page, open, server }) => {
-  const { robot } = server;
-  await open('/', 'lying');
-  await tap(page.getByRole('button', { name: 'Hold to stand up' }), 100);
-  await page.waitForTimeout(1200);
-  expect(robot.playing).toBeUndefined();
-  await hold(page, 'Hold to stand up');
-  await expect(page.locator('.bar')).toContainText('Standing up');
-  await expect.poll(() => robot.posture).toBe('standing');
-  await hold(page, 'Hold to lie down');
-  await expect.poll(() => robot.state().force).toBe('limp');
-  await expect(page.locator('.bar')).toContainText('Motors off');
-});
-test('a hold goes on when the button moves away under a still hand, and ends when the hand slides off', async ({
+test('the switch stands the robot up and lays it down; a touch or a short slide does nothing', async ({
   page,
   open,
   server,
 }) => {
   const { robot } = server;
   await open('/', 'lying');
-  await holdMouse(page, 'Hold to stand up');
-  await page.mouse.move(5, 300);
-  await page.waitForTimeout(1300);
+  const note = page.locator('.toast');
+  await posture(page).getByText('Standing').click();
+  await expect(note).toHaveText('Slide right to stand up');
+  for (const part of [0, 0.5, 0.8]) {
+    await slide(page, 'stand up', part);
+    await expect(note).toHaveText(part ? 'Slide all the way to stand up' : 'Slide right to stand up');
+  }
+  await slide(page, 'stand up', 1, true); // there and back again
+  await page.mouse.move(10, 300, { steps: 5 });
   await page.mouse.up();
+  await page.waitForTimeout(300);
   expect(robot.playing).toBeUndefined();
-  await holdMouse(page, 'Hold to stand up');
-  await page.waitForTimeout(200);
-  await page.locator('.hold').evaluate((el) => (el.style.marginTop = '90px'));
+  await expect(posture(page)).not.toBeChecked();
+  await slide(page, 'stand up');
   await expect(page.locator('.bar')).toContainText('Standing up');
-  await page.mouse.up();
+  await expect.poll(() => robot.posture).toBe('standing');
+  await expect(posture(page)).toBeChecked();
+  await slide(page, 'lie down', 0.8);
+  await expect(note).toHaveText('Slide all the way to lie down');
+  expect(robot.playing).toBeUndefined();
+  await slide(page, 'lie down');
+  await expect.poll(() => robot.state().force).toBe('limp');
+  await expect(page.locator('.bar')).toContainText('Motors off');
 });
-test('a page that is hidden right after the hold does not make the robot stand up', async ({ page, open, server }) => {
+test('a page that is hidden right after the slide does not make the robot stand up', async ({ page, open, server }) => {
   await open('/', 'lying');
   server.delay = 1000;
-  await holdMouse(page, 'Hold to stand up');
-  await page.waitForTimeout(1100);
+  await slide(page, 'stand up');
   await hide(page);
   await page.waitForTimeout(4000);
   expect(server.robot.playing).toBeUndefined();
