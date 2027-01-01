@@ -45,7 +45,7 @@ The first release, 0.1.0.
   - Two computers of one kind get two names: "Linux computer" and "Linux computer 2".
   - Display and system check say when another computer in the network has the same name.
   - The part with the gripper is called the arm. Names in programs stay: `limb_yaw`, `rest_limb`, `limb_controller/follow_joint_trajectory`.
-- A joint that is held while the robot walks stops it within about 3 seconds, wherever in its swing it is held. Before, a leg held in the middle of its swing could go on pushing for 40 seconds or more.
+- A leg joint that is held in the middle of its swing stops the robot within about 3 seconds, as one held at the end does. Before, it could go on pushing for 40 seconds or more. Joints that swing by less than about 12 degrees, as the lower two of a middle leg often do, are still not found.
 - A robot with a servo that does not answer stops, lies down once and lets go. You can also ask it to lie down. A calibration of the tilt sensor that was not taken at rest is refused.
 - Nothing has to be calibrated. **Set level** on the page is there for repairs. It replaced a calibration by hand: `JointCalibration`, `Calibration.joints` and `JointInfo.zero` are gone.
 - A robot that stands with nobody in control lies down after 60 seconds. Set another time under **Settings**, **Robot settings**, or as `lie_down_after` in the owner's settings: 10 to 600. What is set on the page counts at once.
