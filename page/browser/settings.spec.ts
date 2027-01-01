@@ -167,6 +167,7 @@ test('stands up by itself when the legs are out of place, and says that it folds
 }) => {
   await open('/', 'lying');
   server.robot.posture = 'other'; // limp, and somebody moved the legs
+  server.robot.limp_at = 2; // a busy computer, whose browser pauses for a moment, does not end the motion
   await expect(page.getByText('The robot will fold its arm and draw in its legs, then stand up.')).toBeVisible();
   await slide(page, 'stand up');
   await expect(page.locator('.bar .st strong')).toHaveText('Folding legs...');

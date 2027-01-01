@@ -55,7 +55,6 @@ class No extends Error {
     this.more = more;
   }
 }
-const LIMP_AT = 0.5; // seconds of silence after which nothing moves any more
 const KEPT = 3; // and after which a page has lost control
 const NOBODY = 10;
 const near = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -79,6 +78,7 @@ export class FakeRobot {
   posture: State['posture'] = 'lying';
   supply: State['supply'] = 'on';
   playing: State['playing'];
+  limp_at = 0.5; // seconds of silence after which nothing moves any more; a test that is not about gaps may allow longer ones
   last_stop: StopRecord | undefined;
   last_end: ControlEnd | undefined;
   holder: (Holder & { lease: string; heard: number }) | undefined;
@@ -248,8 +248,8 @@ export class FakeRobot {
     const { now } = this;
     if (this.holder && this.holder.kind !== 'ros') {
       const quiet = now - this.holder.heard;
-      if (quiet > (this.holder.kind === 'page' ? KEPT : LIMP_AT)) this.endControl('silent');
-      else if (quiet > LIMP_AT && this.status === 'moving') this.silence();
+      if (quiet > (this.holder.kind === 'page' ? KEPT : this.limp_at)) this.endControl('silent');
+      else if (quiet > this.limp_at && this.status === 'moving') this.silence();
     }
     if (this.permission && now > this.permission.until) this.endPermission('permission_ended');
     if (this.asked && now > this.asked.until) this.endAsk('timeout');
@@ -604,7 +604,7 @@ export class FakeRobot {
   handle(client: Client, message: LiveIn): Partial<Result> {
     if (this.status === 'not_known' && message.t !== 'stop' && message.t !== 'visible') throw new No('board_not_known');
     const party: Party = { kind: client.kind, name: client.name };
-    if ('seen' in message && this.round - message.seen > LIMP_AT / this.dt) throw new No('too_old');
+    if ('seen' in message && this.round - message.seen > this.limp_at / this.dt) throw new No('too_old');
     if ('lease' in message && message.lease !== undefined) {
       if (message.lease !== this.holder?.lease)
         throw new No('no_lease', this.last_end && { reason: this.last_end.reason });
@@ -760,7 +760,7 @@ export class FakeRobot {
     const top = this.info.max_speed ?? [0, 0, 0];
     const over = Math.max(1, Math.hypot(...velocity.map((v, k) => (v ? v / (top[k] || Infinity) : 0))));
     const taken = velocity.map((v) => v / over) as [number, number, number];
-    this.wish = { velocity: taken, joints, pose, ends: this.now + (message.within ?? LIMP_AT) };
+    this.wish = { velocity: taken, joints, pose, ends: this.now + (message.within ?? this.limp_at) };
     this.downAt = 0;
     this.status = 'moving';
     return { velocity: taken };
