@@ -1,12 +1,11 @@
-import signal
 from collections.abc import Iterator
 
 import pytest
 
 from fake_robot import KEY, FakeRobot
+from session import pytest_configure
 
-# A run that a script started in the background ignores Ctrl-C, and so would every program that a test starts.
-signal.signal(signal.SIGINT, signal.default_int_handler)
+__all__ = ["pytest_configure"]
 
 
 @pytest.fixture

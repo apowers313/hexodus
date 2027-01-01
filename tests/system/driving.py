@@ -383,44 +383,6 @@ def walker(robot: Simulation) -> Generator[subprocess.Popen[str]]:
 
 # ---------------------------------------------------------------- the wall clock
 
-SHIFT = """
-#define _GNU_SOURCE
-#include <dlfcn.h>
-#include <fcntl.h>
-#include <stdlib.h>
-#include <sys/mman.h>
-#include <sys/time.h>
-#include <time.h>
-static volatile long long* shift;
-__attribute__((constructor)) static void begin(void) {
-  int file = open(getenv("HEXODUS_TEST_SHIFT"), O_RDONLY | O_CLOEXEC);
-  void* place = mmap(0, 8, PROT_READ, MAP_SHARED, file, 0);
-  if (file < 0 || place == MAP_FAILED) abort();
-  shift = place;
-}
-int clock_gettime(clockid_t which, struct timespec* time) {
-  static int (*real)(clockid_t, struct timespec*);
-  if (!real) real = (int (*)(clockid_t, struct timespec*))dlsym(RTLD_NEXT, "clock_gettime");
-  int result = real(which, time);
-  if (!result && shift && (which == CLOCK_REALTIME || which == CLOCK_REALTIME_COARSE)) time->tv_sec += *shift;
-  return result;
-}
-int gettimeofday(struct timeval* restrict when, void* restrict zone) {
-  (void)zone;
-  struct timespec now;
-  if (clock_gettime(CLOCK_REALTIME, &now)) return -1;
-  when->tv_sec = now.tv_sec;
-  when->tv_usec = now.tv_nsec / 1000;
-  return 0;
-}
-time_t time(time_t* where) {
-  struct timespec now;
-  clock_gettime(CLOCK_REALTIME, &now);
-  if (where) *where = now.tv_sec;
-  return now.tv_sec;
-}
-"""
-
 
 class WallClock:
     """The wall clock that the robot's programs see. The computer's own is left alone."""
@@ -429,10 +391,7 @@ class WallClock:
         """Before the start of the robot."""
         self._file = folder / "shift"
         self._file.write_bytes(bytes(8))
-        library, source = folder / "shift.so", folder / "shift.c"
-        source.write_text(SHIFT)
-        subprocess.run(["cc", "-shared", "-fPIC", "-O1", "-o", library, source, "-ldl"], check=True)
-        robot.env |= {"LD_PRELOAD": str(library), "HEXODUS_TEST_SHIFT": str(self._file)}
+        robot.env["SIMULATED_TIME_SHIFT"] = str(self._file)
 
     def jump(self, years: float) -> None:
         """So far from the right time, at once."""

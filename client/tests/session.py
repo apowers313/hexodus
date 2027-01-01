@@ -1,0 +1,28 @@
+"""For all tests: they run in simulated time (tests/simulated_time/README.md)."""
+
+import os
+import signal
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+PROGRAM = Path(__file__).parents[2] / "build/dev/tests/simulated_time/simulated-time"
+
+# A run that a script started in the background ignores Ctrl-C, and so would every program that a test starts.
+signal.signal(signal.SIGINT, signal.default_int_handler)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Starts this run of pytest once more, below the program that moves the time."""
+    if "SIMULATED_TIME" in os.environ:
+        return
+    if not PROGRAM.is_file():
+        raise pytest.UsageError(f"{PROGRAM} is missing: tools/check python builds it, and then runs the tests")
+    capture: Any = config.pluginmanager.getplugin("capturemanager")
+    if capture:
+        capture.stop_global_capturing()  # else it would write into the files of this run
+    # Libraries that compute would else start a thread for each processor, and the conductor looks at every thread.
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+    os.execv(PROGRAM, [str(PROGRAM), sys.executable, *sys.orig_argv[1:]])

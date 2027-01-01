@@ -74,13 +74,13 @@ def test_the_port_answers_in_real_time(plain: Hardware) -> None:
     computer = Computer(plain.board_path)
     began = time.monotonic()
     got = computer.listen(2.2)
-    passed, late = time.monotonic() - began, plain.late
-    assert 107 * (passed - late) < sum(f == Function.IMU for f, _ in got) < 118 * (passed + late)
-    assert abs(sum(f == Function.SYSTEM for f, _ in got) - passed) < 1 + late
+    passed = time.monotonic() - began
+    assert sum(f == Function.IMU for f, _ in got) == pytest.approx(114 * passed, abs=2)
+    assert abs(sum(f == Function.SYSTEM for f, _ in got) - passed) < 1
     began = time.monotonic()
     for i in range(100):
         assert computer.ask(Sub.POSITION, i % 24 + 1)[2] == 0
-    assert time.monotonic() - began > 0.19  # 2.1 ms each, and what the computer adds
+    assert time.monotonic() - began > 0.19  # 2.1 ms each
     os.close(computer.fd)
 
 

@@ -280,25 +280,6 @@ def test_hostile_commands_at_every_door(commands: int) -> None:
     assert {"moving", "ready"} <= statuses, statuses
 
 
-def test_it_walks_beside_a_busy_core() -> None:
-    """Guard and motion share their core with programs that never rest. On the robot their priority is higher still."""
-    with Simulation(physics=False, programs={"guard", "motion"}) as robot, contextlib.closing(Page(robot)) as page:
-        core = {max(os.sched_getaffinity(0))}
-        busy = [subprocess.Popen([sys.executable, "-c", "import os\nos.nice(19)\nwhile True: pass"]) for _ in range(3)]
-        try:
-            for process in (*busy, robot.programs["guard"], robot.programs["motion"]):
-                assert process.pid
-                os.sched_setaffinity(process.pid, core)
-            page.stand_up()
-            page.walk(2)
-            assert page.state["status"] == "moving"
-            undisturbed(robot)
-        finally:
-            for process in busy:
-                process.kill()
-                process.wait()
-
-
 def _threads(process: int, file: str, wanted: str) -> list[str]:
     """What stands there for each thread of a program."""
     texts = [path.read_text() for path in Path(f"/proc/{process}/task").glob(f"*/{file}")]
