@@ -28,7 +28,7 @@ def _state(number: int, **more: Any) -> dict[str, Any]:
     counters = {"rounds_late": 0, "plans_missed": 0, "longest_round_us": 33_400}
     return {
         "round": number, "now": now, "status": "moving", "counters": counters,
-        "taken": [now - 0.2, now - 0.6], "health_taken": [now - 1.6, now - 1.6],
+        "taken": [now - 0.2, now - 0.6], "commanded": [number / 100, 0.1], "health_taken": [now - 1.6, now - 1.6],
     } | more  # fmt: skip
 
 
@@ -40,8 +40,9 @@ def _state(number: int, **more: Any) -> dict[str, Any]:
         ({"counters": {"rounds_late": 0, "plans_missed": 0, "longest_round_us": 70_000}}, "longest"),
         ({"counters": {"rounds_late": 0, "plans_missed": 9, "longest_round_us": 33_400}}, "plans"),
         ({"health_taken": [90.0, 100.0]}, "Q4"),
-        ({"taken": [99.5, 100.0]}, ""),  # a hip that stays while the robot walks aside
-        ({"taken": [100.0, 99.0]}, "position of a joint"),
+        ({"taken": [99.5, 100.0]}, "on its way"),
+        ({"taken": [100.0, 99.5]}, ""),  # as a hip that stays while the robot walks aside
+        ({"taken": [100.0, 99.0]}, "hardly moves"),
         ({"status": "not_known"}, ""),
     ],
 )
@@ -83,7 +84,7 @@ def test_both_measure_the_simulated_robot(monkeypatch: pytest.MonkeyPatch) -> No
         points = [point for point, _ in check.check_times({}, {"name": "rospider", "leg": [{"joints": "x" * 18}]}, 0.1)]
         walk.join()
         assert len(ways) == 5 and all(way > 0 for way in ways)
-        for part in ("Q21", "Q4", "while walking", "half a round: 2.0 ms", "age of a picture"):
+        for part in ("Q21", "Q4", "on its way", "hardly moves", "half a round: 2.0 ms", "age of a picture"):
             assert any(part in point for point in points), points
         control.lie_down()
         assert all(check.works(name) for name in ("lidar", "camera", "web"))

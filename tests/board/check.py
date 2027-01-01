@@ -15,6 +15,7 @@ run on any computer and do not measure them. Walk with the page meanwhile: then 
 
 import argparse
 import contextlib
+import itertools
 import json
 import os
 import platform
@@ -34,6 +35,7 @@ from typing import Any
 TREE = Path(__file__).resolve().parents[2]
 RUN = Path("/run/rospider")
 OWNERS = {"board": "rospider-guard", "lidar": "rospider-lidar"}
+HALF_A_COUNT = 0.0021  # radians of a servo
 Found = Iterator[tuple[str, str | None]]  # a point, and what is wrong with it: "" is nothing, None is not checked
 
 
@@ -219,10 +221,26 @@ def rhythm(states: list[dict[str, Any]]) -> Found:
     if not walking:
         yield "ages of positions: nobody walked meanwhile", None
         return
-    # Also of a leg: aside, two hips hardly move, and the guard reads them as seldom as the arm (8.1). Who needs a
-    # position most often is the rule for blocked joints, which looks at a second or more.
-    oldest = max(s["now"] - min(s["taken"]) for s in walking)
-    yield f"oldest position of a joint while walking: {oldest:.2f} s", over(oldest, 0.75)
+    way, still = oldest_positions(walking)
+    yield f"oldest position of a joint on its way: {way:.2f} s", over(way, 0.35)
+    yield f"oldest position of a joint that hardly moves, while the robot walks: {still:.2f} s", over(still, 0.75)
+
+
+def oldest_positions(walking: list[dict[str, Any]]) -> tuple[float, float]:
+    """Of joints whose targets moved on all the time since they were read, and of the others. A leg can be one of these:
+    aside, two hips hardly move, and the guard reads them as seldom as the arm (8.1)."""
+    way = still = 0.0
+    for i, state in enumerate(walking):
+        for joint, taken in enumerate(state["taken"]):
+            age, since = state["now"] - taken, i
+            while since and walking[since]["now"] > taken:
+                since -= 1
+            at = [s["commanded"][joint] for s in walking[since : i + 1]]
+            if len(at) > 1 and None not in at and all(abs(b - a) > HALF_A_COUNT for a, b in itertools.pairwise(at)):
+                way = max(way, age)
+            else:
+                still = max(still, age)
+    return way, still
 
 
 def check_times(board: dict[str, Any], robot: dict[str, Any], minutes: float = 1) -> Found:
