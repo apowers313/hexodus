@@ -58,7 +58,7 @@ def test_sensors_arrive_through_their_programs(compiled: bool) -> None:
         item, data = _ask(robot.run / "sensors/lidar/lidar.sock", scan="raw")
         distances = np.frombuffer(data[0], "<f4")[: item.parts[0].count]
         assert item.frame == "lidar_link"
-        assert np.nanmin(distances) > 0.05
+        assert np.nanmin(distances) > 0.02  # the robot itself: the real lidar sees its body from 25 mm on
         assert 1.4 < np.nanmedian(distances) < 3.5
         item, (jpeg, gray, depth) = _ask(
             robot.run / "sensors/camera/camera.sock", color="jpeg", gray="raw", depth="raw"

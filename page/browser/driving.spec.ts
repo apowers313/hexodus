@@ -541,10 +541,10 @@ test('moves the arm and the body', async ({ page, open, server }) => {
   await open('/arm', 'standing');
   await keepStanding(page);
   const before = robot.measured[robot.index('limb_shoulder')] ?? 0;
-  await holdMouse(page, 'Shoulder, back');
+  await holdMouse(page, 'Shoulder, forward'); // back, the folded arm soon meets the top plate
   await expect.poll(() => Math.abs((robot.measured[robot.index('limb_shoulder')] ?? 0) - before)).toBeGreaterThan(0.05);
   await page.mouse.up();
-  await expect.poll(() => robot.status).toBe('ready');
+  await expect.poll(() => robot.status).not.toBe('moving'); // a late browser also lets go of the motors' permission
   await page.getByRole('navigation', { name: 'Screens' }).getByText('Drive').click();
   const height = robot.stand.height;
   await holdMouse(page, 'Lower the body');
