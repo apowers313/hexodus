@@ -620,6 +620,7 @@ export interface WishInForce {
     [k: string]: number;
   };
   gait?: string;
+  touch?: string;
 }
 /**
  * Where a walk ends by itself. The walking program decides that; a new walk has a new number.

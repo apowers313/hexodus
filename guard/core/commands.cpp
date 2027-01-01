@@ -405,7 +405,8 @@ Core::Refusal Core::check_wish(const Command& command, WishInForce& wish, bool t
     const auto index = robot_.find(name);
     if (!index || !robot_.joints[*index].direct) return {error::not_supported, name, {}, {}};
     const Joint& joint = robot_.joints[*index];
-    const Range range = player_.allowed(*index);
+    // A gripper that is too far open may be told anything up to where it is.
+    const Range range = robot_.grippers[*index] ? player_.allowed(*index) : Range{joint.low, joint.high};
     if (angle < range.low - kSame || angle > range.high + kSame)
       return {error::outside_limits, name, Range{joint.low, joint.high}, {}};
     wish.joints[*index] = std::clamp(angle, range.low, range.high);
@@ -413,6 +414,16 @@ Core::Refusal Core::check_wish(const Command& command, WishInForce& wish, bool t
   }
 
   wish.leg.clear();  // it moves only as long as every wish names it
+  wish.touch.reset();
+  std::optional<Touch> touch;
+  if (command.touch) {
+    if (std::ranges::count(command.leg, *command.touch, &std::pair<std::string, double>::first) == 1)
+      if (const auto index = robot_.find(*command.touch)) touch = touch_of(*index);
+    if (!touch) return {error::not_supported, "touch", {}, {}};
+    if (const auto& last = player_.touch(); last && last->joint != touch->joint && player_.beyond(last->joint))
+      return {error::busy, robot_.joints[last->joint].name, {}, {}};  // first that one comes back
+    wish.touch = touch->joint;
+  }
   Angles at = wish.joints;
   if (!command.leg.empty()) {
     if (moves(command)) return {error::not_supported, "leg", {}, {}};  // walking needs all of them
@@ -425,9 +436,9 @@ Core::Refusal Core::check_wish(const Command& command, WishInForce& wish, bool t
       if (leg == robot_.legs.end() || (!wish.leg.empty() && !has(*leg, wish.leg.front().first)))
         return {error::not_supported, name, {}, {}};
       const Joint& joint = robot_.joints[index];
-      if (angle < joint.low - kSame || angle > joint.high + kSame)
-        return {error::outside_limits, name, Range{joint.low, joint.high}, {}};
-      at[index] = std::clamp(angle, joint.low, joint.high);
+      const Range range = touch && touch->joint == index ? touch->range : Range{joint.low, joint.high};
+      if (angle < range.low - kSame || angle > range.high + kSame) return {error::outside_limits, name, range, {}};
+      at[index] = std::clamp(angle, range.low, range.high);
       wish.leg.emplace_back(index, at[index]);
       named.set(index);
     }
@@ -449,6 +460,22 @@ Core::Refusal Core::check_wish(const Command& command, WishInForce& wish, bool t
   wish.within = command.within;
   wish.until = command.until;
   return {};
+}
+
+// Up to where the servo can be sent: beyond the limits stored in it, it would stay behind for ever. They are its whole
+// scale in a leg of the ROSpider. Without knowing them nothing is led past a limit.
+std::optional<Touch> Core::touch_of(JointIndex joint) const {
+  const Joint& j = robot_.joints[joint];
+  const auto& stored = health_.joint(joint).stored_limits;
+  if (!j.touch || !stored) return std::nullopt;
+  return Touch{
+      joint,
+      {std::min(j.low, std::max(j.touch->low, stored->low)), std::max(j.high, std::min(j.touch->high, stored->high))}};
+}
+
+void Core::let_touch() {
+  const bool counts = wish_.touch && armed_ && (status_ == Status::moving || status_ == Status::ready);
+  player_.let_touch(counts ? touch_of(*wish_.touch) : std::nullopt);
 }
 
 // Whether the arm meets the robot itself (10.5). `legs`: where the legs go.
@@ -755,11 +782,15 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
   const bool gripped = plan.gripped;
   const auto walked = plan.walked;
   const auto walking = plan.walking;
+  let_touch();
+  const auto& touch = player_.touch();
+  const auto read = touch ? health_.joint(touch->joint).position : std::nullopt;
   std::optional<PlanFault> fault;
   if (plan.lease != last_plan_lease_)
     fault = PlanFault{plan_check::wrong_lease, {}};
   else
-    fault = player_.accept(std::move(plan), rounds_.number(), status_ == Status::settling ? end_by_ : std::nullopt);
+    fault =
+        player_.accept(std::move(plan), rounds_.number(), status_ == Status::settling ? end_by_ : std::nullopt, read);
   plan_fault_ = fault;
   if (!fault) {
     gripped_ = gripped;

@@ -55,6 +55,7 @@ class Wish:
     until: Until | None = None
     leg: Mapping[str, float] = field(default_factory=dict[str, float])  # this leg moves alone; empty: all stand
     gait: str | None = None  # by name; None: the body chooses, as fits the speed. An own gait may ignore it
+    touch: str | None = None  # this joint of `leg` may go slowly past its limits, as far as RobotDescription.touch
 
 
 @dataclass(frozen=True)

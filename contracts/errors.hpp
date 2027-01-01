@@ -141,6 +141,7 @@ inline constexpr std::string_view limits = "limits";
 inline constexpr std::string_view pair_limit = "pair_limit";
 inline constexpr std::string_view own_body = "own_body";
 inline constexpr std::string_view speed = "speed";
+inline constexpr std::string_view too_far_ahead = "too_far_ahead";
 inline constexpr std::string_view not_at_rest = "not_at_rest";
 inline constexpr std::string_view too_long = "too_long";
 }  // namespace hexodus::plan_check

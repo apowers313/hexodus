@@ -135,6 +135,7 @@ export interface WishInForce {
     [k: string]: number;
   };
   gait?: string;
+  touch?: string;
 }
 /**
  * Height of the body above the floor in meters, roll and pitch in radians.

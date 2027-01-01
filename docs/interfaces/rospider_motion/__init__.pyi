@@ -43,6 +43,7 @@ class RobotDescription:                              # the robot file, with the 
     round_seconds: float
     urdf: str                                        # text of robot.urdf: shape, masses, where limb and sensors sit
     gaits: Mapping[str, tuple[float, float, float]] = ...   # that a walk may name, and how fast each is; empty with an own program
+    touch: Mapping[str, tuple[float, float]] = ...   # joints that their own metal ends, and how far a touch may lead each
 @dataclass(frozen=True)
 class MotionSettings:
     walk_speed: float                                # m/s, the owner's limit
@@ -75,6 +76,7 @@ class Wish:                                          # complete: joints a client
     until: Until | None = None
     leg: Mapping[str, float] = ...                   # three joints of one leg that moves alone; empty: all stand
     gait: str | None = None                          # one of ours by name; None: the body chooses. An own gait is never asked for one
+    touch: str | None = None                         # this joint of `leg` may go past its limits, slowly and never far ahead
 @dataclass(frozen=True)
 class WayPoint:
     seconds: float                                   # from the start of the ending, increasing, the last at most max_ending

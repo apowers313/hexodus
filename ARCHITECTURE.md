@@ -950,7 +950,7 @@ The control board beeps by itself when one of its buttons is pressed and below 9
 |---|---|---|
 | Body speed above the limit: reduced, keeping its direction. Ahead, aside and turning each count as a part of their own limit, and the root of the sum of the squares may be 1 at most: a foot has one speed for all three. A joint or pose part outside its limits, or joint targets that together break a pair limit: refused with `outside_limits`, naming part and range | guard, on the wish | every wish; the answer says what was accepted |
 | Belongs to this lease; answers this or the last round | guard, on the plan | every plan |
-| Every joint inside its limits, at every point | guard, on the plan | targets and ending |
+| Every joint inside its limits, at every point. Not the one that the wish names in `touch`, see below | guard, on the plan | targets and ending |
 | Neighboring joints inside their pair limits, for example two hips of the same side | guard, on the plan | as above; written as `a*q1 + b*q2 <= c` in the robot file |
 | Speed between points, 3.3 rad/s for the legs | guard, on the plan | interpolated each round |
 | Ends at rest, within 0.9 s | guard, on the plan | the ending |
@@ -967,6 +967,18 @@ The commands that write a servo's number, offset or stored limits do not exist i
 pushed it while it was limp, may go anywhere but nearer. Lying down is never checked: it must stay possible, and it folds the arm. Where the arm would be in the way of standing up, that folds it first in the same way. A walk that names no joint of the arm folds an arm that is too near the legs, and is refused only when it asks for that place. Nor is standing up checked with an arm that sank onto the robot while it was limp, because that lifts it (10.3, rule 12). Stop needs no movement. The 25 mm are what a step brings a leg nearer than it stands: at most 24 mm in 60 walks of our gait (calculated).
 The boxes of the ROSpider enclose every part of `model.json`: `make_urdf.py` puts them round the parts, and a test cuts every triangle along them. Folded, its arm keeps 9 mm from the body (the box over the top plate); the other stored positions keep 24 mm, all of them more from legs and lidar. The page and `Limb` have stricter rules of their own and find ways round; the guard only refuses.
 Not looked at: the floor, which only the page knows, what the gripper holds, and the arm against itself. One look compares some ten pairs of boxes, a plan at most a few hundred; a test counts them. That stays so with many boxes, because a ball round all boxes of a link tells first which links are near.
+
+**A joint that touches its own metal.** To find out whether a horn sits on the right tooth, a joint has to go where its metal ends it, past its limits. A wish that moves one `leg` may name one of the three joints in `touch`. For that joint alone, and only as long as every wish names it:
+
+| Rule | Value | Who sees to it |
+|---|---|---|
+| Which joints | those with `ends` in the robot file: every knee on both sides, the corner hips away from the middle leg | guard, on the wish |
+| How far | past every limit in force, also a calibrated one, up to `ends` and 0.34 rad more (one tooth of the horn, and 5 degrees), but no farther than the servo's own stored range. While that is not read: nowhere. Pair limits stay | guard, on wish and plan, and limiter |
+| How fast, outward past the limit | 10 degrees a second | guard, on the plan |
+| How far ahead of its last reading, outward | the gait keeps to 6 degrees; more than 8, or no reading, is refused with `too_far_ahead`. Coming back is always allowed | both |
+| How it ends | the ending leads it no farther out (guard); `legged` puts it back to its last reading, so nothing presses after a Stop, silence, heat or a crash | both |
+
+As soon as no wish names it, it may only come back, and it may take its time: the walking program brings the leg home first, and until it is inside its limits no other joint can be named (`busy`). One that presses for longer than a step cycle counts as blocked, like any joint. A guard that was ended hard during a touch takes the pressure off when the motors are turned on the next time, not before.
 
 **The ranges are built in.** All 18 leg servos store the full range as their own limit (measured), so the limits in the robot file are the only ones. That file says which numbers were seen on a robot and which come from drawings or calculation. Zero points are those that the
 corrections stored in the servos give. So a robot stands and walks without a calibration (record [0021](docs/decisions/0021-calibration-is-optional.md)).
@@ -1270,7 +1282,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `take` | `seen`, `from_other`? (page), `name`? (a new name for this connection; not for page and assistant). The result carries `lease`, after settling if somebody else had it |
 | `release`; `keep`, `stand` | `lease`; `lease`, `seen` |
 | `arm` | `lease`, `seen` |
-| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`?, `leg`? |
+| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`?, `leg`?, `touch`? |
 | `lie_down` | `seen`, `lease`? (a page may leave it out when nobody is in control) |
 | `motors_off` | `seen`, `joints`?, `code`?. Without `code` the result gives `code`, `joints` and `drops` (whether the body will fall), and nothing happens |
 | `clear_stop` | `seen`. The result carries a new `lease` |
@@ -1318,7 +1330,8 @@ The client repeats the wish as for every walk until it reads `done` with its num
 **A walk with a gait of its own** is a wish with `gait`: `wave`, `ripple` or `tripod`, those of the robot file. Without it the walking program chooses by the speed, as ever. The guard slows the speed down to what this gait can do, and the answer's `velocity` says so; it passes the name on, also in the state. A name that the robot does not have, and any name while an own walking program walks, is refused with `not_supported`, part `gait`. The gait may change with every wish.
 
 `leg` names the three joints of one leg, with their angles: that leg moves alone and slowly while the others stand. It is for the self-check. It follows the rules of a pose (the robot must stand), and its angles the limits of joints and of pairs; together with a speed it is refused with `not_supported`. Unlike a pose it is not kept: as soon as a wish does not name it, or no wish comes, the foot goes back to where it stood.
-The guard learns nothing new for it. Every plan on the way is checked as ever and ends with six feet on the floor, so silence and Stop put the foot down within a second. `legged` sends such a foot at most 4 cm below the floor; what presses too long is stopped as a blocked joint. An own gait may ignore `leg`; then nothing moves.
+One of the three joints may stand in `touch` as well, beside `leg`: that one may pass its limits, slowly, to find its own metal (10.5). One that has no such end, or whose servo has not told its range, is refused with `not_supported`, part `touch`.
+Every plan on the way is checked as ever. Near the place where the foot stood, each ends with six feet on the floor, so silence and Stop put it down within a second. From farther away than 0.9 s reach (about 1.3 rad), the ending leaves the leg in the air where it is: with the next wish it comes back before anything else happens, and after a Stop the guard sets it down before the robot walks or lies down (10.3). `legged` leads a leg that far only where its foot is at least 2 cm up and finds a way back that stays off the floor; elsewhere it stops short. `legged` sends such a foot at most 4 cm below the floor; what presses too long is stopped as a blocked joint. An own gait may ignore `leg`; then nothing moves.
 
 **A path never crosses a socket to the guard.** Whoever sends it steps through it and sends, 10 to 30 times a second, the point that lies `within` ahead. So silence stops a path like everything else.
 
@@ -1387,6 +1400,7 @@ class Wish:                            # complete: joints a client left out are 
     until: Until | None = None         # where the walk ends by itself: number, unit, amount. A gait need not look at it
     leg: Mapping[str, float]           # three joints of one leg that moves alone; empty: all stand
     gait: str | None = None            # one of ours by name; None: the body chooses. An own gait is never asked for one
+    touch: str | None = None           # this joint of `leg` may pass its limits (10.5), as far as RobotDescription.touch
 @dataclass(frozen=True)
 class Plan:
     first: JointVector                 # target for the coming round

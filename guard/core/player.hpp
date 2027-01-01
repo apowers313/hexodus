@@ -34,6 +34,11 @@ struct Plan {
   std::optional<Walked> walked{};
   std::optional<std::array<double, 3>> walking{};  // the gait walks up to this: less than accepted where the legs must
 };
+// A joint that may pass its limits slowly, and how far, so that its own metal can be found (10.5).
+struct Touch {
+  JointIndex joint = 0;
+  Range range;
+};
 struct PlanFault {
   std::string_view check;  // a code of plan_check
   std::optional<JointIndex> joint;
@@ -60,14 +65,20 @@ class Player {
 
   explicit Player(const Robot& robot) : robot_(robot), targets_(robot.joints.size()), body_(robot) {}
 
-  // Where a joint may be sent now: inside its limits. A gripper found beyond them may be there, but goes only inward:
-  // too far open it can break, so closing it is never refused.
+  // Where a joint may be sent now: inside its limits, or as far as a touch goes. One that is beyond may be there, but
+  // goes only inward: a gripper too far open can break, so closing it is never refused; and a touched joint comes back.
   Range allowed(JointIndex joint) const;
 
   // Checks a plan against the limits (10.5) and keeps it for the next round. `now` is the present round; `end_by` the
   // round by which it must be at rest, when that is fixed. A plan that comes a round late and fits no more is dropped
-  // without a fault: it counts as missing.
-  std::optional<PlanFault> accept(Plan plan, RoundNumber now, std::optional<RoundNumber> end_by);
+  // without a fault: it counts as missing. `read`: where the touched joint was found last.
+  std::optional<PlanFault> accept(Plan plan, RoundNumber now, std::optional<RoundNumber> end_by,
+                                  std::optional<double> read = {});
+
+  // What the present wish lets pass its limits. Without one a joint that is still beyond may only come back.
+  void let_touch(const std::optional<Touch>& touch);
+  const std::optional<Touch>& touch() const { return touch_; }  // named now, or not back yet
+  bool beyond(JointIndex joint) const;                          // its target is outside its limits, or will be
 
   // Works out the targets of a round. `none`: nothing to play, the targets stay.
   Used next(RoundNumber round);
@@ -92,6 +103,7 @@ class Player {
   void set_target(JointIndex joint, double angle) { targets_[joint] = angle; }
 
  private:
+  std::optional<PlanFault> check_touch(const Plan& plan, JointIndex j, std::optional<double> read) const;
   bool rests_at(const Plan& plan, const Angles& where, bool with_first) const;
   Path ending_of(const Plan& plan, const Angles& from) const;
 
@@ -100,6 +112,8 @@ class Player {
   OwnBody body_;
   std::optional<Plan> plan_, next_;
   std::optional<Path> path_;
+  std::optional<Touch> touch_;
+  bool touching_ = false;  // the present wish names it
 };
 
 }  // namespace hexodus::guard

@@ -15,9 +15,14 @@
 namespace hexodus::guard {
 
 constexpr double kRounding = 1e-3;  // radians by which rounded numbers in a message may miss a limit of speed
+// How far past the drawn end of a joint a touch may lead: a horn on the next tooth (14.4 degrees), and 5 to press.
+constexpr double kPastEnd = 0.34;
 constexpr double kLevelWithin = 10 * std::numbers::pi / 180;  // how far from level the tilt sensor may be mounted
 constexpr double kTurnAtRest = 0.35;  // rad/s, 20 degrees; as wrong as such a sensor may be. Moves the tilt by 10
 
+struct Range {
+  double low = 0, high = 0;
+};
 struct Joint {
   std::string name;
   double low = 0, high = 0;  // limits in force, radians
@@ -27,6 +32,8 @@ struct Joint {
   std::optional<double> warn, lie_down;  // Celsius
   double zero = 0;                       // subtracted from what the servo shows
   std::optional<int> offset;             // stored in the servo when it was calibrated
+  // Where a wish may lead it that names it in `touch`: past its own metal. None: nothing is known to end it.
+  std::optional<Range> touch;
 };
 struct PairLimit {  // a * q[first] + b * q[second] <= max
   JointIndex first = 0, second = 0;
@@ -59,9 +66,6 @@ struct Power {  // volts; none for a supply that is no battery
   double refuse_walk = 0, lie_down = 0, unlock = 0, power_off = 0;
   std::vector<std::pair<double, double>> charge;  // volts at rest, percent; rising. Empty: the charge is not told
   double drop_holding = 0, drop_walking = 0;      // volts lost while the servos hold, and while it walks
-};
-struct Range {
-  double low = 0, high = 0;
 };
 
 struct Note {

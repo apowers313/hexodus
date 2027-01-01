@@ -136,6 +136,8 @@ class Wish(Command):
     # One leg alone, its three joints, while the others stand. Only as long as every wish names it; then it steps back
     leg: Maybe[LegAngles] = None
     gait: Maybe[JointName] = None  # one of those in GET robot, for this walk; left out: the robot chooses by the speed
+    # One joint of `leg` may pass its limits slowly, to find where its own metal ends it. Only joints with such an end
+    touch: Maybe[JointName] = None
 
 
 class Stand(Command):
@@ -314,6 +316,7 @@ class WishInForce(Message):
     until: Maybe[Until] = None
     leg: Maybe[LegAngles] = None
     gait: Maybe[JointName] = None  # left out: the robot chooses
+    touch: Maybe[JointName] = None  # this joint of the leg may pass its limits slowly
 
 
 class State(GuardMessage):

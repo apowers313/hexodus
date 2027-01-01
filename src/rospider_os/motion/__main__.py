@@ -18,7 +18,7 @@ from rospider_os.messages import guard
 from rospider_os.motion import gaits
 from rospider_os.motion.interface import Body, JointVector, LastPlan, MotionSettings, Observation, Plan, Until, Wish
 from rospider_os.motion.order import Order
-from rospider_os.motion.rules import Rules
+from rospider_os.motion.rules import Rules, Touch
 from rospider_os.robotfile import RobotDescription
 from rospider_os.transport import BlockingLines, notify
 
@@ -87,12 +87,13 @@ class Program:
             if why != self._said:
                 log.warning("The guard refused a plan: %s", why)
             self._said = why
-        plan = self._body.plan(now, self._order.wish(now, _wish(message.wish)), message.end_by)
+        wish = _wish(message.wish)
+        plan, touch = self._body.plan(now, self._order.wish(now, wish), message.end_by), self._rules.touched(now, wish)
         self._order.planned(now, plan)
-        self._lines.send(self._message(plan, message.round + 1, message.lease, now.commanded).to_line())
+        self._lines.send(self._message(plan, message.round + 1, message.lease, now.commanded, touch).to_line())
         return not plan.done
 
-    def _message(self, plan: Plan, round_: int, lease: str, commanded: JointVector) -> guard.Plan:
+    def _message(self, plan: Plan, round_: int, lease: str, commanded: JointVector, touch: Touch | None) -> guard.Plan:
         x, y, turn = (round(float(part), 5) for part in plan.velocity_estimate)
         order, walked = self._order, None
         if order.until:
@@ -108,10 +109,13 @@ class Program:
                 "v": 1,
                 "for": round_,
                 "lease": lease,
-                "q1": self._rules.rounded(plan.first, commanded).tolist(),
-                "q2": self._rules.rounded(plan.second, commanded).tolist(),
+                "q1": self._rules.rounded(plan.first, commanded, touch).tolist(),
+                "q2": self._rules.rounded(plan.second, commanded, touch).tolist(),
                 "ending": [
-                    {"s": round(float(point.seconds), 5), "q": self._rules.rounded(point.joints, commanded).tolist()}
+                    {
+                        "s": round(float(point.seconds), 5),
+                        "q": self._rules.rounded(point.joints, commanded, touch).tolist(),
+                    }
                     for point in plan.ending
                 ],
                 "velocity_estimate": (x, y, turn),
@@ -145,7 +149,9 @@ def _wish(wish: guard.WishInForce) -> Wish:
         math.nan if part is None else part for part in (wish.pose.height, wish.pose.roll, wish.pose.pitch)
     )
     until = Until(wish.until.number, wish.until.unit, wish.until.amount) if wish.until else None
-    return Wish(wish.velocity, (height, roll, pitch), wish.joints, wish.within, until, wish.leg or {}, wish.gait)
+    return Wish(
+        wish.velocity, (height, roll, pitch), wish.joints, wish.within, until, wish.leg or {}, wish.gait, wish.touch
+    )
 
 
 def _end(_number: int, _frame: FrameType | None) -> None:

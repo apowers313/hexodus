@@ -421,6 +421,7 @@ void Core::begin_round(Time now, bool at_once) {
   judge(now);
   pass_on_assistant(now);
   check_waiting(now);
+  let_touch();
   const Angles before = player_.targets();
   JointSet joints = advance(now) & known_;
   joints |= spare(now);
@@ -428,7 +429,8 @@ void Core::begin_round(Time now, bool at_once) {
   for (JointIndex j = 0; j < wanted.size(); ++j) wanted[j] = told(j);
 
   JointSet changed;
-  const SafeTargets safe = limiter_.check({rounds_.number(), wanted, joints}, health_, rounds_.number(), changed);
+  const SafeTargets safe =
+      limiter_.check({rounds_.number(), wanted, joints}, health_, rounds_.number(), changed, player_.touch());
   JointSet moving;
   for (const SafeTargets::Target& target : safe.targets()) {
     health_.told_to_hold(target.joint, now);
@@ -1080,11 +1082,11 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
 }
 
 // A joint that is held beyond its limits, or one of two too near each other. The next movement brings it inside first
-// (10.3, rule 9). A gripper is none: it comes inside with the next wish.
+// (10.3, rule 9). A gripper is none: it comes inside with the next wish. Nor is a joint that a wish sent there.
 std::optional<JointIndex> Core::outside() const {
   const Angles& at = player_.targets();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
-    if (!robot_.grippers[j] && known_[j] &&
+    if (!robot_.grippers[j] && known_[j] && !(player_.touch() && player_.touch()->joint == j) &&
         (at[j] < robot_.joints[j].low - kSame || at[j] > robot_.joints[j].high + kSame))
       return j;
   for (const PairLimit& pair : robot_.pairs)
@@ -1194,6 +1196,7 @@ void Core::pass_on_assistant(Time now) {
     assistant_done_ = true;
     wish_.velocity = {};
     wish_.leg.clear();
+    wish_.touch.reset();
     wish_.joints = player_.targets();
     wish_told_.reset();
   }

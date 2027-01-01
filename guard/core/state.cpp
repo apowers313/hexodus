@@ -197,6 +197,7 @@ json Core::state(Time now) {
     if (wish_.until) state["wish"]["until"] = as_json(*wish_.until);
     if (wish_.gait) state["wish"]["gait"] = *wish_.gait;
     if (const json leg = leg_wished(); !leg.empty()) state["wish"]["leg"] = leg;
+    if (wish_.touch) state["wish"]["touch"] = robot_.joints[*wish_.touch].name;
   }
 
   constexpr std::array arrays = {"commanded", "measured", "taken", "temperature", "voltage", "health_taken", "holding"};
@@ -279,6 +280,7 @@ void Core::tell_motion(Time now) {
       if (wish_.until && !settling) message["wish"]["until"] = as_json(*wish_.until);
       if (wish_.gait && !settling) message["wish"]["gait"] = *wish_.gait;
       if (const json leg = leg_wished(); !settling && !leg.empty()) message["wish"]["leg"] = leg;
+      if (wish_.touch && !settling) message["wish"]["touch"] = robot_.joints[*wish_.touch].name;
       if (settling && end_by_) message["end_by"] = *end_by_;
       if (!settling && !wish_told_) wish_told_ = rounds_.number();
     }

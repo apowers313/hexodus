@@ -176,3 +176,32 @@ def test_a_joint_found_outside_its_limits_may_only_come_inside(wire: Wire) -> No
     wire.wait(0.033)
     assert "is outside -0.6 to 0.6" in texts(wire)
     assert "together break their pair limit" in texts(wire)
+
+
+def test_a_joint_goes_to_its_metal_only_slowly_and_not_far_ahead(wire: Wire) -> None:
+    servos, judge = wire.board.body.servos, wire.board.judge
+    hold_all(wire)
+    i = servos.names.index("lf_lower")
+    knee = servos.number[i]
+
+    def lead(angle: float, by: float, every: float = 0.033) -> None:
+        now = float(servos.angle[i])
+        while now < angle:
+            now = min(now + by, angle)
+            wire.move({knee: servos.counts_at(i, now)}, 0.033)
+            wire.wait(every)
+
+    lead(1.2, 0.05)
+    lead(1.9, 0.0055)
+    assert not texts(wire)
+    servos.ends[i, 1] = servos.angle[i]
+    lead(2.0, 0.0055)  # its metal holds it: 6 degrees are well
+    assert not texts(wire)
+    lead(2.09, 0.0055)
+    assert "lf_lower: target" in texts(wire)
+    judge.violations.clear()
+    wire.move({knee: servos.counts_at(i, 1.0)}, 0.033)
+    wire.wait(1)
+    judge.violations.clear()
+    lead(1.3, 3 * COUNT + 0.01)
+    assert "is outside" in texts(wire)

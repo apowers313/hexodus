@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 
 from rospider_os.robotfile.model import RobotFile
 
+PAST_END = 0.34  # radians past the drawn end of a joint that a touch may lead: a horn on the next tooth, and a little
+
 
 @dataclass(frozen=True)
 class Joint:
@@ -56,6 +58,8 @@ class RobotDescription:
     urdf: str  # text of robot.urdf: shape, masses, where the limb and the sensors sit
     # Those that a walk may ask for by name, and how fast each is: x, y, turn. Empty with an own walking program
     gaits: Mapping[str, tuple[float, float, float]] = field(default_factory=dict[str, tuple[float, float, float]])
+    # Joints that their own metal ends, and how far a wish that names one in `touch` may lead it. The others: nowhere
+    touch: Mapping[str, tuple[float, float]] = field(default_factory=dict[str, tuple[float, float]])
 
 
 def describe(
@@ -91,5 +95,13 @@ def describe(
         gaits={
             g.name: (min(g.max_speed.x, most[0]), min(g.max_speed.y, most[1]), min(g.max_speed.turn, most[2]))
             for g in robot.gait
+        },
+        touch={
+            j.name: (
+                own.get(j.name, j.limits)[0] if j.ends.low is None else j.ends.low - PAST_END,
+                own.get(j.name, j.limits)[1] if j.ends.high is None else j.ends.high + PAST_END,
+            )
+            for j in robot.joint
+            if j.ends
         },
     )

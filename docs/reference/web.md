@@ -71,7 +71,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `stop` | `reason`? | |
 | `take` | `seen`, `from_other`?, `name`? | |
 | `visible` | `visible` | Page only: sent at the start, at each change, and at least once a second while no other message is sent. |
-| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`?, `leg`?, `gait`? | One wish for the whole robot, valid for half a second. |
+| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`?, `leg`?, `gait`?, `touch`? | One wish for the whole robot, valid for half a second. |
 
 ## WebSocket `/api/v1/live`: messages from the robot
 

@@ -90,8 +90,10 @@ void TestBoard::send(const SafeTargets& targets) {
     Servo& servo = servos[target.joint];
     // Inside the limits, or on the way back from where the joint was found.
     const double begin = servo.holding ? servo.goal : servo.angle;
-    REQUIRE(target.angle >= std::min(robot_.joints[target.joint].low, begin) - 1e-9);
-    REQUIRE(target.angle <= std::max(robot_.joints[target.joint].high, begin) + 1e-9);
+    const Joint& joint = robot_.joints[target.joint];
+    const Range range = touch.contains(target.joint) ? touch.at(target.joint) : Range{joint.low, joint.high};
+    REQUIRE(target.angle >= std::min(range.low, begin) - 1e-9);
+    REQUIRE(target.angle <= std::max(range.high, begin) + 1e-9);
     if (!opened) continue;
     if (servo.sent != target.angle) servo.repeats = 2;  // as the real driver, which knows nothing of limp servos
     servo.sent = target.angle;
@@ -167,6 +169,7 @@ void TestBoard::pass(double seconds, EventSink& out) {
     if (!servo.holding || servo.blocked) continue;
     const double step = 6.0 * seconds;
     servo.angle += std::clamp(servo.goal - servo.sag - servo.angle, -step, step);
+    servo.angle = std::clamp(servo.angle, servo.least, servo.most);
   }
   if (silent || !opened) {
     answers_.clear();

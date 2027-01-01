@@ -4,10 +4,12 @@ It knows the robot file, the limits in force and what the servos did. It does no
 unless a witness on watch.sock tells it what state the guard is in.
 """
 
+import math
 from collections.abc import Sequence
 from typing import NamedTuple
 
 from rospider_os.robotfile import RobotFile
+from rospider_os.robotfile.description import PAST_END
 from rospider_os.settings import Joined
 from rospider_os.sim.body import COUNT, Servos
 
@@ -16,6 +18,7 @@ LONGEST = 0.1  # seconds of motion that one target may ask for, and that targets
 HALF_COUNT = COUNT * 0.51  # rounding to whole counts
 ROUNDING = 0.002  # radians that a step may be longer, because plans carry rounded numbers (section 11.4)
 MOVING = {"armed", "ready", "moving", "settling", "lying_down"}  # only in these does the guard send targets
+TOUCH_SPEED, TOUCH_AHEAD = math.radians(10), math.radians(8)  # rad/s, radians: past the limits, toward its metal
 TALK = 0.5  # seconds between a target and the state that explains it
 SUPPLY_TOLD = 3.0  # seconds after which the guard must know that the servo supply is off (Q10)
 
@@ -103,7 +106,9 @@ class Judge:
         before, here = self.targets[i], float(self._servos.angle[i])
         # A joint found outside its limits comes back from where it is, so its targets lie outside too, never farther.
         begin = here if before is None else before
-        if not min(low, begin) - HALF_COUNT <= angle <= max(high, begin) + HALF_COUNT:
+        if not min(low, begin) - HALF_COUNT <= angle <= max(high, begin) + HALF_COUNT and not self._touches(
+            i, angle, begin, here, seconds
+        ):
             self.wrong(t, f"{joint.name}: target {angle:.3f} is outside {low} to {high}", certain=True)
         if self._powerless(t):
             self.wrong(t, f"{joint.name} got a target although the servo supply is off, and the guard could know")
@@ -130,6 +135,24 @@ class Judge:
         if not near:
             self._ahead[i] = max(0.0, ahead - jump)
         self.targets[i] = angle
+
+    def _touches(self, i: int, angle: float, begin: float, here: float, seconds: float) -> bool:
+        """A joint that its own metal ends may be led there, slowly and not far ahead of where it is (section 10.5).
+
+        Whether a wish named it in `touch` is not looked at: the guard's own tests do that.
+        """
+        ends, off = self._joints[i].ends, float(self._servos.mounted[i])
+        side = 1 if angle > begin else -1
+        end = ends and (ends.high if side > 0 else ends.low)
+        if end is None:
+            return False
+        inside = self._limits[i][side > 0] + off
+        step = side * (angle - (max(begin, inside) if side > 0 else min(begin, inside)))
+        return (
+            side * (angle - end - off) <= PAST_END + HALF_COUNT
+            and step <= TOUCH_SPEED * max(seconds, self._round) + 2 * HALF_COUNT
+            and side * (angle - here) <= TOUCH_AHEAD + 3 * COUNT
+        )
 
     def _may_step(self, t: float, i: int) -> float:
         """Radians. Grows at the joint's speed while time passes, so packets cannot be fast by being many."""

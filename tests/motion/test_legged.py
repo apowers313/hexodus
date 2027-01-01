@@ -487,3 +487,123 @@ def test_a_hip_that_may_turn_less_to_one_side_does_not_turn_the_stance() -> None
         test.go(walking(test, 0.05, 0, 0), 60)
     for usual, other in zip(*(test.plans for test in walks), strict=True):
         assert np.array_equal(usual.first, other.first)
+
+
+DEGREE = math.radians(1)
+# Where the check of the servos turns each joint of a leg to its end, or as far as it may: hip away from where it
+# stands on a left front leg, upper leg, knee; and the joint that is touched there.
+OUTERMOST: dict[str, tuple[float | None, float, float, int | None]] = {
+    "knee out": (None, 1.3, 2.05, 2),
+    "knee in": (None, 1.82, -1.75, 2),
+    "upper leg down": (None, -0.35, 1.8, 2),  # so far out that the foot stays off the floor
+    "upper leg up": (None, 2.02, 0.3, None),
+    "hip away": (-1.05, 1.3, 1.2, 0),
+    "hip toward": (0.58, 1.3, 1.2, None),
+}
+
+
+def outermost(test: Trial, leg: int, name: str) -> Wish:
+    aside, upper, lower, touched = OUTERMOST[name]
+    joints = ROBOT.legs[leg].joints
+    side = 1 if joints[0] in {"lf_hip", "rr_hip"} else -1
+    hip = float(STANDING[int(LEGS.joints[leg, 0])]) if aside is None else side * aside
+    touch = None if touched is None or joints[touched] not in ROBOT.touch else joints[touched]
+    if touched == 0 and touch is None:  # a middle hip has no end of its own
+        hip = math.copysign(0.58, hip)
+    angles = dict(zip(joints, (hip, upper, lower), strict=True))
+    return dataclasses.replace(test.still(), leg=angles, touch=touch)
+
+
+def lift(test: Trial, wish: Wish) -> Wish:
+    """The same inside the limits, with the upper leg up."""
+    hip, upper, lower = wish.leg
+    knee, most = wish.leg[lower], ROBOT.joints[hip].limits
+    return dataclasses.replace(
+        test.still(),
+        leg={
+            hip: min(max(wish.leg[hip], most[0]), most[1]),
+            upper: max(wish.leg[upper], 1.3),
+            lower: min(max(knee, ROBOT.joints[lower].limits[0]), ROBOT.joints[lower].limits[1]),
+        },
+    )
+
+
+def metal(leg: int) -> dict[int, float]:
+    """Each joint that has ends really ends there."""
+    knee, hip = LEGS.joints[leg, 2], LEGS.joints[leg, 0]
+    low, high = ROBOT.touch.get(ROBOT.legs[leg].joints[0], (0.0, 0.0))
+    ends = {int(hip): low + 0.34 if -low > high else high - 0.34} if high else {}
+    return ends | {int(knee): 1.9}
+
+
+@pytest.mark.parametrize("leg", range(6))
+@pytest.mark.parametrize("name", OUTERMOST)
+def test_a_leg_goes_to_each_end_and_comes_back(leg: int, name: str) -> None:
+    things = metal(leg)
+    if name == "knee in":
+        things[int(LEGS.joints[leg, 2])] = -1.6
+    test = Trial(legged.Body, ROBOT, OWN, STANDING, 0, things)
+    wish = outermost(test, leg, name)
+    test.go(lift(test, wish), round(6 / DT))
+    test.go(dataclasses.replace(lift(test, wish), touch=wish.touch), round(1 / DT))
+    if name == "upper leg down":
+        test.go(dataclasses.replace(wish, leg={**wish.leg, ROBOT.legs[leg].joints[1]: 1.3}), round(5 / DT))
+    test.go(wish, round(9 / DT))
+    ahead = {j: test.commanded[list(ROBOT.joints).index(j)] for j in wish.leg}
+    for joint, angle in wish.leg.items():
+        end = things.get(list(ROBOT.joints).index(joint)) if joint == wish.touch else None
+        if end is None or abs(angle) < abs(end):
+            assert ahead[joint] == pytest.approx(angle, abs=2e-4)
+        else:  # as far past its metal as it may press
+            assert abs(ahead[joint] - end) == pytest.approx(6 * DEGREE, abs=0.3 * DEGREE)
+            assert abs(ahead[joint]) > abs(end)
+    assert not test.plans[-1].done
+    test.go(test.still(), round(8 / DT))
+    assert test.plans[-1].done
+    assert test.commanded == pytest.approx(STANDING, abs=2e-4)
+    feet = (
+        np.array([LEGS.feet(row[LEGS.joints])[leg, 2] for row in test.rows])
+        + pose_over(LEGS.feet(STANDING[LEGS.joints]))[0]
+    )
+    gone = np.flatnonzero(feet > 0.014)
+    assert feet[gone[0] : gone[-1]].min() > 0.012  # no scraping between the first lift and the last step down
+
+
+@pytest.mark.parametrize("name", OUTERMOST)
+def test_a_stop_at_every_moment_of_a_touch_takes_the_pressure_off(name: str) -> None:
+    for rounds in range(1, 300, 7):
+        leg = rounds % 6
+        things = metal(leg)
+        if name == "knee in":
+            things[int(LEGS.joints[leg, 2])] = -1.6
+        test = Trial(legged.Body, ROBOT, OWN, STANDING, rounds, things)
+        wish = outermost(test, leg, name)
+        test.go(lift(test, wish), 60 if rounds % 2 else 200)
+        test.go(wish, rounds)
+        last, out = test.plans[-1], test.commanded.copy()
+        i = list(ROBOT.joints).index(wish.touch) if wish.touch else None
+        read = test.measured.copy()
+        test.stop(wish)
+        assert test.commanded == pytest.approx(last.ending[-1].joints, abs=0.03)  # a round of way sooner is well too
+        home = test.commanded == pytest.approx(STANDING, abs=2e-4)
+        if i is not None and not home:
+            assert abs(test.commanded[i] - read[i]) < DEGREE or abs(test.commanded[i]) < abs(read[i])
+            assert abs(test.commanded[i]) <= max(abs(out[i]), abs(STANDING[i])) + 1e-3
+        foot = LEGS.feet(test.commanded[LEGS.joints])[leg, 2] + pose_over(LEGS.feet(STANDING[LEGS.joints]))[0]
+        assert home or foot > 0.014  # down where it stood, or well in the air
+
+
+def test_a_late_plan_in_the_air_changes_nothing() -> None:
+    test = trial()
+    wish = outermost(test, 0, "upper leg up")
+    test.go(wish, round(5 / DT))
+    there = test.commanded.copy()
+    plan = test.ask(wish)
+    test.use(plan.second, LastPlan("second"))
+    for target in test.ending(plan, test.commanded)[:2]:
+        test.ask(wish)
+        test.use(target, LastPlan("ending"))
+    test.go(wish, round(1 / DT))
+    assert test.commanded == pytest.approx(there, abs=2e-4)
+    test.go(walking(test, 0.1, 0, 0), round(6 / DT))  # it comes down first
+    assert test.plans[-1].velocity_estimate[0] > 0.05

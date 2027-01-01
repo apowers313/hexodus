@@ -143,16 +143,19 @@ class Trial:
 
     def ask(self, wish: Wish, end_by: int | None = None) -> Plan:
         """One plan, checked as the guard does it."""
-        plan = self.body.plan(self.observation(), wish, end_by)
+        now = self.observation()
+        plan, touch = self.body.plan(now, wish, end_by), self._rules.touched(now, wish)
         plan = replace(
             plan,
-            first=self._rules.rounded(plan.first, self.commanded),
-            second=self._rules.rounded(plan.second, self.commanded),
-            ending=[replace(point, joints=self._rules.rounded(point.joints, self.commanded)) for point in plan.ending],
+            first=self._rules.rounded(plan.first, self.commanded, touch),
+            second=self._rules.rounded(plan.second, self.commanded, touch),
+            ending=[
+                replace(point, joints=self._rules.rounded(point.joints, self.commanded, touch)) for point in plan.ending
+            ],
         )
         rows = np.array([plan.first, plan.second, *(point.joints for point in plan.ending)])
         times = [point.seconds for point in plan.ending]
-        broken = self._rules.broken(self.commanded, rows, times)
+        broken = self._rules.broken(self.commanded, rows, times, touch)
         if broken:
             self._fail(f"a plan breaks the rule {broken.check} at joint {broken.joint}", wish)
         if len(times) > 5:

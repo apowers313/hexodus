@@ -566,6 +566,11 @@
      "pattern": "^[a-z][a-z0-9_]{0,39}$",
      "title": "Gait",
      "type": "string"
+    },
+    "touch": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Touch",
+     "type": "string"
     }
    },
    "required": [

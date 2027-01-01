@@ -5,7 +5,8 @@
 
 namespace hexodus::guard {
 
-SafeTargets Limiter::check(const Targets& targets, const Health& health, RoundNumber now, JointSet& changed) {
+SafeTargets Limiter::check(const Targets& targets, const Health& health, RoundNumber now, JointSet& changed,
+                           const std::optional<Touch>& touch) {
   SafeTargets safe;
   if (targets.joints.none()) return safe;
   if (targets.round != now || targets.angles.size() != robot_.joints.size()) {
@@ -24,8 +25,9 @@ SafeTargets Limiter::check(const Targets& targets, const Health& health, RoundNu
     }
     // A joint found outside its limits comes back from where it is: inward only, and no faster than any other.
     const double begin = known_[j] ? last_[j] : position.value_or(last_[j]);
-    const double low = std::min(joint.low, begin);
-    const double high = std::max(joint.high, begin);
+    const Range range = touch && touch->joint == j ? touch->range : Range{joint.low, joint.high};
+    const double low = std::min(range.low, begin);
+    const double high = std::max(range.high, begin);
     double angle = std::clamp(wanted, low, high);
     const double step = joint.speed * robot_.round_seconds + 2 * kRounding;
     const bool from_last = known_[j] && std::abs(angle - last_[j]) <= step;

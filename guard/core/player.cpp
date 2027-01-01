@@ -8,10 +8,14 @@
 namespace hexodus::guard {
 
 namespace {
-constexpr double kSame = 2e-4;         // radians; the rounding of a message
-constexpr double kPartOfRound = 1e-3;  // rounding of seconds to rounds
-constexpr double kLimbSpeed = 0.5;     // part of a joint's speed at which a stored list moves the limb
-constexpr int kPartings = 30;          // each leaves a quarter of what is too much, when a joint belongs to two pairs
+constexpr double kSame = 2e-4;          // radians; the rounding of a message
+constexpr double kPartOfRound = 1e-3;   // rounding of seconds to rounds
+constexpr double kLimbSpeed = 0.5;      // part of a joint's speed at which a stored list moves the limb
+constexpr double kTouchSpeed = 0.1745;  // rad/s, 10 degrees: outward, beyond the limits
+constexpr double kTouchAhead = 0.1396;  // radians, 8 degrees: how far a touched joint may be led ahead of its reading
+constexpr int kPartings = 30;           // each leaves a quarter of what is too much, when a joint belongs to two pairs
+
+double outside(const Joint& joint, double angle) { return std::max({0.0, joint.low - angle, angle - joint.high}); }
 
 // Two joints beyond the limit of their pair both give way.
 void part_pairs(const Robot& robot, Angles& angles) {
@@ -53,11 +57,47 @@ Angles Path::at(RoundNumber where) const {
 
 Range Player::allowed(JointIndex joint) const {
   const Joint& j = robot_.joints[joint];
-  if (!robot_.grippers[joint]) return {j.low, j.high};
+  if (touching_ && touch_ && touch_->joint == joint)
+    return {std::min(j.low, touch_->range.low), std::max(j.high, touch_->range.high)};
   return {std::min(j.low, targets_[joint]), std::max(j.high, targets_[joint])};
 }
 
-std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optional<RoundNumber> end_by) {
+void Player::let_touch(const std::optional<Touch>& touch) {
+  touching_ = touch.has_value();
+  if (touching_)
+    touch_ = touch;
+  else if (touch_ && !beyond(touch_->joint))
+    touch_.reset();
+}
+
+bool Player::beyond(JointIndex joint) const {
+  const auto out = [&](const Angles& angles) { return outside(robot_.joints[joint], angles[joint]) > kSame; };
+  const auto any = [&](const std::optional<Plan>& plan) {
+    return plan && (out(plan->first) || out(plan->second) ||
+                    std::ranges::any_of(plan->ending, [&](const WayPoint& point) { return out(point.angles); }));
+  };
+  return out(targets_) || any(plan_) || any(next_) ||
+         (path_ && std::ranges::any_of(path_->points, [&](const Path::Point& point) { return out(point.angles); }));
+}
+
+// A servo presses with all its force a few degrees ahead of where its joint is. So a joint that goes for its metal is
+// never far ahead, unless it is on its way back; and an ending, which nobody watches, leads it no farther out.
+std::optional<PlanFault> Player::check_touch(const Plan& plan, JointIndex j, std::optional<double> read) const {
+  const Joint& joint = robot_.joints[j];
+  const PlanFault fault{plan_check::too_far_ahead, j};
+  if (!read) return fault;
+  const double side = plan.first[j] + plan.second[j] > joint.low + joint.high ? 1 : -1;
+  for (const Angles* angles : {&plan.first, &plan.second}) {
+    const double angle = (*angles)[j];
+    if (side * (angle - *read) > kTouchAhead && side * (angle - targets_[j]) > -kSame) return fault;
+  }
+  for (const WayPoint& point : plan.ending)
+    if (outside(joint, point.angles[j]) > outside(joint, plan.first[j]) + kSame) return fault;
+  return std::nullopt;
+}
+
+std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optional<RoundNumber> end_by,
+                                        std::optional<double> read) {
   const std::size_t count = robot_.joints.size();
   if (plan.round != now + 1 && plan.round != now) return PlanFault{plan_check::wrong_round, {}};
 
@@ -84,8 +124,13 @@ std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optiona
     before = point.seconds;
   }
   const auto too_fast = [&](const Angles& a, const Angles& b, double seconds) -> std::optional<PlanFault> {
-    for (JointIndex j = 0; j < count; ++j)
-      if (std::abs(b[j] - a[j]) > robot_.joints[j].speed * seconds + kRounding) return PlanFault{plan_check::speed, j};
+    for (JointIndex j = 0; j < count; ++j) {
+      const Joint& joint = robot_.joints[j];
+      if (std::abs(b[j] - a[j]) > joint.speed * seconds + kRounding ||
+          (touching_ && touch_ && touch_->joint == j &&
+           outside(joint, b[j]) - outside(joint, a[j]) > kTouchSpeed * seconds + kSame))
+        return PlanFault{plan_check::speed, j};
+    }
     return std::nullopt;
   };
   const double round = robot_.round_seconds;
@@ -100,6 +145,9 @@ std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optiona
     from = &point.angles;
     before = point.seconds;
   }
+
+  if (touching_ && touch_)
+    if (auto fault = check_touch(plan, touch_->joint, read)) return fault;
 
   if (before > robot_.max_ending + kPartOfRound * round) return PlanFault{plan_check::too_long, {}};
   // A late plan is used from its second target on. Its sender could not know where the robot would be instead of at the
@@ -179,6 +227,8 @@ Player::Used Player::next(RoundNumber round) {
 }
 
 void Player::hold() {
+  touch_.reset();
+  touching_ = false;
   plan_.reset();
   next_.reset();
   path_.reset();

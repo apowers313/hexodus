@@ -8,7 +8,7 @@ import pytest
 from tests.robots.drawn import Drawn
 
 from rospider_os.motion.geometry import Array, Legs
-from rospider_os.motion.rules import Broken, Rules
+from rospider_os.motion.rules import Broken, Rules, Touch
 from rospider_os.paths import TREE
 from rospider_os.robotfile import describe, load_robot
 
@@ -26,7 +26,8 @@ def test_plans(example: dict[str, Any]) -> None:
     rows = np.array(
         [angles(row) for row in (example.get("first", {}), example.get("second", {}), *(q for _, q in ending))]
     )
-    broken = Rules(ROBOT).broken(angles(example.get("before", {})), rows, [seconds for seconds, _ in ending])
+    touch = next((Touch(name, read) for name, read in example.get("touch", {}).items()), None)
+    broken = Rules(ROBOT).broken(angles(example.get("before", {})), rows, [seconds for seconds, _ in ending], touch)
     assert broken == (Broken(example["motion"], example.get("joint", "")) if example["motion"] else None)
 
 
