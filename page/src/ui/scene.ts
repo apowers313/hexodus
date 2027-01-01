@@ -193,7 +193,13 @@ const ONE: readonly Vec[] = [[0, 0, 0]];
 /** Throws when the browser has no WebGL. */
 function make() {
   const canvas = document.createElement('canvas');
-  const engine = new Engine(canvas, true, { doNotHandleContextLost: true, audioEngine: false, stencil: true });
+  // what a finger on it scrolls is said in robot3d.css: Babylon would let it scroll nothing
+  const engine = new Engine(canvas, true, {
+    doNotHandleContextLost: true,
+    doNotHandleTouchAction: true,
+    audioEngine: false,
+    stencil: true,
+  });
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   scene.detachControl(); // mouse and keys are ours: Babylon listens to none

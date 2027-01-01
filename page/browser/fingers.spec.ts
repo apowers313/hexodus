@@ -163,18 +163,14 @@ test.describe('two fingers', () => {
 
   test('STOP works while another finger scrolls', async ({ page, server }) => {
     await page.setViewportSize({ width: 844, height: 390 });
-    await page.goto(`${server.url}/legs`); // Home has nothing to scroll
+    await page.goto(`${server.url}/servos`); // Home has nothing to scroll
     const main = page.locator('main');
     await expect(main.getByRole('heading', { level: 1 })).toBeAttached();
-    // a place that is no control, so that the finger scrolls
-    const at = await page.evaluate(() => {
-      for (let y = innerHeight - 10; y > 100; y -= 10)
-        for (let x = 10; x < innerWidth; x += 10) {
-          const el = document.elementFromPoint(x, y);
-          if (el?.closest('main') && !el.closest('button, svg, .steer, .stage')) return [x, y] as [number, number];
-        }
-      throw new Error('no place');
-    });
+    // on the robot, which a finger turns sideways and scrolls up and down
+    await expect(main.locator('canvas')).toBeVisible();
+    const robot = await main.locator('canvas').boundingBox();
+    if (!robot) throw new Error('no robot');
+    const at: Point = [robot.x + robot.width - 30, 340];
     const finger = await glass(page);
     await finger.down(1, at);
     for (let i = 1; i <= 8; i++) await finger.move(1, [at[0], at[1] - 10 * i]);
