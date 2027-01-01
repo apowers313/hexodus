@@ -940,7 +940,12 @@ void Core::check_waiting(Time now) {
                      now);
       return;
     }
-    if (const auto moving = waiting_->what == Waiting::For::clear_stop ? std::nullopt : still_moving(*waiting_)) {
+    // What a servo has stored says where the joint will be once it holds. One that does not tell it is no reason to
+    // refuse; it is waited for once.
+    if (waiting_->what != Waiting::For::clear_stop && waiting_->seen.empty() && !health_.limits_read() &&
+        now - *waiting_->reads_from < kFirstLook)
+      return;
+    if (const auto moving = waiting_->what == Waiting::For::clear_stop ? std::nullopt : still_moving(*waiting_, now)) {
       if (now - waiting_->first_seen < kFirstLook) {
         waiting_->reads_from = now;  // once more
       } else {
@@ -954,7 +959,7 @@ void Core::check_waiting(Time now) {
 
 // A limp joint may fall for a while, as the limb does after a lie-down. Told to hold where it was read, it would be
 // pulled back with full force. So it must be read twice at the same place.
-std::optional<JointIndex> Core::still_moving(Waiting& waiting) const {
+std::optional<JointIndex> Core::still_moving(Waiting& waiting, Time now) const {
   Angles before = std::move(waiting.seen);
   waiting.seen.clear();
   std::optional<JointIndex> moving;
@@ -963,7 +968,7 @@ std::optional<JointIndex> Core::still_moving(Waiting& waiting) const {
     waiting.seen.push_back(joint.position.value_or(0));
     if (!joint.should_hold && (before.empty() || std::abs(before[j] - waiting.seen[j]) > kAtRest)) moving = j;
   }
-  if (before.empty()) waiting.first_seen = waiting.reads_from.value_or(0);
+  if (before.empty()) waiting.first_seen = now;
   return moving;
 }
 

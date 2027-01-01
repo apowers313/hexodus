@@ -114,6 +114,7 @@ class Health {
   // Where a joint is once its servo holds. One found beyond the limits stored in the servo counts as standing at them:
   // there the servo runs by itself, whatever target it gets.
   std::optional<double> holds_at(JointIndex joint) const;
+  bool limits_read() const;  // those stored in every servo that answers
   Supply supply() const { return supply_; }
   Force force() const;
   bool holds() const { return force() != Force::limp; }  // "not known" counts as holding (9.5)

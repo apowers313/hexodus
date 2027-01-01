@@ -133,6 +133,7 @@ std::optional<double> TestBoard::read(const Wanted& what) const {
     case What::switch_off:
       return servo.switch_off;
     case What::limits:
+      if (!servo.tells_limits) return std::nullopt;
       return servo.low + robot_.joints[what.joint].zero;
   }
   return std::nullopt;

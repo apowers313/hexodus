@@ -105,10 +105,13 @@ def test_an_arm_joint_that_was_pushed_beyond_what_its_servo_allows(joint: str) -
     with Simulation(physics=False) as robot, Robot(robot.address, robot.key) as client:
         servos = robot.hardware.body.servos
         i = servos.names.index(joint)
+        robot.hardware.fault("supply-off")  # so that the guard forgets what it has read, as when the battery is changed
+        until(lambda: robot.witness.state["supply"] == "off")
         with robot.hardware.lock:
             servos.angle[i] = radians(-119)
-        until(lambda: robot.witness.state["measured"][i] < radians(-115))
-        until(lambda: _happened(robot, "offsets"))  # by then the guard has read all that a servo stores
+        robot.witness.events.clear()
+        robot.hardware.clear("supply-off")
+        until(lambda: robot.witness.state["supply"] == "on")
         with client.control("test") as control:
             control.arm()
             time.sleep(5)

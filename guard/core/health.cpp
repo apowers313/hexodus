@@ -306,7 +306,7 @@ ReadOrder Health::order(Time now, std::optional<Time> since, const JointSet& urg
     rest.emplace_back(age(j, What::holding) + (answers && (check_holding_[j] || !joints_[j].holding) ? 1e6 : 0), j);
     if (!joints_[j].offset) rest.emplace_back(age(j, What::offset) + (answers ? 1e3 : 0), j + count);
     if (!joints_[j].switch_off) rest.emplace_back(age(j, What::switch_off) + (answers ? 1e3 : 0), j + 2 * count);
-    // Arming needs them (10.3, rule 2), so they come before the other two.
+    // Arming waits for them (10.3, rule 2), so they come before the other two.
     if (!joints_[j].stored_limits) rest.emplace_back(age(j, What::limits) + (answers ? 2e3 : 0), j + 3 * count);
   }
   const auto older = [](const auto& a, const auto& b) { return a.first > b.first; };
@@ -340,6 +340,11 @@ std::optional<double> Health::holds_at(JointIndex joint) const {
   const auto& [position, limits] = std::tie(joints_[joint].position, joints_[joint].stored_limits);
   if (!position || !limits) return position;
   return std::clamp(*position, limits->low, limits->high);
+}
+
+bool Health::limits_read() const {
+  return std::ranges::all_of(joints_,
+                             [](const JointHealth& joint) { return joint.stored_limits || joint.failures >= 3; });
 }
 
 Force Health::force() const {

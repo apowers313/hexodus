@@ -31,7 +31,8 @@ SafeTargets Limiter::check(const Targets& targets, const Health& health, RoundNu
     const bool from_last = known_[j] && std::abs(angle - last_[j]) <= step;
     const double here = std::clamp(position.value_or(last_[j]), low, high);
     const double near = std::max(step, joint.keep_within);
-    // What the servo stores may have been read after this target was chosen, so both places count.
+    // Of a joint beyond the limits stored in its servo the target is that limit, or, of a servo that did not tell them,
+    // the place where it is.
     const bool from_here =
         position && (std::abs(angle - here) <= near || std::abs(angle - health.holds_at(j).value_or(here)) <= near);
     if (!from_last && !from_here) {
