@@ -2,7 +2,7 @@
 # card/make-image [SIZE]: makes the image of a whole new card from build/jetson-nano/system, as a file,
 # build/jetson-nano/card.img. It writes to no card. SIZE: default 29G, for a card of 32 GB.
 # Needs systemd-repart 257 or later, e2fsprogs, dosfstools, mtools, and the administrator, so that owners stay right.
-# The image holds NVIDIA's files: it is for your own robot, do not pass it on.
+# It holds what the system holds: with NVIDIA's files it is for your own robot, do not pass it on.
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
 size=${1:-29G}

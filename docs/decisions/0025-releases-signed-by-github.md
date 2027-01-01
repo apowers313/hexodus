@@ -11,6 +11,7 @@ The website of the robot installs programs that get full rights. The project had
 - `.github/workflows/release.yml` builds a version tag, and GitHub signs the lists with an artifact attestation. A person publishes the draft.
 - The robot takes a release from the website only from our repository by its number, our workflow, the tag of this version and a computer of GitHub. It checks with GitHub's program `gh`, without a network.
 - Nothing below the highest signed release that was ever good on this robot is installed from the website.
+- The complete system of the Jetson Nano is built and signed by the same workflow. `card/put-on-spare` takes a packed one only with that signature, or with `--unsigned`. NVIDIA's files are not in it, because publishing cannot be undone and the owner of the project has not decided it.
 - Unsigned software comes only over SSH, with the word `--unsigned`. It works fully, is called an own build, and is shown as not signed.
 
 ## Rejected

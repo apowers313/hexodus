@@ -124,6 +124,8 @@ class Service:
         }
         if comes_from := self.releases.origin(running):
             found["origin"] = comes_from
+        if system := read_json(self.place.host_etc / "system.json"):  # written by card/put-on-spare
+            found["system"] = system
         if notes.previous:
             found["previous"] = notes.previous
             if comes_from := self.releases.origin(notes.previous):

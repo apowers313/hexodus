@@ -108,6 +108,24 @@
    "title": "Origin",
    "type": "object"
   },
+  "System": {
+   "description": "The operating system of the robot's computer. Left out of the status when it came with the card.",
+   "properties": {
+    "version": {
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
+     "title": "Version",
+     "type": "string"
+    },
+    "origin": {
+     "$ref": "#/$defs/Origin"
+    }
+   },
+   "required": [
+    "origin"
+   ],
+   "title": "System",
+   "type": "object"
+  },
   "UpdateResult": {
    "description": "For `logs`, `bytes` bytes of text follow the line.",
    "properties": {
@@ -174,6 +192,9 @@
     "previous_origin": {
      "$ref": "#/$defs/Origin",
      "title": "Previous Origin"
+    },
+    "system": {
+     "$ref": "#/$defs/System"
     },
     "trial": {
      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",

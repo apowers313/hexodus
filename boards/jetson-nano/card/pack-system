@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# card/pack-system: packs build/jetson-nano/system into one file for card/put-on-spare on a robot. Result in
+# build/jetson-nano/packed: hexodus-system-VERSION-jetson-nano.squashfs, and hexodus-system-jetson-nano.list.
+# Needs squashfs-tools, and the administrator, so that owners stay right. It packs NVIDIA's files too when they are in
+# the system: then do not pass it on.
+set -euo pipefail
+. "$(dirname "$0")/../common.sh"
+tree=$(cd "$here/../.." && pwd)
+[ -e "$work/system/boot/start.dtb" ] || { echo "Run card/build-system first" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "This needs the administrator" >&2; exit 1; }
+version=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' "$tree/pyproject.toml")
+SOURCE_DATE_EPOCH=$(git -C "$tree" log -1 --format=%ct)
+export SOURCE_DATE_EPOCH
+file=hexodus-system-$version-jetson-nano.squashfs
+rm -rf "${work:?}/packed"
+mkdir "$work/packed"
+# xz, as the release: the kernel of the robot reads no zstd here.
+mksquashfs "$work/system" "$work/packed/$file" -comp xz -b 256K -noappend -no-progress -quiet
+python3 "$tree/deploy/make_list.py" jetson-nano "$work/packed/$file" "${GITHUB_REPOSITORY:-}" hexodus-system \
+  > "$work/packed/hexodus-system-jetson-nano.list"
+ls -l "$work/packed"

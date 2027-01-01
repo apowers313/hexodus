@@ -68,7 +68,9 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - On the robot: a check with `gh`, its time and memory, and one with a wrong clock. Tried on a PC only.
 - **Settings**, **Update**, with the new look of the page: commit and run as links, "(not signed)" on **Go back**, a small "Not signed" beside the version in the top bar, and where the system is from.
 - Compare the checksum of the pinned `gh` in `host/get-gh` with a newer one now and then: the robot's check is only as good as this program.
-- Build the whole system with kernel and graphics driver there too, not only the release with our programs. Sign it the same way, and let `put-on-spare` refuse one without a signature unless the administrator insists.
+- The signed system for the Nano, on the robot for the first time: `put-on-spare` with a packed file, a start without NVIDIA's firmware (the GPU must stay off and no unit may fail), then `gpu/get-parts` on the robot, and a card made from the image.
+- **The owner decides:** may NVIDIA's driver libraries and firmware (51 MB) be in the system on the release page, with their license? Until then they are not. With a yes: `gpu/get-parts` must leave CUDA out on request, GitHub compiles our GPU part, and `card/may-be-published` allows these files.
+- Keep the sources of the starter's three programs from Ubuntu 18.04 (kexec, busybox, C library) beside the card image as well. Ubuntu's archive has them today.
 - Two reasons for a stop have misleading names: `stop_button` means Stop on a page, though the robot file calls the button on the robot so, and `button_k1` is the name of one board's button. New words for both, such as `page_stop` and `robot_button`; give `stop_button` no other meaning. The cheapest time is before the first release.
 
 ## Data of the owner

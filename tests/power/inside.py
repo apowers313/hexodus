@@ -344,14 +344,24 @@ def side_load(_: Marks) -> None:
 def spare(marks: Marks) -> None:
     """Writes this system to the other partition, starts it on trial, and waits until it is the good one."""
     if running_system() == "system-a":
-        # What card/build-system leaves is a folder with a whole system. The running one, seen without what is mounted
-        # in it, is such a folder.
-        work = Path("/run/nano")
-        (work / "system").mkdir(parents=True)
-        run("mount", "--bind", "/", work / "system")
+        # A packed system from the release page; tests/host tries a folder. It has nothing of NVIDIA, and this one has.
+        program, listed = "/power/jetson-nano/card/put-on-spare", Path("/power/packed/hexodus-system-jetson-nano.list")
+        Path("/usr/lib/nvidia-l4t").mkdir()
+        Path("/usr/lib/nvidia-l4t/library").write_text("fetched by the owner\n")
+        changed = Path("/run/changed")
+        changed.mkdir()
+        for file in listed.parent.iterdir():
+            (changed / file.name).symlink_to(file)
+        [packed] = changed.glob("*.squashfs")
+        packed.unlink()
+        packed.write_text("something else")
+        os.environ["NANO_WORK"] = "/run/nano"
+        refused = subprocess.run([program, changed / listed.name], capture_output=True, text=True, check=False)
+        said = refused.stderr
+        if "does not match its list" not in said or "Nothing was changed" not in said:
+            raise RuntimeError(f"a changed file: {said}")
         with marks.around("spare", 1):
-            run("env", f"NANO_WORK={work}", "/power/jetson-nano/card/put-on-spare")
-        run("umount", work / "system")
+            run(program, listed)
         marks.begin("trial", 1)
         run("systemctl", "reboot")
         time.sleep(3600)
@@ -403,7 +413,7 @@ def same_as_the_other() -> str:
         return ""
     with partition("system-a") as other:
         both = [("/usr", other / "usr"), ("/boot", other / "boot"), ("/power", other / "power")]
-        return "".join(run("diff", "-rq", "--no-dereference", *pair, check=False) for pair in both)
+        return "".join(run("diff", "-rq", "--no-dereference", "-x", "packed", *pair, check=False) for pair in both)
 
 
 def login() -> dict[str, Any]:

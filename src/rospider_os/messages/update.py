@@ -75,6 +75,13 @@ class Newest(Message):
     origin: Maybe[Origin] = None
 
 
+class System(Message):
+    """The operating system of the robot's computer. Left out of the status when it came with the card."""
+
+    version: Maybe[Version] = None  # left out for one that its owner made from a folder
+    origin: Origin
+
+
 class UpdateStatus(Message):
     t: Literal["status"]
     ok: Literal[True]
@@ -83,6 +90,7 @@ class UpdateStatus(Message):
     good: Version
     previous: Maybe[Version] = None
     previous_origin: Maybe[Origin] = None
+    system: Maybe[System] = None  # what card/put-on-spare wrote
     trial: Maybe[Version] = None
     newest: Maybe[Newest] = None  # as of the last check
     host: int

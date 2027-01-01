@@ -8,17 +8,20 @@ python3 -m rospider_host serve          answers one request of the web program (
 python3 -m rospider_host status         says which release runs and who built it
 python3 -m rospider_host add [--unsigned [--by WHO]] FILE.list
                                         puts a release on this computer; --unsigned: an own build, without a signature
+python3 -m rospider_host check-system [--unsigned] FILE.list
+                                        checks a packed system and prints where it lies and is from (card/put-on-spare)
 python3 -m rospider_host use VERSION    tries a release that is on this computer; the first one is started for good
 
 For the administrator over SSH: sudo PYTHONPATH=/usr/lib/rospider-host python3 -m rospider_host ..."""
 
+import json
 import os
 import socket
 import sys
 from pathlib import Path
 
 from rospider_host import network, origin, setup, trial, update
-from rospider_host.files import Failed, Place, ToolFailed
+from rospider_host.files import Failed, Place, ToolFailed, read_json
 from rospider_host.releases import VERSION, Releases
 
 
@@ -30,6 +33,9 @@ def status(place: Place) -> None:
         for name, text in origin.told(version, releases.origin(version)):
             print(f"{name:<21}{text}")
         print()
+    if system := read_json(place.host_etc / "system.json"):
+        for name, text in origin.told(system.get("version", "own build"), system["origin"]):
+            print(f"{'System' if name == 'Version' else name:<21}{text}")
     if not names:
         print("There is no release on this computer yet.")
 
@@ -37,6 +43,11 @@ def status(place: Place) -> None:
 def add(place: Place, file: str, unsigned_by: str = "") -> None:
     version = Releases(place).add(Path(file), unsigned_by)
     print(f"Release {version} is on this computer. Use it before you switch the robot off, or add it again.")
+
+
+def check_system(place: Place, file: str, unsigned_by: str = "") -> None:
+    packed, about = Releases(place).check_system(Path(file), unsigned_by)
+    print(packed, json.dumps(about), sep="\n")
 
 
 def who() -> str:
@@ -68,6 +79,10 @@ def main(arguments: list[str], place: Place) -> int:
             add(place, file, who())
         case ["add", file] if not file.startswith("-"):
             add(place, file)
+        case ["check-system", "--unsigned", file]:
+            check_system(place, file, who())
+        case ["check-system", file] if not file.startswith("-"):
+            check_system(place, file)
         case ["use", version] if VERSION.fullmatch(version):
             trial.remember_sensors(place)
             Releases(place).use(version)

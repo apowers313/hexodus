@@ -787,6 +787,65 @@ def test_a_release_from_before_origins_were_recorded_is_a_limit_too(
     assert (found.running(), found.highest()) == ("1.2.0", "1.2.0")
 
 
+def make_system(computer: Computer, **other: object) -> Path:
+    """A packed system as GitHub leaves it. Returns its list; its signature lies beside it."""
+    folder = computer.root / "system"
+    folder.mkdir(exist_ok=True)
+    (folder / "hexodus-system-1.3.0-test-board.squashfs").write_bytes(b"system")
+    found = {"name": "hexodus-system", "version": "1.3.0", "board": "test-board", "host": HOST + 1, "size": 6}
+    found |= {"sha256": hashlib.sha256(b"system").hexdigest(), "made": "2027-01-14", "repository": "apowers313/hexodus"}
+    listed = folder / "hexodus-system-test-board.list"
+    listed.write_text(json.dumps(found | other))
+    sign(listed)
+    return listed
+
+
+def test_a_packed_system_is_checked_like_a_release_and_told_where_it_is_from(
+    computer: Computer, capsys: pytest.CaptureFixture[str]
+) -> None:
+    listed = make_system(computer)
+    packed = listed.with_name("hexodus-system-1.3.0-test-board.squashfs")
+
+    def checked(*words: str) -> tuple[str, dict[str, Any]]:
+        assert command(["check-system", *words, str(listed)], computer.place) == 0
+        file, about = capsys.readouterr().out.splitlines()
+        return file, json.loads(about)
+
+    file, about = checked()  # whatever host it brings: it brings it along
+    assert file == str(packed) and about["version"] == "1.3.0" and about["origin"]["signed"]
+    add(computer, "1.2.0")
+    assert status(computer).system is None  # from the card: nobody checked it
+    (computer.place.host_etc / "system.json").write_text(json.dumps(about))
+    now = status(computer).system
+    assert now and now.version == "1.3.0" and now.origin and now.origin.repository == "apowers313/hexodus"
+    capsys.readouterr()
+    assert command(["status"], computer.place) == 0
+    assert re.search(r"^System +1\.3\.0, signed$", capsys.readouterr().out, re.M)
+
+    packed.write_bytes(b"sYstem")
+    with pytest.raises(Failed, match="does not match"):
+        checked()
+    packed.write_bytes(b"system")
+    listed.with_name(listed.name + ".sigstore.json").unlink()
+    with pytest.raises(Failed, match="not signed"):
+        checked()
+    _, about = checked("--unsigned")
+    assert about["version"] == f"1.3.0-own.{hashlib.sha256(b'system').hexdigest()[:8]}"
+    assert not about["origin"]["signed"]
+    (computer.place.host_etc / "system.json").write_text(json.dumps({"origin": {"signed": False, "by": "somebody"}}))
+    assert status(computer).system  # made from a folder: it has no number
+
+
+def test_a_signed_list_counts_only_for_what_it_is(computer: Computer) -> None:
+    """One workflow signs releases and systems."""
+    with pytest.raises(Failed, match="damaged"):
+        command(["add", str(make_system(computer))], computer.place)
+    with pytest.raises(Failed, match="damaged"):
+        command(["check-system", str(make_release(computer.root / "made", "1.3.0"))], computer.place)
+    with pytest.raises(Failed, match="for other-board"):
+        command(["check-system", str(make_system(computer, board="other-board"))], computer.place)
+
+
 def test_after_going_back_nothing_older_than_the_highest_is_taken(
     computer: Computer, shop: Callable[..., None]
 ) -> None:

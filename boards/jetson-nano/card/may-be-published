@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""card/may-be-published FOLDER: says what in a complete system must not go to others. Ends with 1 if there is anything.
+
+Run as administrator before a system is published: that cannot be undone. Looks for keys, passwords, networks and the
+identity of a computer or person, and for the files of NVIDIA that whoever wants them must fetch.
+"""
+
+import sys
+from pathlib import Path
+
+# No file may be here. Patterns below the folder of the system.
+NEVER = {
+    "NVIDIA's files": ["opt/cuda", "usr/lib/nvidia-l4t", "usr/lib/firmware/gm20b"],
+    "a key of SSH": ["etc/ssh/ssh_host_*", "etc/ssh/rospider/*", "root/.ssh/*", "home/*/.ssh/*"],
+    "a network": ["etc/netplan/*", "etc/wpa_supplicant/*.conf", "etc/NetworkManager/system-connections/*"],
+    "a secret of the robot": ["etc/rospider/secrets/**/*", "etc/rospider-host/setup/*.toml", "var/lib/rospider-host/*.json"],
+    "the identity of a computer": ["var/lib/systemd/random-seed", "var/lib/systemd/credential.secret", "etc/jetson-nano/*"],
+    "what somebody typed": ["root/.*_history", "home/*/.*_history"],
+}  # fmt: skip
+
+
+def found(root: Path) -> list[str]:
+    template = (Path(__file__).resolve().parents[3] / "host/setup.toml").read_bytes()
+    wrong = [
+        f"{file}: {what}"
+        for what, patterns in NEVER.items()
+        for pattern in patterns
+        for file in root.glob(pattern)
+        if "*" not in pattern or not file.is_dir()
+        if not (file.name == "setup.toml" and file.read_bytes() == template)
+    ]
+    for line in (root / "etc/shadow").read_text().splitlines():
+        name, password = line.split(":")[:2]
+        if not password.startswith(("!", "*")):  # an empty one lets everybody in
+            wrong.append(f"{root / 'etc/shadow'}: a password of {name}, or none where one is needed")
+    machine = root / "etc/machine-id"
+    if machine.exists() and machine.read_text().strip() not in ("", "uninitialized"):
+        wrong.append(f"{machine}: the identity of a computer")
+    return wrong
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or not (Path(sys.argv[1]) / "etc").is_dir():
+        sys.exit(__doc__)
+    mistakes = found(Path(sys.argv[1]))
+    print(*mistakes or ["Nothing was found that must not be published."], sep="\n")
+    sys.exit(bool(mistakes))

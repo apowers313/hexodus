@@ -668,6 +668,13 @@ export interface Stops {
   stops: StopEntry[];
 }
 /**
+ * The operating system of the robot's computer. Left out of the status when it came with the card.
+ */
+export interface System {
+  version?: string;
+  origin: Origin;
+}
+/**
  * For `logs`, `bytes` bytes of text follow the line.
  */
 export interface UpdateResult {
@@ -685,6 +692,7 @@ export interface UpdateStatus {
   good: string;
   previous?: string;
   previous_origin?: Origin;
+  system?: System;
   trial?: string;
   newest?: Newest;
   host: number;
