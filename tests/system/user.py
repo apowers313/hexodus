@@ -12,6 +12,7 @@ import sys
 import time
 from math import cos, sin
 from os import environ
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -19,6 +20,8 @@ from websockets.asyncio.client import connect
 
 from hexodus import Robot
 from hexodus.robot import Control
+
+sys.path.insert(0, str(Path(__file__).parents[2] / "client/tests"))
 from patience import HANG
 
 SOME = 25  # pictures, scans and states
