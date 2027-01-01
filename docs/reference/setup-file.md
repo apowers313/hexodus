@@ -23,4 +23,5 @@ network = ''             # exactly as your computer lists it
 password = ''
 country = ''             # such as 'US'. Empty is fine at home
 # forget = ['Old one']   # known Wi-Fis that the robot shall no longer join
+# only_cable = true      # with forget: the last one may go too, and then only a network cable reaches the robot
 ```
