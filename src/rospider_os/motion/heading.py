@@ -14,11 +14,9 @@ from rospider_os.motion.interface import Observation, Plan, Wish
 
 # The sensor shows some turning at rest, which differs from start to start. It is learned while the robot stands still.
 RESTS = 10  # rounds of rest before its samples count: until then the body still swings
-LEARNED = (
-    30,
-    1000,
-)  # samples: from so many on the value counts, and over so many it is averaged. 30 of a real sensor were
-# right to 0.001 rad/s (recordings of 2026-12-31)
+# Samples: from so many on the value counts, and over so many it is averaged. 30 of a real sensor were right
+# to 0.001 rad/s (recordings of 2026-12-31).
+LEARNED = 30, 1000
 BY_HAND = 0.05  # rad/s: who sees more at rest is turned by somebody
 GAP = 0.2  # seconds without a sample after which nobody knows how far it turned
 KEPT = 400  # samples, about 3.5 seconds: results of the lidar come late

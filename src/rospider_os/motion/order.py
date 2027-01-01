@@ -84,8 +84,8 @@ class Order:
     def planned(self, now: Observation, plan: Plan) -> Plan:
         """The plan as the guard gets it: where the way was measured, its speed is the true one."""
         part, speed = 1.0, self._speed(plan.velocity_estimate) if self.until else 0.0
-        if self.by == "lidar" and speed:
-            part = min(max(1 + (self.gone - self._told) / (speed * MAKES_UP), 0.0), 1.0)
+        if self.by == "lidar" and self._measured and speed:
+            part = min(max(self._measured.part + (self.gone - self._told) / (speed * MAKES_UP), 0.0), 1.0)
         self._sent = plan, part
         if self.until is None:
             return plan

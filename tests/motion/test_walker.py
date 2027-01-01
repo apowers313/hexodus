@@ -46,6 +46,11 @@ def order(floor: Floor) -> tuple[bool, str, float]:
     return floor.body.order.reached, floor.body.order.by, floor.body.order.gone
 
 
+def said(floor: Floor) -> np.ndarray:
+    """As the guard adds up `moved`."""
+    return np.array([plan.velocity_estimate for plan in floor.plans]).sum(0) * DT
+
+
 @pytest.mark.parametrize("carpet", [False, True])
 @pytest.mark.parametrize("velocity", [(0.06, 0.0, 0.0), (-0.06, 0.0, 0.0), (0.0, 0.04, 0.0), (0.0, -0.04, 0.0)])
 def test_it_comes_as_far_and_as_straight_as_ordered(velocity: Velocity, carpet: bool) -> None:
@@ -57,17 +62,18 @@ def test_it_comes_as_far_and_as_straight_as_ordered(velocity: Velocity, carpet: 
     assert came == pytest.approx(0.5, abs=0.02)
     assert gone == pytest.approx(0.5, abs=0.02)
     assert abs(place.turn) < math.radians(2)
-    said = np.array([plan.velocity_estimate for plan in floor.plans]).sum(0) * DT  # as the guard adds up `moved`
-    assert said[:2] @ np.sign(velocity[:2]) == pytest.approx(0.5, abs=0.03)
-    assert said[2] == 0
+    assert said(floor)[:2] @ np.sign(velocity[:2]) == pytest.approx(gone, abs=0.004)
+    assert said(floor)[2] == 0
 
 
 @pytest.mark.parametrize("carpet", [False, True])
 def test_it_turns_as_far_as_ordered(carpet: bool) -> None:
     floor = robot(carpet, Lidar())
     place = walk(floor, (0.0, 0.0, 0.4), Until(1, "radians", math.pi / 2))
-    assert order(floor)[:2] == (True, "lidar")
+    reached, by, gone = order(floor)
+    assert (reached, by) == (True, "lidar")
     assert place.turn == pytest.approx(math.pi / 2, abs=0.06)  # by steps 0.1 short, and 0.4 on the carpet
+    assert said(floor)[2] == pytest.approx(gone, abs=0.02)
 
 
 def test_without_a_lidar_it_counts_steps_and_still_walks_straight() -> None:
