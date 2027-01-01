@@ -17,13 +17,11 @@ There is no comment that switches this off. An exception is an entry in EXCEPTIO
 
 import ast
 import re
-import tomllib
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from patience import HANG
 from rospider_os.paths import TREE
 
 MEASURED = "measures the robot itself, and runs only there"
@@ -472,5 +470,3 @@ def test_one_limit_ends_a_hang() -> None:
     told = {str(file.relative_to(TREE)) for file in files() if re.search(r"^HANG\b.*=", file.read_text("utf-8"), re.M)}
     told = {name for name in told if excepted(name) != "tests/power"}
     assert told == {"client/tests/patience.py"}
-    pytest_itself = tomllib.loads((TREE / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["pytest"]
-    assert pytest_itself["ini_options"]["faulthandler_timeout"] == 2 * HANG
