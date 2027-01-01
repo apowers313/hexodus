@@ -249,8 +249,8 @@ def test_a_healthy_robot_is_called_healthy_every_time() -> None:
             if now["doing"] and now["doing"] == (end or stop) and not told:
                 page.http.post("self-check/end" if end else "stop").raise_for_status()
                 told = True
-            step = now["doing"]
-            until(lambda step=step: asked(page)["doing"] != step or not asked(page)["running"])
+            left = now["left"]  # a leg takes longer than any single movement may
+            until(lambda left=left: asked(page)["left"] != left or not asked(page)["running"])
             now = asked(page)
         assert told == bool(end or stop), now.get("ended")
         print(end, stop, asked(page).get("ended"), attention(page), flush=True)

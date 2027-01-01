@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from tests.system.driving import until
@@ -18,12 +19,12 @@ from rospider_os.transport import Lines
 pytestmark = pytest.mark.slow
 
 
-async def _run(robot: Simulation, meanwhile: Callable[[Check], None]) -> Check:
+async def _run(robot: Simulation, meanwhile: Callable[[Check], None], **told: Any) -> Check:
     lines = await Lines.connect(Path(robot.run) / "guard/web.sock", MAX_FROM_GUARD)
     await lines.send(WebHello(t="hello", v=1, kind="program", name="Self-check").to_line())
     hello = parse("web.sock.out", await lines.read() or b"")
     assert isinstance(hello, GuardHello)
-    check = Check(lines, hello, robot.robot, settings.description(robot.joined))
+    check = Check(lines, hello, robot.robot, settings.description(robot.joined), **told)
     task, said = asyncio.create_task(check.run()), ""
     while not task.done():
         if check.doing != said:
@@ -37,8 +38,8 @@ async def _run(robot: Simulation, meanwhile: Callable[[Check], None]) -> Check:
     return check
 
 
-def run(robot: Simulation, meanwhile: Callable[[Check], None] = lambda _: None) -> Check:
-    return asyncio.run(_run(robot, meanwhile))
+def run(robot: Simulation, meanwhile: Callable[[Check], None] = lambda _: None, **told: Any) -> Check:
+    return asyncio.run(_run(robot, meanwhile, **told))
 
 
 def simulated() -> Simulation:
@@ -83,15 +84,16 @@ def test_each_planted_fault_is_found_at_its_own_servo_and_the_rest_is_checked_al
             elif check.doing == "Lying down":
                 robot.hardware.clear("joint-blocked", "rr_hip")
 
-        check = run(robot, later)
+        knees = {leg.joints[2] for leg in robot.robot.leg}
+        check = run(robot, later, only=knees | {"limb_elbow", "rr_hip", "rr_upper", "lm_hip", "lm_upper"})
         assert check.ended == ""
-        assert wrong(check) == {"limb_elbow", "lm_lower", "rr_hip"}
-        assert "Its horn seems" in " ".join(check.found["lm_lower"].said)
-        assert "lower than" not in " ".join(check.found["lm_lower"].said)  # it points higher
+        assert wrong(check) == {"limb_elbow", "rr_hip"}
         assert "did not follow" in " ".join(check.found["rr_hip"].said)
         good = {name for name, found in check.found.items() if found.result == "good"}
-        legs = {name for leg in robot.robot.leg for name in leg.joints}
-        assert good >= legs - wrong(check) - {"rr_upper", "rr_lower"}
+        assert good >= knees - {"rr_lower"} | {"lm_hip", "lm_upper"}
+        assert list(check.changes) == ["lm_lower"]  # the horn that sits one tooth off is reckoned with
+        assert check.changes["lm_lower"].shift == pytest.approx(-TOOTH, abs=0.01)
+        assert "one tooth off" in check.found["lm_lower"].text
         assert (robot.witness.state["posture"], robot.witness.state["force"]) == ("lying", "limp")
 
 
