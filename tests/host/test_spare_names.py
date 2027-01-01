@@ -60,6 +60,7 @@ CUT = "set -T; steps=0; trap '[ $((++steps)) != \"$STEP\" ] || kill -9 $$' DEBUG
 # The name of the whole project, by the word: before the rename it ended in "-os".
 PROJECT = {
     NEXT: NEXT,
+    BEFORE: f"{BEFORE}-os",
     OURS: (TREE / f"host/files/etc/{OURS}-host/release-page").read_text().split("/")[-2],
 }
 
