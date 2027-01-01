@@ -305,12 +305,13 @@ async def test_a_move_whose_end_makes_no_sense(tools: Client, real: SimulatedRob
 async def test_stop_works_during_a_move(tools: Client, real: SimulatedRobot) -> None:
     await call(tools, "request_control", reason="walk")
     await call(tools, "posture", to="stand")
+    before = real.moved
     move = asyncio.create_task(refused(tools, "move", forward=0.1, seconds=10))
-    await until(lambda: real.walks)
+    await until(lambda: real.walks and real.moved != before)
     assert "latched" in await call(tools, "stop", reason="a cat")
     text = await move
     assert "A person must clear the stop" in text and "a cat" in text and "Until then it had walked about 0.0" in text
-    assert real.state["last_stop"]["reason"] == "a cat"
+    await until(lambda: real.state.get("last_stop", {}).get("reason") == "a cat")
 
 
 @pytest.mark.parametrize("reason", ["a cat\nahead", "a\tcat", "x" * 201, None, 7])

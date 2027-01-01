@@ -31,6 +31,7 @@ from hexodus import (
     aio,
 )
 from hexodus.link import _program  # pyright: ignore[reportPrivateUsage]
+from hexodus.wire import clock
 from hexodus.wire.lines import Lines
 from patience import HANG, until
 from rospider_os import paths
@@ -104,7 +105,7 @@ def test_ctrl_c_in_the_middle_of_a_movement(sim: Simulation, name: str) -> None:
             turned = max(abs(a - b) for a, b in zip(now["commanded"], before.joints.commanded, strict=True))
             return bool(now["status"] == "moving" and turned > 0.01)
 
-        _interrupt(begun, lambda: ENDED_BY_CTRL_C[name](c, robot))
+        _interrupt(sim, begun, lambda: ENDED_BY_CTRL_C[name](c, robot))
         state = robot.state()
         assert (state.status, state.posture, state.holder) == ("ready", "standing", Party("program", "interrupted"))
         rest = state.joints.commanded
@@ -117,29 +118,31 @@ def test_ctrl_c_in_the_middle_of_a_movement(sim: Simulation, name: str) -> None:
 def test_ctrl_c_while_it_stands_up_changes_its_body_or_lies_down(sim: Simulation) -> None:
     with Robot() as robot, robot.control("interrupted") as c:
         c.arm()
-        _interrupt(lambda: sim.witness.state["status"] == "moving", c.stand)
+        _interrupt(sim, lambda: sim.witness.state["status"] == "moving", c.stand)
         until(lambda: robot.state().status == "ready")
         assert robot.state().posture in ("lying", "other"), "it holds where it is"
         c.stand()
-        _interrupt(lambda: sim.witness.state["status"] == "moving", lambda: c.pose(height=0.09))
+        _interrupt(sim, lambda: sim.witness.state["status"] == "moving", lambda: c.pose(height=0.09))
         bent = robot.state()
         assert bent.status == "ready"
         c.pose(height=0.09)
         assert robot.state().joints.commanded == pytest.approx(bent.joints.commanded, abs=0.001), "it was finished"
-        _interrupt(lambda: sim.witness.state["status"] == "lying_down", c.lie_down)
+        _interrupt(sim, lambda: sim.witness.state["status"] == "lying_down", c.lie_down)
         assert robot.state().force == "limp"
 
 
-def _interrupt(begun: Callable[[], bool], call: Callable[[], object]) -> None:
+def _interrupt(sim: Simulation, begun: Callable[[], bool], call: Callable[[], object]) -> None:
     """Ctrl-C for this thread, once the robot moves."""
 
+    now = clock.now()
+
     def press() -> None:
-        until(begun)
+        until(lambda: sim.witness.state["now"] > now and begun())  # the state before may tell of the movement before
         signal.raise_signal(signal.SIGINT)
 
     pressing = threading.Thread(target=press)
-    pressing.start()
     with pytest.raises(KeyboardInterrupt):
+        pressing.start()
         call()
     pressing.join()
 

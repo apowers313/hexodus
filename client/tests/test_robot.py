@@ -372,8 +372,8 @@ def test_leaving_the_block_settles(robot: Robot, real: SimulatedRobot) -> None:
         c.arm()
         c.stand()
         c.drive(forward=0.1)
-    assert real.status == "watching"
-    assert real.holder is None
+    state = robot.state()  # what the program itself was told, without waiting any longer
+    assert (state.status, state.holder) == ("watching", None)
 
 
 def test_silence_ends_control(standing: Control) -> None:
