@@ -89,3 +89,15 @@ def test_includes() -> None:
             assert "cuda" not in include or name.startswith("compute/"), f"{name}: CUDA belongs in compute/"
         if name.startswith("guard/") and not name.startswith(("guard/drivers/", "guard/tests/")):
             assert not ROBOT_FACTS.findall(text), f"{name}: facts of one robot"
+
+
+def test_only_the_library_speaks_with_the_safety_program() -> None:
+    """All others use its Connection, so that what a client must keep to stands once. Two have a loop of their own."""
+    bridge = list((TREE / "ros/hexodus_bridge/hexodus_bridge").glob("*.py"))
+    found = {
+        path.relative_to(TREE).as_posix()
+        for path in FILES + bridge
+        if (imports := _imports(path)) & {"hexodus.wire.lines.BlockingLines"}
+        or {"hexodus.wire.messages.guard", "hexodus.wire.lines.Lines"} <= imports
+    }
+    assert found == {"src/rospider_os/motion/__main__.py", "src/rospider_os/sim/run.py"}

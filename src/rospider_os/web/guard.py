@@ -1,24 +1,20 @@
 """The connections to the guard: the shared one with the state for all viewers, and one for each `live` (11.4)."""
 
 import asyncio
-import contextlib
 import json
 import logging
-import socket
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from hexodus.wire import clock
 from hexodus.wire.connection import SILENT, Connection
-from hexodus.wire.lines import Lines, LineTooLong
-from hexodus.wire.messages import MAX_FROM_GUARD, Message, Refusal, parse
+from hexodus.wire.messages import Message, Refusal
 from hexodus.wire.messages.common import Party
 from hexodus.wire.messages.guard import (
     Command,
     EndPermission,
     Event,
-    GuardHello,
     LieDownAfter,
     Result,
     Show,
@@ -35,49 +31,6 @@ STOP_EVERY = 0.05  # seconds between two Stops of the same speaker over HTTP: th
 ROUND = 1 / 30  # seconds
 
 log = logging.getLogger(__name__)
-
-
-async def read(lines: Lines) -> bytes:
-    """The next line. Raises Refused("guard_silent") when the guard has ended or hangs."""
-    try:
-        async with asyncio.timeout(SILENT):
-            line = await lines.read()
-    except (TimeoutError, LineTooLong):
-        line = None
-    if line is None:
-        raise Refused("guard_silent")
-    return line
-
-
-async def connect(path: Path, hello: WebHello) -> tuple[Lines, GuardHello]:
-    """Raises Refusal: guard_silent, or what the guard says, for example busy."""
-    raw = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    raw.setblocking(False)
-    loop = asyncio.get_running_loop()
-    try:
-        await loop.sock_connect(raw, str(path))
-        # A guard without room says so and closes, perhaps before our hello. A stream that fails to send forgets what
-        # has come, so it is made only now.
-        with contextlib.suppress(ConnectionError):
-            await loop.sock_sendall(raw, hello.to_line())
-        lines = Lines(*await asyncio.open_unix_connection(sock=raw, limit=MAX_FROM_GUARD), MAX_FROM_GUARD)
-    except OSError:
-        raw.close()
-        raise Refused("guard_silent") from None
-    except BaseException:
-        raw.close()
-        raise
-    try:
-        answer = parse("web.sock.out", await read(lines))
-        if isinstance(answer, Result) and answer.error:
-            full = "Too many pages and programs are connected to the robot. Close one of them first."
-            raise Refused(answer.error, answer.message or (full if answer.error == "busy" else ""))
-        if not isinstance(answer, GuardHello):
-            raise Refused("guard_silent")
-    except BaseException:
-        await lines.close()
-        raise
-    return lines, answer
 
 
 class Shared:
