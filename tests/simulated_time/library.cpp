@@ -185,16 +185,6 @@ int sleep_for(const timespec* time, timespec* left) {
 
 int semaphore(sem_t* it, Nanoseconds until) {
   if (REAL(sem_trywait)(it) == 0) return 0;
-  // A thread that hears no signals cannot be woken at its moment. One is Python's own, which ends a test that hangs: a
-  // matter of the real clock.
-  sigset_t unheard{};
-  ::pthread_sigmask(SIG_SETMASK, nullptr, &unheard);
-  if (::sigismember(&unheard, shared->signal) == 1) {
-    timespec begin{};
-    REAL(clock_gettime)(CLOCK_MONOTONIC, &begin);
-    const timespec then = as_timespec(in_nanoseconds(begin) + std::max<Nanoseconds>(until - now(), 0));
-    return REAL(sem_clockwait)(it, CLOCK_MONOTONIC, &then);
-  }
   const Waiting waiting(until);
   if (until > now()) {
     if (REAL(sem_wait)(it) == 0) return 0;
