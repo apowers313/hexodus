@@ -8,6 +8,9 @@ import {
   type Sign as SignName,
   stopInfo,
   busyMoving,
+  folding,
+  outOfPlace,
+  stateWords,
   blind,
   bodyUnknown,
   refusal,
@@ -16,6 +19,7 @@ import {
 import { type App, ready, slow, useApp } from './app.ts';
 import { Button, Hold, Open } from './buttons.tsx';
 import { Sign } from './signs.tsx';
+import { colorOf, Temp, temps } from './temp.tsx';
 
 // ---------------------------------------------------------------- actions
 
@@ -63,12 +67,12 @@ export function MotorsOffButton({
     </Button>
   ); // prettier-ignore
 }
-function ClearButton() {
+function ClearButton({ look = 'main' }: { look?: string }) {
   const { state, live, view } = useApp();
   if (refusal(state, 'clear_stop') !== undefined && !view.clearing) return null;
   return (
     <Button
-      look="main"
+      look={look}
       busy={view.clearing !== ''}
       act={() => void live.clearStop(state?.last_stop?.reason === 'tilted' || view.clearFailed?.part !== undefined)}
     >
@@ -109,7 +113,7 @@ interface Banner {
   acts?: ReactNode;
   /** open and without a way to close it */
   fixed?: boolean;
-  /** the button on the line itself */
+  /** the button on the line itself, while the details are closed */
   inline?: ReactNode;
   link?: string;
   more?: number;
@@ -170,7 +174,12 @@ export function bannerNow(app: App): Banner | null {
   if (view.stopping) return { key: 'stopping', icon: 'spin', look: 'dark', title: 'Stopping...' };
 
   const failed = view.clearFailed && <p className="err">{view.clearFailed.text}</p>;
-  const hot = isDown(state) && state.cannot.stand === 'locked_hot' ? hottest(app, state) : undefined;
+  // Who stopped it may close the details, go to another page or load this one again: the way on stays in sight. Where the
+  // stop cannot be cleared yet, the sentence that says what to do does.
+  const clears = refusal(state, 'clear_stop') === undefined;
+  const inline = state.status === 'stopped' ? <ClearButton look="main inline" /> : undefined;
+  const stuck = state.status === 'stopped' && !clears;
+  const hot = isDown(state) && !stuck && state.cannot.stand === 'locked_hot' ? hottest(app, state) : undefined;
   if (hot?.joint.temperature) {
     const at = Math.round(hot.heat);
     const cool = hot.joint.temperature[1] - COOLER;
@@ -179,13 +188,13 @@ export function bannerNow(app: App): Banner | null {
       ? `You can stand up again in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
       : 'You can stand up again when it has cooled.';
     return {
-      key: 'hot', icon: 'warning', look: 'dark', title: `${hot.joint.title} overheated`, short: when,
+      key: 'hot', icon: 'warning', look: 'dark', title: `${hot.joint.title} overheated`, short: when, inline,
       body: (
         <>
           <p>The robot lay down to protect it. {when}</p>
           <label className="cool">
-            <progress max={COOLER} value={Math.max(0, hot.joint.temperature[1] - at)} />
-            {at} C, ready at {cool} C
+            <progress max={COOLER} value={Math.max(0, hot.joint.temperature[1] - at)} style={{ color: colorOf(at) }} />
+            <span><Temp heat={at} />, ready at <Temp heat={cool} /></span>
           </label>
           {state.status === 'stopped' && <p>The robot is also stopped.</p>}
           {failed}
@@ -202,17 +211,22 @@ export function bannerNow(app: App): Banner | null {
       state.last_stop && state.last_stop.reason !== 'restarted'
         ? clock(history.timeOf(state.last_stop.now))
         : undefined;
+    const lies = stop.lieDownFirst && refusal(state, 'lie_down') === undefined;
     return {
+      fixed: lies || !clears, inline,
       key: `stop ${stop.title}`, icon: stop.red ? 'warning' : 'octagon', look: stop.red ? 'red' : 'dark', title: stop.title, time: at,
       body: (
         <>
           <p>{stop.body}</p>
-          {heavy && <p>{`${heavy.title}. ${heavy.more}`}</p>}
+          {heavy && <p>{temps(`${heavy.title}. ${heavy.more}`)}</p>}
           {failed}
         </>
       ),
-      acts: stop.lieDownFirst ? (
-        <LieButton look="main" />
+      acts: lies ? (
+        <>
+          <LieButton look="main" />
+          <MotorsOffButton />
+        </>
       ) : (
         <>
           <ClearButton />
@@ -264,7 +278,7 @@ export function bannerNow(app: App): Banner | null {
 function faultBanner([first, ...rest]: App['faultList']): Banner | null {
   if (!first) return null;
   return {
-    key: first.key, icon: first.level, look: first.level === 'warning' ? 'red' : 'caution', title: `${first.title}. ${first.more}`.trim(),
+    key: first.key, icon: first.level, look: first.level === 'warning' ? 'red' : 'caution', title: temps(`${first.title}. ${first.more}`.trim()),
     link: rest.length ? '/faults' : first.link, more: rest.length,
   }; // prettier-ignore
 }
@@ -305,7 +319,7 @@ export function BannerLine({ banner, open }: { banner: Banner | null; open: bool
       ) : (
         <div className="msgmain">{inner}</div>
       )}
-      {banner.inline}
+      {!open && banner.inline}
     </div>
   );
 }
@@ -365,13 +379,9 @@ function Next({ drive }: { drive: boolean }) {
   const silent = faultList.find((f) => f.key === 'board_silent');
   if (silent) return <Card title={silent.title} text={silent.more}><Open to={silent.link}>{silent.view}</Open></Card>; // prettier-ignore
   if (bodyUnknown(view)) return null;
-  if (busyMoving(state)) return <Card title={<><Sign name="spin" />{state.playing === 'stand' ? 'Standing up...' : 'Lying down...'}</>} />; // prettier-ignore
-  if (state.status === 'stopped') {
-    const stop = stopInfo(view, info, faultList);
-    if (stop?.lieDownFirst) return <Card><LieButton look="main" /></Card>; // prettier-ignore
-    if (refusal(state, 'clear_stop') !== undefined) return <Card text={stop?.body} />;
-    return <Card><ClearButton /><FreeButton /></Card>; // prettier-ignore
-  }
+  if (busyMoving(state)) return <Card title={<><Sign name="spin" />{stateWords(view)[1]}</>} text={folding(state) ? 'Then it stands up.' : undefined} />; // prettier-ignore
+  // the banner has the button, or says what to do first
+  if (state.status === 'stopped') return app.controls.freesHand() ? <Card><FreeButton /></Card> : null; // prettier-ignore
   if (banner?.short) return <Card text={banner.short} />;
   const by = other(view);
   if (by)
@@ -393,19 +403,21 @@ function Next({ drive }: { drive: boolean }) {
         }
       />
     );
+  // somebody moved the legs, or standing up was stopped halfway
+  const foldsFirst = outOfPlace(state, info)
+    ? 'Its legs or arm are out of place. It first raises and folds its arm and draws in its legs, then it stands up.'
+    : undefined;
   if (isDown(state)) {
     const why = refusal(state, 'stand');
     if (why === 'settings_refused') return <Card><Open to="/settings/check">Open system check</Open></Card>; // prettier-ignore
     const failed = faultList.find((f) => f.key.startsWith('motor_off'));
     if (failed) return <Card><Open to={failed.link}>{failed.view}</Open></Card>; // prettier-ignore
-    // somebody moved the legs, or standing up was stopped halfway: it can only lie down properly first
-    if (why === 'wrong_posture')
-      return <Card text="The legs are out of place. Lie down first, then stand up."><LieButton look="main" /></Card>; // prettier-ignore
-    if (why === undefined) return <Card><StandButton /></Card>; // prettier-ignore
+    if (why === undefined) return <Card text={foldsFirst}><StandButton /></Card>; // prettier-ignore
     return <Card text={sentence({ error: why }, info)} />;
   }
   // standing up was stopped halfway
-  if (state.posture !== 'standing') return <Card text="Lie down first, then stand up."><LieButton look="main" /></Card>; // prettier-ignore
+  if (state.posture !== 'standing')
+    return <Card text={foldsFirst}>{refusal(state, 'stand') === undefined && <StandButton />}<LieButton /></Card>; // prettier-ignore
   const waits = !view.inControl && banner?.inline !== undefined;
   const text =
     !view.inControl && slow(view)

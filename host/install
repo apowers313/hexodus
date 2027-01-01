@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""host/install [--root FOLDER] --board NAME --robot NAME --power NAME [--owner ACCOUNT] [--release FILE.list]
+"""host/install [--root FOLDER] --board NAME --robot NAME --power NAME [--owner ACCOUNT]
+             [--release FILE.list [--unsigned]]
 
 Makes a Linux system the host of a robot: setup service, update service, accounts, SSH with keys only, firewall, names
 of the devices, limits of the board. Run it as administrator on the robot, or with --root on a system that is being
@@ -8,9 +9,11 @@ It adds no packages; what is missing is named before anything is changed.
 """
 
 import argparse
+import getpass
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -23,6 +26,7 @@ except ModuleNotFoundError:
 
 HERE = Path(__file__).resolve().parent
 TREE = HERE.parent
+GH = TREE / "build/gh"  # the program that checks signatures, and its license
 NEEDED = {
     "curl": "curl",
     "nc": "netcat-openbsd",
@@ -122,13 +126,13 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
     if power not in robot_file["power"]:
         raise SystemExit(f"Robot {robot} has no power {power!r}, only {', '.join(robot_file['power'])}")
 
-    def write(path: str, text: str, mode: int = 0o644, *, replace: bool = True) -> None:
+    def write(path: str, text: str | bytes, mode: int = 0o644, *, replace: bool = True) -> None:
         file = root / path
         if not replace and file.exists() and file.stat().st_size:  # an empty one is what a power cut left
             return
         file.parent.mkdir(parents=True, exist_ok=True)
         new = file.with_name(f".{file.name}.new")
-        new.write_text(text, encoding="utf-8")
+        new.write_bytes(text if isinstance(text, bytes) else text.encode())
         new.chmod(mode)
         new.replace(file)
 
@@ -138,11 +142,13 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
     for old in package.glob("*.py"):
         if not (HERE / "rospider_host" / old.name).exists():
             old.unlink()
+    (root / "etc/rospider-host/allowed-signers").unlink(missing_ok=True)  # from before GitHub signed the releases
+    write("usr/lib/rospider-host/gh", (GH / "gh").read_bytes(), 0o755)
+    write("usr/lib/rospider-host/gh.LICENSE", (GH / "LICENSE").read_bytes())
     for tree in ("files", "updates") if updated_by_its_maker(board) else ("files",):
         for source in sorted((HERE / tree).rglob("*")):
             if source.is_file():
-                owners = source.name in ("allowed-signers", "release-page")
-                write(str(source.relative_to(HERE / tree)), source.read_text(), replace=not owners)
+                write(str(source.relative_to(HERE / tree)), source.read_text(), replace=source.name != "release-page")
 
     write("etc/udev/rules.d/71-rospider.rules", device_rules(robot_file, board_file))
     units = root / "etc/systemd/system"
@@ -172,22 +178,22 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
     subprocess.run(["systemctl", f"--root={root}", "enable", "--quiet", *ENABLED], check=True)
 
 
-def add_release(root: Path, file: Path) -> None:
+def add_release(root: Path, file: Path, unsigned_by: str) -> None:
     """Puts a release on the system. The first one is the good one, and starts with the computer."""
     sys.path.insert(0, str(HERE))
     sys.dont_write_bytecode = True
-    from rospider_host.files import Place
-    from rospider_host.releases import Failed, Notes, Releases
+    from rospider_host.files import Failed, Place
+    from rospider_host.releases import Releases
 
     releases = Releases(Place(root))
     try:
-        version = releases.add(file)
+        version = releases.add(file, unsigned_by)
     except (Failed, OSError) as error:
         raise SystemExit(f"The host is installed, but not the release {file}: {error}") from None
     if releases.notes().good:
         print(f"Release {version} is on this computer, and another one in use. docs/how-to/own-release.md: try it.")
     else:
-        releases.note(Notes(good=version))
+        releases.mark_good(version)
 
 
 def take_effect() -> None:
@@ -213,7 +219,10 @@ def main() -> int:
         parser.add_argument(f"--{kind}", required=True, choices=names)
     parser.add_argument("--power", required=True, help="what feeds the servos, as named in the robot file")
     parser.add_argument("--owner", default="ubuntu", help="the account that the keys of the setup file open")
-    parser.add_argument("--release", type=Path, metavar="FILE.list", help="made by deploy/build-release: starts with it")
+    parser.add_argument(
+        "--release", type=Path, metavar="FILE.list", help="made by deploy/build-release: starts with it"
+    )
+    parser.add_argument("--unsigned", action="store_true", help="take this release although nobody has signed it")
     given = parser.parse_args()
     root = given.root.resolve()
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", given.owner):
@@ -223,6 +232,9 @@ def main() -> int:
     if packages := missing(root, given.board):
         print(f"These packages are missing: apt install {' '.join(packages)}", file=sys.stderr)
         return 1
+    if not (GH / "gh").is_file():
+        print("The program that checks signatures is missing. Fetch it: host/get-gh", file=sys.stderr)
+        return 1
     if root == Path("/") and not any(
         file.is_file() and file.stat().st_size
         for file in (root / "home" / given.owner / ".ssh/authorized_keys", root / "etc/ssh/rospider" / given.owner)
@@ -231,7 +243,11 @@ def main() -> int:
         return 1
     install(root, given.board, given.robot, given.power, given.owner)
     if given.release:
-        add_release(root, given.release)
+        # A system that is being built may go to others: no names in it.
+        who = "whoever built this system"
+        if root == Path("/"):
+            who = f"{os.environ.get('SUDO_USER') or getpass.getuser()}@{socket.gethostname()}"
+        add_release(root, given.release, who if given.unsigned else "")
     if root == Path("/"):
         take_effect()
     os.sync()  # the message below invites to use the power switch

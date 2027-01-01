@@ -32,6 +32,7 @@ struct Plan {
   std::array<double, 3> velocity{};  // what the body probably does
   bool done = false, gripped = false;
   std::optional<Walked> walked{};
+  std::optional<std::array<double, 3>> walking{};  // the gait walks up to this: less than accepted where the legs must
 };
 struct PlanFault {
   std::string_view check;  // a code of plan_check
@@ -59,6 +60,10 @@ class Player {
 
   explicit Player(const Robot& robot) : robot_(robot), targets_(robot.joints.size()), body_(robot) {}
 
+  // Where a joint may be sent now: inside its limits. A gripper found beyond them may be there, but goes only inward:
+  // too far open it can break, so closing it is never refused.
+  Range allowed(JointIndex joint) const;
+
   // Checks a plan against the limits (10.5) and keeps it for the next round. `now` is the present round; `end_by` the
   // round by which it must be at rest, when that is fixed. A plan that comes a round late and fits no more is dropped
   // without a fault: it counts as missing.
@@ -71,7 +76,8 @@ class Player {
   void drop_next() { next_.reset(); }  // the plan accepted but not yet used
   void begin_ending();                 // of the plan in use, from the targets sent last
   void play(const Path& path);         // a stored ending or list; its start counts as sent
-  // From the present targets. A joint outside its limits comes inside with the first step, named there or not.
+  // From the present targets. A joint outside its limits comes inside with the first step, named there or not, and so
+  // do two that are too near each other.
   Path list(const std::vector<Step>& steps) const;
   std::optional<Path> ending() const;  // what would be left to play if everything else failed now
 

@@ -2,11 +2,13 @@
 import { useEffect, useState } from 'react';
 import type { SelfCheck } from '../contract/http.ts';
 import { api, Refused } from '../robot/api.ts';
-import { isDown } from '../robot/words.ts';
+import { busyMoving, upper } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
-import { Button, Hold, Mark } from '../ui/buttons.tsx';
+import { Button, Hold } from '../ui/buttons.tsx';
 import { Sign } from '../ui/signs.tsx';
+import { temps } from '../ui/temp.tsx';
 import { timeText } from './home.tsx';
+import { short } from './legs.tsx';
 import { LieFirst } from './settings.tsx';
 
 const said = (error: unknown) => (error instanceof Refused ? error.message : "That didn't work. Try again.");
@@ -15,53 +17,67 @@ const minutes = (seconds: number) =>
     ? 'less than a minute'
     : `about ${Math.round(seconds / 30) / 2} minutes`.replace('about 1 minutes', 'about 1 minute');
 
-/** One servo: its number, its place, and what is wrong with it, if anything. */
-function Servo({ servo }: { servo: SelfCheck['servos'][number] }) {
-  const { title, result, text } = servo;
+const WORDS = { not_checked: 'Not checked', in_progress: 'In progress', good: 'Passed', attention: 'Failed' };
+type Servo = SelfCheck['servos'][number];
+
+/** Every servo at its fixed place, leg by leg and then the arm, before, during and after a check. */
+function Servos({ servos }: { servos: Servo[] }) {
+  const { info } = useApp();
+  const legs = info.legs.map((leg) => ({ title: `${leg.title} leg`, of: leg.title, joints: leg.joints }));
+  const inLegs = legs.flatMap((leg) => leg.joints);
+  const others = servos.map((s) => s.joint).filter((name) => !inLegs.includes(name));
+  const rest = { title: legs.length ? 'Arm' : 'Servos', of: '', joints: others };
   return (
-    <div className="line">
-      <span>
-        {servo.servo !== undefined && `${servo.servo} `}
-        {title}
-      </span>
-      {result === 'attention' && <Mark level="caution" />}
-      {result === 'good' && <span>Good</span>}
-      {result === 'good' && <Sign name="check" />}
-      {result === 'not_checked' && <span>Not checked</span>}
-      {result === 'attention' && <span className="hint">{text}</span>}
+    <div className="servos">
+      {[...legs, rest].map(({ title, of, joints }) => {
+        const own = servos.filter((s) => joints.includes(s.joint));
+        return (
+          own.length > 0 && (
+            <section key={title}>
+              <h2>{title}</h2>
+              <ul>
+                {own.map((s) => (
+                  <li key={s.joint} className={s.result}>
+                    <span>
+                      {s.servo !== undefined && `${s.servo} `}
+                      {short(s, of)}
+                    </span>
+                    <span className="word">
+                      {s.result === 'good' && <Sign name="check" />}
+                      {s.result === 'in_progress' && <Sign name="spin" />}
+                      {s.result === 'attention' && <Sign name="caution" />}
+                      {WORDS[s.result]}
+                    </span>
+                    {s.result === 'attention' && <p>{temps(s.text)}</p>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        );
+      })}
     </div>
   );
 }
 
 function Result({ check }: { check: SelfCheck }) {
-  const { info, state } = useApp();
-  const bad = check.servos.filter((s) => s.result === 'attention');
-  const missed = check.servos.filter((s) => s.result === 'not_checked');
-  const good = check.servos.length - bad.length - missed.length;
+  const { info } = useApp();
+  const count = (result: Servo['result']) => check.servos.filter((s) => s.result === result).length;
+  const [failed, passed, missed] = [count('attention'), count('good'), count('not_checked')];
   const arm = info.joints.some((j) => j.direct);
   return (
     <>
       <h2>Last check{check.time && `, ${timeText(Date.parse(check.time))}`}</h2>
-      {check.ended && <p>{check.ended}</p>}
+      {check.ended && <p>{temps(check.ended)}</p>}
       <p role="status">
-        {check.servos.length > 0 &&
-          [
-            bad.length > 0 && `${bad.length} ${bad.length > 1 ? 'need' : 'needs'} attention`,
-            `${good} good`,
-            missed.length > 0 && `${missed.length} not checked`,
-          ]
-            .filter(Boolean)
-            .join(', ')}
+        {[failed > 0 && `${failed} failed`, `${passed} passed`, missed > 0 && `${missed} not checked`]
+          .filter(Boolean)
+          .join(', ')}
       </p>
       {check.notes.map((note) => (
-        <p key={note}>{note}</p>
+        <p key={note}>{temps(note)}</p>
       ))}
-      <div className="lines">
-        {[...bad, ...check.servos.filter((s) => s.result !== 'attention')].map((s) => (
-          <Servo key={s.joint} servo={s} />
-        ))}
-      </div>
-      {state && good > 0 && (
+      {passed > 0 && (
         <p className="soft">
           The robot cannot feel whether a hip{arm && ' or a joint of the arm'} is mounted a little askew. Look at it:
           the middle legs point straight out to the sides{arm && ', and the folded arm points straight ahead'}.
@@ -80,7 +96,7 @@ export function CheckServos() {
   useEffect(() => {
     let gone = false;
     const load = () => {
-      if (document.hidden) return; // nobody watches: the robot shall notice
+      if (document.hidden) return; // nobody watches: the robot shall notice, and pause
       void api.selfCheck().then(
         (now) => {
           if (gone) return;
@@ -93,10 +109,12 @@ export function CheckServos() {
       );
     };
     load();
-    // the robot ends the check when nobody asks any more
+    // the robot pauses when nobody asks any more, and goes on at once when this page is in front again
     const timer = setInterval(load, 1000);
+    document.addEventListener('visibilitychange', load);
     return () => {
       gone = true;
+      document.removeEventListener('visibilitychange', load);
       clearInterval(timer);
     };
   }, [asked]);
@@ -116,18 +134,21 @@ export function CheckServos() {
       <>
         <h1>Checking servos</h1>
         <p role="status">
-          Now: {check.doing || 'Finishing'}. Takes {minutes(check.left)} more.
+          Now: {check.doing || 'Finishing'}. {upper(minutes(check.left))} left.
         </p>
-        <progress max={check.takes} value={check.takes - check.left} />
-        <p>Keep hands away, and keep this screen open. Stop works at any time. The robot also stops if you lift it.</p>
+        <p>
+          Keep hands away, and keep this page in front. Stop works at any time. The robot also stops if you lift it.
+        </p>
         <div>
           <Button act={() => void api.endSelfCheck().then(again, (e: unknown) => live.note(said(e)))}>
             End check and lie down
           </Button>
         </div>
+        <Servos servos={check.servos} />
       </>
     );
-  const ready = state !== undefined && isDown(state) && state.posture === 'lying';
+  const checked = check.ended !== undefined || check.servos.some((s) => s.result !== 'not_checked');
+  const ready = state !== undefined && !busyMoving(state) && state.posture !== 'not_known';
   return (
     <>
       <h1>Check servos</h1>
@@ -137,20 +158,27 @@ export function CheckServos() {
       </p>
       <ul>
         <li>Put the robot on a flat, firm floor, with 40 cm free around and above it. Nothing in the gripper.</li>
-        <li>First the arm rises and turns each joint, while the robot lies. Then the robot stands up and lifts one leg after the other.</li>
+        <li>If the robot stands, it lies down first.</li>
+        <li>If legs or arm are out of place, it first raises and folds the arm and draws in the legs. You need not touch the robot.</li>
+        <li>Then the arm rises and turns each joint, while the robot lies. After that the robot stands up and lifts one leg after the other.</li>
         <li>It takes {minutes(check.takes)}. At the end the robot lies down with its arm folded.</li>
+        <li>
+          Keep this page in front and watch the robot: when you look at another page, it pauses, and after a minute it
+          ends the check and lies down.
+        </li>
       </ul>
       {wrong && <p className="err">{wrong}</p>}
       {state?.status === 'stopped' ? (
         <p>Clear the stop first.</p>
       ) : ready ? (
-        <Hold look={check.servos.length ? '' : 'main'} ask="Start the check" act={() => void start()}>
+        <Hold look={checked ? '' : 'main'} ask="Start the check" act={() => void start()}>
           Hold to start
         </Hold>
       ) : (
         <LieFirst />
       )}
-      {(check.servos.length > 0 || check.ended) && <Result check={check} />}
+      {checked && <Result check={check} />}
+      <Servos servos={check.servos} />
     </>
   ); // prettier-ignore
 }

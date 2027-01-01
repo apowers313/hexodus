@@ -163,7 +163,7 @@
   },
   "not_newer": {
    "http": 409,
-   "text": "That release is not newer than the one in use."
+   "text": "This robot already had that release or a newer one."
   },
   "needs_host": {
    "http": 409,
@@ -171,7 +171,7 @@
   },
   "bad_signature": {
    "http": 409,
-   "text": "The release is damaged or not signed by the project. It was not installed."
+   "text": "The release is damaged or not signed by this project. It was not installed."
   },
   "no_previous": {
    "http": 409,
@@ -238,6 +238,7 @@
   "limits_disagree": "The settings are looser than this robot allows. The robot does not move.",
   "motion_missing": "The walking program is not running.",
   "motor_off": "The motor of this joint is off.",
+  "joint_pushed": "This joint was pushed away while the robot was at rest. It stays there until the next movement.",
   "part_missing": "A part this robot should have does not answer.",
   "on_trial": "This release is on trial. The robot does not move.",
   "board_silent": "The control board does not answer.",

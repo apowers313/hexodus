@@ -1,7 +1,7 @@
 """The robot as programs see it: names, geometry, and the limits in force."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from rospider_os.robotfile.model import RobotFile
 
@@ -54,6 +54,8 @@ class RobotDescription:
     step_cycle: float  # seconds: no gait may take longer for one cycle
     round_seconds: float
     urdf: str  # text of robot.urdf: shape, masses, where the limb and the sensors sit
+    # Those that a walk may ask for by name, and how fast each is: x, y, turn. Empty with an own walking program
+    gaits: Mapping[str, tuple[float, float, float]] = field(default_factory=dict[str, tuple[float, float, float]])
 
 
 def describe(
@@ -64,7 +66,7 @@ def describe(
 ) -> RobotDescription:
     """Without `limits` and `max_speed` those of the robot file hold."""
     body, own = robot.body, limits or {}
-    speed = (body.max_speed.x, body.max_speed.y, body.max_speed.turn) if body.max_speed else (0.0, 0.0, 0.0)
+    most = max_speed or (body.max_speed.x, body.max_speed.y, body.max_speed.turn) if body.max_speed else (0.0, 0.0, 0.0)
     pose = body.pose
     return RobotDescription(
         joints={
@@ -80,10 +82,14 @@ def describe(
         },
         legs=[Leg(leg.name, leg.joints, leg.hip_at, leg.lengths, leg.zero) for leg in robot.leg],
         pair_limits=[PairLimit(p.joints, p.factors, p.max) for p in robot.pair_limit],
-        max_speed=max_speed or speed,
+        max_speed=most,
         pose_limits={"height": pose.height, "roll": pose.roll, "pitch": pose.pitch} if pose else {},
         max_ending=body.max_ending,
         step_cycle=body.step_cycle,
         round_seconds=robot.round_seconds,
         urdf=urdf,
+        gaits={
+            g.name: (min(g.max_speed.x, most[0]), min(g.max_speed.y, most[1]), min(g.max_speed.turn, most[2]))
+            for g in robot.gait
+        },
     )

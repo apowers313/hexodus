@@ -13,7 +13,7 @@ You need the robot with a [written card](jetson-nano.md#3-write-the-card), a com
 2. **Without a cable:** the display says "Join the Wi-Fi", then the robot's name, such as `robot-7f3a`, and a password of 12 signs. Join that Wi-Fi on your computer. It has no internet; stay
    in it all the same. Then open `http://192.168.7.1`.
    **With a network cable** between robot and router: the display shows an address and a code. Open that address, for example `robot-7f3a.local`. Your browser warns, because the robot made its certificate itself.
-   For a device in your own home that is expected. In Chrome and Edge choose "Advanced", then "Proceed"; in Firefox "Advanced", then "Accept the Risk and Continue"; in Safari "Show Details", then
+   For a device in your own home that is expected. The page before the warning says what to press in your browser. In Chrome and Edge choose "Advanced", then "Proceed"; in Firefox "Advanced", then "Accept the Risk and Continue"; in Safari "Show Details", then
    "visit this website".
 3. Follow the page. You choose a password for the robot, and your Wi-Fi or the code. Write the password down: the robot has no reset button.
 4. Without a cable, now watch the display. When it shows the robot's address, your computer goes back to your own Wi-Fi; open that address, pass the warning as in step 2, and sign in. When it shows "Wi-Fi
@@ -94,7 +94,7 @@ On a floor with some grip, such as a thin carpet, with two meters of room to eac
 
 - Stand beside the robot, not in front of it, with one hand near its main power switch. Somebody else works the page, or you have the computer beside you.
 - **STOP** on the page is the normal stop. The power switch is for the case that STOP does not work: the robot then drops, and a computer on its battery loses power too.
-- Keep the page open and in front. When you leave it, it gives up control, and a minute later the robot plays a few notes and lies down (`lie_down_after` in the settings).
+- Keep the page open and in front. When you leave it, it gives up control, and a minute later the robot plays a few notes and lies down (**Settings**, **Robot settings** changes the time).
 
 1. Stand up. The body rises evenly and stays level. Wait half a minute and look at the temperatures of the servos.
 2. Press **STOP**, clear the stop, and lie down.

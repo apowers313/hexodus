@@ -45,10 +45,10 @@ from tf2_msgs.msg import TFMessage
 from trajectory_msgs.msg import JointTrajectoryPoint
 
 from rospider_bridge import convert
-from rospider_bridge.drive import SETTLE, Driver, Movement, Outcome, Tolerance, View, Walk, sentence
 from rospider_bridge.guard import Guard
 from rospider_bridge.sensors import Stream, Topic, heard
 from rospider_client.errors import OutOfLimits, Refused
+from rospider_client.moving import SETTLE, Driver, Movement, Outcome, Tolerance, View, Walk, sentence
 from rospider_client.order import walk_end
 from rospider_client.path import WITHIN, JointPath, shortest
 from rospider_os import __version__, errors, paths, settings
@@ -103,12 +103,13 @@ class Bridge:
     def __init__(self, joined: Joined, loop: asyncio.AbstractEventLoop) -> None:
         self.node = Node("rospider_bridge")
         self._loop = loop
+        self.node.declare_parameter("gait", "")  # of cmd_vel; empty: the robot chooses
         self._prefix = str(self.node.declare_parameter("frame_prefix", "").value)
         self._robot = settings.description(joined)
         self._file = load_robot(joined.owner.robot)
         self._names = list(self._robot.joints)
         self._battery = self._file.power[joined.owner.power].battery
-        self._driver = Driver(self._robot, self._hint)
+        self._driver = Driver(self._robot.joints, self._hint)
         self._clock = convert.WallClock()
         self._walked = convert.Walked()
         self._meters = MeterReader(None)
@@ -500,7 +501,19 @@ class Bridge:
         if not all(map(math.isfinite, velocity)):
             self._hint("cmd_vel was dropped, because it holds a value that is not a number.")
             return
-        self._driver.drive(velocity, self._clock.robot(now) - age)
+        try:
+            gait = self._gait(str(self.node.get_parameter("gait").value))
+        except ValueError as error:
+            self._hint(f"cmd_vel was dropped. {error}")
+            return
+        self._driver.drive(velocity, self._clock.robot(now) - age, gait)
+
+    def _gait(self, name: str) -> str | None:
+        """Empty: the robot chooses. Raises ValueError for one that it has not."""
+        if name and name not in self._robot.gaits:
+            has = f"It has {', '.join(self._robot.gaits)}" if self._robot.gaits else "It has none to choose from"
+            raise ValueError(f'This robot has no gait "{name}". {has}')
+        return name or None
 
     def _on_pose(self, message: PoseStamped) -> None:
         if self._age("cmd_pose", message, TOO_OLD) is None:
@@ -539,7 +552,8 @@ class Bridge:
         # ROS has no field that is not given: 0 says so.
         ends = {"meters": asked.meters or None, "radians": asked.radians or None, "steps": asked.steps or None}
         try:
-            unit, amount = walk_end(velocity, ends, self._robot.max_speed)
+            gait = self._gait(asked.gait)
+            unit, amount = walk_end(velocity, ends, self._robot.gaits[gait] if gait else self._robot.max_speed)
         except OutOfLimits as error:
             result.error_string = f"outside_limits: {error}"
             return Outcome("bad_goal"), result
@@ -554,7 +568,7 @@ class Bridge:
                 last = now
                 goal.publish_feedback(WalkAction.Feedback(gone=gone))
 
-        walk = Walk(velocity, unit, amount, self._loop.create_future(), tell)
+        walk = Walk(velocity, unit, amount, self._loop.create_future(), tell, gait)
         outcome = await self._play("walk", goal, walk)
         result.error_string, result.gone = outcome.text, walk.gone
         result.x, result.y, result.turn = walk.way

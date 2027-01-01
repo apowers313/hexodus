@@ -1,0 +1,63 @@
+#!/usr/bin/python3
+"""Stands in for GitHub's program gh: nobody can have a signature of GitHub for a release of a test.
+
+gh sign FILE [FIELD=VALUE]...   writes FILE.sigstore.json, as if our workflow had built FILE; or with other fields
+gh attestation verify FILE ...  answers as the real one does, which test_origin.py runs
+gh attestation trusted-root     prints the file `roots` that lies beside this program, or fails
+"""
+
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+
+def digest(file: str) -> str:
+    return hashlib.sha256(Path(file).read_bytes()).hexdigest()
+
+
+def sign(file: str, *fields: str) -> None:
+    listed = json.loads(Path(file).read_bytes())
+    name, ref = "https://github.com/apowers313/hexodus", f"refs/tags/v{listed['version']}"
+    given = {"sourceRepositoryURI": name, "sourceRepositoryIdentifier": "1518876204", "sourceRepositoryRef": ref}
+    given |= dict(field.split("=", 1) for field in fields)
+    name, ref = given["sourceRepositoryURI"], given["sourceRepositoryRef"]
+    made = {
+        "buildSignerURI": f"{name}/.github/workflows/release.yml@{ref}",
+        "sourceRepositoryDigest": "5f7a98c0" * 5,
+        "sourceRepositoryOwnerURI": name.rpartition("/")[0],
+        "runInvocationURI": f"{name}/actions/runs/49898843460/attempts/1",
+        "runnerEnvironment": "github-hosted",
+    }
+    Path(f"{file}.sigstore.json").write_text(json.dumps({"of": digest(file), "made": made | given}))
+
+
+def verify(file: str, *options: str) -> None:
+    assert options[-3:] == ("--deny-self-hosted-runners", "--format", "json"), options
+    asked = dict(zip(options[::2], options[1::2], strict=False))
+    assert json.loads(Path(asked["--custom-trusted-root"]).read_text())["tlogs"]
+    bundle = json.loads(Path(asked["--bundle"]).read_bytes())
+    made = bundle["made"]
+    right = (
+        bundle["of"] == digest(file)
+        and re.search(asked["--cert-identity-regex"], made["buildSignerURI"])
+        and made["sourceRepositoryOwnerURI"].lower() == f"https://github.com/{asked['--owner']}".lower()
+        and made["runnerEnvironment"] == "github-hosted"
+    )
+    if not right:
+        sys.exit('Error: verifying with issuer "sigstore.dev"')
+    seen = [{"type": "Tlog", "uri": "https://rekor.sigstore.dev", "timestamp": "2027-01-14T09:12:00Z"}]
+    print(json.dumps([{"verificationResult": {"signature": {"certificate": made}, "verifiedTimestamps": seen}}]))
+
+
+match sys.argv[1:]:
+    case ["sign", *rest]:
+        sign(*rest)
+    case ["attestation", "verify", *rest]:
+        verify(*rest)
+    case ["attestation", "trusted-root"]:
+        roots = Path(__file__).with_name("roots")
+        sys.exit("no network") if not roots.exists() else print(roots.read_text(), end="")
+    case _:
+        sys.exit(f"The stand-in for gh does not know {sys.argv[1:]}")

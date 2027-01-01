@@ -1,5 +1,5 @@
 #!/bin/sh
-# tools/setup [--sandbox]: fetches the tools of this project into .tools/ and .venv/. Needs curl, ar, tar and zstd, no root.
+# tools/setup [--sandbox]: fetches the tools of this project into .tools/, .venv/ and build/gh/. Needs curl, ar, tar and zstd, no root.
 # With --sandbox it also makes the Ubuntu 26.04 and ROS 2 sandbox of tools/sandbox/ (about 3 GB).
 # May be run again at any time.
 set -eu
@@ -55,6 +55,7 @@ if [ ! -f "$tools/vpx/lib/libvpx.a" ]; then
   cp -r "$tools/download/vpx/usr/include" "$tools/vpx/"
   cp "$tools/download/vpx/usr/lib/"*/libvpx.a "$tools/vpx/lib/"
 fi
+"$root/host/get-gh"
 cd "$root"
 "$tools/uvenv/bin/uv" sync --frozen --all-extras --python 3.14.11 --managed-python
 if [ "${1:-}" = "--sandbox" ]; then "$root/tools/sandbox/setup"; fi

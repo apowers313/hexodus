@@ -236,6 +236,15 @@ class LegInfo(Message):
     hip_at: Vector
 
 
+class GaitInfo(Message):
+    """A way to set the feet that a walk may ask for by name. Without a name the robot chooses by the speed."""
+
+    name: Code
+    title: str
+    text: str
+    max_speed: Vector  # a faster walk with this gait is slowed down to this
+
+
 class SensorInfo(Message):
     name: Code
     title: str
@@ -265,8 +274,9 @@ class RobotInfo(Message):
     board: str
     round_seconds: float
     max_speed: Maybe[Vector] = None
+    gaits: list[GaitInfo]
     max_tilt: float  # radians
-    lie_down_after: float  # seconds that it stands with nobody in control
+    lie_down_after: float  # seconds that it stands with nobody in control; what counts now
     battery: Maybe[BatteryLimits] = None
     joints: list[JointInfo]
     legs: list[LegInfo]
@@ -439,6 +449,12 @@ class SetBatteryWarning(Request):
     percent: Annotated[int, Field(ge=5, le=50)]
 
 
+class SetLieDownAfter(Request):
+    """POST settings/lie-down-after."""
+
+    seconds: Annotated[float, Field(ge=10, le=600)]
+
+
 class TiltCalibration(Request):
     acceleration: Vector  # mean at rest on level ground, m/s2
     turn: Vector  # mean at rest, rad/s
@@ -454,12 +470,12 @@ class SelfCheckServo(Message):
     joint: JointName
     title: str
     servo: Maybe[int] = None  # the number on the servo
-    result: Literal["good", "attention", "not_checked"]
+    result: Literal["not_checked", "in_progress", "good", "attention"]
     text: str  # what was found, and what to do
 
 
 class SelfCheck(Message):
-    """GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first."""
+    """GET self-check: how the check of the servos goes on, or what the last one found. All servos are always listed."""
 
     running: bool
     doing: str  # what the robot tries now

@@ -105,6 +105,14 @@ describe('sensors', () => {
     expect(near(own)).toBeUndefined();
     for (const p of things) expect(near([...own, p])).toEqual(p);
   });
+  it('knows how thick the parts of the real robot are', () => {
+    const { real } = JSON.parse(readFileSync('../tests/own_body.json', 'utf8')) as {
+      real: { moments: { angles: Record<string, number>; own: [number, number][] }[] };
+    };
+    expect(real.moments).toHaveLength(7);
+    for (const { angles, own } of real.moments)
+      expect(nearest({ points: own }, r.info.outline, 'lidar_link', r.shape, angles)).toBeUndefined();
+  });
   it('knows where a link is behind a joint that follows another', () => {
     const { follower } = JSON.parse(readFileSync('../tests/own_body.json', 'utf8')) as {
       follower: { urdf: string[]; angles: Record<string, number>; own: [number, number][]; things: [number, number][] };

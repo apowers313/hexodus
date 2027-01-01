@@ -1,6 +1,6 @@
 // Settings: what belongs to the whole robot, to signing in, and to this computer. The page shows limits and never changes one.
 import { type SubmitEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
-import type { CheckReport, SettingsReport, UpdateStatus, WifiList } from '../contract/http.ts';
+import type { CheckReport, Origin, SettingsReport, UpdateStatus, WifiList } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import { api, Refused } from '../robot/api.ts';
 import { deg, isDown, lost, numbered, sentence, tiltOf } from '../robot/words.ts';
@@ -10,6 +10,7 @@ import { Button, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
 import { type Look, look, setLook } from '../ui/look.ts';
 import { setSound, soundOn } from '../ui/sound.ts';
 import { Sign } from '../ui/signs.tsx';
+import { temps } from '../ui/temp.tsx';
 import { CheckServos } from './check-servos.tsx';
 import { Install } from './install.tsx';
 import { AboutStop } from './sign-in.tsx';
@@ -158,9 +159,9 @@ function Check() {
               <>
                 <span>{item.title}</span>
                 {item.ok === false && <Mark level={SERIOUS.has(item.name) ? 'warning' : 'caution'} />}
-                {item.ok !== false && <span>{item.text.replace(/\.$/, '')}</span>}
+                {item.ok !== false && <span>{temps(item.text.replace(/\.$/, ''))}</span>}
                 {item.ok === true && <Sign name="check" />}
-                {item.ok === false && <span className="hint">{`${item.text} ${item.fix ?? ''}`}</span>}
+                {item.ok === false && <span className="hint">{temps(`${item.text} ${item.fix ?? ''}`)}</span>}
               </>
             );
             return link ? (
@@ -262,7 +263,7 @@ function Rules() {
   const b = info.battery;
   const rule = (when: string, does: string) => (
     <div className="line" key={when}>
-      <span>{when}</span>
+      <span>{temps(when)}</span>
       <span>{does}</span>
     </div>
   );
@@ -287,8 +288,8 @@ function Rules() {
       </div>
       <h2>Limits</h2>
       <p>
-        These, and the time before it lies down, are set in the robot's settings file: see Robot settings. Limits can be
-        made tighter there, never looser.
+        These are set in the robot's settings file: see Robot settings. Limits can be made tighter there, never looser.
+        The time before it lies down is set on the page Robot settings.
       </p>
       <div className="lines">
         {speed && <Row label="Top walking speed">{speed[0].toFixed(2)} m/s</Row>}
@@ -312,7 +313,7 @@ function Rules() {
 // ---------------------------------------------------------------- the robot's settings, to read
 
 const askSettings = () => api.settings();
-/** The one setting of the robot that is changed here: it warns, and limits nothing. */
+/** It warns, and limits nothing. */
 function BatteryWarning({ now, next, saved }: { now: number; next: number; saved: () => void }) {
   const app = useApp();
   const [text, setText] = useState<string>();
@@ -369,6 +370,56 @@ function BatteryWarning({ now, next, saved }: { now: number; next: number; saved
     </form>
   );
 }
+/** Counts at once: neither the programs nor the robot start again. */
+function LieDownAfter() {
+  const { info, setLieDownAfter } = useApp();
+  const [text, setText] = useState<string>();
+  const [told, setTold] = useState<{ text: string; ok: boolean }>();
+  const save = (e: SubmitEvent) => {
+    e.preventDefault();
+    const seconds = Number(text ?? info.lie_down_after);
+    if (!(seconds >= 10 && seconds <= 600)) {
+      setTold({ text: 'Enter a number from 10 to 600.', ok: false });
+      return;
+    }
+    setLieDownAfter(seconds).then(
+      () => {
+        setText(undefined);
+        setTold({ text: `Saved. The robot now lies down after ${seconds} s.`, ok: true });
+      },
+      (error: unknown) => setTold({ text: said(error), ok: false }),
+    );
+  };
+  return (
+    <form onSubmit={save} noValidate>
+      <label>
+        Lie down when nobody is in control for (seconds)
+        <input
+          type="number"
+          min={10}
+          max={600}
+          inputMode="decimal"
+          value={text ?? String(info.lie_down_after)}
+          aria-describedby="alone-rule"
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      <p id="alone-rule">
+        10 to 600. The motors get warm while the robot stands. It plays a few notes 2 seconds before it lies down.
+      </p>
+      {told && (
+        <p className={told.ok ? undefined : 'err'} role={told.ok ? 'status' : 'alert'}>
+          {told.text}
+        </p>
+      )}
+      <div className="two">
+        <Button submit look="main">
+          Save
+        </Button>
+      </div>
+    </form>
+  );
+}
 function RobotSettings() {
   const [report, again, wrong] = useAsked<SettingsReport>(askSettings);
   const [changed, setChanged] = useState<'all' | 'changed'>('all');
@@ -399,6 +450,7 @@ function RobotSettings() {
       {report && info.battery?.warning !== undefined && (
         <BatteryWarning now={info.battery.warning} next={report.battery_warning} saved={again} />
       )}
+      <LieDownAfter />
       <details>
         <summary>All settings in the robot's settings file</summary>
         <p>They are changed in the file /etc/rospider/robot.toml on the robot. Restart the programs after a change.</p>
@@ -445,6 +497,13 @@ function RobotSettings() {
 
 const STEP = { fetching: 20, checking: 45, starting: 70, on_trial: 90 };
 const askUpdate = () => api.update();
+/** Who built a release, in one plain line. */
+const from = (origin: Origin | undefined) => {
+  if (!origin) return 'Not recorded';
+  const day = origin.time ? `, ${origin.time.slice(0, 10)}` : '';
+  if (!origin.signed) return `Not signed. Put on by ${origin.by ?? 'somebody'}${day}`;
+  return `Signed. Built by GitHub from ${origin.repository}, commit ${origin.commit?.slice(0, 7)}${day}`;
+};
 function Update() {
   const app = useApp();
   const { live, confirm } = app;
@@ -542,7 +601,9 @@ function Update() {
         <h1>Version {newest.version} is available</h1>
         {newest.notes && <p>{newest.notes}</p>}
         <div className="lines">
+          <Row label="From">{from(newest.origin)}</Row>
           <Row label="Runs now">{running}</Row>
+          <Row label="From">{from(status.origin)}</Row>
         </div>
         {newest.host > status.host ? (
           <p>Run the host script first. The guide says how.</p>
@@ -566,6 +627,9 @@ function Update() {
       ) : (
         <p>{found ? 'No newer version.' : 'This version runs now.'}</p>
       )}
+      <div className="lines">
+        <Row label="From">{from(status.origin)}</Row>
+      </div>
       <div className="two">
         {lookButton}
         {goBack}

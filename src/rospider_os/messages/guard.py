@@ -65,6 +65,12 @@ class Walked(Request):
     done: bool  # it is over, and the feet are at rest
 
 
+class Walking(Request):
+    """The walk that goes on, as the gait does it."""
+
+    velocity: Vector  # it walks up to this: the accepted speed, or less where the legs cannot do it
+
+
 # ---------------------------------------------------------------- to the guard
 
 
@@ -129,6 +135,7 @@ class Wish(Command):
     until: Maybe[Until] = None  # left out: walk as long as wishes come
     # One leg alone, its three joints, while the others stand. Only as long as every wish names it; then it steps back
     leg: Maybe[LegAngles] = None
+    gait: Maybe[JointName] = None  # one of those in GET robot, for this walk; left out: the robot chooses by the speed
 
 
 class Stand(Command):
@@ -190,6 +197,13 @@ class TryChime(Command):
     notes: Annotated[list[tuple[NoteBegin, Hertz, NoteSeconds]], Field(min_length=1, max_length=32)]
 
 
+class LieDownAfter(Command):
+    """The shared connection of the web program only: the owner set this on the page. It counts until the guard ends."""
+
+    t: Literal["lie_down_after"]
+    seconds: Annotated[float, Field(ge=10, le=600)]  # that the robot stands with nobody in control
+
+
 class Lock(Command):
     t: Literal["lock"]
 
@@ -213,6 +227,7 @@ class Plan(Request):
     done: bool
     gripped: bool = False
     walked: Maybe[Walked] = None
+    walking: Maybe[Walking] = None
 
 
 # ---------------------------------------------------------------- from the guard
@@ -298,6 +313,7 @@ class WishInForce(Message):
     within: float
     until: Maybe[Until] = None
     leg: Maybe[LegAngles] = None
+    gait: Maybe[JointName] = None  # left out: the robot chooses
 
 
 class State(GuardMessage):
@@ -321,6 +337,7 @@ class State(GuardMessage):
     wish: Maybe[WishInForce] = None
     moved: Vector
     walked: Maybe[Walked] = None  # the last walk with an `until`
+    walking: Maybe[Walking] = None  # while it walks. An own gait may leave it out
     gripped: bool
     commanded: Measured
     measured: Measured
@@ -416,7 +433,8 @@ WebCommand = Annotated[
     | ClearStop
     | WebStop
     | Show
-    | TryChime,
+    | TryChime
+    | LieDownAfter,
     Field(discriminator="t"),
 ]
 WatchCommand = Annotated[Hello | Stop, Field(discriminator="t")]

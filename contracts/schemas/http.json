@@ -473,6 +473,49 @@
    "title": "ErrorDetail",
    "type": "object"
   },
+  "GaitInfo": {
+   "description": "A way to set the feet that a walk may ask for by name. Without a name the robot chooses by the speed.",
+   "properties": {
+    "name": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Name",
+     "type": "string"
+    },
+    "title": {
+     "title": "Title",
+     "type": "string"
+    },
+    "text": {
+     "title": "Text",
+     "type": "string"
+    },
+    "max_speed": {
+     "maxItems": 3,
+     "minItems": 3,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "title": "Max Speed",
+     "type": "array"
+    }
+   },
+   "required": [
+    "name",
+    "title",
+    "text",
+    "max_speed"
+   ],
+   "title": "GaitInfo",
+   "type": "object"
+  },
   "Gamepad": {
    "description": "Shown, never obeyed (section 10.1).",
    "properties": {
@@ -586,7 +629,7 @@
    "description": "POST update/install.",
    "properties": {
     "version": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Version",
      "type": "string"
     }
@@ -734,7 +777,7 @@
      "type": "boolean"
     },
     "version": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Version",
      "type": "string"
     },
@@ -1221,6 +1264,9 @@
     "host": {
      "title": "Host",
      "type": "integer"
+    },
+    "origin": {
+     "$ref": "#/$defs/Origin"
     }
    },
    "required": [
@@ -1228,6 +1274,40 @@
     "host"
    ],
    "title": "Newest",
+   "type": "object"
+  },
+  "Origin": {
+   "description": "Who built a release. Signed: by GitHub, and the robot has checked it. Else: who put it on the robot.",
+   "properties": {
+    "signed": {
+     "title": "Signed",
+     "type": "boolean"
+    },
+    "repository": {
+     "title": "Repository",
+     "type": "string"
+    },
+    "commit": {
+     "title": "Commit",
+     "type": "string"
+    },
+    "run": {
+     "title": "Run",
+     "type": "string"
+    },
+    "by": {
+     "title": "By",
+     "type": "string"
+    },
+    "time": {
+     "title": "Time",
+     "type": "string"
+    }
+   },
+   "required": [
+    "signed"
+   ],
+   "title": "Origin",
    "type": "object"
   },
   "Party": {
@@ -1358,7 +1438,7 @@
      "type": "string"
     },
     "release": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Release",
      "type": "string"
     },
@@ -1393,6 +1473,13 @@
       }
      ],
      "title": "Max Speed",
+     "type": "array"
+    },
+    "gaits": {
+     "items": {
+      "$ref": "#/$defs/GaitInfo"
+     },
+     "title": "Gaits",
      "type": "array"
     },
     "max_tilt": {
@@ -1548,6 +1635,7 @@
     "interface",
     "board",
     "round_seconds",
+    "gaits",
     "max_tilt",
     "lie_down_after",
     "joints",
@@ -1564,7 +1652,7 @@
    "type": "object"
   },
   "SelfCheck": {
-   "description": "GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first.",
+   "description": "GET self-check: how the check of the servos goes on, or what the last one found. All servos are always listed.",
    "properties": {
     "running": {
      "title": "Running",
@@ -1635,9 +1723,10 @@
     },
     "result": {
      "enum": [
+      "not_checked",
+      "in_progress",
       "good",
-      "attention",
-      "not_checked"
+      "attention"
      ],
      "title": "Result",
      "type": "string"
@@ -1805,6 +1894,23 @@
     "chime"
    ],
    "title": "SetChime",
+   "type": "object"
+  },
+  "SetLieDownAfter": {
+   "additionalProperties": false,
+   "description": "POST settings/lie-down-after.",
+   "properties": {
+    "seconds": {
+     "maximum": 600,
+     "minimum": 10,
+     "title": "Seconds",
+     "type": "number"
+    }
+   },
+   "required": [
+    "seconds"
+   ],
+   "title": "SetLieDownAfter",
    "type": "object"
   },
   "SetUp": {
@@ -2150,6 +2256,9 @@
     },
     "walked": {
      "$ref": "#/$defs/Walked"
+    },
+    "walking": {
+     "$ref": "#/$defs/Walking"
     },
     "gripped": {
      "title": "Gripped",
@@ -2537,22 +2646,29 @@
      "type": "boolean"
     },
     "running": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Running",
      "type": "string"
     },
+    "origin": {
+     "$ref": "#/$defs/Origin"
+    },
     "good": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Good",
      "type": "string"
     },
     "previous": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Previous",
      "type": "string"
     },
+    "previous_origin": {
+     "$ref": "#/$defs/Origin",
+     "title": "Previous Origin"
+    },
     "trial": {
-     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+     "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
      "title": "Trial",
      "type": "string"
     },
@@ -2704,6 +2820,34 @@
    "title": "Walked",
    "type": "object"
   },
+  "Walking": {
+   "additionalProperties": false,
+   "description": "The walk that goes on, as the gait does it.",
+   "properties": {
+    "velocity": {
+     "maxItems": 3,
+     "minItems": 3,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "title": "Velocity",
+     "type": "array"
+    }
+   },
+   "required": [
+    "velocity"
+   ],
+   "title": "Walking",
+   "type": "object"
+  },
   "Warn": {
    "properties": {
     "code": {
@@ -2832,6 +2976,11 @@
      "title": "Leg",
      "type": "object",
      "additionalProperties": false
+    },
+    "gait": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Gait",
+     "type": "string"
     }
    },
    "required": [

@@ -528,6 +528,67 @@ def test_the_page_before_the_warning_holds_only_its_own_script():
     assert "<script>x" not in bytes(first_setup.before_warning("<script>x", "https://a").body).decode()
 
 
+MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+CHROMIUM = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+)
+PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+STEPS = {
+    "chrome": "Proceed to robot-7f3a.local",
+    "edge": "Continue to robot-7f3a.local",
+    "firefox": "Accept the Risk and Continue",
+    "safari": "visit this website",
+}
+
+
+@pytest.mark.parametrize(
+    ("browser", "told"),
+    [
+        (CHROMIUM, {"chrome"}),
+        (f"{CHROMIUM} Edg/143.0.0.0", {"edge"}),
+        ("Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0", {"firefox"}),
+        (f"{MAC}AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15", {"safari"}),  # an iPad, too
+        (f"{PHONE}Version/26.1 Mobile/15E148 Safari/604.1", {"safari"}),
+        (f"{PHONE}CriOS/143.0.0.0 Mobile/15E148 Safari/604.1", set(STEPS)),  # Safari inside, with a warning of its own
+        (f"{CHROMIUM} OPR/125.0.0.0", set(STEPS)),
+        ("curl/8.18", set(STEPS)),
+        ("", set(STEPS)),
+    ],
+)
+async def test_the_page_before_the_warning_tells_the_steps_of_this_browser(browser: str, told: set[str]) -> None:
+    app = first_setup.without_https("robot-7f3a", "https://robot-7f3a.local")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://robot-7f3a.local") as client:
+        page = (await client.get("/", headers={"User-Agent": browser})).text
+    assert {name for name, step in STEPS.items() if step in page} == told
+
+
+async def test_the_page_before_the_warning_offers_the_number_to_who_came_by_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On the owner's Mac the name opened this page, and hung with https; the number worked."""
+    monkeypatch.setattr(first_setup, "addresses", lambda: {"usb0": "192.168.7.1", "wlan0": "192.0.2.7"})
+
+    def interface_has(interface: str, address: str) -> bool:
+        return interface == "wlan0" and address in ("192.0.2.7", "fe80::7%wlan0")
+
+    monkeypatch.setattr(first_setup, "interface_has", interface_has)
+    app = first_setup.without_https("robot-7f3a", "https://robot-7f3a.local")
+
+    async def page(asked: str, arrived: str) -> str:
+        async def on_robot(scope: Any, receive: Any, send: Any) -> None:
+            await app(scope | {"server": (arrived, 8080)}, receive, send)
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(on_robot), base_url="http://x") as client:
+            return (await client.get("/", headers={"Host": asked})).text
+
+    for arrived in ("192.0.2.7", "fe80::7%wlan0"):
+        text = await page("robot-7f3a.local", arrived)
+        assert '<a href="https://robot-7f3a.local/">Continue</a>' in text
+        assert 'href="https://192.0.2.7/"' in text
+        assert "192.168.7.1" not in text  # that network is another one
+    assert "does not open" not in await page("192.0.2.7", "192.0.2.7")
+
+
 @pytest.mark.parametrize(
     ("asked", "arrived", "there"),
     [

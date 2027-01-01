@@ -106,7 +106,7 @@ during all of them.
 | The robot's own button | Stops the robot. It is small and out of reach on a robot that moves. A stop made with it is cleared like any other | "Stopped at the robot" |
 | Lie down | Sounds unless a page asked, lowers the belly, rests the arm, lets go. From whatever is in control, or the robot itself; from any page when nothing is in control or after a Stop, which stays in force | Section 11.1 |
 | Turn off motors | All motors, or those of one leg or the arm, let go at once; with all of them the robot drops. From a signed-in page only, after a confirmation, when the robot is stopped, at rest and level. Not a program or the assistant. The robot never chooses it while it stands | The banner after Stop |
-| Lost client | A command is valid for 0.5 s. Then the robot stands still with all feet down, control ends, nothing is latched. While it stands, control also ends after 3 s without any message, when its page is hidden, and 5 minutes after its last command. The page sends a small message ten times a second to hold control while the robot stands; while the robot stands up, 0.5 s without it halts the robot where it is. A returning client gets nothing back | Section 12.1 |
+| Lost client | A command is valid for 0.5 s. Then the robot stands still with all feet down, and nothing is latched. A program loses control at once, a page after 3 s without any message: after a shorter gap its next press moves the robot again. While the robot stands, control also ends after 3 s without any message, when its page is hidden, and 5 minutes after its last command. The page sends a small message ten times a second to hold control while the robot stands; while the robot stands up, 0.5 s without it halts the robot where it is. Nothing moves again by itself | Section 12.1 |
 | Nothing in control | Motors on with nothing in control for 60 s (the owner can set 10 to 600), and no Stop from a page: a sound 2 s ahead, then lie down | A countdown on every page |
 | Taking control | A page takes free control as part of standing up, "Keep standing" and "Clear stop", and may take it from anything else; the robot stands still first. Every client sees what is in control, since when, and why the last one lost it. The requirements ask that every page shows a change within 1 s | Sections 11.4 and 12.5 |
 | Allowing motion | Holding control moves nothing by itself; a separate request (`arm`) allows motion. It reads all joints first and is refused, with the joint named, if one does not answer | The page never shows this word. It sends the request together with taking control when the robot stands, and with standing up when it lies (judgment). If it was refused when control was taken, for example because the connection was held up, the next press on a control that moves the robot sends it again: once for each press, never by itself, and not while a motor is off. The press then moves the robot, or a note says why not. "On a stand" travels with it (section 11.7) |
@@ -359,7 +359,7 @@ sunlight are tests by name.
 | 7 | One control right or two | One for walking and one for arm and gripper; or one | One, held whole |
 | 8 | A lock switch on motion controls besides control itself | Both | No lock switch. Control comes with standing up (principle 6) |
 | 9 | A "click to start, click to stop" mode | Offer it for people who cannot hold; or never offer it | Not offered for walking or for any motion without an end of its own. Steps, a bounded run of steps, and one click for the stored positions and the gripper serve a person who cannot hold. Reasons: in the Stretch interface a click-to-start command overrode the robot's contact protection, and most errors in the study came in the continuous modes |
-| 10 | Limit the speed when the link is weak | Yes, from 150 to 200 ms; but the 170 ms figure is from a simulated car, and at a walking speed of 48 mm/s, 200 ms is 10 mm of travel | Show the delay when it is not normal. No speed limit from delay. Moving while pressed switches off only when commands would arrive older than 0.5 s, because the robot discards those anyway |
+| 10 | Limit the speed when the link is weak | Yes, from 150 to 200 ms; but the 170 ms figure is from a simulated car, and at a walking speed of 48 mm/s, 200 ms is 10 mm of travel | Show the delay when it is not normal. No speed limit from delay. Moving while pressed ends only when nothing came for 0.5 s, or when answers usually take longer, because the robot discards commands of that age anyway |
 | 11 | Is an on-screen stick a poor input | The worst of four in one phone game study from 2013 with 12 players | Unproven. Buttons, keys and dragging on the lidar picture are all offered |
 | 12 | Click a goal and let the robot walk there | Common in other products; but the numbers cited are for steering along a drawn arc, which needs no planner | Dragging to steer now. Click-to-go waits until obstacle avoidance exists |
 | 13 | Arm: goals or joints first | Pick a goal in the picture (6.2 against 3.1 to 3.7 objects grasped); or named poses, then joints | Named positions, the hand (out, in, up, down) and single joints. Goal picking needs a motion planner |
@@ -562,7 +562,7 @@ dialog or sheet covers it.
 | Robot name | always | "robot-7f3a" | Robot details |
 | State | always | shape and word: "Standing"; section 11.2 | its explanation |
 | Who is in control | only when it is not this computer | mark and "Laptop", "Program gait-test" or "Assistant" | its explanation |
-| Connection | always | signal mark; the delay as a number only from 200 ms: "420 ms", amber | its explanation |
+| Connection | always | signal mark; the delay as a number only when it hampers driving, section 11.5: "420 ms", amber | its explanation |
 | Battery | always | meter and "43%"; volts while no percentage is known | its explanation, with the volts |
 | Wi-Fi | while the robot uses it; not on a window under 480 wide | arcs, one to four; no text | its explanation, with name and dBm |
 | Tilt | while it is known; not in the bar of two lines | small level and "2 deg" | its explanation, with both directions |
@@ -591,7 +591,7 @@ Rules:
 - **Every press sends Stop**, also while the robot is stopped, while the page is offline and while
   an earlier press is unconfirmed. Sending it twice is harmless. If the stop banner is closed, the
   press also opens it.
-- It acts on press, not on release. Moving the mouse from an arrow to Stop lets go of the arrow, so
+- It acts on press, not on release, whatever other fingers do meanwhile: hold a control, rest or scroll. Moving the mouse from an arrow to Stop lets go of the arrow, so
   the walk has ended before the press; Esc is the shorter way. A press makes the page stop sending
   every motion command and the message that holds control at
   once, so that the robot's silence rule is a second road to the same stop.
@@ -629,6 +629,9 @@ that people do not learn to ignore the place. It shows one thing, the highest of
   chevron that points down when closed and up when open. It opens by itself on the page that
   pressed Stop, and on every page when the robot stopped itself: somebody has to do something then.
   A fault's banner opens the part it is about.
+- **While the robot is stopped the way on is never hidden.** With its details closed, by a click, by going to another
+  screen or by loading the page again, the banner has "Clear stop" on its line. Where the stop cannot be cleared yet, or
+  the robot has to lie down first, the details stay open and say what to do.
 - While the robot stands up or lies down, only a Warning has a banner. Overheated or with an empty
   battery the robot lies down by itself, and the reason stays in sight. If it is stopped on the way,
   the reason and "Let the robot lie down." stand in the banner of the stop.
@@ -709,8 +712,10 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
   lies down each knee is above the leg's second servo. Buttons would also move under the mouse.
 - The arm is one part here, in the pose it is carried in: from above two of its servos lie exactly over
   each other. Its servos are drawn from the side, on its own screen. The camera hangs over it, and a click there opens the camera.
-- **"Temperatures" above the drawing** shows every servo in the color of its temperature, from blue (20 C)
-  over yellow to red (80 C), with the number beside it. The arm lies below the body as a row of its servos.
+- **Every temperature stands on a patch of its color**, on every screen and in every sentence: from blue (20 C or colder)
+  over nearly white (50 C) to red (80 C or hotter), the same for a servo and for the computer. Limits are marks and signs,
+  never the color. Lines over time and bars have the color of their value.
+- **"Temperatures" above the drawing** shows every servo in the color of its temperature, with the number beside it. The arm lies below the body as a row of its servos.
   From the first limit on, the number stands on the yellow diamond of a Caution, from the second on the red
   triangle of a Warning, so nobody has to tell colors apart. "?" with a dashed outline means that there is no
   fresh value. The scale below has both pairs of limits marked and says what happens there. The choice
@@ -718,7 +723,10 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 - **"Model" above the drawing** shows the robot in three dimensions, for the question that the flat drawing
   leaves open: how does it stand or lie just now? It is a third way to show the same body, so it stands beside
   the other two and not in the navigation. The page always begins with the drawing.
-  - It is made from the boxes, cylinders and spheres of `robot.urdf` and moves by the *measured* angles. The
+  - It shows every visible part in its true size and place, from the `model.json` of the robot: sheets, boards, camera, lidar, gripper,
+    and each servo as a part of its own, darker than the metal around it. A click on a servo opens that servo, also where it is screwed
+    to the link before the one that it turns. A robot without that file is drawn from the boxes, cylinders and spheres of `robot.urdf`.
+  - It moves by the *measured* angles. The
     body leans as the tilt sensor says. The floor lies level under the lowest part; one square is 5 cm.
   - A part is striped when a joint between it and the body is only ordered to be there: not measured, or
     not for 1.8 s. When the order is not known either, the part is left out. A line below names the servos.
@@ -735,13 +743,13 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
 | The robot | The card |
 |---|---|
 | motors off | "Hold to stand up" |
+| legs or arm out of place, because somebody moved them or standing up was stopped halfway | "Its legs or arm are out of place. It first raises and folds its arm and draws in its legs, then it stands up.", "Hold to stand up" |
 | standing | "Drive" and "Hold to lie down" |
-| motors on, neither standing nor moving, as after a stop while it stood up | "Lie down first, then stand up.", "Hold to lie down" |
+| motors on, neither standing nor moving, as after a stop while it stood up | "Hold to stand up", "Hold to lie down" |
 | standing, this page not in control, over a connection too slow to drive | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router.", "Hold to lie down" |
 | another computer moves it | "Laptop is driving", "Take control" |
 | the assistant is in control | "Assistant is in control until 14:30", "Take control" |
-| stopped, banner closed | "Clear stop" |
-| stopped, banner open; no connection | no card: the banner has the actions |
+| stopped; no connection | no card: the banner has the actions |
 
 - **The parts list** has one value a row and no "OK": Legs "58 C" (the warmest servo), Arm "Rest",
   Camera "11 fps", Lidar "0.42 m ahead", Tilt "2 deg", Battery "43%, 11.4 V", Computer "61 C", Network
@@ -827,7 +835,7 @@ its button; on another screen it says where the button is. "All keys", or "?", s
   second) and is checked before it begins; where the straight way is barred the arm goes over its raised position. It is
   checked again on the way, and ends short of what has come nearer, such as the floor when the body is lowered.
 - **Everything ends** with: STOP, a right click, a key with Ctrl, Cmd or Alt, another window in front, a hidden page, another screen,
-  a changed window size, a lost or slow connection, lost control. No release is needed for that, and nothing goes on by itself
+  a phone that is turned (not a mere change of the window's height), an explanation or list that opens over the screen, a lost or slow connection, lost control. No release is needed for that, and nothing goes on by itself
   afterward. The next press of a key works at once: the keys stay on. "Keys" is a switch for those who want none.
 - **Space is STOP** while the robot moves or has moved within the last second, and whenever somebody else is in control. Else it does nothing. It never presses a
   button that moves the robot; Enter does. A click with the mouse leaves the keyboard on no button, and the page itself
@@ -1225,6 +1233,13 @@ PASSWORD AND ACCESS
 - A program that declares values of its own gets them listed under Programs, built from what it
   declares (name, description, range, read-only).
 - "About Stop" holds the text of the page "Before the first use" (section 9.13).
+- **Check servos** lists all servos from the start, leg by leg and then the arm, each at a place that never changes. Beside each stands
+  one of four words, which changes live: "Not checked", "In progress", "Passed", "Failed". The three servos of a leg are in progress
+  together, because the foot that feels for the floor tries them all. A failed one says below what was found and what to do. Before
+  the start it says what will move; while it runs, one line: "Now: Elbow. About 2.5 minutes left." No progress bar: it told nothing
+  (the owner, on the first real robot). Voltage and the height of the feet are compared at the end, so a servo that passed can still fail then.
+  Before the start it also says that this page must stay in front. Behind another tab the robot pauses, "Now: Paused until this page is
+  in front again", and goes on when the page is back within a minute.
 
 ### 9.13 First use
 
@@ -1449,9 +1464,9 @@ values.
 | Shown as | Shape | The robot | What can be done |
 |---|---|---|---|
 | "Motors off" | open ring | on its belly; all servos released; joints move freely | Hold to stand up |
-| "Standing up...", "Lying down..." | arrowhead | carrying out a stored motion. Lying down runs to its end; standing up halts when the page is gone | Stop |
+| "Folding legs...", "Standing up...", "Lying down..." | arrowhead | carrying out a stored motion. Lying down runs to its end; folding before standing up and standing up itself halt when the page is gone | Stop |
 | "Standing" | filled dot | motors on, no motion | move it; Hold to lie down |
-| "Motors on" | filled dot | motors on, but not standing, as after a Stop while it stood up | Hold to lie down |
+| "Motors on" | filled dot | motors on, but not standing, as after a Stop while it stood up | Hold to stand up; Hold to lie down |
 | "Walking forward", "Turning left", "Moving the arm" | arrowhead | carrying out a command | let go; Cancel a run of steps; Stop |
 | "Sending stop...", "Stopping..." | spinner | not confirmed yet; coming to rest | wait a moment |
 | "Stopped" | eight-sided sign | motors as they were; every motion refused | the banner, section 11.3 |
@@ -1518,14 +1533,18 @@ computer or program can move the robot at a time. Stop works from all of them."
 ### 11.5 The connection
 
 The number is the time for a message to reach the robot and come back, measured twice a second;
-the worst of the last 5 s is shown. The robot judges a command by the same round trip: it
+the middle one of the last 5 s is shown. A Wi-Fi sends a message again now and then, and that one
+is late by 200 ms or more: a single late answer says nothing about the connection. Time in which the
+browser itself was busy is not counted. The robot judges a command by the same round trip: it
 discards one that answers a state message older than half a second.
 
 | Meaning (starting values) | Bar | Banner |
 |---|---|---|
-| answers within 200 ms | signal mark | none |
-| 200 ms or more, or one answer in five is missing over 5 s | "420 ms", amber | "Weak connection. Move closer to the robot or your Wi-Fi router." |
-| over 500 ms: the robot would discard every command as too old | "620 ms", amber | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router." The controls are dimmed |
+| answers usually within 300 ms | signal mark | none |
+| nothing came for half a second, while something was pressed | signal mark | none. A note: "The robot paused: for a moment it heard nothing from this page. Press again." |
+| silent for half a second twice within 30 s | signal mark, amber | "Connection keeps breaking off. Move closer to the robot or your Wi-Fi router." |
+| usually 300 ms or more | "420 ms", amber | "Weak connection. Move closer to the robot or your Wi-Fi router." |
+| usually over 500 ms: the robot would discard every command as too old | "620 ms", amber | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router." The controls are dimmed |
 | no answer for 1 s | "No connection"; "Reconnecting..." while trying | "Connection lost", section 11.7 |
 
 A step is sent by the page like any other command today, so it fails on the same weak connection.
@@ -1653,14 +1672,15 @@ Times and thresholds are the stack's where it gives one, and starting values oth
 
 | Since the last valid command from the page in control | The robot | That page | The owner's other pages |
 |---|---|---|---|
-| 0.5 s | stands still, sets its feet down, holds; control ends; nothing has to be cleared | may not know yet | "Standing", then "Lying down in 60 s" with "Keep standing" |
-| 1 s | -- | "Connection lost" with its banner, section 11.7; everything behind the banner is dimmed; STOP stays | -- |
+| 0.5 s | stands still, sets its feet down, holds; nothing has to be cleared. The page keeps control | "The robot paused", section 11.5. The next press moves the robot again | "Standing" |
+| 1 s | -- | "Connection lost" with its banner, section 11.7; everything behind the banner is dimmed; STOP stays. When messages come again within 3 s, all is as before | -- |
+| 3 s | control ends | opens a new connection | "Lying down in 60 s" with "Keep standing" |
 | 60 s with nothing in control | sounds, 2 s later lies down, motors off | the same | "Lying down...", then "Motors off" |
 | the connection returns | nothing | "Reconnected"; nothing is replayed. An unconfirmed Stop is sent again | -- |
 
-- A gap shorter than a second can end control without the page noticing. The arrows then give way to
-  "Hold to lie down", and the banner offers "Keep standing".
-- The page stops sending and tries again after 1 s, then with growing waits up to 15 s; "Retry" tries
+- A new press is needed after every pause: a robot that walks on by itself when the network is back
+  would surprise whoever has gone near it meanwhile.
+- The page tries again after 3 s without any message, or 1 s after the connection was closed, then with growing waits up to 15 s; "Retry" tries
   at once. If the network is back but the connection will not open, the page first fetches one small
   file from the robot and reloads itself only if that arrives, once at most. One Safari bug report
   describes such a hang; it is unconfirmed, so this is a guard, not a known need.
@@ -1681,13 +1701,16 @@ Times and thresholds are the stack's where it gives one, and starting values oth
 
 ### 12.2 Lag
 
-- The delay is always measured; its number appears in the bar from 200 ms, with one Caution. No
-  speed limit follows from delay.
-- Over 500 ms the robot discards every command as too old, so the controls are dimmed.
+- The delay is always measured; its number appears in the bar when it hampers driving (section
+  11.5), with one Caution. No speed limit follows from delay.
+- When answers usually take over 500 ms the robot discards every command as too old, so the controls are dimmed.
 - Only the newest command ever waits to be sent. Nothing queues, so nothing bursts out when the
   delay clears (Valetudo's pattern).
 - The path the present command will produce is drawn on the camera picture and on the lidar
-  picture. With a long delay, drawing the path cut task time in one study; a display of the
+  picture, to scale: where the robot will be 3 s from now, at the speed that it says it walks at, or at the end of the steps
+  it was told. At its end stands the outline of the robot, so that turning in place shows too. On the lidar picture one label says what the line
+  is: "Next 3 s: 0.22 m, turn 43 deg", and over a button "One step: 0.04 m". Nothing is drawn while the robot stands. It is
+  worked out in `page/src/robot/way.ts`, without drawing; feet that slip are not in it. With a long delay, drawing the path cut task time in one study; a display of the
   network state alone did nothing (abstract only).
 - A picture older than 1 s is shown as paused, with its age.
 - A lidar is called silent only when the robot says that it sends nothing, for more than 2 s. A gap in the
@@ -1768,7 +1791,7 @@ state and is never shown as an empty battery.
   off the motors, move the arm, change anything, or give itself control.
 - It moves the robot only while at least one signed-in page is visible on some computer. Visible, not
   focused: a click into a terminal beside the page changes nothing. Three seconds after the last one
-  is gone the permission ends. A visible page keeps its screen awake as long as the permission lasts.
+  is gone the permission ends. A visible page keeps its screen awake as long as the permission lasts, and while it is in control.
 - When the time ends the robot stands still with nothing in control: "Lying down in 60 s" with "Keep
   standing".
 

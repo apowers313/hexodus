@@ -2,6 +2,7 @@
 import { expect, type Page } from '@playwright/test';
 import { holdMouse, plays } from '../browser/setup.ts';
 import type { LiveOut } from '../src/contract/live.out.ts';
+import { wifi } from '../browser/wifi.ts';
 import { atRobot, button, goTo, lie, PAGE_ADDRESS, PAGE_PASSWORD, stand, state, test } from './hands.ts';
 
 test('walks, and does not go on without camera or lidar', async ({ page }) => {
@@ -28,6 +29,39 @@ test('walks, and does not go on without camera or lidar', async ({ page }) => {
   await page.mouse.up();
   await atRobot('clear lidar-silent');
   await lie(page);
+});
+
+test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({ page }) => {
+  const air = await wifi(PAGE_ADDRESS);
+  await page.goto(air.address); // the same computer at another port: it stays signed in
+  await button(page, 'Continue').click();
+  await goTo(page, 'Drive');
+  await stand(page);
+  await expect(page.locator('.cam img')).toBeVisible();
+  const busy = (ms: number) =>
+    page.evaluate((time) => {
+      const end = performance.now() + time;
+      while (performance.now() < end);
+    }, ms);
+  // on a computer with much to do a gap of its own may come in between: then, too, one more press goes on
+  const walks = () =>
+    expect(async () => {
+      await page.keyboard.up('w');
+      await page.keyboard.down('w');
+      await expect(state(page)).toContainText('Walking forward', { timeout: 5000 });
+    }).toPass();
+  for (const happens of [() => air.gap(700), () => air.gap(1300), () => busy(700)]) {
+    await walks();
+    await happens();
+    await expect(state(page)).toHaveText('Standing'); // with the key still down
+    await expect(page.locator('.toast')).toContainText('Press again');
+    await expect(button(page, 'Walk forward')).toBeVisible();
+    await walks();
+    await page.keyboard.up('w');
+    await expect(state(page)).toHaveText('Standing');
+  }
+  await lie(page);
+  air.close();
 });
 
 test('Stop wins over clearing the stop before it', async ({ page }) => {

@@ -9,15 +9,16 @@ import {
   useState,
 } from 'react';
 import type { RobotInfo } from '../contract/http.ts';
-import type { Path } from '../robot/live.ts';
 import { chain } from '../robot/hand.ts';
 import { measured } from '../robot/moves.ts';
 import { fromAbove } from '../robot/drawing.ts';
 import { depthAt, type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
 import { inward, place, type Shape, type Vec } from '../robot/shape.ts';
+import { type Place, placesOf, type Way } from '../robot/way.ts';
 import { blind, whyNothing } from '../robot/words.ts';
 import { type App, pictureEvery, useApp, useFeed } from './app.ts';
 import { outlinePath } from './body.tsx';
+import { type Curve, pointerOf } from './controls.ts';
 import { Sign } from './signs.tsx';
 
 /** live: fresh; paused: its last item is shown with its age; none: there is nothing to show. */
@@ -43,26 +44,20 @@ export const scannerOf = (info: RobotInfo) => info.sensors.find((s) => s.kinds.i
 
 // ---------------------------------------------------------------- where a walk leads
 
-function points([vx, vy, w]: Path): [number, number, number][] {
-  let [x, y, a] = [0, 0, 0];
-  const out: [number, number, number][] = [[0, 0, 0]];
-  for (let i = 0; i < 24; i++) {
-    x += (-Math.sin(a) * vx - Math.cos(a) * vy) / 22;
-    y += (Math.cos(a) * vx - Math.sin(a) * vy) / 22;
-    a += w / 22;
-    out.push([x, y, a]);
-  }
-  return out;
-}
-/** The path on the floor as the camera sees it, from the lens, the pose of the arm and the height of the body. */
-function FloorPath({
-  path,
+const front = (info: RobotInfo) => Math.max(0, ...info.outline.map(([x]) => x));
+const LANE = 0.13; // meters from the middle of the way to each of its lines
+
+/** The way of the robot's front on the floor as the camera sees it, from the lens, the arm and the height of the body. */
+function FloorWay({
+  way,
+  info,
   shape,
   angles,
   item,
   frame,
 }: {
-  path: Path;
+  way: Way;
+  info: RobotInfo;
   shape: Shape;
   angles: Record<string, number>;
   item: Item;
@@ -71,7 +66,7 @@ function FloorPath({
   const lens = item.parts.get('color')?.part.lens;
   const places = place(shape, angles);
   const eye = places.get(frame);
-  if (!lens || !eye || path[0] <= 0) return null;
+  if (!lens || !eye || way[0] <= 0) return null;
   const floor = Math.min(...[...places.values()].map((p) => p.at[2]));
   const pixel = (right: number, ahead: number): string[] => {
     const v: Vec = inward(eye, [ahead, -right, floor]);
@@ -79,8 +74,11 @@ function FloorPath({
       ? []
       : [`${((lens.fx * v[0]) / v[2] + lens.cx).toFixed(1)} ${((lens.fy * v[1]) / v[2] + lens.cy).toFixed(1)}`];
   };
+  const nose = front(info);
   const side = (s: number) =>
-    points(path).flatMap(([x, y, a]) => pixel(x + s * Math.cos(a) * 0.13, y + 0.12 + s * Math.sin(a) * 0.13));
+    placesOf(way).flatMap(([x, y, a]) =>
+      pixel(s * LANE * Math.cos(a) - y - nose * Math.sin(a), x + nose * Math.cos(a) + s * LANE * Math.sin(a)),
+    );
   const left = side(-1);
   const right = side(1);
   if (left.length < 2 || right.length < 2) return null;
@@ -124,7 +122,7 @@ function usePicture(item: Item | undefined): string | undefined {
   return jpeg && url;
 }
 
-export function CameraPicture({ reading, path, children }: { reading: Reading; path?: Path; children?: ReactNode }) {
+export function CameraPicture({ reading, way, children }: { reading: Reading; way?: Way; children?: ReactNode }) {
   const { info, shape, state, view } = useApp();
   const camera = cameraOf(info);
   const health = healthOf(reading, blind(view));
@@ -138,9 +136,10 @@ export function CameraPicture({ reading, path, children }: { reading: Reading; p
         <>
           <img src={url} alt="Live video from the robot" />
           <svg className="over" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-            {path && health === 'live' && shape && reading.item && camera && (
-              <FloorPath
-                path={path}
+            {way && health === 'live' && shape && reading.item && camera && (
+              <FloorWay
+                way={way}
+                info={info}
                 shape={shape}
                 angles={measured(info, state)}
                 item={reading.item}
@@ -275,46 +274,43 @@ export const distanceText = (item: Item | undefined, [x, y]: [number, number]) =
 // ---------------------------------------------------------------- around the robot, front up
 
 const METER = 62; // units of the drawing
-function AroundPath({ path }: { path: Path }) {
-  if (!path[0] && !path[1]) {
-    const s = path[2] > 0 ? -1 : 1;
-    return (
-      <>
-        <path className="pline" d={`M${-s * 22} -10 A24 24 0 0 ${s > 0 ? 1 : 0} ${s * 22} -10`} />
-        <path className="phead" d={`M${s * 22} -2 l-6 -9 h12z`} />
-      </>
-    );
-  }
-  const list = points(path);
-  const [ex, ey] = list[24] ?? [0, 0];
-  const [fx, fy] = list[22] ?? [0, 0];
-  const turn = (Math.atan2(-(ey - fy), ex - fx) * 180) / Math.PI;
+/** The way of the robot's middle, and how the robot stands at its end. */
+function AroundWay({ way }: { way: Way }) {
+  const { info } = useApp();
+  const at = ([x, y]: Place) => `${(-y * METER).toFixed(1)} ${(-x * METER).toFixed(1)}`;
+  const places = placesOf(way);
+  const [x, y, a] = places.at(-1) ?? [0, 0, 0];
   return (
     <>
-      <path
-        className="pline"
-        d={`M${list.map(([x, y]) => `${(x * METER).toFixed(1)} ${(-y * METER).toFixed(1)}`).join('L')}`}
-      />
-      <path
-        className="phead"
-        transform={`translate(${ex * METER} ${-ey * METER}) rotate(${turn})`}
-        d="M9 0 L-4 -7 V7Z"
-      />
+      <path className="pline" d={`M${places.map(at).join('L')}`} />
+      <g transform={`translate(${at([x, y, a])}) rotate(${(-a * 180) / Math.PI})`}>
+        <path className="pend" d={outlinePath(info, METER)} />
+        <path className="phead" d={`M0 ${-front(info) * METER} l-3.5 5 h7z`} />
+      </g>
     </>
   );
 }
 interface AroundProps {
   reading: Reading;
   zoom?: number;
-  /** the way it walks, or would walk */
-  path?: Path;
-  /** walking on a curve that the mouse draws; both tell whether it goes on */
-  steer?: { start: (path: Path) => boolean; turn: (path: Path) => boolean; hint: boolean; on: boolean };
+  /** where it walks, or would walk */
+  way?: Way;
+  /** what the line of that way is */
+  label?: string;
+  /** walking on a curve that a pointer draws; both tell whether it goes on */
+  steer?: { start: (curve: Curve, by: string) => boolean; turn: (curve: Curve) => boolean; hint: boolean; on: boolean };
 }
-export function AroundPicture({ reading, zoom = 1, path, steer }: AroundProps) {
-  const { info, shape, view } = useApp();
+export function AroundPicture({ reading, zoom = 1, way, label, steer }: AroundProps) {
+  const { info, shape, view, controls } = useApp();
   const drawing = useRef<SVGSVGElement>(null);
-  const from = useRef<{ x: number; y: number; going: boolean } | null>(null);
+  const from = useRef<{ by: string; x: number; y: number; going: boolean } | null>(null);
+  useEffect(
+    () =>
+      controls.onLetGo((by) => {
+        if (by === undefined || by === from.current?.by) from.current = null;
+      }),
+    [controls],
+  );
   const health = healthOf(reading, blind(view));
   const scanner = scannerOf(info);
   const nothing = health === 'none' || !reading.item;
@@ -330,7 +326,7 @@ export function AroundPicture({ reading, zoom = 1, path, steer }: AroundProps) {
     watch.observe(el);
     return () => watch.disconnect();
   }, [size, nothing]);
-  const curve = (e: PointerEvent): Path => {
+  const curve = (e: PointerEvent): Curve => {
     const r = drawing.current?.getBoundingClientRect();
     if (!r) return [0, 0, 0];
     const k = size / Math.min(r.width, r.height);
@@ -347,19 +343,18 @@ export function AroundPicture({ reading, zoom = 1, path, steer }: AroundProps) {
     <div
       className={`aroundbox ${steer ? 'steer' : ''} ${steer?.on ? 'pressed' : ''}`}
       onPointerDown={(e) => {
-        if (steer && !e.button && !(e.target as Element).closest('button'))
-          from.current = { x: e.clientX, y: e.clientY, going: false };
+        if (steer && !e.button && !from.current && !(e.target as Element).closest('button'))
+          from.current = { by: pointerOf(e), x: e.clientX, y: e.clientY, going: false };
       }}
       onPointerMove={(e) => {
         const f = from.current;
-        if (!steer || !f) return;
-        if (!(e.buttons & 1)) from.current = null;
-        else if (f.going) {
+        if (!steer || f?.by !== pointerOf(e) || !(e.buttons & 1)) return;
+        if (f.going) {
           if (!steer.turn(curve(e))) from.current = null;
         }
         // walking begins with the drag, not with a click
         else if (Math.hypot(e.clientX - f.x, e.clientY - f.y) > 8) {
-          if (!steer.start(curve(e))) {
+          if (!steer.start(curve(e), f.by)) {
             from.current = null;
             return;
           }
@@ -367,8 +362,9 @@ export function AroundPicture({ reading, zoom = 1, path, steer }: AroundProps) {
           e.currentTarget.setPointerCapture(e.pointerId);
         }
       }}
-      onPointerUp={() => (from.current = null)}
-      onPointerLeave={() => (from.current = null)}
+      onPointerLeave={(e) => {
+        if (pointerOf(e) === from.current?.by) from.current = null;
+      }}
     >
       {nothing ? (
         <div className="noscan">
@@ -425,7 +421,7 @@ export function AroundPicture({ reading, zoom = 1, path, steer }: AroundProps) {
             <path d={outlinePath(info, 1000)} />
             <ArmFromAbove />
           </g>
-          <g data-path="around">{path && <AroundPath path={path} />}</g>
+          <g data-path="around">{way && <AroundWay way={way} />}</g>
           {(scanner?.blind ?? []).map(([a, b]) => (
             <text
               key={a}
@@ -447,6 +443,12 @@ export function AroundPicture({ reading, zoom = 1, path, steer }: AroundProps) {
         </div>
       )}
       {steer?.hint && !nothing && <p className="steertext">Drag to walk</p>}
+      {label && !nothing && (
+        <p className="wayline">
+          <i aria-hidden="true" />
+          {label}
+        </p>
+      )}
       <p className="low">Lidar can't see stairs or low objects.</p>
     </div>
   );

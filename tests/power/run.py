@@ -17,6 +17,7 @@ import json
 import mmap
 import os
 import random
+import re
 import shutil
 import struct
 import subprocess
@@ -258,8 +259,12 @@ def judge(before: Before, found: dict[str, Any], tried: bool = False) -> list[st
     # The release.
     release, notes = found["release"], found["release"]["notes"]
     must(release["whole"], "the good release is damaged")
-    must(notes["good"] in before.allowed("release", "1.0.0"), "release:", notes)
-    must(release["running"] == release["answers"] == notes["good"], "release:", release)
+    built_in = re.fullmatch(r"1\.0\.0-own\.[0-9a-f]{8}", notes["good"])  # nobody signed it
+    must(notes["good"] in before.allowed("release", built_in and built_in[0]), "release:", notes)
+    must(release["running"] == notes["good"], "release:", release)
+    must(release["answers"] == notes["good"].partition("-own.")[0], "release:", release)
+    must(release["origin"].get("signed") is (not built_in), "origin:", release)
+    must(release["highest"] == "1.1.0" or "1.1.0" not in before.done.get("release", []), "highest:", release)
     must(not (notes["trial"] or notes["tried"] or release["on_trial"]), "still on trial:", release)
 
     # Password, Wi-Fi and settings: the old ones or the new ones, and never less than what was called stored.
@@ -385,6 +390,7 @@ def main() -> int:
 
     first = Story("first", WORK / "card.img", given.again)
     with ThreadPoolExecutor(AT_ONCE) as pool:
+        side_loading = pool.submit(side_load, first.after)
         others = {
             name: pool.submit(Story, name, first.after, given.again) for name in ("proof", *names) if name != "first"
         }
@@ -407,9 +413,21 @@ def main() -> int:
 
         failed = sum(pool.map(one, cuts))
         failed += not prove(stories["proof"])
+        side_loading.result()
+        print("side-load: good")
     minutes = (time.monotonic() - begun) / 60
     print(f"{len(cuts)} cuts, {failed} wrong, {minutes:.0f} minutes. Seed {given.seed}.")
     return 1 if failed else 0
+
+
+def side_load(before: Path) -> None:
+    """No cuts: only that an owner's own computer can bring a release over SSH."""
+    folder = WORK / "runs/side_load"
+    folder.mkdir(parents=True, exist_ok=True)
+    disk = folder / "card.img"
+    subprocess.run(["cp", "--sparse=always", "--reflink=auto", before, disk], check=True)
+    tell(disk, "side_load", folder)
+    disk.unlink()
 
 
 def prove(story: Story) -> bool:

@@ -4,6 +4,7 @@ import type { Entry } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
 import { Mark, Open, Seg } from '../ui/buttons.tsx';
 import { Sign } from '../ui/signs.tsx';
+import { temps } from '../ui/temp.tsx';
 import { timeText } from './home.tsx';
 
 function ListDetail({
@@ -53,7 +54,7 @@ function ListDetail({
 const Facts = ({ list }: { list: [string, string | undefined][] }) => (
   <dl className="facts2">
     {list.flatMap(([name, value]) =>
-      value ? [<dt key={name}>{name}</dt>, <dd key={`${name} value`}>{value}</dd>] : [],
+      value ? [<dt key={name}>{name}</dt>, <dd key={`${name} value`}>{temps(value)}</dd>] : [],
     )}
   </dl>
 );
@@ -96,7 +97,7 @@ export function Faults() {
         inner: (
           <>
             <Sign name={f.level} />
-            <span>{f.title}</span>
+            <span>{temps(f.title)}</span>
             <time>{when(f)}</time>
           </>
         ),
@@ -105,8 +106,8 @@ export function Faults() {
         one && (
           <>
             <Mark level={one.level} />
-            <h2>{one.title}</h2>
-            {one.more && <p>{one.more}</p>}
+            <h2>{temps(one.title)}</h2>
+            {one.more && <p>{temps(one.more)}</p>}
             {one.times > 2 && <p>It came {one.times} times. Turn off the robot and check the part.</p>}
             <Facts list={[['Time', when(one)], ...one.facts, ['Times seen', String(one.times)]]} />
             <div className="two">
@@ -163,7 +164,7 @@ export function Log() {
         inner: (
           <>
             <span>
-              {e.text}
+              {temps(e.text)}
               {e.kind === 'move' && /^(Assistant|Program|ROS)/.test(e.from)
                 ? `, ${e.from.replace(/^[AP]/, (c) => c.toLowerCase())}`
                 : ''}
@@ -175,8 +176,8 @@ export function Log() {
       detail={
         one && (
           <>
-            <h2>{one.text}</h2>
-            {one.more && <p>{one.more}</p>}
+            <h2>{temps(one.text)}</h2>
+            {one.more && <p>{temps(one.more)}</p>}
             <Facts
               list={[
                 ['Time', exact(one.at)],

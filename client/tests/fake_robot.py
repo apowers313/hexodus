@@ -59,6 +59,7 @@ class FakeRobot:
         # faults and knobs
         self.answers = True  # False: commands get no answer
         self.events_late = 0.0  # seconds by which the states overtake the events
+        self.when_answered: dict[str, Callable[[], object]] = {}  # command -> what happens as its answer leaves
         self.held: set[str] = set()  # sensors that send nothing
         self.missing: dict[str, str] = {}  # sensor -> error
         self.full = False  # refuse further sensor connections
@@ -153,6 +154,23 @@ class FakeRobot:
     def press_stop(self, name: str = "Laptop") -> None:
         self.call(lambda: self._stop({"kind": "page", "name": name}, "stop_button"))
 
+    def stop_told_last(self) -> None:
+        """A Stop of which every client gets the state at rest first and the news right behind it."""
+
+        def stop() -> None:
+            lines = [(client, client.out) for client in self.clients]
+            for client, _ in lines:
+                client.out = asyncio.Queue()
+            self._stop({"kind": "page", "name": "Laptop"}, "stop_button")
+            self._step()
+            for client, out in lines:
+                out.put_nowait(self._state())
+                while not client.out.empty():
+                    out.put_nowait(client.out.get_nowait())
+                client.out = out
+
+        self.call(stop)
+
     def take_over(self) -> None:
         self.call(lambda: self._settle("taken_over", {"kind": "page", "name": "Desktop"}))
 
@@ -160,6 +178,7 @@ class FakeRobot:
         self.call(lambda: self._settle("permission_ended"))
 
     def hang_up(self, last: dict[str, Any] | None = None) -> None:
+        """last: the last line, which says why."""
         for client in self.clients:
             if last:
                 self._send(client, self._message("result", ok=False, **last))
@@ -378,8 +397,9 @@ class FakeRobot:
             raise _No(error="outside_limits", part="height", allowed=[0.05, 0.15])
         velocity = [float(v) for v in m.get("velocity", [0, 0, 0])]
         fast = math.hypot(velocity[0], velocity[1])
-        if fast > self.max_speed:
-            velocity = [v * self.max_speed / fast for v in velocity]
+        most = 0.03 if m.get("gait") else self.max_speed
+        if fast > most:
+            velocity = [v * most / fast for v in velocity]
         until = m.get("until")
         if until and until != self.until:
             self.walked = {"number": until["number"], "gone": 0.0, "reached": False, "done": False}
@@ -415,6 +435,7 @@ class FakeRobot:
         assert message.t == m["t"]
         if "id" in m or not result["ok"]:
             self._send(client, self._message("result", id=m.get("id"), **result))
+        self.when_answered.get(m["t"], lambda: None)()
 
     def _ask(self, client: Client, m: dict[str, Any]) -> None:
         if client not in self.clients:
@@ -529,6 +550,7 @@ class FakeRobot:
             "max_tilt": 0.6,
             "lie_down_after": 60,
             "max_speed": (self.max_speed, 0.1, 0.5),
+            "gaits": [{"name": "wave", "title": "Wave", "text": "One foot.", "max_speed": (0.03, 0.02, 0.14)}],
             "joints": [_given(j) for j in joints],
             "legs": [],
             "actions": actions,

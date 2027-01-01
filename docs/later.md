@@ -7,7 +7,8 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Walk faster than 0.15 m/s. First measure on a robot, on the stand: how fast a leg servo turns at 10 V, and how far each hip turns before parts or cables touch. With 4.4 rad/s and 0.75 rad about 0.20 m/s is possible (calculated, [ARCHITECTURE.md](../ARCHITECTURE.md) 11.5). Then change `speed`, `limits` and `max_speed` in the robot file and the time in the air in the gait, and try it on the floor in small steps with the owner's `limits.walk_speed`.
 - Try **Check servos** on the real robot, in this order, one hand at the power switch. Go on only when a step went well, and note the times.
   1. In the simulator with the same release, once.
-  2. The arm alone: start the check with the robot lying, and press "End check" when the page says "Standing up". Watch how near the arm comes to lidar and body, and the temperature of the turntable.
+  2. Lay some legs and the arm out of place by hand, motors off, then start the check: it must raise and fold the arm and draw in the legs by itself, no faster than when it lies down.
+     Then the arm alone: start again, and press "End check" when the page says "Standing up". Watch how near the arm comes to lidar and body, and the temperature of the turntable.
   3. The same, and press Stop while the arm is upright: it must stay up, and fold when the robot lies down.
   4. One leg: press "End check" when the page says "Left middle leg". Do the other five feet stay where they are? Does the foot find the floor without tipping the body?
   5. The same, and lift the robot by hand while a leg is in the air. It must stop.
@@ -18,6 +19,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Find the zero point of the arm's joints by itself, which the check cannot: the depth camera sees the floor (gives the sum of shoulder, elbow and wrist), or the body tilts a little while the outstretched arm turns (turntable).
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).
+- Look whether both fingers of the gripper still close at the same time and meet in the middle: on 2026-12-31 it was opened to 70 degrees twice, and beyond 48 its gears can part.
 
 ## Switching off
 
@@ -28,6 +30,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## To measure on the robot
 
+- Joints pushed by hand while the robot stands on the floor: that a leg gives way without a stop after about 2.4 s, that the robot stays up on the other five, and that the foot steps back without catching when the next walk begins. Then a short knock against a leg while it walks: nothing may stop. Tried only in the simulator.
 - The simulated servo wire is about twice as fast as the real one: while walking, a leg position was 0.48 to 0.58 s old on the robot, and 0.2 s in the simulator. Set the times of the simulated wire from the recordings, then find out whether anything needs the 0.25 s that `tests/board/check.py` asks for. Until then that check fails on the robot while it walks, and rightly.
 - How far each leg servo stands from its target on the floor, also after an hour of standing and with a low battery. Up to `blocked_at`, 0.087 rad, arming keeps the target; 0.070 was the most seen. Look on the **Legs** screen before a Stop, and again after **Clear stop** and arming: no target may have moved.
 - Whether a restarted safety program finishes a step on the floor, with a foot in the air: end `rospider-guard` hard while the robot walks. Tried only in the simulator. Restarted while the robot stands, it knows no targets: then the next arming takes the joints where they are, and the body sinks once by what the servos give way. Measure whether that is worth keeping the targets.
@@ -36,6 +39,10 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - How long `ros2 launch` needs until the ROS bridge runs, on a busy computer. Then the bridge can have a watchdog of systemd like the other programs. Until then a bridge that hangs loses control, so the robot settles, but only **Restart programs** or the administrator starts it again.
 - Whether the walking program is ever silent for more than a moment under full load. After 10 s systemd ends it.
 - Stop at each phase of a step, the safety program ended in the middle of a step, and an orderly lie-down of a warm robot: write the steps, then try them on the stand and on a soft floor.
+- Walk as far and as straight as ordered. Measured with the lidar on 2026-12-31: on carpet the robot comes 73 to 75 % of the way forward, about 50 % sideways, and turns 77 %; on tiles 86 to 93 %. It also drifts to the left.
+  - Hold the heading with the motion sensor, and measure the way with the lidar instead of counting steps.
+  - Lift the feet higher when walking sideways: 12 mm today against 25 mm of the named gaits. Compare on carpet first.
+- The camera dropped off its USB cable twice on 2026-12-31 while the robot was handled, never while it walked. Look at plug and cable.
 
 ## Documentation before the first public release
 
@@ -46,6 +53,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## The page
 
+- A gap of half a second in the connection halts a robot that stands up; the next press on **Stand up** goes on. The guard could finish by itself, because it plays a stored list. But a person whose page is lost could not stop it for up to 3 s, and now the robot is still after 0.5 s.
 - After **Clear stop** the page asks for the whole robot again. If the motors of one part had been turned off on purpose, that switches them on again. Found by reading; not run.
 - Larger text set in the browser changes nothing, because every size in `page/src/style.css` and `page/src/controls.css` is in px. Larger text means zoom (Ctrl and +) until then. Sizes in rem alone are not enough: the heights of bar, buttons and pictures are fixed too, and have to grow with the text.
 
@@ -55,10 +63,11 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## Building and publishing at GitHub
 
-- Try the automatic build. The workflow files exist and have never run, because the project is not published.
-- Sign with GitHub's artifact attestations in place of a key of our own: no key to keep, to lose or to replace, and proof of which commit and workflow built a file. The robot accepts only files of our repository (compared by its number, not its name), of our release workflow, for a version tag. Publishing waits for a maintainer's approval, and releases are immutable.
-  - To find out: the smallest program that checks this on the robot; how the robot gets new root keys of Sigstore, which change a few times a year; that the check works without the internet when the proof lies beside the file.
-  - Decide before the first public release: robots in use trust what they were delivered with.
+- Try the automatic build. The workflow files exist and have never run.
+- Before the first release: start the release workflow by hand on a branch. It signs as a trial. The robot's rule must refuse that signature, and accept it with a test rule that names the branch; the same from a second repository. Keep both small signatures with their lists as test files. In the settings at GitHub: only the maintainer makes, moves or deletes `v*` tags; immutable releases on.
+- On the robot: a check with `gh`, its time and memory, and one with a wrong clock. Tried on a PC only.
+- **Settings**, **Update**, with the new look of the page: commit and run as links, "(not signed)" on **Go back**, a small "Not signed" beside the version in the top bar, and where the system is from.
+- Compare the checksum of the pinned `gh` in `host/get-gh` with a newer one now and then: the robot's check is only as good as this program.
 - Build the whole system with kernel and graphics driver there too, not only the release with our programs. Sign it the same way, and let `put-on-spare` refuse one without a signature unless the administrator insists.
 - Two reasons for a stop have misleading names: `stop_button` means Stop on a page, though the robot file calls the button on the robot so, and `button_k1` is the name of one board's button. New words for both, such as `page_stop` and `robot_button`; give `stop_button` no other meaning. The cheapest time is before the first release.
 
@@ -75,10 +84,10 @@ One line for each piece of work that was put off. Who finishes one deletes its l
   - Pictures and scans go straight from camera and lidar to who needs them.
   - The web server serves many connections at once, a simple program waits for each step: the core of the library must do both.
   - Decide with it whether Python programs on another computer stay.
+  - Ready for it: what joins the wishes of several programs into one, `moving.py` of the library, used by ROS; tests of the library that do not know its inside; and files of `rospider_os` that need nothing else of ours, listed as `SHARED` in `tests/test_layers.py`. The next step moves those into the library. Until then `moving.py` needs `rospider_os` installed; nothing public uses it.
 - Whether a walking plan is allowed: the walking program could ask the safety program instead of keeping its own copy of the rule. Measure first how long the question takes. The safety program goes on checking every plan itself.
 - Which warnings are serious: one table for page and ROS. Written, not tested, on the branch `one-source-later`.
 - Sentences for refusals: the page replaces some of those in `src/rospider_os/errors.py`. Put the better wording there.
-- Which lidar points are the robot's own body: work it out once, on the robot.
 - The three imitation robots in the tests of page, client and ROS: use the real safety program with the simulated board where possible.
 - Times after which a connection counts as lost, how much free space is enough, the clock of the robot on another computer, the name of who is in control, what programs may not do: each stands in more than one place.
 

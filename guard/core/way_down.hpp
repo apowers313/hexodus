@@ -19,4 +19,9 @@ bool reach(const Robot& robot, const Leg& leg, const Place& place, Angles& angle
 // A robot whose file describes no legs gets the stored list alone.
 std::vector<Step> way_down(const Robot& robot, const Angles& from, const JointSet& weak);
 
+// Whether all feet of a robot that stands so are on one plane: a hand that turns a leg may leave its foot in the air.
+bool stands_flat(const Robot& robot, const Angles& angles);
+// Brings each foot to where standing up puts it, one after the other.
+std::vector<Step> feet_home(const Robot& robot, const Angles& from, const JointSet& weak);
+
 }  // namespace rospider::guard

@@ -35,7 +35,7 @@ Copy this folder, with its hidden folder `.git` and with `build/jetson-nano/`, t
 
 ```sh
 deploy/build-release --board jetson-nano
-sudo boards/jetson-nano/card/build-system --power lipo-3s --release build/release/rospider-os-jetson-nano.list
+sudo boards/jetson-nano/card/build-system --power lipo-3s --release build/release/rospider-os-jetson-nano.list --unsigned
 sudo boards/jetson-nano/card/make-image
 ```
 

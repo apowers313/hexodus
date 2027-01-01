@@ -2,7 +2,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { readable } from '../robot/words.ts';
 import { useApp } from './app.ts';
-import { onLetGo } from './press.ts';
+import { pointerOf } from './controls.ts';
 import { Sign } from './signs.tsx';
 
 type Click = (el: HTMLButtonElement) => void;
@@ -56,10 +56,11 @@ export function Hold({
   ask: string;
   look?: string;
 }) {
-  const { confirm } = useApp();
+  const { confirm, controls } = useApp();
   const [phase, setPhase] = useState<'' | 'holding' | 'short'>('');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const at = useRef([0, 0]);
+  const by = useRef('');
   const done = useRef(act);
   useEffect(() => {
     done.current = act;
@@ -72,19 +73,22 @@ export function Hold({
     setTimeout(() => setPhase((now) => (now === 'short' ? '' : now)), 1600);
   };
   useEffect(() => {
-    const off = onLetGo(end);
+    const off = controls.onLetGo((from) => {
+      if (from === undefined || from === by.current) end();
+    });
     return () => {
       off();
       clearTimeout(timer.current);
       timer.current = undefined;
     };
-  }, []);
+  }, [controls]);
   return (
     <button
       type="button"
       className={`b hold ${look} ${phase}`}
       onPointerDown={(e) => {
         if (e.button || timer.current !== undefined) return;
+        by.current = pointerOf(e);
         at.current = [e.clientX, e.clientY];
         setPhase('holding');
         timer.current = setTimeout(() => {
@@ -94,9 +98,10 @@ export function Hold({
         }, 1000);
       }}
       onPointerMove={(e) => {
-        at.current = [e.clientX, e.clientY];
+        if (pointerOf(e) === by.current) at.current = [e.clientX, e.clientY];
       }}
       onPointerLeave={(e) => {
+        if (pointerOf(e) !== by.current) return;
         // a line that appears above pushes the button away from under a still hand: that is not letting go
         if (e.clientX !== at.current[0] || e.clientY !== at.current[1]) end();
       }}
@@ -150,7 +155,7 @@ export const Row = ({ label, children }: { label: string; children: ReactNode })
     <span>{children}</span>
   </div>
 );
-export function LinkRow({ label, value, to }: { label: string; value?: ReactNode; to: string }) {
+export function LinkRow({ label, value, to }: { label: ReactNode; value?: ReactNode; to: string }) {
   const { go } = useApp();
   return (
     <button type="button" className="line" onClick={() => go(to)}>

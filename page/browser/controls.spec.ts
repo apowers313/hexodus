@@ -326,11 +326,17 @@ test.describe('on Drive', () => {
   });
   test('a drag ends when the mouse comes back with its button up', async ({ page, server }) => {
     const wishes = listen(server);
+    const mouse = page.evaluate(
+      () => new Promise<number>((tell) => { addEventListener('pointerdown', (e) => { tell(e.pointerId); }, { once: true }); }),
+    ); // prettier-ignore
     await hand(page);
     await expect.poll(() => wishes.some((w) => w.joints)).toBe(true);
-    await page.evaluate(() => {
-      document.querySelector('.side svg')?.dispatchEvent(new PointerEvent('pointermove', { clientX: 900, clientY: 200, buttons: 0, bubbles: true })); // prettier-ignore
-    });
+    await page.evaluate(
+      (pointerId) => {
+        document.querySelector('.side svg')?.dispatchEvent(new PointerEvent('pointermove', { pointerId, clientX: 900, clientY: 200, buttons: 0, bubbles: true })); // prettier-ignore
+      },
+      await mouse,
+    );
     await expect(page.locator('.handle.lit')).toHaveCount(0);
     await ended(server, wishes);
     await page.mouse.up();

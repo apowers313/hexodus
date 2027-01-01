@@ -3,12 +3,13 @@
 // No drawing and no mouse here: press.ts says what is pressed.
 import type { RobotInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
-import type { Motion, Path, Wish } from '../robot/live.ts';
+import type { Motion, Wish } from '../robot/live.ts';
 import {
   type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, mix, sinks, slide, standing, wayTo, worse,
 } from '../robot/hand.ts'; // prettier-ignore
 import { angle, poseNow, poseTitle } from '../robot/moves.ts';
 import type { Session } from '../robot/session.ts';
+import { limited, LOOK, type Way } from '../robot/way.ts';
 import { deg, isDown, jointTitle, other } from '../robot/words.ts';
 import { ready, slow } from './app.ts';
 
@@ -77,7 +78,9 @@ const TWICE = 600;
 /** What is pressed this soon after a stop was meant for the time before it. */
 const MEANT_BEFORE = 500;
 const PARTS = ['height', 'roll', 'pitch'] as const;
-const FULL: Path = [1, 0.6, 1.3]; // how a walk at full speed is drawn
+/** What a pointer draws on the lidar picture to steer with: ahead, left and turning, and where each is full speed. */
+export type Curve = [number, number, number];
+const FULL: Curve = [1, 0.6, 1.3];
 
 const CLOSE = 'The hand is close to the floor: walking slowly';
 const LEVELS = 'Walking levels the body a little. Raise the hand first.';
@@ -85,10 +88,14 @@ const PAUSED = 'Video paused: one step at a time';
 const REST = 'The arm waits until the feet are down';
 const FIRST = 'The robot must stand still once before that';
 
-const drawn = (ways: Path): Path => ways.map((v, k) => v * (FULL[k] ?? 1) * (v < 0 && k === 0 ? 0.7 : 1)) as Path;
-/** The way that one walking button leads. */
-export const pathOf = (id: string): Path =>
-  drawn((['x', 'y', 'turn'] as const).map((a) => (ACTS[id]?.axis === a ? ACTS[id].way : 0)) as Path);
+/** The way that a click on a walking button leads: these steps, which are always slow. */
+export const wayOf = (info: RobotInfo, id: string, steps: number): Way => {
+  const top = info.max_speed ?? [0, 0, 0];
+  const asked = (['x', 'y', 'turn'] as const).map((a, k) => ACTS[id]?.axis === a ? ACTS[id].way * SHARE.Slow * (top[k] ?? 0) : 0); // prettier-ignore
+  return [...limited(asked, top), (steps > 1 ? steps * STEP : LEAST(id)) / 1000];
+};
+/** The name of what holds a control: a finger by its number, or the mouse by its own. A key is `key` and its place. */
+export const pointerOf = ({ pointerId }: { pointerId: number }) => `pointer ${pointerId}`;
 export const isWalk = (id: string) => id.startsWith('walk');
 const isBody = (id: string) => id.startsWith('body');
 const isArm = (id: string) => id.startsWith('arm') || id.startsWith('joint');
@@ -154,7 +161,13 @@ export class Controls {
   private readonly going = new Map<Line, Going>();
   private run: { id: string; steps: number; since: number; step: number } | null = null;
   private drag: Drag | null = null;
-  private steering: Path | null = null;
+  private steering: Curve | null = null;
+  /** the pointer that drags, and the one that steers */
+  private dragFrom = '';
+  private steerFrom = '';
+  private readonly holders = new Set<(from?: string) => void>();
+  /** this page could move the robot when it last heard of it */
+  private could = false;
   private shift = false;
   private wantF = 0;
   private tickAt = 0;
@@ -226,11 +239,17 @@ export class Controls {
   private follow() {
     const { view } = this.robot;
     const { state } = view;
-    if (this.motion && view.motion !== this.motion) {
+    const can = (['walk', 'pose', 'joints'] as const).some((action) => ready({ view, state }, action));
+    const cannot = this.could && !can;
+    this.could = can;
+    const ended = this.motion !== null && view.motion !== this.motion;
+    // Stop, no control, no connection, lying, refused or too slow: whatever was held is forgotten, and what is still down
+    // when the robot can move again does nothing until it is pressed anew
+    if (ended || cannot) {
       this.pinch ||= this.going.get('grip')?.id === 'grip-close';
-      this.motion = null; // Stop, no control, no connection, refused or too slow: whatever was on is off
-      this.forget();
-      if (slow(view)) this.robot.note(slow(view));
+      if (ended) this.motion = null;
+      this.letGoAll();
+      if (ended && slow(view)) this.robot.note(slow(view));
     }
     if (state && state !== this.seen?.state) {
       const q = this.angles();
@@ -268,12 +287,13 @@ export class Controls {
 
   /**
    * Something moves, or did within the last second: by the robot's own report, whoever moves it, or because a control of
-   * this page is on. While somebody else is in control it may move at any moment, so a pause counts as moving. Esc and
+   * this page is on: held, on its way by itself, or about to be, as the gripper is while its stop is cleared. While somebody else is in control it may move at any moment, so a pause counts as moving. Esc and
    * Space both ask this and nothing else.
    */
   moving(): boolean {
     const { view } = this.robot;
     if (view.link !== 'on' || !view.state || this.motion || view.stop) return true; // not known is not at rest
+    if (this.opens) return true;
     if (view.state.status === 'stopped') return false;
     return this.robotMoves(view.state) || other(view) !== null || this.now() - this.movedAt < 1000;
   }
@@ -395,7 +415,7 @@ export class Controls {
     return this.begin();
   }
   /**
-   * A short press still lasts its least time, so that it is a small step that can be seen. `clicked`: the mouse was let go
+   * A short press still lasts its least time, so that it is a small step that can be seen. `clicked`: the pointer was let go
    * on the button; only then a short press begins a run of steps.
    */
   letGo(id: string, from: string, clicked = true) {
@@ -408,12 +428,26 @@ export class Controls {
     } else held.up = now;
     this.show();
   }
-  /** The one way in which everything ends that is no release. */
+  /** `end` runs when everything is let go of, or, with its name, when one pointer is. Whatever can be held asks for it. */
+  onLetGo(end: (from?: string) => void) {
+    this.holders.add(end);
+    return () => void this.holders.delete(end);
+  }
+  /** One pointer is up, or gone: what it drags or presses ends. The others go on. */
+  lift(from: string) {
+    for (const end of this.holders) end(from);
+    if (this.dragFrom === from) this.drag = null;
+    if (this.steerFrom === from) this.steering = null;
+    this.show();
+  }
+  /** The one way in which everything ends that is no release: after it no release may ever arrive. */
   letGoAll(why?: string) {
     const some = this.motion !== null;
-    this.forget();
-    if (this.robot.view.motion) this.robot.letGo();
     this.motion = null;
+    this.shift = false;
+    this.forget();
+    for (const end of this.holders) end();
+    if (this.robot.view.motion) this.robot.letGo();
     if (some && why) this.robot.note(why);
     this.show();
   }
@@ -505,10 +539,11 @@ export class Controls {
     this.begin();
   }
 
-  /** Dragging a part in a drawing: it follows the pointer until the button is let go. */
-  dragTo(drag: Drag, first = false): boolean {
+  /** Dragging a part in a drawing: it follows its pointer until that is let go. `from`: the pointer that begins it. */
+  dragTo(drag: Drag, from = ''): boolean {
+    if (from && this.drag && from !== this.dragFrom) return false; // another finger has it
     if (!this.drag) {
-      if (!first) return false; // it has ended although the mouse button is still down
+      if (!from) return false; // it has ended although the pointer is still down
       const no = this.blocked(drag.what === 'body' ? 'body-drag' : 'arm-drag');
       if (no) {
         this.robot.note(no);
@@ -516,33 +551,31 @@ export class Controls {
       }
       if (drag.what === 'body') this.going.delete('level');
       else this.going.delete('arm');
+      this.dragFrom = from;
     }
     this.drag = drag;
     this.chosen.dragged = true;
     return this.motion !== null || this.begin();
   }
-  /** Walking on a curve that the mouse draws on the lidar picture. */
-  steer(path: Path, first = false): boolean {
+  /** Walking on a curve that a pointer draws on the lidar picture. */
+  steer(curve: Curve, from = ''): boolean {
+    if (from && this.steering && from !== this.steerFrom) return false;
     if (!this.steering) {
-      if (!first) return false;
+      if (!from) return false;
       const no = this.blocked('walk-drag') || (this.seeing ? '' : PAUSED);
       if (no) {
         this.robot.note(no);
         return false;
       }
       this.run = null;
+      this.steerFrom = from;
     }
-    this.steering = path;
+    this.steering = curve;
     this.chosen.steered = true;
     return this.motion !== null || this.begin();
   }
   get isSteering() {
     return this.steering !== null;
-  }
-  /** The mouse button is up. */
-  endDrag() {
-    this.drag = this.steering = null;
-    this.show();
   }
 
   // ---------------------------------------------------------------- the wish
@@ -621,7 +654,8 @@ export class Controls {
       else add(act.axis, act.way);
     }
     const wish: Wish = {};
-    const path = this.walk(axis, since, wish);
+    this.walk(axis, since, wish);
+    const way = wish.velocity && ([...limited(wish.velocity, this.info.max_speed), this.lasts(now)] as const);
     const pose = this.lead(axis, dt);
     if (pose) wish.pose = pose;
     const joints = this.reach(axis, dt, now);
@@ -635,8 +669,19 @@ export class Controls {
     // whoever walks sees that first, whatever else moves
     const ids = [...this.shown.on.filter(isWalk), ...this.shown.on];
     const doing = this.steering ? 'Walking forward' : (ids.map((id) => this.act(id)?.doing).find(Boolean) ?? (this.going.get('level') || this.drag?.what === 'body' ? BODY : 'Moving the arm')); // prettier-ignore
-    this.robot.showMotion(doing, path);
+    this.robot.showMotion(doing, way);
     return wish;
+  }
+  /** For how many seconds the walk goes on by itself, as far as anybody knows yet: a press may become a click. */
+  private lasts(now: number): number {
+    if (this.steering) return LOOK;
+    const ends = [...this.held].filter(([id]) => isWalk(id)).map(([id, h]) => {
+      const least = h.since + LEAST(id);
+      if (h.up || h.blind) return least;
+      return now - h.since < SHORT ? (h.steps > 1 ? now + h.steps * STEP : least) : Infinity;
+    }); // prettier-ignore
+    if (this.run) ends.push(this.run.since + this.run.steps * STEP);
+    return Math.min(LOOK, Math.max(0, Math.round((Math.max(...ends) - now) / 100) / 10));
   }
   private unseen() {
     if (!this.seeing) {
@@ -651,11 +696,11 @@ export class Controls {
     }
   }
 
-  private walk(axis: Map<Axis, number>, since: number, wish: Wish): Path | undefined {
+  private walk(axis: Map<Axis, number>, since: number, wish: Wish) {
     const top = this.info.max_speed ?? [0, 0, 0];
-    const ways = (['x', 'y', 'turn'] as const).map((a) => Math.sign(axis.get(a) ?? 0)) as Path;
-    const parts = this.steering ? (this.steering.map((v, k) => between(v / (FULL[k] ?? 1), [-1, 1])) as Path) : ways;
-    if (!parts.some(Boolean)) return undefined;
+    const ways = (['x', 'y', 'turn'] as const).map((a) => Math.sign(axis.get(a) ?? 0)) as Curve;
+    const parts = this.steering ? (this.steering.map((v, k) => between(v / (FULL[k] ?? 1), [-1, 1])) as Curve) : ways;
+    if (!parts.some(Boolean)) return;
     const q = this.armNow();
     const body = this.bodyNow();
     const [low, high] = this.info.pose_limits.height ?? [];
@@ -663,13 +708,12 @@ export class Controls {
       if (sinks(this.hand, q, this.around, body, (low + high) / 2)) {
         this.limit(LEVELS);
         this.run = null;
-        return undefined;
+        return;
       }
     }
     // every walk begins slowly, so a short press is the same small step at every speed
     const share = this.share(parts[0] < 0 || (!this.steering && this.now() - since < SHORT));
-    wish.velocity = parts.map((v, k) => v * share * (top[k] ?? 0)) as Path;
-    return this.steering ?? drawn(ways);
+    wish.velocity = parts.map((v, k) => v * share * (top[k] ?? 0)) as Curve;
   }
 
   private lead(axis: Map<Axis, number>, dt: number): Partial<Body> | undefined {

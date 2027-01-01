@@ -3,14 +3,15 @@
 import { type PointerEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   belongings,
+  belongsTo,
   type Eye,
   firstEye,
-  linkAt,
   looksOther,
   type Model as Pose,
   modelOf,
   nearer,
   notes,
+  partAt,
   seenAt,
   turned,
 } from '../robot/model.ts';
@@ -20,7 +21,16 @@ import { Button } from './buttons.tsx';
 import type { ModelProps } from './model-box.tsx';
 import { type Colors, draw, FRONT } from './scene.ts';
 
-const COLORS = { metal: 'metal2', dark: 'soft', lit: 'accent', line: 'metal-line', floor: 'panel', ground: 'ground' };
+const COLORS = {
+  metal: 'metal2',
+  servo: 'servo',
+  bright: 'metal',
+  dark: 'soft',
+  lit: 'accent',
+  line: 'metal-line',
+  floor: 'panel',
+  ground: 'ground',
+};
 /** The colors of the page as they are now, light or dark. */
 function colorsOf(el: HTMLElement): Colors {
   const of = (name: string) => {
@@ -34,12 +44,12 @@ const TURN = Math.PI / 6;
 const CLOSER = 1.25;
 const HALF = Math.PI; // more than there is: up or down to the end
 
-export function Model({ lit, setLit, fail }: ModelProps) {
+export function Model({ shape, lit, setLit, fail }: ModelProps) {
   const app = useApp();
-  const { info, shape, state, view, go } = app;
+  const { info, state, view, go } = app;
   const stage = useRef<HTMLDivElement>(null);
   const picture = useRef<ReturnType<typeof draw>>(undefined);
-  const drag = useRef<{ x: number; y: number; far: boolean } | null>(null);
+  const drag = useRef<{ by: number; x: number; y: number; far: boolean } | null>(null);
   const parts = useMemo(() => (shape ? belongings(info, shape) : new Map<string, never>()), [info, shape]);
   const [wide, setWide] = useState(0); // as many times as high; 0 before it is known
   const [own, setOwn] = useState<Eye>();
@@ -90,13 +100,14 @@ export function Model({ lit, setLit, fail }: ModelProps) {
     if (!model || !eye || !colors) return;
     picture.current?.show({
       model, eye, colors,
-      paintOf: (link) => {
-        const part = parts.get(link)?.part;
+      paintOf: (drawn) => {
+        const part = shape && belongsTo(parts, shape, drawn)?.part;
         if (part !== undefined && (part === lit || (lit === 'legs' && part.startsWith('leg-')))) return 'lit';
+        if (drawn.look) return drawn.look;
         return part === 'camera' || part === 'lidar' ? 'dark' : 'metal';
       },
     });
-  }, [model, eye, colors, parts, lit]); // prettier-ignore
+  }, [model, eye, colors, parts, shape, lit]); // prettier-ignore
 
   const look = (change: (eye: Eye, first: Eye) => Eye) =>
     setOwn((old) => (first ? change(old ?? first, first) : undefined));
@@ -115,8 +126,8 @@ export function Model({ lit, setLit, fail }: ModelProps) {
   const under = (e: PointerEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     const at = [(2 * (e.clientX - r.left)) / r.width - 1, 1 - (2 * (e.clientY - r.top)) / r.height] as const;
-    const link = model && eye && linkAt(model, eye, wide, at);
-    return link === undefined ? undefined : parts.get(link);
+    const part = model && eye && partAt(model, eye, wide, at);
+    return part && shape && belongsTo(parts, shape, part);
   };
   const point = (part: ReturnType<typeof under>) => {
     if (part?.title === over) return;
@@ -125,21 +136,23 @@ export function Model({ lit, setLit, fail }: ModelProps) {
   };
   const move = (e: PointerEvent) => {
     const from = drag.current;
+    if (from && from.by !== e.pointerId) return;
     if (!from) {
       point(under(e));
       return;
     }
     const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
     if (!from.far && Math.hypot(dx, dy) < 5) return; // a click with a hand that trembles
-    drag.current = { x: e.clientX, y: e.clientY, far: true };
+    drag.current = { ...from, x: e.clientX, y: e.clientY, far: true };
     setDragged(true);
     look((eye) => turned(eye, -dx / 120, dy / 120));
   };
   const end = (e: PointerEvent, click: boolean) => {
     const from = drag.current;
+    if (from?.by !== e.pointerId) return;
     drag.current = null;
     setDragged(false);
-    const part = click && from && !from.far ? under(e) : undefined;
+    const part = click && !from.far ? under(e) : undefined;
     if (part) go(part.to);
   };
   const front = model?.floor && eye ? seenAt(eye, wide, [FRONT, 0, 0]) : undefined;
@@ -155,9 +168,9 @@ export function Model({ lit, setLit, fail }: ModelProps) {
           title={dragged ? undefined : over}
           className={`stage ${dragged ? 'dragged' : over ? 'over' : ''}`}
           onPointerDown={(e) => {
-            if (e.button) return;
+            if (e.button || (drag.current && drag.current.by !== e.pointerId)) return;
             e.currentTarget.setPointerCapture(e.pointerId);
-            drag.current = { x: e.clientX, y: e.clientY, far: false };
+            drag.current = { by: e.pointerId, x: e.clientX, y: e.clientY, far: false };
           }}
           onPointerMove={move}
           onPointerUp={(e) => end(e, true)}

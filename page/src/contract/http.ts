@@ -148,6 +148,15 @@ export interface ErrorDetail {
   by?: Party;
 }
 /**
+ * A way to set the feet that a walk may ask for by name. Without a name the robot chooses by the speed.
+ */
+export interface GaitInfo {
+  name: string;
+  title: string;
+  text: string;
+  max_speed: [number, number, number];
+}
+/**
  * Shown, never obeyed (section 10.1).
  */
 export interface Gamepad {
@@ -328,6 +337,18 @@ export interface Newest {
    */
   notes?: string;
   host: number;
+  origin?: Origin;
+}
+/**
+ * Who built a release. Signed: by GitHub, and the robot has checked it. Else: who put it on the robot.
+ */
+export interface Origin {
+  signed: boolean;
+  repository?: string;
+  commit?: string;
+  run?: string;
+  by?: string;
+  time?: string;
 }
 export interface Permission {
   client: number;
@@ -359,6 +380,7 @@ export interface RobotInfo {
   board: string;
   round_seconds: number;
   max_speed?: [number, number, number];
+  gaits: GaitInfo[];
   max_tilt: number;
   lie_down_after: number;
   battery?: BatteryLimits;
@@ -416,7 +438,7 @@ export interface SensorInfo {
   blind?: [number, number][];
 }
 /**
- * GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first.
+ * GET self-check: how the check of the servos goes on, or what the last one found. All servos are always listed.
  */
 export interface SelfCheck {
   running: boolean;
@@ -432,7 +454,7 @@ export interface SelfCheckServo {
   joint: string;
   title: string;
   servo?: number;
-  result: 'good' | 'attention' | 'not_checked';
+  result: 'not_checked' | 'in_progress' | 'good' | 'attention';
   text: string;
 }
 /**
@@ -458,6 +480,12 @@ export interface SetBatteryWarning {
 export interface SetChime {
   situation: string;
   chime: string;
+}
+/**
+ * POST settings/lie-down-after.
+ */
+export interface SetLieDownAfter {
+  seconds: number;
 }
 /**
  * POST setup, only while the robot has no password. On a network `code` and `password`; the answer signs in.
@@ -541,6 +569,7 @@ export interface State {
   wish?: WishInForce;
   moved: [number, number, number];
   walked?: Walked;
+  walking?: Walking;
   gripped: boolean;
   commanded: (number | null)[];
   measured: (number | null)[];
@@ -590,6 +619,7 @@ export interface WishInForce {
      */
     [k: string]: number;
   };
+  gait?: string;
 }
 /**
  * Where a walk ends by itself. The walking program decides that; a new walk has a new number.
@@ -607,6 +637,12 @@ export interface Walked {
   gone: number;
   reached: boolean;
   done: boolean;
+}
+/**
+ * The walk that goes on, as the gait does it.
+ */
+export interface Walking {
+  velocity: [number, number, number];
 }
 /**
  * One line of GET stops, newest first.
@@ -645,8 +681,10 @@ export interface UpdateStatus {
   t: 'status';
   ok: true;
   running: string;
+  origin?: Origin;
   good: string;
   previous?: string;
+  previous_origin?: Origin;
   trial?: string;
   newest?: Newest;
   host: number;

@@ -378,6 +378,39 @@
     ]
    }
   },
+  "/api/v1/robot/model": {
+   "get": {
+    "summary": "Get Model",
+    "description": "What the robot looks like, part by part, for the page: its form may change. Not every robot has one.",
+    "operationId": "get_model_api_v1_robot_model_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   }
+  },
   "/api/v1/computer": {
    "get": {
     "summary": "Get Computer",
@@ -1013,6 +1046,43 @@
     ]
    }
   },
+  "/api/v1/settings/lie-down-after": {
+   "post": {
+    "summary": "Post Lie Down After",
+    "description": "How long the robot stands with nobody in control before it lies down by itself. It counts at once.",
+    "operationId": "post_lie_down_after_api_v1_settings_lie_down_after_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetLieDownAfter"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
   "/api/v1/chimes": {
    "get": {
     "summary": "Get Chimes",
@@ -1336,7 +1406,7 @@
   "/api/v1/self-check": {
    "get": {
     "summary": "Get Self Check",
-    "description": "The self-check of the servos: how it goes on, or its last result. While it runs, ask once a second: it ends\nwhen no page has asked for 5 seconds.",
+    "description": "The self-check of the servos: how it goes on for each, or its last result. While it runs, ask once a second:\nwhen no page has asked for 5 seconds it pauses before the next movement, and after a minute more it ends.",
     "operationId": "get_self_check_api_v1_self_check_get",
     "responses": {
      "200": {
@@ -2022,6 +2092,49 @@
     ],
     "title": "ErrorDetail"
    },
+   "GaitInfo": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "title": "Name"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "max_speed": {
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array",
+      "maxItems": 3,
+      "minItems": 3,
+      "title": "Max Speed"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "title",
+     "text",
+     "max_speed"
+    ],
+    "title": "GaitInfo",
+    "description": "A way to set the feet that a walk may ask for by name. Without a name the robot chooses by the speed."
+   },
    "Gamepad": {
     "properties": {
      "taken": {
@@ -2135,7 +2248,7 @@
     "description": "POST update/install.",
     "properties": {
      "version": {
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Version",
       "type": "string"
      }
@@ -2284,7 +2397,7 @@
      },
      "version": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Version"
      },
      "error": {
@@ -2769,6 +2882,9 @@
      "host": {
       "type": "integer",
       "title": "Host"
+     },
+     "origin": {
+      "$ref": "#/components/schemas/Origin"
      }
     },
     "type": "object",
@@ -2777,6 +2893,40 @@
      "host"
     ],
     "title": "Newest"
+   },
+   "Origin": {
+    "properties": {
+     "signed": {
+      "type": "boolean",
+      "title": "Signed"
+     },
+     "repository": {
+      "type": "string",
+      "title": "Repository"
+     },
+     "commit": {
+      "type": "string",
+      "title": "Commit"
+     },
+     "run": {
+      "type": "string",
+      "title": "Run"
+     },
+     "by": {
+      "type": "string",
+      "title": "By"
+     },
+     "time": {
+      "type": "string",
+      "title": "Time"
+     }
+    },
+    "type": "object",
+    "required": [
+     "signed"
+    ],
+    "title": "Origin",
+    "description": "Who built a release. Signed: by GitHub, and the robot has checked it. Else: who put it on the robot."
    },
    "Party": {
     "properties": {
@@ -2906,7 +3056,7 @@
      },
      "release": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Release"
      },
      "own_build": {
@@ -2941,6 +3091,13 @@
       "maxItems": 3,
       "minItems": 3,
       "title": "Max Speed"
+     },
+     "gaits": {
+      "items": {
+       "$ref": "#/components/schemas/GaitInfo"
+      },
+      "type": "array",
+      "title": "Gaits"
      },
      "max_tilt": {
       "type": "number",
@@ -3091,6 +3248,7 @@
      "interface",
      "board",
      "round_seconds",
+     "gaits",
      "max_tilt",
      "lie_down_after",
      "joints",
@@ -3159,7 +3317,7 @@
      "servos"
     ],
     "title": "SelfCheck",
-    "description": "GET self-check: how the check of the servos goes on, or what the last one found. Empty before the first."
+    "description": "GET self-check: how the check of the servos goes on, or what the last one found. All servos are always listed."
    },
    "SelfCheckServo": {
     "properties": {
@@ -3179,9 +3337,10 @@
      "result": {
       "type": "string",
       "enum": [
+       "not_checked",
+       "in_progress",
        "good",
-       "attention",
-       "not_checked"
+       "attention"
       ],
       "title": "Result"
      },
@@ -3348,6 +3507,23 @@
      "chime"
     ],
     "title": "SetChime",
+    "type": "object"
+   },
+   "SetLieDownAfter": {
+    "additionalProperties": false,
+    "description": "POST settings/lie-down-after.",
+    "properties": {
+     "seconds": {
+      "maximum": 600,
+      "minimum": 10,
+      "title": "Seconds",
+      "type": "number"
+     }
+    },
+    "required": [
+     "seconds"
+    ],
+    "title": "SetLieDownAfter",
     "type": "object"
    },
    "SetUp": {
@@ -3697,6 +3873,9 @@
      },
      "walked": {
       "$ref": "#/components/schemas/Walked"
+     },
+     "walking": {
+      "$ref": "#/components/schemas/Walking"
      },
      "gripped": {
       "type": "boolean",
@@ -4084,22 +4263,29 @@
      },
      "running": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Running"
+     },
+     "origin": {
+      "$ref": "#/components/schemas/Origin"
      },
      "good": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Good"
      },
      "previous": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Previous"
+     },
+     "previous_origin": {
+      "$ref": "#/components/schemas/Origin",
+      "title": "Previous Origin"
      },
      "trial": {
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
       "title": "Trial"
      },
      "newest": {
@@ -4250,6 +4436,34 @@
     "title": "Walked",
     "description": "How far the walk with this number is, by calculation: a foot that slips is not noticed."
    },
+   "Walking": {
+    "properties": {
+     "velocity": {
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array",
+      "maxItems": 3,
+      "minItems": 3,
+      "title": "Velocity"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "velocity"
+    ],
+    "title": "Walking",
+    "description": "The walk that goes on, as the gait does it."
+   },
    "Warn": {
     "properties": {
      "code": {
@@ -4376,6 +4590,11 @@
       "maxProperties": 3,
       "minProperties": 3,
       "title": "Leg"
+     },
+     "gait": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "title": "Gait"
      }
     },
     "type": "object",

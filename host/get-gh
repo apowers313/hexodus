@@ -1,0 +1,20 @@
+#!/bin/sh
+# host/get-gh: fetches GitHub's program gh, with which a robot checks who built a release (ARCHITECTURE.md, 15.1), and
+# puts it into build/gh/gh. For this computer's type of processor. host/install copies it from there. No administrator.
+set -eu
+to=$(cd "$(dirname "$0")/.." && pwd)/build/gh
+version=2.108.0
+case $(uname -m) in
+  x86_64) arch=amd64 sum=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e ;;
+  aarch64) arch=arm64 sum=46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02 ;;
+  *) echo "host/get-gh: this computer's processor type is not supported" >&2; exit 1 ;;
+esac
+name=gh_${version}_linux_$arch
+mkdir -p "$to"
+if [ ! -e "$to/$name.tar.gz" ]; then
+  curl -fsSL -o "$to/$name.part" "https://github.com/cli/cli/releases/download/v$version/$name.tar.gz"
+  mv "$to/$name.part" "$to/$name.tar.gz"
+fi
+echo "$sum  $to/$name.tar.gz" | sha256sum -c --quiet >&2 || { echo "Delete $to/$name.tar.gz and try again." >&2; exit 1; }
+tar -xzf "$to/$name.tar.gz" -C "$to" --no-same-owner --strip-components=1 "$name/LICENSE"
+tar -xzf "$to/$name.tar.gz" -C "$to" --no-same-owner --strip-components=2 "$name/bin/gh"

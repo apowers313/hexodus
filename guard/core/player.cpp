@@ -11,6 +11,22 @@ namespace {
 constexpr double kSame = 2e-4;         // radians; the rounding of a message
 constexpr double kPartOfRound = 1e-3;  // rounding of seconds to rounds
 constexpr double kLimbSpeed = 0.5;     // part of a joint's speed at which a stored list moves the limb
+constexpr int kPartings = 30;          // each leaves a quarter of what is too much, when a joint belongs to two pairs
+
+// Two joints beyond the limit of their pair both give way.
+void part_pairs(const Robot& robot, Angles& angles) {
+  const auto inside = [&](JointIndex j, double angle) {
+    return std::clamp(angle, robot.joints[j].low, robot.joints[j].high);
+  };
+  for (int i = 0; i < kPartings; ++i)
+    for (const PairLimit& pair : robot.pairs) {
+      const double over = pair.a * angles[pair.first] + pair.b * angles[pair.second] - pair.max;
+      if (over <= 0) continue;
+      const double part = over / (pair.a * pair.a + pair.b * pair.b);
+      angles[pair.first] = inside(pair.first, angles[pair.first] - part * pair.a);
+      angles[pair.second] = inside(pair.second, angles[pair.second] - part * pair.b);
+    }
+}
 }  // namespace
 
 RoundNumber Path::length() const {
@@ -35,6 +51,12 @@ Angles Path::at(RoundNumber where) const {
   return *before;
 }
 
+Range Player::allowed(JointIndex joint) const {
+  const Joint& j = robot_.joints[joint];
+  if (!robot_.grippers[joint]) return {j.low, j.high};
+  return {std::min(j.low, targets_[joint]), std::max(j.high, targets_[joint])};
+}
+
 std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optional<RoundNumber> end_by) {
   const std::size_t count = robot_.joints.size();
   if (plan.round != now + 1 && plan.round != now) return PlanFault{plan_check::wrong_round, {}};
@@ -46,10 +68,10 @@ std::optional<PlanFault> Player::accept(Plan plan, RoundNumber now, std::optiona
 
   for (Angles* angles : all)
     for (JointIndex j = 0; j < count; ++j) {
-      const Joint& joint = robot_.joints[j];
+      const Range range = allowed(j);
       double& angle = (*angles)[j];
-      if (!(angle >= joint.low - kSame && angle <= joint.high + kSame)) return PlanFault{plan_check::limits, j};
-      angle = std::clamp(angle, joint.low, joint.high);
+      if (!(angle >= range.low - kSame && angle <= range.high + kSame)) return PlanFault{plan_check::limits, j};
+      angle = std::clamp(angle, range.low, range.high);
     }
   for (const Angles* angles : all)
     for (const PairLimit& pair : robot_.pairs)
@@ -182,6 +204,7 @@ Path Player::list(const std::vector<Step>& steps) const {
     Angles to = from;
     for (JointIndex j = 0; j < to.size(); ++j) to[j] = std::clamp(to[j], robot_.joints[j].low, robot_.joints[j].high);
     for (const auto& [joint, angle] : step.joints) to[joint] = angle;
+    part_pairs(robot_, to);
     double seconds = step.seconds;
     for (JointIndex j = 0; j < to.size(); ++j)
       seconds = std::max(seconds,

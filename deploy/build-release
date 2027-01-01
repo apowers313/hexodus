@@ -2,7 +2,8 @@
 # deploy/build-release --board NAME: builds a release for one board, for this computer's own type of processor. Needs no
 # container engine and no administrator, only git, curl and what every Ubuntu has. Result in build/release/:
 # rospider-os-VERSION-BOARD.squashfs, rospider-os-BOARD.list and rospider-os-VERSION-BOARD.txt (what is in it).
-# deploy/sign-release signs the list. About 10 minutes and 8 GB.
+# GitHub signs the list of what it builds; an own build needs --unsigned (docs/how-to/own-release.md). About 10 minutes
+# and 8 GB.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . deploy/pins.env
@@ -10,7 +11,7 @@ board=
 while [ $# -gt 0 ]; do
   case $1 in
     --board) board=${2:-}; shift 2 ;;
-    *) sed -n '2,7s/^# //p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,8s/^# //p' "$0" >&2; exit 2 ;;
   esac
 done
 [ -f "boards/$board/board.toml" ] || { echo "There is no board '$board' in boards/" >&2; exit 2; }
@@ -71,7 +72,7 @@ name=rospider-os-$version-$board
 inside "$work/build" mksquashfs /release /new.squashfs -comp xz -b 256K -all-root -no-xattrs -noappend -no-progress -quiet \
   -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'src/*' out etc/resolv.conf etc/apt/apt.conf.d/99one-account \
   'var/lib/apt/lists/*' 'var/cache/*' 'var/log/*' 'root/.*'
-inside "$work/build" python3 /src/deploy/make_list.py "$board" /new.squashfs > "$work/new.list"
+inside "$work/build" python3 /src/deploy/make_list.py "$board" /new.squashfs ${GITHUB_REPOSITORY:+"$GITHUB_REPOSITORY"} > "$work/new.list"
 cp "$work/build/release/usr/lib/rospider/contents.txt" "$result/$name.txt"
 mv "$work/build/new.squashfs" "$result/$name.squashfs"
 mv "$work/new.list" "$result/rospider-os-$board.list"

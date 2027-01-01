@@ -98,6 +98,7 @@ export interface Wish {
      */
     [k: string]: number;
   };
+  gait?: string;
 }
 /**
  * Height of the body above the floor in meters, roll and pitch in radians.

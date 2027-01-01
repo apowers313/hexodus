@@ -102,6 +102,15 @@ class Body(FileModel):
     pose: PoseRange | None = None  # with `motion` only
 
 
+class Gait(FileModel):
+    """One that a walk may ask for by name. Our walking program knows them; see motion/legged.py."""
+
+    name: Id
+    title: Annotated[str, Field(min_length=1, max_length=40)]
+    text: Annotated[str, Field(min_length=1, max_length=200)]  # for people, one sentence
+    max_speed: Speed  # what it can do alone in each direction
+
+
 class Step(FileModel):
     """One pose of a stored list. A joint not named keeps its position."""
 
@@ -113,6 +122,7 @@ class PoseLists(FileModel):
     stand: list[Step] = Field(default_factory=list[Step])
     lie_down: list[Step] = Field(default_factory=list[Step])
     rest_limb: list[Step] = Field(default_factory=list[Step])  # for a hot servo of the limb alone
+    raise_limb: list[Step] = Field(default_factory=list[Step])  # before rest_limb, when the limb lies elsewhere
 
 
 class Sensor(FileModel):
@@ -175,6 +185,7 @@ class RobotFile(FileModel):
     pair_limit: list[PairLimit] = Field(default_factory=list[PairLimit])
     leg: list[Leg] = Field(default_factory=list[Leg])
     body: Body
+    gait: list[Gait] = Field(default_factory=list[Gait])  # with `motion` only
     pose_list: PoseLists = PoseLists()
     limb_pose: dict[Id, dict[Id, float]] = Field(default_factory=dict[Id, dict[Id, float]])
     limb_pose_title: dict[Id, Annotated[str, Field(min_length=1, max_length=40)]] = Field(
@@ -191,6 +202,11 @@ class RobotFile(FileModel):
         _unique("joint", [j.name for j in self.joint])
         _unique("leg", [leg.name for leg in self.leg])
         _unique("sensor", [s.name for s in self.sensor])
+        _unique("gait", [g.name for g in self.gait])
+        for i, gait in enumerate(self.gait):
+            most = self.body.max_speed if self.motion else None
+            if not most or any(getattr(gait.max_speed, k) > getattr(most, k) for k in ("x", "y", "turn")):
+                raise At(("gait", i, "max_speed"), "is faster than max_speed of the body allows")
         for i, joint in enumerate(self.joint):
             _check_joint(("joint", i), joint)
         for i, pair in enumerate(self.pair_limit):
@@ -215,7 +231,7 @@ class RobotFile(FileModel):
         return self
 
     def _check_lists(self, joints: Mapping[str, Joint]) -> None:
-        for name in ("stand", "lie_down", "rest_limb"):
+        for name in ("stand", "lie_down", "rest_limb", "raise_limb"):
             steps: list[Step] = getattr(self.pose_list, name)
             for i, step in enumerate(steps):
                 path = ("pose_list", name, i, "joints")

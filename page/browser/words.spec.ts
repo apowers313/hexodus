@@ -31,7 +31,7 @@ test('a robot that was halted while it stood up is not said to have its motors o
   await expect(page.locator('.bar .st')).toHaveText('Motors on');
   expect(robot.posture).toBe('lying');
   await expect(page.getByRole('button', { name: 'Hold to lie down' })).toBeVisible();
-  await expect(page.locator('.next')).toContainText('Lie down first, then stand up.');
+  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
   await expect(page.locator('.parts')).not.toContainText('Motors off');
 });
 test('the robot stops for a blocked joint: what to do is in sight, on every page', async ({ page, open, server }) => {

@@ -102,6 +102,7 @@ inline constexpr std::string_view settings_refused = "settings_refused";
 inline constexpr std::string_view limits_disagree = "limits_disagree";
 inline constexpr std::string_view motion_missing = "motion_missing";
 inline constexpr std::string_view motor_off = "motor_off";
+inline constexpr std::string_view joint_pushed = "joint_pushed";
 inline constexpr std::string_view part_missing = "part_missing";
 inline constexpr std::string_view on_trial = "on_trial";
 inline constexpr std::string_view board_silent = "board_silent";

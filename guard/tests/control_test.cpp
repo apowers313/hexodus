@@ -99,6 +99,42 @@ TEST_CASE("the lease at rest: kept by keep, lost after 3 s of silence and after 
   }
 }
 
+TEST_CASE("a page that is not heard while it walks: the robot rests as early as ever, and control stays for 3 s") {
+  Walking world;
+  world.walk(1);
+  const Time begin = world.clock.time;
+  REQUIRE(world.until([&] { return world.status() == "settling"; }, 1));
+  CHECK(world.clock.time - begin < 0.5);
+  REQUIRE(world.until([&] { return world.status() == "watching"; }, 2));
+  CHECK(world.page.state()["holder"]["client"] == world.page.number);
+  SUBCASE("a wish from before moves nothing, a new press goes on") {
+    CHECK(world.page.ask({{"t", "wish"}, {"seen", world.round() - 20}, {"velocity", {0.1, 0.0, 0.0}}})["error"] ==
+          "too_old");
+    CHECK(world.page.ask({{"t", "wish"}, {"velocity", {0.1, 0.0, 0.0}}})["error"] == "not_armed");
+    world.page.arm();
+    world.walk(0.5);
+    CHECK(world.status() == "moving");
+  }
+  SUBCASE("it does not come back") {
+    REQUIRE(world.until([&] { return !world.page.state().contains("holder"); }, 3));
+    CHECK(world.clock.time - begin == doctest::Approx(3).epsilon(0.05));
+    CHECK(world.page.state()["last_end"]["reason"] == "silent");
+    CHECK(world.status() == "watching");
+  }
+}
+
+TEST_CASE("a program that falls silent while the robot walks has lost control at once") {
+  Walking world;
+  CHECK(world.page.ask({{"t", "release"}})["ok"] == true);
+  TestClient ros = world.join(Door::ros);
+  world.run(0.1);
+  ros.take();
+  ros.arm();
+  world.wish_for(ros, 1, {{"velocity", {0.1, 0.0, 0.0}}});
+  REQUIRE(world.until([&] { return world.status() == "settling"; }, 1));
+  CHECK_FALSE(world.page.state().contains("holder"));
+}
+
 TEST_CASE("keep does not renew a wish") {
   Walking world;
   world.walk(1);

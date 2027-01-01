@@ -92,7 +92,18 @@ export const blind = (view: View) => view.link !== 'on' || !view.state || view.s
 /** Nothing about joints, tilt and battery is known. Camera, lidar and computer do not need the control board. */
 export const bodyUnknown = (view: View) => blind(view) || view.state?.status === 'not_known';
 export const lost = (view: View) => view.link === 'lost' || view.link === 'trying';
-export const busyMoving = (state: State | undefined) => state?.playing === 'stand' || state?.status === 'lying_down';
+/** What makes the robot fold before it stands up: the guard's own rule (posture_within), so that the page can say it. */
+export const outOfPlace = (state: State, info: RobotInfo) =>
+  state.posture === 'other' ||
+  (state.posture === 'lying' &&
+    Object.entries(Object.values(info.poses)[0] ?? {}).some(([name, at]) => {
+      const now = state.measured[info.joints.findIndex((j) => j.name === name)];
+      return typeof now === 'number' && Math.abs(now - at) > 0.35;
+    }));
+/** Before it stands up the robot folds what lies out of place: it plays the list of lying down, but stays in control. */
+export const folding = (state: State) => state.status === 'moving' && state.playing === 'lie_down';
+export const busyMoving = (state: State | undefined) =>
+  state?.playing === 'stand' || state?.status === 'lying_down' || (state !== undefined && folding(state));
 /**
  * Why an action is refused, for whether its button is there. While another command waits for the servos or the last
  * step ends, everything is refused for a moment: a button that went away then would take the user's hold with it.
@@ -120,7 +131,7 @@ export function walkingWords(velocity: readonly number[]): string {
 }
 function doing(view: View, state: State): string {
   if (state.status !== 'moving') return '';
-  if (state.playing === 'rest_limb') return 'Moving the arm';
+  if (state.playing === 'rest_limb') return 'Moving into place';
   if (view.motion) return view.motion.doing;
   const walking = (state.wish && walkingWords(state.wish.velocity)) || view.doing;
   if (walking) return walking;
@@ -136,6 +147,7 @@ export function stateWords(view: View): [Sign, string] {
   if (state.status === 'not_known' || view.stop === 'fail')
     return ['question', state.warnings.some((w) => w.code === 'board_silent') ? 'Control board silent' : 'No data'];
   if (state.status === 'lying_down') return ['arrow', 'Lying down...'];
+  if (folding(state)) return ['arrow', 'Folding legs...'];
   if (state.playing === 'stand') return ['arrow', 'Standing up...'];
   if (view.stopping) return ['spin', 'Stopping...'];
   if (state.status === 'stopped') return ['octagon', 'Stopped'];
@@ -220,6 +232,9 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
     const battery: Partial<Fault> = { parts: ['battery'], facts: [['Voltage', volts]] };
     const several = list.length > 1;
     switch (code) {
+      case 'joint_pushed':
+        add(code + title, 'caution', `${title} was pushed`, 'It stays where it is until the next movement.', at);
+        break;
       case 'servo_warm':
         add(
           code + title,
@@ -360,9 +375,9 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
     add(`silent ${name}`, 'caution', `${title} isn't sending data`, 'Check its cable.', { parts: [name], link, view });
   }
   if (view.weak)
-    add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : 'Weak connection', 'Move closer to the robot or your Wi-Fi router.', {
+    add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : view.delay < 300 ? 'Connection keeps breaking off' : 'Weak connection', 'Move closer to the robot or your Wi-Fi router.', {
       parts: ['network'],
-      facts: [['Slowest', `${view.delay} ms`], ['Limit', '500 ms']],
+      facts: [['Usual answer', `${view.delay} ms`], ['Limit', '500 ms']],
     }); // prettier-ignore
   return found.sort((a, b) => Number(b.level === 'warning') - Number(a.level === 'warning'));
 }
@@ -396,6 +411,8 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
   const failed = faults.find((f) => f.key.startsWith('motor_off'));
   const part = jointTitle(info, stop?.part);
   const to = stop?.part ? { to: linkOf(info, stop.part), label: viewOf(info, stop.part) } : undefined;
+  if (state.cannot.clear_stop === 'tilted')
+    return { red: true, title: 'Stopped: robot is tilted', body: 'Support the body and set it on level ground.' };
   if (failed)
     return {
       red: true,
@@ -404,8 +421,6 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
       link: down ? { to: failed.link, label: failed.view } : undefined,
       lieDownFirst: !down,
     };
-  if (state.cannot.clear_stop === 'tilted')
-    return { red: true, title: 'Stopped: robot is tilted', body: 'Support the body and set it on level ground.' };
   if (view.clearFailed?.part) {
     const servo = servoIn(info, view.clearFailed.part);
     return {
@@ -481,7 +496,7 @@ export function stoppedBy(by: Party | undefined, me: string | undefined): string
 
 const REFUSED: Record<string, string> = {
   busy: 'The robot is busy. Try again in a moment.',
-  too_old: 'The connection is too slow. Try again.',
+  too_old: 'That took too long to reach the robot. Try again.',
   stopped: 'The robot is stopped. Clear the stop first.',
   not_armed: 'The robot is not ready to move. A motor may be off. Let it lie down, then stand up.',
   newer_stop: 'The robot was stopped again. Look at it, then clear the stop.',

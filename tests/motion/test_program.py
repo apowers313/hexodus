@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from tests.robots.block import hand_over
 
 from patience import HANG, until
 from rospider_client import ControlLost, Moved, Robot, Stopped
@@ -348,9 +349,7 @@ def test_the_gripper_and_a_block(stop: bool) -> None:
         control.move_joints({"limb_shoulder": 0.4, "limb_elbow": -0.4, "limb_wrist": 0.0, "gripper": 0.6}, seconds=2)
         time.sleep(0.5)
         with robot.hardware.lock:
-            block = world.data.joint("block")
-            block.qpos[:7] = [*world.data.body("gripper_tip").xpos, *world.data.body("gripper_tip").xquat]
-            block.qvel[:] = 0
+            hand_over(world)
         if stop:
             _stopped(client, 0.85, lambda: control.gripper(0.0), robot)
             held = robot.witness.state["commanded"][gripper]

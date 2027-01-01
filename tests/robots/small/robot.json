@@ -222,6 +222,7 @@
   "max_tilt": 0.61,
   "posture_within": 0.35
  },
+ "gait": [],
  "pose_list": {
   "stand": [
    {
@@ -262,7 +263,8 @@
     }
    }
   ],
-  "rest_limb": []
+  "rest_limb": [],
+  "raise_limb": []
  },
  "limb_pose": {},
  "limb_pose_title": {},

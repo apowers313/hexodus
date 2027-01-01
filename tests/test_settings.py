@@ -129,10 +129,26 @@ def test_the_battery_warning_is_that_of_the_page_then_that_of_the_file_then_10(m
     assert not settings.page_path().exists() and settings.join().origins["battery_warning"].endswith("robot.toml")
 
 
-@pytest.mark.parametrize("left", [b"", bytes(9), b"format = 1\nbattery_warning = 90\n"])
+def test_the_time_to_lie_down_is_that_of_the_page_then_that_of_the_file_then_60() -> None:
+    joined = settings.join()
+    assert joined.owner.lie_down_after == settings.lie_down_after(joined) == 60
+    settings.store_battery_warning(35, joined)
+    settings.store_lie_down_after(120.5, joined)
+    assert settings.lie_down_after(joined) == 120.5
+    joined = settings.join()
+    assert (joined.owner.lie_down_after, joined.owner.battery_warning) == (120.5, 35)
+    assert joined.origins["lie_down_after"] == joined.origins["battery_warning"] == "the page"
+    settings.store_lie_down_after(60, joined)  # as in the file: from now on the file counts again
+    settings.owner_path().write_text("lie_down_after = 90\n" + OWNER, encoding="utf-8")
+    assert settings.lie_down_after(joined) == settings.join().owner.lie_down_after == 90
+
+
+@pytest.mark.parametrize(
+    "left", [b"", bytes(9), b"format = 1\nbattery_warning = 90", b"format = 1\nlie_down_after = 9"]
+)
 def test_a_damaged_file_of_the_page_does_no_harm(left: bytes) -> None:
     settings.page_path().write_bytes(left)
-    assert settings.join().owner.battery_warning == 10
+    assert settings.join().owner.battery_warning == 10 and settings.join().owner.lie_down_after == 60
 
 
 def test_every_mistake_is_told_at_once() -> None:

@@ -15,7 +15,7 @@ from parts import without
 
 from rospider_os.motion import LastPlan, Plan, Wish, legged
 from rospider_os.motion.geometry import Legs, from_body, pose_over, tilt
-from rospider_os.motion.trial import GaitFailed, Trial, robot_for, sliding
+from rospider_os.motion.trial import GaitFailed, Trial, carried, robot_for, sliding
 
 ROBOT, OWN, STANDING = robot_for("rospider")
 DT = ROBOT.round_seconds
@@ -43,6 +43,20 @@ def test_it_goes_where_it_is_told(velocity: tuple[float, float, float]) -> None:
     i = int(np.argmax(np.abs(velocity)))
     assert 4.2 < estimate[i] / velocity[i] < 5.001  # seconds: the start takes a little
     assert test.way() == pytest.approx(test.estimated(), abs=0.005)
+
+
+def test_it_says_how_fast_it_will_walk_and_does_that() -> None:
+    """The page draws the way of the next seconds from it."""
+    test = trial()
+    test.go(walking(test, 0, 0, 0), 5)
+    assert test.plans[-1].aims is None
+    for asked in [(0.075, 0.0, 0.0), (0.106, 0.0, 0.354), (0.08, 0.05, 0.3)]:
+        test.go(walking(test, *asked), 90)
+        aims = np.array(test.plans[-1].aims)
+        part = aims / np.where(np.array(asked) > 0, asked, 1)
+        assert np.ptp(part[np.array(asked) > 0]) < 1e-6  # slower, but on the same circle
+        test.go(walking(test, *asked), 90)
+        assert np.mean([plan.velocity_estimate for plan in test.plans[-90:]], 0) == pytest.approx(aims, rel=0.05)
 
 
 def test_it_starts_and_brakes_gently() -> None:
@@ -97,6 +111,23 @@ def test_a_stop_at_every_moment_of_closing_on_a_thing() -> None:
                 assert (target - thing) * closing < grip.squeeze + 0.011
             squeezed += (test.commanded[i] - thing) * closing > grip.squeeze - 0.011
     assert squeezed > 40
+
+
+@pytest.mark.parametrize("velocity", [(0.0, 0.0, 0.0), (0.1, 0.0, 0.0)])
+def test_a_gripper_found_too_far_open_closes_and_stops_nothing_else(velocity: tuple[float, float, float]) -> None:
+    name, grip = next((name, joint) for name, joint in ROBOT.joints.items() if joint.opening)
+    i, (closed, opened) = list(ROBOT.joints).index(name), grip.opening or (0.0, 0.0)
+    standing = STANDING.copy()
+    standing[i] = found = opened + 0.4 * (opened - closed)
+    test = Trial(legged.Body, ROBOT, OWN, standing, 0)
+    wish = walking(test, *velocity)
+    test.go(wish, 60)  # it only walks, or only something else was asked for
+    assert test.commanded[i] == pytest.approx(opened, abs=1e-4)
+    test.go(dataclasses.replace(wish, joints={**wish.joints, name: closed}), 90)
+    assert test.commanded[i] == pytest.approx(closed, abs=1e-4)
+    way = np.array([found, *(row[i] for row in test.rows)])
+    assert (np.diff(way) * np.sign(closed - opened) >= 0).all()
+    assert test.estimated()[0] >= 3 * velocity[0]
 
 
 def test_after_an_ending_it_is_at_rest_within_half_a_second() -> None:
@@ -240,6 +271,76 @@ def test_no_foot_strays_however_often_a_walk_begins() -> None:
         feet = legs.feet(test.commanded[legs.joints])
         away = (from_body(feet, pose_over(feet)) - middle)[:, :2]
         assert np.hypot(*away.T).max() < 0.06
+
+
+DIRECTIONS = [(math.cos(a), math.sin(a), 0.0) for a in np.arange(12) * math.pi / 6] + [
+    (0.0, 0.0, 1.0),
+    (0.0, 0.0, -1.0),
+]
+
+
+@pytest.mark.parametrize(("gait", "lifted"), [("wave", 1), ("ripple", 2), ("tripod", 3)])
+@pytest.mark.parametrize("direction", DIRECTIONS)
+def test_a_gait_by_name_does_the_speeds_of_the_robot_file(
+    gait: str, lifted: int, direction: tuple[float, float, float]
+) -> None:
+    legs = Legs(ROBOT)
+    for part in (0.3, 0.6, 1.0):
+        test = trial()
+        asked = np.array(direction) * ROBOT.gaits[gait] * part
+        x, y, turn = asked.tolist()
+        test.go(dataclasses.replace(walking(test, x, y, turn), gait=gait), 200)
+        test.look()
+        aims, along = np.array(test.plans[-1].aims), int(np.argmax(np.abs(asked)))
+        slower = aims[along] / asked[along]
+        assert aims == pytest.approx(asked * slower, abs=1e-6)
+        assert slower == pytest.approx(1) or (0.7 < slower < 1 and part == 1 and np.count_nonzero(asked.round(6)) > 1)
+        level, _ = carried(legs.feet(np.array(test.rows)[80:, legs.joints]), np.array(test.centers)[80:])
+        assert (level[..., 2] > 0.004).sum(1).max() == lifted
+
+
+def test_a_gait_by_name_walks_slower_where_it_cannot_do_the_speed() -> None:
+    test = trial()
+    test.go(dataclasses.replace(walking(test, 0.15, 0, 0), gait="wave"), 200)
+    aims = test.plans[-1].aims
+    assert aims and 0.03 <= aims[0] < 0.05
+    assert test.plans[-1].velocity_estimate[0] == pytest.approx(aims[0], rel=0.05)
+
+
+def test_the_gait_changes_at_every_moment_of_a_step() -> None:
+    names = [None, *ROBOT.gaits]
+    for i, before in enumerate(names):
+        test = trial()
+        for rounds in range(1, 76, 6):  # 75 rounds are longer than any step
+            for gait in (before, names[(i + 1 + rounds // 6 % 3) % 4]):
+                test.go(dataclasses.replace(walking(test, 0.08, 0.04, 0.2), gait=gait), rounds)
+        test.look()
+
+
+class AnyGait(Trial):
+    """Wishes at random, and each may name another gait."""
+
+    def _next(self, last: Wish) -> Wish:
+        gait = last.gait if self._rng.random() < 0.5 else [None, *ROBOT.gaits][self._rng.integers(4)]
+        return dataclasses.replace(super()._next(last), gait=gait)
+
+
+def _any_gait(seed: int, plans: int = 10_000) -> str:
+    try:
+        seen = AnyGait(legged.Body, ROBOT, OWN, STANDING, seed).run(plans)
+    except GaitFailed as error:
+        return f"seed {seed}: {error}"
+    return "" if seen.margin > 0.01 else f"seed {seed}: margin {seen.margin}"
+
+
+def test_random_wishes_with_any_gait() -> None:
+    assert [_any_gait(seed, 1000) for seed in range(3)] == [""] * 3
+
+
+@pytest.mark.slow
+def test_three_hundred_thousand_plans_with_any_gait() -> None:
+    with ProcessPoolExecutor(5) as pool:
+        assert not [text for text in pool.map(_any_gait, range(30)) if text]
 
 
 def work(doing: Callable[[], object]) -> tuple[int, int]:

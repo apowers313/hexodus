@@ -19,12 +19,13 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from rospider_host import HOST, trial
-from rospider_host.files import Place, ToolFailed, read_json, run, write_json
-from rospider_host.releases import VERSION, Failed, Releases, copy, free, order
+from rospider_host import HOST, origin, trial
+from rospider_host.files import Failed, Place, ToolFailed, read_json, run, write_json
+from rospider_host.releases import SIGNED, Releases, copy, free, order
 
 LONGEST_REQUEST = 200
 LONGEST_LIST = 65536
+ROOTS_WITHIN = 60  # seconds for new keys of Sigstore; without them the last ones do
 LONGEST_LOG = 50 * 1024 * 1024
 NOT_FOUND, CANNOT_WRITE = 22, 23  # exit codes of curl
 NOT_THERE = "The release page has no such release for this robot's computer."
@@ -47,7 +48,7 @@ def understand(line: bytes) -> dict[str, str]:
         right = found.keys() == REQUESTS[kind] and all(type(value) is str for value in found.values())
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         right = False
-    if not right or ("version" in found and not VERSION.fullmatch(found["version"])):
+    if not right or ("version" in found and not SIGNED.fullmatch(found["version"])):
         raise Failed("bad_message")
     return found
 
@@ -121,8 +122,12 @@ class Service:
             "good": notes.good or running,
             "host": HOST,
         }
+        if comes_from := self.releases.origin(running):
+            found["origin"] = comes_from
         if notes.previous:
             found["previous"] = notes.previous
+            if comes_from := self.releases.origin(notes.previous):
+                found["previous_origin"] = comes_from
         if newest := read_json(var / "newest.json"):
             found["newest"] = newest
         if last := read_json(var / "last.json"):
@@ -212,22 +217,26 @@ class Service:
     def _check(self) -> None:
         self._accept()
         try:
-            found, _ = self._fetch_list(None)
+            self._renew_roots()
+            found, _, comes_from = self._fetch_list(None)
         except (Failed, ToolFailed, OSError) as error:
             self._later("check", "", error)
             return
         notes = found.get("notes")
         newest = {"version": found["version"], "notes": notes if isinstance(notes, str) else "", "host": found["host"]}
+        newest["origin"] = comes_from
         write_json(self.place.host_var / "newest.json", newest)
         self.releases.last("check")
 
     def _install(self, version: str) -> None:
-        good = self.releases.notes().good
-        if good and order(version) <= order(good):
+        highest = self.releases.highest()  # a signed release may repair a hole of the ones below it
+        if version in (self.releases.notes().good, self.releases.running()):
             raise Failed("not_newer")
+        if highest and order(version) < order(highest):
+            raise Failed("not_newer", f"This robot had release {highest} already. An older one may have known holes.")
         self._lock_guard()
         self._doing("install", "fetching")
-        found, data = self._fetch_list(version)
+        found, data, comes_from = self._fetch_list(version)
         if free(self.place.host_var) < 2 * found["size"] + SPARE:
             raise Failed("no_space")
         self._accept()
@@ -236,12 +245,12 @@ class Service:
             with self._incoming() as folder:
                 file = self._fetch(f"download/v{version}/{name}", folder, found["size"])
                 self._doing("install", "checking")
-                self.releases.take(file, data, found)
+                self.releases.take(file, data, found, comes_from)
             if mistake := self.releases.settings_mistake(version):
                 raise Failed("settings_refused", mistake)
             trial.remember_sensors(self.place)
             self._doing("install", "starting")
-            self.releases.try_out(version)
+            self.releases.try_out(version, anew=True)
         except (Failed, ToolFailed, OSError) as error:
             self._later("install", version, error)
             self.releases.clean()
@@ -281,17 +290,38 @@ class Service:
 
     # ---- fetching
 
-    def _fetch_list(self, version: str | None) -> tuple[dict[str, Any], bytes]:
+    def _renew_roots(self) -> None:
+        """A safety net: the keys of Sigstore change rarely, and what was signed before a change stays valid."""
+        with self._incoming() as folder:
+            try:
+                done = self._as_fetcher(
+                    [str(self.place.lib / "gh"), "attestation", "trusted-root"], folder, ROOTS_WITHIN
+                )
+            except (OSError, subprocess.TimeoutExpired) as error:
+                print(f"New keys of Sigstore were not fetched: {error}", file=sys.stderr)
+                return
+        origin.renew(self.place, done.stdout if done.returncode == 0 else "")
+
+    def _fetch_list(self, version: str | None) -> tuple[dict[str, Any], bytes, dict[str, Any]]:
+        """The list, the same as it was signed, and where it comes from."""
         name = f"rospider-os-{self.place.settings().get('board')}.list"
         where = f"download/v{version}" if version else "latest/download"
-        self.releases.check_signers()  # before anything is fetched: without them nothing could be believed
         with self._incoming() as folder:
-            data = self.place.host_run / "list"  # copies, because that account can change its own files at any time
-            signature = self.place.host_run / "list.sig"
-            for own in (data, signature):
-                copy(self._fetch(f"{where}/{name}{own.suffix}", folder, LONGEST_LIST), own)
-            content = data.read_bytes()
-            return self.releases.check_list(content, signature, version), content
+            data = self._small(self._fetch(f"{where}/{name}", folder, LONGEST_LIST))
+            bundle = None
+            try:
+                bundle = self._small(self._fetch(f"{where}/{name}{origin.BUNDLE}", folder, LONGEST_LIST))
+            except Failed as failed:
+                if failed.message != NOT_THERE:
+                    raise
+            found, comes_from = self.releases.check_list(data, bundle, version)
+            return found, data, comes_from
+
+    def _small(self, file: Path) -> bytes:
+        """A copy, because the account that downloads can change its own files at any time, also into a link."""
+        own = self.place.host_run / "fetched"
+        copy(file, own)
+        return own.read_bytes()
 
     def _incoming(self) -> tempfile.TemporaryDirectory[str]:
         """A folder of the account that downloads. It can write nowhere else."""
@@ -304,6 +334,24 @@ class Service:
             os.chown(folder.name, account.pw_uid, account.pw_gid)
         return folder
 
+    def _as_fetcher(
+        self, command: list[str], folder: str, within: float | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        """Whatever speaks with the internet has no rights here but to this folder."""
+        account = "rospider-fetch" if os.geteuid() == 0 else None
+        return subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            stdin=subprocess.DEVNULL,
+            env={"PATH": os.defpath, "HOME": folder, "GH_TELEMETRY": "false"},
+            user=account,
+            group=account,
+            extra_groups=[] if account else None,
+            timeout=within,
+        )
+
     def _fetch(self, what: str, folder: str, largest: int) -> Path:
         page = (self.place.host_etc / "release-page").read_text(encoding="ascii").strip().rstrip("/")
         if not re.match("https?://", page):
@@ -313,18 +361,7 @@ class Service:
         command = ["curl", "--silent", "--show-error", "--fail", "--location", "--proto", f"={scheme}",
             "--proto-redir", f"={scheme}", "--connect-timeout", "15", "--speed-time", "60", "--speed-limit", "1000",
             "--max-filesize", str(largest), "--output", str(file), f"{page}/{what}"]  # fmt: skip
-        account = "rospider-fetch" if os.geteuid() == 0 else None
-        done = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            check=False,
-            stdin=subprocess.DEVNULL,
-            env={"PATH": os.defpath, "HOME": folder},
-            user=account,
-            group=account,
-            extra_groups=[] if account else None,
-        )
+        done = self._as_fetcher(command, folder)
         if done.returncode:
             said = done.stderr.strip()[:300]
             print(said, file=sys.stderr)

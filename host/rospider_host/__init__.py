@@ -4,4 +4,4 @@ It runs as administrator with nothing but Python's standard library and the host
 is exchanged, so that a bad release cannot break the way back.
 """
 
-HOST = 1  # what a release may expect of the host: accounts, device rules, files, messages (ARCHITECTURE.md, 15.1)
+HOST = 2  # what a release may expect of the host: accounts, device rules, files, messages (ARCHITECTURE.md, 15.1)

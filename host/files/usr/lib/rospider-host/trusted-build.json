@@ -1,0 +1,5 @@
+{
+  "repositories": ["1518876204"],
+  "workflow": ".github/workflows/release.yml",
+  "ref": "refs/tags/v{version}"
+}

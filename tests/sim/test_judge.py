@@ -91,7 +91,7 @@ def test_what_counts_also_on_a_late_computer(wire: Wire) -> None:
     _let_go_and_wake(wire)
     wire.send(5, bytes((Sub.RELEASE, GRIPPER)))
     wire.wait(1.0)
-    wire.move({GRIPPER: 700}, 0.033)
+    wire.move({GRIPPER: 600}, 0.033)
     wire.wait(1.0)
     said = [v.text for v in judge.violations]
     assert any("from where the limp joint is" in t for t in said) and any("nobody had asked" in t for t in said)

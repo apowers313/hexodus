@@ -1,5 +1,5 @@
 // The robot from the side: right is where the arm points, so the arm is never seen shortened. Hand and body can be dragged.
-import { type PointerEvent, useLayoutEffect, useRef, useState } from 'react';
+import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Body, chain, type Hand, linesOf, mix } from '../robot/hand.ts';
 import { measured } from '../robot/moves.ts';
 import { direction } from '../robot/sensors.ts';
@@ -7,6 +7,7 @@ import { childOf, place, type Shape, type Vec } from '../robot/shape.ts';
 import type { RobotInfo } from '../contract/http.ts';
 import { bodyUnknown, upper } from '../robot/words.ts';
 import { ready, slow, useApp } from './app.ts';
+import { pointerOf } from './controls.ts';
 import { Picture, servoStop, Servos, useMarks } from './body.tsx';
 import { useControls } from './groups.tsx';
 
@@ -44,7 +45,10 @@ export function SidePicture({ point, selected }: { point: string; selected?: str
   const { bad, on } = useMarks();
   const svg = useRef<SVGSVGElement>(null);
   const [[w, h], setSize] = useState<Point>([0, 0]);
-  const from = useRef<{ what: 'hand' | 'body'; r: number; z: number } | null>(null);
+  const from = useRef<{ by: string; what: 'hand' | 'body'; r: number; z: number } | null>(null);
+  useEffect(() => controls.onLetGo((by) => {
+    if (by === undefined || by === from.current?.by) from.current = null;
+  }), [controls]);
   const [aim, setAim] = useState<Point>([0, 0]);
   const dead = bodyUnknown(view) || !shape;
   useLayoutEffect(() => {
@@ -95,6 +99,9 @@ export function SidePicture({ point, selected }: { point: string; selected?: str
     name, across: wide([[a[0], a[1]], [a[0], b[1]], [b[0], a[1]], [b[0], b[1]]]), up: [a[2] + 0.01, b[2] - 0.01] as Point,
   }));
   const deck: Point = solids[0]?.up ?? [-0.02, 0.03];
+  const ofBody = ({ name }: { name: string }) => name === solids[0]?.name;
+  // drawn twice, first with lines and then without: so only the line round all of them is seen
+  const side = [box(now, hull, deck), ...solids.filter(ofBody).map((s) => box(now, s.across, s.up))].join('');
 
   const bones = (q: Record<string, number>) => {
     if (!hand) return undefined;
@@ -125,9 +132,9 @@ export function SidePicture({ point, selected }: { point: string; selected?: str
     const r = svg.current?.getBoundingClientRect();
     return r ? [(e.clientX - r.left - x0) / k, (y0 - (e.clientY - r.top)) / k] : [0, 0];
   };
-  const follow = (e: PointerEvent, first = false) => {
+  const follow = (e: PointerEvent, first = '') => {
     const start = from.current;
-    if (!start) return;
+    if (start?.by !== pointerOf(e)) return;
     const [x, y] = meters(e);
     let on: boolean;
     if (start.what === 'hand') {
@@ -144,24 +151,24 @@ export function SidePicture({ point, selected }: { point: string; selected?: str
   };
   const grab = (e: PointerEvent<SVGSVGElement>) => {
     const what = e.target instanceof Element ? e.target.getAttribute('data-grab') : null;
-    if (e.button || (what !== 'hand' && what !== 'body')) return;
+    if (e.button || from.current || (what !== 'hand' && what !== 'body')) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
+    const by = pointerOf(e);
     const [x, y] = meters(e);
     if (what === 'hand' && hand) {
       const { tip } = chain(hand, controls.armNow() ?? angles);
       const [r, z] = now.back(x, y);
-      from.current = { what, r: tip.r - r, z: tip.z - z };
-    } else from.current = { what, r: 0, z: body.height - y };
-    follow(e, true);
+      from.current = { by, what, r: tip.r - r, z: tip.z - z };
+    } else from.current = { by, what, r: 0, z: body.height - y };
+    follow(e, by);
   };
   const goal = shown.dragging === 'hand' ? now.to(...aim) : undefined;
   const [bx, by] = now.to(hull[0] * 0.6 + hull[1] * 0.4, (deck[0] + deck[1]) / 2);
   const spots = selected === undefined || !w ? [] : armSpots(info, shape, hand, angles, along, now.to);
   const inside = (
     <>
-      <svg ref={svg} role="img" aria-label="The robot from the side of its arm" onPointerDown={grab} onPointerMove={(e) => { follow(e); }}
-        onPointerUp={() => (from.current = null)} onPointerCancel={() => (from.current = null)}>
+      <svg ref={svg} role="img" aria-label="The robot from the side of its arm" onPointerDown={grab} onPointerMove={(e) => { follow(e); }}>
         {w > 0 && (
           <>
             <path className="ground" d={`M0 ${y0 + 2}H${w}`} />
@@ -169,8 +176,9 @@ export function SidePicture({ point, selected }: { point: string; selected?: str
             {legs.map((leg, i) => (
               <path key={info.legs[i]?.name} className={`legline ${behind(leg[0], yaw) ? 'far' : ''}`} d={line(leg.map((p) => now.to(along(p[0], p[1]), p[2] + across(p))))} />
             ))}
-            <path className={`deckside ${shown.dragging === 'body' ? 'lit' : ''}`} d={box(now, hull, deck)} />
-            {solids.map((s, i) => <path key={i} className={s.name === solids[0]?.name ? 'deckside' : 'lidarside'} d={box(now, s.across, s.up)} />)}
+            <path className={`deckside ${shown.dragging === 'body' ? 'lit' : ''}`} d={side} />
+            <path className="deckside" style={{ stroke: 'none' }} d={side} />
+            {solids.filter((s) => !ofBody(s)).map((s, i) => <path key={i} className="lidarside" d={box(now, s.across, s.up)} />)}
             <text className="rt" x={cos > -0.35 ? w - 8 : 8} y={y0 - 8} textAnchor={cos > -0.35 ? 'end' : 'start'}>{Math.abs(cos) > 0.35 ? 'Front' : upper(direction(yaw))}</text>
             {target && <path className="dashed" d={box(lean(target), hull, deck)} />}
             {arm && (

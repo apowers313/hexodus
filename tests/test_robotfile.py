@@ -3,9 +3,13 @@
 import importlib.util
 import json
 import math
+import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from xml.etree import ElementTree as ET
 
+import numpy as np
 import pytest
 from tests.robots.drawn import Drawn
 
@@ -43,6 +47,63 @@ def test_compiled_copy_is_current(path: Path) -> None:
     data.pop("shape", None)
     assert RobotFile.model_validate_json(json.dumps(data)) == robot
     assert "*" not in text
+
+
+@pytest.mark.parametrize("gripper", [-0.5, 0.0, 0.4, 0.8, 1.22])
+def test_no_part_of_the_rospider_sticks_out_of_its_boxes(gripper: float) -> None:
+    """The arm once could touch what the guard did not know: the top plate stood 43 mm above its box.
+
+    Every triangle of the model is cut along the boxes that move with it. If this fails: make_urdf.py, then compile."""
+    drawn = Drawn()
+    drawn.pose({"gripper": gripper})
+    model = json.loads(robotfile.model_text("rospider") or "")
+    joints = {joint["child"]: joint for joint in model["joints"]}
+
+    def placed(link: str, points: Any) -> tuple[str, Any]:
+        """In the body's axes, and the link of robot.urdf that carries it."""
+        if not (joint := joints.get(link)):
+            return link, drawn.outward(link, points)
+        lean = joint["rpy"][0] + joint["factor"] * gripper
+        c, s = math.cos(lean), math.sin(lean)
+        return placed(joint["parent"], points @ np.array([[1, 0, 0], [0, c, s], [0, -s, c]]) + joint["at"])
+
+    out: dict[str, float] = {}
+    for part in model["parts"]:
+        solid = model["shapes"][part["shape"]]
+        link, points = placed(part["link"], np.array(solid["points"]).reshape(-1, 3) / 10000)
+        left = list(points[np.array(solid["faces"]).reshape(-1, 3)])
+        boxes = drawn.boxes(link)
+        if part["link"] in joints:  # the links of the gripper have other names there
+            boxes += [box for name in drawn.links if name.startswith("gripper_") for box in drawn.boxes(name)]
+        for at, turned, half in boxes:
+            left = [rest for piece in left for rest in _outside(piece, at, turned, half + 1e-4)]
+        if left:
+            points: Any = np.concatenate(left)
+            far: Any = np.min([np.max(abs((points - at) @ turned) - half, 1) for at, turned, half in boxes], 0)
+            out[f"{part['link']} {part['look']}"] = round(1000 * float(far.max()), 1)
+    assert not out, "mm that stick out"
+
+
+def _outside(piece: Any, at: Any, turned: Any, half: Any) -> list[Any]:
+    """What is left of a flat piece when a box takes away what is inside it."""
+    found: list[Any] = []
+    for axis in range(3):
+        for side in (-1, 1):
+            beyond = side * ((piece - at) @ turned[:, axis]) - half[axis]
+            parts: tuple[list[Any], list[Any]] = [], []
+            around: Any = zip(piece, np.roll(piece, -1, 0), beyond, np.roll(beyond, -1), strict=True)
+            for a, b, p, q in around:
+                parts[int(p > 0)].append(a)
+                if (p > 0) != (q > 0):
+                    middle = a + (b - a) * p / (p - q)
+                    parts[0].append(middle)
+                    parts[1].append(middle)
+            if parts[1] and beyond.max() > 1e-9:
+                found.append(np.array(parts[1]))
+            if not parts[0]:
+                return found
+            piece = np.array(parts[0])
+    return found
 
 
 def test_the_guard_gets_every_solid_of_the_drawing() -> None:
@@ -103,14 +164,17 @@ def test_drawing_has_the_same_joints(path: Path) -> None:
     assert "base_link" in links
 
 
-def test_drawing_of_the_rospider_is_current() -> None:
-    """If this fails: tools/dev python robots/rospider/make_urdf.py"""
-    folder = TREE / "robots/rospider"
-    spec = importlib.util.spec_from_file_location("make_urdf", folder / "make_urdf.py")
+@pytest.mark.parametrize(("script", "text"), [("make_urdf", robotfile.urdf_text), ("make_model", robotfile.model_text)])
+def test_drawing_of_the_rospider_is_current(
+    script: str, text: Callable[[str], str | None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If this fails: tools/dev python robots/rospider/make_urdf.py, or make_model.py"""
+    monkeypatch.setattr(sys, "path", [str(TREE / "robots/rospider"), *sys.path])  # one uses the other
+    spec = importlib.util.spec_from_file_location(script, TREE / f"robots/rospider/{script}.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module.draw(load_robot("rospider")) == robotfile.urdf_text("rospider")
+    assert module.draw(load_robot("rospider")) == text("rospider")
 
 
 def test_drawing_and_leg_formula_agree() -> None:
@@ -177,11 +241,13 @@ def test_only_knees_and_corner_hips_have_ends_and_no_hip_toward_the_leg_beside_i
                 assert (ends[name].high if factor > 0 else ends[name].low) is None
 
 
-def test_the_gripper_opens_as_far_as_was_measured() -> None:
-    """The jaws end at -28.6 and 71.8 degrees. Closed and open are the ends of what may be asked for."""
+def test_the_gripper_never_opens_so_far_that_its_gears_part() -> None:
+    """Above 700 counts of servo 24 they can (rospider-spec, the gripper). What the guard lets pass as an error of the
+    servo, and the most that a calibration may move the zero point, stay below that too."""
     gripper = next(j for j in load_robot("rospider").joint if j.gripper)
     assert gripper.gripper and gripper.limits == (gripper.gripper.closed, gripper.gripper.open)
-    assert [round(math.degrees(angle)) for angle in gripper.limits] == [-29, 70]
+    farthest = gripper.limits[1] + gripper.keep_within + gripper.zero_within
+    assert float(gripper.wire["zero_count"]) + farthest / math.radians(0.24) < 700
 
 
 def test_the_folded_arm_stays_as_far_from_the_legs_as_the_robot_file_says() -> None:
@@ -198,7 +264,8 @@ def test_the_folded_arm_stays_as_far_from_the_legs_as_the_robot_file_says() -> N
     text = text[text.index("# carry: folded") : text.index("[limb_pose]")]
     assert f"{apart(jaws.closed, 0.58, 2.04, -1.4)} from the legs wherever the gait has them" in text
     assert f"{apart(jaws.closed, 0.6, 2.04, 1.2)} from a leg anywhere inside its limits" in text
-    assert f"{apart(jaws.open, 0.6, 2.04, 1.2)} with the gripper open" in text
+    assert "With the gripper open such a leg reaches the jaws" in text
+    assert apart(jaws.open, 0.6, 2.04, 1.2).startswith("-")
 
 
 def test_actions_follow_from_the_file() -> None:
@@ -263,3 +330,12 @@ def test_command_line(tmp_path: Path) -> None:
     assert __main__.main(["compile", str(path)]) == 0
     assert (tmp_path / "robot.json").read_bytes() == (TREE / "tests/robots/small/robot.json").read_bytes()
     assert __main__.main([]) == 2
+
+
+def test_a_gait_by_name_is_no_faster_than_the_robot() -> None:
+    robot = load_robot("rospider")
+    assert describe(robot, "", max_speed=(0.05, 0.1, 0.5)).gaits["tripod"] == (0.05, 0.1, 0.5)
+    given = robot.model_dump()
+    given["gait"][0]["max_speed"]["y"] = 0.11
+    with pytest.raises(ValueError, match="faster than max_speed"):
+        RobotFile.model_validate(given)

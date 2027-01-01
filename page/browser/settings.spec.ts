@@ -62,7 +62,7 @@ test('sets below which charge the robot warns', async ({ page, open, server }) =
   await open('/settings/robot', 'lying');
   const field = page.getByLabel('Warn when the battery is below (%)');
   await expect(field).toHaveValue('10');
-  const save = page.getByRole('button', { name: 'Save' });
+  const save = page.getByRole('button', { name: 'Save' }).first();
   for (const wrong of ['4', '51', '10.5', '']) {
     await field.fill(wrong);
     await save.click();
@@ -77,6 +77,24 @@ test('sets below which charge the robot warns', async ({ page, open, server }) =
   await expect(page.locator('.toast')).toHaveText('Reconnected');
   await expect(field).toHaveValue('25');
   await expect(page.getByText('Saved: 25%.')).toHaveCount(0);
+});
+test('sets how long the robot stands with nobody in control, and it counts at once', async ({ page, open, server }) => {
+  await open('/settings/robot', 'lying');
+  const field = page.getByLabel('Lie down when nobody is in control for (seconds)');
+  const save = page.locator('form', { has: field }).getByRole('button', { name: 'Save' });
+  await expect(field).toHaveValue('10');
+  for (const wrong of ['9', '601']) {
+    await field.fill(wrong);
+    await save.click();
+    await expect(page.locator('form .err')).toHaveText('Enter a number from 10 to 600.');
+  }
+  expect(server.robot.info.lie_down_after).toBe(10);
+  await field.fill('300');
+  await save.click();
+  await expect(page.getByText('Saved. The robot now lies down after 300 s.')).toBeVisible();
+  expect(server.robot.info.lie_down_after).toBe(300);
+  await page.getByRole('button', { name: 'Safety rules' }).click();
+  await expect(page.getByText('Nobody in control for 300 s')).toBeVisible();
 });
 test('chooses a chime, turns one off, and hears it here and on the robot', async ({ page, open, server }) => {
   await page.addInitScript(() => {
@@ -134,13 +152,21 @@ test('own notes: says at once what is wrong, and stores only what can be played'
   await page.reload();
   await expect(notes).toHaveValue('C6:0.2 E6:0.2');
 });
-test('offers lying down when the legs are not where standing up begins', async ({ page, open, server }) => {
+test('stands up by itself when the legs are out of place, and says that it folds first', async ({
+  page,
+  open,
+  server,
+}) => {
   await open('/', 'lying');
   server.robot.posture = 'other'; // limp, and somebody moved the legs
-  await expect(page.getByText('Lie down first')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toHaveCount(0);
-  await hold(page, 'Hold to lie down');
-  await expect(page.getByRole('button', { name: 'Hold to stand up' })).toBeVisible();
+  await expect(
+    page.getByText('It first raises and folds its arm and draws in its legs, then it stands up'),
+  ).toBeVisible();
+  await hold(page, 'Hold to stand up');
+  await expect(page.locator('.bar .st')).toHaveText('Folding legs...');
+  await expect(page.locator('.next')).toContainText('Then it stands up.');
+  await expect(page.locator('.bar .st')).toHaveText('Standing up...');
+  await expect(page.locator('.bar .st')).toHaveText('Standing', { timeout: 20_000 });
 });
 test('installs an update', async ({ page, open }) => {
   await open('/settings/update', 'lying');
@@ -149,6 +175,30 @@ test('installs an update', async ({ page, open }) => {
   await expect(page.getByRole('heading', { name: 'Updating to 0.4.2' })).toBeVisible();
   await expect(page.getByRole('heading', { name: /0\.4\.2/ })).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveCount(0);
+});
+test('says where the software is from', async ({ page, open, server }) => {
+  const signed = {
+    signed: true,
+    repository: 'apowers313/hexodus',
+    commit: '5f7a98c05f7a98c05f7a98c05f7a98c05f7a98c0',
+    time: '2027-01-14T09:12:00Z',
+  };
+  const own = '0.4.1-own.3f2a91c0';
+  server.update = {
+    ...server.update,
+    running: own,
+    origin: { signed: false, by: 'owner@laptop, over SSH', time: '2027-01-15T20:40:00Z' },
+    newest: { version: '0.4.2', host: 1, origin: signed },
+  };
+  await open('/settings/update', 'lying');
+  const built = page.getByText('Signed. Built by GitHub from apowers313/hexodus, commit 5f7a98c, 2027-01-14');
+  await expect(built).toBeVisible();
+  await expect(page.getByText('Not signed. Put on by owner@laptop, over SSH, 2027-01-15')).toBeVisible();
+  server.update = { ...server.update, running: '0.4.2', newest: undefined, origin: signed };
+  await expect(page.getByRole('heading', { name: 'Version 0.4.2' })).toBeVisible();
+  await expect(built).toBeVisible();
+  server.update = { ...server.update, origin: undefined };
+  await expect(page.getByText('Not recorded')).toBeVisible();
 });
 test('says what came of looking for an update, and not before it is known', async ({ page, open, server }) => {
   server.update = { ...server.update, newest: undefined };
@@ -159,9 +209,9 @@ test('says what came of looking for an update, and not before it is known', asyn
   await expect(page.getByText('Looking...')).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'The release page could not be reached.' })).toBeVisible();
   await expect(page.getByText('No newer version.')).toHaveCount(0);
-  server.lookFails = { error: 'bad_signature', message: 'This robot has not been told yet how to know a release.' };
+  server.lookFails = { error: 'bad_signature', message: 'Signed by GitHub, but built from somebody/hexodus.' };
   await look.click();
-  await expect(page.getByRole('alert').filter({ hasText: 'This robot has not been told yet' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'built from somebody/hexodus' })).toBeVisible();
   server.lookFails = {};
   await look.click();
   await expect(page.getByText('No newer version.')).toBeVisible();
@@ -197,13 +247,13 @@ test('what is used comes first: buttons over the check, the settings file closed
   for (const name of ['Check system', 'Restart programs', 'Shut down...'])
     await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Safety rules' }).click();
-  await expect(page.getByText('the time before it lies down, are set in the')).toBeVisible();
+  await expect(page.getByText('The time before it lies down is set on the page Robot settings.')).toBeVisible();
   const joint = page.getByText('Left front hip (servo 5)');
   await expect(joint).toBeHidden();
   await page.getByText('How far each joint moves').click();
   await expect(joint).toBeVisible();
   await page.getByRole('button', { name: 'Robot settings' }).click();
-  await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(2);
   await expect(page.getByText('speed.x')).toBeHidden();
   await page.getByText("All settings in the robot's settings file").click();
   await expect(page.getByText('They are changed in the file /etc/rospider/robot.toml')).toBeVisible();

@@ -11,7 +11,7 @@
     "fake": "node fake/serve.ts",
     "build": "vite build",
     "types": "node tools/types.ts",
-    "icons": "node tools/icons.ts",
+    "brand": "node tools/brand.ts",
     "check": "node tools/types.ts --check && tsc && eslint . && prettier --check . && vitest run && vite build",
     "browsers": "vite build && playwright test",
     "simulated": "PYTHONPATH=../host ../tools/dev python simulated/robot.py"

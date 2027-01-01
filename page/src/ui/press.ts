@@ -1,14 +1,7 @@
-// Mouse and keys: which control is pressed, and when it is let go. A key and its button are one control, found by its mark
+// Fingers, mouse and keys: which control is pressed, and when it is let go. Each finger holds its own. A key and its button are one control, found by its mark
 // in the page (`data-act` moves while it is pressed, `data-go` goes by itself), so a key works only where its button is.
 import type { RobotInfo } from '../contract/http.ts';
-import { ACTS, type Controls, isWalk, keysOf } from './controls.ts';
-
-const alsoLetGo = new Set<() => void>();
-/** Runs when the mouse, the keys or the window let go of everything. */
-export function onLetGo(end: () => void) {
-  alsoLetGo.add(end);
-  return () => void alsoLetGo.delete(end);
-}
+import { ACTS, type Controls, isWalk, keysOf, pointerOf } from './controls.ts';
 
 /** Whatever can move the robot, or lets it move. Space never presses it. */
 const MOVERS = '[data-act], [data-go], .hold, .panel .b, .msg .b, .next .b, #pop .main, #pop .red';
@@ -34,6 +27,7 @@ const keyOf = ({ key, code }: KeyboardEvent) => {
 };
 const isLeft = (id: string) => isWalk(id) || (id.startsWith('body') && id in ACTS);
 const LET_GO_FIRST = 300;
+const LET_GO = 'Let go of the walking and body controls first';
 
 export function listen(controls: Controls, info: RobotInfo, showKeys: () => void): () => void {
   const end = new AbortController();
@@ -42,26 +36,29 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
   const keys = keysOf(info);
   /** by the place of the key: the letter may be another one when it goes up */
   const down = new Map<string, string>();
-  /** the button that the mouse holds */
-  let button: { el: HTMLElement; id: string } | null = null;
+  /** by the pointer: the button that it holds */
+  const held = new Map<string, { el: HTMLElement; id: string }>();
   let leftAt = -Infinity;
+  /** what pressed last: a finger, the mouse or a pen */
+  let kind = '';
   let swallow = false;
   let arrows = false;
 
-  const release = (clicked: boolean) => {
-    for (const also of alsoLetGo) also();
-    if (button) controls.letGo(button.id, 'mouse', clicked);
-    button = null;
-    controls.endDrag();
+  const release = (e: PointerEvent, clicked: boolean) => {
+    const from = pointerOf(e);
+    const button = held.get(from);
+    held.delete(from);
+    if (button) controls.letGo(button.id, from, clicked);
+    controls.lift(from);
   };
-  /** The one way in which everything ends that is no release: after it no release may ever arrive. */
   const forget = (why?: string) => {
-    for (const also of alsoLetGo) also();
-    button = null;
-    down.clear();
-    controls.setShift(false);
     controls.letGoAll(why);
   };
+  const forgotten = controls.onLetGo((from) => {
+    if (from !== undefined) return;
+    held.clear();
+    down.clear();
+  });
 
   const keydown = (e: KeyboardEvent) => {
     if (e.key === 'Shift') {
@@ -119,7 +116,7 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     }
     // the digits and X lie over the left hand, that walks
     const near = [...down.values()].some(isLeft) || performance.now() - leftAt < LET_GO_FIRST;
-    if (!id.startsWith('grip') && near) live.note('Let go of the walking and body keys first');
+    if (!id.startsWith('grip') && near) live.note(LET_GO);
     else controls.go(id);
   };
   const keyup = (e: KeyboardEvent) => {
@@ -142,20 +139,27 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
   const pointerdown = (e: PointerEvent) => {
+    kind = e.pointerType;
     const goes = within(e.target, GOES_AT_ONCE)?.dataset['go'];
-    if (goes && !e.button && !button) controls.go(goes);
+    const from = pointerOf(e);
+    if (e.button || held.has(from)) return;
+    if (goes) {
+      if (!goes.startsWith('grip') && [...held.values()].some(({ id }) => isLeft(id))) live.note(LET_GO);
+      else controls.go(goes);
+    }
     const el = within(e.target, '[data-act]');
     const id = el?.dataset['act'];
-    if (!el || !id || e.button || button) return;
-    if (controls.press(id, 'mouse', isWalk(id) && controls.seeing ? controls.shown.steps : 1)) button = { el, id };
+    if (!el || !id) return;
+    if (controls.press(id, from, isWalk(id) && controls.seeing ? controls.shown.steps : 1)) held.set(from, { el, id });
   };
   const pointermove = (e: PointerEvent) => {
     // the release never came, as after something of the system lay over the page
-    if (!(e.buttons & 1) && (button || controls.shown.dragging || controls.isSteering)) release(false);
+    if (!(e.buttons & 1)) release(e, false);
+    const button = held.get(pointerOf(e));
     if (!button) return;
     const box = button.el.getBoundingClientRect();
     const { clientX: x, clientY: y } = e;
-    if (x < box.left - 2 || x > box.right + 2 || y < box.top - 2 || y > box.bottom + 2) release(false);
+    if (x < box.left - 2 || x > box.right + 2 || y < box.top - 2 || y > box.bottom + 2) release(e, false);
   };
   const click = (e: MouseEvent) => {
     // the press of the mouse has begun it already
@@ -166,16 +170,19 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     else if (act && e.detail === 0 && controls.press(act, 'click')) controls.letGo(act, 'click');
   };
   const contextmenu = (e: MouseEvent) => {
+    const quiet = within(e.target, `.pane, ${MOVERS}`);
+    if (quiet) e.preventDefault();
+    // A finger that rests on a control asks for the menu, too, and holds on: none opens there.
+    if (quiet && kind === 'touch') return;
     forget(); // an open menu may keep the release of a key from the page
-    if (within(e.target, `.pane, ${MOVERS}`)) e.preventDefault();
   };
   addEventListener('keydown', keydown, { signal });
   addEventListener('keyup', keyup, { signal });
   addEventListener('mousedown', mousedown, { signal });
   addEventListener('pointerdown', pointerdown, { signal });
   addEventListener('pointermove', pointermove, { signal });
-  addEventListener('pointerup', () => { release(true); }, { signal }); // prettier-ignore
-  addEventListener('pointercancel', () => { release(false); }, { signal }); // prettier-ignore
+  addEventListener('pointerup', (e) => { release(e, true); }, { signal }); // prettier-ignore
+  addEventListener('pointercancel', (e) => { release(e, false); }, { signal }); // prettier-ignore
   addEventListener('click', click, { signal });
   addEventListener('contextmenu', contextmenu, { signal });
   addEventListener('blur', () => {
@@ -184,9 +191,11 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
   }, { signal }); // prettier-ignore
   addEventListener('focus', () => { controls.setFocus(true); }, { signal }); // prettier-ignore
   addEventListener('pagehide', () => { forget(); }, { signal }); // prettier-ignore
-  addEventListener('resize', () => { forget(); }, { signal }); // prettier-ignore
+  // Turning a phone moves every button. A bar of the browser or a keyboard that comes and goes only changes the height.
+  matchMedia('(orientation: portrait)').addEventListener('change', () => { forget(); }, { signal }); // prettier-ignore
   document.addEventListener('visibilitychange', () => { forget(); }, { signal }); // prettier-ignore
   return () => {
+    forgotten();
     end.abort();
   };
 }

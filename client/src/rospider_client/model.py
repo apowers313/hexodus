@@ -5,7 +5,7 @@ All of these can be made from stored values, for replay and tests.
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -50,6 +50,14 @@ class Joint:
 
 
 @dataclass(frozen=True)
+class Gait:
+    """A way to set the feet."""
+
+    text: str  # one sentence for people
+    max_speed: Velocity  # a faster walk with this gait is slowed down to this
+
+
+@dataclass(frozen=True)
 class Description:
     """What this robot is and has."""
 
@@ -62,6 +70,7 @@ class Description:
     pose_limits: Mapping[str, tuple[float, float]]  # height, roll, pitch: lowest, highest
     sensors: Mapping[str, Sequence[str]]  # name -> kinds
     urdf: str
+    gaits: Mapping[str, Gait] = field(default_factory=dict[str, Gait])  # that walk() and drive() take by name
 
 
 @dataclass(frozen=True)
@@ -214,6 +223,21 @@ def state(data: Mapping[str, Any]) -> State:
     )
 
 
+class Pace:
+    """Which states a reader gets that asked for `rate` a second. The newest wins: a slow reader skips some."""
+
+    def __init__(self, rate: float, round_seconds: float) -> None:
+        self._period, self._early = 1 / rate, round_seconds / 2
+        self._last, self._due = -1, -math.inf
+
+    def is_due(self, state: Mapping[str, Any]) -> bool:
+        return state["round"] != self._last and state["now"] >= self._due - self._early
+
+    def taken(self, state: Mapping[str, Any]) -> None:
+        self._last, now = state["round"], state["now"]
+        self._due = self._due + self._period if self._due + self._period > now else now + self._period
+
+
 def computer(data: Mapping[str, Any]) -> Computer:
     network = data.get("network", {})
     used = (data["memory"][0], data["memory"][1]), (data["storage"][0], data["storage"][1])
@@ -252,4 +276,5 @@ def description(robot: Mapping[str, Any], urdf: str, order: Sequence[str]) -> De
         pose_limits={part: pair(limits) for part, limits in robot["pose_limits"].items()},
         sensors={s["name"]: tuple(s["kinds"]) for s in robot["sensors"]},
         urdf=urdf,
+        gaits={g["name"]: Gait(g["text"], Velocity(*g["max_speed"])) for g in robot.get("gaits", [])},
     )

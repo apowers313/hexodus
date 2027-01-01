@@ -17,29 +17,107 @@
       <inertia ixx="2.720e-03" iyy="6.763e-03" izz="8.206e-03" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 0 0.008" />
+      <origin xyz="-0.0946 0 0.0026" />
       <geometry>
-        <box size="0.223 0.08 0.05" />
+        <box size="0.0346 0.1318 0.0384" />
       </geometry>
       <material name="body" />
     </visual>
     <visual>
-      <origin xyz="0 0 0.019" />
+      <origin xyz="-0.03005 0 0.00185" />
       <geometry>
-        <box size="0.14 0.13 0.072" />
+        <box size="0.0945 0.1672 0.0399" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.046 0 0.00185" />
+      <geometry>
+        <box size="0.0576 0.101 0.0399" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.0921 0 0.0026" />
+      <geometry>
+        <box size="0.0346 0.1318 0.0384" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="-0.0903 0.00225 0.04975" />
+      <geometry>
+        <box size="0.0434 0.0895 0.0559" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="-0.0252 0 0.04975" />
+      <geometry>
+        <box size="0.0868 0.0994 0.0559" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.05225 0 0.04495" />
+      <geometry>
+        <box size="0.0681 0.07 0.0463" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.09875 0 0.04095" />
+      <geometry>
+        <box size="0.0249 0.07 0.0383" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0 0 0.008" />
+      <origin xyz="-0.0946 0 0.0026" />
       <geometry>
-        <box size="0.223 0.08 0.05" />
+        <box size="0.0346 0.1318 0.0384" />
       </geometry>
     </collision>
     <collision>
-      <origin xyz="0 0 0.019" />
+      <origin xyz="-0.03005 0 0.00185" />
       <geometry>
-        <box size="0.14 0.13 0.072" />
+        <box size="0.0945 0.1672 0.0399" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.046 0 0.00185" />
+      <geometry>
+        <box size="0.0576 0.101 0.0399" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.0921 0 0.0026" />
+      <geometry>
+        <box size="0.0346 0.1318 0.0384" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.0903 0.00225 0.04975" />
+      <geometry>
+        <box size="0.0434 0.0895 0.0559" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.0252 0 0.04975" />
+      <geometry>
+        <box size="0.0868 0.0994 0.0559" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.05225 0 0.04495" />
+      <geometry>
+        <box size="0.0681 0.07 0.0463" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.09875 0 0.04095" />
+      <geometry>
+        <box size="0.0249 0.07 0.0383" />
       </geometry>
     </collision>
   </link>
@@ -50,16 +128,29 @@
       <inertia ixx="1.722e-06" iyy="3.412e-06" izz="3.035e-06" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
     </collision>
   </link>
@@ -77,16 +168,42 @@
       <inertia ixx="8.973e-06" iyy="4.673e-05" izz="4.745e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.07555 0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.07555 0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
     </collision>
   </link>
@@ -104,16 +221,29 @@
       <inertia ixx="5.076e-06" iyy="1.127e-04" izz="1.127e-04" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.08065 0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.08065 0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
     </collision>
   </link>
@@ -131,16 +261,16 @@
       <inertia ixx="1.680e-07" iyy="1.680e-07" izz="1.680e-07" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
       <material name="metal" />
     </visual>
     <collision>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
     </collision>
   </link>
@@ -156,16 +286,29 @@
       <inertia ixx="1.722e-06" iyy="3.412e-06" izz="3.035e-06" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
     </collision>
   </link>
@@ -183,16 +326,42 @@
       <inertia ixx="8.973e-06" iyy="4.673e-05" izz="4.745e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.07555 0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.07555 0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
     </collision>
   </link>
@@ -210,16 +379,29 @@
       <inertia ixx="5.076e-06" iyy="1.127e-04" izz="1.127e-04" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.08065 0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.08065 0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
     </collision>
   </link>
@@ -237,16 +419,16 @@
       <inertia ixx="1.680e-07" iyy="1.680e-07" izz="1.680e-07" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
       <material name="metal" />
     </visual>
     <collision>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
     </collision>
   </link>
@@ -262,16 +444,29 @@
       <inertia ixx="1.722e-06" iyy="3.412e-06" izz="3.035e-06" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
     </collision>
   </link>
@@ -289,16 +484,42 @@
       <inertia ixx="8.973e-06" iyy="4.673e-05" izz="4.745e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.07555 0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.07555 0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
     </collision>
   </link>
@@ -316,16 +537,29 @@
       <inertia ixx="5.076e-06" iyy="1.127e-04" izz="1.127e-04" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.08065 0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.08065 0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
     </collision>
   </link>
@@ -343,16 +577,16 @@
       <inertia ixx="1.680e-07" iyy="1.680e-07" izz="1.680e-07" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
       <material name="metal" />
     </visual>
     <collision>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
     </collision>
   </link>
@@ -368,16 +602,29 @@
       <inertia ixx="1.722e-06" iyy="3.412e-06" izz="3.035e-06" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
     </collision>
   </link>
@@ -395,16 +642,42 @@
       <inertia ixx="8.973e-06" iyy="4.673e-05" izz="4.745e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 -0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.07555 -0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 -0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.07555 -0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
     </collision>
   </link>
@@ -422,16 +695,29 @@
       <inertia ixx="5.076e-06" iyy="1.127e-04" izz="1.127e-04" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 -0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.08065 -0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 -0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.08065 -0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
     </collision>
   </link>
@@ -449,16 +735,16 @@
       <inertia ixx="1.680e-07" iyy="1.680e-07" izz="1.680e-07" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 -0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
       <material name="metal" />
     </visual>
     <collision>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 -0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
     </collision>
   </link>
@@ -474,16 +760,29 @@
       <inertia ixx="1.722e-06" iyy="3.412e-06" izz="3.035e-06" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
     </collision>
   </link>
@@ -501,16 +800,42 @@
       <inertia ixx="8.973e-06" iyy="4.673e-05" izz="4.745e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 -0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.07555 -0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 -0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.07555 -0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
     </collision>
   </link>
@@ -528,16 +853,29 @@
       <inertia ixx="5.076e-06" iyy="1.127e-04" izz="1.127e-04" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 -0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.08065 -0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 -0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.08065 -0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
     </collision>
   </link>
@@ -555,16 +893,16 @@
       <inertia ixx="1.680e-07" iyy="1.680e-07" izz="1.680e-07" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 -0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
       <material name="metal" />
     </visual>
     <collision>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 -0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
     </collision>
   </link>
@@ -580,16 +918,29 @@
       <inertia ixx="1.722e-06" iyy="3.412e-06" izz="3.035e-06" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0225 0 0" />
+      <origin xyz="0.00465 0 0.0002" />
       <geometry>
-        <box size="0.045 0.024 0.03" />
+        <box size="0.0303 0.021 0.044" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.03765 0 0.0001" />
+      <geometry>
+        <box size="0.0357 0.0414 0.0342" />
       </geometry>
     </collision>
   </link>
@@ -607,16 +958,42 @@
       <inertia ixx="8.973e-06" iyy="4.673e-05" izz="4.745e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 -0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.07555 -0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.03855 0 0" />
+      <origin xyz="0.0032 -0.00075 0.00345" />
       <geometry>
-        <box size="0.0771 0.026 0.024" />
+        <box size="0.0334 0.0355 0.0365" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.04215 0 0.0153" />
+      <geometry>
+        <box size="0.0445 0.044 0.0414" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.07555 -0.00025 0.00725" />
+      <geometry>
+        <box size="0.0223 0.0415 0.0341" />
       </geometry>
     </collision>
   </link>
@@ -634,16 +1011,29 @@
       <inertia ixx="5.076e-06" iyy="1.127e-04" izz="1.127e-04" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 -0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.08065 -0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0.0593 0 0" />
+      <origin xyz="0.01705 -0.0017 0.00215" />
       <geometry>
-        <box size="0.1186 0.018 0.018" />
+        <box size="0.0559 0.0364 0.0389" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.08065 -0.0013 0.00225" />
+      <geometry>
+        <box size="0.0713 0.035 0.0301" />
       </geometry>
     </collision>
   </link>
@@ -661,16 +1051,16 @@
       <inertia ixx="1.680e-07" iyy="1.680e-07" izz="1.680e-07" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 -0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
       <material name="metal" />
     </visual>
     <collision>
-      <origin xyz="-0.006 0 0" />
+      <origin xyz="-0.009 -0.0015 0.0007" />
       <geometry>
-        <sphere radius="0.006" />
+        <sphere radius="0.009" />
       </geometry>
     </collision>
   </link>
@@ -686,16 +1076,29 @@
       <inertia ixx="2.136e-05" iyy="2.136e-05" izz="3.072e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 0 0.012" />
+      <origin xyz="0 0 -0.0044" />
       <geometry>
-        <cylinder radius="0.024" length="0.03" />
+        <box size="0.0476 0.0476 0.0164" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0 0.0005 0.0284" />
+      <geometry>
+        <box size="0.0296 0.036 0.0492" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0 0 0.012" />
+      <origin xyz="0 0 -0.0044" />
       <geometry>
-        <cylinder radius="0.024" length="0.03" />
+        <box size="0.0476 0.0476 0.0164" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 0.0005 0.0284" />
+      <geometry>
+        <box size="0.0296 0.036 0.0492" />
       </geometry>
     </collision>
   </link>
@@ -713,16 +1116,29 @@
       <inertia ixx="6.000e-05" iyy="5.307e-05" izz="1.707e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 0 0.04" />
+      <origin xyz="0 -0.00005 0.00925" />
       <geometry>
-        <box size="0.026 0.04 0.08" />
+        <box size="0.028 0.0431 0.0383" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0 -0.0008 0.0602" />
+      <geometry>
+        <box size="0.0284 0.0306 0.0636" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0 0 0.04" />
+      <origin xyz="0 -0.00005 0.00925" />
       <geometry>
-        <box size="0.026 0.04 0.08" />
+        <box size="0.028 0.0431 0.0383" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 -0.0008 0.0602" />
+      <geometry>
+        <box size="0.0284 0.0306 0.0636" />
       </geometry>
     </collision>
   </link>
@@ -740,16 +1156,29 @@
       <inertia ixx="6.072e-05" iyy="5.379e-05" izz="1.707e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 0 0.0403" />
+      <origin xyz="0 0.00095 0.0095" />
       <geometry>
-        <box size="0.026 0.04 0.0806" />
+        <box size="0.028 0.0409 0.0382" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0 0.00015 0.0603" />
+      <geometry>
+        <box size="0.0284 0.0305 0.0634" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0 0 0.0403" />
+      <origin xyz="0 0.00095 0.0095" />
       <geometry>
-        <box size="0.026 0.04 0.0806" />
+        <box size="0.028 0.0409 0.0382" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 0.00015 0.0603" />
+      <geometry>
+        <box size="0.0284 0.0305 0.0634" />
       </geometry>
     </collision>
   </link>
@@ -767,16 +1196,42 @@
       <inertia ixx="2.214e-05" iyy="1.801e-05" izz="1.315e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 0 0.02" />
+      <origin xyz="-0.03275 0.00155 0.04665" />
       <geometry>
-        <box size="0.026 0.036 0.045" />
+        <box size="0.0349 0.0555 0.0037" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.00425 0.0019 0.0057" />
+      <geometry>
+        <box size="0.0365 0.041 0.0306" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.00535 0.002 0.03625" />
+      <geometry>
+        <box size="0.0413 0.0426 0.0305" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0 0 0.02" />
+      <origin xyz="-0.03275 0.00155 0.04665" />
       <geometry>
-        <box size="0.026 0.036 0.045" />
+        <box size="0.0349 0.0555 0.0037" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.00425 0.0019 0.0057" />
+      <geometry>
+        <box size="0.0365 0.041 0.0306" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.00535 0.002 0.03625" />
+      <geometry>
+        <box size="0.0413 0.0426 0.0305" />
       </geometry>
     </collision>
   </link>
@@ -794,16 +1249,42 @@
       <inertia ixx="2.267e-05" iyy="1.200e-05" izz="2.267e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 0 0.015" />
+      <origin xyz="0 0 0.0018" />
       <geometry>
-        <box size="0.03 0.05 0.03" />
+        <box size="0.0188 0.019 0.0076" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="-0.0014 0 0.03255" />
+      <geometry>
+        <box size="0.0072 0.053 0.0539" />
+      </geometry>
+      <material name="body" />
+    </visual>
+    <visual>
+      <origin xyz="0.0153 0.00525 0.036" />
+      <geometry>
+        <box size="0.0262 0.0365 0.032" />
       </geometry>
       <material name="body" />
     </visual>
     <collision>
-      <origin xyz="0 0 0.015" />
+      <origin xyz="0 0 0.0018" />
       <geometry>
-        <box size="0.03 0.05 0.03" />
+        <box size="0.0188 0.019 0.0076" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.0014 0 0.03255" />
+      <geometry>
+        <box size="0.0072 0.053 0.0539" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.0153 0.00525 0.036" />
+      <geometry>
+        <box size="0.0262 0.0365 0.032" />
       </geometry>
     </collision>
   </link>
@@ -821,52 +1302,93 @@
       <inertia ixx="3.633e-07" iyy="4.167e-07" izz="1.133e-07" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 0 0.01" />
+      <origin xyz="-0.00275 -0.00145 0.0096" />
       <geometry>
-        <box size="0.01 0.006 0.02" />
+        <box size="0.0079 0.0279 0.0498" />
       </geometry>
       <material name="metal" />
     </visual>
     <collision>
-      <origin xyz="0 0 0.01" />
+      <origin xyz="-0.00275 -0.00145 0.0096" />
       <geometry>
-        <box size="0.01 0.006 0.02" />
+        <box size="0.0079 0.0279 0.0498" />
       </geometry>
     </collision>
   </link>
   <joint name="gripper" type="revolute">
-    <origin xyz="0 0.0143 0.03" rpy="0 0 0" />
+    <origin xyz="0 0.014 0.0371" rpy="-0.54 0 0" />
     <parent link="limb_roll_link" />
     <child link="gripper_left_arm_link" />
     <axis xyz="-1 0 0" />
-    <limit lower="-0.5" upper="1.22" effort="1.5" velocity="2.0" />
+    <limit lower="-0.5" upper="0.71" effort="1.5" velocity="2.0" />
   </joint>
-  <link name="gripper_left_link">
+  <link name="gripper_left_bar_link">
     <inertial>
-      <origin xyz="0 0.002 0.0225" />
-      <mass value="0.02" />
-      <inertia ixx="3.402e-06" iyy="3.915e-06" izz="5.667e-07" ixy="0" ixz="0" iyz="0" />
+      <origin xyz="-0.005 0 0.015" />
+      <mass value="0.002" />
+      <inertia ixx="2.363e-07" iyy="2.297e-07" izz="9.667e-09" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 0.002 0.0225" />
+      <origin xyz="-0.0054 0 0.015" />
       <geometry>
-        <box size="0.018 0.004 0.045" />
+        <box size="0.003 0.007 0.037" />
       </geometry>
       <material name="metal" />
     </visual>
     <collision>
-      <origin xyz="0 0.002 0.0225" />
+      <origin xyz="-0.0054 0 0.015" />
       <geometry>
-        <box size="0.018 0.004 0.045" />
+        <box size="0.003 0.007 0.037" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="gripper_left_bar" type="revolute">
+    <origin xyz="0 0.005 0.0561" rpy="-0.54 0 0" />
+    <parent link="limb_roll_link" />
+    <child link="gripper_left_bar_link" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.71" upper="0.5" effort="1.5" velocity="2.0" />
+    <mimic joint="gripper" multiplier="-1" />
+  </joint>
+  <link name="gripper_left_link">
+    <inertial>
+      <origin xyz="0 0.002 0.0225" />
+      <mass value="0.018" />
+      <inertia ixx="3.061e-06" iyy="3.523e-06" izz="5.100e-07" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.0012 -0.0035 0.0084" />
+      <geometry>
+        <box size="0.006 0.017 0.0268" />
+      </geometry>
+      <material name="metal" />
+    </visual>
+    <visual>
+      <origin xyz="-0.0012 -0.00945 0.03315" />
+      <geometry>
+        <box size="0.009 0.0117 0.0227" />
+      </geometry>
+      <material name="metal" />
+    </visual>
+    <collision>
+      <origin xyz="-0.0012 -0.0035 0.0084" />
+      <geometry>
+        <box size="0.006 0.017 0.0268" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.0012 -0.00945 0.03315" />
+      <geometry>
+        <box size="0.009 0.0117 0.0227" />
       </geometry>
     </collision>
   </link>
   <joint name="gripper_left_jaw" type="revolute">
-    <origin xyz="0 0 0.0204" rpy="0 0 0" />
+    <origin xyz="0 0 0.03" rpy="0.54 0 0" />
     <parent link="gripper_left_arm_link" />
     <child link="gripper_left_link" />
     <axis xyz="1 0 0" />
-    <limit lower="-0.5" upper="1.22" effort="1.5" velocity="2.0" />
+    <limit lower="-0.5" upper="0.71" effort="1.5" velocity="2.0" />
     <mimic joint="gripper" multiplier="1" />
   </joint>
   <link name="gripper_right_arm_link">
@@ -876,53 +1398,94 @@
       <inertia ixx="3.633e-07" iyy="4.167e-07" izz="1.133e-07" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 0 0.01" />
+      <origin xyz="-0.0052 0.00145 0.00955" />
       <geometry>
-        <box size="0.01 0.006 0.02" />
+        <box size="0.003 0.0277 0.0499" />
       </geometry>
       <material name="metal" />
     </visual>
     <collision>
-      <origin xyz="0 0 0.01" />
+      <origin xyz="-0.0052 0.00145 0.00955" />
       <geometry>
-        <box size="0.01 0.006 0.02" />
+        <box size="0.003 0.0277 0.0499" />
       </geometry>
     </collision>
   </link>
   <joint name="gripper_right_arm" type="revolute">
-    <origin xyz="0 -0.0143 0.03" rpy="0 0 0" />
+    <origin xyz="0 -0.014 0.0371" rpy="0.54 0 0" />
     <parent link="limb_roll_link" />
     <child link="gripper_right_arm_link" />
     <axis xyz="1 0 0" />
-    <limit lower="-0.5" upper="1.22" effort="1.5" velocity="2.0" />
+    <limit lower="-0.5" upper="0.71" effort="1.5" velocity="2.0" />
+    <mimic joint="gripper" multiplier="1" />
+  </joint>
+  <link name="gripper_right_bar_link">
+    <inertial>
+      <origin xyz="-0.005 0 0.015" />
+      <mass value="0.002" />
+      <inertia ixx="2.363e-07" iyy="2.297e-07" izz="9.667e-09" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.0054 0 0.015" />
+      <geometry>
+        <box size="0.003 0.007 0.037" />
+      </geometry>
+      <material name="metal" />
+    </visual>
+    <collision>
+      <origin xyz="-0.0054 0 0.015" />
+      <geometry>
+        <box size="0.003 0.007 0.037" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="gripper_right_bar" type="revolute">
+    <origin xyz="0 -0.005 0.0561" rpy="0.54 0 0" />
+    <parent link="limb_roll_link" />
+    <child link="gripper_right_bar_link" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.5" upper="0.71" effort="1.5" velocity="2.0" />
     <mimic joint="gripper" multiplier="1" />
   </joint>
   <link name="gripper_right_link">
     <inertial>
       <origin xyz="0 -0.002 0.0225" />
-      <mass value="0.02" />
-      <inertia ixx="3.402e-06" iyy="3.915e-06" izz="5.667e-07" ixy="0" ixz="0" iyz="0" />
+      <mass value="0.018" />
+      <inertia ixx="3.061e-06" iyy="3.523e-06" izz="5.100e-07" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 -0.002 0.0225" />
+      <origin xyz="-0.0012 0.0035 0.0084" />
       <geometry>
-        <box size="0.018 0.004 0.045" />
+        <box size="0.006 0.017 0.0268" />
+      </geometry>
+      <material name="metal" />
+    </visual>
+    <visual>
+      <origin xyz="-0.0012 0.00945 0.03315" />
+      <geometry>
+        <box size="0.009 0.0117 0.0227" />
       </geometry>
       <material name="metal" />
     </visual>
     <collision>
-      <origin xyz="0 -0.002 0.0225" />
+      <origin xyz="-0.0012 0.0035 0.0084" />
       <geometry>
-        <box size="0.018 0.004 0.045" />
+        <box size="0.006 0.017 0.0268" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.0012 0.00945 0.03315" />
+      <geometry>
+        <box size="0.009 0.0117 0.0227" />
       </geometry>
     </collision>
   </link>
   <joint name="gripper_right_jaw" type="revolute">
-    <origin xyz="0 0 0.0204" rpy="0 0 0" />
+    <origin xyz="0 0 0.03" rpy="-0.54 0 0" />
     <parent link="gripper_right_arm_link" />
     <child link="gripper_right_link" />
     <axis xyz="1 0 0" />
-    <limit lower="-1.22" upper="0.5" effort="1.5" velocity="2.0" />
+    <limit lower="-0.71" upper="0.5" effort="1.5" velocity="2.0" />
     <mimic joint="gripper" multiplier="-1" />
   </joint>
   <link name="gripper_tip" />
@@ -938,16 +1501,16 @@
       <inertia ixx="3.126e-05" iyy="4.479e-06" izz="3.126e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 0 -0.012" />
+      <origin xyz="0 0.0013 -0.00395" />
       <geometry>
-        <box size="0.025 0.09 0.025" />
+        <box size="0.0218 0.0766 0.0205" />
       </geometry>
       <material name="sensor" />
     </visual>
     <collision>
-      <origin xyz="0 0 -0.012" />
+      <origin xyz="0 0.0013 -0.00395" />
       <geometry>
-        <box size="0.025 0.09 0.025" />
+        <box size="0.0218 0.0766 0.0205" />
       </geometry>
     </collision>
   </link>
@@ -969,16 +1532,16 @@
       <inertia ixx="8.985e-06" iyy="8.985e-06" izz="1.107e-05" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual>
-      <origin xyz="0 0 -0.008" />
+      <origin xyz="0 0 -0.013" />
       <geometry>
-        <cylinder radius="0.019" length="0.03" />
+        <box size="0.038 0.038 0.0328" />
       </geometry>
       <material name="sensor" />
     </visual>
     <collision>
-      <origin xyz="0 0 -0.008" />
+      <origin xyz="0 0 -0.013" />
       <geometry>
-        <cylinder radius="0.019" length="0.03" />
+        <box size="0.038 0.038 0.0328" />
       </geometry>
     </collision>
   </link>

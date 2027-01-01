@@ -4,8 +4,10 @@ import './style.css';
 import './controls.css';
 import { prepareInstall } from './ui/install.ts';
 import { showLook } from './ui/look.ts';
+import { listenToTaps } from './ui/tap.ts';
 
 showLook();
 prepareInstall();
+listenToTaps();
 const root = document.getElementById('root');
 if (root) createRoot(root).render(<Page />);

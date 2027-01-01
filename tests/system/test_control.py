@@ -135,9 +135,9 @@ def test_a_network_that_falls_silent(to_the_floor: bool) -> None:
             page.walk(0.5)
             cable.whole.clear()
             gone, begun = clock.now(), joints.round()
-            ended = joints.told("control_ended", begun)
-            assert (ended - begun) * ROUND < WISH + 0.1
-            assert joints.rest(ended) < ENDING
+            assert joints.rest(begun) < WISH + 0.1 + ENDING
+            ended = joints.told("control_ended", begun)  # some seconds after its last message, for a page
+            assert (ended - begun) * ROUND > 2
             assert _state(robot)["last_end"]["reason"] == "silent"
             if to_the_floor:
                 until(lambda: _state(robot)["status"] == "lying_down")
@@ -185,13 +185,16 @@ def test_a_program_that_hangs_for_a_moment_in_mid_walk(name: str) -> None:
         os.kill(pid, signal.SIGSTOP)
         time.sleep(1)
         os.kill(pid, signal.SIGCONT)
-        until(lambda: "last_end" in _state(robot) and _state(robot)["status"] in ("watching", "stopped"))
+        until(lambda: _state(robot)["status"] in ("watching", "stopped"))
         assert joints.rest(begun) < 1 + ENDING  # of the guard: while it hangs itself, no round begins
         page.wish = {}
         joints.stay(1)
-        reason = {"guard": "silent", "motion": "stopped", "web": "silent"}[name]
-        assert _state(robot)["last_end"]["reason"] == reason
-        if name == "motion":
+        if name != "motion":  # a page keeps control, and only a new order moves the robot again
+            assert _state(robot)["holder"]["client"] == page.number
+            page.do("arm")
+            page.walk(0.3)
+        else:
+            assert _state(robot)["last_end"]["reason"] == "stopped"
             assert _state(robot)["last_stop"]["reason"] == "walking_silent"
         assert robot.programs[name].pid == pid
 

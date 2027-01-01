@@ -2,7 +2,6 @@
 
 import _thread
 import contextlib
-import itertools
 import math
 import os
 import subprocess
@@ -40,6 +39,7 @@ from rospider_client import (
     Sensor,
     Stopped,
 )
+from rospider_client.model import Pace
 from rospider_client.order import LONGEST_STEP
 from rospider_os.robotfile import load_robot
 
@@ -101,22 +101,23 @@ def test_battery_computer_and_display(robot: Robot, served: FakeRobot) -> None:
 
 
 @pytest.mark.parametrize(("rate", "rounds"), [(30, 30), (10, 10), (20, 20)])
-def test_states_come_at_the_rate_asked(robot: Robot, monkeypatch: pytest.MonkeyPatch, rate: float, rounds: int) -> None:
-    """A second of the robot, whose rounds go on when the reader waits."""
-    link = robot._link  # pyright: ignore[reportPrivateUsage]
+def test_which_states_come_at_the_rate_asked(rate: float, rounds: int) -> None:
+    """Out of a second of the robot."""
+    pace = Pace(rate, ROUND)
+    seen: list[int] = []
+    for number in range(100):
+        state = {"round": number, "now": 5000 + number * ROUND}
+        if pace.is_due(state):
+            pace.taken(state)
+            assert not pace.is_due(state)  # nobody gets one twice
+            seen.append(number)
+    assert seen[rounds] - seen[0] == pytest.approx(1 / ROUND, abs=1)
 
-    def nothing(_: object) -> None: ...
 
-    def wait(done: Callable[[], object]) -> None:
-        while not done():
-            link.state = {**link.state, "round": link.state["round"] + 1, "now": link.state["now"] + ROUND}
-
-    monkeypatch.setattr(link, "_take_in", nothing)
-    monkeypatch.setattr(link, "wait", wait)
-    states = robot.states(rate)
-    seen = [next(states) for _ in range(rounds + 1)]
-    assert all(b.round > a.round for a, b in itertools.pairwise(seen))
-    assert seen[-1].round - seen[0].round == pytest.approx(1 / ROUND, abs=1)
+def test_states_come_no_faster_than_asked(robot: Robot) -> None:
+    states = robot.states(10)
+    seen = [next(states) for _ in range(5)]
+    assert seen[-1].taken - seen[0].taken > 0.4 - ROUND
 
 
 def test_a_slow_reader_gets_the_newest_state(robot: Robot, served: FakeRobot) -> None:
@@ -290,14 +291,15 @@ def test_gripper(standing: Control, served: FakeRobot) -> None:
     assert standing.gripper(0) is True
 
 
-def test_an_order_for_the_gripper_begins_with_another_angle(standing: Control, served: FakeRobot) -> None:
+def test_an_order_for_the_gripper_begins_with_another_angle(standing: Control, robot: Robot, served: FakeRobot) -> None:
     """Motion takes the angle it had last for no new order: with it alone the gripper would stay as it is."""
     assert served.gripper
     name = served.gripper.name
     standing.gripper(0)
     closed = served.q[name]
     served.q[name] = closed + 0.05  # it held something there, which slipped out
-    until(lambda: standing._commanded({name})[name] > closed + 0.04)  # pyright: ignore[reportPrivateUsage]
+    place = served.names.index(name)
+    until(lambda: robot.state().joints.commanded[place] > closed + 0.04)
     before = len(served.commands("wish"))
     standing.gripper(0)
     sent = [wish["joints"][name] for wish in served.commands("wish")[before:] if "joints" in wish]
@@ -412,20 +414,12 @@ def test_a_page_takes_over_while_lying_down(standing: Control, served: FakeRobot
     assert lost.value.reason == "taken_over"
 
 
-def test_a_stop_is_told_although_the_robot_rests_already(
-    robot: Robot, served: FakeRobot, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """On a busy computer the news of the stop and of the rest are seen at the same moment."""
+def test_a_stop_is_told_although_the_robot_rests_already(robot: Robot, served: FakeRobot) -> None:
+    """The state at rest comes first, and the news of the stop right behind it."""
     served.takes = HANG
     with robot.control("late") as c:
         c.arm()
-        lease = vars(c)["_lease"]
-
-        def rests(_: float) -> bool:
-            return lease.ended is not None
-
-        monkeypatch.setattr(c, "_at_rest", rests)
-        with later(0.15, served.press_stop), pytest.raises(Stopped):
+        with later(0.15, served.stop_told_last), pytest.raises(Stopped):
             c.stand()
 
 
@@ -453,6 +447,25 @@ def test_a_walk_of_a_distance_an_angle_and_steps(standing: Control, served: Fake
     orders = {(u["number"], u["unit"], u["amount"]) for w in served.commands("wish") if (u := w.get("until"))}
     assert orders == {(1, "meters", 0.05), (2, "radians", 0.5), (3, "steps", 2.0)}
     assert "until" not in served.commands("wish")[-1]  # no walk is left over
+
+
+def test_a_walk_with_a_gait_by_name(standing: Control, robot: Robot, served: FakeRobot) -> None:
+    assert robot.description.gaits["wave"].max_speed.forward == 0.03
+    way = standing.walk(forward=0.1, meters=0.02, gait="wave")
+    assert way.speed.forward == pytest.approx(0.03)
+    assert {w.get("gait") for w in served.commands("wish") if w.get("until")} == {"wave"}
+    assert standing.drive(forward=0.1, gait="wave").forward == pytest.approx(0.03)
+    assert standing.drive(forward=0.1).forward == pytest.approx(0.1)
+    assert "gait" not in served.commands("wish")[-1]
+    sent = len(served.commands("wish"))
+    with pytest.raises(OutOfLimits, match="too far"):
+        standing.walk(forward=0.1, meters=20, gait="wave")  # without the gait it would come 60 m far
+    with pytest.raises(Refused, match='no gait "gallop"') as unknown:
+        standing.walk(0.1, steps=1, gait="gallop")
+    assert unknown.value.code == "not_supported"
+    with pytest.raises(Refused, match="no gait"):
+        standing.drive(0.1, gait="gallop")
+    assert len(served.commands("wish")) == sent
 
 
 @pytest.mark.parametrize(
@@ -555,19 +568,14 @@ def test_interrupting_a_walk_keeps_control(standing: Control, robot: Robot) -> N
     standing.walk(forward=0.1, seconds=0.1)
 
 
-def test_interrupting_control_gives_it_back(robot: Robot, served: FakeRobot, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ctrl-C just when the answer has come: nobody would hold the Control."""
-
-    def interrupted() -> None:
-        assert served.holder
-        raise KeyboardInterrupt
-
-    monkeypatch.setattr(robot, "_controlled", interrupted)
+def test_interrupting_control_gives_it_back(robot: Robot, served: FakeRobot) -> None:
+    """Ctrl-C just when the answer comes: nobody would hold the Control."""
+    served.when_answered["take"] = _thread.interrupt_main
     with pytest.raises(KeyboardInterrupt):
         robot.control("test")
-    until(lambda: served.holder is None)
+    until(lambda: served.last_end)
     assert served.last_end == "released"  # not because nobody said anything any more
-    monkeypatch.undo()
+    served.when_answered.clear()
     robot.control("again").arm()
 
 
@@ -592,21 +600,35 @@ def test_lying_down_is_finished_after_ctrl_c(standing: Control, served: FakeRobo
 
 
 def test_why_the_robot_hung_up_though_a_command_finds_the_closed_line_first(
-    robot: Robot, served: FakeRobot, monkeypatch: pytest.MonkeyPatch
+    served: FakeRobot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    link = robot._link  # pyright: ignore[reportPrivateUsage]
-    take_in = link._take_in  # pyright: ignore[reportPrivateUsage]
+    """The robot's last line has come but is not read yet when the command is sent."""
+    send, recv = Connection.send, Connection.recv
+    held, found_closed = threading.Event(), threading.Event()
 
-    def slowly(message: dict[str, Any]) -> None:
-        if message["t"] == "result":
-            time.sleep(0.3)  # as on a busy computer
-        take_in(message)
+    def send_when_closed(line: Connection, text: str) -> None:
+        until(lambda: line.close_code is not None)
+        try:
+            send(line, text)
+        finally:
+            found_closed.set()
 
-    monkeypatch.setattr(link, "_take_in", slowly)
-    served.call(lambda: served.hang_up({"error": "guard_silent", "message": "The safety program does not answer."}))
-    time.sleep(0.1)
-    with pytest.raises(ConnectionLost, match="safety program"):
-        robot.control("test").__enter__()
+    def read_late(line: Connection, timeout: float | None = None) -> str | bytes:
+        text = recv(line, timeout)
+        if "safety program" in str(text):
+            held.set()
+            found_closed.wait(HANG)
+            time.sleep(0.2)  # as on a busy computer: a command that does not wait for the reason has failed by now
+        return text
+
+    monkeypatch.setattr(Connection, "recv", read_late)
+    with Robot() as robot:
+        monkeypatch.setattr(Connection, "send", send_when_closed)
+        served.call(lambda: served.hang_up({"error": "guard_silent", "message": "The safety program does not answer."}))
+        until(held.is_set)  # if this fails, the library no longer reads with this class: hold back what it uses now
+        with pytest.raises(ConnectionLost, match="safety program"):
+            robot.control("test")
+    assert found_closed.is_set()
 
 
 def test_the_robot_hangs_up_during_a_walk(standing: Control, robot: Robot, served: FakeRobot) -> None:

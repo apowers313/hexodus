@@ -25,7 +25,8 @@ NEW = "another long password"
 # What the table of section 12.3 says: who besides a signed-in page.
 PROGRAM_TOO = {"GET /computer", "POST /display", "GET /media", "GET /media/{name}", "GET /media/{name}/cover"}
 ASSISTANT_TOO = {
-    "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "POST /stop", "GET /sensors/{name}/{kind}",
+    "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "GET /robot/model", "POST /stop",
+    "GET /sensors/{name}/{kind}",
     "POST /media/picture", "GET /video", "POST /video", "POST /video/end", "GET /meters",
 }  # fmt: skip
 ANYBODY = {"GET /session", "POST /login", "POST /setup"}
@@ -111,6 +112,10 @@ async def test_state_and_robot(robot: Robot) -> None:
     assert {s.name for s in info.sensors} == {"scan", "camera"}
     urdf = await program.get("robot/urdf")
     assert urdf.text.startswith("<") and "xml" in urdf.headers["content-type"]
+    model = await program.get("robot/model")
+    assert model.headers["content-encoding"] == "gzip" and len({p.get("servo") for p in model.json()["parts"]}) == 25
+    plain = await program.get("robot/model", headers={"Accept-Encoding": "identity"})
+    assert "content-encoding" not in plain.headers and plain.json() == model.json()
     computer = http.ComputerInfo.model_validate_json((await program.get("computer")).content)
     assert computer.title == "Laptop or test server" and computer.memory[0] < computer.memory[1]
 
@@ -323,6 +328,25 @@ async def test_the_battery_warning_is_set_on_the_page_and_counts_after_a_restart
     now = http.RobotInfo.model_validate_json((await page.get("robot")).content)
     assert report.battery_warning == 25 and now.battery and now.battery.warning == 10
     assert settings.join_and_store().owner.battery_warning == 25
+
+
+async def test_the_time_to_lie_down_is_set_on_the_page_and_counts_at_once(robot: Robot) -> None:
+    page = await robot.page()
+    for wrong in (9.9, 601, "20", None):
+        assert _code(await page.post("settings/lie-down-after", json={"seconds": wrong})) == "bad_message"
+    for client in (robot.client(KEY), robot.client(ASSISTANT)):
+        assert _code(await client.post("settings/lie-down-after", json={"seconds": 20})) == "not_allowed"
+    assert (await page.post("settings/lie-down-after", json={"seconds": 300})).status_code == 204
+    assert robot.guard.of("lie_down_after")[-1]["seconds"] == 300
+    now = http.RobotInfo.model_validate_json((await page.get("robot")).content)
+    assert now.lie_down_after == 300 and settings.join_and_store().owner.lie_down_after == 300
+
+    # A guard that starts again has read an older file. It hears it anew, without anybody asking.
+    told = len(robot.guard.of("lie_down_after"))
+    for lines, _ in list(robot.guard.open.values()):
+        await lines.close()
+    await until(lambda: len(robot.guard.of("lie_down_after")) > told)
+    assert robot.guard.of("lie_down_after")[-1]["seconds"] == 300
 
 
 TILT = {"acceleration": [0.1, 0.0, 9.8], "turn": [0.0, 0.01, 0.0]}

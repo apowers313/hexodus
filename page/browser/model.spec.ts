@@ -1,7 +1,7 @@
 // The model of the robot in three dimensions: it is one click away, follows the robot, and is never in the way.
 import type { Page } from '@playwright/test';
 import type { FakeRobot } from '../fake/robot.ts';
-import { firstEye, modelOf, seenAt } from '../src/robot/model.ts';
+import { firstEye, modelOf, partAt, seenAt } from '../src/robot/model.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
 import { expect, keepStanding, test } from './setup.ts';
 
@@ -38,16 +38,23 @@ async function picture(page: Page): Promise<string> {
   }).toPass();
   return last;
 }
-/** Where the page draws a link in its first view. */
-async function spot(page: Page, robot: FakeRobot, link: string): Promise<[number, number]> {
+/** A place where the page draws a servo in its first view, not covered by another part. */
+async function spot(page: Page, robot: FakeRobot, servo: string): Promise<[number, number]> {
   const box = await canvas(page).boundingBox();
-  const model = modelOf(robot.info, robot.shape, robot.state());
-  const part = model?.parts.find((p) => p.link === link);
-  if (!box || !model || !part) throw new Error(`${link} is not drawn`);
+  const model = modelOf(robot.info, robot.looks, robot.state());
+  if (!box || !model) throw new Error('nothing is drawn');
   const wide = box.width / box.height;
-  const [x, y] = seenAt(firstEye(model, wide), wide, part.at) ?? [9, 9];
+  const eye = firstEye(model, wide);
+  const part = model.parts.find((p) => p.servo === servo);
+  const middle = part && seenAt(eye, wide, part.at);
+  if (!middle) throw new Error(`${servo} is not drawn`);
+  // the nearest to its middle. Few places: the robot of the test waits meanwhile
+  const steps = Array.from({ length: 21 }, (_, i) => (i - 10) / 100).sort((a, b) => Math.abs(a) - Math.abs(b));
+  const near = steps.flatMap((x) => steps.map((y) => [middle[0] + x, middle[1] + y] as const));
+  const seen = near.filter((at) => [-0.01, 0, 0.01].every((d) => partAt(model, eye, wide, [at[0] + d, at[1] + d])?.servo === servo));
+  const [x, y] = seen[0] ?? [9, 9];
   return [box.x + (box.width * (1 + x)) / 2, box.y + (box.height * (1 - y)) / 2];
-}
+} // prettier-ignore
 
 test.describe('with WebGL', () => {
   test.beforeEach(async ({ page }) => {
@@ -119,16 +126,16 @@ test.describe('with WebGL', () => {
 
   test('a click on a leg or on the arm opens it', async ({ page, open, server }) => {
     const { robot } = server;
-    for (const [link, name] of [
-      ['lf_lower_link', 'Servo 1, left front knee'],
-      ['limb_elbow_link', 'Servo 21, elbow'],
+    for (const [servo, name] of [
+      ['lf_lower', 'Servo 1, left front knee'],
+      ['limb_elbow', 'Servo 21, elbow'],
     ] as const) {
       await open('/', 'lying');
       await press(page, 'Model');
       await picture(page);
-      await page.mouse.move(...(await spot(page, robot, link)));
+      await page.mouse.move(...(await spot(page, robot, servo)));
       await expect(canvas(page)).toHaveAttribute('title', name);
-      await expect(page.locator('.parts .lit')).toContainText(link.startsWith('limb') ? 'Arm' : 'Legs');
+      await expect(page.locator('.parts .lit')).toContainText(servo.startsWith('limb') ? 'Arm' : 'Legs');
       await page.mouse.down();
       await page.mouse.up();
       await expect(page.getByRole('heading', { name })).toBeVisible();
@@ -163,6 +170,10 @@ test.describe('with WebGL', () => {
     await expect(box).toContainText('Striped parts are only ordered to be there, not measured: Servo 3, left front upper leg');
     robot.silent.add('limb_elbow');
     await expect(box).toContainText("Left out, because the angle isn't known: Servo 21, elbow");
+    const without = await picture(page);
+    robot.silent.delete('limb_elbow');
+    await expect(box).not.toContainText('Left out');
+    expect(await picture(page)).not.toBe(without); // drawn again
     // the last pose is no longer true when nothing arrives any more
     server.dark = true;
     server.cut();

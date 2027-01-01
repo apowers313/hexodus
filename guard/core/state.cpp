@@ -127,8 +127,10 @@ json Core::state(Time now) {
                        {"gone", r4(walked_->gone)},
                        {"reached", walked_->reached},
                        {"done", walked_->done}};
+  if (walking_ && status_ == Status::moving && playing_ == Playing::nothing)
+    state["walking"] = {{"velocity", numbers(*walking_)}};
   if (health_.tilt.fresh(now)) state["tilt"] = numbers(health_.tilt.roll_pitch());
-  switch (playing_) {
+  switch (playing_ == Playing::stand && folds_ != Playing::nothing ? folds_ : playing_) {
     case Playing::stand:
       state["playing"] = "stand";
       break;
@@ -169,7 +171,7 @@ json Core::state(Time now) {
   for (const Action action : kActions)
     if (const auto why = refuse(action)) state["cannot"][std::string(text(action))] = why.code;
   if (nobody_since_)
-    state["lie_down_in"] = r3(std::max(0.0, *nobody_since_ + robot_.lie_down_after + kSoundAlone - now));
+    state["lie_down_in"] = r3(std::max(0.0, *nobody_since_ + lie_down_after_ + kSoundAlone - now));
   else if (status_ == Status::lying_down && phase_ == LyingPhase::sound)
     state["lie_down_in"] = r3(std::max(0.0, phase_until_ - now));
 
@@ -193,6 +195,7 @@ json Core::state(Time now) {
     state["wish"] = {
         {"velocity", numbers(wish_.velocity)}, {"pose", pose}, {"joints", joints}, {"within", r4(wish_.within)}};
     if (wish_.until) state["wish"]["until"] = as_json(*wish_.until);
+    if (wish_.gait) state["wish"]["gait"] = *wish_.gait;
     if (const json leg = leg_wished(); !leg.empty()) state["wish"]["leg"] = leg;
   }
 
@@ -274,6 +277,7 @@ void Core::tell_motion(Time now) {
                          {"joints", named},
                          {"within", r4(wish_.within)}};
       if (wish_.until && !settling) message["wish"]["until"] = as_json(*wish_.until);
+      if (wish_.gait && !settling) message["wish"]["gait"] = *wish_.gait;
       if (const json leg = leg_wished(); !settling && !leg.empty()) message["wish"]["leg"] = leg;
       if (settling && end_by_) message["end_by"] = *end_by_;
       if (!settling && !wish_told_) wish_told_ = rounds_.number();
@@ -331,6 +335,7 @@ void Core::warn(Time now) {
     if (robot_.joints[j].warn && health_.temperature_age(j, now) > 5) add(warning::no_temperature, j);
     // One limp servo among holding ones: somebody turned it off, or it let go from heat.
     if (joint.holding == false && health_.force() == Force::mixed && letting_go_.none()) add(warning::motor_off, j);
+    if (pushed_[j]) add(warning::joint_pushed, j);
   }
   const auto tell = [&](std::string_view what, const auto& entry) {
     json more = {{"warning", entry.first.first}};

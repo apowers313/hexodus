@@ -98,13 +98,13 @@ def test_every_message_has_an_example() -> None:
 
 
 def test_contract_files_are_current(tmp_path: Path) -> None:
-    """If this fails: tools/dev python -m rospider_os.messages && tools/dev python -m rospider_os.errors"""
+    """If this fails: tools/dev python -m rospider_os.messages"""
     texts = __main__.schemas()
     folder = CONTRACTS / "schemas"
     assert {p.name for p in folder.glob("*")} == set(texts)
     assert {name: (folder / name).read_text(encoding="ascii") for name in texts} == texts
-    assert (CONTRACTS / "errors.json").read_text(encoding="ascii") == errors.as_json()
-    assert (CONTRACTS / "errors.hpp").read_text(encoding="ascii") == errors.as_cpp()
+    assert (CONTRACTS / "errors.json").read_text(encoding="ascii") == __main__.errors_json()
+    assert (CONTRACTS / "errors.hpp").read_text(encoding="ascii") == __main__.errors_hpp()
 
 
 def test_the_longest_plan_of_the_rospider_fits_in_a_line() -> None:

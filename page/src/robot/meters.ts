@@ -10,6 +10,8 @@ export interface Meter {
   share?: number;
   /** drawn as a line over the last minutes */
   track?: number;
+  /** degrees Celsius: line and bar have the color of the temperature */
+  heat?: number;
   /** what a line at its top stands for; without it the line fills its own height */
   most?: number;
   /** why somebody should look at it */
@@ -94,11 +96,12 @@ export function mainMeters(m: Meters): Meter[] {
       value: `${Math.round(m.temperature)} C`,
       share: Math.min(1, m.temperature / (known ? point : 100)),
       track: m.temperature,
+      heat: m.temperature,
       most: known ? point : 100,
       ...(known && m.temperature > point - HOT && { odd: 'Too hot' }),
       what: `The hottest place in the computer.${rule}`,
       from: 'Measured inside the chips.',
-      normal: '40 to 75 C. If it rises further, look whether air reaches the computer.',
+      normal: '40 C to 75 C. If it rises further, look whether air reaches the computer.',
     });
   }
   return list;
@@ -154,10 +157,10 @@ export function moreMeters(m: Meters, info: RobotInfo): Group[] {
     Object.keys(m.temperatures).length > 1 && {
       key: 'temperatures',
       name: 'Temperature by place',
-      value: Object.entries(m.temperatures).map(([place, heat]) => `${place} ${Math.round(heat)}`).join(', ') + ' C',
+      value: Object.entries(m.temperatures).map(([place, heat]) => `${place} ${Math.round(heat)} C`).join(', '),
       what: 'Where in the computer it is hot. The names are those of its maker.',
       from: 'Measured inside the chips.',
-      normal: 'All within about 10 C of each other.',
+      normal: 'All within about 10 degrees of each other.',
     },
     {
       key: 'up',

@@ -7,6 +7,7 @@ import { SCAN } from '../robot/sensors.ts';
 import { blind } from '../robot/words.ts';
 import { useApp, useFeed } from '../ui/app.ts';
 import { Mark } from '../ui/buttons.tsx';
+import { colorOf, TempLine, temps } from '../ui/temp.tsx';
 import { scannerOf } from '../ui/pictures.tsx';
 import { said } from './settings.tsx';
 
@@ -51,11 +52,16 @@ function useMeters(): [Meters | undefined, string] {
   return [now, wrong];
 }
 
-function Bar({ share }: { share: number }) {
+function Bar({ share, heat }: { share: number; heat?: number }) {
   return (
     <svg className="bar100" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
       <rect className="all" width="100" height="8" />
-      <rect className="now" width={Math.max(0, Math.min(100, share * 100))} height="8" />
+      <rect
+        className="now"
+        width={Math.max(0, Math.min(100, share * 100))}
+        height="8"
+        style={heat === undefined ? undefined : { fill: colorOf(heat) }}
+      />
     </svg>
   );
 }
@@ -65,14 +71,15 @@ function Trend({ meter, now }: { meter: Meter; now: number }) {
   if (meter.track === undefined) return null;
   const values = list.map(([, v]) => v);
   const [low, high] = [meter.most === undefined ? Math.min(...values) : 0, meter.most ?? Math.max(...values)];
-  const y = (v: number) => (high > low ? 22 - (20 * (Math.min(v, high) - low)) / (high - low) : 12);
+  const height = (v: number) => (high > low ? 22 - (20 * (v - low)) / (high - low) : 12);
+  const y = (v: number) => height(Math.min(v, high));
   const d = list.map(([t, v], i) => {
     const hole = t - (list[i - 1]?.[0] ?? -Infinity) > GAP;
     return `${hole ? 'M' : 'L'}${(100 - (100 * (now - t)) / LONG).toFixed(1)} ${y(v).toFixed(1)}`;
   });
   return (
     <svg className="trend" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
-      <path d={d.join('')} />
+      {meter.heat === undefined ? <path d={d.join('')} /> : <TempLine id="trend" d={d.join('')} y={height} />}
     </svg>
   );
 }
@@ -84,7 +91,7 @@ function Explain({ meter }: { meter: Meter }) {
     <>
       <h2>
         {meter.name}
-        <b>{meter.value}</b>
+        <b>{temps(meter.value)}</b>
       </h2>
       {meter.odd && (
         <p className="odd">
@@ -92,9 +99,9 @@ function Explain({ meter }: { meter: Meter }) {
           {meter.odd}
         </p>
       )}
-      <p>{meter.what}</p>
+      <p>{temps(meter.what)}</p>
       <p>
-        <b>Normal:</b> {meter.normal}
+        <b>Normal:</b> {temps(meter.normal)}
       </p>
       <p className="how">
         {meter.from}
@@ -122,9 +129,9 @@ function MeterButton({ meter, now, large }: { meter: Meter; now: number; large?:
         </em>
       )}
       <Trend meter={meter} now={now} />
-      {!large && meter.share !== undefined && <Bar share={meter.share} />}
-      <b>{meter.value}</b>
-      {large && meter.share !== undefined && <Bar share={meter.share} />}
+      {!large && meter.share !== undefined && <Bar share={meter.share} heat={meter.heat} />}
+      <b>{temps(meter.value)}</b>
+      {large && meter.share !== undefined && <Bar share={meter.share} heat={meter.heat} />}
     </button>
   ); // prettier-ignore
 }

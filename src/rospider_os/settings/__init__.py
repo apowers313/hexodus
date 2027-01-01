@@ -5,6 +5,7 @@ Service at start:   python -m rospider_os.settings join
 """
 
 import contextlib
+import dataclasses
 import json
 import math
 import sys
@@ -97,20 +98,18 @@ def join(owner: Path | None = None, calibration: Path | None = None) -> Joined:
         measured, wrong = _usable(robot, settings, TomlFile(path, str(calibration_path())))
         ignored += wrong
 
-    if chosen.battery_warning is not None:
-        settings = settings.model_copy(update={"battery_warning": chosen.battery_warning})
+    numbers = chosen.model_dump(include={"battery_warning", "lie_down_after"}, exclude_none=True)
+    settings = settings.model_copy(update=numbers)
     joined = combine(robot, settings, measured)
     origins = {
         ".".join(map(str, key)): owner_file.name
         for key in owner_file.lines
         if key and not any(isinstance(part, int) for part in key)
     }
-    if chosen.battery_warning is not None:
-        origins["battery_warning"] = "the page"
     for mistake in ignored:
         if mistake.file == owner_file.name:
             origins.pop(mistake.path, None)
-    origins |= dict.fromkeys(set_on_page, "the page")
+    origins |= dict.fromkeys([*numbers, *set_on_page], "the page")
     return joined.model_copy(update={"origins": origins, "ignored": [_row(m) for m in ignored]})
 
 
@@ -286,10 +285,11 @@ def _set_on_page() -> tuple[PageFile, TomlFile | None]:
 
 
 def _keep_from_page(**changes: Any) -> None:
-    """What was set on the page. It counts from the next start. To be called with _storing held."""
+    """What was set on the page. To be called with _storing held."""
     new = _set_on_page()[0].model_copy(update=changes)
     lines = ["format = 1"]
     lines += [f"battery_warning = {new.battery_warning}"] if new.battery_warning is not None else []
+    lines += [f"lie_down_after = {new.lie_down_after}"] if new.lie_down_after is not None else []
     lines += ["[chimes]", *(f"{name} = {json.dumps(text)}" for name, text in new.chimes.items())] if new.chimes else []
     if len(lines) == 1:
         with contextlib.suppress(FileNotFoundError):
@@ -302,14 +302,20 @@ def _keep_from_page(**changes: Any) -> None:
 def battery_warning(joined: Joined) -> int:
     """The percent that count from the next start: what the files say now."""
     chosen = _set_on_page()[0].battery_warning
-    return _set_by_owner(joined) if chosen is None else chosen
+    return _set_by_owner(joined).battery_warning if chosen is None else chosen
 
 
-def _set_by_owner(joined: Joined) -> int:
+def lie_down_after(joined: Joined) -> float:
+    """The seconds that the files say now."""
+    chosen = _set_on_page()[0].lie_down_after
+    return _set_by_owner(joined).lie_down_after if chosen is None else chosen
+
+
+def _set_by_owner(joined: Joined) -> OwnerFile:
     try:
-        return TomlFile(owner_path()).read(OwnerFile).battery_warning
+        return TomlFile(owner_path()).read(OwnerFile)
     except (OSError, FileRefused):
-        return joined.owner.battery_warning
+        return joined.owner
 
 
 def store_battery_warning(percent: int, joined: Joined) -> None:
@@ -317,7 +323,13 @@ def store_battery_warning(percent: int, joined: Joined) -> None:
     and a later change there counts again.
     """
     with _storing:
-        _keep_from_page(battery_warning=None if percent == _set_by_owner(joined) else percent)
+        _keep_from_page(battery_warning=None if percent == _set_by_owner(joined).battery_warning else percent)
+
+
+def store_lie_down_after(seconds: float, joined: Joined) -> None:
+    """The same for this time. The web program also tells the guard, so it counts at once."""
+    with _storing:
+        _keep_from_page(lie_down_after=None if seconds == _set_by_owner(joined).lie_down_after else seconds)
 
 
 def _chimes(page: bool) -> dict[str, str]:
@@ -372,7 +384,7 @@ def _check_limits(robot: RobotFile, settings: OwnerFile, file: TomlFile) -> list
 
 def _too_narrow(robot: RobotFile, joint: str, limits: tuple[float, float]) -> str | None:
     """The guard plays stand-up and lie-down inside the limits in force, so those must leave room for them."""
-    for title in ("stand", "lie_down", "rest_limb"):
+    for title in ("stand", "lie_down", "rest_limb", "raise_limb"):
         for step in getattr(robot.pose_list, title):
             angle = step.joints.get(joint)
             if angle is not None and not limits[0] <= angle <= limits[1]:
@@ -488,12 +500,14 @@ def _as_mistakes(rows: list[dict[str, str | int]]) -> list[Mistake]:
 def description(joined: Joined) -> RobotDescription:
     """The robot with the limits in force."""
     robot, speed = robotfile.load_robot(joined.owner.robot), joined.speed
-    return robotfile.describe(
+    described = robotfile.describe(
         robot,
         robotfile.urdf_text(joined.owner.robot),
         {name: joint.limits for name, joint in joined.joint.items()},
         (speed.x, speed.y, speed.turn) if speed else None,
     )
+    # an own walking program has its own ways to set the feet
+    return described if joined.owner.motion.program == LEGGED else dataclasses.replace(described, gaits={})
 
 
 __all__ = [
@@ -519,6 +533,7 @@ __all__ = [
     "join_and_store",
     "joined_path",
     "last_good_path",
+    "lie_down_after",
     "load_board",
     "load_calibration",
     "load_joined",
@@ -529,4 +544,5 @@ __all__ = [
     "store_battery_warning",
     "store_calibration",
     "store_chime",
+    "store_lie_down_after",
 ]

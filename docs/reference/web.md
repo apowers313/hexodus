@@ -20,6 +20,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `GET /api/v1/stops` | The last stops with their reasons, newest first. | page or program key |
 | `GET /api/v1/robot` | What this robot is and has. | page or program key |
 | `GET /api/v1/robot/urdf` | The drawing of the robot. | page or program key |
+| `GET /api/v1/robot/model` | What the robot looks like, part by part, for the page: its form may change. Not every robot has one. | page or program key |
 | `GET /api/v1/computer` | The computer in the robot. | page or program key |
 | `GET /api/v1/meters` | How computer, sensors and programs are doing, for finding a fault. Measured only when asked. | page or program key |
 | `POST /api/v1/display` | Shows a text on the robot's small display for some seconds, in place of its name and address. | page or program key |
@@ -35,6 +36,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `GET /api/v1/media/{name}/cover` | A picture to show in a list: the picture itself, or the first one of a video. | page or program key |
 | `GET /api/v1/settings` | The settings in use with their origin, and the mistakes for which a file was refused. | page |
 | `POST /api/v1/settings/battery-warning` | Below which charge the robot warns. It counts from the next start of the programs, and rules nothing else. | page |
+| `POST /api/v1/settings/lie-down-after` | How long the robot stands with nobody in control before it lies down by itself. It counts at once. | page |
 | `GET /api/v1/chimes` | When the robot is heard and with which notes, and the chimes to choose from. | page |
 | `POST /api/v1/chimes` | Another chime for a situation, or none. It counts from the next start of the programs. | page |
 | `POST /api/v1/chimes/check` | The notes of a chime, or what is wrong with it. Nothing is stored or heard. | page |
@@ -44,7 +46,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `POST /api/v1/calibration` | Stores what the tilt sensor reads on level ground. It counts from the next start of the programs. | page |
 | `GET /api/v1/wifi` | The Wi-Fi networks that the robot sees now. It takes some seconds. | page |
 | `POST /api/v1/wifi` | Joins a Wi-Fi, with all motors off. Answered when the robot is in it, or not: up to a minute. | page |
-| `GET /api/v1/self-check` | The self-check of the servos: how it goes on, or its last result. While it runs, ask once a second: it ends when no page has asked for 5 seconds. | page |
+| `GET /api/v1/self-check` | The self-check of the servos: how it goes on for each, or its last result. While it runs, ask once a second: when no page has asked for 5 seconds it pauses before the next movement, and after a minute more it ends. | page |
 | `POST /api/v1/self-check` | The robot tries all its servos by itself, which takes minutes. It must lie, and nobody may be in control. | page |
 | `POST /api/v1/self-check/end` | Ends it in order: the robot lies down. To halt the robot, use Stop. | page |
 | `GET /api/v1/update` | The releases on the card, and how an action goes on. | page |
@@ -69,7 +71,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `stop` | `reason`? | |
 | `take` | `seen`, `from_other`?, `name`? | |
 | `visible` | `visible` | Page only: sent at the start, at each change, and at least once a second while no other message is sent. |
-| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`?, `leg`? | One wish for the whole robot, valid for half a second. |
+| `wish` | `lease`, `seen`, `velocity`?, `pose`?, `joints`?, `within`?, `until`?, `leg`?, `gait`? | One wish for the whole robot, valid for half a second. |
 
 ## WebSocket `/api/v1/live`: messages from the robot
 
@@ -79,7 +81,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `hello` | `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints`, `offsets`, `stored_limits`?, `kind`, `name`, `interface` | |
 | `result` | `ok`, `lease`?, `velocity`?, `code`?, `joints`?, `drops`?, `error`?, `message`?, `part`?, `allowed`?, `holder`?, `reason`?, `by`? | |
 | `round` | `round` | Once a round to every connection that gets no `state`. |
-| `state` | `round`, `status`, `force`, `posture`, `supply`, `tilt`?, `playing`?, `holder`?, `last_end`?, `permission`?, `last_stop`?, `warnings`, `cannot`, `lie_down_in`?, `battery`, `imu`, `wish`?, `moved`, `walked`?, `gripped`, `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`, `gamepad`?, `counters`, `lost`? | |
+| `state` | `round`, `status`, `force`, `posture`, `supply`, `tilt`?, `playing`?, `holder`?, `last_end`?, `permission`?, `last_stop`?, `warnings`, `cannot`, `lie_down_in`?, `battery`, `imu`, `wish`?, `moved`, `walked`?, `walking`?, `gripped`, `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`, `gamepad`?, `counters`, `lost`? | |
 
 Every message to the robot also carries `t`, `v` (now 1) and, if you want an answer to it, `id`. Every message from the robot carries `t` and `now`.
 

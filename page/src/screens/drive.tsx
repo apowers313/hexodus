@@ -2,18 +2,28 @@
 import { useEffect, useState } from 'react';
 import { ready, slow, useApp, useFeed } from '../ui/app.ts';
 import { NextStep } from '../ui/banner.tsx';
-import { ArmGroup, BodyGroup, CameraNote, pointedPath, Strip, useControls, WalkGroup } from '../ui/groups.tsx';
+import { isWalk, wayOf } from '../ui/controls.ts';
+import { ArmGroup, BodyGroup, CameraNote, Strip, useControls, WalkGroup } from '../ui/groups.tsx';
 import { AroundPicture, cameraOf, CameraPicture, healthOf, nearestTo, scannerOf } from '../ui/pictures.tsx';
 import { pictureEvery } from '../ui/app.ts';
 import { SidePicture } from '../ui/side.tsx';
 import { speedText, tiltText, useExplain } from '../ui/values.tsx';
 import { direction, SCAN } from '../robot/sensors.ts';
-import { blind } from '../robot/words.ts';
+import { speedNow, type Way, wayOfOther } from '../robot/way.ts';
+import { blind, deg, other } from '../robot/words.ts';
+
+/** What the line in the pictures says: until when, and how far. */
+function lineText([ahead, left, turn, seconds]: Way, steps: number | undefined): string {
+  const [far, turned] = [Math.hypot(ahead, left) * seconds, Math.abs(deg(turn * seconds))];
+  const how = [far >= 0.005 && `${far.toFixed(2)} m`, turned && `turn ${turned} deg`].filter(Boolean).join(', ');
+  const when = steps ? (steps > 1 ? `${steps} steps` : 'One step') : `Next ${Number(seconds.toFixed(1))} s`;
+  return `${when}: ${how || '0 m'}`;
+}
 
 export function Drive() {
   const app = useApp();
   const { info, view } = app;
-  const [controls, { steered }] = useControls();
+  const [controls, { steered, steps }] = useControls();
   const ask = useExplain();
   const camera = cameraOf(info);
   const scanner = scannerOf(info);
@@ -46,7 +56,12 @@ export function Drive() {
         : scanning === 'live'
           ? 'Nothing near'
           : 'No data';
-  const path = view.motion ? view.motion.path : go ? pointedPath(pointed) : undefined;
+  // the speed is what the robot says that it walks, and until it has said it, what was ordered
+  const [mine, speed] = [view.motion?.way, speedNow(app.state)];
+  const pointing = !view.motion && go && isWalk(pointed);
+  const way: Way | undefined = mine
+    ? [speed?.[0] ?? mine[0], speed?.[1] ?? mine[1], speed?.[2] ?? mine[2], mine[3]]
+    : pointing ? wayOf(info, pointed, steps) : other(view) ? wayOfOther(app.state) : undefined; // prettier-ignore
   const groups = [
     <WalkGroup key="walk" />,
     info.actions.includes('pose') && <BodyGroup key="body" />,
@@ -58,9 +73,9 @@ export function Drive() {
         {camera && (
           <section className="pane">
             <h2>{camera.title}</h2>
-            <CameraPicture reading={video} path={path}>
+            <CameraPicture reading={video} way={way}>
               <CameraNote />
-              <div className="cap">{(path?.[0] ?? 0) < 0 && <span>No view behind the robot</span>}</div>
+              <div className="cap">{(way?.[0] ?? 0) < 0 && <span>No view behind the robot</span>}</div>
             </CameraPicture>
           </section>
         )}
@@ -69,14 +84,15 @@ export function Drive() {
             <h2>{scanner.title}, from above</h2>
             <AroundPicture
               reading={scan}
-              path={path}
+              way={way}
+              label={way && lineText(way, pointing ? steps : undefined)}
               steer={
                 go && !slow(view) && sees && scans
                   ? {
                       hint: !steered,
                       on: controls.isSteering,
                       turn: (to) => controls.steer(to),
-                      start: (to) => controls.steer(to, true),
+                      start: (to, by) => controls.steer(to, by),
                     }
                   : undefined
               }

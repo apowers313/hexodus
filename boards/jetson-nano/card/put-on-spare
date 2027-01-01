@@ -6,12 +6,30 @@ set -euo pipefail
 . "$(dirname "$0")/../common.sh"
 stop() { echo "Nothing was changed: $*" >&2; exit 1; }
 new=$work/system
+# What is kept may have another name on this card than in the new system: on a card written before a rename the one after
+# "was:". The name in the new system comes first, and the first that is here counts. All old names of the project in this
+# file have "was:" before them, so that a rename leaves them alone.
+here_as() { # NAME [was:NAME...]: prints the name on this card
+  local name
+  for name; do
+    name=${name#was:}
+    [ ! -e "$name" ] || { echo "$name"; return; }
+  done
+  echo "$1"
+}
+mine=() names=()
+keep() { # NAME [was:NAME...]: notes a file or folder that the new system gets, when it is here
+  local file
+  file=$(here_as "$@")
+  [ ! -e "$file" ] || { mine+=("$file") names+=("$1"); }
+}
 for file in boot/Image boot/start.dtb boot/cmdline etc/rospider-host/host.json; do
   [ -s "$new/$file" ] || stop "$new/$file is missing. Run card/build-system first"
 done
 # The new system lets in only the keys of this folder, and could still prove healthy with nobody able to log in.
-[ -n "$(cat /etc/ssh/rospider/* 2> /dev/null)" ] || stop "there is no SSH key in /etc/ssh/rospider, so nobody could log in to the new" \
-  "system. Put yours into /etc/ssh/rospider/ACCOUNT"
+keys=$(here_as /etc/ssh/rospider was:/etc/ssh/rospider)
+[ -n "$(cat "$keys"/* 2> /dev/null)" ] || stop "there is no SSH key in $keys, so nobody could log in to the new" \
+  "system. Put yours into $keys/ACCOUNT"
 here_now=$(findmnt -no PARTLABEL /)
 case $here_now in
   system-a) spare=system-b ;;
@@ -26,13 +44,26 @@ card=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)")
 ! findmnt -n "$device" > /dev/null || stop "$device is in use"
 [ "$(lsblk -no PKNAME "$(readlink -f /dev/disk/by-partlabel/rescue)")" = "$card" ] || stop "rescue is on another card"
 # What belongs to this robot is never part of the system that was built: network, keys, identity, settings, calibration.
-mine=()
-for file in /etc/netplan/*.yaml /etc/ssh/ssh_host_* /etc/ssh/rospider /etc/hostname /etc/hosts /etc/machine-id \
-  /etc/rospider /etc/rospider-host/allowed-signers /etc/rospider-host/release-page /etc/rospider-host/setup \
-  /etc/jetson-nano /opt/rospider /var/lib/rospider-host /var/lib/systemd/timesync /home/ubuntu /var/lib/rospider/*; do
+wifi=(/etc/netplan/60-rospider-wifi.yaml was:/etc/netplan/60-rospider-wifi.yaml)
+keep "${wifi[@]}"
+for file in /etc/netplan/*.yaml; do
+  [[ " ${wifi[*]#was:} " = *" $file "* ]] || keep "$file" # under two names the networks would count twice
+done
+keep /etc/ssh/rospider was:/etc/ssh/rospider
+keep /etc/rospider was:/etc/rospider
+keep /etc/rospider-host/release-page was:/etc/rospider-host/release-page
+keep /etc/rospider-host/setup was:/etc/rospider-host/setup
+keep /opt/rospider was:/opt/rospider
+keep /var/lib/rospider-host was:/var/lib/rospider-host
+for file in /etc/ssh/ssh_host_* /etc/hostname /etc/hosts /etc/machine-id /etc/jetson-nano /var/lib/systemd/timesync /home/ubuntu; do
+  keep "$file"
+done
+state=$(here_as /var/lib/rospider was:/var/lib/rospider)
+for file in "$state"/*; do
+  name=/var/lib/rospider/${file##*/}
   # Recordings can be many gigabytes, and stay on the old system. The pictures and videos beside them are the owner's.
-  [ "$file" != /var/lib/rospider/recordings ] || file+=/media
-  [ ! -e "$file" ] || mine+=("$file")
+  [ "$file" != "$state/recordings" ] || { file+=/media name+=/media; }
+  [ ! -e "$file" ] || { mine+=("$file") names+=("$name"); }
 done
 room=$(blockdev --getsize64 "$device")
 kept=$(du -scB1 "${mine[@]}" | tail -n 1 | cut -f1) # alone: du counts nothing twice, and the build may lie in the home folder
@@ -60,16 +91,31 @@ mount "$device" "$to"
 trap 'umount "$to"; rmdir "$to" "$rescue"' EXIT
 cp -a "$new/." "$to/"
 
-for file in "${mine[@]}"; do
-  mkdir -p "$to$(dirname "$file")"
-  cp -a "$file" "$to$(dirname "$file")/"
+for i in "${!mine[@]}"; do
+  mkdir -p "$to$(dirname "${names[i]}")"
+  cp -aT "${mine[i]}" "$to${names[i]}"
 done
+# Names inside files. Only the copies are changed.
+door=$to/etc/ssh/rospider/rospider-assistant # has the name of the account
+for old in was:rospider-assistant; do
+  old=$to/etc/ssh/rospider/${old#was:}
+  [ -e "$door" ] || [ ! -e "$old" ] || mv "$old" "$door"
+done
+reword() { # FILE was:TEXT TEXT
+  [ ! -f "$to$1" ] || [ "${2#was:}" = "$3" ] || sed -i "s|${2#was:}|$3|g" "$to$1"
+}
+reword /etc/ssh/rospider/rospider-assistant was:/run/rospider/mcp.sock /run/rospider/mcp.sock
+reword /etc/rospider-host/release-page was:github.com/apowers313/rospider-os/releases github.com/apowers313/rospider-os/releases
 # A release that was built into the new system is the one to start, also when it has the same number as the running one.
 notes=var/lib/rospider-host
 if [ -s "$new/$notes/release" ]; then
   running=$(sed -n 's/^good //p' "$to/$notes/release")
+  highest=$(cat "$to/$notes/release" "$new/$notes/release" | sed -n 's/^highest //p' | sort -V | tail -n 1)
   cp -a "$new/$notes/." "$to/$notes/"
   [ -z "$running" ] || grep -qx "good $running" "$to/$notes/release" || echo "previous $running" >> "$to/$notes/release"
+  # What the robot had once keeps it from taking an older one from the page, whichever system runs.
+  sed -i '/^highest /d' "$to/$notes/release"
+  [ -z "$highest" ] || echo "highest $highest" >> "$to/$notes/release"
 fi
 sync -f "$to"
 
@@ -81,6 +127,7 @@ sync "$rescue/try.new"
 mv "$rescue/try.new" "$rescue/try"
 sync -f "$rescue"
 # The system check on the page tells it; gone after the restart. A system without our programs has no such folder.
-[ ! -d /run/rospider ] || touch /run/rospider/host-update
+run=$(here_as /run/rospider was:/run/rospider)
+[ ! -d "$run" ] || touch "$run/host-update"
 echo "$spare is written. It is tried once at the next start; $here_now stays the good one until it has proved healthy." \
   "Leave the robot switched on for two minutes after that start, or the one after it takes $here_now again."

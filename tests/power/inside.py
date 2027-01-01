@@ -256,16 +256,89 @@ def release(marks: Marks) -> None:
             raise RuntimeError((PLACE.host_var / "last.json").read_text())
         wait_until(lambda: not run("systemctl", "list-units", "--no-legend", "--state=active", "rospider-update@*"))
 
+    built_in = Releases(PLACE).notes().good
     with marks.around("release", "1.1.0"):
         ask(t="install", version="1.1.0")
         accepted("1.1.0")
-    with marks.around("release", "1.0.0"):
+    with marks.around("release", built_in):
         ask(t="go_back")
-        accepted("1.0.0")
+        accepted(built_in)
     with marks.around("release", "1.1.0"):
         for words in (["add", "/power/page/download/v1.1.0/rospider-os-jetson-nano.list"], ["use", "1.1.0"]):
             run("env", "PYTHONPATH=/usr/lib/rospider-host", "python3", "-m", "rospider_host", *words)
         accepted("1.1.0")
+
+
+def side_load(_: Marks) -> None:
+    """deploy/side-load as an owner runs it, through SSH and sudo, only that the robot is this computer itself."""
+    home = Path.home() / ".ssh"
+    home.mkdir(mode=0o700, exist_ok=True)
+    run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", home / "id_ed25519")
+    with Path("/etc/ssh/rospider/ubuntu").open("a") as allowed:
+        allowed.write("\n" + (home / "id_ed25519.pub").read_text())
+    (home / "config").write_text("StrictHostKeyChecking accept-new\n")
+    releases, work = Releases(PLACE), Path("/run/own-build")
+    signed = Path("/power/page/download/v1.1.0/rospider-os-jetson-nano.list")
+    work.mkdir()
+    for file in signed.parent.iterdir():
+        if not file.name.endswith(".sigstore.json"):
+            (work / file.name).symlink_to(file)
+    unsigned = work / signed.name
+    own = f"1.1.0-own.{json.loads(signed.read_text())['sha256'][:8]}"
+
+    def load(*words: str | Path) -> subprocess.Popen[str]:
+        command = ["/power/side-load", *words, "ubuntu@127.0.0.1"]
+        return subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
+
+    def said(good: bool, *words: str | Path) -> str:
+        with load(*words) as loading:
+            text = loading.communicate()[0]
+        if (loading.returncode == 0) != good:
+            raise RuntimeError(f"side-load {words}: {loading.returncode}\n{text}")
+        return text
+
+    def cut_off_when(reached: Callable[[], bool], *words: str | Path) -> None:
+        """The connection ends: the ssh client is killed, and sshd finds nobody at the other end."""
+        with load(*words) as loading:
+            wait_until(lambda: reached() or loading.poll() is not None)
+            if loading.poll() is not None:
+                raise RuntimeError(f"it ended before it was cut off: {loading.communicate()[0]}")
+            run("sh", "-c", "kill -9 $(pidof ssh)")
+
+    def kept(version: str) -> None:
+        wait_until(lambda: not releases.notes().trial and not releases.notes().tried)
+        if releases.notes().good != version or releases.running() != version:
+            raise RuntimeError(f"{version} was not kept: {releases.notes()} {run('journalctl', '-b', '-n', '60')}")
+
+    before = releases.notes()
+    there = Path("/home/ubuntu/.cache/rospider-side-load")
+    if "not signed" not in (text := said(False, unsigned)):
+        raise RuntimeError(f"without a signature: {text}")
+    (work / f"{signed.name}.sigstore.json").write_text("{}")
+    if "not this project's" not in (text := said(False, unsigned)) or there.exists():
+        raise RuntimeError(f"with a wrong signature: {text}")
+    if releases.notes() != before or releases.file("1.1.0").exists():
+        raise RuntimeError(f"it was put there: {releases.notes()}")
+
+    cut_off_when(lambda: releases.notes().tried == own or releases.notes().trial == own, "--unsigned", unsigned)
+    kept(own)
+    if "over SSH" not in releases.origin(own)["by"]:
+        raise RuntimeError(str(releases.origin(own)))
+    if "is the good one already" not in said(False, "--unsigned", unsigned):
+        raise RuntimeError("a second run does not say that it is there")
+
+    cut_off_when(lambda: there.exists(), signed)
+    wait_until(lambda: not run("pidof", "tar", check=False))
+    said(True, signed)
+    kept("1.1.0")
+    if not releases.origin("1.1.0")["signed"] or releases.highest() != "1.1.0" or there.exists():
+        raise RuntimeError(f"{releases.origin('1.1.0')} {releases.highest()}")
+    if "apowers313/hexodus" not in run(
+        "env", "PYTHONPATH=/usr/lib/rospider-host", "python3", "-m", "rospider_host", "status"
+    ):
+        raise RuntimeError("status does not say who built it")
 
 
 def spare(marks: Marks) -> None:
@@ -378,6 +451,8 @@ def which_release() -> dict[str, Any]:
         "running": version,
         "answers": answers,
         "whole": whole,
+        "origin": releases.origin(notes.good),
+        "highest": releases.highest(),
         "on_trial": releases.on_trial(),
     }
 
@@ -448,7 +523,14 @@ def main() -> None:
         if task == "look":
             report(found=look())
             return
-        tasks = {"first": first, "proof": proof, "write": write, "release": release, "spare": spare}
+        tasks = {
+            "first": first,
+            "proof": proof,
+            "write": write,
+            "release": release,
+            "spare": spare,
+            "side_load": side_load,
+        }
         tasks[task](Marks())
     except Exception:
         journal = run("journalctl", "-b", "--no-pager", "-n", "80", check=False)
