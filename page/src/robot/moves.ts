@@ -27,11 +27,6 @@ export function poseNow(info: RobotInfo, state: State | undefined): string | und
     ),
   );
 }
-export function limbWords(info: RobotInfo, state: State): string {
-  if (state.gripped) return 'Holding something';
-  const pose = poseNow(info, state);
-  return pose ? poseTitle(info, pose) : 'Between poses';
-}
 
 /** How far below the middle of the camera's picture the floor lies that is 1 m ahead; undefined when it is not in view. */
 export function floorInView(info: RobotInfo, shape: Shape, angles: Record<string, number>): number | undefined {

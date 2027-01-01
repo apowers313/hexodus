@@ -137,7 +137,7 @@ test('a video goes on when the page is left, and control goes back', async ({ pa
   await open('/camera', 'standing');
   await page.getByRole('button', { name: 'Record video' }).click();
   await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
-  await goTo(page, 'Drive');
+  await goTo(page, 'Home');
   await keepStanding(page);
   await expect.poll(() => server.robot.holder).toBeDefined();
   await page.goto(`${server.url}/icon.svg`);
@@ -314,7 +314,7 @@ const place = ({ stand: { x, y, heading } }: FakeServer['robot']) => [x, y, head
 
 test.describe('while it walks', () => {
   test.beforeEach(async ({ page, open }) => {
-    await open('/drive', 'standing');
+    await open('/', 'standing');
     await keepStanding(page);
     await expect(page.locator('.cam img')).toBeVisible();
     await page.keyboard.down('w');
@@ -325,7 +325,7 @@ test.describe('while it walks', () => {
     const at = await atRest(server);
     await page.goBack();
     await expect(page.locator('.bar .st strong')).toContainText('Standing');
-    expect(new URL(page.url()).pathname).toBe('/drive');
+    expect(new URL(page.url()).pathname).toBe('/');
     await expect(page.getByRole('button', { name: 'Keep standing' })).toBeVisible();
     expect(server.robot.holder).toBeUndefined();
     expect(place(server.robot)).toEqual(at);
@@ -337,7 +337,7 @@ test.describe('a tab that is left behind while it walks', () => {
   const text = "document.querySelector('.bar .st strong')?.textContent ?? ''";
   async function walking(chrome: PlainChrome, server: FakeServer): Promise<Tab> {
     server.robot.standNow();
-    const tab = await chrome.open(`${server.url}/drive`);
+    const tab = await chrome.open(`${server.url}/`);
     await tab.value(
       `localStorage.setItem(${JSON.stringify(`used ${server.robot.info.name}`)}, 'yes'); localStorage.setItem('told', 'yes')`,
     );
@@ -361,7 +361,7 @@ test.describe('a tab that is left behind while it walks', () => {
     await expect.poll(() => tab.value('globalThis.log?.join()').catch(() => '')).toBe('true'); // the same page, not a new one
     await expect.poll(() => server.robot.clients.size).toBe(1);
     await expect.poll(() => tab.value(text)).toMatch(/Standing|Lying down|Motors off/);
-    expect(await tab.value('location.pathname')).toBe('/drive');
+    expect(await tab.value('location.pathname')).toBe('/');
     expect(server.robot.holder).toBeUndefined();
     expect(place(server.robot)).toEqual(at);
   });
@@ -380,7 +380,7 @@ test.describe('a tab that is left behind while it walks', () => {
     await expect.poll(() => tab.value('log.join()')).toBe('freeze,resume');
     await expect.poll(() => server.robot.clients.size).toBe(1);
     await expect.poll(() => tab.value(text)).toMatch(/Standing|Lying down|Motors off/);
-    expect(await tab.value('location.pathname')).toBe('/drive');
+    expect(await tab.value('location.pathname')).toBe('/');
     expect(server.robot.holder).toBeUndefined();
     expect(place(server.robot)).toEqual(at);
   });
@@ -391,7 +391,7 @@ test.describe('a tab that is left behind while it walks', () => {
     await tab.value('navigator.serviceWorker.ready.then(() => 1)');
     await tab.leave(); // a tab that somebody inspects is never thrown out
     await chrome.open('about:blank'); // nor the one in front
-    await chrome.discard(`${server.url}/drive`);
+    await chrome.discard(`${server.url}/`);
     await atRest(server);
     await server.close();
     const left = (await chrome.targets()).find(({ url }) => url.startsWith(server.url));
@@ -401,7 +401,7 @@ test.describe('a tab that is left behind while it walks', () => {
     expect(await back.value('document.wasDiscarded')).toBe(true);
     server = await serve(undefined, undefined, server.port);
     await expect.poll(() => back.value(text)).toContain('Motors off');
-    expect(await back.value('location.pathname')).toBe('/drive');
+    expect(await back.value('location.pathname')).toBe('/');
     await server.close();
   });
 });

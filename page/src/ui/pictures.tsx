@@ -1,24 +1,12 @@
-// The live pictures: camera, depth, and what the lidar sees around the robot. An old picture never passes for a live one.
-import {
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+// The live pictures of the camera: color and depth. The lidar's is in map.tsx. An old picture never passes for a live one.
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RobotInfo } from '../contract/http.ts';
-import { chain } from '../robot/hand.ts';
 import { measured } from '../robot/moves.ts';
-import { fromAbove } from '../robot/drawing.ts';
 import { depthAt, type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
 import { inward, place, type Shape, type Vec } from '../robot/shape.ts';
-import { type Place, placesOf, type Way } from '../robot/way.ts';
+import { placesOf, type Way } from '../robot/way.ts';
 import { blind, whyNothing } from '../robot/words.ts';
-import { type App, pictureEvery, useApp, useFeed } from './app.ts';
-import { outlinePath } from './body.tsx';
-import { type Curve, pointerOf } from './controls.ts';
+import { type App, useApp } from './app.ts';
 import { Sign } from './signs.tsx';
 import './pictures.css';
 
@@ -30,22 +18,20 @@ export function healthOf(reading: Reading, blinded: boolean, every = 0): Health 
   if (reading.age === undefined) return reading.error && reading.error !== 'no_data' ? 'none' : 'starting';
   return reading.age > 10 ? 'none' : reading.age > 1 + every / 1000 ? 'paused' : 'live';
 }
-function Why({ reading }: { reading: Reading }) {
+export function Why({ reading }: { reading: Reading }) {
   const why = whyNothing(reading.error);
   return why ? <p>{why}</p> : null;
 }
-const seconds = (reading: Reading) => Math.round(reading.age ?? 0);
+export const seconds = (reading: Reading) => Math.round(reading.age ?? 0);
 
 export const cameraOf = (info: RobotInfo) => info.sensors.find((s) => s.kinds.includes('color'));
-/** Where on the robot the lidar stands, meters ahead and left. */
-const seatOf = (shape: Shape | undefined, item: Item) => (shape && place(shape, {}).get(item.head.frame)?.at) ?? [0, 0];
 export const nearestTo = ({ info, shape, state }: Pick<App, 'info' | 'shape' | 'state'>, item: Item) =>
   nearest(readScan(item), info.outline, item.head.frame, shape, measured(info, state));
 export const scannerOf = (info: RobotInfo) => info.sensors.find((s) => s.kinds.includes('scan'));
 
 // ---------------------------------------------------------------- where a walk leads
 
-const front = (info: RobotInfo) => Math.max(0, ...info.outline.map(([x]) => x));
+export const front = (info: RobotInfo) => Math.max(0, ...info.outline.map(([x]) => x));
 const LANE = 0.13; // meters from the middle of the way to each of its lines
 
 /** The way of the robot's front on the floor as the camera sees it, from the lens, the arm and the height of the body. */
@@ -191,10 +177,6 @@ export function CameraPicture({
     </div>
   );
 }
-export function CameraTile() {
-  const { info, view } = useApp();
-  return <CameraPicture reading={useFeed(cameraOf(info)?.name, { color: 'jpeg' }, pictureEvery(view))} />;
-}
 
 // ---------------------------------------------------------------- depth: near is dark, far is light
 
@@ -286,211 +268,3 @@ export const distanceText = (item: Item | undefined, [x, y]: [number, number]) =
   const d = item && depthAt(item, x, y);
   return d === undefined ? 'No data' : `${d.toFixed(2)} m`;
 };
-
-// ---------------------------------------------------------------- around the robot, front up
-
-const METER = 62; // units of the drawing
-/** The way of the robot's middle, and how the robot stands at its end. */
-function AroundWay({ way }: { way: Way }) {
-  const { info } = useApp();
-  const at = ([x, y]: Place) => `${(-y * METER).toFixed(1)} ${(-x * METER).toFixed(1)}`;
-  const places = placesOf(way);
-  const [x, y, a] = places.at(-1) ?? [0, 0, 0];
-  return (
-    <>
-      <path className="pline" d={`M${places.map(at).join('L')}`} />
-      <g transform={`translate(${at([x, y, a])}) rotate(${(-a * 180) / Math.PI})`}>
-        <path className="pend" d={outlinePath(info, METER)} />
-        <path className="phead" d={`M0 ${-front(info) * METER} l-3.5 5 h7z`} />
-      </g>
-    </>
-  );
-}
-interface AroundProps {
-  reading: Reading;
-  zoom?: number;
-  /** where it walks, or would walk */
-  way?: Way;
-  /** what the line of that way is */
-  label?: string;
-  /** walking on a curve that a pointer draws; both tell whether it goes on */
-  steer?: { start: (curve: Curve, by: string) => boolean; turn: (curve: Curve) => boolean; hint: boolean; on: boolean };
-}
-export function AroundPicture({ reading, zoom = 1, way, label, steer }: AroundProps) {
-  const { info, shape, view, controls } = useApp();
-  const drawing = useRef<SVGSVGElement>(null);
-  const from = useRef<{ by: string; x: number; y: number; going: boolean } | null>(null);
-  useEffect(
-    () =>
-      controls.onLetGo((by) => {
-        if (by === undefined || by === from.current?.by) from.current = null;
-      }),
-    [controls],
-  );
-  const health = healthOf(reading, blind(view));
-  const scanner = scannerOf(info);
-  const nothing = health === 'none' || !reading.item;
-  const [unit, setUnit] = useState(1);
-  const size = 300 / zoom;
-  useEffect(() => {
-    const el = drawing.current;
-    if (!el) return;
-    const watch = new ResizeObserver(() => {
-      const r = el.getBoundingClientRect();
-      if (r.width) setUnit(size / Math.min(r.width, r.height));
-    });
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [size, nothing]);
-  const curve = (e: PointerEvent): Curve => {
-    const r = drawing.current?.getBoundingClientRect();
-    if (!r) return [0, 0, 0];
-    const k = size / Math.min(r.width, r.height);
-    const x = ((e.clientX - r.left - r.width / 2) * k) / METER;
-    const y = -((e.clientY - r.top - r.height / 2) * k - size * 0.067) / METER;
-    const len = Math.min(1, Math.hypot(x, y) / 1.6);
-    return [len, 0, -Math.atan2(x, Math.max(0.05, y)) * 2 * len];
-  };
-  // the lidar does not stand in the middle of the robot; its points are drawn from where it stands
-  const scan = reading.item && !nothing ? readScan(reading.item) : { points: [] };
-  const R = 1400;
-  const corner = (a: number) => `${(-Math.sin(a) * R).toFixed(1)} ${(-Math.cos(a) * R).toFixed(1)}`;
-  return (
-    <div
-      className={`aroundbox ${steer ? 'steer' : ''} ${steer?.on ? 'pressed' : ''}`}
-      onPointerDown={(e) => {
-        if (steer && !e.button && !from.current && !(e.target as Element).closest('button'))
-          from.current = { by: pointerOf(e), x: e.clientX, y: e.clientY, going: false };
-      }}
-      onPointerMove={(e) => {
-        const f = from.current;
-        if (!steer || f?.by !== pointerOf(e) || !(e.buttons & 1)) return;
-        if (f.going) {
-          if (!steer.turn(curve(e))) from.current = null;
-        }
-        // walking begins with the drag, not with a click
-        else if (Math.hypot(e.clientX - f.x, e.clientY - f.y) > 8) {
-          if (!steer.start(curve(e), f.by)) {
-            from.current = null;
-            return;
-          }
-          f.going = true;
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }
-      }}
-      onPointerLeave={(e) => {
-        if (pointerOf(e) === from.current?.by) from.current = null;
-      }}
-    >
-      {nothing ? (
-        <div className="noscan">
-          <p>{health === 'starting' ? 'Starting lidar...' : 'No data'}</p>
-          {health === 'none' && !blind(view) && <Why reading={reading} />}
-        </div>
-      ) : (
-        <svg
-          ref={drawing}
-          className="around"
-          viewBox={`${-size / 2} ${-size * 0.567} ${size} ${size}`}
-          style={{ '--u': unit } as React.CSSProperties}
-          role="img"
-          aria-label="What the lidar sees around the robot, front up"
-          preserveAspectRatio="xMidYMid meet"
-        >
-          <defs>
-            <pattern
-              id="hatch"
-              width={9 / zoom}
-              height={9 / zoom}
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(45)"
-            >
-              <path d={`M0 0V${9 / zoom}`} className="hatchline" />
-            </pattern>
-          </defs>
-          {(scanner?.blind ?? []).map(([a, b]) => (
-            <path
-              key={a}
-              className="blind"
-              fill="url(#hatch)"
-              d={`M0 0L${[0, 0.25, 0.5, 0.75, 1].map((k) => corner(a + (b - a) * k)).join('L')}Z`}
-            />
-          ))}
-          {(zoom < 1 ? [1, 2, 3, 4] : [1, 2]).map((r) => (
-            <g key={r}>
-              <circle className="rr" r={r * METER} />
-              <text className="rt" x={r * METER * 0.71 + 4} y={-r * METER * 0.71}>
-                {r} m
-              </text>
-            </g>
-          ))}
-          <g className="scan">
-            <ScanPoints points={scan.points} item={reading.item} />
-          </g>
-          <g transform={`scale(${METER / 1000})`} className="me">
-            {(shape ? fromAbove(info, shape).legs : []).map(({ slot, spots: [hip], foot }) => (
-              <path
-                key={slot}
-                d={`M${(hip?.at ?? foot).map((v) => v * 1000).join(' ')}L${foot.map((v) => v * 1000).join(' ')}`}
-              />
-            ))}
-            <path d={outlinePath(info, 1000)} />
-            <ArmFromAbove />
-          </g>
-          <g data-path="around">{way && <AroundWay way={way} />}</g>
-          {(scanner?.blind ?? []).map(([a, b]) => (
-            <text
-              key={a}
-              className="blindt"
-              x={(-Math.sin((a + b) / 2) * 66) / zoom}
-              y={(-Math.cos((a + b) / 2) * 66) / zoom}
-              textAnchor="middle"
-            >
-              Blind spot
-            </text>
-          ))}
-        </svg>
-      )}
-      {health === 'paused' && (
-        <div className="notlive">
-          <p>
-            {scanner?.title ?? 'Lidar'} paused. Last scan {seconds(reading)} s ago.
-          </p>
-        </div>
-      )}
-      {steer?.hint && !nothing && <p className="steertext">Drag to walk</p>}
-      {label && !nothing && (
-        <p className="wayline">
-          <i aria-hidden="true" />
-          {label}
-        </p>
-      )}
-      <p className="low">Lidar can't see stairs or low objects.</p>
-    </div>
-  );
-}
-/** Which way the arm points, and how far. */
-function ArmFromAbove() {
-  const { controls, info, state } = useApp();
-  const { hand } = controls;
-  if (!hand) return null;
-  const angles = measured(info, state);
-  const { r } = chain(hand, angles).tip;
-  const turn = angles[hand.yaw] ?? 0;
-  const at = (far: number) => `${-1000 * (hand.y + far * Math.sin(turn))} ${-1000 * (hand.x + far * Math.cos(turn))}`;
-  return <path className="armtop" d={`M${at(0)}L${at(r)}`} />;
-}
-function ScanPoints({ points: list, item }: { points: [number, number][]; item: Item | undefined }) {
-  const { shape } = useApp();
-  const [ahead = 0, left = 0] = item ? seatOf(shape, item) : [];
-  // ponytail: one path for all points, a circle for each would be drawn anew ten times a second; the frame is level
-  const every = Math.max(1, Math.floor(list.length / 360));
-  const d = list
-    .filter((_, i) => i % every === 0)
-    .map(
-      ([a, r]) =>
-        `M${(-(Math.sin(a) * r + left) * METER).toFixed(1)} ${(-(Math.cos(a) * r + ahead) * METER).toFixed(1)}h.01`,
-    )
-    .join('');
-  return <path d={d} className="dots" />;
-}

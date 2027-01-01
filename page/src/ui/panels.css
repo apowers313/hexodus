@@ -1,0 +1,177 @@
+/* The map and the robot over the picture of Home. */
+.pan {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #fff6;
+  border-radius: 8px;
+  background: rgba(16, 24, 29, 0.84);
+  color: #eef3f5;
+}
+.pan.moving {
+  opacity: 0.85;
+  z-index: 2;
+}
+.pan header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: max(28px, 1.75rem);
+  padding-left: 8px;
+  font-size: var(--fs-s);
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pan header > b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pan header small {
+  font-size: inherit;
+  color: #ffd27a;
+}
+.pan header button {
+  flex: none;
+  width: 28px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.pan header .word {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 8px 0 6px;
+  font-weight: 600;
+}
+.pan header .word .chev {
+  width: 7px;
+  height: 7px;
+}
+.pan header button:hover {
+  background: #ffffff26;
+}
+.pan header .sign {
+  width: 14px;
+  height: 14px;
+}
+/* the arrow points to the side the panel goes to */
+.pan[data-corner='r'] .move .sign {
+  transform: scaleX(-1);
+}
+.pbody {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.pbody > div {
+  position: absolute;
+  inset: 0;
+}
+.pbody .noscan {
+  position: absolute;
+  inset: 0;
+  padding: 4px;
+  font-size: var(--fs-s);
+  background: none;
+  color: inherit;
+}
+.pan.old .pbody {
+  opacity: 0.45;
+}
+/* why the hand goes no farther stands on a solid strip below the robot, never on it */
+.pan footer {
+  flex: none;
+  padding: 2px 26px 3px 6px;
+  font-size: var(--fs-s);
+  line-height: 1.25;
+  background: #10181d;
+  border-top: 1px solid #ffffff40;
+}
+.pan[data-corner='r'] footer {
+  padding: 2px 6px 3px 26px;
+}
+.pan .grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  touch-action: none;
+  cursor: nwse-resize;
+  background: linear-gradient(
+    135deg,
+    transparent 50%,
+    #ffffffb3 50% 58%,
+    transparent 58% 68%,
+    #ffffffb3 68% 76%,
+    transparent 76%
+  );
+}
+.pan[data-corner='r'] .grip {
+  right: auto;
+  left: 0;
+  cursor: nesw-resize;
+  transform: scaleX(-1);
+}
+/* a panel that is closed, or waits for room */
+.panchip {
+  position: absolute;
+  z-index: 1;
+  height: max(28px, 1.75rem);
+  padding: 0 12px;
+  border: 1px solid #fff9;
+  border-radius: 4px;
+  background: rgba(16, 24, 29, 0.84);
+  color: #fff;
+  font-size: var(--fs-s);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.home .sight :focus-visible {
+  outline-color: var(--amber);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+@media (pointer: coarse) {
+  .pan header,
+  .panchip {
+    height: max(44px, 2.75rem);
+  }
+  .panchip {
+    padding: 0 14px;
+  }
+  .pan header button {
+    width: 44px;
+  }
+  .pan header .word {
+    width: auto;
+    padding: 0 10px;
+  }
+  .pan header .sign {
+    width: 18px;
+    height: 18px;
+  }
+  /* its age stands under the name */
+  .pan header > b {
+    white-space: normal;
+    line-height: 1.2;
+    max-height: 2.4em;
+  }
+  .pan header small {
+    display: inline-block;
+    white-space: nowrap;
+  }
+  .pan .grip {
+    width: 32px;
+    height: 32px;
+  }
+}

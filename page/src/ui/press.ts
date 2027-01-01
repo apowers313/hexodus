@@ -19,6 +19,7 @@ const keyOf = ({ key, code }: KeyboardEvent) => {
   if (key.length === 1 && code.startsWith('Numpad')) return ''; // 8 is "ahead" there for many, and no position of the arm
   // with Shift, and on a French keyboard without, the browser reports other characters for the digits
   if (code === 'Minus') return '-';
+  if (code === 'Equal') return '=';
   if (code.startsWith('Digit')) return code[5] ?? '';
   // Cyrillic, Greek and the like have the Latin letters on the same keys, and an open input method reports none
   if (code.startsWith('Key') && (key === 'Process' || (key.length === 1 && key > '~')))
@@ -167,7 +168,7 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     else if (act && e.detail === 0 && controls.press(act, 'click')) controls.letGo(act, 'click');
   };
   const contextmenu = (e: MouseEvent) => {
-    const quiet = within(e.target, `.pane, .dash, ${MOVERS}`);
+    const quiet = within(e.target, `.sight, .dash, ${MOVERS}`);
     if (quiet) e.preventDefault();
     // A finger that rests on a control asks for the menu, too, and holds on: none opens there.
     if (quiet && kind === 'touch') return;

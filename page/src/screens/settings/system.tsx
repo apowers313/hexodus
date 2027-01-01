@@ -7,8 +7,7 @@ import { useApp } from '../../ui/app.ts';
 import { said, useAsked } from '../../ui/asked.ts';
 import { Button } from '../../ui/buttons.tsx';
 import { Box, Mistake } from '../../ui/form.tsx';
-import { Facts, FarEnd } from '../../ui/table.tsx';
-import { timeText } from '../home.tsx';
+import { Facts, FarEnd, timeText } from '../../ui/table.tsx';
 import { listed, NOTHING, type Wanted, wifiMistake, WifiChoice } from '../wifi.tsx';
 import { RestartButton, whyNotNow } from './restart.tsx';
 

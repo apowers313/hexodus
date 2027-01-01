@@ -33,13 +33,15 @@ test.describe('with a finger', () => {
     }); // prettier-ignore
 });
 
-test.describe('Drive with a finger', () => {
+test.describe('Home with a finger', () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
-  const WINDOWS = [[844, 390], [390, 844], [390, 664], [360, 640], [320, 568], [667, 375], [1024, 768], [768, 1024]] as const;
-  for (const controls of ['joysticks', 'keyboard'] as const)
-    for (const state of ['lying', 'standing', 'stopped', 'other'])
-      test(`${controls}, ${state}: everything fits in every window, with each group open`, async ({ page, open }) => {
-        await open('/drive', state, { controls });
+  const WINDOWS = [[844, 390], [390, 844], [390, 664], [375, 667], [360, 640], [320, 568], [667, 375], [760, 320], [1024, 768], [768, 1024]] as const;
+  const PANELS = { closed: {}, open: { 'panel map': '{"open":true}', 'panel robot': '{"open":true}' } };
+  for (const [controls, state, panels] of (['joysticks', 'keyboard'] as const).flatMap((c) =>
+    ['lying', 'standing', 'stopped', 'other'].flatMap((s) => (['closed', 'open'] as const).map((p) => [c, s, p] as const)),
+  ))
+      test(`${controls}, ${state}, panels ${panels}: everything fits in every window, with each group open`, async ({ page, open }) => {
+        await open('/', state, { controls, stored: PANELS[panels] });
         if (state === 'standing') await keepStanding(page);
         for (const [width, height] of WINDOWS) {
           await page.setViewportSize({ width, height });
@@ -47,9 +49,9 @@ test.describe('Drive with a finger', () => {
             const opener = page.locator('.opener', { hasText: tray });
             if (tray && (state !== 'standing' || !(await opener.isVisible()))) continue;
             if (tray) await opener.click();
-            await page.waitForTimeout(150);
-            const faults = await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false });
-            expect.soft(faults, `${width} x ${height} ${tray}`).toEqual([]);
+            await page.waitForTimeout(150); // what was pressed is drawn
+            const faults = () => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false });
+            await expect.configure({ soft: true }).poll(faults, { message: `${width} x ${height} ${tray}`, timeout: 5000 }).toEqual([]);
             const shut = page.locator('.shut').filter({ visible: true });
             if (tray && (await shut.count())) await shut.click();
           }
@@ -91,7 +93,7 @@ test('larger text set in the browser makes the text larger, and the heights grow
   ]; // prettier-ignore
   await open('/settings/device', 'lying');
   const before = await all();
-  for (const path of ['/settings/device', '/settings/robot', '/settings/system', '/settings/security', '/servos', '/sensors', '/logs/all', '/camera']) {
+  for (const path of ['/settings/device', '/', '/settings/robot', '/settings/system', '/settings/security', '/servos', '/sensors', '/logs/all', '/camera']) {
     await open(path, 'lying');
     await page.evaluate(() => (document.documentElement.style.fontSize = '32px')); // what a browser does for a reader who chose twice the usual size
     await page.waitForTimeout(200);

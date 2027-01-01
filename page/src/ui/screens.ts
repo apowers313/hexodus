@@ -19,7 +19,6 @@ export function entries(info: RobotInfo): Entry[] {
   const scanner = scannerOf(info);
   const list: (Entry | false | undefined)[] = [
     { name: 'Home', to: '/' },
-    info.actions.includes('walk') && { name: 'Drive', to: '/drive' },
     info.joints.length > 0 && { name: 'Servos', to: '/servos', parts: info.joints.map((j) => j.name) },
     camera && { name: camera.title, to: '/camera', parts: [camera.name] },
     camera && { name: 'Media', to: '/media', sub: true },
@@ -67,6 +66,7 @@ export function leadsTo(info: RobotInfo, path: string): string {
   const [, screen, rest] = path.split('/');
   const arm = info.joints.find((j) => j.direct)?.name;
   const servo = rest || (screen === 'legs' ? undefined : arm);
+  if (screen === 'drive') return '/';
   if (screen === 'legs' || screen === 'arm' || screen === 'limb') return servo ? `/servos/${servo}` : '/servos';
   if (screen === 'settings' && rest === 'logs') return '/logs/all';
   if (screen === 'settings' && rest && Object.hasOwn(WENT, rest)) return `/settings/${WENT[rest]}`;

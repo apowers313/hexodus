@@ -17,7 +17,7 @@ export function look(): Look {
 /** What this computer chose of a few; the first one is how it is delivered. */
 export const kept = <T extends string>(key: string, list: readonly T[]): T =>
   list.find((value) => value === localStorage.getItem(key)) ?? (list[0] as T);
-/** The controls of Drive, by the name under which this computer keeps them. */
+/** The controls of Home, by the name under which this computer keeps them. */
 export const DRIVING = {
   controls: ['joysticks', 'keyboard'],
   walkJoystick: ['left', 'right'],

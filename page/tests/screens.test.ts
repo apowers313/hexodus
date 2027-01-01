@@ -8,7 +8,7 @@ const small = new FakeRobot(SMALL).info;
 
 it('lists what the robot has', () => {
   expect(entries(info).map((e) => `${e.sub ? '- ' : ''}${e.name}`)).toEqual([
-    'Home', 'Drive', 'Servos', 'Camera', '- Media', 'Lidar', 'Sensors', 'Logs', 'Settings',
+    'Home', 'Servos', 'Camera', '- Media', 'Lidar', 'Sensors', 'Logs', 'Settings',
   ]); // prettier-ignore
   expect(entries(small).map((e) => e.name)).toEqual(['Home', 'Servos', 'Sensors', 'Logs', 'Settings']);
 });

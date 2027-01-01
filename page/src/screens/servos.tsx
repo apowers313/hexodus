@@ -186,7 +186,7 @@ export function Servos({ joint: wanted }: { joint: string }) {
             <section className="box detail24" ref={detail} aria-label="Chosen servo">
               <ServoDetail joint={one.joint} i={one.i} lost={meters?.lost && (meters.lost[one.joint.name] ?? 0)}
                 more={info.actions.includes('walk') && (
-                  <button type="button" className="way" onClick={() => go('/drive')}>Arm controls<i className="chev" /></button>
+                  <button type="button" className="way" onClick={() => go('/')}>Arm controls<i className="chev" /></button>
                 )} />
             </section>
           )}

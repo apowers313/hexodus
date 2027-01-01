@@ -118,6 +118,36 @@ describe('the hand', () => {
         for (const [part, deep] of touches(hand, q, around)) expect(deep).toBeLessThan((before.get(part) ?? 0) + 1e-3);
       }
   });
+  it('comes back from as far out as it goes, from every stored position, and the floor is what bars it there', () => {
+    const { hand, around, angles, info } = all();
+    for (const [name, pose] of Object.entries(info.poses)) {
+      const start = { ...angles, ...pose };
+      const { f } = chain(hand, start);
+      const go = (from: Angles, r: number, z: number) => {
+        let [q, why] = [from, ''];
+        for (let i = 0; i < 400; i++) {
+          const next = slide(hand, title(info), q, { r, z }, f, around, DT);
+          if (!next.q) return { q, why: next.why ?? '' };
+          [q, why] = [next.q, ''];
+          if (r < 0 && chain(hand, q).tip.r < 0.18) break;
+        }
+        return { q, why };
+      };
+      const back = go(go(start, 0.002, 0).q, -0.002, 0);
+      if (name !== 'straight_up') expect(back.why, name).toBe('');
+      expect(chain(hand, back.q).tip.r, name).toBeLessThan(0.23);
+    }
+    for (const r of [0.15, 0.2, 0.25, 0.28]) {
+      let [q, why] = [{ ...angles, ...info.poses['reach_down'] }, ''];
+      for (let i = 0; i < 400 && Math.abs(chain(hand, q).tip.r + hand.x - r) > 0.002; i++)
+        q = slide(hand, title(info), q, { r: Math.sign(r - hand.x - chain(hand, q).tip.r) * 0.002, z: 0 }, Math.PI, around, DT).q ?? q; // prettier-ignore
+      for (let i = 0; i < 400 && !why; i++) {
+        const next = slide(hand, title(info), q, { r: 0, z: -0.002 }, chain(hand, q).f, around, DT);
+        [q, why] = [next.q ?? q, next.why ?? ''];
+      }
+      expect(why, String(r)).toBe('The hand is at the floor');
+    }
+  });
   it('comes to the floor from every stored position: out past the body, then down', () => {
     const { hand, around, angles, info } = all();
     for (const [pose, at] of Object.entries(info.poses)) {

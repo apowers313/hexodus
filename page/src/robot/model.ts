@@ -3,19 +3,8 @@
 // at 0, x is ahead of the robot, y to its left, z up.
 import type { RobotInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
-import {
-  childOf,
-  inward,
-  mul,
-  outward,
-  place,
-  type Place,
-  rolled,
-  type Shape,
-  type Vec,
-  type Visual,
-} from './shape.ts';
-import { jointOf, linkOf, servoOf, upper } from './words.ts';
+import { inward, mul, outward, place, type Place, rolled, type Shape, type Vec, type Visual } from './shape.ts';
+import { servoOf } from './words.ts';
 
 /** `ordered`: nobody has measured it of late, but the servo was told to be there. */
 export type Sure = 'measured' | 'ordered' | 'unknown';
@@ -115,42 +104,6 @@ export function notes(info: RobotInfo, model: Model): string[] {
     ...(model.leans ? [] : ["The body is drawn level, because its tilt isn't known"]),
   ];
 } // prettier-ignore
-
-// ---------------------------------------------------------------- which part of the robot a shape belongs to
-
-export interface Belongs {
-  /** as Home calls it, so that its row lights up */
-  part: string;
-  title: string;
-  to: string;
-}
-/** By the name of the link; the body itself belongs to nothing that could be opened. */
-export function belongings(info: RobotInfo, shape: Shape): Map<string, Belongs> {
-  const out = new Map<string, Belongs>();
-  for (const j of shape.joints) {
-    const joint = jointOf(info, j.moves);
-    const above = out.get(j.parent);
-    if (j.fixed && above) out.set(j.child, above);
-    if (j.fixed || !joint) continue;
-    const leg = info.legs.find((l) => l.joints.includes(joint.name));
-    const part = leg ? `leg-${leg.name}` : joint.direct ? 'limb' : 'legs';
-    out.set(j.child, { part, title: upper(servoOf(info, joint.name)), to: linkOf(joint.name) });
-  }
-  // a sensor is drawn where its frame is, or by the link that carries the frame
-  const drawn = (link: string) => shape.visuals.some((v) => v.link === link);
-  for (const [kind, part] of [['color', 'camera'], ['scan', 'lidar']] as const) {
-    const sensor = info.sensors.find((s) => s.kinds.includes(kind));
-    let link = sensor?.frame;
-    while (link !== undefined && !drawn(link)) link = shape.joints.find((j) => j.child === link && j.fixed)?.parent;
-    if (sensor && link !== undefined && link !== shape.root)
-      out.set(link, { part, title: sensor.title, to: `/${part}` });
-  } // prettier-ignore
-  return out;
-}
-
-/** A servo belongs to the joint that it turns, though it is screwed to the link before. */
-export const belongsTo = (own: Map<string, Belongs>, shape: Shape, { servo, link }: Visual): Belongs | undefined =>
-  own.get(servo === undefined ? link : childOf(shape, servo));
 
 // ---------------------------------------------------------------- the eye
 

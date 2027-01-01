@@ -9,9 +9,12 @@ const all =
   async (page: Page) => {
     for (const job of jobs) await job(page);
   };
+const explain = (page: Page) => page.locator('.bar .bt').click();
 /** Every screen in every situation: what is on it, and what is done before looking. */
 const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page: Page) => Promise<void>][] = [
-  ['/', 'lying', 'Slide to stand up.'],
+  ['/', 'lying', 'This browser is not in control.'],
+  ['/', 'lying', 'Slide to stand up.', click('Take control')],
+  ['/', 'standing', 'Camera', all(keepStanding, click('More'))],
   ['/', 'standing', 'Standing', keepStanding],
   ['/', 'standing', 'Lying down in'],
   ['/', 'warm', 'Left front knee is warm, 71 C', keepStanding],
@@ -30,25 +33,21 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'blocked', 'Stopped: right rear knee is blocked'],
   ['/', 'legFailed', 'Lying'],
   ['/', 'restarted', 'Clear stop'],
-  ['/', 'batteryLow', '10.4 V', keepStanding],
+  ['/', 'batteryLow', '10.4 V', all(keepStanding, explain)],
   ['/', 'batteryTooLow', '9.9 V', keepStanding],
-  ['/', 'batteryEmpty', '9.5 V'],
+  ['/', 'batteryEmpty', '9.5 V', explain],
   ['/', 'powerOff', 'Servo power'],
   ['/', 'noBoard', "The control board doesn't answer"],
-  ['/', 'noBoard', 'Strong'], // signal, computer, camera and lidar go on
-  ['/lidar', 'noBoard', 'Scan rate'],
+  ['/lidar', 'noBoard', 'Scan rate'], // camera and lidar go on
   ['/camera', 'noBoard', 'Distance at center'],
   ['/', 'mistake', 'Settings file has an error in line 12'],
-  ['/drive', 'lying', 'Slide to stand up.'],
-  ['/drive', 'standing', 'Tilt forward', keepStanding],
-  ['/drive', 'standing', 'STOP while it moves or another has control', all(keepStanding, click('Keyboard shortcuts'))],
-  ['/drive', 'aside', /Camera looks \d+ deg left/, keepStanding],
-  ['/drive', 'standing', 'Walking forward', all(keepStanding, (page) => holdMouse(page, 'Walk forward'))],
-  ['/drive', 'standing', 'Step 1 of 10', all(keepStanding, click('10'), click('Walk forward'))],
-  ['/drive', 'videoPaused', 'Video paused.', keepStanding],
-  ['/drive', 'noVideo', 'No video'],
-  ['/drive', 'other', 'Laptop is driving'],
-  ['/drive', 'stopped', 'Clear stop'],
+  ['/', 'standing', 'Tilt fwd', keepStanding],
+  ['/', 'standing', 'STOP while it moves or another has control', all(keepStanding, click('Keyboard shortcuts'))],
+  ['/', 'aside', /Camera looks \d+ deg left/, keepStanding],
+  ['/', 'standing', 'Walking forward', all(keepStanding, (page) => holdMouse(page, 'Walk forward'))],
+  ['/', 'standing', 'Step 1 of 10', all(keepStanding, click('10'), click('Walk forward'))],
+  ['/', 'videoPaused', 'Video paused.', keepStanding],
+  ['/', 'noVideo', 'No video'],
   ['/camera', 'lying', 'Distance at center'],
   ['/camera', 'lying', '5 m', click('Both')],
   ['/camera', 'lying', '5 m', click('Depth')],
@@ -62,13 +61,13 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/servos/limb_yaw', 'stopped', 'Turn off arm motors...'],
   ['/servos/rm_lower', 'stopped', "Turn off this leg's motors..."],
   ['/', 'blocked', 'Move the robot free, then clear the stop.'],
-  ['/drive', 'standing', 'Nobody is in control.'],
+  ['/', 'standing', 'Nobody is in control.'],
   ['/servos', 'lying', 'Over first limit'],
   ['/servos/rm_lower', 'standing', 'Right middle knee', keepStanding],
   ['/servos/lf_lower', 'warm', 'Walking stops at', keepStanding],
   ['/servos', 'hot', 'Too hot'],
   ['/servos/rm_lower', 'legFailed', 'Warning'],
-  ['/lidar', 'lying', /0\.4\d m ahead left/],
+  ['/lidar', 'lying', 'Ahead left'],
   ['/lidar', 'lying', '4 m', click('Zoom out')],
   ['/lidar', 'lidarPaused', 'Lidar paused.'],
   ['/lidar', 'noLidar', 'The sensor is not connected.'],
@@ -98,7 +97,6 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/settings/system', 'standing', 'Restart programs', keepStanding],
   ['/settings/system', 'lying', 'Password of "Home"', (page) => page.getByRole('row', { name: 'Home' }).click()],
   ['/settings/security', 'lying', 'Create new key...'],
-  ['/', 'lying', 'Wrist turn', click('Temperatures')],
 ];
 VIEWS.forEach(([path, state, text, first], i) => {
   test(`${i + 1}. ${path}, ${state}, says "${String(text)}"`, async ({ page, open }) => {
@@ -138,42 +136,11 @@ test('Servos tells of the warmest servo, and marks the one with a fault', async 
   await expect(page.locator('.pickline')).toHaveCount(1);
 });
 
-test('Temperatures shows every servo by color, number and sign', async ({ page, open, server }) => {
-  const { robot } = server;
-  await open('/', 'lying');
-  await page.getByRole('button', { name: 'Temperatures' }).click();
-  robot.info.joints.forEach((j) => robot.heat(j.name, 50));
-  robot.heat('lf_hip', 20);
-  robot.heat('lm_upper', 71);
-  robot.heat('rr_lower', 81);
-  robot.heat('limb_elbow', 56); // the servos at the end of the arm may get less hot
-  const button = (name: string | RegExp) => page.locator('.heat').getByRole('button', { name });
-  await expect(page.locator('.heat .said')).toHaveCount(24);
-  await expect(page.locator('.heat .said.warning')).toHaveText('81');
-  await expect(page.locator('.bodybox .said.caution')).toHaveText('71');
-  await expect(page.locator('.armrow .said.caution')).toHaveText('56');
-  const disc = (n: number) => page.locator('.heat .sv').filter({ has: page.getByText(String(n), { exact: true }) }).locator('.disc'); // prettier-ignore
-  await expect(disc(5)).toHaveCSS('fill', 'rgb(90, 110, 255)');
-  await expect(disc(21)).toHaveCSS('fill', 'rgb(207, 84, 116)'); // the elbow may get 65 C
-  await expect(disc(14)).toHaveCSS('fill', 'rgb(235, 65, 50)');
-  await expect(button('Servo 5, left front hip, 20 C')).toBeVisible();
-  await expect(button(/^Servo 21, elbow, 56 C/)).toBeVisible();
-  // the choice stays, and a click opens the servo
-  await goTo(page, 'Logs');
-  await page.goBack();
-  await button(/^Servo 14, /).click();
-  await expect(page.getByRole('heading', { name: 'Right rear knee' })).toBeVisible();
-  await page.goBack();
-  // no value is no color
-  robot.info.joints.forEach((_, i) => (robot.temperature[i] = null));
-  await expect(page.locator('.heat .said').first()).toHaveText('?');
-  await expect(page.locator('.heat .sv.unknown')).toHaveCount(24);
-});
 test("the browser's Back goes through the screens", async ({ page, open }) => {
   await open('/', 'standing');
   await keepStanding(page);
   const at = (name: string) => expect(page).toHaveTitle(new RegExp(`^${name} - `));
-  const screens = ['Drive', 'Servos', 'Camera', 'Media', 'Lidar', 'Sensors', 'Logs', 'Settings'];
+  const screens = ['Servos', 'Camera', 'Media', 'Lidar', 'Sensors', 'Logs', 'Settings'];
   for (const name of screens) await goTo(page, name);
   await page.getByRole('tab', { name: 'Safety' }).click();
   await page.goBack();
@@ -183,29 +150,27 @@ test("the browser's Back goes through the screens", async ({ page, open }) => {
     await at(name);
   }
   await page.goForward();
-  await at('Drive');
+  await at('Servos');
   // looking at one servo after the other is no step
-  await goTo(page, 'Servos');
   for (const k of [0, 8, 17, 18, 23]) await page.locator('.grid td button').nth(k).click();
   await expect(page).toHaveURL(/\/servos\/gripper$/);
   await page.goBack();
-  await at('Drive');
+  await at('Home');
   // what is open closes, and what moves is let go
   await page.locator('.bar .bt').click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.goBack();
-  await at('Home');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goForward();
+  await at('Servos');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goBack();
   await page.keyboard.down('w');
   await expect(page.locator('.bar')).toContainText('Walking forward');
-  await page.goBack();
-  await at('Home');
+  await page.goForward();
+  await at('Servos');
   await expect(page.locator('.bar')).not.toContainText('Walking forward');
   await page.keyboard.up('w');
-  await page.goForward();
   await page.reload();
-  await at('Drive');
+  await at('Servos');
   await page.goBack();
   await at('Home');
 });
@@ -265,10 +230,10 @@ test('the strip shows servo, signal and battery on every screen, and says what e
   server,
 }) => {
   const { robot } = server;
-  await open('/drive', 'lying');
+  await open('/', 'lying');
   const bar = page.locator('.bar');
   const dialog = page.getByRole('dialog');
-  const close = () => page.getByRole('button', { name: 'Close' }).click();
+  const close = () => page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(bar.getByRole('button', { name: /^Battery 4\d%$/ })).toBeVisible();
   robot.volts = 12.05;
   await bar.getByRole('button', { name: 'Battery 81%' }).click();
@@ -387,20 +352,18 @@ test.describe('a robot with eight servos and nothing else', () => {
     await expect(page.getByRole('button', { name: /^Back right lift/ })).toBeVisible();
     expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
     await page.goto(new URL('/drive', page.url()).href);
-    await expect(page.getByText('This robot has no legs')).toBeVisible();
+    await expect(page).toHaveURL(/\/$/); // an old address
   });
 });
 for (const parts of [['camera'], ['scan'], ['scan', 'camera']])
-  test(`Drive without ${parts.join(' and ')} leaves no hole`, async ({ page, open, server }) => {
+  test(`Home without ${parts.join(' and ')} leaves no hole`, async ({ page, open, server }) => {
     const { info } = server.robot;
     info.sensors = info.sensors.filter((s) => !parts.includes(s.name));
-    await open('/drive', 'standing');
+    await open('/', 'standing');
     await keepStanding(page);
-    const width = async (what: string) => (await page.locator(what).boundingBox())?.width ?? 0;
-    expect(await page.locator('.drive .pane').count()).toBe(3 - parts.length);
-    let sum = 0;
-    for (const pane of await page.locator('.drive .pane').all()) sum += (await pane.boundingBox())?.width ?? 0;
-    expect(Math.abs(sum - (await width('.drive')))).toBeLessThan(4); // the lines between them
+    await expect(page.getByRole('region', { name: 'Robot model' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Lidar map' })).toHaveCount(parts.includes('scan') ? 0 : 1);
+    await expect(page.getByRole('button', { name: 'Take photo' })).toHaveCount(parts.includes('camera') ? 0 : 1);
     expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   });
 
@@ -408,7 +371,7 @@ test('shows on a picture where the Stop button of the robot is', async ({ page, 
   await open('/settings/safety', 'lying');
   const { outline, places } = server.robot.info;
   expect(places?.stop_button).toBeDefined();
-  const body = await page.locator('.where .deck').boundingBox();
+  const body = await page.locator('.where [data-path=outline]').boundingBox();
   const mark = await page.locator('.where .here').boundingBox();
   if (!body || !mark || !places?.stop_button) throw new Error();
   const wide = Math.max(...outline.map(([, y]) => y)) * 2;
@@ -426,9 +389,6 @@ for (const [width, height] of [
     await open('/', 'lying');
     const stand = posture(page);
     await expect(stand).toBeInViewport({ ratio: 1 });
-    await page.getByRole('button', { name: 'Temperatures' }).click();
-    await expect(stand).toBeInViewport({ ratio: 1 });
-    await expect(page.getByText('Degrees Celsius')).toBeInViewport({ ratio: 1 });
   });
 test('Home shows what can be done now under a banner too', async ({ page, open }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
@@ -441,7 +401,6 @@ test('every screen has its own title and one main heading', async ({ page, open,
   const { name } = server.robot.info;
   for (const [path, title, heading = title] of [
     ['/', 'Home'],
-    ['/drive', 'Drive'],
     ['/camera', 'Camera'],
     ['/servos', 'Servos'],
     ['/lidar', 'Lidar'],
@@ -458,18 +417,8 @@ test('every screen has its own title and one main heading', async ({ page, open,
   }
 });
 
-test('Tilt, Battery and Signal open the screen that shows them', async ({ page, open }) => {
+test('the explanation of a value in the strip opens the screen that shows it', async ({ page, open }) => {
   await open('/', 'lying');
-  for (const [name, shown, to] of [
-    ['Tilt', 'Forward', /\/sensors$/],
-    ['Battery', 'Lowest, last 60 s', /\/sensors$/],
-    ['Signal', 'Disconnects', /\/computer$/],
-  ] as const) {
-    await page.locator('.parts').getByRole('button', { name, exact: true }).click();
-    await expect(page).toHaveURL(to);
-    await expect(page.getByText(shown, { exact: true })).toBeInViewport();
-    await page.goBack();
-  }
   await page.locator('.bar .bt').click();
   await expect(page.getByRole('dialog')).toContainText('Warns below10%');
   await page.getByRole('button', { name: 'Open Sensors' }).click();
@@ -573,7 +522,7 @@ for (const [width, height, path] of [
     ]) {
       await button.click();
       await expect(button).toHaveAttribute('aria-expanded', 'true');
-      await expect(menu.getByRole('button')).toHaveCount(9);
+      await expect(menu.getByRole('button')).toHaveCount(8);
       for (const entry of await menu.getByRole('button').all()) await expect(entry).toBeInViewport({ ratio: 1 });
       const [line, list] = [await page.locator('.msg').boundingBox(), await menu.boundingBox()];
       expect(list?.y).toBeCloseTo((line?.y ?? 0) + (line?.height ?? 0), 0);
@@ -592,10 +541,10 @@ test('the menu marks the screen of a part with a fault, and counts the faults at
 });
 
 test('speed has one unit, and a position of the arm one name', async ({ page, open }) => {
-  await open('/drive', 'standing');
+  await open('/', 'standing');
   await keepStanding(page);
-  await expect(page.getByText('0 of 0.15 m/s')).toBeVisible();
-  await expect(page.locator('main')).not.toContainText('mm/s');
+  await expect(page.getByText('0.0 of 7.5 cm/s')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText(/\bm{1,2}\/s/);
   await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
   const keys = page.locator('.shortcuts');
   await expect(keys).toContainText('Fold');
@@ -626,7 +575,7 @@ test('every temperature has its color, on every screen and in every explanation'
   await open('/', 'warm');
   await expect(page.locator('.msg .temp')).toHaveText('71 C');
   await expect(page.locator('.msg .temp i')).toHaveCSS('background-color', 'rgb(213, 81, 104)');
-  const screens = ['/', '/servos', '/servos/gripper', '/logs/active', '/logs/all', '/sensors', '/computer', '/settings/safety', '/settings/maintenance', '/drive']; // prettier-ignore
+  const screens = ['/', '/servos', '/servos/gripper', '/logs/active', '/logs/all', '/sensors', '/computer', '/settings/safety', '/settings/maintenance']; // prettier-ignore
   for (const state of ['warm', 'hot'])
     for (const path of screens) {
       SCENARIOS[state]?.(server);
@@ -642,13 +591,13 @@ test('every temperature has its color, on every screen and in every explanation'
   await expect(page.locator('.panel .temp')).toHaveText(['65 C']);
   await look('the banner');
   await page.goto(server.url + '/');
-  for (const value of await page.locator('.parts .val').all()) {
+  for (const value of await page.locator('.bar .item:not(.menu, .fl)').all()) {
     await value.click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await look(`explanation of ${await value.textContent()}`);
     await page.keyboard.press('Escape');
   }
-  await page.getByRole('button', { name: 'Temperatures' }).click();
+  await page.goto(server.url + '/servos');
   await expect(page.locator('.tempscale')).toHaveText([/Stops 70Max 80 C$/, /Stops 55Max 65 C$/]);
   await look('the scale');
   for (const [path, name] of [['/computer', /^Temperature: /]] as const) {

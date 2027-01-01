@@ -16,7 +16,7 @@ test('signs in, and explains Stop once', async ({ page, open, server }) => {
   server.robot.latch({ kind: 'button', name: 'K1' }, 'button_k1');
   await expect(page.locator('.bar')).toContainText('Stopped');
   await expect(page.getByText('Press STOP now to try it.')).toBeVisible(); // nobody pressed it here
-  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await page.locator('#stop').click();
   await expect.poll(() => server.robot.status).toBe('stopped');
   await expect(page.getByText('STOP works on this computer.')).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click(); // also while it is stopped

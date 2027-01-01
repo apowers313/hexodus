@@ -1141,6 +1141,7 @@ joints = { "*_upper" = 0.760, "*_lower" = -0.677 }   # a joint not named keeps i
 
 [limb_pose]                          # named poses for page and programs
 straight_up = { limb_yaw = 0.0, limb_shoulder = 0.0, limb_elbow = 0.0, limb_wrist = 0.0, limb_roll = 0.0 }
+reach_down = { limb_yaw = 0.0, limb_shoulder = -0.704, limb_elbow = -1.258, limb_wrist = -1.179, limb_roll = 0.0 }
 
 [limb_pose_title]                    # what people read. Default: the name in words, "Straight up"
 carry = "Fold"

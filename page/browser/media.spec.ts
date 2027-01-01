@@ -193,5 +193,5 @@ test.describe('on a phone', () => {
 test('a way leads from Camera to the controls of the arm', async ({ page, open }) => {
   await open('/camera', 'lying');
   await button(page, 'Arm controls').click();
-  await expect(page).toHaveURL(/\/drive$/);
+  await expect(page).toHaveURL(/\/$/);
 });

@@ -41,29 +41,11 @@ const ended = async (server: FakeServer, wishes: Wish[]) => {
   await new Promise((done) => setTimeout(done, 400));
   expect(wishes.slice(count).filter(moves)).toEqual([]);
 };
-const drive = async (page: Page, open: (path: string, state: string) => Promise<void>, path = '/drive') => {
+const drive = async (page: Page, open: (path: string, state: string) => Promise<void>, path = '/') => {
   await open(path, 'standing');
   await keepStanding(page);
 };
-/**
- * The marked point of the hand, or the body, in the drawing, once the drawing has found its size. It is drawn from measured
- * angles, so it trembles by a part of a pixel for ever: at rest is less than a pixel from where it was, not the same number.
- */
-const handle = async (page: Page, what: '.handle' | '.bodygrip'): Promise<[number, number]> => {
-  let at: [number, number] = [NaN, NaN];
-  await expect
-    .poll(async () => {
-      const box = await page.locator(what).boundingBox();
-      if (!box) return false;
-      const [x, y] = at;
-      at = [box.x + box.width / 2, box.y + box.height / 2];
-      return Math.hypot(at[0] - x, at[1] - y) < 1;
-    })
-    .toBe(true);
-  return at;
-};
-
-test.describe('on Drive', () => {
+test.describe('on Home', () => {
   test.beforeEach(async ({ page, open }) => {
     await drive(page, open);
   });
@@ -74,8 +56,6 @@ test.describe('on Drive', () => {
       await button.hover({ force: true });
       await button.focus();
     }
-    await page.mouse.move(...(await handle(page, '.handle')));
-    await page.mouse.move(...(await handle(page, '.bodygrip')));
     await ended(server, wishes);
     expect(wishes).toEqual([]);
   });
@@ -141,7 +121,7 @@ test.describe('on Drive', () => {
     for (const name of Object.keys(info.poses)) {
       const digit = digitOf(info, name);
       await page.keyboard.down('Shift');
-      await page.keyboard.press(digit === '-' ? 'Minus' : `Digit${digit}`);
+      await page.keyboard.press(digit === '-' ? 'Minus' : digit === '=' ? 'Equal' : `Digit${digit}`);
       await page.keyboard.up('Shift');
       await arrives(page, server, name);
     }
@@ -191,12 +171,6 @@ test.describe('on Drive', () => {
     await page.keyboard.up('Enter');
   });
 
-  const hand = async (page: Page) => {
-    const [x, y] = await handle(page, '.handle');
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 20, y - 90, { steps: 3 });
-  };
   const ways: [string, (page: Page) => Promise<void>][] = [
     ['W held', (page) => page.keyboard.down('w')],
     ['R held', (page) => page.keyboard.down('r')],
@@ -210,7 +184,6 @@ test.describe('on Drive', () => {
     ],
     ['a stored position', (page) => go(page, 'go-straight_up').click()],
     ['the gripper', (page) => go(page, 'grip-open').click()],
-    ['the hand dragged', hand],
   ];
   for (const [what, begin] of ways) {
     for (const [how, end] of [
@@ -324,24 +297,6 @@ test.describe('on Drive', () => {
       await ended(server, wishes);
     }
   });
-  test('a drag ends when the mouse comes back with its button up', async ({ page, server }) => {
-    const wishes = listen(server);
-    const mouse = page.evaluate(
-      () => new Promise<number>((tell) => { addEventListener('pointerdown', (e) => { tell(e.pointerId); }, { once: true }); }),
-    ); // prettier-ignore
-    await hand(page);
-    await expect.poll(() => wishes.some((w) => w.joints)).toBe(true);
-    await page.evaluate(
-      (pointerId) => {
-        document.querySelector('.side svg')?.dispatchEvent(new PointerEvent('pointermove', { pointerId, clientX: 900, clientY: 200, buttons: 0, bubbles: true })); // prettier-ignore
-      },
-      await mouse,
-    );
-    await expect(page.locator('.handle.lit')).toHaveCount(0);
-    await ended(server, wishes);
-    await page.mouse.up();
-  });
-
   test('typing in a field moves nothing', async ({ page, server }) => {
     const wishes = listen(server);
     await page.evaluate(() => {
@@ -351,37 +306,6 @@ test.describe('on Drive', () => {
     await page.keyboard.type('wasdrfikjl789nmx ');
     await ended(server, wishes);
     expect(wishes).toEqual([]);
-  });
-
-  test('dragging the hand leads it there, and letting go drops the rest of the way', async ({ page, server }) => {
-    await go(page, 'go-look_ahead').click();
-    await arrives(page, server, 'look_ahead');
-    const [x, y] = await handle(page, '.handle');
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 25, y - 40, { steps: 4 });
-    await expect
-      .poll(async () => {
-        const [a, b] = await handle(page, '.handle');
-        return Math.hypot(a - x - 25, b - y + 40);
-      })
-      .toBeLessThan(8);
-    await page.mouse.move(x - 10, y - 110);
-    await page.mouse.up();
-    await ended(server, listen(server));
-    const [, z] = await handle(page, '.handle');
-    expect(z - (y - 110)).toBeGreaterThan(15);
-  });
-  test('dragging the body changes its height', async ({ page, server }) => {
-    const { robot } = server;
-    const { height } = robot.stand;
-    const [x, y] = await handle(page, '.bodygrip');
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + 12, { steps: 3 });
-    await expect.poll(() => robot.stand.height).toBeLessThan(height - 0.01);
-    await page.mouse.up();
-    await ended(server, listen(server));
   });
 
   test('the body tilts, and Level makes it level', async ({ page, server }) => {
@@ -394,16 +318,6 @@ test.describe('on Drive', () => {
     await expect.poll(() => server.robot.tilt[0]).toBeGreaterThan(0.08);
     await page.keyboard.up('ArrowRight');
     await rests(server);
-    // in the drawing all feet still stand on the floor
-    const offs = await page.evaluate(() => {
-      const floor = document.querySelector<SVGPathElement>('.side .ground')?.getBBox().y ?? 0;
-      return [...document.querySelectorAll<SVGPathElement>('.side .legline')].map((leg) => {
-        const { y, height } = leg.getBBox();
-        return Math.abs(y + height - floor);
-      });
-    });
-    expect(offs).toHaveLength(6);
-    expect(Math.max(...offs)).toBeLessThan(5);
     await page.keyboard.press('x');
     await expect.poll(() => Math.abs(server.robot.tilt[1])).toBeLessThan(0.01);
     await expect(page.locator('.group[aria-label="Body"] header')).toContainText('Tilt 0 deg');
@@ -413,7 +327,7 @@ test.describe('on Drive', () => {
     page,
     server,
   }) => {
-    const note = page.locator('.look');
+    const note = page.locator('.vnote');
     for (const height of ['f', 'r']) {
       await page.keyboard.down(height);
       await expect(act(page, height === 'f' ? 'body-down' : 'body-up')).toHaveAttribute('aria-disabled', 'true');
@@ -479,7 +393,7 @@ for (const pop of [false, true])
         open,
         server,
       }) => {
-        await open('/drive', what === 'lies down' ? 'standing' : what.startsWith('walks') ? 'program' : 'assistant');
+        await open('/', what === 'lies down' ? 'standing' : what.startsWith('walks') ? 'program' : 'assistant');
         if (pop) await page.keyboard.press('?');
         if (pop) await expect(page.getByRole('dialog')).toBeVisible();
         if (what === 'lies down') {
@@ -503,11 +417,11 @@ test('a key works only where its button is, and says where that is', async ({ pa
   const wishes = listen(server);
   for (const key of keysOf(server.robot.info).keys()) {
     await page.keyboard.press(key);
-    if (!key.startsWith('Arrow')) await expect(page.locator('.toast')).toContainText('is on Drive');
+    if (!key.startsWith('Arrow')) await expect(page.locator('.toast')).toContainText('is on Home');
   }
   await ended(server, wishes);
   expect(wishes).toEqual([]);
-  for (const screen of ['Home', 'Camera', 'Servos', 'Lidar', 'Media', 'Sensors', 'Logs', 'Settings']) {
+  for (const screen of ['Camera', 'Servos', 'Lidar', 'Media', 'Sensors', 'Logs', 'Settings']) {
     await goTo(page, screen);
     wishes.length = 0;
     for (const key of keysOf(server.robot.info).keys()) await page.keyboard.press(key);
@@ -528,12 +442,12 @@ for (const [width, height] of [
 ] as const)
   test(`at ${width} x ${height} every control can be reached and none lies on another`, async ({ page, open }) => {
     await page.setViewportSize({ width, height });
-    await open('/drive', 'aside');
+    await open('/', 'aside');
     await keepStanding(page);
-    for (const screen of ['Drive', 'Servos']) {
+    for (const screen of ['Home', 'Servos']) {
       if (screen === 'Servos') await page.goto(new URL('/servos/limb_yaw', page.url()).href);
       if (await page.locator('.opener').first().isVisible()) await page.locator('.opener').last().click();
-      await expect(page.locator(screen === 'Drive' ? '.g6' : '.movers')).toBeVisible();
+      await expect(page.locator(screen === 'Home' ? '.g6' : '.movers')).toBeVisible();
       const found = await page.evaluate(() => {
         const main = document.querySelector('main');
         const hidden: string[] = [];
@@ -545,40 +459,19 @@ for (const [width, height] of [
           // the knob of the speed lies on the speed that is chosen
           if (!el.contains(on) && !on?.matches('.knob')) hidden.push(el.textContent);
         }
-        const side = document.querySelector('.side')?.getBoundingClientRect();
         return {
           hidden,
           wide: (main?.scrollWidth ?? 0) - (main?.clientWidth ?? 0),
-          drawing:
-            !side?.height || Boolean(main && side.height >= 150 && side.top >= main.getBoundingClientRect().top - 1),
         };
       });
-      expect(found, screen).toEqual({ hidden: [], wide: 0, drawing: true });
+      expect(found, screen).toEqual({ hidden: [], wide: 0 });
       // scrolled down, the picture that stays in sight covers text on purpose
       await page.evaluate(() => document.querySelector('main')?.scrollTo(0, 0));
-      const faults = await page.evaluate(faultsOfLayout, { zoomed: width < 1000, signIn: false });
+      const faults = await page.evaluate(faultsOfLayout, { zoomed: screen !== 'Home' && width < 1000, signIn: false });
       // under the pictures that stay in sight the rest scrolls away: that is no fault of a low window
-      if (width >= 1024 && height > 600) expect(faults, screen).toEqual([]);
-      if (screen === 'Drive') {
-        const [note, camera] = [
-          await page.locator('.look').boundingBox(),
-          await page.locator('.pics .cam').boundingBox(),
-        ];
-        if (!note || !camera) throw new Error('no note');
-        expect((note.width * note.height) / (camera.width * camera.height)).toBeLessThan(0.5);
-      }
+      if (screen === 'Home' || (width >= 1024 && height > 600)) expect(faults, screen).toEqual([]);
     }
   });
-test('a hand that trembles across the border of two pixels is at rest, one that moves is not', async () => {
-  const reads = [100, 140, 180, 220.4, 220.6, 220.4];
-  let count = 0;
-  const boundingBox = () => {
-    const x = reads[count++] ?? (count % 2 ? 220.6 : 220.4);
-    return Promise.resolve({ x, y: x, width: 0, height: 0 });
-  };
-  const page = { locator: () => ({ boundingBox }) } as unknown as Page;
-  expect(await handle(page, '.handle')).toEqual([220.6, 220.6]);
-});
 test('one joint is moved by its button on Servos', async ({ page, open, server }) => {
   await drive(page, open, '/servos/limb_elbow');
   const wishes = listen(server);
@@ -594,7 +487,7 @@ test('a light button begins with the press of the mouse, and its click does noth
   server,
 }) => {
   const { robot } = server;
-  await open('/drive', 'standing');
+  await open('/', 'standing');
   await keepStanding(page);
   const at = () => robot.measured[robot.index('gripper')] ?? 0;
   const [closed, wide] = robot.info.joints[robot.index('gripper')]?.opening ?? [0, 0];

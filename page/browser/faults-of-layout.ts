@@ -145,17 +145,53 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
     }
   }
   if (sizes.size > 4) out.add(`${sizes.size} sizes of text: ${[...sizes].map((s) => s.join(' ')).join(', ')}`);
-  const layer = (e: Element) => e.closest('#pop,.panel,.notlive,.toast,.cap');
+  const layer = (e: Element) => e.closest('#pop,.panel,.notlive,.toast,.vnote,.pan');
   texts.forEach(([a, ea, p], i) => {
     for (const [b, eb, q] of texts.slice(i + 1)) {
       if (layer(ea) !== layer(eb)) continue;
+      if (zoomed && ea.closest('.lidarmap') && eb.closest('.lidarmap')) continue; // there the map has no free place
       const x = Math.min(p.right, q.right) - Math.max(p.left, q.left);
       const y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
       if (x > 2 && y > 4) out.add(`text over text: ${a} / ${b}`);
     }
   });
-  const drive = document.querySelector('.drive');
-  const main = document.querySelector('main');
-  if (drive && main && !zoomed && main.scrollHeight > main.clientHeight + 1) out.add('Drive scrolls');
+  const home = document.querySelector('.home');
+  if (home && !zoomed) {
+    const main = document.querySelector('main');
+    if (main && main.scrollHeight > main.clientHeight + 1) out.add('Home scrolls');
+    // on Home everything lies over the picture, and nothing over each other
+    const boxes = ['.bar', '#stop', '.msg', '.pan', '.panchip', '.vnote', '.toast', '.stick .reach', '.stick .name', '.group', '.rows > div:not(.foot) > *', '.foot', '.stop2']
+      .flatMap((what) => [...document.querySelectorAll(what)].filter(shown).map((e) => [what, e.getBoundingClientRect()] as const)); // prettier-ignore
+    boxes.forEach(([a, p], i) => {
+      // a joystick may be reached for from beyond the edge
+      if (a !== '.stick .reach' && (p.left < -0.5 || p.top < -0.5 || p.right > W + 0.5 || p.bottom > H + 0.5))
+        out.add(`cut off by the window: ${a}`);
+      for (const [b, q] of boxes.slice(i + 1)) {
+        const gap = Math.max(p.left - q.right, q.left - p.right, p.top - q.bottom, q.top - p.bottom);
+        if (gap < -1) out.add(`${a} overlaps ${b}`);
+        if (a === '.stick .reach' && b === a && gap < 16) out.add(`two joysticks ${gap.toFixed(0)} px apart`);
+      }
+    });
+    // however small a panel is, its title has its buttons whole
+    for (const pan of document.querySelectorAll('.pan')) {
+      const p = pan.getBoundingClientRect();
+      const buttons = [...pan.querySelectorAll('header button')].map((b) => b.getBoundingClientRect());
+      if (buttons.length < 2 || buttons.some((b) => b.left < p.left - 0.5 || b.right > p.right + 0.5))
+        out.add(`a button in the title of ${pan.getAttribute('aria-label') ?? ''} is cut off`);
+    }
+    // the distance of the nearest thing stands whole on the map, under nothing
+    const plate = document.querySelector('.home .l-plate');
+    if (plate && !document.querySelector('#pop')) {
+      const r = plate.getBoundingClientRect();
+      for (const [x, y] of [[r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1]] as const)
+        if (!document.elementFromPoint(x, y)?.closest('.l-plate, .l-dist')) out.add('the distance on the map is cut off or covered');
+    } // prettier-ignore
+    // while the robot can be driven the middle of the picture is in view
+    const seen = document.querySelector('.home .aim')?.getBoundingClientRect();
+    if (seen && !home.querySelector('.waits') && !document.querySelector('#pop')) {
+      const top = document.elementFromPoint(seen.left + seen.width / 2, seen.top + seen.height / 2);
+      if (top?.closest('.pan, .panchip, .group, .rows, .next, .vnote')) out.add('the middle of the picture is covered');
+    }
+  }
   return [...out];
 }

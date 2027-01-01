@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { deckOf, type Room } from '../src/ui/deck.ts';
 import { DEAD, pushOf } from '../src/ui/stick.tsx';
 
-const free = { split: false, lock: '' as const, least: 0 };
+const free = { split: false, lock: '' as const, least: [0, 0] as const };
 it('a thumb that settles pushes nothing, on a large joystick and on a small one', () => {
   for (const R of [36, 42, 57])
     for (let turn = 0; turn < 6.3; turn += 0.1)
@@ -17,7 +17,7 @@ it('grows from nothing to full, and no farther', () => {
   expect(pushOf(40, 0, 40, free).push).toEqual([1, 0]);
 });
 it('of two things one at a time: the way out of the middle holds until the knob is back', () => {
-  const split = { split: true, least: 0.35 };
+  const split = { split: true, least: [0, 0.35] as const };
   for (const deg of [0, 12, 20, 30, 40]) {
     const way = [45 * Math.sin((deg * Math.PI) / 180), -45 * Math.cos((deg * Math.PI) / 180)] as const;
     const { push, lock } = pushOf(...way, 40, { ...split, lock: '' });
@@ -30,16 +30,18 @@ it('of two things one at a time: the way out of the middle holds until the knob 
   // height begins later than turning
   expect(pushOf(0, -13, 40, { ...split, lock: '' }).push[1]).toBe(0);
   expect(pushOf(13, 0, 40, { ...split, lock: '' }).push[0]).toBeGreaterThan(0);
+  // and so does the gripper
+  expect(pushOf(13, 0, 40, { split: true, least: [0.35, 0.35], lock: '' }).push[0]).toBe(0);
 });
 
 const room = (size: string, more: Partial<Room> = {}): Room => {
   const [w = 0, h = 0] = size.split('x').map(Number);
-  return { w, h, width: w, room: h - 48, finger: true, keys: false, arm: true, ...more };
+  return { w, h, room: h - 48, finger: true, keys: false, arm: true, ...more };
 };
 it("four joysticks where they fit; where they do not, the arm's pair gives way", () => {
   for (const size of ['1024x768', '844x390', '667x375', '390x844', '390x664', '375x667', '360x640', '768x1024'])
     expect(deckOf(room(size)).four, size).toBe(true);
-  for (const size of ['760x320', '375x540', '320x540']) expect(deckOf(room(size)).four, size).toBe(false);
+  for (const size of ['760x320', '375x553', '320x568']) expect(deckOf(room(size)).four, size).toBe(false);
   expect(deckOf(room('390x844', { arm: false })).four).toBe(false);
   expect(deckOf(room('844x390', { room: 200 })).four).toBe(false); // a question takes the room
 });
@@ -50,10 +52,13 @@ it('larger text takes more of the room, so that the small pair gives way sooner'
   expect(deckOf(room('390x664')).four).toBe(true);
   expect(deckOf(room('390x664', { text: 2, room: 664 - 96 })).four).toBe(false);
 });
-it('every group is open where there is room', () => {
-  expect(deckOf(room('1440x900', { width: 1244 })).layout).toBe('wide');
-  expect(deckOf(room('1024x768', { width: 885 })).layout).toBe('beside');
-  expect(deckOf(room('1024x768', { width: 885, keys: true })).layout).toBe('wide');
-  expect(deckOf(room('844x390')).layout).toBe('over');
-  expect(deckOf(room('390x844')).layout).toBe('upright');
+it('the layout of a window', () => {
+  const as = (size: string, more = {}) => deckOf(room(size, more)).layout;
+  expect(as('1440x900')).toBe('wide');
+  expect(as('1280x720')).toBe('over');
+  expect(as('1024x768')).toBe('over');
+  for (const size of ['1024x768', '1280x720', '1366x650']) expect(as(size, { keys: true }), size).toBe('wide');
+  expect(as('844x390')).toBe('low');
+  expect(as('844x390', { keys: true })).toBe('low');
+  for (const size of ['390x844', '768x1024', '320x256']) expect(as(size), size).toBe('upright');
 });

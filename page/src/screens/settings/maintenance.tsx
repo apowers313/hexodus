@@ -8,9 +8,8 @@ import { useApp } from '../../ui/app.ts';
 import { said, useAsked } from '../../ui/asked.ts';
 import { Button, Open } from '../../ui/buttons.tsx';
 import { Box, Mistake } from '../../ui/form.tsx';
-import { FarEnd, Result, Table } from '../../ui/table.tsx';
+import { FarEnd, Result, Table, timeText } from '../../ui/table.tsx';
 import { temps } from '../../ui/temp.tsx';
-import { timeText } from '../home.tsx';
 import { CheckServos } from './check-servos.tsx';
 
 export const Maintenance = () => (

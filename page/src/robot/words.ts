@@ -87,7 +87,8 @@ const holderName = (holder: Party, me: string | undefined) =>
 
 export type Sign =
   | 'spin' | 'offline' | 'device' | 'check' | 'ring' | 'dot' | 'arrow' | 'octagon' | 'warning' | 'caution' | 'assistant'
-  | 'link' | 'battery' | 'clock' | 'question' | 'plug' | 'cross' | 'minus' | 'plus' | 'info' | 'download' | 'camera' | 'video'; // prettier-ignore
+  | 'link' | 'battery' | 'clock' | 'question' | 'plug' | 'cross' | 'minus' | 'plus' | 'info' | 'download' | 'camera' | 'video'
+  | 'size' | 'aside'; // prettier-ignore
 
 /** No value on the page can be trusted: no connection, or a Stop that nobody has answered. */
 export const blind = (view: View) => view.link !== 'on' || !view.state || view.stop === 'wait' || view.stop === 'fail';
@@ -393,14 +394,6 @@ export function didAndDo(more: string): [did: string, todo: string] {
 export const bare = (text: string) => text.replace(/\.$/, '');
 export const switchOn = (info: RobotInfo) =>
   info.texts.supply_switch ? `Switch it on: ${info.texts.supply_switch}.` : 'Switch the servo power on.';
-export const faultCount = (faults: Fault[]) => {
-  const n = faults.filter((f) => f.level === 'warning').length;
-  const words = [
-    n && count(n, 'warning', 'warnings'),
-    faults.length - n && count(faults.length - n, 'caution', 'cautions'),
-  ];
-  return words.filter(Boolean).join(', ') || 'No faults';
-};
 
 // ---------------------------------------------------------------- the banner while the robot is stopped
 

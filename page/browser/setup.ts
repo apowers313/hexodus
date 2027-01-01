@@ -6,11 +6,16 @@ import { FakeServer } from '../fake/server.ts';
 export { expect };
 interface Place {
   server: FakeServer;
-  /** opens a screen with the robot in a situation, known to this browser unless `first`; Drive shows its keys */
+  /** opens a screen with the robot in a situation, known to this browser unless `first`; Home shows its keys */
   open: (
     path?: string,
     state?: string,
-    options?: { first?: boolean; controls?: 'joysticks' | 'keyboard' },
+    options?: {
+      first?: boolean;
+      controls?: 'joysticks' | 'keyboard';
+      /** what the browser has kept */
+      stored?: Record<string, string>;
+    },
   ) => Promise<void>;
 }
 interface Options {
@@ -57,19 +62,20 @@ export const test = base.extend<Place & Options>({
       const url = request.url();
       if (!url.startsWith(server.url) && !url.startsWith('blob:')) wrong.push(`asks another address: ${url}`);
     });
-    await use(async (path = '/', state = 'lying', { first = false, controls = 'keyboard' } = {}) => {
+    await use(async (path = '/', state = 'lying', { first = false, controls = 'keyboard', stored = {} } = {}) => {
       const scenario = SCENARIOS[state];
       if (!scenario) throw new Error(`no state ${state}`);
       scenario(server);
       if (first) server.open = false;
       else
         await page.addInitScript(
-          ([name, controls]) => {
+          ([name, stored]) => {
             localStorage.setItem(`used ${name}`, 'yes');
             localStorage.setItem('told', 'yes');
-            if (!localStorage.getItem('controls')) localStorage.setItem('controls', controls);
+            for (const [key, value] of Object.entries(stored))
+              if (!localStorage.getItem(key)) localStorage.setItem(key, value);
           },
-          [server.robot.info.name, controls] as const,
+          [server.robot.info.name, { controls, ...stored }] as const,
         );
       await page.goto(server.url + path);
       if (!first) await expect(page.locator('.bar .item').filter({ visible: true }).first()).toBeVisible();
@@ -100,10 +106,15 @@ export const goTo = async (page: Page, name: string) =>
   (await menuOf(page)).getByRole('button', { name: new RegExp(`^${name}`) }).click();
 /** In the first second of a stop "Clear stop" does nothing. */
 export const clearable = (page: Page) =>
-  expect(page.getByRole('button', { name: 'Clear stop', exact: true })).toBeEnabled();
+  expect(page.locator('.msg').getByRole('button', { name: 'Clear stop' })).toBeEnabled();
 /** The middle of an element, for the mouse. */
 export async function middle(page: Page, name: string | RegExp): Promise<[number, number]> {
-  const button = page.getByRole('button', { name, exact: true });
+  const button =
+    name === 'Stop'
+      ? page.locator('#stop')
+      : name === 'Clear stop'
+        ? page.locator('.msg .act')
+        : page.getByRole('button', { name, exact: true });
   await button.scrollIntoViewIfNeeded(); // the mouse does not reach what is outside the window
   const box = await button.boundingBox();
   if (!box) throw new Error(`${String(name)} is not there`);

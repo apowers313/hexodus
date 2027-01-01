@@ -61,7 +61,7 @@ const nothingPressed = (page: Page) => expect(page.locator('.pressed, .going')).
 test.use({ hasTouch: true });
 
 test('one finger: a tap acts once, in every browser', async ({ page, open }) => {
-  await open('/drive', 'standing');
+  await open('/', 'standing');
   await keepStanding(page);
   await page.evaluate(() => {
     const seen: string[] = [];
@@ -83,7 +83,7 @@ test.describe('two fingers', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'the test tool gives the other browsers one finger only');
   let wishes: Wish[] = [];
   test.beforeEach(async ({ page, open, server }) => {
-    await open('/drive', 'standing');
+    await open('/', 'standing');
     await keepStanding(page);
     await expect(page.locator('.cam img')).toBeVisible(); // without a picture a press is one step
     wishes = listen(server);
@@ -161,7 +161,7 @@ test.describe('two fingers', () => {
 
   test('STOP works while another finger scrolls', async ({ page, server }) => {
     await page.setViewportSize({ width: 844, height: 390 });
-    await page.goto(`${server.url}/legs`); // Drive has nothing to scroll
+    await page.goto(`${server.url}/legs`); // Home has nothing to scroll
     const main = page.locator('main');
     await expect(main.getByRole('heading', { level: 1 })).toBeAttached();
     // a place that is no control, so that the finger scrolls
@@ -220,7 +220,7 @@ test.describe('two fingers', () => {
 
   test('walking by dragging follows the finger that began, and not through a stop', async ({ page, server }) => {
     const finger = await glass(page);
-    const box = await page.locator('.steer .around').boundingBox();
+    const box = await page.locator('.lidarmap').boundingBox();
     if (!box) throw new Error('no lidar picture');
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     await finger.down(1, [x, y]);
@@ -238,7 +238,7 @@ test.describe('two fingers', () => {
     await clearable(page);
     await finger.tap(2, await middle(page, 'Clear stop'));
     await expect.poll(() => server.robot.status).toBe('ready');
-    await expect(page.locator('.steer')).toBeVisible();
+    await expect(page.locator('.dash.waits')).toHaveCount(0);
     wishes.length = 0;
     for (const d of [30, 60, 90]) await finger.move(1, [x + d, y - d]);
     await ends(page, server);
@@ -307,7 +307,7 @@ test('a joystick follows the mouse, faster the farther it is pushed, and a speed
   open,
   server,
 }) => {
-  await open('/drive', 'standing', joysticks);
+  await open('/', 'standing', joysticks);
   await keepStanding(page);
   await expect(page.locator('.cam img')).toBeVisible();
   const wishes = listen(server);
@@ -339,7 +339,7 @@ test('a joystick follows the mouse, faster the farther it is pushed, and a speed
   await expect.poll(() => server.robot.status).toBe('ready');
 });
 test('the knob of the speed can be dragged, and a press that only lands sets nothing', async ({ page, open }) => {
-  await open('/drive', 'standing', joysticks);
+  await open('/', 'standing', joysticks);
   await keepStanding(page);
   const stop = (name: string) => page.getByRole('button', { name, exact: true });
   await page.mouse.move(...(await middle(page, 'Fast')));
@@ -367,7 +367,7 @@ test.describe('four joysticks', () => {
   let wishes: Wish[] = [];
   let finger: Awaited<ReturnType<typeof glass>>;
   test.beforeEach(async ({ page, open, server }) => {
-    await open('/drive', 'standing', joysticks);
+    await open('/', 'standing', joysticks);
     await keepStanding(page);
     await expect(page.locator('.cam img')).toBeVisible();
     wishes = listen(server);
@@ -383,7 +383,7 @@ test.describe('four joysticks', () => {
   for (const [width, height] of [[844, 390], [390, 844], [390, 664], [360, 640], [1024, 768]] as const)
     test(`at ${width} x ${height} four fingers hold all four at once, and one more presses STOP`, async ({ page, server }) => {
       await page.setViewportSize({ width, height });
-      await expect(page.locator('.stick')).toHaveCount(4);
+      await expect(page.locator('.stick').filter({ visible: true })).toHaveCount(4);
       await page.waitForTimeout(200);
       const boxes = await page.locator('#stop, .stick .reach').evaluateAll((all) =>
         all.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as [number, number, number, number]; }));
@@ -409,7 +409,7 @@ test.describe('four joysticks', () => {
       expect(wishes.at(-1)?.velocity?.[0]).toBeGreaterThan(0);
       await finger.tap(5, await middle(page, 'Stop'));
       await expect.poll(() => server.robot.status).toBe('stopped');
-      await expect(page.locator('.stick')).toHaveCount(0);
+      await expect(page.locator('.stick').filter({ visible: true })).toHaveCount(0);
     }); // prettier-ignore
 
   test('a thumb that lands anywhere on a joystick, or settles there, moves nothing', async ({ page }) => {
@@ -466,10 +466,10 @@ test.describe('four joysticks', () => {
     const moves = page.locator('.group[aria-label=Arm] [data-act]').filter({ visible: true });
     const opener = page.locator('.opener', { hasText: 'Arm' });
     await opener.click();
-    await expect(moves).toHaveCount(2); // tilt
+    await expect(moves).toHaveCount(4); // tilt and wrist
     for (const [width, height] of [[760, 320], [320, 540]] as const) {
       await page.setViewportSize({ width, height });
-      await expect(page.locator('.stick')).toHaveCount(2);
+      await expect(page.locator('.stick').filter({ visible: true })).toHaveCount(2);
       await expect(page.locator('.stick.small')).toHaveCount(0);
       await expect(moves).toHaveCount(10);
     }
@@ -504,9 +504,9 @@ test.describe('four joysticks', () => {
       await finger.move(2, toward(small, 0, 24));
       await expect.poll(() => wishes.some((w) => walks(w) && w.joints)).toBe(true);
       await leave(page, server);
-      await expect(page.locator('.stick')).toHaveCount(0);
+      await expect(page.locator('.stick').filter({ visible: true })).toHaveCount(0);
       await back(page, server);
-      await expect(page.locator('.stick')).toHaveCount(4, { timeout: 20_000 });
+      await expect(page.locator('.stick').filter({ visible: true })).toHaveCount(4, { timeout: 20_000 });
       wishes.length = 0;
       await finger.move(1, toward(large, 0, 44)); // the fingers are still there and still move
       await finger.move(2, toward(small, 0, 26));
@@ -552,7 +552,7 @@ test.describe('four joysticks', () => {
     expect(walks(wishes.at(-1))).toBe(true);
     await finger.lift(1);
     await finger.lift(2);
-    await expect(page.locator('.stick')).toHaveCount(2);
+    await expect(page.locator('.stick').filter({ visible: true })).toHaveCount(2);
     await still(server);
   });
   test('a second finger opens groups and chooses the speed while a joystick is held', async ({ page, server }) => {

@@ -1,16 +1,12 @@
 // Camera: the picture whole, in color, as depth or both, and what can be done with it.
 import { useState } from 'react';
-import { api } from '../robot/api.ts';
 import { clock } from '../robot/media.ts';
 import { blind } from '../robot/words.ts';
 import { pictureEvery, useApp, useFeed } from '../ui/app.ts';
-import { said } from '../ui/asked.ts';
-import { Button, Seg } from '../ui/buttons.tsx';
-import { Mistake } from '../ui/form.tsx';
+import { Seg } from '../ui/buttons.tsx';
 import { cameraOf, CameraPicture, DepthPicture, distanceText, healthOf } from '../ui/pictures.tsx';
-import { Sign } from '../ui/signs.tsx';
 import { Facts } from '../ui/table.tsx';
-import { RecordVideo } from '../ui/video.tsx';
+import { RecordVideo, TakePhoto } from '../ui/video.tsx';
 import './camera.css';
 
 const CENTER: [number, number] = [0.5, 0.5];
@@ -79,41 +75,11 @@ export function Camera() {
           ]}
         />
         {arm && (
-          <button
-            type="button"
-            className="way"
-            onClick={() => go(info.actions.includes('walk') ? '/drive' : '/servos')}
-          >
+          <button type="button" className="way" onClick={() => go('/')}>
             Arm controls <i className="chev" />
           </button>
         )}
       </div>
     </div>
-  );
-}
-
-/** Taken and kept by the robot, so it is there whatever becomes of this page: in Media. */
-function TakePhoto() {
-  const { live } = useApp();
-  const [trouble, setTrouble] = useState('');
-  const [busy, setBusy] = useState(false);
-  const take = () => {
-    setBusy(true);
-    setTrouble('');
-    void api
-      .takePicture()
-      .then(
-        () => live.note('Photo saved'),
-        (e: unknown) => setTrouble(said(e)),
-      )
-      .finally(() => setBusy(false));
-  };
-  return (
-    <>
-      <Button look="main" busy={busy} act={take}>
-        {!busy && <Sign name="camera" />} Take photo
-      </Button>
-      <Mistake>{trouble}</Mistake>
-    </>
   );
 }

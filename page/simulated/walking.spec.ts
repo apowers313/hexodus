@@ -6,7 +6,7 @@ import { wifi } from '../browser/wifi.ts';
 import { atRobot, button, goTo, lie, PAGE_ADDRESS, PAGE_PASSWORD, stand, state, test } from './hands.ts';
 
 test('walks, and does not go on without camera or lidar', async ({ page }) => {
-  await goTo(page, 'Drive');
+  await goTo(page, 'Home');
   await stand(page);
   await expect(page.locator('.cam img')).toBeVisible();
   await page.keyboard.down('w');
@@ -15,9 +15,9 @@ test('walks, and does not go on without camera or lidar', async ({ page }) => {
   await expect(state(page)).toHaveText('Standing');
   await page.keyboard.up('w');
   await atRobot('clear camera-missing');
-  await expect(page.locator('.pics').getByText(/Video paused|No video/)).toHaveCount(0);
+  await expect(page.locator('.cam').getByText(/Video paused|No video/)).toHaveCount(0);
 
-  const box = await page.locator('svg.around').boundingBox();
+  const box = await page.locator('.lidarmap').boundingBox();
   if (!box) throw new Error();
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   await page.mouse.move(x, y);
@@ -41,7 +41,7 @@ test('walks by a joystick, faster the farther it is pushed', async ({ page }) =>
     });
   });
   await page.reload();
-  await goTo(page, 'Drive');
+  await goTo(page, 'Home');
   await stand(page);
   await button(page, 'Joysticks').click();
   await expect(page.locator('.cam img')).toBeVisible();
@@ -65,7 +65,7 @@ test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({
   const air = await wifi(PAGE_ADDRESS);
   await page.goto(air.address); // the same computer at another port: it stays signed in
   await button(page, 'Continue').click();
-  await goTo(page, 'Drive');
+  await goTo(page, 'Home');
   await stand(page);
   await expect(page.locator('.cam img')).toBeVisible();
   const busy = (ms: number) =>
@@ -95,7 +95,7 @@ test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({
 });
 
 test('Stop wins over clearing the stop before it', async ({ page }) => {
-  await goTo(page, 'Drive');
+  await goTo(page, 'Home');
   await stand(page);
   await holdMouse(page, 'Turn left');
   await expect(state(page)).toContainText('Turning left');
@@ -117,7 +117,7 @@ test('Stop wins over clearing the stop before it', async ({ page }) => {
   expect(said).toEqual([]);
   await expect(state(page)).toHaveText('Stopped');
   await page.waitForTimeout(600);
-  await button(page, 'Clear stop').click();
+  await page.locator('.msg').getByRole('button', { name: 'Clear stop' }).click();
   await expect(page.getByText('Stop cleared').first()).toBeVisible();
   await expect(state(page)).toHaveText('Standing');
   await lie(page);
@@ -138,21 +138,19 @@ test('a second computer learns who has control', async ({ page, browser }) => {
   await context.close();
 });
 
-test('takes a picture and records a video with the camera of the robot, and the video plays', async ({ page }) => {
-  await page.goto(`${PAGE_ADDRESS}/media`);
-  await button(page, 'Take picture').click();
-  await expect(page.getByRole('heading', { name: /^Picture/ })).toBeVisible();
+test('takes a photo and records a video with the camera of the robot, and the video plays', async ({ page }) => {
+  await page.goto(`${PAGE_ADDRESS}/camera`);
+  await button(page, 'Take photo').click();
+  await expect(page.locator('.toast')).toHaveText('Photo saved');
+  await goTo(page, 'Media');
   const picture = page.locator('.shot img');
   await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(300);
-  await button(page, 'For a time').click();
-  await page.getByLabel('seconds').fill('4');
+  await goTo(page, 'Camera');
   await button(page, 'Record video').click();
-  await expect(button(page, /^Recording video/)).toBeVisible();
-  await expect(button(page, /^Recording video/)).toHaveCount(0);
-  await page
-    .getByRole('button', { name: /^Video/ })
-    .first()
-    .click();
+  await expect(button(page, /^Recording video, 0:0[5-9]$/)).toBeVisible();
+  await button(page, 'Stop recording').click();
+  await expect(button(page, 'Record video')).toBeVisible();
+  await goTo(page, 'Media');
   await plays(page, 2);
   const video = page.locator('.shot video');
   expect(await video.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(300);
@@ -179,7 +177,7 @@ function follow(page: Page) {
 }
 
 test('goes to every stored position, opens and closes the gripper, changes height and tilt', async ({ page }) => {
-  await goTo(page, 'Drive');
+  await goTo(page, 'Home');
   await stand(page);
   const positions = page.locator('.dash [data-go^="go-"]');
   const going = page.locator('.going');
@@ -227,7 +225,7 @@ test('goes to every stored position, opens and closes the gripper, changes heigh
 test('walks while the arm turns, and the arm does not run when the walk ends', async ({ page }) => {
   const seen = follow(page);
   await page.reload();
-  await goTo(page, 'Drive');
+  await goTo(page, 'Home');
   await stand(page);
   const turned = () => (seen.at(-1)?.at['limb_yaw'] ?? NaN) - start;
   await page.locator('.dash [data-go="go-look_ahead"]').click();

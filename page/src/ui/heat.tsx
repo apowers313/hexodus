@@ -1,19 +1,27 @@
-// The robot from above and its arm with every servo in the color of its temperature.
+// The color of every servo by its temperature, and what the colors mean.
 import type { JointInfo } from '../contract/http.ts';
 import { type App, useApp } from './app.ts';
-import { BodyPicture, LimbRow, type Look } from './body.tsx';
 import { Mark } from './buttons.tsx';
-import { bodyUnknown, upper } from '../robot/words.ts';
+import { bodyUnknown, type Fault, upper } from '../robot/words.ts';
 import { colorOf, TempScale } from './temp.tsx';
 import { HEALTH_PERIOD } from './values.tsx';
 
-/** By the name of the joint; a value that is not fresh is none. */
-export function heatsOf({ info, state, view }: Pick<App, 'info' | 'state' | 'view'>): Map<string, Look> {
+/** How a servo looks. */
+interface Look {
+  /** left out: there is no value */
+  color?: string;
+  text: string;
+  /** what a screen reader says after the name of the servo */
+  spoken: string;
+  level?: Fault['level'] | undefined;
+}
+/** By the name of the joint; a value that is not fresh is none. `old`: what was read last stays without a connection. */
+export function heatsOf({ info, state, view }: Pick<App, 'info' | 'state' | 'view'>, old = false): Map<string, Look> {
   return new Map(
     info.joints.map((joint, i) => {
       const heat = state?.temperature[i];
       const age = (state?.now ?? 0) - (state?.health_taken[i] ?? 0);
-      if (bodyUnknown(view) || typeof heat !== 'number' || age > 3 * HEALTH_PERIOD)
+      if ((bodyUnknown(view) && !old) || typeof heat !== 'number' || age > 3 * HEALTH_PERIOD)
         return [joint.name, { text: '?', spoken: 'no data' }];
       const [warn, stop] = joint.temperature ?? [Infinity, Infinity];
       const level = heat >= stop ? 'warning' : heat >= warn ? 'caution' : undefined;
@@ -64,20 +72,3 @@ export const Legend = () => (
     </ul>
   </div>
 );
-
-export function Temperatures() {
-  const app = useApp();
-  const heats = heatsOf(app);
-  return (
-    <div className="heat">
-      {app.info.legs.length > 0 && <BodyPicture looks={heats} />}
-      {app.info.joints.some((j) => j.direct) && (
-        <div className="armrow">
-          <b>Arm</b>
-          <LimbRow looks={heats} />
-        </div>
-      )}
-      <Legend />
-    </div>
-  );
-}

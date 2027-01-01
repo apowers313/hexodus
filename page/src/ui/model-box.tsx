@@ -1,19 +1,20 @@
-// The places of the model on Home and on Servos. The model itself is fetched when it is opened. When that fails, or when
-// the browser cannot show it, Home has its drawing and Servos its tables.
+// The places of the model: on Servos, and in the Robot panel of Home. The model itself is fetched when it is opened. When
+// that fails, or when the browser cannot show it, a sentence stands there; Servos has its tables.
 import { type ReactNode, useEffect, useState } from 'react';
 import type { Shape } from '../robot/shape.ts';
 import { useApp } from './app.ts';
-import { BodyPicture } from './body.tsx';
 
-interface Common {
+export interface Common {
   /** the robot with every part as it looks */
   shape: Shape | undefined;
   /** the browser cannot show it */
   fail: () => void;
 }
-export interface ModelProps extends Common {
-  lit: string;
-  setLit: (part: string) => void;
+export interface PanelModelProps extends Common {
+  /** the panel is large enough to lead the hand in it */
+  leads: boolean;
+  /** the connection is lost: the robot stays as it was last */
+  old: boolean;
 }
 export interface ServosModelProps extends Common {
   /** the joint whose servo is marked */
@@ -43,21 +44,10 @@ const Loading = () => (
   </p>
 );
 
-export function ModelBox({ lit, setLit }: Omit<ModelProps, keyof Common>) {
+export function PanelModelBox({ leads, old }: Omit<PanelModelProps, keyof Common>) {
   const { got, wrong, fail } = useModel();
-  if (wrong)
-    return (
-      <>
-        <p role="status">{wrong}</p>
-        <BodyPicture lit={lit} setLit={setLit} />
-      </>
-    );
-  if (got) return <got.Model shape={got.shape} lit={lit} setLit={setLit} fail={fail} />;
-  return (
-    <div className="modelbox">
-      <Loading />
-    </div>
-  );
+  if (got && !wrong) return <got.PanelModel shape={got.shape} leads={leads} old={old} fail={fail} />;
+  return <div className="pbody">{wrong ? <p className="noscan">{wrong}</p> : <Loading />}</div>;
 }
 export function ServosModelBox({ chosen, children }: Omit<ServosModelProps, keyof Common>) {
   const { got, wrong, fail } = useModel();

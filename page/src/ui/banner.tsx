@@ -18,7 +18,7 @@ import {
   count,
   upper,
 } from '../robot/words.ts';
-import { type App, ready, slow, useApp } from './app.ts';
+import { type App, slow, useApp } from './app.ts';
 import { Button, Open } from './buttons.tsx';
 import { Posture } from './posture.tsx';
 import { Facts } from './table.tsx';
@@ -28,12 +28,12 @@ import { temps } from './temp.tsx';
 
 // ---------------------------------------------------------------- actions
 
-/** The switch Lying / Standing where it can go to an end. On Drive it stands in the rows, in every state. */
+/** The switch Lying / Standing where it can go to an end. On Home it stands in the rows, in every state. */
 export function PostureSwitch() {
   const app = useApp();
   const { state, path } = app;
   const no = (action: 'stand' | 'lie_down') => refusal(state, action) !== undefined;
-  if (path === '/drive' || !state) return null;
+  if (path === '/' || !state) return null;
   const stands = state.posture === 'standing' || state.status === 'stopped'; // a stopped robot can only lie down
   if (isDown(state) ? no('stand') : no('lie_down') && (stands || no('stand'))) return null;
   return <Posture />;
@@ -70,7 +70,7 @@ export function MotorsOffButton({
   ); // prettier-ignore
 }
 /** Stays while the robot is stopped: what it cannot do now it says. In the first second of a stop a nervous second click does nothing. */
-function ClearButton() {
+function ClearButton({ look = 'act' }: { look?: string }) {
   const { state, live, view, info } = useApp();
   const [fresh, setFresh] = useState(true);
   useEffect(() => {
@@ -80,7 +80,7 @@ function ClearButton() {
   const why = view.clearing ? undefined : refusal(state, 'clear_stop');
   return (
     <Button
-      look="act"
+      look={look}
       rests={fresh}
       busy={view.clearing !== ''}
       why={why && sentence({ error: why }, info)}
@@ -127,7 +127,7 @@ interface Banner {
   act?: ReactNode;
   /** the key of the fault that the line tells: a press on it opens it under Logs */
   fault?: string;
-  /** the sentence on the card of Home and Drive while the banner is closed */
+  /** the sentence on the card of Home while the banner is closed */
   short?: string;
 }
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour12: false });
@@ -362,10 +362,10 @@ export function BannerPanel({ banner }: { banner: Banner }) {
 
 // ---------------------------------------------------------------- the card: the one action that works now
 
-const Card = ({ title, text, children }: { title?: ReactNode; text?: string; children?: ReactNode }) => (
+const Card = ({ title, text, children }: { title?: ReactNode; text?: ReactNode; children?: ReactNode }) => (
   <section className="next">
     {title && <h2>{title}</h2>}
-    {text && <p>{text}</p>}
+    {text && <div className="says">{text}</div>}
     {children && <div className="two">{children}</div>}
   </section>
 );
@@ -375,7 +375,7 @@ const until = (app: App) => {
     ? ''
     : ` until ${new Date(app.history.timeOf(end)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
 };
-export function NextStep({ drive = false }: { drive?: boolean }) {
+export function NextStep() {
   const { view, info } = useApp();
   return (
     <>
@@ -384,23 +384,32 @@ export function NextStep({ drive = false }: { drive?: boolean }) {
           text={`Control was released when you left this tab. With nobody in control for ${info.lie_down_after} s, the robot lies down.`}
         />
       )}
-      <Next drive={drive} />
+      <Next />
     </>
   );
 }
-function Next({ drive }: { drive: boolean }) {
+function Next() {
   const app = useApp();
   const { view, state, info, faultList } = app;
   const banner = bannerNow(app);
+  const open = isOpen(app, banner);
+  if (banner?.key === 'lost' && !open) return <Card text={banner.body}><Button look="again main" act={() => app.live.retry()}>Retry</Button></Card>; // prettier-ignore
   if (blind(view) || !state || view.stop || view.stopping) return null;
-  if (isOpen(app, banner) && (banner?.short || !banner?.fault)) return null; // the details say it, and have its buttons
+  if (open && (banner?.short || !banner?.fault)) return null; // the details say it, and have its buttons
   const silent = faultList.find((f) => f.key === 'board_silent');
   if (silent) return <Card title={silent.title} text={silent.more}><Open to={silent.link}>{silent.view}</Open></Card>; // prettier-ignore
   if (bodyUnknown(view)) return null;
   if (busyMoving(state)) return <Card title={<><Sign name="spin" />{stateWords(view)[1]}</>} text={folding(state) ? 'Then it stands up.' : undefined} />; // prettier-ignore
-  // the banner has the button, or says what to do first
-  if (state.status === 'stopped') return app.controls.freesHand() ? <Card><FreeButton /></Card> : null; // prettier-ignore
-  if (banner?.short) return <Card text={banner.short} />;
+  if (state.status === 'stopped')
+    return (
+      <Card text={isDown(state) ? undefined : 'The motors hold the robot in place.'}>
+        {refusal(state, 'clear_stop') === undefined && <ClearButton look="again main" />}
+        <FreeButton />
+        {state.cannot.clear_stop !== 'tilted' && <MotorsOffButton />}
+      </Card>
+    );
+  const hot = banner?.key === 'hot' && faultList[0];
+  if (banner?.short) return <Card text={banner.short}>{hot && <Open to={hot.link}>{hot.view}</Open>}</Card>;
   const by = other(view);
   if (by)
     return (
@@ -430,28 +439,18 @@ function Next({ drive }: { drive: boolean }) {
     if (why === 'settings_refused') return <Card><Open to="/settings/robot">Open Settings</Open></Card>; // prettier-ignore
     const failed = faultList.find((f) => f.key.startsWith('motor_off'));
     if (failed) return <Card><Open to={failed.link}>{failed.view}</Open></Card>; // prettier-ignore
-    if (why === undefined) return <Card text={foldsFirst ?? 'Slide to stand up.'}><PostureSwitch /></Card>; // prettier-ignore
+    if (why === undefined && !view.inControl && !foldsFirst) return <Card text="This browser is not in control."><TakeButton /></Card>; // prettier-ignore
+    if (why === undefined) return <Card text={foldsFirst ?? 'Slide to stand up.'} />;
     return <Card text={sentence({ error: why }, info)} />;
   }
   // standing up was stopped halfway
-  if (state.posture !== 'standing')
-    return <Card text={foldsFirst}><PostureSwitch /></Card>; // prettier-ignore
-  const waits = !view.inControl && banner?.act !== undefined;
-  const text =
-    !view.inControl && slow(view)
-      ? `${slow(view)}. Move closer to the robot or your Wi-Fi router.`
-      : waits
-        ? 'Nobody is in control. Press Keep standing to take control.'
-        : undefined;
-  return (
-    <Card text={text}>
-      {!drive && ready(app) && (
-        <Open to="/drive" look="main">
-          Drive
-        </Open>
-      )}
-      {!view.inControl && !waits && !drive && <TakeButton />}
-      <PostureSwitch />
-    </Card>
-  );
+  if (state.posture !== 'standing') return <Card text={foldsFirst ?? 'Motors on. Slide to stand up.'} />;
+  if (view.inControl) return null; // the controls are there
+  const waits = banner?.act !== undefined;
+  const text = slow(view)
+    ? `${slow(view)}. Move closer to the robot or your Wi-Fi router.`
+    : waits
+      ? 'Nobody is in control. Press Keep standing to take control.'
+      : undefined;
+  return <Card text={text}>{!waits && <TakeButton />}</Card>;
 }

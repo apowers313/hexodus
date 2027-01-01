@@ -10,8 +10,6 @@ import { bodyUnknown, refusal, busyMoving, type Fault, isDown } from '../robot/w
 
 /** Choices of the moment. They are not kept. */
 export interface Choices {
-  /** what the drawing on Home shows */
-  home: 'parts' | 'heat' | 'model';
   /** the one that is open under Logs, Faults */
   fault?: string;
 }

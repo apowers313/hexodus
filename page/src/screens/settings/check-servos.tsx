@@ -7,9 +7,8 @@ import { useApp } from '../../ui/app.ts';
 import { said } from '../../ui/asked.ts';
 import { Button, Hold } from '../../ui/buttons.tsx';
 import { Box, Mistake } from '../../ui/form.tsx';
-import { Facts, Result, Table } from '../../ui/table.tsx';
+import { Facts, Result, Table, timeText } from '../../ui/table.tsx';
 import { temps } from '../../ui/temp.tsx';
-import { timeText } from '../home.tsx';
 
 const minutes = (seconds: number) => (seconds < 60 ? 'less than 1 min' : `about ${Math.round(seconds / 30) / 2} min`);
 

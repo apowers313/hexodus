@@ -2,7 +2,7 @@
 import { type SubmitEvent, useState } from 'react';
 import { api, Refused } from '../robot/api.ts';
 import { useApp } from '../ui/app.ts';
-import { Where } from '../ui/body.tsx';
+import { Where } from '../ui/map.tsx';
 import { Button } from '../ui/buttons.tsx';
 import { PasswordField } from '../ui/password.tsx';
 import './sign-in.css';

@@ -1,140 +1,369 @@
-/* the robot in three dimensions, as large as the drawing whose place it takes */
-.modelbox {
-  aspect-ratio: 500 / 412;
-  width: 100%;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* ---------- Home: the picture behind everything, the panels in the top corners, the controls at the bottom ---------- */
+body:has(.home) {
+  background: linear-gradient(var(--head) 0 0) top / 100% env(safe-area-inset-top) no-repeat #05080a;
 }
-.modelview {
-  position: relative;
-  flex: 1;
-  min-height: 160px;
+.robot:has(.home) {
+  background: #05080a;
 }
-.modelview > div {
-  position: absolute;
-  inset: 0;
+/* nothing scrolls or zooms under the fingers: STOP stays where it is */
+.robot:has(.home) main {
+  position: static;
+  overflow: visible;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
-@media (max-width: 1150px) {
-  .modelbox .two {
-    gap: 6px;
-  }
-  .modelbox .b {
-    padding: 0 8px;
-    font-size: var(--fs);
-  }
+.robot:has(.home) :is(.bar, .msg, #panel) {
+  z-index: 2;
 }
-/* No higher than the window leaves room for, so that its buttons stay in sight. */
-main:has(.modelbox) {
-  container-type: size;
+.robot:has(.home:not([data-layout='upright'])) :is(.bar, .msg:not(.red):not(.caution)) {
+  background: #0a1013cc;
 }
-.left:has(.modelbox) {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100cqh - 36px);
+.robot:has(.home) .toast {
+  top: var(--note-top, 64px);
+  bottom: auto;
+  left: var(--note-left, 50%);
+  max-width: var(--note-width, calc(100% - 24px));
 }
-.left > * {
-  flex: none;
-}
-.left > .modelbox {
-  flex: 0 1 auto;
-  min-height: 218px; /* its buttons under a picture of 160 */
-}
-
-/* ---------- Home ---------- */
 .home {
+  height: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
-  gap: 16px;
-  padding: 12px 12px;
-  align-items: start;
-  max-width: 1420px;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
-.left,
-.right {
-  display: grid;
-  gap: 12px;
+.home > * {
+  grid-area: 1 / 1;
 }
-.parts {
-  list-style: none;
-  padding: 0;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  overflow: hidden;
-}
-.parts li {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  min-height: var(--row);
-  padding: 0 24px 0 106px;
-}
-.parts li + li {
-  border-top: 1px solid var(--line);
-}
-.parts li.lit {
-  box-shadow: inset 0 0 0 3px var(--accent);
-}
-.rowlink {
+.home > .cam {
   position: absolute;
   inset: 0;
+  background: none;
+}
+.home .sight {
+  position: relative;
+  min-height: 0;
+}
+/* a picture that is not live says so above the next step, and nothing lies over the picture itself */
+.home .cam .notlive {
+  place-content: center;
+  padding: 0 25%;
+}
+.home .dash {
+  position: relative;
+  align-self: end;
+  background: none;
+  pointer-events: none;
+}
+.home .dash :is(.stick, .group, .foot, .rows > div > *, .stop2) {
+  pointer-events: auto;
+}
+/* While the robot cannot be driven the places of the joysticks stay empty: no button ever appears where a thumb was. */
+.waits .stick {
+  visibility: hidden;
+}
+.waits .group {
+  opacity: 0.45;
+}
+.home .rows {
+  position: relative;
+}
+.foot {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(560px, calc(100vw - 16px));
+  display: grid;
+  gap: 6px;
+  overflow: auto;
+  touch-action: pan-y;
+}
+.foot .next {
+  justify-items: center;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.home .foot .b {
+  padding: 2px 12px !important;
+}
+.foot .two {
+  gap: 12px 8px;
+}
+/* the main action is white and filled, the lesser one outlined */
+.foot .b:not(.main) {
+  background: none;
+  color: #fff;
+  border-color: #fff;
+}
+/* what lets the robot fall stands away from the button that is pressed after every stop */
+.foot .b.danger {
+  margin-left: 32px;
+  color: #ffb4ab;
+  border-color: #ffb4ab;
+}
+.home .bare .next {
+  padding: 0 8px;
+}
+.bare .says:has(+ .two),
+.gone .next:has(.again),
+.tight .again,
+.tight .two:not(:has(> :not(.again))) {
+  display: none;
+}
+.vnote {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 12px 0 12px;
-  font-size: var(--fs);
-}
-.rowlink b {
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(16, 24, 29, 0.84);
+  color: #fff;
   font-weight: 600;
+  text-align: center;
 }
-.rowlink:hover {
-  background: var(--wash);
+.vnote .b {
+  flex: none;
+  background: #fff;
+  color: #16212a;
 }
-.rowlink:focus-visible {
-  outline-offset: -3px;
-  box-shadow: none;
+.vnote kbd {
+  border: 0;
 }
-.parts li > em {
-  position: relative;
-  pointer-events: none;
-  font-style: normal;
-  white-space: nowrap;
-  font-size: var(--fs);
+.stop2 {
+  width: 100%;
+  height: 48px;
+  border: 2px solid #fff;
+  border-radius: 6px;
+  background: var(--red);
+  color: #fff;
+  text-align: center;
+  font-size: 1.375rem;
+  letter-spacing: 0.02em;
+  touch-action: none;
 }
-.parts li > em:not(.lvl) {
-  color: var(--soft);
-}
-.parts .line {
-  border-width: 0 0 1px;
-  border-radius: 0;
-  margin: 0;
+.stop2:active {
+  filter: brightness(0.8);
 }
 
-.parts li {
-  gap: 8px;
+/* ---------- wide: every group is open on one baseline ---------- */
+[data-layout='wide'] .dash {
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas: 'left body rows arm right';
+  column-gap: 12px;
 }
-.parts li > em {
-  flex: none;
+[data-layout='wide'] :is(.mid, .trays) {
+  display: contents;
 }
-.heat {
-  display: grid;
-  gap: 8px;
+[data-layout='wide'] .pad.left,
+[data-layout='wide'] .group[aria-label='Walk'] {
+  grid-area: left;
 }
-.armrow {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  align-items: center;
-  font-size: var(--fs);
+[data-layout='wide'] .group[aria-label='Body'] {
+  grid-area: body;
 }
-@media (max-width: 960px) {
-  .home {
-    grid-template: none;
-    grid-template-columns: minmax(0, 1fr);
+[data-layout='wide'] .rows {
+  grid-area: rows;
+  justify-self: center;
+}
+[data-layout='wide'] .group[aria-label='Arm'] {
+  grid-area: arm;
+}
+[data-layout='wide'] .pad.right {
+  grid-area: right;
+}
+[data-layout='wide'] .g6 {
+  grid-template-columns: repeat(6, 48px);
+}
+[data-layout='wide'] .foot {
+  max-width: 100%;
+}
+[data-layout='wide'] .rows :is(.b, .seg button) {
+  padding: 0 6px;
+}
+
+/* ---------- a group opens above the rows, or takes their place ---------- */
+[data-layout='over'] .trays {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+[data-layout='over'] .mid {
+  position: relative;
+}
+[data-layout='over'] .dash > .group[aria-label='Body'] {
+  grid-column: 4;
+}
+
+/* ---------- a phone: everything is packed closer ---------- */
+:is([data-layout='low'], [data-layout='upright']) .dash,
+:is([data-layout='low'], [data-layout='upright']) .dash :is(.b, .seg button, .psw) {
+  font-size: var(--fs-s);
+}
+:is([data-layout='low'], [data-layout='upright']) .dash .rows :is(.b, .seg button) {
+  padding: 0 7px;
+}
+:is([data-layout='low'], [data-layout='upright']) .psw {
+  gap: 4px;
+  padding: 0 6px;
+}
+/* with little height the head of a group is one thin line, and its button to close stands beside the first row */
+[data-layout='low'] .group {
+  padding: 0 4px 4px;
+}
+[data-layout='low'] .group header,
+[data-layout='low'] .group:has(.shut) header {
+  min-height: 20px;
+  padding-right: 0;
+}
+[data-layout='low'] .group:has(.shut) {
+  padding-right: 50px;
+}
+@media (max-height: 380px) {
+  [data-layout='low'] .trays .group {
+    padding-top: 4px;
+  }
+  [data-layout='low'] .trays .group header {
+    display: none;
+  }
+}
+@media (max-width: 720px), (max-height: 380px) {
+  .dash .g4 {
+    grid-template-columns: repeat(4, 44px);
+  }
+}
+
+/* ---------- upright: the picture; under it the rows, the arm's joysticks, STOP, the robot's joysticks ---------- */
+.home[data-layout='upright'] {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+[data-layout='upright'] > .cam {
+  position: relative;
+  inset: auto;
+  align-self: end;
+  height: min(100%, calc(100vw / 1.6));
+}
+[data-layout='upright'] .vnote {
+  top: auto;
+  bottom: 8px;
+}
+[data-layout='upright']:has(.next) .vnote {
+  top: 60px;
+  bottom: auto;
+}
+.home[data-layout='upright'] .dash {
+  --pad: 12px;
+  grid-area: 2 / 1;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas: 'mid mid' 'arml armr' 'stop stop' 'padl padr';
+  justify-items: center;
+  background: #10181d;
+  pointer-events: auto;
+}
+[data-layout='upright'] .pad {
+  display: contents;
+}
+[data-layout='upright'] .pad.left .stick {
+  grid-area: padl;
+}
+[data-layout='upright'] .pad.right .stick {
+  grid-area: padr;
+}
+[data-layout='upright'] .pad.left .stick.small {
+  grid-area: arml;
+}
+[data-layout='upright'] .pad.right .stick.small {
+  grid-area: armr;
+}
+[data-layout='upright'] .pad .stick.small .name {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+[data-layout='upright'] .mid {
+  grid-area: mid;
+  width: 100%;
+}
+[data-layout='upright'] .stop2 {
+  grid-area: stop;
+}
+[data-layout='upright'][data-shows='keyboard'] .dash {
+  grid-template-columns: auto auto;
+  justify-content: space-evenly;
+}
+[data-layout='upright'] .dash > .group[aria-label='Walk'] {
+  grid-area: padl;
+}
+[data-layout='upright'] .dash > .group[aria-label='Body'] {
+  grid-area: padr;
+}
+@media (max-height: 700px) {
+  .stop2 {
+    height: 44px;
+  }
+}
+@media (max-width: 429px) {
+  .home[data-layout='upright'] .dash {
+    --pad: 8px;
+    column-gap: 12px;
+  }
+  .home[data-layout='upright'][data-shows='keyboard'] .dash {
+    column-gap: 4px;
+  }
+  [data-layout='upright'] .speed {
+    min-width: 134px; /* each stop stays a finger wide */
+  }
+}
+/* the narrowest phones: the two cards of keys still fit side by side, each key a finger wide */
+@media (max-width: 380px) {
+  .home[data-layout='upright'][data-shows='keyboard'] .dash {
+    --pad: 4px;
+  }
+  [data-layout='upright'] .inCorner {
+    padding: 0 4px 4px;
+  }
+  [data-layout='upright'] .inCorner header {
+    gap: 0 4px;
+  }
+}
+@media (pointer: coarse) {
+  .home .goes .go b {
+    font-size: var(--fs-x); /* six of them in the width of six keys */
+  }
+}
+/* On a phone Take photo and Record video carry their word under their sign, so that More keeps its place in the row. */
+@media (max-width: 429px), (max-width: 720px) and (max-height: 500px) {
+  .rows .rec b {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    font-size: var(--fs-x);
+    line-height: 1;
+  }
+  .rows .b.rec {
+    padding: 0 5px !important;
+  }
+}
+/* a window enlarged four times: everything one under the other, and it scrolls */
+@media (max-width: 480px) and (max-height: 400px) {
+  .robot:has(.home) main {
+    position: relative;
+    overflow: auto;
+    touch-action: pan-y;
+  }
+  .home[data-layout='upright'] {
     height: auto;
-    padding: 8px;
-    gap: 12px;
+    grid-template-rows: 160px auto;
   }
 }

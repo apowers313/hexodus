@@ -1,6 +1,6 @@
 // The three groups of controls, for walking, the body and the arm, and what belongs to them. The buttons carry only their
 // mark: press.ts finds them by it, for the mouse and for their key.
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
+import { type ReactNode, useRef, useSyncExternalStore } from 'react';
 import { looksAside } from '../robot/hand.ts';
 import { floorInView, lookDown, measured, poseNow, poseTitle } from '../robot/moves.ts';
 import type { RobotInfo } from '../contract/http.ts';
@@ -9,7 +9,6 @@ import { bodyUnknown, deg } from '../robot/words.ts';
 import { type Action, ready, slow, useApp } from './app.ts';
 import { Button, Seg } from './buttons.tsx';
 import { ACTS, digitOf, GOES, goPose, isWalk, pointerOf, SHARE, type Speed } from './controls.ts';
-import { Posture } from './posture.tsx';
 import { ActSign, Sign } from './signs.tsx';
 import { Table } from './table.tsx';
 
@@ -100,17 +99,20 @@ interface Card {
   hidden?: boolean;
   /** it was opened by a button, and this closes it */
   close?: () => void;
+  /** it stands in a bottom corner, where a joystick would be */
+  corner?: boolean;
 }
 function Group({
   name,
   facts,
   hidden,
   close,
+  corner,
   children,
 }: { name: string; facts: ReactNode; children: ReactNode } & Card) {
   // prettier-ignore
   return (
-    <section className="group" aria-label={name} hidden={hidden}>
+    <section className={`group ${corner ? 'inCorner' : ''}`} aria-label={name} hidden={hidden}>
       <header>
         <h2>{name}</h2>
         {facts}
@@ -130,10 +132,10 @@ const Fact = ({ name = '', value, unit }: { name?: string; value: ReactNode; uni
   </span>
 );
 
-export function WalkGroup({ hidden }: Card) {
+export function WalkGroup({ hidden, corner }: Card) {
   const [controls, { run, steps }] = useControls();
   return (
-    <Group name="Walk" hidden={hidden} facts={<span className="lbl">{run ? `Step ${run.step} of ${run.steps}` : 'Steps per tap'}</span>}>
+    <Group name="Walk" hidden={hidden} corner={corner} facts={<span className="lbl">{run ? `Step ${run.step} of ${run.steps}` : 'Steps per tap'}</span>}>
       <div className="pertap">
         {run ? (
           <div className="runbox">
@@ -152,7 +154,7 @@ export function WalkGroup({ hidden }: Card) {
   ); // prettier-ignore
 }
 
-export function BodyGroup({ hidden, close }: Card) {
+export function BodyGroup({ hidden, close, corner }: Card) {
   const { info, view } = useApp();
   const [controls] = useControls();
   const { height, roll, pitch } = info.pose_limits;
@@ -162,6 +164,7 @@ export function BodyGroup({ hidden, close }: Card) {
       name="Body"
       hidden={hidden}
       close={close}
+      corner={corner}
       facts={
         <>
           <Fact name="Height" value={at ? Math.round(at.height * 1000) : '-'} unit="mm" />
@@ -172,7 +175,7 @@ export function BodyGroup({ hidden, close }: Card) {
       <div className="g4">
         {height ? <Act id="body-up" word="Raise" /> : <i />}
         <i />
-        {pitch ? <Act id="body-forward" word="Tilt forward" /> : <i />}
+        {pitch ? <Act id="body-forward" word="Tilt fwd" /> : <i />}
         {(roll ?? pitch) ? <Go id="body-level" name="Level" keyName={GOES['body-level'] ?? ''} /> : <i />}
         {height ? <Act id="body-down" word="Lower" /> : <i />}
         {roll ? <Act id="body-left" word="Tilt left" /> : <i />}
@@ -183,8 +186,8 @@ export function BodyGroup({ hidden, close }: Card) {
   );
 }
 
-/** `point`: a position that the pointer is on, to be drawn before anybody goes there. `sticks`: two joysticks move the arm. */
-export function ArmGroup({ point, sticks, hidden, close }: { point: (pose: string) => void; sticks?: boolean } & Card) {
+/** `sticks`: two joysticks move the arm. */
+export function ArmGroup({ sticks, hidden, close }: { sticks?: boolean } & Card) {
   const { info, state, view } = useApp();
   const [controls, shown] = useControls();
   const grip = info.joints.find((j) => j.direct && j.opening);
@@ -207,13 +210,15 @@ export function ArmGroup({ point, sticks, hidden, close }: { point: (pose: strin
   return (
     <Group name="Arm" hidden={hidden} close={close} facts={grip && facts}>
       {controls.hand ? (
-        <div className={sticks ? 'g4' : 'g6'}>
+        <div className="g6">
           <Act id="arm-tilt-up" word="Tilt up" />
           {sticks && <Act id="arm-tilt-down" word="Tilt down" />}
+          {sticks && <Act id="arm-roll-left" word="Wrist left" />}
+          {sticks && <Act id="arm-roll-right" word="Wrist right" />}
           {arm('up', 'Up')}
-          {arm('roll-left', 'Wrist left')}
+          {!sticks && <Act id="arm-roll-left" word="Wrist left" />}
           {arm('out', 'Out')}
-          {arm('roll-right', 'Wrist right')}
+          {!sticks && <Act id="arm-roll-right" word="Wrist right" />}
           {opens}
           {!sticks && <Act id="arm-tilt-down" word="Tilt down" />}
           {arm('down', 'Down')}
@@ -230,8 +235,7 @@ export function ArmGroup({ point, sticks, hidden, close }: { point: (pose: strin
       )}
       <div className="goes">
         {Object.keys(info.poses).map((pose) => (
-          <span key={pose} onPointerEnter={() => { point(pose); }} onPointerLeave={() => { point(''); }}
-            onFocus={() => { point(pose); }} onBlur={() => { point(''); }}>
+          <span key={pose}>
             <Go id={goPose(pose)} name={poseTitle(info, pose)} keyName={digitOf(info, pose)} here={here === pose} />
           </span>
         ))}
@@ -242,7 +246,7 @@ export function ArmGroup({ point, sticks, hidden, close }: { point: (pose: strin
 
 const SPEEDS = ['Slow', 'Normal', 'Fast'] as const;
 /** A slider with three stops. One is chosen by a tap on it, or by dragging the knob; a finger that only lands sets nothing. */
-function SpeedSlider() {
+export function SpeedSlider() {
   const { info, state, view } = useApp();
   const [controls, { speed, chosen }] = useControls();
   const box = useRef<HTMLDivElement>(null);
@@ -278,32 +282,6 @@ function SpeedSlider() {
       <small>
         {waits ? `${chosen} from the next push` : `${cm(Math.hypot(ahead, left))} of ${cm(SHARE[speed] * (info.max_speed?.[0] ?? 0))} cm/s`}
       </small>
-    </div>
-  ); // prettier-ignore
-}
-
-export type Tray = '' | 'body' | 'arm';
-/** What holds for every group, in two rows: lying or standing, the speed, and on Drive which controls are shown. */
-export function Rows({ children }: { children?: ReactNode }) {
-  const app = useApp();
-  const [, { focus }] = useControls();
-  useEffect(() => {
-    document.documentElement.classList.toggle('nokeys', !focus);
-  }, [focus]);
-  return (
-    <div className="rows">
-      <div>
-        <Posture />
-        <SpeedSlider />
-      </div>
-      <div>
-        {children}
-        <button type="button" className="b" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" aria-keyshortcuts="?"
-          onClick={() => { app.pop(shortcuts(app.info)); }}>
-          <b>?</b>
-        </button>
-        {!focus && <p>Click here to use the keys</p>}
-      </div>
     </div>
   ); // prettier-ignore
 }
@@ -373,8 +351,8 @@ export function shortcuts(info: RobotInfo) {
   }; // prettier-ignore
 }
 
-/** Where the camera looks, when it is not where the robot walks. */
-export function CameraNote() {
+/** What the picture does not say by itself: where the camera looks when it is not where the robot walks. */
+export function useCameraNote(): ReactNode {
   const { info, shape, state } = useApp();
   if (!shape) return null;
   const angles = measured(info, state);
@@ -383,19 +361,11 @@ export function CameraNote() {
   if (!turned && floorInView(info, shape, angles) !== undefined) return null;
   const pose = lookDown(info, shape, angles);
   return (
-    <div className="look">
+    <>
       <span>
         {turned ? `Camera looks ${Math.abs(aside)} deg ${aside > 0 ? 'left' : 'right'}` : 'The way ahead is not in the picture'}
       </span>
-      {turned && (
-        <span className="wayon">
-          <svg viewBox="0 0 24 24" aria-hidden="true" style={{ rotate: `${aside}deg` }}>
-            <path d="M12 3L21 13H15.5V21H8.5V13H3Z" fill="currentColor" />
-          </svg>
-          <i>forward is this way</i>
-        </span>
-      )}
       {pose !== undefined && poseNow(info, state) !== pose && <Go id={goPose(pose)} name={poseTitle(info, pose)} keyName={digitOf(info, pose)} />}
-    </div>
+    </>
   ); // prettier-ignore
 }

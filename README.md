@@ -8,7 +8,7 @@
 Free software that walks a small six-legged robot, shows what its camera and lidar see, and lets your own programs drive it.
 It has a web page, a Python package, ROS 2, tools for an AI assistant, and a simulator, so that you can try all of it without a robot.
 
-![The page while the simulated robot walks: camera picture, lidar map, the robot from the side, and the controls with their keys](docs/images/drive.png)
+![The website while the simulated robot walks: what its camera sees, the lidar map, the robot in three dimensions, and the controls with their keys](docs/images/home.png)
 
 *The page, with the simulated robot walking.*
 
@@ -35,7 +35,7 @@ python3 -m venv ~/hexodus
 
 `tools/setup` and `tools/wheels` fetch the tools into this folder and make the packages, because there are none to download yet.
 The last line starts the robot and prints the address of the page and its password. Open the page, sign in, and slide the
-switch to **Standing**. When the robot stands, choose **Drive** and hold the key W.
+switch to **Standing**. When the robot stands, hold the key W.
 
 [First walk in the simulator](docs/tutorials/simulator.md) goes on from here.
 

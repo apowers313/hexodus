@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
 import type { State } from '../src/contract/live.out.ts';
 import { chain, handOf } from '../src/robot/hand.ts';
-import { belongings, belongsTo, dragged, firstEye, inSight, looksOther, type Model, modelOf, nearer, notes, type Part, partAt, seenAt, turned } from '../src/robot/model.ts'; // prettier-ignore
+import { dragged, firstEye, inSight, looksOther, type Model, modelOf, nearer, notes, type Part, partAt, seenAt, turned } from '../src/robot/model.ts'; // prettier-ignore
 import { childOf, type Drawn, inward, outward, place, readUrdf, type Vec, withModel } from '../src/robot/shape.ts';
 import { ROSPIDER, SMALL } from './line.ts';
 
@@ -156,7 +156,6 @@ describe('the shapes of robot.urdf', () => {
     const own = readUrdf(small.urdf);
     const m = modelOf(small.info, own, small.state());
     expect(m?.parts.length).toBe(own.visuals.length);
-    expect([...belongings(small.info, own).values()].every((b) => b.to.startsWith('/servos/'))).toBe(true);
   });
 });
 
@@ -204,13 +203,6 @@ describe('the eye', () => {
     expect(nearer(first, 1000, first).far).toBeGreaterThan(0.2);
     expect(nearer(first, 0.001, first).far).toBe(first.far * 2);
   });
-  it('knows which screen a part has', () => {
-    const own = belongings(info, shape);
-    const to = (link: string) => own.get(link)?.to;
-    expect(to('lf_foot')).toBe('/servos/lf_lower');
-    expect(to('gripper_right_link')).toBe('/servos/gripper');
-    expect([to('camera_link'), to('lidar_link'), to('base_link')]).toEqual(['/camera', '/lidar', undefined]);
-  });
 });
 
 describe('the robot as it looks', () => {
@@ -236,14 +228,9 @@ describe('the robot as it looks', () => {
     expect(look.visuals.length).toBeLessThan(120); // each is given to the graphics system by itself
     expect(look.visuals.reduce((sum, v) => sum + (v.mesh?.faces.length ?? 0), 0)).toBeLessThan(30_000);
   });
-  it('has every servo once, and it opens its own screen', () => {
+  it('has every servo once', () => {
     const servos = look.visuals.flatMap((v) => v.servo ?? []);
     expect(servos.toSorted()).toEqual(info.joints.map((j) => j.name).toSorted());
-    const own = belongings(info, look);
-    for (const v of look.visuals)
-      if (v.servo) expect(belongsTo(own, look, v)?.to).toBe(own.get(childOf(shape, v.servo))?.to);
-    expect(belongsTo(own, look, servo('lf_hip'))?.to).toBe('/servos/lf_hip'); // screwed to the body
-    expect(belongsTo(own, look, servo('gripper'))?.to).toBe('/servos/gripper');
   });
   it.each(info.joints.map((j) => j.name))('%s turns its parts as robot.urdf says, and no other', (name) => {
     const [zero, turned] = [{}, { [name]: 0.3 }].map((angles) => [place(shape, angles), place(look, angles)] as const);

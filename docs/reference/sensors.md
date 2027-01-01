@@ -13,8 +13,8 @@ for programs and degrees on the page. "--" means: not there, and the last table 
 | Battery: volts | Home, Sensors | `state.battery.voltage`; `judged`: mean of 10 s | `State.battery.voltage` | `battery_state`, `voltage` | `get_state` | -- |
 | Each servo: angle | Legs, Arm | `state.measured` | `State.joints.measured` | `joint_states` | -- | `Observation.measured` |
 | Each servo: temperature, volts | Legs, Arm; the temperatures of all on Home | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
-| Lidar | Lidar, Drive | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
-| Camera: color, gray, depth, features | Camera, Drive | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
+| Lidar | Lidar, Home | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
+| Camera: color, gray, depth, features | Camera, Home | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
 | Wi-Fi: name, dBm, bars from 1 to 4 | bar, Home | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
 | Computer: temperature, load, memory, storage | Home, Computer | `GET computer` | `Robot.computer()` | `diagnostics`, `computer`, without storage | `get_meters` | -- |
 | All meters of computer, sensors and programs, for finding a fault | Computer | `GET meters` | `Robot.meters()` | `diagnostics`, `computer`: without card and network | `get_meters` | -- |

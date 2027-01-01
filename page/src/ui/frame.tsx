@@ -71,17 +71,19 @@ function useMenu(over: boolean): [beside: boolean, button: ReactNode] {
 
 // ---------------------------------------------------------------- STOP
 
-/** It acts on the press, not on the release, and never changes. */
-function StopButton({ stop }: { stop: () => void }) {
+/** It acts on the press, not on the release, and never changes. `second`: the one within reach of the thumbs, on an upright phone. */
+export function StopButton({ second }: { second?: boolean }) {
+  const { pop, live } = useApp();
   const [down, setDown] = useState(false);
   const pressed = useRef(false);
   const act = () => {
     setDown(true);
     setTimeout(() => setDown(false), 300);
-    stop();
+    pop(null);
+    live.stop();
   };
   return (
-    <button type="button" id="stop" className={`stop ${down ? 'down' : ''}`} aria-label="Stop" aria-keyshortcuts="Escape" title={STOPS_HERE}
+    <button type="button" id={second ? undefined : 'stop'} className={`${second ? 'stop2' : 'stop'} ${down ? 'down' : ''}`} aria-label="Stop" aria-keyshortcuts="Escape" title={STOPS_HERE}
       onPointerDown={(e) => {
         e.preventDefault();
         pressed.current = e.pointerType === 'touch';
@@ -226,7 +228,7 @@ export function Frame({
   close: () => void;
 }) {
   const app = useApp();
-  const { view, live, path, info } = app;
+  const { view, path, info } = app;
   const [beside, menu] = useMenu(pop?.menu === true);
   const banner = bannerNow(app);
   const open = isOpen(app, banner);
@@ -271,11 +273,7 @@ export function Frame({
   });
   return (
     <div className="robot">
-      <StopButton stop={() => {
-          app.pop(null);
-          live.stop();
-        }}
-      />
+      <StopButton />
       <a className="skip" href="#main" onClick={(e) => {
           e.preventDefault();
           main.current?.focus();
@@ -291,7 +289,7 @@ export function Frame({
           <MenuItems />
         </nav>
       )}
-      <main id="main" tabIndex={-1} inert={dead} ref={main}>
+      <main id="main" tabIndex={-1} inert={dead && path !== '/'} ref={main}>
         {children}
       </main>
       {pop && <PopOver key={pop.label} pop={pop} close={close} />}

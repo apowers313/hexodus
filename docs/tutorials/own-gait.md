@@ -56,7 +56,7 @@ speeds, feet that do not slip, a robot that does not fall over, an ending that e
 $ ~/hexodus/bin/python -m rospider_os.sim --gait lean
 ```
 
-Open the page, let the robot stand up, and hold W and Q together under **Drive**. **Tilt** on the page is no longer 0 in the curve.
+Open the page, let the robot stand up, and hold W and Q together on **Home**. **Tilt** on the page is no longer 0 in the curve.
 
 ## 4. See the check refuse one
 

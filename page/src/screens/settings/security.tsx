@@ -9,8 +9,7 @@ import { Button } from '../../ui/buttons.tsx';
 import { Box, Mistake, Rows, TypedRow } from '../../ui/form.tsx';
 import { Over } from '../../ui/over.tsx';
 import { PasswordField, tooShort } from '../../ui/password.tsx';
-import { Facts, FarEnd } from '../../ui/table.tsx';
-import { timeText } from '../home.tsx';
+import { Facts, FarEnd, timeText } from '../../ui/table.tsx';
 import { askSession } from './device.tsx';
 
 export function Security() {

@@ -1,40 +1,46 @@
+// Lidar: the map whole, with its zoom and its values over its corners.
 import { useState } from 'react';
-import { direction, SCAN } from '../robot/sensors.ts';
-import { blind } from '../robot/words.ts';
+import { SCAN } from '../robot/sensors.ts';
+import { blind, upper } from '../robot/words.ts';
 import { useApp, useFeed } from '../ui/app.ts';
 import { Button } from '../ui/buttons.tsx';
-import { AroundPicture, healthOf, nearestTo, scannerOf } from '../ui/pictures.tsx';
+import { LidarMap, useNear } from '../ui/map.tsx';
+import { healthOf, scannerOf } from '../ui/pictures.tsx';
+import { Sign } from '../ui/signs.tsx';
 import { Facts } from '../ui/table.tsx';
 
-const ZOOM = [0.5, 1, 2];
+const ZOOM = [0.7, 1, 1.5];
 
 export function Lidar() {
-  const app = useApp();
-  const { info, view } = app;
+  const { info, view } = useApp();
   const [zoom, setZoom] = useState(1);
   const reading = useFeed(scannerOf(info)?.name, SCAN, 100);
   const health = healthOf(reading, blind(view));
-  const live = (text: string) => (health === 'live' ? text : health === 'paused' ? 'Paused' : 'No data');
-  const near = reading.item && nearestTo(app, reading.item);
+  const live = (text: string | undefined) => (health === 'live' ? text : undefined);
+  const near = useNear(reading);
   return (
-    <div className="view" onWheel={(e) => setZoom((z) => Math.min(2, Math.max(0, z - Math.sign(e.deltaY))))}>
-      <AroundPicture reading={reading} zoom={ZOOM[zoom]} />
-      <aside>
-        <div className="two">
-          <Button act={() => setZoom(zoom - 1)} why={zoom ? '' : 'This is the widest view'}>
-            Zoom out
+    <div className="lidarscreen">
+      <h1>{scannerOf(info)?.title ?? 'Lidar'}</h1>
+      <div className="mapbox" onWheel={(e) => setZoom((z) => Math.min(2, Math.max(0, z - Math.sign(e.deltaY))))}>
+        <LidarMap reading={reading} zoom={ZOOM[zoom] ?? 1} whole />
+        <div className="mapzoom">
+          <Button name="Zoom in" act={() => setZoom(zoom + 1)} why={zoom < 2 ? '' : 'This is the closest view'}>
+            <Sign name="plus" />
           </Button>
-          <Button act={() => setZoom(zoom + 1)} why={zoom < 2 ? '' : 'This is the closest view'}>
-            Zoom in
+          <Button name="Zoom out" act={() => setZoom(zoom - 1)} why={zoom ? '' : 'This is the widest view'}>
+            <Sign name="minus" />
           </Button>
         </div>
-        <Facts
-          list={[
-            ['Nearest', live(near ? `${near[1].toFixed(2)} m ${direction(near[0])}` : 'Nothing near')],
-            ['Scan rate', live(`${Math.round(reading.rate)} a second`)],
-          ]}
-        />
-      </aside>
+        <div className="mapfacts">
+          <Facts
+            list={[
+              ['Nearest', live(near?.text ?? 'None')],
+              ['Direction', live(near && upper(near.way))],
+              ['Scan rate', live(`${reading.rate.toFixed(1)} Hz`)],
+            ]}
+          />
+        </div>
+      </div>
     </div>
   );
 }

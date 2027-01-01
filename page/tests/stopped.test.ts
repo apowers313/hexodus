@@ -87,8 +87,10 @@ it('shows "Clear stop" wherever the robot is stopped, dimmed while it cannot be 
     seen.add(shown);
     if (shown && clear === 'tilted' && stand === undefined)
       expect(line, what).toContain('Support the body and set it on level ground.');
-    // the card on Home, Drive, Legs and Arm offers nothing twice, and nothing that would be refused
-    expect(html(createElement(NextStep)), what).not.toMatch(/Clear stop<|stand up|Take control/);
+    // the card on Home offers nothing that would be refused
+    const card = html(createElement(NextStep));
+    expect(card, what).not.toMatch(/stand up|Take control/);
+    if (clear === 'tilted') expect(card, what).not.toContain('Clear stop<');
   }
   expect(seen.size).toBe(2);
 });

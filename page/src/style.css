@@ -779,25 +779,9 @@ main:focus {
 .block h2 {
   margin-bottom: 2px;
 }
-.val:focus-visible,
 .line:focus-visible {
   outline-offset: -3px;
   box-shadow: none;
-}
-.val {
-  position: relative;
-  flex: 0 1 auto;
-  min-width: var(--btn);
-  min-height: var(--row);
-  font-size: var(--fs);
-  line-height: 1.25;
-}
-.val span {
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-}
-.val:hover {
-  background: var(--wash);
 }
 
 .line {
@@ -962,17 +946,6 @@ input {
   width: 100%;
   font-size: var(--fs);
 }
-.pw {
-  display: flex;
-  flex-wrap: wrap; /* a password of four words is read whole, also in a narrow window */
-  gap: 8px;
-}
-.pw input {
-  flex: 1 1 288px;
-}
-.pw .b {
-  flex: none;
-}
 form section {
   display: grid;
   gap: 8px;
@@ -1124,7 +1097,7 @@ progress {
   border-radius: 0 0 6px 6px;
 }
 
-/* ---------- Drive: signs, run, paused video, keyboard ---------- */
+/* ---------- Home: signs, run, paused video, keyboard ---------- */
 .mvs {
   width: 28px;
   height: 28px;
@@ -1177,8 +1150,7 @@ div.line:hover {
 }
 .card h2,
 .detail h2,
-.job h1,
-.job .big {
+.job h1 {
   color: var(--ink);
   font-size: var(--fs-t);
 }

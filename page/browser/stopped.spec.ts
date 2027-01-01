@@ -2,8 +2,8 @@
 import type { Page } from '@playwright/test';
 import { clearable, expect, goTo, keepStanding, middle, test } from './setup.ts';
 
-const PATHS = ['/', '/drive', '/camera', '/media', '/servos', '/servos/gripper', '/servos/rm_lower', '/lidar', '/sensors', '/computer', '/logs', '/logs/active', '/logs/faults', '/logs/stops', '/logs/all', '/settings', '/settings/update', '/nothing']; // prettier-ignore
-const clear = (page: Page) => page.getByRole('button', { name: 'Clear stop', exact: true });
+const PATHS = ['/', '/camera', '/media', '/servos', '/servos/gripper', '/servos/rm_lower', '/lidar', '/sensors', '/computer', '/logs', '/logs/active', '/logs/faults', '/logs/stops', '/logs/all', '/settings', '/settings/update', '/nothing']; // prettier-ignore
+const clear = (page: Page) => page.locator('.msg').getByRole('button', { name: 'Clear stop' });
 const details = (page: Page) => page.getByRole('button', { name: 'Details', exact: true });
 
 test('"Clear stop" and "Details" are on every screen, also after going there and a reload', async ({
@@ -11,7 +11,7 @@ test('"Clear stop" and "Details" are on every screen, also after going there and
   open,
   server,
 }) => {
-  await open('/drive', 'standing');
+  await open('/', 'standing');
   await keepStanding(page);
   await page.locator('#stop').click();
   await expect(clear(page)).toHaveCount(1);
@@ -77,7 +77,7 @@ test('a stop that cannot be cleared says what to do first, and so does a press o
   page,
   open,
 }) => {
-  for (const path of ['/computer', '/drive']) {
+  for (const path of ['/computer', '/']) {
     await open(path, 'tilted');
     await expect(page.getByText('Support the body and set it on level ground.')).toBeVisible();
     await expect(clear(page)).toHaveClass(/off/);
@@ -87,7 +87,7 @@ test('a stop that cannot be cleared says what to do first, and so does a press o
   }
 });
 test('a stop made while this page or another window drives is cleared from either', async ({ page, open, server }) => {
-  await open('/drive', 'other');
+  await open('/', 'other');
   await expect(page.locator('.next')).toContainText('Laptop is driving');
   server.robot.latch({ kind: 'page', name: 'Laptop' }, 'stop_button');
   await clearable(page);

@@ -161,8 +161,7 @@ test('who was too slow is sent to the sign-in, and learns why', async ({ page, s
 
 test('a robot on its cable is connected to a Wi-Fi in the settings', async ({ page, open, server }) => {
   server.wifi = undefined;
-  await open('/', 'lying');
-  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await open('/settings/system', 'lying');
   await expect(page.getByRole('region', { name: 'Wi-Fi' })).toBeVisible();
   await page.getByRole('row', { name: 'Home' }).click();
   await expect(page.getByText('turning the robot off and on brings back the earlier one')).toBeVisible();
@@ -175,8 +174,6 @@ test('a robot on its cable is connected to a Wi-Fi in the settings', async ({ pa
   await page.getByLabel('Password of "Home"').fill(server.wifiPassword);
   await page.getByRole('button', { name: 'Join' }).click();
   await expect(page.getByText('Connected to "Home". You can unplug the cable.')).toBeVisible();
-  await page.goto(server.url);
-  await expect(page.getByRole('heading', { name: 'Finish setup' })).toHaveCount(0);
 });
 
 test('a standing robot joins no Wi-Fi', async ({ page, open }) => {

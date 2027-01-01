@@ -113,3 +113,11 @@ export const Result = ({ word }: { word: keyof typeof RESULTS }) => (
 
 /** What is dangerous stands at the far end of its row, 24 or more from what is pressed every day. */
 export const FarEnd = ({ children }: { children: ReactNode }) => <span className="far">{children}</span>;
+
+/** When it was: "14:05", or with its day. */
+export const timeText = (at: number) => {
+  const day = new Date(at);
+  const today = new Date().toDateString() === day.toDateString();
+  const time = day.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return today ? time : `${day.toLocaleDateString([], { weekday: 'long' })} ${time}`;
+};

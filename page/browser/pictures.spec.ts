@@ -14,7 +14,7 @@ test('the video comes back by itself after a gap in the Wi-Fi', async ({ page, o
   await expect(page.getByText(/^[1-9]\d* fps$/)).toBeVisible();
 });
 test('the video comes back by itself after the camera was gone for 12 seconds', async ({ page, open, server }) => {
-  await open('/drive', 'lying');
+  await open('/', 'lying');
   await expect(page.getByAltText(video)).toBeVisible();
   server.robot.stalled.set('camera', null);
   await expect(page.getByText('No video')).toBeVisible();
@@ -26,7 +26,7 @@ test('the video comes back by itself after the camera was gone for 12 seconds', 
   await expect(page.getByText('No video')).toHaveCount(0);
 });
 test('a hidden page asks for no pictures, and has them again when it is seen', async ({ page, open, server }) => {
-  await open('/drive', 'lying');
+  await open('/', 'lying');
   await expect(page.getByAltText(video)).toBeVisible();
   await hide(page);
   await expect.poll(() => server.sensorConnections).toBe(0);
@@ -43,7 +43,7 @@ test('no fault of the lidar while only the connection is silent, or the page hid
 }) => {
   const fault = page.locator('.bar .fl');
   await open('/', 'lying');
-  await expect(page.getByText('0.41 m ahead left')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Nearest object 0.41 m, ahead left' })).toBeVisible();
   const silence = async (seconds: number) => {
     const until = Date.now() + seconds * 1000;
     while (Date.now() < until) {
@@ -53,13 +53,13 @@ test('no fault of the lidar while only the connection is silent, or the page hid
     }
   };
   await silence(5);
-  await expect(page.getByText('0.41 m ahead left')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Nearest object 0.41 m, ahead left' })).toBeVisible();
   await hide(page);
   await silence(4);
 });
 test('a lidar that sends nothing is a fault as long as it lasts', async ({ page, open, server }) => {
   await open('/', 'lying');
-  await expect(page.getByText('0.41 m ahead left')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Nearest object 0.41 m, ahead left' })).toBeVisible();
   server.robot.stalled.set('scan', server.robot.now);
   await expect(page.locator('.bar .fl')).toBeVisible();
   await goTo(page, 'Logs');

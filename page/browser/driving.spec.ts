@@ -6,7 +6,7 @@ test('taking control does not interrupt the video', async ({ page, open }) => {
   page.on('websocket', (socket) => {
     if (socket.url().includes('/sensors/camera')) cameras.push(socket.url());
   });
-  await open('/drive', 'standing');
+  await open('/', 'standing');
   await expect(page.locator('.cam img')).toBeVisible();
   await keepStanding(page);
   await expect(page.getByRole('button', { name: 'Walk forward' })).toBeVisible();
@@ -26,7 +26,7 @@ test('the first press does not wait for the sound of this computer', async ({ pa
       }
     };
   });
-  await open('/drive', 'standing');
+  await open('/', 'standing');
   await page.getByRole('button', { name: 'Keep standing' }).click();
   await expect.poll(() => server.robot.holder?.kind).toBe('page');
 });
@@ -41,7 +41,7 @@ for (const [what, has] of [
       };
       Object.defineProperty(window, 'AudioContext', { value: has ? broken : undefined });
     }, has);
-    await open('/drive', 'standing');
+    await open('/', 'standing');
     await keepStanding(page);
     await holdMouse(page, 'Walk forward');
     await expect.poll(() => server.robot.status).toBe('moving');
@@ -56,7 +56,7 @@ test('W walks although the robot refused when control was taken', async ({ page,
     refused += 1; // as when a servo missed a question at the click
     return { t: 'result', now: robot.now, ok: false, error: 'joint_silent', id: message.id };
   };
-  await open('/drive', 'standing');
+  await open('/', 'standing');
   await keepStanding(page);
   await expect.poll(() => refused).toBe(1);
   await expect(page.locator('.toast')).toContainText("doesn't respond");
@@ -69,7 +69,7 @@ test('W walks although the robot refused when control was taken', async ({ page,
 
 test.describe('driving', () => {
   test.beforeEach(async ({ page, open }) => {
-    await open('/drive', 'standing');
+    await open('/', 'standing');
     await keepStanding(page);
   });
   const moving = (status: string) => status === 'moving' || status === 'settling';
@@ -181,7 +181,7 @@ test.describe('driving', () => {
   test('Stop works with the mouse while a key is held', async ({ page, server }) => {
     await page.keyboard.down('w');
     await expect.poll(() => server.robot.status).toBe('moving');
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await page.locator('#stop').click();
     await expect.poll(() => server.robot.status).toBe('stopped');
   });
   test('a shortcut of the browser is no drive key', async ({ page, server }) => {
@@ -208,26 +208,30 @@ test.describe('driving', () => {
     expect(await last()).toBe(false);
   });
   test('the line shows where the robot will be, to scale, and is gone when it stands', async ({ page, server }) => {
-    const line = page.locator('[data-path=around] .pline');
+    const line = page.locator('[data-path=around] .l-way');
     await expect(line).toHaveCount(0);
     await expect(async () => {
       await page.mouse.move(1, 1); // on a slow computer the buttons may have been away when the mouse came
       await page.getByRole('button', { name: 'Walk forward' }).hover();
-      await expect(page.getByText(/1 step: 0.0[45] m/)).toBeVisible({ timeout: 5000 });
+      await expect(line).toHaveCount(1, { timeout: 5000 });
     }).toPass();
     await page.keyboard.down('w');
-    await expect(page.getByText(/Next 3 s: 0.2[23] m/)).toBeVisible(); // Slow, half of 0.15 m/s
-    const [way, ring] = await page.locator('svg.around').evaluate((svg) =>
-      ['[data-path=around] .pline', '.rr'].map((name) => svg.querySelector<SVGGraphicsElement>(name)?.getBBox().height ?? 0),
-    ); // prettier-ignore
-    expect((way ?? 0) / ((ring ?? 0) / 2)).toBeCloseTo(0.225, 2); // the first ring is 1 m
+    // three seconds at Slow, half of 0.15 m/s; the first ring is 1 m
+    await expect
+      .poll(() =>
+        page.locator('.lidarmap svg').evaluate((svg) => {
+          const [way = 0, ring = 1] = ['.l-way', '.l-ring'].map((name) => svg.querySelector<SVGGraphicsElement>(name)?.getBBox().height);
+          return way / (ring / 2);
+        }),
+      )
+      .toBeCloseTo(0.225, 2); // prettier-ignore
     await page.keyboard.up('w');
     await page.mouse.move(1, 1);
     await expect.poll(() => server.robot.status).toBe('ready');
     await expect(line).toHaveCount(0);
   });
   test('dragging in the picture of the surroundings steers', async ({ page, server }) => {
-    const box = await page.locator('svg.around').boundingBox();
+    const box = await page.locator('.lidarmap').boundingBox();
     if (!box) throw new Error();
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     await page.mouse.move(x, y);
@@ -277,7 +281,7 @@ test.describe('driving', () => {
   });
   test('a lidar that stalls ends the walk that is steered on its picture', async ({ page, server }) => {
     const { robot } = server;
-    const box = await page.locator('svg.around').boundingBox();
+    const box = await page.locator('.lidarmap').boundingBox();
     if (!box) throw new Error();
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     await page.mouse.move(x, y);
@@ -358,7 +362,7 @@ test.describe('Stop', () => {
     await posture(page).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toContainText('Lie down?');
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await page.locator('#stop').click();
     await expect.poll(() => server.robot.status).toBe('stopped');
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
@@ -366,7 +370,7 @@ test.describe('Stop', () => {
     await open('/', 'standing');
     await keepStanding(page);
     server.dark = true;
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await page.locator('#stop').click();
     await expect(page.getByText('Robot may still be moving').first()).toBeVisible();
     await expect(page.getByText('If the robot moves, turn off its power switch.').first()).toBeVisible();
     expect(server.robot.status).not.toBe('stopped');
@@ -376,8 +380,8 @@ test.describe('Stop', () => {
     await expect(page.locator('.msg')).toContainText('Stopped');
   });
   test('is cleared by one click, and the robot can drive again', async ({ page, open, server }) => {
-    await open('/drive', 'stopped');
-    await page.getByRole('button', { name: 'Clear stop' }).click();
+    await open('/', 'stopped');
+    await page.locator('.msg').getByRole('button', { name: 'Clear stop' }).click();
     await expect.poll(() => server.robot.status).toBe('ready');
     await expect(page.getByRole('button', { name: 'Walk forward' })).toBeVisible();
   });
@@ -455,7 +459,9 @@ test('of two pages that press Keep standing together one gets control, the other
   await expect
     .poll(
       async () =>
-        (await Promise.all(pages.map((p) => p.locator('.next').innerText()))).filter((t) => t.includes(other)).length,
+        (await Promise.all(pages.map((p) => p.locator('.next').allInnerTexts()))).filter((t) =>
+          t.join().includes(other),
+        ).length,
     )
     .toBe(1);
   expect(server.robot.last_end).toBeUndefined(); // control was not taken away again
@@ -467,7 +473,7 @@ test('the connection is lost and comes back', async ({ page, open, server }) => 
   server.dark = true;
   server.cut();
   await expect(page.getByText('Connection lost').first()).toBeVisible();
-  await expect(page.locator('.parts')).toContainText('No data');
+  await expect(page.getByRole('region', { name: 'Lidar map' })).toContainText(/\d s ago/);
   server.dark = false;
   await expect(page.locator('.bar')).toContainText('Standing');
 });
@@ -489,7 +495,7 @@ test('a robot that stays away is asked without a WebSocket, and the page comes b
   let asked = 0;
   page.on('request', (request) => (asked += Number(request.url().endsWith('/session'))));
   const sockets = async () => Number(await page.locator('body').getAttribute('data-sockets'));
-  await open('/drive', 'standing');
+  await open('/', 'standing');
   await expect(page.locator('.cam img')).toBeVisible();
   server.dark = true;
   server.cut();
@@ -542,7 +548,7 @@ test('moves the arm and the body', async ({ page, open, server }) => {
   await expect.poll(() => Math.abs((robot.measured[robot.index('limb_shoulder')] ?? 0) - before)).toBeGreaterThan(0.05);
   await page.mouse.up();
   await expect.poll(() => robot.status).not.toBe('moving'); // a late browser also lets go of the motors' permission
-  await goTo(page, 'Drive');
+  await goTo(page, 'Home');
   const height = robot.stand.height;
   await holdMouse(page, 'Lower the body');
   await expect.poll(() => robot.stand.height).toBeLessThan(height - 0.004);
