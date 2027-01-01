@@ -7,17 +7,17 @@ for programs and degrees on the website. "--" means: not there, and the last tab
 
 | What | Page | Web interface | Python | ROS 2 | Assistant | Own gait |
 |---|---|---|---|---|---|---|
-| Tilt of the body: roll, pitch | bar, Home, Sensors | `state.tilt` | `State.tilt` | `imu/data`, as an orientation without heading | `get_state` | -- |
+| Tilt of the body: roll, pitch | Home, Sensors | `state.tilt` | `State.tilt` | `imu/data`, as an orientation without heading | `get_state` | -- |
 | Turn rates and acceleration, about 114 samples a second | Sensors, the newest | `state.imu` | `State.imu` | `imu/data_raw` | -- | `Observation.imu` |
 | Battery: charge in percent, about | bar, Home, Sensors | `state.battery.charge` | `State.battery.charge` | `battery_state`, `percentage`, from 0 to 1 as ROS counts | `get_state` | -- |
-| Battery: volts | Home, Sensors | `state.battery.voltage`; `judged`: mean of 10 s | `State.battery.voltage` | `battery_state`, `voltage` | `get_state` | -- |
-| Each servo: angle | Legs, Arm | `state.measured` | `State.joints.measured` | `joint_states` | -- | `Observation.measured` |
-| Each servo: temperature, volts | Legs, Arm; the temperatures of all on Home | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
+| Battery: volts | bar, a click; Sensors | `state.battery.voltage`; `judged`: mean of 10 s | `State.battery.voltage` | `battery_state`, `voltage` | `get_state` | -- |
+| Each servo: angle | Servos | `state.measured` | `State.joints.measured` | `joint_states` | -- | `Observation.measured` |
+| Each servo: temperature, volts | Servos; the temperatures of all on Home as colors | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
 | Lidar | Lidar, Home | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
 | Camera: color, gray, depth, features | Camera, Home | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
-| Wi-Fi: name, dBm, bars from 1 to 4 | bar, Home | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
-| Computer: temperature, load, memory, storage | Home, Computer | `GET computer` | `Robot.computer()` | `diagnostics`, `computer`, without storage | `get_meters` | -- |
-| All meters of computer, sensors and programs, for finding a fault | Computer | `GET meters` | `Robot.meters()` | `diagnostics`, `computer`: without card and network | `get_meters` | -- |
+| Wi-Fi: name, dBm, bars from 1 to 4 | bar, a click; Sensors | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
+| Computer: temperature, load, memory, storage | Sensors | `GET computer` | `Robot.computer()` | `diagnostics`, `computer`, without storage | `get_meters` | -- |
+| All meters of computer, sensors and programs, for finding a fault | Sensors | `GET meters` | `Robot.meters()` | `diagnostics`, `computer`: without card and network | `get_meters` | -- |
 | Gamepad of the kit. Shown, never obeyed | Sensors, while it is on | `state.gamepad` | -- | `joy` | -- | -- |
 
 ## What shows, sounds or is pressed
