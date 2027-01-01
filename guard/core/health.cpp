@@ -357,10 +357,9 @@ Force Health::force() const {
   return holding == 0 ? Force::limp : holding == joints_.size() ? Force::holding : Force::mixed;
 }
 
-bool Health::blocked(JointIndex joint, Time now) const {
+bool Health::blocked(JointIndex joint, Time now, double limit) const {
   const JointHealth& health = joints_[joint];
-  return health.should_hold && health.holding.value_or(false) &&
-         errors_[joint].above(now, robot_.joints[joint].blocked_at, span());
+  return health.should_hold && health.holding.value_or(false) && errors_[joint].above(now, limit, span());
 }
 
 double Health::temperature_age(JointIndex joint, Time now) const {

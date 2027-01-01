@@ -48,6 +48,8 @@ constexpr double kMotionLate = 0.015;   // s; of 192,798 samples on a robot none
 constexpr double kAnswerWithin = 0.02;  // s; the driver gives up a question before that
 constexpr int kMessagesPerRound = 20;
 constexpr std::size_t kConnections = 16;  // for each socket
+// Radians, 3 degrees. So far behind its target a servo may give all its force already (10.5).
+constexpr double kPresses = 0.0524;
 
 Party guard_itself() { return {"guard", "guard"}; }
 
@@ -690,7 +692,10 @@ void Core::judge_joints(Time now) {
         latch(guard_itself(), std::string(reason::joint_silent), j, now);
       known_silent_.set(j);
     }
-    if (health_.blocked(j, now)) {
+    // Past its limits a joint is led to find its metal and no longer: pressing there ends sooner.
+    const bool touches = player_.touch() && player_.touch()->joint == j && player_.beyond(j);
+    if (health_.blocked(j, now,
+                        touches ? std::min(kPresses, robot_.joints[j].blocked_at) : robot_.joints[j].blocked_at)) {
       health_.clear_errors(j);
       if (protecting) continue;
       to_pin_.set(j);

@@ -270,6 +270,37 @@ TEST_CASE("who goes on pressing is stopped as at any other joint that is held") 
   world.rests_where_it_is();
 }
 
+// A leg servo may give all its force 3 to 4 degrees past its metal already, so less than at other joints is enough.
+TEST_CASE("nor may a joint that is touched be held a few degrees past its metal") {
+  for (const double past : {3.5, 4.9}) {
+    CAPTURE(past);
+    Touching world;
+    for (int i = 0; i < 400 && world.status() != "stopped"; ++i) {
+      world.page.tell(world.touch(kMetal + past * kDegree));
+      world.run(0.05);
+    }
+    REQUIRE(world.status() == "stopped");
+    CHECK(world.page.state()["last_stop"]["reason"] == "joint_blocked");
+    CHECK(world.page.state()["last_stop"]["part"] == "leg_c");
+    world.run(0.7);
+    world.rests_where_it_is();
+  }
+}
+
+TEST_CASE("three touches of an end, one after the other, are no press") {
+  Touching world;
+  for (int i = 0; i < 3; ++i) {
+    double longest = 0;  // the check turns back after about 0.4 s
+    for (Time since = world.clock.time; longest < 0.45; world.run(0.05)) {
+      world.page.tell(world.touch(1.6));
+      if (world.board.servos[2].goal - world.board.servos[2].angle < 3 * kDegree) since = world.clock.time;
+      longest = world.clock.time - since;
+    }
+    for (int j = 0; j < 10; ++j, world.run(0.05)) world.page.tell(world.touch(kMetal - 2 * kDegree));
+    CHECK(world.status() == "moving");
+  }
+}
+
 // Not before: a guard that finds a joint elsewhere than it was sent finishes nothing by itself (9.6).
 TEST_CASE("after a restart of the guard during a touch, turning the motors on takes the pressure off") {
   Touching world;

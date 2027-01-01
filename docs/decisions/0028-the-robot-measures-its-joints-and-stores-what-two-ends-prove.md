@@ -38,7 +38,7 @@ The floor still tells which upper leg sits a whole tooth off, and nothing of it 
 
 ## Consequences
 
-The check takes about fourteen minutes instead of three and a half, with a rest on the floor after every two legs. A knee presses on its own metal for about 0.6 s, with a target at most 6 degrees past it. The servos report no force, so nobody knows yet how hard that is; the order of the first trials is in [later.md](../later.md).
+The check takes about fourteen minutes instead of three and a half, with a rest on the floor after every two legs. A knee presses on its own metal for about 0.6 s, with a target at most 6 degrees past it. Any other program that holds it there, 3 degrees or more past, is stopped after about a step cycle. The servos report no force, so nobody knows yet how hard that is; the order of the first trials is in [later.md](../later.md).
 
 A knee whose horn sits one tooth off is reckoned with, and called so: its range is then a tooth shorter on one side until somebody mounts it anew.
 
