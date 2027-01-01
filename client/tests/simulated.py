@@ -215,6 +215,8 @@ class SimulatedRobot:
         starts, seen = self.sim.programs[name].starts, self.page.visible
         self.sim.kill(name)
         until(lambda: self.sim.programs[name].starts > starts)
+        started = clock.now()
+        until(lambda: self.state["now"] > started)  # what the guard before said does not count
         self.sim.wait()
         self._leave_page()
         self.page = self._open_page()

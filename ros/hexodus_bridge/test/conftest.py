@@ -155,6 +155,14 @@ def program() -> Iterator[Program]:
 
 
 @pytest.fixture(scope="module")
-def robot() -> Iterator[SimulatedRobot]:
+def robot(program: Program) -> Iterator[SimulatedRobot]:
+    """After `program`: while Zenoh starts, no other thread of this process runs, and the board would be silent."""
     with simulated() as robot:
         yield robot
+
+
+@pytest.fixture(autouse=True)
+def _left(request: pytest.FixtureRequest) -> None:
+    """What one test did to the robot does not reach the next, nor its own repetition on a late computer."""
+    if "robot" in request.fixturenames:
+        request.getfixturevalue("robot").leave()
