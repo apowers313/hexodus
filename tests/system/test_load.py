@@ -52,7 +52,9 @@ pytestmark = pytest.mark.skipif(not _built(), reason="the guard is not built: to
 
 
 class Use(NamedTuple):
-    memory: int  # bytes of its own, without the files of its libraries
+    """Of a program and of those that it started: one limit holds for all of them."""
+
+    memory: int  # bytes of their own, without the files of the libraries
     files: int
     seconds: float  # of a processor
 
@@ -65,7 +67,11 @@ def use(process: int) -> Use:
     own = sum(int(lines[kind].split()[0]) * 1024 for kind in ("RssAnon", "RssShmem"))
     times = (about / "stat").read_text().rpartition(")")[2].split()
     busy = (int(times[11]) + int(times[12])) / os.sysconf("SC_CLK_TCK")
-    return Use(own, len(list((about / "fd").iterdir())), busy)
+    all_of_it = [Use(own, len(list((about / "fd").iterdir())), busy)]
+    for started in {child for thread in (about / "task").glob("*/children") for child in thread.read_text().split()}:
+        with contextlib.suppress(FileNotFoundError, ProcessLookupError):  # it has ended meanwhile
+            all_of_it.append(use(int(started)))
+    return Use(*map(sum, zip(*all_of_it, strict=True)))
 
 
 class Records:
@@ -163,6 +169,18 @@ def user(robot: Simulation, *words: object) -> Generator[Callable[[], dict[str, 
     finally:
         process.kill()
         process.communicate()
+
+
+def test_what_a_program_started_counts_for_it() -> None:
+    """One limit holds for both, as for the walking program and the one that measures its way."""
+    holds = "x = bytearray(50 << 20); print(len(x), flush=True); input()"
+    starts = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {holds!r}])"
+    with subprocess.Popen([sys.executable, "-c", starts], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as program:
+        assert program.stdout
+        program.stdout.readline()
+        found = use(program.pid)
+        program.communicate(b"\n")
+    assert found.memory > 50 * MIB
 
 
 def test_everything_at_once_stays_below_its_ceilings() -> None:
