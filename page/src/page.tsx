@@ -14,7 +14,6 @@ import { api, Refused } from './robot/api.ts';
 import { begin, type Session } from './robot/session.ts';
 import { jointOf, lost, refusal } from './robot/words.ts';
 import { Camera } from './screens/camera.tsx';
-import { ComputerScreen } from './screens/computer.tsx';
 import { Drive } from './screens/drive.tsx';
 import { Home } from './screens/home.tsx';
 import { Lidar } from './screens/lidar.tsx';
@@ -162,15 +161,14 @@ function Screen({ path }: { path: string }) {
     case 'lidar':
       return <Lidar />;
     case 'sensors':
-      return rest ? <SensorScreen key={rest} name={rest} /> : <Sensors />;
+    case 'computer':
+      return rest ? <SensorScreen key={rest} name={rest} /> : <Sensors computer={screen === 'computer'} />;
     case 'media':
       return <Media name={rest} />;
     case 'logs':
       return <Logs filter={rest} />;
     case 'settings':
       return <Settings group={isGroup(rest) ? rest : ''} />;
-    case 'computer':
-      return <ComputerScreen />;
     default:
       return <Home />;
   }
@@ -295,7 +293,7 @@ function Inside({ session }: { session: Session }) {
     };
   }, [title, info]);
   // these begin with a heading that everybody sees; the others are known by their place in the navigation
-  const headed = ['settings', 'servos', 'logs'].includes(screen) || (screen === 'sensors' && part);
+  const headed = ['settings', 'servos', 'logs', 'sensors', 'computer'].includes(screen);
   const tabs = tabsOf(info, path);
   return (
     <AppContext value={app}>

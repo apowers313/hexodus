@@ -5,7 +5,7 @@
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-.box > h2 {
+.box > :is(h2, h3) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -128,4 +128,35 @@
 .far {
   margin-left: auto;
   padding-left: 16px; /* and the 8 between all buttons of a row */
+}
+/* A line over time: both ends of its scale at the right, its span under it. */
+.graph {
+  position: relative;
+  padding-right: 2.125rem;
+}
+.graph svg {
+  display: block;
+  width: 100%;
+  height: 80px;
+}
+.graph :is(.g, .lim) {
+  fill: none;
+  stroke: var(--line);
+  vector-effect: non-scaling-stroke;
+}
+.graph .lim {
+  stroke: var(--soft);
+  stroke-dasharray: 4 3;
+}
+.graph i {
+  position: absolute;
+  right: 0;
+  width: 1.875rem;
+  transform: translateY(-50%);
+  font-size: var(--fs-x);
+  line-height: 1;
+  color: var(--soft);
+}
+.graph small {
+  font-size: var(--fs-x);
 }

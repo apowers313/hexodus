@@ -1,82 +1,100 @@
-// Everything the robot measures of itself, live.
-import type { ReactNode } from 'react';
-import { bodyUnknown } from '../robot/words.ts';
-import { useApp } from '../ui/app.ts';
-import { LinkRow, Open } from '../ui/buttons.tsx';
+// Sensors: what the robot measures of itself, and its computer as a section beside or under it.
+import { useEffect, useRef } from 'react';
+import { sensorRows } from '../robot/meters.ts';
+import { SCAN } from '../robot/sensors.ts';
+import { blind, bodyUnknown, deg } from '../robot/words.ts';
+import { useApp, useFeed } from '../ui/app.ts';
+import { LinkRow, Mark } from '../ui/buttons.tsx';
+import { scannerOf } from '../ui/pictures.tsx';
 import { otherSensors } from '../ui/screens.ts';
-import { NONE, tiltWords, batteryText, signalNow, type Topic, useExplain } from '../ui/values.tsx';
+import { Facts, Table } from '../ui/table.tsx';
+import { Bar, Computer, useMeters } from './computer.tsx';
 import './sensors.css';
 
-function Value({
-  label,
-  topic,
-  about,
-  children,
-}: {
-  label: string;
-  topic?: Topic;
-  about?: string;
-  children: ReactNode;
-}) {
-  const { pop } = useApp();
-  const ask = useExplain();
-  return (
-    <div className="line">
-      <span>{label}</span>
-      <button
-        type="button"
-        className="val"
-        aria-label={`${label}. What this means.`}
-        onClick={(e) => {
-          const near = e.currentTarget;
-          if (topic) ask(topic, near);
-          else pop({ near, ask: false, label: 'Details', body: <><h2>{label}</h2><p>{about}</p></> }); // prettier-ignore
-        }}
-      >
-        <span>{children}</span>
-      </button>
-    </div>
-  );
-}
-const three = (values: number[], factor: number, unit: string) =>
-  `${values.map((v) => (v * factor).toFixed(1)).join(', ')} ${unit}`;
+/** `computer`: the address asks for that section. */
+export function Sensors({ computer }: { computer: boolean }) {
+  const { info, state, view, faultList } = useApp();
+  const [meters, wrong] = useMeters();
+  const page = useRef<HTMLDivElement>(null);
+  const toComputer = () => page.current?.querySelector('#computer')?.scrollIntoView();
+  // the lidar runs anyway, and one scan a second costs little; the camera is not started for its rate
+  useFeed(scannerOf(info)?.name, SCAN, 1000);
 
-export function Sensors() {
-  const app = useApp();
-  const { info, state, view } = app;
+  const m = blind(view) ? undefined : meters;
+  const there = m !== undefined;
+  // once more when its tables have come: before, there is not enough under it to bring it to the top. A moment later,
+  // because the frame begins every screen at its top
+  useEffect(() => {
+    const wait = computer ? setTimeout(toComputer) : undefined;
+    return () => clearTimeout(wait);
+  }, [computer, there]);
   const body = bodyUnknown(view) ? undefined : state;
+  const volts = body && (body.battery.judged ?? body.battery.voltage);
+  const charge = body?.battery.charge;
   const motion = body?.imu.at(-1);
   const pad = body?.gamepad;
+  const silent = (name: string) => faultList.some((f) => f.key === `silent ${name}`);
+  const sensors = m ? sensorRows(m, info, silent) : [];
+  const axis = (k: number) => ({ head: 'XYZ'.charAt(k), number: true, of: (r: { at: number[] | undefined }) => r.at?.[k]?.toFixed(1) }); // prettier-ignore
   return (
-    <div className="single stack">
-      <section className="job">
-        <h2 className="big">Body</h2>
-        <div className="lines">
-          <Value label="Tilt" topic="tilt">{body?.tilt ? tiltWords(body.tilt) : NONE}</Value>
-          <Value label="Turning" about="How fast the body turns: around the axis that points forward, the one that points left, and the one that points up. Measured by the motion sensor on the control board.">
-            {motion ? three(motion.slice(1, 4), 180 / Math.PI, 'deg/s') : NONE}
-          </Value>
-          <Value label="Acceleration" about="What pushes the body forward, left and up. At rest it is 9.8 up: the floor carries the robot against gravity. Measured by the motion sensor on the control board.">
-            {motion ? three(motion.slice(4, 7), 1, 'm/s2') : NONE}
-          </Value>
-          {info.battery && <Value label="Battery" topic="battery">{batteryText(app, true)}</Value>}
-          {pad && (
-            <Value label="Gamepad" about="What the gamepad of the kit sends. It is only shown: the robot does not obey it.">
-              {`${pad.axes.map((a) => a.toFixed(1)).join(', ')}; ${pad.buttons.flatMap((on, i) => (on ? [i + 1] : [])).join(', ') || 'no button'}`}
-            </Value>
+    <div className="sensors" ref={page}>
+      <div className="headrow">
+        <h1>Sensors</h1>
+        <button type="button" className="way" onClick={toComputer}>
+          Computer
+          <i className="chev down" />
+        </button>
+      </div>
+      <div className="sgroups">
+        <div className="own">
+          {info.battery && (
+            <section className="box">
+              <h2>Battery</h2>
+              <Facts list={[
+                ['Charge', charge !== undefined && <span className="charge" key=""><Bar share={charge / 100} />{charge}%</span>],
+                ['Voltage', volts !== undefined && `${volts.toFixed(1)} V`],
+                ['Lowest, last 60 s', m?.battery_lowest !== undefined && `${m.battery_lowest.toFixed(1)} V`],
+              ]} />
+            </section>
           )}
+          <section className="box">
+            <h2>IMU tilt</h2>
+            <Facts list={[
+              ['Forward', body?.tilt && `${deg(body.tilt[1])} deg`],
+              ['Right', body?.tilt && `${deg(body.tilt[0])} deg`],
+            ]} />
+          </section>
+          <section className="box">
+            <h2>IMU motion</h2>
+            <Table label="IMU motion" keyOf={(r) => r.name} columns={[{ head: '', of: (r) => r.name }, axis(0), axis(1), axis(2)]}
+              rows={[
+                { name: 'Turning (deg/s)', at: motion?.slice(1, 4).map((v) => (v * 180) / Math.PI) },
+                { name: 'Acceleration (m/s2)', at: motion?.slice(4, 7) },
+              ]} />
+          </section>
+          {sensors.length > 0 && (
+            <section className="box">
+              <h2>Sensor data</h2>
+              <Table label="Sensor data" keyOf={(r) => r.key} rows={sensors} columns={[
+                { head: 'Sensor', of: (r) => r.name },
+                { head: 'Rate (Hz)', number: true, of: (r) => r.rate },
+                { head: 'Last reading', of: (r) => (r.odd ? <Mark level="caution" word={r.last} /> : r.last) },
+                { head: 'Reconnects', number: true, of: (r) => r.reconnects },
+              ]} />
+              {m?.usb_again !== undefined && <Facts list={[['USB reconnects', String(m.usb_again)]]} />}
+            </section>
+          )}
+          {otherSensors(info).map((s) => <LinkRow key={s.name} label={s.title} to={`/sensors/${s.name}`} />)}
+          <section className="box">
+            <h2>Gamepad</h2>
+            <Facts list={pad
+              ? [['State', 'Connected, display only'], ['Axes', pad.axes.map((a) => a.toFixed(1)).join(', ')],
+                ['Buttons pressed', pad.buttons.flatMap((on, i) => (on ? [i + 1] : [])).join(', ') || 'None']]
+              : [['State', body && 'Not connected']]} />
+          </section>
         </div>
-        <p>Every servo tells its angle, temperature and voltage. None tells its load.</p>
-        <Open to="/servos">Open Servos</Open>
-        {otherSensors(info).map((s) => <LinkRow key={s.name} label={s.title} to={`/sensors/${s.name}`} />)}
-      </section>
-      <section className="job">
-        <h2 className="big">Computer</h2>
-        <div className="lines">
-          <Value label="Signal" topic="signal">{signalNow(app).word}</Value>
-        </div>
-        <Open to="/computer">Open Computer</Open>
-      </section>
+        <Computer m={m} wrong={blind(view) ? 'No data' : m ? '' : wrong} />
+      </div>
     </div>
   ); // prettier-ignore
 }

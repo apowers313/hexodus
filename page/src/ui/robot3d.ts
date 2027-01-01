@@ -86,6 +86,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   stage.setAttribute('aria-label', 'Robot model');
   const ahead = put(host, 'span', 'ahead');
   ahead.textContent = 'Front';
+  ahead.hidden = true; // until the robot is drawn
   const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   lines.setAttribute('class', 'handlines');
   lines.innerHTML = '<path class="drop"/><path class="tether"/><path class="stem"/>';

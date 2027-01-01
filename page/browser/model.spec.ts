@@ -282,7 +282,7 @@ for (const [width, height] of [
     await expect(page.locator('.movers')).toBeVisible();
     const squeezed = await page.locator('.side24 > *').evaluateAll((all) => all.filter((e) => e.scrollHeight > e.clientHeight + 1).length); // prettier-ignore
     expect(squeezed).toBe(0);
-    await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]); // once the robot is drawn
+    expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   });
 
 test('the tables of Servos show temperature, angle, voltage or timeouts, with the unit in the head', async ({ page, open, server }) => {

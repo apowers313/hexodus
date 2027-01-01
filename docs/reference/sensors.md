@@ -15,7 +15,7 @@ for programs and degrees on the page. "--" means: not there, and the last table 
 | Each servo: temperature, volts | Legs, Arm; the temperatures of all on Home | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
 | Lidar | Lidar, Drive | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
 | Camera: color, gray, depth, features | Camera, Drive | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
-| Wi-Fi: name, dBm, bars from 1 to 4 | bar, Home, Sensors | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
+| Wi-Fi: name, dBm, bars from 1 to 4 | bar, Home | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
 | Computer: temperature, load, memory, storage | Home, Computer | `GET computer` | `Robot.computer()` | `diagnostics`, `computer`, without storage | `get_meters` | -- |
 | All meters of computer, sensors and programs, for finding a fault | Computer | `GET meters` | `Robot.meters()` | `diagnostics`, `computer`: without card and network | `get_meters` | -- |
 | Gamepad of the kit. Shown, never obeyed | Sensors, while it is on | `state.gamepad` | -- | `joy` | -- | -- |
@@ -25,7 +25,7 @@ for programs and degrees on the page. "--" means: not there, and the last table 
 | What | Who uses it |
 |---|---|
 | Small display (OLED), line 1 | the safety program: what the robot does |
-| line 2 | name and address in turn. A text of yours: on the page under Sensors, `POST display`, or `Robot.display()` |
+| line 2 | name and address in turn. A text of yours: on the page under **Settings**, **Robot**, `POST display`, or `Robot.display()` |
 | line 3 | the control board itself: volts of the battery |
 | Buzzer | the safety program only: before it moves by itself, and when it needs somebody |
 | Button K1 on the control board | Stop. The page, `state.last_stop` and `control_state` tell that it was this button |

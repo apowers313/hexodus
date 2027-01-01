@@ -46,23 +46,28 @@ export function TempScale({
   of,
   limits: [first, most],
   names = ['Stops', 'Max'],
+  at: now,
 }: {
   of: string;
-  limits: readonly [first: number, most: number];
+  limits: readonly [first: number | undefined, most: number];
   /** what happens at the first limit and at the highest temperature */
   names?: readonly [string, string];
+  /** a ring stands there; without it the kind of part is named */
+  at?: number;
 }) {
-  const at = 100 * Math.max(0, (2 * first) / most - 1);
+  const place = (heat: number) => 100 * Math.max(0, Math.min(1, (2 * heat) / most - 1));
+  const at = place(first ?? most);
   return (
     <div className="tempscale" role="img" aria-label={`${of}: blue is ${most / 2} C or colder, red is ${most} C`}>
-      <b>{of}</b>
+      {now === undefined && <b>{of}</b>}
       <div style={{ background: `linear-gradient(to right, ${QUARTERS.map((k) => colorOf((most / 2) * (1 + k), most)).join(', ')})` }}>
         <i style={{ left: `${at}%` }} />
         <i style={{ left: '100%' }} />
+        {now !== undefined && <em style={{ left: `${place(now)}%` }} />}
       </div>
       <p style={{ gridTemplateColumns: `minmax(max-content, ${at}%) minmax(max-content, 1fr)` }}>
-        <span>{`${names[0]} ${first}`}</span>
-        <span>{`${names[1]} ${most} C`}</span>
+        {first !== undefined && <span>{`${names[0]} ${Math.round(first)}`}</span>}
+        <span>{`${names[1]} ${Math.round(most)} C`}</span>
       </p>
     </div>
   ); // prettier-ignore

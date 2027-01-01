@@ -8,9 +8,9 @@ const small = new FakeRobot(SMALL).info;
 
 it('lists what the robot has', () => {
   expect(entries(info).map((e) => `${e.sub ? '- ' : ''}${e.name}`)).toEqual([
-    'Home', 'Drive', 'Servos', 'Camera', '- Media', 'Lidar', 'Sensors', '- Computer', 'Logs', 'Settings',
+    'Home', 'Drive', 'Servos', 'Camera', '- Media', 'Lidar', 'Sensors', 'Logs', 'Settings',
   ]); // prettier-ignore
-  expect(entries(small).map((e) => e.name)).toEqual(['Home', 'Servos', 'Sensors', 'Computer', 'Logs', 'Settings']);
+  expect(entries(small).map((e) => e.name)).toEqual(['Home', 'Servos', 'Sensors', 'Logs', 'Settings']);
 });
 it.each([
   ['/legs', '/servos'],
@@ -32,8 +32,8 @@ it.each([
 it('gives the two screens of a pair the same two tabs', () => {
   const tabs = (path: string) => tabsOf(info, path).map((t) => t.name);
   for (const path of ['/camera', '/media', '/media/a.jpg']) expect(tabs(path)).toEqual(['Camera', 'Media']);
-  for (const path of ['/sensors', '/computer']) expect(tabs(path)).toEqual(['Sensors', 'Computer']);
-  for (const path of ['/', '/lidar', '/servos', '/sensors/other', '/nothing']) expect(tabs(path)).toEqual([]);
+  for (const path of ['/', '/lidar', '/servos', '/sensors', '/computer', '/sensors/other', '/nothing'])
+    expect(tabs(path)).toEqual([]);
 });
 it('takes another servo, picture or filter for no step', () => {
   expect(isStep('/servos/lf_hip', '/servos/gripper')).toBe(false);
