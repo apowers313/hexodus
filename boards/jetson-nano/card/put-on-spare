@@ -85,15 +85,13 @@ for file in /etc/ssh/ssh_host_* /etc/hostname /etc/hosts /etc/machine-id /etc/je
   keep "$file"
 done
 apart /home || keep /home/ubuntu
-# What gpu/get-parts fetched from NVIDIA. A system from the release page may not bring it.
-nvidia=
-if [ ! -e "$new/usr/lib/nvidia-l4t" ] && [ -e /usr/lib/nvidia-l4t ]; then
-  nvidia=1
-  for file in /usr/lib/nvidia-l4t /usr/lib/firmware/gm20b /opt/cuda /etc/ld.so.conf.d/{nvidia-l4t,cuda}.conf \
-    /etc/profile.d/cuda.sh /usr/share/doc/{nvidia-l4t,cuda}; do
-    keep "$file"
-  done
-fi
+# What gpu/get-parts fetched from NVIDIA, when the new system has none: one from the release page never has CUDA.
+nvidia=()
+[ -e "$new/usr/lib/nvidia-l4t" ] || [ ! -e /usr/lib/nvidia-l4t ] ||
+  nvidia+=(/usr/lib/{nvidia-l4t,firmware/gm20b} /etc/ld.so.conf.d/nvidia-l4t.conf /usr/share/doc/nvidia-l4t)
+[ -e "$new/opt/cuda" ] || [ ! -e /opt/cuda ] ||
+  nvidia+=(/opt/cuda /etc/ld.so.conf.d/cuda.conf /etc/profile.d/cuda.sh /usr/share/doc/cuda)
+for file in "${nvidia[@]}"; do keep "$file"; done
 state=$(here_as /var/lib/rospider was:/var/lib/rospider)
 for file in "$state"/*; do
   name=/var/lib/rospider/${file##*/}
@@ -119,7 +117,7 @@ left=$(
   if [ -e /etc/system-written ]; then
     places=(/etc /usr/local /opt /root /var/spool/cron /var/lib/systemd/linger)
     apart /home || places+=(/home)
-    find "${places[@]}" \( -path /root/.cache -o -path /home/ubuntu \) -prune -o \( -type f -o -type l \) \
+    find "${places[@]}" \( -path /root/.cache -o -path /home/ubuntu -o -path /etc/ld.so.cache \) -prune -o \( -type f -o -type l \) \
       -cnewer /etc/system-written -print 2> /dev/null || true # not every system has all of these folders
   else
     echo "changed system files (this system is too old to know which)"
@@ -164,7 +162,7 @@ for i in "${!mine[@]}"; do
   cp -aT "${mine[i]}" "$to${names[i]}"
 done
 echo "$about" > "$to/etc/rospider-host/system.json" # where this system is from
-[ ! "$nvidia" ] || ldconfig -r "$to"
+[ ! "${nvidia[*]}" ] || ldconfig -r "$to"
 [ -e /dev/disk/by-partlabel/robot-data ] || apart /data || [ ! -e "$to/etc/fstab" ] ||
   sed -i -E '/^(PARTLABEL=robot-|\/)data/d' "$to/etc/fstab"
 touch "$to/etc/system-written"

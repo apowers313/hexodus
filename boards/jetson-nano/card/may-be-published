@@ -2,8 +2,9 @@
 """card/may-be-published FOLDER: says what in a complete system must not go to others. Ends with 1 if there is anything.
 
 Run as administrator before a system is published: that cannot be undone. Looks for keys, passwords, networks and the
-identity of a computer or person, and for the files of NVIDIA that whoever wants them must fetch. One file of NVIDIA is
-always there, inside the kernel: the firmware for USB. It may go to others only with its license, so that must be there.
+identity of a computer or person, and for the files of NVIDIA that whoever wants them must fetch. Others of NVIDIA may go
+to others with their licenses, so those must be there: the libraries and the firmware of its driver, and inside the kernel
+the firmware for USB.
 """
 
 import sys
@@ -11,7 +12,9 @@ from pathlib import Path
 
 # No file may be here. Patterns below the folder of the system.
 NEVER = {
-    "NVIDIA's files": ["opt/cuda", "usr/lib/nvidia-l4t", "usr/lib/firmware/gm20b", "usr/lib/firmware/nvidia"],
+    "CUDA, or a program with a part of it": ["opt/cuda", "opt/rospider/compute/*cuda*"],
+    "NVIDIA's license forbids to pass it on": ["usr/lib/nvidia-l4t/libnvidia-rmapi-tegra*"],
+    "a file of NVIDIA that we do not know": ["usr/lib/firmware/nvidia"],
     "a key of SSH": ["etc/ssh/ssh_host_*", "etc/ssh/rospider/*", "root/.ssh/*", "home/*/.ssh/*"],
     "a network": ["etc/netplan/*", "etc/wpa_supplicant/*.conf", "etc/NetworkManager/system-connections/*"],
     "a secret of the robot": ["etc/rospider/secrets/**/*", "etc/rospider-host/setup/*.toml", "var/lib/rospider-host/*.json"],
@@ -20,6 +23,29 @@ NEVER = {
 }  # fmt: skip
 GPL, NVIDIA = "GNU GENERAL PUBLIC LICENSE", "License For Customer Use of NVIDIA Software"
 LICENSES = {"linux-nano": [GPL, NVIDIA], "nvgpu-nano": [GPL]}
+# The sentence that lets us pass the driver on. When a newer agreement has another one, somebody must read it.
+DRIVER = (
+    "Distribute the SOFTWARE provided for use with operating systems distributed under the terms of an OSI-approved open"
+    " source license"
+)
+# Which files of NVIDIA need which text below usr/share/doc/nvidia-l4t.
+OF_NVIDIA = [
+    ("usr/lib/nvidia-l4t/*", "copyright.core", DRIVER),
+    ("usr/lib/nvidia-l4t/*", "copyright.cuda", DRIVER),
+    ("usr/lib/firmware/gm20b/*", "copyright.firmware", DRIVER),
+    ("usr/lib/nvidia-l4t/libsensors*", "LICENSE.tegra_sensors", "Apache License"),
+    ("usr/lib/nvidia-l4t/libnvdla*", "LICENSE.nvdla", "Apache License"),
+]
+
+
+def missing(file: Path, text: str) -> list[str]:
+    there = " ".join(file.read_text(encoding="utf-8").split()) if file.exists() else ""
+    return [] if text in there else [f"{file}: this license is missing: {text}"]
+
+
+def nvidia(root: Path) -> list[str]:
+    licenses = root / "usr/share/doc/nvidia-l4t"
+    return [line for files, name, text in OF_NVIDIA if any(root.glob(files)) for line in missing(licenses / name, text)]
 
 
 def found(root: Path) -> list[str]:
@@ -33,9 +59,9 @@ def found(root: Path) -> list[str]:
         if not (file.name == "setup.toml" and file.read_bytes() == template)
     ]
     for package, texts in LICENSES.items():
-        file = root / "usr/share/doc" / package / "copyright"
-        there = file.read_text() if file.exists() else ""
-        wrong += [f"{file}: this license is missing: {text}" for text in texts if text not in there]
+        for text in texts:
+            wrong += missing(root / "usr/share/doc" / package / "copyright", text)
+    wrong += nvidia(root)
     for line in (root / "etc/shadow").read_text().splitlines():
         name, password = line.split(":")[:2]
         if not password.startswith(("!", "*")):  # an empty one lets everybody in

@@ -1,4 +1,4 @@
-# What NVIDIA offers for download and this project may not pass on. Checksums as published by NVIDIA for CUDA 12.9.2;
+# What NVIDIA offers for download. Of this only the three packages nvidia-l4t may be passed on, as gpu/get-parts says. Checksums as published by NVIDIA for CUDA 12.9.2;
 # those of the three driver packages were taken when they were first used.
 # checksum (SHA-256)  address
 32d697687db9766b90c021655dc49e62558e7c843a52867c85733c346af283e1  https://repo.download.nvidia.com/jetson/t234/pool/main/n/nvidia-l4t-core/nvidia-l4t-core_36.4.7-20250918154033_arm64.deb

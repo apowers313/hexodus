@@ -349,7 +349,8 @@ def side_load(_: Marks) -> None:
 def spare(marks: Marks) -> None:
     """Writes this system to the other partition, starts it on trial, and waits until it is the good one."""
     if running_system() == "system-a":
-        # A packed system from the release page; tests/host tries a folder. It has nothing of NVIDIA, and this one has.
+        # A packed system from the release page; tests/host tries a folder. This one has nothing
+        # of NVIDIA in it, and the robot has.
         program, listed = "/power/jetson-nano/card/put-on-spare", Path("/power/packed/hexodus-system-jetson-nano.list")
         Path("/usr/lib/nvidia-l4t").mkdir()
         Path("/usr/lib/nvidia-l4t/library").write_text("fetched by the owner\n")

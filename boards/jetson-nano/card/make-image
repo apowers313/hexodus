@@ -2,7 +2,7 @@
 # card/make-image [SIZE]: makes the image of a whole new card from build/jetson-nano/system, as a file,
 # build/jetson-nano/card.img. It writes to no card. SIZE: default 29G, for a card of 32 GB.
 # Needs systemd-repart 257 or later, e2fsprogs, dosfstools, mtools, and the administrator, so that owners stay right.
-# It holds what the system holds: with NVIDIA's files it is for your own robot, do not pass it on.
+# It holds what the system holds: with CUDA it is for your own robot, do not pass it on.
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
 size=${1:-29G}
@@ -14,11 +14,11 @@ mkdir "$source/setup" "$source/system"
 cp "$here/../../host/setup.toml" "$source/setup/"
 mount --bind "$work/system" "$source/system"
 trap 'umount "$source/system"' EXIT
-# The kernel in the Nano's built-in memory does not know this feature, and refuses a file system that was open for writing
-# when the power was cut.
 # Otherwise every file of the new card counts as changed since the system was written, and put-on-spare would list it.
 SOURCE_DATE_EPOCH=$(stat -c %Y "$work/system/etc/system-written")
 export SOURCE_DATE_EPOCH
+# The kernel in the Nano's built-in memory does not know this feature, and refuses a file system that was open for writing
+# when the power was cut.
 export SYSTEMD_REPART_MKFS_OPTIONS_EXT4='-O ^orphan_file'
 systemd-repart --definitions "$here/card/repart.d" --copy-source "$source" --empty=create --size="$size" --offline=yes \
   --dry-run=no "$source/card.img"

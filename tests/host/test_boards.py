@@ -1,5 +1,7 @@
 """What the scripts for boards and releases promise and can be tested without a board."""
 
+import gzip
+import hashlib
 import importlib.util
 import json
 import os
@@ -11,6 +13,7 @@ import sys
 import tempfile
 import tomllib
 from collections.abc import Iterator
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from types import ModuleType
 
@@ -25,7 +28,8 @@ NANO = TREE / "boards/jetson-nano"
 
 
 def load(path: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(Path(path).stem, TREE / path)
+    loader = SourceFileLoader(Path(path).stem, str(TREE / path))  # a program has no ".py"
+    spec = importlib.util.spec_from_loader(loader.name, loader)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -218,8 +222,9 @@ def test_only_the_signing_jobs_can_ask_for_a_signature_and_they_build_nothing() 
 
 def test_the_system_is_looked_through_before_it_is_packed_for_others() -> None:
     steps = jobs_of_the_release()["system"]
-    order = [steps.index(word) for word in ("card/build-system", "card/may-be-published", "card/pack-system")]
-    assert order == sorted(order) and "--without-nvidia" in steps
+    words = ("gpu/get-parts --to-publish\n", "card/build-system", "card/may-be-published", "card/pack-system")
+    order = [steps.index(word) for word in words]
+    assert order == sorted(order)
 
 
 def test_the_files_of_the_system_arrive_where_github_takes_them(tmp_path: Path) -> None:
@@ -256,16 +261,88 @@ chmod 755 "{made}"; "$@"; code=$?; chmod 555 "{made}"; exit $code
     }
 
 
-def test_the_system_is_made_at_github_only_after_the_owner_has_said_yes_to_the_file_of_nvidia_in_it() -> None:
+def test_the_system_is_made_at_github_only_after_the_owner_has_said_yes_to_the_files_of_nvidia_in_it() -> None:
     """Without that the release for the robots is drafted alone."""
     jobs = jobs_of_the_release()
-    assert "if: vars.NVIDIA_USB_FIRMWARE == 'yes'\n" in jobs["kernel"]
+    assert "if: vars.NVIDIA_FILES == 'yes'\n" in jobs["kernel"]
     assert (
         "needs.kernel.result == 'success'" in jobs["system"]
         and "needs.system.result == 'success'" in jobs["sign-system"]
     )
     assert "needs.sign.result == 'success'" in jobs["draft"]
-    assert "(needs.sign-system.result == 'success' || vars.NVIDIA_USB_FIRMWARE != 'yes')" in jobs["draft"]
+    assert "(needs.sign-system.result == 'success' || vars.NVIDIA_FILES != 'yes')" in jobs["draft"]
+
+
+DRIVER = """NVIDIA Driver License Agreement
+d. Distribute the SOFTWARE provided for use with operating systems distributed
+under the terms of an OSI-approved open source license as listed by the Open
+"""
+
+
+def parts_of_nvidia(folder: Path, *words: str) -> Path:
+    """What gpu/get-parts makes, from small packages with the names of the real ones."""
+    nano, work = folder / "nano", folder / "work"
+    shutil.copytree(NANO / "gpu", nano / "gpu")
+    for file in ("common.sh", "versions.env"):
+        shutil.copy(NANO / file, nano)
+    libraries = ("libnvos.so", "libnvidia-rmapi-tegra.so.540.4.0", "libnvdla_runtime.so")
+    firmware = re.findall(r"\w+\.bin", (NANO / "gpu/get-parts").read_text())
+    contents = {
+        "core": [f"usr/lib/aarch64-linux-gnu/nvidia/{name}" for name in libraries],
+        "cuda": ["usr/lib/aarch64-linux-gnu/nvidia/libcuda.so.1.1"],
+        "firmware": [f"lib/firmware/gm20b/{name}" for name in firmware],
+    }
+    (work / "downloads").mkdir(parents=True)
+    listed = []
+    for part, files in contents.items():
+        tree, documents = folder / part, f"usr/share/doc/nvidia-l4t-{part}"
+        for name in (*files, f"{documents}/copyright", "DEBIAN/control"):
+            (tree / name).parent.mkdir(parents=True, exist_ok=True)
+            (tree / name).write_text(DRIVER)
+        (tree / "DEBIAN/control").write_text(
+            f"Package: nvidia-l4t-{part}\nVersion: 1\nArchitecture: arm64\nMaintainer: x\nDescription: x\n"
+        )
+        (tree / "usr/share/doc/nvidia-tegra").mkdir()
+        (tree / "usr/share/doc/nvidia-tegra/LICENSE.tegra_sensors").write_text("libsensors_hal.nvs.so: Apache License")
+        with gzip.open(tree / "usr/share/doc/nvidia-tegra/LICENSE.nvdla.gz", "wt") as text:
+            text.write("libnvdla_runtime.so: Apache License")
+        package = work / f"downloads/nvidia-l4t-{part}_1_arm64.deb"
+        subprocess.run(["dpkg-deb", "--root-owner-group", "-b", tree, package], check=True, capture_output=True)
+        listed.append(f"{hashlib.sha256(package.read_bytes()).hexdigest()}  https://nowhere.invalid/{package.name}\n")
+    listed.append(f"{'0' * 64}  https://nowhere.invalid/cuda_nvcc-linux-sbsa-1-archive.tar.xz\n")
+    (nano / "gpu/parts.txt").write_text("".join(listed))
+    environment = os.environ | {"NANO_WORK": str(work)}
+    done = subprocess.run([nano / "gpu/get-parts", *words], env=environment, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return work / "gpu-root"
+
+
+def test_of_nvidia_only_what_its_license_lets_us_pass_on_is_published_and_only_with_that_license(
+    tmp_path: Path,
+) -> None:
+    root = parts_of_nvidia(tmp_path, "--to-publish")
+    there = {file.name for file in (root / "usr/lib").rglob("*") if file.is_file()}
+    assert {"libcuda.so.1.1", "libnvos.so", "libnvdla_runtime.so", "fecs.bin"} <= there
+    assert "libnvidia-rmapi-tegra.so.540.4.0" not in there and not (root / "opt").exists()
+    look = load("boards/jetson-nano/card/may-be-published")
+    assert look.nvidia(root) == []
+    licenses = root / "usr/share/doc/nvidia-l4t"
+    assert {file.name for file in licenses.iterdir()} == {
+        *("copyright.core", "copyright.cuda", "copyright.firmware", "LICENSE.nvdla", "LICENSE.tegra_sensors")
+    }
+    for file in licenses.iterdir():
+        if file.name == "LICENSE.tegra_sensors":  # of none of the files here
+            continue
+        text = file.read_text()
+        file.write_text("Ask NVIDIA.")
+        assert any(str(file) in line for line in look.nvidia(root)), file
+        file.unlink()
+        assert any(str(file) in line for line in look.nvidia(root)), file
+        file.write_text(text)
+    (root / "usr/lib/nvidia-l4t/libsensors_hal.nvs.so").touch()
+    assert look.nvidia(root) == []
+    (licenses / "LICENSE.tegra_sensors").unlink()
+    assert len(look.nvidia(root)) == 1
 
 
 def test_what_must_not_be_published_is_found(tmp_path: Path) -> None:
@@ -292,7 +369,9 @@ def test_what_must_not_be_published_is_found(tmp_path: Path) -> None:
         "etc/netplan/60-rospider-wifi.yaml": "{}",
         "home/ubuntu/.ssh/authorized_keys": "key",
         "opt/cuda/bin/nvcc": "nvcc",
-        "usr/lib/firmware/gm20b/fecs.bin": "firmware",
+        "usr/lib/firmware/gm20b/fecs.bin": "firmware",  # its license is missing
+        "usr/lib/nvidia-l4t/libnvidia-rmapi-tegra.so.540.4.0": "not even with one",
+        "opt/rospider/compute/librospider_compute_cuda.so": "has a part of CUDA in it",
         "usr/lib/firmware/nvidia/tegra210/xusb.bin": "firmware",
         "usr/share/doc/linux-nano/copyright": "GNU GENERAL PUBLIC LICENSE\n",  # the one of NVIDIA is missing
     }
@@ -300,9 +379,12 @@ def test_what_must_not_be_published_is_found(tmp_path: Path) -> None:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text)
     done = subprocess.run([look, tmp_path], capture_output=True, text=True)
-    assert done.returncode == 1 and len(done.stdout.splitlines()) == len(bad), done.stdout
+    licenses_of_the_libraries = 2
+    assert done.returncode == 1, done.stdout
+    assert len(done.stdout.splitlines()) == len(bad) + licenses_of_the_libraries, done.stdout
     for name in bad:
-        assert str(tmp_path / "/".join(name.split("/")[:2])) in done.stdout, name
+        named = "usr/share/doc/nvidia-l4t/copyright.firmware" if "gm20b" in name else "/".join(name.split("/")[:2])
+        assert str(tmp_path / named) in done.stdout, name
     (tmp_path / "usr/share/doc/nvgpu-nano/copyright").unlink()
     done = subprocess.run([look, tmp_path], capture_output=True, text=True)
     assert f"{tmp_path}/usr/share/doc/nvgpu-nano/copyright: " in done.stdout
@@ -698,7 +780,7 @@ CHANGED = """
     done
     ln -sf /usr/share/zoneinfo/Europe/Berlin /etc/localtime
     ln -s /etc/systemd/system/mine.service /etc/systemd/system/multi-user.target.wants/
-    ln -s /nowhere /etc/same
+    ln -s /nowhere /etc/same; echo x > /etc/ld.so.cache
 """
 
 
@@ -725,7 +807,7 @@ def test_before_anything_is_written_it_says_what_will_not_be_carried_over(card: 
         "/home/second/letter.txt",
     ):
         assert what in told, done.stdout + done.stderr
-    for what in ("base", "mine.py", "/etc/same", "/root/.cache", "/home/ubuntu"):
+    for what in ("base", "mine.py", "/etc/same", "/etc/ld.so.cache", "/root/.cache", "/home/ubuntu"):
         assert what not in told
 
 
@@ -735,6 +817,31 @@ def test_on_a_card_without_that_partition_the_new_system_does_not_look_for_it(ca
     assert done.returncode == 0, done.stderr
     assert (card / "spare/etc/fstab").read_text() == "/dev/root / ext4\n"
     assert (card / "spare/srv/mine.py").read_text() == "robot\n"
+
+
+@pytest.mark.parametrize("brought", ["", "driver", "driver and CUDA"])
+def test_files_of_nvidia_come_along_when_the_new_system_has_none(card: Path, brought: str) -> None:
+    """One from the release page has the driver, and never CUDA, which the owner has fetched."""
+    system = card / "work/system"
+    places = {"driver": "usr/lib/nvidia-l4t", "CUDA": "opt/cuda"}
+    for name, place in places.items():
+        if name in brought:
+            (system / place).mkdir(parents=True)
+            (system / place / "from").write_text("new\n")
+    (system / "etc/ld.so.conf.d").mkdir()
+    here = """for at in /usr/lib /opt /etc/ld.so.conf.d; do
+          mkdir -p $CARD/over$at $CARD/work$at
+          /usr/bin/mount -t overlay overlay -o lowerdir=$at,upperdir=$CARD/over$at,workdir=$CARD/work$at $at
+        done
+        for at in /usr/lib/nvidia-l4t /opt/cuda; do mkdir -p $at; echo fetched > $at/from; done
+        echo /opt/cuda/lib64 > /etc/ld.so.conf.d/cuda.conf"""
+    done = put_on_spare(card, here)
+    assert done.returncode == 0, done.stderr
+    for name, place in places.items():
+        assert (card / "spare" / place / "from").read_text() == ("new\n" if name in brought else "fetched\n")
+    assert (card / "spare/etc/ld.so.conf.d/cuda.conf").exists() == ("CUDA" not in brought)
+    assert (card / "spare/etc/ld.so.cache").exists() == ("CUDA" not in brought)
+    assert "/opt/cuda" not in done.stdout
 
 
 def test_a_release_is_built_with_the_tools_of_the_build_only(tmp_path: Path) -> None:

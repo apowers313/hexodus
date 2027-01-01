@@ -7,7 +7,7 @@
 | Kernel 7.3.11, GPU driver, starter, two systems, way back | Run on the robot |
 | Release, from `deploy/build-release` | Built on the robot in 22 minutes, 189 MB |
 | Whole system, from `card/build-system` and `card/put-on-spare` | Built on the robot in 6 minutes, written in 1.5. All programs run 25 s after the start. `tests/board/check.py`: all good |
-| System for the release page: `--without-nvidia`, `card/pack-system`, `card/put-on-spare FILE.list` | Built without NVIDIA's files for the GPU, looked through, packed and made into a card image on an emulated arm64 computer: 204 MB packed, 184 MB for the image. In the tests with power cuts a signed one was written and started. Never built at GitHub, never started on a Nano |
+| System for the release page: `gpu/get-parts --to-publish`, `card/pack-system`, `card/put-on-spare FILE.list` | Built without NVIDIA's files for the GPU, looked through, packed and made into a card image on an emulated arm64 computer: 204 MB packed, 184 MB for the image. Not built again since NVIDIA's driver is in it, 50 MB, packed about 6, and since the card has `robot-data`. In the tests with power cuts a signed one was written and started. Never built at GitHub, never started on a Nano |
 | Whole new card from `card/make-image` | The partitions were made in a file on an x86 computer, with smaller sizes, and an emulated computer starts from them, also when `robot-data` is unreadable. No card was made |
 | New starter, `starter/init`, which takes the other system when one cannot be read | Tried in a test on a computer. An earlier version, without that, is in use |
 | Check of the file system at every start, SSH keys after a first start that was cut off | Tried with this kernel in an emulated computer. Not on the robot |
@@ -46,7 +46,7 @@ sudo boards/jetson-nano/card/build-system --power lipo-3s --release build/releas
 
 `versions.env`, `gpu/parts.txt` and the date in `card/mkosi.sandbox/` name everything that comes from outside, with checksums. The same files give the same packages.
 
-**Do not pass the result on.** NVIDIA's files in it are for whoever downloaded them. With `--without-nvidia` they stay out, and `gpu/get-parts` is not needed: so GitHub builds the system for the release page. One file of NVIDIA is in every system: the firmware for USB, inside the kernel. It may be passed on unchanged and with its license, which lies in `/usr/share/doc/linux-nano/copyright`. `sudo boards/jetson-nano/card/may-be-published build/jetson-nano/system` looks for what else must not go to others.
+**Do not pass the result on.** CUDA in it is for whoever downloaded it. With `gpu/get-parts --to-publish` it stays out: so GitHub builds the system for the release page. `sudo boards/jetson-nano/card/may-be-published build/jetson-nano/system` looks for what must not go to others, and for the [licenses](#licenses) of what may.
 
 ## A new card from nothing
 
@@ -88,7 +88,7 @@ For the first, download the three files of `hexodus-system` from the release pag
 
 It works only while the running system is the good one, because it erases the other. A minute after a healthy start that is so, at most ten when the network is late; `journalctl -u mark-good` tells it. Before it writes anything it lists what will not be carried over: packages that you installed, files that you made or changed in `/etc`, `/usr/local`, `/opt` and `/root`, what you told cron to do, units that you switched on or off, and, on a card without the partition `robot-data`, the recordings and the home folders of other accounts than `ubuntu`. It does not look at the rest of `/var`, where programs keep their data. On a terminal it then asks whether to go on. They stay on the old partition until the next new system is written over it.
 
-It writes to the partition that is not running, and copies network, keys, settings, releases and calibration. Without the partition `robot-data` it also copies `/home/ubuntu`, `/srv`, and the pictures and videos under **Media**; a picture that you take after this step stays behind. NVIDIA's files and CUDA come along too when the new system has none. When there is no room for all, it says so and changes nothing. The new system is tried once. If it is healthy after a minute, it becomes the good one. Otherwise the next start uses the old one, also when you switched the robot off before that minute was over. If it hangs longer than five minutes, switch the robot off and on.
+It writes to the partition that is not running, and copies network, keys, settings, releases and calibration. Without the partition `robot-data` it also copies `/home/ubuntu`, `/srv`, and the pictures and videos under **Media**; a picture that you take after this step stays behind. CUDA comes along too when the new system has none, and so do the files of NVIDIA's driver. When there is no room for all, it says so and changes nothing. The new system is tried once. If it is healthy after a minute, it becomes the good one. Otherwise the next start uses the old one, also when you switched the robot off before that minute was over. If it hangs longer than five minutes, switch the robot off and on.
 
 To choose by hand, in one go. **Never switch the robot off while `/mnt/rescue` is mounted**: the old kernel in the Nano's built-in memory may then refuse the card.
 
@@ -106,15 +106,15 @@ sudo boards/jetson-nano/gpu/build-compute
 
 ## The graphics processor, with a system from the release page
 
-Such a system has none of NVIDIA's files for the GPU. The camera works, and the ordinary processor computes the features, which takes longer. To use the GPU, fetch the files yourself, on the robot, in a copy of this repository. You accept NVIDIA's license terms:
+Such a system has NVIDIA's driver, but not CUDA, and so not our GPU part either. The camera works, and the ordinary processor computes the features, which takes longer. To use the GPU, fetch CUDA yourself, on the robot, in a copy of this repository. You accept NVIDIA's license terms:
 
 ```sh
 boards/jetson-nano/gpu/get-parts
-sudo cp -r --preserve=mode,links build/jetson-nano/gpu-root/. /
+sudo cp -r --preserve=mode,links build/jetson-nano/gpu-root/opt build/jetson-nano/gpu-root/etc /
 sudo ldconfig
 ```
 
-Then start the robot again, and compile our GPU part as above. A newer system that `put-on-spare` writes keeps them. Nobody has tried this on a robot.
+Then compile our GPU part as above. A newer system that `put-on-spare` writes keeps both. Nobody has tried this on a robot.
 
 ## A newer kernel
 
@@ -122,6 +122,14 @@ See [kernel/patches/README.md](kernel/patches/README.md). Raise `KERNEL_REVISION
 
 ## Licenses
 
-The kernel, its patches and NVIDIA's kernel driver are under the GPL, version 2 ([kernel/COPYING](kernel/COPYING)). The firmware for USB inside the kernel is under [NVIDIA's own license](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/LICENSES/LICENCE.nvidia?h=20261224). The voltage watcher `power-limit` is from another project under the MIT license; its text lies beside it.
+The kernel, its patches and NVIDIA's kernel driver are under the GPL, version 2 ([kernel/COPYING](kernel/COPYING)). The firmware for USB inside the kernel is under [NVIDIA's license for customers](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/LICENSES/LICENCE.nvidia?h=20261224). It may be passed on unchanged and with this text, which lies in `/usr/share/doc/linux-nano/copyright`. The voltage watcher `power-limit` is from another project under the MIT license; its text lies beside it.
+
+What `gpu/get-parts` fetches from NVIDIA has other terms. Its texts lie in `/usr/share/doc/nvidia-l4t` and `/usr/share/doc/cuda`:
+
+| Files | May they be on the release page? |
+|---|---|
+| Libraries and firmware of the driver, from the packages `nvidia-l4t-core`, `-cuda` and `-firmware` | Yes. The NVIDIA Driver License Agreement lets everybody "distribute the SOFTWARE provided for use with operating systems distributed under the terms of an OSI-approved open source license", unchanged, when each recipient gets the agreement. Parts of others in `libsensors*` and `libnvdla_runtime.so` are under the Apache License |
+| `libnvidia-rmapi-tegra.so` of the same package | No. Its own license: "Any use, reproduction, disclosure or distribution of this material and related documentation without an express license agreement from NVIDIA CORPORATION or its affiliates is strictly prohibited." No other library names it, so no system has it |
+| CUDA | No. Its license says of tools like the compiler: "Unless a developer tool is identified in this Agreement as distributable, it is delivered for your internal use only." |
 
 Two more files come unchanged from <https://github.com/Kristianaaron/jetson-nano-omarchy>, commit `e85759ed3d3f35b04bbe0731fe849176ca3e5e4f`, under the MIT license ([its text](gpu/LICENSE.jetson-nano-omarchy)): `gpu/glibc-2.41-math-noexcept.patch`, which lets CUDA 12.6 compile with a new C library, and `kernel/gpu-patches/0001-nvgpu-gm20b-register-the-GPC-clock-without-a-device.patch`. What the second one becomes part of, NVIDIA's kernel driver, is under the GPL.

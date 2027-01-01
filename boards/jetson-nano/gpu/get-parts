@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# gpu/get-parts: downloads NVIDIA's GPU libraries, firmware and CUDA 12.9 from NVIDIA, checks each, and lays them out as
-# they go onto the card, in build/jetson-nano/gpu-root. NVIDIA's files are for whoever downloads them: do not pass the
-# result on, and no card image that holds it. By running this you accept NVIDIA's license terms.
+# gpu/get-parts [--to-publish]: downloads NVIDIA's GPU libraries, firmware and CUDA 12.9 from NVIDIA, checks each, and
+# lays them out as they go onto the card, in build/jetson-nano/gpu-root. CUDA is for whoever downloads it: do not pass it
+# on, and no card image that holds it. --to-publish leaves it out. What remains may go to others unchanged and with its
+# licenses, which are put beside it. By running this you accept NVIDIA's license terms.
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
+case $* in
+  "") published= wanted='^[^#]' ;;
+  --to-publish) published=1 wanted=/nvidia-l4t- ;;
+  *) sed -n '2,5s/^# //p' "$0" >&2; exit 2 ;;
+esac
 get() { fetch "$2" "$1" > /dev/null; }
-while read -r sum address; do get "$sum" "$address" & done < <(grep -v '^#' "$here/gpu/parts.txt")
+while read -r sum address; do get "$sum" "$address" & done < <(grep "$wanted" "$here/gpu/parts.txt")
 for job in $(jobs -p); do wait "$job"; done
 
 parts=$(mktemp -d "$work/gpu-parts-XXXXXX")
@@ -22,6 +28,13 @@ for part in core cuda firmware; do
   [ ! -e "$parts/$part/usr/share/doc/nvidia-l4t-$part/copyright" ] ||
     cp "$parts/$part/usr/share/doc/nvidia-l4t-$part/copyright" "$root/usr/share/doc/nvidia-l4t/copyright.$part"
 done
+# Left out: no other library names this one, and its own license says: "Any use, reproduction, disclosure or distribution
+# of this material and related documentation without an express license agreement from NVIDIA CORPORATION or its
+# affiliates is strictly prohibited."
+rm "$libraries"/libnvidia-rmapi-tegra.so.*
+# Some libraries have parts of others in them, with licenses of their own. NVIDIA packs the second with the firmware.
+cp "$parts/core/usr/share/doc/nvidia-tegra/LICENSE.tegra_sensors" "$root/usr/share/doc/nvidia-l4t/"
+gzip -dc "$parts/firmware/usr/share/doc/nvidia-tegra/LICENSE.nvdla.gz" > "$root/usr/share/doc/nvidia-l4t/LICENSE.nvdla"
 echo /usr/lib/nvidia-l4t > "$root/etc/ld.so.conf.d/nvidia-l4t.conf"
 for name in NETB_img.bin fecs.bin fecs_sig.bin gpccs.bin gpmu_ucode.bin gpmu_ucode_desc.bin gpmu_ucode_image.bin \
   gpu2cde.bin nv_acr_ucode_prod.bin pmu_bl.bin pmu_sig.bin; do
@@ -33,27 +46,29 @@ for name in NETB_img.bin fecs.bin fecs_sig.bin gpccs.bin gpmu_ucode.bin gpmu_uco
   install -m644 "$file" "$root/usr/lib/firmware/gm20b/$name"
 done
 
-# CUDA in NVIDIA's own layout. Its math libraries hold no code for the Nano's GPU and are left out.
-cuda=$root/opt/cuda
-target=$cuda/targets/sbsa-linux
-mkdir -p "$cuda/bin" "$target/include" "$target/lib" "$root/usr/share/doc/cuda" "$root/etc/profile.d"
-for archive in "$D"/*-linux-sbsa-*-archive.tar.xz; do tar -xJf "$archive" -C "$parts" & done
-wait
-patch -s -d "$parts"/cuda_nvcc-*-archive -Np1 -i "$here/gpu/glibc-2.41-math-noexcept.patch"
-for part in "$parts"/*-archive; do
-  [ ! -d "$part/bin" ] || cp -a "$part/bin/." "$cuda/bin/"
-  [ ! -d "$part/nvvm" ] || cp -a "$part/nvvm" "$cuda/"
-  [ ! -d "$part/include" ] || cp -a "$part/include/." "$target/include/"
-  case ${part##*/} in libcurand*) continue ;; esac # of this one only the headers are of use
-  [ ! -d "$part/lib" ] || cp -a "$part/lib/." "$target/lib/"
-done
-ln -s targets/sbsa-linux/include "$cuda/include"
-ln -s targets/sbsa-linux/lib "$cuda/lib64"
-cp "$parts"/cuda_cudart-*-archive/LICENSE "$root/usr/share/doc/cuda/"
-printf '%s\n' /opt/cuda/lib64 /opt/cuda/nvvm/lib64 > "$root/etc/ld.so.conf.d/cuda.conf"
-# CUDA 12.9 takes GCC 6 to 14; Ubuntu 26.04 brings 15.
-printf '%s\n' 'export CUDA_PATH=/opt/cuda' 'export PATH="$PATH:/opt/cuda/bin"' 'export NVCC_CCBIN=/usr/bin/g++-14' \
-  > "$root/etc/profile.d/cuda.sh"
+if [ ! "$published" ]; then
+  # CUDA in NVIDIA's own layout. Its math libraries hold no code for the Nano's GPU and are left out.
+  cuda=$root/opt/cuda
+  target=$cuda/targets/sbsa-linux
+  mkdir -p "$cuda/bin" "$target/include" "$target/lib" "$root/usr/share/doc/cuda" "$root/etc/profile.d"
+  for archive in "$D"/*-linux-sbsa-*-archive.tar.xz; do tar -xJf "$archive" -C "$parts" & done
+  wait
+  patch -s -d "$parts"/cuda_nvcc-*-archive -Np1 -i "$here/gpu/glibc-2.41-math-noexcept.patch"
+  for part in "$parts"/*-archive; do
+    [ ! -d "$part/bin" ] || cp -a "$part/bin/." "$cuda/bin/"
+    [ ! -d "$part/nvvm" ] || cp -a "$part/nvvm" "$cuda/"
+    [ ! -d "$part/include" ] || cp -a "$part/include/." "$target/include/"
+    case ${part##*/} in libcurand*) continue ;; esac # of this one only the headers are of use
+    [ ! -d "$part/lib" ] || cp -a "$part/lib/." "$target/lib/"
+  done
+  ln -s targets/sbsa-linux/include "$cuda/include"
+  ln -s targets/sbsa-linux/lib "$cuda/lib64"
+  cp "$parts"/cuda_cudart-*-archive/LICENSE "$root/usr/share/doc/cuda/"
+  printf '%s\n' /opt/cuda/lib64 /opt/cuda/nvvm/lib64 > "$root/etc/ld.so.conf.d/cuda.conf"
+  # CUDA 12.9 takes GCC 6 to 14; Ubuntu 26.04 brings 15.
+  printf '%s\n' 'export CUDA_PATH=/opt/cuda' 'export PATH="$PATH:/opt/cuda/bin"' 'export NVCC_CCBIN=/usr/bin/g++-14' \
+    > "$root/etc/profile.d/cuda.sh"
+fi
 chmod -R u+w,go-w "$root" "$parts"
 rm -rf "${parts:?}" "${work:?}/gpu-root"
 mv "$root" "$work/gpu-root"

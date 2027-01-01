@@ -11,13 +11,13 @@ For maintainers. A release is one file for each type of computer, with a signed 
 - Settings, Actions, General: allow only actions of GitHub, and only when they are named by commit; the token of a workflow may read only; approval for every pull request from outside. Add no computer of your own as a runner.
 - Sign in to GitHub with a passkey. Whoever has this login can publish software that every robot accepts.
 - Never rename the repository again. Robots look for releases under its name.
-- **Decide on one file of NVIDIA.** The kernel of the Nano has NVIDIA's firmware for USB inside; without it the robot has no USB. As we read its license, it may be passed on unchanged, for an open operating system and with the text of the license, which the system has. Files that GitHub keeps from a run can be downloaded by others too, also from a trial. So GitHub builds neither kernel nor system until you say yes: Settings, Secrets and variables, Actions, Variables, New repository variable, `NVIDIA_USB_FIRMWARE` with the value `yes`. Without it there is a release for the robots, and no system and no card image.
+- **Say yes to NVIDIA's files in the system.** They are the firmware for USB inside the kernel of the Nano, without which the robot has no USB, and the libraries and firmware of the driver for the graphics processor. As we read [their licenses](../../boards/jetson-nano/README.md#licenses), all may be passed on unchanged, for an open operating system and with the texts of the licenses, which the system has. The owner decided on 2026-12-31 that the driver's libraries are in the public system; the two kinds of firmware were not named then. Files that GitHub keeps from a run can be downloaded by others too, also from a trial. So GitHub builds neither kernel nor system until one variable says yes to all of them: Settings, Secrets and variables, Actions, Variables, New repository variable, `NVIDIA_FILES` with the value `yes`. Without it there is a release for the robots, and no system and no card image.
 
 ## Once, before the first release: try the signature
 
 Nobody can have a signature of GitHub for a test. So GitHub signs once what is no release, and the small results stay in the tests. It costs about three hours of waiting. **The signatures stay in Sigstore's public log for good**, with the name of the repository and of the branch.
 
-1. The variable `NVIDIA_USB_FIRMWARE` of above must be `yes`, or there is no system to sign. The branch `main` must have `.github/workflows/release.yml`, or GitHub offers no button for it. Push what you want to try as the branch `trial-signature`. The test rule names this branch.
+1. The variable `NVIDIA_FILES` of above must be `yes`, or there is no system to sign. The branch `main` must have `.github/workflows/release.yml`, or GitHub offers no button for it. Push what you want to try as the branch `trial-signature`. The test rule names this branch.
 2. Start it, and wait for its end:
 
    ```text
@@ -82,7 +82,7 @@ The draft has for each board the files that end in `.squashfs`, `.list`, `.list.
 
 For the Nano there are also `hexodus-system-...`, for [the spare partition](../../boards/jetson-nano/README.md#a-newer-system-on-the-running-robot); `hexodus-card-...img.xz`, which you check [as its owner will](jetson-nano.md#a-card-from-the-release-page) and start once; and `source-...`, the sources of kernel and graphics driver. The GPL asks for these: leave them there as long as the system.
 
-**Of NVIDIA only the firmware for USB may be in it**, inside the kernel and with its license, until the owner of the project has decided about the others. `card/may-be-published` stops the build when it finds one of the others, or when that license is missing.
+**Of NVIDIA only what its licenses let us pass on may be in it**, each with its license: the firmware for USB, and the libraries and firmware of the driver. `card/may-be-published` stops the build when one of these texts is missing, or when it finds CUDA. A newer driver can come with other terms: then it stops too, and somebody has to read them.
 
 Then press **Publish**. This cannot be undone. The robots ask that page for the newest release. Publish the Python packages that `tools/wheels` makes in `dist/`.
 

@@ -25,4 +25,4 @@ A Dockerfile describes programs in a container. It says nothing about kernel, pa
 
 ## Consequences
 
-The robot can build its own next system in a few minutes. Whoever builds needs NVIDIA's files, which may not be passed on, so finished images are not published (since record 0025 one without these files can be). If NVIDIA or Ubuntu's dated archive takes files away, an old system can no longer be rebuilt: each maintainer keeps the downloads and the last good image.
+The robot can build its own next system in a few minutes. Whoever builds fetches CUDA from NVIDIA, which may not be passed on, so finished images are not published (since record 0025 one without CUDA can be). If NVIDIA or Ubuntu's dated archive takes files away, an old system can no longer be rebuilt: each maintainer keeps the downloads and the last good image.

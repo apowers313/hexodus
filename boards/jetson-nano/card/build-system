@@ -1,34 +1,33 @@
 #!/usr/bin/env bash
-# card/build-system [--power NAME] [--release FILE.list] [--unsigned] [--without-nvidia]: makes the Nano's complete system as a folder,
+# card/build-system [--power NAME] [--release FILE.list] [--unsigned]: makes the Nano's complete system as a folder,
 # build/jetson-nano/system. FILE.list comes from deploy/build-release, with the .squashfs beside it. Without it the
 # system has no programs of the robot until one is added (docs/how-to/own-release.md). --unsigned: it is an own build.
-# --without-nvidia: leaves out what gpu/get-parts fetches. The firmware for USB stays in the kernel, and its license beside it.
+# It holds what gpu/get-parts has laid out. To give the system to others, run that with --to-publish.
 # Runs on an arm64 computer with Ubuntu 26.04 and mkosi 26, as administrator; the robot itself will do (3 minutes).
 # Before it: kernel/build-kernel, kernel/build-gpu-driver, gpu/get-parts, on any computer; copy build/jetson-nano over.
 # It writes to no card. After it: card/put-on-spare, card/make-image, or card/pack-system for another computer.
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
-power=lipo-3s release=() unsigned=() nvidia=(--extra-tree "$work/gpu-root")
+power=lipo-3s release=() unsigned=()
 while [ $# -gt 0 ]; do
   case $1 in
     --power) power=${2:?}; shift 2 ;;
     --release) release=(--release "${2:?}"); shift 2 ;;
     --unsigned) unsigned=(--unsigned); shift ;;
-    --without-nvidia) nvidia=(); shift ;;
     *) sed -n '2,9s/^# //p' "$0" >&2; exit 2 ;;
   esac
 done
 [ ! "${release[*]}" ] || [ -s "${release[1]}" ] || { echo "${release[1]} is missing: run deploy/build-release --board jetson-nano" >&2; exit 1; }
 [ "$(uname -m)" = aarch64 ] || { echo "This needs an arm64 computer, for example the robot" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || { echo "This needs the administrator" >&2; exit 1; }
-packages=("$work"/packages/linux-nano_"$KERNEL-$KERNEL_REVISION"_arm64.deb "$work"/packages/nvgpu-nano_*"$KERNEL-$KERNEL_REVISION"_arm64.deb)
-[ ! "${nvidia[*]}" ] || packages+=("$work/gpu-root/opt/cuda")
+packages=("$work"/packages/linux-nano_"$KERNEL-$KERNEL_REVISION"_arm64.deb "$work"/packages/nvgpu-nano_*"$KERNEL-$KERNEL_REVISION"_arm64.deb
+  "$work/gpu-root/usr/lib/nvidia-l4t")
 for file in "${packages[@]}"; do
   [ -e "$file" ] || { echo "$file is missing: see the head of this file" >&2; exit 1; }
 done
 "$here/../../host/get-gh"
 output=$(mktemp -d "$work/system-XXXXXX")
-mkosi --directory "$here/card" --package-directory "$work/packages" "${nvidia[@]}" \
+mkosi --directory "$here/card" --package-directory "$work/packages" --extra-tree "$work/gpu-root" \
   --output-directory "$output" build
 "$here/../../host/install" --root "$output/system" --board jetson-nano --robot rospider --power "$power" --owner ubuntu "${release[@]}" "${unsigned[@]}"
 touch "$output/system/etc/system-written" # put-on-spare asks what was changed since
