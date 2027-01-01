@@ -9,6 +9,7 @@ tree=$work/linux-$KERNEL
 board=tegra210-p3448-0002-p3449-0000-b00
 source=$(fetch "$KERNEL_URL" "$KERNEL_SHA256")
 usb=$(fetch "$XUSB_URL" "$XUSB_SHA256")
+usb_license=$(fetch "$XUSB_LICENSE_URL" "$XUSB_LICENSE_SHA256")
 compiler
 
 rm -rf "$tree"
@@ -42,5 +43,6 @@ cp arch/arm64/boot/Image "$root/boot/Image"
 cp "arch/arm64/boot/dts/nvidia/$board.dtb" "$root/boot/start.dtb"
 cp "$here/kernel/cmdline" "$root/boot/cmdline"
 cp .config "$root/boot/config-$name"
-cp "$here/kernel/COPYING" "$here/kernel/patches/README.md" "$root/usr/share/doc/linux-nano/"
+# The only name that a system without documentation keeps.
+cat "$here/kernel/COPYING" "$usb_license" > "$root/usr/share/doc/linux-nano/copyright"
 package "$root" linux-nano "$KERNEL-$KERNEL_REVISION" "Linux $KERNEL for the NVIDIA Jetson Nano, started with kexec"

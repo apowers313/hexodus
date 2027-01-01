@@ -3,8 +3,10 @@
 The script itself runs, in the sandbox. The card is a folder: below running/ is what the running system sees as its own.
 """
 
+import json
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
 from collections.abc import Iterator
@@ -114,7 +116,7 @@ class Card:
             export CARD=/src/{self.folder.relative_to(TREE)}
             for at in etc var/lib opt run home; do mount --bind $CARD/running/$at /$at; done
             export NANO_WORK=$CARD/work PATH=$CARD/tools:$PATH TMPDIR=$CARD/tmp STEP={step} BASH_ENV=$CARD/cut
-            bash $CARD/nano/card/put-on-spare || exit 1 # not with exec: the first process cannot be killed"""
+            bash $CARD/nano/card/put-on-spare --unsigned || exit 1 # no exec: the first process cannot be killed"""
         done = subprocess.run([TREE / "tools/sandbox/enter", "sh", "-c", script], capture_output=True, text=True)
         assert step or not done.returncode, done.stderr
         return done.returncode
@@ -147,6 +149,8 @@ def folder() -> Iterator[Path]:
 def expected(word: str) -> dict[str, str]:
     """What the new system has then: everything that is kept, under its own names, and what it was built with."""
     built = dict.fromkeys(("boot/Image", "boot/start.dtb", "boot/cmdline", f"etc/{word}-host/host.json"), "new\n")
+    own = {"origin": {"signed": False, "by": f"root@{socket.gethostname()}"}}
+    built[f"etc/{word}-host/system.json"] = json.dumps(own) + "\n"
     return built | {named(word, file): named(word, text) for file, text in KEPT.items()}
 
 

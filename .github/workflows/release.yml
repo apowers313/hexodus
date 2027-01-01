@@ -1,6 +1,8 @@
-# Builds the release for the robots, signs it and makes a draft of its page on GitHub, which a maintainer looks at and
-# publishes (docs/how-to/release.md). A robot takes only what the job `sign` of this file has signed for a version tag.
-# So: no build step in that job, no signature asked for in any other, and nothing from a build cache.
+# Builds the release for the robots and the system for the Nano, signs both, and makes a draft of the page on GitHub,
+# which a maintainer looks at and publishes (docs/how-to/release.md). A robot takes only what the jobs `sign` and
+# `sign-system` of this file have signed for a version tag. So: no build step in those two, no signature asked for in any
+# other, and nothing from a build cache. Whoever can push a tag can change this file in the same commit: what guards the
+# signature is the rule for tags in the settings at GitHub.
 name: release
 on:
   push:
@@ -44,18 +46,52 @@ jobs:
           persist-credentials: false
       - run: docker build -f deploy/Dockerfile -t hexodus .
       - run: docker run --rm hexodus /opt/rospider/venv/bin/python -c "import rospider_os.web, hexodus"
+  kernel:
+    # Kernel and graphics driver of the Nano, with the compiler named in versions.env, and their sources, which the GPL
+    # asks for. The kernel has a file of NVIDIA in it, for USB: so this, and with it the system, waits for the owner's yes
+    # (docs/how-to/release.md). Without it the release for the robots is drafted alone.
+    if: vars.NVIDIA_USB_FIRMWARE == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y bc bison flex libelf-dev libssl-dev
+      - run: boards/jetson-nano/kernel/build-kernel
+      - run: boards/jetson-nano/kernel/build-gpu-driver
+      - name: Pack the sources
+        run: |
+          . boards/jetson-nano/versions.env
+          cd build/jetson-nano
+          mkdir sources
+          cp "downloads/linux-$KERNEL.tar.xz" "sources/source-linux-$KERNEL.tar.xz"
+          for tree in linux-nvgpu linux-nv-oot; do
+            git -C "$tree" archive --format=tar --prefix="$tree/" --output="$PWD/sources/source-$tree.tar" HEAD
+          done
+          xz -T0 sources/*.tar
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kernel
+          path: build/jetson-nano/packages/*.deb
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-sources
+          path: build/jetson-nano/sources/*
+          if-no-files-found: error
   sign:
     needs: [build, image]
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      id-token: write
-      attestations: write
+      id-token: write # the identity of this run, for which Sigstore gives the certificate
+      attestations: write # GitHub keeps a copy of the signature
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: release-*
+          pattern: release-{jetson-nano,laptop}
           path: release
           merge-multiple: true
       # A tag that is not the version of the source would give a release that no robot takes.
@@ -78,19 +114,99 @@ jobs:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signatures
+          name: release-signatures
           path: release/*.sigstore.json
           if-no-files-found: error
-  draft:
-    needs: sign
-    if: startsWith(github.ref, 'refs/tags/v')
+  system:
+    # The Nano's system with the release of above in it: packed for the spare partition of a robot, and as the image of a
+    # whole card. Of NVIDIA it has only what is in the kernel, with its license (boards/jetson-nano/README.md).
+    needs: [build, kernel, sign]
+    # Monthly nothing is signed, and this must still build.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.kernel.result == 'success' && (needs.sign.result == 'success' || github.event_name == 'schedule') }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mkosi systemd-repart squashfs-tools dosfstools mtools e2fsprogs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: build/jetson-nano/packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-{jetson-nano,signatures}
+          path: build/release
+          merge-multiple: true
+      # Only a tag gives a signature that the check on the robot, which this build uses, accepts.
+      - name: Build the system
+        run: |
+          unsigned=--unsigned
+          [ "$GITHUB_REF_TYPE" != tag ] || unsigned=
+          sudo boards/jetson-nano/card/build-system --without-nvidia --release build/release/rospider-os-jetson-nano.list $unsigned
+      - run: sudo boards/jetson-nano/card/may-be-published build/jetson-nano/system
+      - run: sudo --preserve-env=GITHUB_REPOSITORY boards/jetson-nano/card/pack-system
+      - name: Make the image of a card
+        run: |
+          sudo boards/jetson-nano/card/make-image
+          version=$(jq -er .version build/jetson-nano/packed/hexodus-system-jetson-nano.list)
+          xz -T0 -c build/jetson-nano/card.img > "hexodus-card-$version-jetson-nano.img.xz"
+          sudo mv build/jetson-nano/packed/* . # the administrator made the folder
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-system
+          path: |
+            hexodus-system-*
+            hexodus-card-*
+          if-no-files-found: error
+  sign-system:
+    needs: system
+    if: ${{ !cancelled() && needs.system.result == 'success' && github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
-      contents: write
+      id-token: write # as in `sign`
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: release-system
+          path: release
+      - name: Compare the list with its file and with the tag
+        run: |
+          cd release
+          list=hexodus-system-jetson-nano.list
+          version=$(jq -er .version "$list")
+          echo "$(jq -er .sha256 "$list")  hexodus-system-$version-jetson-nano.squashfs" | sha256sum -c
+          [ -s "hexodus-card-$version-jetson-nano.img.xz" ]
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$version" ]
+      # A robot checks the list; a person checks the image before writing it to a card.
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            release/hexodus-system-jetson-nano.list
+            release/hexodus-card-*.img.xz
+      - run: for file in release/*.list release/*.img.xz; do cp "$BUNDLE" "$file.sigstore.json"; done
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-system-signatures
+          path: release/*.sigstore.json
+          if-no-files-found: error
+  draft:
+    needs: [sign, sign-system]
+    if: ${{ !cancelled() && needs.sign.result == 'success' && (needs.sign-system.result == 'success' || vars.NVIDIA_USB_FIRMWARE != 'yes') && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # makes the draft of the release page
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
           path: release
           merge-multiple: true
       # Robots do not see a draft. Publishing is left to a person.

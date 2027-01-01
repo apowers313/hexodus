@@ -143,6 +143,8 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
         if not (HERE / "rospider_host" / old.name).exists():
             old.unlink()
     (root / "etc/rospider-host/allowed-signers").unlink(missing_ok=True)  # from before GitHub signed the releases
+    # Says who built this system. From now on it is no longer that one: this may be a host part of anybody.
+    (root / "etc/rospider-host/system.json").unlink(missing_ok=True)
     write("usr/lib/rospider-host/gh", (GH / "gh").read_bytes(), 0o755)
     write("usr/lib/rospider-host/gh.LICENSE", (GH / "LICENSE").read_bytes())
     for tree in ("files", "updates") if updated_by_its_maker(board) else ("files",):

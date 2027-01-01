@@ -45,6 +45,7 @@ SIGNED = re.compile(r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,
 OWN = "-own."
 VERSION = re.compile(rf"{SIGNED.pattern}({re.escape(OWN)}[0-9a-f]{{8}})?")
 BY = re.compile(r"[ -~]{1,100}")  # who put an own build here
+RELEASE, SYSTEM = "rospider-os", "hexodus-system"  # what a list is about. One workflow signs both
 UNIT = re.compile(r"rospider(-[a-z]+)*@?\.(service|socket|target)")
 UNITS = "usr/lib/rospider/units"  # in the release
 TARGET = "rospider.target"
@@ -172,7 +173,12 @@ class Releases:
     # ---- checking a list
 
     def check_list(
-        self, data: bytes, bundle: bytes | None, version: str | None = None, own: dict[str, Any] | None = None
+        self,
+        data: bytes,
+        bundle: bytes | None,
+        version: str | None = None,
+        own: dict[str, Any] | None = None,
+        name: str = RELEASE,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         """The list of a release, and where it comes from. Refused unless the project has signed it for this version.
 
@@ -181,7 +187,7 @@ class Releases:
         try:
             found = json.loads(data)
             types = {"name": str, "version": str, "board": str, "host": int, "size": int, "sha256": str, "made": str}
-            if any(type(found.get(key)) is not kind for key, kind in types.items()) or found["name"] != "rospider-os":
+            if any(type(found.get(key)) is not kind for key, kind in types.items()) or found["name"] != name:
                 raise ValueError
             if not SIGNED.fullmatch(found["version"]) or not re.fullmatch("[0-9a-f]{64}", found["sha256"]):
                 raise ValueError
@@ -196,7 +202,7 @@ class Releases:
             raise Failed(
                 "bad_signature", f"This is release {found['version']} for {found['board']}, not the one asked for."
             )
-        if found["host"] > HOST:
+        if found["host"] > HOST and name == RELEASE:  # a system brings its own
             raise Failed("needs_host")
         return found, own
 
@@ -395,19 +401,31 @@ class Releases:
     def add(self, file: Path, unsigned_by: str = "") -> str:
         """Puts a release on the card, given its `.list` with the `.squashfs` and the signature beside it. Returns its
         name. `unsigned_by`: an own build, and who brings it. Then a signature is not looked at."""
+        data, found, comes_from = self._read(file, unsigned_by, RELEASE)
+        return self.take(beside(file, found), data, found, comes_from)
+
+    def check_system(self, file: Path, unsigned_by: str = "") -> tuple[Path, dict[str, Any]]:
+        """The packed system that this `.list` is about, and its number and origin. For card/put-on-spare."""
+        _, found, comes_from = self._read(file, unsigned_by, SYSTEM)
+        packed = beside(file, found)
+        with packed.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != found["sha256"]:
+                raise Failed("bad_signature", "The packed system does not match its list.")
+        return packed, {"version": name_of(found, comes_from), "origin": comes_from}
+
+    def _read(self, file: Path, unsigned_by: str, name: str) -> tuple[bytes, dict[str, Any], dict[str, Any]]:
         bundle, own = file.with_name(file.name + origin.BUNDLE), None
         if unsigned_by:
             if not BY.fullmatch(unsigned_by):
                 raise Failed("bad_message", "Who brings it is told in at most 100 plain letters and signs.")
             own = {"signed": False, "by": unsigned_by} | ({"time": now} if (now := wall_time()) else {})
         data = file.read_bytes()
-        found, comes_from = self.check_list(data, bundle.read_bytes() if bundle.exists() else None, own=own)
-        source = file.with_name(f"rospider-os-{found['version']}-{found['board']}.squashfs")
-        return self.take(source, data, found, comes_from)
+        found, comes_from = self.check_list(data, bundle.read_bytes() if bundle.exists() else None, own=own, name=name)
+        return data, found, comes_from
 
     def take(self, file: Path, data: bytes, found: dict[str, Any], comes_from: dict[str, Any]) -> str:
         """Copies a release into the folder that only the administrator can write, and checks the copy."""
-        version = found["version"] + ("" if comes_from["signed"] else OWN + found["sha256"][:8])
+        version = name_of(found, comes_from)
         own, another = self.file(version), found["sha256"] != self.list(version).get("sha256")
         # Laid over it, another build would start at the next switching on, without a trial and without a way back.
         if own.exists() and another and version in self.notes().names() | {self.running()}:
@@ -443,6 +461,15 @@ class Releases:
             else:
                 self.mark_good(version)
                 self.start(version, trial=False)
+
+
+def beside(file: Path, found: dict[str, Any]) -> Path:
+    """The large file that this list is about."""
+    return file.with_name(f"{found['name']}-{found['version']}-{found['board']}.squashfs")
+
+
+def name_of(found: dict[str, Any], comes_from: dict[str, Any]) -> str:
+    return found["version"] + ("" if comes_from["signed"] else OWN + found["sha256"][:8])
 
 
 def copy(source: Path, to: Path) -> tuple[str, int]:

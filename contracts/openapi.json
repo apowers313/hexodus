@@ -4138,6 +4138,24 @@
     ],
     "title": "Stops"
    },
+   "System": {
+    "properties": {
+     "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-own\\.[0-9a-f]{8})?$",
+      "title": "Version"
+     },
+     "origin": {
+      "$ref": "#/components/schemas/Origin"
+     }
+    },
+    "type": "object",
+    "required": [
+     "origin"
+    ],
+    "title": "System",
+    "description": "The operating system of the robot's computer. Left out of the status when it came with the card."
+   },
    "TiltCalibration": {
     "additionalProperties": false,
     "properties": {
@@ -4282,6 +4300,9 @@
      "previous_origin": {
       "$ref": "#/components/schemas/Origin",
       "title": "Previous Origin"
+     },
+     "system": {
+      "$ref": "#/components/schemas/System"
      },
      "trial": {
       "type": "string",

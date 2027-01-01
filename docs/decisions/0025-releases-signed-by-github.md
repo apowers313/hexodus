@@ -11,6 +11,7 @@ The website of the robot installs programs that get full rights. The project had
 - `.github/workflows/release.yml` builds a version tag, and GitHub signs the lists with an artifact attestation. A person publishes the draft.
 - The robot takes a release from the website only from our repository by its number, our workflow, the tag of this version and a computer of GitHub. It checks with GitHub's program `gh`, without a network.
 - Nothing below the highest signed release that was ever good on this robot is installed from the website.
+- The complete system of the Jetson Nano is built and signed by the same workflow. `card/put-on-spare` takes a packed one only with that signature, or with `--unsigned`. NVIDIA's libraries, compiler and firmware for the GPU are not in it, because publishing cannot be undone and the owner of the project has not decided it. One file of NVIDIA cannot be left out: the firmware for USB, which is inside the kernel. Its license allows passing it on unchanged, for an open operating system and with the text of the license. The owner has not decided this one either, so GitHub makes the system only after a setting there says yes.
 - Unsigned software comes only over SSH, with the word `--unsigned`. It works fully, is called an own build, and is shown as not signed.
 
 ## Rejected
@@ -20,6 +21,7 @@ The website of the robot installs programs that get full rights. The project had
 | Two keys of our own, one of them a spare offline | Something to keep, to lose and to replace. They do not say from which source a file was built |
 | The name of the repository alone | Whoever makes a repository under a name that became free would sign for our robots |
 | `cosign`, `sigstore` for Python, a checker of our own | 138 MB; 13 packages in a host part that has none; security code that two people would have to maintain |
+| No updates on the website at all, only over SSH | It would save the update service, which is built and tested. But owners without a terminal would stay on old software with known holes. With the signature, the trial start and the way back, a bad or false release does little |
 | An upload on the website, or a switch there that allows unsigned software | Whoever breaks into the web program would own the computer |
 
 ## Consequences

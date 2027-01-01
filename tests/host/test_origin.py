@@ -4,6 +4,7 @@ Nothing here uses a network. host/get-gh, which tools/setup runs, keeps the file
 """
 
 import json
+import re
 import runpy
 import shutil
 import subprocess
@@ -23,12 +24,17 @@ NUMBER = "212613049"  # of the repository cli/cli
 RULE = {"repositories": [NUMBER], "workflow": ".github/workflows/deployment.yml", "ref": "refs/heads/trunk"}
 
 
-def real(computer: Computer, bundle: str, rule: dict[str, Any], hint: str = "cli/cli", more: bytes = b"") -> object:
-    """What our check says to the archive of gh. The network is cut off, as the robot does it."""
+def use_the_real_gh(computer: Computer) -> None:
+    """The network is cut off, as the robot does it."""
     if not GH.exists():
         pytest.skip("needs tools/setup")
-    [archive] = GH.glob("*.tar.gz")
     (computer.place.lib / "gh").write_text(f'#!/bin/sh\nexec unshare --map-root-user --net {GH}/gh "$@"\n')
+
+
+def real(computer: Computer, bundle: str, rule: dict[str, Any], hint: str = "cli/cli", more: bytes = b"") -> object:
+    """What our check says to the archive of gh."""
+    use_the_real_gh(computer)
+    [archive] = GH.glob("*.tar.gz")
     (computer.place.lib / "trusted-build.json").write_text(json.dumps(RULE | rule))
     try:
         return origin.check(computer.place, archive.read_bytes() + more, bundle.encode(), hint, "1.3.0")
@@ -64,6 +70,42 @@ def test_the_real_gh_and_our_part_refuse_everything_else(computer: Computer) -> 
     # gh compares names only, and so accepts this one.
     clone = real(computer, bundle, {"repositories": ["1518876204"]})
     assert clone == "Signed by GitHub, but built from cli/cli, which is not this project."
+
+
+TRIAL = Path(__file__).with_name("trial")  # what docs/how-to/release.md says to keep of the trial at GitHub
+BRANCH = "refs/heads/trial-signature"
+
+
+@pytest.mark.parametrize("name", ["rospider-os-jetson-nano.list", "hexodus-system-jetson-nano.list"])
+def test_what_our_workflow_signed_on_a_branch_is_ours_and_no_release(computer: Computer, name: str) -> None:
+    listed = TRIAL / "ours" / name
+    if not listed.exists():
+        pytest.skip("nobody has made the trial at GitHub yet: docs/how-to/release.md")
+    with pytest.raises(Failed, match=re.escape(origin.NOT_OURS)):
+        checked(computer, listed)
+    take_the_branch(computer)
+    assert checked(computer, listed)["repository"] == "apowers313/hexodus"
+
+
+def test_what_the_same_workflow_signed_in_a_copy_of_the_repository_is_not_ours(computer: Computer) -> None:
+    listed = TRIAL / "copy/rospider-os-jetson-nano.list"
+    if not listed.exists():
+        pytest.skip("nobody has made the trial at GitHub yet: docs/how-to/release.md")
+    take_the_branch(computer)
+    with pytest.raises(Failed, match=r"Signed by GitHub, but built from .*, which is not this project"):
+        checked(computer, listed)
+
+
+def take_the_branch(computer: Computer) -> None:
+    file = computer.place.lib / "trusted-build.json"
+    file.write_text(json.dumps(json.loads(file.read_text()) | {"ref": BRANCH}))
+
+
+def checked(computer: Computer, listed: Path) -> dict[str, Any]:
+    use_the_real_gh(computer)
+    about = json.loads(listed.read_bytes())
+    bundle = listed.with_name(listed.name + origin.BUNDLE).read_bytes()
+    return origin.check(computer.place, listed.read_bytes(), bundle, about["repository"], about["version"])
 
 
 def test_the_delivered_keys_do_not_hold_those_of_the_service_for_private_repositories(tmp_path: Path) -> None:

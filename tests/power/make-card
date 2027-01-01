@@ -112,5 +112,14 @@ other_kinds | cut -d ' ' -f 3- | while read -r file; do
 done
 [ ! "$(other_kinds)" ]
 
+# The same system once more, packed as card/pack-system does, which takes longer to read, and signed for the stand-in of gh.
+packed=$from/system/power/packed
+mkdir "$work/packed"
+version=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' /src/pyproject.toml)
+mksquashfs "$from/system" "$work/packed/hexodus-system-$version-jetson-nano.squashfs" -quiet -no-progress
+mv "$work/packed" "$packed"
+python3 /src/deploy/make_list.py jetson-nano "$packed"/*.squashfs apowers313/hexodus hexodus-system > "$packed/hexodus-system-jetson-nano.list"
+/src/tests/host/gh sign "$packed/hexodus-system-jetson-nano.list"
+
 SYSTEMD_REPART_MKFS_OPTIONS_EXT4='-O ^orphan_file' systemd-repart --definitions "$work/parts" --copy-source "$from" \
   --empty=create --size=5600M --offline=yes --dry-run=no "$work/card.img"

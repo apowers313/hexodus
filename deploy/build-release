@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# deploy/build-release --board NAME: builds a release for one board, for this computer's own type of processor. Needs no
-# container engine and no administrator, only git, curl and what every Ubuntu has. Result in build/release/:
+# deploy/build-release --board NAME [--quick]: builds a release for one board, for this computer's own type of processor.
+# Needs no container engine and no administrator, only git, curl and what every Ubuntu has. Result in build/release/:
 # rospider-os-VERSION-BOARD.squashfs, rospider-os-BOARD.list and rospider-os-VERSION-BOARD.txt (what is in it).
 # GitHub signs the list of what it builds; an own build needs --unsigned (docs/how-to/own-release.md). About 10 minutes
-# and 8 GB.
+# and 8 GB. --quick, for trying again and again: keeps the two trees with the packages in build/release/kept, 3 GB, and
+# next time makes only our own programs anew.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . deploy/pins.env
-board=
+board= quick=
 while [ $# -gt 0 ]; do
   case $1 in
     --board) board=${2:-}; shift 2 ;;
+    --quick) quick=1; shift ;;
     *) sed -n '2,8s/^# //p' "$0" >&2; exit 2 ;;
   esac
 done
@@ -31,7 +33,8 @@ export SOURCE_DATE_EPOCH
 result=$PWD/build/release
 mkdir -p "$result"/{packages,lists} # those of Ubuntu and ROS, kept for the next build
 work=$(mktemp -d "$result/work-XXXXXX") # a new folder every time, of up to 3 GB
-trap 'chmod -R u+w "${work:?}"; rm -rf --one-file-system "${work:?}"' EXIT
+# Only folders: with --quick the files are shared with the trees that are kept.
+trap 'find "${work:?}" -type d ! -perm -u+w -exec chmod u+w {} +; rm -rf --one-file-system "${work:?}"' EXIT
 
 inside() { # tree, command...: runs a command in a file tree, as administrator or as if
   local tree=$1 who=--map-root-user
@@ -44,26 +47,55 @@ inside() { # tree, command...: runs a command in a file tree, as administrator o
       exec chroot "$TREE" "$@"' sh "$@"
 }
 
+source_into() { # tree
+  rm -rf --one-file-system "$1/src"
+  mkdir "$1/src"
+  git ls-files -z --cached --others --exclude-standard | tar --null --ignore-failed-read -cf - -T - | tar -xf - -C "$1/src"
+}
+
 fresh() { # tree: Ubuntu's smallest file tree with our source in it
-  mkdir -p "$1/src"
+  mkdir -p "$1"
   tar -xzf "$base" -C "$1" --no-same-owner
   cp --remove-destination -L /etc/resolv.conf "$1/etc/resolv.conf"
   cp -r "$result/lists/." "$1/var/lib/apt/lists/"
   cp -l "$result/packages/"*.deb "$1/var/cache/apt/archives/" 2> /dev/null || true
-  git ls-files -z --cached --others --exclude-standard | tar --null --ignore-failed-read -cf - -T - | tar -xf - -C "$1/src"
+  source_into "$1"
+}
+
+with_packages() { # folder: the trees `build` and `release` in it, with all that comes from outside
+  fresh "$1/build"
+  inside "$1/build" /src/deploy/steps packages tools
+  cp "$1/build/var/lib/apt/lists/"*_* "$result/lists/"
+  cp -lf "$1/build/var/cache/apt/archives/"*.deb "$result/packages/"
+  fresh "$1/release"
+  inside "$1/release" /src/deploy/steps packages needs
+  cp -lf "$1/release/var/cache/apt/archives/"*.deb "$result/packages/"
 }
 
 base=$result/ubuntu-base-$arch.tar.gz sum=UBUNTU_BASE_SHA256_$arch
 [ -e "$base" ] || { curl -fsSL -o "$base.part" "$UBUNTU_BASE-$arch.tar.gz" && mv "$base.part" "$base"; }
 echo "${!sum}  $base" | sha256sum -c --quiet
-fresh "$work/build"
-inside "$work/build" /src/deploy/steps packages programs
-cp "$work/build/var/lib/apt/lists/"*_* "$result/lists/"
-cp -lf "$work/build/var/cache/apt/archives/"*.deb "$result/packages/"
-fresh "$work/release"
+if [ "$quick" ]; then
+  kept=$result/kept
+  # Another list of packages, or another way to install them, makes the trees anew.
+  wanted=$(cat "$0" deploy/{pins.env,steps,requirements.txt} host/files/usr/lib/sysusers.d/rospider.conf | sha256sum)
+  if [ "$(cat "$kept/made" 2> /dev/null)" != "$wanted" ]; then
+    [ ! -e "$kept" ] || { chmod -R u+w "$kept"; rm -rf --one-file-system "$kept"; }
+    with_packages "$work"
+    mkdir "$kept"
+    mv "$work/build" "$work/release" "$kept/"
+    echo "$wanted" > "$kept/made"
+  fi
+  # Links to the same files: the steps below only add files.
+  cp -al "$kept/build" "$kept/release" "$work/"
+  source_into "$work/build"
+  source_into "$work/release"
+else
+  with_packages "$work"
+fi
+inside "$work/build" /src/deploy/steps programs
 mv "$work/build/out" "$work/release/out"
-inside "$work/release" /src/deploy/steps packages contents
-cp -lf "$work/release/var/cache/apt/archives/"*.deb "$result/packages/"
+inside "$work/release" /src/deploy/steps contents
 # Packed by the tools of the build, which are the same everywhere, in the tree of the build.
 mv "$work/release" "$work/build/release"
 

@@ -17,7 +17,7 @@ emulator="qemu-system-x86 e2fsprogs dosfstools mtools systemd systemd-repart pyt
 # The Nano's own list, without what only its hardware or a person at its keyboard needs. Its starter's busybox and kexec
 # come from Ubuntu 18.04 for arm64; here they are today's.
 computer="$(sed -n '/^Packages=/,$s/^    //p' "$root/boards/jetson-nano/card/mkosi.conf" |
-  grep -vxE 'linux-nano|nvgpu-nano|linux-firmware-realtek|g\+\+-14|make|patch|git|less|nano|tmux|i2c-tools|usbutils|pciutils' |
+  grep -vxE 'linux-nano|nvgpu-nano|linux-firmware-realtek|g\+\+-14|make|patch|xz-utils|git|less|nano|tmux|i2c-tools|usbutils|pciutils' |
   xargs) busybox-static kexec-tools"
 kernel=linux-modules-7.3.0-23-generic\ linux-image-7.3.0-23-generic # near the Nano's own; has ext4 and the disk built in
 

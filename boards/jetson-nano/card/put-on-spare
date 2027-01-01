@@ -1,11 +1,36 @@
 #!/usr/bin/env bash
-# card/put-on-spare: runs on the robot, as administrator. Writes build/jetson-nano/system to the system partition that
-# is NOT running, gives it what belongs to this robot, and lets the starter try it once at the next start. After a minute
-# in good health it becomes the good one; otherwise the start after that uses the system that runs now.
+# card/put-on-spare FILE.list: writes a packed system to the system partition that is NOT running, gives it what belongs
+# to this robot, and lets the starter try it once at the next start. After a minute in good health it becomes the good
+# one; otherwise the start after that uses the system that runs now. Run it on the robot, as administrator. FILE.list is
+# from the release page, with its .sigstore.json and the .squashfs beside it. The robot takes only what GitHub has signed
+# for this project.
+# card/put-on-spare --unsigned [FILE.list]: takes a system that nobody has signed. Without FILE.list: the folder that
+# card/build-system makes, build/jetson-nano/system.
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
 stop() { echo "Nothing was changed: $*" >&2; exit 1; }
-new=$work/system
+new=$work/system packed=
+case $# in
+  0) echo "Name the .list of a packed system; or --unsigned, for a system of your own" >&2; exit 2 ;;
+  1) [ "$1" = --unsigned ] || packed=$1 ;;
+  *) [ $# = 2 ] && [ "$1" = --unsigned ] || { sed -n '2,8s/^# //p' "$0" >&2; exit 2; }; packed=$2 ;;
+esac
+close=: # what each exit does
+if [ "$packed" ]; then
+  # Checked by the system that runs, with its own rule: not by what came along with the file.
+  said=$(PYTHONPATH=/usr/lib/rospider-host python3 -m rospider_host check-system "$@") ||
+    stop "this system is refused, and why stands above. If that is a list of commands, the robot is too old to check" \
+      "one: run host/install first"
+  { read -r packed; read -r about; } <<< "$said"
+  new=$(mktemp -d)
+  trap 'rmdir "$new"' EXIT
+  mount -o loop,ro "$packed" "$new"
+  close='umount "$new"; rmdir "$new"'
+  trap "$close" EXIT
+else
+  by=${SUDO_USER:-root}@$(uname -n)
+  about="{\"origin\": {\"signed\": false, \"by\": \"${by//[^a-zA-Z0-9@._-]/?}\"}}"
+fi
 # What is kept may have another name on this card than in the new system: on a card written before a rename the one after
 # "was:". The name in the new system comes first, and the first that is here counts. All old names of the project in this
 # file have "was:" before them, so that a rename leaves them alone.
@@ -24,7 +49,7 @@ keep() { # NAME [was:NAME...]: notes a file or folder that the new system gets, 
   [ ! -e "$file" ] || { mine+=("$file") names+=("$1"); }
 }
 for file in boot/Image boot/start.dtb boot/cmdline etc/rospider-host/host.json; do
-  [ -s "$new/$file" ] || stop "$new/$file is missing. Run card/build-system first"
+  [ -s "$new/$file" ] || stop "$new/$file is missing: no whole system. card/build-system makes one"
 done
 # The new system lets in only the keys of this folder, and could still prove healthy with nobody able to log in.
 keys=$(here_as /etc/ssh/rospider was:/etc/ssh/rospider)
@@ -58,6 +83,15 @@ keep /var/lib/rospider-host was:/var/lib/rospider-host
 for file in /etc/ssh/ssh_host_* /etc/hostname /etc/hosts /etc/machine-id /etc/jetson-nano /var/lib/systemd/timesync /home/ubuntu; do
   keep "$file"
 done
+# What gpu/get-parts fetched from NVIDIA. A system from the release page may not bring it.
+nvidia=
+if [ ! -e "$new/usr/lib/nvidia-l4t" ] && [ -e /usr/lib/nvidia-l4t ]; then
+  nvidia=1
+  for file in /usr/lib/nvidia-l4t /usr/lib/firmware/gm20b /opt/cuda /etc/ld.so.conf.d/{nvidia-l4t,cuda}.conf \
+    /etc/profile.d/cuda.sh /usr/share/doc/{nvidia-l4t,cuda}; do
+    keep "$file"
+  done
+fi
 state=$(here_as /var/lib/rospider was:/var/lib/rospider)
 for file in "$state"/*; do
   name=/var/lib/rospider/${file##*/}
@@ -75,7 +109,7 @@ kept=$(du -scB1 "${mine[@]}" | tail -n 1 | cut -f1) # alone: du counts nothing t
 rescue=$(mktemp -d)
 # Never open for longer than a moment: a power cut may leave it so that the built-in memory cannot open it.
 mount /dev/disk/by-partlabel/rescue "$rescue"
-trap 'umount "$rescue"; rmdir "$rescue"' EXIT
+trap 'umount "$rescue"; rmdir "$rescue"; '"$close" EXIT
 good=$(cat "$rescue/good" 2> /dev/null || true)
 case $good in system-a | system-b) ;; *) good=system-a ;; esac # as starter/init reads it
 [ "$good" = "$here_now" ] || stop "$good is noted as the good system, and $here_now runs. Wait until this one is marked" \
@@ -83,18 +117,20 @@ case $good in system-a | system-b) ;; *) good=system-a ;; esac # as starter/init
 rm -f "$rescue/try" # an earlier system that was never tried
 sync -f "$rescue"
 umount "$rescue"
-trap 'rmdir "$rescue"' EXIT
+trap 'rmdir "$rescue"; '"$close" EXIT
 
 mkfs.ext4 -q -F -O ^orphan_file -L "$spare" "$device"
 to=$(mktemp -d)
 mount "$device" "$to"
-trap 'umount "$to"; rmdir "$to" "$rescue"' EXIT
+trap 'umount "$to"; rmdir "$to" "$rescue"; '"$close" EXIT
 cp -a "$new/." "$to/"
 
 for i in "${!mine[@]}"; do
   mkdir -p "$to$(dirname "${names[i]}")"
   cp -aT "${mine[i]}" "$to${names[i]}"
 done
+echo "$about" > "$to/etc/rospider-host/system.json" # where this system is from
+[ ! "$nvidia" ] || ldconfig -r "$to"
 # Names inside files. Only the copies are changed.
 door=$to/etc/ssh/rospider/rospider-assistant # has the name of the account
 for old in was:rospider-assistant; do
@@ -120,7 +156,7 @@ fi
 sync -f "$to"
 
 umount "$to"
-trap 'umount "$rescue"; rmdir "$to" "$rescue"' EXIT
+trap 'umount "$rescue"; rmdir "$to" "$rescue"; '"$close" EXIT
 mount /dev/disk/by-partlabel/rescue "$rescue"
 echo "$spare" > "$rescue/try.new"
 sync "$rescue/try.new"

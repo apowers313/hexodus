@@ -44,6 +44,6 @@ for module in "$memory/drivers/video/tegra/nvmap/nvmap.ko" "$gpu/drivers/gpu/nvg
   "${CROSS_COMPILE:-}strip" --strip-debug "$root/usr/lib/modules/$name/extramodules/${module##*/}"
 done
 cp -r "$here/kernel/gpu-files/." "$root/"
-install -D -m644 "$here/kernel/COPYING" "$root/usr/share/doc/nvgpu-nano/COPYING"
+install -D -m644 "$here/kernel/COPYING" "$root/usr/share/doc/nvgpu-nano/copyright"
 package "$root" nvgpu-nano "$GPU_DRIVER+$KERNEL-$KERNEL_REVISION" \
   "NVIDIA's GPU driver and memory manager for the kernel linux-nano" "linux-nano (= $KERNEL-$KERNEL_REVISION)"

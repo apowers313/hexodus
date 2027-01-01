@@ -1,6 +1,7 @@
-"""python3 deploy/make_list.py BOARD FILE [REPOSITORY]: prints the list of a release (ARCHITECTURE.md, 15.1).
+"""python3 deploy/make_list.py BOARD FILE [REPOSITORY [NAME]]: prints the list of a release (ARCHITECTURE.md, 15.1).
 
-GitHub signs it when it builds the release. REPOSITORY, such as owner/name, is where: a hint for the robot's check."""
+GitHub signs it when it builds the release. REPOSITORY, such as owner/name, is where: a hint for the robot's check.
+NAME: what the file is, when it is no release: hexodus-system for a packed system."""
 
 import hashlib
 import json
@@ -22,7 +23,7 @@ def notes(version: str) -> str:
     return found[1].strip()[:4000] if found else ""
 
 
-def main(board: str, file: Path, repository: str = "") -> None:
+def main(board: str, file: Path, repository: str = "", name: str = "") -> None:
     project = tomllib.loads((TREE / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     host = re.search(r"^HOST = (\d+)", (TREE / "host/rospider_host/__init__.py").read_text(), re.M)
     assert host
@@ -30,7 +31,7 @@ def main(board: str, file: Path, repository: str = "") -> None:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     made = datetime.fromtimestamp(int(os.environ["SOURCE_DATE_EPOCH"]), UTC)
     found = {
-        "name": project["name"],
+        "name": name or project["name"],
         "version": project["version"],
         "board": board,
         "host": int(host[1]),

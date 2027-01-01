@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -163,14 +164,137 @@ def test_the_robot_takes_the_list_that_a_build_makes(computer: Computer, tmp_pat
         robot.check_list(changed, bundle)
 
 
-def test_only_the_signing_job_can_ask_for_a_signature_and_it_builds_nothing() -> None:
+def jobs_of_the_release() -> dict[str, str]:
     text = (TREE / ".github/workflows/release.yml").read_text()
-    jobs = dict(re.findall(r"^  (\w+):\n((?:(?:    .*)?\n)+)", text.partition("\njobs:\n")[2], re.M))
-    assert {name for name, body in jobs.items() if "id-token: write" in body} == {"sign"}
-    assert "id-token" not in text.partition("\njobs:\n")[0]
-    assert not re.search(r"checkout|build-release|docker", jobs["sign"] + jobs["draft"])
+    head, _, body = text.partition("\njobs:\n")
+    assert "id-token" not in head and "actions/cache" not in text and "pull_request" not in text
+    jobs = dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*)?\n)+)", body, re.M))
+    assert "".join(f"  {name}:\n{steps}" for name, steps in jobs.items()) == body  # none was overlooked
+    return jobs
+
+
+def rights(text: str) -> list[str]:
+    """Every line with the word, and what stands indented below it. Written in another way it fails the test too."""
+    found = re.findall(r"^( *)(.*permissions.*\n(?:\1 +.*\n)*)", re.sub(r" +#.*", "", text), re.M)
+    return [" ".join(block.split()) for _, block in found]
+
+
+def test_only_the_signing_jobs_can_ask_for_a_signature_and_they_build_nothing() -> None:
+    jobs = jobs_of_the_release()
+    signing = {"sign", "sign-system"}
+    wanted = {name: ["permissions: id-token: write attestations: write"] for name in signing}
+    wanted["draft"] = ["permissions: contents: write"]
+    assert {name: given for name, body in jobs.items() if (given := rights(body))} == wanted
+    head = (TREE / ".github/workflows/release.yml").read_text().partition("\njobs:\n")[0]
+    assert rights(head + "\n") == ["permissions: contents: read"]
+    for name in (*signing, "draft"):
+        used = {line.split("@")[0] for line in re.findall(r"uses: (.*)", jobs[name])}
+        assert used <= {"actions/download-artifact", "actions/upload-artifact", "actions/attest"}, name
+        assert not re.search(r"build-|docker|\bapt|mkosi|sudo|npm|\./", jobs[name]), name
+    for name in signing:
+        assert "schedule" in jobs[name] and '= "v$version"' in jobs[name], name
     assert "--draft" in jobs["draft"] and "refs/tags/v" in jobs["draft"]
-    assert "actions/cache" not in text
+
+
+def test_the_system_is_looked_through_before_it_is_packed_for_others() -> None:
+    steps = jobs_of_the_release()["system"]
+    order = [steps.index(word) for word in ("card/build-system", "card/may-be-published", "card/pack-system")]
+    assert order == sorted(order) and "--without-nvidia" in steps
+
+
+def test_the_files_of_the_system_arrive_where_github_takes_them(tmp_path: Path) -> None:
+    """The steps at GitHub run without the rights of the administrator, who made the folder of the packed system."""
+    found = re.search(
+        r"- name: Make the image of a card\n        run: \|\n((?: {10}.*\n)+)", jobs_of_the_release()["system"]
+    )
+    assert found
+    made, tools = tmp_path / "build/jetson-nano/packed", tmp_path / "tools"
+    made.mkdir(parents=True)
+    tools.mkdir()
+    (made / "hexodus-system-jetson-nano.list").write_text('{"version": "1.3.0"}')
+    (made / "hexodus-system-1.3.0-jetson-nano.squashfs").write_text("system")
+    (tools / "sudo").write_text(f"""#!/bin/sh
+case $1 in */make-image) echo image > build/jetson-nano/card.img; exit ;; esac
+chmod 755 "{made}"; "$@"; code=$?; chmod 555 "{made}"; exit $code
+""")
+    (tools / "jq").write_text("#!/bin/sh\necho 1.3.0\n")
+    for tool in tools.iterdir():
+        tool.chmod(0o755)
+    made.chmod(0o555)
+    try:
+        path = {"PATH": f"{tools}:{os.environ['PATH']}"}
+        done = subprocess.run(
+            ["bash", "-ec", found[1]], cwd=tmp_path, env=os.environ | path, capture_output=True, text=True
+        )
+    finally:
+        made.chmod(0o755)
+    assert done.returncode == 0, done.stderr
+    assert {file.name for file in tmp_path.glob("hexodus-*")} == {
+        "hexodus-card-1.3.0-jetson-nano.img.xz",
+        "hexodus-system-1.3.0-jetson-nano.squashfs",
+        "hexodus-system-jetson-nano.list",
+    }
+
+
+def test_the_system_is_made_at_github_only_after_the_owner_has_said_yes_to_the_file_of_nvidia_in_it() -> None:
+    """Without that the release for the robots is drafted alone."""
+    jobs = jobs_of_the_release()
+    assert "if: vars.NVIDIA_USB_FIRMWARE == 'yes'\n" in jobs["kernel"]
+    assert (
+        "needs.kernel.result == 'success'" in jobs["system"]
+        and "needs.system.result == 'success'" in jobs["sign-system"]
+    )
+    assert "needs.sign.result == 'success'" in jobs["draft"]
+    assert "(needs.sign-system.result == 'success' || vars.NVIDIA_USB_FIRMWARE != 'yes')" in jobs["draft"]
+
+
+def test_what_must_not_be_published_is_found(tmp_path: Path) -> None:
+    look = NANO / "card/may-be-published"
+    (tmp_path / "etc/rospider-host/setup").mkdir(parents=True)
+    (tmp_path / "etc/ssh/rospider").mkdir(parents=True)
+    (tmp_path / "etc/shadow").write_text("root:*:20000::::::\nubuntu:!:20000::::::\n")
+    (tmp_path / "etc/machine-id").write_text("uninitialized\n")
+    shutil.copy(TREE / "host/setup.toml", tmp_path / "etc/rospider-host/setup")
+    licenses = {"linux-nano": "GNU GENERAL PUBLIC LICENSE\nLicense For Customer Use of NVIDIA Software\n"}
+    licenses["nvgpu-nano"] = "GNU GENERAL PUBLIC LICENSE\n"
+    for package, text in licenses.items():
+        (tmp_path / "usr/share/doc" / package).mkdir(parents=True)
+        (tmp_path / "usr/share/doc" / package / "copyright").write_text(text)
+    clean = subprocess.run([look, tmp_path], capture_output=True, text=True)
+    assert clean.returncode == 0, clean.stdout
+    bad = {
+        "etc/shadow": "root:*:1::::::\nubuntu::1::::::\n",
+        "etc/machine-id": "0123\n",
+        "etc/rospider-host/setup/setup.toml": "sign_in_password = 'it'\n",
+        "etc/ssh/ssh_host_ed25519_key": "key",
+        "etc/ssh/rospider/ubuntu": "key",
+        "etc/rospider/secrets/web/password": "hash",
+        "etc/netplan/60-rospider-wifi.yaml": "{}",
+        "home/ubuntu/.ssh/authorized_keys": "key",
+        "opt/cuda/bin/nvcc": "nvcc",
+        "usr/lib/firmware/gm20b/fecs.bin": "firmware",
+        "usr/lib/firmware/nvidia/tegra210/xusb.bin": "firmware",
+        "usr/share/doc/linux-nano/copyright": "GNU GENERAL PUBLIC LICENSE\n",  # the one of NVIDIA is missing
+    }
+    for name, text in bad.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    done = subprocess.run([look, tmp_path], capture_output=True, text=True)
+    assert done.returncode == 1 and len(done.stdout.splitlines()) == len(bad), done.stdout
+    for name in bad:
+        assert str(tmp_path / "/".join(name.split("/")[:2])) in done.stdout, name
+    (tmp_path / "usr/share/doc/nvgpu-nano/copyright").unlink()
+    done = subprocess.run([look, tmp_path], capture_output=True, text=True)
+    assert f"{tmp_path}/usr/share/doc/nvgpu-nano/copyright: " in done.stdout
+
+
+def test_the_licenses_lie_where_a_system_without_documentation_keeps_them() -> None:
+    """mkosi leaves out everything below usr/share/doc but the files with this one name."""
+    assert "WithDocs=no" in (NANO / "card/mkosi.conf").read_text()
+    for script in ("build-kernel", "build-gpu-driver"):
+        for line in (NANO / "kernel" / script).read_text().splitlines():
+            if "COPYING" in line or 'usb_license"' in line:
+                assert line.endswith('/copyright"'), line
 
 
 # ---- the starter, and what it is told
@@ -317,7 +441,8 @@ FAKE_CARD = {
     "readlink": "echo /dev/loop1",
     "blockdev": "echo 99999999999",
     "mkfs.ext4": 'echo erased >> "$CARD/calls"; rm -rf "$CARD/spare"; mkdir "$CARD/spare"',
-    "mount": 'case $1 in *rescue) from=rescue ;; *) from=spare ;; esac; rmdir "$2"; ln -s "$CARD/$from" "$2"',
+    "mount": """case $1 in *rescue) from=rescue ;; -o) from=packed; shift 2 ;; *) from=spare ;; esac
+rmdir "$2"; ln -s "$CARD/$from" "$2\"""",
     "umount": 'for at; do rm "$at"; mkdir "$at"; done',
     "sync": ":",
 }
@@ -341,7 +466,7 @@ def card() -> Iterator[Path]:
         yield folder
 
 
-def put_on_spare(card: Path, change: str = "") -> subprocess.CompletedProcess[str]:
+def put_on_spare(card: Path, change: str = "", words: str = "--unsigned") -> subprocess.CompletedProcess[str]:
     """In the sandbox, as if on the robot. Every tool that could write to a disk is a fake."""
     script = f"""set -e
         for at in /run /etc/ssh /var/lib; do mount -t tmpfs tmpfs $at; done
@@ -351,7 +476,7 @@ def put_on_spare(card: Path, change: str = "") -> subprocess.CompletedProcess[st
         export CARD=/src/{card.relative_to(TREE)}
         export NANO_WORK=$CARD/work PATH=$CARD/tools:$PATH
         {change}
-        /src/boards/jetson-nano/card/put-on-spare
+        /src/boards/jetson-nano/card/put-on-spare {words}
         test ! -d /run/rospider || test -e /run/rospider/host-update"""
     command = [TREE / "tools/sandbox/enter", "sh", "-c", script]
     return subprocess.run(command, capture_output=True, text=True)
@@ -368,6 +493,46 @@ def test_a_new_system_is_written_beside_the_good_one_and_tried_once(card: Path) 
     assert (card / "spare/etc/ssh/rospider/owner").read_text() == "key\n"
     assert (card / "spare/var/lib/rospider/calibration.toml").read_text() == "zero\n"
     assert not (card / "spare/var/lib/rospider/recordings").exists()
+
+
+def packed(card: Path) -> None:
+    """In place of the folder a packed system, and what rospider_host says of it."""
+    (card / "work/system").rename(card / "packed")
+    (card / "tools/python3").write_text("""#!/bin/sh
+echo "$PYTHONPATH $*" >> "$CARD/calls"
+case "$*" in
+  *good.list) printf '%s\\n' /there/packed.squashfs '{"version": "1.3.0"}' ;;
+  *) echo "Not ours." >&2; exit 1 ;;
+esac
+""")
+    (card / "tools/python3").chmod(0o755)
+
+
+def test_a_packed_system_is_written_after_its_signature_was_checked_by_the_running_system(card: Path) -> None:
+    packed(card)
+    done = put_on_spare(card, words="good.list")
+    assert done.returncode == 0, done.stderr
+    asked = "/usr/lib/rospider-host -m rospider_host check-system good.list\n"
+    assert (card / "calls").read_text() == asked + "erased\n"
+    assert (card / "spare/boot/Image").read_text() == "new"
+    assert json.loads((card / "spare/etc/rospider-host/system.json").read_text()) == {"version": "1.3.0"}
+    assert (card / "packed/boot/Image").exists()
+
+
+@pytest.mark.parametrize("words", ["bad.list", "--unsigned bad.list", "", "--unsigned good.list more"])
+def test_a_system_that_was_refused_or_not_named_changes_nothing(card: Path, words: str) -> None:
+    packed(card)
+    done = put_on_spare(card, words=words)
+    assert done.returncode
+    assert (card / "spare/old").exists() and not (card / "rescue/try").exists()
+    assert ("Not ours.\nNothing was changed: " in done.stderr) == ("bad" in words)
+    assert words or "--unsigned" in done.stderr
+
+
+def test_a_system_from_a_folder_says_who_made_it(card: Path) -> None:
+    assert put_on_spare(card, "export SUDO_USER=somebody").returncode == 0
+    told = json.loads((card / "spare/etc/rospider-host/system.json").read_text())
+    assert told == {"origin": {"signed": False, "by": f"somebody@{socket.gethostname()}"}}
 
 
 @pytest.mark.parametrize("built, noted", [("0.2.0", "good 0.2.0\nprevious 0.1.0\n"), ("0.1.0", "good 0.1.0\n")])
