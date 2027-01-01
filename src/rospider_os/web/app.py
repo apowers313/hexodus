@@ -35,7 +35,7 @@ from rospider_os.settings import Joined, reference
 from rospider_os.transport import Answer
 from rospider_os.web import INTERFACE, address, calibration, check, chimes, first_setup, meters, updates
 from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
-from rospider_os.web.computer import Computer, interface_has
+from rospider_os.web.computer import Computer, interface_has, room_folder
 from rospider_os.web.connections import Connections, Who
 from rospider_os.web.door import Door
 from rospider_os.web.guard import Shared
@@ -82,11 +82,9 @@ class Web:
         self.live = Live(paths.guard_socket("web"), self.shared)
         self.seen = meters.Seen()
         self.sensors = Sensors(self.robot.sensor, self.seen)
-        kept = paths.var_dir() / "recordings"
-        kept = kept if kept.is_dir() else own  # where pictures and recordings need the room: maybe its own partition
-        self.meters = MeterReader(kept)
+        self.meters = MeterReader(room_folder())
         self.shared.on_state.append(self.seen.state)
-        self.computer = Computer(self.info.board, kept)
+        self.computer = Computer(self.info.board, room_folder())
         self.own_text: tuple[str, float] = ("", 0.0)  # what somebody put on the display, and until when
         self.stops = StopList(own / "stops.json")
         self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot, self.shared.cleared))

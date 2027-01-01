@@ -17,6 +17,7 @@ from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -319,6 +320,23 @@ async def test_the_check_tells_the_end_of_the_certificate(
     monkeypatch.setattr(check, "clock_set", lambda: True)
     items = {item.name: item for item in check.computer_items(path)}
     assert items["certificate"].ok is ok
+
+
+@pytest.mark.parametrize(("system", "recordings", "ok"), [(9, 1, False), (1, 9, True)])
+def test_the_check_tells_the_room_where_the_recordings_lie(
+    folders: Path, monkeypatch: pytest.MonkeyPatch, system: int, recordings: int, ok: bool
+) -> None:
+    """They may have a partition of their own, and the recorder stops when that one is full."""
+    (paths.var_dir() / "web").mkdir(parents=True, exist_ok=True)
+    kept = paths.var_dir() / "recordings"
+    kept.mkdir(exist_ok=True)
+
+    def room(at: Path) -> SimpleNamespace:
+        return SimpleNamespace(free=(recordings if at == kept else system) * 10**9)
+
+    monkeypatch.setattr(check.shutil, "disk_usage", room)
+    [item] = [item for item in check.computer_items(None) if item.name == "storage"]
+    assert item.ok is ok, item
 
 
 def test_a_certificate_that_is_none() -> None:
