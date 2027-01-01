@@ -442,6 +442,22 @@ TEST_CASE("connections: hello first and once, within 5 s; 16 of a kind; 20 messa
     world.run(0.1);
     CHECK(other.state()["status"] == "stopped");
   }
+  SUBCASE("what came while the guard was late counts for the rounds that it missed") {
+    const auto send = [&](int count) {
+      const std::vector<std::pair<ClientNumber, std::string>> lines(
+          count, {page.number, R"({"t":"release","v":1,"lease":"abcdef"})"});
+      world.core->lines(lines, world.clock.time);
+    };
+    const double length = world.robot.round_seconds;
+    world.clock.time += 9.5 * length;
+    send(100);  // read before the round begins, and after it
+    world.core->step(world.clock.time);
+    send(60);
+    CHECK_FALSE(page.closed());
+    world.run(3 * length);
+    send(21);  // what is left over does not count for ever
+    CHECK(page.closed());
+  }
   SUBCASE("a line that is too long") {
     world.core->line_too_long(page.number, world.clock.time);
     CHECK(world.heard[page.number].back()["error"] == "bad_message");

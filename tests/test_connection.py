@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import os
+import signal
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -139,12 +141,40 @@ def _built() -> bool:
         return False
 
 
-@pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
-async def test_the_real_one_takes_sixty_messages_at_once_and_a_stop_first() -> None:
-    """It disconnects a client that sends more than 20 in a round."""
+@asynccontextmanager
+async def real() -> AsyncGenerator[Simulation]:
     robot = Simulation(physics=False, programs={"guard"})
     await asyncio.to_thread(robot.__enter__)
     try:
+        yield robot
+    finally:
+        await asyncio.to_thread(robot.close)
+
+
+@pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
+async def test_a_program_that_sends_all_the_time_survives_a_pause_of_the_real_one() -> None:
+    """What waited in the socket meanwhile comes in one round."""
+    async with real() as robot:
+        found = await Connection.open(robot.run / "guard/ros.sock", HELLO)
+        guard = robot.programs["guard"].pid
+        assert guard
+        os.kill(guard, signal.SIGSTOP)
+        try:
+            for _ in range(70):  # in turn, so this takes ten rounds
+                await found.send(KEEP)
+        finally:
+            os.kill(guard, signal.SIGCONT)
+        asked = asyncio.create_task(found.ask(KEEP))
+        while not asked.done():
+            await found.hear()
+        assert (await asked).error
+        await found.close()
+
+
+@pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
+async def test_the_real_one_takes_sixty_messages_at_once_and_a_stop_first() -> None:
+    """It disconnects a client that sends more than 20 in a round."""
+    async with real() as robot:
         found = await Connection.open(robot.run / "guard/ros.sock", HELLO)
         answered: list[str] = []
 
@@ -168,5 +198,3 @@ async def test_the_real_one_takes_sixty_messages_at_once_and_a_stop_first() -> N
         assert not listening.done()
         listening.cancel()
         await found.close()
-    finally:
-        await asyncio.to_thread(robot.close)

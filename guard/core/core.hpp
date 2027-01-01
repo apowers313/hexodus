@@ -81,7 +81,7 @@ class Core final : public EventSink {
     bool speaks = false;  // for somebody: false on the shared connection of the web program
     bool greeted = false, wants_state = true;
     Time since = 0;
-    int messages = 0;         // in this round
+    int messages = 0;         // in this round; below 0 after a late one
     std::string lost_reason;  // why its last lease ended
     std::optional<Party> lost_by;
   };
@@ -117,6 +117,7 @@ class Core final : public EventSink {
   enum class LyingPhase : std::uint8_t { sound, motion, release };
 
   // core.cpp: rounds and the state machine
+  int rounds_passed(Time now) const;  // since this one began, at least 1
   void begin_round(Time now, bool at_once);
   void expire(Time now);
   void judge(Time now);
