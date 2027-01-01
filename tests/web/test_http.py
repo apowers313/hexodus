@@ -1,6 +1,7 @@
 """Every address of /api/v1, over a real connection."""
 
 import asyncio
+import hashlib
 import json
 import threading
 from pathlib import Path
@@ -62,7 +63,7 @@ async def test_who_may_do_what(robot: Robot) -> None:
         if name in ANYBODY:
             continue
         some = "picture-000001-no-date.jpg" if "media" in path else "camera"
-        address = path[1:].format(name=some, kind="color", action="restart")
+        address = path[1:].format(name=some, kind="color", action="restart", key="0" * 16)
         for who, client in clients.items():
             answer = await client.request(method, address, json={"text": "Hello"} if path == "/display" else None)
             allowed = who != "nobody" and (name in ASSISTANT_TOO or (who == "program" and name in PROGRAM_TOO))
@@ -86,7 +87,7 @@ async def test_session(robot: Robot) -> None:
     cookie = (await page.get("session")).headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "max-age=" in cookie
     assert (await page.get("session")).json() == {
-        "name": robot.web.info.name, "signed_in": True, "computer": "Desktop", "program_key": True, "assistant": True,
+        "name": robot.web.info.name, "signed_in": True, "computer": "Desktop", "assistant": True,
     }  # fmt: skip
     assert (await page.post("computer-name", json={"name": "Workbench"})).status_code == 204
     assert (await page.get("session")).json()["computer"] == "Workbench"
@@ -114,7 +115,11 @@ async def test_a_sign_out_that_the_card_does_not_take_is_said(robot: Robot, monk
 async def test_a_foreign_page_can_change_nothing(robot: Robot) -> None:
     page = await robot.page()
     for origin in ("https://robot", "http://evil.example", "http://robot:81", "null"):
-        for address, body in (("stop", None), ("login", {"password": PASSWORD, "name": "x"}), ("program-key", None)):
+        for address, body in (
+            ("stop", None),
+            ("login", {"password": PASSWORD, "name": "x"}),
+            ("application-keys", {"name": "x"}),
+        ):
             assert _code(await page.post(address, json=body, headers={"Origin": origin})) == "not_allowed"
     del page.headers["Origin"]
     assert _code(await page.post("stop")) == "not_allowed"
@@ -319,9 +324,36 @@ async def test_password_and_key(robot: Robot) -> None:
     assert (await mine.post("password", json={"current": PASSWORD, "new": NEW})).status_code == 204
     assert (await mine.get("state")).status_code == 200
     assert _code(await other.get("state")) == "not_signed_in"
-    key = (await mine.post("program-key")).json()["key"]
+
+
+async def test_application_keys(robot: Robot) -> None:
+    page = await robot.page()
+
+    async def keys() -> dict[str, http.ApplicationKey]:
+        found = http.ApplicationKeys.model_validate_json((await page.get("application-keys")).content)
+        return {key.name: key for key in found.keys}
+
+    first = (await keys())["Programs"]  # the one of an older release, which goes on working
+    assert first.created is None and (await robot.client(KEY).get("state")).status_code == 200
+    laptop = (await page.post("application-keys", json={"name": "Laptop"})).json()["key"]
+    for key in (KEY, laptop):
+        assert (await robot.client(key).get("state")).status_code == 200
+    told = await page.get("application-keys")
+    assert laptop not in told.text and hashlib.sha256(laptop.encode()).hexdigest() not in told.text
+    new = (await page.post(f"application-keys/{first.id}")).json()["key"]
     assert _code(await robot.client(KEY).get("state")) == "not_signed_in"
-    assert (await robot.client(key).get("state")).status_code == 200
+    assert (await robot.client(new).get("state")).status_code == 200
+    assert list(await keys()) == ["Programs", "Laptop"]
+    at = f"application-keys/{(await keys())['Laptop'].id}"
+    for client in (robot.client(new), robot.client(ASSISTANT)):  # none makes or deletes another
+        assert _code(await client.get("application-keys")) == "not_allowed"
+        assert _code(await client.post("application-keys", json={"name": "x"})) == "not_allowed"
+        assert _code(await client.request("DELETE", at)) == "not_allowed"
+    assert (await page.request("DELETE", at)).status_code == 204
+    assert _code(await robot.client(laptop).get("state")) == "not_signed_in" and list(await keys()) == ["Programs"]
+    assert _code(await page.request("DELETE", at)) == "not_supported"
+    for wrong in ({}, {"name": ""}, {"name": "x" * 41}):
+        assert _code(await page.post("application-keys", json=wrong)) == "bad_message"
 
 
 async def test_settings(robot: Robot) -> None:
@@ -592,13 +624,19 @@ async def test_chimes(robot: Robot) -> None:
     report = http.Chimes.model_validate_json((await page.get("chimes")).content)
     rows = {row.name: row for row in report.situations}
     assert len(rows) == 6 and report.sounds
-    assert rows["sleep"].next.chime == rows["sleep"].original == rows["sleep"].now and rows["sleep"].next.notes
+    assert rows["sleep"].chime.chime == rows["sleep"].original and rows["sleep"].chime.notes
     assert len(report.library) == 15 and all(entry.chime.notes for entry in report.library)
 
     assert (await page.post("chimes", json={"situation": "sleep", "chime": "off"})).status_code == 204
     report = http.Chimes.model_validate_json((await page.get("chimes")).content)
     row = next(row for row in report.situations if row.name == "sleep")
-    assert (row.next.chime, row.now) == ("off", row.original), "it counts from the next start"
+    assert row.chime.chime == "off"
+    told = robot.guard.of("chime")
+    assert [(line["name"], line["notes"]) for line in told] == [("sleep", [])], "it counts at once"
+    for lines, _ in list(robot.guard.open.values()):
+        await lines.close()  # a guard that starts again has read an older file
+    await until(lambda: len(robot.guard.of("chime")) == 2)
+    assert robot.guard.of("chime")[-1]["name"] == "sleep" and settings.join_and_store().owner.chimes.sleep == "off"
 
     for body in (
         {"situation": "nap", "chime": "off"},
@@ -640,4 +678,4 @@ async def test_a_wrong_chime_in_the_file_is_shown_and_the_robot_moves(robot: Rob
     assert not report.mistakes and [m.path for m in report.ignored] == ["chimes.sleep"]
     found = http.Chimes.model_validate_json((await page.get("chimes")).content)
     row = next(row for row in found.situations if row.name == "sleep")
-    assert row.problem and "line 6" in row.problem and row.now == row.original
+    assert row.problem and "line 6" in row.problem and row.chime.chime == row.original

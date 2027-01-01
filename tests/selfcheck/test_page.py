@@ -108,7 +108,7 @@ def test_it_pauses_between_two_movements_while_no_page_looks_and_goes_on_when_on
         until(holds_still)
         assert page.state["holder"]["name"] == "Self-check"
         assert page.state["force"] == "holding"
-        assert asked(page)["doing"] == "Paused until this page is in front again"
+        assert asked(page)["doing"] == "Paused until this tab is in front again"
         until(lambda: asked(page)["doing"] == "Shoulder")  # it goes on where it was
         assert words(page)["limb_yaw"] == "good"
         page.http.post("self-check/end").raise_for_status()
@@ -130,7 +130,7 @@ def test_it_ends_when_no_page_looks_for_long(monkeypatch: pytest.MonkeyPatch) ->
     with Simulation(physics=False, programs={"guard", "motion"}) as robot:
         asyncio.run(alone())
         state = robot.witness.state
-        assert said == ["Nobody had the Check servos page in front for a minute, so the check ended."]
+        assert said == ["Check servos was not in front for 1 min, so the check ended."]
         assert (state["posture"], state["force"], state.get("holder")) == ("lying", "limp", None)
 
 
@@ -301,15 +301,15 @@ def test_a_healthy_robot_is_called_healthy_every_time() -> None:
 
     def check(page: Live, end: str = "", stop: str = "") -> object:
         page.http.post("self-check").raise_for_status()
-        now, told = asked(page), False
+        wanted, now = end or stop, asked(page)
         while now["running"]:
-            if now["doing"] and now["doing"] == (end or stop) and not told:
+            if wanted and now["doing"] == wanted:
                 page.http.post("self-check/end" if end else "stop").raise_for_status()
-                told = True
-            left = now["left"]  # a leg takes longer than any single movement may
-            until(lambda left=left: asked(page)["left"] != left or not asked(page)["running"])
+                wanted = ""
+            seen = now["doing"], now["left"]  # both: a step may begin and end while the time left stays the same
+            until(lambda seen=seen: (asked(page)["doing"], asked(page)["left"]) != seen or not asked(page)["running"])
             now = asked(page)
-        assert told == bool(end or stop), now.get("ended")
+        assert not wanted, now.get("ended")
         print(end, stop, asked(page).get("ended"), attention(page), flush=True)
         assert attention(page) == []
         assert asked(page)["notes"] == []

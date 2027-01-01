@@ -211,7 +211,7 @@ def test_a_loop_without_a_pause_keeps_its_connection_and_a_stop_ends_it(sim: Sim
 
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")  # httpx leaves a failed socket open
 def test_what_only_the_web_server_has_says_so(sim: Simulation) -> None:
-    with Robot() as robot, pytest.raises(NotSignedIn, match="No program key"):
+    with Robot() as robot, pytest.raises(NotSignedIn, match="No application key"):
         robot.meters()
     with Robot(key="any") as robot:
         with pytest.raises(ConnectionLost, match="web server"):

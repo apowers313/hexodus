@@ -15,30 +15,33 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `POST /api/v1/logout` | Signs this browser out and closes its connections. With `no_space` it is signed out too, but only until the next start of the robot: the message says what to do. | page |
 | `POST /api/v1/computer-name` | The name under which the others see this browser's computer. | page |
 | `POST /api/v1/password` | A new password. Signs out all other browsers. | page |
-| `POST /api/v1/program-key` | A new program key, shown once. The old one stops working at once. | page |
-| `GET /api/v1/state` | The newest state of the robot. | page or program key |
-| `GET /api/v1/stops` | The last stops with their reasons, newest first. | page or program key |
-| `GET /api/v1/robot` | What this robot is and has. | page or program key |
-| `GET /api/v1/robot/urdf` | The drawing of the robot. | page or program key |
-| `GET /api/v1/robot/model` | What the robot looks like, part by part, for the page: its form may change. Not every robot has one. | page or program key |
-| `GET /api/v1/computer` | The computer in the robot. | page or program key |
-| `GET /api/v1/meters` | How computer, sensors and programs are doing, for finding a fault. Measured only when asked. | page or program key |
-| `POST /api/v1/display` | Shows a text on the robot's small display for some seconds, in place of its name and address. | page or program key |
-| `POST /api/v1/stop` | Stop. Answered when the stop is latched, which is before the robot is at rest. | page or program key |
-| `GET /api/v1/sensors/{name}/{kind}` | The newest item of a sensor. Left out, `as` is jpeg for color, table for computed kinds, else raw. | page or program key |
-| `GET /api/v1/media` | The pictures and videos on the robot, newest first. | page or program key |
-| `POST /api/v1/media/picture` | Takes a picture with the robot's camera and keeps it on the robot. | page or program key |
-| `GET /api/v1/video` | Whether a video is being recorded, for how long, and why the last one ended. | page or program key |
-| `POST /api/v1/video` | Begins a video. It goes on without this client, until its time is up or its end is asked for. | page or program key |
-| `POST /api/v1/video/end` | Ends the video. Answered when its file is finished; without a video nothing changes. | page or program key |
-| `GET /api/v1/media/{name}` | One picture or video. A part of it with the header Range. | page or program key |
+| `GET /api/v1/application-keys` | The keys with which programs sign in: their names and when each was made and last used, never the keys. | page |
+| `POST /api/v1/application-keys` | One more key, shown once. The others go on working. | page |
+| `POST /api/v1/application-keys/{key}` | Another key in the place of this one, shown once. The old one stops working and its connections end. | page |
+| `DELETE /api/v1/application-keys/{key}` | The key stops working and its connections end. | page |
+| `GET /api/v1/state` | The newest state of the robot. | page or application key |
+| `GET /api/v1/stops` | The last stops with their reasons, newest first. | page or application key |
+| `GET /api/v1/robot` | What this robot is and has. | page or application key |
+| `GET /api/v1/robot/urdf` | The drawing of the robot. | page or application key |
+| `GET /api/v1/robot/model` | What the robot looks like, part by part, for the page: its form may change. Not every robot has one. | page or application key |
+| `GET /api/v1/computer` | The computer in the robot. | page or application key |
+| `GET /api/v1/meters` | How computer, sensors and programs are doing, for finding a fault. Measured only when asked. | page or application key |
+| `POST /api/v1/display` | Shows a text on the robot's small display for some seconds, in place of its name and address. | page or application key |
+| `POST /api/v1/stop` | Stop. Answered when the stop is latched, which is before the robot is at rest. | page or application key |
+| `GET /api/v1/sensors/{name}/{kind}` | The newest item of a sensor. Left out, `as` is jpeg for color, table for computed kinds, else raw. | page or application key |
+| `GET /api/v1/media` | The pictures and videos on the robot, newest first. | page or application key |
+| `POST /api/v1/media/picture` | Takes a picture with the robot's camera and keeps it on the robot. | page or application key |
+| `GET /api/v1/video` | Whether a video is being recorded, for how long, and why the last one ended. | page or application key |
+| `POST /api/v1/video` | Begins a video. It goes on without this client, until its time is up or its end is asked for. | page or application key |
+| `POST /api/v1/video/end` | Ends the video. Answered when its file is finished; without a video nothing changes. | page or application key |
+| `GET /api/v1/media/{name}` | One picture or video. A part of it with the header Range. | page or application key |
 | `DELETE /api/v1/media/{name}` | Deletes it from the robot. It cannot be brought back. | page |
-| `GET /api/v1/media/{name}/cover` | A picture to show in a list: the picture itself, or the first one of a video. | page or program key |
+| `GET /api/v1/media/{name}/cover` | A picture to show in a list: the picture itself, or the first one of a video. | page or application key |
 | `GET /api/v1/settings` | The settings in use with their origin, and the mistakes for which a file was refused. | page |
 | `POST /api/v1/settings/battery-warning` | Below which charge the robot warns. It counts from the next start of the programs, and rules nothing else. | page |
 | `POST /api/v1/settings/lie-down-after` | How long the robot stands with nobody in control before it lies down by itself. It counts at once. | page |
 | `GET /api/v1/chimes` | When the robot is heard and with which notes, and the chimes to choose from. | page |
-| `POST /api/v1/chimes` | Another chime for a situation, or none. It counts from the next start of the programs. | page |
+| `POST /api/v1/chimes` | Another chime for a situation, or none. It counts at once. | page |
 | `POST /api/v1/chimes/check` | The notes of a chime, or what is wrong with it. Nothing is stored or heard. | page |
 | `POST /api/v1/chimes/play` | Lets the robot play a chime once. Refused while it plays one of its own; one of its own cuts it off. | page |
 | `GET /api/v1/check` | The system check, done now. It can take some seconds, because the sensors are asked. | page |

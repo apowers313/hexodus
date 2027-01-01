@@ -768,7 +768,7 @@ def test_another_major_version(script: Script) -> None:
 def test_where_the_key_comes_from(real: SimulatedRobot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("HEXODUS_KEY")
     monkeypatch.setenv("HOME", str(tmp_path))
-    with pytest.raises(NotSignedIn, match="No program key"):
+    with pytest.raises(NotSignedIn, match="No application key"):
         Robot()
     file = tmp_path / ".config/rospider/key"
     file.parent.mkdir(parents=True)

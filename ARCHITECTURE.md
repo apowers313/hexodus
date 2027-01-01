@@ -553,7 +553,7 @@ sequenceDiagram
   participant G as guard
   participant M as motion
   participant B as Control board
-  Note over P: "Hold to stand up". Taking control is part of it
+  Note over P: The switch slid to "Standing". Taking control is part of it
   P->>W: over live: take, arm, stand, each with the newest round number
   W->>G: take, on the connection opened for this page
   G-->>P: lease 7f3a
@@ -776,7 +776,7 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
   A lie-down that has begun is finished unless somebody presses Stop.
 - **In the web interface a lease belongs to one `live` connection.** When that closes, the lease ends at once.
 - **A lease moves nothing by itself.** The robot must also be armed, by a separate request.
-- **The owner does not manage the lease.** "Hold to stand up", "Keep standing" and "Clear stop" on a page take a free lease as part of what they do, and lying down
+- **The owner does not manage the lease.** The switch slid to "Standing", "Keep standing" and "Clear stop" on a page take a free lease as part of what they do, and lying down
   gives it back. Only when another computer, a program or the assistant holds it does the page show "Take control", one click. The robot settles before the lease
   moves. The drive controls never take it.
 - Every client sees at all times who holds the lease, since when, and why the last one ended.
@@ -784,7 +784,7 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 | Who | Take a free lease | Take it from another | Stop | Arm | Clear a stop, turn off the motors, allow the assistant |
 |---|---|---|---|---|---|
 | Page, signed in | yes | yes; the robot settles first | yes | yes | yes |
-| Python program: on the robot in the two groups of 12.2, elsewhere with the program key | yes | no | yes | yes | no |
+| Python program: on the robot in the two groups of 12.2, elsewhere with an application key | yes | no | yes | yes | no |
 | ROS programs, together one client | yes | no | yes | yes | no |
 | Assistant | only while the owner allows it | no | yes | no | no |
 | Button K1 on the robot | -- | -- | yes | no | no |
@@ -933,7 +933,7 @@ A plain rule such as "5 degrees off for 1 s" would never report a blocked leg at
 - **When the robot is ready.** The guard finds no notes of an earlier guard in `/run`, which is empty after a start of the computer; `web` has connected, and so has the walking program if the robot walks; and arming would not be refused, so board and servos have answered. A stop before that, whatever its cause, ends the wait: such a start has no "ready". A restart of the programs or an update has none either.
 - **Rounds.** The guard sends each note in the round in which it is due and never waits for one. A note is not sent into the one before it. A chime gives way only to one further up in the table.
 - **A Stop ends a chime that announces a movement**, and so does somebody who takes control in time.
-- **The owner's choice.** `[chimes]` in the settings file (13.2) or **Settings**, **Sounds** on the page gives any situation another chime, or `"off"`. The times before a movement stay the same, also in silence, so a chime may last no longer than the time before its movement, and 3 s where there is none. `sounds = false` silences all.
+- **The owner's choice.** `[chimes]` in the settings file (13.2) or **Settings**, **Robot** on the page gives any situation another chime, or `"off"`; what is set on the page counts at once. The times before a movement stay the same, also in silence, so a chime may last no longer than the time before its movement, and 3 s where there is none. `sounds = false` silences all.
 - **Trying one.** `try_chime` (11.4) plays notes once, when no chime of the robot plays. Any chime of the robot cuts it off.
 - **Outside the limits of the buzzer nothing is sent**: 100 to 5000 Hz, 0.03 to 0.99 s a note. The settings are checked for it, the guard checks what it reads, and the driver holds each note within them. A chime that the guard cannot read stays silent, and the robot moves all the same.
 
@@ -1164,6 +1164,7 @@ joints = { "*_upper" = 0.760, "*_lower" = -0.677 }   # a joint not named keeps i
 
 [limb_pose]                          # named poses for page and programs
 straight_up = { limb_yaw = 0.0, limb_shoulder = 0.0, limb_elbow = 0.0, limb_wrist = 0.0, limb_roll = 0.0 }
+reach_down = { limb_yaw = 0.0, limb_shoulder = -0.704, limb_elbow = -1.258, limb_wrist = -1.179, limb_roll = 0.0 }
 
 [limb_pose_title]                    # what people read. Default: the name in words, "Straight up"
 carry = "Fold"
@@ -1300,6 +1301,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `allow_assistant`; `end_permission`; `lock` | `seen`, `client`; nothing; nothing |
 | `stop` | `reason`?; on `web.sock` also `by`?, for a Stop that came over HTTP |
 | `try_chime` | `notes`: a list of [when it begins, hertz, seconds]; plays them once. Only `web` may, for a signed-in page. `not_supported` with `sounds = false`, `busy` while a chime of the robot plays |
+| `chime` | `name` and `notes`, as above, or none for silence: another chime for a situation. Only `web` may, when the owner has chosen it on the page. It counts at once and until the guard ends, and a chime that plays is played to its end; `web` tells it again to each guard that starts. `not_supported` with `sounds = false` |
 | `lie_down_after` | `seconds`, 10 to 600: how long the robot stands with nobody in control. Only `web` may, when the owner has set it on the page. It counts at once and until the guard ends; `web` tells it again to each guard that starts. A time that is over already still leaves the 2 seconds of the melody |
 | `show` | `text`: at most 18 ASCII characters for the second line of the robot's display. The guard writes the first line, the state, itself, and clears the second when this connection closes |
 | `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`?, `walked`?, `walking`? |
@@ -1787,11 +1789,11 @@ somebody when the robot stops; read a sensor without a class; center every joint
 
 ### 12.3 Web interface
 
-HTTP under `/api/v1` for reading, settings and Stop; everything else that can lead to motion goes over the WebSocket `live`. A generated OpenAPI file describes HTTP; JSON Schemas beside it describe `live` and `sensors`. A browser signs in with the password and gets a cookie; a program sends the program key. Every changing request from a browser must come from the page's own address.
+HTTP under `/api/v1` for reading, settings and Stop; everything else that can lead to motion goes over the WebSocket `live`. A generated OpenAPI file describes HTTP; JSON Schemas beside it describe `live` and `sensors`. A browser signs in with the password and gets a cookie; a program sends its application key. Every changing request from a browser must come from the page's own address.
 
 | Request | Does | Needs |
 |---|---|---|
-| `GET session` | name of the robot, whether this browser is signed in, and `setup` while the robot has no password; if it is, also its own name, and whether a program key and an assistant's key exist | nothing |
+| `GET session` | name of the robot, whether this browser is signed in, and `setup` while the robot has no password; if it is, also its own name, and whether an assistant's key exists | nothing |
 | `POST login`, `POST logout` | sign in and out on this browser | password; page |
 | `GET setup` | the code of the robot's own Wi-Fi, the networks in reach, and why the last one could not be joined | the robot's own Wi-Fi, no password yet |
 | `POST setup` | sets the first password (13.4), over a network with `code`, on the robot's own Wi-Fi with `network` and `wifi_password` | no password yet |
@@ -1799,22 +1801,24 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `POST wifi/forget` | takes a known Wi-Fi away: `network`, and `confirmed` with the code of a first refusal, `wifi_in_use` or `wifi_last` (13.4) | page |
 | `POST computer-name` | changes the name under which the others see this browser's computer | page |
 | `POST password` | changes the password, given the current one; signs out all other browsers | page |
-| `POST program-key` | makes a new program key, shown once; it replaces the old one | page |
+| `GET application-keys` | the keys with which the owner's programs sign in: name, when each was made and last used, never the key | page |
+| `POST application-keys`; `POST application-keys/{id}` | one more key, `{"name":"Laptop"}`; another key in the place of this one, which then stops working. The answer shows the key, once | page |
+| `DELETE application-keys/{id}` | deletes a key | page |
 | `GET state`, `GET stops` | state; last stops with reasons | page or key |
 | `GET robot` | name, `round_seconds`, joints (limits in force, speed, group, direct; for a gripper also its closed and open angle), pose ranges, battery thresholds, largest tilt, actions (which of walk, pose, stand, lie_down, joints, gripper exist, derived from the robot file), named arm poses and their titles where the name does not serve, sensors with their kinds, release and interface version | page or key |
 | `GET robot/urdf` | the drawing | page or key |
 | `GET robot/model` | what the robot looks like, part by part, for the page; its form may change | page or key |
 | `GET computer` | the board: temperature, load, memory, storage, time since its start, whether the clock is set, network with the strength of the Wi-Fi in dBm and in `bars` from 1 to 4 | page or key |
-| `GET meters` | for finding a fault: processor with each core, clock, memory, GPU, temperatures with the points where the computer slows down and switches off, its supply, card, network, USB, rate and age of the sensors, counters and lost answers of the guard, processor time, memory and restarts of our programs. What the computer cannot tell is absent. Measured when asked, at most once a second (8.5) | page or key; assistant |
+| `GET meters` | for finding a fault: processor with each core, clock, memory, GPU, temperatures with the points where the computer slows down and switches off, its supply, card, network, USB, rate, age and reconnects of the sensors, counters and lost answers of the guard, processor time, memory and restarts of our programs. What the computer cannot tell is absent. Measured when asked, at most once a second (8.5) | page or key; assistant |
 | `POST display` | a text of up to 18 characters on the second line of the small display, for `seconds` in place of name and address; an empty one ends it | page or key |
 | `POST stop` | Stop | page or key |
 | `GET sensors/{name}/{kind}?as=...` | one item; the body is its bytes, the answer line of 11.6 stands in the header `Robot-Item` | page or key |
 | `POST media/picture` | takes a picture and keeps it on the robot | page or key |
 | `GET video`; `POST video`, `POST video/end` | whether a video is being recorded, for how long, and why the last one ended; begins one, for `{"seconds":30}` or until its end is asked for; ends it, answered when the file is finished | page or key |
-| `GET media`; `GET media/{name}`, `GET media/{name}/cover` | the pictures and videos on the robot and the space for more; one file, or a part of it with `Range`; a picture for a list | page or program key |
+| `GET media`; `GET media/{name}`, `GET media/{name}/cover` | the pictures and videos on the robot and the space for more; one file, or a part of it with `Range`; a picture for a list | page or application key |
 | `DELETE media/{name}` | deletes it | page |
 | `GET settings` | settings with their origin, secrets left out; the line and reason of a mistake | page |
-| `GET chimes`; `POST chimes` | when the robot is heard, with which notes, and the chimes to choose from; another one for a situation, `{"situation":"ready","chime":"C6:0.2 G6:0.4"}` or `"off"`. Counts from the next start | page |
+| `GET chimes`; `POST chimes` | when the robot is heard, with which notes, and the chimes to choose from; another one for a situation, `{"situation":"ready","chime":"C6:0.2 G6:0.4"}` or `"off"`. Counts at once | page |
 | `POST chimes/check`, `POST chimes/play` | the notes of a chime or what is wrong with it; lets the robot play it once, `busy` while it plays one of its own | page |
 | `POST settings/battery-warning` | below which charge the robot warns, `{"percent":10}`; counts from the next start | page |
 | `POST settings/lie-down-after` | how long the robot stands with nobody in control, `{"seconds":60}`; counts at once | page |
@@ -1828,9 +1832,9 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 - **`live`.** The client's `hello` may give `name` (programs) and `rate`, the states it wants per second: 0 to 30, default 10; with 0 it gets `round` alone. The robot's `hello` adds `kind`, `name` and `interface` to that of 11.4. The browser's `Origin` is checked when the connection opens. A joint path or a gripper command has no message of its own: it is a row of wishes.
 - **Three messages exist on `live` only and are handled by `web`.** `ask` (assistant only, with a reason): `web` shows it on every page as the event `asked`, with the assistant's `client` number, and answers after `allow_assistant`, `not_now` or 60 s; the event `ask_ended` takes the question off all pages. `not_now` (page): the answer
   is `not_allowed`, as when no page is visible. `visible` (page, true or false): sent at the start, at each change, and at least once a second while the page sends nothing else. A page that has sent nothing for 3 s no longer counts as visible, because it may have vanished without closing.
-- **Bodies.** `src/rospider_os/messages/http.py` holds the JSON body of every request and answer. `GET state` answers with the `state` of 11.4, `GET update` with the `status` of 15.1, and `POST update/...` with its `result`. The rest of the POST requests answer 204 without a body, but for `program-key`. `POST stop` may carry `{"reason":"..."}`.
-- **Connections.** With the program key at most 4 `live` and 4 `sensors` connections are open at a time, with the assistant's key 2 and 1; more are refused with `busy`. A `GET sensors/...` counts as a `sensors` connection until it is answered. So of the 16 places at the guard (11.4) 9 always remain for `live` connections of pages; the tenth is refused with `busy`. A client that no longer answers is let go within 15 s, which frees its place.
-- **A WebSocket that must be refused or ended is told why**, because a browser cannot read the HTTP answer of a refused one. `web` accepts it, sends one last line and closes it. On `live` that is a `result` with `ok: false` and the code (`not_signed_in`, `busy`, `guard_silent`), on `sensors` the error line of 11.6. After a new program key or password the open connections get `not_signed_in` with the reason `new_key`. Only a wrong `Origin` is refused with 403.
+- **Bodies.** `src/rospider_os/messages/http.py` holds the JSON body of every request and answer. `GET state` answers with the `state` of 11.4, `GET update` with the `status` of 15.1, and `POST update/...` with its `result`. The rest of the POST requests answer 204 without a body, but for the two that make an application key. `POST stop` may carry `{"reason":"..."}`.
+- **Connections.** With the application keys together at most 4 `live` and 4 `sensors` connections are open at a time, with the assistant's key 2 and 1; more are refused with `busy`. A `GET sensors/...` counts as a `sensors` connection until it is answered. So of the 16 places at the guard (11.4) 9 always remain for `live` connections of pages; the tenth is refused with `busy`. A client that no longer answers is let go within 15 s, which frees its place.
+- **A WebSocket that must be refused or ended is told why**, because a browser cannot read the HTTP answer of a refused one. `web` accepts it, sends one last line and closes it. On `live` that is a `result` with `ok: false` and the code (`not_signed_in`, `busy`, `guard_silent`), on `sensors` the error line of 11.6. After a new password, and after an application key was replaced or deleted, the open connections that were made with the old one get `not_signed_in` with the reason `new_key`. Only a wrong `Origin` is refused with 403.
 - **When the guard ends, `web` ends every `live` connection** with `guard_silent`; the clients connect again. So a `live` connection has one guard, one `client` number and one `hello`.
 - **How slow the connection is**, a page measures with the answer to a message that has an `id`: `keep` or `wish` while it is in control, otherwise `visible`.
 - **Turning off the motors takes two messages.** The first result returns what will happen and a code, valid for 60 s and only while the robot's state is the same; `motors_off` with the code turns them off.
@@ -1840,7 +1844,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 - **Pictures and videos.** A name that is not of the form in section 6 is refused, so none leads out of the folder. The content type follows from the ending. A video goes on without the client that began it; anybody signed in can see and end it.
 - Every page is sent with `Content-Security-Policy: default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'`.
 
-"Page" is a browser that is signed in; "key" is a program with the program key, sent as `Authorization: Bearer KEY` with every request and WebSocket. The assistant's key opens what section 12.4 lists and nothing else.
+"Page" is a browser that is signed in; "key" is a program with an application key, sent as `Authorization: Bearer KEY` with every request and WebSocket. The assistant's key opens what section 12.4 lists and nothing else.
 
 ```json
 {"error":{"code":"held_by_other","message":"The desktop is in control since 14:02.","holder":{"kind":"page","name":"Desktop"}}}
@@ -1979,13 +1983,13 @@ Later layers win over earlier ones, except that limits can only get tighter:
 | Calibration (10.5) | `/var/lib/rospider/web/calibration.toml` | `web`: the tilt sensor, and what the self-check finds about the legs; joints also by hand, on a terminal. `calibration-before.toml` beside it: the joints before the first change by the self-check |
 | Owner's file | `/etc/rospider/robot.toml` | owner |
 | Set on the page | `/var/lib/rospider/web/page.toml`: only `battery_warning`, `lie_down_after` and `[chimes]`, each only while it differs from the owner's file. A damaged one is ignored | `web` |
-| Secrets | `/etc/rospider/secrets/`, one file per use | setup service; `web` for password, program key and sign-in cookies |
+| Secrets | `/etc/rospider/secrets/`, one file per use | setup service; `web` for password, application keys and sign-in cookies |
 
 - A mistake is refused with file, line, reason and allowed range. Unknown names are mistakes. Nothing is guessed. The last good settings stay in use, as a whole, so that page and sensors work; page and system log name the line. **The guard refuses to arm until it is corrected**, because the refused file may hold a limit the owner has just tightened.
   **So a limit that was meant to become tighter is not tighter yet**, and the page shows a Caution.
 - **Limits are checked twice, by different code**: when the layers are joined (Python) and when the guard starts (C++, against the limits built into the release). If they disagree, the guard watches and does not arm.
-- No limit is a ROS parameter, a web request or a tool argument. The page stores the rest values of the tilt sensor, below which charge the robot warns, and its chimes, nothing else. Settings are read at start. After a change the owner presses "Restart programs" on the page, which works only while every motor is off, or the servo supply is off, or restarts the programs over SSH, with the robot lying down.
-- **Secrets** are the hashes of the password, the program key and the sign-in cookies, the assistant's key, the certificate key and the SSH keys. Without an assistant's key there is no assistant. They are never in the release, the repository, logs, recordings, state messages or downloaded logs. All but the owner's password and public keys are made on the robot.
+- No limit is a ROS parameter, a web request or a tool argument. The page stores the rest values of the tilt sensor, below which charge the robot warns, and its chimes, nothing else. Settings are read at start; what the page stores of the chimes and of `lie_down_after` counts at once. After another change the owner presses "Restart programs" on the page, which works only while every motor is off, or the servo supply is off, or restarts the programs over SSH, with the robot lying down.
+- **Secrets** are the hashes of the password, the application keys and the sign-in cookies, the assistant's key, the certificate key and the SSH keys. Without an assistant's key there is no assistant. They are never in the release, the repository, logs, recordings, state messages or downloaded logs. All but the owner's password and public keys are made on the robot.
 - **SSH and network** settings belong to the host. SSH is not on the page: `sshd -t` tests a configuration before use. The page can add a Wi-Fi (13.4), which is kept once the page was opened through it, and take one away, and nothing else of the network; for the rest, `netplan try` returns to the old network unless it is confirmed within 2 minutes. A new Wi-Fi is added
   beside the earlier ones, so a mistyped one takes nothing away.
 
@@ -2015,7 +2019,8 @@ The setup service (host) and `web`, `mcp` and `guard` (release) meet in these fi
 | File in `/etc/rospider/secrets/` | Content | Written by | Read by |
 |---|---|---|---|
 | `web/password` | the only sign that the robot has a password. One line, `scrypt$16384$8$5$SALT$HASH`, the last two in base64: 16 and 32 bytes | setup service, network service, `web` | `web` |
-| `web/program-key` | SHA-256 of the key in hexadecimal. The key is random, so a slow hash is not needed | `web` | `web` |
+| `web/keys.json` | for each application key its name, its SHA-256, and when it was made and last used. The keys are random, so a slow hash is not needed. The last use is written at most once an hour, to spare the card | `web` | `web` |
+| `web/program-key` | SHA-256 of the one key of a release before this one. It goes on working, as the key "Programs", until it is replaced or deleted; then the file is deleted too | an older release | `web` |
 | `web/assistant-key` | the same for the assistant's key | setup service | `web` |
 | `web/sessions.json` | signed-in browsers; its layout is known to `web` alone. The setup service deletes it with a new password | `web` | `web` |
 | `web/certificate.pem`, `web/certificate-key.pem` | certificate of the robot and its key | setup service | `web` |
@@ -2029,7 +2034,7 @@ The folder `web/` belongs to the account of `web`, `mcp/` to that of `mcp`; nobo
 
 ### 13.4 First setup in a browser
 
-While `web/password` is missing, `web` answers nothing but the setup: no state, no camera, no control, no assistant, no program key. The **network service**, a host program as administrator, runs from every start until nothing is left to do, and again when something is asked on `network.sock`. It moves nothing.
+While `web/password` is missing, `web` answers nothing but the setup: no state, no camera, no control, no assistant, no application key. The **network service**, a host program as administrator, runs from every start until nothing is left to do, and again when something is asked on `network.sock`. It moves nothing.
 
 - **Two codes** exist only while there is no password, for an hour after the start, and are new at each start: 8 signs for the page, 12 for the robot's own Wi-Fi, from the system's random source and an alphabet of 25 signs without look-alikes. They stand in `/run/rospider/network.json`, which only `web` can read, and on the display. On a computer
   without the display the console shows them, never the log. `web` compares in constant time and counts a wrong code like a wrong password: 10 a minute per address.
@@ -2066,14 +2071,14 @@ An older host has no `network.json`: `web` then has nothing to set up, and says 
 | Many connections | `web` keeps at most 200 open, and of these at most 120 that have not signed in, because each of those can make it hold half a MB. When one more comes, one that has not signed in is closed: the oldest one of the address with the most, where addresses with up to 6, as many as a browser opens, count alike and an IPv6 /64 is one address; then one of a program. A signed-in page is never closed for that |
 | Signed-in browsers | A random value in a cookie (`HttpOnly`, `Secure`, `SameSite=Strict`), stored on the robot as a hash with the computer's name. It ends 90 days after its last use and never while its page is open. A sign-in works also when the cookie cannot be stored, for example on a full card; it then lasts until `web` restarts |
 | What the page leaves in a browser | A manifest, so that it can be installed, and a service worker that keeps no file. When the robot does not answer within 5 s, the worker shows a page of its own that says so and goes on when the robot is back. The page itself always comes from the robot, so an old one cannot drive a newer robot. A tab that was kept open or frozen compares its own script with the one the robot serves now, and loads itself anew before it takes control. The manifest is answered by `web` with the robot's name. The rule `default-src 'self'` covers both files. [How to take the worker away](docs/how-to/release.md#take-away-the-program-that-the-page-leaves-in-browsers) |
-| New or forgotten password | Changed in the page's settings, which signs out all other browsers; or set with the setup file, which signs out every browser. The page closes those connections at once; if one of them was in control, the robot settles as after a lost connection. It does not change the program key or the assistant's key |
-| Lost laptop | From another computer, over SSH or with the card in it: in the setup file take out the laptop's keys (the owner's and the assistant's), set a new password, restart. Then make a new program key on the page |
-| Programs | On the robot itself two groups of the system, `rospider-ros` and `rospider-sensors`, in place of a key (12.2); only an administrator puts an account into them. Everywhere else one program key for all of the owner's programs, stored as a hash. It cannot clear a stop, turn off the motors, take over, allow the assistant or change the password. Asked for on the local socket and through the SSH tunnel too. Made on the page and shown once. A new key ends every connection made with the old one at once; if one was in control, the robot settles. It does not end programs on the robot that use the two groups |
+| New or forgotten password | Changed in the page's settings, which signs out all other browsers; or set with the setup file, which signs out every browser. The page closes those connections at once; if one of them was in control, the robot settles as after a lost connection. It does not change the application keys or the assistant's key |
+| Lost laptop | From another computer, over SSH or with the card in it: in the setup file take out the laptop's keys (the owner's and the assistant's), set a new password, restart. Then delete the laptop's application key on the page |
+| Programs | On the robot itself two groups of the system, `rospider-ros` and `rospider-sensors`, in place of a key (12.2); only an administrator puts an account into them. Everywhere else one application key for each of the owner's programs or computers, or one for all, 20 at most, stored as hashes. A key cannot clear a stop, turn off the motors, take over, allow the assistant or change the password. Asked for on the local socket and through the SSH tunnel too. Made on the page and shown once. A key that is replaced or deleted ends its connections at once, those of no other key; if one was in control, the robot settles. That does not end programs on the robot that use the two groups |
 | ROS 2 | Private network with loopback only. Not a safety barrier: limits lie below it |
 | System accounts on the computer | One per program of ours; no shell; no administrator rights; read-only release. The one account with a shell beside the owner's is the SSH account for the assistant, whose key can start only the connection to its socket (12.4) |
 | Updates | GitHub's signature is checked before unpacking: our repository by its number, our workflow, the tag of this version. Unsigned software comes only over SSH, and is shown as such. `web` can only ask; section 15.1 |
 
-**Three limits of this.** Whoever breaks into `web` can drive, but only within the limits, and K1 still stops the robot; can install any signed release that is not older than the highest this robot had, which is every one on a robot that only ever had own builds, or go back one, which may be an unsigned one that the owner put there, but nothing else on the computer. Whoever has the owner's SSH key has the robot. An assistant that can read the owner's program key or SSH key has that key's rights, not the assistant's; keep both out of its reach.
+**Three limits of this.** Whoever breaks into `web` can drive, but only within the limits, and K1 still stops the robot; can install any signed release that is not older than the highest this robot had, which is every one on a robot that only ever had own builds, or go back one, which may be an unsigned one that the owner put there, but nothing else on the computer. Whoever has the owner's SSH key has the robot. An assistant that can read an application key of the owner or the SSH key has that key's rights, not the assistant's; keep both out of its reach.
 
 ---
 
@@ -2112,7 +2117,7 @@ refuses everything else, unknown fields included:
   - An account without rights downloads into `/var/lib/rospider-fetch/`, the only place it can write; the service copies the finished file into a folder only it can write, checks it *there*, and only then mounts it. Name, version and board type must be the ones asked for.
 - **No older ones.** The line `highest` in the notes names the highest signed release that was ever good on this robot. The page installs none below it, so nobody can bring back a repaired hole, also after the robot went back by one. A release from before origins were recorded counts like a signed one. An own build sets no limit, so that signed software can always return: a robot that never had a signed release takes any. Only going back itself may lead to an older one, or to an own build.
 - **Own builds** come over SSH and need the word `--unsigned` ([how](docs/how-to/own-release.md)); without it a missing or wrong signature is refused, for the administrator too. The robot calls such a build `1.3.0-own.3f2a91c0`, with the beginning of its checksum, so it never passes for the signed 1.3.0. The page cannot bring one: a release brings its own system services, so whoever may install any release has all rights.
-- **Origin.** Beside each release lies who built it: repository, commit, run at GitHub and time; or who put it there, as the command said. A system that is built with a release names nobody, because it may go to others. **Settings**, **Update** shows it, and so does `python3 -m rospider_host status` over SSH, which an unsigned release with a page of its own cannot change.
+- **Origin.** Beside each release lies who built it: repository, commit, run at GitHub and time; or who put it there, as the command said. A system that is built with a release names nobody, because it may go to others. **Settings**, **System** shows it, and so does `python3 -m rospider_host status` over SSH, which an unsigned release with a page of its own cannot change.
 - One request at a time. Nothing in a request becomes a file name, an address or a command, except the checked version number.
 - If the page itself is broken, SSH remains: the good release is one line in `/var/lib/rospider-host/release`, and [a how-to](docs/how-to/own-release.md) says how to change it, also to a release the owner built.
 - **What belongs to the host lies apart**: in `/var/lib/rospider-host/` and `/etc/rospider-host/`, which only the administrator can write. No account of our programs can change which release starts.
@@ -2423,7 +2428,7 @@ Every step runs in simulation first and leaves something that works. The first t
 | 4 | Motion with one gait and endings; wishes; a bare Python client straight through a minimal `web` | Simulated robot walks, and stops on silence, on Stop, and with motion killed; the made-up robot stands up |
 | 5 | Trial 13, then trial 4 in simulation, on the stand and on soft floor | The robot takes its first steps |
 | 6 | Release, systemd units, host scripts, Nano folder with its board test, setup service. Trials 6, 7, 10. The automatic build also starts the release under systemd on an ordinary arm64 Ubuntu 24.04 machine with the simulated board | Port scan; power cut while the setup file is applied |
-| 7 | Sign-in, program key, minimal page: state, arrows, Stop, system check, calibration; update service with `restart` and `power_off` only. Trial 9 | A stranger drives the simulator |
+| 7 | Sign-in, application key, minimal page: state, arrows, Stop, system check, calibration; update service with `restart` and `power_off` only. Trial 9 | A stranger drives the simulator |
 | 8 | Lidar program, recorder, log and its download | A fall can be explained |
 | 9 | ROS bridge with state, `cmd_vel`, scan, arm actions; RViz from a laptop. Trial 11 | Nav2 and MoveIt messages accepted |
 | 10 | Camera program, JPEG, compute library on the CPU, then CUDA. Trial 5. Load in `web` with gray and with raw color at 10 a second. Programs on the robot do not go through it: `hexodus` reads the camera's socket itself | Same features on CPU and GPU |

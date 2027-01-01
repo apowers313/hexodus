@@ -1,77 +1,93 @@
-// One scale for every temperature: a color is the same number of degrees wherever it shows, on a servo or in the computer.
-// Limits differ from part to part. They are marks on the scale and signs on the part, never the color.
+// A temperature in the color of how near its part is to its own limit (robot/heat.ts): in a table the cell is filled,
+// everywhere else a small square stands before the number. The number is always there: color alone never warns.
 import type { ReactNode } from 'react';
+import { heatOf } from '../robot/heat.ts';
+import './temp.css';
 
-type Rgb = readonly [number, number, number];
-/** Evenly from the coldest, 20 C, to the hottest, 80 C, where a servo of a leg makes the robot lie down. */
-const COLORS: readonly Rgb[] = [
-  [44, 95, 168],
-  [138, 180, 214],
-  [232, 232, 228],
-  [238, 160, 128],
-  [201, 32, 31],
-];
-const [COLD, HOT] = [20, 80];
-const STEP = (HOT - COLD) / (COLORS.length - 1);
-const STOPS = COLORS.map((color, i) => ({ heat: COLD + i * STEP, color: `rgb(${color.join(' ')})` }));
+/** The highest temperature of a leg's servo, for a caller that names none. */
+const LIMIT = 80;
+/** Where the computer switches itself off, when it does not say so itself. */
+export const COMPUTER_LIMIT = 102;
 
-function rgbOf(heat: number): Rgb {
-  const at = (Math.min(HOT, Math.max(COLD, heat)) - COLD) / STEP;
-  const k = Math.min(COLORS.length - 2, Math.floor(at));
-  const [from = [0, 0, 0], to = [0, 0, 0]] = [COLORS[k], COLORS[k + 1]];
-  const mix = (i: 0 | 1 | 2) => Math.round(from[i] + (at - k) * (to[i] - from[i]));
-  return [mix(0), mix(1), mix(2)];
-}
-export const colorOf = (heat: number) => `rgb(${rgbOf(heat).join(' ')})`;
+/** What the two limits of a servo are called, wherever they stand: at the first the robot starts no walk, whichever servo it is. */
+export const LIMITS = ['Walking stops', 'Max'] as const;
+
+export const colorOf = (heat: number, limit = LIMIT) => `rgb(${heatOf(heat, limit).join(' ')})`;
 /** Black or white, whichever is read better on that color. */
-export function inkOf(heat: number): '#000' | '#fff' {
-  const [r, g, b] = rgbOf(heat).map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number]; // prettier-ignore
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? '#000' : '#fff';
+export function inkOf(heat: number, limit = LIMIT): '#000' | '#fff' {
+  const [r, g, b] = heatOf(heat, limit).map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number]; // prettier-ignore
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000' : '#fff';
 }
 
-/** A temperature on its patch. */
-export const Temp = ({ heat }: { heat: number }) => (
-  <span className="temp" style={{ background: colorOf(heat), color: inkOf(heat) }}>
+interface One {
+  heat: number;
+  /** the highest temperature of this part */
+  limit?: number;
+}
+export const Temp = ({ heat, limit }: One) => (
+  <span className="temp">
+    <i style={{ background: colorOf(heat, limit) }} />
     {Math.round(heat)} C
   </span>
 );
-/** A sentence, with every temperature in it on its patch. */
-export const temps = (text: string): ReactNode =>
-  text.split(/(-?\d+ C\b)/).map((part, i) => (i % 2 ? <Temp key={i} heat={parseFloat(part)} /> : part));
-
-export const TempScale = ({ marks }: { marks: number[] }) => (
-  <div className="tempscale" role="img" aria-label={`Blue is ${COLD} C or colder, red is ${HOT} C or hotter`}>
-    <div style={{ background: `linear-gradient(to right, ${STOPS.map(({ color }) => color).join(', ')})` }}>
-      {marks.map((heat) => (
-        <i key={heat} style={{ left: `${(100 * (heat - COLD)) / (HOT - COLD)}%` }} />
-      ))}
-    </div>
-    <p>
-      {STOPS.map(({ heat }) => (
-        <Temp key={heat} heat={heat} />
-      ))}
-    </p>
-  </div>
+/** A cell of a table, with the bare number: the unit stands in the head. `children`: what stands there in its place, as a button. */
+export const TempCell = ({ heat, limit, children }: { heat: number | undefined; limit?: number; children?: ReactNode }) =>
+  heat === undefined ? (
+    <td className="tc none">{children ?? '?'}</td>
+  ) : (
+    <td className="tc" style={{ background: colorOf(heat, limit), color: inkOf(heat, limit) }}>
+      {children ?? Math.round(heat)}
+    </td>
+  ); // prettier-ignore
+/** A sentence, with the square before every temperature in it. */
+export const temps = (text: string, limit?: number): ReactNode => (
+  <span>
+    {text
+      .split(/(-?\d+ C\b)/)
+      .map((part, i) => (i % 2 ? <Temp key={i} heat={parseFloat(part)} limit={limit} /> : part))}
+  </span>
 );
+
+const QUARTERS = [0, 1, 2, 3, 4].map((k) => k / 4);
+/** The scale of one kind of part, from half of its highest temperature to it. Its two marks carry their names. */
+export function TempScale({
+  of,
+  limits: [first, most],
+  names = LIMITS,
+  at: now,
+}: {
+  of: string;
+  limits: readonly [first: number | undefined, most: number];
+  /** what happens at the first limit and at the highest temperature */
+  names?: readonly [string, string];
+  /** a ring stands there; without it the kind of part is named */
+  at?: number;
+}) {
+  const place = (heat: number) => 100 * Math.max(0, Math.min(1, (2 * heat) / most - 1));
+  const at = place(first ?? most);
+  return (
+    <div className="tempscale" role="img" aria-label={`${of}: blue is ${most / 2} C or colder, red is ${most} C`}>
+      {now === undefined && <b>{of}</b>}
+      <div style={{ background: `linear-gradient(to right, ${QUARTERS.map((k) => colorOf((most / 2) * (1 + k), most)).join(', ')})` }}>
+        <i style={{ left: `${at}%` }} />
+        <i style={{ left: '100%' }} />
+        {now !== undefined && <em style={{ left: `${place(now)}%` }} />}
+      </div>
+      <p style={{ gridTemplateColumns: `minmax(max-content, ${at}%) minmax(max-content, 1fr)` }}>
+        {first !== undefined && <span>{`${names[0]} ${Math.round(first)}`}</span>}
+        <span>{`${names[1]} ${Math.round(most)} C`}</span>
+      </p>
+    </div>
+  ); // prettier-ignore
+}
 /** A line over time that has at each height the color of its temperature. `y`: how high that is drawn. */
-export const TempLine = ({ id, d, y }: { id: string; d: string; y: (heat: number) => number }) => (
+export const TempLine = ({ id, d, y, limit = LIMIT }: { id: string; d: string; y: (heat: number) => number; limit?: number }) => (
   <>
-    <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={y(COLD)} y2={y(HOT)}>
-      {STOPS.map(({ heat, color }, i) => (
-        <stop key={heat} offset={i / (STOPS.length - 1)} stopColor={color} />
+    <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={y(limit / 2)} y2={y(limit)}>
+      {QUARTERS.map((k) => (
+        <stop key={k} offset={k} stopColor={colorOf((limit / 2) * (1 + k), limit)} />
       ))}
     </linearGradient>
-    <path className="templine edge" d={d} />
     <path className="templine" d={d} stroke={`url(#${id})`} />
   </>
-);
-/** The label of a line in a drawing, on its patch. */
-export const TempLabel = ({ heat, x, y, unit = '' }: { heat: number; x: number; y: number; unit?: string }) => (
-  <g className="templabel">
-    <rect x={x} y={y - 7.5} width={unit ? 34 : 24} height={15} rx={3} fill={colorOf(heat)} />
-    <text x={x + (unit ? 17 : 12)} y={y + 4.5} textAnchor="middle" style={{ fill: inkOf(heat) }}>
-      {heat}
-      {unit}
-    </text>
-  </g>
-);
+); // prettier-ignore

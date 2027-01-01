@@ -11,11 +11,11 @@
   },
   "not_allowed": {
    "http": 403,
-   "text": "This client may not do that."
+   "text": "Not allowed for this client."
   },
   "no_lease": {
    "http": 409,
-   "text": "This client is not in control. Take control first."
+   "text": "Not in control. Take control first."
   },
   "held_by_other": {
    "http": 409,
@@ -27,7 +27,7 @@
   },
   "stopped": {
    "http": 409,
-   "text": "The robot is stopped. Clear the stop on the page first."
+   "text": "The robot is stopped. Clear the stop on the website first."
   },
   "locked_hot": {
    "http": 409,
@@ -39,7 +39,7 @@
   },
   "supply_off": {
    "http": 409,
-   "text": "The servos have no power. Switch the servo supply on."
+   "text": "The servos have no power. Turn on the servo power."
   },
   "outside_limits": {
    "http": 422,
@@ -47,23 +47,23 @@
   },
   "own_body": {
    "http": 409,
-   "text": "The arm would hit the robot itself. Go another way, or fold the arm first."
+   "text": "The arm would hit the robot. Move it another way, or fold the arm first."
   },
   "too_old": {
    "http": 409,
-   "text": "That took too long to reach the robot. Try again."
+   "text": "The command reached the robot too late. Try again."
   },
   "not_stopped": {
    "http": 409,
-   "text": "That is possible only while the robot is stopped."
+   "text": "Stop the robot first."
   },
   "newer_stop": {
    "http": 409,
-   "text": "The robot was stopped again. Look at it, then clear the stop."
+   "text": "The robot was stopped again. Check it, then clear the stop."
   },
   "board_not_known": {
    "http": 503,
-   "text": "The control board does not answer. The state of the robot is not known."
+   "text": "Control board not responding. The state of the robot is unknown."
   },
   "busy": {
    "http": 409,
@@ -75,7 +75,7 @@
   },
   "settings_refused": {
    "http": 409,
-   "text": "The settings hold a mistake. Correct it to move the robot."
+   "text": "The settings file has an error. Fix it to move the robot."
   },
   "tilted": {
    "http": 409,
@@ -83,7 +83,7 @@
   },
   "part_missing": {
    "http": 409,
-   "text": "A sensor or part the robot needs for that sends nothing. The warnings name it."
+   "text": "A sensor or part needed for this is not responding. See the active faults."
   },
   "motion_missing": {
    "http": 503,
@@ -91,15 +91,15 @@
   },
   "joint_silent": {
    "http": 409,
-   "text": "A servo does not answer. Check its cable."
+   "text": "A servo is not responding. Check its cable."
   },
   "joint_moving": {
    "http": 409,
-   "text": "A joint without force still moves. Let it come to rest, then try again."
+   "text": "A joint with its motor off is still moving. Wait until it stops, then try again."
   },
   "on_trial": {
    "http": 409,
-   "text": "This release is on trial. The robot moves once the check has passed."
+   "text": "This version is being checked. The robot can move once the check passes."
   },
   "wrong_posture": {
    "http": 409,
@@ -115,11 +115,11 @@
   },
   "guard_silent": {
    "http": 503,
-   "text": "The safety program does not answer. Turn off the power switch if the robot moves."
+   "text": "The safety program is not responding. If the robot moves, turn off the power switch."
   },
   "no_data": {
    "http": 504,
-   "text": "The sensor sent nothing in the time given."
+   "text": "No data from the sensor in time."
   },
   "sensor_missing": {
    "http": 503,
@@ -127,11 +127,11 @@
   },
   "not_installed": {
    "http": 503,
-   "text": "The camera library is not installed. The guide says how to add it."
+   "text": "The camera library is not installed. See the guide."
   },
   "switched_off": {
    "http": 503,
-   "text": "That is switched off in the settings."
+   "text": "Turned off in the settings."
   },
   "recorder_missing": {
    "http": 503,
@@ -139,82 +139,82 @@
   },
   "not_found": {
    "http": 404,
-   "text": "There is nothing of that name."
+   "text": "Not found."
   },
   "wifi_wrong_password": {
    "http": 409,
-   "text": "The robot could not join: the password of the Wi-Fi seems to be wrong."
+   "text": "The robot couldn't join: wrong Wi-Fi password."
   },
   "wifi_not_found": {
    "http": 409,
-   "text": "The robot could not join: it does not find that Wi-Fi. Check its name."
+   "text": "The robot couldn't join: network not found. Check the name."
   },
   "wifi_no_address": {
    "http": 409,
-   "text": "The robot joined that Wi-Fi, but got no address from it."
+   "text": "The robot joined the network but got no IP address."
   },
   "wifi_failed": {
    "http": 409,
-   "text": "The robot could not join that Wi-Fi. Check its password."
+   "text": "The robot couldn't join the network. Check the password."
   },
   "wifi_in_use": {
    "http": 409,
-   "text": "The robot is in this Wi-Fi now. Without it the robot joins another one it knows, if that is in reach. If not, you reach it with a network cable only."
+   "text": "The robot is using this Wi-Fi now. Without it, the robot joins another known network in range. If there is none, you need a network cable."
   },
   "wifi_last": {
    "http": 409,
-   "text": "This is the only Wi-Fi the robot knows. Without it you reach the robot with a network cable only."
+   "text": "This is the only Wi-Fi the robot knows. Without it, you need a network cable."
   },
   "no_internet": {
    "http": 502,
-   "text": "The release page could not be reached."
+   "text": "Couldn't reach the update server."
   },
   "not_newer": {
    "http": 409,
-   "text": "This robot already had that release or a newer one."
+   "text": "Already on this version or a newer one."
   },
   "needs_host": {
    "http": 409,
-   "text": "This release needs a newer host system. Run the host script first."
+   "text": "This version needs a newer host system. Run the host script first."
   },
   "bad_signature": {
    "http": 409,
-   "text": "The release is damaged or not signed by this project. It was not installed."
+   "text": "Update rejected: the file is damaged or not signed by this project."
   },
   "no_previous": {
    "http": 409,
-   "text": "There is no earlier release on the card."
+   "text": "No earlier version on the SD card."
   },
   "no_space": {
    "http": 507,
-   "text": "The card has too little free space."
+   "text": "Not enough free space on the SD card."
   },
   "trial_failed": {
    "http": 409,
-   "text": "The new release did not pass its check. The earlier one runs again."
+   "text": "The new version failed its check. The robot is back on the previous one."
   },
   "internal": {
    "http": 500,
-   "text": "Something went wrong in the robot's software. The log says more."
+   "text": "Internal error in the robot's software. See the logs."
   }
  },
  "reasons": {
-  "page_stop": "Stop was pressed on a page.",
+  "page_stop": "STOP was pressed in a browser.",
   "robot_button": "The stop button on the robot was pressed.",
   "asked": "A program or person asked for it.",
   "joint_blocked": "A joint did not follow its target. Something may be pressing against it.",
-  "joint_silent": "A servo did not answer three times in a row.",
+  "joint_silent": "A servo did not respond three times in a row.",
   "tilted": "The body was tilted more than allowed.",
-  "walking_silent": "The walking program sent nothing for three rounds.",
+  "walking_silent": "The walking program sent nothing for three cycles.",
   "own_body": "The arm and another part of the robot would have hit each other.",
-  "board_silent": "The control board did not answer.",
+  "board_silent": "The control board did not respond.",
   "restarted": "The computer restarted. Whether the robot had been stopped before is not known.",
-  "own_fault": "The safety program caught a mistake of its own software.",
+  "own_fault": "The safety program detected an internal error.",
   "silent": "The client in control sent nothing in time.",
   "idle": "The client in control gave no command for 5 minutes.",
-  "taken_over": "A page took control.",
-  "lay_down": "The robot has lain down.",
-  "new_key": "A new program key was made.",
+  "taken_over": "A browser took control.",
+  "lay_down": "The robot lay down.",
+  "new_key": "The key or password with which it had signed in was changed or deleted.",
   "permission_ended": "The permission for the assistant ended.",
   "robot_restarted": "The safety program restarted.",
   "released": "The client gave control back.",
@@ -225,31 +225,31 @@
   "hot": "A servo was too hot.",
   "battery": "The battery was too low.",
   "no_temperature": "The temperature of a servo was not known for 30 seconds.",
-  "shutting_down": "The robot's software was told to end.",
+  "shutting_down": "The robot's software is shutting down.",
   "allowed": "The owner allowed it.",
-  "not_now": "The owner said not now.",
+  "not_now": "The owner declined.",
   "timeout": "Nobody answered within 60 seconds.",
-  "gone": "The client that asked has gone."
+  "gone": "The client that asked disconnected."
  },
  "warnings": {
-  "servo_warm": "A servo is warm. The robot does not walk until it has cooled.",
+  "servo_warm": "A servo is warm. No walking until it has cooled.",
   "servo_hot": "A servo is too hot. The robot lies down and waits until it has cooled.",
-  "no_temperature": "The temperature of a servo is not known.",
+  "no_temperature": "A servo reports no temperature.",
   "battery_warning": "The battery is getting low.",
   "battery_low": "The battery is too low to walk.",
   "battery_empty": "The battery is empty. Charge it.",
-  "battery_flat": "The battery is almost flat. The computer shuts down.",
+  "battery_flat": "The battery is almost flat. The computer is shutting down.",
   "supply_off": "The servos have no power.",
-  "no_tilt": "The tilt sensor sends nothing. The robot will not start a new walk.",
-  "servo_exchanged": "This servo is not the one that was calibrated. The robot moves a little less exactly.",
-  "settings_refused": "The settings hold a mistake. The last good ones are in use, and the robot does not move.",
-  "limits_disagree": "The settings are looser than this robot allows. The robot does not move.",
+  "no_tilt": "No data from the IMU. The robot will not start a new walk.",
+  "servo_exchanged": "This servo was replaced since calibration. The robot moves slightly less accurately.",
+  "settings_refused": "The settings file has an error. The last valid settings are in use, and the robot does not move.",
+  "limits_disagree": "The settings exceed the limits of this robot. The robot does not move.",
   "motion_missing": "The walking program is not running.",
   "motor_off": "The motor of this joint is off.",
-  "joint_pushed": "This joint was pushed away while the robot was at rest. It stays there until the next movement.",
-  "part_missing": "A part this robot should have does not answer.",
-  "on_trial": "This release is on trial. The robot does not move.",
-  "board_silent": "The control board does not answer.",
+  "joint_pushed": "This joint was pushed out of position while the robot was at rest. It stays there until the next movement.",
+  "part_missing": "A part of this robot is not responding.",
+  "on_trial": "This version is being checked. The robot does not move.",
+  "board_silent": "Control board not responding.",
   "tilted": "The robot is tilted."
  },
  "severe": [
@@ -268,7 +268,7 @@
   "program": "program {name}",
   "assistant": "the assistant",
   "ros": "ROS",
-  "button": "the button on the robot",
+  "button": "the stop button on the robot",
   "guard": "the robot itself"
  },
  "events": {

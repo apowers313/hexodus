@@ -1,0 +1,51 @@
+/* Sensors. From 1000 wide the robot's own sensors are as wide as their widest table, and Computer takes the rest. */
+.sensors {
+  padding: 12px;
+}
+.sensors .headrow > .way {
+  display: none;
+  margin-left: auto;
+}
+.sgroups {
+  display: grid;
+  grid-template-columns: minmax(320px, max-content) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.own {
+  display: grid;
+  gap: 12px;
+}
+.own .kv {
+  border-top: 1px solid var(--line);
+}
+.own h2 + .kv {
+  border-top: 0;
+}
+.charge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+@media (max-width: 999px) {
+  .sensors {
+    padding: 8px;
+  }
+  .sensors .headrow > .way {
+    display: inline-flex;
+  }
+  .sgroups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 700px) and (max-width: 999px) {
+  .own {
+    display: block;
+    columns: 2;
+    column-gap: 12px;
+  }
+  .own > * {
+    break-inside: avoid;
+    margin-bottom: 12px;
+  }
+}

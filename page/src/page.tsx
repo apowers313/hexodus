@@ -13,28 +13,26 @@ import type { SessionInfo } from './contract/http.ts';
 import { api, Refused } from './robot/api.ts';
 import { begin, type Session } from './robot/session.ts';
 import { jointOf, lost, refusal } from './robot/words.ts';
-import { Camera } from './screens/camera.tsx';
-import { ComputerScreen } from './screens/computer.tsx';
-import { Drive } from './screens/drive.tsx';
 import { Home } from './screens/home.tsx';
-import { Legs } from './screens/legs.tsx';
 import { Lidar } from './screens/lidar.tsx';
-import { Limb } from './screens/limb.tsx';
-import { Faults, Log } from './screens/lists.tsx';
+import { FILTERS, Logs } from './screens/logs.tsx';
 import { Media } from './screens/media.tsx';
 import { SensorScreen } from './screens/sensor.tsx';
 import { Sensors } from './screens/sensors.tsx';
-import { Settings, TABS } from './screens/settings.tsx';
+import { Servos } from './screens/servos.tsx';
+import { Settings } from './screens/settings/settings.tsx';
 import { SetupClosed, SetUp } from './screens/set-up.tsx';
 import { FirstUse, SignIn } from './screens/sign-in.tsx';
 import { type App, AppContext, type Choices, type Pop, useApp } from './ui/app.ts';
+import { said } from './ui/asked.ts';
 import { Button, Open } from './ui/buttons.tsx';
 import { KEEP_OPEN } from './ui/banner.tsx';
 import { Controls } from './ui/controls.ts';
-import { entryName, Frame, PopOver } from './ui/frame.tsx';
-import { allKeys } from './ui/groups.tsx';
+import { Frame } from './ui/frame.tsx';
+import { shortcuts } from './ui/groups.tsx';
 import { listen } from './ui/press.ts';
-import { cameraOf, scannerOf } from './ui/pictures.tsx';
+import { entryOf, GROUPS, isGroup, isStep, leadsTo, otherSensors } from './ui/screens.ts';
+import { awakeOn } from './ui/look.ts';
 import { play } from './ui/sound.ts';
 
 const titleOf = (robot: string) => `${robot} - Hexodus`;
@@ -47,16 +45,16 @@ export function Page() {
   const [trouble, setTrouble] = useState('');
   const current = useRef<Session>(undefined);
   const entering = useRef(false);
+  const leave = useCallback(() => {
+    current.current?.end();
+    current.current = undefined;
+    setSession(undefined);
+    setPhase('sign-in');
+  }, []);
 
   const enter = useCallback(async () => {
     if (entering.current || current.current) return; // one session: a slow robot answers every question in the end
     entering.current = true;
-    const leave = () => {
-      current.current?.end();
-      current.current = undefined;
-      setSession(undefined);
-      setPhase('sign-in');
-    };
     try {
       const about = await api.session();
       setRobot(about.name);
@@ -74,16 +72,15 @@ export function Page() {
       current.current = made;
       setSession(made);
       setPhase('in');
+      setNote('');
     } catch (error) {
       setTrouble(
-        error instanceof Refused && error.code !== 'no_answer'
-          ? error.message
-          : "The robot doesn't answer. Trying again...",
+        error instanceof Refused && error.code !== 'no_answer' ? error.message : 'Robot not responding. Retrying...',
       );
     } finally {
       entering.current = false;
     }
-  }, []);
+  }, [leave]);
   useEffect(() => {
     const soon = setTimeout(() => void enter(), 0);
     return () => clearTimeout(soon);
@@ -102,10 +99,18 @@ export function Page() {
     },
     [enter],
   );
+  /** `why`: what the robot could not do when it signed this browser out */
+  const signedOut = useCallback(
+    (why: string) => {
+      setNote(why);
+      leave();
+    },
+    [leave],
+  );
   if (phase === 'code' || phase === 'own_wifi') return <SetUp key={phase} robot={robot} way={phase} enter={again} />;
   if (phase === 'closed') return <SetupClosed robot={robot} enter={again} />;
-  if (phase === 'sign-in') return <SignIn robot={robot} enter={() => void enter()} note={note} />;
-  if (phase === 'in' && session) return <Inside session={session} />;
+  if (phase === 'sign-in') return <SignIn key={note} robot={robot} enter={() => void enter()} note={note} />;
+  if (phase === 'in' && session) return <Inside session={session} signedOut={signedOut} />;
   return (
     <main className="plain" role="status">
       <p>{trouble || 'Connecting...'}</p>
@@ -123,33 +128,27 @@ function usePath(): [string, (to: string) => void] {
   );
   const go = useCallback((to: string) => {
     if (to === location.pathname) return;
-    // choosing another servo or picture is no step: Back leaves the screen, and does not go through all that were looked at
-    const screen = /^\/(?:legs|arm|media)(?=\/)/.exec(to)?.[0];
-    if (screen && location.pathname.startsWith(screen)) history.replaceState(null, '', to);
-    else history.pushState(null, '', to);
+    if (isStep(location.pathname, to)) history.pushState(null, '', to);
+    else history.replaceState(null, '', to);
     dispatchEvent(new PopStateEvent('popstate'));
   }, []);
   return [path, go];
 }
-const SCREENS = ['', 'drive', 'camera', 'arm', 'limb', 'legs', 'lidar', 'sensors', 'media', 'faults', 'log', 'settings', 'computer']; // prettier-ignore
+/** What an address asks for that another robot has. */
+const LACKS: Record<string, string> = {
+  media: 'This robot has no camera',
+  lidar: 'This robot has no lidar',
+};
 function Screen({ path }: { path: string }) {
   const { info } = useApp();
   const [, screen = '', rest = ''] = path.split('/');
-  // an address from another robot may name what this one lacks
-  const lacks =
-    screen === 'drive' && !info.actions.includes('walk')
-      ? 'This robot does not walk'
-      : (screen === 'arm' || screen === 'limb') && !info.joints.some((j) => j.direct)
-        ? 'This robot has no arm'
-        : screen === 'camera' && !cameraOf(info)
-          ? 'This robot has no camera'
-          : screen === 'lidar' && !scannerOf(info)
-            ? 'This robot has no lidar'
-            : ['legs', 'arm', 'limb'].includes(screen) && rest && !jointOf(info, rest)
-              ? 'This robot has no such servo'
-              : !SCREENS.includes(screen) || (screen === 'settings' && !TABS.some(([tab]) => tab === rest))
-                ? 'This robot has no such page'
-                : '';
+  const lacks = !entryOf(info, path)
+    ? (LACKS[screen] ?? 'Page not found')
+    : screen === 'servos' && rest && !jointOf(info, rest)
+      ? 'Servo not found'
+      : (screen === 'settings' && rest && !isGroup(rest)) || (screen === 'logs' && !FILTERS.includes(rest))
+        ? 'Page not found'
+        : '';
   if (lacks)
     return (
       <div className="noscan">
@@ -158,41 +157,33 @@ function Screen({ path }: { path: string }) {
       </div>
     );
   switch (screen) {
-    case 'drive':
-      return <Drive />;
-    case 'camera':
-      return <Camera />;
-    case 'arm':
-    case 'limb': // as the address was called before
-      return <Limb joint={rest} />;
-    case 'legs':
-      return <Legs joint={rest} />;
+    case 'servos':
+      return <Servos joint={rest} />;
     case 'lidar':
       return <Lidar />;
     case 'sensors':
-      return rest ? <SensorScreen key={rest} name={rest} /> : <Sensors />;
+    case 'computer':
+      return rest ? <SensorScreen key={rest} name={rest} /> : <Sensors computer={screen === 'computer'} />;
     case 'media':
       return <Media name={rest} />;
-    case 'faults':
-      return <Faults />;
-    case 'log':
-      return <Log />;
+    case 'logs':
+      return <Logs filter={rest} />;
     case 'settings':
-      return <Settings tab={rest} />;
-    case 'computer':
-      return <ComputerScreen />;
+      return <Settings group={isGroup(rest) ? rest : ''} />;
     default:
       return <Home />;
   }
 }
 
-function Inside({ session }: { session: Session }) {
+function Inside({ session, signedOut }: { session: Session; signedOut: (why: string) => void }) {
   const { live, info } = session;
   const view = useSyncExternalStore(live.subscribe, live.get);
-  const [path, setPath] = usePath();
-  const [choices, choose] = useReducer((old: Choices, change: Partial<Choices>) => ({ ...old, ...change }), {
-    home: 'parts',
-  });
+  const [asks, setPath] = usePath();
+  const path = leadsTo(info, asks);
+  useLayoutEffect(() => {
+    if (path !== asks) history.replaceState(null, '', path); // an old address
+  }, [path, asks]);
+  const [choices, choose] = useReducer((old: Choices, change: Partial<Choices>) => ({ ...old, ...change }), {});
   const [pop, setPopNow] = useState<Pop | null>(null);
   const seenKey = `used ${info.name}`;
   const [used, setUsed] = useState(() => localStorage.getItem(seenKey) === 'yes');
@@ -204,12 +195,13 @@ function Inside({ session }: { session: Session }) {
   const setPop = useCallback(
     (next: Pop | null) => {
       if (next) controls.letGoAll();
-      setPopNow(next);
+      // a second press on what opened it closes it
+      setPopNow((now) => (next?.near && !next.ask && now?.near === next.near ? null : next));
     },
     [controls],
   );
   // before the page is seen: from then on every key counts, Esc above all
-  useLayoutEffect(() => listen(controls, info, () => setPop(allKeys(info))), [controls, info, setPop]);
+  useLayoutEffect(() => listen(controls, info, () => setPop(shortcuts(info))), [controls, info, setPop]);
 
   const close = useCallback(() => setPop(null), [setPop]);
   const leave = useCallback(() => {
@@ -235,18 +227,27 @@ function Inside({ session }: { session: Session }) {
   else if (pop?.ask && asked.asIs !== asIs) setPopNow(null);
 
   const confirm = useCallback<App['confirm']>(
-    (near, { title, text, yes, red }, act) =>
+    (near, { title, text, yes, danger }, act) =>
       setPop({
         near,
         ask: true,
         label: title,
-        body: <Question title={title} text={text} yes={yes} red={red} close={close} act={act} />,
+        body: <Question title={title} text={text} yes={yes} danger={danger} close={close} act={act} />,
       }),
     [close, setPop],
   );
   const signOut = useCallback(() => {
-    void api.logout().finally(() => location.assign('/'));
-  }, []);
+    void api.logout().then(
+      () => location.assign('/'),
+      (error: unknown) => {
+        const code = error instanceof Refused ? error.code : '';
+        if (code === 'not_signed_in') location.assign('/');
+        // signed out all the same, but only until the robot starts again
+        else if (code === 'no_space') signedOut(said(error));
+        else live.note(said(error));
+      },
+    );
+  }, [live, signedOut]);
 
   // the first time this computer takes control it learns what leaving the page does
   useEffect(() => {
@@ -257,7 +258,7 @@ function Inside({ session }: { session: Session }) {
   // the screen stays awake while this browser is in control, and as long as the assistant may move the robot
   const awake = view.inControl || state?.permission !== undefined;
   useEffect(() => {
-    if (!awake || !('wakeLock' in navigator)) return;
+    if (!awake || !awakeOn() || !('wakeLock' in navigator)) return;
     const lock = navigator.wakeLock.request('screen').catch(() => undefined);
     return () => void lock.then((l) => l?.release());
   }, [awake]);
@@ -286,31 +287,29 @@ function Inside({ session }: { session: Session }) {
     () => ({ ...session, controls, view, state, faultList, path, go, choices, choose, pop: setPop, confirm, signOut }),
     [session, controls, view, state, faultList, path, go, choices, setPop, confirm, signOut],
   );
-  const known = path === '/settings' ? '/settings/check' : path;
-  const [, screen = '', part = ''] = known.split('/');
+  const [, screen = '', part = ''] = path.split('/');
   const title =
-    screen === 'settings'
-      ? TABS.find(([tab]) => tab === part)?.[1]
-      : screen === 'computer'
-        ? 'Computer'
-        : entryName(app, known);
+    screen === 'settings' && isGroup(part)
+      ? GROUPS[part]
+      : screen === 'sensors' && part
+        ? otherSensors(info).find((s) => s.name === part)?.title
+        : entryOf(info, path)?.name;
   useEffect(() => {
     if (title) document.title = `${title} - ${titleOf(info.name)}`;
     return () => {
       document.title = titleOf(info.name);
     };
   }, [title, info]);
-  // these begin with a heading that everybody sees; the others are known by their place in the navigation
-  const headed = ['settings', 'computer'].includes(screen) || (screen === 'sensors' && part);
   return (
     <AppContext value={app}>
       {used ? (
-        <Frame>
-          {title && !headed && <h1 className="sr">{title}</h1>}
-          <Screen path={known} />
+        <Frame pop={pop} close={close}>
+          {/* every other screen begins with a heading that everybody sees */}
+          {path === '/' && <h1 className="sr">{title}</h1>}
+          <Screen path={path} />
         </Frame>
       ) : (
-        <Frame start>
+        <Frame start pop={pop} close={close}>
           <FirstUse done={() => {
               localStorage.setItem(seenKey, 'yes');
               setUsed(true);
@@ -318,7 +317,6 @@ function Inside({ session }: { session: Session }) {
           />
         </Frame>
       )}
-      {pop && <PopOver key={pop.label} pop={pop} close={close} />}
     </AppContext>
   ); // prettier-ignore
 }
@@ -327,14 +325,14 @@ function Question({
   title,
   text,
   yes,
-  red,
+  danger,
   close,
   act,
 }: {
   title: string;
   text: string;
   yes: string;
-  red?: boolean;
+  danger?: boolean;
   close: () => void;
   act: () => void;
 }) {
@@ -346,7 +344,7 @@ function Question({
       <div className="two">
         <Button act={close}>Cancel</Button>
         <Button
-          look={red ? 'red' : 'main'}
+          look={danger ? 'danger' : 'main'}
           act={() => {
             if (performance.now() - opened < 500) return; // a double click never drops the robot
             close();

@@ -83,15 +83,15 @@ Copy `certificate-for-browsers.crt`, which lies beside the setup file, to your c
 | Firefox, everywhere | Settings, "View Certificates", "Authorities", "Import". Choose "Trust this CA to identify websites" |
 
 Restart the browser. The key that signed the certificate is thrown away on the robot, so nobody can make certificates for other sites with it. It ends after about two
-years; the system check on the page tells it 60 days before, and the robot then makes a new one, which you install the same way.
+years; the system check on the website tells it 60 days before, and the robot then makes a new one, which you install the same way.
 
 ## Install the page as an app
 
-It then has an icon and a window of its own, and says so when the robot is switched off. On the page: **Settings**, **This computer**, **Install this page**.
+It then has an icon and a window of its own, and says so when the robot is switched off. On the website: **Settings**, **This device**, **Install as an app**.
 
 | Browser | Steps |
 |---|---|
-| Chrome, Edge | The button **Install...** on the page |
+| Chrome, Edge | The button **Install...** on the website |
 | Safari on a Mac, from macOS 14 | "File", "Add to Dock", "Add" |
 | Firefox on Windows | The web apps icon in the address bar, "Add to taskbar" |
 | Firefox on a Mac or Linux | Not possible. Make a bookmark, or use another browser |
@@ -100,7 +100,7 @@ It then has an icon and a window of its own, and says so when the robot is switc
 
 ## Programs on another computer
 
-1. On the page: **Settings**, **Program key**. It is shown once. Save it on your computer as `~/.config/rospider/key` (`mkdir -p ~/.config/rospider` makes the folder), and let nobody else read that file: `chmod 600 ~/.config/rospider/key`.
+1. On the website: **Settings**, **Security**, **Create key**. Give the key the name of the program or computer. It is shown once. Save it on your computer as `~/.config/rospider/key` (`mkdir -p ~/.config/rospider` makes the folder), and let nobody else read that file: `chmod 600 ~/.config/rospider/key`.
 2. Copy `certificate.pem`, which lies beside the setup file, to `~/.config/rospider/certificate.pem`.
 3. In the program: `Robot("https://robot-7f3a.local")`.
 
@@ -114,6 +114,8 @@ It then has an icon and a window of its own, and says so when the robot is switc
 Your computer shows no drive `ROBOT-SETUP`? On cards written before 2026-12-31 Windows and some Linux desktops hide it. Use another computer, or [SSH](#open-the-file). All browsers are then signed out.
 
 ## Take a Wi-Fi away
+
+On the website: **Settings**, **System**, **Forget...** beside its name under Known networks. Or with the setup file:
 
 The robot keeps every Wi-Fi it has joined, and with two in reach nobody can say which one it takes. Under `[wifi]` write the names of those that shall go, and start the robot again:
 
@@ -132,7 +134,7 @@ forget = ['Old one', 'Guests']
 1. Take the key of that laptop out of `ssh_keys`. If an assistant ran on it, also out of `assistant_key`.
 2. Set a new `sign_in_password`.
 3. Start the robot again.
-4. On the page, make a new program key. The old one ends at once.
+4. On the website: **Settings**, **Security**. Delete the application key that was on that laptop. Its programs lose their connection at once.
 
 ## Lost card, or card in wrong hands
 

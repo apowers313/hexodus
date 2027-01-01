@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { wave } from '../src/ui/wave.ts';
+import { chimeNames, wave } from '../src/ui/wave.ts';
 
 /** how often the sound rises through zero between two moments: its pitch */
 const pitch = (file: DataView, from: number, to: number) => {
@@ -18,3 +18,9 @@ test('a chime is a sound file with its notes at their times', () => {
   expect(pitch(file, 0.21, 0.29)).toBe(0);
   expect(pitch(file, 0.31, 0.39)).toBeCloseTo(2000, -2);
 });
+test('a chime is called by what is heard', () => {
+  const notes = (...hertz: number[]) => hertz.map((h, i): [number, number, number] => [i, h, 0.5]);
+  expect(chimeNames([notes(1, 2, 3, 4), notes(3, 2, 1), notes(5, 5), notes(5), notes(1, 2, 1), notes(1, 1, 2, 3)])).toEqual(
+    ['Rising, 4 notes', 'Falling, 3 notes', '2 beeps', '1 beep', 'Up and down, 3 notes', 'Rising, 4 notes (2)'],
+  );
+}); // prettier-ignore

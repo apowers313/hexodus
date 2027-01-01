@@ -311,6 +311,7 @@ def test_ranges_by_hand(person: Person, tmp_path: Path) -> None:
     person.go()
     person.answer("Measure the zero points too?", "y")
     first, second, third = ROBOT.joint[:3]
+    person.turn(third.name, 0.0)  # before the script reads it: on the way there from lying it would count as turned
     for joint, low, high, zero in (
         (first, first.limits[0] - 0.1, 0.2, 0.01),  # turns further than the robot file allows
         (second, -0.3, 0.25, 0.1),  # its horn sits wrong

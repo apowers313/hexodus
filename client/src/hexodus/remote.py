@@ -89,7 +89,7 @@ def find_key(given: str | None) -> str:
         return file.read_text(encoding="utf-8").strip()
     except OSError:
         raise NotSignedIn(
-            f"No program key. Make one on the robot's page, under Settings, and put it into {file}, "
+            f"No application key. Make one on the robot's website, under Settings, Security, and put it into {file}, "
             "into the variable HEXODUS_KEY, or into Robot(key=...)."
         ) from None
 

@@ -6,7 +6,7 @@ import type { LiveHelloAnswer, State } from '../src/contract/live.out.ts';
 import { History } from '../src/robot/history.ts';
 import { Live, type View } from '../src/robot/live.ts';
 import { floorInView, lookDown, measured, poseNow } from '../src/robot/moves.ts';
-import { depthAt, nearest, readScan } from '../src/robot/sensors.ts';
+import { nearest, readScan } from '../src/robot/sensors.ts';
 import { place, readUrdf } from '../src/robot/shape.ts';
 import { tiltOf } from '../src/robot/words.ts';
 import { ROSPIDER, SMALL } from './line.ts';
@@ -121,20 +121,6 @@ describe('sensors', () => {
     const near = (points: [number, number][]) => nearest({ points }, [], 'lidar_link', shape, follower.angles);
     expect(near(follower.own)).toBeUndefined();
     for (const p of follower.things) expect(near([...follower.own, p])).toEqual(p);
-  });
-  it('reads a distance out of a depth picture', () => {
-    const bytes = copy(item('camera').get('depth'));
-    const near = depthAt(
-      {
-        parts: new Map([
-          ['depth', { part: { kind: 'depth', as: 'raw', bytes: bytes.byteLength, width: 256, height: 160 }, bytes }],
-        ]),
-      } as never,
-      0.5,
-      0.5,
-    );
-    expect(near).toBeGreaterThan(0.3);
-    expect(near).toBeLessThan(1.5);
   });
 });
 

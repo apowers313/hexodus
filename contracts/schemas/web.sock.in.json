@@ -399,6 +399,76 @@
    "title": "Release",
    "type": "object"
   },
+  "SetChime": {
+   "additionalProperties": false,
+   "description": "The shared connection of the web program only: the owner chose another chime on the page. It counts until the\nguard ends; what is playing is played to its end.",
+   "properties": {
+    "v": {
+     "maximum": 1,
+     "minimum": 1,
+     "title": "V",
+     "type": "integer"
+    },
+    "id": {
+     "maximum": 9007199254740991,
+     "minimum": 0,
+     "title": "Id",
+     "type": "integer"
+    },
+    "t": {
+     "const": "chime",
+     "title": "T",
+     "type": "string"
+    },
+    "name": {
+     "enum": [
+      "must_lie_down",
+      "something_wrong",
+      "about_to_move",
+      "sleep",
+      "battery_low",
+      "ready"
+     ],
+     "title": "Name",
+     "type": "string"
+    },
+    "notes": {
+     "items": {
+      "maxItems": 3,
+      "minItems": 3,
+      "prefixItems": [
+       {
+        "maximum": 3,
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "maximum": 5000,
+        "minimum": 100,
+        "type": "number"
+       },
+       {
+        "maximum": 0.99,
+        "minimum": 0.03,
+        "type": "number"
+       }
+      ],
+      "type": "array"
+     },
+     "maxItems": 32,
+     "title": "Notes",
+     "type": "array"
+    }
+   },
+   "required": [
+    "v",
+    "t",
+    "name",
+    "notes"
+   ],
+   "title": "SetChime",
+   "type": "object"
+  },
   "Show": {
    "additionalProperties": false,
    "description": "The shared connection of the web program only: the second line of the robot's display.",
@@ -807,6 +877,7 @@
   "mapping": {
    "allow_assistant": "#/$defs/AllowAssistant",
    "arm": "#/$defs/Arm",
+   "chime": "#/$defs/SetChime",
    "clear_stop": "#/$defs/ClearStop",
    "end_permission": "#/$defs/EndPermission",
    "hello": "#/$defs/WebHello",
@@ -869,6 +940,9 @@
   },
   {
    "$ref": "#/$defs/TryChime"
+  },
+  {
+   "$ref": "#/$defs/SetChime"
   },
   {
    "$ref": "#/$defs/LieDownAfter"

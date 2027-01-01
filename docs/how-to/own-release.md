@@ -10,13 +10,13 @@ For a release that you built yourself, or when the page does not work any more. 
    deploy/side-load --unsigned build/release/rospider-os-jetson-nano.list ubuntu@robot-7f3a.local
    ```
 
-`--unsigned` says that you know: nobody has signed this build. The robot refuses it without that word. It runs like any other, under a name with the beginning of its checksum, such as `1.3.0-own.3f2a91c0`. **Settings**, **Update** shows "Not signed", and who put it there. The version in `pyproject.toml` can stay as it is.
+`--unsigned` says that you know: nobody has signed this build. The robot refuses it without that word. It runs like any other, under a name with the beginning of its checksum, such as `1.3.0-own.3f2a91c0`. **Settings**, **System** shows "Not signed", and who put it there. The version in `pyproject.toml` can stay as it is.
 
 For a release from the project's page, leave `--unsigned` out and put the three files `.list`, `.list.sigstore.json` and `.squashfs` into one folder. The robot then checks the signature, as the page does.
 
 The first release on a robot is started at once. Every later one is tried: it must work within five minutes, or the robot goes back to the one before. It also goes back when you switch it off meanwhile. Until that is decided, no other release can be tried. When the connection breaks, run the command again. If it says that a release is on trial, or is the good one already, everything was done.
 
-To return to signed software, install a version on the page. **Go back** leads to the one release before, signed or not.
+To return to signed software, install a version on the website. **Go back** leads to the one release before, signed or not.
 
 ## See what runs and who built it
 

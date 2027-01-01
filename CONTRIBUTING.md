@@ -4,7 +4,7 @@ Thank you for looking. Reports from real robots help most, because the project o
 
 ## Report a fault
 
-1. On the page: **Settings**, **Download logs**. The file holds the log lines of the last days and the state of the robot. Passwords and keys are not in it. Read it before you publish
+1. On the website: **Logs**, **Download logs**. The file holds the log lines of the last days and the state of the robot. Passwords and keys are not in it. Read it before you publish
    it: it names your computers and the robot.
 2. Open an issue with this file. Say what you did, what you expected and what happened. For a robot that moved wrongly, add the
    [recording](docs/how-to/recordings.md) of that minute.

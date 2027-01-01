@@ -19,7 +19,7 @@ On the robot, as administrator. The example has the name `my-program`.
    $ sudo cp program.py /srv/my-program/
    ```
 
-2. The program key, from the page under **Settings**, **Program key**, in a file that only the administrator reads:
+2. An application key for this program, from the page under **Settings**, **Security**, in a file that only the administrator reads:
 
    ```console
    $ sudo install -m 600 /dev/null /srv/my-program/key
@@ -49,9 +49,9 @@ WantedBy=multi-user.target
    `sudo systemctl enable my-program`, then `sync`: files written in the last half minute may be empty after a power cut.
 
 In the program, `Robot()` without an address finds the robot. The two groups in the unit let it move the robot and see pictures and
-scans, whether the web server runs or not. The program key is only for what the web server keeps: the pictures and videos on the robot,
+scans, whether the web server runs or not. An application key is only for what the web server keeps: the pictures and videos on the robot,
 `meters()`, `computer()` and `display()`. A program that uses none of these can do without step 2 and the line `LoadCredential`, with
-`ExecStart=/srv/my-program/venv/bin/python /srv/my-program/program.py`. A new program key does not shut out a program on the robot.
+`ExecStart=/srv/my-program/venv/bin/python /srv/my-program/program.py`. A replaced or deleted key does not shut out a program on the robot.
 
 Right after a start the robot may not be ready; catch `ConnectionLost` and try again.
 
@@ -97,7 +97,7 @@ walking program, with a copy of this repository in `/srv/hexodus`, `sudo systemc
 BindReadOnlyPaths=/srv/hexodus/src/rospider_os/motion:/opt/rospider/venv/lib/python3.14/site-packages/rospider_os/motion
 ```
 
-Then press **Restart programs** on the page, under **Settings**, **System check**. Your copy must be of the same version as the release. `sudo systemctl revert rospider-motion`
+Then press **Restart programs** on the website, under **Settings**, **System**. Your copy must be of the same version as the release. `sudo systemctl revert rospider-motion`
 takes it away again.
 
 For the web program, use `rospider-web` and `web` in place of `motion`, and add the line `Environment=HEXODUS_OWN_BUILD=1`. Page and log

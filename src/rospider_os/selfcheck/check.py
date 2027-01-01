@@ -241,11 +241,11 @@ class Check:
         """Before each movement: nothing moves while nobody watches. Until then it holds still, as Stop would."""
         if self._closing or self._watched():
             return
-        doing, self.doing = self.doing, "Paused until this page is in front again"
+        doing, self.doing = self.doing, "Paused until this tab is in front again"
         began, self._moving = self._now.now, ()
         while not self._watched():
             if self._now.now - began > PATIENCE:
-                raise Problem("Nobody had the Check servos page in front for a minute, so the check ended.")
+                raise Problem("Check servos was not in front for 1 min, so the check ended.")
             await self._round()
         self.doing = doing
 

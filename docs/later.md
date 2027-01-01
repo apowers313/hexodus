@@ -33,7 +33,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 - Whether hips and upper legs can be measured well enough to store what their ends say: two checks on two floors must agree within 1 degree. And whether the free way of the check may be faster than 20 degrees a second: nobody has measured how far a free joint is behind at 40. An upper leg that sits off by less than a whole tooth is not named by the check.
 - Joints pushed by hand while the robot stands on the floor: that a leg gives way without a stop after about 2.4 s, that the robot stays up on the other five, and that the foot steps back without catching when the next walk begins. Then a short knock against a leg while it walks: nothing may stop. Tried only in the simulator.
-- How far each leg servo stands from its target on the floor, also after an hour of standing and with a low battery. Up to `blocked_at`, 0.087 rad, arming keeps the target; 0.070 was the most seen. Look on the **Legs** screen before a Stop, and again after **Clear stop** and arming: no target may have moved.
+- How far each leg servo stands from its target on the floor, also after an hour of standing and with a low battery. Up to `blocked_at`, 0.087 rad, arming keeps the target; 0.070 was the most seen. Look on the **Servos** screen, under **Angle**, before a Stop, and again after **Clear stop** and arming: no target may have moved.
 - One joint led to its own metal (`touch`), in the order given above for **Check servos**: how hard a knee presses when its target is 6 degrees past the metal, whether the plastic gives, whether less than 3 degrees past it, where only heat ends the press, is harmless, and whether the joint really rests within a degree after a Stop. Three touches in turn may not be stopped with `joint_blocked`, also where readings are late. And with the foot 18 cm up: does the robot lie down and stand up from there without tipping? Leg positions were up to 0.58 s old on the real wire, so the joint may be slower than the 10 degrees a second. Tried only in the simulator.
 - Whether a restarted safety program finishes a step on the floor, with a foot in the air: end `rospider-guard` hard while the robot walks. Tried only in the simulator. Restarted while the robot stands, it knows no targets: then the next arming takes the joints where they are, and the body sinks once by what the servos give way. Measure whether that is worth keeping the targets.
 - Whether every leg goes back to its target after button K2 was held for a moment, on the stand. A joint that K2 left less than `blocked_at` from its target gets that target again only while another one is farther away; arming keeps it as it is.
@@ -61,7 +61,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 - A gap of half a second in the connection halts a robot that stands up; the next press on **Stand up** goes on. The guard could finish by itself, because it plays a stored list. But a person whose page is lost could not stop it for up to 3 s, and now the robot is still after 0.5 s.
 - After **Clear stop** the page asks for the whole robot again. If the motors of one part had been turned off on purpose, that switches them on again. Found by reading; not run.
-- Larger text set in the browser changes nothing, because every size in `page/src/style.css` and `page/src/controls.css` is in px. Larger text means zoom (Ctrl and +) until then. Sizes in rem alone are not enough: the heights of bar, buttons and pictures are fixed too, and have to grow with the text.
 
 ## Networks
 
@@ -72,7 +71,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Try the automatic build. The workflow files exist and have never run.
 - Before the first release: make [the settings and the trial of the signature](how-to/release.md) at GitHub. Everything for it is written; the tests of the kept signatures are skipped until then.
 - On the robot: a check with `gh`, its time and memory, and one with a wrong clock. Tried on a PC only.
-- **Settings**, **Update**, with the new look of the page: commit and run as links, "(not signed)" on **Go back**, a small "Not signed" beside the version in the top bar, and where the system is from.
+- **Settings**, **System**, with the new look of the page: commit and run as links, "(not signed)" on **Go back**, and a small "Not signed" beside the version in the top bar.
 - Compare the checksum of the pinned `gh` in `host/get-gh` with a newer one now and then: the robot's check is only as good as this program.
 - The signed system for the Nano, on the robot for the first time: `put-on-spare` with a packed file, a start without CUDA (the driver must wake the GPU, and no unit may fail), then `gpu/get-parts` on the robot, and a card made from the image.
 - **The owner sets** [one variable at GitHub](how-to/release.md#once-before-the-first-release-settings-at-github) to yes for NVIDIA's files in the public system. That the driver's libraries go in is decided; its firmware and the one for USB were not named, and their licenses seem to allow it. Until then GitHub makes no system and no card image.
@@ -118,7 +117,6 @@ If a movement stutters, the commit "One implementation of connection and movemen
 
 - A stop to hold in the hand that needs no network: every button of the wireless gamepad stops, none drives. Try first, on a stand, whether the control board itself reacts to the gamepad.
 - Build a release for the Jetson on another computer or at GitHub, so that the robot need not run for it.
-- **Media** renews its list by itself when another page or a program has added a picture.
 - More meters, each left out for a reason:
   - Memory that the GPU uses: only the administrator may read it, and it is part of the computer's memory.
   - Wear of the memory card: these cards do not tell it. The page shows how much is written instead.

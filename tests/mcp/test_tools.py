@@ -159,7 +159,7 @@ async def test_state(tools: Client, real: SimulatedRobot) -> None:
     real.press_stop()
     while "It is still stopped" not in (text := await call(tools, "get_state")):
         assert "State: watching" in text
-    assert "by the page on Desktop. Stop was pressed on a page. It is still stopped" in text
+    assert "by the page on Desktop. STOP was pressed in a browser. It is still stopped" in text
     assert re.search(r"Not possible now: [^.]*to stand up[^.]*\. The robot is stopped\.", text), text
 
 
@@ -356,7 +356,7 @@ async def test_the_owner_takes_over(tools: Client, real: SimulatedRobot) -> None
     await until(lambda: real.walks)
     await asyncio.to_thread(real.take_over)
     text = await move
-    assert "by the page on Desktop. A page took control." in text
+    assert "by the page on Desktop. A browser took control." in text
 
 
 async def test_a_move_that_is_given_up_ends(tools: Client, real: SimulatedRobot) -> None:

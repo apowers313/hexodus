@@ -546,6 +546,8 @@ look_down = { limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wri
 look_ahead = { limb_yaw = 0.0, limb_shoulder = 0.92, limb_elbow = -1.55, limb_wrist = -1.05, limb_roll = 0.0 }
 reach_forward = { limb_yaw = 0.0, limb_shoulder = -0.60, limb_elbow = -0.80, limb_wrist = -0.30, limb_roll = 0.0 }
 straight_up = { limb_yaw = 0.0, limb_shoulder = 0.0, limb_elbow = 0.0, limb_wrist = 0.0, limb_roll = 0.0 }
+# The point between the open jaws 180 mm ahead and 100 mm over the floor, straight down, standing as at first (calculated). Last, so that the keys of the others stay.
+reach_down = { limb_yaw = 0.0, limb_shoulder = -0.704, limb_elbow = -1.258, limb_wrist = -1.179, limb_roll = 0.0 }
 
 [limb_pose_title]                    # what people read, where the name does not say it
 carry = "Fold"

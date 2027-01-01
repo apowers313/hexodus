@@ -83,6 +83,8 @@ class Web:
         self.shared = Shared(paths.guard_socket("web"))
         if (seconds := settings.lie_down_after(joined)) != joined.owner.lie_down_after:
             self.lies_down_after(seconds)  # set on the page since the guard's file was written
+        self.chimes = settings.next_chimes(joined)  # the same for these: what is heard now, by situation
+        self.shared.chimes = {n: c for n, c in self.chimes.items() if c != getattr(joined.owner.chimes, n)}
         self.live = Live(paths.guard_socket("web"), self.shared)
         self.seen = meters.Seen()
         self.sensors = Sensors(self.robot.sensor, self.seen)
@@ -109,6 +111,10 @@ class Web:
         """What GET robot says, and every guard hears that starts from now on."""
         self.info = self.info.model_copy(update={"lie_down_after": seconds})
         self.shared.lie_down_after = seconds
+
+    def sounds_like(self, situation: str, chime: str) -> None:
+        """The same for a chime."""
+        self.chimes[situation] = self.shared.chimes[situation] = chime
 
     @property
     def certificate(self) -> Path | None:
@@ -326,6 +332,9 @@ def create_app(web: Web) -> FastAPI:
     return app
 
 
+KeyId = Annotated[str, InPath(pattern=r"^[0-9a-f]{16}$")]
+
+
 def _access_routes(app: FastAPI, web: Web) -> None:
     access, connections = web.access, web.connections
 
@@ -343,7 +352,6 @@ def _access_routes(app: FastAPI, web: Web) -> None:
                 name=web.info.name,
                 signed_in=True,
                 computer=who.name,
-                program_key=access.has_program_key,
                 assistant=access.has_assistant,
             )
         )
@@ -408,13 +416,43 @@ def _access_routes(app: FastAPI, web: Web) -> None:
         new = Refused("not_signed_in", "The password was changed. Sign in again.", reason="new_key")
         connections.end(lambda w: w.kind == "page" and w.browser != who.browser, new)
 
-    @app.post(f"{API}/program-key", response_model=bodies.ProgramKey)
-    async def program_key(_: Page) -> Response:
-        """A new program key, shown once. The old one stops working at once."""
-        key = await access.new_program_key()
-        new = Refused("not_signed_in", "A new program key was made. The old one no longer works.", reason="new_key")
-        connections.end(lambda w: w.kind == "program", new)
-        return _json(bodies.ProgramKey(key=key))
+    # ---- application keys
+
+    def end_old_keys() -> None:
+        """Whatever a program had open with a key that was replaced or deleted."""
+        why = Refused("not_signed_in", "This application key was replaced or deleted.", reason="new_key")
+        connections.end(lambda w: w.kind == "program" and not access.counts(w.key), why)
+
+    @app.get(f"{API}/application-keys", response_model=bodies.ApplicationKeys)
+    async def get_keys(_: Page) -> Response:
+        """The keys with which programs sign in: their names and when each was made and last used, never the keys."""
+        return _json(bodies.ApplicationKeys(keys=access.keys(connections.keys())))
+
+    @app.post(
+        f"{API}/application-keys",
+        response_model=bodies.ApplicationKeyMade,
+        openapi_extra=_takes(bodies.NewApplicationKey),
+    )
+    async def new_key(_: Page, request: Request) -> Response:
+        """One more key, shown once. The others go on working."""
+        body = await _body(request, bodies.NewApplicationKey)
+        return _json(bodies.ApplicationKeyMade(key=await access.new_key(body.name)))
+
+    @app.post(f"{API}/application-keys/{{key}}", response_model=bodies.ApplicationKeyMade)
+    async def replace_key(_: Page, key: KeyId) -> Response:
+        """Another key in the place of this one, shown once. The old one stops working and its connections end."""
+        try:
+            return _json(bodies.ApplicationKeyMade(key=await access.replace_key(key)))
+        finally:
+            end_old_keys()
+
+    @app.delete(f"{API}/application-keys/{{key}}", status_code=204)
+    async def delete_key(_: Page, key: KeyId) -> None:
+        """The key stops working and its connections end."""
+        try:
+            await access.delete_key(key)
+        finally:
+            end_old_keys()
 
 
 def create_setup_app(web: Web) -> FastAPI:
@@ -664,12 +702,15 @@ def _care_routes(app: FastAPI, web: Web) -> None:
     @app.get(f"{API}/chimes", response_model=bodies.Chimes)
     async def get_chimes(_: Page) -> Response:
         """When the robot is heard and with which notes, and the chimes to choose from."""
-        return _json(await asyncio.to_thread(chimes.report, web.joined))
+        return _json(await asyncio.to_thread(chimes.report, web.joined, web.chimes))
 
     @app.post(f"{API}/chimes", status_code=204, openapi_extra=_takes(bodies.SetChime))
     async def post_chime(_: Page, request: Request) -> None:
-        """Another chime for a situation, or none. It counts from the next start of the programs."""
-        await asyncio.to_thread(chimes.store, await _body(request, bodies.SetChime))
+        """Another chime for a situation, or none. It counts at once."""
+        body = await _body(request, bodies.SetChime)
+        await asyncio.to_thread(chimes.store, body)
+        web.sounds_like(body.situation, body.chime)
+        await web.shared.tell_chimes()
 
     @app.post(f"{API}/chimes/check", response_model=bodies.Chime, openapi_extra=_takes(bodies.ChimeText))
     async def check_chime(_: Page, request: Request) -> Response:
@@ -905,6 +946,7 @@ def _openapi(app: FastAPI) -> dict[str, Any]:
         bodies.Login,
         bodies.ComputerName,
         bodies.NewPassword,
+        bodies.NewApplicationKey,
         bodies.StopRequest,
         bodies.Calibration,
         bodies.DisplayText,

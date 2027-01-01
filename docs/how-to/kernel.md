@@ -49,7 +49,7 @@ After the start, `uname -r` tells the version. Then:
 sudo python3 tests/board/check.py
 ```
 
-Look also at camera, lidar and Wi-Fi on the page.
+Look also at camera, lidar and Wi-Fi on the website.
 
 ## 4. Write it down
 

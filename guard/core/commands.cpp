@@ -158,13 +158,14 @@ Core::Refusal Core::check_kind(const Client& client, const Command& command) con
   Refusal no = {error::not_allowed, {}, {}, {}};
   const auto field = [](const char* name) { return Refusal{error::not_allowed, name, {}, {}}; };
   if (client.door == Door::web && !client.speaks)
-    return command.type == Type::show || command.type == Type::try_chime || command.type == Type::lie_down_after ||
-                   command.type == Type::end_permission
+    return command.type == Type::show || command.type == Type::try_chime || command.type == Type::chime ||
+                   command.type == Type::lie_down_after || command.type == Type::end_permission
                ? Refusal{}
                : no;
   switch (command.type) {
     case Type::show:
     case Type::try_chime:
+    case Type::chime:
     case Type::lie_down_after:
       return no;
     case Type::take:
@@ -301,6 +302,14 @@ void Core::command(Client& client, const Command& command, Time now) {
       return;
     case Type::try_chime:
       try_chime(client, command, now);
+      return;
+    case Type::chime:
+      if (!robot_.sounds) {
+        refused(client.number, command.id, {error::not_supported, {}, {}, {}}, now);
+        return;
+      }
+      chimes_.at(static_cast<std::size_t>(command.chime)) = command.notes;  // one that plays now has a copy
+      done(client, command, now);
       return;
     case Type::lie_down_after:
       lie_down_after_ = command.seconds;

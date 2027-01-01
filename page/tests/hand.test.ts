@@ -2,16 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
 import type { RobotInfo } from '../src/contract/http.ts';
 import {
+  aimAt,
   type Angles,
   type Body,
   chain,
   DEG,
   handOf,
+  landing,
+  lead,
   legLines,
   lowest,
   sinks,
   slide,
   standing,
+  tipOf,
   touches,
   wayTo,
   worse,
@@ -52,6 +56,28 @@ describe('the hand', () => {
       expect(at[2]).toBeCloseTo(z, 4);
     }
   });
+  it('is led to any point around the robot, and stops where something bars it', () => {
+    const { hand, around, angles, info } = all();
+    const from = { ...angles, ...info.poses.look_ahead };
+    const go = (to: [number, number, number]) => {
+      let [q, why] = [from, ''];
+      for (let step = 0; step < 80; step++) {
+        const next = lead(hand, title(info), q, aimAt(hand, q, to), chain(hand, q).f, around, 0.1);
+        expect(worse(hand, next.q, q, around)).toBe('');
+        for (const [name, [low, high]] of Object.entries(hand.limits)) {
+          expect(next.q[name]).toBeGreaterThanOrEqual(low);
+          expect(next.q[name]).toBeLessThanOrEqual(high);
+        }
+        [q, why] = [next.q, next.why];
+      }
+      return { off: Math.hypot(...tipOf(hand, q).map((v, k) => v - (to[k] ?? 0))), why };
+    };
+    for (const to of [[0.25, 0.1, 0.15], [0.2, -0.15, 0.2], [0.1, 0.2, 0.25]] as const) expect(go([...to]).off).toBeLessThan(0.003);
+    expect(go([0.6, 0, 0.2]).why).toBe('Arm at full reach');
+    const into = go([0, 0, 0]);
+    expect(into.off).toBeGreaterThan(0.03);
+    expect(into.why).toMatch(/^The hand would hit|is at its limit$/);
+  }); // prettier-ignore
   it('is not led on a robot without such an arm', () => {
     expect(made(SMALL).hand).toBeUndefined();
     const { info, shape } = all();
@@ -93,6 +119,36 @@ describe('the hand', () => {
         for (const [part, deep] of touches(hand, q, around)) expect(deep).toBeLessThan((before.get(part) ?? 0) + 1e-3);
       }
   });
+  it('comes back from as far out as it goes, from every stored position, and the floor is what bars it there', () => {
+    const { hand, around, angles, info } = all();
+    for (const [name, pose] of Object.entries(info.poses)) {
+      const start = { ...angles, ...pose };
+      const { f } = chain(hand, start);
+      const go = (from: Angles, r: number, z: number) => {
+        let [q, why] = [from, ''];
+        for (let i = 0; i < 400; i++) {
+          const next = slide(hand, title(info), q, { r, z }, f, around, DT);
+          if (!next.q) return { q, why: next.why ?? '' };
+          [q, why] = [next.q, ''];
+          if (r < 0 && chain(hand, q).tip.r < 0.18) break;
+        }
+        return { q, why };
+      };
+      const back = go(go(start, 0.002, 0).q, -0.002, 0);
+      if (name !== 'straight_up') expect(back.why, name).toBe('');
+      expect(chain(hand, back.q).tip.r, name).toBeLessThan(0.23);
+    }
+    for (const r of [0.15, 0.2, 0.25, 0.28]) {
+      let [q, why] = [{ ...angles, ...info.poses['reach_down'] }, ''];
+      for (let i = 0; i < 400 && Math.abs(chain(hand, q).tip.r + hand.x - r) > 0.002; i++)
+        q = slide(hand, title(info), q, { r: Math.sign(r - hand.x - chain(hand, q).tip.r) * 0.002, z: 0 }, Math.PI, around, DT).q ?? q; // prettier-ignore
+      for (let i = 0; i < 400 && !why; i++) {
+        const next = slide(hand, title(info), q, { r: 0, z: -0.002 }, chain(hand, q).f, around, DT);
+        [q, why] = [next.q ?? q, next.why ?? ''];
+      }
+      expect(why, String(r)).toBe('The hand is at the floor');
+    }
+  });
   it('comes to the floor from every stored position: out past the body, then down', () => {
     const { hand, around, angles, info } = all();
     for (const [pose, at] of Object.entries(info.poses)) {
@@ -111,6 +167,88 @@ describe('the hand', () => {
       const down = go(0, -0.004, () => false);
       expect(chain(hand, q).tip.z + around.body.height, `${pose}, down: ${down}`).toBeLessThan(0.05);
     }
+  });
+  it('pushed out until it stops and pulled in again comes back at its height, from every stored position', () => {
+    const { hand, around, angles, info } = all();
+    const led = Object.entries(info.poses).filter(([, at]) => at[hand.tilts[1]]); // not from the straight arm
+    expect(led.length).toBeGreaterThan(4);
+    for (const [pose, at] of led) {
+      let q: Angles = { ...angles, ...at };
+      const from = chain(hand, q);
+      const go = (r: number) => {
+        let near = 9;
+        for (let k = 0; k < 600; k++) {
+          const next = slide(hand, title(info), q, { r, z: 0 }, from.f, around, DT);
+          if (!next.q) return near;
+          q = next.q;
+          if (r < 0 && chain(hand, q).tip.r + hand.x < 0.18) return near;
+          near = Math.min(near, Math.abs(q[hand.tilts[1]] ?? 0));
+        }
+        throw new Error('no end');
+      };
+      expect(go(0.002), pose).toBeGreaterThan(19.9 * DEG);
+      go(-0.002);
+      const back = chain(hand, q).tip;
+      expect(back.r + hand.x, pose).toBeLessThan(0.181);
+      expect(Math.abs(back.z - from.tip.z), pose).toBeLessThan(0.06);
+    }
+  });
+  it('at the floor says so, wherever the floor can be reached', () => {
+    const { hand, around, angles, info } = all();
+    for (const ahead of [0.15, 0.17, 0.19, 0.21, 0.23, 0.25, 0.27]) {
+      let q: Angles = { ...angles, ...info.poses.reach_down };
+      const { f } = chain(hand, q);
+      let why = '';
+      for (let k = 0; k < 400 && !why; k++) {
+        const left = ahead - hand.x - chain(hand, q).tip.r;
+        const level = Math.abs(left) > 0.001;
+        const next = slide(hand, title(info), q, { r: level ? Math.sign(left) * 0.001 : 0, z: level ? 0 : -0.002 }, f, around, DT); // prettier-ignore
+        q = next.q ?? q;
+        if (!next.q) why = next.why ?? '';
+      }
+      expect(why, `${ahead}`).toBe('The hand is at the floor');
+    }
+  });
+  it('led down from Reach down until the floor stops it, keeps its direction, and then goes on along the floor', () => {
+    const { hand, around, angles, info } = all();
+    for (const ahead of [0.15, 0.18, 0.21, 0.23, 0.25]) {
+      let q: Angles = { ...angles, ...info.poses.reach_down };
+      const go = (r: number, z: number, there = () => false) => {
+        const { f } = chain(hand, q);
+        for (let k = 0; k < 600 && !there(); k++) {
+          const next = slide(hand, title(info), q, { r, z }, f, around, DT);
+          if (!next.q) return next.why;
+          q = next.q;
+        }
+        return '';
+      };
+      const over = () => ahead - hand.x - chain(hand, q).tip.r;
+      go(0.001 * Math.sign(over()), 0, () => Math.abs(over()) < 0.001);
+      const from = chain(hand, q);
+      expect(go(0, -0.002), `${ahead}`).toBe('The hand is at the floor');
+      const low = chain(hand, q);
+      expect(Math.abs(low.f - from.f), `${ahead}`).toBeLessThan(2.5 * DEG);
+      expect(lowest(hand, q, around.body), `${ahead}`).toBeLessThan(0.006);
+      const way = ahead < 0.2 ? 1 : -1; // to where the floor goes on
+      go(0.001 * way, -0.001, () => (chain(hand, q).tip.r - low.tip.r) * way > 0.01);
+      expect((chain(hand, q).tip.r - low.tip.r) * way, `${ahead}`).toBeGreaterThan(0.01);
+      expect(Math.abs(chain(hand, q).tip.z - low.tip.z), `${ahead}`).toBeLessThan(0.002);
+    }
+  });
+  it('shows where the open jaws come down: under the hand that points down, and nowhere while it looks ahead', () => {
+    const { hand, shape, around, angles, info } = all();
+    const marks = (q: Angles) => landing(hand, info, shape, { ...angles, ...q }, around.body);
+    const lines = marks({ ...info.poses.reach_down });
+    expect(lines).toHaveLength(2);
+    for (const [k, line] of lines.entries())
+      for (const [x, y, z] of line) {
+        expect(Math.abs(x - 0.18)).toBeLessThan(0.016);
+        expect(y).toBeCloseTo(k ? -0.027 : 0.027, 2); // 54 mm from jaw to jaw
+        expect(z).toBeCloseTo(-around.body.height, 3);
+      }
+    const turned = marks({ ...info.poses.reach_down, limb_roll: 90 * DEG })[0]?.[0];
+    expect(Math.abs(turned?.[1] ?? 9)).toBeLessThan(0.016); // with the wrist
+    expect(marks({ ...info.poses.look_ahead })).toEqual([]);
   });
   it('never brings any part of arm, camera or gripper into the floor or the body, however thick it is', () => {
     const { hand, around, angles, info, shape } = all();

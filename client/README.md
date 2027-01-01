@@ -23,7 +23,7 @@ assistant, the way leads through the web server, with an address and a key.
 | | From the argument | else from | else |
 |---|---|---|---|
 | Address | `Robot("https://robot-7f3a.local")` | `HEXODUS_ADDRESS` | the robot of this computer, under `/run/rospider` or the folder in `HEXODUS_RUN` |
-| Program key, made on the page under Settings | `Robot(key="...")` | `HEXODUS_KEY` | the file `~/.config/rospider/key`, readable by you alone |
+| Application key, made on the website under Settings, Security | `Robot(key="...")` | `HEXODUS_KEY` | the file `~/.config/rospider/key`, readable by you alone |
 | The robot's certificate, for `https` | | `HEXODUS_CERTIFICATE`, a file name | `~/.config/rospider/certificate.pem` |
 
 Pictures and videos that are kept on the robot, `meters()`, `computer()` and `display()` go through the web server on the robot

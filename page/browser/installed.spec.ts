@@ -1,6 +1,6 @@
 // The page as an app of this computer: installed, opened while the robot is off, stopped and woken by the browser.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -81,7 +81,7 @@ test('opens while the robot is off, says so, and goes on by itself at the same a
   await expect(offPage(page)).toBeVisible();
   server = await serve(undefined, undefined, server.port);
   await expect(page.locator('.bar')).toContainText('Motors off');
-  expect(new URL(page.url()).pathname).toBe('/legs');
+  expect(new URL(page.url()).pathname).toBe('/servos');
   await server.close();
 });
 
@@ -90,9 +90,9 @@ test('pictures and videos pass by the worker, and it keeps none', async ({ page,
   await workerReady(page);
   await page.reload();
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
-  for (const kind of ['Picture', 'Video']) {
-    await page.getByRole('region', { name: 'Pictures and videos' }).getByRole('button', { name: kind }).first().click();
-    await expect(page.getByRole('heading', { name: new RegExp(`^${kind}`) })).toBeVisible();
+  for (const kind of ['Photo', 'Video']) {
+    await page.getByRole('region', { name: 'Photos and videos' }).getByRole('button', { name: kind }).first().click();
+    await expect(page.getByRole('region', { name: 'Selected' }).getByText(kind, { exact: true })).toBeVisible();
     const loading = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download' }).click();
     expect(await (await loading).failure()).toBeNull();
@@ -110,13 +110,13 @@ test('a servo, a sensor and the meters are there again after a reload and after 
   await page.goto(server.url);
   await workerReady(page);
   for (const [path, heading] of [
-    ['/arm/gripper', 'Servo 24, gripper'],
+    ['/arm/gripper', 'Gripper'],
     ['/sensors/scan', 'Lidar'],
-    ['/computer', 'Computer'],
+    ['/computer', 'Sensors'],
   ] as const) {
     const there = async () => {
       await expect(page.getByRole('main').getByRole('heading', { name: heading }).first()).toBeVisible();
-      expect(new URL(page.url()).pathname).toBe(path);
+      expect(new URL(page.url()).pathname).toBe(path.replace('/arm', '/servos'));
     };
     await page.goto(server.url + path);
     await there();
@@ -134,11 +134,10 @@ test('a servo, a sensor and the meters are there again after a reload and after 
 });
 
 test('a video goes on when the page is left, and control goes back', async ({ page, open, server }) => {
-  await open('/camera', 'standing');
-  await page.getByRole('button', { name: 'Record video' }).click();
-  await expect(page.getByRole('button', { name: 'End video' })).toBeVisible();
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Drive').click();
+  await open('/', 'standing');
   await keepStanding(page);
+  await page.getByRole('button', { name: 'Record video' }).click();
+  await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
   await expect.poll(() => server.robot.holder).toBeDefined();
   await page.goto(`${server.url}/icon.svg`);
   await expect.poll(() => server.robot.holder).toBeUndefined();
@@ -278,6 +277,15 @@ test('a page left open at the sign-in does not work with a robot that has a newe
   server.files = {
     'index.html': dist('index.html').replace(script, 'assets/newer.js'),
     'assets/newer.js': dist(script),
+    // the model's file takes what it shares from the program by its name; under the old one the page would run twice
+    ...Object.fromEntries(
+      readdirSync(new URL('../dist/assets/', import.meta.url))
+        .filter((file) => file.startsWith('model-'))
+        .map((file) => [
+          `assets/${file}`,
+          dist(`assets/${file}`).replaceAll(script.replace('assets/', ''), 'newer.js'),
+        ]),
+    ),
   };
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -287,7 +295,7 @@ test('a page left open at the sign-in does not work with a robot that has a newe
 
 test('without what the browser kept, only comfort is lost', async ({ page, server }) => {
   server.open = false;
-  await page.goto(`${server.url}/settings/computer`);
+  await page.goto(`${server.url}/settings/device`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -300,7 +308,7 @@ test('without what the browser kept, only comfort is lost', async ({ page, serve
   await page.reload();
   await expect(page.locator('.bar')).toContainText('Motors off'); // signed in still
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page).toHaveURL(`${server.url}/settings/computer`); // where the reader was
+  await expect(page).toHaveURL(`${server.url}/settings/device`); // where the reader was
   await workerReady(page);
 });
 
@@ -314,7 +322,7 @@ const place = ({ stand: { x, y, heading } }: FakeServer['robot']) => [x, y, head
 
 test.describe('while it walks', () => {
   test.beforeEach(async ({ page, open }) => {
-    await open('/drive', 'standing');
+    await open('/', 'standing');
     await keepStanding(page);
     await expect(page.locator('.cam img')).toBeVisible();
     await page.keyboard.down('w');
@@ -324,8 +332,8 @@ test.describe('while it walks', () => {
     await page.goto(`${server.url}/icon.svg`);
     const at = await atRest(server);
     await page.goBack();
-    await expect(page.locator('.bar .st')).toContainText('Standing');
-    expect(new URL(page.url()).pathname).toBe('/drive');
+    await expect(page.locator('.bar .st strong')).toContainText('Standing');
+    expect(new URL(page.url()).pathname).toBe('/');
     await expect(page.getByRole('button', { name: 'Keep standing' })).toBeVisible();
     expect(server.robot.holder).toBeUndefined();
     expect(place(server.robot)).toEqual(at);
@@ -334,10 +342,10 @@ test.describe('while it walks', () => {
 
 test.describe('a tab that is left behind while it walks', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium can be told to do this to a tab');
-  const text = "document.querySelector('.bar .st')?.textContent ?? ''";
+  const text = "document.querySelector('.bar .st strong')?.textContent ?? ''";
   async function walking(chrome: PlainChrome, server: FakeServer): Promise<Tab> {
     server.robot.standNow();
-    const tab = await chrome.open(`${server.url}/drive`);
+    const tab = await chrome.open(`${server.url}/`);
     await tab.value(
       `localStorage.setItem(${JSON.stringify(`used ${server.robot.info.name}`)}, 'yes'); localStorage.setItem('told', 'yes')`,
     );
@@ -361,7 +369,7 @@ test.describe('a tab that is left behind while it walks', () => {
     await expect.poll(() => tab.value('globalThis.log?.join()').catch(() => '')).toBe('true'); // the same page, not a new one
     await expect.poll(() => server.robot.clients.size).toBe(1);
     await expect.poll(() => tab.value(text)).toMatch(/Standing|Lying down|Motors off/);
-    expect(await tab.value('location.pathname')).toBe('/drive');
+    expect(await tab.value('location.pathname')).toBe('/');
     expect(server.robot.holder).toBeUndefined();
     expect(place(server.robot)).toEqual(at);
   });
@@ -380,7 +388,7 @@ test.describe('a tab that is left behind while it walks', () => {
     await expect.poll(() => tab.value('log.join()')).toBe('freeze,resume');
     await expect.poll(() => server.robot.clients.size).toBe(1);
     await expect.poll(() => tab.value(text)).toMatch(/Standing|Lying down|Motors off/);
-    expect(await tab.value('location.pathname')).toBe('/drive');
+    expect(await tab.value('location.pathname')).toBe('/');
     expect(server.robot.holder).toBeUndefined();
     expect(place(server.robot)).toEqual(at);
   });
@@ -391,7 +399,7 @@ test.describe('a tab that is left behind while it walks', () => {
     await tab.value('navigator.serviceWorker.ready.then(() => 1)');
     await tab.leave(); // a tab that somebody inspects is never thrown out
     await chrome.open('about:blank'); // nor the one in front
-    await chrome.discard(`${server.url}/drive`);
+    await chrome.discard(`${server.url}/`);
     await atRest(server);
     await server.close();
     const left = (await chrome.targets()).find(({ url }) => url.startsWith(server.url));
@@ -401,25 +409,28 @@ test.describe('a tab that is left behind while it walks', () => {
     expect(await back.value('document.wasDiscarded')).toBe(true);
     server = await serve(undefined, undefined, server.port);
     await expect.poll(() => back.value(text)).toContain('Motors off');
-    expect(await back.value('location.pathname')).toBe('/drive');
+    expect(await back.value('location.pathname')).toBe('/');
     await server.close();
   });
 });
 
 test.describe('the help to install it', () => {
-  test('stands at the end of This computer, and opens when it is asked for', async ({ page, open, browserName }) => {
-    await open('/settings/computer');
-    await expect(page.getByRole('heading', { name: 'Install this page' })).toBeVisible();
-    await expect(page.locator('.job ol')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Show how' }).click();
-    if (browserName === 'firefox') await expect(page.getByText('Firefox can do this only on Windows.')).toBeVisible();
+  test('stands at the end of This device, and opens when it is asked for', async ({ page, open, browserName }) => {
+    await open('/settings/device');
+    await expect(page.locator('ol.steps')).toHaveCount(0);
+    await page.getByRole('button', { name: 'How to install' }).click();
+    if (browserName === 'firefox') await expect(page.getByText('Firefox supports this only on Windows.')).toBeVisible();
     else {
-      await expect(page.locator('.job ol li').first()).toContainText("Did the browser warn about the robot's cert");
-      await expect(page.locator('.job ol')).toContainText(browserName === 'webkit' ? 'Add to Dock' : 'Install page as');
+      await expect(page.locator('ol.steps li').first()).toContainText(
+        "If the browser warned about the robot's certificate",
+      );
+      await expect(page.locator('ol.steps')).toContainText(
+        browserName === 'webkit' ? 'Add to Dock' : 'Install page as',
+      );
     }
   });
   test("is one button where the browser makes an offer, and shows the browser's question", async ({ page, open }) => {
-    await open('/settings/computer');
+    await open('/settings/device');
     await page.evaluate(() => {
       const offer = new Event('beforeinstallprompt');
       Object.assign(offer, { prompt: () => Promise.resolve((document.title = 'asked')) });
@@ -428,6 +439,6 @@ test.describe('the help to install it', () => {
     await page.getByRole('button', { name: 'Install...' }).click();
     await expect(page).toHaveTitle('asked');
     await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
-    await expect(page.getByRole('heading', { name: 'Install this page' })).toHaveCount(0);
+    await expect(page.getByText('Installed', { exact: true })).toBeVisible();
   });
 });

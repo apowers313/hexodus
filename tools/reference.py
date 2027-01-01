@@ -124,7 +124,7 @@ def web() -> list[str]:
     for path, methods in interface["paths"].items():
         for method, one in methods.items():
             names = [name for way in one.get("security", ()) for name in way]
-            who = " or ".join({"page": "page", "key": "program key"}[name] for name in names) or "anybody"
+            who = " or ".join({"page": "page", "key": "application key"}[name] for name in names) or "anybody"
             rows.append((f"`{method.upper()} {path}`", one["description"], who))
     lines += table(("Request", "Does", "For"), *rows)
     for channel, title in (

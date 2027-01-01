@@ -1,206 +1,211 @@
-// The robot in three dimensions, as its joints are measured. It is only looked at: the mouse turns and enlarges it, a
-// click opens a part, and no key does anything here, because keys drive the robot.
-import { type PointerEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import {
-  belongings,
-  belongsTo,
-  type Eye,
-  firstEye,
-  looksOther,
-  type Model as Pose,
-  modelOf,
-  nearer,
-  notes,
-  partAt,
-  seenAt,
-  turned,
-} from '../robot/model.ts';
-import { bodyUnknown } from '../robot/words.ts';
+// The model on Servos and in the Robot panel of Home: robot3d.ts, with what each of these shows of it.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { type Model as Pose, notes, type Part } from '../robot/model.ts';
+import { bodyUnknown, jointTitle, linkOf } from '../robot/words.ts';
 import { useApp } from './app.ts';
 import { Button } from './buttons.tsx';
-import type { ModelProps } from './model-box.tsx';
-import { type Colors, draw, FRONT } from './scene.ts';
+import { pointerOf } from './controls.ts';
+import { useControls } from './groups.tsx';
+import { heatsOf } from './heat.tsx';
+import type { Common, PanelModelProps, ServosModelProps } from './model-box.tsx';
+import { robot3d, type Tells } from './robot3d.ts';
+import type { Color, Colors } from './scene.ts';
+import { Sign } from './signs.tsx';
 
-const COLORS = {
-  metal: 'metal2',
-  servo: 'servo',
-  bright: 'metal',
-  dark: 'soft',
-  lit: 'accent',
-  line: 'metal-line',
-  floor: 'panel',
-  ground: 'ground',
+const COLORS: Record<keyof Colors, string | [light: string, dark: string]> = {
+  metal: ['#c6cfd4', '#5d6c77'],
+  servo: 'var(--servo)',
+  bright: ['#eef1f2', '#8c9aa4'],
+  dark: ['#59656e', '#43525d'],
+  lit: 'var(--accent)',
+  line: ['var(--metal-line)', '#0f161b'],
+  grid: ['var(--metal-line)', '#7d8f9a'],
+  floor: 'var(--panel)',
+  ground: 'var(--ground)',
+  blank: 'var(--panel)',
+  mark: 'var(--amber)',
+  ghost: 'var(--ink)',
+  ring: 'var(--panel)',
+  halo: 'var(--ink)',
 };
-/** The colors of the page as they are now, light or dark. */
-function colorsOf(el: HTMLElement): Colors {
-  const of = (name: string) => {
-    el.style.color = `var(--${name})`;
+/** The colors of the page as they are now, light or dark. `ground`: what lies behind the picture. */
+function colorsOf(el: HTMLElement, ground: string): Colors {
+  const dark = getComputedStyle(el).colorScheme === 'dark';
+  const of = (color: string) => {
+    el.style.color = color;
     const [r = 0, g = 0, b = 0] = (getComputedStyle(el).color.match(/[\d.]+/g) ?? []).map(Number);
+    el.style.color = '';
     return [r / 255, g / 255, b / 255];
   };
-  return Object.fromEntries(Object.entries(COLORS).map(([paint, name]) => [paint, of(name)])) as unknown as Colors;
+  const all = Object.entries({ ...COLORS, ground }).map(([paint, color]) => [paint, of(typeof color === 'string' ? color : color[dark ? 1 : 0])]); // prettier-ignore
+  return Object.fromEntries(all) as Colors;
 }
-const TURN = Math.PI / 6;
 const CLOSER = 1.25;
 const HALF = Math.PI; // more than there is: up or down to the end
 
-export function Model({ shape, lit, setLit, fail }: ModelProps) {
-  const app = useApp();
-  const { info, state, view, go } = app;
-  const stage = useRef<HTMLDivElement>(null);
-  const picture = useRef<ReturnType<typeof draw>>(undefined);
-  const drag = useRef<{ by: number; x: number; y: number; far: boolean } | null>(null);
-  const parts = useMemo(() => (shape ? belongings(info, shape) : new Map<string, never>()), [info, shape]);
-  const [wide, setWide] = useState(0); // as many times as high; 0 before it is known
-  const [own, setOwn] = useState<Eye>();
-  const [over, setOver] = useState<string>();
-  const [dragged, setDragged] = useState(false);
-
-  // what is drawn stays until something looks different: servos and tilt sensor flutter a little all the time
-  const now = !shape || !state || bodyUnknown(view) ? undefined : modelOf(info, shape, state);
-  const [model, setModel] = useState<Pose | undefined>(now);
-  if (looksOther(model, now)) setModel(now);
-  // the first view fits the robot as it was when the model was opened, and does not follow a robot that stands up
-  const [first, setFirst] = useState<Eye>();
-  if (!first && model && wide) setFirst(firstEye(model, wide));
-  const eye = own ?? first;
-  const high = !!eye && eye.above > 1;
-
+/** The picture in an element of the page, and the page's colors for it. */
+function usePicture(tells: Tells, ground = 'var(--ground)') {
+  const host = useRef<HTMLDivElement>(null);
+  const robot = useRef<ReturnType<typeof robot3d>>(undefined);
   const [colors, setColors] = useState<Colors>();
-  const lost = useEffectEvent(fail);
+  const now = useRef(tells);
   useEffect(() => {
-    const el = stage.current;
+    now.current = tells;
+  });
+  useEffect(() => {
+    const el = host.current;
     if (!el) return;
-    let made: ReturnType<typeof draw> | undefined;
+    let made: ReturnType<typeof robot3d> | undefined;
     try {
-      made = draw(el, () => lost());
+      made = robot3d(el, {
+        point: (part) => now.current.point?.(part),
+        press: (part) => now.current.press?.(part),
+        lead: (to, by, first) => now.current.lead?.(to, by, first) ?? false,
+        let: (by) => now.current.let?.(by),
+        refused: (why) => now.current.refused?.(why),
+        drawn: (model, eye) => now.current.drawn?.(model, eye),
+        lost: () => now.current.lost(),
+      });
     } catch (error) {
       console.warn(error);
-      lost();
+      now.current.lost();
       return;
     }
-    picture.current = made;
-    const paint = () => setColors(colorsOf(el));
+    robot.current = made;
+    const paint = () => setColors(colorsOf(el, ground));
     paint();
-    const watch = new ResizeObserver(() => {
-      if (el.clientHeight) setWide(el.clientWidth / el.clientHeight);
-    });
-    watch.observe(el);
     // the computer may change to dark by itself in the evening
     const looks = ['(prefers-color-scheme: dark)', '(prefers-contrast: more)'].map((q) => matchMedia(q));
     for (const l of looks) l.addEventListener('change', paint);
     return () => {
-      watch.disconnect();
       for (const l of looks) l.removeEventListener('change', paint);
-      picture.current = undefined;
+      robot.current = undefined;
       made.end();
     };
-  }, []);
-  useEffect(() => {
-    if (!model || !eye || !colors) return;
-    picture.current?.show({
-      model, eye, colors,
-      paintOf: (drawn) => {
-        const part = shape && belongsTo(parts, shape, drawn)?.part;
-        if (part !== undefined && (part === lit || (lit === 'legs' && part.startsWith('leg-')))) return 'lit';
-        if (drawn.look) return drawn.look;
-        return part === 'camera' || part === 'lidar' ? 'dark' : 'metal';
+  }, [ground]);
+  return { host, robot, colors };
+}
+
+/**
+ * Every servo in the color of its temperature, and the handle at the gripper that leads the hand. `hand`: whether it can:
+ * '' yes, a sentence says why not, undefined: there is no handle.
+ */
+function useServos({ shape, chosen, hand, press, small, old, ground, fail }: Common & {
+  chosen?: string | undefined;
+  hand: string | undefined;
+  /** a press on a servo */
+  press?: (joint: string) => void;
+  small?: boolean;
+  old?: boolean;
+  ground: string;
+}) {
+  const app = useApp();
+  const { info, state, view } = app;
+  const [controls] = useControls();
+  const model = useRef<Pose>(undefined);
+  const [there, setThere] = useState(true);
+  /** why the arm goes no farther while it is led, or why it cannot be led as things were then */
+  const [no, setNo] = useState({ why: '', hand });
+  const { host, robot, colors } = usePicture(
+    {
+      point: (part) => (part?.servo === undefined || !press ? undefined : jointTitle(info, part.servo)),
+      press: (part) => {
+        if (part?.servo !== undefined) press?.(part.servo);
       },
-    });
-  }, [model, eye, colors, parts, shape, lit]); // prettier-ignore
-
-  const look = (change: (eye: Eye, first: Eye) => Eye) =>
-    setOwn((old) => (first ? change(old ?? first, first) : undefined));
-  const wheel = useEffectEvent((e: WheelEvent) => {
-    if (e.ctrlKey) return; // the browser's own zoom
-    e.preventDefault();
-    look((eye, first) => nearer(eye, Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) / 500), first));
-  });
+      lead: ({ turn, r, z, why }, by, first) => {
+        setNo({ why, hand });
+        return controls.dragTo({ what: 'hand', turn, r, z }, first ? pointerOf(by) : '');
+      },
+      let: (by) => {
+        setNo({ why: '', hand });
+        controls.lift(pointerOf(by));
+      },
+      refused: (why) => setNo({ why, hand }),
+      drawn: (drawn) => {
+        model.current = drawn;
+        setThere(drawn !== undefined);
+      },
+      lost: fail,
+    },
+    ground,
+  );
+  // the same colors are the same function: nothing is drawn while no temperature changes
+  const heats = JSON.stringify([...heatsOf(app, old)].map(([joint, { color }]) => [joint, color ?? 'none']));
+  const paintOf = useMemo(() => {
+    const paints = new Map(
+      (JSON.parse(heats) as [string, string][]).map(([joint, color]) => [
+        joint,
+        color === 'none'
+          ? ('none' as const)
+          : ((color.match(/[\d.]+/g) ?? []).map((v) => Number(v) / 255) as unknown as Color),
+      ]),
+    );
+    const hot = info.joints.some((j) => j.temperature);
+    return ({ servo, look = 'metal' }: Part) => (servo !== undefined && hot && paints.get(servo)) || look;
+  }, [heats, info]);
+  const now = bodyUnknown(view) && !old ? undefined : state;
+  const points = press !== undefined;
   useEffect(() => {
-    const el = stage.current;
-    const turn = (e: WheelEvent) => wheel(e);
-    el?.addEventListener('wheel', turn, { passive: false }); // React's own listener may not hold the page still
-    return () => el?.removeEventListener('wheel', turn);
-  }, []);
+    if (colors) robot.current?.show({ info, shape, state: now, colors, paintOf, chosen, hand, points, small });
+  }, [robot, info, shape, now, colors, paintOf, chosen, hand, points, small]);
+  return { host, robot, model, there, why: no.hand === hand ? no.why : '' };
+} // prettier-ignore
 
-  const under = (e: PointerEvent) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const at = [(2 * (e.clientX - r.left)) / r.width - 1, 1 - (2 * (e.clientY - r.top)) / r.height] as const;
-    const part = model && eye && partAt(model, eye, wide, at);
-    return part && shape && belongsTo(parts, shape, part);
-  };
-  const point = (part: ReturnType<typeof under>) => {
-    if (part?.title === over) return;
-    setOver(part?.title);
-    setLit(part?.part ?? '');
-  };
-  const move = (e: PointerEvent) => {
-    const from = drag.current;
-    if (from && from.by !== e.pointerId) return;
-    if (!from) {
-      point(under(e));
-      return;
-    }
-    const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
-    if (!from.far && Math.hypot(dx, dy) < 5) return; // a click with a hand that trembles
-    drag.current = { ...from, x: e.clientX, y: e.clientY, far: true };
-    setDragged(true);
-    look((eye) => turned(eye, -dx / 120, dy / 120));
-  };
-  const end = (e: PointerEvent, click: boolean) => {
-    const from = drag.current;
-    if (from?.by !== e.pointerId) return;
-    drag.current = null;
-    setDragged(false);
-    const part = click && !from.far ? under(e) : undefined;
-    if (part) go(part.to);
-  };
-  const front = model?.floor && eye ? seenAt(eye, wide, [FRONT, 0, 0]) : undefined;
-  const inside = front && Math.max(...front.map(Math.abs)) < 0.96;
+/** In the Robot panel: only its handle takes a touch, and why the hand goes no farther lies over its upper edge. */
+export function PanelModel({ shape, leads, old, fail }: PanelModelProps) {
+  const [controls, { limit, dragging }] = useControls();
+  const hand = leads && controls.hand ? controls.blocked('arm-drag') : undefined;
+  const { host, there, why } = useServos({ shape, hand, old, small: true, ground: '#10181d', fail });
+  const says = why || (dragging === 'hand' ? limit : '');
   return (
-    <div className="modelbox">
-      <div className="modelview">
-        <div
-          ref={stage}
-          hidden={!model}
-          role="img"
-          aria-label="The robot in three dimensions, as it is now"
-          title={dragged ? undefined : over}
-          className={`stage ${dragged ? 'dragged' : over ? 'over' : ''}`}
-          onPointerDown={(e) => {
-            if (e.button || (drag.current && drag.current.by !== e.pointerId)) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            drag.current = { by: e.pointerId, x: e.clientX, y: e.clientY, far: false };
-          }}
-          onPointerMove={move}
-          onPointerUp={(e) => end(e, true)}
-          onPointerCancel={(e) => end(e, false)}
-          onPointerLeave={() => point(undefined)}
-        />
-        {inside && (
-          <span className="ahead" style={{ left: `${50 + 50 * front[0]}%`, top: `${50 - 50 * front[1]}%` }}>
-            Front
-          </span>
-        )}
-        {!model && <p className="noscan">No data</p>}
-      </div>
-      {model && notes(info, model).map((note) => <p key={note}>{note}</p>)}
-      <div className="two" role="group" aria-label="View of the model">
-        <Button act={() => look((eye) => turned(eye, TURN, 0))}>Rotate</Button>
-        <Button act={() => look((eye) => turned(eye, 0, high ? -HALF : HALF))}>
-          {high ? 'From the side' : 'From above'}
-        </Button>
-        <Button act={() => look((eye, first) => nearer(eye, CLOSER, first))}>Zoom in</Button>
-        <Button act={() => look((eye, first) => nearer(eye, 1 / CLOSER, first))}>Zoom out</Button>
-        <Button
-          act={() => {
-            setOwn(undefined);
-            if (model) setFirst(firstEye(model, wide));
-          }}
-        >
-          First view
-        </Button>
-      </div>
+    <div className="pbody">
+      <div ref={host} />
+      {!there && <p className="noscan">No data</p>}
+      <footer role="status" hidden={!says}>
+        {says}
+      </footer>
     </div>
   );
+}
+
+/** On Servos: a press chooses a servo. */
+export function ServosModel({ shape, chosen, children, fail }: ServosModelProps) {
+  const { info, go, pop } = useApp();
+  const [controls, { limit }] = useControls();
+  const hand = controls.hand && controls.blocked('arm-drag');
+  const {
+    host, robot, model, there, why: no,
+  } = useServos({ shape, chosen, hand, press: (joint) => go(linkOf(joint)), ground: 'var(--panel)', fail }); // prettier-ignore
+  const why = no || limit;
+  return (
+    <>
+      <div className="stagebox">
+        <div ref={host} className="scrolls" />
+        {!there && <p className="noscan">No data</p>}
+      </div>
+      {children}
+      <div className="views">
+        <p role="status">{why}</p>
+        <div role="group" aria-label="Model view">
+          <Button act={() => robot.current?.reset()}>Reset view</Button>
+          {/* from above with the front upward, and from the robot's right with the front to the right */}
+          <Button act={() => robot.current?.from(Math.PI, HALF)}>Top</Button>
+          <Button act={() => robot.current?.from(-Math.PI / 2, 0)}>Side</Button>
+          <Button name="Zoom in" act={() => robot.current?.zoom(CLOSER)}><Sign name="plus" /></Button>
+          <Button name="Zoom out" act={() => robot.current?.zoom(1 / CLOSER)}><Sign name="minus" /></Button>
+          <Button name="About the model" act={(near) =>
+              pop({ near, ask: false, label: 'About the model', body: (
+                <ul className="steps">
+                  <li>Drag to turn the robot</li>
+                  {hand !== undefined && <li>Drag the round handle to move the hand</li>}
+                  {model.current && notes(info, model.current).map((note) => <li key={note}>{note}</li>)}
+                </ul>
+              ) })
+            }>
+            ?
+          </Button>
+        </div>
+      </div>
+    </>
+  ); // prettier-ignore
 }

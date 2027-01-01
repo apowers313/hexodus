@@ -7,6 +7,7 @@ import { extname } from 'node:path';
 import { type WebSocket, WebSocketServer } from 'ws';
 import errors from '../../contracts/errors.json' with { type: 'json' };
 import type {
+  ApplicationKey,
   Calibration,
   CheckReport,
   ErrorDetail,
@@ -39,6 +40,11 @@ const TYPES: Record<string, string> = {
 /** The rules for the browser that the real robot sends: nothing from outside, nothing written into the page itself. */
 const RULES = "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'";
 
+/** as src/rospider_os/web/access.py says it */
+const SIGNED_OUT =
+  "You are signed out, but the robot couldn't save that: its SD card may be full or damaged. After its next start, a copy " +
+  "of this browser's cookie works again. Once the card works, change the password: that signs out every browser.";
+const FAKE_KEY = 'example-key-7f3a-not-a-real-one';
 class Wrong extends Error {
   readonly detail: ErrorDetail;
   constructor(code: string, message?: string, more: Partial<ErrorDetail> = {}) {
@@ -59,6 +65,8 @@ export class FakeServer {
   delay = 0;
   /** nothing answers: no page, no message, open connections fall silent */
   dark = false;
+  /** no room for another window: what the robot says then */
+  full = '';
   /** the web program answers, the safety program does not */
   guardSilent = false;
   password = PASSWORD;
@@ -74,7 +82,11 @@ export class FakeServer {
   ];
   /** the Wi-Fi the robot is in */
   wifi: string | undefined = 'home-wifi';
+  /** those it joins by itself */
+  wifiKnown: string[] = ['home-wifi', 'Workshop'];
   setUpTried: Partial<SetupInfo> = {};
+  /** the card takes no more writes: who signs out is signed in again after a restart */
+  cardFull = false;
   update: UpdateStatus = {
     t: 'status', ok: true, running: '0.4.1', good: '0.4.1', previous: '0.4.0', host: 1,
     newest: { version: '0.4.2', notes: 'Fixes video that pauses after some minutes. Walks more smoothly on carpet.', host: 1 },
@@ -88,7 +100,7 @@ export class FakeServer {
   files: Record<string, string> = {};
   /** the files that browsers asked for */
   readonly asked = new Set<string>();
-  selfCheck: SelfCheck = { running: false, doing: '', left: 0, takes: 207, notes: [], can_undo: false, servos: [] };
+  selfCheck: SelfCheck = { running: false, doing: '', left: 0, takes: 835, notes: [], can_undo: false, servos: [] };
   stopsReceived = 0;
   metersAsked = 0;
   /** meters that a test sets otherwise */
@@ -97,9 +109,11 @@ export class FakeServer {
   displayed: string[] = [];
   calibrated: Calibration[] = [];
   batteryWarning = 10; // what counts from the next restart
-  /** by situation; what is missing is the original. `chimesNow`: until the next restart */
+  /** by situation; what is missing is the original. */
   chimes: Record<string, string> = {};
-  chimesNow: Record<string, string> = {};
+  keys: ApplicationKey[] = [
+    { id: 'key0', name: 'Programs', created: '2026-12-29T12:00:00Z', used: '2026-12-31T12:00:00Z' },
+  ];
   sounds = true;
   /** what the robot was asked to play */
   tried: string[] = [];
@@ -115,7 +129,7 @@ export class FakeServer {
   servos(found: Record<string, SelfCheck['servos'][number]['result']> = {}, text = ''): SelfCheck['servos'] {
     return this.robot.info.joints.map((j) => ({
       joint: j.name, title: j.title, ...(j.servo !== undefined && { servo: j.servo }), result: found[j.name] ?? 'not_checked',
-      text: found[j.name] ? text : 'Not checked.',
+      text: found[j.name] ? text : 'Not checked.', ...(found[j.name] === 'good' && { reached: { low: j.limits[0], high: j.limits[1] } }),
     })); // prettier-ignore
   }
 
@@ -132,7 +146,7 @@ export class FakeServer {
     });
     return {
       now: robot.now, up: 4320, load: 0.34 + wave, cores: [0.41 + wave, 0.3, 0.36, 0.22], clock: [1.224e9, 1.479e9], slowed: false,
-      memory: [2.1e9, 4e9], temperature: 61 + 10 * wave, temperatures: { cpu: 61, gpu: 58, pllx: 57, mem: 59 }, slows_at: 96.5, off_at: 96.5,
+      memory: [2.1e9, 4e9], temperature: 61 + 10 * wave, temperatures: { cpu: 61 + 10 * wave, gpu: 58, pllx: 57, mem: 59 }, slows_at: 96.5, off_at: 96.5,
       gpu: { load: 0.12 + wave, clock: [3.07e8, 6.14e8], asleep: false },
       input_voltage: 5.02 + wave / 5, input_power: 6.1, storage: [18e9, 29e9], written: 3.4e8, writing: 9.2e4,
       network: { wlan0: { received: 2.1e4, sent: 5.1e5, errors: 0, again: 0 } }, usb_again: 0,
@@ -141,7 +155,7 @@ export class FakeServer {
         camera: program(0.71, 240, { memory_limit: 6e8 }), lidar: program(0.08, 38),
       },
       battery_lowest: 10.9,
-      sensors: { camera: {}, lidar: { rate: 9.9, age: 0.1 }, imu: { rate: 113.6, age: 0.02 } },
+      sensors: { camera: { reconnects: 0 }, scan: { rate: 9.9, age: 0.1, reconnects: 1 }, imu: { rate: 113.6, age: 0.02, reconnects: 0 } },
       counters: { rounds_late: 0, longest_round_us: 33545, plans_missed: 2, readings_failed: 17, bad_checksums: 0 },
       lost: { rm_lower: 12, limb_yaw: 5 },
     }; // prettier-ignore
@@ -238,6 +252,11 @@ export class FakeServer {
       else if (ws.readyState === ws.OPEN) ws.send(text);
     };
     const { robot } = this;
+    if (this.full) {
+      send({ t: 'result', now: robot.now, ok: false, error: 'busy', message: this.full });
+      ws.close();
+      return;
+    }
     const client = this.join('page', name, send);
     let timer: ReturnType<typeof setInterval> | undefined;
     const read = (message: LiveIn) => {
@@ -461,7 +480,7 @@ export class FakeServer {
         name: robot.info.name,
         signed_in: who !== undefined && !this.setup,
         ...(this.setup && { setup: this.setup }),
-        ...(who && !this.setup && { computer: who, program_key: true, assistant: false }),
+        ...(who && !this.setup && { computer: who, assistant: false }),
       };
     if (this.setup && what !== 'POST login') return this.firstSetup(what, body, request, answer);
     if (what === 'POST login') {
@@ -481,6 +500,19 @@ export class FakeServer {
       job();
       return { t: 'result', ok: true };
     };
+    const [, method, id] = /^(DELETE|POST) application-keys\/(.+)$/.exec(what) ?? [];
+    if (id) {
+      const known = this.keys.find((key) => key.id === id);
+      if (!known) throw new Wrong('not_found');
+      if (method === 'POST') {
+        this.keys = this.keys.map((key) =>
+          key === known ? { ...key, created: new Date().toISOString(), used: undefined } : key,
+        );
+        return { key: FAKE_KEY };
+      }
+      this.keys = this.keys.filter((key) => key !== known);
+      return undefined;
+    }
     if (this.mediaFails && /media|video/.test(what)) throw new Wrong(this.mediaFails);
     if (what.startsWith('DELETE media/')) {
       this.media = this.media.filter((f) => f.name !== what.slice(13));
@@ -505,6 +537,7 @@ export class FakeServer {
       case 'POST logout':
         this.names.delete(cookie);
         this.open = false;
+        if (this.cardFull) throw new Wrong('no_space', SIGNED_OUT);
         return undefined;
       case 'POST computer-name':
         this.names.set(cookie, String(body.name));
@@ -513,8 +546,14 @@ export class FakeServer {
         if (body.current !== this.password) throw new Wrong('not_signed_in');
         this.password = String(body.new);
         return undefined;
-      case 'POST program-key':
-        return { key: 'example-key-7f3a-not-a-real-one' };
+      case 'GET application-keys':
+        return { keys: this.keys };
+      case 'POST application-keys':
+        this.keys = [
+          ...this.keys,
+          { id: `key${++this.count}`, name: String(body.name), created: new Date().toISOString() },
+        ];
+        return { key: FAKE_KEY };
       case 'GET robot':
         return robot.info;
       case 'GET robot/urdf':
@@ -564,7 +603,7 @@ export class FakeServer {
         robot.info = { ...robot.info, lie_down_after: Number(body.seconds) };
         return;
       case 'GET chimes':
-        return chimes(this.chimesNow, this.chimes, this.sounds);
+        return chimes(this.chimes, this.sounds);
       case 'POST chimes':
         this.chimes = { ...this.chimes, [String(body.situation)]: String(body.chime) };
         return;
@@ -578,7 +617,7 @@ export class FakeServer {
       case 'POST self-check':
         if (this.robot.holder) throw new Wrong('held_by_other');
         this.selfCheck = {
-          ...this.selfCheck, running: true, doing: 'Base turn', left: 190, ended: undefined, time: undefined,
+          ...this.selfCheck, running: true, doing: 'Base turn', left: 820, ended: undefined, time: undefined,
           servos: this.servos({ limb_yaw: 'in_progress' }),
         }; // prettier-ignore
         return undefined;
@@ -593,11 +632,26 @@ export class FakeServer {
         return;
       }
       case 'GET wifi':
-        return { card: true, networks: this.wifiList, kept_when_opened: true };
+        return {
+          card: true,
+          networks: this.wifiList,
+          kept_when_opened: true,
+          known: this.wifiKnown.map((name) => ({ name, in_use: name === this.wifi })),
+        };
+      case 'POST wifi/forget': {
+        const name = String(body.network);
+        if (!this.wifiKnown.includes(name)) throw new Wrong('not_found');
+        const follows = this.wifiKnown.length === 1 ? 'wifi_last' : name === this.wifi ? 'wifi_in_use' : '';
+        if (follows && body.confirmed !== follows) throw new Wrong(follows);
+        this.wifiKnown = this.wifiKnown.filter((known) => known !== name);
+        if (name === this.wifi) this.wifi = undefined;
+        return undefined;
+      }
       case 'POST wifi':
         locked();
         this.joinWifi(body.network, body.password);
         this.wifi = String(body.network);
+        this.wifiKnown = [...new Set([...this.wifiKnown, this.wifi])];
         return undefined;
       case 'GET update':
         return this.update;
@@ -670,7 +724,6 @@ export class FakeServer {
   }
   private restart() {
     const { robot } = this;
-    this.chimesNow = this.chimes;
     robot.mistakes = [];
     robot.status = 'watching';
     if (robot.info.battery)
@@ -732,17 +785,24 @@ export class FakeServer {
           range: '1 to 30',
           text: 'Pictures each second.',
         },
+        ...this.robot.info.joints.map((joint) => ({
+          path: `limits.joints.${joint.name}`,
+          value: JSON.stringify(joint.limits),
+          origin: 'default',
+          unit: 'rad',
+          text: 'The range in force.',
+        })),
       ],
     };
   }
   private check(): CheckReport {
     const items: [string, string, string][] = [
-      ['guard', 'Safety program', 'Answers.'], ['board', 'Control board', 'Answers.'], ['supply', 'Servo power', 'On.'],
-      ['joints', 'Servos', `All ${this.robot.info.joints.length} answer.`], ['tilt', 'Tilt sensor', 'Sends its values.'], ['motion', 'Walking program', 'Runs.'],
+      ['guard', 'Safety program', 'Responds.'], ['board', 'Control board', 'Responds.'], ['supply', 'Servo power', 'On.'],
+      ['joints', 'Servos', `${this.robot.info.joints.length} of ${this.robot.info.joints.length}.`], ['tilt', 'IMU', 'Sends data.'], ['motion', 'Walking program', 'Runs.'],
       ...(this.robot.info.battery ? [['battery', 'Battery', `${this.robot.volts.toFixed(1)} V.`] as [string, string, string]] : []),
-      ['settings', 'Settings', 'Without mistakes.'], ['calibration', 'Calibration', 'None. The robot does not need one.'],
-      ...this.robot.info.sensors.map((s): [string, string, string] => [`sensor_${s.name}`, s.title, 'Sends. The last item is 0.1 s old.']),
-      ['storage', 'Memory card', '18.2 GB free.'], ['clock', 'Clock', 'Set.'], ['release', 'Release', 'Younger than 6 months.'],
+      ['settings', 'Settings', 'No errors.'], ['calibration', 'Calibration', 'None. The robot does not need one.'],
+      ...this.robot.info.sensors.map((s): [string, string, string] => [`sensor_${s.name}`, s.title, '0.1 s old.']),
+      ['storage', 'Memory card', '18.2 GB free.'], ['clock', 'Clock', 'Set.'], ['release', 'Release', '12 days old.'],
     ]; // prettier-ignore
     return {
       now: this.robot.now,
@@ -750,7 +810,7 @@ export class FakeServer {
       items: items.map(([name, title, text]) => {
         const mistake = name === 'settings' && this.robot.mistakes[0];
         const wrong = mistake
-          ? [`Line ${mistake.line}.`, 'Settings file has an error. Fix it to move the robot.']
+          ? [`Line ${mistake.line}.`, 'Settings file error. Fix it to move the robot.']
           : this.wrong[name];
         return { name, title, ok: !wrong, text: wrong?.[0] ?? text, ...(wrong?.[1] && { fix: wrong[1] }) };
       }),

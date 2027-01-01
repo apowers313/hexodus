@@ -1,4 +1,5 @@
 // Situations of the robot by name, for looking at the page and for its tests: `npm run fake -- --state tilted`.
+import { Block } from './block.ts';
 import type { FakeServer } from './server.ts';
 
 const DEG = Math.PI / 180;
@@ -41,6 +42,12 @@ export const SCENARIOS: Record<string, (server: FakeServer) => void> = {
     server.keep('picture');
   },
   standing: ({ robot }) => robot.standNow(),
+  /** something to take from the floor: 25 cm ahead */
+  block: ({ robot }) => {
+    robot.standNow();
+    robot.poseNow('look_ahead');
+    robot.blocks = [new Block(0, 0.25)];
+  },
   aside: ({ robot }) => {
     robot.standNow();
     robot.info.poses['aside'] = { ...robot.info.poses['look_ahead'], limb_yaw: 0.8 };
