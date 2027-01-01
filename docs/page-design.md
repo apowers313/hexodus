@@ -719,13 +719,15 @@ Purpose: answer "is everything all right, and what can I do now" with no click.
   lies down each knee is above the leg's second servo. Buttons would also move under the mouse.
 - The arm is one part here, in the pose it is carried in: from above two of its servos lie exactly over
   each other. Its servos are drawn from the side, on its own screen. The camera hangs over it, and a click there opens the camera.
-- **Every temperature stands on a patch of its color**, on every screen and in every sentence: from blue (20 C or colder)
-  over nearly white (50 C) to red (80 C or hotter), the same for a servo and for the computer. Limits are marks and signs,
-  never the color. Lines over time and bars have the color of their value.
+- **The color of a temperature says how near its part is to its own highest temperature**: blue at half of it or
+  colder, purple between, red at it. 60 C is cool for a computer that switches off at 102 C, and hot for a servo of the arm
+  that bears 65 C. A small square of the color stands before the number, which keeps the ordinary ink; in a table the cell is filled. Lines
+  over time and bars have the color too. Color alone never warns: a sign and a word come at the limit that acts. Each kind
+  of part has its own scale, with its marks named.
 - **"Temperatures" above the drawing** shows every servo in the color of its temperature, with the number beside it. The arm lies below the body as a row of its servos.
   From the first limit on, the number stands on the yellow diamond of a Caution, from the second on the red
   triangle of a Warning, so nobody has to tell colors apart. "?" with a dashed outline means that there is no
-  fresh value. The scale below has both pairs of limits marked and says what happens there. The choice
+  fresh value. Below stands one scale for each kind of servo, with its two limits. The choice
   stays until the page is closed.
 - **"Model" above the drawing** shows the robot in three dimensions, for the question that the flat drawing
   leaves open: how does it stand or lie just now? It is a third way to show the same body, so it stands beside

@@ -194,8 +194,8 @@ export function bannerNow(app: App): Banner | null {
         <>
           <p>The robot lay down to protect it. {when}</p>
           <label className="cool">
-            <progress max={COOLER} value={Math.max(0, hot.joint.temperature[1] - at)} style={{ color: colorOf(at) }} />
-            <span><Temp heat={at} />, ready at <Temp heat={cool} /></span>
+            <progress max={COOLER} value={Math.max(0, hot.joint.temperature[1] - at)} style={{ color: colorOf(at, hot.joint.temperature[1]) }} />
+            <span><Temp heat={at} limit={hot.joint.temperature[1]} />, ready at <Temp heat={cool} limit={hot.joint.temperature[1]} /></span>
           </label>
           {state.status === 'stopped' && <p>The robot is also stopped.</p>}
           {failed}
@@ -219,7 +219,7 @@ export function bannerNow(app: App): Banner | null {
       body: (
         <>
           <p>{stop.body}</p>
-          {heavy && <p>{temps(`${heavy.title}. ${heavy.more}`)}</p>}
+          {heavy && <p>{temps(`${heavy.title}. ${heavy.more}`, heavy.limit)}</p>}
           {failed}
         </>
       ),
@@ -279,7 +279,7 @@ export function bannerNow(app: App): Banner | null {
 function faultBanner([first, ...rest]: App['faultList']): Banner | null {
   if (!first) return null;
   return {
-    key: first.key, icon: first.level, look: first.level === 'warning' ? 'red' : 'caution', title: temps(`${first.title}. ${first.more}`.trim()),
+    key: first.key, icon: first.level, look: first.level === 'warning' ? 'red' : 'caution', title: temps(`${first.title}. ${first.more}`.trim(), first.limit),
     link: rest.length ? '/faults' : first.link, more: rest.length,
   }; // prettier-ignore
 }

@@ -159,9 +159,9 @@ test('Temperatures shows every servo by color, number and sign', async ({ page, 
   await expect(page.locator('.bodybox .said.caution')).toHaveText('71');
   await expect(page.locator('.armrow .said.caution')).toHaveText('56');
   const disc = (n: number) => page.locator('.heat .sv').filter({ has: page.getByText(String(n), { exact: true }) }).locator('.disc'); // prettier-ignore
-  await expect(disc(5)).toHaveCSS('fill', 'rgb(44, 95, 168)');
-  await expect(disc(21)).toHaveCSS('fill', 'rgb(234, 203, 188)'); // one color is one temperature, whatever the servo may get
-  await expect(disc(14)).toHaveCSS('fill', 'rgb(201, 32, 31)');
+  await expect(disc(5)).toHaveCSS('fill', 'rgb(90, 110, 255)');
+  await expect(disc(21)).toHaveCSS('fill', 'rgb(207, 84, 116)'); // the elbow may get 65 C
+  await expect(disc(14)).toHaveCSS('fill', 'rgb(235, 65, 50)');
   await expect(button('Servo 5, left front hip, 20 C')).toBeVisible();
   await expect(button(/^Servo 21, elbow, 56 C/)).toBeVisible();
   // the choice stays, and a click opens the servo
@@ -485,7 +485,7 @@ test('speed has one unit, and a position of the arm one name', async ({ page, op
   await expect(keys).not.toContainText('Carry');
 });
 
-/** Every number of degrees Celsius in sight that stands on no patch of its color. */
+/** Every number of degrees Celsius in sight without its color. What a scale or a chart is marked with has it there. */
 const bare = (page: Page) =>
   page.evaluate(() => {
     const found: string[] = [];
@@ -493,21 +493,22 @@ const bare = (page: Page) =>
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const [el, text] = [node.parentElement, node.textContent ?? ''];
       // a number and its C may be two texts beside each other
-      if (!el?.checkVisibility() || el.closest('.sr, .temp, .templabel') || !/\d ?C\b/.test(el.textContent)) continue;
+      if (!el?.checkVisibility() || el.closest('.sr, .temp, .tempscale, .chart') || !/\d ?C\b/.test(el.textContent))
+        continue;
       if (/\d ?C\b/.test(text) || [...el.childNodes].every((n) => n.nodeType === Node.TEXT_NODE)) found.push(text);
     }
     return found;
   });
-test('every temperature stands on its color, on every screen and in every explanation', async ({ page, open, server }) => {
+test('every temperature has its color, on every screen and in every explanation', async ({ page, open, server }) => {
   const { robot } = server;
   let seen = 0;
   const look = async (where: string) => {
     expect.soft(await bare(page), where).toEqual([]);
-    seen += await page.locator('.temp, .templabel').filter({ visible: true }).count();
+    seen += await page.locator('.temp').filter({ visible: true }).count();
   };
   await open('/', 'warm');
   await expect(page.locator('.msg .temp')).toHaveText('71 C');
-  await expect(page.locator('.msg .temp')).toHaveCSS('background-color', 'rgb(223, 109, 89)');
+  await expect(page.locator('.msg .temp i')).toHaveCSS('background-color', 'rgb(213, 81, 104)');
   const screens = ['/', '/legs', '/arm', '/faults', '/log', '/sensors', '/computer', '/settings/rules', '/settings/check', '/settings/servos', '/drive']; // prettier-ignore
   for (const state of ['warm', 'hot'])
     for (const path of screens) {
@@ -532,7 +533,7 @@ test('every temperature stands on its color, on every screen and in every explan
     await page.keyboard.press('Escape');
   }
   await page.getByRole('button', { name: 'Temperatures' }).click();
-  await expect(page.locator('.tempscale .temp')).toHaveText(['20 C', '35 C', '50 C', '65 C', '80 C']);
+  await expect(page.locator('.tempscale')).toHaveText([/Stops 70Max 80 C$/, /Stops 55Max 65 C$/]);
   await look('the scale');
   for (const [path, name] of [['/legs', /^Temperature: /], ['/computer', /^Temperature: /], ['/computer', /^Temperature by place/]] as const) {
     await page.goto(server.url + path);

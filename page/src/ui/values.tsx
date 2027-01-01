@@ -19,7 +19,7 @@ import {
 import { type App, useApp, useFeed } from './app.ts';
 import { Mark, Open } from './buttons.tsx';
 import { EndVideo } from './video.tsx';
-import { temps } from './temp.tsx';
+import { COMPUTER_LIMIT, temps } from './temp.tsx';
 import { cameraOf, nearestTo, scannerOf } from './pictures.tsx';
 
 export type Topic =
@@ -135,6 +135,8 @@ interface PartRow {
   level?: Level;
   to: string;
   part?: string;
+  /** the highest temperature of it */
+  limit?: number;
 }
 export function usePartRows(): PartRow[] {
   const app = useApp();
@@ -149,7 +151,7 @@ export function usePartRows(): PartRow[] {
   const servos = servosOf(app);
   if (servos.length) {
     const top = warmest(app);
-    rows.push({ topic: 'legs', name: servosName(app), value: bodyUnknown(view) || !top ? NONE : top.joint.temperature ? heatText(app, top.i) : String(servos.length), level: level(servos.map((s) => s.joint.name)), to: `/legs/${top?.joint.name ?? ''}`, part: 'legs' });
+    rows.push({ topic: 'legs', name: servosName(app), value: bodyUnknown(view) || !top ? NONE : top.joint.temperature ? heatText(app, top.i) : String(servos.length), level: level(servos.map((s) => s.joint.name)), limit: top?.joint.temperature?.[1], to: `/legs/${top?.joint.name ?? ''}`, part: 'legs' });
   } // prettier-ignore
   const limb = limbOf(app);
   if (limb.length)
@@ -200,6 +202,7 @@ export function usePartRows(): PartRow[] {
         : heat === undefined
           ? `${Math.round(computer.load * 100)}% load`
           : `${Math.round(heat)} C`,
+    limit: COMPUTER_LIMIT,
     to: '/computer',
   });
   if (computer?.network ?? !computer)
@@ -217,7 +220,7 @@ export function PartsList({ lit, setLit }: { lit: string; setLit: (part: string)
   const ask = useExplain();
   return (
     <ul className="parts">
-      {usePartRows().map(({ topic, name, value, level, to, part }) => (
+      {usePartRows().map(({ topic, name, value, level, to, part, limit }) => (
         <li
           key={topic}
           className={part && (lit === part || (part === 'legs' && lit.includes('-'))) ? 'lit' : ''}
@@ -234,7 +237,7 @@ export function PartsList({ lit, setLit }: { lit: string; setLit: (part: string)
             aria-label={`${name}: ${value}. What this means.`}
             onClick={(e) => ask(topic, e.currentTarget)}
           >
-            <span>{temps(value)}</span>
+            <span>{temps(value, limit)}</span>
           </button>
           {level && <Mark level={level} />}
         </li>
@@ -253,18 +256,19 @@ export function useExplain() {
 function Explain({ topic }: { topic: Topic }) {
   const app = useApp();
   const [title, value, what, how, to, name] = useAbout(topic);
+  const limit = topic === 'computer' ? COMPUTER_LIMIT : warmest(app)?.joint.temperature?.[1];
   const silent = BODY.includes(topic) && bodyUnknown(app.view);
   const dark = (blind(app.view) && topic !== 'link') || silent;
   return (
     <>
       <h2>
         {title}
-        <b>{dark && topic !== 'state' ? NONE : temps(value)}</b>
+        <b>{dark && topic !== 'state' ? NONE : temps(value, limit)}</b>
       </h2>
       {dark ? (
         <p>{blind(app.view) ? 'The robot is not responding.' : 'The control board does not answer.'}</p>
       ) : (
-        what && <div>{typeof what === 'string' ? temps(what) : what}</div>
+        what && <div>{typeof what === 'string' ? temps(what, limit) : what}</div>
       )}
       {!dark && how && <p className="how">{how}</p>}
       {to && <Open to={to}>{`Open ${name ?? title}`}</Open>}
@@ -318,7 +322,7 @@ function useAbout(topic: Topic): About {
         ...CHECK,
       ];
     case 'faults':
-      return ['Faults', faultCount(faultList), faultList.map((f) => <p key={f.key}><b>{upper(f.level)}:</b> {temps(`${f.title}. ${f.more}`)}</p>), undefined, '/faults']; // prettier-ignore
+      return ['Faults', faultCount(faultList), faultList.map((f) => <p key={f.key}><b>{upper(f.level)}:</b> {temps(`${f.title}. ${f.more}`, f.limit)}</p>), undefined, '/faults']; // prettier-ignore
     case 'video':
       return [
         'Video',

@@ -12,6 +12,8 @@ export interface Meter {
   track?: number;
   /** degrees Celsius: line and bar have the color of the temperature */
   heat?: number;
+  /** the highest temperature of what is measured */
+  limit?: number;
   /** what a line at its top stands for; without it the line fills its own height */
   most?: number;
   /** why somebody should look at it */
@@ -97,6 +99,7 @@ export function mainMeters(m: Meters): Meter[] {
       share: Math.min(1, m.temperature / (known ? point : 100)),
       track: m.temperature,
       heat: m.temperature,
+      limit: m.off_at ?? m.slows_at,
       most: known ? point : 100,
       ...(known && m.temperature > point - HOT && { odd: 'Too hot' }),
       what: `The hottest place in the computer.${rule}`,
@@ -157,6 +160,7 @@ export function moreMeters(m: Meters, info: RobotInfo): Group[] {
     Object.keys(m.temperatures).length > 1 && {
       key: 'temperatures',
       name: 'Temperature by place',
+      limit: m.off_at ?? m.slows_at,
       value: Object.entries(m.temperatures).map(([place, heat]) => `${place} ${Math.round(heat)} C`).join(', '),
       what: 'Where in the computer it is hot. The names are those of its maker.',
       from: 'Measured inside the chips.',

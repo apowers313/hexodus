@@ -263,7 +263,7 @@ function Rules() {
     .flatMap((j) => (j.temperature && j.direct ? [j.temperature] : []))
     .sort((a, b) => a[1] - b[1])[0];
   const b = info.battery;
-  const rule = (when: string, does: string) => ({ when, does });
+  const rule = (when: string, does: string, limit?: number) => ({ when, does, limit });
   const speed = info.max_speed;
   return (
     <>
@@ -272,7 +272,7 @@ function Rules() {
       <Table
         label="Safety rules"
         columns={[
-          { head: 'Condition', of: (r) => temps(r.when) },
+          { head: 'Condition', of: (r) => temps(r.when, r.limit) },
           { head: 'Response', of: (r) => r.does },
         ]}
         rows={[
@@ -281,9 +281,9 @@ function Rules() {
           ...(b?.warning !== undefined ? [rule(`Battery under ${b.warning}%`, 'Warns')] : []),
           ...(b ? [rule(`Battery under ${b.refuse_walk.toFixed(1)} V`, 'No walking')] : []),
           ...(b ? [rule(`Battery under ${b.lie_down.toFixed(1)} V`, 'Lies down')] : []),
-          ...(heat ? [rule(`A leg servo at ${heat[0]} C`, 'No walking')] : []),
-          ...(heat ? [rule(`A leg servo at ${heat[1]} C`, 'Lies down')] : []),
-          ...(armHeat ? [rule(`An arm servo at ${armHeat[1]} C`, 'Rests the arm, then lies down')] : []),
+          ...(heat ? [rule(`A leg servo at ${heat[0]} C`, 'No walking', heat[1])] : []),
+          ...(heat ? [rule(`A leg servo at ${heat[1]} C`, 'Lies down', heat[1])] : []),
+          ...(armHeat ? [rule(`An arm servo at ${armHeat[1]} C`, 'Rests the arm, then lies down', armHeat[1])] : []),
           rule(`Tilted past ${deg(info.max_tilt)} deg`, 'Stops'),
           rule('A joint is blocked', 'Stops'),
           rule("A servo doesn't respond", 'Stops'),

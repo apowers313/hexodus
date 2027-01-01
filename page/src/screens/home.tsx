@@ -90,7 +90,7 @@ export function Home() {
           <section className="block">
             <h2>Recent activity</h2>
             {history.log.slice(0, 2).map((e, i) => (
-              <LinkRow key={`${e.at} ${i}`} label={temps(e.text)} value={timeText(e.at)} to="/log" />
+              <LinkRow key={`${e.at} ${i}`} label={temps(e.text, e.limit)} value={timeText(e.at)} to="/log" />
             ))}
           </section>
         )}

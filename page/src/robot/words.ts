@@ -18,6 +18,8 @@ export interface Fault {
   /** names of the parts to mark: joints, `tilt`, `battery`, a sensor */
   parts: string[];
   facts: [string, string][];
+  /** the highest temperature of its part, for the color of the temperatures in its texts */
+  limit?: number;
 }
 
 export const deg = (radians: number) => Math.round((radians * 180) / Math.PI);
@@ -217,6 +219,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
           parts,
           link: linkOf(info, joint.name),
           view: viewOf(info, joint.name),
+          limit: joint.temperature?.[1],
           facts: [
             ...(joint.servo === undefined ? [] : [['Servo', String(joint.servo)] as [string, string]]),
             ...(heat === undefined || !code.startsWith('servo_')
@@ -538,6 +541,7 @@ export interface Entry {
   from: string;
   result?: string;
   more?: string;
+  limit?: number;
 }
 /** What an event of the robot says in the log; undefined for those that say nothing to a person. */
 export function eventEntry(event: Event, view: View, info: RobotInfo, at: number): Entry | undefined {
