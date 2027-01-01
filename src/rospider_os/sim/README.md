@@ -88,6 +88,10 @@ that holds `robot.hardware.lock` for long makes the computer late.
 A pseudo terminal has no DTR and RTS lines: `TIOCMSET` and `TIOCMBIC` fail there with `ENOTTY` or `EINVAL`, and the guard
 must accept that.
 
+**The fault `carpet` is a floor on which the robot walks as one did on a carpet (2026-12-31):** ahead it comes about 74 % of the
+way that its steps add up to, aside with low feet about half, and a meter ahead turns it left by 12 degrees. Two rules give
+that (`_slip` in `world.py`); what the feet really do in the pile is unknown.
+
 **Compared with one real robot, feet in the air (2026-12-30):** the times of the servo wire, questions left open, how fast
 a joint follows and how far short of its target it stops. Given the commands of that walk, the simulated joints are 100 ms
 behind the last target, as the real ones were. Heat, the force of the servos, their stiffness and the friction of gears and

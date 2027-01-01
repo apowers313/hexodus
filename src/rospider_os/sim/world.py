@@ -7,7 +7,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from rospider_os.robotfile import RobotFile
+from rospider_os.motion.geometry import Legs
+from rospider_os.robotfile import RobotFile, describe
 from rospider_os.sim.body import GRAVITY, STEP, Body, Floats
 from rospider_os.sim.engine import mujoco
 
@@ -21,6 +22,15 @@ GEARS = 0.15  # Nm of friction, also in a limp servo: a folded limb stays, a sta
 JAMMED = 50.0  # Nm of friction in a blocked one. Damping would hurl the robot into the air when a moving joint jams
 IN_THE_AIR = 0.35  # m above the floor: the middle of a lifted robot
 HARD = (0.004, 1.0)  # contacts, as stiff as STEP allows; softer jaws would sink into what they hold
+
+# A carpet, made to come as far as a ROSpider on 2026-12-31: with its feet lifted by 25 mm it came 73 to 75 % of the way
+# ahead and turned 77 %, with 12 mm it came 44 to 52 % of the way aside, and a meter ahead turned it left by 12 to 15
+# degrees. Why is not known. Here the robot slips back by HELD_BACK of its way while feet in the air brush the pile.
+PILE = 0.013  # meters
+HELD_BACK = 0.57
+DRIFTS = 0.3  # radians to the left for each meter ahead. Without a carpet the simulated robot drifts right by 0.08
+GLIDE_EVERY = 5  # STEPs
+ON_THE_FLOOR = 0.002  # meters above the lowest foot
 
 # The furniture: shape, half sizes, place, color. x is ahead of the robot, z up; the robot starts at the origin.
 FURNITURE = (
@@ -52,10 +62,12 @@ class World(Body):
         self._drawn = model.jnt_range[self._jnt].copy()
         self._were_ends = np.full_like(self.servos.ends, np.nan)
         self._was_level = self.tilt
+        known = describe(robot, urdf)
+        self._legs, self._steps, self._slip_turn = Legs(known) if known.legs else None, 0, 0.0
         self.servos.lag = max(self.servos.lag - DAMPING / STIFF, 0.0)  # the body adds this much
-        self._place()
+        self.lay()
 
-    def _place(self) -> None:
+    def lay(self) -> None:
         """Lays the robot on the floor: lowest point just above it."""
         self.data.qpos[self._q] = self.servos.angle
         for i in range(self.model.neq):  # joints that the gears move along with another one
@@ -96,11 +108,33 @@ class World(Body):
         )
         data.ctrl[:] = s.wanted
         mujoco.mj_step(model, data)
+        self._steps += 1
+        if self._steps % GLIDE_EVERY == 0:
+            self._slip_turn = (
+                self._slip(self._legs, GLIDE_EVERY * STEP) if self._legs and self.carpet and not self.lifted else 0.0
+            )
         s.angle[:] = data.qpos[self._q]
         s.load[:] = np.abs(data.actuator_force) / self._force
 
+    def _slip(self, legs: Legs, seconds: float) -> float:
+        """The robot glides over the carpet, back from where its feet take it. Returns how fast it turns by that."""
+        root = self.data.joint("root")
+        turned: Floats = self.data.xmat[self.model.jnt_bodyid[root.id]].reshape(3, 3)
+        heights = (legs.feet(self.data.qpos[self._q][legs.joints]) @ turned.T)[:, 2] + root.qpos[2]
+        lifted = heights[heights > heights.min() + ON_THE_FLOOR]
+        back = HELD_BACK * float((lifted < heights.min() + PILE).mean()) if len(lifted) else 0.0
+        ahead = float(root.qvel[:3] @ turned[:, 0])
+        turn = DRIFTS * ahead - back * float(root.qvel[5])
+        root.qpos[:2] -= back * root.qvel[:2] * seconds
+        w, x, y, z = root.qpos[3:7]
+        half = turn * seconds / 2  # about the vertical, and small
+        root.qpos[3:7] = w - half * z, x - half * y, y + half * x, z + half * w
+        return turn
+
     def motion_sensor(self) -> tuple[Floats, Floats]:
-        return self.data.sensor("acceleration").data.copy(), self.data.sensor("turning").data.copy()
+        turning = self.data.sensor("turning").data.copy()
+        turning[2] += self._slip_turn
+        return self.data.sensor("acceleration").data.copy(), turning
 
     def place(self) -> tuple[Floats, float, float, float]:
         """The truth for tests: position in the room, then roll, pitch and heading."""

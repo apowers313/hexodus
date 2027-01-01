@@ -29,8 +29,8 @@ then, also when the robot stands: it brings the arm inside.
 robot stops when it falls silent. Only one program may send it. `/stop` stops the robot at once, and only the page
 allows motion again.
 
-The action `walk` walks a distance, turns by an angle or walks a number of steps, and says how far the robot came by
-calculation; feet that slip are not noticed:
+The action `walk` walks a distance, turns by an angle or walks a number of steps, and says how far the robot came,
+and in `by` whether the lidar measured that or steps were counted, where feet that slip are not noticed:
 
 ```sh
 ros2 action send_goal /walk hexodus_msgs/action/Walk "{velocity: {linear: {x: 0.1}}, meters: 0.5}"

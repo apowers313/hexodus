@@ -1,5 +1,5 @@
-// Where a walk leads: numbers only, no drawing and no words. By calculation, as if no foot slips: on carpet the robot
-// gets less far, and the first seconds of a fast walk are a little shorter, because it starts gently.
+// Where a walk leads: numbers only, no drawing and no words. As if no foot slips: on carpet a walk without a
+// distance gets less far, and the first seconds of a fast walk are a little shorter, because it starts gently.
 import type { RobotInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 

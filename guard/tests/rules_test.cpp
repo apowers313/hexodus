@@ -562,6 +562,44 @@ TEST_CASE("a blocked joint: stop, name it, and hold it where it is") {
   CHECK(world.board.servos[0].goal == doctest::Approx(world.board.servos[0].angle).epsilon(0.01));
 }
 
+TEST_CASE("a leg that is held in the middle of its swing is blocked, although it is hardly ever far from its target") {
+  json file = test_robot();
+  double blocked_at = 0.13;  // it swings by 0.2 to both sides, in the mean 0.127
+  SUBCASE("") {}
+  SUBCASE("as little as a middle leg at full speed") { blocked_at = 0.27; }  // 9 degrees in all, for a limit of 5 to 6
+  for (json& joint : file["joint"]) joint["blocked_at"] = blocked_at;
+  Walking world(file);
+  world.walk(5);
+  CHECK(world.status() == "moving");  // moving freely it is not blocked
+  TestBoard::Servo& leg = world.board.servos[0];
+  for (double side = leg.angle; side * leg.angle > 0;) world.walk(0.05);
+  leg.blocked = true;
+  for (int i = 0; i < 60 && world.status() != "stopped"; ++i) world.walk(0.05);
+  REQUIRE(world.status() == "stopped");
+  CHECK(world.page.state()["last_stop"]["reason"] == "joint_blocked");
+  CHECK(world.page.state()["last_stop"]["part"] == "leg_a");
+}
+
+TEST_CASE("a lie-down takes a leg where a hand left it, and does not count how far it was from its target before") {
+  json file = test_robot();
+  file["pose_list"]["lie_down"][0]["seconds"] = 6.0;
+  file["pose_list"]["lie_down"][0]["joints"]["leg_a"] = 0.2;  // where the hand leaves it
+  Walking world(file);
+  world.page.tell({{"t", "release"}});
+  TestClient program = world.join(Door::ros);
+  program.take();
+  TestBoard::Servo& leg = world.board.servos[0];
+  leg.blocked = true;
+  leg.angle = 0.2;
+  REQUIRE(program.ask({{"t", "lie_down"}})["ok"] == true);  // after a second of sound
+  REQUIRE(world.until([&] { return world.status() == "lying_down"; }, 1));
+  REQUIRE(world.until([&] { return std::abs(leg.goal - leg.angle) < 0.01; }, 3));
+  leg.blocked = false;
+  world.run(3);
+  CHECK(std::ranges::find(world.logged, "leg_a does not follow its target") == world.logged.end());
+  CHECK(world.status() == "lying_down");
+}
+
 TEST_CASE("a blocked joint that is pushed is held where it is now, not where it was read some rounds before") {
   json file = test_robot();
   file["pose_list"]["lie_down"][0]["seconds"] = 6.0;

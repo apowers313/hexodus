@@ -57,12 +57,13 @@ class Until(Request):
 
 
 class Walked(Request):
-    """How far the walk with this number is, by calculation: a foot that slips is not noticed."""
+    """How far the walk with this number is."""
 
     number: Id
     gone: Annotated[float, Field(ge=0)]  # in the unit of the order
     reached: bool
     done: bool  # it is over, and the feet are at rest
+    by: Literal["lidar", "steps"] = "steps"  # measured, or calculated: then a foot that slips is not noticed
 
 
 class Walking(Request):

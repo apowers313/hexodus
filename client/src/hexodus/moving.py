@@ -142,6 +142,7 @@ class Walk:
     gait: str | None = None  # None: the robot chooses
     until: Until | None = field(default=None, init=False)  # its number is that of the round in which it began
     gone: float = field(default=0.0, init=False)
+    by: Literal["lidar", "steps"] = field(default="steps", init=False)
     way: Place = field(default=(0.0, 0.0, 0.0), init=False)
     _began: Place = field(default=(0.0, 0.0, 0.0), init=False)
 
@@ -156,7 +157,7 @@ class Walk:
         self.way = seen_from(self._began, state.moved)
         if state.walked is None or state.walked.number != self.until.number:
             return
-        self.gone = state.walked.gone
+        self.gone, self.by = state.walked.gone, state.walked.by
         if self.feedback:
             self.feedback(self.gone)
         if state.walked.done:

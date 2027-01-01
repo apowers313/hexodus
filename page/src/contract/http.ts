@@ -641,13 +641,17 @@ export interface Until {
   amount: number;
 }
 /**
- * How far the walk with this number is, by calculation: a foot that slips is not noticed.
+ * How far the walk with this number is.
  */
 export interface Walked {
   number: number;
   gone: number;
   reached: boolean;
   done: boolean;
+  /**
+   * @default "steps"
+   */
+  by?: 'lidar' | 'steps';
 }
 /**
  * The walk that goes on, as the gait does it.

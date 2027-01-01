@@ -220,6 +220,7 @@ class Body:
         self._warmed = now
         self.tilt = (0.0, 0.0)  # roll, pitch of the ground, radians
         self.lifted = False  # hands hold it in the air
+        self.carpet = False  # the floor is one; see world.py
         for i, angle in enumerate(lying(robot)):
             self.servos.angle[i] = self.servos.wanted[i] = angle
 

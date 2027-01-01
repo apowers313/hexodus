@@ -525,6 +525,7 @@ def test_walks_with_an_end_of_their_own(ready: g.State, robot: FakeRobot, progra
     status, found = result(program, program.send_goal(Walk, "walk", walk(meters=0.1), feedback.append))
     assert (status, found.error_string) == (GoalStatus.STATUS_SUCCEEDED, "")
     assert (found.gone, found.x) == pytest.approx((0.1, 0.1), abs=0.005) and found.y == pytest.approx(0, abs=1e-6)
+    assert found.by == "lidar"
     assert feedback and 0 <= feedback[0].feedback.gone < 0.1
     _, found = result(program, program.send_goal(Walk, "walk", walk(radians=0.3, x=0.0, turn=-0.5)))
     assert found.turn == pytest.approx(-0.3, abs=0.02)

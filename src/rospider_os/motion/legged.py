@@ -5,7 +5,8 @@ rear leg to the front leg, and the right side follows half a cycle behind the le
 
     share 0.15: one foot in the air at a time        share 0.45: three feet, the tripod
 
-Without other orders the speed decides about the share. A wish may name a gait: that one keeps its share at every speed.
+Without other orders the speed decides about the share: the smallest that lifts the feet by LIFTS[0], or else as high as
+can be. Aside that needs more feet in the air than ahead. A wish may name a gait, which keeps its share at all speeds.
 
 A foot always takes the same time through the air; walking faster means less time on the floor. Each foot lifts a
 little after the one behind it has landed, so at least three feet carry the robot at every moment, whatever the share.
@@ -41,6 +42,7 @@ SHARES = (0.15, 0.45)  # one foot in the air; tripod
 GAITS = {"wave": SHARES[0], "ripple": 0.3, "tripod": SHARES[1]}  # 0.3: one foot of each side, the next as it lands
 LAG = 0.9  # a foot lifts share/LAG of a cycle after the one behind it: 40 ms after that has landed
 SHARE_RATE = 0.4  # how fast the share may change, as a part of itself in a second. Faster would pull feet back up
+MORE_SHARES = np.array([0.2, 0.25, 0.3, 0.35, 0.4, 0.45])  # tried when the feet would stay lower than LIFTS[0]
 LIFTS = (0.025, 0.018, 0.012)  # meters: the highest that the legs can do at this speed and in this pose
 STRAY = 0.045  # meters a foot on the floor may be away from its middle place
 SPLAY = 0.2  # radians the legs at the corners are turned toward straight out, where a step ahead asks less of the knee
@@ -60,6 +62,7 @@ HEAVY = (0.015, 0.030)  # meters the center of mass may be off the middle: full 
 ENDING = ((0.1, 0.7), (0.2, 0.4), (0.3, 0.1), (0.4, 0.0))  # seconds, and what is left of the height of a lifted foot
 LOWERED = np.array([[left] for _, left in ENDING])
 PARTS = np.array([1.0, 0.9, 0.8]), np.linspace(0.7, 0.1, 7)  # of a speed: mostly one of the first three can be walked
+HIGH_PARTS = 1.0, 0.9, 0.8, 0.7, 0.6, 0.5
 HALF = 0.5  # part of a joint's speed that an ending may ask for
 ALONE_PACE = 0.4  # rad/s of a leg that moves alone
 ALONE_LIFT = 0.02  # meters its foot comes back above the floor, if it was moved aside by more than ASIDE
@@ -154,7 +157,8 @@ class Body:
         self._stay(_known(now), [0] * len(self._order))
         self._kept = self._stance.pose
         self._aimed: tuple[object, Array] | None = None
-        self._fitted: tuple[object, tuple[Array, float]] | None = None
+        self._fitted: tuple[object, tuple[Array, float, float]] | None = None
+        self._slowed: tuple[object, float] | None = None
         self._heavy: tuple[Array, float] | None = None
         self._center = np.zeros(3)
 
@@ -293,23 +297,29 @@ class Body:
     def _go(self, now: Observation, joints: JointVector, wish: Wish, velocity: Array) -> Plan | None:
         """Walks, changes the pose, or stands. None: every way there breaks a rule."""
         goal = self._aim(wish, bool(velocity.any()))
-        speed, lift = self._fit(velocity * self._speed_left(joints)) if velocity.any() else (velocity, LIFTS[-1])
+        speed, lift = velocity, LIFTS[-1]
+        if velocity.any():
+            velocity = velocity * self._speed_left(joints)
+            speed, lift, share = self._fit(velocity * self._slower(wish, velocity))
+            self._shares = share, self._shares[1]
         if self._mode is _Mode.REST and not speed.any() and np.abs(goal - self._stance.pose).max() < 1e-6:
             rows = np.repeat(self._joints[None], 4, 0)
             times, reached = [self._dt, 2 * self._dt], not velocity.any()
             return self._send(self._joined(now, joints, wish, rows, times, np.zeros(3), reached))
-        # If everything together is too much: without the change of the pose, then only steps that bring the feet back,
-        # then a pose in which every leg has room. A body on its way keeps that room, also in its endings, so that
-        # every foot can still be lifted afterward: over a tilted body a lift asks for a little more of the hip.
+        # If everything together is too much: without the change of the pose, then with a lower lift, as feet may need
+        # it that leave their first place late; then only steps that bring the feet back, then a pose in which every
+        # leg has room. A body on its way keeps that room, also in its endings, so that every foot can still be lifted
+        # afterward: over a tilted body a lift asks for a little more of the hip.
         still, zero = self._stance.pose, np.zeros(3)
         slow_room = ROOM if self._stance.velocity.any() else 0.0
         ways: list[tuple[Array | None, Array, float, float]] = [(None, goal, lift, 0.0)]
         if self._mode is _Mode.WALK or speed.any():
-            ways = [
-                (speed, goal, lift, ROOM),
-                (speed, still, lift, ROOM),
-                (zero, still, LIFTS[-1], slow_room),
-            ]
+            ways = [(speed, goal, lift, ROOM)]
+            if np.abs(goal - still).max() > 1e-6:
+                ways.append((speed, still, lift, ROOM))
+            if lift > LIFTS[-1]:
+                ways.append((speed, still, LIFTS[-1], ROOM))
+            ways.append((zero, still, LIFTS[-1], slow_room))
             if self._mode is _Mode.REST:
                 ways.append((None, self._easy, lift, 0.0))
         for pace, pose, height, room in ways:
@@ -521,27 +531,56 @@ class Body:
         away = feet - from_body(self._center[None, None], poses)
         return bool(np.where(feet[..., 2:] < LANDED, away[..., :2] @ AROUND, -1.0).max(1).min() > SPARE)
 
-    def _fit(self, velocity: Array) -> tuple[Array, float]:
-        """The fastest walk in this direction that the legs can do in the present pose, and how high the feet lift."""
+    def _slower(self, wish: Wish, velocity: Array) -> float:
+        """The part of this speed at which the feet still lift by LIFTS[0], for a walk of an ordered distance or angle:
+        on a carpet lower feet brush the pile, and the robot would not get there. 1: nothing helps, or a gait is named,
+        which keeps its speed."""
+        until = wish.until
+        if not until or until.unit == "steps" or wish.gait:
+            return 1.0
+        if until.unit == "meters":
+            velocity = velocity * (1, 1, 0)  # without what the heading needs
+        key = until.number, velocity.tobytes()
+        if not self._slowed or self._slowed[0] != key:  # once for an order
+            self._slowed = key, next((part for part in HIGH_PARTS if self._fit(velocity * part)[1] == LIFTS[0]), 1.0)
+        return self._slowed[1]
+
+    def _fit(self, velocity: Array) -> tuple[Array, float, float]:
+        """The fastest walk in this direction that the legs can do in the present pose, how high the feet lift, and the
+        least share for that."""
         pose = self._stance.pose
         key = (velocity.tobytes(), pose.tobytes(), self._shares)
         if self._fitted and self._fitted[0] == key:
             return self._fitted[1]
         speed = velocity / max(1.0, float(np.linalg.norm(velocity / self._most)))  # as the guard limits it
         speed = speed * min(1.0, _speed_at(self._shares[1]) / max(self._foot_speed(speed), 1e-9))
-        found = speed * 0.0, LIFTS[-1]
-        for parts in PARTS if self._foot_speed(speed) > 1e-9 else ():
-            good = np.argwhere(self._cycles_fit(speed, parts, pose))
-            if len(good):  # the first is the fastest, and of these the one that lifts the feet highest
-                found = speed * parts[good[0, 0]], LIFTS[good[0, 1]]
-                break
+        least, most = self._shares
+        found = speed * 0.0, LIFTS[-1], least
+        fastest = self._foot_speed(speed)
+        for parts in PARTS if fastest > 1e-9 else ():
+            shares = np.array([_share(fastest * part, least, most) for part in parts.tolist()])
+            good = np.argwhere(self._cycles_fit(speed, parts, shares, pose))
+            if not len(good):
+                continue
+            row, lift = good[0].tolist()  # the first is the fastest, and of these the one that lifts the feet highest
+            speed = speed * parts[row]
+            found = speed, LIFTS[lift], least
+            more = MORE_SHARES[
+                np.searchsorted(MORE_SHARES, shares[row] + 1e-9) : np.searchsorted(MORE_SHARES, most, "right")
+            ]
+            if lift and len(more):  # shorter steps, more often: the knees have time to lift higher
+                fits = self._cycles_fit(speed, np.ones(len(more)), more, pose)
+                best = np.where(fits.any(1), fits.argmax(1), len(LIFTS))
+                if best.min() < lift:
+                    found = speed, LIFTS[best.min()], float(more[best.argmin()])
+            break
         self._fitted = key, found
         return found
 
-    def _cycles_fit(self, speed: Array, parts: Array, pose: Array) -> NDArray[np.bool_]:
-        """parts x lifts: does a whole steady cycle at this part of the speed stay inside limits and joint speeds?"""
-        foot, fastest = np.array(self._foot_speeds(speed)), self._foot_speed(speed)
-        shares = np.array([_share(fastest * part, *self._shares) for part in parts.tolist()])
+    def _cycles_fit(self, speed: Array, parts: Array, shares: Array, pose: Array) -> NDArray[np.bool_]:
+        """parts x lifts: does a whole steady cycle at this part of the speed, with the share that belongs to it, stay
+        inside limits and joint speeds?"""
+        foot = np.array(self._foot_speeds(speed))
         floor = AIR * (1 - shares) / shares  # seconds on the floor
         along = MOMENTS_ACROSS * (AIR + floor[:, None]) - MOMENTS * AIR - floor[:, None] / 2  # seconds of body speed
         feet = np.empty((len(parts), len(LIFTS), len(MOMENTS), len(foot), 3))

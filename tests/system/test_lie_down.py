@@ -42,7 +42,7 @@ def standing(
     world, servos = body(robot), robot.hardware.body.servos
     world.model.geom_friction[:, 0] = friction
     servos.angle[:] = angles
-    world._place()
+    world.lay()
     for i in range(len(servos)):
         servos.hold(world.now, i)
     return robot
@@ -177,7 +177,7 @@ def test_standing_up_lifts_a_limb_that_sank() -> None:
     servos = robot.hardware.body.servos
     for name, angle in sunk.items():
         servos.angle[NAMES.index(name)] = servos.wanted[NAMES.index(name)] = angle
-    body(robot)._place()
+    body(robot).lay()
     with robot, contextlib.closing(Page(robot)) as page:
         page.stand_up()
         page.rest(0.2)

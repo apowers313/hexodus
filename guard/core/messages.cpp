@@ -213,6 +213,10 @@ Plan plan(Fields& fields, const std::string& lease) {
     if (to.gone < 0 || !parts.need("reached").is_boolean() || !parts.need("done").is_boolean()) throw Wrong("walked");
     to.reached = parts.yes("reached", false);
     to.done = parts.yes("done", false);
+    if (const json* by = parts.find("by")) {
+      to.by_lidar = *by == "lidar";
+      if (!to.by_lidar && *by != "steps") throw Wrong("walked");
+    }
     parts.done();
   }
   if (const json* walking = fields.find("walking")) {

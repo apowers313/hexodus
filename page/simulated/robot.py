@@ -27,8 +27,8 @@ RELEASE = "0.4.1"
 PAGE = Path(__file__).resolve().parent.parent
 
 
-def clear_stop(robot: Simulation) -> None:
-    """As a page does it, and gone again at once."""
+def ask_as_page(robot: Simulation, what: str) -> None:
+    """One request as a page makes it, and gone again at once."""
     lines = BlockingLines(robot.run / "guard/web.sock")
     with contextlib.closing(lines):
         lines.send(b'{"t":"hello","v":1,"kind":"page","name":"Home"}\n')
@@ -40,7 +40,7 @@ def clear_stop(robot: Simulation) -> None:
                     return
                 if message.t == "state" and not asked:
                     asked = True
-                    lines.send(json.dumps({"t": "clear_stop", "v": 1, "id": 1, "seen": message.round}).encode() + b"\n")
+                    lines.send(json.dumps({"t": what, "v": 1, "id": 1, "seen": message.round}).encode() + b"\n")
 
 
 def home(robot: Simulation) -> None:
@@ -49,11 +49,13 @@ def home(robot: Simulation) -> None:
     for name in ("camera-missing", "lidar-silent"):
         obey(robot, f"clear {name}")
     state, end = robot.witness.state, time.monotonic() + 40
-    while state.get("force") != "limp" or state["status"] == "stopped":  # with nobody in control it lies down by itself
+    while state.get("force") != "limp" or state["status"] == "stopped":
         if time.monotonic() > end:
             raise TimeoutError(f"The robot does not come to rest: {state}")
         if state.get("status") == "stopped":
-            clear_stop(robot)
+            ask_as_page(robot, "clear_stop")
+        elif state.get("status") in ("watching", "ready"):  # by itself it would lie down only after a minute
+            ask_as_page(robot, "lie_down")
         time.sleep(0.1)
         state = robot.witness.state
     body = robot.hardware.body

@@ -10,6 +10,7 @@ from rospider_os.motion import LastPlan, MotionSettings, Observation, Plan, Unti
 from rospider_os.motion.geometry import Legs, from_body, pose_over
 from rospider_os.motion.order import Order
 from rospider_os.motion.trial import Trial, robot_for
+from rospider_os.motion.walker import Walker
 from rospider_os.robotfile import RobotDescription
 
 ROBOT, OWN, STANDING = robot_for("rospider")
@@ -18,22 +19,13 @@ FOREVER = 3000  # rounds: only ends a hang
 KEEP = (math.nan, math.nan, math.nan)
 
 
-class Ordered:
-    """The gait as the walking program runs it."""
+class Ordered(Walker):
+    """The gait as the walking program runs it, without a lidar."""
 
     gait: type = legged.Body
 
     def __init__(self, robot: RobotDescription, settings: MotionSettings) -> None:
-        self._body, self.order = self.gait(robot, settings), Order(robot)
-
-    def reset(self, now: Observation) -> None:
-        self._body.reset(now)
-        self.order.reset()
-
-    def plan(self, now: Observation, wish: Wish, end_by: int | None) -> Plan:
-        plan = self._body.plan(now, self.order.wish(now, wish), end_by)
-        self.order.planned(now, plan)
-        return plan
+        super().__init__(self.gait(robot, settings), robot)
 
 
 def trial(body: type[Ordered] = Ordered) -> tuple[Trial, Order]:

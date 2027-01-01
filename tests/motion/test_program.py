@@ -234,9 +234,9 @@ def _seen(start: tuple[float, float, float], end: tuple[float, float, float]) ->
 
 @pytest.mark.slow
 @pytest.mark.skipif(not _built(), reason="the guard is not built: tools/check cpp")
-def test_walks_that_end_by_themselves_on_the_simulated_robot() -> None:
-    """By calculation they end within half a round of the goal. The simulated body slips a little: it came 0 to 7 %
-    less far, and turned by up to 3 degrees on straight ways."""
+@pytest.mark.parametrize("carpet", [False, True])
+def test_walks_that_end_by_themselves_on_the_simulated_robot(carpet: bool) -> None:
+    """Measured with the lidar. By steps the body comes 0 to 7 % less far, on the carpet a quarter or more."""
     with Simulation() as robot, Robot(robot.address, robot.key) as client:
         world = robot.hardware.body
         assert isinstance(world, World)
@@ -251,23 +251,30 @@ def test_walks_that_end_by_themselves_on_the_simulated_robot() -> None:
             moved = control.walk(*velocity, **end)
             assert client.state().status == "ready"
             went = _seen(before, place())
-            print(velocity, end, "calculated", moved.estimated, "simulated", went)
-            assert went[:2] == pytest.approx(moved.estimated[:2], abs=0.04)
+            print(velocity, end, "said", moved.estimated, "simulated", went)
+            if "steps" not in end:
+                assert moved.by == "lidar"
+                assert went[:2] == pytest.approx(moved.estimated[:2], abs=0.03)
             assert went[2] == pytest.approx(moved.estimated[2], abs=0.12)
             return moved
 
         with client.control("test") as control:
             control.arm()
             control.stand()
+            if carpet:
+                robot.hardware.fault("carpet")
+            fast = 0.06 if carpet else 0.15  # faster, the feet lift less, and on the carpet it comes half its way
+            aside = 0.04 if carpet else 0.1
             for velocity, meters in (
-                ((0.15, 0.0, 0.0), 0.5), ((-0.15, 0.0, 0.0), 0.5), ((0.05, 0.0, 0.0), 0.2), ((0.0, 0.1, 0.0), 0.3),
-                ((0.0, -0.1, 0.0), 0.3), ((0.08, 0.05, 0.0), 0.3), ((0.1, 0.0, 0.3), 0.4),
+                ((fast, 0.0, 0.0), 0.5), ((-fast, 0.0, 0.0), 0.5), ((0.05, 0.0, 0.0), 0.2), ((0.0, aside, 0.0), 0.3),
+                ((0.0, -aside, 0.0), 0.3), ((aside, aside / 2, 0.0), 0.3),
+                *([] if carpet else [((0.1, 0.0, 0.3), 0.4)]),
             ):  # fmt: skip
                 moved = walk(velocity, meters=meters)
-                assert moved.estimated == pytest.approx(moved.commanded, abs=0.004)
+                assert moved.estimated[:2] == pytest.approx(moved.commanded[:2], abs=0.03)
             for turn in (0.5, -0.5):
                 moved = walk((0.0, 0.0, turn), radians=math.pi / 2)
-                assert moved.estimated == pytest.approx((0, 0, math.copysign(math.pi / 2, turn)), abs=0.012)
+                assert moved.estimated == pytest.approx((0, 0, math.copysign(math.pi / 2, turn)), abs=0.06)
             for steps in (1, 2, 5):
                 lengths = walk((0.15, 0.0, 0.0), steps=steps).estimated[0]
                 assert robot.witness.state["walked"]["gone"] == steps
@@ -298,7 +305,9 @@ def test_a_walk_of_a_distance_that_ends_in_the_middle(why: str) -> None:
             before = world.place()[0][0]
         meddler = threading.Thread(target=interrupt)
         meddler.start()
-        with pytest.raises(Stopped if why == "stop" else ControlLost, match="of 3 meters far, by calculation") as ended:
+        with pytest.raises(
+            Stopped if why == "stop" else ControlLost, match="of 3 meters far, measured with the lidar"
+        ) as ended:
             control.walk(forward=0.15, meters=3)
         meddler.join()
         until(lambda: robot.witness.state["status"] in ("stopped", "watching"))

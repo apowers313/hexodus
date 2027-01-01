@@ -513,7 +513,13 @@ def test_a_walk_that_ends_early_says_how_far_it_came(standing: Control, served: 
     with pytest.raises(RobotError, match=r"before its goal. It came 0.03 of 2 meters far, by calculation") as ended:
         standing.walk(forward=0.1, meters=2)
     assert ended.value.code == "walk_ended"
+    served.walked_by = "lidar"
+    with pytest.raises(RobotError, match=r"It came 0.03 of 2 meters far, measured with the lidar"):
+        standing.walk(forward=0.1, meters=2)
     served.gives_up_at = math.inf
+    assert standing.walk(forward=0.1, meters=0.02).by == "lidar"
+    served.walked_by = "steps"
+    assert standing.walk(forward=0.1, meters=0.02).by == "steps"
     came = served.moved[0]
 
     def stop_on_the_way() -> None:

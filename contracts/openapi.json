@@ -4525,6 +4525,15 @@
      "done": {
       "type": "boolean",
       "title": "Done"
+     },
+     "by": {
+      "type": "string",
+      "enum": [
+       "lidar",
+       "steps"
+      ],
+      "title": "By",
+      "default": "steps"
      }
     },
     "additionalProperties": false,
@@ -4536,7 +4545,7 @@
      "done"
     ],
     "title": "Walked",
-    "description": "How far the walk with this number is, by calculation: a foot that slips is not noticed."
+    "description": "How far the walk with this number is."
    },
    "Walking": {
     "properties": {

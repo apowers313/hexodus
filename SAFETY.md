@@ -82,9 +82,10 @@ These rules cannot be switched off. The names are those that programs and logs u
 
 Known gaps:
 
-- A joint that is held while it swings by only a few degrees is not noticed.
+- A leg joint that is held while it swings by less than about 8 degrees may not be noticed, as the hips in a walk to the side. One that swings by little more, as the knee of a middle leg at full speed, may push for 6 seconds before the robot stops. Tried only in the simulator.
 - Where each joint of the legs really ends has not been measured. The built-in ranges come from the maker's drawings, from calculation and from one robot.
 - Without a calibration the 35 degrees are counted from what the tilt sensor reads, as it comes. On the robot we tried it read 2 degrees at rest on a box.
+- A walk of an ordered distance is measured with the lidar. One that is wrong without anything contradicting it can make the walk half longer than ordered, at most 0.4 m. Leave that much room, above all at stairs.
 - When every answer of the control board is lost, the robot moves on for a little more than a second before that is noticed.
 
 Limits of joints and speeds are checked by the safety program for every command, whoever sends it: page, Python, ROS, assistant or an own gait. A settings file can

@@ -562,8 +562,9 @@ void Core::finish_start(Time now) {
   const bool in_time = found_.ending && now - found_.walked < kNotesCount && now >= found_.walked;
   if (!in_time || person_stopped() || !holds()) return;
   const Angles& from = found_.ending->from;
+  // The driver keeps the last targets back while a question is open, so a joint may be one step behind them.
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
-    if (!stands_at(j, from[j], health_.joint(j).holding == true)) return;
+    if (!stands_at(j, from[j], health_.joint(j).holding == true, robot_.joints[j].speed * robot_.round_seconds)) return;
   for (JointIndex j = 0; j < robot_.joints.size(); ++j)
     if (health_.joint(j).holding == true) limiter_.resume(j, from[j]);
   // The feet may be in the air: finish the step (9.6). The notes go first, so it is played at most once.
@@ -1034,10 +1035,11 @@ bool Core::does_without(JointIndex joint) const {
 
 // A servo that holds gives way under its load, on a floor by 0.07 rad. Were it told to stay there, it would give way
 // from there again, and the robot would sink with every arming. Only beyond `blocked_at` something else moved it.
-bool Core::stands_at(JointIndex joint, double target, bool holds) const {
+bool Core::stands_at(JointIndex joint, double target, bool holds, double behind) const {
   const Joint& j = robot_.joints[joint];
   const auto& position = health_.joint(joint).position;
-  return position && std::abs(*position - target) <= (holds ? std::max(j.keep_within, j.blocked_at) : j.keep_within);
+  return position &&
+         std::abs(*position - target) <= (holds ? std::max(j.keep_within, j.blocked_at) : j.keep_within) + behind;
 }
 
 bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
@@ -1248,6 +1250,7 @@ void Core::pin_pushed(Time now) {
     const double target = player_.targets()[j];
     player_.set_target(
         j, std::clamp(*measured, std::min(target, robot_.joints[j].low), std::max(target, robot_.joints[j].high)));
+    health_.clear_errors(j);  // they belong to the target before
     pinned_.set(j);
     known_.set(j);
     to_pin_.reset(j);
@@ -1495,6 +1498,7 @@ void Core::play_lying() {
       if (will_.off[j]) continue;  // a person turned it off, perhaps to free something: the others bring the robot down
       if (joint.holding != true) wake(j);
       player_.set_target(j, *here);
+      health_.clear_errors(j);  // they belong to the target before
       known_.set(j);
     }
     // The list of lying down moves the whole limb at once. One that lies on the floor could push into it.

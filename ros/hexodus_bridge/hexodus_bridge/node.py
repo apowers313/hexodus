@@ -570,7 +570,7 @@ class Bridge:
 
         walk = Walk(velocity, unit, amount, self._loop.create_future(), tell, gait)
         outcome = await self._play("walk", goal, walk)
-        result.error_string, result.gone = outcome.text, walk.gone
+        result.error_string, result.gone, result.by = outcome.text, walk.gone, walk.by
         result.x, result.y, result.turn = walk.way
         return outcome, result
 

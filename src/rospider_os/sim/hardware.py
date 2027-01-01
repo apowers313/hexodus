@@ -43,6 +43,7 @@ FAULTS = OF_ONE_SERVO | {
     "tilt-silent": "the motion sensor sends nothing",
     "tilted": "the ground tilts by 40 degrees to one side",
     "lifted": "somebody holds the robot in the air",
+    "carpet": "on this floor the robot comes three quarters of its way, or less, and turns left while it walks",
     "lidar-silent": "the lidar sends nothing",
     "camera-missing": "the plug of the camera is pulled",
 }
@@ -264,6 +265,8 @@ class Hardware:
                 board.motion_sensor_works = not on
             case "tilted":
                 self.body.tilt = (radians(40), 0.0) if on else (0.0, 0.0)
+            case "carpet":
+                self.body.carpet = on
             case "lidar-silent":
                 if self.lidar:
                     self.lidar.works = not on

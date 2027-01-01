@@ -392,7 +392,6 @@ def test_the_body_rests_soon_after_a_stop() -> None:
 @slow
 def test_a_joint_that_fails_in_mid_walk_is_named_and_the_reason_is_kept() -> None:
     with _robot("recorder") as (robot, joints), Live(robot) as page:
-        # A hip: a knee swings so little that one held in the middle of its way stays under the 5 degrees of mean error.
         faults = [("joint-blocked", "joint_blocked", "rf_hip"), ("servo-silent", "joint_silent", "lm_upper")]
         for fault, reason, joint in faults:
             page.stand_up()

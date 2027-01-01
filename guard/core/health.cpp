@@ -17,6 +17,9 @@ constexpr double kChargeSteps = 0.75;   // percent it must have moved, so that t
 constexpr double kHoldSettles = 0.2;    // s after a first target in which "limp" is an old answer
 constexpr double kLostFor = 1;          // s without any answer about a servo, after which each more counts as silence
 constexpr double kMostError = 2;        // times `blocked_at`
+// A leg joint that stood still while its error changed by so much (times `blocked_at`, 6 degrees) is held. Of a sound
+// robot one that stood so still came to 3.3 degrees at most (two sessions, recordings of 2026-12-31).
+constexpr double kHeldError = 1.2;
 constexpr std::size_t kMostReadings = 32;  // more never fit into a round
 
 using Vector = std::array<double, 3>;
@@ -33,16 +36,21 @@ std::optional<Vector> unit(const Vector& v) {
 
 }  // namespace
 
-void ErrorSum::add(Time now, double error, double span) {
-  errors_.emplace_back(now, error);
-  while (now - errors_.front().first > span) errors_.pop_front();
+void Errors::add(Time now, double error, double place, double span) {
+  errors_.push_back({now, error, place});
+  while (now - errors_.front().at > span) errors_.pop_front();
 }
 
-bool ErrorSum::above(Time now, double limit, double span) const {
-  if (errors_.size() < 3 || now - errors_.front().first < 0.85 * span) return false;
-  const double sum = std::accumulate(errors_.begin(), errors_.end(), 0.0,
-                                     [](double s, const auto& entry) { return s + entry.second; });
-  return sum / static_cast<double>(errors_.size()) > limit;
+bool Errors::above(Time now, double limit, double span, bool swings) const {
+  if (errors_.size() < 3 || now - errors_.front().at < 0.85 * span) return false;
+  // A servo pushes with all its force a few degrees off already. Counted no farther, a short knock is over before it
+  // counts as blocked, however far it threw the joint.
+  double sum = 0;
+  for (const Error& one : errors_) sum += std::min(std::abs(one.error), kMostError * limit);
+  const auto [back, front] = std::ranges::minmax(errors_, {}, &Error::place);
+  const auto [below, over] = std::ranges::minmax(errors_, {}, &Error::error);
+  const bool held = swings && front.place - back.place <= limit / 2 && over.error - below.error > kHeldError * limit;
+  return sum / static_cast<double>(errors_.size()) > (held ? limit / 4 : limit);
 }
 
 Tilt::Tilt(const Robot& robot) : turn_{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}} {
@@ -169,13 +177,10 @@ void Health::add(const Reading& reading) {
           low = std::min(low, angles[reading.joint]);
           high = std::max(high, angles[reading.joint]);
         }
-      if (low <= high)
-        // A servo pushes with all its force a few degrees off already. Counted no farther, a short knock is over before
-        // it counts as blocked, however far it threw the joint.
-        errors_[reading.joint].add(reading.taken,
-                                   std::clamp(std::max(low - *joint.position, *joint.position - high), 0.0,
-                                              kMostError * robot_.joints[reading.joint].blocked_at),
-                                   span());
+      if (low <= high) {
+        const double error = *joint.position - std::clamp(*joint.position, low, high);
+        errors_[reading.joint].add(reading.taken, error, *joint.position, span());
+      }
       break;
     }
     case What::temperature:
@@ -297,7 +302,7 @@ ReadOrder Health::order(Time now, std::optional<Time> since, const JointSet& urg
   positions.reserve(count);
   for (JointIndex j = 0; j < count; ++j) {
     double weight = age(j, What::position);
-    if (moving[j]) weight *= 4;  // a leg that walks is about 0.2 s old at most, a joint at rest 0.6 s (8.1)
+    if (moving[j]) weight *= 4;  // a joint on its way is about 0.2 s old at most, one at rest 0.6 s (8.1)
     if (urgent[j] || (since && joints_[j].taken <= *since)) weight += 1e6;
     positions.emplace_back(weight, j);
     values.emplace_back(age(j, What::temperature), j);
@@ -360,7 +365,7 @@ Force Health::force() const {
 bool Health::blocked(JointIndex joint, Time now) const {
   const JointHealth& health = joints_[joint];
   return health.should_hold && health.holding.value_or(false) &&
-         errors_[joint].above(now, robot_.joints[joint].blocked_at, span());
+         errors_[joint].above(now, robot_.joints[joint].blocked_at, span(), robot_.carrying[joint]);
 }
 
 double Health::temperature_age(JointIndex joint, Time now) const {
