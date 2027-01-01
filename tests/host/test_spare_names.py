@@ -58,13 +58,12 @@ CUT = "set -T; steps=0; trap '[ $((++steps)) != \"$STEP\" ] || kill -9 $$' DEBUG
 # The name of the whole project, by the word: before the rename it ended in "-os".
 PROJECT = {
     NEXT: NEXT,
-    BEFORE: f"{BEFORE}-os",
     OURS: (TREE / f"host/files/etc/{OURS}-host/release-page").read_text().split("/")[-2],
 }
 
 
-def named(word: str, text: str) -> str:
-    return text.replace("WORD-os", PROJECT[word]).replace("WORD", word)
+def named(word: str, text: str, project: str = "") -> str:
+    return text.replace("WORD-os", project or PROJECT[word]).replace("WORD", word)
 
 
 class Card:
@@ -81,7 +80,7 @@ class Card:
             shutil.copy(NANO / file, folder / "nano")
         script = (NANO / "card/put-on-spare").read_text()
         if new != OURS:  # every name but those after "was:"
-            script = re.sub(rf"(was:\S+)|{OURS}(-os)?", lambda match: match[1] or new, script)
+            script = re.sub(rf"(was:\S+)|{OURS}(-os)?|{PROJECT[OURS]}", lambda match: match[1] or new, script)
         (folder / "nano/card/put-on-spare").write_text(script)
         for file in ("boot/Image", "boot/start.dtb", "boot/cmdline", f"etc/{new}-host/host.json"):
             self.write(f"work/system/{file}", "new\n")
@@ -103,8 +102,9 @@ class Card:
 
     def live(self, word: str) -> None:
         """What the running system keeps, under the names with this word."""
+        project = f"{BEFORE}-os" if word == BEFORE else PROJECT[word]
         for file, text in KEPT.items():
-            self.write(f"running/{named(word, file)}", named(word, text))
+            self.write(f"running/{named(word, file, project)}", named(word, text, project))
         self.write(f"running/{named(word, RECORDING)}", "gigabytes\n")
         (self.folder / "running/run" / word).mkdir()
 

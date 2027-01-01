@@ -105,7 +105,7 @@ reword() { # FILE was:TEXT TEXT
   [ ! -f "$to$1" ] || [ "${2#was:}" = "$3" ] || sed -i "s|${2#was:}|$3|g" "$to$1"
 }
 reword /etc/ssh/rospider/rospider-assistant was:/run/rospider/mcp.sock /run/rospider/mcp.sock
-reword /etc/rospider-host/release-page was:github.com/apowers313/rospider-os/releases github.com/apowers313/rospider-os/releases
+reword /etc/rospider-host/release-page was:github.com/apowers313/rospider-os/releases github.com/apowers313/hexodus/releases
 # A release that was built into the new system is the one to start, also when it has the same number as the running one.
 notes=var/lib/rospider-host
 if [ -s "$new/$notes/release" ]; then

@@ -22,8 +22,6 @@ test('asks the update service, and says what came of it', async ({ page }) => {
   await page.goto(`${PAGE_ADDRESS}/settings/update`);
   await expect(page.getByRole('heading', { name: 'Version 0.4.1' })).toBeVisible();
   await button(page, 'Look for update').click();
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'This robot has not been told yet how the project signs' }),
-  ).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'The release page could not be reached.' })).toBeVisible();
   await expect(page.getByText('No newer version.')).toHaveCount(0);
 });
