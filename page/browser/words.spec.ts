@@ -1,6 +1,6 @@
 // What the page says about motors, stops, faults, control and the record, as somebody reads it.
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, keepStanding, test, slide, posture, goTo } from './setup.ts';
+import { expect, keepStanding, test, slide, posture, goTo, menuOf } from './setup.ts';
 
 test('after a reload the place of the controls says how to get them', async ({ page, open }) => {
   await open('/', 'standing');
@@ -66,6 +66,11 @@ test('a silent lidar and camera stay a fault on every screen until they send aga
   await page.waitForTimeout(1500);
   await expect(list).toContainText('Lidar: no data');
   await expect(list).toContainText('Camera: no data');
+  await expect((await menuOf(page)).getByRole('button', { name: 'Home' }).locator('.sign')).toBeVisible();
+  await list.getByText('Camera: no data').click();
+  await page.getByRole('button', { name: 'Open Home' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await goTo(page, 'Logs');
   await goTo(page, 'Home');
   await expect(page.getByText('No video')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Lidar map' })).toContainText('No data');
@@ -75,9 +80,8 @@ test('a silent lidar and camera stay a fault on every screen until they send aga
   await expect(page.getByText('No active faults')).toBeVisible(); // nobody has drawn them meanwhile
 });
 test('Home says that the camera records', async ({ page, open }) => {
-  await open('/camera', 'lying');
+  await open('/', 'lying');
   await page.getByRole('button', { name: 'Record video' }).click();
-  await goTo(page, 'Home');
   await expect(page.getByRole('button', { name: /^Recording video, 0:\d\d$/ })).toBeVisible();
   await page.getByRole('button', { name: 'Stop recording' }).click();
   await expect(page.locator('.toast')).toHaveText('Video saved');

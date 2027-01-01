@@ -139,13 +139,13 @@ test('a second computer learns who has control', async ({ page, browser }) => {
 });
 
 test('takes a photo and records a video with the camera of the robot, and the video plays', async ({ page }) => {
-  await page.goto(`${PAGE_ADDRESS}/camera`);
+  await page.goto(PAGE_ADDRESS);
   await button(page, 'Take photo').click();
   await expect(page.locator('.toast')).toHaveText('Photo saved');
   await goTo(page, 'Media');
   const picture = page.locator('.shot img');
   await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(300);
-  await goTo(page, 'Camera');
+  await goTo(page, 'Home');
   await button(page, 'Record video').click();
   await expect(button(page, /^Recording video, 0:0[5-9]$/)).toBeVisible();
   await button(page, 'Stop recording').click();

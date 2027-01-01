@@ -2,20 +2,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  padding: 8px 12px 12px;
+  padding: 12px;
 }
-/* at the right end of the row of tabs, which page.tsx draws */
+.media > .headrow {
+  margin: 0;
+}
 .storage {
-  position: absolute;
-  top: 4px;
-  right: 12px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: var(--btn);
-}
-.storage small {
-  color: var(--soft);
+  margin-left: auto;
 }
 .med {
   display: grid;

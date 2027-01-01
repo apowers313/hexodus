@@ -564,10 +564,6 @@ i {
 .nav small {
   display: block;
 }
-.nav .sub {
-  padding-left: 22px;
-  break-before: avoid;
-}
 .nav .sign {
   color: var(--soft);
   --on-mark: var(--panel);

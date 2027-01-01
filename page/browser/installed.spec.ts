@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import type { FakeServer } from '../fake/server.ts';
 import { PASSWORD } from '../fake/server.ts';
 import { PlainChrome, type Tab } from './plain-chrome.ts';
-import { expect, keepStanding, plays, serve, test as base, goTo } from './setup.ts';
+import { expect, keepStanding, plays, serve, test as base } from './setup.ts';
 
 const test = base.extend<{ chrome: PlainChrome }>({
   chrome: async ({}, use) => {
@@ -134,11 +134,10 @@ test('a servo, a sensor and the meters are there again after a reload and after 
 });
 
 test('a video goes on when the page is left, and control goes back', async ({ page, open, server }) => {
-  await open('/camera', 'standing');
+  await open('/', 'standing');
+  await keepStanding(page);
   await page.getByRole('button', { name: 'Record video' }).click();
   await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
-  await goTo(page, 'Home');
-  await keepStanding(page);
   await expect.poll(() => server.robot.holder).toBeDefined();
   await page.goto(`${server.url}/icon.svg`);
   await expect.poll(() => server.robot.holder).toBeUndefined();

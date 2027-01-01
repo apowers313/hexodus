@@ -13,7 +13,6 @@ import type { SessionInfo } from './contract/http.ts';
 import { api, Refused } from './robot/api.ts';
 import { begin, type Session } from './robot/session.ts';
 import { jointOf, lost, refusal } from './robot/words.ts';
-import { Camera } from './screens/camera.tsx';
 import { Home } from './screens/home.tsx';
 import { Lidar } from './screens/lidar.tsx';
 import { FILTERS, Logs } from './screens/logs.tsx';
@@ -32,10 +31,9 @@ import { Controls } from './ui/controls.ts';
 import { Frame } from './ui/frame.tsx';
 import { shortcuts } from './ui/groups.tsx';
 import { listen } from './ui/press.ts';
-import { entryOf, GROUPS, isGroup, isStep, leadsTo, otherSensors, tabsOf } from './ui/screens.ts';
+import { entryOf, GROUPS, isGroup, isStep, leadsTo, otherSensors } from './ui/screens.ts';
 import { awakeOn } from './ui/look.ts';
 import { play } from './ui/sound.ts';
-import { Tabs } from './ui/tabs.tsx';
 
 const titleOf = (robot: string) => `${robot} - Hexodus`;
 
@@ -138,7 +136,6 @@ function usePath(): [string, (to: string) => void] {
 }
 /** What an address asks for that another robot has. */
 const LACKS: Record<string, string> = {
-  camera: 'This robot has no camera',
   media: 'This robot has no camera',
   lidar: 'This robot has no lidar',
 };
@@ -160,8 +157,6 @@ function Screen({ path }: { path: string }) {
       </div>
     );
   switch (screen) {
-    case 'camera':
-      return <Camera />;
     case 'servos':
       return <Servos joint={rest} />;
     case 'lidar':
@@ -305,18 +300,12 @@ function Inside({ session, signedOut }: { session: Session; signedOut: (why: str
       document.title = titleOf(info.name);
     };
   }, [title, info]);
-  // these begin with a heading that everybody sees; the others are known by their place in the navigation
-  const headed = ['settings', 'servos', 'logs', 'sensors', 'computer', 'lidar'].includes(screen);
-  const tabs = tabsOf(info, path);
   return (
     <AppContext value={app}>
       {used ? (
         <Frame pop={pop} close={close}>
-          {title && !headed && <h1 className="sr">{title}</h1>}
-          {tabs.length > 0 && (
-            <Tabs title label="Screen" now={tabs.find((t) => t.to === `/${screen}`)?.to ?? ''} choose={go}
-              list={tabs.map((t) => ({ value: t.to, text: t.name }))} />
-          )}
+          {/* every other screen begins with a heading that everybody sees */}
+          {path === '/' && <h1 className="sr">{title}</h1>}
           <Screen path={path} />
         </Frame>
       ) : (

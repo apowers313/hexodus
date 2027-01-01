@@ -49,7 +49,7 @@ function SystemCheck() {
       ? '/lidar'
       : name.startsWith('sensor_')
         ? info.sensors.find((s) => `sensor_${s.name}` === name)?.kinds.includes('color')
-          ? '/camera'
+          ? '/'
           : `/sensors/${name.slice(7)}`
         : WHERE[name];
   const bad = report ? problems(report) : 0;

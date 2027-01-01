@@ -13,7 +13,7 @@ const yes = async (page: Page) => {
   await ask.click();
 };
 test('a photo is kept on the robot, shown, downloaded and deleted', async ({ page, open, server }) => {
-  await open('/camera', 'lying');
+  await open('/', 'lying');
   await button(page, 'Take photo').click();
   await expect(page.locator('.toast')).toHaveText('Photo saved');
   await goTo(page, 'Media');
@@ -35,7 +35,7 @@ test('a photo is kept on the robot, shown, downloaded and deleted', async ({ pag
 });
 
 test('a video goes on without the page, shows on every screen, and plays', async ({ page, open, server }) => {
-  await open('/camera', 'lying');
+  await open('/', 'lying');
   await button(page, 'Record video').click();
   await goTo(page, 'Media');
   await expect(inMedia(page)).toContainText('Recording...');
@@ -58,27 +58,17 @@ test('a video goes on without the page, shows on every screen, and plays', async
   await expect.poll(() => page.locator('.shot video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(2.3);
 }); // prettier-ignore
 
-test('a video has the chosen length, and ends by itself', async ({ page, open, server }) => {
-  await open('/camera', 'lying');
-  await page.getByLabel('Length').selectOption('1 min');
-  await button(page, 'Record video').click();
-  await expect(page.getByLabel('Length')).toBeDisabled();
-  await expect(page.getByRole('main').getByText(/^0:\d\d$/)).toBeVisible();
-  expect(server.video?.longest).toBe(60);
-  server.endVideo('time');
-  await expect(button(page, 'Record video')).toBeVisible();
-  await expect(page.getByText(/The last video ended/)).toHaveCount(0);
-});
-
 test('says why a video ended, and why nothing was taken', async ({ page, open, server }) => {
-  await open('/camera', 'lying');
+  await open('/', 'lying');
   await button(page, 'Record video').click();
   await expect(button(page, 'Stop recording')).toBeVisible();
   server.endVideo('no_space');
-  await expect(page.getByText('The last video ended: storage almost full.')).toBeVisible();
+  await expect(button(page, 'Record video')).toBeVisible();
   server.mediaFails = 'recorder_missing';
   await button(page, 'Take photo').click();
-  await expect(page.getByText('The recorder is not running. Try again in a moment.')).toBeVisible();
+  await expect(page.locator('.toast')).toHaveText('The recorder is not running. Try again in a moment.');
+  await goTo(page, 'Media');
+  await expect(page.getByText('The last video ended: storage almost full.')).toBeVisible();
 });
 
 test('several are deleted at once', async ({ page, open, server }) => {
@@ -109,7 +99,7 @@ test('a deletion that fails says so, and the others are still deleted', async ({
 });
 
 test('a video is still shown as recorded while the connection is bad', async ({ page, open }) => {
-  await open('/camera', 'lying');
+  await open('/', 'lying');
   await button(page, 'Record video').click();
   const item = button(page, /^Recording video, 0:\d\d$/);
   await expect(item).toBeVisible();
@@ -169,7 +159,6 @@ test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test('the chosen photo opens over the grid, with both buttons in view', async ({ page, open, server }) => {
     await open('/media', 'media');
-    await expect(page.getByRole('tab')).toHaveText(['Camera', 'Media']);
     await inMedia(page).nth(0).getByRole('button').tap();
     const over = page.getByRole('dialog');
     const [load, remove] = [
@@ -188,10 +177,4 @@ test.describe('on a phone', () => {
     await expect(over).toHaveCount(0);
     expect(server.media).toHaveLength(3);
   });
-});
-
-test('a way leads from Camera to the controls of the arm', async ({ page, open }) => {
-  await open('/camera', 'lying');
-  await button(page, 'Arm controls').click();
-  await expect(page).toHaveURL(/\/$/);
 });

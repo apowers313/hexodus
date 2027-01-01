@@ -872,8 +872,8 @@ export class FakeRobot {
     const parts = new Map<string, Buffer>();
     if (sensor.kinds.includes('scan')) parts.set('scan', turn(this.stand, seat, sensor.blind ?? [], 500, this.round));
     if (sensor.kinds.includes('color')) {
-      const { color, depth } = look(this.stand, seat, this.round, this.things());
-      parts.set('color', color).set('depth', depth);
+      const color = look(this.stand, seat, this.round, this.things());
+      parts.set('color', color);
     }
     const made = { at: stalled ?? this.now, parts };
     this.pictures.set(sensor.name, made);

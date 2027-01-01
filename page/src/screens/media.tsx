@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { MediaFile, MediaList } from '../contract/http.ts';
 import { api } from '../robot/api.ts';
-import { coverUrl, fileName, fileUrl, lengthText, whenText } from '../robot/media.ts';
+import { coverUrl, endedText, fileName, fileUrl, lengthText, whenText } from '../robot/media.ts';
 import { bytes } from '../robot/meters.ts';
 import { useApp } from '../ui/app.ts';
 import { said, useAsked } from '../ui/asked.ts';
@@ -65,14 +65,19 @@ export function Media({ name }: { name: string }) {
     </label>
   );
   const wrong = trouble || unread;
+  const ended = recorder.state && !now && endedText(recorder.state);
   const chosen = one && <Chosen key={one.name} file={one} recording={one.name === now} remove={remove} />;
   return (
     <div className="media">
-      {list && (
-        <span className="storage">
-          <small>Storage</small> {bytes(list.room)} free
-        </span>
-      )}
+      <div className="headrow">
+        <h1>Media</h1>
+        {list && (
+          <span className="storage">
+            <small>Storage</small> {bytes(list.room)} free
+          </span>
+        )}
+      </div>
+      {ended && <p className="soft">{ended}</p>}
       {wrong && (
         <p className="err" role="alert">
           {wrong}

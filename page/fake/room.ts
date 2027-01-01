@@ -115,14 +115,9 @@ export const WIDTH = 256;
 export const HEIGHT = 160;
 export const LENS: Lens = { fx: 168.8, fy: 169.2, cx: 127.5, cy: 79.5, distortion: [0, 0, 0, 0, 0] };
 
-/** Color and depth as the camera gives them. */
-export function look(...seen: Parameters<typeof draw>): { color: Buffer; depth: Buffer } {
-  const { rgba, depth } = draw(...seen);
-  return {
-    color: jpeg.encode({ data: rgba, width: WIDTH, height: HEIGHT }, 80).data,
-    depth: Buffer.from(depth.buffer),
-  };
-}
+/** The picture in color, as the camera gives it. */
+export const look = (...seen: Parameters<typeof draw>): Buffer =>
+  jpeg.encode({ data: draw(...seen), width: WIDTH, height: HEIGHT }, 80).data;
 /** `things`: what does not stand still in the room, in its axes. `fine`: so many points for each one of the camera. */
 export function draw(stand: Stand, eye: Place, seed: number, things: Thing[] = [], fine = 1) {
   const [width, height] = [WIDTH * fine, HEIGHT * fine];
@@ -130,7 +125,6 @@ export function draw(stand: Stand, eye: Place, seed: number, things: Thing[] = [
   const axis = (v: Vec) => intoRoom(stand, outward({ at: [0, 0, 0], turn: eye.turn }, v), false);
   const [right, down, ahead] = [axis([1, 0, 0]), axis([0, 1, 0]), axis([0, 0, 1])];
   const rgba = new Uint8ClampedArray(width * height * 4).fill(255);
-  const depth = new Uint16Array(width * height);
   for (let v = 0; v < height; v++)
     for (let u = 0; u < width; u++) {
       const [X, Y] = [(u / fine - LENS.cx) / LENS.fx, (v / fine - LENS.cy) / LENS.fy];
@@ -180,10 +174,8 @@ export function draw(stand: Stand, eye: Place, seed: number, things: Thing[] = [
       const o = (v * width + u) * 4;
       for (let i = 0; i < 3; i++)
         rgba[o + i] = Math.max(0, Math.min(255, 255 * Math.sqrt(Math.min(1, (color[i] ?? 0) * bright * 1.25)) + grain));
-      const mm = t * l * 1000;
-      depth[v * width + u] = mm > 200 && mm < 8000 && noise(u * 1.7 + v * 91 + seed) > 0.02 ? Math.round(mm) : 0;
     }
-  return { rgba, depth };
+  return rgba;
 }
 
 /** One turn of the lidar: distances in meters, counterclockwise from ahead; 0 where nothing came back. */

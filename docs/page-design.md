@@ -160,7 +160,7 @@ drawn twice, and marks each screen with its step.
 
 | Step | Screens |
 |---|---|
-| 1, with the stack's first release | the frame (bar, Stop, banner); sign-in, Password and access; Home; Camera; Servos; Lidar; Sensors; Logs; Settings |
+| 1, with the stack's first release | the frame (bar, Stop, banner); sign-in, Password and access; Home; Servos; Lidar; Sensors; Logs; Settings |
 | 2 | Pictures and recordings kept on the robot; changing settings; the list of programs. Charts read the robot's own record from this step on; in step 1 a chart shows what the page has received since it was opened, and says so |
 | Later | section 16 |
 
@@ -430,7 +430,7 @@ value and no mark.
 | Arm | 1 | Motors off, a named pose, Moving | Go to a pose, Move a joint; Turn off motors, the arm only (while stopped) |
 | Gripper | 1 | Open, Closed, Holding something, Moving | Open, Close, Set opening |
 | Servo | 24 | Motor off | arm and gripper only: Move by a step within limits; all of them: Check servos (guided by the robot itself, in Settings) |
-| Camera | 1 | Live, Paused, No video | choose the pictures to show (color, depth, and what else the camera offers), Take photo, Record video, Stop recording, Restart camera |
+| Camera | 1 | Live, Paused, No video | Take photo, Record video, Stop recording, Restart camera |
 | Lidar | 1 | Live, Paused, No data | none |
 | Tilt sensor | 1 | none | Calibrate IMU, in Settings, for repairs |
 | Battery | 1 | Low, Empty | none; its alarm levels are limits |
@@ -480,8 +480,8 @@ show at once.
 - The robot has legs, an arm, sensors, a battery, a computer, a network and programs.
 - Legs has six legs; a leg has three servos. The arm has five joint servos and carries the
   gripper (one servo) and the camera. 18 and 6 servos make 24.
-- The camera is mounted on the arm: moving the arm changes what the camera sees. Home shows both;
-  the Camera page shows the arm's row.
+- The camera is mounted on the arm: moving the arm changes what the camera sees. Home has the picture and
+  the arm's controls.
 - A movement is commanded by the one in control, is checked by the safety program, and moves one
   or more of legs, arm and gripper.
 - In control is one computer, one program, or the assistant; or nothing.
@@ -659,18 +659,17 @@ that people do not learn to ignore the place. It shows one thing, the highest of
 ## 8. Navigation
 
 - **Home is the robot**, as it sees and as it stands. From a part, its related objects are one click away as rows.
-- **Fixed entries**, in this order: Home, Servos, Camera, Media, Lidar, Sensors, Logs, Settings. What the
-  robot does not have has no entry. Media is indented: it shares a screen with Camera, and
-  each half has its own entry, its own address, and a tab in the place of the title. Computer is a section of Sensors (9.16).
+- **Fixed entries**, in this order: Home, Servos, Media, Lidar, Sensors, Logs, Settings. What the
+  robot does not have has no entry. The camera has none: its picture is Home. Computer is a section of Sensors (9.16).
 - **"Menu" opens the list.** On a window of 1000 pixels or more it stands as a column at the left, except on Home, which
   needs the whole width; "Menu" hides and shows it, and the browser remembers that. Everywhere else it lies over the
   screen, under the bar and the line, and goes away with a choice, a click beside it, Esc, or "Menu" again. STOP and "Clear stop" stay free. In a low window it has two columns, so that all entries are in sight.
-- An entry has the sign of a fault of its part; Logs has the count of active faults; Settings says "Update available".
+- An entry has the sign of a fault of its part, Home that of the camera; Logs has the count of active faults; Settings says "Update available".
 - **Every object has its own address**, such as `/servos/lf_lower` or `/logs/faults`, so the browser's
   back button works, a page can be bookmarked, and a fault can link to its part. Choosing one servo after
   the other, or one picture after the other in Media, is no step: Back leaves the screen. Back also closes an open pop-over and lets go of
   what is pressed.
-- **An address of an earlier version leads to the screen that took its place**: `/drive`, `/legs`, `/arm`, `/faults`, `/log` and what
+- **An address of an earlier version leads to the screen that took its place**: `/drive`, `/camera`, `/legs`, `/arm`, `/faults`, `/log` and what
   was under them. `page/src/ui/screens.ts` has the list.
 - **An address that names nothing says so**, "Page not found" or "Servo not found", with a button to Home. It never shows another screen instead.
 - **Nothing the page links to takes the user off the page.** Help and the guide open in a sheet
@@ -726,6 +725,11 @@ button stays in its corner; that of the map keeps the distance of the nearest th
 - On a phone both start closed, and upright one shows at a time. While a group is open on a phone held sideways they wait.
 - A panel never shares a pixel with a joystick or its name, and ends 8 above whatever takes a touch.
 - Without a connection both are dimmed, and their titles say how old they are. The last camera picture stays too, dark, with "Video paused. Last frame 3 s ago."
+
+**The picture.** A stalled one never passes for a live one, and neither does a stalled lidar scan. There is no button that pauses it: a
+photo gives a still to study. "Take photo" keeps the photo on the robot and says "Photo saved"; it is the first one in Media. "Record
+video" begins at once and becomes "Stop recording"; the robot ends a video after 30 minutes at most. The depth picture is for
+programs (`docs/reference/sensors.md`); no screen shows it.
 
 **The map** has no text under it. A ring marks the nearest thing, with a line from the robot and its distance on a plate. The plate takes
 the free place nearest to the ring and is never cut or covered (`nearMark` in `page/src/ui/map.tsx`); an arrow at the edge stands for a thing beyond what
@@ -867,38 +871,6 @@ them in four tables.
 - At least 4 pixels of dead space lie between any two controls that move while pressed.
 - When the safety program slows or refuses a command, a short note says why, with the limit.
 
-### 9.4 Camera
-
-Purpose: watch, choose what to see, take a photo, record a video.
-
-```
------------------------------------------------------
- Camera  Media
- +------------------------------+ [Color|Depth|Both]
- |                              | [Take photo]
- |   (live picture, whole)      | [Record video]
- |                              | Length [Until stopped v]
- |                              | Distance at center  1.12 m
- |                              | Frame rate          15 fps
- +------------------------------+ Arm controls >
-```
-
-Nothing of the picture is cut off. Whenever the window is wider than tall, the controls stand in a column at its
-right, so that they are in view on a phone held sideways; else they stand under it.
-
-- **Both** shows color and depth side by side, each with its name.
-- A stalled picture looks as on Home, wherever it is shown, and so does a stalled lidar scan. An
-  old picture must never pass for a live one.
-- There is no button that pauses the live picture. A photo gives a still to study.
-- The depth scale runs from dark (near) to light (far), with no red, and is labeled at both ends.
-  A click measures the distance at a point; with keys, the arrow keys move the measuring point.
-- The arm aims the camera. "Arm controls" leads to them, on Home.
-- "Take photo" keeps the photo on the robot and says "Photo saved". It is the first one in Media.
-- Color and depth are asked for apart, depth at most 5 times a second, and once a second when only the
-  distance at the center is shown: a depth picture has half a megabyte, and would fill the Wi-Fi.
-- "Record video" begins at once and becomes "Stop recording". **Length**: Until stopped (30 minutes at most), 1 min,
-  5 min or 30 min. When a video ended by itself for want of space or by a fault, one sentence says so here.
-
 ### 9.5 Servos
 
 One screen for all 24. Purpose: which servo is warm, slow or silent, and where it sits. Height and tilt of the body, walking and
@@ -970,7 +942,7 @@ Purpose: photos and videos as things: look at, download, delete.
 
 ```
 -----------------------------------------------------
- Camera  Media                     Storage 9.4 GB free
+ Media                             Storage 9.4 GB free
  [Grid|List] [Select all]                 [Delete 2...]
  +--------+ +--------+ +--------+ | (photo, or player)
  |[x]     | |[x]     | |[ ]     | | Kind         Video
@@ -987,7 +959,7 @@ Purpose: photos and videos as things: look at, download, delete.
 - All lie on the robot, so every computer sees the same list, newest first. It renews itself every 5 seconds, and
   what is ticked stays ticked. The robot numbers them, so the order is right although its clock was not set.
 - A video goes on when the page is closed. The bar shows it on every screen (section 7.1). Only one is
-  recorded at a time. It can be played when it has ended.
+  recorded at a time. It can be played when it has ended. When the last one ended by itself for want of space or by a fault, one sentence says so here.
 - Delete asks once, for one or for all that are ticked. There is no trash and no "Undo".
 - A downloaded file has the robot's name and the time of this computer in its name. Videos are WebM
   files: every current browser plays them, some players of an operating system do not.
@@ -1270,7 +1242,7 @@ Two slides, plus the driving, without leaving the screen.
 4. Click "Fold".
 
 **6. Take a picture, record a video, keep a recording, fetch them later** (recordings: step 2).
-1. Camera, "Take photo": "Photo saved". "Record video", walk about, "Stop recording".
+1. Home, "Take photo": "Photo saved". "Record video", walk about, "Stop recording".
 2. Something odd just happened: Recordings, "Save last 10 minutes". Or, before a trial, "Start
    recording"; the time runs in the bar; "Add marker" when it matters; "End recording".
 3. Later: Media, choose a picture or video, "Download".
@@ -1884,7 +1856,7 @@ zero changed files in the web interface for a new robot or board.
 | Repeating a movement from the log | it would start motion with nothing pressed | never |
 | A button that pauses the live picture | a paused picture looks like a failed camera; a photo is a still | never, unless asked |
 | Video better than single JPEGs (H.264 over WebRTC from a media server) | raising the camera's rate matters more | the JPEG path is measured and found too slow. Before that step, name the measure of "paused": the browser reports each frame it shows, to be compared with a frame count the robot sends |
-| Comparing sensors side by side; a chart library; a second data cache | no requirement asks for it; color and depth already stand side by side on the Camera page | asked for |
+| Comparing sensors side by side; a chart library; a second data cache | no requirement asks for it | asked for |
 | Search | ten entries need none | asked for |
 | Playing a recording back inside the interface | files download and open in a viewer; the page shows a table of contents | asked for |
 | Sound in videos | the robot has no microphone | it gets one |
