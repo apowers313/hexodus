@@ -129,11 +129,11 @@ test('chooses a chime, turns one off, and hears it here and on the robot', async
   await move.getByRole('button', { name: 'Play on robot' }).click();
   await expect.poll(() => server.tried).toEqual(['C7:0.09 -:0.03 C7:0.09 -:0.03 E7:0.18']);
   await move.getByRole('switch').click();
-  await expect(move.getByText('it starts without a sound before it')).toBeVisible();
+  await expect(move.getByText('the robot starts moving without warning')).toBeVisible();
   expect(server.chimes['about_to_move']).toBe('off');
   const sleep = page.getByRole('region', { name: 'Lying down: no one in control' });
   await sleep.getByRole('switch').click();
-  await expect(sleep.getByText('the robot lies down without a sound before it')).toBeVisible();
+  await expect(sleep.getByText('the robot lies down without warning')).toBeVisible();
   await sleep.getByRole('switch').click();
   await move.getByRole('switch').click();
   await expect(choice).toHaveValue('C7:0.09 -:0.03 C7:0.09 -:0.03 E7:0.18');

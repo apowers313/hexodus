@@ -116,7 +116,7 @@ test('a wrong Wi-Fi password is told, and only that is typed again', async ({ pa
   await expect(page.getByRole('heading', { name: "Watch the robot's display" })).toBeVisible();
   // the robot comes back with its own Wi-Fi, and the page by itself
   await expect(page.getByRole('alert')).toHaveText(
-    'The robot could not join "Home": the password of the Wi-Fi seems to be wrong. Type it again.',
+    `The robot couldn't join "Home": wrong Wi-Fi password. Enter it again.`,
   );
   await expect(page.getByText('Your password is saved.')).toBeVisible();
   await page.getByRole('row', { name: 'Home' }).click();
@@ -137,7 +137,7 @@ test('a Wi-Fi that hides its name is typed', async ({ page, server }) => {
   const sent = page.waitForRequest((request) => request.method() === 'POST');
   await page.getByRole('button', { name: 'Set up' }).click();
   expect((await sent).postDataJSON()).toMatchObject({ network: 'hidden one', password: CHOSEN });
-  await expect(page.getByRole('alert')).toContainText('it was not found');
+  await expect(page.getByRole('alert')).toContainText('network not found');
 });
 
 test('who was too slow is sent to the sign-in, and learns why', async ({ page, server }) => {
@@ -167,9 +167,7 @@ test('a robot on its cable is connected to a Wi-Fi in the settings', async ({ pa
   await expect(page.getByText('turning the robot off and on brings back the earlier one')).toBeVisible();
   await page.getByLabel('Password for "Home"').fill('not this one');
   await page.getByRole('button', { name: 'Join' }).click();
-  await expect(page.getByRole('region', { name: 'Wi-Fi' }).getByRole('alert')).toContainText(
-    'the password of the Wi-Fi seems to be wrong',
-  );
+  await expect(page.getByRole('region', { name: 'Wi-Fi' }).getByRole('alert')).toContainText('wrong Wi-Fi password');
   expect(await layout(page, false)).toEqual([]);
   await page.getByLabel('Password for "Home"').fill(server.wifiPassword);
   await page.getByRole('button', { name: 'Join' }).click();

@@ -762,10 +762,10 @@ export class FakeServer {
   }
   private check(): CheckReport {
     const items: [string, string, string][] = [
-      ['guard', 'Safety program', 'Answers.'], ['board', 'Control board', 'Answers.'], ['supply', 'Servo power', 'On.'],
-      ['joints', 'Servos', `All ${this.robot.info.joints.length} answer.`], ['tilt', 'Tilt sensor', 'Sends its values.'], ['motion', 'Walking program', 'Runs.'],
+      ['guard', 'Safety program', 'Responds.'], ['board', 'Control board', 'Responds.'], ['supply', 'Servo power', 'On.'],
+      ['joints', 'Servos', `All ${this.robot.info.joints.length} respond.`], ['tilt', 'IMU', 'Sends data.'], ['motion', 'Walking program', 'Runs.'],
       ...(this.robot.info.battery ? [['battery', 'Battery', `${this.robot.volts.toFixed(1)} V.`] as [string, string, string]] : []),
-      ['settings', 'Settings', 'Without mistakes.'], ['calibration', 'Calibration', 'None. The robot does not need one.'],
+      ['settings', 'Settings', 'No errors.'], ['calibration', 'Calibration', 'None. The robot does not need one.'],
       ...this.robot.info.sensors.map((s): [string, string, string] => [`sensor_${s.name}`, s.title, 'Sends. The last item is 0.1 s old.']),
       ['storage', 'Memory card', '18.2 GB free.'], ['clock', 'Clock', 'Set.'], ['release', 'Release', 'Younger than 6 months.'],
     ]; // prettier-ignore

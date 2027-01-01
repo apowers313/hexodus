@@ -116,7 +116,7 @@ export function CheckServos() {
       {running ? (
         <>
           <p role="status">
-            Now: {check.doing || 'Finishing...'} {upper(minutes(check.left))} left.
+            Now: {check.doing ? `${check.doing}.` : 'Finishing...'} {upper(minutes(check.left))} left.
           </p>
           <p>Keep hands away and keep this tab in front. The robot also stops if you lift it.</p>
         </>

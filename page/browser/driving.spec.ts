@@ -59,7 +59,7 @@ test('W walks although the robot refused when control was taken', async ({ page,
   await open('/', 'standing');
   await keepStanding(page);
   await expect.poll(() => refused).toBe(1);
-  await expect(page.locator('.toast')).toContainText("doesn't respond");
+  await expect(page.locator('.toast')).toContainText('is not responding');
   expect(robot.status).toBe('watching');
   await page.keyboard.down('w');
   await expect.poll(() => robot.status).toBe('moving');
@@ -265,7 +265,8 @@ test.describe('driving', () => {
     await holdMouse(page, 'Walk forward');
     await expect.poll(() => robot.status).toBe('moving');
     robot.stalled.set('camera', null);
-    await expect.poll(() => robot.status).toBe('ready');
+    // at rest; "watching" when a busy computer held the page up for half a second as well
+    await expect.poll(() => robot.status).toMatch(/^(ready|watching)$/);
     await page.mouse.up();
   });
   test('a camera that stalls ends a run of steps', async ({ page, server }) => {

@@ -145,6 +145,8 @@ export const posture = (page: Page) => page.getByRole('switch', { name: 'Standin
 export const slide = async (page: Page, to: 'stand up' | 'lie down', part = 1, keep = false) => {
   await expect(posture(page)).not.toHaveAttribute('aria-disabled');
   await posture(page).scrollIntoViewIfNeeded();
+  // after a slide that was too short the knob runs back: wait until it rests, or its place is wrong
+  await page.locator('.psw .knob').hover({ trial: true });
   const [knob, track] = [
     await page.locator('.psw .knob').boundingBox(),
     await page.locator('.psw .track').boundingBox(),

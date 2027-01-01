@@ -411,7 +411,7 @@ test.describe('the help to install it', () => {
     await open('/settings/device');
     await expect(page.locator('ol.steps')).toHaveCount(0);
     await page.getByRole('button', { name: 'How to install' }).click();
-    if (browserName === 'firefox') await expect(page.getByText('Firefox can do this only on Windows.')).toBeVisible();
+    if (browserName === 'firefox') await expect(page.getByText('Firefox supports this only on Windows.')).toBeVisible();
     else {
       await expect(page.locator('ol.steps li').first()).toContainText(
         "If the browser warned about the robot's certificate",

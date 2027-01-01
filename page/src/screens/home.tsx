@@ -115,12 +115,11 @@ export function Home() {
   const scan = useFeed(scanner?.name, SCAN, pace);
   const near = useNear(scan, pace);
   const seeing = healthOf(video, blind(view));
-  // what was begun with a fresh picture, or a fresh scan, does not go on without it
+  // What was begun with a fresh picture, or a fresh scan, does not go on without it. Told after every drawing and not only
+  // when it changed: age is read while drawing, and React may throw such a drawing away but remember that it was told.
   const [sees, scans] = [!camera || seeing === 'live', healthOf(scan, blind(view), pace) === 'live'];
-  useEffect(() => {
-    controls.see(sees, scans);
-    return () => controls.see(true, true);
-  }, [controls, sees, scans]);
+  useEffect(() => controls.see(sees, scans));
+  useEffect(() => () => controls.see(true, true), [controls]);
   // leaving the screen is letting go
   useEffect(() => () => controls.letGoAll(), [controls]);
   useEffect(() => {

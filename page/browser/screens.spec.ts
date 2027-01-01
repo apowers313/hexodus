@@ -100,7 +100,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/settings/safety', 'lying', 'From (deg)', (page) => page.getByText('Joint ranges').click()],
   ['/battery', 'lying', 'Page not found'],
   ['/settings/system', 'standing', 'Restart programs', keepStanding],
-  ['/settings/system', 'lying', 'Password of "Home"', (page) => page.getByRole('row', { name: 'Home' }).click()],
+  ['/settings/system', 'lying', 'Password for "Home"', (page) => page.getByRole('row', { name: 'Home' }).click()],
   ['/settings/security', 'lying', 'Create new key...'],
 ];
 VIEWS.forEach(([path, state, text, first], i) => {

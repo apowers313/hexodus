@@ -15,7 +15,7 @@ test('checks the servos: every one stands there from the start, with one of four
   await open('/settings/maintenance', 'lying');
   await expect(box).toContainText('40 cm free around and above it');
   await expect(box).toContainText('About 3.5 min.');
-  await expect(box).toContainText('Keep this page in front and watch the robot');
+  await expect(box).toContainText('Keep this tab in front and watch the robot');
   await expect(rows(page)).toHaveCount(24);
   await expect(rows(page).filter({ hasText: 'Not checked' })).toHaveCount(24);
   await expect(box).toContainText('Last check-');
@@ -91,7 +91,7 @@ test('a hidden page does not count as somebody who watches the check', async ({ 
     if (r.method() === 'GET' && r.url().endsWith('/self-check')) asked++;
   });
   await hold(page, 'Hold to start');
-  await expect(page.getByText('Keep hands away, and keep this page in front.')).toBeVisible();
+  await expect(page.getByText('Keep hands away and keep this tab in front.')).toBeVisible();
   await expect.poll(() => asked).toBeGreaterThan(2);
   await hide(page);
   const before = asked;
