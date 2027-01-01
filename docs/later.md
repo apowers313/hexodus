@@ -77,27 +77,38 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## One source instead of two
 
-- **The Python library in the middle.** It talks to the safety program itself; ROS, the assistant's tools and the web server use it instead of each having its own connection. To be done before the first public release and after the first walk on the floor, because programs of others will depend on the library.
-  - The safety program stays separate, in C++, and goes on checking everything itself.
-  - The library is shared code, not one shared process: each program keeps its own connection and its own rights.
-  - Pictures and scans go straight from camera and lidar to who needs them.
-  - The web server serves many connections at once, a simple program waits for each step: the core of the library must do both.
-  - Done: the library holds what it shares with our programs, messages, codes, lines over sockets and clock, in `wire/` and `codes.py`, and what joins the wishes of several programs into one, `moving.py`, used by ROS. Its tests do not know its inside. ROS bridge, servo check, web server and recorder share one connection to the safety program, `wire/connection.py`. Programs have a kind and places of their own on the socket of the bridge, and `about.json` says what the robot is without the web server. On the robot the library uses them itself: a program works with the web server ended and without a key ([record 27](decisions/0027-programs-speak-to-the-safety-program.md)). Programs on another computer stay, with address and key.
-  - To try on the robot: a program in an account with the two groups, and one without them. In the simulator all accounts are one.
-  - Done: one implementation for movements, `moving.py`, for ROS and for both forms of the library, the one that waits and `hexodus.aio` to `await`. While a call waits, the library repeats its wish once a round.
-  - To try on the robot, on the stand and before the first release: `walk` for seconds and for meters, `follow`, Ctrl-C in the middle of each, a program killed while it walks, and Stop. In the simulator all of them work. If a movement stutters there, the commit "One implementation of connection and movements, for programs that wait and for those with an event loop" can be taken back alone.
-  - Measure on the robot what a program of the owner takes of the processor. On the desktop computer, one run of 8 s each: 30 states a second took 1.7 % of a core before and 2.3 % now, 48 `drive` a second 3.4 and 4.4 %, `walk` 2.4 and 3.2 %, raw pictures 1.4 % both times. If the robot is 10 to 20 times slower, which is not measured, the difference is 6 to 20 % of a core. The way to save: read a state once, in `link.py`, in place of twice.
+- What is left of the Python library in the middle ([record 29](decisions/0029-one-library-in-the-middle.md)):
   - Not done: sensors without threads in `hexodus.aio`. Each wait for a picture or scan takes a thread; with many streams at once that costs memory. Nobody needs it yet.
   - Before the first public release, register the names `hexodus` and `rospider-os` on the public Python index (on 2027-01-01 nobody had them). Our programs require the library by its name; whoever took the name first would be installed in its place wherever the wheel of the library is not given too. Until then give `pip` both wheels, as the README does.
   - `tools/move_into_library.py` goes when no branch from before the move is open any more.
+  - Tests that are missing: a path for ROS that begins at an elbow outside its range, and Ctrl-C during `gripper`, `arm` and `release`.
 - Whether a walking plan is allowed: the walking program could ask the safety program instead of keeping its own copy of the rule. Measure first how long the question takes. The safety program goes on checking every plan itself.
-- The three imitation robots in the tests of page, client and ROS: use the real safety program with the simulated board where possible.
+
+## To do at the robot before the first release
+
+The Python library in the middle has run only in the simulator, where all accounts are one and nothing has weight.
+
+On the computer of the robot, motors off:
+
+- A program in an account with the groups `rospider-ros` and `rospider-sensors` connects without address and key; one in an account without them is told which groups are missing.
+- The same program goes on after `systemctl stop rospider-web`.
+- Processor and memory of web server and library, with the release from before the library and with this one: 30 states a second, `drive` 48 times a second, pictures as JPEG and raw. On the desktop computer, one run of 8 s each: states took 1.7 % of a core before and 2.3 % now, `drive` 3.4 and 4.4 %, `walk` 2.4 and 3.2 %, raw pictures 1.4 % both times. If the robot is 10 to 20 times slower, which is not measured, the difference is 6 to 20 % of a core. The way to save: read a state once, in `link.py`, in place of twice.
+- `tests/robot/key_to_servo.py`, before and after: the way from a key to the servo has not become longer.
+
+On the stand, feet in the air, then once on the floor:
+
+- `walk` for seconds, for meters and for an angle, and `follow` with the arm: no stutter.
+- Ctrl-C in the middle of each: the robot settles and keeps its feet under it.
+- A program killed with `kill -9` while it walks: the robot settles within about a second.
+- Stop on the page during each, and the button at the robot: the program is told `page_stop` or `robot_button`.
+- ROS at the same time as a program of the owner: who comes second is refused and told who is in control.
+
+If a movement stutters, the commit "One implementation of connection and movements, for programs that wait and for those with an event loop" can be taken back alone.
 
 ## To decide: keep or drop
 
 - Updating the robot from the page.
 - The second way for ROS to use the network.
-- The comparison of two releases.
 
 ## Ideas
 

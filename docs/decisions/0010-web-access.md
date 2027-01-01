@@ -1,6 +1,6 @@
 # 10. The page is locked until somebody at the robot chooses a password; HTTPS with an own certificate and one password
 
-Status: accepted, 2026-12-29. Changed on 2026-12-31: the first setup is done in a browser. Before that the page was off until a file on the card switched it on.
+Status: accepted, 2026-12-29. Changed on 2026-12-31: the first setup is done in a browser. Before that the page was off until a file on the card switched it on. A program on the robot needs no key since [record 29](0029-one-library-in-the-middle.md).
 
 ## Situation
 

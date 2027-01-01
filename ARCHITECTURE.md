@@ -82,8 +82,8 @@ client or network fails, without the walking program.
 **ROS 2 is a complete interface, not the foundation.** One program, `ros-bridge`, turns the robot into ordinary ROS 2 topics, services
 and actions. A new ROS release changes that program and nothing else.
 
-**The owner and programs come in through one web interface.** Browser, Python client and assistant all use it. ROS programs use the bridge.
-Both lead to the guard, and there is no other way to the servos.
+**Pages, the assistant and programs on another computer come in through one web interface.** ROS programs use the bridge, and a Python program on
+the robot opens the guard's socket itself. All ways lead to the guard, and there is no other way to the servos. Our Python programs and those of the owner share one library for it, `hexodus` (record [0029](docs/decisions/0029-one-library-in-the-middle.md)).
 
 **The same release runs on every computer.** It is one read-only file holding Ubuntu 26.04, ROS 2 Lyrical, Python 3.14 and our
 programs. The host system starts it. Everything a computer board differs in stands in that board's folder.
@@ -198,7 +198,8 @@ change nobody expects, and would cost upkeep every month. Each boundary that doe
 ```mermaid
 flowchart TB
   page["Page in the browser"] ==> web
-  pyc["Python client"] ==> web
+  far["Python programs<br/>on another computer"] ==> web
+  near["Python programs<br/>on the robot"] == "ros.sock" ==> guard
   mcp["mcp<br/>one per SSH session"] ==> web
   rosprog["ROS programs"] ==> bridge
 
@@ -226,6 +227,7 @@ flowchart TB
   camera -- "camera.sock" --> bridge
   lidar -- "lidar.sock" --> web
   lidar -- "lidar.sock" --> bridge
+  sensors -- "both sockets" --> near
   lidar --> rec
   guard -- "watch.sock" --> rec
   subgraph host["Host, as administrator"]
@@ -250,8 +252,8 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 | **lidar** (Python, program) | Turns packets into scans | Serial protocol, angle direction | Serial port | Recorded bytes, damaged bytes |
 | **ros-bridge** (Python, program) | Presents the robot as standard ROS 2 | ROS release, transport, message types | ROS 2, the sockets, `path.py` and `moving.py` of `hexodus`: paths, and one wish out of what several programs want | Started against a simulated robot |
 | **web** (Python FastAPI, TypeScript page) | Lets the owner and programs in, shows live data, runs the system check | Sign-in, HTTP, browser rules | The sockets | Interface tests without a browser; a few tests in Chromium, Firefox and WebKit |
-| **mcp** (Python, started on demand) | Offers a few honest tools | MCP version | Python client | Tool by tool, with and without permission |
-| **Python client** (library) | Makes ten-line programs possible | HTTP and connection details, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow`, Pydantic | Example programs run in every build |
+| **mcp** (Python, started on demand) | Offers a few honest tools | MCP version | `hexodus.aio` | Tool by tool, with and without permission |
+| **hexodus** (Python library) | Makes ten-line programs possible, and holds what all our Python programs share | Connections, messages, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow`, Pydantic | Every call and every example program against the guard itself, on the simulator without physics |
 | **recorder** (Python, program; for videos it starts `hexodus-video`, C++) | Keeps the last minutes of small data, and the owner's pictures and videos | File formats, the encoder | The sockets, `mcap` package, `libvpx` | Full card, damaged end of file, camera that drops out |
 | **setup, network and update services** (Python with its standard library only, three host programs) | Apply the setup file and mount the release at start; first setup in a browser and joining a Wi-Fi; exchange releases | Host accounts, network, signatures | The host's Python, `netplan`, `wpa_supplicant`, `nft`, `curl`, `ssh-keygen`; `gh`, brought along | Every wrong file and request; program cut off at each step |
 | **settings** (Python library) | Defines, joins and checks every setting | File layout | Pydantic | Wrong files, loosened limits |
@@ -1497,7 +1499,7 @@ All parts belong to one exposure; their bytes follow in this order, at most 8 Mi
 
 - The first answer on a connection also carries `lens` for each kind of picture: `fx`, `fy`, `cx`, `cy`, `distortion`. The camera program delivers depth laid over the color picture as a lens without distortion would show it, so the `distortion` of `depth` is five zeros also when that of `color` is not. All numbers are little endian. The clock is that of 11.4. `taken` of a camera picture is the moment when the picture reached the computer: exposure, depth and transfer lie before it, and how long they take is not measured.
 - **A new sensor** is a new program with this socket, its folder (13.3) and a `[[sensor]]` entry in the robot file. A new *kind* that is not a table also needs one converter in the bridge and one panel in the page.
-- **An owner's own sensor goes in through ROS**, beside the bridge in the ROS network. Then ROS programs see it, and page and Python client do not. Web, bridge and recorder read the list of sensors from the robot file or from `about.json`, not from fixed names.
+- **An owner's own sensor goes in through ROS**, beside the bridge in the ROS network. Then ROS programs see it, and page and Python library do not. Web, bridge and recorder read the list of sensors from the robot file or from `about.json`, not from fixed names.
 - Sound will return every block after number N that is still held, not the newest. This is an exception to rule 7 and is built with the first microphone.
 - If more than about four sensor programs of our own come to exist, this protocol has to be compared again with using ROS inside.
 
@@ -2197,7 +2199,7 @@ The two GPU driver trees are fetched from the account of the volunteer project t
 | Whole system simulated | Newcomer's tutorial, example programs, page in Chromium, Firefox and WebKit, ROS with Fast DDS. Grip an object, then walk 10 s without a stop. A flood of sign-ins and a log download during a walk: no wish and no Stop is late. The last published client against the new server | every change; ROS with Zenoh once before a release |
 | Another robot | `tests/robots/small/robot.toml`: other joint names and number, no arm, camera or lidar. Guard, `web`, Python package, page and bridge start with it on the simulated board; it stands up, lies down, stops and lists its joints. No walking | every change |
 | Compute | CPU against stored results; CUDA against CPU | CPU always; CUDA on the board |
-| Contracts, layers, secrets | Section 15.3; the stand-ins for the guard in the tests of page, client and ROS bridge give its answers (`tests/guard_answers.json`); the import table of section 5, a search for secrets and private names in release and repository | every change |
+| Contracts, layers, secrets | Section 15.3; the stand-in for the guard in the tests of the page gives its answers (`tests/guard_answers.json`); library, assistant and ROS bridge are tested with the guard itself, on the simulator without physics; the import table of section 5, a search for secrets and private names in release and repository | every change |
 | Setup file | Every kind of mistake, Windows line ends and byte order mark, a damaged file, program cut off at each step; no password found afterward in any file or log | every change |
 | First setup | With a stand-in for `wpa_supplicant` and real `networkd` and firewall in a network namespace: own Wi-Fi opened, closed, died; wrong password, no network, no address; cut off at each step. Forged host name, form sent by another page, second computer, many codes, `network.sock` with a password present; nothing but the setup answers. The screens in three browsers, with the keyboard only | every change; with a real radio by hand |
 | Update | The real `gh` with a real signature of GitHub, and what differs in one point from it; a fork, no signature, wrong board, older release, own build and back, malformed requests, robot standing, failing self-check, program cut off at each step; newest release on the oldest supported host; install, mark good, calibrate, go back, arm | every change; on the board per release |
@@ -2389,7 +2391,7 @@ Every step runs in simulation first and leaves something that works. The first t
 | 7 | Sign-in, program key, minimal page: state, arrows, Stop, system check, calibration; update service with `restart` and `power_off` only. Trial 9 | A stranger drives the simulator |
 | 8 | Lidar program, recorder, log and its download | A fall can be explained |
 | 9 | ROS bridge with state, `cmd_vel`, scan, arm actions; RViz from a laptop. Trial 11 | Nav2 and MoveIt messages accepted |
-| 10 | Camera program, JPEG, compute library on the CPU, then CUDA. Trial 5. Load in `web` with gray and with raw color at 10 a second. If it is too high, `hexodus` may later read the camera's socket directly on the robot, behind the same Python calls | Same features on CPU and GPU |
+| 10 | Camera program, JPEG, compute library on the CPU, then CUDA. Trial 5. Load in `web` with gray and with raw color at 10 a second. Programs on the robot do not go through it: `hexodus` reads the camera's socket itself | Same features on CPU and GPU |
 | 11 | Arm from the page, assistant tools; install, check and return of releases | Permission tests; power cut during an update |
 | 12 | Second computer board | Files changed outside `boards/`: none |
 

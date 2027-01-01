@@ -29,3 +29,4 @@ Each file states one decision, what was rejected, and when to look at it again. 
 - [25. GitHub signs the releases, and the robot compares the number of the repository](0025-releases-signed-by-github.md)
 - [26. The project is called Hexodus](0026-the-name-hexodus.md)
 - [27. A program on the robot speaks to the safety program itself, without web server and key](0027-programs-speak-to-the-safety-program.md)
+- [29. One library stands between all programs and the robot, and our own programs use it too](0029-one-library-in-the-middle.md)
