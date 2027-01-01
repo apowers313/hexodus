@@ -106,7 +106,12 @@ class Page:
 
 
 async def _client(robot: Simulation, headers: dict[str, str]) -> Client:
-    socket = await connect(robot.address.replace("http", "ws") + "/api/v1/live", additional_headers=headers)
+    socket = await connect(
+        robot.address.replace("http", "ws") + "/api/v1/live",
+        additional_headers=headers,
+        open_timeout=HANG,
+        ping_interval=None,
+    )
     client = Client(socket)
     await client.send("hello")
     await until(lambda: client.state)
@@ -247,7 +252,9 @@ async def test_pages_find_room_beside_every_program(robot: Simulation) -> None:
         await guard.connect(robot.run / "guard/web.sock", WebHello(t="hello", v=1))
     assert refused.value.code == "busy"
     address = robot.address.replace("http", "ws") + "/api/v1/live"
-    async with connect(address, additional_headers=await page.cookie("Laptop")) as late:
+    async with connect(
+        address, additional_headers=await page.cookie("Laptop"), open_timeout=HANG, ping_interval=None
+    ) as late:
         last = json.loads(await late.recv())
         assert last["error"] == "busy" and "already open 9 times" in last["message"]
     assert (await page.http.post("stop")).status_code == 204

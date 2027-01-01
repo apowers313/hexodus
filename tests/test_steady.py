@@ -98,6 +98,9 @@ LIMITS = {
     "create_connection": 1, "select": 3, "wait_for_service": 0, "wait_for_server": 0,
 }  # fmt: skip
 AGAIN = {"flaky", "reruns", "timeout"}
+# What has a limit that nobody sees: httpx 5 s, a WebSocket 10 s to open and 20 s for the answer to a ping.
+HTTP = {"Client", "AsyncClient", "get", "post", "put", "delete", "request", "stream"}
+HIDDEN = {"httpx": ("timeout",), "connect": ("open_timeout", "ping_interval"), "urlopen": ("timeout",)}
 # How long a WebSocket waits at its end for the goodbye of the other side: then all checks are done.
 NO_LIMIT = {"close_timeout"}
 
@@ -336,6 +339,12 @@ class _Steady(ast.NodeVisitor):
                 and not self._may(keyword.value)
             ):
                 self._say(node, "a limit of its own")
+        words = {keyword.arg for keyword in node.keywords}
+        http = name in HTTP and ast.unparse(node.func).startswith("httpx.")
+        needs = HIDDEN.get("httpx" if http else name, ())
+        other = name == "connect" and not (words and isinstance(node.func, ast.Name))  # of a socket, or a helper's
+        if not other and any(word not in words for word in needs):
+            self._say(node, "a hidden limit of its own")
         place = LIMITS.get(name)
         if name == "wait" and len(node.args) > 1:
             place = 1
@@ -403,6 +412,9 @@ def excepted(place: str) -> str:
     "socket.create_connection(address, 1)",
     "select.select([sock], [], [], 0.5)",
     "def ask(question, timeout=5): pass",
+    "httpx.get(address)",
+    "with httpx.Client(base_url=address) as page: pass",
+    "connect(address, additional_headers=key)",
     "@pytest.mark.flaky(reruns=3)\ndef test_it(): pass",
     "@pytest.mark.timeout(5)\ndef test_it(): pass",
     "PROGRAM = '''\nimport time\ntime.sleep(3)\n'''",
@@ -430,7 +442,10 @@ def test_it_finds(line: str) -> None:
     "await asyncio.wait(tasks)",
     "sock.settimeout(HANG)",
     "select.select([sock], [], [], 0)",
-    "connect(address, close_timeout=0.2)",
+    "connect(address, open_timeout=HANG, ping_interval=None, close_timeout=0.2)",
+    "sock.connect(path)",
+    "robot.connect(key=KEY)",
+    "httpx.get(address, timeout=HANG)",
     "'''It sleeps: time.sleep(3)'''",
 ])  # fmt: skip
 def test_it_lets_be(line: str) -> None:

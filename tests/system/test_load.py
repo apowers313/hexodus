@@ -355,7 +355,9 @@ async def test_bad_viewers_take_nothing_from_a_good_one() -> None:
     async def weak() -> list[int]:
         numbers, more = list[int](), dict[str, int]()
         address = f"ws://127.0.0.1:{port}/api/v1/sensors/camera"
-        async with connect(address, additional_headers=key, max_queue=1) as socket:
+        async with connect(
+            address, additional_headers=key, max_queue=1, open_timeout=HANG, ping_interval=None
+        ) as socket:
             while True:
                 await socket.send(json.dumps({"want": {"color": "jpeg"}, "wait_ms": 5000} | more))
                 answer = json.loads(await socket.recv())
@@ -367,7 +369,9 @@ async def test_bad_viewers_take_nothing_from_a_good_one() -> None:
 
     async def deaf(name: str, want: dict[str, str]) -> None:
         address = robot.address.replace("http", "ws") + f"/api/v1/sensors/{name}"
-        async with connect(address, additional_headers=key, max_queue=1, close_timeout=0.1) as socket:
+        async with connect(
+            address, additional_headers=key, max_queue=1, close_timeout=0.1, open_timeout=HANG, ping_interval=None
+        ) as socket:
             socket.transport.pause_reading()
             for _ in range(20):
                 await socket.send(json.dumps({"want": want, "wait_ms": 5000}))
@@ -421,7 +425,14 @@ async def test_each_key_press_soon_moves_the_servos() -> None:
     robot.judge.move = moves  # type: ignore[method-assign]
     address = robot.address.replace("http", "ws") + "/api/v1/live"
     try:
-        page = Client(await connect(address, additional_headers={"Authorization": f"Bearer {robot.key}"}))
+        page = Client(
+            await connect(
+                address,
+                additional_headers={"Authorization": f"Bearer {robot.key}"},
+                open_timeout=HANG,
+                ping_interval=None,
+            )
+        )
         await page.send("hello", rate=30)
         await until(lambda: page.state)
         page.lease = (await page.ask("take"))["lease"]

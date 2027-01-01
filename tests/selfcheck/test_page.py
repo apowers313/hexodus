@@ -9,6 +9,7 @@ import httpx
 import pytest
 from tests.system.driving import Live, by_hand, until
 
+from patience import HANG
 from rospider_os import settings
 from rospider_os.messages import MAX_FROM_GUARD, parse
 from rospider_os.messages.guard import GuardHello, WebHello
@@ -270,7 +271,9 @@ def test_the_whole_check_sets_knees_right_by_itself(tmp_path: Path) -> None:
 def test_programs_and_assistants_cannot_start_it() -> None:
     with Simulation(physics=False) as robot:
         for key in (robot.key, robot.assistant_key):
-            answer = httpx.post(f"{robot.address}/api/v1/self-check", headers={"Authorization": f"Bearer {key}"})
+            answer = httpx.post(
+                f"{robot.address}/api/v1/self-check", headers={"Authorization": f"Bearer {key}"}, timeout=HANG
+            )
             assert answer.status_code in (401, 403)
 
 

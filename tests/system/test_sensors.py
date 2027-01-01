@@ -50,7 +50,12 @@ class Reader(threading.Thread):
     def run(self) -> None:
         address = self._robot.address.replace("http", "ws") + f"/api/v1/sensors/{self._name}"
         try:
-            with connect(address, additional_headers={"Authorization": f"Bearer {self._robot.key}"}) as socket:
+            with connect(
+                address,
+                additional_headers={"Authorization": f"Bearer {self._robot.key}"},
+                open_timeout=HANG,
+                ping_interval=None,
+            ) as socket:
                 after: dict[str, Any] = {}
                 while not self._end.is_set():
                     socket.send(json.dumps({"want": WANT[self._name], "wait_ms": 1000} | after))

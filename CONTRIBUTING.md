@@ -38,7 +38,7 @@ A test runs on a laptop, on a small computer of GitHub and beside other work. No
 - **Behavior is what happened**, and in which order: which of two outcomes came, which reason was given, what was still open. Where the code takes a clock, turn it yourself.
 - **Wait for a condition**, never for a number of seconds, with `until` (or `happens` beside asyncio) of `client/tests/patience.py`. To let a robot do something for a while, `pause` counts rounds of the guard.
 - **To show that something does not happen**, let something happen that comes later in the same order, and see that the first did not.
-- **One limit ends a hang**: `HANG` in the same file, 15 minutes for one wait, which judges nothing. No wait, process, request or socket has a limit of its own.
+- **One limit ends a hang**: `HANG` in the same file, 15 minutes for one wait, which judges nothing. No wait, process, request or socket has a limit of its own. Libraries hide some: give `httpx` and a WebSocket `HANG`, too.
 - **Compare a rate with what was offered meanwhile**, and a delay with the rounds of the guard. On a computer that is late, these are late too.
 - **A time that the robot must keep is measured on the robot**: `tests/board/check.py` and `tests/robot/key_to_servo.py`. Move it there and say so in [section 19](ARCHITECTURE.md#19-scenarios-and-result), so that the promise is not lost.
 

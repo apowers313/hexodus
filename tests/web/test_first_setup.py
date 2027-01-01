@@ -579,7 +579,9 @@ STEPS = {
 )
 async def test_the_page_before_the_warning_tells_the_steps_of_this_browser(browser: str, told: set[str]) -> None:
     app = first_setup.without_https("robot-7f3a", "https://robot-7f3a.local")
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://robot-7f3a.local") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app), base_url="http://robot-7f3a.local", timeout=HANG
+    ) as client:
         page = (await client.get("/", headers={"User-Agent": browser})).text
     assert {name for name, step in STEPS.items() if step in page} == told
 
@@ -600,7 +602,9 @@ async def test_the_page_before_the_warning_offers_the_number_to_who_came_by_name
         async def on_robot(scope: Any, receive: Any, send: Any) -> None:
             await app(scope | {"server": (arrived, 8080)}, receive, send)
 
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(on_robot), base_url="http://x") as client:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(on_robot), base_url="http://x", timeout=HANG
+        ) as client:
             return (await client.get("/", headers={"Host": asked})).text
 
     for arrived in ("192.0.2.7", "fe80::7%wlan0"):
@@ -630,7 +634,9 @@ async def test_who_comes_by_number_without_https_keeps_the_number(asked: str, ar
         async def on_robot(scope: Any, receive: Any, send: Any) -> None:
             await app(scope | {"server": (arrived, 8080)}, receive, send)
 
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(on_robot), base_url="http://x") as client:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(on_robot), base_url="http://x", timeout=HANG
+        ) as client:
             return await client.get(path, headers={"Host": asked})
 
     page = (await answer("/")).text

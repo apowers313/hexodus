@@ -394,14 +394,14 @@ def quick_time(monkeypatch: pytest.MonkeyPatch) -> None:
     """For the judge his own pauses take time, and are over at once, and each look at the clock takes a little."""
     now = [0.0]
 
-    def sleep(seconds: float) -> None:
+    def goes_on(seconds: float) -> None:
         now[0] += seconds
 
     def monotonic() -> float:
-        sleep(0.001)
+        goes_on(0.001)
         return now[0]
 
-    monkeypatch.setattr(trial, "time", SimpleNamespace(monotonic=monotonic, sleep=sleep))
+    monkeypatch.setattr(trial, "time", SimpleNamespace(monotonic=monotonic, sleep=goes_on))
 
 
 @pytest.mark.usefixtures("quick_time")

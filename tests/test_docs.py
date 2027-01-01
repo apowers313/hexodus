@@ -81,6 +81,7 @@ with Robot() as robot, robot.control("curve") as c:
 """
     with Simulation(gait=lean) as robot:
         done = run(tmp_path, robot.env, "-c", program)
+        assert not done.returncode, done.stderr
     left, right = map(float, done.stdout.split())
     assert left < -0.05 and right > 0.05, "it does not lean into the curve"
 

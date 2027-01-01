@@ -158,7 +158,7 @@ def test_a_guard_that_dies(sim: Simulation) -> None:
 async def page_that_allows(sim: Simulation) -> AsyncGenerator[None]:
     """A signed-in page of the owner, who says yes to the assistant."""
     own = {"Origin": sim.address}
-    async with httpx.AsyncClient(base_url=sim.address, headers=own) as http:
+    async with httpx.AsyncClient(base_url=sim.address, headers=own, timeout=HANG) as http:
         answer = await http.post("/api/v1/login", json={"password": sim.password, "name": "Laptop"})
         answer.raise_for_status()
         own["Cookie"] = "; ".join(f"{name}={value}" for name, value in http.cookies.items())
@@ -183,7 +183,12 @@ async def page_that_allows(sim: Simulation) -> AsyncGenerator[None]:
                 yes = {"t": "allow_assistant", "v": 1, "id": 2, "seen": seen, "client": message["client"]}
                 await page.send(json.dumps(yes))
 
-    async with connect(sim.address.replace("http", "ws") + "/api/v1/live", additional_headers=own) as page:
+    async with connect(
+        sim.address.replace("http", "ws") + "/api/v1/live",
+        additional_headers=own,
+        open_timeout=HANG,
+        ping_interval=None,
+    ) as page:
         await page.send('{"t":"hello","v":1}')
         tasks = [asyncio.create_task(answer_it()), asyncio.create_task(stay())]
         await asyncio.wait_for(noticed.wait(), HANG)

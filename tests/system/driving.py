@@ -179,6 +179,7 @@ class Live(Talk):
                 proxy=None,
                 ping_interval=None,
                 close_timeout=1,
+                open_timeout=HANG,
             )
         )
         self._socket.send(json.dumps({"t": "hello", "v": 1, "rate": 30} | ({"name": name} if key else {})))

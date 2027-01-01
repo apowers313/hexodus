@@ -19,6 +19,7 @@ from websockets.asyncio.client import connect
 
 from hexodus import Robot
 from hexodus.robot import Control
+from patience import HANG
 
 SOME = 25  # pictures, scans and states
 FAR = 0.5  # meters from where it began: then it walks back
@@ -78,7 +79,7 @@ def drive(seconds: float, seed: int) -> dict[str, int]:
 async def watch(seconds: float, password: str) -> dict[str, int]:
     address, end, seen = environ["HEXODUS_ADDRESS"], time.monotonic() + seconds, dict[str, int]()
     own = {"Origin": address}
-    async with httpx.AsyncClient(base_url=address, headers=own) as http:
+    async with httpx.AsyncClient(base_url=address, headers=own, timeout=HANG) as http:
         (await http.post("/api/v1/login", json={"password": password, "name": "Desktop"})).raise_for_status()
         own["Cookie"] = "; ".join(f"{name}={value}" for name, value in http.cookies.items())
 
@@ -86,7 +87,12 @@ async def watch(seconds: float, password: str) -> dict[str, int]:
         return time.monotonic() < end or min(seen.get(name, 0) for name in ("camera ok", "scan ok", "state")) < SOME
 
     async def live() -> None:
-        async with connect(address.replace("http", "ws") + "/api/v1/live", additional_headers=own) as socket:
+        async with connect(
+            address.replace("http", "ws") + "/api/v1/live",
+            additional_headers=own,
+            open_timeout=HANG,
+            ping_interval=None,
+        ) as socket:
             await socket.send('{"t":"hello","v":1}')
             while goes_on():
                 kind = json.loads(await socket.recv())["t"]
@@ -96,7 +102,9 @@ async def watch(seconds: float, password: str) -> dict[str, int]:
         after: dict[str, Any] = {}
         first = 0
         where = address.replace("http", "ws") + f"/api/v1/sensors/{name}"
-        async with connect(where, additional_headers=own, max_size=None) as socket:
+        async with connect(
+            where, additional_headers=own, max_size=None, open_timeout=HANG, ping_interval=None
+        ) as socket:
             while goes_on():
                 await socket.send(json.dumps({"want": want, "wait_ms": 2000} | after))
                 answer = json.loads(await socket.recv())

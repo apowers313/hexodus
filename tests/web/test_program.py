@@ -115,8 +115,14 @@ async def test_the_program_starts_and_ends_in_good_order(secrets: Path, page: bo
                 pass
         key = {"Authorization": f"Bearer {KEY}"}
         async with (
-            httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}/api/v1/") as client,
-            connect(f"ws://127.0.0.1:{port}/api/v1/live", additional_headers=key, close_timeout=0.2) as live,
+            httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}/api/v1/", timeout=HANG) as client,
+            connect(
+                f"ws://127.0.0.1:{port}/api/v1/live",
+                additional_headers=key,
+                close_timeout=0.2,
+                open_timeout=HANG,
+                ping_interval=None,
+            ) as live,
         ):
             assert (await client.get("session")).json()["signed_in"] is False
             await say(live, "hello")
@@ -179,24 +185,28 @@ async def test_https(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 async def _use(web: Web, port: int, trusted: ssl.SSLContext) -> None:
     origin = f"https://localhost:{port}"
-    async with httpx.AsyncClient(base_url=f"{origin}/api/v1/", verify=trusted, headers={"Origin": origin}) as client:
+    async with httpx.AsyncClient(
+        base_url=f"{origin}/api/v1/", verify=trusted, headers={"Origin": origin}, timeout=HANG
+    ) as client:
         answer = await client.post("login", json={"password": PASSWORD, "name": "Desktop"})
         assert answer.status_code == 204 and "secure" in answer.headers["set-cookie"].lower()
         assert (await client.post("computer-name", json={"name": "x"})).status_code == 204
         cookie = "; ".join(f"{name}={value}" for name, value in client.cookies.items())
         headers = {"Origin": origin, "Cookie": cookie}
         address = f"wss://localhost:{port}/api/v1/live"
-        async with connect(address, ssl=trusted, additional_headers=headers, close_timeout=0.2) as live:
+        async with connect(
+            address, ssl=trusted, additional_headers=headers, close_timeout=0.2, open_timeout=HANG, ping_interval=None
+        ) as live:
             await say(live, "hello")
             await hear(live, "state")
     silent = [socket.create_connection(("127.0.0.1", port)) for _ in range(20)]  # none begins the handshake
     await until(lambda: len(web.door.guests) == MOST)
-    async with httpx.AsyncClient(base_url=f"{origin}/api/v1/", verify=trusted) as client:
+    async with httpx.AsyncClient(base_url=f"{origin}/api/v1/", verify=trusted, timeout=HANG) as client:
         assert (await client.get("session")).status_code == 200
     for one in silent:
         one.close()
     with pytest.raises(httpx.HTTPError):  # nothing readable on this port
-        async with httpx.AsyncClient() as plain:
+        async with httpx.AsyncClient(timeout=HANG) as plain:
             await plain.get(f"http://localhost:{port}/api/v1/session")
 
 
@@ -239,7 +249,10 @@ async def test_a_stranger_gets_small_buffers(secrets: Path, monkeypatch: pytest.
         held.append((len(transport._ssl_protocol._ssl_buffer), transport.get_read_buffer_limits()[1]))
 
     monkeypatch.setattr(door.Protocol, "connection_made", seen)
-    async with _open_to_the_network(secrets) as (_, port, trusted), httpx.AsyncClient(verify=trusted) as client:
+    async with (
+        _open_to_the_network(secrets) as (_, port, trusted),
+        httpx.AsyncClient(verify=trusted, timeout=HANG) as client,
+    ):
         assert (await client.get(f"https://localhost:{port}/api/v1/session")).status_code == 200
     assert held == [(door.INCOMING, door.INCOMING)]
 
@@ -264,7 +277,7 @@ async def test_one_robot_has_one_address(secrets: Path, monkeypatch: pytest.Monk
     task = asyncio.create_task(program_file.serve())
     name = robot_name()
     try:
-        async with httpx.AsyncClient(verify=trusted) as client:
+        async with httpx.AsyncClient(verify=trusted, timeout=HANG) as client:
 
             async def ask(host: str, path: str = "") -> httpx.Response:
                 return await client.get(f"https://localhost:{port}/{path}", headers={"Host": host})
@@ -315,7 +328,7 @@ async def test_what_a_slow_viewer_sees_is_never_old(secrets: Path, secure: bool)
             async with connect(
                 address, sock=slow, ssl=trusted if secure else None, additional_headers=key, max_queue=1,
                 close_timeout=0.2,
-            ) as live:  # fmt: skip
+            open_timeout=HANG, ping_interval=None) as live:  # fmt: skip
                 await say(live, "hello", rate=30)
                 behind = [web.shared.round - (await hear(live, "state"))["round"] for _ in range(50)]
         plain.should_exit = True

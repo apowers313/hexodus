@@ -158,7 +158,11 @@ class Robot:
         if page:
             headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in page.cookies.items())
             headers["Origin"] = "http://robot"
-        more = {"close_timeout": 0.2} | more  # a test does not read all that was sent
+        more = {
+            "close_timeout": 0.2,
+            "open_timeout": HANG,
+            "ping_interval": None,
+        } | more  # a test does not read all that was sent
         return unix_connect(
             str(self.socket), f"ws://robot/api/v1/{place}", additional_headers=headers | more.pop("headers", {}), **more
         )

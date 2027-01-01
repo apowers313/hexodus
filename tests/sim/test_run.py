@@ -78,9 +78,11 @@ def test_sensors_arrive_through_their_programs(compiled: bool) -> None:
 
 def test_the_web_program_knows_key_and_password() -> None:
     with Simulation(physics=False, programs={"web"}) as robot:
-        about = httpx.get(f"{robot.address}/api/v1/robot", headers={"Authorization": f"Bearer {robot.key}"})
+        about = httpx.get(
+            f"{robot.address}/api/v1/robot", headers={"Authorization": f"Bearer {robot.key}"}, timeout=HANG
+        )
         assert about.status_code == 200, about.text
-        assert httpx.get(f"{robot.address}/api/v1/robot").status_code == 401
+        assert httpx.get(f"{robot.address}/api/v1/robot", timeout=HANG).status_code == 401
         assert (robot.folder / "etc/secrets/web/password").stat().st_mode & 0o077 == 0
 
 

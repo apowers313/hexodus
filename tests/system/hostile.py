@@ -20,6 +20,7 @@ from typing import Any
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
+from patience import HANG
 from rospider_os import robotfile
 from rospider_os.transport import Lines, LineTooLong
 
@@ -156,7 +157,9 @@ class Hostile:
         headers = {"Authorization": f"Bearer {environ['HEXODUS_KEY']}"}
         while self.left > 0:
             try:
-                async with connect(address, additional_headers=headers) as socket:
+                async with connect(
+                    address, additional_headers=headers, open_timeout=HANG, ping_interval=None
+                ) as socket:
 
                     async def say(many: bytes) -> None:
                         for line in many.splitlines():

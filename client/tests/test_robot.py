@@ -924,7 +924,9 @@ def test_a_sensor_connection_too_many_says_so_though_the_question_finds_it_close
     @contextlib.contextmanager
     def slowly() -> Generator[Connection]:
         address = f"ws{os.environ['HEXODUS_ADDRESS'][4:]}/api/v1/sensors/gas"
-        with connect(address, additional_headers={"Authorization": f"Bearer {KEY}"}) as connection:
+        with connect(
+            address, additional_headers={"Authorization": f"Bearer {KEY}"}, open_timeout=HANG, ping_interval=None
+        ) as connection:
             time.sleep(0.2)
             yield connection
 
@@ -943,5 +945,5 @@ def test_a_sensor_without_a_class(robot: Robot) -> None:
 
 
 def test_the_fake_speaks_http_like_the_robot(served: FakeRobot) -> None:
-    answer = httpx.get(os.environ["HEXODUS_ADDRESS"] + "/api/v1/robot", trust_env=False)
+    answer = httpx.get(os.environ["HEXODUS_ADDRESS"] + "/api/v1/robot", trust_env=False, timeout=HANG)
     assert answer.status_code == 401
