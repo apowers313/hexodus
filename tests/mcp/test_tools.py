@@ -207,6 +207,8 @@ async def test_a_move_with_an_end_of_its_own(tools: Client, fake: FakeRobot) -> 
     text = await call(tools, "move", turn=-60, degrees=30)
     assert "Walked 30 degrees" in text and ("turned -30" in text or "turned -31" in text or "turned -32" in text)
     assert "Walked 2 steps" in await call(tools, "move", forward=0.1, steps=2)
+    fake.walked_by = "lidar"
+    assert "still. Measured with the lidar: 0.10 m forward" in await call(tools, "move", forward=0.1, meters=0.1)
     fake.gives_up_at = 0.05
     text = await refused(tools, "move", forward=0.1, meters=0.5)
     assert "ended before its goal. It came 0.05 of 0.5 meters far" in text and "0.05 m forward" in text
@@ -236,7 +238,7 @@ async def test_stop_works_during_a_move(tools: Client, fake: FakeRobot) -> None:
     await until(lambda: fake.moved[0] > 0.01)
     assert "latched" in await call(tools, "stop", reason="a cat")
     text = await move
-    assert "A person must clear the stop" in text and "Until then it had walked, by calculation: 0.0" in text
+    assert "A person must clear the stop" in text and "Until then it had walked about 0.0" in text
     assert fake.last_stop
     assert fake.last_stop["reason"] == "a cat"
 

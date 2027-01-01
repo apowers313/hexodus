@@ -38,9 +38,9 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - How long `ros2 launch` needs until the ROS bridge runs, on a busy computer. Then the bridge can have a watchdog of systemd like the other programs. Until then a bridge that hangs loses control, so the robot settles, but only **Restart programs** or the administrator starts it again.
 - Whether the walking program is ever silent for more than a moment under full load. After 10 s systemd ends it.
 - Stop at each phase of a step, the safety program ended in the middle of a step, and an orderly lie-down of a warm robot: write the steps, then try them on the stand and on a soft floor.
-- Walk as far and as straight as ordered. Measured with the lidar on 2026-12-31: on carpet the robot comes 73 to 75 % of the way forward, about 50 % sideways, and turns 77 %; on tiles 86 to 93 %. It also drifts to the left.
-  - Hold the heading with the motion sensor, and measure the way with the lidar instead of counting steps.
-  - Walk 0.3 m to the left at 0.04 m/s on the same carpet: the feet now lift 25 mm in place of 12. If brushing the pile is the cause, the robot comes about three quarters of the way in place of half.
+- Walk as far and as straight as ordered: tried in the simulator and on recordings only. On the same carpet and on tiles, walk 0.5 m ahead and back, 0.3 m to the left at 0.04 m/s, and turn by 90 degrees, and measure with a tape. `by` of the answer must be `lidar`, the way right to 2 cm, and the robot straight to 2 degrees. Then the same with a hand over the lidar: `by` is `steps`.
+  - To the left the feet now lift 25 mm in place of 12. If brushing the pile was the cause, a walk by steps comes about three quarters of the way in place of half.
+  - How busy the other cores are while the way is measured, and that no more plans are late than before: `tests/board/check.py` while the robot walks.
 - The camera dropped off its USB cable twice on 2026-12-31 while the robot was handled, never while it walked. Look at plug and cable.
 
 ## Documentation before the first public release

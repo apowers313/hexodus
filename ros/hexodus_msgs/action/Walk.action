@@ -1,5 +1,6 @@
 # Walks a distance, turns by an angle or walks a number of steps, and comes to rest. Needs control, and a robot that
-# stands. Every way here is calculated from the movement of the legs: feet that slip are not noticed.
+# stands. `by` says how the way is known: measured with the lidar, or calculated from the legs, where feet that slip
+# are not noticed.
 geometry_msgs/Twist velocity  # linear x and y, angular z: direction and speed. Too fast is reduced, as for cmd_vel
 # Where it ends. One of the three is above 0, the others are 0. At this speed it may take 10 minutes at most.
 float64 meters
@@ -12,5 +13,6 @@ float64 gone                  # in the unit of the goal, also when it ended earl
 float64 x                     # where it is, seen from where it began: meters forward, meters to the left, radians
 float64 y
 float64 turn
+string by                     # lidar or steps
 ---
 float64 gone

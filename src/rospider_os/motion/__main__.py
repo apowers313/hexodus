@@ -13,13 +13,14 @@ from typing import NoReturn
 
 import numpy as np
 
-from rospider_os import clock, messages, paths, settings
+from rospider_os import clock, messages, paths, robotfile, settings
 from rospider_os.messages import guard
 from rospider_os.motion import gaits
-from rospider_os.motion.interface import Body, JointVector, LastPlan, MotionSettings, Observation, Plan, Until, Wish
-from rospider_os.motion.order import Order
+from rospider_os.motion.interface import JointVector, LastPlan, MotionSettings, Observation, Plan, Until, Wish
 from rospider_os.motion.rules import Rules
-from rospider_os.robotfile import RobotDescription
+from rospider_os.motion.walker import Walker
+from rospider_os.motion.way import Lidar
+from rospider_os.robotfile import RobotDescription, RobotFile
 from rospider_os.transport import BlockingLines, notify
 
 AGAIN = 0.2  # seconds until the guard is looked for again
@@ -37,9 +38,8 @@ class Changed(Exception):
 class Program:
     """One connection to the guard."""
 
-    def __init__(self, lines: BlockingLines, body: Body, robot: RobotDescription) -> None:
-        self._lines, self._body, self._robot, self._rules = lines, body, robot, Rules(robot)
-        self._order = Order(robot)
+    def __init__(self, lines: BlockingLines, walker: Walker, robot: RobotDescription) -> None:
+        self._lines, self._walker, self._robot, self._rules = lines, walker, robot, Rules(robot)
         self._fresh, self._collected = True, clock.now()  # fresh: reset() comes before the next plan
         self._said = ""
         self._told = float("-inf")
@@ -61,7 +61,7 @@ class Program:
                     self._compare(message)
                 elif not message.ok:
                     log.error("The guard could not read a line: %s", message.error)
-            moving = newest is not None and newest.plans and self._answer(newest)
+            moving = newest is not None and self._answer(newest)
             if newest and not moving and clock.now() - self._collected > COLLECT:
                 gc.collect()
                 self._collected = clock.now()
@@ -74,33 +74,33 @@ class Program:
             raise Changed("The guard has other joints or another round time than the settings say. Starting again")
 
     def _answer(self, message: guard.MotionRound) -> bool:
-        """Sends the plan. True: the robot moves."""
-        if message.wish is None or message.lease is None:
-            return False
+        """Sends the plan, if the guard wants one. True: the robot moves."""
         now = _observation(message)
+        self._walker.seen(now)
+        if not message.plans or message.wish is None or message.lease is None:
+            return False
         if self._fresh:
-            self._body.reset(now)
-            self._order.reset()
+            self._walker.reset(now)
             self._fresh = False
         if message.last_plan.used == "refused":
             why = f"{message.last_plan.error} {message.last_plan.joint or ''}".strip()
             if why != self._said:
                 log.warning("The guard refused a plan: %s", why)
             self._said = why
-        plan = self._body.plan(now, self._order.wish(now, _wish(message.wish)), message.end_by)
-        self._order.planned(now, plan)
+        plan = self._walker.plan(now, _wish(message.wish), message.end_by)
         self._lines.send(self._message(plan, message.round + 1, message.lease, now.commanded).to_line())
         return not plan.done
 
     def _message(self, plan: Plan, round_: int, lease: str, commanded: JointVector) -> guard.Plan:
         x, y, turn = (round(float(part), 5) for part in plan.velocity_estimate)
-        order, walked = self._order, None
+        order, walked = self._walker.order, None
         if order.until:
             walked = {
                 "number": order.until.number,
                 "gone": round(float(order.gone), 5),
                 "reached": bool(order.reached),
                 "done": bool(order.done),
+                "by": order.by,
             }
         return guard.Plan.model_validate(
             {
@@ -148,6 +148,13 @@ def _wish(wish: guard.WishInForce) -> Wish:
     return Wish(wish.velocity, (height, roll, pitch), wish.joints, wish.within, until, wish.leg or {}, wish.gait)
 
 
+def _lidar(robot: RobotFile) -> Lidar | None:
+    """The program that measures the way, for a robot with a level lidar that no joint moves."""
+    sensor = next((sensor for sensor in robot.sensor if "scan" in sensor.kinds), None)
+    at = sensor and robotfile.mounted(robotfile.urdf_text(robot.name), sensor.frame)
+    return Lidar(paths.sensor_socket(sensor.socket), at) if sensor and at else None
+
+
 def _end(_number: int, _frame: FrameType | None) -> None:
     sys.exit(0)
 
@@ -187,6 +194,7 @@ def main() -> int:
     except ValueError as error:  # it is not for this robot
         log.error("%s", error)
         _idle()
+    walker = Walker(body, robot, _lidar(robotfile.load_robot(joined.owner.robot)))
     keep_in_memory()
     notify("READY=1")
     path, said = paths.guard_socket("motion"), False
@@ -203,7 +211,7 @@ def main() -> int:
         log.info("Connected to the guard")
         said = False
         try:
-            Program(lines, body, robot).run()
+            Program(lines, walker, robot).run()
         except ConnectionError:
             log.info("The guard has gone")
         except Changed as error:

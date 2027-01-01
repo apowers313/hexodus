@@ -292,15 +292,19 @@ TEST_CASE("where a walk ends is passed on to motion, and how far it is to everyb
   world.motion_makes = [&](const json& round) {
     json plan = world.make_plan(round);
     if (!plan.is_null() && round["wish"].contains("until"))
-      plan["walked"] = {
-          {"number", round["wish"]["until"]["number"]}, {"gone", 0.25}, {"reached", true}, {"done", true}};
+      plan["walked"] = {{"number", round["wish"]["until"]["number"]},
+                        {"gone", 0.25},
+                        {"reached", true},
+                        {"done", true},
+                        {"by", "lidar"}};
     return plan;
   };
   const json until = {{"number", 7}, {"unit", "meters"}, {"amount", 0.5}};
   world.wish_for(world.page, 0.5, {{"velocity", {0.1, 0.0, 0.0}}, {"until", until}});
   CHECK(world.rounds_for_motion.back()["wish"]["until"] == until);
   CHECK(world.page.state()["wish"]["until"] == until);
-  CHECK(world.page.state()["walked"] == json{{"number", 7}, {"gone", 0.25}, {"reached", true}, {"done", true}});
+  CHECK(world.page.state()["walked"] ==
+        json{{"number", 7}, {"gone", 0.25}, {"reached", true}, {"done", true}, {"by", "lidar"}});
 
   SUBCASE("a wish without an end is a walk without one") {
     world.walk(0.2);

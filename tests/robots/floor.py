@@ -4,13 +4,18 @@ So a walk of half a minute takes a few seconds, and the same one goes the same w
 """
 
 import math
+from collections.abc import Callable, Sequence
 from typing import NamedTuple, Protocol
 
 import numpy as np
 
 from rospider_os import robotfile
+from rospider_os.lidar.turns import Scan, Turns
 from rospider_os.motion import JointVector, LastPlan, Observation, Plan, Wish
+from rospider_os.motion.scans import Seen, Way
 from rospider_os.motion.trial import robot_for
+from rospider_os.motion.way import EVERY, Fix
+from rospider_os.sim import lidar as sim_lidar
 from rospider_os.sim.world import World
 
 ROBOT, _, STANDING = robot_for("rospider")
@@ -34,8 +39,9 @@ class Walks(Protocol):
 class Floor:
     """`body` was made for ROBOT."""
 
-    def __init__(self, body: Walks, carpet: bool = False) -> None:
-        self.body, self.carpet = body, carpet
+    def __init__(self, body: Walks, carpet: bool = False, lidar: "Lidar | None" = None) -> None:
+        self.body, self.carpet, self._lidar = body, carpet, lidar
+        self.turning: Callable[[float], float] = lambda rate: rate  # what the motion sensor makes of the truth
         self.world = world = World(FILE, URDF)
         servos = world.servos
         servos.angle[:] = STANDING
@@ -47,6 +53,8 @@ class Floor:
         self.round, self._used = 100, LastPlan("none")
         self.plans: list[Plan] = []
         self.samples = np.zeros((0, 7))
+        if lidar:
+            lidar.stand_in(world)
         self._go(1.0)
         self.body.reset(self.seen())
 
@@ -55,8 +63,11 @@ class Floor:
         for _ in range(max(1, round(seconds / DT * SENSOR))):
             self.world.advance(min(self.world.now + DT / SENSOR, end))
             acceleration, turning = self.world.motion_sensor()
+            turning[2] = self.turning(float(turning[2]))
             rows.append([self.world.now, *turning, *acceleration])
         self.world.advance(end)
+        if self._lidar:
+            self._lidar.look()
         self.samples = np.array(rows)
 
     def seen(self) -> Observation:
@@ -87,3 +98,42 @@ def went(a: Place, b: Place) -> Place:
     """b as seen from a."""
     c, s, x, y = math.cos(a.turn), math.sin(a.turn), b.x - a.x, b.y - a.y
     return Place(c * x + s * y, c * y - s * x, math.remainder(b.turn - a.turn, math.tau))
+
+
+class Lidar:
+    """The lidar of the simulated robot, read as the robot reads it. Its answer comes `late` seconds after a scan."""
+
+    def __init__(self, late: float = 0.15) -> None:
+        self._late, self._order, self._due = late, 0, list[tuple[float, Fix | None]]()
+        self.shows: Callable[[Scan], Scan | None] = lambda scan: scan  # what it makes of the truth
+
+    def stand_in(self, world: World) -> None:
+        self._world = world
+        sensor = next(sensor for sensor in robotfile.load_robot("rospider").sensor if "scan" in sensor.kinds)
+        at = robotfile.mounted(robotfile.urdf_text("rospider"), sensor.frame)
+        assert at
+        self._at, self._head, self._turns = at, sim_lidar.Lidar(world, sensor), Turns(sensor.blind)
+
+    def begin(self, number: int) -> None:
+        self._order = number
+        self._due.clear()
+        if number:
+            self._way, self._taken = Way(self._at), -1.0
+
+    def news(self) -> Sequence[Fix | None]:
+        ready = [fix for due, fix in self._due if due <= self._world.now]
+        self._due = self._due[len(ready) :]
+        return ready
+
+    def look(self) -> None:
+        now = self._world.now
+        for scan in self._turns.feed(self._head.run(now), now):
+            seen = self.shows(scan)
+            if not self._order or seen is None or seen.taken < self._taken + EVERY:
+                continue
+            self._taken = seen.taken
+            good = self._way.feed(Seen(seen.taken, seen.seconds, seen.first_angle, seen.step, seen.distances))
+            x, y, turn = self._way.place.tolist()
+            self._due.append((now + self._late, Fix(seen.taken + seen.seconds, (x, y, turn)) if good else None))
+            if not good:
+                self._order = 0

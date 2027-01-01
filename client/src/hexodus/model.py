@@ -6,7 +6,7 @@ All of these can be made from stored values, for replay and tests.
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -118,6 +118,7 @@ class Moved(NamedTuple):
     commanded: tuple[float, float, float]
     estimated: tuple[float, float, float]
     speed: Velocity  # accepted: less than asked for where that was too fast
+    by: Literal["lidar", "steps"] = "steps"  # what `estimated` comes from. Steps: a foot that slips is not noticed
 
 
 @dataclass(frozen=True)

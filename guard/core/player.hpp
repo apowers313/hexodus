@@ -22,6 +22,7 @@ struct Walked {
   std::int64_t number = 0;  // of the order
   double gone = 0;
   bool reached = false, done = false;
+  bool by_lidar = false;  // measured; otherwise added up from the steps
 };
 
 struct Plan {

@@ -6,7 +6,7 @@ from pathlib import Path
 from rospider_os.paths import robot_dir
 from rospider_os.robotfile.description import Joint, Leg, PairLimit, RobotDescription, describe
 from rospider_os.robotfile.model import RobotFile
-from rospider_os.robotfile.shape import shape
+from rospider_os.robotfile.shape import mounted, shape
 from rospider_os.tomlfile import TomlFile
 
 
@@ -51,5 +51,6 @@ __all__ = [
     "describe",
     "load",
     "load_robot",
+    "mounted",
     "urdf_text",
 ]

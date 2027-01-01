@@ -83,6 +83,7 @@ class Moved(NamedTuple):
     commanded: tuple[float, float, float]            # x, y, turn
     estimated: tuple[float, float, float]
     speed: Velocity                                  # accepted: less than asked for where that was too fast
+    by: Literal["lidar", "steps"]                    # measured, or calculated: then feet that slip are not noticed
 @dataclass(frozen=True)
 class Warn:                                          # something that is wrong now
     code: str                                        # servo_warm, battery_low, ...

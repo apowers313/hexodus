@@ -126,7 +126,8 @@ json Core::state(Time now) {
     state["walked"] = {{"number", walked_->number},
                        {"gone", r4(walked_->gone)},
                        {"reached", walked_->reached},
-                       {"done", walked_->done}};
+                       {"done", walked_->done},
+                       {"by", walked_->by_lidar ? "lidar" : "steps"}};
   if (walking_ && status_ == Status::moving && playing_ == Playing::nothing)
     state["walking"] = {{"velocity", numbers(*walking_)}};
   if (health_.tilt.fresh(now)) state["tilt"] = numbers(health_.tilt.roll_pitch());

@@ -83,6 +83,7 @@ class FakeRobot:
         self.moved = [0.0, 0.0, 0.0]
         self.until: dict[str, Any] | None = None
         self.walked: dict[str, Any] | None = None
+        self.walked_by = "steps"
         self.gives_up_at = math.inf  # of an order: the gait cannot go on
         self.sound_until = 0.0
         self.lease: str | None = None
@@ -402,7 +403,13 @@ class FakeRobot:
             velocity = [v * most / fast for v in velocity]
         until = m.get("until")
         if until and until != self.until:
-            self.walked = {"number": until["number"], "gone": 0.0, "reached": False, "done": False}
+            self.walked = {
+                "number": until["number"],
+                "gone": 0.0,
+                "reached": False,
+                "done": False,
+                "by": self.walked_by,
+            }
         self.until = until
         over = until and self.walked and self.walked["done"]
         self.velocity, self.wish_until = [0.0] * 3 if over else velocity, self.now() + 0.45

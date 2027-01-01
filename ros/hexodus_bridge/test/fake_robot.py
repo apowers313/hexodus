@@ -236,7 +236,7 @@ class FakeGuard:
             gone = self.walked.gone if self.walked.done else self.walked.gone + rate * ROUND
             reached, done = gone >= until.amount, gone >= min(until.amount, self.gives_up_at)
             velocity = (0.0, 0.0, 0.0) if self.walked.done else velocity
-            self.walked = g.Walked(number=until.number, gone=gone, reached=reached, done=done)
+            self.walked = g.Walked(number=until.number, gone=gone, reached=reached, done=done, by="lidar")
         c, s = math.cos(self.moved[2]), math.sin(self.moved[2])
         self.moved[0] += (c * velocity[0] - s * velocity[1]) * ROUND
         self.moved[1] += (s * velocity[0] + c * velocity[1]) * ROUND

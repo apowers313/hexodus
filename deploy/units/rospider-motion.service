@@ -9,6 +9,8 @@ Type=notify
 ExecStart=/opt/rospider/venv/bin/python -m rospider_os.motion
 User=rospider-motion
 Group=rospider-motion
+# Its second program reads the lidar, to measure how far a walk came.
+SupplementaryGroups=rospider-sensors
 Restart=always
 RestartSec=1
 # Fed once a second by the loop that plans, so a gait that hangs is started again. In 58 minutes recorded on the robot,

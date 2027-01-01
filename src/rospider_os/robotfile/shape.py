@@ -79,6 +79,20 @@ def shape(robot: RobotFile, urdf: str) -> list[dict[str, Any]]:
     return links
 
 
+def mounted(urdf: str, link: str) -> tuple[float, float, float] | None:
+    """Where this link sits on the body: meters ahead and to the left, and radians turned to the left.
+
+    None: a joint moves it, or it does not stand upright."""
+    joints = {_end(joint, "child"): joint for joint in ET.fromstring(urdf).iter("joint")}
+    place = _Place(np.zeros(3), np.eye(3))
+    while (joint := joints.get(link)) is not None:
+        if joint.get("type") != "fixed":
+            return None
+        place, link = _origin(joint).then(place), _end(joint, "parent")
+    (x, y, _), turned = place.at.tolist(), place.turned
+    return (x, y, float(np.arctan2(turned[1, 0], turned[0, 0]))) if turned[2, 2] > 0.999 else None
+
+
 def _half(geometry: ET.Element | None) -> Any:
     """Half the sides of the box round it. None: a file with a drawing, which nobody measures here."""
     found = geometry[0] if geometry is not None and len(geometry) else None

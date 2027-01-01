@@ -298,7 +298,8 @@ class Control:
         A step: every leg has moved once. seconds=0: only comes to rest, and keeps control.
         gait: one of `description.gaits` by name; None: the robot chooses, as fits the speed. A gait that is slower than
         the speeds walks as fast as it can; `speed` of the answer says how fast.
-        Where it went is calculated from the movement of the legs: feet that slip are not noticed.
+        `by` of the answer says where `estimated` comes from: a walk of `meters` or `radians` is measured with the
+        lidar where that can tell, else calculated from the legs, and then feet that slip are not noticed.
         A walk that ends early raises; `moved` of the error says how far it came."""
         speeds = (float(forward), float(left), float(turn))
         going: Wish = {"velocity": list(speeds)}
@@ -346,7 +347,7 @@ class Control:
                 raise RobotError("The walk ended before its goal.", "walk_ended")
             estimated = seen_from(before, moved)
             commanded = estimated if unit == "steps" else way(speed, amount / walk_rate(speed, unit))
-            return Moved(commanded, estimated, speed)
+            return Moved(commanded, estimated, speed, walked.get("by", "steps"))
 
     @contextlib.contextmanager
     def _telling(self, number: int = 0, unit: str = "", amount: float = 0) -> Generator[Pose]:
@@ -360,7 +361,8 @@ class Control:
             walked = state.get("walked", {})
             if walked.get("number") == number and number:
                 gone = f"{walked['gone']:.0f}" if unit == "steps" else f"{walked['gone']:.2f}"
-                error.args = (f"{error} It came {gone} of {amount:g} {unit} far, by calculation.",)
+                how = "measured with the lidar" if walked.get("by") == "lidar" else "by calculation"
+                error.args = (f"{error} It came {gone} of {amount:g} {unit} far, {how}.",)
             raise
 
     def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None:

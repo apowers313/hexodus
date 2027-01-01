@@ -446,7 +446,7 @@ RestartSec=200ms
 |---|---|
 | `python -m rospider_os.settings join` | checks and joins the settings, before everything else (9.5) |
 | `rospider-guard --robot FILE --settings FILE --run FOLDER --port DEVICE` | `FILE`s are `robots/<name>/robot.json` and `/run/rospider/settings/settings.json`; the sockets are made in `FOLDER`, `/run/rospider/guard`, and beside it the host makes `on-trial` |
-| `python -m rospider_os.motion`, `.recorder` | one program each; they read `settings.json` |
+| `python -m rospider_os.motion`, `.recorder` | one program each; they read `settings.json`. The walking program starts a second one, `rospider_os.motion.way`, which measures with the lidar how far a walk came (11.5) and ends with it |
 | `hexodus-video` | started by the recorder while a video is recorded: JPEG pictures in, VP8 pictures out. In the working tree `HEXODUS_VIDEO` may name another one |
 | `python -m rospider_os.lidar [--port DEVICE]` | the lidar program; without `--port` it opens `/dev/rospider/lidar` |
 | `python -m rospider_os.web [--loopback PORT]` | the web program: `api.sock` always; HTTPS on 8443 when `setup.json` says so (13.3), then also 8080, which only leads a browser on to HTTPS, if the host has the short address (14); the plain setup page on 8081 while the robot's own Wi-Fi is open (13.4); and with `--loopback` plain HTTP on 127.0.0.1, for the simulator |
@@ -1312,7 +1312,7 @@ A `result` that says `ok: false` carries `error` and, where they apply, `part` a
 Arming forgets the targets of earlier wishes, so an old movement never comes back. From then on a joint not named keeps the target that arming gave it (10.3, rule 2), and a part of the pose not named stays as the body has it.
 `within` (0.033 to 0.5 s, default 0.1) is the time in which motion brings the joints to their targets, in a straight line and never faster than a joint's own speed.
 
-**A walk with an end of its own** is a wish with `until`: `{"number":7,"unit":"meters","amount":0.5}`. The unit is `meters` (length of the way), `radians` (angle turned) or `steps` (in one step every leg moves once); the amount is above 0, and the direction is that of `velocity`. The walking program ends the walk there (11.5). The guard passes `until` on, and `walked` back in the state: `number`, `gone` in the same unit, `reached`, and `done` once the feet are at rest.
+**A walk with an end of its own** is a wish with `until`: `{"number":7,"unit":"meters","amount":0.5}`. The unit is `meters` (length of the way), `radians` (angle turned) or `steps` (in one step every leg moves once); the amount is above 0, and the direction is that of `velocity`. The walking program ends the walk there (11.5). The guard passes `until` on, and `walked` back in the state: `number`, `gone` in the same unit, `reached`, `done` once the feet are at rest, and `by`: `lidar` when the way was measured, `steps` when it was calculated.
 The client repeats the wish as for every walk until it reads `done` with its number, so silence, lease, Stop and all limits hold unchanged. A new walk has a new number; the same number goes on with the walk before. Then the client sends a wish without `until`.
 
 **A walk with a gait of its own** is a wish with `gait`: `wave`, `ripple` or `tripod`, those of the robot file. Without it the walking program chooses by the speed, as ever. The guard slows the speed down to what this gait can do, and the answer's `velocity` says so; it passes the name on, also in the state. A name that the robot does not have, and any name while an own walking program walks, is refused with `not_supported`, part `gait`. The gait may change with every wish.
@@ -1420,9 +1420,15 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
   The gait chooses the times of the ending, within `end_by`, and fills in the legs. In `legged` the arm waits, at most 0.4 s, while the feet come down at the end of a walk, because it could move the center of mass off the feet that carry.
 - **`rospider_os.motion.check`** is the test our gait must pass; the function `check` raises `GaitFailed`. It runs on any `Body`, for the robot of the settings or the one given. It does not know the guard's check of the arm against the body (10.5):
   limits; every round of every ending, played from the first and from the second target (feet that are down stay down and do not slide, lifted ones come down, the center of mass stays above them, and the body does not tilt, rise or sink suddenly); each direction of walking, with `velocity_estimate` compared to the way of the feet; every joint of a wish. A pose whose parts are each in range but which the legs cannot reach is led by the gait to the nearest one they can; `check` tests this too. The command also says how long a plan takes on the computer it runs on.
-- **Distance, angle and steps** (`Wish.until`) are ended in one place for every gait, by the class `Order` of the walking program. It sums `velocity_estimate` as the guard does for `moved`, so speeding up and slowing down count, and gives the gait a wish without speed in the round that brings the end nearest to the goal: half a round of walking off at most, 2.5 mm at 0.15 m/s and 0.5 degrees at 0.5 rad/s.
+- **Distance, angle and steps** (`Wish.until`) are ended in one place for every gait, by the class `Order` of the walking program. It sums `velocity_estimate` as the guard does for `moved`, or takes what the lidar says (next but one point), so speeding up and slowing down count, and gives the gait a wish without speed in the round that brings the end nearest to the goal: half a round of walking off at most, 2.5 mm at 0.15 m/s and 0.5 degrees at 0.5 rad/s.
   Steps are counted by the gait, because only it knows them: `legged` lets a leg that has made all of its steps stay down, so that the walk ends with every leg having moved equally often. With a gait that leaves out `steps` such an order ends at once, not reached. An order also ends unreached when nothing moves for 1 s, or the guard takes the speed away.
-  **A foot that slips is not noticed.** In the simulator the body came 0 to 7 % less far than calculated, and turned by up to 3 degrees on a straight way of half a meter (measured in the simulator, 2026-12-31). For a real robot this is not measured.
+- **Straight on is straight.** A foot that slips more than another turns the robot: on a carpet by 12 to 15 degrees a meter (measured on a robot, 2026-12-31). While a wish has speed but no turn, the class `Heading` turns against it, for every gait: 1 rad/s for each radian off, and never more than 0.5 rad for each meter. So a wrong sensor can bend the way and do nothing worse.
+  The motion sensor shows some turning at rest, which is learned while no joint is told to move; before that, without the sensor, and after more than 0.35 rad off, which means that somebody turned the robot, nothing is corrected.
+- **The way is measured with the lidar where that can tell, and otherwise counted in steps**, for `meters` and `radians`. Feet slip: of the way by steps a robot came 73 to 77 % on a carpet, 44 to 52 % aside, and 85 to 93 % on tiles (2026-12-31). Every second scan is laid on an earlier one (`scans.py`).
+  This needs about 1.2 ms on a laptop, too long for the plan loop on a small computer, so a second program does it on the other cores. Between two results steps count, each for as much as the steps before really brought. `moved` in the state then follows the measured way too.
+  - **Steps count again**, for the rest of the order, when the scans do not say where the robot is (in a bare corridor, or with too few walls), when nothing came for 1 s, when lidar and motion sensor differ by more than 0.1 rad and 5 % of the turn, or when a meter by steps is less than 0.35 m or more than 1.2 m by the lidar. An angle is only taken from the lidar when the motion sensor agrees. `gone` is then the whole way by steps, so the robot walks less far, not farther.
+  - **A walk always ends by steps.** A measured one may have half of its amount more, but at most 0.4 m: by so much a lidar that is wrong, and that nothing contradicts, can make it too long. An order that ends there is not reached (`walk_ended`): on a carpet that gives 74 % this begins at 1.1 m at 0.06 m/s, and sooner at higher speed, where the feet lift lower.
+  - Played over the recordings of a robot, the result was within 20 mm and 1 degree of a second method; with the feet in the air it went back to steps after 2.5 s. **No robot has walked with it yet.** In the simulator a robot on a carpet comes 0.50 m for an ordered half meter, and 0.37 m by steps.
 - **While the robot settles** (`end_by` is given) the wish has no speed, and its joints are those where the ending leaves them. In the last round of an ending the guard asks for no plan, because none could be at rest in time.
 - The first `Body` is `legged`: one clock for all legs, one family of gaits that runs smoothly from "one foot in the air" to "three feet in the air", never fewer than three feet on the
   floor, first target speed 0.15 m/s, acceleration at most 0.8 m/s2.
@@ -1470,7 +1476,7 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
 
 ### 11.6 Sensors
 
-Every sensor program offers one socket with the same small protocol. The robot file names it, and it lies in a folder of the same name: `lidar.sock` in `/run/rospider/sensors/lidar/`. Who may connect: the accounts of `web`, `ros-bridge` and `recorder`, and the owner, whose access exists for the bridge on a laptop. The sockets are not a public interface. A reader sends a line; the answer is a line and then the given number of bytes.
+Every sensor program offers one socket with the same small protocol. The robot file names it, and it lies in a folder of the same name: `lidar.sock` in `/run/rospider/sensors/lidar/`. Who may connect: the accounts of `web`, `ros-bridge`, `recorder` and `motion`, and the owner, whose access exists for the bridge on a laptop. The sockets are not a public interface. A reader sends a line; the answer is a line and then the given number of bytes.
 
 ```json
 {"want":{"color":"jpeg","depth":"raw"},"after":412,"wait_ms":500}
@@ -1561,7 +1567,7 @@ header-serial = "/dev/ttyTHS1"       # line speeds belong to the driver and the 
 [run]
 control_core = 3
 other_cores = [0, 1, 2]
-memory_mib = { motion = 150, web = 160, camera = 700, ros_bridge = 220 }
+memory_mib = { motion = 200, web = 160, camera = 700, ros_bridge = 220 }
 [compute]
 backend = "cuda"
 host_libraries = "gpu-libraries.txt"

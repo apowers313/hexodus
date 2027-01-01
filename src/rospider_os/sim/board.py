@@ -23,8 +23,8 @@ LINE_BYTE = 1e-5  # seconds a byte takes at 1 Mbit/s
 # Measured on a ROSpider on 2026-12-30, from raw packets with the time the computer sent or got them.
 MOVE = 0.001  # seconds of the servo wire for one target: a question behind 1 to 24 waited 0.95 to 1.04 ms for each
 READ = (0.0015, 0.0026, 0.0017)  # shortest, longest and most frequent reading, without the computer's line. With it
-# 62,237 questions for a position took 2.14 ms on average, 90 percent of them 1.9 to 2.7 ms. In the recordings of walks of
-# 2026-12-31 an answer also came every 2.1 ms, 4.1 to 5.1 positions a round; here it is 3.8 to 4.3
+# 62,237 questions for a position took 2.14 ms on average, 90 percent of them 1.9 to 2.7 ms. Recordings of walks on
+# 2026-12-31 too have an answer every 2.1 ms, 4.1 to 5.1 positions a round; here it is 3.8 to 4.3
 NO_ANSWER = 0.0048  # a number that no servo has: 4.94 ms with the line, middle of 40 questions
 UNANSWERED = 1 / 9000  # share of questions that a sound servo leaves open: 19 of about 170,000
 UNANSWERED_AFTER = 0.0062  # seconds until the board says so: 6.3 and 6.6 ms with the line, only two were timed
