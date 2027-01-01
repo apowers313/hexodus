@@ -25,7 +25,7 @@ With `SIMULATED_TIME_TELL=1` it says at the end how much time went by in there, 
   `tests/robot/key_to_servo.py`.
 
 Who starts `python -m rospider_os.sim` by hand gets real time, and so do the tests of the page in a browser and those of the
-ROS bridge in its sandbox. A browser moves the arm by its own clock, and ROS has waits that this library does not see; a robot
+ROS bridge in its sandbox, and those of the camera program with a sanitizer (`SIMULATED_TIME=no`). A browser moves the arm by its own clock, and ROS has waits that this library does not see; a robot
 with another clock would seem too fast to one and silent to the other.
 
 ## How it works
