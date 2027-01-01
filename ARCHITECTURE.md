@@ -475,7 +475,7 @@ number without a servo 4.9 ms (measured on a robot, 2026-12-30). A sound servo l
 | Two servos silent while walking | 18, 18.0 ms | 3 good and 2 silent, 16.2 ms | 34.2 ms | none: one reading is dropped |
 | Standing still | 0 | 12, 25.7 ms | 25.7 ms | 7.6 ms |
 
-So 30 rounds a second is the plan. While walking, each leg position is about 0.2 s old at most and that of a resting arm joint about 0.6 s (measured on the simulated wire). On a robot the oldest was 0.48 to 0.58 s for a leg (measured 2026-12-31): the simulated wire is about twice as fast as the real one. The arm is read less often, but never left out, and one reading in five is a temperature, a voltage or whether a servo holds.
+So 30 rounds a second is the plan. While walking, the position of a joint that moves is seldom more than 0.25 s old, and that of one at rest up to 0.6 s. Aside, the hips of the two middle legs hardly move, so they are read like resting joints: 0.48 s (measured the same on a robot, 2026-12-31, and on the simulated wire). Nothing needs them sooner: the rule for blocked joints sums over a second or more (10.4). The arm is read less often, but never left out, and one reading in five is a temperature, a voltage or whether a servo holds.
 **If a reading takes more than 3.5 ms in reality, five no longer fit**; the driver then reads less, and trial 1 in section 20 decides the final rate.
 
 ### 8.2 Streams

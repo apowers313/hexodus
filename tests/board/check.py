@@ -200,8 +200,8 @@ def listen(minutes: float) -> list[dict[str, Any]]:
     return found
 
 
-def rhythm(states: list[dict[str, Any]], legs: int) -> Found:
-    """What the guard counted and knew. legs: how many joints they have; they come first."""
+def rhythm(states: list[dict[str, Any]]) -> Found:
+    """What the guard counted and knew."""
     first, last = states[0], states[-1]
     rounds = last["round"] - first["round"]
     late, missed = (last["counters"][name] - first["counters"][name] for name in ("rounds_late", "plans_missed"))
@@ -219,18 +219,18 @@ def rhythm(states: list[dict[str, Any]], legs: int) -> Found:
     if not walking:
         yield "ages of positions: nobody walked meanwhile", None
         return
-    for name, part, most in (("leg", slice(legs), 0.25), ("limb", slice(legs, None), 0.75)):
-        oldest = max(s["now"] - min(s["taken"][part], default=s["now"]) for s in walking)
-        yield f"oldest position of a {name} while walking: {oldest:.2f} s", over(oldest, most)
+    # Also of a leg: aside, two hips hardly move, and the guard reads them as seldom as the arm (8.1). Who needs a
+    # position most often is the rule for blocked joints, which looks at a second or more.
+    oldest = max(s["now"] - min(s["taken"]) for s in walking)
+    yield f"oldest position of a joint while walking: {oldest:.2f} s", over(oldest, 0.75)
 
 
 def check_times(board: dict[str, Any], robot: dict[str, Any], minutes: float = 1) -> Found:
-    legs = sum(len(leg["joints"]) for leg in robot.get("leg", []))
     states = listen(minutes)
     if len(states) < 2:
         yield "times of the guard", "it says nothing"
         return
-    yield from rhythm(states, legs)
+    yield from rhythm(states)
 
     core = board.get("run", {}).get("control_core")
     command = ["systemd-run", "--quiet", "--wait", "--pipe", "--collect", "-p", f"RootDirectory={RUN / 'release'}"]

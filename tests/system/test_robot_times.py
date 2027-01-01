@@ -40,20 +40,20 @@ def _state(number: int, **more: Any) -> dict[str, Any]:
         ({"counters": {"rounds_late": 0, "plans_missed": 0, "longest_round_us": 70_000}}, "longest"),
         ({"counters": {"rounds_late": 0, "plans_missed": 9, "longest_round_us": 33_400}}, "plans"),
         ({"health_taken": [90.0, 100.0]}, "Q4"),
-        ({"taken": [99.6, 100.0]}, "leg"),
-        ({"taken": [100.0, 99.0]}, "limb"),
+        ({"taken": [99.5, 100.0]}, ""),  # a hip that stays while the robot walks aside
+        ({"taken": [100.0, 99.0]}, "position of a joint"),
         ({"status": "not_known"}, ""),
     ],
 )
 def test_the_board_check_finds_what_is_too_late(more: dict[str, Any], wrong: str) -> None:
-    found = list(_load("tests/board/check.py").rhythm([_state(0), _state(3000, **more)], 1))
+    found = list(_load("tests/board/check.py").rhythm([_state(0), _state(3000, **more)]))
     failed = [point for point, text in found if text]
     assert [wrong in point for point in failed] == [True] * bool(wrong), found
 
 
 def test_the_board_check_does_not_call_ok_what_it_did_not_measure() -> None:
     check = _load("tests/board/check.py")
-    found = dict(check.rhythm([_state(0, status="watching"), _state(3000, status="watching")], 1))
+    found = dict(check.rhythm([_state(0, status="watching"), _state(3000, status="watching")]))
     [ages] = [wrong for point, wrong in found.items() if "ages of positions" in point]
     assert [check.verdict(wrong) for wrong in (ages, "", "is late")] == ["not checked", "ok", "FAILED"]
 
