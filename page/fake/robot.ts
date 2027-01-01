@@ -13,9 +13,10 @@ import type {
   State,
   StopRecord,
 } from '../src/contract/live.out.ts';
-import { type Drawn, place, readUrdf, type Shape, withModel } from '../src/robot/shape.ts';
+import { type Drawn, outward, place, readUrdf, type Shape, withModel } from '../src/robot/shape.ts';
 import { Gait, type GaitFile } from './gait.ts';
-import { isFree, look, type Stand, turn } from './room.ts';
+import { type Block, SIDE } from './block.ts';
+import { inRoom, isFree, look, type Stand, type Thing, turn } from './room.ts';
 
 interface Keyframe {
   seconds: number;
@@ -37,6 +38,7 @@ interface RobotFile {
   texts: Record<string, string>; places?: RobotInfo['places'];
 } // prettier-ignore
 
+const METAL: Thing['color'] = [0.62, 0.64, 0.66];
 export interface Client {
   id: number;
   kind: 'page' | 'program' | 'assistant';
@@ -86,6 +88,8 @@ export class FakeRobot {
   moved: [number, number, number] = [0, 0, 0];
   stand: Stand = { x: 0, y: 0, heading: 0, height: 0.05 };
   gripped = false;
+  /** what the gripper can take */
+  blocks: Block[] = [];
   temperature: (number | null)[];
   /** what each servo warms or cools to */
   ambient: number[];
@@ -330,7 +334,41 @@ export class FakeRobot {
       this.measured[i] = to + (Math.random() - 0.5) * 0.003;
     });
     this.settle();
+    this.grasp();
   }
+  /** Jaws that close on the block stop there and hold it. */
+  private grasp() {
+    const grip = this.info.joints.findIndex((j) => j.opening);
+    const tip = place(this.shape, this.seen()).get('gripper_tip');
+    const at = this.measured[grip];
+    if (!this.blocks.length || !tip || typeof at !== 'number') return;
+    const hand = inRoom(this.stand, tip);
+    let stop: number | undefined;
+    // one that is held is between the jaws alone
+    for (const block of this.blocks.find((b) => b.taken) ? this.blocks.filter((b) => b.taken) : this.blocks)
+      stop = block.follow(hand, at) ?? stop;
+    this.gripped = this.blocks.some((b) => b.taken);
+    if (stop === undefined || !this.gripped) return;
+    this.measured[grip] = Math.max(at, stop);
+    this.commanded[grip] = Math.max(this.commanded[grip] ?? stop, stop - 0.07); // it squeezes, and no more
+  }
+  /** Every angle by its joint, where it truly is. */
+  private seen = () => Object.fromEntries(this.info.joints.map((j, i) => [j.name, this.measured[i] ?? 0]));
+  /** What the camera can see that is no part of the room: the gripper, and the block. */
+  things(): Thing[] {
+    const places = place(this.shape, this.seen());
+    const own = this.shape.solids.flatMap(({ link, at, half }) => {
+      const to = link.startsWith('gripper') && places.get(link);
+      return to ? [{ ...inRoom(this.stand, { at: outward(to, at), turn: to.turn }), half, color: METAL }] : [];
+    });
+    const half = SIDE / 2;
+    return [
+      ...own,
+      ...this.blocks.map(({ place }): Thing => ({ ...place, half: [half, half, half], color: [0.85, 0.3, 0.12] })),
+    ];
+  }
+  /** Where a sensor sits, by the name of its frame. */
+  seat = (frame: string) => place(this.shape, this.seen()).get(frame);
   /** It was put somewhere at once, and everybody knows where. */
   private still() {
     this.orders = [];
@@ -347,8 +385,7 @@ export class FakeRobot {
   /** The height of the body follows from the lowest foot. */
   private settle() {
     if (!this.info.legs.length) return;
-    const angles = Object.fromEntries(this.info.joints.map((j, i) => [j.name, this.measured[i] ?? 0]));
-    this.stand.height = Math.max(0.035, -Math.min(...[...place(this.shape, angles).values()].map((p) => p.at[2])));
+    this.stand.height = Math.max(0.035, -Math.min(...[...place(this.shape, this.seen()).values()].map((p) => p.at[2])));
   }
 
   /** The robot names every angle of the arm with what it does, also while nobody moves the arm. */
@@ -830,13 +867,12 @@ export class FakeRobot {
         this.now - old.at < 0.99 / Math.min(sensor.rate, sensor.kinds.includes('color') ? 5 : 30))
     )
       return old;
-    const angles = Object.fromEntries(this.info.joints.map((j, i) => [j.name, this.measured[i] ?? 0]));
-    const seat = place(this.shape, angles).get(sensor.frame);
+    const seat = this.seat(sensor.frame);
     if (!seat) return undefined;
     const parts = new Map<string, Buffer>();
     if (sensor.kinds.includes('scan')) parts.set('scan', turn(this.stand, seat, sensor.blind ?? [], 500, this.round));
     if (sensor.kinds.includes('color')) {
-      const { color, depth } = look(this.stand, seat, this.round);
+      const { color, depth } = look(this.stand, seat, this.round, this.things());
       parts.set('color', color).set('depth', depth);
     }
     const made = { at: stalled ?? this.now, parts };

@@ -5,6 +5,7 @@ import type { Live } from '../src/robot/live.ts';
 import { poseNow } from '../src/robot/moves.ts';
 import { readUrdf } from '../src/robot/shape.ts';
 import { ACTS, Controls, digitOf, goPose, keysOf, type StickName, wayOf } from '../src/ui/controls.ts';
+import { Block } from '../fake/block.ts';
 import { Line, pass } from './line.ts';
 
 type Sent = Extract<LiveIn, { t: 'wish' }>;
@@ -873,12 +874,116 @@ describe('joysticks', () => {
     await pass(12_000);
     expect(poseNow(line.robot.info, line.live.view.state)).toBe('straight_up');
   });
+  it('turn the arm no faster at the hand than it goes out and in', async () => {
+    const speed = async (stick: StickName, right: number, up: number) => {
+      touch(stick);
+      await push([stick, right, up]);
+      await pass(300);
+      const place = () => [tip().tip.r, at('limb_yaw') * tip().tip.r] as const;
+      const [r, side] = place();
+      await pass(1000);
+      const [to, aside] = place();
+      c.lift(`finger ${stick}`);
+      await rests();
+      return Math.hypot(to - r, aside - side);
+    };
+    c.go(goPose('reach_forward'));
+    await pass(8000);
+    await rests();
+    const out = await speed('reach', 0, -1);
+    expect(out).toBeCloseTo(0.04, 2);
+    expect(await speed('reach', 1, 0)).toBeLessThan(out + 0.004);
+  });
+  it('open and close the gripper while they are pushed, as fast as they are, and leave it where it is then', async () => {
+    touch('lift');
+    const go = async (by: number, ms: number) => {
+      const from = at('gripper');
+      await push(['lift', by, 0]);
+      await pass(ms);
+      await push(['lift', 0, 0]);
+      await pass(300);
+      return at('gripper') - from;
+    };
+    const wide = await go(-1, 400); // to the left opens
+    expect(wide).toBeGreaterThan(0.2);
+    expect((await go(0.5, 400)) / wide).toBeCloseTo(-0.5, 1);
+    const rest = at('gripper');
+    await pass(1000);
+    expect(at('gripper')).toBe(rest);
+    await go(-1, 4000);
+    expect(c.atEnd('joint:gripper:1')).toBe('The gripper is open');
+    expect(at('gripper')).toBeCloseTo(0.71, 1);
+    c.lift('finger lift');
+    await rests();
+  });
+  it('move the gripper beside an arm on its way, and take over from a gripper on its way', async () => {
+    c.go(goPose('reach_down'));
+    await pass(300);
+    expect(c.shown.on).toEqual(expect.arrayContaining(['go-reach_down', 'grip-open']));
+    touch('lift');
+    await push(['lift', 1, 0]);
+    expect(c.shown.pose).toBe('reach_down');
+    expect(c.shown.on).not.toContain('grip-open');
+    c.lift('finger lift');
+    await pass(9000);
+    expect(poseNow(line.robot.info, line.live.view.state)).toBe('reach_down');
+    expect(at('gripper')).toBeLessThan(0.3);
+    c.go(goPose('reach_down')); // there already: what is left to do is the gripper
+    await pass(4000);
+    expect(at('gripper')).toBeCloseTo(0.71, 2);
+    await rests();
+  });
   it('count as moving while a finger is on one, so that Space and Esc stop', () => {
     touch('reach');
     expect(c.moving()).toBe(true);
     expect(c.drives()).toBe(false);
     touch('turn');
     expect(c.drives()).toBe(true);
+  });
+});
+
+describe('taking something from the floor', () => {
+  const finger = async (stick: StickName, right: number, up: number, until: () => boolean) => {
+    expect(c.hold(stick, 'thumb')).toBe(true);
+    c.push(stick, 'thumb', right, up);
+    for (let k = 0; k < 400 && !until(); k++) await pass(50);
+    expect(until(), `${stick} ${right} ${up}: ${c.shown.limit}`).toBe(true);
+    c.lift('thumb');
+    await pass(300);
+  };
+  const ahead = () => tip().tip.r + (handOf(line.robot.info, readUrdf(line.robot.urdf))?.x ?? NaN);
+  const takes = async () => {
+    await finger('lift', 0, -1, () => c.shown.limit === 'The hand is at the floor');
+    await finger('lift', 1, 0, () => line.robot.gripped);
+    await finger('lift', 0, 1, () => (line.robot.blocks[0]?.place.at[2] ?? 0) > 0.1);
+  };
+  it('25 cm ahead: Reach down, out, down, close, up', async () => {
+    line.robot.blocks = [new Block(0, 0.25)];
+    c.go(goPose('reach_down'));
+    await pass(9000);
+    expect(at('gripper')).toBeCloseTo(0.71, 2);
+    await finger('reach', 0, 1, () => ahead() > 0.245);
+    await takes();
+    // it stays in the jaws through a stored position, which does not open them
+    c.go(goPose('carry'));
+    await pass(9000);
+    c.go(goPose('reach_down'));
+    await pass(9000);
+    expect(line.robot.gripped).toBe(true);
+    c.go('grip-open');
+    await pass(3000);
+    expect(line.robot.gripped).toBe(false);
+    expect(line.robot.blocks[0]?.place.at[2]).toBeCloseTo(0.02, 3);
+  });
+  it('20 cm ahead and 12 cm to the left: one step aside first, with the floor in view', async () => {
+    line.robot.blocks = [new Block(-0.12, 0.2)];
+    c.go(goPose('reach_down'));
+    await pass(9000);
+    await finger('walk', -1, 0, () => line.robot.stand.x < -0.112);
+    await pass(1500);
+    const off = 0.2 - line.robot.stand.y - 0.18;
+    if (off > 0.004) await finger('reach', 0, 1, () => ahead() > 0.198);
+    await takes();
   });
 });
 

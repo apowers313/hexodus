@@ -2,9 +2,9 @@
 // finger wherever that slides, and it says what it is pushed to; what follows from it is the matter of controls.ts.
 import { useRef, useState } from 'react';
 import { useApp, slow } from './app.ts';
-import { ACTS, pointerOf, type StickName, STICKS } from './controls.ts';
+import { pointerOf, type StickName, sticksOf } from './controls.ts';
 import { useControls } from './groups.tsx';
-import { ActSign } from './signs.tsx';
+import { ActSign, signOf } from './signs.tsx';
 
 /** Pixels under the thumb within which nothing happens, on every joystick alike: a thumb rolls as it settles. */
 export const DEAD = 11;
@@ -14,8 +14,8 @@ interface Kind {
   /** one of its two things at a time: the way that the knob leaves the middle holds until it is back */
   split: boolean;
   lock: Lock;
-  /** the part of its way at which up and down begin */
-  least: number;
+  /** the part of its way at which each of its two ways begins */
+  least: Point;
 }
 /** `dx` and `dy`: pixels from where the thumb landed, down is more; `way`: how far the knob goes. */
 export function pushOf(dx: number, dy: number, way: number, { split, lock, least }: Kind) {
@@ -32,29 +32,32 @@ export function pushOf(dx: number, dy: number, way: number, { split, lock, least
     const dead = Math.min(0.6, Math.max(from, DEAD / way));
     return Math.abs(v) <= dead ? 0 : (v - Math.sign(v) * dead) / (1 - dead);
   };
-  return { knob: [x, y] as Point, push: [over(x, 0), over(y, least)] as Point, lock };
+  return { knob: [x, y] as Point, push: [over(x, least[0]), over(y, least[1])] as Point, lock };
 }
 
-const KINDS: Record<StickName, { name: string; small: boolean; split: boolean }> = {
-  walk: { name: 'Walk', small: false, split: false },
-  turn: { name: 'Turn, height', small: false, split: true },
-  reach: { name: 'Arm: reach, turn', small: true, split: false },
-  lift: { name: 'Arm: height, wrist', small: true, split: true },
+// what is done by mistake when a thumb drifts while it does something else begins later
+const KINDS: Record<StickName, { name: string; small: boolean; split: boolean; least: Point }> = {
+  walk: { name: 'Walk', small: false, split: false, least: [0, 0] },
+  turn: { name: 'Turn, height', small: false, split: true, least: [0, 0.35] },
+  reach: { name: 'Arm: reach, turn', small: true, split: false, least: [0, 0] },
+  lift: { name: 'Arm: height, grip', small: true, split: true, least: [0.35, 0.35] },
 };
 const SIDES = ['up', 'down', 'left', 'right'] as const;
 const MIDDLE: Point = [0, 0];
 
 export function Stick({ stick }: { stick: StickName }) {
-  const { view } = useApp();
+  const { view, info } = useApp();
   const [controls, { on, thumbs }] = useControls();
-  const { name, small, split } = KINDS[stick];
+  const { small, split, least } = KINDS[stick];
+  const acts = sticksOf(info)[stick];
+  const grips = acts.left.startsWith('joint:');
+  const name = stick === 'lift' && !grips ? 'Arm: height, wrist' : KINDS[stick].name; // an arm without a gripper
   const ring = useRef<HTMLDivElement>(null);
   const finger = useRef<{ from: string; x: number; y: number; way: number; lock: Lock }>(undefined);
   const [drawn, setDrawn] = useState({ ring: MIDDLE, knob: MIDDLE });
   const held = thumbs.includes(stick);
-  const acts = STICKS[stick];
   // one that no finger holds shows what the keys do
-  const key = (id: string) => Number(on.includes(id));
+  const key = (id: string) => Number(on.includes(id) || on.includes(signOf(id)));
   const knob = held ? drawn.knob : [key(acts.right) - key(acts.left), key(acts.up) - key(acts.down)];
   const at = held ? drawn.ring : MIDDLE;
   // the large knob goes 0.3 of its ring, the small one to its ring, so that both have a way of 36 or more
@@ -81,7 +84,7 @@ export function Stick({ stick }: { stick: StickName }) {
         const pushed = pushOf(e.clientX - now.x, e.clientY - now.y, now.way, {
           split,
           lock: now.lock,
-          least: split ? 0.35 : 0,
+          least,
         });
         now.lock = pushed.lock;
         setDrawn((was) => ({ ...was, knob: pushed.knob }));
@@ -92,7 +95,7 @@ export function Stick({ stick }: { stick: StickName }) {
       <i className="reach" />
       <span className="name">{name}</span>
       <div className="ring" ref={ring} style={{ transform: `translate(${at[0]}px, ${at[1]}px)` }}>
-        {SIDES.filter((side) => ACTS[acts[side]]).map((side) => (
+        {SIDES.map((side) => (
           <span key={side} className={side}>
             <ActSign id={acts[side]} />
           </span>

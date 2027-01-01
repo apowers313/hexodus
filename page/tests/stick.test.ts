@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { deckOf, type Room } from '../src/ui/deck.ts';
 import { DEAD, pushOf } from '../src/ui/stick.tsx';
 
-const free = { split: false, lock: '' as const, least: 0 };
+const free = { split: false, lock: '' as const, least: [0, 0] as const };
 it('a thumb that settles pushes nothing, on a large joystick and on a small one', () => {
   for (const R of [36, 42, 57])
     for (let turn = 0; turn < 6.3; turn += 0.1)
@@ -17,7 +17,7 @@ it('grows from nothing to full, and no farther', () => {
   expect(pushOf(40, 0, 40, free).push).toEqual([1, 0]);
 });
 it('of two things one at a time: the way out of the middle holds until the knob is back', () => {
-  const split = { split: true, least: 0.35 };
+  const split = { split: true, least: [0, 0.35] as const };
   for (const deg of [0, 12, 20, 30, 40]) {
     const way = [45 * Math.sin((deg * Math.PI) / 180), -45 * Math.cos((deg * Math.PI) / 180)] as const;
     const { push, lock } = pushOf(...way, 40, { ...split, lock: '' });
@@ -30,6 +30,10 @@ it('of two things one at a time: the way out of the middle holds until the knob 
   // height begins later than turning
   expect(pushOf(0, -13, 40, { ...split, lock: '' }).push[1]).toBe(0);
   expect(pushOf(13, 0, 40, { ...split, lock: '' }).push[0]).toBeGreaterThan(0);
+  // height and gripper on one joystick: both begin late, so that a thumb that drifts while it lifts opens nothing
+  const both = { split: true, least: [0.35, 0.35] as const, lock: '' as const };
+  for (const way of [13, -13]) expect(pushOf(way, 0, 40, both).push).toEqual([0, 0]);
+  expect(pushOf(30, 0, 40, both).push[0]).toBeGreaterThan(0.5);
 });
 
 const room = (size: string, more: Partial<Room> = {}): Room => {

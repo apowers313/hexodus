@@ -821,18 +821,23 @@ the robot from the side stand beside each other, and the controls under them, da
 window that is enlarged four times.
 
 **The joysticks** are shown first. The large pair moves the robot, the small pair above it the arm. One rule holds for both:
-the left one moves across the floor, the right one in height and about its own axis.
+the left one moves across the floor, the right one in height, and turns the robot or works the gripper.
 
 | Joystick | Up, down | Left, right |
 |---|---|---|
 | Walk | walk ahead, back | step left, right |
 | Turn, height | raise, lower the body | turn left, right |
 | Arm: reach, turn | hand out, in | turn the arm left, right |
-| Arm: height, wrist | hand up, down | turn the wrist left, right |
+| Arm: height, grip | hand up, down | open, close the gripper |
 
 - The middle is where the thumb lands, and the ring is drawn there. So a touch alone moves nothing, and within 11 pixels
   nothing does: a thumb rolls as it settles. Pushed farther is faster, up to the chosen speed.
 - The two at the right do one of their two things at a time: the way that the knob leaves the middle holds until it is back.
+- **To take something from the floor**: "Reach down" brings the hand over the floor ahead and opens the gripper on the way,
+  unless it holds something; then the two small joysticks do the rest. Two amber lines in the camera picture show where the
+  jaws will come down. The hand stops at the floor by itself. The arm turns aside no faster than the hand moves out and in.
+- The gripper moves while its joystick is pushed, and may do so while the arm is on its way. An arm without a gripper has
+  the turn of its wrist on that joystick.
 - A finger stays with the joystick it began in, wherever it slides. Four fingers move four joysticks at once.
 - Where four do not fit, as on a phone held sideways under a line of warning, the small pair gives way, and the group "Arm"
   has all its buttons. While a joystick is held nothing is laid out anew.
@@ -856,7 +861,7 @@ them in four tables.
 | Y H, I K, J L | hand up and down, out and in; turn the arm left and right |
 | T G, U O | tilt the hand up and down; turn the wrist left and right |
 | N M, X | open and close the gripper; level the body |
-| 7 8 9 0 - | the stored positions, in the order of the robot's description |
+| 7 8 9 0 - = | the stored positions, in the order of the robot's description |
 | Shift | fast while held |
 | Esc, Space | STOP |
 

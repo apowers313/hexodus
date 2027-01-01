@@ -54,16 +54,23 @@ export const ACTS: Record<string, Act> = {
 export const GOES: Record<string, string> = { 'grip-open': 'n', 'grip-close': 'm', 'body-level': 'x' };
 export type StickName = 'walk' | 'turn' | 'reach' | 'lift';
 type Side = 'left' | 'right' | 'up' | 'down';
+/** The joint that opens and closes, if the robot has one. */
+const gripOf = (info: RobotInfo) => info.joints.find((j) => j.direct && j.opening)?.name;
 /** What a push of each joystick to a side does: the same as the control of that name. */
-export const STICKS: Record<StickName, Record<Side, string>> = {
+export const sticksOf = (info: RobotInfo): Record<StickName, Record<Side, string>> => ({
   walk: { up: 'walk-forward', down: 'walk-back', left: 'walk-left', right: 'walk-right' },
   turn: { up: 'body-up', down: 'body-down', left: 'walk-turn-left', right: 'walk-turn-right' },
   reach: { up: 'arm-out', down: 'arm-in', left: 'arm-left', right: 'arm-right' },
-  lift: { up: 'arm-up', down: 'arm-down', left: 'arm-roll-left', right: 'arm-roll-right' },
-};
+  lift: {
+    up: 'arm-up',
+    down: 'arm-down',
+    left: gripOf(info) ? `joint:${gripOf(info)}:1` : 'arm-roll-left',
+    right: gripOf(info) ? `joint:${gripOf(info)}:-1` : 'arm-roll-right',
+  },
+});
 export const goPose = (pose: string) => `go-${pose}`;
-/** The keys 7 8 9 0 and - take the stored positions in the order of the robot's description. */
-export const digitOf = (info: RobotInfo, pose: string) => '7890-'[Object.keys(info.poses).indexOf(pose)] ?? '';
+/** The keys 7 8 9 0 - and = take the stored positions in the order of the robot's description. */
+export const digitOf = (info: RobotInfo, pose: string) => '7890-='[Object.keys(info.poses).indexOf(pose)] ?? '';
 export const keysOf = (info: RobotInfo): Map<string, string> =>
   new Map([
     ...Object.entries(ACTS).map(([id, { key }]) => [key, id] as const),
@@ -73,6 +80,8 @@ export const keysOf = (info: RobotInfo): Map<string, string> =>
 
 export const SHARE: Record<Speed, number> = { Slow: 0.5, Normal: 0.75, Fast: 1 };
 const HAND: Record<Speed, number> = { Slow: 0.04, Normal: 0.07, Fast: 0.12 }; // meters a second
+/** A stored position in which the hand points down this steeply is there to take something: the gripper opens on the way. */
+const DOWNWARD = 160 * DEG;
 const TURN: Record<Speed, number> = { Slow: 15 * DEG, Normal: 30 * DEG, Fast: 60 * DEG };
 const BODY_RATE = { height: 0.025, roll: 10 * DEG, pitch: 10 * DEG };
 const POSE_RATE = 40 * DEG;
@@ -108,7 +117,6 @@ export const isWalk = (id: string) => id.startsWith('walk');
 /** All controls of one axis together, no more than one of them alone. */
 const strength = (axis: Map<Axis, number>, a: Axis) => between(axis.get(a) ?? 0, [-1, 1]);
 const isBody = (id: string) => id.startsWith('body');
-const isArm = (id: string) => id.startsWith('arm') || id.startsWith('joint');
 type Line = 'arm' | 'grip' | 'level';
 interface Held {
   since: number;
@@ -183,6 +191,7 @@ export class Controls {
   private readonly watchers = new Set<() => void>();
   private readonly joints: string[];
   private readonly grip: string | undefined;
+  private readonly sticks: ReturnType<typeof sticksOf>;
   private motion: Motion | null = null;
   private held = new Map<string, Held>();
   private readonly thumbs = new Map<StickName, Thumb>();
@@ -228,9 +237,9 @@ export class Controls {
     this.shape = shape;
     this.now = now;
     this.hand = handOf(info, shape);
-    const direct = info.joints.filter((j) => j.direct);
-    this.joints = direct.filter((j) => !j.opening).map((j) => j.name);
-    this.grip = direct.find((j) => j.opening)?.name;
+    this.joints = info.joints.filter((j) => j.direct && !j.opening).map((j) => j.name);
+    this.grip = gripOf(info);
+    this.sticks = sticksOf(info);
   }
   /** Follows the robot until the page is left. */
   start() {
@@ -343,7 +352,8 @@ export class Controls {
     if (!ready({ view, state }, isWalk(id) ? 'walk' : isBody(id) ? 'pose' : 'joints'))
       return isDown(state) ? 'Stand up first' : 'The robot is busy. Try again in a moment.';
     // before the page knows where feet and floor are it cannot keep the hand off them
-    if (!this.around && (isBody(id) || (this.hand && !id.startsWith('grip'))) && !isWalk(id)) return FIRST;
+    if (!this.around && (isBody(id) || (this.hand && !id.startsWith('grip') && !this.isGrip(id))) && !isWalk(id))
+      return FIRST;
     return '';
   }
   /** What a control turns: its joint, if it is one joint, and which way. */
@@ -421,7 +431,7 @@ export class Controls {
   /** A finger comes down on a joystick. Nothing moves yet. */
   hold(stick: StickName, from: string): boolean {
     if (this.thumbs.has(stick)) return false;
-    const no = Object.values(STICKS[stick]).map((id) => this.blocked(id));
+    const no = Object.values(this.sticks[stick]).map((id) => this.blocked(id));
     if (no.every(Boolean)) {
       this.robot.note(no[0] ?? '');
       return false;
@@ -437,8 +447,8 @@ export class Controls {
     if (thumb?.from !== from) return;
     const { pushes } = thumb;
     const want = new Map([
-      [STICKS[stick][right > 0 ? 'right' : 'left'], Math.abs(right)],
-      [STICKS[stick][up > 0 ? 'up' : 'down'], Math.abs(up)],
+      [this.sticks[stick][right > 0 ? 'right' : 'left'], Math.abs(right)],
+      [this.sticks[stick][up > 0 ? 'up' : 'down'], Math.abs(up)],
     ]);
     for (const id of pushes.keys()) if (!want.get(id)) pushes.delete(id);
     for (const [id, by] of want) {
@@ -451,8 +461,7 @@ export class Controls {
       const no = this.blocked(id);
       if (no || this.atEnd(id)) this.robot.note(no || this.atEnd(id));
       else {
-        if (isArm(id)) this.going.delete('arm');
-        if (isBody(id)) this.going.delete('level');
+        this.takes(id);
         this.cancelRun();
       }
       pushes.set(id, { by, since: this.now(), blind: !this.seeing, over: no !== '' });
@@ -480,6 +489,15 @@ export class Controls {
     if (why) return why;
     return isWalk(id) ? 'Walking is on Drive' : isBody(id) ? 'Moving the body is on Drive' : 'The arm is on Drive';
   }
+  private isGrip = (id: string) => this.grip !== undefined && this.jointOf(id)?.[0] === this.grip;
+  /** It turns the arm or leads the hand. The gripper is apart from that, as with its keys: each goes on beside the other. */
+  private isArm = (id: string) => id.startsWith('arm') || (id.startsWith('joint') && !this.isGrip(id));
+  /** What is held takes its part from what goes there by itself. */
+  private takes(id: string) {
+    if (this.isArm(id)) this.going.delete('arm');
+    if (this.isGrip(id)) this.going.delete('grip');
+    if (isBody(id)) this.going.delete('level');
+  }
   press(id: string, from: string, steps = 1): boolean {
     const now = this.now();
     const no = this.blocked(id) || this.atEnd(id);
@@ -488,9 +506,7 @@ export class Controls {
       return false;
     }
     if (this.wasCanceled(id) || this.endsRun(id)) return false;
-    if (isArm(id)) this.going.delete('arm');
-    if (this.jointOf(id)?.[0] === this.grip) this.going.delete('grip');
-    if (isBody(id)) this.going.delete('level');
+    this.takes(id);
     if (isWalk(id)) this.newPush();
     this.held.set(id, { since: now, up: 0, from, steps, blind: !this.seeing });
     return this.begin();
@@ -591,6 +607,7 @@ export class Controls {
     if (on?.id === id) {
       if (now - on.since < TWICE) return;
       this.going.delete(line);
+      if (line === 'arm' && this.going.get('grip')?.since === on.since) this.going.delete('grip'); // it began with it
       this.canceled = { id, at: now };
       this.robot.note('Canceled');
       this.show();
@@ -603,10 +620,12 @@ export class Controls {
     }
     const from = this.arm ?? this.angles();
     const pose = this.info.poses[id.slice(3)];
+    const opens = line === 'arm' && !!pose && !!from && this.opensFor({ ...from, ...pose });
     const here = line === 'arm' && poseNow(this.info, this.state) === id.slice(3) && !this.going.get('arm');
     const no = this.blocked(id) || (!from ? 'No data' : line === 'arm' ? here && `Arm already at ${poseTitle(this.info, id.slice(3))}` : this.why(id)); // prettier-ignore
     if (no || !from) {
-      this.robot.note(no || 'No data');
+      if (here && opens && !this.blocked(id)) this.go('grip-open');
+      else this.robot.note(no || 'No data');
       return;
     }
     this.endsRun(id);
@@ -616,12 +635,20 @@ export class Controls {
         this.robot.note(found.why ?? '');
         return;
       }
-      for (const h of [...this.held.keys()]) if (isArm(h)) this.held.delete(h);
-      for (const [h, push] of this.pushed()) if (isArm(h)) push.over = true;
+      for (const h of [...this.held.keys()]) if (this.isArm(h)) this.held.delete(h);
+      for (const [h, push] of this.pushed()) if (this.isArm(h)) push.over = true;
       if (this.drag?.what !== 'body') this.drag = null;
       this.going.set('arm', { id, since: now, way: found.way, late: 0 });
+      if (opens) this.going.set('grip', { id: 'grip-open', since: now, way: [], late: 0 });
     } else this.going.set(line, { id, since: now, way: [], late: 0 });
     this.begin();
+  }
+
+  /** The hand points at the floor there, and the gripper is free and not open yet, and nobody moves it. */
+  private opensFor(q: Angles): boolean {
+    if (!this.hand || !this.grip || this.state?.gripped || this.why('grip-open')) return false;
+    if ([...this.held.keys(), ...this.pushed().map(([id]) => id)].some((id) => this.isGrip(id))) return false;
+    return chain(this.hand, q).f >= DOWNWARD;
   }
 
   /** Dragging a part in a drawing: it follows its pointer until that is let go. `from`: the pointer that begins it. */
@@ -903,14 +930,16 @@ export class Controls {
       }
       if (why) this.limit(why + (step.z < 0 && !why.startsWith('The hand') ? '. Lower the body to get farther down.' : ''));
     } // prettier-ignore
-    one(hand?.yaw, strength(axis, 'base') * TURN[speed] * dt);
+    // the hand goes no faster sideways than out and in, however long the arm is
+    const turns = hand ? Math.min(TURN[speed], HAND[speed] / Math.max(Math.abs(chain(hand, q).tip.r), 0.01)) : 0;
+    one(hand?.yaw, strength(axis, 'base') * turns * dt);
     one(hand?.roll, strength(axis, 'wrist') * 1.5 * TURN[speed] * dt);
     for (const [a, by] of axis)
       if (a.startsWith('joint:')) {
         const name = a.slice(6);
         const opens = this.info.joints.find((j) => j.name === name)?.opening;
-        one(name, Math.sign(by) * dt * (opens ? GRIP_RATE * Math.sign(opens[1] - opens[0]) : TURN[speed]));
-        if (hand) this.wantF = chain(hand, q).f;
+        one(name, between(by, [-1, 1]) * dt * (opens ? GRIP_RATE * Math.sign(opens[1] - opens[0]) : TURN[speed]));
+        if (hand && !opens) this.wantF = chain(hand, q).f;
       }
     if (way) q = this.along(way, q, dt);
     q = this.notFarAhead(q, before, at, dt, now);

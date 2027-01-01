@@ -64,7 +64,9 @@ const LEG_ROOM: Room = [[0.035, 0.035], [0.035, 0.045], [0.045, 0.055]]; // pret
 const CORNER_ROOM: Room = [[0.03, 0.03], [0.03, 0.045], [0.045, 0.04]]; // prettier-ignore
 const MOST_ROOM = Math.max(...LEG_ROOM.flat(), ...CORNER_ROOM.flat()) ** 2;
 const FLOOR = 0.004;
+const AT_FLOOR = 'The hand is at the floor';
 const KEPT = 0.101; // radians of roll and pitch together that a walk leaves alone; leaning back counts double
+const STRAIGHT = 20 * DEG; // a hand that is led never brings its elbow nearer to straight: out of there, in would swing it up
 const LOW = 0.03; // with the hand lower than this over the floor the robot walks slowly
 
 /** The arm of this robot, if it is built as the page can lead it: a base that turns, three joints that tilt, all upright at 0. */
@@ -250,6 +252,39 @@ export const lowest = (hand: Hand, q: Angles, body: Body) =>
   Math.min(...cornersOf(hand, q).map((p) => overFloor(p, body)));
 export const handLow = (hand: Hand, q: Angles, body: Body) => lowest(hand, q, body) < LOW;
 
+const LANDING = 0.5; // meters along the hand: farther than this the floor is not what it is led to
+/**
+ * Where the open jaws come down when the hand goes on the way that it points: two short lines on the floor, as far apart as
+ * the jaws and turned as they are. In the axes of the body; nothing while the hand does not point at the floor.
+ */
+export function landing(hand: Hand, info: RobotInfo, shape: Shape, q: Angles, body: Body): Line[] {
+  const grip = info.joints.find((j) => j.direct && j.opening);
+  const link = shape.joints.find((j) => j.name === hand.roll)?.child ?? '';
+  const palm = place(shape, q).get(link);
+  if (!grip?.opening || !palm) return [];
+  // the jaw is what reaches farthest along the hand; its inner side is what matters
+  const open = place(shape, { ...q, [grip.name]: grip.opening[1] });
+  const parts = shape.solids.flatMap((s) => {
+    const to = under(shape, s.link, link) && open.get(s.link);
+    if (!to) return [];
+    const [, y, z] = inward(palm, outward(to, s.at));
+    return [{ end: z + s.half[2], inner: Math.abs(y) - s.half[1] }];
+  });
+  const jaw = parts.sort((a, b) => b.end - a.end)[0];
+  if (!jaw || jaw.inner < 0.005) return [];
+  const down = (x: number, y: number): Vec | undefined => {
+    const [from, next] = [outward(palm, [x, y, jaw.end]), outward(palm, [x, y, jaw.end + 1])];
+    const falls = overFloor(from, body) - overFloor(next, body);
+    const far = overFloor(from, body) / falls;
+    if (falls < 0.1 || far > LANDING) return undefined;
+    return from.map((v, k) => v + ((next[k] ?? 0) - v) * far) as Vec;
+  };
+  return [1, -1].flatMap((side): Line[] => {
+    const [a, b] = [-0.014, 0.014].map((x) => down(x, side * jaw.inner)); // longer than the jaw is wide, to be seen
+    return a && b ? [[a, b]] : [];
+  });
+}
+
 /** What the arm would touch, and how deep. */
 export function touches(hand: Hand, q: Angles, around: Around, body: Body = around.body): Map<string, number> {
   const deepest = new Map<string, number>();
@@ -266,7 +301,7 @@ export function touches(hand: Hand, q: Angles, around: Around, body: Body = arou
   // nothing but the hand is higher; this runs a thousand times for one step of a hand that is barred
   const top = Math.max(...boxes.map((b) => b.high[2]), ...lines.map((l) => l.a[2] + Math.max(0, l.d[2]) + Math.sqrt(MOST_ROOM)));
   const floor = (p: Vec) => {
-    see('The hand is at the floor', FLOOR - overFloor(p, body));
+    see(AT_FLOOR, FLOOR - overFloor(p, body));
   };
   const solid = (p: Vec, less: number) => {
     for (const { part, low, high } of boxes) {
@@ -346,10 +381,14 @@ function handStep(hand: Hand, title: (joint: string) => string, q: Angles, step:
         const to = { ...q };
         hand.tilts.forEach((n, k) => (to[n] = (q[n] ?? 0) + near((bend[k] ?? 0) - (q[n] ?? 0))));
         if (hand.tilts.some((n) => Math.abs((to[n] ?? 0) - (q[n] ?? 0)) > most)) continue;
+        // an elbow that is straighter already, as at Straight up, goes as before until it is out of there
+        const [was, bent] = [q[hand.tilts[1]] ?? 0, to[hand.tilts[1]] ?? 0];
+        if (Math.abs(bent) < STRAIGHT && Math.abs(was) >= STRAIGHT) continue;
         const end = hand.tilts.find((n) => (to[n] ?? 0) !== between(to[n] ?? 0, hand.limits[n] ?? [0, 0]));
         const hits = end ? `${title(end)} is at its limit` : worse(hand, to, q, around);
         if (!hits) return { q: to };
-        if (!TOUCH.test(why)) why = hits; // an arm that could go on but for the floor is at the floor
+        // an arm that could go on but for the floor is at the floor, whatever else is near
+        if (!TOUCH.test(why) || hits === AT_FLOOR) why = hits;
       }
   return { why };
 } // prettier-ignore
