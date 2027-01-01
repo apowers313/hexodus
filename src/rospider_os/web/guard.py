@@ -41,6 +41,7 @@ class Shared:
         self._guard: Connection | None = None
         self._stops: dict[tuple[str, str], asyncio.Task[None]] = {}  # not sent yet, by speaker
         self._stopped: dict[tuple[str, str], float] = {}  # when a speaker's newest Stop was sent
+        self._unheard: WebStop | None = None  # the newest that the guard did not confirm: the next connection begins with it
         self.boot = ""
         self.joints: list[str] = []  # in the order of all lists with one value a joint
         self.cleared = 0  # how often a stop was, or may have been, cleared
@@ -87,6 +88,9 @@ class Shared:
             self._guard, self.boot, self.joints = guard, guard.hello.boot, guard.hello.joints
             self.cleared += 1  # perhaps while we were not connected
             log.info("Connected to the guard")
+            if stop := self._unheard:
+                await guard.send(stop)
+                self._unheard = None
             self._telling = asyncio.create_task(self.tell_lie_down_after())
             while True:
                 self._take(await guard.hear(), guard.line)
@@ -127,7 +131,13 @@ class Shared:
         await asyncio.sleep(self._stopped.get(speaker, 0) + STOP_EVERY - clock.now())  # not at all when it is over
         del self._stops[speaker]
         self._stopped[speaker] = clock.now()
-        await self._ask(WebStop(t="stop", v=1, by=by, reason=reason))
+        stop = WebStop(t="stop", v=1, by=by, reason=reason)
+        try:
+            await self._ask(stop)
+        except Refusal as refusal:
+            if refusal.code == "guard_silent":
+                self._unheard = stop
+            raise
 
     async def show(self, text: str) -> None:
         await self._ask(Show(t="show", v=1, text=text))

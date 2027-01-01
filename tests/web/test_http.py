@@ -174,10 +174,11 @@ async def test_a_stop_that_nobody_confirms_is_an_error(robot: Robot) -> None:
     assert _code(await program.post("stop")) == "guard_silent"
     await robot.guard.close()
     await until(lambda: not robot.web.shared.round)
-    assert _code(await program.post("stop")) == "guard_silent"
+    assert _code(await program.post("stop", json={"reason": "nobody heard it"})) == "guard_silent"
     assert _code(await program.get("state")) == "guard_silent"
     robot.guard.silent = False
     await robot.guard.start()
+    await until(lambda: [s["reason"] for s in robot.guard.of("stop")][-1:] == ["nobody heard it"])
     await until(lambda: robot.web.shared.round)
     assert (await program.post("stop")).status_code == 204
 
