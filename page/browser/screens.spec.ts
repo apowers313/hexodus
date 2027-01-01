@@ -86,21 +86,16 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/logs/faults', 'warm', 'Let it cool before walking.', keepStanding],
   ['/logs/all', 'lying', 'Download logs'],
   ['/logs/all', 'stoppedElsewhere', 'Stopped from Laptop'],
-  ['/settings', 'lying', 'No problems found'],
-  ['/settings/check', 'mistake', '1 problem found'],
-  ['/settings/rules', 'lying', 'Top walking speed'],
-  ['/settings/robot', 'lying', 'speed.x', (page) => page.getByText('All settings in').click()],
-  ['/settings/rules', 'lying', 'From (deg)', (page) => page.getByText('How far each joint moves').click()],
+  ['/settings', 'lying', 'Appearance'],
+  ['/settings/maintenance', 'lying', 'No problems found'],
+  ['/settings/maintenance', 'mistake', '1 problem found'],
+  ['/settings/robot', 'mistake', 'Settings file error'],
+  ['/settings/robot', 'lying', 'speed.x', (page) => page.getByText('Settings file (read only)').click()],
+  ['/settings/safety', 'lying', 'From (deg)', (page) => page.getByText('Joint ranges').click()],
   ['/battery', 'lying', 'Page not found'],
-  ['/settings/sounds', 'lying', 'It lies down to sleep'],
-  ['/settings/update', 'lying', 'Version 0.4.2 is available'],
-  ['/settings/update', 'standing', 'The robot must lie with its motors off.', keepStanding],
-  ['/settings/password', 'lying', 'At least 15 characters'],
-  ['/settings/key', 'lying', 'Make new key...'],
-  ['/settings/computer', 'lying', 'Appearance'],
-  ['/settings/logs', 'lying', 'One file with the last 7 days'],
-  ['/settings/stop', 'lying', 'It is not an emergency stop.'],
-  ['/settings/level', 'lying', 'Set level'],
+  ['/settings/system', 'standing', 'Restart programs', keepStanding],
+  ['/settings/system', 'lying', 'Password of "Home"', (page) => page.getByRole('row', { name: 'Home' }).click()],
+  ['/settings/security', 'lying', 'Create new key...'],
   ['/', 'lying', 'Wrist turn', click('Temperatures')],
 ];
 VIEWS.forEach(([path, state, text, first], i) => {
@@ -176,9 +171,9 @@ test("the browser's Back goes through the screens", async ({ page, open }) => {
   const at = (name: string) => expect(page).toHaveTitle(new RegExp(`^${name} - `));
   const screens = ['Drive', 'Servos', 'Camera', 'Media', 'Lidar', 'Sensors', 'Computer', 'Logs', 'Settings'];
   for (const name of screens) await goTo(page, name);
-  await page.getByRole('button', { name: 'Safety rules' }).click();
+  await page.getByRole('tab', { name: 'Safety' }).click();
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'System check' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'This device', selected: true })).toBeVisible();
   for (const name of [...screens.slice(0, -1).reverse(), 'Home']) {
     await page.goBack();
     await at(name);
@@ -291,17 +286,13 @@ test('over a weak Wi-Fi the questions about the computer do not pile up', async 
   expect(most).toBe(1);
 });
 
-test('Sensors puts a text on the small display', async ({ page, open, server }) => {
+test('Sensors puts a text on the small display', async ({ page, open }) => {
   await open('/sensors', 'lying');
   await expect(page.getByText('0.0, -0.1, 9.8 m/s2').or(page.getByText('0.1, -0.1, 9.8 m/s2'))).toBeVisible();
-  await page.getByLabel('Text').fill('Hello');
-  await page.getByRole('button', { name: 'Show text' }).click();
-  await expect(page.locator('.toast')).toHaveText('The display shows it');
-  expect(server.displayed).toEqual(['Hello']);
 });
 
 test('dark, light and more contrast all keep text readable', async ({ page, open }) => {
-  await open('/settings/computer', 'lying');
+  await open('/settings/device', 'lying');
   for (const look of ['Dark', 'Light']) {
     await page.getByRole('button', { name: look, exact: true }).click();
     const [ink, ground] = await page.evaluate(() => {
@@ -317,8 +308,8 @@ test('dark, light and more contrast all keep text readable', async ({ page, open
     expect((Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05)).toBeGreaterThan(7);
     expect(ground < 0.2).toBe(look === 'Dark');
   }
-  await page.getByRole('switch', { name: 'More contrast' }).click();
-  await expect(page.getByRole('switch', { name: 'More contrast' })).toBeChecked();
+  await page.getByRole('switch', { name: 'Increase contrast' }).click();
+  await expect(page.getByRole('switch', { name: 'Increase contrast' })).toBeChecked();
 });
 
 test.describe('a robot with eight servos and nothing else', () => {
@@ -352,7 +343,7 @@ for (const parts of [['camera'], ['scan'], ['scan', 'camera']])
   });
 
 test('shows on a picture where the Stop button of the robot is', async ({ page, open, server }) => {
-  await open('/settings/stop', 'lying');
+  await open('/settings/safety', 'lying');
   const { outline, places } = server.robot.info;
   expect(places?.stop_button).toBeDefined();
   const body = await page.locator('.where .deck').boundingBox();
@@ -402,8 +393,8 @@ test('every screen has its own title and one main heading', async ({ page, open,
     ['/media', 'Media'],
     ['/logs', 'Logs'],
     ['/computer', 'Computer'],
-    ['/settings', 'System check'],
-    ['/settings/sounds', 'Sounds'],
+    ['/settings', 'Settings'],
+    ['/settings/safety', 'Safety', 'Settings'],
   ] as const) {
     await open(path, 'warm');
     await expect(page).toHaveTitle(`${title} - ${name} - Hexodus`);
@@ -449,6 +440,9 @@ test('an old address leads to the screen that took its place', async ({ page, op
     ['/limb/gripper', '/servos/gripper', 'Servo 24, gripper'],
     ['/faults', '/logs/faults', 'No active faults'],
     ['/log', '/logs/all', 'Download logs'],
+    ['/settings/update', '/settings/system', 'Check for updates'],
+    ['/settings/stop', '/settings/safety', 'About STOP'],
+    ['/settings/key', '/settings/security', 'Application keys'],
   ] as const) {
     await page.goto(server.url + from);
     await expect(page.getByRole('main').getByText(says).first()).toBeVisible();
@@ -588,7 +582,7 @@ test('every temperature has its color, on every screen and in every explanation'
   await open('/', 'warm');
   await expect(page.locator('.msg .temp')).toHaveText('71 C');
   await expect(page.locator('.msg .temp i')).toHaveCSS('background-color', 'rgb(213, 81, 104)');
-  const screens = ['/', '/servos', '/servos/gripper', '/logs/faults', '/logs/all', '/sensors', '/computer', '/settings/rules', '/settings/check', '/settings/servos', '/drive']; // prettier-ignore
+  const screens = ['/', '/servos', '/servos/gripper', '/logs/faults', '/logs/all', '/sensors', '/computer', '/settings/safety', '/settings/maintenance', '/drive']; // prettier-ignore
   for (const state of ['warm', 'hot'])
     for (const path of screens) {
       SCENARIOS[state]?.(server);

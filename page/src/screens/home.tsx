@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAsked } from '../ui/asked.ts';
 import { useApp } from '../ui/app.ts';
 import { NextStep } from '../ui/banner.tsx';
 import { BodyPicture } from '../ui/body.tsx';
@@ -9,7 +10,6 @@ import { temps } from '../ui/temp.tsx';
 import { PartsList } from '../ui/values.tsx';
 import { Open } from '../ui/buttons.tsx';
 import { api } from '../robot/api.ts';
-import { useAsked } from './settings.tsx';
 import './home.css';
 
 export const timeText = (at: number) => {
@@ -29,7 +29,7 @@ function FinishSetup() {
     <section className="block">
       <h2>Finish setup</h2>
       <p>Connect the robot to Wi-Fi, so it works without the cable.</p>
-      <Open look="main" to="/settings/network">
+      <Open look="main" to="/settings/system">
         Connect
       </Open>
     </section>
@@ -84,7 +84,7 @@ export function Home() {
             }
             to="/logs/faults"
           />
-          <LinkRow label="Safety rules" to="/settings/rules" />
+          <LinkRow label="Safety rules" to="/settings/safety" />
         </section>
         {history.log.length > 0 && (
           <section className="block">

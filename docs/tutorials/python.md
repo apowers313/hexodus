@@ -6,7 +6,7 @@ You need the simulator from the [first tutorial](simulator.md), running in a ter
 ## 1. Tell your programs where the robot is
 
 Open a second terminal and paste the three lines that begin with `export`. They hold the address and a key for programs. On a real
-robot the key comes from the page, under **Settings**.
+robot the key comes from the page, under **Settings**, **Security**.
 
 ## 2. Walk
 

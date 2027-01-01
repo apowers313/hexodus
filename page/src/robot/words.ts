@@ -200,7 +200,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       level,
       title,
       more,
-      link: '/settings/check',
+      link: '/settings/maintenance',
       view: 'View system check',
       parts: [],
       facts: [],

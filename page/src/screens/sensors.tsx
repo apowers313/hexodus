@@ -1,11 +1,9 @@
-// Everything the robot measures of itself, live, and the small display that shows a text.
-import { type ReactNode, useState } from 'react';
-import { api } from '../robot/api.ts';
+// Everything the robot measures of itself, live.
+import type { ReactNode } from 'react';
 import { bodyUnknown } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
-import { Button, LinkRow, Open } from '../ui/buttons.tsx';
+import { LinkRow, Open } from '../ui/buttons.tsx';
 import { otherSensors } from '../ui/screens.ts';
-import { said } from './settings.tsx';
 import { NONE, tiltWords, batteryText, signalNow, type Topic, useExplain } from '../ui/values.tsx';
 import './sensors.css';
 
@@ -79,52 +77,6 @@ export function Sensors() {
         </div>
         <Open to="/computer">Open Computer</Open>
       </section>
-      <Display />
     </div>
   ); // prettier-ignore
-}
-
-function Display() {
-  const { live } = useApp();
-  const [text, setText] = useState('');
-  const [wrong, setWrong] = useState('');
-  return (
-    <section className="job">
-      <h2 className="big">Display on the robot</h2>
-      <p id="display-rule">
-        Your text takes the place of name and address for one minute. Up to 18 letters, digits and signs, without
-        accents.
-      </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const plain = /^[ -~]+$/.test(text);
-          setWrong(plain ? '' : 'Use plain letters, digits and signs only.');
-          if (!plain) return;
-          api.display({ text, seconds: 60 }).then(
-            () => live.note('The display shows it'),
-            (error: unknown) => setWrong(said(error)),
-          );
-        }}
-      >
-        <label>
-          Text
-          <input
-            value={text}
-            maxLength={18}
-            aria-describedby="display-rule"
-            onChange={(e) => setText(e.target.value)}
-          />
-        </label>
-        {wrong && (
-          <p className="err" role="alert">
-            {wrong}
-          </p>
-        )}
-        <Button submit look="main">
-          Show text
-        </Button>
-      </form>
-    </section>
-  );
 }

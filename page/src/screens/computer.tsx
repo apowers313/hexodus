@@ -9,7 +9,7 @@ import { useApp, useFeed } from '../ui/app.ts';
 import { Mark } from '../ui/buttons.tsx';
 import { colorOf, COMPUTER_LIMIT, TempLine, temps } from '../ui/temp.tsx';
 import { scannerOf } from '../ui/pictures.tsx';
-import { said } from './settings.tsx';
+import { said } from '../ui/asked.ts';
 import './computer.css';
 
 const EVERY = 2; // seconds

@@ -34,7 +34,8 @@ function useDeck(keys: boolean) {
     (width = innerWidth, room = innerHeight - 64) => {
       const arm = kept('armJoysticks', DRIVING.armJoysticks) === 'show';
       const finger = matchMedia('(pointer: coarse)').matches;
-      return deckOf({ w: innerWidth, h: innerHeight, width, room, finger, keys, arm });
+      const text = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+      return deckOf({ w: innerWidth, h: innerHeight, width, room, finger, text, keys, arm });
     },
     [keys],
   );

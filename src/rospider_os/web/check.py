@@ -91,7 +91,7 @@ def guard_items(state: State, robot: RobotFile, joined: Joined) -> Iterator[Chec
 
 def _calibration(joined: Joined, robot: RobotFile, state: State | None) -> CheckItem:
     if settings.calibration_damaged():
-        fix = "The robot works without it. Set level again if you had done so, or delete calibration.toml."
+        fix = "The robot works without it. Calibrate the IMU again if you had done so, or delete calibration.toml."
         return _item("calibration", "Calibration", "The file is damaged and not in use.", "", fix)
     if wrong_entry := [m for m in settings.ignored(joined) if m.file == str(settings.calibration_path())]:
         fix = "The robot moves without this entry. Correct it or take it out, then restart the programs."

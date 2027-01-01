@@ -322,7 +322,7 @@ function useAbout(topic: Topic): About {
           ['Robot', info.name],
           ['In control', other(view)?.name ?? (state?.holder ? nameOf(state.holder) : 'Nobody')],
         ],
-        to: '/settings/check',
+        to: '/settings/maintenance',
         name: 'System check',
       };
     }

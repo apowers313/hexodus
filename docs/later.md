@@ -55,7 +55,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 - A gap of half a second in the connection halts a robot that stands up; the next press on **Stand up** goes on. The guard could finish by itself, because it plays a stored list. But a person whose page is lost could not stop it for up to 3 s, and now the robot is still after 0.5 s.
 - After **Clear stop** the page asks for the whole robot again. If the motors of one part had been turned off on purpose, that switches them on again. Found by reading; not run.
-- Larger text set in the browser changes nothing, because every size in `page/src/style.css` and `page/src/controls.css` is in px. Larger text means zoom (Ctrl and +) until then. Sizes in rem alone are not enough: the heights of bar, buttons and pictures are fixed too, and have to grow with the text.
 
 ## Networks
 
@@ -66,7 +65,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Try the automatic build. The workflow files exist and have never run.
 - Before the first release: start the release workflow by hand on a branch. It signs as a trial. The robot's rule must refuse that signature, and accept it with a test rule that names the branch; the same from a second repository. Keep both small signatures with their lists as test files. In the settings at GitHub: only the maintainer makes, moves or deletes `v*` tags; immutable releases on.
 - On the robot: a check with `gh`, its time and memory, and one with a wrong clock. Tried on a PC only.
-- **Settings**, **Update**, with the new look of the page: commit and run as links, "(not signed)" on **Go back**, a small "Not signed" beside the version in the top bar, and where the system is from.
+- **Settings**, **System**, with the new look of the page: commit and run as links, "(not signed)" on **Go back**, a small "Not signed" beside the version in the top bar, and where the system is from.
 - Compare the checksum of the pinned `gh` in `host/get-gh` with a newer one now and then: the robot's check is only as good as this program.
 - Build the whole system with kernel and graphics driver there too, not only the release with our programs. Sign it the same way, and let `put-on-spare` refuse one without a signature unless the administrator insists.
 - Two reasons for a stop have misleading names: `stop_button` means Stop on a page, though the robot file calls the button on the robot so, and `button_k1` is the name of one board's button. New words for both, such as `page_stop` and `robot_button`; give `stop_button` no other meaning. The cheapest time is before the first release.
@@ -103,7 +102,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - A stop to hold in the hand that needs no network: every button of the wireless gamepad stops, none drives. Try first, on a stand, whether the control board itself reacts to the gamepad.
 - Build a release for the Jetson on another computer or at GitHub, so that the robot need not run for it.
 - Build only our own programs anew for a quick trial, without the packages of Ubuntu.
-- **Media** renews its list by itself when another page or a program has added a picture.
 - More meters, each left out for a reason:
   - Memory that the GPU uses: only the administrator may read it, and it is part of the computer's memory.
   - Wear of the memory card: these cards do not tell it. The page shows how much is written instead.

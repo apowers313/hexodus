@@ -2,12 +2,14 @@
 export interface Look {
   theme: 'auto' | 'light' | 'dark';
   contrast: boolean;
+  text: 'normal' | 'large';
 }
 export function look(): Look {
   const theme = localStorage.getItem('theme');
   return {
     theme: theme === 'light' || theme === 'dark' ? theme : 'auto',
     contrast: localStorage.getItem('contrast') === 'on',
+    text: localStorage.getItem('text') === 'large' ? 'large' : 'normal',
   };
 }
 /** What this computer chose of a few; the first one is how it is delivered. */
@@ -19,12 +21,17 @@ export const DRIVING = {
   walkJoystick: ['left', 'right'],
   armJoysticks: ['show', 'hide'],
 } as const;
-export function setLook({ theme, contrast }: Look) {
+export function setLook({ theme, contrast, text }: Look) {
   localStorage.setItem('theme', theme);
   localStorage.setItem('contrast', contrast ? 'on' : 'off');
+  localStorage.setItem('text', text);
   showLook();
 }
 export function showLook() {
-  const { theme, contrast } = look();
+  const { theme, contrast, text } = look();
   document.documentElement.dataset.look = contrast ? 'contrast' : theme;
+  document.documentElement.dataset.text = text;
 }
+/** Whether the screen stays awake while this browser is in control. */
+export const awakeOn = () => localStorage.getItem('awake') !== 'off';
+export const setAwake = (on: boolean) => localStorage.setItem('awake', on ? 'on' : 'off');

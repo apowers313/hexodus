@@ -74,7 +74,7 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `idle` | The client in control gave no command for 5 minutes. |
 | `taken_over` | A page took control. |
 | `lay_down` | The robot has lain down. |
-| `new_key` | A new program key was made. |
+| `new_key` | The key or password with which it had signed in was changed or deleted. |
 | `permission_ended` | The permission for the assistant ended. |
 | `robot_restarted` | The safety program restarted. |
 | `released` | The client gave control back. |

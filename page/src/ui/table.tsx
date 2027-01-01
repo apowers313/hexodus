@@ -24,10 +24,12 @@ interface TableProps<Row> {
   keyOf: (row: Row) => string;
   /** the whole row is pressed */
   pick?: (row: Row) => void;
+  /** cannot be pressed, and a cell of it says why */
+  dim?: (row: Row) => boolean;
   /** the key of the row that was pressed */
   chosen?: string;
 }
-export function Table<Row extends object>({ label, columns, rows, keyOf, pick, chosen }: TableProps<Row>) {
+export function Table<Row extends object>({ label, columns, rows, keyOf, pick: press, dim, chosen }: TableProps<Row>) {
   return (
     <div className="tbl">
       <table className="t" aria-label={label}>
@@ -51,10 +53,12 @@ export function Table<Row extends object>({ label, columns, rows, keyOf, pick, c
                 </tr>
               );
             const key = keyOf(row);
+            const dimmed = dim?.(row) === true;
+            const pick = dimmed ? undefined : press;
             return (
               <tr
                 key={key}
-                className={pick && 'press'}
+                className={dimmed ? 'dim' : pick && 'press'}
                 aria-current={pick && key === chosen ? 'true' : undefined}
                 onClick={pick && (() => pick(row))}
               >
