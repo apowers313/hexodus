@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, hide, hold, holdMouse, tap, test } from './setup.ts';
+import { expect, glass, hide, hold, holdMouse, middle, tap, test } from './setup.ts';
 
 const rows = (page: Page) => page.locator('.two24 tbody tr');
 const names = (page: Page) => page.locator('.two24 tbody th').allTextContents();
@@ -76,6 +76,26 @@ test('a hold acts after a second, not before; it goes on when the button moves a
   await page.locator('.hold').evaluate((el) => (el.style.marginTop = '90px'));
   await expect.poll(() => server.selfCheck.running).toBe(true);
   await page.mouse.up();
+});
+test.describe('with a finger', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'the test tool puts no finger on the other browsers');
+  test.use({ hasTouch: true });
+  test('a hold ends when the finger slides off, and acts when it stays', async ({ page, open, server }) => {
+    await open('/settings/maintenance', 'lying');
+    const finger = await glass(page);
+    const [x, y] = await middle(page, 'Hold to start');
+    await finger.down(1, [x, y]);
+    await expect(page.locator('.hold')).toHaveClass(/holding/);
+    await finger.move(1, [x, y - 60]);
+    await expect(page.locator('.hold')).not.toHaveClass(/holding/);
+    await page.waitForTimeout(1300);
+    expect(server.selfCheck.running).toBe(false);
+    await finger.lift(1);
+    await finger.down(1, [x, y]);
+    await finger.move(1, [x + 6, y + 2]);
+    await expect.poll(() => server.selfCheck.running).toBe(true);
+    await finger.lift(1);
+  });
 });
 test('while the robot is stopped the button stays, dimmed, and says why', async ({ page, open, server }) => {
   await open('/settings/maintenance', 'stopped');

@@ -183,3 +183,42 @@ export async function plays(page: Page, least: number) {
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(least);
   expect(await video.evaluate((v: HTMLVideoElement) => v.error)).toBeNull();
 }
+export type Point = [x: number, y: number];
+/** Fingers by their numbers, as the browser itself gets them from the glass: in Chromium only. */
+export async function glass(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const on = new Map<number, Point>();
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', points: Iterable<[number, Point]>) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...points].map(([id, [x, y]]) => ({ id, x, y })) });
+  const lift = async (id: number) => {
+    const at = on.get(id);
+    on.delete(id);
+    if (at) await send('touchEnd', on.size ? [[id, at]] : []); // the finger that goes; an empty list lifts them all
+  };
+  const down = async (id: number, at: Point) => {
+    on.set(id, at);
+    await send('touchStart', on);
+  };
+  return {
+    down,
+    lift,
+    /** As a thumb goes, in short steps: after one jump the browser still takes the taps of the other fingers for new ones. */
+    move: async (id: number, at: Point) => {
+      const from = on.get(id) ?? at;
+      const steps = Math.ceil(Math.hypot(at[0] - from[0], at[1] - from[1]) / 5) || 1;
+      for (let n = 1; n <= steps; n++) {
+        on.set(id, [from[0] + ((at[0] - from[0]) * n) / steps, from[1] + ((at[1] - from[1]) * n) / steps]);
+        await send('touchMove', on);
+      }
+    },
+    tap: async (id: number, at: Point) => {
+      await down(id, at);
+      await lift(id);
+    },
+    /** the browser takes them all, as for a gesture of its own */
+    cancel: async () => {
+      on.clear();
+      await send('touchCancel', []);
+    },
+  };
+}

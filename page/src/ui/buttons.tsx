@@ -109,7 +109,11 @@ export function Hold({
         }, 1000);
       }}
       onPointerMove={(e) => {
-        if (pointerOf(e) === by.current) at.current = [e.clientX, e.clientY];
+        if (pointerOf(e) !== by.current) return;
+        const moved = e.clientX !== at.current[0] || e.clientY !== at.current[1];
+        at.current = [e.clientX, e.clientY];
+        // a finger keeps its button wherever it slides, so no leaving is told of it
+        if (moved && !e.currentTarget.contains(document.elementFromPoint(e.clientX, e.clientY))) end();
       }}
       onPointerLeave={(e) => {
         if (pointerOf(e) !== by.current) return;

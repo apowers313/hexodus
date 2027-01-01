@@ -3,42 +3,8 @@ import type { Locator, Page } from '@playwright/test';
 import { Block } from '../fake/block.ts';
 import type { FakeServer } from '../fake/server.ts';
 import { poseNow } from '../src/robot/moves.ts';
-import { expect, hide, keepStanding, middle, test, clearable } from './setup.ts';
+import { clearable, expect, glass, hide, keepStanding, middle, type Point, test } from './setup.ts';
 
-type Point = [x: number, y: number];
-/** Fingers by their numbers, as the browser itself gets them from the glass. */
-async function glass(page: Page) {
-  const cdp = await page.context().newCDPSession(page);
-  const on = new Map<number, Point>();
-  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', points: Iterable<[number, Point]>) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...points].map(([id, [x, y]]) => ({ id, x, y })) });
-  const lift = async (id: number) => {
-    const at = on.get(id);
-    on.delete(id);
-    if (at) await send('touchEnd', on.size ? [[id, at]] : []); // the finger that goes; an empty list lifts them all
-  };
-  const down = async (id: number, at: Point) => {
-    on.set(id, at);
-    await send('touchStart', on);
-  };
-  return {
-    down,
-    lift,
-    move: async (id: number, at: Point) => {
-      on.set(id, at);
-      await send('touchMove', on);
-    },
-    tap: async (id: number, at: Point) => {
-      await down(id, at);
-      await lift(id);
-    },
-    /** the browser takes them all, as for a gesture of its own */
-    cancel: async () => {
-      on.clear();
-      await send('touchCancel', []);
-    },
-  };
-}
 interface Wish {
   velocity?: number[];
   pose?: unknown;
