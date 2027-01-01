@@ -2,10 +2,10 @@
 
     tools/dev python tools/move_into_library.py [FOLDER]
 
-FOLDER is a working tree without uncommitted changes, by default this one. For a branch that began before the move: merge
-first, then run this on the result and commit, for the imports that the branch had added. Not before the merge: the
-library has changed the same lines since, and then nearly every file is in conflict. It may be run again at any time. It
-goes when no branch from before the move is open any more.
+FOLDER is a working tree without uncommitted changes, by default this one. For a branch that began before the move:
+first merge, then run this on the result and commit, for the imports that the branch had added. Not before the merge:
+the library has changed the same lines since, and then nearly every file is in conflict. It may be run again at any
+time. It goes when no branch from before the move is open any more.
 """
 
 import hashlib

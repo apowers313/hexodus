@@ -47,7 +47,7 @@ constexpr double kMotionGone = 0.025;   // s; the board sends motion data every 
 constexpr double kMotionLate = 0.015;   // s; of 192,798 samples on a robot none came more than 0.0145 s after the last
 constexpr double kAnswerWithin = 0.02;  // s; the driver gives up a question before that
 constexpr int kMessagesPerRound = 20;
-constexpr double kMissedRounds = 60;  // for so many at most a client's messages count after a pause
+constexpr double kMissedRounds = 60;      // for so many at most a client's messages count after a pause
 constexpr std::size_t kConnections = 16;  // for each socket
 
 Party guard_itself() { return {"guard", "guard"}; }
