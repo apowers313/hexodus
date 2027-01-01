@@ -115,7 +115,7 @@ test('a panel goes to the other corner by its arrow or by its title, and the oth
   await open('/', 'lying');
   const corner = async (of: ReturnType<typeof map>, is: 'l' | 'r') => {
     await expect(of).toHaveAttribute('data-corner', is);
-    expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+    await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   };
   await corner(map(page), 'l');
   await press(page, 'Move map to the right');

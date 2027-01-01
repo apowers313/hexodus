@@ -215,6 +215,21 @@ describe('what goes by itself', () => {
       await rests();
     }
   });
+  it('comes to the position also when messages wait a moment and then arrive together, whenever that is', async () => {
+    const { info } = line.robot;
+    const arm = Object.entries(info.poses['straight_up'] ?? {});
+    for (let after = 50; after < 2500; after += 50) {
+      line.robot.poseNow('look_ahead');
+      await pass(500);
+      c.go(goPose('straight_up'));
+      await pass(after);
+      line.gap(300);
+      await pass(6000);
+      expect(note(), `after ${after} ms`).toBeUndefined(); // the page did not end it
+      for (const [joint, to] of arm)
+        expect(Math.abs(at(joint) - to), `${joint}, after ${after} ms`).toBeLessThan(DEG / 2);
+    }
+  });
   it('is canceled by the same press later, and not by a double click', async () => {
     c.go(goPose('straight_up'));
     await pass(200);

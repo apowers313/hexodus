@@ -29,8 +29,26 @@ const go = (page: Page, id: string) => page.locator(`.dash [data-go="${id}"], .a
 const act = (page: Page, id: string) => page.locator(`[data-act="${id}"]`);
 const at = ({ robot }: FakeServer, joint: string) => robot.measured[robot.index(joint)] ?? 0;
 const pose = ({ robot }: FakeServer) => poseNow(robot.info, robot.state());
-const arrives = async (page: Page, server: FakeServer, name: string) => {
-  await expect.poll(() => pose(server)).toBe(name);
+/** What the page says when it ended or refused a motion because the connection, or a busy computer, was silent. */
+const paused = (page: Page) => page.locator('.toast').filter({ hasText: /Press again|No connection|too slow|busy/ });
+/** Presses, and again only when the page says that it was paused, as a person does. */
+const press = async (
+  page: Page,
+  { robot }: FakeServer,
+  how: () => Promise<void>,
+  done: () => boolean,
+  message: string,
+) => {
+  await how();
+  const over = async () => {
+    const again = !done() && (await paused(page).count()) > 0 && !['moving', 'settling'].includes(robot.status);
+    if (again && (await page.locator('.going').count()) === 0) await how();
+    return done();
+  };
+  await expect.poll(over, { message }).toBe(true);
+};
+const arrives = async (page: Page, server: FakeServer, name: string, how: () => Promise<void>) => {
+  await press(page, server, how, () => pose(server) === name, name);
   await expect(page.locator('.going')).toHaveCount(0);
   await rests(server);
 };
@@ -46,7 +64,8 @@ const drive = async (page: Page, open: (path: string, state: string) => Promise<
   await keepStanding(page);
 };
 test.describe('on Home', () => {
-  test.beforeEach(async ({ page, open }) => {
+  test.beforeEach(async ({ page, open, server }) => {
+    server.robot.limp_at = 2; // no test here is about gaps: a browser that pauses for a moment ends no motion
     await drive(page, open);
   });
 
@@ -62,16 +81,15 @@ test.describe('on Home', () => {
 
   test('a short press of each key moves its own part its own way, and then all rests', async ({ page, server }) => {
     const wishes = listen(server);
-    server.robot.limp_at = 2; // a busy computer, whose browser pauses for a moment, does not end control
     for (const [id, { key, axis, way }] of Object.entries(ACTS)) {
       wishes.length = 0;
-      // the page may refuse a press while the connection was silent for a moment; then it says so, and it is pressed again
-      const refused = page.locator('.toast').filter({ hasText: /No connection|too slow|busy/ });
-      while (!wishes.some(moves)) {
-        await expect(refused).toHaveCount(0);
-        await page.keyboard.press(key, { delay: 60 });
-        await expect.poll(async () => wishes.some(moves) || (await refused.count()) > 0, { message: id }).toBe(true);
-      }
+      await press(
+        page,
+        server,
+        () => page.keyboard.press(key, { delay: 60 }),
+        () => wishes.some(moves),
+        id,
+      );
       await expect(act(page, id), id).not.toHaveClass(/pressed/);
       await rests(server);
       const asked = wishes.filter(moves);
@@ -120,16 +138,18 @@ test.describe('on Home', () => {
   }) => {
     const { info } = server.robot;
     for (const name of Object.keys(info.poses).reverse()) {
-      await go(page, `go-${name}`).click();
-      await expect(go(page, `go-${name}`)).toHaveText(/Cancel/);
-      await arrives(page, server, name);
+      await arrives(page, server, name, async () => {
+        await go(page, `go-${name}`).click();
+        await expect(go(page, `go-${name}`).filter({ hasText: 'Cancel' }).or(paused(page)).first()).toBeVisible();
+      });
     }
     for (const name of Object.keys(info.poses)) {
       const digit = digitOf(info, name);
-      await page.keyboard.down('Shift');
-      await page.keyboard.press({ '-': 'Minus', '=': 'Equal' }[digit] ?? `Digit${digit}`);
-      await page.keyboard.up('Shift');
-      await arrives(page, server, name);
+      await arrives(page, server, name, async () => {
+        await page.keyboard.down('Shift');
+        await page.keyboard.press({ '-': 'Minus', '=': 'Equal' }[digit] ?? `Digit${digit}`);
+        await page.keyboard.up('Shift');
+      });
     }
   });
 
@@ -345,8 +365,7 @@ test.describe('on Home', () => {
       await page.keyboard.down(height);
       await expect(act(page, height === 'f' ? 'body-down' : 'body-up')).toHaveAttribute('aria-disabled', 'true');
       await page.keyboard.up(height);
-      await go(page, 'go-straight_up').click();
-      await arrives(page, server, 'straight_up');
+      await arrives(page, server, 'straight_up', () => go(page, 'go-straight_up').click());
       await expect(note).toContainText('Path ahead not in view');
       await note.locator('[data-go]').click();
       await expect(note).toHaveCount(0);

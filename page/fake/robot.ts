@@ -124,7 +124,7 @@ export class FakeRobot {
   private play: { frames: Keyframe[]; from: (number | null)[]; at: number; done: () => void } | undefined;
   private settleUntil = 0;
   private stopAfter: (() => void) | undefined;
-  private nobodySince = 0;
+  nobodySince = 0;
   private levelSince = 0;
   private armed = false;
   /** what was asked for when the page wanted to turn motors off, and how things stood then */

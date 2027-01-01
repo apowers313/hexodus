@@ -5,14 +5,14 @@ import { expect, goTo, keepStanding, slide, test } from './setup.ts';
 test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await open('/', 'lying', { first: true });
   await expect(page.getByLabel('Password')).toBeFocused();
-  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: true })).toEqual([]);
+  await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: true })).toEqual([]);
   await page.getByLabel('Password').fill('not this one at all');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('alert')).toContainText('Wrong password');
   await page.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Before first use' })).toBeVisible();
-  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   server.robot.latch({ kind: 'button', name: 'K1' }, 'button_k1');
   await expect(page.locator('.bar')).toContainText('Stopped');
   await expect(page.getByText('Press STOP now to try it.')).toBeVisible(); // nobody pressed it here
@@ -219,7 +219,7 @@ test('says where the operating system is from', async ({ page, open, server }) =
   await expect(box).toContainText(
     'Operating system fromSigned. Built by GitHub from apowers313/hexodus, commit 5f7a98c, 2027-01-14',
   );
-  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   // one that its owner made from a folder has no version
   server.update = { ...server.update, system: { origin: { signed: false, by: 'owner@laptop', time } } };
   await expect(box).toContainText('Operating system fromUnsigned. Installed by owner@laptop, 2027-01-14');
@@ -237,7 +237,7 @@ test('forgets a known Wi-Fi after one question; what follows is asked in the wor
   const yes = () => ask.getByRole('button', { name: 'Forget' }).click({ delay: 600 });
   const forget = (name: string) => wifi.getByRole('button', { name: `Forget ${name}...` });
   await expect(wifi.getByRole('button', { name: /^Forget/ })).toHaveCount(3);
-  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
 
   await forget('Workshop').click();
   await expect(ask).toContainText('To join it again, you need its password.');
@@ -282,7 +282,7 @@ test('signs out only when the robot has answered, and says what it could not do'
   await out.click();
   await expect(signIn).toBeVisible();
   await expect(page.getByRole('alert')).toContainText("the robot couldn't save that: its SD card may be full");
-  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: true })).toEqual([]);
+  await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: true })).toEqual([]);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
   await expect(out).toBeVisible();
@@ -335,7 +335,7 @@ test('makes, replaces and deletes an application key, and shows each new one onc
   const shown = page.getByRole('dialog', { name: 'Application key: Gait test' });
   await expect(shown.getByLabel('Key')).toHaveValue(/^.{20,}$/);
   await expect(shown.getByRole('button', { name: 'Copy' })).toBeVisible();
-  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   await page.mouse.click(20, 400); // beside it: the key would be lost
   await expect(shown).toContainText('Shown once.');
   await page.locator('#stop').click(); // STOP is never covered

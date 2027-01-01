@@ -77,8 +77,15 @@ export const test = base.extend<Place & Options>({
           },
           [server.robot.info.name, { controls, ...stored }] as const,
         );
-      await page.goto(server.url + path);
-      if (!first) await expect(page.locator('.bar .item').filter({ visible: true }).first()).toBeVisible();
+      // the robot lies down when nobody is there for a while: that begins when the page is open, however slowly a browser starts
+      const { robot } = server;
+      const hold = setInterval(() => (robot.nobodySince = robot.now), 50);
+      try {
+        await page.goto(server.url + path);
+        if (!first) await expect(page.locator('.bar .item').filter({ visible: true }).first()).toBeVisible();
+      } finally {
+        clearInterval(hold);
+      }
     });
     expect(wrong).toEqual([]);
   },

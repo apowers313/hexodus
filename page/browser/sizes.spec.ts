@@ -30,7 +30,7 @@ test.describe('with a finger', () => {
       for (const [width, height] of [[390, 844], [844, 390], [1024, 768]] as const) {
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(150);
-        expect.soft(await page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), `${width} x ${height}`).toEqual([]);
+        await expect.configure({ soft: true }).poll(() => page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), `${width} x ${height}`).toEqual([]);
       }
     }); // prettier-ignore
 });
@@ -121,7 +121,7 @@ test('larger text set in the browser makes the text larger, and the heights grow
     await page.evaluate(() => (document.documentElement.style.fontSize = '32px')); // what a browser does for a reader who chose twice the usual size
     await page.waitForTimeout(200);
     if (path === '/settings/device') expect(await all()).toEqual(before.map((v) => v * 2));
-    expect.soft(await page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), path).toEqual([]);
+    await expect.configure({ soft: true }).poll(() => page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), path).toEqual([]);
   } // prettier-ignore
 });
 test('Text size Large makes every text larger', async ({ page, open }) => {
@@ -134,6 +134,9 @@ test('Text size Large makes every text larger', async ({ page, open }) => {
     await open(path, state);
     await page.waitForTimeout(200);
     expect(await page.locator('body').evaluate((e) => getComputedStyle(e).fontSize)).toBe('16px');
-    expect.soft(await page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), path).toEqual([]);
+    await expect
+      .configure({ soft: true })
+      .poll(() => page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), path)
+      .toEqual([]);
   }
 });

@@ -95,7 +95,7 @@ test('a short note stands between the panels, away from every button', async ({ 
   await open('/', 'stopped');
   await page.locator('.msg').getByRole('button', { name: 'Clear stop' }).click();
   await expect(page.locator('.toast')).toHaveText('Stop cleared');
-  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   await page.keyboard.press('Escape');
   await expect.poll(() => server.robot.status).toBe('stopped');
   await expect(page.getByText('Stop cleared', { exact: true }).and(page.locator('.toast'))).toHaveCount(0);

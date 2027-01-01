@@ -9,8 +9,7 @@ test('checks the servos: every one stands there from the start, with one of four
   open,
   server,
 }) => {
-  const noFaults = async () =>
-    expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  const noFaults = () => expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   const box = page.getByRole('region', { name: 'Check servos' });
   await open('/settings/maintenance', 'lying');
   await expect(box).toContainText('40 cm free around and above it');
@@ -60,7 +59,7 @@ test('says what the robot set by itself, and takes it back', async ({ page, open
   await expect(page.getByText(note)).toBeVisible();
   const row = rows(page).filter({ hasText: 'Left middle knee' });
   await expect(row.getByRole('cell')).toHaveText(['PassedSet by itself: 7 degrees.', '-85 to 116']); // each fact once
-  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   await page.getByRole('button', { name: 'Undo...' }).click();
   await expect(page.getByRole('dialog')).toContainText('The programs restart.');
   await page.getByRole('dialog').getByRole('button', { name: 'Undo' }).click({ delay: 600 });
@@ -84,7 +83,7 @@ test('says at a servo that was exchanged why it is not checked', async ({ page, 
   await expect(rows(page).filter({ hasText: 'Not checked' })).toHaveCount(24);
   // the others have nothing more to say
   await expect(rows(page).filter({ hasText: text })).toHaveText(/^Left middle kneeNot checked\s*It was exchanged/);
-  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
 });
 test('says that it rests, and that it waits for this tab', async ({ page, open, server }) => {
   const running = { ...server.selfCheck, servos: server.servos(), running: true };

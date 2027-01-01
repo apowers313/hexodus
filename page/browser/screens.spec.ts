@@ -117,8 +117,9 @@ VIEWS.forEach(([path, state, text, first], i) => {
     ] as const) {
       if (width !== 1440) await page.setViewportSize({ width, height });
       await page.waitForTimeout(150);
-      expect
-        .soft(await page.evaluate(faultsOfLayout, { zoomed: width === 360, signIn: false }), `at ${width} x ${height}`)
+      await expect
+        .configure({ soft: true })
+        .poll(() => page.evaluate(faultsOfLayout, { zoomed: width === 360, signIn: false }), `at ${width} x ${height}`)
         .toEqual([]);
     }
     await page.mouse.up();
@@ -352,10 +353,10 @@ test.describe('a robot with eight servos and nothing else', () => {
     expect(names).toEqual(['Home', 'Servos', 'Sensors', 'Logs', expect.stringMatching(/^Settings/)]);
     await expect(page.locator('.bar .bt')).toHaveCount(0);
     await keepStanding(page);
-    expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+    await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
     await goTo(page, 'Servos');
     await expect(page.getByRole('button', { name: /^Back right lift/ })).toBeVisible();
-    expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+    await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
     await page.goto(new URL('/drive', page.url()).href);
     await expect(page).toHaveURL(/\/$/); // an old address
   });
@@ -369,7 +370,7 @@ for (const parts of [['camera'], ['scan'], ['scan', 'camera']])
     await expect(page.getByRole('region', { name: 'Robot model' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Lidar map' })).toHaveCount(parts.includes('scan') ? 0 : 1);
     await expect(page.getByRole('button', { name: 'Take photo' })).toHaveCount(parts.includes('camera') ? 0 : 1);
-    expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+    await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   });
 
 test('shows on a picture where the Stop button of the robot is', async ({ page, open, server }) => {

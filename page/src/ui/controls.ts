@@ -940,14 +940,14 @@ export class Controls {
         one(name, between(by, [-1, 1]) * dt * (opens ? GRIP_RATE * Math.sign(opens[1] - opens[0]) : TURN[speed]));
         if (hand && !opens) this.wantF = chain(hand, q).f;
       }
-    if (way) q = this.along(way, q, dt);
+    if (way) q = this.along(way, q, at, dt);
     q = this.notFarAhead(q, before, at, dt, now);
     if (grip && this.grip) q = this.jaws(grip, this.grip, q, at, dt, now);
     this.arm = q;
     const sent = Object.keys(q).filter((n) => q[n] !== before[n] || q[n] !== at[n] || (n === this.grip ? grip : way));
     return sent.length ? Object.fromEntries(sent.map((n) => [n, q[n] ?? 0])) : undefined;
   }
-  private along(way: Going, q: Angles, dt: number): Angles {
+  private along(way: Going, q: Angles, at: Angles, dt: number): Angles {
     const [to] = way.way;
     if (!to) return q;
     const far = Math.max(1e-9, ...this.joints.map((n) => Math.abs((to[n] ?? 0) - (q[n] ?? 0))));
@@ -962,7 +962,12 @@ export class Controls {
     }
     if (k === 1) {
       if (way.way.length > 1) way.way.shift();
-      else if (poseNow(this.info, this.state) === way.id.slice(3) || ++way.late > 20) {
+      // It ends when the robot says that it is there, and was last told to be. Close to it is not enough: the arm stops
+      // where it is, and a wish that was held back (notFarAhead) may still be on its way.
+      else if (
+        (far < 1e-6 && this.joints.every((n) => Math.abs((to[n] ?? 0) - (at[n] ?? 0)) < DEG / 2)) ||
+        ++way.late > 20
+      ) {
         this.going.delete('arm');
         if (this.hand) this.wantF = chain(this.hand, next).f;
       }
