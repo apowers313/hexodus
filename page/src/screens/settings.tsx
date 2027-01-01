@@ -465,6 +465,7 @@ function RobotSettings() {
         <BatteryWarning now={info.battery.warning} next={report.battery_warning} saved={again} />
       )}
       <LieDownAfter />
+      <Display />
       <details>
         <summary>All settings in the robot's settings file</summary>
         <p>They are changed in the file /etc/rospider/robot.toml on the robot. Restart the programs after a change.</p>
@@ -498,6 +499,48 @@ function RobotSettings() {
           />
         )}
       </details>
+    </>
+  );
+}
+
+function Display() {
+  const { live } = useApp();
+  const [text, setText] = useState('');
+  const [wrong, setWrong] = useState('');
+  return (
+    <>
+      <h2>Robot display</h2>
+      <p id="display-rule">Shown for 1 minute in place of the name and address. Up to 18 ASCII characters.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const plain = /^[ -~]+$/.test(text);
+          setWrong(plain ? '' : 'Use ASCII characters only.');
+          if (!plain) return;
+          api.display({ text, seconds: 60 }).then(
+            () => live.note('Sent to the display'),
+            (error: unknown) => setWrong(said(error)),
+          );
+        }}
+      >
+        <label>
+          Text
+          <input
+            value={text}
+            maxLength={18}
+            aria-describedby="display-rule"
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
+        {wrong && (
+          <p className="err" role="alert">
+            {wrong}
+          </p>
+        )}
+        <Button submit look="main">
+          Show text
+        </Button>
+      </form>
     </>
   );
 }

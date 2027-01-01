@@ -25,15 +25,14 @@ export function entries(info: RobotInfo): Entry[] {
     camera && { name: 'Media', to: '/media', sub: true },
     scanner && { name: scanner.title, to: '/lidar', parts: [scanner.name] },
     { name: 'Sensors', to: '/sensors', parts: ['battery', 'tilt', ...otherSensors(info).map((s) => s.name)] },
-    { name: 'Computer', to: '/computer', sub: true },
     { name: 'Logs', to: '/logs' },
     { name: 'Settings', to: '/settings' },
   ];
   return list.filter((e) => e !== false && e !== undefined);
 }
-/** The entry that an address belongs to. */
+/** The entry that an address belongs to. Computer is a section of Sensors with an address of its own. */
 export const entryOf = (info: RobotInfo, path: string) =>
-  entries(info).find((e) => e.to === `/${path.split('/')[1] ?? ''}`);
+  entries(info).find((e) => e.to === `/${path.split('/')[1] ?? ''}`.replace('/computer', '/sensors'));
 /** The two tabs that stand in the place of a screen's title; none where a screen has one part. */
 export function tabsOf(info: RobotInfo, path: string): Entry[] {
   const list = entries(info);

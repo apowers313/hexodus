@@ -662,9 +662,9 @@ that people do not learn to ignore the place. It shows one thing, the highest of
 
 - **Home is the robot.** From Home every part is one click away, on the drawing or in the list.
   From a part, its related objects are one click away as rows.
-- **Fixed entries**, in this order: Home, Drive, Servos, Camera, Media, Lidar, Sensors, Computer, Logs, Settings. What the
-  robot does not have has no entry. Media and Computer are indented: they share a screen with the entry above them, and
-  each half has its own entry, its own address, and a tab in the place of the title.
+- **Fixed entries**, in this order: Home, Drive, Servos, Camera, Media, Lidar, Sensors, Logs, Settings. What the
+  robot does not have has no entry. Media is indented: it shares a screen with Camera, and
+  each half has its own entry, its own address, and a tab in the place of the title. Computer is a section of Sensors (9.16).
 - **"Menu" opens the list.** On a window of 1000 pixels or more it stands as a column at the left, except on Home, which
   needs the whole width; "Menu" hides and shows it, and the browser remembers that. Everywhere else it lies over the
   screen, under the bar and the line, and goes away with a choice, a click beside it, Esc, or "Menu" again. STOP and "Clear stop" stay free. In a low window it has two columns, so that all entries are in sight.
@@ -1289,34 +1289,33 @@ nervous double click does nothing. Section 11.3 has every text.
   checks all servos first; if one fails, the robot stays stopped.
 - Every stop says where it came from, unless it was this page.
 
-### 9.16 The robot's computer
+### 9.16 Sensors, with the robot's computer
 
-Purpose: see at a glance whether the computer is well, and find out which part is not. Opened from Computer on Home and
-from the menu; it is the second tab of Sensors. It is not a setting, so Settings does not list it: "This computer" there is the person's own.
+One screen. Purpose: what the robot measures of itself, whether its computer is well, and which part of it is not.
 
 ```
------------------------------------------------------------------
- Computer
- Jetson Nano
- [Processor 34%]  [Memory 48%]  [GPU 12%]  [Temperature 61 C]
-  line, bar        line, bar     line, bar  line, bar
- v More, for finding a fault
-   Computer         each core, clocks, places of heat, running for
-   Power            supply of the computer, lowest battery voltage
-   Card             space in use, writing now
-   Network          data, connections lost
-   Sensors          rate and age of each, USB connected again
-   Safety program   missed rounds, missed plans, lost answers, by servo
-   Programs         processor, memory, restarts of each
------------------------------------------------------------------
+---------------------------------------------------------------------------------------------
+ Sensors                                                     (narrow window: Computer v)
+---------------------------------------------------------------------------------------------
+ Battery      Charge, Voltage, Lowest   | Computer   Jetson Nano
+ IMU tilt     Forward, Right            | [CPU 34%] [Memory 48%] [GPU 12%] [Temperature CPU 61 C]
+ IMU motion   X, Y, Z                   |  bar and line; of the temperature its scale and its line
+ Sensor data  Rate, Last reading        | CPU        each core        Temperature by zone
+ Gamepad                                | Programs   CPU, memory      Safety program   counters
+                                        | System, Power               Network, Storage
+---------------------------------------------------------------------------------------------
 ```
 
-- Four meters for everybody. The rest opens with one click. The lidar is asked only from then on.
-- What is odd says so in words with the sign for caution: "Slowed down", "Almost full", "Too hot", "Silent", "Restarted".
-- Each meter is a button. Its explanation says what it is, what is normal, and where the number comes from.
-- A line shows the last 5 minutes where a change over time matters. It exists only as long as the page was open.
-- A meter that this computer cannot tell is absent. Without a GPU there are three.
-- The camera rests while nobody looks at it, and the screen says so instead of starting it.
+- **Computer is a section, not a tab and not an entry of the menu.** From 1000 wide it stands beside the sensors. Narrower it follows them,
+  and "Computer" in the title row brings it to the top. `/computer` opens the screen there.
+- All of its tables are always open. The lidar sends one scan a second meanwhile; the camera rests, and its row says "Not in use".
+- Each of the four meters is a button, with the sign that says so: its explanation says what is normal. Its line shows the last
+  5 minutes, as long as the screen was open, with both ends of its scale. They stand four in a row, two by two, or one under the other.
+- **The temperature names its warmest zone**, as the table of zones has it. Its scale is its own, with a ring where the value stands and a
+  mark where the computer slows down and where it switches off.
+- What is odd says so in words with the sign for caution: "Throttled", "Almost full", "Too hot", "No data", "Not responding".
+- What this computer cannot tell is absent. Without a GPU there are three meters.
+- "Timeouts by servo" leads to Servos. Who sends a text to the small display does it under Settings, Robot settings.
 
 ## 10. Flows for twelve key tasks
 

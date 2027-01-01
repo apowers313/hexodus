@@ -188,7 +188,13 @@ export function usePartRows(): PartRow[] {
     limit: COMPUTER_LIMIT,
     to: '/computer',
   });
-  rows.push({ topic: 'signal', name: 'Signal', value: signalNow(app).word, level: level(['network']), to: '/sensors' });
+  rows.push({
+    topic: 'signal',
+    name: 'Signal',
+    value: signalNow(app).word,
+    level: level(['network']),
+    to: '/computer',
+  });
   return rows;
 }
 export function PartsList({ lit, setLit }: { lit: string; setLit: (part: string) => void }) {

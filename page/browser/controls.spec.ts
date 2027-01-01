@@ -507,7 +507,7 @@ test('a key works only where its button is, and says where that is', async ({ pa
   }
   await ended(server, wishes);
   expect(wishes).toEqual([]);
-  for (const screen of ['Home', 'Camera', 'Servos', 'Lidar', 'Media', 'Computer', 'Logs', 'Settings']) {
+  for (const screen of ['Home', 'Camera', 'Servos', 'Lidar', 'Media', 'Sensors', 'Logs', 'Settings']) {
     await goTo(page, screen);
     wishes.length = 0;
     for (const key of keysOf(server.robot.info).keys()) await page.keyboard.press(key);

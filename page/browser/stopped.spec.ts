@@ -16,7 +16,7 @@ test('"Clear stop" and "Details" are on every screen, also after going there and
   await page.locator('#stop').click();
   await expect(clear(page)).toHaveCount(1);
   await expect(page.locator('.panel')).toHaveCount(0); // who pressed STOP knows why
-  for (const name of ['Computer', 'Sensors', 'Logs', 'Settings', 'Home']) {
+  for (const name of ['Sensors', 'Logs', 'Settings', 'Home']) {
     await goTo(page, name);
     await expect(clear(page)).toBeVisible();
     await expect(clear(page)).toHaveCount(1);

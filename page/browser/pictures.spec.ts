@@ -64,7 +64,7 @@ test('a lidar that sends nothing is a fault as long as it lasts', async ({ page,
   server.robot.stalled.set('scan', server.robot.now);
   await expect(page.locator('.bar .fl')).toBeVisible();
   await goTo(page, 'Logs');
-  await expect(page.locator('.lines')).toContainText("Lidar isn't sending data"); // also where nobody draws it
+  await expect(page.getByRole('region', { name: 'Entries' })).toContainText("Lidar isn't sending data"); // also where nobody draws it
   await goTo(page, 'Home');
   await expect(page.locator('.bar .fl')).toBeVisible();
   server.robot.stalled.delete('scan');

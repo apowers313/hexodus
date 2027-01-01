@@ -6,7 +6,8 @@ import { Sign } from './signs.tsx';
 import './table.css';
 
 /** A value that is missing is a dash in its place, never a gap. */
-const orDash = (value: ReactNode) => (value === undefined || value === null || value === '' ? '-' : value);
+const orDash = (value: ReactNode) =>
+  value === undefined || value === null || value === false || value === '' ? '-' : value;
 
 export interface Column<Row> {
   /** with the unit in brackets, which then stands in no cell: "Rate (Hz)" */
