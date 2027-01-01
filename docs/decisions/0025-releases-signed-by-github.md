@@ -21,6 +21,7 @@ The website of the robot installs programs that get full rights. The project had
 | Two keys of our own, one of them a spare offline | Something to keep, to lose and to replace. They do not say from which source a file was built |
 | The name of the repository alone | Whoever makes a repository under a name that became free would sign for our robots |
 | `cosign`, `sigstore` for Python, a checker of our own | 138 MB; 13 packages in a host part that has none; security code that two people would have to maintain |
+| No updates on the website at all, only over SSH | It would save the update service, which is built and tested. But owners without a terminal would stay on old software with known holes. With the signature, the trial start and the way back, a bad or false release does little |
 | An upload on the website, or a switch there that allows unsigned software | Whoever breaks into the web program would own the computer |
 
 ## Consequences

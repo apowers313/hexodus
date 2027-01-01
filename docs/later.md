@@ -96,9 +96,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 ## To decide: keep or drop
 
 - Python programs that run on another computer: decide with the library in the middle, above.
-- Updating the robot from the page.
 - The second way for ROS to use the network.
-- The comparison of two releases.
 
 ## Ideas
 
