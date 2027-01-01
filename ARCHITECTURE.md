@@ -1909,7 +1909,7 @@ keep_gib = 4
 
 `walk_speed` caps forward and sideways speed alike; there is also `turn_speed`. A limit that leaves no room for a stored motion, such as standing up, is a mistake too.
 
-**A chime is the one mistake that is forgiven.** A text in `[chimes]` that cannot be played counts as if it were not there; the page and `python -m rospider_os.settings` name the line, and the robot moves. A name in `[chimes]` that does not exist is an ordinary mistake.
+**Two kinds of mistake are forgiven: chimes, and entries of the calibration (10.5).** A text in `[chimes]` that cannot be played counts as if it were not there; the page and `python -m rospider_os.settings` name the line, and the robot moves. A name in `[chimes]` that does not exist is an ordinary mistake.
 
 **What the programs read** is one file, `/run/rospider/settings/settings.json`, written by `python -m rospider_os.settings join`: `owner` (the settings above with their defaults), `speed` (x, y, turn in force), `joint` (for each joint `limits` in force, `zero`, `offset`, `calibrated`), `tilt`, `origins` (which file set what), `chimes` (the notes of each: when, hertz, seconds), `ignored` (the chimes and the entries of the calibration that cannot be used), and `refused`, the list of mistakes. With a mistake the other fields hold the last good settings,
 kept in `/var/lib/rospider/settings/settings-good.json`, and the guard does not arm while `refused` is not empty. `join` begins by putting the values of the release in the place of the old file, with one entry in `refused`: when it cannot finish, those hold, the page says so, and the guard does not arm. While a release is on trial the file `/run/rospider/on-trial` exists, and the guard does not arm either.
