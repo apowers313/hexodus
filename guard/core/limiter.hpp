@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core/health.hpp"
+#include "core/player.hpp"
 #include "core/robot.hpp"
 #include "core/safe_targets.hpp"
 
@@ -22,7 +23,9 @@ class Limiter {
   // Every target inside its limits, or no farther outside than the one before it or, for a first target, than the
   // joint is; and one round's step away from the target sent last or from where the joint is.
   // A target that is not is brought there and its joint noted in `changed`: a fault of our own software.
-  SafeTargets check(const Targets& targets, const Health& health, RoundNumber now, JointSet& changed);
+  // `touch`: a joint that may pass its limits, and how far (10.5).
+  SafeTargets check(const Targets& targets, const Health& health, RoundNumber now, JointSet& changed,
+                    const std::optional<Touch>& touch = {});
 
   void resume(JointIndex joint, double target) {  // a guard before this one sent it, and the servo holds it
     last_[joint] = target;

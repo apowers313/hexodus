@@ -43,7 +43,14 @@ TEST_CASE("plans are refused as in motion/rules.py, or later") {
     Player player(robot);
     const Angles before = angles(example.value("before", json::object()));
     for (JointIndex j = 0; j < before.size(); ++j) player.set_target(j, before[j]);
-    const auto fault = player.accept(plan, 100, std::nullopt);
+    std::optional<double> read;
+    const json touched = example.value("touch", json::object());
+    for (const auto& [name, angle] : touched.items()) {
+      read = angle;
+      const JointIndex joint = robot.find(name).value_or(0);
+      player.let_touch(Touch{joint, robot.joints[joint].touch.value_or(Range{})});
+    }
+    const auto fault = player.accept(plan, 100, std::nullopt, read);
     CHECK((fault ? json(fault->check) : json()) == example.at("guard"));
     if (fault && fault->joint) CHECK(robot.joints[*fault->joint].name == example.value("joint", ""));
     CHECK((example.at("guard").is_null() || !example.at("motion").is_null()));

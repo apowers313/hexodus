@@ -48,7 +48,7 @@ function Servos({ servos }: { servos: Servo[] }) {
                       {s.result === 'attention' && <Sign name="caution" />}
                       {WORDS[s.result]}
                     </span>
-                    {s.result === 'attention' && <p>{temps(s.text)}</p>}
+                    {s.result !== 'in_progress' && s.text !== 'Not checked.' && <p>{temps(s.text)}</p>}
                   </li>
                 ))}
               </ul>
@@ -61,7 +61,7 @@ function Servos({ servos }: { servos: Servo[] }) {
 }
 
 function Result({ check }: { check: SelfCheck }) {
-  const { info } = useApp();
+  const { info, live } = useApp();
   const count = (result: Servo['result']) => check.servos.filter((s) => s.result === result).length;
   const [failed, passed, missed] = [count('attention'), count('good'), count('not_checked')];
   const arm = info.joints.some((j) => j.direct);
@@ -77,6 +77,14 @@ function Result({ check }: { check: SelfCheck }) {
       {check.notes.map((note) => (
         <p key={note}>{temps(note)}</p>
       ))}
+      {check.can_undo && (
+        <Hold
+          ask="Undo what the robot set by itself, and restart its programs"
+          act={() => void api.undoSelfCheck().catch((e: unknown) => live.note(said(e)))}
+        >
+          Hold to undo
+        </Hold>
+      )}
       {passed > 0 && (
         <p className="soft">
           The robot cannot feel whether a hip{arm && ' or a joint of the arm'} is mounted a little askew. Look at it:
@@ -153,14 +161,14 @@ export function CheckServos() {
     <>
       <h1>Check servos</h1>
       <p>
-        The robot tries each servo by itself: whether it answers, follows and stays cool, and whether a leg is mounted
-        wrong. You don't need it to use the robot. It helps after a repair, or when the robot walks badly.
+        The robot turns each servo through its whole range by itself: whether it answers, follows and stays cool, and
+        whether a leg is mounted wrong. A knee that is off it sets right by itself. You don't need it to use the robot. It helps after a repair, or when the robot walks badly.
       </p>
       <ul>
         <li>Put the robot on a flat, firm floor, with 40 cm free around and above it. Nothing in the gripper.</li>
         <li>If the robot stands, it lies down first.</li>
         <li>If legs or arm are out of place, it first raises and folds the arm and draws in the legs. You need not touch the robot.</li>
-        <li>Then the arm rises and turns each joint, while the robot lies. After that the robot stands up and lifts one leg after the other.</li>
+        <li>Then the arm rises and turns each joint, while the robot lies. After that the robot stands up and turns one leg after the other. In between it rests.</li>
         <li>It takes {minutes(check.takes)}. At the end the robot lies down with its arm folded.</li>
         <li>
           Keep this page in front and watch the robot: when you look at another page, it pauses, and after a minute it

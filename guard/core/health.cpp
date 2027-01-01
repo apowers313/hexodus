@@ -362,10 +362,11 @@ Force Health::force() const {
   return holding == 0 ? Force::limp : holding == joints_.size() ? Force::holding : Force::mixed;
 }
 
-bool Health::blocked(JointIndex joint, Time now) const {
+bool Health::blocked(JointIndex joint, Time now, double limit) const {
   const JointHealth& health = joints_[joint];
-  return health.should_hold && health.holding.value_or(false) &&
-         errors_[joint].above(now, robot_.joints[joint].blocked_at, span(), robot_.carrying[joint]);
+  // A joint that is led against its end stands still on purpose while its error grows: only the mean counts for it.
+  const bool swings = robot_.carrying[joint] && limit >= robot_.joints[joint].blocked_at;
+  return health.should_hold && health.holding.value_or(false) && errors_[joint].above(now, limit, span(), swings);
 }
 
 double Health::temperature_age(JointIndex joint, Time now) const {

@@ -1730,6 +1730,11 @@
      "title": "Notes",
      "type": "array"
     },
+    "can_undo": {
+     "default": false,
+     "title": "Can Undo",
+     "type": "boolean"
+    },
     "servos": {
      "items": {
       "$ref": "#/$defs/SelfCheckServo"
@@ -1776,6 +1781,26 @@
     },
     "text": {
      "title": "Text",
+     "type": "string"
+    },
+    "reached": {
+     "$ref": "#/$defs/Sides",
+     "title": "Reached"
+    },
+    "ends": {
+     "$ref": "#/$defs/Sides",
+     "title": "Ends"
+    },
+    "drawn": {
+     "$ref": "#/$defs/Sides",
+     "title": "Drawn"
+    },
+    "held": {
+     "$ref": "#/$defs/Sides",
+     "title": "Held"
+    },
+    "set": {
+     "title": "Set",
      "type": "string"
     }
    },
@@ -2117,6 +2142,21 @@
     "networks"
    ],
    "title": "SetupInfo",
+   "type": "object"
+  },
+  "Sides": {
+   "description": "Angles on the lower and the upper side of a joint, radians. One may be missing.",
+   "properties": {
+    "low": {
+     "title": "Low",
+     "type": "number"
+    },
+    "high": {
+     "title": "High",
+     "type": "number"
+    }
+   },
+   "title": "Sides",
    "type": "object"
   },
   "State": {
@@ -3060,6 +3100,11 @@
     "gait": {
      "pattern": "^[a-z][a-z0-9_]{0,39}$",
      "title": "Gait",
+     "type": "string"
+    },
+    "touch": {
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "title": "Touch",
      "type": "string"
     }
    },

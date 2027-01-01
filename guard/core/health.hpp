@@ -124,8 +124,8 @@ class Health {
   bool limits_read() const;  // those stored in every servo that answers
   Supply supply() const { return supply_; }
   Force force() const;
-  bool holds() const { return force() != Force::limp; }  // "not known" counts as holding (9.5)
-  bool blocked(JointIndex joint, Time now) const;
+  bool holds() const { return force() != Force::limp; }          // "not known" counts as holding (9.5)
+  bool blocked(JointIndex joint, Time now, double limit) const;  // limit: radians of mean error
   void clear_errors(JointIndex joint) { errors_[joint].clear(); }
   Time last_answer() const { return last_answer_; }          // of any servo
   double temperature_age(JointIndex joint, Time now) const;  // since the last reading, or since one is possible

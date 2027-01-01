@@ -1475,7 +1475,7 @@
    },
    "post": {
     "summary": "Start Self Check",
-    "description": "The robot tries all its servos by itself, which takes minutes. It must lie, and nobody may be in control.",
+    "description": "The robot turns all its servos through their range by itself, which takes about a quarter of an hour. Nobody\nmay be in control. What it finds out about a zero point it stores, and then the programs restart.",
     "operationId": "start_self_check_api_v1_self_check_post",
     "responses": {
      "204": {
@@ -1504,6 +1504,33 @@
     "summary": "End Self Check",
     "description": "Ends it in order: the robot lies down. To halt the robot, use Stop.",
     "operationId": "end_self_check_api_v1_self_check_end_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
+  "/api/v1/self-check/undo": {
+   "post": {
+    "summary": "Undo Self Check",
+    "description": "Takes back everything that the robot set by itself, with the motors off. Then the programs restart.",
+    "operationId": "undo_self_check_api_v1_self_check_undo_post",
     "responses": {
      "204": {
       "description": "Successful Response"
@@ -3380,6 +3407,11 @@
       "type": "array",
       "title": "Notes"
      },
+     "can_undo": {
+      "type": "boolean",
+      "title": "Can Undo",
+      "default": false
+     },
      "servos": {
       "items": {
        "$ref": "#/components/schemas/SelfCheckServo"
@@ -3428,6 +3460,26 @@
      "text": {
       "type": "string",
       "title": "Text"
+     },
+     "reached": {
+      "$ref": "#/components/schemas/Sides",
+      "title": "Reached"
+     },
+     "ends": {
+      "$ref": "#/components/schemas/Sides",
+      "title": "Ends"
+     },
+     "drawn": {
+      "$ref": "#/components/schemas/Sides",
+      "title": "Drawn"
+     },
+     "held": {
+      "$ref": "#/components/schemas/Sides",
+      "title": "Held"
+     },
+     "set": {
+      "type": "string",
+      "title": "Set"
      }
     },
     "type": "object",
@@ -3774,6 +3826,21 @@
     ],
     "title": "SetupInfo",
     "type": "object"
+   },
+   "Sides": {
+    "properties": {
+     "low": {
+      "type": "number",
+      "title": "Low"
+     },
+     "high": {
+      "type": "number",
+      "title": "High"
+     }
+    },
+    "type": "object",
+    "title": "Sides",
+    "description": "Angles on the lower and the upper side of a joint, radians. One may be missing."
    },
    "State": {
     "properties": {
@@ -4713,6 +4780,11 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]{0,39}$",
       "title": "Gait"
+     },
+     "touch": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "title": "Touch"
      }
     },
     "type": "object",

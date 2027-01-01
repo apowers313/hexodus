@@ -1,6 +1,6 @@
 # 23. The robot checks its servos by itself, and corrects nothing
 
-Status: accepted, 2026-12-31. It adds to records 0016 and 0021.
+Status: replaced by record [0028](0028-the-robot-measures-its-joints-and-stores-what-two-ends-prove.md), 2027-01-01. Accepted 2026-12-31. What it says about the arm and the floor still holds.
 
 ## Situation
 

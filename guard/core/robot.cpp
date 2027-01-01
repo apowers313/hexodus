@@ -123,6 +123,14 @@ Robot read_robot(const json& file) {
       joint.warn = number(entry.at("temperature"), "warn");
       joint.lie_down = number(entry.at("temperature"), "lie_down");
     }
+    if (entry.contains("ends")) {
+      const json& ends = entry.at("ends");
+      joint.touch = Range{joint.low, joint.high};
+      if (ends.contains("low")) joint.touch->low = number(ends, "low") - kPastEnd;
+      if (ends.contains("high")) joint.touch->high = number(ends, "high") + kPastEnd;
+      if (joint.touch->low > joint.low || joint.touch->high < joint.high)
+        throw std::runtime_error(joint.name + ": ends inside the limits");
+    }
     if (robot.find(joint.name)) throw std::runtime_error(joint.name + " is there twice");
     if (robot.joints.size() < kMaxJoints) {
       robot.grippers[robot.joints.size()] = entry.contains("gripper");

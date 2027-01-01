@@ -88,8 +88,16 @@ class Web:
         self.own_text: tuple[str, float] = ("", 0.0)  # what somebody put on the display, and until when
         self.stops = StopList(own / "stops.json")
         self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot, self.shared.cleared))
-        self.self_check = SelfCheck(paths.guard_socket("web"), self.shared, joined, self.robot, own / "self-check.json")
         self.update_socket = paths.run_dir() / "update.sock"
+        self.self_check = SelfCheck(
+            paths.guard_socket("web"),
+            self.shared,
+            joined,
+            self.robot,
+            own / "self-check.json",
+            lambda: updates.act(self.update_socket, "restart"),
+        )
+        self.shared.on_state.append(lambda state, _: self.self_check.see(state))
         self.network_socket = paths.run_dir() / "network.sock"
         self._keeping: asyncio.Task[None] | None = None
 
@@ -711,13 +719,19 @@ def _care_routes(app: FastAPI, web: Web) -> None:
 
     @app.post(f"{API}/self-check", status_code=204)
     async def start_self_check(_: Page) -> None:
-        """The robot tries all its servos by itself, which takes minutes. It must lie, and nobody may be in control."""
+        """The robot turns all its servos through their range by itself, which takes about a quarter of an hour. Nobody
+        may be in control. What it finds out about a zero point it stores, and then the programs restart."""
         await web.self_check.start()
 
     @app.post(f"{API}/self-check/end", status_code=204)
     async def end_self_check(_: Page) -> None:
         """Ends it in order: the robot lies down. To halt the robot, use Stop."""
         web.self_check.end()
+
+    @app.post(f"{API}/self-check/undo", status_code=204)
+    async def undo_self_check(_: Page) -> None:
+        """Takes back everything that the robot set by itself, with the motors off. Then the programs restart."""
+        await web.self_check.undo()
 
     @app.get(f"{API}/update", response_model=UpdateStatus)
     async def get_update(_: Page) -> Response:

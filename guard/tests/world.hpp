@@ -39,7 +39,8 @@ class TestBoard final : public BoardDriver {
     double switch_off = 85;
     double low = -2.0944, high = 2.0944;  // stored in it, 0 and 1000 counts: it cuts every target to them
     bool tells_limits = true;
-    std::optional<double> sent;  // the driver's memory: what it sent last, and how often still
+    double least = -9, most = 9;  // where metal ends the joint
+    std::optional<double> sent;   // the driver's memory: what it sent last, and how often still
     int repeats = 0;
     bool read = true;  // where it is, since it was last told to let go
   };
@@ -77,6 +78,7 @@ class TestBoard final : public BoardDriver {
 
   std::vector<Servo> servos;
   std::vector<Move> moves;
+  std::map<JointIndex, Range> touch;  // joints that the test lets pass their limits, so far
   std::vector<std::pair<Time, Sound>> sounds;
   std::vector<std::pair<Time, JointSet>> releases;
   std::array<std::string, 2> lines;

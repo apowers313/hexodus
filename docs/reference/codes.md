@@ -154,5 +154,6 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `pair_limit` | Two neighboring joints come too close. |
 | `own_body` | The arm comes too close to a leg, the body or a sensor. |
 | `speed` | A joint moves faster than it may. |
+| `too_far_ahead` | A joint that may pass its limits is led too far ahead of where it is. |
 | `not_at_rest` | The ending does not end at rest. |
 | `too_long` | The ending takes longer than allowed, or ends after the time given. |

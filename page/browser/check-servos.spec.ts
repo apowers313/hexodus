@@ -54,6 +54,26 @@ test('checks the servos: every one stands there from the start, with one of four
   expect((await words(page)).map(([name]) => name)).toEqual(before); // each at its place
   await noFaults();
 });
+test('says what the robot set by itself, and takes it back', async ({ page, open, server }) => {
+  const servos = server.servos({ lm_lower: 'good' }, 'Turns from -85 to 116 degrees. Set by itself: 7 degrees.');
+  const note = 'Set by itself: Left middle knee, 7 degrees.';
+  server.selfCheck = { ...server.selfCheck, servos, notes: [note], can_undo: true };
+  await open('/settings/servos', 'lying');
+  await expect(page.getByText(note)).toBeVisible();
+  await expect(page.locator('.servos .good')).toContainText('Turns from -85 to 116 degrees.');
+  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  await hold(page, 'Hold to undo');
+  await expect(page.getByText('What the robot had set by itself is undone.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hold to undo' })).toHaveCount(0);
+});
+test('says at a servo that was exchanged why it is not checked', async ({ page, open, server }) => {
+  const text = 'It was exchanged since then. Check the servos again.';
+  server.selfCheck = { ...server.selfCheck, servos: server.servos({ lm_lower: 'not_checked' }, text) };
+  await open('/settings/servos', 'lying');
+  await expect(page.locator('.servos .not_checked')).toHaveCount(24);
+  await expect(page.locator('.servos .not_checked p')).toHaveText([text]); // the others have nothing more to say
+  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+});
 test('ends the check, and offers one while the robot stands', async ({ page, open, server }) => {
   await open('/settings/servos', 'lying');
   await hold(page, 'Hold to start');

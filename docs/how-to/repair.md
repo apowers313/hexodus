@@ -18,15 +18,16 @@ A new servo stands on its axis with an error of up to one degree. The robot walk
 
 ### Check the servos
 
-The robot tries its servos by itself; you hold and turn nothing. On the page: **Settings**, **Check servos**. It is never needed. It helps after a repair, or when the robot walks badly.
+The robot turns every servo through its whole range by itself; you hold and turn nothing. On the page: **Settings**, **Check servos**. It is never needed. It helps after a repair, or when the robot walks badly.
 
-Put the robot on a flat, firm floor with 40 cm free around and above it, the gripper empty. Legs and arm may lie as they are: the robot first raises and folds the arm and draws in the legs, and one that stands lies down before. It takes about three and a half minutes (measured in the simulator):
+Put the robot on a flat, firm floor with 40 cm free around and above it, the gripper empty. Legs and arm may lie as they are: the robot first raises and folds the arm and draws in the legs, and one that stands lies down before. It takes about fourteen minutes (measured in the simulator):
 
 | Part | Seconds | What moves |
 |---|---|---|
-| Arm, while the robot lies | 50 | the arm rises, turns each joint by 20 degrees to both sides, opens and closes the gripper partly, and folds |
-| Standing up | 6 | everything |
-| Six legs, one after the other | 24 each | the foot is lifted by 3 cm, each joint turns by 7 to 10 degrees, and the foot feels for the floor twice |
+| Arm, while the robot lies | 140 | the arm rises, turns each joint to both limits of its range, closes and opens the gripper, and folds |
+| Standing up | 7 | everything |
+| Six legs, one after the other | 100 each | the foot is lifted and feels for the floor twice; then knee, upper leg and hip turn to both sides, high above the floor. A knee, and a front or rear hip, goes slowly on until its own metal ends it, three times |
+| After every two legs | 40 | the robot lies down, rests for 30 seconds without force so that the servos cool, and stands up again |
 | Lying down | 8 | everything; then the motors are off |
 
 Stop works all the time. The check also ends when the robot is lifted or tilts, when a servo gets hot or does not answer, and when no page has shown this screen for a minute: closed, hidden, or on another screen. Before that it only pauses, and goes on when you are back. A joint that is held back is not turned further; the check goes on with the others.
@@ -35,14 +36,23 @@ Stop works all the time. The check also ends when the robot is lifted or tilts, 
 |---|---|
 | did not follow its order | motors off; look whether something is in the way, then cable and screw of the horn |
 | does not answer | the plugs of its cable, and of the servo before it |
-| horn one tooth off | take the horn off, mount it one tooth farther as the text says, check again. Where it does not say which way, compare the leg with the others |
-| rests short of its order | tighten the screw of the horn; the gears may be worn |
+| its horn sits one tooth off (a knee) | nothing at once: the robot reckons with it. To have the whole range back, mount the horn anew and check again |
+| horn seems one tooth off | take the horn off, mount it one tooth farther as the text says, check again. Where it does not say which way, compare the leg with the others |
+| rests short of its order | look whether a cable or the horn stops it there; tighten the screw of the horn; the gears may be worn |
+| was held at ... degrees, inside its range | look whether a cable is too short there, or a thing stood beside the robot; check again. Held at the same place twice, the robot turns that leg joint no farther from then on |
+| was held at ... degrees, before its end at ... | a knee stopped past the range it needs, but before its own metal does it: look for a cable or a thing beside the robot; check again. Nothing was changed |
+| It was exchanged since then | the servo is another one, so what was measured of the old one is deleted; check again |
+| ends ... degrees early or late | compare the cable and the horn with those of the other legs. Nothing was changed |
+| met no end | the horn may sit on the wrong tooth; compare the leg with the others |
+| three touches found its end at different places | the horn may be loose, or something moved; check again |
 | is hot | let it cool down for 15 minutes, then check again |
 | the feet do not agree about the floor | try a flatter floor |
 
-**Look yourself at what the robot cannot feel:** the middle legs point straight out to the sides, and the folded arm points straight ahead. If not, a hip or a joint of the arm is mounted askew. The robot corrects nothing by itself ([why](../decisions/0023-the-robot-checks-its-servos-and-corrects-nothing.md)).
+**Look yourself at what the robot cannot feel:** the middle legs point straight out to the sides, and the folded arm points straight ahead. If not, a hip or a joint of the arm is mounted askew, and only you can set that right.
 
-**Never tried on a real robot.** Its thresholds come from the simulator and a few readings of one robot. What to try first stands in [What is left for later](../later.md).
+**What it sets right by itself:** a knee whose two ends both show that its horn sits up to one tooth off, and the range of a leg joint that is held at the same place in two checks ([why only these](../decisions/0028-the-robot-measures-its-joints-and-stores-what-two-ends-prove.md)). The page then says, for example, "Set by itself: left middle knee, 7 degrees", and the programs restart. **Undo** on the same screen takes all of it back; the motors must be off.
+
+**Never tried on a real robot**, and no knee was ever pushed against its own metal. Its thresholds come from the simulator and a few readings of one robot. What to try first stands in [What is left for later](../later.md).
 
 ### Is a knee or a hip one tooth off?
 
@@ -65,8 +75,8 @@ Only after the control board was replaced, or when **Home** shows a tilt althoug
 2. On the page: **Settings**, **Tilt sensor**, **Set level**. It takes two seconds.
 3. Press **Restart programs**.
 
-The result lies in `/var/lib/rospider/web/calibration.toml`. If that file has parts `[joint.NAME]`, somebody measured joints by hand on a terminal.
-They stay in force. After such a servo was replaced, the page says so; then take its part out of the file.
+The result lies in `/var/lib/rospider/web/calibration.toml`. Its parts `[joint.NAME]` come from **Check servos**, or from somebody who measured joints by hand on a terminal.
+After such a servo was replaced, the robot deletes its part by itself once the motors are off, and asks for a new check.
 
 ## Start again on a new card
 
@@ -76,7 +86,7 @@ Your own things are in a few places on the robot. Copy them from time to time:
 |---|---|
 | `/etc/rospider/robot.toml` | settings |
 | `/etc/rospider/gaits/`, `/etc/rospider/ros/` | own gaits and ROS programs |
-| `/var/lib/rospider/web/calibration.toml` | what is level, if you set it |
+| `/var/lib/rospider/web/calibration.toml` | what is level, if you set it, and what **Check servos** set by itself. `calibration-before.toml` beside it is for **Undo** |
 | `/var/lib/rospider/web/page.toml` | below which charge the robot warns, and its chimes, if you set them on the page |
 | `/var/lib/rospider/recordings/media/` | pictures and videos; **Media** on the page downloads them too |
 | `/srv/`, `/home/ubuntu/` | own programs and files, if you put them there |

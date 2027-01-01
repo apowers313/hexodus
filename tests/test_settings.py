@@ -13,8 +13,9 @@ import pytest
 
 from rospider_os import __version__, files, paths, robotfile, settings
 from rospider_os.paths import TREE
-from rospider_os.settings import FileRefused, __main__, reference
+from rospider_os.settings import FileRefused, __main__, found, reference
 from rospider_os.settings.chimes import WrongChime
+from rospider_os.settings.found import Change
 from rospider_os.settings.model import BoardFile
 
 OWNER = """\
@@ -500,3 +501,82 @@ def test_with_a_mistake_elsewhere_no_chime_is_stored() -> None:
     assert settings.next_chimes(joined) == joined.owner.chimes.model_dump()
     with pytest.raises(FileRefused):
         settings.store_chime("sleep", "off")
+
+
+# ---------------------------------------------------------------- what the robot stores about its joints by itself
+
+SIX_LEGS = robotfile.load_robot("rospider")
+LEVEL = settings.Tilt(acceleration=(0.2, 0.0, 9.8), turn=(0.0, 0.0, 0.0))
+
+
+def stored() -> dict[str, settings.JointCalibration]:
+    return settings.load_calibration().joint
+
+
+def test_a_zero_point_is_stored_for_this_servo_and_everything_else_stays() -> None:
+    settings.calibration_path().write_text(CALIBRATION)
+    assert found.keep(SIX_LEGS, {"lm_lower": Change(shift=0.12, offset=3)}) == {}
+    now = settings.join()
+    assert now.joint["lm_lower"].zero == 0.12
+    assert now.joint["lm_lower"].offset == 3
+    assert now.joint["lm_lower"].limits == settings.defaults().joint["lm_lower"].limits
+    assert now.joint["lf_hip"].zero == 0.01
+    assert now.tilt
+    found.keep(SIX_LEGS, {"lm_lower": Change(shift=0.05, offset=3)})  # found while the first was in force
+    assert stored()["lm_lower"].zero == pytest.approx(0.17)
+
+
+def test_a_zero_point_beyond_what_is_allowed_is_refused_and_not_cut() -> None:
+    assert list(found.keep(SIX_LEGS, {"rr_lower": Change(shift=-0.27)})) == ["rr_lower"]
+    assert not settings.calibration_path().exists()
+    assert not found.can_undo()
+
+
+def test_undo_means_before_the_first_time_and_leaves_what_is_level() -> None:
+    settings.calibration_path().write_text(CALIBRATION)
+    before = stored()
+    assert not found.can_undo()
+    found.keep(SIX_LEGS, {"lm_lower": Change(shift=0.12)})
+    found.keep(SIX_LEGS, {"lf_upper": Change(limits=(None, 1.95))})
+    assert set(stored()) == {"lf_hip", "lm_lower", "lf_upper"}
+    settings.store_calibration(settings.load_calibration().model_copy(update={"tilt": LEVEL}))  # Set level, later
+    assert found.can_undo()
+    found.undo()
+    assert stored() == before
+    assert settings.load_calibration().tilt == LEVEL
+    assert not found.can_undo()
+    with pytest.raises(settings.FileRefused):
+        found.undo()
+
+
+def test_a_limit_that_leaves_no_room_to_stand_up_is_not_stored() -> None:
+    left = found.keep(SIX_LEGS, {"lf_upper": Change(limits=(None, 1.5))})
+    assert "needs lf_upper" in left["lf_upper"]
+    assert not settings.calibration_path().exists()
+    assert not found.can_undo()
+    left = found.keep(SIX_LEGS, {"lf_upper": Change(limits=(None, 1.5)), "rf_lower": Change(shift=0.1)})
+    assert list(left) == ["lf_upper"]
+    assert list(stored()) == ["rf_lower"]
+
+
+def test_what_was_measured_of_a_servo_that_is_gone_does_not_come_back_with_undo() -> None:
+    settings.calibration_path().write_text(CALIBRATION)
+    found.keep(SIX_LEGS, {"lm_lower": Change(shift=0.12)})
+    assert found.forget({"lm_lower", "lf_hip"})
+    assert not found.forget({"rr_hip"})
+    assert stored() == {}
+    assert settings.load_calibration().tilt
+    found.undo()
+    assert stored() == {}
+
+
+def test_a_file_with_a_mistake_is_left_as_it_is_and_a_damaged_one_replaced(tmp_path: Path) -> None:
+    wrong = CALIBRATION.replace("zero = 0.01", "zero = 0.1")
+    settings.calibration_path().write_text(wrong)
+    left = found.keep(SIX_LEGS, {"lm_lower": Change(shift=0.12)})
+    assert "lm_lower" in left
+    assert settings.calibration_path().read_text() == wrong
+    assert not found.can_undo()
+    settings.calibration_path().write_bytes(b"\0\0")
+    assert found.keep(SIX_LEGS, {"lm_lower": Change(shift=0.12)}) == {}
+    assert list(stored()) == ["lm_lower"]

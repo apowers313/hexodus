@@ -111,6 +111,7 @@ class Core final : public EventSink {
     double within = 0.1;
     std::optional<Until> until;
     std::optional<std::string> gait;  // none: the walking program chooses
+    std::optional<JointIndex> touch;  // of `leg`: may pass its limits slowly (10.5)
     bool operator==(const WishInForce&) const = default;
   };
   enum class Playing : std::uint8_t { nothing, stand, lie_down, rest_limb, ending };
@@ -205,6 +206,8 @@ class Core final : public EventSink {
   // `tidies`: the robot moves something to its place first, so only the targets themselves are looked at.
   Refusal check_wish(const Command& command, WishInForce& wish, bool tidies);
   Refusal check_arm(const Command& command, const WishInForce& wish, const Angles& legs);
+  std::optional<Touch> touch_of(JointIndex joint) const;  // how far a touch may lead it; none: it has no end of its own
+  void let_touch();                                       // tells the player what the present wish names
   Refusal refuse_wish(const Command& command) const;
   bool begin_tidy(const Command& command);
   void end_tidy(Time now);
