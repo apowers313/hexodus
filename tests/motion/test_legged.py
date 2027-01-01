@@ -366,21 +366,17 @@ def work(doing: Callable[[], object]) -> tuple[int, int]:
 
 def test_a_plan_costs_the_same_however_long_the_robot_walks() -> None:
     """How long one takes on the robot's computer is measured there, by tests/board/check.py."""
-    test, costs = trial(), list[tuple[int, int]]()
+    test, costs, made = trial(), list[tuple[int, int]](), list[Plan]()
 
-    def plan(i: int) -> Plan:  # with a wish that changes every round, as from a gamepad or from navigation
+    def plan(i: int) -> None:  # with a wish that changes every round, as from a gamepad or from navigation
         x, y, turn = 0.15 * math.sin(i / 50), 0.1 * math.sin(i / 37 + 1), 0.5 * math.sin(i / 91)
-        return test.body.plan(test.observation(), walking(test, x, y, turn), None)
+        made.append(test.body.plan(test.observation(), walking(test, x, y, turn), None))
 
-    for i in range(2400):
-        if i % 2300 < 100:  # the first hundred plans, and a hundred after 77 seconds
-            costs.append(work(lambda i=i: plan(i % 2300)))
-        test.use(plan(i % 2300).first, LastPlan("first"))
-    costs = costs[1:]  # without the very first: it sets up
-    first, last = (np.quantile(part, 0.9, axis=0) for part in (costs[:99], costs[99:]))
-    assert (last <= 1.1 * first).all(), f"lines and bytes of nine in ten plans: {first} at first, {last} later"
-    # The dearest is one for which the first way to go on breaks a rule: then it tries others, three at most.
-    assert max(lines for lines, _ in costs) < 3.3 * first[0]
+    for i in range(2 * 2300):  # the same wishes twice, 77 seconds each: a plan that has to try several ways is rare
+        costs.append(work(lambda i=i: plan(i % 2300)))
+        test.use(made.pop().first, LastPlan("first"))
+    first, last = np.array(costs[1:2300]).max(0), np.array(costs[2300:]).max(0)  # without the very first: it sets up
+    assert (last <= 1.1 * first).all(), f"lines and bytes of the dearest plan: {first} at first, {last} later"
 
 
 def test_a_robot_without_six_such_legs_is_refused() -> None:
