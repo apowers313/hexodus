@@ -14,9 +14,10 @@ Each joint turns through the whole range of the robot file, where nothing else i
 
 | Found | Stored | Why |
 |---|---|---|
-| both ends of a knee lie off to the same side by the same amount (within 2 degrees), from 2 degrees to a whole tooth (14.4) | its zero point | neither a cable nor a thing in the way can imitate that |
+| both ends of a knee lie off to the same side by the same amount (within 2 degrees), from 2 degrees to a whole tooth (14.4), what is stored already counted in | its zero point | neither a cable nor a thing in the way can imitate that |
 | the same, and the outer end now lies beyond what the servo can report | its zero point, from the inner end | the knee must have run freely to where the servo's numbers end |
 | something holds a joint of a leg inside its range, at the same place in two checks running | a narrower limit, 2 degrees before it. Not when a stored motion needs more | a chair leg stands elsewhere the next time |
+| something holds a knee past its limit but before its end | nothing; it is said | its range is whole |
 | one end alone is off, all knees are off alike, a hip or an upper leg is off, the arm is held | nothing; it is said | a horn and a cable look the same there, or the drawing is wrong |
 
 An end is compared with the drawing, which is good to 3 degrees, and with the median of the like ends of at least three other legs.

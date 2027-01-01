@@ -861,7 +861,7 @@ class Check:
     def _judge_ranges(self) -> None:
         """Where the joints ended. What is to be stored is there only when nothing ended the check."""
         stops = {name: (found.stops[0], found.stops[1]) for name, found in self.found.items() if any(found.stops)}
-        known = ranges.Known(stops, self._limits, self._scale, self._before)
+        known = ranges.Known(stops, self._limits, self._scale, self._before, self._zeros)
         for name, one in ranges.judge(self._robot, known).items():
             self.found[name].held = one.held
             for text in one.said:

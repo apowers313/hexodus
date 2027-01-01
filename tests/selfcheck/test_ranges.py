@@ -87,6 +87,36 @@ def test_what_has_another_reason_is_said_and_not_stored(
     assert (found.shift, found.limits) == (0.0, (None, None))
 
 
+def test_a_knee_held_past_its_limit_but_before_its_end_is_said() -> None:
+    at = 80 * DEGREE  # its limit is 69 and its end 109
+    for known in (held(healthy(), "lm_lower", (None, at)), held(healthy(), "lm_lower", (-88 * DEGREE, None))):
+        again = replace(known, before={"lm_lower": (-88 * DEGREE, at)})
+        for one in (judge(ROBOT, known)["lm_lower"], judge(ROBOT, again)["lm_lower"]):
+            assert "held at" in " ".join(one.said)
+            assert "before its end" in " ".join(one.said)
+            assert one == Finding(said=one.said)  # its range is whole, so there is nothing to store
+
+
+@pytest.mark.parametrize(
+    ("stored", "off", "shift"),
+    [
+        (10, 4, 4),
+        (-7, 7, 7),
+        (13, 2.5, 1.9),  # a whole tooth, read a little too large: as much as is allowed, 14.9
+        (10, 7, 0),  # 17 degrees are more than a tooth
+        (14.9, 2.1, 0),
+        (-10, -7, 0),
+    ],
+)
+def test_with_what_is_stored_already_a_zero_point_is_no_more_than_a_tooth(
+    stored: float, off: float, shift: float
+) -> None:
+    known = replace(ended(healthy(), "lm_lower", off, off), zeros={"lm_lower": stored * DEGREE})
+    found = judge(ROBOT, known)["lm_lower"]
+    assert math.degrees(found.shift) == pytest.approx(shift, abs=0.01)
+    assert bool(found.said) == (shift == 0 and abs(off) > 3)  # so good is the drawing
+
+
 def test_all_knees_alike_are_a_wrong_drawing_and_said_only() -> None:
     known = healthy()
     knees = [leg.joints[2] for leg in ROBOT.leg]

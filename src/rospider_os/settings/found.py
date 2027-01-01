@@ -46,12 +46,10 @@ def keep(robot: RobotFile, changes: Mapping[str, Change]) -> dict[str, str]:
         for name, change in changes.items():
             joint = joints[name]
             old = now.joint.get(name, JointCalibration(range=joint.limits))
-            # A reading may make a whole tooth a little larger than it is.
-            zero = min(max(old.zero + change.shift, -joint.zero_within), joint.zero_within)
             low, high = change.limits
             new = JointCalibration(
                 range=(old.range[0] if low is None else low, old.range[1] if high is None else high),
-                zero=round(zero, 4),
+                zero=round(old.zero + change.shift, 4),
                 offset=change.offset,
             )
             tried = now.model_copy(update={"joint": now.joint | {name: new}})

@@ -56,6 +56,7 @@ class Known:
     limits: Mapping[str, tuple[float, float]]  # those in force
     scale: Mapping[str, tuple[float, float] | None]  # what each servo can report
     before: Mapping[str, Pair] = field(default_factory=dict[str, Pair])  # `held` of the last check
+    zeros: Mapping[str, float] = field(default_factory=dict[str, float])  # the zero points in force
 
 
 def drawn(joint: Joint) -> Pair:
@@ -110,8 +111,9 @@ def judge(robot: RobotFile, known: Known) -> dict[str, Finding]:
             # A drawing that is wrong for all of them is no reason to change one.
             if compared[0] is not None and compared[1] is not None and max(map(abs, compared)) <= DRAWING:  # type: ignore[arg-type]
                 shift = knee_shift(joint, stops, known.scale.get(name), [far or 0.0 for far in compared])
-            if shift is not None and LEAST_SHIFT <= abs(shift) <= joint.zero_within + ROUNDING:
-                one = Finding(shift=shift)
+            old = known.zeros.get(name, 0.0)
+            if shift is not None and abs(shift) >= LEAST_SHIFT and abs(old + shift) <= joint.zero_within + ROUNDING:
+                one = Finding(shift=min(max(old + shift, -joint.zero_within), joint.zero_within) - old)
             elif shift is None or abs(shift) >= LEAST_SHIFT:
                 one = replace(one, said=(*one.said, *_ends(name, stops, one, off, compared, joint)))
             found[name] = one
@@ -148,6 +150,11 @@ def _ends(
             continue
         if stop.why == "unsure":
             said.append("Three touches found its end at different places. Is its horn loose, or did something move?")
+        elif stop.why == "held":
+            said.append(
+                f"It was held at {degrees(stop.at)} degrees, before its end at {degrees(end)}. Look whether a cable or "
+                "something beside the robot holds it, then check again."
+            )
         elif stop.why == "free":
             said.append(
                 f"It went to {degrees(stop.at)} degrees and met no end; drawn is {degrees(end)}. Its horn may sit on "

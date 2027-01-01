@@ -526,9 +526,10 @@ def test_a_zero_point_is_stored_for_this_servo_and_everything_else_stays() -> No
     assert stored()["lm_lower"].zero == pytest.approx(0.17)
 
 
-def test_a_tooth_read_too_large_is_stored_as_the_most_that_is_allowed() -> None:
-    assert found.keep(SIX_LEGS, {"rr_lower": Change(shift=-0.27)}) == {}
-    assert stored()["rr_lower"].zero == -0.26
+def test_a_zero_point_beyond_what_is_allowed_is_refused_and_not_cut() -> None:
+    assert list(found.keep(SIX_LEGS, {"rr_lower": Change(shift=-0.27)})) == ["rr_lower"]
+    assert not settings.calibration_path().exists()
+    assert not found.can_undo()
 
 
 def test_undo_means_before_the_first_time_and_leaves_what_is_level() -> None:
