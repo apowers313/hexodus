@@ -25,6 +25,8 @@ export interface Options {
   scrolls?: boolean;
   chosen?: string;
   temps?: Record<string, number | null>;
+  /** milliseconds between two reports, as of the real robot; left out: one for every picture of the browser */
+  every?: number;
 }
 export interface Events {
   /** under the mouse: the joint, or undefined */
@@ -153,8 +155,13 @@ export function robot(host: HTMLElement, options: Options = {}) {
   }, 100);
   let heard = -1;
   // the real robot tells ten times a second; here every picture of the browser has its own, so the arm runs smoothly
+  let told = -Infinity;
   let fast = requestAnimationFrame(function next() {
-    view.show({ state: fake.state() });
+    const now = performance.now();
+    if (now - told >= (options.every ?? 0)) {
+      told = now;
+      view.show({ state: fake.state() });
+    }
     fast = requestAnimationFrame(next);
   });
 

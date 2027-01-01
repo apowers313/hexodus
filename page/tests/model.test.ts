@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
 import type { State } from '../src/contract/live.out.ts';
 import { chain, handOf } from '../src/robot/hand.ts';
-import { belongings, belongsTo, dragged, firstEye, inSight, looksOther, type Model, modelOf, nearer, notes, type Part, partAt, seenAt, turned } from '../src/robot/model.ts'; // prettier-ignore
+import { belongings, belongsTo, between, dragged, firstEye, inSight, looksOther, type Model, modelOf, nearer, notes, type Part, partAt, seenAt, turned } from '../src/robot/model.ts'; // prettier-ignore
 import { childOf, type Drawn, inward, outward, place, readUrdf, type Vec, withModel } from '../src/robot/shape.ts';
 import { ROSPIDER, SMALL } from './line.ts';
 
@@ -132,6 +132,21 @@ describe('the model', () => {
     // the words below it change too, where the picture stays as it was
     const one = change('measured', 'lf_upper', null);
     expect(looksOther(model(one), model(change('measured', 'lf_lower', null, one)))).toBe(true);
+  });
+});
+
+describe('between two reports', () => {
+  const at = (measured: (number | null)[], tilt?: [number, number]) =>
+    ({ now: 1, measured, commanded: measured, tilt }) as unknown as State;
+  it('is part of the way there, and at the second report in the end', () => {
+    const [from, to] = [at([0, 1], [0, 0.2]), { ...at([0.4, 1], [0.1, 0]), now: 1.1 }];
+    expect(between(from, to, 0.25)).toMatchObject({ now: 1.1, measured: [0.1, 1], commanded: [0.1, 1], tilt: [0.025, expect.closeTo(0.15)] }); // prettier-ignore
+    expect(between(from, to, 1)).toEqual(to);
+  });
+  it('makes nothing up for an angle that one of the two does not know', () => {
+    expect(between(at([null, 1]), at([0.4, null]), 0.5).measured).toEqual([0.4, null]);
+    expect(between(at([0]), at([0], [0.1, 0]), 0.5).tilt).toEqual([0.1, 0]);
+    expect(between(at([0], [0.1, 0]), at([0]), 0.5).tilt).toBeUndefined();
   });
 });
 

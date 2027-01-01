@@ -7,7 +7,7 @@ import {
   aimAt, type Aim, type Angles, type Around, chain, type Hand, handOf, lead, standing, tipOf,
 } from '../robot/hand.ts'; // prettier-ignore
 import {
-  dragged, type Eye, firstEye, inSight, looksOther, type Model, modelOf, nearer, type Part, partAt, seenAt, turned,
+  between, dragged, type Eye, firstEye, inSight, looksOther, type Model, modelOf, nearer, type Part, partAt, seenAt, turned,
 } from '../robot/model.ts'; // prettier-ignore
 import { angle } from '../robot/moves.ts';
 import { inward, outward, type Shape, type Vec } from '../robot/shape.ts';
@@ -61,6 +61,7 @@ const INSIDE = 30; // pixels that the middle of the handle keeps from every edge
 const AHEAD = 0.03; // meters that the robot's arm is led along the way, so that it goes round what the way goes round
 const TIRED = 6; // milliseconds of a picture that the arm's way may take to work out
 const SEEN = { little: 0.25, enough: 0.4 }; // of the chosen servo: between them nothing changes, so nothing flickers
+const LATE = 0.25; // seconds: a report that took longer is not made up for more slowly than this
 const NEAR = 14; // pixels: a servo this close to a finger is meant
 
 function put<K extends keyof HTMLElementTagNameMap>(into: HTMLElement, tag: K, name: string): HTMLElementTagNameMap[K] {
@@ -96,6 +97,9 @@ export function robot3d(host: HTMLElement, tells: Tells) {
 
   let shows: Shows | undefined;
   let model: Model | undefined;
+  /** the robot as it is drawn: on its way from the report before to the last one, which `shows` has */
+  let drawn: State | undefined;
+  let glide: { from: State; began: number; ms: number } | undefined;
   let hand: Hand | undefined;
   let wide = 0; // as many times as high; 0 before it is known
   let first: Eye | undefined;
@@ -119,8 +123,8 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   };
   /** Where the handle stands: past the tip of the gripper, and far enough from it that the gripper is seen. */
   const gripAt = (eye = eyeNow()) => {
-    if (!hand || !shows?.state || !model || shows.hand === undefined) return undefined;
-    const q = led?.q ?? armNow(shows.state);
+    if (!hand || !drawn || !model || shows?.hand === undefined) return undefined;
+    const q = led?.q ?? armNow(drawn);
     const tip = outward(model.body, tipOf(hand, q, PAST));
     const [end, far] = [pixels(outward(model.body, tipOf(hand, q)), eye), pixels(tip, eye)];
     if (!end || !far) return { tip, end, at: far };
@@ -164,9 +168,10 @@ export function robot3d(host: HTMLElement, tells: Tells) {
 
   /** The arm as it will stand: what of the model is elsewhere than now. */
   const ghostOf = (q: Angles): Part[] => {
-    if (!shows?.shape || !shows.state || !model) return [];
-    const { info, shape, state } = shows;
-    const then = modelOf(info, shape, { ...state, measured: info.joints.map((j, i) => (j.direct ? (q[j.name] ?? null) : (state.measured[i] ?? null))) }); // prettier-ignore
+    if (!shows?.shape || !drawn || !model) return [];
+    const { info, shape } = shows;
+    const { measured } = drawn;
+    const then = modelOf(info, shape, { ...drawn, measured: info.joints.map((j, i) => (j.direct ? (q[j.name] ?? null) : (measured[i] ?? null))) }); // prettier-ignore
     return (then?.parts ?? []).filter((p, i) => {
       const is = model?.parts[i];
       return !!is && (Math.hypot(...p.at.map((v, k) => v - (is.at[k] ?? 0))) > 0.004 || p.turn.some((row, k) => row.some((v, n) => Math.abs(v - (is.turn[k]?.[n] ?? 0)) > 0.04))); // prettier-ignore
@@ -184,7 +189,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
       lines.style.display = 'none';
       return;
     }
-    const { info, state, paintOf, chosen, small } = shows;
+    const { info, paintOf, chosen, small } = shows;
     const mine = model.parts.find((p) => p.servo !== undefined && p.servo === chosen);
     const sight = mine ? inSight(model, eye, wide, mine) : 1;
     hidden = sight < (hidden ? SEEN.enough : SEEN.little);
@@ -199,7 +204,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     }); // prettier-ignore
     const front = model.floor && !small && seenAt(eye, wide, [FRONT, 0, 0]);
     place(ahead, front && Math.max(...front.map(Math.abs)) < 0.96 ? pixels([FRONT, 0, 0]) : undefined);
-    const held = state ? gripAt() : undefined;
+    const held = gripAt();
     const tip = held?.tip;
     place(grip, held?.at);
     grip.classList.toggle('off', !!shows.hand);
@@ -264,7 +269,13 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   const again = () => {
     frame ||= requestAnimationFrame(() => {
       frame = 0;
-      const more = follow();
+      if (glide) {
+        const part = Math.min(1, (performance.now() - glide.began) / glide.ms);
+        const { from } = glide;
+        if (part === 1) glide = undefined;
+        pose(shows?.state && between(from, shows.state, part));
+      }
+      const more = follow() || glide !== undefined;
       tellLed();
       const eye = eyeNow();
       if (keeps && eye && !turns.size) {
@@ -291,6 +302,18 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     first = firstEye(model, wide);
     if (shows?.small) first = { ...first, far: first.far * 0.9 };
     first = keepHand(first);
+  };
+
+  /** Takes this as what is drawn. */
+  const pose = (state: State | undefined) => {
+    model = shows?.shape && state ? modelOf(shows.info, shows.shape, state) : undefined;
+    drawn = state;
+    // the first view fits the robot as it was then, and does not follow a robot that stands up, unless it grows out of it
+    const out = !own && first && model && !led && model.parts.some((p) => Math.max(...(seenAt(first as Eye, wide, p.at) ?? [9]).map(Math.abs)) > 1); // prettier-ignore
+    if (!first || out) fit();
+    // the arm was moved by something else than the handle: in the first view the handle stays in sight
+    else if (!own && !led) first = keepHand(first);
+    tells.drawn?.(model, eyeNow());
   };
 
   // ---------------------------------------------------------------- turning, enlarging, pointing
@@ -401,17 +424,20 @@ export function robot3d(host: HTMLElement, tells: Tells) {
       shows = { ...(shows as Shows), ...change };
       const { info, shape, state } = shows;
       if (shape !== was?.shape || info !== was?.info) hand = handOf(info, shape);
-      // what is drawn stays until something looks different: servos and tilt sensor flutter a little all the time
+      // What is drawn stays until something looks different: servos and tilt sensor flutter a little all the time. Then it
+      // goes there in the time that lay between the two reports, so the joints run on and do not jump ten times a second.
       const now = shape && state ? modelOf(info, shape, state) : undefined;
-      const moved = looksOther(model, now);
-      if (moved) model = now;
-      if (led && (shows.hand !== '' || !model)) end(led.by);
-      // the first view fits the robot as it was then, and does not follow a robot that stands up, unless it grows out of it
-      const out = moved && !own && first && model && !led && model.parts.some((p) => Math.max(...(seenAt(first as Eye, wide, p.at) ?? [9]).map(Math.abs)) > 1); // prettier-ignore
-      if (!first || out) fit();
-      // the arm was moved by something else than the handle: in the first view the handle stays in sight
-      else if (moved && !own && !led) first = keepHand(first);
-      if (moved) tells.drawn?.(model, eyeNow());
+      const robot = state !== was?.state || shape !== was?.shape || info !== was?.info;
+      const moved = robot && looksOther(model, now);
+      if (robot) glide = undefined;
+      if (moved) {
+        const before = shape === was?.shape && info === was?.info && model && now ? was?.state : undefined;
+        const ms = before && state ? 1000 * Math.min(LATE, state.now - before.now) : 0;
+        if (drawn && ms > 0) glide = { from: drawn, began: performance.now(), ms };
+        else pose(state);
+      }
+      if (led && (shows.hand !== '' || !now)) end(led.by);
+      if (!first) fit();
       const same = (['colors', 'paintOf', 'chosen', 'hand', 'small', 'points'] as const).every((k) => was?.[k] === shows?.[k]); // prettier-ignore
       if (moved || !same) again();
     },

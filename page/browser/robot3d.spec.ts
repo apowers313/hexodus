@@ -192,6 +192,22 @@ test('two fingers: one leads the hand, one turns the robot, and each ends only i
   await expect(page.locator('.handgrip')).not.toHaveClass(/on/);
 }); // prettier-ignore
 
+test('between two reports of the robot the joints run on and do not jump', async ({ page }) => {
+  await page.clock.install(); // the time of the page is turned by hand, so a slow computer draws the same pictures
+  await start(page, { hand: '', every: 100 });
+  await page.evaluate(() => (window as unknown as Here).r.move({ up: 1 }));
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await page.evaluate(() => (window as unknown as Here).r.move({ up: -1 }));
+  await page.clock.runFor(500);
+  const heights: number[] = [];
+  for (let i = 0; i < 30; i++) {
+    await page.clock.runFor(20);
+    heights.push(await page.locator('.handgrip').evaluate((el) => parseFloat(el.style.top)));
+  }
+  const steps = heights.slice(1).map((y, i) => y - (heights[i] ?? 0));
+  expect(Math.min(...steps)).toBeGreaterThan(0); // 30 pictures, 6 reports
+});
+
 test('it costs few draws, and none while nothing changes', async ({ page }) => {
   await page.addInitScript(() => {
     const { drawElements } = WebGL2RenderingContext.prototype as { drawElements: (this: WebGL2RenderingContext, ...args: number[]) => void }; // prettier-ignore
