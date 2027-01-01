@@ -376,7 +376,7 @@ class SettingsReport(Message):
     values: list[SettingRow]
     mistakes: list[Mistake]
     battery_warning: int  # percent; what counts from the next start of the programs
-    ignored: list[Mistake]  # chimes that cannot be played: the originals are, and the robot moves
+    ignored: list[Mistake]  # chimes and entries of the calibration that cannot be used. The robot moves
 
 
 class ChimeText(Request):

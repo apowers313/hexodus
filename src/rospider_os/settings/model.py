@@ -225,4 +225,4 @@ class Joined(FileModel):
     )  # mistakes: file, line, path, reason, allowed. Not empty: no arming
     ignored: list[dict[str, str | int]] = Field(
         default_factory=list[dict[str, str | int]]
-    )  # the same for chimes that cannot be played: the originals are, and the robot moves
+    )  # the same for chimes and entries of the calibration that cannot be used: the robot moves without them

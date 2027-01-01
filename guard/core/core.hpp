@@ -149,9 +149,10 @@ class Core final : public EventSink {
   const Holder& give_control(Client& client, Time now);
   void start_waiting(Waiting waiting, Time now);
   void check_waiting(Time now);
-  std::optional<JointIndex> still_moving(Waiting& waiting) const;
+  std::optional<JointIndex> still_moving(Waiting& waiting, Time now) const;
   void finish_waiting(Time now);
   void cancel_waiting(const Refusal& why, Time now);
+  nlohmann::json stored_in_servos() const;  // `offsets` and `stored_limits`, for hello and for the event
   // Holds every joint where it is (10.3, rule 2), also one outside its limits (rule 9).
   bool adopt_targets(Refusal& why, bool to_lie_down, Time now);
   bool does_without(JointIndex joint) const;

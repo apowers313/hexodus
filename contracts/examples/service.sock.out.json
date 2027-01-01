@@ -1,7 +1,7 @@
 {
  "channels": ["service.sock.out"],
  "examples": [
-  {"name": "hello", "error": null, "message": {"t": "hello", "v": 1, "now": 5123.922, "boot": "0b0c5c1e-3f0a-4a58-9a4e-1f6f3f0f7d11", "round": 88000, "round_seconds": 0.0333, "release": "0.1.0", "robot": "rospider", "client": 3, "joints": ["lf_hip", "lf_upper"], "offsets": [-5, null]}},
+  {"name": "hello", "error": null, "message": {"t": "hello", "v": 1, "now": 5123.922, "boot": "0b0c5c1e-3f0a-4a58-9a4e-1f6f3f0f7d11", "round": 88000, "round_seconds": 0.0333, "release": "0.1.0", "robot": "rospider", "client": 3, "joints": ["lf_hip", "lf_upper"], "offsets": [-5, null], "stored_limits": [[-2.0944, 2.0944], null]}},
   {"name": "locked", "error": null, "message": {"t": "result", "now": 5123.922, "ok": true, "id": 1}},
   {"name": "not locked", "error": null, "message": {"t": "result", "now": 5123.922, "ok": false, "id": 1, "error": "motors_on"}},
   {"name": "result without ok", "error": "bad_message", "message": {"t": "result", "now": 5123.922}},

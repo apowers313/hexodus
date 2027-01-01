@@ -73,6 +73,32 @@
      "maxItems": 64,
      "title": "Offsets",
      "type": "array"
+    },
+    "stored_limits": {
+     "default": null,
+     "items": {
+      "anyOf": [
+       {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "maxItems": 64,
+     "title": "Stored Limits",
+     "type": "array"
     }
    },
    "required": [
@@ -990,6 +1016,31 @@
       ]
      },
      "title": "Offsets",
+     "type": "array"
+    },
+    "stored_limits": {
+     "default": null,
+     "items": {
+      "anyOf": [
+       {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "title": "Stored Limits",
      "type": "array"
     }
    },

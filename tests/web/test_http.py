@@ -392,7 +392,7 @@ async def test_a_wrong_calibration_is_not_stored(robot: Robot, body: dict[str, A
 
 
 async def test_set_level_leaves_a_file_with_a_slip_alone(robot: Robot) -> None:
-    """Its ranges were written by hand and may be tighter. Until it is corrected the robot does not move."""
+    """Its ranges were written by hand and may be tighter. Until it is corrected that entry does not count."""
     path = settings.calibration_path()
     slip = "format = 1\n[joint.lf_hip]\nrange = [-0.3, 0.35]\nzero = 0.0\nofset = -5\n"
     path.write_text(slip)
@@ -469,6 +469,10 @@ async def test_the_check_names_what_is_wrong(robot: Robot) -> None:
     }  # fmt: skip
     assert "Left front hip (servo 5)" in items["joints"].text and items["sensor_camera"].ok
     assert "Right rear knee (servo 14)" in items["calibration"].text
+    settings.calibration_path().write_text("format = 1\n[joint.lf_hip]\nrange = [-9.0, 9.0]\n")
+    robot.web.joined = settings.join()
+    items = {i.name: i for i in http.CheckReport.model_validate_json((await page.get("check")).content).items}
+    assert items["calibration"].ok is False and "line 3: joint.lf_hip.range" in items["calibration"].text
     settings.calibration_path().write_bytes(bytes(9))
     items = {i.name: i for i in http.CheckReport.model_validate_json((await page.get("check")).content).items}
     assert items["calibration"].ok is False and "damaged" in items["calibration"].text

@@ -294,6 +294,97 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("a joint beyond the limits stored in its servo counts as standing at them: there the servo runs") {
+  json settings = test_settings();
+  settings["joint"]["hand"]["zero"] = 0.02;
+  World world(test_robot(), settings);
+  world.start();
+  world.start_motion();
+  TestBoard::Servo& hand = world.board.servos[3];
+  hand.low = -0.8;
+  hand.high = 0.9;
+  hand.angle = 1.2;  // limp, and beyond the limit of the robot file too
+  world.run(3);
+  TestClient page = world.new_page();
+  const json hello = world.heard[page.number].front();
+  CHECK(hello["stored_limits"][3][0].get<double>() == doctest::Approx(-0.8));
+  CHECK(hello["stored_limits"][3][1].get<double>() == doctest::Approx(0.9));
+  page.take();
+  SUBCASE("armed") {
+    page.arm();
+    for (int i = 0; i < 100; ++i) {
+      page.tell({{"t", "keep"}});
+      world.run(0.05);
+    }
+    CHECK(page.state()["status"] == "ready");
+    CHECK(page.state()["commanded"][3].get<double>() == doctest::Approx(0.9));
+  }
+  SUBCASE("told to lie down") {
+    world.board.servos[0].angle = 0;  // a leg is not where it lies
+    world.run(1);
+    page.ask({{"t", "lie_down"}});
+    world.run(5);
+    CHECK(world.board.servos[3].angle == doctest::Approx(0.1));
+  }
+  for (const TestBoard::Move& move : world.board.moves)
+    if (move.joint == 3) CHECK(move.angle <= 0.9 + 1e-9);
+  CHECK(page.events("stopped").empty());
+  CHECK(page.events("warning").empty());
+  for (const std::string& line : world.logged) CHECK(line.find("was moved at rest") == std::string::npos);
+}
+
+TEST_CASE("motors are turned on only when the limits stored in the servos are read, also just after they got power") {
+  for (const std::string command : {"arm", "lie_down"})
+    for (const bool tells : {true, false}) {
+      CAPTURE(command);
+      CAPTURE(tells);
+      World world(test_robot(), test_settings());
+      world.start();
+      TestClient page = world.new_page();
+      world.run(3);
+      world.board.power = Supply::off;
+      REQUIRE(world.until([&] { return page.state()["supply"] == "off"; }));
+      TestBoard::Servo& hand = world.board.servos[3];
+      hand.high = 0.9;
+      hand.angle = 1.2;
+      hand.tells_limits = tells;
+      world.board.servos[0].angle = 0;  // a leg is not where it lies
+      world.board.power = Supply::on;
+      REQUIRE(world.until([&] { return page.state()["supply"] == "on"; }));
+      page.take();
+      const auto id = page.next_id;
+      page.ask({{"t", command}});
+      REQUIRE(world.until([&] {
+        page.tell({{"t", "keep"}});
+        return !page.result(id).is_null();
+      }));
+      CHECK(page.result(id)["ok"] == true);  // one that never tells them is no reason to refuse
+      if (!tells) continue;
+      for (int i = 0; i < 100; ++i) {
+        page.tell({{"t", "keep"}});
+        world.run(0.05);
+      }
+      for (const TestBoard::Move& move : world.board.moves)
+        if (move.joint == 3) CHECK(move.angle <= 0.9 + 1e-9);
+      CHECK(page.events("stopped").empty());
+      for (const json& warning : page.events("warning")) CHECK(warning["warning"] != "joint_pushed");
+      for (const std::string& line : world.logged) CHECK(line.find("hand") == std::string::npos);
+    }
+}
+
+TEST_CASE("who said hello before the servos were read hears what they store") {
+  World world(test_robot(), test_settings());
+  world.board.servos[3].high = 0.9;
+  world.start();
+  const TestClient page = world.new_page();
+  CHECK(world.heard[page.number].front()["stored_limits"][3].is_null());
+  world.run(5);
+  const std::vector<json> told = page.events("offsets");
+  REQUIRE(told.size() == 1);
+  CHECK(told[0]["offsets"][3] == 3);
+  CHECK(told[0]["stored_limits"][3][1].get<double>() == doctest::Approx(0.9));
+}
+
 TEST_CASE(
     "a gripper found farther open than its limit may always close, whatever the robot does, and never opens more") {
   constexpr double kWide = 0.7;

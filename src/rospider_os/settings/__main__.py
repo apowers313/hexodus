@@ -20,7 +20,7 @@ def main(arguments: list[str]) -> int:
             wrong = ignored(joined)
             for mistake in wrong:
                 print(mistake, file=sys.stderr)
-            print("The original chimes are played instead." if wrong else "The settings are right.")
+            print("The robot moves, and what is named above is not used." if wrong else "The settings are right.")
         case ["join"]:
             joined = join_and_store()
             for mistake in (*mistakes(joined), *ignored(joined)):

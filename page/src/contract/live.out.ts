@@ -14,6 +14,7 @@ export interface LiveHelloAnswer {
   client: number;
   joints: string[];
   offsets: (number | null)[];
+  stored_limits?: ([number, number] | null)[];
   kind: 'page' | 'program' | 'assistant';
   name: string;
   interface: string;
@@ -192,6 +193,7 @@ export interface Event {
   value?: number;
   until?: number;
   offsets?: (number | null)[];
+  stored_limits?: ([number, number] | null)[];
 }
 export interface Result {
   now: number;

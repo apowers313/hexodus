@@ -248,6 +248,8 @@ class GuardHello(GuardMessage):
     client: ClientNumber
     joints: Annotated[list[JointName], Field(max_length=64)]  # the order of every joint array
     offsets: Annotated[list[int | None], Field(max_length=64)]  # stored in the servos
+    # Lowest and highest angle that each servo has stored: it cuts every target to them. Older recordings lack it.
+    stored_limits: Maybe[Annotated[list[tuple[float, float] | None], Field(max_length=64)]] = None
 
 
 class RoundOnly(GuardMessage):
@@ -365,7 +367,8 @@ class Event(GuardMessage):
     warning: Maybe[Code] = None  # warning, warning_ended
     value: Maybe[float] = None
     until: Maybe[Seconds] = None  # permission_given
-    offsets: Maybe[list[int | None]] = None
+    offsets: Maybe[list[int | None]] = None  # with stored_limits, as in hello, once the servos have told them
+    stored_limits: Maybe[list[tuple[float, float] | None]] = None
 
 
 class Result(GuardMessage):

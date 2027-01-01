@@ -161,7 +161,7 @@ def test_a_limp_arm_that_moved_since_it_was_last_driven_is_healthy() -> None:
 def test_from_any_posture_it_folds_legs_and_arm_by_itself() -> None:
     """Nobody shall need to touch the robot: neither for legs that lie anywhere nor for a joint beyond its range."""
     with Simulation(physics=False) as robot, Live(robot) as page:
-        by_hand(robot, {"limb_yaw": 2.05, "lf_upper": 0.3, "rr_hip": 0.5})
+        by_hand(robot, {"limb_shoulder": -2.05, "lf_upper": 0.3, "rr_hip": 0.5})
         page.becomes(posture="other")
         page.http.post("self-check").raise_for_status()
         until(lambda: asked(page)["doing"] == "Folding legs and arm", lambda: asked(page))

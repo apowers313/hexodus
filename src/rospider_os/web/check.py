@@ -93,6 +93,9 @@ def _calibration(joined: Joined, robot: RobotFile, state: State | None) -> Check
     if settings.calibration_damaged():
         fix = "The robot works without it. Set level again if you had done so, or delete calibration.toml."
         return _item("calibration", "Calibration", "The file is damaged and not in use.", "", fix)
+    if wrong_entry := [m for m in settings.ignored(joined) if m.file == str(settings.calibration_path())]:
+        fix = "The robot moves without this entry. Correct it or take it out, then restart the programs."
+        return _item("calibration", "Calibration", f"{wrong_entry[0]}.", "", fix)
     other = {w.part for w in state.warnings if w.code == "servo_exchanged"} if state else set[str | None]()
     wrong = ", ".join(_numbered(j) for j in robot.joint if j.name in other)
     text = f"Another servo than the one calibrated: {wrong}." if wrong else None

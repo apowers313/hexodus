@@ -77,8 +77,8 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 
 | `t` | Fields; ? may be left out | |
 |---|---|---|
-| `event` | `round`, `what`, `by`?, `reason`?, `client`?, `lease`?, `part`?, `check`?, `warning`?, `value`?, `until`?, `offsets`? | Never skipped. `what` is a key of errors.EVENTS. |
-| `hello` | `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints`, `offsets`, `kind`, `name`, `interface` | |
+| `event` | `round`, `what`, `by`?, `reason`?, `client`?, `lease`?, `part`?, `check`?, `warning`?, `value`?, `until`?, `offsets`?, `stored_limits`? | Never skipped. `what` is a key of errors.EVENTS. |
+| `hello` | `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints`, `offsets`, `stored_limits`?, `kind`, `name`, `interface` | |
 | `result` | `ok`, `lease`?, `velocity`?, `code`?, `joints`?, `drops`?, `error`?, `message`?, `part`?, `allowed`?, `holder`?, `reason`?, `by`? | |
 | `round` | `round` | Once a round to every connection that gets no `state`. |
 | `state` | `round`, `status`, `force`, `posture`, `supply`, `tilt`?, `playing`?, `holder`?, `last_end`?, `permission`?, `last_stop`?, `warnings`, `cannot`, `lie_down_in`?, `battery`, `imu`, `wish`?, `moved`, `walked`?, `walking`?, `gripped`, `commanded`, `measured`, `taken`, `temperature`, `voltage`, `health_taken`, `holding`, `gamepad`?, `counters`, `lost`? | |

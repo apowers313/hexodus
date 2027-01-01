@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <tuple>
 #include <utility>
 
 #include "core/way_down.hpp"
@@ -220,16 +221,22 @@ void Core::reading(const Reading& reading) {
     // One that nobody told to hold, as after a silence of the board: the robot no longer stands on it.
     if (!joint.should_hold && joint.holding == false && robot_.carrying[reading.joint]) stood_up_ = false;
   }
-  if (reading.what == What::offset) {
+  if (reading.what == What::offset || reading.what == What::limits) {  // limits come first, or are told when they come
     for (JointIndex j = 0; j < robot_.joints.size(); ++j)
       if (!health_.joint(j).offset && health_.joint(j).failures < kSilentReadings) return;
-    json offsets = json::array();
-    for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
-      const auto& offset = health_.joint(j).offset;
-      offsets.push_back(offset ? json(*offset) : json());
-    }
-    event(event::offsets, {{"offsets", offsets}}, reading.taken);
+    event(event::offsets, stored_in_servos(), reading.taken);
   }
+}
+
+json Core::stored_in_servos() const {
+  json offsets = json::array();
+  json limits = json::array();
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const auto& [offset, stored] = std::tie(health_.joint(j).offset, health_.joint(j).stored_limits);
+    offsets.push_back(offset ? json(*offset) : json());
+    limits.push_back(stored ? json::array({stored->low, stored->high}) : json());
+  }
+  return {{"offsets", offsets}, {"stored_limits", limits}};
 }
 
 void Core::imu(const ImuSample& sample) {
@@ -640,7 +647,8 @@ void Core::judge_joints(Time now) {
   const bool still = status_ == Status::watching || status_ == Status::stopped || status_ == Status::ready;
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const JointHealth& joint = health_.joint(j);
-    const bool off = joint.position && std::abs(*joint.position - player_.targets()[j]) > robot_.joints[j].blocked_at;
+    const auto here = health_.holds_at(j);
+    const bool off = here && std::abs(*here - player_.targets()[j]) > robot_.joints[j].blocked_at;
     // Somebody else gave the servos targets, as the ROSpider's board does while K2 is held: ours are sent again until
     // the joints stay. To a servo that only something presses this says nothing new, and it is judged as ever.
     if (still && off && known_[j] && joint.should_hold && joint.holding != false && !unheard_[j] &&
@@ -932,7 +940,12 @@ void Core::check_waiting(Time now) {
                      now);
       return;
     }
-    if (const auto moving = waiting_->what == Waiting::For::clear_stop ? std::nullopt : still_moving(*waiting_)) {
+    // What a servo has stored says where the joint will be once it holds. One that does not tell it is no reason to
+    // refuse; it is waited for once.
+    if (waiting_->what != Waiting::For::clear_stop && waiting_->seen.empty() && !health_.limits_read() &&
+        now - *waiting_->reads_from < kFirstLook)
+      return;
+    if (const auto moving = waiting_->what == Waiting::For::clear_stop ? std::nullopt : still_moving(*waiting_, now)) {
       if (now - waiting_->first_seen < kFirstLook) {
         waiting_->reads_from = now;  // once more
       } else {
@@ -946,7 +959,7 @@ void Core::check_waiting(Time now) {
 
 // A limp joint may fall for a while, as the limb does after a lie-down. Told to hold where it was read, it would be
 // pulled back with full force. So it must be read twice at the same place.
-std::optional<JointIndex> Core::still_moving(Waiting& waiting) const {
+std::optional<JointIndex> Core::still_moving(Waiting& waiting, Time now) const {
   Angles before = std::move(waiting.seen);
   waiting.seen.clear();
   std::optional<JointIndex> moving;
@@ -955,7 +968,7 @@ std::optional<JointIndex> Core::still_moving(Waiting& waiting) const {
     waiting.seen.push_back(joint.position.value_or(0));
     if (!joint.should_hold && (before.empty() || std::abs(before[j] - waiting.seen[j]) > kAtRest)) moving = j;
   }
-  if (before.empty()) waiting.first_seen = waiting.reads_from.value_or(0);
+  if (before.empty()) waiting.first_seen = now;
   return moving;
 }
 
@@ -1031,7 +1044,7 @@ bool Core::adopt_targets(Refusal& why, bool to_lie_down, Time now) {
   Angles angles = player_.targets();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const Joint& joint = robot_.joints[j];
-    const auto& measured = health_.joint(j).position;
+    const auto measured = health_.holds_at(j);
     if (!measured) {
       if (to_lie_down && does_without(j)) continue;
       why = {error::joint_silent, joint.name, {}, {}};
@@ -1228,7 +1241,7 @@ JointSet Core::advance(Time now) {
 void Core::pin_pushed(Time now) {
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     const JointHealth& joint = health_.joint(j);
-    const auto& measured = joint.position;
+    const auto measured = health_.holds_at(j);
     if (!to_pin_[j] || !measured) continue;
     // Something may push it: only a reading of the last round tells where it is, or the last one of a silent servo.
     if (now - joint.taken > 1.5 * robot_.round_seconds && joint.failures < kSilentReadings) continue;
@@ -1476,11 +1489,12 @@ void Core::play_lying() {
     // are: the way down is worked out from where the feet stand.
     for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
       const JointHealth& joint = health_.joint(j);
-      if (!joint.position) continue;
+      const auto here = health_.holds_at(j);
+      if (!here) continue;
       if (known_[j] && joint.should_hold && joint.holding != false && !far_from_target(j)) continue;
       if (will_.off[j]) continue;  // a person turned it off, perhaps to free something: the others bring the robot down
       if (joint.holding != true) wake(j);
-      player_.set_target(j, *joint.position);
+      player_.set_target(j, *here);
       known_.set(j);
     }
     // The list of lying down moves the whole limb at once. One that lies on the floor could push into it.

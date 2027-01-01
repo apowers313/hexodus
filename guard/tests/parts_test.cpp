@@ -86,6 +86,22 @@ TEST_CASE("mistakes in the robot file end the program; in the settings they forb
   CHECK_THROWS(make_robot(file, test_settings()));
 }
 
+TEST_CASE("the zero point of a knee may be one tooth off, that of a hip hardly") {
+  const json file = json::parse(std::ifstream(std::string(ROSPIDER_ROOT) + "/robots/rospider/robot.json"));
+  json settings = {{"owner", {{"robot", "rospider"}, {"power", "lipo-3s"}}}, {"speed", file["body"]["max_speed"]}};
+  for (const json& joint : file["joint"])
+    settings["joint"][joint["name"].get<std::string>()] = {{"limits", joint["limits"]}, {"zero", 0.0}};
+  settings["joint"]["lf_lower"]["zero"] = 0.2513;
+  Robot robot = make_robot(file, settings);
+  CHECK_FALSE(robot.settings_refused);
+  CHECK_FALSE(robot.settings_disagree);
+  CHECK(robot.joints[2].zero == 0.2513);
+  settings["joint"]["lf_hip"]["zero"] = 0.0349;
+  robot = make_robot(file, settings);
+  CHECK(robot.settings_disagree);
+  CHECK(robot.joints[0].zero == 0);
+}
+
 TEST_CASE("narrower settings count, looser ones do not") {
   json settings = test_settings();
   settings["speed"]["x"] = 0.05;

@@ -30,24 +30,24 @@ AWAY = {"lf": -1, "lr": 1, "rf": 1, "rr": -1, "lm": 1, "rm": -1}
 
 
 class Ended(Body):
-    """Joints that end where metal meets metal. Only here: the guard never goes there."""
+    """Hips have two ends here, and it is remembered how far beyond an end a joint was sent."""
 
-    ends: dict[str, tuple[float, float]]
     farthest: dict[str, float]  # orders beyond the ends, radians
 
     def __init__(self, *arguments: Any) -> None:
         super().__init__(*arguments)
-        self.ends, self.farthest = {}, {}
+        self.farthest = {}
         for leg, way in AWAY.items():
             low, high = sorted(way * end for end in (MIDDLE if leg[1] == "m" else CORNER))
-            self.ends |= {f"{leg}_lower": (-1.6, 1.9), f"{leg}_hip": (low, high)}
+            self.ends(f"{leg}_hip")[:] = low, high
+
+    def ends(self, joint: str) -> Any:
+        return self.servos.ends[self.servos.names.index(joint)]
 
     def _move(self) -> None:
         super()._move()
         s = self.servos
-        for name, (low, high) in self.ends.items():
-            i = s.names.index(name)
-            s.angle[i] = min(max(s.angle[i], low), high)
+        for i, name in enumerate(s.names):
             self.farthest[name] = max(self.farthest.get(name, 0.0), abs(s.wanted[i] - s.angle[i]))
 
 
@@ -90,8 +90,7 @@ def body(hardware: Hardware) -> Ended:
 def off_by(hardware: Hardware, joint: str, shift: float) -> None:
     """The horn sits so far off: the servo reports its ends there."""
     with hardware.lock:
-        low, high = body(hardware).ends[joint]
-        body(hardware).ends[joint] = low + shift, high + shift
+        body(hardware).ends(joint)[:] += shift
 
 
 def numbers(person: Person) -> dict[str, Any]:
@@ -209,7 +208,7 @@ def test_the_word_stop_at_the_question(begin: Callable[..., Person], hardware: H
 def test_something_in_the_way_is_no_end(begin: Callable[..., Person], hardware: Hardware) -> None:
     person = begin("--joint", "lf_knee")
     with hardware.lock:
-        body(hardware).ends["lf_lower"] = -1.6, 0.9
+        body(hardware).ends("lf_lower")[:] = -1.6, 0.9
     person.go()
     person.until("long before it can end")
     assert person.ends() == 1

@@ -477,3 +477,13 @@ def test_another_leg_waits_until_the_first_one_is_back() -> None:
         away = np.abs(test.commanded - STANDING)[LEGS.joints].max(1) > 1e-3
         assert away.sum() <= 1
     assert away[5]
+
+
+def test_a_hip_that_may_turn_less_to_one_side_does_not_turn_the_stance() -> None:
+    hip = dataclasses.replace(ROBOT.joints["lf_hip"], limits=(-0.4, 0.6))
+    narrow = dataclasses.replace(ROBOT, joints={**ROBOT.joints, "lf_hip": hip})
+    walks = [Trial(legged.Body, robot, OWN, STANDING, 0) for robot in (ROBOT, narrow)]
+    for test in walks:
+        test.go(walking(test, 0.05, 0, 0), 60)
+    for usual, other in zip(*(test.plans for test in walks), strict=True):
+        assert np.array_equal(usual.first, other.first)

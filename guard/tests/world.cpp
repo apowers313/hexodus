@@ -100,7 +100,7 @@ void TestBoard::send(const SafeTargets& targets) {
     if (silent || servo.silent) continue;  // it neither answers nor obeys
     moves.push_back({clock_.now(), target.joint, target.angle, !servo.holding, !servo.read});
     if (power != Supply::on) continue;
-    servo.goal = target.angle;
+    servo.goal = std::clamp(target.angle, servo.low, servo.high);
     servo.holding = true;
   }
 }
@@ -132,6 +132,9 @@ std::optional<double> TestBoard::read(const Wanted& what) const {
       return servo.offset;
     case What::switch_off:
       return servo.switch_off;
+    case What::limits:
+      if (!servo.tells_limits) return std::nullopt;
+      return servo.low + robot_.joints[what.joint].zero;
   }
   return std::nullopt;
 }
@@ -186,7 +189,8 @@ void TestBoard::pass(double seconds, EventSink& out) {
     answers_.pop_front();
     out.heard(now);
     if (what.what == What::position && !answers_lost && read(what)) servos[what.joint].read = true;
-    out.reading({what.joint, what.what, answers_lost ? std::nullopt : read(what), now, answers_lost});
+    out.reading({what.joint, what.what, answers_lost ? std::nullopt : read(what), now, answers_lost,
+                 what.what == What::limits ? servos[what.joint].high + robot_.joints[what.joint].zero : 0});
   }
 }
 

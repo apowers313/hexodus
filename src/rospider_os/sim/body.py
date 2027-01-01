@@ -12,6 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from rospider_os.robotfile import RobotFile
+from rospider_os.robotfile.model import Ends
 
 Floats = NDArray[np.float64]
 
@@ -70,6 +71,15 @@ class Servos:
         self._told_to_hold = np.zeros(n, dtype=bool)  # by a command; a servo waits limp after power-on
         self._too_hot = np.zeros(n, dtype=bool)
         self.blocked = np.zeros(n, dtype=bool)
+        nowhere = Ends()
+        # Joint angles, not servo angles: the metal does not move with the horn. Infinite: nothing known ends it.
+        self._metal = np.array(
+            [
+                (-np.inf if e.low is None else e.low, np.inf if e.high is None else e.high)
+                for e in (j.ends or nowhere for j in joints)
+            ]
+        )
+        self.ends = self._metal.copy()  # with a cable, see tie()
         self.silent = np.zeros(n, dtype=bool)
         self.powered = True
         self._now = self._power_since = float("-inf")
@@ -78,6 +88,8 @@ class Servos:
         self.heated_to = np.full(n, np.nan)  # a fault: this temperature is reached soon, whatever the load
         # Stored in the servo.
         self.offset = [stored_offset(i) for i in range(n)]
+        # It cuts every target to them. Counts; the robot file tells what was read on a robot.
+        self.stored_limits = [(int(j.wire.get("stored_low", 0)), int(j.wire.get("stored_high", 1000))) for j in joints]
         self.switch_off = np.array([j.temperature.lie_down + 5 if j.temperature else 85.0 for j in joints])
         self._waiting: deque[tuple[float, Callable[[float], None]]] = deque()
 
@@ -103,6 +115,10 @@ class Servos:
         self._start[i] += by  # the servo itself stands where it stood
         self._target[i] += by
 
+    def tie(self, i: int, at: float | None) -> None:
+        """A cable holds the joint when it turns up to this angle, or where it is, if that is farther. None: no more."""
+        self.ends[i, 1] = self._metal[i, 1] if at is None else min(max(at, self.angle[i]), self._metal[i, 1])
+
     def counts(self, i: int) -> int:
         """What servo i reports as its position."""
         return self.counts_at(i, float(self.angle[i]))
@@ -115,6 +131,11 @@ class Servos:
         """The joint angle at which servo i reports these counts."""
         return float((counts - self._zero_count[i]) * self._direction[i] * COUNT - self._zero[i])
 
+    def cut(self, i: int, counts: int) -> int:
+        """Where servo i goes when it is sent to these counts."""
+        low, high = self.stored_limits[i]
+        return min(max(counts, low), high)
+
     # Commands: they reach the servo at time t and take effect after its dead time.
 
     def move(self, t: float, i: int, counts: int, seconds: float) -> None:
@@ -122,7 +143,7 @@ class Servos:
             if not self._told_to_hold[i]:
                 self._take_hold(i)
             self._start[i] = self._setpoint(now)[i]
-            self._target[i] = self.angle_of(i, min(counts, 1000))
+            self._target[i] = self.angle_of(i, self.cut(i, counts))
             self._begin[i], self._seconds[i] = now, seconds
 
         self._later(t, begin)
@@ -213,11 +234,11 @@ class Body:
 
     def _move(self) -> None:
         s = self.servos
-        stuck = s.on & s.blocked
+        s.angle[~s.blocked] = np.clip(s.wanted, *s.ends.T)[~s.blocked]
+        stuck = s.on & (s.blocked | (s.angle != s.wanted))
         # A blocked servo goes on wanting; it pushes with all its force once it is 0.1 rad behind.
         s.load[:] = np.where(s.on, 0.1, 0.0)
         s.load[stuck] = np.minimum(np.abs(s.wanted - s.angle)[stuck] / 0.1, 1.0)
-        s.angle[~s.blocked] = s.wanted[~s.blocked]
 
     def motion_sensor(self) -> tuple[Floats, Floats]:
         """Acceleration in m/s2 (+9.8 upward at rest) and turning rate in rad/s, in the axes of the body."""

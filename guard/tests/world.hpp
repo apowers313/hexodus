@@ -37,6 +37,8 @@ class TestBoard final : public BoardDriver {
     bool no_temperature = false;
     int offset = 3;
     double switch_off = 85;
+    double low = -2.0944, high = 2.0944;  // stored in it, 0 and 1000 counts: it cuts every target to them
+    bool tells_limits = true;
     std::optional<double> sent;  // the driver's memory: what it sent last, and how often still
     int repeats = 0;
     bool read = true;  // where it is, since it was last told to let go

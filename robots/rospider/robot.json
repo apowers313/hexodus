@@ -33,6 +33,9 @@
     -0.6,
     0.6
    ],
+   "ends": {
+    "low": -0.9
+   },
    "speed": 3.3,
    "group": "legs",
    "direct": false,
@@ -91,12 +94,16 @@
     -1.5,
     1.2
    ],
+   "ends": {
+    "low": -1.6,
+    "high": 1.9
+   },
    "speed": 3.3,
    "group": "legs",
    "direct": false,
    "keep_within": 0.02,
    "blocked_at": 0.087,
-   "zero_within": 0.02,
+   "zero_within": 0.26,
    "temperature": {
     "warn": 70.0,
     "lie_down": 80.0
@@ -178,12 +185,16 @@
     -1.5,
     1.2
    ],
+   "ends": {
+    "low": -1.6,
+    "high": 1.9
+   },
    "speed": 3.3,
    "group": "legs",
    "direct": false,
    "keep_within": 0.02,
    "blocked_at": 0.087,
-   "zero_within": 0.02,
+   "zero_within": 0.26,
    "temperature": {
     "warn": 70.0,
     "lie_down": 80.0
@@ -207,6 +218,9 @@
     -0.6,
     0.6
    ],
+   "ends": {
+    "high": 0.9
+   },
    "speed": 3.3,
    "group": "legs",
    "direct": false,
@@ -265,12 +279,16 @@
     -1.5,
     1.2
    ],
+   "ends": {
+    "low": -1.6,
+    "high": 1.9
+   },
    "speed": 3.3,
    "group": "legs",
    "direct": false,
    "keep_within": 0.02,
    "blocked_at": 0.087,
-   "zero_within": 0.02,
+   "zero_within": 0.26,
    "temperature": {
     "warn": 70.0,
     "lie_down": 80.0
@@ -294,6 +312,9 @@
     -0.6,
     0.6
    ],
+   "ends": {
+    "high": 0.9
+   },
    "speed": 3.3,
    "group": "legs",
    "direct": false,
@@ -352,12 +373,16 @@
     -1.5,
     1.2
    ],
+   "ends": {
+    "low": -1.6,
+    "high": 1.9
+   },
    "speed": 3.3,
    "group": "legs",
    "direct": false,
    "keep_within": 0.02,
    "blocked_at": 0.087,
-   "zero_within": 0.02,
+   "zero_within": 0.26,
    "temperature": {
     "warn": 70.0,
     "lie_down": 80.0
@@ -439,12 +464,16 @@
     -1.5,
     1.2
    ],
+   "ends": {
+    "low": -1.6,
+    "high": 1.9
+   },
    "speed": 3.3,
    "group": "legs",
    "direct": false,
    "keep_within": 0.02,
    "blocked_at": 0.087,
-   "zero_within": 0.02,
+   "zero_within": 0.26,
    "temperature": {
     "warn": 70.0,
     "lie_down": 80.0
@@ -468,6 +497,9 @@
     -0.6,
     0.6
    ],
+   "ends": {
+    "low": -0.9
+   },
    "speed": 3.3,
    "group": "legs",
    "direct": false,
@@ -526,12 +558,16 @@
     -1.5,
     1.2
    ],
+   "ends": {
+    "low": -1.6,
+    "high": 1.9
+   },
    "speed": 3.3,
    "group": "legs",
    "direct": false,
    "keep_within": 0.02,
    "blocked_at": 0.087,
-   "zero_within": 0.02,
+   "zero_within": 0.26,
    "temperature": {
     "warn": 70.0,
     "lie_down": 80.0
@@ -549,7 +585,9 @@
    "wire": {
     "servo": 19,
     "zero_count": 500,
-    "direction": 1
+    "direction": 1,
+    "stored_low": 20,
+    "stored_high": 980
    },
    "limits": [
     -2.0,
@@ -607,7 +645,9 @@
    "wire": {
     "servo": 21,
     "zero_count": 500,
-    "direction": 1
+    "direction": 1,
+    "stored_low": 50,
+    "stored_high": 950
    },
    "limits": [
     -1.9,
@@ -636,7 +676,9 @@
    "wire": {
     "servo": 22,
     "zero_count": 500,
-    "direction": 1
+    "direction": 1,
+    "stored_low": 80,
+    "stored_high": 980
    },
    "limits": [
     -1.72,
@@ -665,7 +707,9 @@
    "wire": {
     "servo": 23,
     "zero_count": 500,
-    "direction": 1
+    "direction": 1,
+    "stored_low": 50,
+    "stored_high": 950
    },
    "limits": [
     -1.86,
@@ -694,7 +738,9 @@
    "wire": {
     "servo": 24,
     "zero_count": 500,
-    "direction": 1
+    "direction": 1,
+    "stored_low": 380,
+    "stored_high": 800
    },
    "limits": [
     -0.5,

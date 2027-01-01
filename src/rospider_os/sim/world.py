@@ -42,11 +42,15 @@ class World(Body):
         self.data = mujoco.MjData(self.model)
         model, joints = self.model, [self.model.joint(name) for name in self.servos.names]
         self._q = np.array([int(j.qposadr[0]) for j in joints])
+        self._jnt = np.array([int(j.id) for j in joints])
         self._v = np.array([int(j.dofadr[0]) for j in joints])
         self._force = np.maximum(model.actuator_forcerange[:, 1], 1e-6)
         self._soft = model.dof_solimp[self._v, :2].copy()
         self._was_on = np.zeros(len(joints), dtype=bool)
         self._was_blocked = np.zeros(len(joints), dtype=bool)
+        # Beyond the limits of the drawing only where the robot file knows an end: the arm would pass through the body.
+        self._drawn = model.jnt_range[self._jnt].copy()
+        self._were_ends = np.full_like(self.servos.ends, np.nan)
         self._was_level = self.tilt
         self.servos.lag = max(self.servos.lag - DAMPING / STIFF, 0.0)  # the body adds this much
         self._place()
@@ -78,6 +82,9 @@ class World(Body):
             self._was_blocked = s.blocked.copy()
             model.dof_frictionloss[self._v] = np.where(s.blocked, JAMMED, GEARS)
             model.dof_solimp[self._v, :2] = np.where(s.blocked[:, None], 0.9999, self._soft)
+        if not np.array_equal(s.ends, self._were_ends):
+            self._were_ends = s.ends.copy()
+            model.jnt_range[self._jnt] = np.where(np.isinf(s.ends), self._drawn, s.ends)
         if self.tilt != self._was_level:
             self._was_level = self.tilt
             model.opt.gravity[:] = -super().motion_sensor()[0]  # the ground tilts, seen from the ground

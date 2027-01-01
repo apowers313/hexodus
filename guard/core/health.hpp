@@ -23,12 +23,13 @@ struct JointHealth {
   std::optional<bool> holding;
   std::optional<int> offset;
   std::optional<double> switch_off;
-  int lost_answers = 0;            // readings without an answer while the servos had power, since the guard started
-  int failures = 0;                // readings in a row in which the servo was silent
-  std::optional<Time> lost_since;  // the first of the answers in a row that got lost or came too late
-  bool answered = false;           // ever, since the guard started
-  bool should_hold = false;        // a target was sent and it was not told to let go
-  bool let_go = false;             // it was told to, and has got no target since
+  std::optional<Range> stored_limits;  // in the servo, which cuts every target to them. Radians, as `position`
+  int lost_answers = 0;                // readings without an answer while the servos had power, since the guard started
+  int failures = 0;                    // readings in a row in which the servo was silent
+  std::optional<Time> lost_since;      // the first of the answers in a row that got lost or came too late
+  bool answered = false;               // ever, since the guard started
+  bool should_hold = false;            // a target was sent and it was not told to let go
+  bool let_go = false;                 // it was told to, and has got no target since
   // Told to let go and silent since: it counts as limp until it says that it holds.
   bool taken_as_limp() const { return let_go && failures >= 3; }
   bool warm = false;  // above the lower limit, and until it is a little below it
@@ -110,6 +111,10 @@ class Health {
   ReadOrder order(Time now, std::optional<Time> since, const JointSet& urgent, const JointSet& moving);
 
   const JointHealth& joint(JointIndex j) const { return joints_[j]; }
+  // Where a joint is once its servo holds. One found beyond the limits stored in the servo counts as standing at them:
+  // there the servo runs by itself, whatever target it gets.
+  std::optional<double> holds_at(JointIndex joint) const;
+  bool limits_read() const;  // those stored in every servo that answers
   Supply supply() const { return supply_; }
   Force force() const;
   bool holds() const { return force() != Force::limp; }  // "not known" counts as holding (9.5)

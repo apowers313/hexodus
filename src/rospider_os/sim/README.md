@@ -77,7 +77,7 @@ that holds `robot.hardware.lock` for long makes the computer late.
 |---|---|
 | `packets.py` | the bytes of board and lidar |
 | `board.py` | the control board: wire timing, answers, reports, buttons, gamepad. Time is passed in |
-| `body.py` | the servos: 25 ms before anything moves, 20 ms lag, 3.3 rad/s, a stop 0 to 3 counts short of the target, load, heat |
+| `body.py` | the servos: 25 ms before anything moves, 20 ms lag, 3.3 rad/s, a stop 0 to 3 counts short of the target, load, heat, the limits stored in them, and where metal or a cable ends a joint |
 | `world.py` | the body with weight, in MuJoCo, built from `robot.urdf`; floor, walls, some furniture, a block for the gripper |
 | `lidar.py`, `camera.py` | what they see of it |
 | `judge.py` | the rules above |

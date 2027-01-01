@@ -846,6 +846,7 @@ stateDiagram-v2
 2. **Arming** reads all joints first. A joint that was told to hold and holds keeps its last target, unless it stands farther from it than `blocked_at` (0.087 rad, 5 degrees) or was found blocked. A limp one keeps it only within its
    `keep_within` (0.02 rad, about 1.2 degrees, unless the robot file says more). For every other joint, and for all after a restart of the guard, the measured position becomes the target. A servo that carries weight gives way: on the floor one stood 0.04 rad from its target at the median and 0.070 at most, and the elbow of the arm 0.038 in the air
    (measured on a robot, 2026-12-31). Taking that for the new target would let the body sink with every arming, and it did until then. A joint that a hand holds away by less than `blocked_at` goes on pushing, as it did before arming. All joints answer, or arming is refused and the joint named. Where they are is never a reason (rule 9). A limp joint must be read twice at the same place, because the arm still falls for a moment after a lie-down, and a target where it was would pull it back with full force.
+   A servo cuts every target to the limits stored in itself, and one beyond them runs there as soon as it holds: an elbow, limp at -119 degrees, ran by itself to its stored -108.5 (measured on a robot, 2026-12-31). So a joint found beyond them counts as standing at them, and target and servo agree. Arming, and an order to lie down, wait until the limits are read, which takes up to a second after the servos got power. A servo that answers but does not tell them within 3 s does not keep the robot from it; it counts as standing where it is.
 3. **In Settling, whatever the cause, a plan may improve the ending but not lengthen it.** The latest end time is fixed when Settling begins, and motion receives it as `end_by`.
 4. **A person's Stop is respected longer than others.** After it the robot does not lie down merely because nobody is there. Only heat and battery may move it, after 5 s of
    sound. If a person stops *that* lie-down, perhaps because a hand is caught, the robot holds and does not try again by itself. It says when the servos will probably let go,
@@ -977,10 +978,10 @@ What another robot's sensor reads is not known. The limit stays the same: the ou
 `web` writes them to `calibration.toml`; they count from the next start. Values that are more than 10 degrees from level are refused: measured on a slope, they would move the 35 degrees of 10.4 by as much. So are turn rates of more than 0.35 rad/s: the robot moved meanwhile. The judged tilt is off by about half a second of a wrong rate, so one that just passes moves the 35 degrees by up to another 10. `web`, the settings check and the guard all refuse both.
 
 **The page does not measure joints.** Until 2026-12-31 its owner could turn every joint by hand to both ends and into a drawn pose. That gained one degree at most, could only narrow the ranges, and looked like a step somebody must take. Ranges and zero points measured
-on a terminal (`tests/robot/first_contact.py`) can still stand in `calibration.toml`, for single joints or all. They count only inside the ranges of the robot file; a zero point further from it than the tolerance named there (0.02 rad) is refused, because a wrong one would
-move the real limits. A file that is damaged, so that it cannot be read or does not even begin with its format, counts as none, and the system check names it (record [0024](docs/decisions/0024-the-power-switch-is-the-way-off.md)). A wrong value in a readable one is a mistake in the settings like any other, and the robot does not move (13.2). **Set level** is then refused and names the mistake: writing the file anew would lose what the owner put there.
+on a terminal (`tests/robot/first_contact.py`) can still stand in `calibration.toml`, for single joints or all. They count only inside the ranges of the robot file; a zero point further from it than the tolerance named there (0.02 rad, and 0.26 for a knee, where a horn may sit one tooth off) is refused, because a wrong one would
+move the real limits. A file that is damaged, so that it cannot be read or does not even begin with its format, counts as none, and the system check names it (record [0024](docs/decisions/0024-the-power-switch-is-the-way-off.md)). A wrong entry in a readable one, for one joint or for the tilt sensor, is not used either, and named in `ignored` (13.2). A range that leaves nothing of the owner's limits, or no room for a stored motion, is left out alone; the zero point beside it counts. Nothing with such an entry can be stored, and **Set level** names the mistake: writing the file anew would lose what the owner put there.
 
-For each such joint the file also holds the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most and the range only inward. This catches most exchanged servos. Without such joints nothing is compared.
+For each such joint the file also holds the offset stored in its servo. At start the guard compares the offsets; where one differs, the warning `servo_exchanged` names the joint. That forbids nothing: the old values stay in force, and they move the zero point by 0.02 rad at most, that of a knee by 0.26, and the range only inward. This catches most exchanged servos. Without such joints nothing is compared.
 
 **The self-check of the servos** (record [0023](docs/decisions/0023-the-robot-checks-its-servos-and-corrects-nothing.md)) needs no hands. `selfcheck` runs inside `web`, but moves the robot as an ordinary program: its own connection of the kind `program`, the lease, wishes, `stand` and `lie_down`. So every rule of the guard holds, and pages see who is in control. It adds rules of its own, all stricter: it turns back when a joint is 6 degrees behind,
 and sends a Stop when the body tilts by 8 degrees while a leg moves or a foot finds no floor. It ends by lying down when a servo is warm or silent. Nothing moves for long unwatched: the screen **Check servos** asks once a second for the progress, and a hidden page does not ask. After 5 s without a question the movement under way, a few seconds long, is the last; the robot holds still before the next one, with all rules of the guard in force. When a page asks again it goes on; after a minute it ends and lies down. So a glance at another tab costs nothing. When legs or arm are out of place it asks for `stand` first and ends that with an empty wish as soon as the folding is over (`playing` changes to `stand`): so the lists of the guard fold them, and it has none of its own. It stores nothing but its report (`/var/lib/rospider/web/self-check.json`, written in one step).
@@ -1010,13 +1011,14 @@ One driver per control board, compiled into the guard. It owns the *timing* of i
 (record [0007](docs/decisions/0007-driver-owns-the-wire-plan.md)). The guard asks for a round; how many readings fit is the driver's business.
 
 ```cpp
-enum class What { position, temperature, voltage, holding, offset, switch_off };  // the last two are read after a start
+enum class What { position, temperature, voltage, holding, offset, switch_off, limits };  // the last three are read after a start
 
 struct Reading {                                   // the driver delivers these when they arrive, each as an event
   JointIndex joint;
   What what;
   std::optional<double> value;                     // empty: the servo did not answer
   Time taken;                                      // seconds, from a clock that never jumps
+  double high;                                     // of `limits`: the upper one; `value` is the lower one
 };
 using ReadOrder = std::vector<Wanted>;             // joint and What, most urgent first
 enum class Supply { on, off, not_known };          // servo supply, an event like the others
@@ -1079,8 +1081,9 @@ name = "lf_hip"                      # left front; also lm lr rf rm rr
 title = "Left front hip"
 number = 5                           # as printed on the servo, for people
 kind = "position"
-wire = { servo = 5, zero_count = 500, direction = -1 }    # only the driver reads this
+wire = { servo = 5, zero_count = 500, direction = -1 }    # only the driver and the simulator read this
 limits = [-0.6, 0.6]                 # radians
+ends = { low = -0.9 }                # radians beyond the limits: where the joint's own metal ends it, by the drawing. Default: none known
 speed = 3.3                          # rad/s
 group = "legs"
 temperature = { warn = 70.0, lie_down = 80.0 }
@@ -1091,14 +1094,14 @@ name = "gripper"
 title = "Gripper"
 number = 24
 kind = "position"
-wire = { servo = 24, zero_count = 500, direction = 1 }
+wire = { servo = 24, zero_count = 500, direction = 1, stored_low = 380, stored_high = 800 }  # the last two, the limits stored in the servo, only for the simulator. Default: 0 and 1000
 limits = [-0.5, 0.71]
 speed = 2.0
 group = "gripper"
 direct = true                        # may stand in a wish. Default: false
 keep_within = 0.10                   # radians, see 10.3. Default: 0.02
 # blocked_at = 0.087                 # radians of mean error, see 10.4. The default
-# zero_within = 0.02                 # how far a calibration may move the zero point. The default
+# zero_within = 0.02                 # how far a calibration may move the zero point. The default; knees have 0.26, a horn on the next tooth
 gripper = { closed = -0.5, open = 0.71, squeeze = 0.07 }   # the angles of 0 and 100 percent open
 temperature = { warn = 55.0, lie_down = 65.0 }
 
@@ -1281,7 +1284,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 - **Who speaks.** On `ros.sock` the kind is `ros`, on `watch.sock` `program`. Where a name is left out, the kind stands for it.
 - **When the result comes.** At once, when the command is accepted; how a movement goes on is told by the state and by events. Four wait: `take`, until a former holder's movement has settled; `arm`, `clear_stop` and `lie_down` with limp servos, until all joints have answered; `allow_assistant`, which does everything in one step: it ends any lease, arms and hands the new lease to the assistant, and is refused for the same reasons as `arm`.
 
-**Answers.** `hello` gives `v`, `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints` (the order of all arrays) and `offsets`. Every round each connection gets either `state` or, when it asked for no state, the short message `round` with the number alone.
+**Answers.** `hello` gives `v`, `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints` (the order of all arrays), `offsets` and `stored_limits`: the lowest and the highest angle that each servo has stored, `null` until it is read. Who said `hello` before that hears both in the event `offsets`. Every round each connection gets either `state` or, when it asked for no state, the short message `round` with the number alone.
 A `result` that says `ok: false` carries `error` and, where they apply, `part` and `allowed` (`outside_limits`), `holder` (`held_by_other`), `reason` and `by` (`no_lease`, `stopped`). `reason` is a code when guard, button or web program chose it, and free text when a person or program sent it with a Stop.
 
 **Codes.** `src/rospider_os/errors.py` is the one table of error codes, reasons, warnings, events and failed plan checks, each with a plain sentence. `contracts/errors.json` is its copy for page and programs, `contracts/errors.hpp` that for C++.
@@ -1349,7 +1352,7 @@ The guard learns nothing new for it. Every plan on the way is checked as ever an
 **The other messages.**
 
 - `motors_off` may name joints; without names it means all.
-- `hello` and an event `offsets` carry the offset read from each servo.
+- `hello` and an event `offsets` carry the offset and the limits read from each servo.
 - A refused plan (failed check, joint) and an ending that is being played are events, so a recording can explain a fall. Accepted plans are not recorded.
 - `round` on `motion.sock` carries round, `now`, the `lease` that goes back in the plan (the last one also while the robot settles after its end), the arrays `commanded`, `measured` and `taken`, the new IMU samples, the wish completed with what a client left out, `end_by`, and `last_plan`: first, second, ending or refused; the failed check; the joint.
   `plans` is true while the guard wants plans: from arming until the robot has settled after the lease ended, except while the guard plays a pose list or has given up waiting for a plan.
@@ -1906,9 +1909,9 @@ keep_gib = 4
 
 `walk_speed` caps forward and sideways speed alike; there is also `turn_speed`. A limit that leaves no room for a stored motion, such as standing up, is a mistake too.
 
-**A chime is the one mistake that is forgiven.** A text in `[chimes]` that cannot be played counts as if it were not there; the page and `python -m rospider_os.settings` name the line, and the robot moves. A name in `[chimes]` that does not exist is an ordinary mistake.
+**Two kinds of mistake are forgiven: chimes, and entries of the calibration (10.5).** A text in `[chimes]` that cannot be played counts as if it were not there; the page and `python -m rospider_os.settings` name the line, and the robot moves. A name in `[chimes]` that does not exist is an ordinary mistake.
 
-**What the programs read** is one file, `/run/rospider/settings/settings.json`, written by `python -m rospider_os.settings join`: `owner` (the settings above with their defaults), `speed` (x, y, turn in force), `joint` (for each joint `limits` in force, `zero`, `offset`, `calibrated`), `tilt`, `origins` (which file set what), `chimes` (the notes of each: when, hertz, seconds), `ignored` (the chimes that could not be played), and `refused`, the list of mistakes. With a mistake the other fields hold the last good settings,
+**What the programs read** is one file, `/run/rospider/settings/settings.json`, written by `python -m rospider_os.settings join`: `owner` (the settings above with their defaults), `speed` (x, y, turn in force), `joint` (for each joint `limits` in force, `zero`, `offset`, `calibrated`), `tilt`, `origins` (which file set what), `chimes` (the notes of each: when, hertz, seconds), `ignored` (the chimes and the entries of the calibration that cannot be used), and `refused`, the list of mistakes. With a mistake the other fields hold the last good settings,
 kept in `/var/lib/rospider/settings/settings-good.json`, and the guard does not arm while `refused` is not empty. `join` begins by putting the values of the release in the place of the old file, with one entry in `refused`: when it cannot finish, those hold, the page says so, and the guard does not arm. While a release is on trial the file `/run/rospider/on-trial` exists, and the guard does not arm either.
 
 ```toml

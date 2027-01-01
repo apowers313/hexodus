@@ -228,6 +228,19 @@ def test_rospider_lies_down_the_same_way() -> None:
     assert [{k: v for k, v in s.items() if k not in hips} for s in down] == up[::-1]
 
 
+def test_only_knees_and_corner_hips_have_ends_and_no_hip_toward_the_leg_beside_it() -> None:
+    robot = load_robot("rospider")
+    ends = {joint.name: joint.ends for joint in robot.joint if joint.ends}
+    corners, knees = {f"{leg}_hip" for leg in ("lf", "lr", "rf", "rr")}, {leg.joints[2] for leg in robot.leg}
+    assert ends.keys() == corners | knees
+    for joint in robot.joint:
+        assert joint.zero_within == (0.26 if joint.name in knees else 0.02)  # one tooth is 0.251
+    for pair in robot.pair_limit:
+        for name, factor in zip(pair.joints, pair.factors, strict=True):
+            if name in ends:
+                assert (ends[name].high if factor > 0 else ends[name].low) is None
+
+
 def test_the_gripper_never_opens_so_far_that_its_gears_part() -> None:
     """Above 700 counts of servo 24 they can (rospider-spec, the gripper). What the guard lets pass as an error of the
     servo, and the most that a calibration may move the zero point, stay below that too."""
@@ -264,6 +277,7 @@ CHANGES = {
     'format = 1': ('format = 2', "format"),
     'name = "fl_lift"': ('name = "fl_swing"', "twice"),
     'limits = [-0.8, 0.8]': ("limits = [0.8, -0.8]", "lowest value"),
+    'limits = [-1.0, 1.0]': ("limits = [-1.0, 1.0]\nends = { low = -1.1, high = 0.9 }", "inside its limits"),
     'joints = ["fl_swing", "bl_swing"]': ('joints = ["fl_swing", "xx"]', "xx is not a joint"),
     '"*_lift" = -0.4': ('"*_lift" = -1.4', "outside the limits"),
     '"*_swing" = 0.0, "*_lift" = 0.6': ('"*_foot" = 0.0', "fits no joint"),
@@ -291,6 +305,8 @@ def test_mistake_is_told_with_its_line(old: str, tmp_path: Path) -> None:
         line = text[: text.index("[body]")].count("\n") + 2
     if "battery" in new:  # and here in the table, one line up
         line -= 1
+    if "ends" in new:  # one line down
+        line += 1
     assert mistake.line == line
     assert __main__.main(["check", str(path)]) == 1
 

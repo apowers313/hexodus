@@ -64,6 +64,8 @@ The first release, 0.1.0.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - The nearest thing that the lidar sees, on the page and as `Scan.nearest`, is no longer a leg of the robot itself.
 - Meters for finding a fault: processor, memory, GPU, temperatures, supply, card, network, sensors, lost answers of each servo (`lost`) and all programs, on the page, as `GET meters`, `Robot.meters`, `get_meters`, and as `computer` in the ROS diagnostics.
+- An arm joint that somebody pushed far out while its motor was off no longer stops the robot after the motors are turned on. Its servo runs back to the limit that it has stored, by itself and fast, and the guard now expects it there. For programs that send messages themselves: `stored_limits` in the answer to `hello` and in the event `offsets`.
+- A knee may be calibrated with its horn on the next tooth (14.4 degrees off); before, only a zero point of 1.15 degrees was taken. `robot.toml` has `ends`: where the metal of a joint ends it.
 - Updates that go back by themselves when the new release does not work.
 - A simulator that runs all of it on a laptop.
 - A complete system for the Jetson Nano, made from files.
@@ -75,7 +77,7 @@ The first release, 0.1.0.
 - An added release is kept until the next start; use it before.
 - When the partition of the setup file is not found, nothing changes. Everything else on that partition is deleted at each start, as [its page](docs/how-to/setup-file.md) now says.
 - The robot is switched off with its power switch, without a shutdown. [What a power cut can cost](docs/how-to/first-start.md#7-switch-it-off). On a Jetson Nano this needs a system built after 2026-12-31.
-- A damaged calibration file no longer keeps the robot from moving; the system check names it. One with a wrong value does, and **Set level** then leaves it as it is and names the mistake.
+- A damaged calibration file no longer keeps the robot from moving; the system check names it. A wrong entry in it is not used, and named; **Set level** then leaves the file as it is.
 - An assistant's permission to move the robot ends 3 seconds after the last page is hidden, also when that page stays open in the background.
 - Somebody in your network without the password cannot use up the memory of the web server. A page or program that stands still gives its place back after 15 seconds.
 
