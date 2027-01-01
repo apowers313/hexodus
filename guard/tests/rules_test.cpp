@@ -562,6 +562,21 @@ TEST_CASE("a blocked joint: stop, name it, and hold it where it is") {
   CHECK(world.board.servos[0].goal == doctest::Approx(world.board.servos[0].angle).epsilon(0.01));
 }
 
+TEST_CASE("a leg that is held in the middle of its swing is blocked, although it is hardly ever far from its target") {
+  json file = test_robot();
+  for (json& joint : file["joint"]) joint["blocked_at"] = 0.13;  // it swings by 0.2 to both sides, in the mean 0.127
+  Walking world(file);
+  world.walk(5);
+  CHECK(world.status() == "moving");  // moving freely it is not blocked
+  TestBoard::Servo& leg = world.board.servos[0];
+  for (double side = leg.angle; side * leg.angle > 0;) world.walk(0.05);
+  leg.blocked = true;
+  for (int i = 0; i < 60 && world.status() != "stopped"; ++i) world.walk(0.05);
+  REQUIRE(world.status() == "stopped");
+  CHECK(world.page.state()["last_stop"]["reason"] == "joint_blocked");
+  CHECK(world.page.state()["last_stop"]["part"] == "leg_a");
+}
+
 TEST_CASE("a blocked joint that is pushed is held where it is now, not where it was read some rounds before") {
   json file = test_robot();
   file["pose_list"]["lie_down"][0]["seconds"] = 6.0;

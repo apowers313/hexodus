@@ -40,15 +40,21 @@ struct JointHealth {
   }
 };
 
-// The sum of errors over one step cycle (10.4). A plain rule such as "5 degrees for 1 s" would never see a blocked leg.
-class ErrorSum {
+// The errors of one step cycle (10.4). A plain rule such as "5 degrees for 1 s" would never see a blocked leg.
+class Errors {
  public:
-  void add(Time now, double error, double span);
-  bool above(Time now, double limit, double span) const;  // the mean, once the span is covered
+  void add(Time now, double error, double place, double span);
+  // Too much in the mean, once the span is covered. Of a joint that stands still although its target moves on, half of
+  // that is too much: held in the middle of its swing it is never far from its target.
+  bool above(Time now, double limit, double span) const;
   void clear() { errors_.clear(); }
 
  private:
-  std::deque<std::pair<Time, double>> errors_;
+  struct Error {
+    Time at = 0;
+    double error = 0, place = 0;  // below its target: less than 0
+  };
+  std::deque<Error> errors_;
 };
 
 // Roll and pitch from the turn rates, corrected slowly by the direction of gravity.
@@ -135,7 +141,7 @@ class Health {
 
   const Robot& robot_;
   std::vector<JointHealth> joints_;
-  std::vector<ErrorSum> errors_;
+  std::vector<Errors> errors_;
   std::vector<std::array<Time, kWhats>> asked_;  // when the last answer or silence came
   std::vector<Time> hold_told_;
   std::array<std::pair<Angles, JointSet>, 3> sent_;  // the last three rounds of targets

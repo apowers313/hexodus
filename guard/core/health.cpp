@@ -33,16 +33,21 @@ std::optional<Vector> unit(const Vector& v) {
 
 }  // namespace
 
-void ErrorSum::add(Time now, double error, double span) {
-  errors_.emplace_back(now, error);
-  while (now - errors_.front().first > span) errors_.pop_front();
+void Errors::add(Time now, double error, double place, double span) {
+  errors_.push_back({now, error, place});
+  while (now - errors_.front().at > span) errors_.pop_front();
 }
 
-bool ErrorSum::above(Time now, double limit, double span) const {
-  if (errors_.size() < 3 || now - errors_.front().first < 0.85 * span) return false;
-  const double sum = std::accumulate(errors_.begin(), errors_.end(), 0.0,
-                                     [](double s, const auto& entry) { return s + entry.second; });
-  return sum / static_cast<double>(errors_.size()) > limit;
+bool Errors::above(Time now, double limit, double span) const {
+  if (errors_.size() < 3 || now - errors_.front().at < 0.85 * span) return false;
+  // A servo pushes with all its force a few degrees off already. Counted no farther, a short knock is over before it
+  // counts as blocked, however far it threw the joint.
+  double sum = 0;
+  for (const Error& one : errors_) sum += std::min(std::abs(one.error), kMostError * limit);
+  const auto [back, front] = std::ranges::minmax(errors_, {}, &Error::place);
+  const auto [below, over] = std::ranges::minmax(errors_, {}, &Error::error);
+  const bool held = front.place - back.place <= limit / 2 && over.error - below.error > 2 * limit;
+  return sum / static_cast<double>(errors_.size()) > (held ? limit / 2 : limit);
 }
 
 Tilt::Tilt(const Robot& robot) : turn_{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}} {
@@ -169,13 +174,10 @@ void Health::add(const Reading& reading) {
           low = std::min(low, angles[reading.joint]);
           high = std::max(high, angles[reading.joint]);
         }
-      if (low <= high)
-        // A servo pushes with all its force a few degrees off already. Counted no farther, a short knock is over before
-        // it counts as blocked, however far it threw the joint.
-        errors_[reading.joint].add(reading.taken,
-                                   std::clamp(std::max(low - *joint.position, *joint.position - high), 0.0,
-                                              kMostError * robot_.joints[reading.joint].blocked_at),
-                                   span());
+      if (low <= high) {
+        const double error = *joint.position - std::clamp(*joint.position, low, high);
+        errors_[reading.joint].add(reading.taken, error, *joint.position, span());
+      }
       break;
     }
     case What::temperature:

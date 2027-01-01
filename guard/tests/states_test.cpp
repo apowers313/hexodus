@@ -1290,8 +1290,10 @@ TEST_CASE("arming does not adopt how far an arm sank that was told to stay") {
     world.page.arm();
     CHECK(world.page.state()["commanded"][3].get<double>() == doctest::Approx(asked));
     CHECK(hand.goal >= asked - 0.02);
-    world.wish_for(world.page, 0.5, {{"joints", {{"hand", 0.3}}}});  // elsewhere and back
+    hand.blocked = false;  // it goes elsewhere and back
+    world.wish_for(world.page, 0.5, {{"joints", {{"hand", 0.3}}}});
     world.wish_for(world.page, 0.5, {{"joints", {{"hand", asked}}}});
+    hand.blocked = true;
   }
 }
 
