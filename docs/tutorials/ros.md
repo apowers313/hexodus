@@ -26,7 +26,7 @@ there. It sees the project's folder as `/src`, and nothing of your own files out
 In a first terminal, start the simulator as in the [first tutorial](simulator.md). In a second one paste its three `export` lines, then start the bridge:
 
 ```sh
-tools/sandbox/ros ros2 launch rospider_bridge robot.launch.py
+tools/sandbox/ros ros2 launch hexodus_bridge robot.launch.py
 ```
 
 It says `Connected to rospider`. In a third terminal, look around:
@@ -49,8 +49,8 @@ import rclpy
 from geometry_msgs.msg import TwistStamped
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
-from rospider_msgs.msg import ControlState
-from rospider_msgs.srv import TakeControl
+from hexodus_msgs.msg import ControlState
+from hexodus_msgs.srv import TakeControl
 from std_srvs.srv import Trigger
 
 
@@ -120,8 +120,8 @@ Four things differ from many other robots:
 
 - **Nothing moves before `take_control`, `arm` and `stand`.** All ROS programs together count as one client. A page can take control away at any time.
 - **`cmd_vel` is a `TwistStamped` with the present time**, sent at least five times a second. An old one is dropped, and when no new one comes the robot stands still.
-- **For a distance, an angle or a number of steps** use the action `walk` instead of `cmd_vel`: `ros2 action send_goal /walk rospider_msgs/action/Walk "{velocity: {linear: {x: 0.1}}, meters: 0.5}"`.
-- **The robot chooses its gait by the speed.** To choose it yourself, give the action `walk` a `gait`: `wave`, `ripple` or `tripod`. For `cmd_vel` set the parameter: `ros2 param set /rospider_bridge gait tripod`.
+- **For a distance, an angle or a number of steps** use the action `walk` instead of `cmd_vel`: `ros2 action send_goal /walk hexodus_msgs/action/Walk "{velocity: {linear: {x: 0.1}}, meters: 0.5}"`.
+- **The robot chooses its gait by the speed.** To choose it yourself, give the action `walk` a `gait`: `wave`, `ripple` or `tripod`. For `cmd_vel` set the parameter: `ros2 param set /hexodus_bridge gait tripod`.
 - **A stop cannot be cleared from ROS.** The service `stop` stops the robot; a person clears it on the page or at the robot.
 
 ## 4. End

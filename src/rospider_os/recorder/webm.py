@@ -47,7 +47,7 @@ def head(width: int, height: int) -> bytes:
     ebml = b"".join(_element(name, _number(value)) for name, value in about.items())
     ebml += _element(0x4282, b"webm") + _element(0x4287, _number(2)) + _element(0x4285, _number(2))
     info = _element(0x2AD7B1, _number(1_000_000))  # nanoseconds in one unit of time
-    info += _element(0x4D80, b"rospider-os") + _element(0x5741, b"rospider-os") + _short(VOID, bytes(9))
+    info += _element(0x4D80, b"hexodus") + _element(0x5741, b"hexodus") + _short(VOID, bytes(9))
     picture = _element(0xB0, _number(width)) + _element(0xBA, _number(height))
     track = b"".join(_element(name, _number(value)) for name, value in {0xD7: 1, 0x73C5: 1, 0x83: 1, 0x9C: 0}.items())
     track += _element(0x86, b"V_VP8") + _element(0xE0, picture)

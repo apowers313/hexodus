@@ -5,7 +5,7 @@
 #include <limits>
 #include <numbers>
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 namespace {
 
@@ -197,4 +197,4 @@ std::vector<Step> feet_home(const Robot& robot, const Angles& from, const JointS
   return to_places(robot, stands, angles, feet_of(robot, angles, from, weak));
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

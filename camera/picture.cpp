@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace rospider::camera {
+namespace hexodus::camera {
 
 static_assert(std::endian::native == std::endian::little, "depth pictures are little endian");
 
@@ -145,4 +145,4 @@ void from_jpeg(const Bytes& jpeg, PictureSet& set) {
   }
 }
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

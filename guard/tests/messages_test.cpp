@@ -8,7 +8,7 @@
 
 #include "errors.hpp"
 
-using namespace rospider::guard;
+using namespace hexodus::guard;
 using nlohmann::json;
 
 TEST_CASE("every example of the contracts is read as the contracts say") {
@@ -18,7 +18,7 @@ TEST_CASE("every example of the contracts is read as the contracts say") {
                                              {"service.sock.in", Door::service},
                                              {"motion.sock.in", Door::motion}};
   std::map<std::string, int> tried;
-  for (const auto& entry : std::filesystem::directory_iterator(std::string(ROSPIDER_ROOT) + "/contracts/examples")) {
+  for (const auto& entry : std::filesystem::directory_iterator(std::string(HEXODUS_ROOT) + "/contracts/examples")) {
     const json file = json::parse(std::ifstream(entry.path()));
     for (const std::string channel : file.at("channels")) {
       const auto door = doors.find(channel);

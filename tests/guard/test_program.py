@@ -363,7 +363,7 @@ def test_every_line_that_the_guard_can_say_fits_the_contracts(tmp_path: Path) ->
     if not program.is_file():
         pytest.skip("the unit tests of the guard are not built beside it")
     lines = tmp_path / "lines"
-    env = os.environ | {"ROSPIDER_GUARD_LINES": str(lines)}
+    env = os.environ | {"HEXODUS_GUARD_LINES": str(lines)}
     command = [program, "--source-file-exclude=*fuzz*,*doors*,*board_test*"]
     done = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout[-3000:]

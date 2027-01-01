@@ -1,5 +1,5 @@
 """Makes page/fake/video.webm, the video that the fake robot has: a square that moves for 3 seconds.
-In the root: tools/dev python page/fake/video.py. Needs rospider-video: tools/check cpp."""
+In the root: tools/dev python page/fake/video.py. Needs hexodus-video: tools/check cpp."""
 
 import io
 import struct

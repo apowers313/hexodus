@@ -71,7 +71,7 @@ cuda() { # the part of compute/ that needs nvcc: for the Nano it is only compile
   local here
   if here=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -n 1 | tr -d .) && [ -n "$here" ]; then
     ARCH=$here compute/cuda/build build/dev/compute
-    build/dev/compute/rospider-compute-check --cuda compute/pictures
+    build/dev/compute/hexodus-compute-check --cuda compute/pictures
   else
     echo "== NOT CHECKED: that CUDA gives the same results, because there is no graphics processor here"
   fi
@@ -85,7 +85,7 @@ cpp() {
   build build/dev
   cuda
   $dev python -m pytest -q tests/compute # once more, now with the CUDA part beside the library
-  build build/sanitize -DROSPIDER_SANITIZE=ON
+  build build/sanitize -DHEXODUS_SANITIZE=ON
   # Only what the build compiles; clang-tidy cannot guess the options of the rest.
   $dev python -c 'import json; print(*{e["file"] for e in json.load(open("build/dev/compile_commands.json"))
     if not e["file"].endswith(".cu")}, sep="\0", end="\0")' |

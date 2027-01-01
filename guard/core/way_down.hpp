@@ -8,7 +8,7 @@
 
 #include "core/robot.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 using Place = std::array<double, 3>;  // of a foot in the body; the formulas stand in 11.2
 Place foot(const Leg& leg, const Angles& angles);
@@ -24,4 +24,4 @@ bool stands_flat(const Robot& robot, const Angles& angles);
 // Brings each foot to where standing up puts it, one after the other.
 std::vector<Step> feet_home(const Robot& robot, const Angles& from, const JointSet& weak);
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

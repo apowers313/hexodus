@@ -158,7 +158,7 @@ class Web:
         ]
         parts = {
             "Robot": [
-                f"ROSpider OS {__version__}{', own build' if own_build() else ''}",
+                f"Hexodus {__version__}{', own build' if own_build() else ''}",
                 f"Robot: {self.info.title}",
                 f"Board: {self.info.board}",
                 f"Kernel: {platform.release()} {platform.machine()}",
@@ -292,7 +292,7 @@ def _address(request: Request) -> str:
 
 def create_app(web: Web) -> FastAPI:
     app = FastAPI(
-        title="ROSpider OS",
+        title="Hexodus",
         version=INTERFACE,
         openapi_url=None,
         separate_input_output_schemas=False,
@@ -673,7 +673,7 @@ def _care_routes(app: FastAPI, web: Web) -> None:
     @app.get(f"{API}/logs", response_class=StreamingResponse, responses={200: {"content": {"text/plain": {}}}})
     async def get_logs(_: Page) -> Response:
         """Everything somebody needs who is asked for help, as one text file without secrets."""
-        name = {"Content-Disposition": 'attachment; filename="rospider-log.txt"'}
+        name = {"Content-Disposition": 'attachment; filename="hexodus-log.txt"'}
         return StreamingResponse(web.log_file(), media_type="text/plain; charset=utf-8", headers=name)
 
     @app.post(f"{API}/calibration", status_code=204, openapi_extra=_takes(bodies.Calibration))

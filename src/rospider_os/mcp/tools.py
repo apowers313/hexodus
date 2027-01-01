@@ -13,7 +13,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 from pydantic import BeforeValidator, Field
 
-from rospider_client import (
+from hexodus import (
     Control,
     ControlLost,
     Event,
@@ -25,8 +25,8 @@ from rospider_client import (
     State,
     Stopped,
 )
-from rospider_client.order import slowed, walk_end, walk_rate
-from rospider_client.robot import AssistantRobot
+from hexodus.order import slowed, walk_end, walk_rate
+from hexodus.robot import AssistantRobot
 from rospider_os import __version__
 from rospider_os.errors import ERRORS, REASONS, WARNINGS
 from rospider_os.messages.http import LONGEST_VIDEO
@@ -347,7 +347,7 @@ def make_server() -> MCPServer[None]:
             raise
 
     server = MCPServer[None](
-        "rospider-os", version=__version__, instructions=INSTRUCTIONS, lifespan=life, log_level="WARNING"
+        "hexodus", version=__version__, instructions=INSTRUCTIONS, lifespan=life, log_level="WARNING"
     )
 
     @server.tool(annotations=READS)

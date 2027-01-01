@@ -25,7 +25,7 @@ def folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("run", "etc/secrets/web", "var/web"):
         (tmp_path / name).mkdir(parents=True)
     for name in ("run", "etc", "var"):
-        monkeypatch.setenv(f"ROSPIDER_{name.upper()}", str(tmp_path / name))
+        monkeypatch.setenv(f"HEXODUS_{name.upper()}", str(tmp_path / name))
     (tmp_path / "etc/robot.toml").write_text(OWNER_FILE)
     return tmp_path
 

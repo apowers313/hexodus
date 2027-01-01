@@ -11,7 +11,7 @@
 
 #include "core/core.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 class Doors final : public Outbox {
  public:
@@ -58,4 +58,4 @@ class Doors final : public Outbox {
   int lock_ = -1;
 };
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

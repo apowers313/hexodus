@@ -130,7 +130,7 @@ def check_compute(board: dict[str, Any], robot: dict[str, Any]) -> Found:
         libraries = (TREE / "boards" / board["name"] / board["compute"]["host_libraries"]).read_text().split("\n")
         folder = next(line for line in libraries if line.startswith("/"))
         command += ["-p", f"BindReadOnlyPaths={folder}:/opt/rospider/gpu /opt/rospider/compute"]
-    command += ["/opt/rospider/bin/rospider-compute-check", *(["--cuda"] if cuda else []), "/tmp/pictures"]
+    command += ["/opt/rospider/bin/hexodus-compute-check", *(["--cuda"] if cuda else []), "/tmp/pictures"]
     done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=300)
     last = (done.stdout + done.stderr).strip().splitlines()[-1:] or ["no answer"]
     yield f"compute runs ({'GPU' if cuda else 'processor'})", "" if done.returncode == 0 else last[0]

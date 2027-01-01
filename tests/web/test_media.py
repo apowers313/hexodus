@@ -12,7 +12,7 @@ from rospider_os import clock, paths
 from rospider_os.messages import http
 from rospider_os.recorder.media import Media, serve
 
-needs_video = pytest.mark.skipif(paths.video_program() is None, reason="rospider-video is not built: tools/check cpp")
+needs_video = pytest.mark.skipif(paths.video_program() is None, reason="hexodus-video is not built: tools/check cpp")
 
 
 @pytest.fixture

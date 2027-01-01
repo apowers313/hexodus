@@ -3,7 +3,7 @@
 #   NVCC  the compiler (default: nvcc)
 #   ARCH  the graphics processor: 53 is that of the Jetson Nano (default), 87 that of the Orin
 #   CXX   a C++ compiler that this nvcc accepts: CUDA 12.9 takes GCC 6 to 14 (default: what nvcc finds)
-# Link librospider_compute.so beside the result; it looks for the CUDA part in its own folder.
+# Link libhexodus_compute.so beside the result; it looks for the CUDA part in its own folder.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 arch=${ARCH:-53}

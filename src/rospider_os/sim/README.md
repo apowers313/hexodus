@@ -6,16 +6,16 @@ Everything lives in a folder of its own and listens on loopback only.
 
 ```console
 $ python -m rospider_os.sim
-export ROSPIDER_ADDRESS=http://127.0.0.1:9412
-export ROSPIDER_KEY=...
-export ROSPIDER_RUN=/dev/shm/rospider-a4b5c6
+export HEXODUS_ADDRESS=http://127.0.0.1:9412
+export HEXODUS_KEY=...
+export HEXODUS_RUN=/dev/shm/rospider-a4b5c6
 Page: http://127.0.0.1:9412  password: ...
-Assistant tools: ROSPIDER_ADDRESS=http://127.0.0.1:9412 ROSPIDER_KEY=... /home/me/rospider/bin/python -m rospider_os.mcp
+Assistant tools: HEXODUS_ADDRESS=http://127.0.0.1:9412 HEXODUS_KEY=... /home/me/hexodus/bin/python -m rospider_os.mcp
 Logs: /tmp/rospider-x1y2z3/logs
 Ready. Ctrl-C ends it; --help lists commands and faults.
 ```
 
-Paste the first three lines into another terminal, and programs with `rospider_client` find the robot; the third is for
+Paste the first three lines into another terminal, and programs with `hexodus` find the robot; the third is for
 the [ROS bridge](../../../ros/README.md) and for own sensor programs, which use the sockets in that folder. The line
 "Assistant tools" is the command an assistant's program (an MCP client) starts to use this robot; on a real one it comes over SSH
 with a key of its own. Address, keys and password are new at every start. The robot is delivered calibrated.
@@ -41,7 +41,7 @@ The restart, update and power-off of the page are the work of the host's update 
 from rospider_os.sim import Simulation
 
 with Simulation(physics=False) as robot:  # ready when the block begins
-    robot.env  # for programs under test: ROSPIDER_ADDRESS, ROSPIDER_KEY, ROSPIDER_RUN and the others
+    robot.env  # for programs under test: HEXODUS_ADDRESS, HEXODUS_KEY, HEXODUS_RUN and the others
     robot.hardware.fault("servo-silent", "lf_hip")
     robot.hardware.press(1)
     robot.witness.state, robot.witness.events  # what the guard says on watch.sock

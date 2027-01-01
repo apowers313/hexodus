@@ -2,7 +2,7 @@
 
 Times that a computer must keep are those of the robot and are measured there: tests/board/check.py (Q20, Q21).
 
-For a long night: ROSPIDER_MINUTES=30 lengthens the run of test_random_use. ROSPIDER_SEED repeats one that failed.
+For a long night: HEXODUS_MINUTES=30 lengthens the run of test_random_use. HEXODUS_SEED repeats one that failed.
 """
 
 import asyncio
@@ -35,7 +35,7 @@ from rospider_os.sim.world import World
 HERE = Path(__file__).parent
 MIB = 1 << 20
 SENSORS = "camera", "scan"
-MINUTES = float(os.environ.get("ROSPIDER_MINUTES", "2"))
+MINUTES = float(os.environ.get("HEXODUS_MINUTES", "2"))
 BOARDS = [tomllib.loads(b.read_text()).get("run", {}).get("memory_mib") for b in paths.TREE.glob("boards/*/board.toml")]
 # MiB, the lowest of all boards. The guard has none
 CEILINGS = {n: min(b[n] for b in BOARDS if b) for n in ("motion", "web", "camera", "lidar", "recorder", "mcp")}
@@ -191,7 +191,7 @@ def _everything_at_once(robot: Simulation) -> None:
 @pytest.mark.slow
 def test_random_use() -> None:
     """Stands, walks everywhere, takes poses, moves limb and gripper, lies down, again and again; a page looks on."""
-    seconds, seed = MINUTES * 60, int(os.environ.get("ROSPIDER_SEED") or time.time())
+    seconds, seed = MINUTES * 60, int(os.environ.get("HEXODUS_SEED") or time.time())
     print("seed", seed)
     with (
         Simulation() as robot,

@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from tests.robots.block import block_in_hand, hand_over, let_go
 
+from hexodus import Control, ControlLost, Refused, Robot, Stopped
 from patience import HANG, until
-from rospider_client import Control, ControlLost, Refused, Robot, Stopped
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.sim.world import World
@@ -160,7 +160,7 @@ def _drive(process: subprocess.Popen[str]) -> None:
         said[name] = value
         if line.startswith("Ready."):
             break
-    with Robot(said["ROSPIDER_ADDRESS"], said["ROSPIDER_KEY"]) as client:
+    with Robot(said["HEXODUS_ADDRESS"], said["HEXODUS_KEY"]) as client:
         assert client.state().posture == "lying"
         process.stdin.write("fault nothing\nfly\nk1\nquit\n")
         process.stdin.flush()

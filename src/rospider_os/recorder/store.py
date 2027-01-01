@@ -198,7 +198,7 @@ class Store:
                 log.warning("What follows the fault could not be set aside: %s", error.strerror)
         self._opened, self._offset = now, self._wall() - now
         self._writer = Writer(self._file, chunk_size=CHUNK)
-        self._writer.start(library="rospider-os")
+        self._writer.start(library="hexodus")
         self._channels = {}
         for topic, (name, schema) in self._schemas.items():
             number = self._writer.register_schema(name, "jsonschema", schema)
@@ -308,7 +308,7 @@ def _copy(damaged: IO[bytes], whole: IO[bytes]) -> tuple[int, int]:
     The first portion of a file names the topics; without it the others cannot be read. Raises OSError.
     """
     writer = Writer(whole, chunk_size=CHUNK)
-    writer.start(library="rospider-os")
+    writer.start(library="hexodus")
     schemas, channels, count, lost = dict[int, int](), dict[int, int](), 0, 0
     damaged.seek(8)  # the mark at the beginning
     while (start := damaged.read(9)) and start[0] not in (Opcode.DATA_END, Opcode.FOOTER):

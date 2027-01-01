@@ -23,7 +23,7 @@ int main(int argc, char** argv) try {
     return 0;
   }
   if (words == std::vector<std::string>{"--version"}) {
-    std::cout << ROSPIDER_VERSION << "\n";
+    std::cout << HEXODUS_VERSION << "\n";
     return 0;
   }
   std::map<std::string, std::string> given;
@@ -34,7 +34,7 @@ int main(int argc, char** argv) try {
     std::cerr << kUsage;
     return 2;
   }
-  rospider::guard::run_guard({given["--robot"], given["--settings"], given["--run"], given["--port"]});
+  hexodus::guard::run_guard({given["--robot"], given["--settings"], given["--run"], given["--port"]});
   return 0;
 } catch (const std::exception& problem) {
   std::cerr << "rospider-guard: " << problem.what() << "\n";

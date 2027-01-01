@@ -7,7 +7,7 @@
 #include "core/robot.hpp"
 #include "core/safe_targets.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 struct Targets {
   RoundNumber round = -1;  // for which round they were worked out
@@ -36,4 +36,4 @@ class Limiter {
   JointSet known_;
 };
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

@@ -73,9 +73,9 @@ def errors_hpp() -> str:
         "#include <string_view>",
     ]
     for name, table in groups.items():
-        lines += ["", f"namespace rospider::{name} {{"]
+        lines += ["", f"namespace hexodus::{name} {{"]
         lines += [f'inline constexpr std::string_view {code} = "{code}";' for code in table]
-        lines += [f"}}  // namespace rospider::{name}"]
+        lines += [f"}}  // namespace hexodus::{name}"]
     return "\n".join(lines) + "\n"
 
 

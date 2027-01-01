@@ -5,7 +5,7 @@
 
 #include "errors.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 namespace {
 constexpr double kSame = 2e-4;         // radians; the rounding of a message
@@ -239,4 +239,4 @@ bool Player::finished() const { return left() <= 0; }
 
 bool Player::waiting_plan_rests() const { return next_ && rests_at(*next_, targets_, true); }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

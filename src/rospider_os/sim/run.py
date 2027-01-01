@@ -293,12 +293,12 @@ class Simulation:
         """What a program of the robot, a client or a test needs to find this robot."""
         search = [str(paths.PACKAGE.parent), os.environ.get("PYTHONPATH", "")]
         return os.environ | {
-            "ROSPIDER_RUN": str(self.run),
-            "ROSPIDER_ETC": str(self.folder / "etc"),
-            "ROSPIDER_VAR": str(self.folder / "var"),
-            "ROSPIDER_ROBOTS": str(self.folder / "robots"),
-            "ROSPIDER_ADDRESS": self.address,
-            "ROSPIDER_KEY": self.key,
+            "HEXODUS_RUN": str(self.run),
+            "HEXODUS_ETC": str(self.folder / "etc"),
+            "HEXODUS_VAR": str(self.folder / "var"),
+            "HEXODUS_ROBOTS": str(self.folder / "robots"),
+            "HEXODUS_ADDRESS": self.address,
+            "HEXODUS_KEY": self.key,
             "PYTHONPATH": os.pathsep.join(filter(None, search)),
         }
 

@@ -1,8 +1,8 @@
-/* Between librospider_compute.so and librospider_compute_cuda.so. Not a public interface. */
-#ifndef ROSPIDER_COMPUTE_CUDA_PLUGIN_H
-#define ROSPIDER_COMPUTE_CUDA_PLUGIN_H
+/* Between libhexodus_compute.so and librospider_compute_cuda.so. Not a public interface. */
+#ifndef HEXODUS_COMPUTE_CUDA_PLUGIN_H
+#define HEXODUS_COMPUTE_CUDA_PLUGIN_H
 
-#include "../rospider_compute.h"
+#include "../hexodus_compute.h"
 
 #ifdef __cplusplus
 extern "C" {

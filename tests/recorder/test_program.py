@@ -42,7 +42,7 @@ def line(message: dict[str, Any], **more: Any) -> bytes:
 def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("RUN", "ETC", "VAR"):
         (tmp_path / name).mkdir()
-        monkeypatch.setenv(f"ROSPIDER_{name}", str(tmp_path / name))
+        monkeypatch.setenv(f"HEXODUS_{name}", str(tmp_path / name))
     settings.join_and_store()
     return tmp_path
 

@@ -148,7 +148,7 @@ def test_a_gait_that_does_something_else_is_found(change: Callable[[Wish], Wish]
 def test_a_gait_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     folder = tmp_path / "gaits/mine"
     folder.mkdir(parents=True)
-    monkeypatch.setenv("ROSPIDER_ETC", str(tmp_path))
+    monkeypatch.setenv("HEXODUS_ETC", str(tmp_path))
     with pytest.raises(gaits.GaitMissing, match="no file __init__"):
         gaits.load("mine")
     (folder / "__init__.py").write_text("from .steps import NAME\n")
@@ -161,7 +161,7 @@ def test_a_gait_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_without_settings_it_says_what_to_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ROSPIDER_RUN", str(tmp_path))
+    monkeypatch.setenv("HEXODUS_RUN", str(tmp_path))
     with pytest.raises(FileNotFoundError, match="name the robot, for example rospider"):
         check(legged.Body)
 

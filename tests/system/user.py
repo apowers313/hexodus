@@ -17,8 +17,8 @@ from typing import Any
 import httpx
 from websockets.asyncio.client import connect
 
-from rospider_client import Robot
-from rospider_client.robot import Control
+from hexodus import Robot
+from hexodus.robot import Control
 
 SOME = 25  # pictures, scans and states
 FAR = 0.5  # meters from where it began: then it walks back
@@ -76,7 +76,7 @@ def drive(seconds: float, seed: int) -> dict[str, int]:
 
 
 async def watch(seconds: float, password: str) -> dict[str, int]:
-    address, end, seen = environ["ROSPIDER_ADDRESS"], time.monotonic() + seconds, dict[str, int]()
+    address, end, seen = environ["HEXODUS_ADDRESS"], time.monotonic() + seconds, dict[str, int]()
     own = {"Origin": address}
     async with httpx.AsyncClient(base_url=address, headers=own) as http:
         (await http.post("/api/v1/login", json={"password": password, "name": "Desktop"})).raise_for_status()

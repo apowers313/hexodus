@@ -24,8 +24,8 @@ from rospider_os.paths import TREE
 def fake(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeRobot]:
     fake = FakeRobot()
     with fake.serve() as address:
-        monkeypatch.setenv("ROSPIDER_ADDRESS", address)
-        monkeypatch.setenv("ROSPIDER_KEY", ASSISTANT_KEY)
+        monkeypatch.setenv("HEXODUS_ADDRESS", address)
+        monkeypatch.setenv("HEXODUS_KEY", ASSISTANT_KEY)
         yield fake
 
 
@@ -150,8 +150,8 @@ async def test_a_silent_or_missing_sensor(tools: Client, fake: FakeRobot) -> Non
 
 async def test_a_robot_without_camera_and_lidar(monkeypatch: pytest.MonkeyPatch) -> None:
     with FakeRobot("small").serve() as address:
-        monkeypatch.setenv("ROSPIDER_ADDRESS", address)
-        monkeypatch.setenv("ROSPIDER_KEY", ASSISTANT_KEY)
+        monkeypatch.setenv("HEXODUS_ADDRESS", address)
+        monkeypatch.setenv("HEXODUS_KEY", ASSISTANT_KEY)
         async with Client(make_server()) as client:
             assert "no camera" in await refused(client, "take_picture")
             assert "no lidar" in await refused(client, "look_around")
@@ -309,8 +309,8 @@ async def test_the_web_program_restarts(tools: Client, fake: FakeRobot) -> None:
 
 
 async def test_no_robot(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ROSPIDER_ADDRESS", "http://127.0.0.1:9")
-    monkeypatch.setenv("ROSPIDER_KEY", ASSISTANT_KEY)
+    monkeypatch.setenv("HEXODUS_ADDRESS", "http://127.0.0.1:9")
+    monkeypatch.setenv("HEXODUS_KEY", ASSISTANT_KEY)
     async with Client(make_server()) as client:
         assert "No connection" in await refused(client, "get_state")
 

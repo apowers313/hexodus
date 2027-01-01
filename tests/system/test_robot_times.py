@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from rospider_client import Robot
+from hexodus import Robot
 from rospider_os import paths
 from rospider_os.sim import Simulation
 

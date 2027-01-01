@@ -10,7 +10,7 @@
 #include <string>
 #include <thread>
 
-namespace rospider::camera {
+namespace hexodus::camera {
 
 class Watch {
  public:
@@ -59,4 +59,4 @@ class HangNotes {
 // READY=1, WATCHDOG=1: sd_notify without its library. Does nothing where no systemd listens.
 void tell_systemd(const char* message);
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

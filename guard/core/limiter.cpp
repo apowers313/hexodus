@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 SafeTargets Limiter::check(const Targets& targets, const Health& health, RoundNumber now, JointSet& changed) {
   SafeTargets safe;
@@ -47,4 +47,4 @@ SafeTargets Limiter::check(const Targets& targets, const Health& health, RoundNu
   return safe;
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

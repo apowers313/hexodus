@@ -13,7 +13,7 @@
 
 #include "picture.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 
 Watch::Watch(std::function<void(Call)> hung) : hung_(std::move(hung)), thread_([this] { run(); }) {}
 
@@ -70,4 +70,4 @@ void tell_systemd(const char* message) {
   ::close(sender);
 }
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

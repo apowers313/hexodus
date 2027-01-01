@@ -10,7 +10,7 @@
 #include "../../source.hpp"
 #include "errors.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 namespace {
 
 namespace fs = std::filesystem;
@@ -77,4 +77,4 @@ class Recorded : public Source {
 
 std::unique_ptr<Source> open_recorded(const std::string& folder) { return std::make_unique<Recorded>(folder); }
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

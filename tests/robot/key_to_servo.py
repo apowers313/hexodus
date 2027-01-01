@@ -4,8 +4,8 @@
     python3 tests/robot/key_to_servo.py [--times 40]
 
 It walks, a moment at a time, so the robot belongs ON A STAND with its feet in the air, and somebody at the switch.
-Start it on the computer from which the robot is driven, with the project's rospider-client installed and
-ROSPIDER_ADDRESS and ROSPIDER_KEY set. It stands up, presses again and again at every moment of a round, and lies down.
+Start it on the computer from which the robot is driven, with the project's hexodus installed and
+HEXODUS_ADDRESS and HEXODUS_KEY set. It stands up, presses again and again at every moment of a round, and lies down.
 The end is the time at which the guard sent the first changed target to the control board.
 The exit code is 0 only when the time was kept.
 """
@@ -15,8 +15,8 @@ import statistics
 import sys
 import time
 
-from rospider_client import Robot
-from rospider_client.robot import Control
+from hexodus import Robot
+from hexodus.robot import Control
 
 MOST = 0.1  # seconds
 

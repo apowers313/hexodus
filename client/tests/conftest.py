@@ -18,6 +18,6 @@ def fake() -> Iterator[FakeRobot]:
 def served(fake: FakeRobot, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeRobot]:
     """A running fake; Robot() without arguments finds it."""
     with fake.serve() as address:
-        monkeypatch.setenv("ROSPIDER_ADDRESS", address)
-        monkeypatch.setenv("ROSPIDER_KEY", KEY)
+        monkeypatch.setenv("HEXODUS_ADDRESS", address)
+        monkeypatch.setenv("HEXODUS_KEY", KEY)
         yield fake

@@ -1,8 +1,8 @@
-# Architecture of rospider-os
+# Architecture of hexodus
 
 Status: the first release is built and tested in the simulator; no release has been published. What is measured on a robot is marked so. One robot has walked on the floor with it, for a few minutes. To use the software, begin with the [documentation](docs/README.md); this document is about its inside.
 
-This document tells a capable engineer how the software is cut into parts, what passes between them, and why. rospider-os is an
+This document tells a capable engineer how the software is cut into parts, what passes between them, and why. hexodus is an
 open source, general-purpose stack for small robots. Its first robot is the ROSpider; nothing outside that robot's own folders assumes it.
 
 **How to read it.** Sections 1 to 6 give the picture in half an hour. Sections 7 to 12 are the interfaces, for looking up.
@@ -246,11 +246,11 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 | **camera** (C++, program) | Delivers color, gray, depth and computed tables, only when asked | Closed library, its threads, GPU or CPU | Camera library or a recorded or simulated source; compute library | Recorded pictures; library missing; library killed |
 | **compute library** (C interface, C++, CUDA) | Runs one named computation on one picture | CUDA version, memory handling, absence of a GPU | Nothing for the CPU part | CPU result against CUDA result on recorded pictures |
 | **lidar** (Python, program) | Turns packets into scans | Serial protocol, angle direction | Serial port | Recorded bytes, damaged bytes |
-| **ros-bridge** (Python, program) | Presents the robot as standard ROS 2 | ROS release, transport, message types | ROS 2, the sockets, `path.py` and `moving.py` of `rospider_client`: paths, and one wish out of what several programs want | Started against a simulated robot |
+| **ros-bridge** (Python, program) | Presents the robot as standard ROS 2 | ROS release, transport, message types | ROS 2, the sockets, `path.py` and `moving.py` of `hexodus`: paths, and one wish out of what several programs want | Started against a simulated robot |
 | **web** (Python FastAPI, TypeScript page) | Lets the owner and programs in, shows live data, runs the system check | Sign-in, HTTP, browser rules | The sockets | Interface tests without a browser; a few tests in Chromium, Firefox and WebKit |
 | **mcp** (Python, started on demand) | Offers a few honest tools | MCP version | Python client | Tool by tool, with and without permission |
 | **Python client** (library) | Makes ten-line programs possible | HTTP and connection details, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow` | Example programs run in every build |
-| **recorder** (Python, program; for videos it starts `rospider-video`, C++) | Keeps the last minutes of small data, and the owner's pictures and videos | File formats, the encoder | The sockets, `mcap` package, `libvpx` | Full card, damaged end of file, camera that drops out |
+| **recorder** (Python, program; for videos it starts `hexodus-video`, C++) | Keeps the last minutes of small data, and the owner's pictures and videos | File formats, the encoder | The sockets, `mcap` package, `libvpx` | Full card, damaged end of file, camera that drops out |
 | **setup, network and update services** (Python with its standard library only, three host programs) | Apply the setup file and mount the release at start; first setup in a browser and joining a Wi-Fi; exchange releases | Host accounts, network, signatures | The host's Python, `netplan`, `wpa_supplicant`, `nft`, `curl`, `ssh-keygen`; `gh`, brought along | Every wrong file and request; program cut off at each step |
 | **settings** (Python library) | Defines, joins and checks every setting | File layout | Pydantic | Wrong files, loosened limits |
 | **simulator** (Python) | Behaves like board, lidar, camera and body | Physics engine, servo model | MuJoCo (an open physics engine) | Compared with recordings from the real board |
@@ -272,7 +272,7 @@ recorder; `client/examples/record_pictures.py` is a short one that saves sets in
 `web` asks the recorder for them over `recorder.sock` and reads the finished files itself; it writes none. A picture is the camera's JPEG as it came. A video is VP8 in a WebM file, without sound.
 
 - **It belongs to the recorder, not to the client that asked.** It ends when somebody ends it, when its chosen time is up, after 30 minutes, or when the space is used up. One at a time.
-- **Its cost has a limit.** `rospider-video` runs with one thread at the lowest priority, and rests after each picture for as long as it worked: never more than half of a core, and at most 15 pictures a second. If the computer is slower, or the camera, the video has fewer pictures and the right length.
+- **Its cost has a limit.** `hexodus-video` runs with one thread at the lowest priority, and rests after each picture for as long as it worked: never more than half of a core, and at most 15 pictures a second. If the computer is slower, or the camera, the video has fewer pictures and the right length.
 - **Every 2 s one closed portion that can be played alone is brought to the card.** After a power cut the recorder finishes the file at its next start; about the last 2 s are lost.
 - **A camera that drops out does not end it.** The last picture stays until the next one comes.
 - **Space.** Pictures and videos never take what the recordings of the robot's data may still need, with 32 MiB for its next minutes, nor the last 2 GB: then they are refused with `no_space`, or the video ends.
@@ -375,7 +375,7 @@ memory, priority, core and device rights are written in one place.
   same programs and settings.
 
 **On a laptop none of this is needed.** Guard, motion, web, Python client, lidar reader, recorder and simulator form one Python package with the guard already
-compiled inside. A newcomer needs `pip install` and `python -m rospider_os.sim`. The simulator listens on loopback only and prints `ROSPIDER_ADDRESS`, a throwaway `ROSPIDER_KEY` and `ROSPIDER_RUN`, the folder of its sockets, to paste, and the command that starts the assistant's tools with a key of their own; `--gait DIR` runs an own gait. The simulated robot is
+compiled inside. A newcomer needs `pip install` and `python -m rospider_os.sim`. The simulator listens on loopback only and prints `HEXODUS_ADDRESS`, a throwaway `HEXODUS_KEY` and `HEXODUS_RUN`, the folder of its sockets, to paste, and the command that starts the assistant's tools with a key of their own; `--gait DIR` runs an own gait. The simulated robot is
 delivered calibrated. ROS comes from the sandbox, a file tree with Ubuntu 26.04 and ROS 2 that needs no root: `tools/sandbox/ros` runs the bridge there beside the simulator.
 
 ### 7.3 Programs on the Nano
@@ -447,7 +447,7 @@ RestartSec=200ms
 | `python -m rospider_os.settings join` | checks and joins the settings, before everything else (9.5) |
 | `rospider-guard --robot FILE --settings FILE --run FOLDER --port DEVICE` | `FILE`s are `robots/<name>/robot.json` and `/run/rospider/settings/settings.json`; the sockets are made in `FOLDER`, `/run/rospider/guard`, and beside it the host makes `on-trial` |
 | `python -m rospider_os.motion`, `.recorder` | one program each; they read `settings.json` |
-| `rospider-video` | started by the recorder while a video is recorded: JPEG pictures in, VP8 pictures out. In the working tree `ROSPIDER_VIDEO` may name another one |
+| `hexodus-video` | started by the recorder while a video is recorded: JPEG pictures in, VP8 pictures out. In the working tree `HEXODUS_VIDEO` may name another one |
 | `python -m rospider_os.lidar [--port DEVICE]` | the lidar program; without `--port` it opens `/dev/rospider/lidar` |
 | `python -m rospider_os.web [--loopback PORT]` | the web program: `api.sock` always; HTTPS on 8443 when `setup.json` says so (13.3), then also 8080, which only leads a browser on to HTTPS, if the host has the short address (14); the plain setup page on 8081 while the robot's own Wi-Fi is open (13.4); and with `--loopback` plain HTTP on 127.0.0.1, for the simulator |
 | `python -m rospider_os.mcp` | the assistant's tools, on standard input and output |
@@ -456,8 +456,8 @@ RestartSec=200ms
 | `show-robot` | after the settings: copies the chosen robot's `robot.json` to `/run/rospider/settings/robot.json`, which the units name |
 | `ros PROGRAM ...` | runs a program with ROS 2 set up; for `ros-bridge` and `rospider-ros@NAME`, which starts the owner's `/etc/rospider/ros/NAME` |
 
-Five variables move the folders, for simulator and tests: `ROSPIDER_RUN` (`/run/rospider`), `ROSPIDER_ETC` (`/etc/rospider`), `ROSPIDER_VAR` (`/var/lib/rospider`), `ROSPIDER_ROBOTS`, a folder with robot files that is looked in before `robots/`, and `ROSPIDER_GUARD`, the path of the guard's program. Every program ends in good order at SIGTERM.
-What the settings switch off (`ros.enabled`, `camera.mode`) stays off like this: the bridge ends at once with success, and the camera program answers every request with `switched_off`. The number of the release is that of `pyproject.toml`: `rospider_os.__version__`, and `ROSPIDER_VERSION` in C++.
+Five variables move the folders, for simulator and tests: `HEXODUS_RUN` (`/run/rospider`), `HEXODUS_ETC` (`/etc/rospider`), `HEXODUS_VAR` (`/var/lib/rospider`), `HEXODUS_ROBOTS`, a folder with robot files that is looked in before `robots/`, and `HEXODUS_GUARD`, the path of the guard's program. Every program ends in good order at SIGTERM.
+What the settings switch off (`ros.enabled`, `camera.mode`) stays off like this: the bridge ends at once with success, and the camera program answers every request with `switched_off`. The number of the release is that of `pyproject.toml`: `rospider_os.__version__`, and `HEXODUS_VERSION` in C++.
 
 ---
 
@@ -1527,15 +1527,15 @@ const char *rc_last_error(const rc_context *);              /* with NULL: of the
 void        rc_close(rc_context *);
 ```
 
-- The **CPU version is the reference**. `rc_features` works with whole numbers only, and both versions share the arithmetic (`compute/features.hpp`), so the CUDA version gives the same bytes. `rospider-compute-check FOLDER` proves it on the stored pictures in `compute/pictures/`; with `--cuda` a missing GPU is a failure.
+- The **CPU version is the reference**. `rc_features` works with whole numbers only, and both versions share the arithmetic (`compute/features.hpp`), so the CUDA version gives the same bytes. `hexodus-compute-check FOLDER` proves it on the stored pictures in `compute/pictures/`; with `--cuda` a missing GPU is a failure.
 - `rc_features` finds corners (FAST, 9 of 16) with a direction and a descriptor of 160 bits (in the manner of ORB), at one scale.
-- `librospider_compute.so` holds the CPU version and never needs CUDA. `librospider_compute_cuda.so` is looked for when a context is opened. `compute/cuda/build FOLDER` makes it once per CUDA version, without a GPU, with the compiler that version
+- `libhexodus_compute.so` holds the CPU version and never needs CUDA. `librospider_compute_cuda.so` is looked for when a context is opened. `compute/cuda/build FOLDER` makes it once per CUDA version, without a GPU, with the compiler that version
   accepts: CUDA 12.9 takes GCC 6 to 14, Ubuntu 26.04 brings GCC 15.
 - When a context is opened with CUDA, one small computation shows whether the library was built for this GPU; if not, opening fails or, with `RC_ANY`, the CPU is used.
 - If the GPU reports an error, the same call is done on the CPU and the context stays there. `rc_backend_name` says so.
 - **A new computation** is one C function with a CPU version, a CUDA version if it is worth it, and a few lines in `camera/render.cpp`; web, bridge and Python need no change. Graph search, if it comes, is `rc_graph_search`. There is no general "GPU buffer" type until two functions need to
   pass GPU data to each other.
-- **An owner's own GPU code runs in the owner's own program**, on pictures from `rospider_client` (12.2). It joins the compute library only when it is to be part of the release.
+- **An owner's own GPU code runs in the owner's own program**, on pictures from `hexodus` (12.2). It joins the compute library only when it is to be part of the release.
 - The compute interface is experimental until 1.0.
 - CUDA 13 no longer supports the Nano's GPU. The Nano stays on 12.9; other boards move on; the interface stays.
 
@@ -1595,7 +1595,7 @@ the Zenoh transport lacks them.
 |---|---|---|---|---|---|
 | `cmd_vel` | topic, in | `geometry_msgs/TwistStamped` | 10 to 30/s | reliable 1 | ros-bridge |
 | `cmd_pose` | topic, in | `geometry_msgs/PoseStamped`: body height above the floor and tilt. A `position.z` of 0 or not a number keeps the height | on change | reliable 1 | ros-bridge |
-| `control_state` | topic | `rospider_msgs/ControlState`: state, force, holder, last stop, warnings | 2/s and on change | reliable 1, kept | ros-bridge |
+| `control_state` | topic | `hexodus_msgs/ControlState`: state, force, holder, last stop, warnings | 2/s and on change | reliable 1, kept | ros-bridge |
 | `joint_states` | topic | `sensor_msgs/JointState`, **measured** positions only: the joints read in this round, stamped with the time of that reading [S11] | once a round | reliable 5 | ros-bridge |
 | `commanded_joint_states` | topic | `sensor_msgs/JointState` | once a round | reliable 5 | ros-bridge |
 | `commanded_pose` | topic | `geometry_msgs/PoseStamped`: height and tilt in force. The height is not a number until one was asked for after arming | on change | reliable 1, kept | ros-bridge |
@@ -1613,9 +1613,9 @@ the Zenoh transport lacks them.
 | `<sensor>/<kind>`, for example `camera/features` | topic | `sensor_msgs/PointCloud2`: every computed table, with its named columns | only with a subscriber | reliable 1 | ros-bridge |
 | `joy` | topic | `sensor_msgs/Joy` | about 20/s | reliable 1 | ros-bridge |
 | `diagnostics` | topic | `diagnostic_msgs/DiagnosticArray`: the guard's counters and lost answers per joint; `computer` with the values of `GET meters`, except those of card, network and sensors, which this program cannot see. Measured only while somebody listens | 1/s | ROS default | ros-bridge |
-| `take_control` | service | `rospider_msgs/TakeControl`: name in; ok, reason, holder out | -- | default | ros-bridge |
+| `take_control` | service | `hexodus_msgs/TakeControl`: name in; ok, reason, holder out | -- | default | ros-bridge |
 | `release_control`, `arm`, `stand`, `lie_down`, `stop` | service | `std_srvs/Trigger` | -- | default | ros-bridge |
-| `walk` | action | `rospider_msgs/Walk`: velocity, and one of meters, radians and steps in; how far it went out | feedback 10/s | default | ros-bridge |
+| `walk` | action | `hexodus_msgs/Walk`: velocity, and one of meters, radians and steps in; how far it went out | feedback 10/s | default | ros-bridge |
 | `limb_controller/follow_joint_trajectory` | action | `control_msgs/FollowJointTrajectory` | feedback 10/s | default | ros-bridge |
 | `gripper_controller/gripper_cmd` | action | `control_msgs/ParallelGripperCommand` | feedback 10/s | default | ros-bridge |
 
@@ -1637,7 +1637,7 @@ the Zenoh transport lacks them.
 
 ### 12.2 Python
 
-One plain package, `rospider_client`, without ROS, for Python 3.12 or newer. It needs httpx, websockets, numpy and Pillow. It speaks the web interface: on the robot through its local socket, elsewhere through HTTPS or an SSH tunnel.
+One plain package, `hexodus`, without ROS, for Python 3.12 or newer. It needs httpx, websockets, numpy and Pillow. It speaks the web interface: on the robot through its local socket, elsewhere through HTTPS or an SSH tunnel.
 
 **Three levels in one package.** All share one lease, arming, one set of limits, Stop, units, joint names and the robot's clock.
 
@@ -1649,7 +1649,7 @@ One plain package, `rospider_client`, without ROS, for Python 3.12 or newer. It 
 
 ```python
 # Walk half a meter, take a picture, lie down. The same program runs against robot and simulator.
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot:                                # or Robot("https://robot-7f3a.local")
     print(robot.state().battery.voltage)
@@ -1663,7 +1663,7 @@ with Robot() as robot:                                # or Robot("https://robot-
 
 ```python
 # Follow a rule of your own. drive() is one wish that lasts half a second: call it in a loop.
-from rospider_client import Robot, Stopped
+from hexodus import Robot, Stopped
 
 with Robot() as robot, robot.control("keep away") as c:
     c.arm(); c.stand()
@@ -1675,7 +1675,7 @@ with Robot() as robot, robot.control("keep away") as c:
         print("stopped:", stop.reason, "by", stop.by and stop.by.name)
 ```
 
-**The whole interface** is one typed file, [`docs/interfaces/rospider_client/__init__.pyi`](docs/interfaces/rospider_client/__init__.pyi): these two classes, the data classes and the errors. Meters, radians, seconds; x forward, y left, z up. `taken` is seconds on the robot's never-jumping clock.
+**The whole interface** is one typed file, [`docs/interfaces/hexodus/__init__.pyi`](docs/interfaces/hexodus/__init__.pyi): these two classes, the data classes and the errors. Meters, radians, seconds; x forward, y left, z up. `taken` is seconds on the robot's never-jumping clock.
 
 ```python
 class Robot:
@@ -1737,8 +1737,8 @@ class Control:
 - **`Scan.nearest` leaves out the robot itself**: legs and arm that stand in the plane of the lidar. `scan.own` marks these rays, and `scan.ranges` keeps what was measured. The rule is that of the page, worked out from the drawing and the joint angles of the moment: what lies less than 0.085 m from the middle line of a part is the robot. With 0.05 m, 41 to 74 % of the scans of a robot that stood or walked kept a hit on its own legs (measured, 10,722 scans of three sessions). The farthest hit on a leg lay 0.084 m from the middle line, so with 0.085 m none is kept, there and in 4,266 scans of a fourth session. In a fifth, 3 % of the scans keep near points, mostly 0.1 to 0.2 m from every part; what they are was not looked at. `tests/own_body.json` holds both to it. The assistant's `look_around` uses it too.
 - What is not known is nan or `None`. A sensor that stays silent for longer than `timeout` raises Python's own `TimeoutError`.
 - `RobotError.code` is always the code of the web interface. An unknown code becomes `Refused`.
-- The key is required on every path, the local socket and the SSH tunnel included. It comes from the argument, else from `ROSPIDER_KEY`, else from `~/.config/rospider/key`, readable by the owner only; without one the package raises `NotSignedIn`.
-- **For `https` the package trusts only the robot's certificate**, read from `~/.config/rospider/certificate.pem`, or from the file named in `ROSPIDER_CERTIFICATE`. Without it the connection fails and the message says where to get the file. There is no switch to turn the check off. `http://` is accepted only for this computer (the SSH tunnel and the simulator).
+- The key is required on every path, the local socket and the SSH tunnel included. It comes from the argument, else from `HEXODUS_KEY`, else from `~/.config/rospider/key`, readable by the owner only; without one the package raises `NotSignedIn`.
+- **For `https` the package trusts only the robot's certificate**, read from `~/.config/rospider/certificate.pem`, or from the file named in `HEXODUS_CERTIFICATE`. Without it the connection fails and the message says where to get the file. There is no switch to turn the check off. `http://` is accepted only for this computer (the SSH tunnel and the simulator).
 
 An `async` version, classes for recording and replay, and a transform function are left out; each can be added without breaking anything (`description.urdf` serves any kinematics library).
 
@@ -1975,7 +1975,7 @@ The setup service (host) and `web`, `mcp` and `guard` (release) meet in these fi
 | `web/assistant-key` | the same for the assistant's key | setup service | `web` |
 | `web/sessions.json` | signed-in browsers; its layout is known to `web` alone. The setup service deletes it with a new password | `web` | `web` |
 | `web/certificate.pem`, `web/certificate-key.pem` | certificate of the robot and its key | setup service | `web` |
-| `mcp/assistant-key` | the assistant's key itself, for the variable `ROSPIDER_KEY` of `rospider-mcp@.service` | setup service | `mcp` |
+| `mcp/assistant-key` | the assistant's key itself, for the variable `HEXODUS_KEY` of `rospider-mcp@.service` | setup service | `mcp` |
 
 Two more files of the host are not in `setup.json`, because older releases refuse a field that they do not know. The empty file `/run/rospider/short-address` says that the page is reached without a port (section 14). `/run/rospider/name-in-network` holds what avahi answers to `GetHostName`, asked every minute: when another computer had the name first, avahi puts a number behind ours, and display and system check tell it.
 
@@ -2089,7 +2089,7 @@ refuses everything else, unknown fields included:
 | Interface | Marked by | Rule |
 |---|---|---|
 | Release | `1.4.2`, semantic versioning | Major: something public was removed. Minor: added. Patch: repaired. Versions start at 0.1.0; before 1.0 a minor release may change a public interface |
-| ROS names and types, web `/api/v1` with the JSON Schemas of `live` and `sensors`, Python package, tool names, setting names, error codes; experimental until 1.0: `Body`, `Observation`, `Wish` and `Plan`, compute interface | stored contract files: `contracts/`, `docs/interfaces/`, `docs/reference/settings.md`, `ros/rospider_msgs/`, `compute/rospider_compute.h` | The build stops when code and stored files differ. `tests/test_public.py` compares the stored files with those of the last release: each name that is new, changed or gone must be named in `CHANGELOG.md`, and from 1.0 on what goes must have been marked "to be removed" in the release before. Web operations that only a signed-in page may use belong to the release, as the page does, and may change with it |
+| ROS names and types, web `/api/v1` with the JSON Schemas of `live` and `sensors`, Python package, tool names, setting names, error codes; experimental until 1.0: `Body`, `Observation`, `Wish` and `Plan`, compute interface | stored contract files: `contracts/`, `docs/interfaces/`, `docs/reference/settings.md`, `ros/hexodus_msgs/`, `compute/hexodus_compute.h` | The build stops when code and stored files differ. `tests/test_public.py` compares the stored files with those of the last release: each name that is new, changed or gone must be named in `CHANGELOG.md`, and from 1.0 on what goes must have been marked "to be removed" in the release before. Web operations that only a signed-in page may use belong to the release, as the page does, and may change with it |
 | Settings, robot and board files | `format = 1` | Old formats are read for one major version |
 | Recordings | `format` in the metadata `rospider` of each file; stored in `contracts/recording.json` | New fields come without a new number. A new number is a change that a reader of the old files cannot read |
 | Local sockets, plan message | `"v":1` | Internal; both ends are in one release. `update.sock` and `service.sock` belong to the host and are covered by its number (15.1). The exception is the bridge on a laptop: it must be the robot's version, and says so |
@@ -2135,11 +2135,11 @@ src/rospider_os/         one Python package
   selfcheck/       the robot tries its own servos: course, judgment, what the floor says about the legs
   web/             FastAPI server, system check
   sim/             simulated board, servo model, body in MuJoCo, faults
-client/            rospider_client, published on its own; examples/
-camera/            C++ program; sources/aurora930, sources/recorded, sources/simulated; rospider-video
+client/            hexodus, published on its own; examples/
+camera/            C++ program; sources/aurora930, sources/recorded, sources/simulated; hexodus-video
 compute/           C header, CPU version, cuda/, Python wrapper, stored pictures
 page/              TypeScript, React, Vite
-ros/               rospider_msgs, rospider_bridge, launch files. The only folder with ROS in it
+ros/               hexodus_msgs, hexodus_bridge, launch files. The only folder with ROS in it
 robots/rospider/   robot.toml; made from it: robot.json, model.json (what the page draws), robot.urdf (boxes round those parts)
 boards/jetson-nano/  jetson-orin/  raspberry-pi/  laptop/
 host/              setup service, network service, update service
@@ -2377,7 +2377,7 @@ Every step runs in simulation first and leaves something that works. The first t
 | 7 | Sign-in, program key, minimal page: state, arrows, Stop, system check, calibration; update service with `restart` and `power_off` only. Trial 9 | A stranger drives the simulator |
 | 8 | Lidar program, recorder, log and its download | A fall can be explained |
 | 9 | ROS bridge with state, `cmd_vel`, scan, arm actions; RViz from a laptop. Trial 11 | Nav2 and MoveIt messages accepted |
-| 10 | Camera program, JPEG, compute library on the CPU, then CUDA. Trial 5. Load in `web` with gray and with raw color at 10 a second. If it is too high, `rospider_client` may later read the camera's socket directly on the robot, behind the same Python calls | Same features on CPU and GPU |
+| 10 | Camera program, JPEG, compute library on the CPU, then CUDA. Trial 5. Load in `web` with gray and with raw color at 10 a second. If it is too high, `hexodus` may later read the camera's socket directly on the robot, behind the same Python calls | Same features on CPU and GPU |
 | 11 | Arm from the page, assistant tools; install, check and return of releases | Permission tests; power cut during an update |
 | 12 | Second computer board | Files changed outside `boards/`: none |
 
@@ -2394,7 +2394,7 @@ With servos, on a stand, 2026-12-30: trials 1 and 2 are done, trials 3 and 12 in
 
 ## 22. Settled, and open questions for the owner
 
-Settled: the license is Apache-2.0, and the name is `rospider-os`, with `rospider_os` as Python package.
+Settled: the license is Apache-2.0, and the name is `hexodus`, with `rospider_os` as Python package.
 
 Work goes on with the recommendation until an answer comes.
 

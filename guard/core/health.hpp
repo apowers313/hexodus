@@ -9,7 +9,7 @@
 #include "core/robot.hpp"
 #include "drivers/driver.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 enum class Force : std::uint8_t { holding, limp, mixed, not_known };
 
@@ -145,4 +145,4 @@ class Health {
   JointSet check_holding_;
 };
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

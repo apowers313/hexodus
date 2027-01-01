@@ -6,7 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 using nlohmann::json;
 
@@ -345,4 +345,4 @@ Robot load_robot(const std::filesystem::path& robot, const std::filesystem::path
   return result;
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

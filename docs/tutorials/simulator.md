@@ -9,10 +9,10 @@ The simulator runs the same programs as a real robot. Only the hardware is made 
 Install it as the [README](../../README.md#start-in-five-minutes-without-a-robot) says, then:
 
 ```console
-$ ~/rospider/bin/python -m rospider_os.sim
-export ROSPIDER_ADDRESS=http://127.0.0.1:9412
-export ROSPIDER_KEY=...
-export ROSPIDER_RUN=/dev/shm/rospider-a4b5c6
+$ ~/hexodus/bin/python -m rospider_os.sim
+export HEXODUS_ADDRESS=http://127.0.0.1:9412
+export HEXODUS_KEY=...
+export HEXODUS_RUN=/dev/shm/rospider-a4b5c6
 Page: http://127.0.0.1:9412  password: ...
 Assistant tools: ...
 Logs: /tmp/rospider-x1y2z3/logs
@@ -74,6 +74,6 @@ After about ten seconds the robot lies down by itself and says that it wants to 
 
 ## 5. End
 
-Press Ctrl-C in the terminal. The robot lies down first. Then everything is gone; nothing was installed outside the folder `~/rospider`.
+Press Ctrl-C in the terminal. The robot lies down first. Then everything is gone; nothing was installed outside the folder `~/hexodus`.
 
 Next: [first program in Python](python.md).

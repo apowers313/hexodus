@@ -43,7 +43,7 @@ if [ ! -f "$tools/turbojpeg/lib64/libturbojpeg.a" ]; then
   rm -rf "$tools/turbojpeg"
   mv "$tools/download/jpeg/opt/libjpeg-turbo" "$tools/turbojpeg"
 fi
-# The video library of rospider-video, in the same way. The release takes that of its own Ubuntu.
+# The video library of hexodus-video, in the same way. The release takes that of its own Ubuntu.
 if [ ! -f "$tools/vpx/lib/libvpx.a" ]; then
   package=libvpx-dev_1.14.0-1ubuntu2.3_$jpeg.deb
   rm -rf "$tools/download/vpx" "$tools/vpx"

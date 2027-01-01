@@ -1,6 +1,6 @@
 """Give way to a person, and say why the robot does not walk."""
 
-from rospider_client import ConnectionLost, ControlLost, HeldByOther, Refused, Robot, Stopped
+from hexodus import ConnectionLost, ControlLost, HeldByOther, Refused, Robot, Stopped
 
 with Robot() as robot:
     try:

@@ -6,7 +6,7 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace rospider::camera {
+namespace hexodus::camera {
 namespace {
 
 constexpr int kMaxFeatures = 500;
@@ -136,4 +136,4 @@ Part Features::make(const PictureSet& set) {
           std::make_shared<const Bytes>(std::move(bytes))};
 }
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

@@ -16,7 +16,7 @@ from rospider_os.paths import TREE
 
 PICTURES = TREE / "compute/pictures"
 pytestmark = pytest.mark.skipif(
-    not (TREE / "build/dev/compute/librospider_compute.so").is_file(), reason="not built; run: tools/check cpp"
+    not (TREE / "build/dev/compute/libhexodus_compute.so").is_file(), reason="not built; run: tools/check cpp"
 )
 
 
@@ -57,7 +57,7 @@ def test_cuda_gives_the_same_bytes() -> None:
 
 @pytest.mark.skipif(platform.machine() != "x86_64", reason="on the Nano this library is the right one")
 def test_a_cuda_library_for_another_graphics_processor_is_refused_at_once() -> None:
-    other, check = TREE / "build/cuda-53", TREE / "build/dev/compute/rospider-compute-check"
+    other, check = TREE / "build/cuda-53", TREE / "build/dev/compute/hexodus-compute-check"
     if not (other / "librospider_compute_cuda.so").is_file():
         pytest.skip("not built: there was no nvcc")
     environment = os.environ | {"LD_LIBRARY_PATH": str(other)}

@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace rospider::camera {
+namespace hexodus::camera {
 
 struct Request {
   std::vector<std::pair<std::string, std::string>> want;  // kind and form, in the order asked
@@ -26,4 +26,4 @@ struct Refusal : std::runtime_error {
 
 Request parse_request(std::string_view line);  // throws Refusal with bad_message
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

@@ -8,7 +8,7 @@
 
 #include "core/types.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 using ClientNumber = std::int64_t;
 
@@ -87,4 +87,4 @@ class Authority {
 
 std::string random_hex(int digits);
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

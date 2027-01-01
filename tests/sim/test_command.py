@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from hexodus import Refused
+from hexodus.robot import AssistantRobot
 from patience import HANG, until
-from rospider_client import Refused
-from rospider_client.robot import AssistantRobot
 from rospider_os.sim import Simulation
 from rospider_os.sim.__main__ import obey
 
@@ -57,7 +57,7 @@ def test_closing_the_terminal_ends_it_in_order() -> None:
         tasks = Path(f"/proc/{process.pid}/task").iterdir()
         child = " ".join((task / "children").read_text() for task in tasks).split()[0]
         env = Path(f"/proc/{child}/environ").read_text().split("\0")
-        places = [Path(e.partition("=")[2]) for e in env if e.startswith(("ROSPIDER_RUN=", "ROSPIDER_VAR="))]
+        places = [Path(e.partition("=")[2]) for e in env if e.startswith(("HEXODUS_RUN=", "HEXODUS_VAR="))]
         assert len(places) == 2 and all(place.exists() for place in places)
         process.send_signal(signal.SIGHUP)
         assert process.wait(HANG) == 0

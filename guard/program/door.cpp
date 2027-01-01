@@ -14,7 +14,7 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 namespace {
 
@@ -216,4 +216,4 @@ void Doors::log(const std::string& line) {
   [[maybe_unused]] const ssize_t written = ::write(STDERR_FILENO, text.data(), text.size());
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

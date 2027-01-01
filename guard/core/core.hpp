@@ -21,7 +21,7 @@
 #include "core/robot.hpp"
 #include "drivers/driver.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 enum class Status : std::uint8_t { watching, ready, moving, settling, stopped, lying_down, not_known };
 enum class Posture : std::uint8_t { standing, lying, other, not_known };
@@ -402,4 +402,4 @@ constexpr std::array kActions = {Action::arm,        Action::walk,       Action:
                                  Action::motors_off, Action::clear_stop, Action::lock};
 std::string_view text(Action action);
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

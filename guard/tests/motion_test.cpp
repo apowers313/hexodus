@@ -5,8 +5,8 @@
 #include "errors.hpp"
 #include "world.hpp"
 
-using namespace rospider;
-using namespace rospider::guard;
+using namespace hexodus;
+using namespace hexodus::guard;
 
 namespace {
 
@@ -374,7 +374,7 @@ TEST_CASE("a line on motion.sock that is no plan gets a result, and the plan cou
 
 TEST_CASE("lying down: feet that a walk left elsewhere step home one at a time, before the body sinks") {
   json file;
-  const std::string root = ROSPIDER_ROOT;
+  const std::string root = HEXODUS_ROOT;
   const Robot spider = load_robot(root + "/robots/rospider/robot.json", root + "/does-not-exist.json", file);
   const auto number = [&](const std::string& joint) { return spider.find(joint).value_or(kMaxJoints); };
   Angles home(spider.joints.size(), 0.0);
@@ -426,7 +426,7 @@ TEST_CASE("lying down: feet that a walk left elsewhere step home one at a time, 
 
 TEST_CASE("lying down from halfway up: the body never rises, and the arm still folds before it sinks") {
   json file;
-  const std::string root = ROSPIDER_ROOT;
+  const std::string root = HEXODUS_ROOT;
   const Robot spider = load_robot(root + "/robots/rospider/robot.json", root + "/does-not-exist.json", file);
   Player player(spider);
   for (const Step& step : spider.stand)

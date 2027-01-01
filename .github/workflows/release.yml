@@ -42,8 +42,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -f deploy/Dockerfile -t rospider-os .
-      - run: docker run --rm rospider-os /opt/rospider/venv/bin/python -c "import rospider_os.web, rospider_client"
+      - run: docker build -f deploy/Dockerfile -t hexodus .
+      - run: docker run --rm hexodus /opt/rospider/venv/bin/python -c "import rospider_os.web, hexodus"
   sign:
     needs: [build, image]
     if: github.event_name != 'schedule'

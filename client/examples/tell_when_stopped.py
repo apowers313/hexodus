@@ -3,7 +3,7 @@
 import contextlib
 import time
 
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot, contextlib.suppress(KeyboardInterrupt):
     wall = time.time() - robot.now()

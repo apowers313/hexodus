@@ -8,12 +8,12 @@
 #include "drivers/rospider_board/packets.hpp"
 #include "world.hpp"
 
-using namespace rospider::guard;
+using namespace hexodus::guard;
 
 namespace {
 
-int times(int ordinary) {                           // more for a long night: ROSPIDER_FUZZ=50
-  const char* more = std::getenv("ROSPIDER_FUZZ");  // NOLINT(concurrency-mt-unsafe)
+int times(int ordinary) {                          // more for a long night: HEXODUS_FUZZ=50
+  const char* more = std::getenv("HEXODUS_FUZZ");  // NOLINT(concurrency-mt-unsafe)
   return more == nullptr ? ordinary : ordinary * std::max(1, static_cast<int>(std::strtol(more, nullptr, 10)));
 }
 

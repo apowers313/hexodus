@@ -30,7 +30,7 @@ from rospider_os.recorder.webm import Picture
 from rospider_os.transport import Lines, SensorServer
 
 VIDEO = paths.video_program()
-needs_video = pytest.mark.skipif(VIDEO is None, reason="rospider-video is not built: tools/check cpp")
+needs_video = pytest.mark.skipif(VIDEO is None, reason="hexodus-video is not built: tools/check cpp")
 PLENTY = 10**9
 
 
@@ -148,7 +148,7 @@ class Camera:
 def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("RUN", "ETC", "VAR"):
         (tmp_path / name).mkdir()
-        monkeypatch.setenv(f"ROSPIDER_{name}", str(tmp_path / name))
+        monkeypatch.setenv(f"HEXODUS_{name}", str(tmp_path / name))
     settings.join_and_store()
     return tmp_path
 
@@ -302,7 +302,7 @@ async def test_a_full_card_ends_the_video_and_begins_nothing(make: Make) -> None
 
 async def test_no_camera_and_no_program(make: Make, camera: Camera, monkeypatch: pytest.MonkeyPatch) -> None:
     media = make()
-    monkeypatch.setenv("ROSPIDER_VIDEO", "/nowhere/rospider-video")
+    monkeypatch.setenv("HEXODUS_VIDEO", "/nowhere/hexodus-video")
     assert await refused(media.begin(None)) == "not_supported"
     camera.plugged = False
     await asyncio.sleep(0.2)
@@ -318,7 +318,7 @@ async def test_a_video_program_that_dies_costs_only_the_rest(make: Make) -> None
     media = make()
     await media.begin(None)
     await asyncio.sleep(0.5)
-    [program] = children("rospider-video")
+    [program] = children("hexodus-video")
     os.kill(program, signal.SIGKILL)
     await until(lambda: media.state().video is None)
     last = media.state().last

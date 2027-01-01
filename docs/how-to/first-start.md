@@ -54,7 +54,7 @@ sudo systemctl stop rospider-guard
 sudo python3 tests/robot/first_contact.py
 ```
 
-Run both lines on the robot over SSH ([a key](setup-file.md#the-first-time) lets you in), in a copy of this repository (`git clone https://github.com/apowers313/rospider-os`), inside `tmux`. Any key stops it, and so does button K1. It writes a file with everything that was sent and received. **Please send us this
+Run both lines on the robot over SSH ([a key](setup-file.md#the-first-time) lets you in), in a copy of this repository (`git clone https://github.com/apowers313/hexodus`), inside `tmux`. Any key stops it, and so does button K1. It writes a file with everything that was sent and received. **Please send us this
 file**: with it the simulator can be compared with a real robot. Afterward start the robot's programs again: `sudo systemctl start rospider.target`.
 
 ### Check all joints, before every new version

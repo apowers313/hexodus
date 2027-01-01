@@ -5,7 +5,7 @@
 
 #include "errors.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 std::optional<Time> Rounds::start_of(RoundNumber seen) const {
   if (seen > number_ || seen <= number_ - kKept || seen < 0) return std::nullopt;
@@ -49,4 +49,4 @@ std::string_view Authority::over(Time now, bool moving) const {
   return {};
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

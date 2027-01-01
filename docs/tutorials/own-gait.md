@@ -42,7 +42,7 @@ class Body(legged.Body):
 ## 2. Check it
 
 ```console
-$ ~/rospider/bin/python -m rospider_os.motion.check lean --robot rospider
+$ ~/hexodus/bin/python -m rospider_os.motion.check lean --robot rospider
 This gait may move a robot.
 On this computer 99 of 100 plans take less than 1.9 ms. Half a round is the time there is, 16 ms at 30 rounds a second.
 ```
@@ -53,7 +53,7 @@ speeds, feet that do not slip, a robot that does not fall over, an ending that e
 ## 3. Walk with it
 
 ```console
-$ ~/rospider/bin/python -m rospider_os.sim --gait lean
+$ ~/hexodus/bin/python -m rospider_os.sim --gait lean
 ```
 
 Open the page, let the robot stand up, and hold W and Q together under **Drive**. **Tilt** on the page is no longer 0 in the curve.
@@ -63,7 +63,7 @@ Open the page, let the robot stand up, and hold W and Q together under **Drive**
 Copy the whole gait, to change how it steps:
 
 ```sh
-cp "$(~/rospider/bin/python -c 'import rospider_os.motion.legged as gait; print(gait.__file__)')" steps.py
+cp "$(~/hexodus/bin/python -c 'import rospider_os.motion.legged as gait; print(gait.__file__)')" steps.py
 mkdir hasty
 mv steps.py hasty/__init__.py
 ```
@@ -77,7 +77,7 @@ SHARES = (0.15, 0.15)
 These are the shares of a step in which a foot is in the air, and with this the robot steps too little to keep up:
 
 ```console
-$ ~/rospider/bin/python -m rospider_os.motion.check hasty --robot rospider
+$ ~/hexodus/bin/python -m rospider_os.motion.check hasty --robot rospider
 Asked to walk with (0.15, 0.0, 0.0), the robot does not walk that way: ...
 ```
 

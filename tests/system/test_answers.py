@@ -44,7 +44,7 @@ def fake_of_the_client(folder: Path) -> Generator[Talk]:
 
 @contextlib.contextmanager
 def fake_of_the_bridge(folder: Path) -> Generator[Talk]:
-    file = paths.TREE / "ros/rospider_bridge/test/fake_robot.py"
+    file = paths.TREE / "ros/hexodus_bridge/test/fake_robot.py"
     spec = importlib.util.spec_from_file_location("fake_robot_of_the_bridge", file)
     assert spec and spec.loader
     module: Any = importlib.util.module_from_spec(spec)
@@ -66,7 +66,7 @@ def test_the_same_answers(
     robot: Callable[[Path], contextlib.AbstractContextManager[Talk]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     for name in ("run", "etc", "var"):
-        monkeypatch.setenv(f"ROSPIDER_{name.upper()}", str(tmp_path / name))
+        monkeypatch.setenv(f"HEXODUS_{name.upper()}", str(tmp_path / name))
     steps = json.loads((paths.TREE / "tests/guard_answers.json").read_text(encoding="ascii"))
     code, wrong = "", list[str]()
     with robot(tmp_path) as client:

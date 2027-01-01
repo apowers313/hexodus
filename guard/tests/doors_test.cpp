@@ -8,7 +8,7 @@
 #include "program/door.hpp"
 #include "world.hpp"
 
-using namespace rospider::guard;
+using namespace hexodus::guard;
 
 namespace {
 
@@ -41,7 +41,7 @@ struct Socket {
 };
 
 struct Place {
-  Place() : folder(std::filesystem::path(ROSPIDER_ROOT) / "tmp/guard/doors") {
+  Place() : folder(std::filesystem::path(HEXODUS_ROOT) / "tmp/guard/doors") {
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder);
     doors = std::make_unique<Doors>(folder);

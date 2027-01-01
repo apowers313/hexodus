@@ -253,7 +253,7 @@ function awayFrom([from, to]: [Vec, Vec], p: Vec): number {
 }
 /**
  * The nearest thing that is not the robot, whose parts stand where the angles of its joints put them.
- * `frame`: the link that the lidar is. The same rule as in rospider_client/own_body.py; tests/own_body.json holds for both.
+ * `frame`: the link that the lidar is. The same rule as in hexodus/own_body.py; tests/own_body.json holds for both.
  */
 export function nearest(
   scan: Scan,

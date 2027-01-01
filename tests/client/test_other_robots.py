@@ -7,8 +7,8 @@ import pytest
 from mcp_types import TextContent
 from parts import without
 
+from hexodus import Refused, Robot
 from mcp import Client
-from rospider_client import Refused, Robot
 from rospider_os.mcp.tools import make_server
 from rospider_os.sim import Simulation
 
@@ -45,8 +45,8 @@ async def test_what_is_there_works(tmp_path: Path, monkeypatch: pytest.MonkeyPat
                     assert refused.value.code == "not_supported"
             c.lie_down()
             assert robot.state().warnings == ()
-        monkeypatch.setenv("ROSPIDER_ADDRESS", simulation.address)
-        monkeypatch.setenv("ROSPIDER_KEY", simulation.key)
+        monkeypatch.setenv("HEXODUS_ADDRESS", simulation.address)
+        monkeypatch.setenv("HEXODUS_KEY", simulation.key)
         async with Client(make_server()) as assistant:
             for tool, part, missing in (("look_around", "scan", "no lidar"), ("take_picture", "camera", "no camera")):
                 result = await assistant.call_tool(tool, {})

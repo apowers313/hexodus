@@ -7,7 +7,7 @@ from rospider_os.mcp.tools import make_server
 
 
 def main() -> None:
-    os.environ.setdefault("ROSPIDER_ADDRESS", str(paths.web_socket()))
+    os.environ.setdefault("HEXODUS_ADDRESS", str(paths.web_socket()))
     make_server().run()
 
 

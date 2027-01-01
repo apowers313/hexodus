@@ -56,7 +56,7 @@ $ ssh ubuntu@robot-7f3a.local
 
 The library of the depth camera belongs to its maker, so you download it yourself.
 [camera/sources/aurora930](../../camera/sources/aurora930/README.md) says from where, and has the one command that builds the connection to it. Run it on the robot, in a copy of this folder
-(`git clone https://github.com/apowers313/rospider-os`), as administrator. Until then everything but the camera works.
+(`git clone https://github.com/apowers313/hexodus`), as administrator. Until then everything but the camera works.
 
 ## 5. Use the graphics processor
 

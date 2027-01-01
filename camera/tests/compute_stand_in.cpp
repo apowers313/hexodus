@@ -1,5 +1,5 @@
-// Takes the place of librospider_compute.so: its first computation fails, the later ones find nothing.
-#include "rospider_compute.h"
+// Takes the place of libhexodus_compute.so: its first computation fails, the later ones find nothing.
+#include "hexodus_compute.h"
 
 struct rc_context {
   bool failed = false;

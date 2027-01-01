@@ -7,8 +7,8 @@
 #include "errors.hpp"
 #include "world.hpp"
 
-using namespace rospider;
-using namespace rospider::guard;
+using namespace hexodus;
+using namespace hexodus::guard;
 
 TEST_CASE("watched, stand up, walk, rest, lie down") {
   Walking world;
@@ -992,7 +992,7 @@ TEST_CASE("walking and leaning need a finished stand-up; the hand does not") {
 }
 
 TEST_CASE("a restart with notes: a latched stop stays, and a step is finished once") {
-  const auto folder = std::filesystem::path(ROSPIDER_ROOT) / "tmp/guard/notes";
+  const auto folder = std::filesystem::path(HEXODUS_ROOT) / "tmp/guard/notes";
   std::filesystem::remove_all(folder);
   std::filesystem::create_directories(folder);
   json file = test_robot();
@@ -1143,7 +1143,7 @@ TEST_CASE("while the update service holds its lock, limp servos stay limp") {
 }
 
 TEST_CASE("a stop before the first look at the joints is over counts like any other") {
-  const auto folder = std::filesystem::path(ROSPIDER_ROOT) / "tmp/guard/early";
+  const auto folder = std::filesystem::path(HEXODUS_ROOT) / "tmp/guard/early";
   std::filesystem::remove_all(folder);
   std::filesystem::create_directories(folder);
   World world(test_robot(), test_settings(), folder);

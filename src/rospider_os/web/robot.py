@@ -9,7 +9,7 @@ from rospider_os.robotfile import RobotFile
 from rospider_os.settings import Joined
 from rospider_os.web import INTERFACE
 
-OWN_BUILD = "ROSPIDER_OWN_BUILD"  # set by whoever puts changed files over those of the release (section 18)
+OWN_BUILD = "HEXODUS_OWN_BUILD"  # set by whoever puts changed files over those of the release (section 18)
 
 
 def own_build() -> bool:

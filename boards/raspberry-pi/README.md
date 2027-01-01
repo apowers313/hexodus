@@ -1,6 +1,6 @@
 # Raspberry Pi 5
 
-**Status: untested.** Nobody has run rospider-os on this board. The project does not own one. The numbers in `board.toml` come from the maker's documents and from judgment.
+**Status: untested.** Nobody has run hexodus on this board. The project does not own one. The numbers in `board.toml` come from the maker's documents and from judgment.
 
 The host is the maker's 64-bit system or Ubuntu for the Raspberry Pi, with systemd 252, Python 3.11 or later, and netplan. To try it:
 

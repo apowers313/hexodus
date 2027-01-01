@@ -35,7 +35,7 @@ HOST_UNITS = TREE / "host/files/etc/systemd/system"
 TMPFILES = TREE / "host/files/usr/lib/tmpfiles.d/rospider.conf"
 SYSUSERS = TREE / "host/files/usr/lib/sysusers.d/rospider.conf"
 CAMERA = TREE / "build/dev/camera/rospider-camera"
-VIDEO = TREE / "build/dev/camera/rospider-video"
+VIDEO = TREE / "build/dev/camera/hexodus-video"
 HERE = "http://robot"
 PASSWORD = "a long password for tests"
 OWNER_FILE = 'format = 1\nrobot = "rospider"\nboard = "laptop"\npower = "lipo-3s"\n'
@@ -159,7 +159,7 @@ class Computer:
         shutil.copy(TREE / "deploy/bin/show-robot", own)
         (own / "rospider-guard").symlink_to(paths.guard_program())
         (own / "rospider-camera").symlink_to(CAMERA)
-        (own / "rospider-video").symlink_to(VIDEO)
+        (own / "hexodus-video").symlink_to(VIDEO)
         names = re.findall(r"^([ug]) (rospider\S*)", SYSUSERS.read_text(), re.M)
         # Every group has the one number that exists here, so that the guard can give its sockets away.
         (folder / "etc/group").write_text("root:x:0:\n" + "".join(f"{name}:x:0:\n" for _, name in names))

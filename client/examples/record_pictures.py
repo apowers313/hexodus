@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from rospider_client import Robot
+from hexodus import Robot
 
 folder = Path("recording")
 folder.mkdir()  # an older recording is not written over

@@ -12,7 +12,7 @@
 #include "core/types.hpp"
 #include "drivers/driver.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 constexpr double kRounding = 1e-3;  // radians by which rounded numbers in a message may miss a limit of speed
 constexpr double kLevelWithin = 10 * std::numbers::pi / 180;  // how far from level the tilt sensor may be mounted
@@ -120,4 +120,4 @@ Tune read_tune(const nlohmann::json& notes);
 // Seconds that a robot may be told to stand with nobody in control.
 constexpr bool may_stand_alone(double seconds) { return seconds >= 10 && seconds <= 600; }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

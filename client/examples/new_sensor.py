@@ -6,7 +6,7 @@ prints, in place of the two words "scan". The bytes are described in item.info.
 
 import numpy as np
 
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot:
     print(dict(robot.description.sensors))

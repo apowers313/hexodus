@@ -7,7 +7,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 using nlohmann::json;
 
@@ -133,4 +133,4 @@ void Notes::round(RoundNumber round, Time now, const std::optional<Path>& ending
   write_all(file_, note.dump() + "\n");
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

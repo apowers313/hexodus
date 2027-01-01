@@ -60,7 +60,7 @@ def codes() -> list[str]:
 
 def ros() -> list[str]:
     lines = head(
-        "contracts/ros.json and ros/rospider_msgs/",
+        "contracts/ros.json and ros/hexodus_msgs/",
         "ROS 2 interface",
         "All names are relative, so a robot can have a prefix. Sensors and actions that a robot lacks are absent. "
         f"Rates, delivery and rules: [section 12.1 of the architecture]({ARCHITECTURE}#121-ros-2). "
@@ -76,8 +76,8 @@ def ros() -> list[str]:
         lines += [f"## {titles[kind]}", "", *table(("Name", "Type"), *((f"`{n}`", f"`{t}`") for n, t in names.items()))]
     lines += ["## Types of our own", ""]
     for file in ("msg/ControlState.msg", "srv/TakeControl.srv", "action/Walk.action"):
-        text = (ROOT / "ros/rospider_msgs" / file).read_text(encoding="ascii").rstrip()
-        lines += [f"`rospider_msgs/{file.partition('.')[0]}`:", "", "```text", text, "```", ""]
+        text = (ROOT / "ros/hexodus_msgs" / file).read_text(encoding="ascii").rstrip()
+        lines += [f"`hexodus_msgs/{file.partition('.')[0]}`:", "", "```text", text, "```", ""]
     return lines
 
 

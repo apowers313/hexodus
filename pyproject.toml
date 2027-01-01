@@ -21,7 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 sim = ["mujoco", "rospider-os[mcp]"]  # python -m rospider_os.sim, which also offers the tools of the assistant
-mcp = ["mcp", "httpx", "Pillow"]    # the assistant's tools stand on rospider-client, published beside this package
+mcp = ["mcp", "httpx", "Pillow"]    # the assistant's tools stand on hexodus, published beside this package
 
 [dependency-groups]
 dev = [
@@ -59,7 +59,7 @@ wheel.exclude = ["rospider_os/robots/*/make_*.py", "rospider_os/boards/*/*", "!r
 "rospider_os/boards" = "boards"
 
 [tool.scikit-build.cmake.define]
-ROSPIDER_WHEEL = true
+HEXODUS_WHEEL = true
 
 [tool.ruff]
 line-length = 120

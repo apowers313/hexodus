@@ -75,7 +75,7 @@ DEEP, LONG = "x = " + "[" * 5000 + "]" * 5000, "x = " + "9" * 5000
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("etc", "var", "run"):
         (tmp_path / name).mkdir()
-        monkeypatch.setenv(f"ROSPIDER_{name.upper()}", str(tmp_path / name))
+        monkeypatch.setenv(f"HEXODUS_{name.upper()}", str(tmp_path / name))
     settings.owner_path().write_text(OWNER_FILE)
     return tmp_path
 

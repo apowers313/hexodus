@@ -5,7 +5,7 @@ After=multi-user.target
 [Service]
 Type=exec
 Environment=PYTHONPATH=/power/src:/power/lib:/usr/lib/rospider-host PYTHONDONTWRITEBYTECODE=1
-Environment=ROSPIDER_VIDEO=/power/rospider-video
+Environment=HEXODUS_VIDEO=/power/hexodus-video
 ExecStart=/usr/bin/python3 /power/inside.py
 
 [Install]

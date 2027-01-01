@@ -11,7 +11,7 @@
 #include "source.hpp"
 #include "watch.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 
 class Capture {
  public:
@@ -52,4 +52,4 @@ class Capture {
   std::thread thread_;
 };
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

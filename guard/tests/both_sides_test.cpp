@@ -8,11 +8,11 @@
 #include "core/way_down.hpp"
 #include "world.hpp"
 
-using namespace rospider::guard;
+using namespace hexodus::guard;
 
 namespace {
 
-json read(const std::string& path) { return json::parse(std::ifstream(std::string(ROSPIDER_ROOT) + "/" + path)); }
+json read(const std::string& path) { return json::parse(std::ifstream(std::string(HEXODUS_ROOT) + "/" + path)); }
 const json& examples(const char* what) {
   static const json file = read("tests/both_sides.json");
   return file.at(what);

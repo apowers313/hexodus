@@ -1,6 +1,6 @@
 #!/bin/sh
 # gpu/build-compute: compiles the CUDA part of the compute library, on the robot, as administrator. The camera program
-# then uses the GPU from its next start. To be repeated when compute/ changes. "rospider-compute-check --cuda" tests it.
+# then uses the GPU from its next start. To be repeated when compute/ changes. "hexodus-compute-check --cuda" tests it.
 set -eu
 tree=$(cd "$(dirname "$0")/../../.." && pwd)
 NVCC=/opt/cuda/bin/nvcc CXX=g++-14 ARCH=53 "$tree/compute/cuda/build" /opt/rospider/compute

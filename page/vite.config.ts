@@ -1,8 +1,8 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-// `npm run fake` serves a robot that is only a program; ROSPIDER_ADDRESS names another one, for example a simulated robot.
-const robot = process.env.ROSPIDER_ADDRESS ?? 'http://127.0.0.1:9710';
+// `npm run fake` serves a robot that is only a program; HEXODUS_ADDRESS names another one, for example a simulated robot.
+const robot = process.env.HEXODUS_ADDRESS ?? 'http://127.0.0.1:9710';
 
 export default defineConfig({
   plugins: [react()],

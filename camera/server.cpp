@@ -15,7 +15,7 @@
 #include "errors.hpp"
 #include "lens_json.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 namespace {
 
 using Json = nlohmann::ordered_json;
@@ -263,4 +263,4 @@ void Server::send(Client& client) {
   }
 }
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

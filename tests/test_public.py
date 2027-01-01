@@ -82,19 +82,19 @@ def public(read: Callable[[str], str]) -> dict[str, str]:
             if one.get("security") == [{"page": []}]:
                 continue  # for a signed-in page only, which comes from the same release (15.3)
             found[f"{method.upper()} {path}"] = json.dumps(_plain(one), sort_keys=True)
-    for package in ("rospider_client", "rospider_motion"):
+    for package in ("hexodus", "rospider_motion"):
         names = _python(read(f"docs/interfaces/{package}/__init__.pyi"))
         found |= {f"{package.replace('_motion', '_os.motion')}.{name}": text for name, text in names.items()}
     for kind, names in json.loads(read("contracts/ros.json")).items():
         found |= {name: f"{kind} {text}" for name, text in names.items()}
     for file in ("msg/ControlState.msg", "srv/TakeControl.srv", "action/Walk.action"):
-        lines = [line.split("#")[0].split() for line in read(f"ros/rospider_msgs/{file}").splitlines()]
+        lines = [line.split("#")[0].split() for line in read(f"ros/hexodus_msgs/{file}").splitlines()]
         found |= {f"{file.split('/')[1].split('.')[0]}.{line[1]}": line[0] for line in lines if len(line) > 1}
     for name, schema in json.loads(read("contracts/tools.json")).items():
         found[name] = json.dumps(_plain(schema), sort_keys=True)
     for name, columns in re.findall(r"^\| `([\w.<>-]+)` \|(.*)\|[^|]*\|$", read("docs/reference/settings.md"), re.M):
         found[name] = columns.strip()
-    header = re.sub(r"/\*.*?\*/", "", read("compute/rospider_compute.h"), flags=re.S)
+    header = re.sub(r"/\*.*?\*/", "", read("compute/hexodus_compute.h"), flags=re.S)
     for text in re.findall(r"^[\w ]+[ *]rc_\w+\([^;]*;|^typedef [^;{]*\{[^}]*\}[^;]*;", header, re.M):
         name = re.search(r"(rc_\w+)\(", text) or re.search(r"(rc_\w+);", text)
         assert name, text
@@ -183,14 +183,14 @@ def test_a_change_must_be_named() -> None:
         ("src/rospider_os/settings/model.py", "    watchdog:", "    dog:", "board file BoardFile.watchdog"),
         ("contracts/schemas/live.in.json", '"seen"', '"known"', "live.in Arm.seen"),
         ("contracts/openapi.json", '"/api/v1/robot"', '"/api/v1/body"', "GET /api/v1/robot"),
-        ("docs/interfaces/rospider_client/__init__.pyi", "def stand(", "def rise(", "rospider_client.Control.stand"),
+        ("docs/interfaces/hexodus/__init__.pyi", "def stand(", "def rise(", "hexodus.Control.stand"),
         ("docs/interfaces/rospider_motion/__init__.pyi", "    urdf:", "    form:",
          "rospider_os.motion.RobotDescription.urdf"),
         ("contracts/ros.json", '"cmd_vel"', '"velocity"', "cmd_vel"),
-        ("ros/rospider_msgs/msg/ControlState.msg", "string posture", "string stance", "ControlState.posture"),
+        ("ros/hexodus_msgs/msg/ControlState.msg", "string posture", "string stance", "ControlState.posture"),
         ("contracts/tools.json", '"seconds"', '"time"', "move"),
         ("docs/reference/settings.md", "`limits.walk_speed`", "`limits.speed`", "limits.walk_speed"),
-        ("compute/rospider_compute.h", "float threshold", "double threshold", "rc_features_options"),
+        ("compute/hexodus_compute.h", "float threshold", "double threshold", "rc_features_options"),
     ],
 )  # fmt: skip
 def test_every_kind_of_interface_is_seen(file: str, old: str, new: str, name: str) -> None:

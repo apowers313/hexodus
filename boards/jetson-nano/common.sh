@@ -24,7 +24,7 @@ package() { # folder, name, version, description, depends: makes a Debian packag
 Package: $2
 Version: $3
 Architecture: arm64
-Maintainer: rospider-os project <https://github.com/apowers313/rospider-os>
+Maintainer: hexodus project <https://github.com/apowers313/hexodus>
 Installed-Size: $size
 Section: kernel
 Priority: optional

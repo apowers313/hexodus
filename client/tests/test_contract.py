@@ -11,8 +11,8 @@ from typing import Any
 import numpy as np
 import pytest
 
-import rospider_client
-from rospider_client import (
+import hexodus
+from hexodus import (
     ConnectionLost,
     ControlEnd,
     ControlLost,
@@ -28,11 +28,11 @@ from rospider_client import (
     Warn,
     model,
 )
-from rospider_client.errors import CLASSES, from_answer
+from hexodus.errors import CLASSES, from_answer
 
 TREE = Path(__file__).parents[2]
-SOURCE = TREE / "client/src/rospider_client"
-INTERFACE = ast.parse((TREE / "docs/interfaces/rospider_client/__init__.pyi").read_text(encoding="utf-8"))
+SOURCE = TREE / "client/src/hexodus"
+INTERFACE = ast.parse((TREE / "docs/interfaces/hexodus/__init__.pyi").read_text(encoding="utf-8"))
 CLASSES_IN_FILE = [node for node in INTERFACE.body if isinstance(node, ast.ClassDef)]
 CODES: dict[str, dict[str, Any]] = json.loads((TREE / "contracts/errors.json").read_text(encoding="utf-8"))
 
@@ -68,7 +68,7 @@ def _source_class(name: str) -> ast.ClassDef:
 
 @pytest.mark.parametrize("wanted", CLASSES_IN_FILE, ids=lambda node: node.name)
 def test_class_is_as_published(wanted: ast.ClassDef) -> None:
-    real: type = getattr(rospider_client, wanted.name)
+    real: type = getattr(hexodus, wanted.name)
     source = _source_class(wanted.name)
     bases = [ast.unparse(base) for base in wanted.bases]
     assert [b.__name__ for b in real.__mro__[1:2]] == [b if b != "NamedTuple" else "tuple" for b in bases or ["object"]]
@@ -84,14 +84,14 @@ def test_class_is_as_published(wanted: ast.ClassDef) -> None:
 
 def test_nothing_more_and_nothing_less_is_public() -> None:
     published = {node.name for node in CLASSES_IN_FILE} | {"Floats", "Kind"}
-    assert set(rospider_client.__all__) == published
-    assert all(hasattr(rospider_client, name) for name in published)
+    assert set(hexodus.__all__) == published
+    assert all(hasattr(hexodus, name) for name in published)
 
 
 def test_the_package_stands_alone() -> None:
     # moving.py is not public, and the others may not use it, until the files it needs are here (tests/test_layers.py)
     for file in set(SOURCE.glob("*.py")) - {SOURCE / "moving.py"}:
-        assert not {"rospider_os", "rospider_client.moving"} & {
+        assert not {"rospider_os", "hexodus.moving"} & {
             part
             for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
             for name in (
@@ -125,7 +125,7 @@ def test_every_code_becomes_an_error(code: str) -> None:
 
 
 def test_reasons_named_in_the_interface_are_in_the_table() -> None:
-    text = (TREE / "docs/interfaces/rospider_client/__init__.pyi").read_text(encoding="utf-8")
+    text = (TREE / "docs/interfaces/hexodus/__init__.pyi").read_text(encoding="utf-8")
     named = re.search(r"class ControlLost\(RobotError\): +# (.*)", text)
     assert named
     assert {r.strip() for r in named[1].split(",")} <= set(CODES["reasons"])

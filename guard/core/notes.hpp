@@ -9,7 +9,7 @@
 #include "core/player.hpp"
 #include "core/types.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 struct StopRecord {
   RoundNumber round = 0;
@@ -51,4 +51,4 @@ class Notes {
   int file_ = -1;
 };
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

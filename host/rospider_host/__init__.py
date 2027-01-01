@@ -1,4 +1,4 @@
-"""The part of rospider-os that belongs to the computer, not to a release: setup file, releases, updates.
+"""The part of hexodus that belongs to the computer, not to a release: setup file, releases, updates.
 
 It runs as administrator with nothing but Python's standard library and the host's own tools, and stays when a release
 is exchanged, so that a bad release cannot break the way back.

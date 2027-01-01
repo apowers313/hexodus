@@ -12,13 +12,13 @@
 #include "errors.hpp"
 #include "world.hpp"
 
-using namespace rospider::guard;
-namespace error = rospider::error;
-namespace reason = rospider::reason;
+using namespace hexodus::guard;
+namespace error = hexodus::error;
+namespace reason = hexodus::reason;
 
 namespace {
 
-json read(const std::string& path) { return json::parse(std::ifstream(std::string(ROSPIDER_ROOT) + "/" + path)); }
+json read(const std::string& path) { return json::parse(std::ifstream(std::string(HEXODUS_ROOT) + "/" + path)); }
 json spider_file() { return read("robots/rospider/robot.json"); }
 
 Angles with(const Robot& robot, Angles angles, const json& named) {
@@ -131,7 +131,7 @@ TEST_CASE("an ending that would bring them together is refused as well") {
   Plan plan{1, "abc", Angles(4, 0.0), Angles(4, 0.0), {}};
   plan.ending = {{0.2, {0, 0, 0, -0.5}}, {0.6, {0, 0, 0, 0}}};
   const PlanFault fault = player.accept(plan, 0, std::nullopt).value_or(PlanFault{});
-  CHECK(fault.check == rospider::plan_check::own_body);
+  CHECK(fault.check == hexodus::plan_check::own_body);
   CHECK(fault.part == "leg");
 }
 

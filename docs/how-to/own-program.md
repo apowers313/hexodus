@@ -15,7 +15,7 @@ On the robot, as administrator. The example has the name `my-program`.
    ```console
    $ sudo apt install python3-venv
    $ sudo python3 -m venv /srv/my-program/venv
-   $ sudo /srv/my-program/venv/bin/pip install rospider_client-*.whl
+   $ sudo /srv/my-program/venv/bin/pip install hexodus-*.whl
    $ sudo cp program.py /srv/my-program/
    ```
 
@@ -34,7 +34,7 @@ Description=My robot program
 After=rospider-web.service
 
 [Service]
-ExecStart=/bin/sh -c 'ROSPIDER_KEY=$$(cat %d/key) exec /srv/my-program/venv/bin/python /srv/my-program/program.py'
+ExecStart=/bin/sh -c 'HEXODUS_KEY=$$(cat %d/key) exec /srv/my-program/venv/bin/python /srv/my-program/program.py'
 LoadCredential=key:/srv/my-program/key
 DynamicUser=yes
 Restart=no
@@ -85,17 +85,17 @@ Two hints:
 ## A changed file of ours
 
 To try a change in one of the robot's own Python programs without building a release, lay your folder over the one in the release. For the
-walking program, with a copy of this repository in `/srv/rospider-os`, `sudo systemctl edit rospider-motion` and write:
+walking program, with a copy of this repository in `/srv/hexodus`, `sudo systemctl edit rospider-motion` and write:
 
 ```ini override.conf
 [Service]
-BindReadOnlyPaths=/srv/rospider-os/src/rospider_os/motion:/opt/rospider/venv/lib/python3.14/site-packages/rospider_os/motion
+BindReadOnlyPaths=/srv/hexodus/src/rospider_os/motion:/opt/rospider/venv/lib/python3.14/site-packages/rospider_os/motion
 ```
 
 Then press **Restart programs** on the page, under **Settings**, **System check**. Your copy must be of the same version as the release. `sudo systemctl revert rospider-motion`
 takes it away again.
 
-For the web program, use `rospider-web` and `web` in place of `motion`, and add the line `Environment=ROSPIDER_OWN_BUILD=1`. Page and log
+For the web program, use `rospider-web` and `web` in place of `motion`, and add the line `Environment=HEXODUS_OWN_BUILD=1`. Page and log
 then say "own build".
 
 Do not do this with the safety program; build a [release](own-release.md). For a changed gait there is

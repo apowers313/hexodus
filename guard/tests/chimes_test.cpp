@@ -5,7 +5,7 @@
 
 #include "world.hpp"
 
-using namespace rospider::guard;
+using namespace hexodus::guard;
 
 namespace {
 

@@ -1,22 +1,22 @@
-# ROS 2 for rospider-os
+# ROS 2 for hexodus
 
-Two packages for ROS 2 Lyrical. `rospider_bridge` presents the robot as the topics, services and actions listed in
-[section 12.1 of the architecture](../ARCHITECTURE.md#121-ros-2); `rospider_msgs` holds the three types that are ours.
+Two packages for ROS 2 Lyrical. `hexodus_bridge` presents the robot as the topics, services and actions listed in
+[section 12.1 of the architecture](../ARCHITECTURE.md#121-ros-2); `hexodus_msgs` holds the three types that are ours.
 The bridge is a client like any other: it can be late, crash or be stopped without harm to the robot.
 
 | To | Run |
 |---|---|
 | start the bridge on the robot | nothing: `rospider-ros-bridge.service` does it |
-| try it beside the simulator | `tools/sandbox/ros ros2 launch rospider_bridge robot.launch.py`, see [the tutorial](../docs/tutorials/ros.md) |
-| work from a laptop, through SSH | `ros2 launch rospider_bridge laptop.launch.py robot:=NAME` |
-| look at everything | `rviz2 -d $(ros2 pkg prefix --share rospider_bridge)/config/robot.rviz` |
-| map a room and walk through it | `ros2 launch rospider_bridge navigation.launch.py` |
-| plan motions of the arm | `ros2 launch rospider_bridge moveit.launch.py`, on a laptop with `robot:=NAME` |
+| try it beside the simulator | `tools/sandbox/ros ros2 launch hexodus_bridge robot.launch.py`, see [the tutorial](../docs/tutorials/ros.md) |
+| work from a laptop, through SSH | `ros2 launch hexodus_bridge laptop.launch.py robot:=NAME` |
+| look at everything | `rviz2 -d $(ros2 pkg prefix --share hexodus_bridge)/config/robot.rviz` |
+| map a room and walk through it | `ros2 launch hexodus_bridge navigation.launch.py` |
+| plan motions of the arm | `ros2 launch hexodus_bridge moveit.launch.py`, on a laptop with `robot:=NAME` |
 
 Before anything moves, somebody must take control, arm the robot and let it stand:
 
 ```sh
-ros2 service call /take_control rospider_msgs/srv/TakeControl "{name: my laptop}"
+ros2 service call /take_control hexodus_msgs/srv/TakeControl "{name: my laptop}"
 ros2 service call /arm std_srvs/srv/Trigger
 ros2 service call /stand std_srvs/srv/Trigger
 ```
@@ -33,7 +33,7 @@ The action `walk` walks a distance, turns by an angle or walks a number of steps
 calculation; feet that slip are not noticed:
 
 ```sh
-ros2 action send_goal /walk rospider_msgs/action/Walk "{velocity: {linear: {x: 0.1}}, meters: 0.5}"
+ros2 action send_goal /walk hexodus_msgs/action/Walk "{velocity: {linear: {x: 0.1}}, meters: 0.5}"
 ```
 
 ## Build and test
@@ -41,7 +41,7 @@ ros2 action send_goal /walk rospider_msgs/action/Walk "{velocity: {linear: {x: 0
 `tools/check ros` builds both packages in the sandbox and tests them against a fake robot, over Fast DDS and Zenoh, in a
 network that holds nothing but loopback. `tools/dev python ros/simulated.py` runs the bridge against the whole simulated
 robot, once `tools/check ros` has built what it needs. The examples are tested only where their
-programs are installed; [test_examples.py](rospider_bridge/test/test_examples.py) says how.
+programs are installed; [test_examples.py](hexodus_bridge/test/test_examples.py) says how.
 
 The sandbox holds the ROS packages of the release, of the day that `deploy/pins.env` names. When that day has rclpy
 10.0.12 or newer, `velocity` in `node.py` can take message and info as two arguments again.
@@ -56,5 +56,5 @@ With `ros.transport = "zenoh"` in the robot's settings, every program on the lap
 `export RMW_IMPLEMENTATION=rmw_zenoh_cpp` first: RViz, `ros2 service call` and the examples too. On the robot
 `rospider-ros@NAME` sets it.
 
-The laptop needs this repository's Python packages `rospider_os` and `rospider_client` beside ROS, of the same version as
+The laptop needs this repository's Python packages `rospider_os` and `hexodus` beside ROS, of the same version as
 the robot.

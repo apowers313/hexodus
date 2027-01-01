@@ -22,7 +22,7 @@ def text() -> str:
 
 def main() -> int:
     with tempfile.TemporaryDirectory() as own:  # the web program makes its folders
-        os.environ |= dict.fromkeys(("ROSPIDER_RUN", "ROSPIDER_ETC", "ROSPIDER_VAR"), own)
+        os.environ |= dict.fromkeys(("HEXODUS_RUN", "HEXODUS_ETC", "HEXODUS_VAR"), own)
         (TREE / "contracts/openapi.json").write_text(text(), encoding="ascii")
     return 0
 

@@ -10,7 +10,7 @@
 
 #include "cuda/plugin.h"
 #include "features.hpp"
-#include "rospider_compute.h"
+#include "hexodus_compute.h"
 
 struct rc_context {
   const rc_cuda_plugin* cuda = nullptr;  // null: on the processor

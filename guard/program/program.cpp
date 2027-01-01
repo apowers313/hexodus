@@ -23,7 +23,7 @@
 #include "drivers/rospider_board/board.hpp"
 #include "program/door.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 namespace {
 
@@ -107,7 +107,7 @@ void run_guard(const Options& options) {
   std::filesystem::create_directories(options.run);  // on the robot the host has made it, for this account
   Doors doors(options.run);
   Notes notes(options.run, boot);
-  Core core(robot, *driver, doors, notes, {boot, ROSPIDER_VERSION});
+  Core core(robot, *driver, doors, notes, {boot, HEXODUS_VERSION});
 
   // Memory that was swapped out would come back too late. Without the right to do so, as on a laptop, it goes without.
   rlimit limit{};
@@ -147,4 +147,4 @@ void run_guard(const Options& options) {
   ::close(signals);
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

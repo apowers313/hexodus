@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from rospider_client.moving import FRESH, REPEAT, Driver, Movement, Outcome, Tolerance, Walk
-from rospider_client.path import JointPath
+from hexodus.moving import FRESH, REPEAT, Driver, Movement, Outcome, Tolerance, Walk
+from hexodus.path import JointPath
 from rospider_os import robotfile
 from rospider_os.messages.guard import Keep, Pose, Result, State, Wish
 

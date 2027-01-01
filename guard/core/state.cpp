@@ -6,7 +6,7 @@
 #include "core/core.hpp"
 #include "errors.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 using nlohmann::json;
 
@@ -376,4 +376,4 @@ void Core::show(Time /*now*/) {
   if (board_heard_) driver_.show(line_of_status(), second_line_);
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

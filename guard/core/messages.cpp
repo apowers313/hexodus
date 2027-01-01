@@ -9,7 +9,7 @@
 
 #include "errors.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 using nlohmann::json;
 
@@ -427,4 +427,4 @@ Parsed parse(Door door, std::string_view line) {
   return result;
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

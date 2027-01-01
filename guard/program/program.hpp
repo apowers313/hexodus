@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <string>
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 struct Options {
   std::filesystem::path robot, settings, run;
@@ -14,4 +14,4 @@ struct Options {
 // Runs until SIGTERM or SIGINT and the robot lies. Throws std::runtime_error when it cannot begin.
 void run_guard(const Options& options);
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

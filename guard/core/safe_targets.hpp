@@ -5,7 +5,7 @@
 
 #include "core/types.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 class SafeTargets {
  public:
@@ -29,4 +29,4 @@ class LimpPermit {  // proof that the rules allow servos to let go
   LimpPermit() = default;
 };
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

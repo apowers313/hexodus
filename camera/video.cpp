@@ -1,4 +1,4 @@
-// rospider-video: turns JPEG pictures into VP8 video, one for one. The recorder starts it for each video and puts what
+// hexodus-video: turns JPEG pictures into VP8 video, one for one. The recorder starts it for each video and puts what
 // it gives into a WebM file (src/rospider_os/recorder/webm.py), so a mistake in here costs a video and nothing else.
 //
 // On standard input: "k" for a picture that can be shown alone, or "-"; milliseconds; bytes of the JPEG; the JPEG.
@@ -20,7 +20,7 @@
 
 namespace {
 
-using namespace rospider::camera;
+using namespace hexodus::camera;
 
 constexpr uint32_t kLargest = 8U << 20U;      // bytes of one JPEG, as in messages/sensors.py
 constexpr unsigned kBitsPerPixelSecond = 4;   // 1 Mbit/s at 640 x 400
@@ -131,11 +131,11 @@ void run() {
 
 int main() {
   // Everything else on the robot comes first.
-  if (setpriority(PRIO_PROCESS, 0, 19) != 0) std::perror("rospider-video: priority");
+  if (setpriority(PRIO_PROCESS, 0, 19) != 0) std::perror("hexodus-video: priority");
   try {
     run();
   } catch (const std::exception& error) {
-    (void)std::fprintf(stderr, "rospider-video: %s\n", error.what());
+    (void)std::fprintf(stderr, "hexodus-video: %s\n", error.what());
     return 1;
   }
   return 0;

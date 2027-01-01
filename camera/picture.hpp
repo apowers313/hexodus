@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace rospider::camera {
+namespace hexodus::camera {
 
 using Bytes = std::vector<uint8_t>;
 
@@ -53,4 +53,4 @@ Bytes depth_to_png(const PictureSet& set);  // 16 bits gray
 // The brightness and color of a JPEG with 4:2:0 color, without a conversion. Fills width, height and color.
 void from_jpeg(const Bytes& jpeg, PictureSet& set);
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

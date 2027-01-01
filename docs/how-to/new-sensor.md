@@ -75,15 +75,15 @@ In the folder of this repository. git ignores `tmp/`.
 ```console
 $ mkdir -p tmp
 $ cp -r robots/rospider tmp/air-robot         # then add the lines above to tmp/air-robot/robot.toml
-$ ~/rospider/bin/python -m rospider_os.sim --robot tmp/air-robot/robot.toml
+$ ~/hexodus/bin/python -m rospider_os.sim --robot tmp/air-robot/robot.toml
 ```
 
-In a second terminal, paste the three `export` lines, and start the program with `~/rospider/bin/python air.py`. The page now has an entry **Room air** at the side.
+In a second terminal, paste the three `export` lines, and start the program with `~/hexodus/bin/python air.py`. The page now has an entry **Room air** at the side.
 Programs read it by name:
 
 ```python read_air.py
 import numpy as np
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot:
     item = robot.sensor("air").read("air", "table")

@@ -42,7 +42,7 @@ class Hostile:
         self.sent = Counter[str]()
         robot = robotfile.load_robot("rospider")
         self.joints = {joint.name: joint.limits for joint in robot.joint}
-        self.run = Path(environ["ROSPIDER_RUN"])
+        self.run = Path(environ["HEXODUS_RUN"])
         self.leases = ["7f3a91"]  # all that anybody ever heard
         self.seen = 0
 
@@ -152,8 +152,8 @@ class Hostile:
             await asyncio.sleep(0.02)
 
     async def at_live(self) -> None:
-        address = environ["ROSPIDER_ADDRESS"].replace("http", "ws") + "/api/v1/live"
-        headers = {"Authorization": f"Bearer {environ['ROSPIDER_KEY']}"}
+        address = environ["HEXODUS_ADDRESS"].replace("http", "ws") + "/api/v1/live"
+        headers = {"Authorization": f"Bearer {environ['HEXODUS_KEY']}"}
         while self.left > 0:
             try:
                 async with connect(address, additional_headers=headers) as socket:

@@ -37,7 +37,7 @@ import { listen } from './ui/press.ts';
 import { cameraOf, scannerOf } from './ui/pictures.tsx';
 import { play } from './ui/sound.ts';
 
-const titleOf = (robot: string) => `${robot} - ROSpider OS`;
+const titleOf = (robot: string) => `${robot} - Hexodus`;
 
 export function Page() {
   const [session, setSession] = useState<Session>();

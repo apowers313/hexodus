@@ -11,7 +11,7 @@
 #include "core/own_body.hpp"
 #include "core/robot.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 struct WayPoint {
   double seconds = 0;  // from the start of the ending
@@ -102,4 +102,4 @@ class Player {
   std::optional<Path> path_;
 };
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

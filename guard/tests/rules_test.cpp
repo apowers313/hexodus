@@ -3,7 +3,7 @@
 
 #include "world.hpp"
 
-using namespace rospider::guard;
+using namespace hexodus::guard;
 
 namespace {
 
@@ -21,7 +21,7 @@ void turn_off(Walking& world, const char* joint) {
 }
 
 struct Folder {  // for notes
-  explicit Folder(const char* name) : path(std::filesystem::path(ROSPIDER_ROOT) / "tmp/guard" / name) {
+  explicit Folder(const char* name) : path(std::filesystem::path(HEXODUS_ROOT) / "tmp/guard" / name) {
     std::filesystem::remove_all(path);
     std::filesystem::create_directories(path);
   }

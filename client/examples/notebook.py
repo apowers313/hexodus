@@ -2,7 +2,7 @@
 
 On another computer than the robot, give the address: Robot("https://robot-7f3a.local")."""
 
-from rospider_client import Robot
+from hexodus import Robot
 
 # %% Connect. Running this cell again closes the earlier connection first
 if "robot" in globals():

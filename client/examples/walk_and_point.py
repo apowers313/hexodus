@@ -2,7 +2,7 @@
 
 What is not named keeps its last target."""
 
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot, robot.control("point") as c:
     c.arm()

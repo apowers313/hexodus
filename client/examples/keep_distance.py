@@ -2,7 +2,7 @@
 
 A silent lidar raises Python's own TimeoutError, and the robot settles."""
 
-from rospider_client import Robot, Stopped
+from hexodus import Robot, Stopped
 
 with Robot() as robot, robot.control("keep away") as c:
     c.arm()

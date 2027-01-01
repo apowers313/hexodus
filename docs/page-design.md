@@ -676,7 +676,7 @@ that people do not learn to ignore the place. It shows one thing, the highest of
   the earlier one is done.
 - **Changing screens never moves the robot and never gives or takes control.** Leaving Drive while
   an arrow is pressed counts as letting go.
-- **Every screen has its own browser title**, such as "Sounds - robot-7f3a - ROSpider OS", and one main heading. Where the screen
+- **Every screen has its own browser title**, such as "Sounds - robot-7f3a - Hexodus", and one main heading. Where the screen
   shows none, because the navigation names it, the heading is only read out.
 - **Landmarks and headings** mark the bar, the navigation and the content. The body drawing is
   one stop of the Tab order. Inside it Up and Down go from part to part, Left and Right also to each servo.

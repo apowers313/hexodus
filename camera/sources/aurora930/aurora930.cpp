@@ -12,7 +12,7 @@
 #include "adapter.h"
 #include "errors.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 namespace {
 
 using Error = std::array<char, ROSPIDER_CAMERA_ERROR_SIZE>;
@@ -111,4 +111,4 @@ std::unique_ptr<Source> open_aurora930(const std::string& library_folder, const 
   return std::make_unique<Adapted>(load(library_folder), usb_devices);
 }
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

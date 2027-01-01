@@ -9,7 +9,7 @@ from numpy.typing import NDArray
 JointVector = NDArray[np.float64]                    # radians, in the order of RobotDescription.joints
 
 @dataclass(frozen=True)
-class Joint:                                         # the same fields as Joint in rospider_client
+class Joint:                                         # the same fields as Joint in hexodus
     limits: tuple[float, float]
     speed: float
     group: str                                       # "legs", "limb", "gripper"

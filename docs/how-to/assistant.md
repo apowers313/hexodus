@@ -17,9 +17,9 @@ assistant tries.
    {
      "mcpServers": {
        "robot": {
-         "command": "/home/me/rospider/bin/python",
+         "command": "/home/me/hexodus/bin/python",
          "args": ["-m", "rospider_os.mcp"],
-         "env": {"ROSPIDER_ADDRESS": "http://127.0.0.1:9412", "ROSPIDER_KEY": "..."}
+         "env": {"HEXODUS_ADDRESS": "http://127.0.0.1:9412", "HEXODUS_KEY": "..."}
        }
      }
    }

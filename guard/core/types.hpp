@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 using Time = double;  // seconds of the computer's never-jumping clock
 using RoundNumber = std::int64_t;
@@ -38,4 +38,4 @@ struct Party {  // who: the kind and the name of a computer or program, never of
   std::string kind, name;
 };
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

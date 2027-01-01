@@ -3,7 +3,7 @@
 
 #include <string_view>
 
-namespace rospider::error {
+namespace hexodus::error {
 inline constexpr std::string_view bad_message = "bad_message";
 inline constexpr std::string_view not_signed_in = "not_signed_in";
 inline constexpr std::string_view not_allowed = "not_allowed";
@@ -51,9 +51,9 @@ inline constexpr std::string_view no_previous = "no_previous";
 inline constexpr std::string_view no_space = "no_space";
 inline constexpr std::string_view trial_failed = "trial_failed";
 inline constexpr std::string_view internal = "internal";
-}  // namespace rospider::error
+}  // namespace hexodus::error
 
-namespace rospider::reason {
+namespace hexodus::reason {
 inline constexpr std::string_view stop_button = "stop_button";
 inline constexpr std::string_view button_k1 = "button_k1";
 inline constexpr std::string_view asked = "asked";
@@ -85,9 +85,9 @@ inline constexpr std::string_view allowed = "allowed";
 inline constexpr std::string_view not_now = "not_now";
 inline constexpr std::string_view timeout = "timeout";
 inline constexpr std::string_view gone = "gone";
-}  // namespace rospider::reason
+}  // namespace hexodus::reason
 
-namespace rospider::warning {
+namespace hexodus::warning {
 inline constexpr std::string_view servo_warm = "servo_warm";
 inline constexpr std::string_view servo_hot = "servo_hot";
 inline constexpr std::string_view no_temperature = "no_temperature";
@@ -107,9 +107,9 @@ inline constexpr std::string_view part_missing = "part_missing";
 inline constexpr std::string_view on_trial = "on_trial";
 inline constexpr std::string_view board_silent = "board_silent";
 inline constexpr std::string_view tilted = "tilted";
-}  // namespace rospider::warning
+}  // namespace hexodus::warning
 
-namespace rospider::event {
+namespace hexodus::event {
 inline constexpr std::string_view stopped = "stopped";
 inline constexpr std::string_view stop_cleared = "stop_cleared";
 inline constexpr std::string_view control_taken = "control_taken";
@@ -130,9 +130,9 @@ inline constexpr std::string_view warning_ended = "warning_ended";
 inline constexpr std::string_view offsets = "offsets";
 inline constexpr std::string_view asked = "asked";
 inline constexpr std::string_view ask_ended = "ask_ended";
-}  // namespace rospider::event
+}  // namespace hexodus::event
 
-namespace rospider::plan_check {
+namespace hexodus::plan_check {
 inline constexpr std::string_view malformed = "malformed";
 inline constexpr std::string_view wrong_lease = "wrong_lease";
 inline constexpr std::string_view wrong_round = "wrong_round";
@@ -143,4 +143,4 @@ inline constexpr std::string_view own_body = "own_body";
 inline constexpr std::string_view speed = "speed";
 inline constexpr std::string_view not_at_rest = "not_at_rest";
 inline constexpr std::string_view too_long = "too_long";
-}  // namespace rospider::plan_check
+}  // namespace hexodus::plan_check

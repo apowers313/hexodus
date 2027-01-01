@@ -11,7 +11,7 @@
 #include "core/safe_targets.hpp"
 #include "core/types.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 enum class What : std::uint8_t { position, temperature, voltage, holding, offset, switch_off, limits };
 constexpr std::size_t kWhats = 7;
@@ -88,4 +88,4 @@ class BoardDriver {
   virtual void show(std::string_view line1, std::string_view line2) = 0;
 };
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

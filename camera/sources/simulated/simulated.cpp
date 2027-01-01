@@ -13,7 +13,7 @@
 #include "../../source.hpp"
 #include "errors.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 namespace {
 
 constexpr std::size_t kLongestLine = 1024;
@@ -126,4 +126,4 @@ std::unique_ptr<Source> open_simulated(const std::string& folder) {
   return std::make_unique<Simulated>(folder + "/camera-sim.sock");
 }
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

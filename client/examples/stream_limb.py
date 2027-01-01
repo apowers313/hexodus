@@ -2,7 +2,7 @@
 
 import math
 
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot, robot.control("wave") as c:
     c.arm()

@@ -10,7 +10,7 @@
 #include "core/way_down.hpp"
 #include "errors.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 using nlohmann::json;
 
@@ -1691,4 +1691,4 @@ bool Core::wants_plans() const {
   return armed_ && (status_ == Status::ready || (status_ == Status::moving && playing_ == Playing::nothing));
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

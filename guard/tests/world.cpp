@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 json test_robot() {
   json file = json::parse(R"({
@@ -266,7 +266,7 @@ World::World(const json& robot_file, const json& settings, std::filesystem::path
 
 World::~World() {  // NOLINT(bugprone-exception-escape): a failure here should end the test
   // The Python models read every line later (tests/guard).
-  const char* path = std::getenv("ROSPIDER_GUARD_LINES");  // NOLINT(concurrency-mt-unsafe)
+  const char* path = std::getenv("HEXODUS_GUARD_LINES");  // NOLINT(concurrency-mt-unsafe)
   if (path == nullptr) return;
   std::ofstream stream(path, std::ios::app);
   for (const auto& [number, list] : heard)
@@ -417,4 +417,4 @@ json World::make_plan(const json& round) {
   return plan;
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

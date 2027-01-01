@@ -4,7 +4,7 @@
 #   card.img    a memory card with the partitions of card/repart.d, the starter, and in system-a our system, never started
 #   starter     the kernel that stands for the one in the Nano's built-in memory
 # The first time fetches about 500 MB from Ubuntu's archive as it was on the day in deploy/pins.env. Later only card.img is
-# made again. Needs tools/setup and the compiled rospider-video: tools/check power sees to both.
+# made again. Needs tools/setup and the compiled hexodus-video: tools/check power sees to both.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=$root/build/power

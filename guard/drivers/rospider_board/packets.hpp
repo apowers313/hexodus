@@ -7,7 +7,7 @@
 #include <span>
 #include <vector>
 
-namespace rospider::guard::board {
+namespace hexodus::guard::board {
 
 using Bytes = std::vector<std::uint8_t>;
 
@@ -73,4 +73,4 @@ class Reader {
   Bytes waiting_;
 };
 
-}  // namespace rospider::guard::board
+}  // namespace hexodus::guard::board

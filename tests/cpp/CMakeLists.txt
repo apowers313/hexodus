@@ -1,3 +1,3 @@
 add_executable(contracts_test contracts_test.cpp)
-target_link_libraries(contracts_test PRIVATE rospider_common rospider_json rospider_doctest)
+target_link_libraries(contracts_test PRIVATE hexodus_common hexodus_json hexodus_doctest)
 add_test(NAME contracts COMMAND contracts_test)

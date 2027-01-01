@@ -1,6 +1,6 @@
 """A first program: stand up, walk half a meter, take a picture, lie down."""
 
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot, robot.control("first walk") as c:
     c.arm()

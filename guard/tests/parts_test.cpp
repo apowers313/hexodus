@@ -5,7 +5,7 @@
 
 #include "world.hpp"
 
-using namespace rospider::guard;
+using namespace hexodus::guard;
 
 TEST_CASE("what the servos said before the battery was first measured counts; after an outage it does not") {
   const Robot robot = make_robot(test_robot(), test_settings());
@@ -65,7 +65,7 @@ TEST_CASE("the limiter lets good targets pass and corrects others, saying so") {
 }
 
 TEST_CASE("the robot files of this repository load") {
-  const std::string root = ROSPIDER_ROOT;
+  const std::string root = HEXODUS_ROOT;
   json file;
   const Robot robot = load_robot(root + "/robots/rospider/robot.json", root + "/does-not-exist.json", file);
   CHECK(robot.joints.size() == 24);
@@ -87,7 +87,7 @@ TEST_CASE("mistakes in the robot file end the program; in the settings they forb
 }
 
 TEST_CASE("the zero point of a knee may be one tooth off, that of a hip hardly") {
-  const json file = json::parse(std::ifstream(std::string(ROSPIDER_ROOT) + "/robots/rospider/robot.json"));
+  const json file = json::parse(std::ifstream(std::string(HEXODUS_ROOT) + "/robots/rospider/robot.json"));
   json settings = {{"owner", {{"robot", "rospider"}, {"power", "lipo-3s"}}}, {"speed", file["body"]["max_speed"]}};
   for (const json& joint : file["joint"])
     settings["joint"][joint["name"].get<std::string>()] = {{"limits", joint["limits"]}, {"zero", 0.0}};
@@ -224,7 +224,7 @@ TEST_CASE("which round began when") {
 }
 
 TEST_CASE("notes: damaged ones are no notes, a damaged stop is a stop, those of another start do not count") {
-  const auto folder = std::filesystem::path(ROSPIDER_ROOT) / "tmp/guard/parts-notes";
+  const auto folder = std::filesystem::path(HEXODUS_ROOT) / "tmp/guard/parts-notes";
   std::filesystem::remove_all(folder);
   std::filesystem::create_directories(folder);
   const StopRecord stop{7, 12.5, {"page", "Laptop"}, "stop_button", 2};

@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <stdexcept>
 
-namespace rospider::camera {
+namespace hexodus::camera {
 
 class Event {
  public:
@@ -32,4 +32,4 @@ class Event {
   int descriptor_;
 };
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

@@ -17,7 +17,7 @@ add_library(rospider_camera STATIC capture.cpp picture.cpp render.cpp request.cp
   sources/aurora930/aurora930.cpp sources/recorded/recorded.cpp sources/simulated/simulated.cpp)
 target_include_directories(rospider_camera PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(rospider_camera SYSTEM PRIVATE ${TURBOJPEG_INCLUDE} ${ZLIB_INCLUDE})
-target_link_libraries(rospider_camera PUBLIC rospider_common rospider_json rospider_compute Threads::Threads
+target_link_libraries(rospider_camera PUBLIC hexodus_common hexodus_json hexodus_compute Threads::Threads
   PRIVATE ${TURBOJPEG_LIBRARY} ${ZLIB_LIBRARY} ${CMAKE_DL_LIBS})
 
 add_executable(rospider-camera main.cpp)
@@ -25,41 +25,41 @@ target_link_libraries(rospider-camera PRIVATE rospider_camera)
 set_target_properties(rospider-camera PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 install(TARGETS rospider-camera RUNTIME DESTINATION bin COMPONENT camera)
 
-# rospider-video: a program of its own, started by the recorder for each video.
+# hexodus-video: a program of its own, started by the recorder for each video.
 set(vpx_hint ${PROJECT_SOURCE_DIR}/.tools/vpx)
 find_path(VPX_INCLUDE vpx/vp8cx.h HINTS ${vpx_hint}/include)
 find_library(VPX_LIBRARY NAMES libvpx.a vpx HINTS ${vpx_hint}/lib)
 if(NOT VPX_INCLUDE OR NOT VPX_LIBRARY)
   message(FATAL_ERROR "The video program needs libvpx. Run tools/setup, or install libvpx-dev")
 endif()
-add_executable(rospider-video video.cpp picture.cpp)
-target_include_directories(rospider-video SYSTEM PRIVATE ${VPX_INCLUDE} ${TURBOJPEG_INCLUDE} ${ZLIB_INCLUDE})
-target_link_libraries(rospider-video PRIVATE rospider_common ${VPX_LIBRARY} ${TURBOJPEG_LIBRARY} ${ZLIB_LIBRARY}
+add_executable(hexodus-video video.cpp picture.cpp)
+target_include_directories(hexodus-video SYSTEM PRIVATE ${VPX_INCLUDE} ${TURBOJPEG_INCLUDE} ${ZLIB_INCLUDE})
+target_link_libraries(hexodus-video PRIVATE hexodus_common ${VPX_LIBRARY} ${TURBOJPEG_LIBRARY} ${ZLIB_LIBRARY}
   Threads::Threads m)
-install(TARGETS rospider-video RUNTIME DESTINATION bin COMPONENT camera)
+install(TARGETS hexodus-video RUNTIME DESTINATION bin COMPONENT camera)
 
 # Takes the place of the adapter that is compiled on the robot.
 add_library(camera_adapter_stand_in MODULE tests/adapter_stand_in.cpp)
-target_link_libraries(camera_adapter_stand_in PRIVATE rospider_common)
+target_link_libraries(camera_adapter_stand_in PRIVATE hexodus_common)
 set_target_properties(camera_adapter_stand_in PROPERTIES OUTPUT_NAME rospider_camera_aurora930
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/adapter)
 
 # Takes the place of the compute library.
 add_library(camera_compute_stand_in SHARED tests/compute_stand_in.cpp)
 target_include_directories(camera_compute_stand_in PRIVATE ${PROJECT_SOURCE_DIR}/compute)
-target_link_libraries(camera_compute_stand_in PRIVATE rospider_common)
-set_target_properties(camera_compute_stand_in PROPERTIES OUTPUT_NAME rospider_compute
+target_link_libraries(camera_compute_stand_in PRIVATE hexodus_common)
+set_target_properties(camera_compute_stand_in PROPERTIES OUTPUT_NAME hexodus_compute
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/compute-fails-once)
 
 add_executable(camera_test tests/camera_test.cpp)
-target_link_libraries(camera_test PRIVATE rospider_camera rospider_doctest)
+target_link_libraries(camera_test PRIVATE rospider_camera hexodus_doctest)
 target_compile_definitions(camera_test PRIVATE CAMERA_ADAPTER_STAND_IN="${CMAKE_CURRENT_BINARY_DIR}/adapter")
 add_dependencies(camera_test camera_adapter_stand_in)
 add_test(NAME camera COMMAND camera_test)
 
 # The program itself, asked over its socket by the Python side. "tools/check python" does that with the usual build.
 find_program(PYTEST pytest HINTS ${PROJECT_SOURCE_DIR}/.venv/bin)
-if(PYTEST AND ROSPIDER_SANITIZE)
+if(PYTEST AND HEXODUS_SANITIZE)
   add_test(NAME camera_program COMMAND ${PYTEST} -m "not slow" tests/camera WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
-  set_tests_properties(camera_program PROPERTIES ENVIRONMENT "ROSPIDER_CAMERA=$<TARGET_FILE:rospider-camera>")
+  set_tests_properties(camera_program PROPERTIES ENVIRONMENT "HEXODUS_CAMERA=$<TARGET_FILE:rospider-camera>")
 endif()

@@ -1,4 +1,4 @@
-// rospider-compute-check [--cuda] [--write] FOLDER: computes the features of every picture (*.pgm) in the folder and
+// hexodus-compute-check [--cuda] [--write] FOLDER: computes the features of every picture (*.pgm) in the folder and
 // compares them with the stored ones (*.txt), byte for byte. Where a CUDA part and a graphics processor are found, its
 // results are compared too; with --cuda it is a failure when they are not found. --write stores the results of the
 // processor. Ends with 0 when all are equal.
@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-#include "rospider_compute.h"
+#include "hexodus_compute.h"
 
 namespace {
 
@@ -145,12 +145,12 @@ int main(int argc, char** argv) {
       }
     }
     if (folder.empty()) {
-      (void)std::fputs("Usage: rospider-compute-check [--cuda] [--write] FOLDER\n", stderr);
+      (void)std::fputs("Usage: hexodus-compute-check [--cuda] [--write] FOLDER\n", stderr);
       return 2;
     }
     return run(folder, need_cuda, write);
   } catch (const std::exception& error) {
-    (void)std::fprintf(stderr, "rospider-compute-check: %s\n", error.what());
+    (void)std::fprintf(stderr, "hexodus-compute-check: %s\n", error.what());
     return 1;
   }
 }

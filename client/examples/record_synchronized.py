@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from rospider_client import Floats, Robot
+from hexodus import Floats, Robot
 
 with Robot() as robot:
     joints: list[Floats] = []

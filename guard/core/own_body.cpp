@@ -6,7 +6,7 @@
 
 #include "core/player.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 namespace {
 
@@ -224,4 +224,4 @@ std::optional<std::size_t> OwnBody::hit(const std::vector<Angles>& poses, double
   return hit(path, room, 1, to_legs);
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

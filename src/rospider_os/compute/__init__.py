@@ -41,10 +41,10 @@ class _Options(ctypes.Structure):
 @cache
 def _library() -> ctypes.CDLL:
     """Built in the working tree, otherwise where the system looks for libraries."""
-    built = TREE / "build/dev/compute/librospider_compute.so"
-    library = ctypes.CDLL(str(built) if built.is_file() else "librospider_compute.so")
+    built = TREE / "build/dev/compute/libhexodus_compute.so"
+    library = ctypes.CDLL(str(built) if built.is_file() else "libhexodus_compute.so")
     if library.rc_abi_version() != ABI_VERSION:
-        raise ComputeError("librospider_compute.so is of another version")
+        raise ComputeError("libhexodus_compute.so is of another version")
     library.rc_open.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)]
     library.rc_features.argtypes = [
         ctypes.c_void_p,

@@ -65,7 +65,7 @@ cp "$nano/card/put-on-spare" "$system/power/jetson-nano/card/"
 libraries=$(echo /src/.venv/lib/python3.*/site-packages)
 cp -r "$libraries"/{annotated_types,anyio,lz4,mcap,numpy,numpy.libs,pydantic,pydantic_core,python_multipart,starlette,typing_extensions.py,typing_inspection,zstandard,idna} \
   "$system/power/lib/"
-cp /src/build/dev/camera/rospider-video "$here/inside.py" /src/deploy/side-load "$system/power/"
+cp /src/build/dev/camera/hexodus-video "$here/inside.py" /src/deploy/side-load "$system/power/"
 find "$system/power" -name __pycache__ -prune -exec rm -r {} +
 cp -r "$work/pictures" "$system/power/"
 cp -r "$here/computer/." "$system/"

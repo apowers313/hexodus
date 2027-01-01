@@ -9,7 +9,7 @@
 
 #include "picture.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 
 // Readers get `code`, one of errors.hpp, until pictures come again. The text goes to the log and to the reader.
 struct SourceError : std::runtime_error {
@@ -34,4 +34,4 @@ std::unique_ptr<Source> open_simulated(const std::string& folder);
 std::unique_ptr<Source> open_aurora930(const std::string& library_folder,
                                        const std::string& usb_devices = "/sys/bus/usb/devices");
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

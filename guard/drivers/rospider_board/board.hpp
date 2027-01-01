@@ -11,7 +11,7 @@
 #include "drivers/driver.hpp"
 #include "drivers/rospider_board/packets.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 class RospiderBoard final : public BoardDriver {
  public:
@@ -77,4 +77,4 @@ class RospiderBoard final : public BoardDriver {
   std::array<std::pair<std::string, Time>, 2> shown_;  // and when
 };
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

@@ -397,7 +397,7 @@ test('every screen has its own title and one main heading', async ({ page, open,
     ['/settings/sounds', 'Sounds'],
   ] as const) {
     await open(path, 'warm');
-    await expect(page).toHaveTitle(`${title} - ${name} - ROSpider OS`);
+    await expect(page).toHaveTitle(`${title} - ${name} - Hexodus`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText([heading]);
   }
 });

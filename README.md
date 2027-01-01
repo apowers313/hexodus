@@ -3,7 +3,7 @@
     <img src="brand/logo/lockup/horizontal/svg/color-on-light/hexodus-lockup-color-on-light.svg" alt="Hexodus" width="320">
 </picture>
 
-# ROSpider OS
+# Hexodus
 
 Free software that walks a small six-legged robot, shows what its camera and lidar see, and lets your own programs drive it.
 It has a web page, a Python package, ROS 2, tools for an AI assistant, and a simulator, so that you can try all of it without a robot.
@@ -24,13 +24,13 @@ You need Linux with git, curl, Python 3.12, 3.13 or 3.14, a C++20 compiler and N
 `sudo apt install git curl g++ python3-venv` brings all but [Node.js](https://nodejs.org), which is too old in Ubuntu 24.04. Then:
 
 ```sh
-git clone https://github.com/apowers313/rospider-os
-cd rospider-os
+git clone https://github.com/apowers313/hexodus
+cd hexodus
 tools/setup
 tools/wheels
-python3 -m venv ~/rospider
-~/rospider/bin/pip install "$(ls dist/rospider_os-*.whl)[sim]" dist/rospider_client-*.whl
-~/rospider/bin/python -m rospider_os.sim
+python3 -m venv ~/hexodus
+~/hexodus/bin/pip install "$(ls dist/rospider_os-*.whl)[sim]" dist/hexodus-*.whl
+~/hexodus/bin/python -m rospider_os.sim
 ```
 
 `tools/setup` and `tools/wheels` fetch the tools into this folder and make the packages, because there are none to download yet.

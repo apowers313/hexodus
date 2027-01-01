@@ -62,7 +62,7 @@ A warning that support for older types will be removed does no harm.
 lines pasted:
 
 ```console
-$ ~/rospider/bin/python client/examples/own_gpu_code.py ./libmine_cuda.so
+$ ~/hexodus/bin/python client/examples/own_gpu_code.py ./libmine_cuda.so
 picture 83: 0
 picture 84: 0
 ```
@@ -78,10 +78,10 @@ Ctrl-C ends it. It is 0 because nothing in the simulated room is so bright. Lowe
 
 Then every program gets the result ready-made, like `features`, and page, Python and ROS need no change:
 
-1. a C function in `compute/rospider_compute.h`, with a version for the ordinary processor, which is the reference, and one for CUDA if
+1. a C function in `compute/hexodus_compute.h`, with a version for the ordinary processor, which is the reference, and one for CUDA if
    it is worth it;
 2. a few lines in `camera/render.cpp` that call it and name the columns of the result;
 3. the new kind in the camera's entry in `robots/<robot>/robot.toml`;
-4. stored pictures and results in `compute/pictures/`, so that `rospider-compute-check` can compare the two versions.
+4. stored pictures and results in `compute/pictures/`, so that `hexodus-compute-check` can compare the two versions.
 
 The rules are in [section 11.7 of the architecture](../../ARCHITECTURE.md#117-gpu-compute).

@@ -10,7 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "rospider_compute.h"
+#include "hexodus_compute.h"
 
 #ifdef __CUDACC__
 #define RC_BOTH __host__ __device__

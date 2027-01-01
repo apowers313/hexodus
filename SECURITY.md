@@ -3,7 +3,7 @@
 ## Report a weakness
 
 Please do not open a public issue for it. Use **Report a vulnerability** on the
-[security page of the project](https://github.com/apowers313/rospider-os/security); only the maintainers see it. Tell what you did, what happened, and which version. If that button is
+[security page of the project](https://github.com/apowers313/hexodus/security); only the maintainers see it. Tell what you did, what happened, and which version. If that button is
 not there, open an issue that says only that you want to report something, without details.
 
 This is a project of volunteers. Expect a first answer within two weeks.

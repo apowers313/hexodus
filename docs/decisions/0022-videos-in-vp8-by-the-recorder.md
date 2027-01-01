@@ -8,7 +8,7 @@ The owner wants to record videos and to find pictures and videos on the robot, n
 
 ## Decision
 
-The recorder keeps pictures and videos, because its account may write to the card already. `web` asks it over a socket and only reads the files. A small C++ program, `rospider-video`, turns the camera's JPEG pictures into VP8 with `libvpx`; the recorder writes them into a WebM file in portions of 2 s, each of which can be played alone. The program has one thread, the lowest priority, and rests as long as it works, so it never takes more than half of a core.
+The recorder keeps pictures and videos, because its account may write to the card already. `web` asks it over a socket and only reads the files. A small C++ program, `hexodus-video`, turns the camera's JPEG pictures into VP8 with `libvpx`; the recorder writes them into a WebM file in portions of 2 s, each of which can be played alone. The program has one thread, the lowest priority, and rests as long as it works, so it never takes more than half of a core.
 
 ## Rejected
 

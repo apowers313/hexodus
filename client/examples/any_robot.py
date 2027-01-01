@@ -1,6 +1,6 @@
 """Works on every robot: center each joint a program may move."""
 
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot, robot.control("center") as c:
     c.arm()

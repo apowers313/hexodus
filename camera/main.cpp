@@ -21,7 +21,7 @@
 
 namespace {
 
-using namespace rospider::camera;
+using namespace hexodus::camera;
 
 constexpr const char* kUsage =
     "Usage: rospider-camera --source aurora930|recorded|simulated --robot FILE --settings FILE --run FOLDER\n"
@@ -117,7 +117,7 @@ int run(int argc, char** argv) {
   if (on) capture.emplace(make_source, watch);
   Server server(folder + "/" + camera.at("socket").get<std::string>(), camera.at("frame").get<std::string>(),
                 camera.at("kinds").get<std::vector<std::string>>(), on ? &*capture : nullptr, features);
-  (void)std::fprintf(stderr, "rospider-camera %s: %s, %s\n", ROSPIDER_VERSION, options.at("--source").c_str(),
+  (void)std::fprintf(stderr, "rospider-camera %s: %s, %s\n", HEXODUS_VERSION, options.at("--source").c_str(),
                      on ? "waiting for readers" : "switched off in the settings");
   tell_systemd("READY=1");
   server.run(end);

@@ -1,10 +1,10 @@
-# rospider-client
+# hexodus
 
-Drive a robot that runs [rospider-os](https://github.com/apowers313/rospider-os), or its simulator, from Python. It needs
+Drive a robot that runs [hexodus](https://github.com/apowers313/hexodus), or its simulator, from Python. It needs
 no ROS, and runs on the robot or on any other Linux computer with Python 3.12 or newer.
 
 ```python
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot, robot.control("first walk") as c:
     c.arm()
@@ -18,9 +18,9 @@ with Robot() as robot, robot.control("first walk") as c:
 
 | | From the argument | else from | else |
 |---|---|---|---|
-| Address | `Robot("https://robot-7f3a.local")` | `ROSPIDER_ADDRESS` | the socket `/run/rospider/web/api.sock` on the robot |
-| Program key, made on the page under Settings | `Robot(key="...")` | `ROSPIDER_KEY` | the file `~/.config/rospider/key`, readable by you alone |
-| The robot's certificate, for `https` | | `ROSPIDER_CERTIFICATE`, a file name | `~/.config/rospider/certificate.pem` |
+| Address | `Robot("https://robot-7f3a.local")` | `HEXODUS_ADDRESS` | the socket `/run/rospider/web/api.sock` on the robot |
+| Program key, made on the page under Settings | `Robot(key="...")` | `HEXODUS_KEY` | the file `~/.config/rospider/key`, readable by you alone |
+| The robot's certificate, for `https` | | `HEXODUS_CERTIFICATE`, a file name | `~/.config/rospider/certificate.pem` |
 
 An address may also be the path of a socket that SSH forwards. Plain `http` is accepted for this computer only: for the
 simulator and an SSH tunnel.

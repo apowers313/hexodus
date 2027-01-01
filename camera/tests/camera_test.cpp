@@ -15,8 +15,8 @@
 #include "request.hpp"
 #include "watch.hpp"
 
-using namespace rospider::camera;
-namespace error = rospider::error;
+using namespace hexodus::camera;
+namespace error = hexodus::error;
 
 namespace {
 
@@ -70,7 +70,7 @@ class Scripted : public Source {
 }  // namespace
 
 TEST_CASE("requests are read as the examples in contracts/ say") {
-  std::ifstream file(std::filesystem::path(ROSPIDER_ROOT) / "contracts/examples/sensors.in.json");
+  std::ifstream file(std::filesystem::path(HEXODUS_ROOT) / "contracts/examples/sensors.in.json");
   const auto examples = nlohmann::ordered_json::parse(file).at("examples");
   CHECK(examples.size() > 8);
   for (const auto& example : examples) {

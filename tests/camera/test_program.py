@@ -27,9 +27,9 @@ from rospider_os.messages.sensors import SensorRequest
 from rospider_os.paths import TREE, guard_program
 from rospider_os.transport import Lines, SensorReader
 
-BUILT = Path(os.environ.get("ROSPIDER_CAMERA", TREE / "build/dev/camera/rospider-camera"))
+BUILT = Path(os.environ.get("HEXODUS_CAMERA", TREE / "build/dev/camera/rospider-camera"))
 pytestmark = pytest.mark.skipif(
-    "ROSPIDER_CAMERA" not in os.environ and not BUILT.is_file(), reason="not built; run: tools/check cpp"
+    "HEXODUS_CAMERA" not in os.environ and not BUILT.is_file(), reason="not built; run: tools/check cpp"
 )
 SIZE = (64, 48)
 LENS = {"fx": 50.0, "fy": 51.0, "cx": 31.5, "cy": 23.5, "distortion": [0.1, 0.0, 0.0, 0.0, 0.0]}

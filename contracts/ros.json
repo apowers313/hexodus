@@ -4,7 +4,7 @@
   "cmd_pose": "geometry_msgs/msg/PoseStamped"
  },
  "topic": {
-  "control_state": "rospider_msgs/msg/ControlState",
+  "control_state": "hexodus_msgs/msg/ControlState",
   "joint_states": "sensor_msgs/msg/JointState",
   "commanded_joint_states": "sensor_msgs/msg/JointState",
   "commanded_pose": "geometry_msgs/msg/PoseStamped",
@@ -26,7 +26,7 @@
   "diagnostics": "diagnostic_msgs/msg/DiagnosticArray"
  },
  "service": {
-  "take_control": "rospider_msgs/srv/TakeControl",
+  "take_control": "hexodus_msgs/srv/TakeControl",
   "release_control": "std_srvs/srv/Trigger",
   "arm": "std_srvs/srv/Trigger",
   "stand": "std_srvs/srv/Trigger",
@@ -34,7 +34,7 @@
   "stop": "std_srvs/srv/Trigger"
  },
  "action": {
-  "walk": "rospider_msgs/action/Walk",
+  "walk": "hexodus_msgs/action/Walk",
   "limb_controller/follow_joint_trajectory": "control_msgs/action/FollowJointTrajectory",
   "gripper_controller/gripper_cmd": "control_msgs/action/ParallelGripperCommand"
  }

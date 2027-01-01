@@ -4,7 +4,7 @@ import { Button } from '../ui/buttons.tsx';
 import { useInstall } from '../ui/install.ts';
 
 const GUIDE =
-  'https://github.com/apowers313/rospider-os/blob/main/docs/how-to/setup-file.md#let-the-browser-trust-the-robot';
+  'https://github.com/apowers313/hexodus/blob/main/docs/how-to/setup-file.md#let-the-browser-trust-the-robot';
 
 /** What a person does in this browser; nothing where the browser cannot do it. */
 function steps(): string[] {

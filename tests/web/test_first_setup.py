@@ -80,7 +80,7 @@ async def page(host: Host, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Pag
     root = host.computer.root
     for name, folder in {"RUN": "run/rospider", "ETC": "etc/rospider", "VAR": "var/lib/rospider"}.items():
         (root / folder).mkdir(parents=True, exist_ok=True)
-        monkeypatch.setenv(f"ROSPIDER_{name}", str(root / folder))
+        monkeypatch.setenv(f"HEXODUS_{name}", str(root / folder))
     (root / "etc/rospider/robot.toml").write_text(OWNER_FILE)
     web = Web(settings.join_and_store(), ON)
     port = free_port()

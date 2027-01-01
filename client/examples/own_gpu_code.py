@@ -10,7 +10,7 @@ Start it with the path of the library: python own_gpu_code.py ./libmine_cuda.so
 import ctypes
 import sys
 
-from rospider_client import Robot
+from hexodus import Robot
 
 mine = ctypes.CDLL(sys.argv[1])
 mine.extract.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]

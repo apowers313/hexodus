@@ -11,7 +11,7 @@ A robot is described by two files, not by code: `robot.toml` (joints, limits, ho
 ```console
 $ mkdir -p tmp
 $ cp -r tests/robots/small tmp/my-robot
-$ ~/rospider/bin/python -m rospider_os.sim --robot tmp/my-robot/robot.toml
+$ ~/hexodus/bin/python -m rospider_os.sim --robot tmp/my-robot/robot.toml
 ```
 
 Open the page. This robot stands up and lies down. It cannot walk, because its file names no gait.
@@ -21,7 +21,7 @@ Open the page. This robot stands up and lies down. It cannot walk, because its f
 After each change:
 
 ```console
-$ ~/rospider/bin/python -m rospider_os.robotfile check tmp/my-robot/robot.toml
+$ ~/hexodus/bin/python -m rospider_os.robotfile check tmp/my-robot/robot.toml
 tmp/my-robot/robot.toml, line 13: joint[1].speed is missing
 tmp/my-robot/robot.toml, line 20: joint[1].spead is not a known name
 ```

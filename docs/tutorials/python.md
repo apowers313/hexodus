@@ -13,7 +13,7 @@ robot the key comes from the page, under **Settings**.
 Save this as `walk.py`:
 
 ```python walk.py
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot, robot.control("my first program") as c:
     c.arm()
@@ -27,7 +27,7 @@ with Robot() as robot, robot.control("my first program") as c:
 and run it:
 
 ```console
-$ ~/rospider/bin/python walk.py
+$ ~/hexodus/bin/python walk.py
 walked 0.49 m
 ```
 
@@ -41,14 +41,14 @@ What happened:
 - `estimated` is worked out from the steps, not measured. A real robot slips.
 - At the end of the block control is given back.
 
-Start it again and press **STOP** on the page while it walks. The program ends with `rospider_client.errors.Stopped`. It cannot clear the stop: only a person can. Press **Clear stop** before you go on.
+Start it again and press **STOP** on the page while it walks. The program ends with `hexodus.errors.Stopped`. It cannot clear the stop: only a person can. Press **Clear stop** before you go on.
 
 ## 3. React
 
 Now the robot walks toward whatever is ahead and stops half a meter before it. Save this as `approach.py`:
 
 ```python approach.py
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot, robot.control("approach") as c:
     c.arm()
@@ -78,5 +78,5 @@ another program that walks. The three `export` lines are then new, too.
 
 - [client/README.md](../../client/README.md): the three ways to move the robot, and how a program finds a real one.
 - [client/examples](../../client/examples): complete programs, from streaming the arm to recording pictures.
-- [Every call](../interfaces/rospider_client/__init__.pyi) with its arguments.
+- [Every call](../interfaces/hexodus/__init__.pyi) with its arguments.
 - [Start your own program with the robot](../how-to/own-program.md).

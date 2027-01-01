@@ -9,7 +9,7 @@
 
 #include "core/robot.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 struct Path;
 
@@ -70,4 +70,4 @@ class OwnBody {
   std::int64_t compared_ = 0;
 };
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

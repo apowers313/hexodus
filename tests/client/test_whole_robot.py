@@ -18,9 +18,9 @@ import pytest
 from mcp_types import TextContent
 from websockets.asyncio.client import connect
 
+from hexodus import ConnectionLost, HeldByOther, OutOfLimits, Robot, Stopped
 from mcp import Client
 from patience import HANG, until
-from rospider_client import ConnectionLost, HeldByOther, OutOfLimits, Robot, Stopped
 from rospider_os import paths
 from rospider_os.mcp.tools import make_server
 from rospider_os.sim import Simulation
@@ -49,7 +49,7 @@ def sim(monkeypatch: pytest.MonkeyPatch) -> Iterator[Simulation]:
     key = simulation.folder / "etc/secrets/web/assistant-key"
     key.write_text(hashlib.sha256(ASSISTANT.encode()).hexdigest() + "\n", encoding="ascii")
     with simulation as robot:
-        for name in ("ROSPIDER_ADDRESS", "ROSPIDER_KEY"):
+        for name in ("HEXODUS_ADDRESS", "HEXODUS_KEY"):
             monkeypatch.setenv(name, robot.env[name])
         until(lambda: "motion_missing" not in {w["code"] for w in robot.witness.state["warnings"]})
         yield robot
@@ -83,7 +83,7 @@ def test_a_program_closes_a_gripper_that_it_finds_too_far_open() -> None:
         i = servos.names.index("gripper")
         with sim.hardware.lock:
             servos.angle[i] = servos.wanted[i] = 1.22
-        with Robot(sim.env["ROSPIDER_ADDRESS"], key=sim.env["ROSPIDER_KEY"]) as robot:
+        with Robot(sim.env["HEXODUS_ADDRESS"], key=sim.env["HEXODUS_KEY"]) as robot:
             until(lambda: robot.state().joints.measured[i] > 1.2)
             closed, opened = robot.description.joints["gripper"].opening or (0, 0)
             with robot.control("closes it") as c:
@@ -189,7 +189,7 @@ async def page_that_allows(sim: Simulation) -> AsyncGenerator[None]:
 
 
 async def test_the_assistant_walks(sim: Simulation, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ROSPIDER_KEY", ASSISTANT)
+    monkeypatch.setenv("HEXODUS_KEY", ASSISTANT)
 
     async def call(name: str, **arguments: object) -> str:
         result = await assistant.call_tool(name, arguments)

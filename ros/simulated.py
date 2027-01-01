@@ -18,7 +18,7 @@ sys.path.append(str(paths.TREE / "tests/robots"))
 from parts import without
 
 INSIDE = """
-cd /src/ros/rospider_bridge
+cd /src/ros/hexodus_bridge
 export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST PYTHONPATH=/src/src:/src/client/src
 . /opt/ros/lyrical/setup.sh
 . /src/build/ros/install/setup.sh
@@ -30,21 +30,19 @@ exec python3 -m pytest -p no:cacheprovider "$@"
 def test(robot: Simulation, file: str, *settings: str) -> int:
     with robot:
         robot.wait()
-        enter = [str(paths.TREE / "tools/sandbox/enter"), "unshare", "--net", "env", f"ROSPIDER_RUN={robot.run}"]
+        enter = [str(paths.TREE / "tools/sandbox/enter"), "unshare", "--net", "env", f"HEXODUS_RUN={robot.run}"]
         command = [*enter, *settings, "bash", "-c", INSIDE, "bash", f"test/{file}", *sys.argv[1:]]
         return subprocess.run(command, check=False).returncode
 
 
 def main() -> int:
     whole = Simulation()
-    failed = test(whole, "test_simulated.py", f"ROSPIDER_SIMULATED={whole.run}")
+    failed = test(whole, "test_simulated.py", f"HEXODUS_SIMULATED={whole.run}")
     with tempfile.TemporaryDirectory(dir=paths.TREE / "build/ros") as name:  # the sandbox sees this folder as well
         folder = Path(name)
         robots = f"/src/{folder.relative_to(paths.TREE)}/robots"
         lacking = Simulation(without(folder / "drawn", "limb", "gripper"), folder=folder)
-        return failed | test(
-            lacking, "test_parts_missing.py", f"ROSPIDER_ROBOTS={robots}", "ROSPIDER_PARTS_MISSING=yes"
-        )
+        return failed | test(lacking, "test_parts_missing.py", f"HEXODUS_ROBOTS={robots}", "HEXODUS_PARTS_MISSING=yes")
 
 
 if __name__ == "__main__":

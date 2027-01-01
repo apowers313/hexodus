@@ -11,13 +11,13 @@
 #include "core/way_down.hpp"
 #include "world.hpp"
 
-using namespace rospider::guard;
+using namespace hexodus::guard;
 
 namespace {
 
 constexpr double kBeyond = 10 * 3.14159265 / 180;
 
-json spider_file() { return json::parse(std::ifstream(std::string(ROSPIDER_ROOT) + "/robots/rospider/robot.json")); }
+json spider_file() { return json::parse(std::ifstream(std::string(HEXODUS_ROOT) + "/robots/rospider/robot.json")); }
 json spider_settings() {
   const json file = spider_file();
   json settings = test_settings();

@@ -72,7 +72,7 @@ def test_imports(path: Path) -> None:
             assert part in homes, f"{library} does not belong in {part}"
 
 
-LIBRARY = sorted((TREE / "client/src/rospider_client").rglob("*.py"))
+LIBRARY = sorted((TREE / "client/src/hexodus").rglob("*.py"))
 
 
 @pytest.mark.parametrize(

@@ -6,7 +6,7 @@
 #include <numeric>
 #include <tuple>
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 namespace {
 
@@ -387,4 +387,4 @@ double Health::lie_down_at(JointIndex joint) const {
   return off ? std::min(*limit, *off - 5) : *limit;
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

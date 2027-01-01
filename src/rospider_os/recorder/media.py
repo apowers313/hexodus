@@ -49,7 +49,7 @@ log = logging.getLogger("media")
 
 
 class _Encoder:
-    """rospider-video: one JPEG in, one VP8 picture out."""
+    """hexodus-video: one JPEG in, one VP8 picture out."""
 
     def __init__(self, process: asyncio.subprocess.Process) -> None:
         self._process = process

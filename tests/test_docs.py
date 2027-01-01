@@ -67,7 +67,7 @@ def test_own_gait(tmp_path: Path) -> None:
 
     program = """
 import time
-from rospider_client import Robot
+from hexodus import Robot
 with Robot() as robot, robot.control("curve") as c:
     c.arm()
     c.stand()

@@ -7,7 +7,7 @@
 
 #include "picture.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 
 inline Lens lens_from_json(const nlohmann::json& json) {
   const auto number = [](const nlohmann::json& value) {
@@ -26,4 +26,4 @@ inline nlohmann::ordered_json lens_to_json(const Lens& lens) {
   return {{"fx", lens.fx}, {"fy", lens.fy}, {"cx", lens.cx}, {"cy", lens.cy}, {"distortion", lens.distortion}};
 }
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

@@ -6,7 +6,7 @@
 
 #include "errors.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 namespace {
 
 using Json = nlohmann::ordered_json;
@@ -66,4 +66,4 @@ Request parse_request(std::string_view line) {
   return request;
 }
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

@@ -168,7 +168,7 @@ def test_any_robot(run: Run, served: FakeRobot) -> None:
 
 def test_any_robot_on_the_made_up_one(tmp_path: Path) -> None:
     with FakeRobot("small").serve() as address:
-        environment = {**os.environ, "ROSPIDER_ADDRESS": address, "ROSPIDER_KEY": KEY}
+        environment = {**os.environ, "HEXODUS_ADDRESS": address, "HEXODUS_KEY": KEY}
         done = subprocess.run(
             [sys.executable, str(EXAMPLES / "any_robot.py")],
             env=environment,

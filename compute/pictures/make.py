@@ -1,6 +1,6 @@
 """Draws the test pictures of this folder: python compute/pictures/make.py
 
-Afterward: build/dev/compute/rospider-compute-check --write compute/pictures
+Afterward: build/dev/compute/hexodus-compute-check --write compute/pictures
 """
 
 from pathlib import Path

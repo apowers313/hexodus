@@ -9,7 +9,7 @@ TREE = PACKAGE.parents[1]  # the repository, when the package is used from it
 
 def run_dir() -> Path:
     """What the host tells. In it a folder for each program that makes files, where nobody else can. In memory."""
-    return Path(os.environ.get("ROSPIDER_RUN", "/run/rospider"))
+    return Path(os.environ.get("HEXODUS_RUN", "/run/rospider"))
 
 
 def guard_socket(name: str) -> Path:
@@ -39,19 +39,19 @@ def sensor_socket(name: str) -> Path:
 
 def etc_dir() -> Path:
     """The owner's files."""
-    return Path(os.environ.get("ROSPIDER_ETC", "/etc/rospider"))
+    return Path(os.environ.get("HEXODUS_ETC", "/etc/rospider"))
 
 
 def var_dir() -> Path:
     """What the robot keeps, in a folder for each program: web/, settings/, recordings/."""
-    return Path(os.environ.get("ROSPIDER_VAR", "/var/lib/rospider"))
+    return Path(os.environ.get("HEXODUS_VAR", "/var/lib/rospider"))
 
 
 def _data(kind: str, name: str) -> Path:
     if not name or name.startswith(".") or "/" in name or len(name) > 40:
         raise FileNotFoundError(f"{name!r} is not the name of a folder in {kind}/")
     candidates = [PACKAGE / kind / name, TREE / kind / name, TREE / "tests" / kind / name]
-    if kind == "robots" and (own := os.environ.get("ROSPIDER_ROBOTS")):  # a robot file that is being written
+    if kind == "robots" and (own := os.environ.get("HEXODUS_ROBOTS")):  # a robot file that is being written
         candidates.insert(0, Path(own) / name)
     for folder in candidates:
         if folder.is_dir():
@@ -76,8 +76,8 @@ def page_dir() -> Path:
 
 
 def guard_program() -> Path:
-    """The compiled guard: named by ROSPIDER_GUARD, inside the package, or built in the working tree."""
-    given = os.environ.get("ROSPIDER_GUARD")
+    """The compiled guard: named by HEXODUS_GUARD, inside the package, or built in the working tree."""
+    given = os.environ.get("HEXODUS_GUARD")
     candidates = [Path(given)] if given else [PACKAGE / "bin/rospider-guard", TREE / "build/dev/guard/rospider-guard"]
     for program in candidates:
         if program.is_file():
@@ -86,7 +86,7 @@ def guard_program() -> Path:
 
 
 def video_program() -> Path | None:
-    """The compiled rospider-video: named by ROSPIDER_VIDEO, in the release, or built in the working tree."""
-    given = os.environ.get("ROSPIDER_VIDEO")
+    """The compiled hexodus-video: named by HEXODUS_VIDEO, in the release, or built in the working tree."""
+    given = os.environ.get("HEXODUS_VIDEO")
     places = [Path(given)] if given else [Path("/opt/rospider/bin"), TREE / "build/dev/camera"]
-    return next((p for place in places if (p := place if given else place / "rospider-video").is_file()), None)
+    return next((p for place in places if (p := place if given else place / "hexodus-video").is_file()), None)

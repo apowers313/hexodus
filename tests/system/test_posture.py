@@ -7,8 +7,8 @@ import pytest
 from tests.guard.test_program import GUARD, WALK, Page
 from tests.system.driving import by_hand
 
+from hexodus import Robot
 from patience import until
-from rospider_client import Robot
 from rospider_os.sim import Simulation
 
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(GUARD is None, reason="the guard is not built: tools/check cpp")]

@@ -1,6 +1,6 @@
 # Jetson Orin Nano
 
-**Status: untested.** Nobody has run rospider-os on this board. The project does not own one. The numbers in `board.toml` come from NVIDIA's documents and from judgment.
+**Status: untested.** Nobody has run hexodus on this board. The project does not own one. The numbers in `board.toml` come from NVIDIA's documents and from judgment.
 
 The host is NVIDIA's own Ubuntu. It must be JetPack 7.2 or later, which is Ubuntu 24.04. JetPack 6 is Ubuntu 22.04, whose Python 3.10 is too old for the host services; `host/install` says so. To try it:
 

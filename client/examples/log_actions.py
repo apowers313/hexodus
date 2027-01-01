@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from rospider_client import Floats, Robot
+from hexodus import Floats, Robot
 
 seen: list[Floats] = []
 accepted: list[tuple[float, float]] = []

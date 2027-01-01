@@ -21,8 +21,7 @@ from websockets.sync.client import connect
 from websockets.sync.connection import Connection
 
 from fake_robot import KEY, ROUND, FakeRobot
-from patience import HANG, until
-from rospider_client import (
+from hexodus import (
     Battery,
     ConnectionLost,
     Control,
@@ -39,8 +38,9 @@ from rospider_client import (
     Sensor,
     Stopped,
 )
-from rospider_client.model import Pace
-from rospider_client.order import LONGEST_STEP
+from hexodus.model import Pace
+from hexodus.order import LONGEST_STEP
+from patience import HANG, until
 from rospider_os.robotfile import load_robot
 
 
@@ -677,9 +677,7 @@ def test_a_new_key_ends_control(standing: Control, robot: Robot, served: FakeRob
 
 
 def test_a_dead_program_loses_control_at_once(served: FakeRobot, tmp_path: Path) -> None:
-    program = (
-        "import os\nfrom rospider_client import Robot\nc = Robot().control('dies')\nc.arm()\nos.kill(os.getpid(), 9)\n"
-    )
+    program = "import os\nfrom hexodus import Robot\nc = Robot().control('dies')\nc.arm()\nos.kill(os.getpid(), 9)\n"
     assert subprocess.run([sys.executable, "-c", program], check=False).returncode == -9
     until(lambda: served.holder is None)
     assert served.last_end == "closed"  # not after the time that somebody silent gets
@@ -726,7 +724,7 @@ def test_another_major_version(served: FakeRobot) -> None:
 
 
 def test_where_the_key_comes_from(served: FakeRobot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("ROSPIDER_KEY")
+    monkeypatch.delenv("HEXODUS_KEY")
     monkeypatch.setenv("HOME", str(tmp_path))
     with pytest.raises(NotSignedIn, match="No program key"):
         Robot()
@@ -792,12 +790,12 @@ def test_https_trusts_only_the_robots_certificate(tmp_path: Path, monkeypatch: p
     right, other = _certificate(tmp_path / "a", "localhost"), _certificate(tmp_path / "b", "localhost")
     with FakeRobot().serve(tls=right) as address:
         monkeypatch.setenv("HOME", str(tmp_path))
-        with pytest.raises(ConnectionLost, match="ROSPIDER_CERTIFICATE"):
+        with pytest.raises(ConnectionLost, match="HEXODUS_CERTIFICATE"):
             Robot(address, KEY)
-        monkeypatch.setenv("ROSPIDER_CERTIFICATE", str(other[0]))
+        monkeypatch.setenv("HEXODUS_CERTIFICATE", str(other[0]))
         with pytest.raises(ConnectionLost, match="certificate"):
             Robot(address, KEY)
-        monkeypatch.setenv("ROSPIDER_CERTIFICATE", str(right[0]))
+        monkeypatch.setenv("HEXODUS_CERTIFICATE", str(right[0]))
         with Robot(address, KEY) as robot:
             assert robot.state().status == "watching"
             assert robot.lidar.scan().ranges.size == 360
@@ -914,7 +912,7 @@ def test_a_missing_sensor(robot: Robot, served: FakeRobot) -> None:
 def test_a_sensor_connection_too_many_says_so_though_the_question_finds_it_closed(served: FakeRobot) -> None:
     @contextlib.contextmanager
     def slowly() -> Generator[Connection]:
-        address = f"ws{os.environ['ROSPIDER_ADDRESS'][4:]}/api/v1/sensors/gas"
+        address = f"ws{os.environ['HEXODUS_ADDRESS'][4:]}/api/v1/sensors/gas"
         with connect(address, additional_headers={"Authorization": f"Bearer {KEY}"}) as connection:
             time.sleep(0.2)
             yield connection
@@ -934,5 +932,5 @@ def test_a_sensor_without_a_class(robot: Robot) -> None:
 
 
 def test_the_fake_speaks_http_like_the_robot(served: FakeRobot) -> None:
-    answer = httpx.get(os.environ["ROSPIDER_ADDRESS"] + "/api/v1/robot", trust_env=False)
+    answer = httpx.get(os.environ["HEXODUS_ADDRESS"] + "/api/v1/robot", trust_env=False)
     assert answer.status_code == 401

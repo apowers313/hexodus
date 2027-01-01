@@ -11,11 +11,11 @@
 #include <utility>
 
 #include "event.hpp"
+#include "hexodus_compute.h"
 #include "picture.hpp"
-#include "rospider_compute.h"
 #include "watch.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 
 struct Part {
   nlohmann::ordered_json about;  // the entry in `parts`, without the lens
@@ -73,4 +73,4 @@ class Features {
   std::thread thread_;
 };
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

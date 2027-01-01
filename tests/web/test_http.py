@@ -146,7 +146,7 @@ async def test_a_text_on_the_display_stays_for_its_time(robot: Robot, monkeypatc
 
 async def test_own_build_is_said(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:
     assert robot.web.info.own_build is None
-    monkeypatch.setenv("ROSPIDER_OWN_BUILD", "1")
+    monkeypatch.setenv("HEXODUS_OWN_BUILD", "1")
     assert Web(settings.load_joined()).info.own_build
 
 
@@ -438,7 +438,7 @@ async def test_the_log_file(robot: Robot, secrets: Path) -> None:
     text = answer.text
     assert text.endswith("guard: ready\n") and text.count("guard: ready") == 20_000
     assert "attachment" in answer.headers["content-disposition"]
-    for part in ("ROSpider OS 0.1.0", "Kernel: ", 'robot = "rospider"', "Laptop: stop_button", str(fault)):
+    for part in ("Hexodus 0.1.0", "Kernel: ", 'robot = "rospider"', "Laptop: stop_button", str(fault)):
         assert part in text, part
     for name in ("password", "program-key", "assistant-key", "sessions.json"):
         assert (secrets / name).read_text().strip() not in text

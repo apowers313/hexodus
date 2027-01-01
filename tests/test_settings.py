@@ -46,7 +46,7 @@ turn = [0.0, 0.01, 0.0]
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("run", "etc", "var"):
         (tmp_path / name).mkdir()
-        monkeypatch.setenv(f"ROSPIDER_{name.upper()}", str(tmp_path / name))
+        monkeypatch.setenv(f"HEXODUS_{name.upper()}", str(tmp_path / name))
     for name in ("web", "settings"):
         (tmp_path / "var" / name).mkdir()
     settings.owner_path().write_text(OWNER, encoding="utf-8")
@@ -412,9 +412,9 @@ def test_calibration_is_stored_only_when_the_robot_can_start_with_it() -> None:
     [
         "pyproject.toml",
         "client/pyproject.toml",
-        "ros/rospider_bridge/package.xml",
-        "ros/rospider_bridge/setup.py",
-        "ros/rospider_msgs/package.xml",
+        "ros/hexodus_bridge/package.xml",
+        "ros/hexodus_bridge/setup.py",
+        "ros/hexodus_msgs/package.xml",
     ],
 )
 def test_one_version_number(file: str) -> None:

@@ -215,7 +215,7 @@ class Ros(Talk):
     def __init__(self, robot: Simulation) -> None:
         super().__init__()
         self._socket = BlockingLines(robot.run / "guard/ros.sock")
-        self._send('{"t":"hello","v":1,"name":"rospider_bridge"}')
+        self._send('{"t":"hello","v":1,"name":"hexodus_bridge"}')
         self._begin()
 
     def _send(self, line: str) -> None:
@@ -356,7 +356,7 @@ class Cable:
 
 WALKER = """
 import time
-from rospider_client import Robot
+from hexodus import Robot
 with Robot() as robot, robot.control("walker") as control:
     control.arm()
     control.stand()
@@ -393,7 +393,7 @@ SHIFT = """
 #include <time.h>
 static volatile long long* shift;
 __attribute__((constructor)) static void begin(void) {
-  int file = open(getenv("ROSPIDER_TEST_SHIFT"), O_RDONLY | O_CLOEXEC);
+  int file = open(getenv("HEXODUS_TEST_SHIFT"), O_RDONLY | O_CLOEXEC);
   void* place = mmap(0, 8, PROT_READ, MAP_SHARED, file, 0);
   if (file < 0 || place == MAP_FAILED) abort();
   shift = place;
@@ -432,7 +432,7 @@ class WallClock:
         library, source = folder / "shift.so", folder / "shift.c"
         source.write_text(SHIFT)
         subprocess.run(["cc", "-shared", "-fPIC", "-O1", "-o", library, source, "-ldl"], check=True)
-        robot.env |= {"LD_PRELOAD": str(library), "ROSPIDER_TEST_SHIFT": str(self._file)}
+        robot.env |= {"LD_PRELOAD": str(library), "HEXODUS_TEST_SHIFT": str(self._file)}
 
     def jump(self, years: float) -> None:
         """So far from the right time, at once."""

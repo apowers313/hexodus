@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace rospider::guard::board {
+namespace hexodus::guard::board {
 
 namespace {
 
@@ -99,4 +99,4 @@ Reader::Found Reader::look(std::size_t from) const {
   return {start, length, crc8(body) == waiting_[start + length - 1]};
 }
 
-}  // namespace rospider::guard::board
+}  // namespace hexodus::guard::board

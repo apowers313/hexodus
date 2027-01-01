@@ -3,7 +3,7 @@
 
 #include "world.hpp"
 
-using namespace rospider::guard;
+using namespace hexodus::guard;
 
 TEST_CASE("one lease; others are told who has it; released, it is free") {
   World world;

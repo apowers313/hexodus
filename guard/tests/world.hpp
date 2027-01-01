@@ -13,7 +13,7 @@
 
 #include "core/core.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 using nlohmann::json;
 
@@ -184,4 +184,4 @@ struct Walking : World {  // up, with a page in control and the walking program 
   TestClient page;
 };
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

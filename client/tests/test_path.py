@@ -3,8 +3,8 @@ import sys
 
 import pytest
 
-from rospider_client import Joint, OutOfLimits, Refused
-from rospider_client.path import JointPath, shortest
+from hexodus import Joint, OutOfLimits, Refused
+from hexodus.path import JointPath, shortest
 
 JOINTS = {
     "yaw": Joint((-1.0, 1.0), 2.0, "limb", True, None),
@@ -67,7 +67,7 @@ def test_not_a_number_is_no_target() -> None:
 def test_the_ros_bridge_needs_no_web_libraries() -> None:
     code = (
         "import sys; sys.modules.update(dict.fromkeys(['httpx', 'websockets', 'PIL']));"
-        "from rospider_client.path import JointPath; from rospider_client import OutOfLimits, Joint;"
+        "from hexodus.path import JointPath; from hexodus import OutOfLimits, Joint;"
         "print(JointPath([(1.0, {'a': 1.0})], {'a': 0.0}, {'a': Joint((-1, 1), 2, 'limb', True, None)}).at(0.5))"
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)

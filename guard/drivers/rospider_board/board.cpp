@@ -14,7 +14,7 @@
 #include <numbers>
 #include <stdexcept>
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 using namespace board;
 
@@ -408,4 +408,4 @@ void RospiderBoard::on_answer(std::span<const std::uint8_t> payload, EventSink& 
   ask_next();
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

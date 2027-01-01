@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 
 from fake_robot import FakeRobot
+from hexodus import Robot, Scan
+from hexodus.own_body import OwnBody
 from patience import until
-from rospider_client import Robot, Scan
-from rospider_client.own_body import OwnBody
 
 TREE = Path(__file__).parents[2]
 # The lidar stands 0.1 m above the body, turned left. A leg of 0.2 m hangs from the front and turns up about y.

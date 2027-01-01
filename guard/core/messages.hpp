@@ -14,7 +14,7 @@
 #include "core/robot.hpp"
 #include "core/types.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 enum class Door : std::uint8_t { web, ros, service, watch, motion };
 constexpr std::size_t kMaxLine = 4096;  // bytes, line end included
@@ -81,4 +81,4 @@ struct Parsed {
 Parsed parse(Door door, std::string_view line);
 bool is_name(std::string_view text);  // 1 to 40 printable characters
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

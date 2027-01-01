@@ -2,7 +2,7 @@
 
 Where the camera was comes from robot.description.urdf, with any kinematics library."""
 
-from rospider_client import Robot
+from hexodus import Robot
 
 with Robot() as robot:
     f = robot.camera.frame("color", "depth")

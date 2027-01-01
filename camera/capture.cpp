@@ -6,7 +6,7 @@
 
 #include "errors.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 namespace {
 
 constexpr double kSlice = 0.2;     // seconds of waiting for a set, before looking whether anybody still asks
@@ -134,4 +134,4 @@ void Capture::play() {
   (void)std::fputs("The camera is stopped until somebody asks for pictures\n", stderr);
 }
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera

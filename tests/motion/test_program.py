@@ -17,9 +17,9 @@ import numpy as np
 import pytest
 from tests.robots.block import hand_over
 
+from hexodus import ControlLost, Moved, Robot, Stopped
+from hexodus.order import seen_from
 from patience import HANG, until
-from rospider_client import ControlLost, Moved, Robot, Stopped
-from rospider_client.order import seen_from
 from rospider_os import paths, settings
 from rospider_os.messages import parse
 from rospider_os.motion.rules import Rules
@@ -81,7 +81,7 @@ class Guard:
 def folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("RUN", "ETC", "VAR"):
         (tmp_path / name).mkdir()
-        monkeypatch.setenv(f"ROSPIDER_{name}", str(tmp_path / name))
+        monkeypatch.setenv(f"HEXODUS_{name}", str(tmp_path / name))
     settings.join_and_store()
     return tmp_path
 

@@ -45,11 +45,11 @@ def try_it(python: Path, folder: Path) -> None:
             said += line
         try:
             env = dict(re.findall(r"export (\w+)=(\S+)", said))
-            with urllib.request.urlopen(env["ROSPIDER_ADDRESS"], timeout=10) as answer:
+            with urllib.request.urlopen(env["HEXODUS_ADDRESS"], timeout=10) as answer:
                 page = answer.read().decode()
             script = re.search(r'src="(/[^"]+\.js)"', page)
             assert script, "the page is not in the package"
-            with urllib.request.urlopen(env["ROSPIDER_ADDRESS"] + script[1], timeout=10) as answer:
+            with urllib.request.urlopen(env["HEXODUS_ADDRESS"] + script[1], timeout=10) as answer:
                 assert len(answer.read()) > 50_000
             run(python, ROOT / "client/examples/first_ten_lines.py", **env)
             run(python, "-m", "rospider_os.mcp", **env)  # nobody speaks to it, so it ends at once
@@ -61,7 +61,7 @@ def try_it(python: Path, folder: Path) -> None:
 
 
 def main() -> int:
-    robot, client = (next((ROOT / "dist").glob(f"{name}-*.whl"), None) for name in ("rospider_os", "rospider_client"))
+    robot, client = (next((ROOT / "dist").glob(f"{name}-*.whl"), None) for name in ("rospider_os", "hexodus"))
     if not robot or not client:
         raise SystemExit("There are no packages in dist/; tools/wheels makes them.")
     os.environ.pop("PYTHONPATH", None)  # the source tree, from tools/dev: it would hide what the packages lack

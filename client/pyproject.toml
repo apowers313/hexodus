@@ -3,9 +3,9 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "rospider-client"
+name = "hexodus"
 version = "0.1.0"
-description = "Drive a rospider-os robot, or its simulator, from Python. No ROS needed"
+description = "Drive a hexodus robot, or its simulator, from Python. No ROS needed"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -25,10 +25,10 @@ classifiers = [
 ]
 
 [project.urls]
-Source = "https://github.com/apowers313/rospider-os"
+Source = "https://github.com/apowers313/hexodus"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/rospider_client"]
+packages = ["src/hexodus"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "examples", "README.md", "LICENSE"]

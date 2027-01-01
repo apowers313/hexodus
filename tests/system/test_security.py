@@ -111,7 +111,7 @@ def addresses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str
     """Every address that the web program has, asked from itself: a new one is tried without being named here."""
     for name in ("etc", "var", "run"):
         (tmp_path / name).mkdir()
-        monkeypatch.setenv(f"ROSPIDER_{name.upper()}", str(tmp_path / name))
+        monkeypatch.setenv(f"HEXODUS_{name.upper()}", str(tmp_path / name))
     app = create_app(Web(settings.defaults(), SetupResult(format=1, page=True, ok=True)))
     found: list[tuple[str, str]] = []
     for route in app.routes:

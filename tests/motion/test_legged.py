@@ -391,7 +391,7 @@ def test_a_robot_with_parts_missing_walks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parts: tuple[str, ...]
 ) -> None:
     without(tmp_path / "partial", *parts)
-    monkeypatch.setenv("ROSPIDER_ROBOTS", str(tmp_path))
+    monkeypatch.setenv("HEXODUS_ROBOTS", str(tmp_path))
     robot, own, standing = robot_for("partial")
     assert len(robot.joints) == (18 if "limb" in parts else 23)
     assert Trial(legged.Body, robot, own, standing, 1).run(500).walked > 0.1

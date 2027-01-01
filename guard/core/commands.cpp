@@ -8,7 +8,7 @@
 #include "core/core.hpp"
 #include "errors.hpp"
 
-namespace rospider::guard {
+namespace hexodus::guard {
 
 using nlohmann::json;
 
@@ -774,4 +774,4 @@ void Core::plan(Client& /*client*/, Plan plan, Time now) {
   event(event::plan_refused, more, now);
 }
 
-}  // namespace rospider::guard
+}  // namespace hexodus::guard

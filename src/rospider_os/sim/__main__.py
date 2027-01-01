@@ -134,11 +134,11 @@ def main() -> int:
                 signal.signal(number, end)
         robot.start()
         robot.wait()
-        print(f"export ROSPIDER_ADDRESS={robot.address}")
-        print(f"export ROSPIDER_KEY={robot.key}")
-        print(f"export ROSPIDER_RUN={robot.run}")  # for the ROS bridge, which uses the sockets in it
+        print(f"export HEXODUS_ADDRESS={robot.address}")
+        print(f"export HEXODUS_KEY={robot.key}")
+        print(f"export HEXODUS_RUN={robot.run}")  # for the ROS bridge, which uses the sockets in it
         print(f"Page: {robot.address}  password: {robot.password}")
-        assistant = f"ROSPIDER_ADDRESS={robot.address} ROSPIDER_KEY={robot.assistant_key}"
+        assistant = f"HEXODUS_ADDRESS={robot.address} HEXODUS_KEY={robot.assistant_key}"
         print(f"Assistant tools: {assistant} {sys.executable} -m rospider_os.mcp")
         print(f"Logs: {robot.logs}")
         print("Ready. Ctrl-C ends it; --help lists commands and faults.", flush=True)

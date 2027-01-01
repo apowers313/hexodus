@@ -6,7 +6,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=exec
-ExecStart=/opt/rospider/bin/ros ros2 launch rospider_bridge robot.launch.py
+ExecStart=/opt/rospider/bin/ros ros2 launch hexodus_bridge robot.launch.py
 User=rospider-ros
 Group=rospider-ros
 SupplementaryGroups=rospider-sensors

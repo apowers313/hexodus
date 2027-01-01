@@ -14,7 +14,7 @@
 #include "render.hpp"
 #include "request.hpp"
 
-namespace rospider::camera {
+namespace hexodus::camera {
 
 class Server {
  public:
@@ -64,4 +64,4 @@ class Server {
   std::list<Client> clients_;
 };
 
-}  // namespace rospider::camera
+}  // namespace hexodus::camera
