@@ -23,11 +23,11 @@ from hexodus.wire.messages.sensors import Part
 from patience import HANG
 from patience import happens as until
 from rospider_os import paths, settings
-from rospider_os.messages.http import MediaFile
+from rospider_os.messages.http import LEAST_FREE, MediaFile
 from rospider_os.recorder import media as module
 from rospider_os.recorder import webm
 from rospider_os.recorder.media import Media
-from rospider_os.recorder.store import FREE, NEXT, Store
+from rospider_os.recorder.store import NEXT, Store
 from rospider_os.recorder.webm import Picture
 from rospider_os.transport import SensorServer
 
@@ -354,7 +354,7 @@ async def test_the_end_of_the_recorder_during_a_write_writes_nothing_twice(
 
 
 def test_pictures_leave_room_for_the_recordings_of_the_robot(tmp_path: Path) -> None:
-    free = FREE + NEXT + 1000
+    free = LEAST_FREE + NEXT + 1000
     store = Store(tmp_path, 700, {}, free=lambda _: free)
     assert store.room() == 300  # the ring may still grow by all of its 700
     (tmp_path / "00000001-20261230T141022Z.mcap").write_bytes(bytes(600))

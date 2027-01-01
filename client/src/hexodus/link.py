@@ -23,14 +23,14 @@ from hexodus.moving import Driver
 from hexodus.wire import clock
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages import MAX_TO_GUARD, Refusal
-from hexodus.wire.messages.guard import Playing, Result, State
+from hexodus.wire.messages.guard import FRESH_SECONDS, Playing, Result, State
 
 if TYPE_CHECKING:
     from hexodus import sensors
     from hexodus.remote import Web
 
 KEEP = 0.1  # seconds between two `keep`
-ANSWER = 0.5  # seconds: a wish is not valid for longer
+ANSWER = FRESH_SECONDS
 OPENING = 20.0  # seconds: no way needs longer to say that there is no robot
 CLOSED = "This Robot is closed. Make a new one"
 

@@ -26,6 +26,10 @@ from hexodus.wire.messages.common import (
     Vector,
 )
 
+# Of the safety program (guard/core/authority.hpp).
+FRESH_SECONDS = 0.5  # the oldest round a command may have seen; a wish counts no longer
+PERMISSION_SECONDS = 600.0  # how long the assistant may move the robot
+
 Status = Literal["watching", "ready", "moving", "settling", "stopped", "lying_down", "not_known"]
 Force = Literal["holding", "limp", "mixed", "not_known"]
 Posture = Literal["standing", "lying", "other", "not_known"]

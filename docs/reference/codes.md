@@ -13,17 +13,17 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `no_lease` | 409 | This client is not in control. Take control first. |
 | `held_by_other` | 409 | Somebody else is in control. |
 | `not_armed` | 409 | Motion is not allowed yet. Arm the robot first. |
-| `stopped` | 409 | The robot is stopped. Clear the stop on the page. |
+| `stopped` | 409 | The robot is stopped. Clear the stop on the page first. |
 | `locked_hot` | 409 | A servo is too hot. Wait until it has cooled. |
 | `locked_battery` | 409 | The battery is too low. Charge it. |
 | `supply_off` | 409 | The servos have no power. Switch the servo supply on. |
 | `outside_limits` | 422 | That is outside the limits of this robot. |
 | `own_body` | 409 | The arm would hit the robot itself. Go another way, or fold the arm first. |
-| `too_old` | 409 | The request came too late, or the connection is too slow. |
+| `too_old` | 409 | That took too long to reach the robot. Try again. |
 | `not_stopped` | 409 | That is possible only while the robot is stopped. |
-| `newer_stop` | 409 | The robot was stopped again in the meantime. Look at the new stop first. |
+| `newer_stop` | 409 | The robot was stopped again. Look at it, then clear the stop. |
 | `board_not_known` | 503 | The control board does not answer. The state of the robot is not known. |
-| `busy` | 409 | The robot is busy with something else. Try again in a moment. |
+| `busy` | 409 | The robot is busy. Try again in a moment. |
 | `not_supported` | 422 | This robot cannot do that. |
 | `settings_refused` | 409 | The settings hold a mistake. Correct it to move the robot. |
 | `tilted` | 409 | The robot is tilted. Set it on level ground first. |

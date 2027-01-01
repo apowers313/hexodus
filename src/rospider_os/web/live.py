@@ -10,7 +10,7 @@ from pathlib import Path
 
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from hexodus.codes import BUSY, in_control
+from hexodus.codes import BUSY, REASONS, in_control
 from hexodus.wire import clock
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages import MAX_TO_GUARD, Refusal, parse, stop_in
@@ -273,8 +273,7 @@ class Live:
         if reason == "allowed":
             _confirm(question.asker, question.id)
         else:
-            words = {"not_now": "The owner said not now.", "timeout": "Nobody answered within 60 seconds."}
-            refused = Refused("not_allowed", words.get(reason, ""), reason=reason)
+            refused = Refused("not_allowed", REASONS[reason], reason=reason)
             question.asker.outbox.add(refused_result(refused, question.id))
 
     def _event(self, what: str, client: Client, **more: object) -> str:

@@ -21,17 +21,17 @@ ERRORS: Mapping[str, Error] = {
     "no_lease": Error(409, "This client is not in control. Take control first."),
     "held_by_other": Error(409, "Somebody else is in control."),
     "not_armed": Error(409, "Motion is not allowed yet. Arm the robot first."),
-    "stopped": Error(409, "The robot is stopped. Clear the stop on the page."),
+    "stopped": Error(409, "The robot is stopped. Clear the stop on the page first."),
     "locked_hot": Error(409, "A servo is too hot. Wait until it has cooled."),
     "locked_battery": Error(409, "The battery is too low. Charge it."),
     "supply_off": Error(409, "The servos have no power. Switch the servo supply on."),
     "outside_limits": Error(422, "That is outside the limits of this robot."),
     "own_body": Error(409, "The arm would hit the robot itself. Go another way, or fold the arm first."),
-    "too_old": Error(409, "The request came too late, or the connection is too slow."),
+    "too_old": Error(409, "That took too long to reach the robot. Try again."),
     "not_stopped": Error(409, "That is possible only while the robot is stopped."),
-    "newer_stop": Error(409, "The robot was stopped again in the meantime. Look at the new stop first."),
+    "newer_stop": Error(409, "The robot was stopped again. Look at it, then clear the stop."),
     "board_not_known": Error(503, "The control board does not answer. The state of the robot is not known."),
-    "busy": Error(409, "The robot is busy with something else. Try again in a moment."),
+    "busy": Error(409, "The robot is busy. Try again in a moment."),
     "not_supported": Error(422, "This robot cannot do that."),
     "settings_refused": Error(409, "The settings hold a mistake. Correct it to move the robot."),
     "tilted": Error(409, "The robot is tilted. Set it on level ground first."),
@@ -134,6 +134,12 @@ WARNINGS: Mapping[str, str] = {
     "tilted": "The robot is tilted.",
 }
 
+# The serious ones: the page shows them as warnings and ROS as errors. The others are cautions.
+SEVERE = (
+    "servo_hot", "battery_empty", "battery_flat", "settings_refused", "limits_disagree", "board_silent", "tilted",
+    "motor_off", "part_missing",
+)  # fmt: skip
+
 # With what the robot is busy, where its `status` says it.
 BUSY: Mapping[str, str] = {
     "lying_down": "The robot is lying down. Try again when it lies.",
@@ -141,10 +147,25 @@ BUSY: Mapping[str, str] = {
 }
 
 
+# Who drives or stopped the robot, within a sentence: by `kind` of a party.
+SPEAKERS: Mapping[str, str] = {
+    "page": "{name}",
+    "program": "program {name}",
+    "assistant": "the assistant",
+    "ros": "ROS",
+    "button": "the button on the robot",
+    "guard": "the robot itself",
+}
+
+
+def who(kind: str, name: str) -> str:
+    return SPEAKERS.get(kind, "{name}").replace("{name}", name)
+
+
 def in_control(kind: str, name: str) -> str:
     """Who is, in a sentence, for error `held_by_other`."""
-    who = {"page": name, "assistant": "The assistant", "ros": "A ROS program"}.get(kind, f"Program {name}")
-    return f"{who} is in control."
+    text = who(kind, name)
+    return f"{text if kind == 'page' else text[:1].upper() + text[1:]} is in control."
 
 
 # `what` of an event.

@@ -8,7 +8,7 @@ from typing import Any, cast
 
 from pydantic.json_schema import models_json_schema
 
-from hexodus.codes import ERRORS, EVENTS, PLAN_CHECKS, REASONS, RENAMED, WARNINGS
+from hexodus.codes import ERRORS, EVENTS, PLAN_CHECKS, REASONS, RENAMED, SEVERE, SPEAKERS, WARNINGS
 from hexodus.wire.messages import adapter
 from rospider_os.messages import CHANNELS, HTTP
 from rospider_os.messages.about import About
@@ -57,6 +57,8 @@ def errors_json() -> str:
         "errors": {code: {"http": e.http, "text": e.text} for code, e in ERRORS.items()},
         "reasons": dict(REASONS),
         "warnings": dict(WARNINGS),
+        "severe": SEVERE,
+        "speakers": dict(SPEAKERS),
         "events": dict(EVENTS),
         "plan_checks": dict(PLAN_CHECKS),
     }

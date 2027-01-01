@@ -20,7 +20,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'hotAndStopped', 'Clear stop'],
   ['/', 'other', 'Laptop is driving'],
   ['/', 'program', 'gait-test'],
-  ['/', 'assistant', 'Assistant is in control until'],
+  ['/', 'assistant', 'The assistant is in control until'],
   ['/', 'stopped', 'Clear stop'],
   [
     '/',

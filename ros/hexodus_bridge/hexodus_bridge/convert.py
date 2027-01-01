@@ -24,7 +24,7 @@ from sensor_msgs.msg import (
     PointField,
 )
 
-from hexodus.codes import ERRORS, WARNINGS
+from hexodus.codes import ERRORS, SEVERE, WARNINGS
 from hexodus.model import NOT_FOR_PROGRAMS
 from hexodus.wire.clock import Offset
 from hexodus.wire.messages.guard import Pose, State
@@ -274,12 +274,6 @@ def control_state(state: State | None, client: int | None, wall: Callable[[float
 
 
 # ---------------------------------------------------------------- diagnostics
-
-SEVERE = {  # those that the page shows in red
-    "servo_hot", "battery_empty", "battery_flat", "board_silent", "settings_refused", "limits_disagree", "tilted",
-    "motor_off", "part_missing",
-}  # fmt: skip
-
 
 def _status(name: str, level: bytes, text: str, values: dict[str, object] | None = None) -> DiagnosticStatus:
     pairs = [KeyValue(key=key, value=str(value)) for key, value in (values or {}).items()]

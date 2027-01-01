@@ -108,7 +108,7 @@ async def test_it_says_with_what_the_robot_is_busy(robot: Robot) -> None:
     robot.guard.answers = {"take": {"ok": False, "error": "busy"}}
     async with robot.connect(key=KEY) as socket:
         await _hello(socket)
-        for number, (status, words) in enumerate([("watching", "busy with something"), ("lying_down", "lying down")]):
+        for number, (status, words) in enumerate([("watching", "The robot is busy"), ("lying_down", "lying down")]):
             robot.guard.fields = {"status": status}
             await until(lambda status=status: robot.web.shared.status == status)
             await say(socket, "take", id=number, seen=5)

@@ -52,6 +52,7 @@ from hexodus.path import WITHIN, JointPath, shortest
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages import Refusal, explain
 from hexodus.wire.messages.guard import (
+    FRESH_SECONDS,
     Arm,
     Command,
     Event,
@@ -72,8 +73,7 @@ from rospider_os import __version__, paths, settings
 from rospider_os.messages.about import About
 from rospider_os.meters import Reader as MeterReader
 
-TOO_OLD = 0.5  # seconds: a command with an older time stamp is dropped
-# For cmd_vel it is less. Until FRESH there must be time left for some rounds, or it would be obeyed now and then.
+# A command with a time stamp older than FRESH_SECONDS is dropped. For cmd_vel it is less: until then there must be time left for some rounds, or it would be obeyed now and then.
 VELOCITY_TOO_OLD = 0.3
 SENDS = 1.0  # seconds since its last cmd_vel for which a program counts as one that sends
 AHEAD = 0.05  # seconds a time stamp may lie in the future
@@ -528,7 +528,7 @@ class Bridge:
         return name or None
 
     def _on_pose(self, message: PoseStamped) -> None:
-        if self._age("cmd_pose", message, TOO_OLD) is None:
+        if self._age("cmd_pose", message, FRESH_SECONDS) is None:
             return
         pose = convert.body_pose(message)
         if pose is None:
@@ -617,7 +617,7 @@ class Bridge:
         ]
         start = trajectory.header.stamp
         delay = convert.seconds(start) - time.time() if start.sec or start.nanosec else 0.0
-        if delay < -TOO_OLD:
+        if delay < -FRESH_SECONDS:
             raise NotAPath(codes.OLD_HEADER_TIMESTAMP, f"The path should have begun {-delay:.1f} s ago. {CLOCKS}")
         path = self._path(points, names)
         return Movement(

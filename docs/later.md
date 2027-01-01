@@ -91,10 +91,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
   - Before the first public release, register the names `hexodus` and `rospider-os` on the public Python index (on 2027-01-01 nobody had them). Our programs require the library by its name; whoever took the name first would be installed in its place wherever the wheel of the library is not given too. Until then give `pip` both wheels, as the README does.
   - `tools/move_into_library.py` goes when no branch from before the move is open any more.
 - Whether a walking plan is allowed: the walking program could ask the safety program instead of keeping its own copy of the rule. Measure first how long the question takes. The safety program goes on checking every plan itself.
-- Which warnings are serious: one table for page and ROS. Written, not tested, on the branch `one-source-later`.
-- Sentences for refusals: the page replaces some of those in `client/src/hexodus/codes.py`. Put the better wording there.
 - The three imitation robots in the tests of page, client and ROS: use the real safety program with the simulated board where possible.
-- Times after which a connection counts as lost, how much free space is enough, the clock of the robot on another computer, the name of who is in control, what programs may not do: each stands in more than one place.
 
 ## To decide: keep or drop
 

@@ -11,9 +11,10 @@ from pathlib import Path
 import pytest
 from mcap.reader import make_reader
 
+from rospider_os.messages.http import LEAST_FREE
 from rospider_os.paths import TREE
 from rospider_os.recorder import store as module
-from rospider_os.recorder.store import FREE, Item, Store
+from rospider_os.recorder.store import Item, Store
 
 SCHEMAS = {t: (t, b'{"type":"object"}') for t in ("/hello", "/state", "/event")}
 
@@ -40,7 +41,7 @@ type Make = Callable[..., Store]
 def make(tmp_path: Path, clock: Clock) -> Iterator[Make]:
     built: list[Store] = []
 
-    def build(keep: int = 1 << 30, free: int = 10 * FREE) -> Store:
+    def build(keep: int = 1 << 30, free: int = 10 * LEAST_FREE) -> Store:
         store = Store(tmp_path, keep, SCHEMAS, wall=clock.wall, free=lambda _: free)
         store.start()
         built.append(store)
@@ -177,7 +178,7 @@ def test_words_of_a_program_do_not_become_a_path(tmp_path: Path, make: Make, clo
 
 
 def test_a_full_card(tmp_path: Path, make: Make, clock: Clock) -> None:
-    store = make(free=FREE - 1)
+    store = make(free=LEAST_FREE - 1)
     run(store, clock, 10)
     assert ring(tmp_path) == []
 
@@ -187,7 +188,7 @@ def _card(folder: Path, clock: Clock, keep: int, size: int) -> tuple[Store, Call
 
     def free(_: Path) -> int:
         files = {about.st_ino: about.st_size for p in folder.rglob("*") if p.is_file() and (about := p.stat())}
-        return FREE + size - sum(files.values())
+        return LEAST_FREE + size - sum(files.values())
 
     store = Store(folder, keep, SCHEMAS, wall=clock.wall, free=free)
     store.start()
@@ -212,7 +213,7 @@ def test_the_ring_goes_on_when_the_card_is_full(
         run(store, clock, 60, size=minute // 120)
         store.close()
         assert times(ring(tmp_path)[-1])[-1] == clock.now
-        assert free() >= FREE - minute
+        assert free() >= LEAST_FREE - minute
         assert len(ring(tmp_path)) >= 3
     assert store.room() <= 0
 
@@ -222,8 +223,8 @@ def test_old_minutes_stay_when_giving_them_up_would_not_help(tmp_path: Path, mak
     run(store, clock, 200, size=1000)
     store.close()
     before = ring(tmp_path)
-    make(free=FREE - 1)
-    run(make(free=FREE - 1), clock, 200, size=1000)
+    make(free=LEAST_FREE - 1)
+    run(make(free=LEAST_FREE - 1), clock, 200, size=1000)
     assert ring(tmp_path) == before
 
 
@@ -332,7 +333,7 @@ def test_the_first_name_is_above_all_others_though_nothing_could_be_done_at_star
     tmp_path: Path, clock: Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / "00000041-20260101T000000Z.mcap").write_bytes(b"")
-    store = Store(tmp_path, 1 << 30, SCHEMAS, wall=clock.wall, free=lambda _: 10 * FREE)
+    store = Store(tmp_path, 1 << 30, SCHEMAS, wall=clock.wall, free=lambda _: 10 * LEAST_FREE)
     with monkeypatch.context() as patch:
 
         def fail(*_: object, **__: object) -> None:
@@ -350,7 +351,7 @@ def test_the_first_name_is_above_all_others_though_nothing_could_be_done_at_star
 def test_whether_it_was_written_is_said(make: Make, clock: Clock) -> None:
     item = Item("/event", clock.now, b"{}")
     assert make().write([item], clock.now) is True
-    assert make(free=FREE - 1).write([item], clock.now) is False
+    assert make(free=LEAST_FREE - 1).write([item], clock.now) is False
 
 
 @pytest.mark.parametrize("trouble", ["no hard links", "a stray file", "the folder is gone"])

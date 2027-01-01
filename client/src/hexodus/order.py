@@ -5,8 +5,9 @@ from collections.abc import Mapping, Sequence
 from typing import Literal
 
 from hexodus.errors import OutOfLimits
+from hexodus.wire.messages.guard import PERMISSION_SECONDS
 
-LONGEST = 600.0  # seconds of one walk: as long as a permission of the assistant, and as a robot may stand alone at most
+LONGEST = PERMISSION_SECONDS  # of one walk; a robot may stand alone as long at most
 LONGEST_STEP = 2.4  # seconds: `step_cycle` of the ROSpider. Faster walks make shorter ones
 
 Pose = tuple[float, float, float]

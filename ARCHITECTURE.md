@@ -1289,7 +1289,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 **Answers.** `hello` gives `v`, `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints` (the order of all arrays), `offsets` and `stored_limits`: the lowest and the highest angle that each servo has stored, `null` until it is read. Who said `hello` before that hears both in the event `offsets`. Every round each connection gets either `state` or, when it asked for no state, the short message `round` with the number alone.
 A `result` that says `ok: false` carries `error` and, where they apply, `part` and `allowed` (`outside_limits`), `holder` (`held_by_other`), `reason` and `by` (`no_lease`, `stopped`). `reason` is a code when guard, button or web program chose it, and free text when a person or program sent it with a Stop.
 
-**Codes.** `client/src/hexodus/codes.py` is the one table of error codes, reasons, warnings, events and failed plan checks, each with a plain sentence. `contracts/errors.json` is its copy for page and programs, `contracts/errors.hpp` that for C++.
+**Codes.** `client/src/hexodus/codes.py` is the one table of error codes, reasons, warnings, events and failed plan checks, each with a plain sentence, of which warnings are serious, and of what a client is called in a sentence. No program has such a table of its own; `tests/test_one_source.py` looks for one. `contracts/errors.json` is its copy for page and programs, `contracts/errors.hpp` that for C++.
 
 **Why a command is refused**, where the code does not say it by itself. The order is that of the checks: the first that applies is the answer.
 
