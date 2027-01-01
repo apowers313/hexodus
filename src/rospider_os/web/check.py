@@ -20,11 +20,11 @@ from rospider_os.messages.http import CheckItem, CheckReport
 from rospider_os.robotfile import RobotFile
 from rospider_os.robotfile.model import Joint, Sensor
 from rospider_os.settings import Joined
+from rospider_os.settings.about import robot_name
 from rospider_os.web import address
 from rospider_os.web.computer import read_only, wall_time
 from rospider_os.web.guard import Shared
 from rospider_os.web.refused import sentence
-from rospider_os.web.robot import robot_name
 from rospider_os.web.sensors import Sensors
 
 GIB = 1024**3

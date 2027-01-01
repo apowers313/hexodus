@@ -9,11 +9,9 @@ from launch.action import Action
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 
-from rospider_os import settings
-
 
 def _start(context: LaunchContext) -> list[Action]:
-    return nodes(settings.load_joined(), LaunchConfiguration("prefix").perform(context))
+    return nodes(LaunchConfiguration("prefix").perform(context))
 
 
 def generate_launch_description() -> LaunchDescription:

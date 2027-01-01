@@ -446,7 +446,7 @@ RestartSec=200ms
 
 | Command | Does |
 |---|---|
-| `python -m rospider_os.settings join` | checks and joins the settings, before everything else (9.5) |
+| `python -m rospider_os.settings join` | checks and joins the settings and says what the robot is, before everything else (9.5): `settings.json` and `about.json` |
 | `rospider-guard --robot FILE --settings FILE --run FOLDER --port DEVICE` | `FILE`s are `robots/<name>/robot.json` and `/run/rospider/settings/settings.json`; the sockets are made in `FOLDER`, `/run/rospider/guard`, and beside it the host makes `on-trial` |
 | `python -m rospider_os.motion`, `.recorder` | one program each; they read `settings.json` |
 | `hexodus-video` | started by the recorder while a video is recorded: JPEG pictures in, VP8 pictures out. In the working tree `HEXODUS_VIDEO` may name another one |
@@ -1497,7 +1497,7 @@ All parts belong to one exposure; their bytes follow in this order, at most 8 Mi
 
 - The first answer on a connection also carries `lens` for each kind of picture: `fx`, `fy`, `cx`, `cy`, `distortion`. The camera program delivers depth laid over the color picture as a lens without distortion would show it, so the `distortion` of `depth` is five zeros also when that of `color` is not. All numbers are little endian. The clock is that of 11.4. `taken` of a camera picture is the moment when the picture reached the computer: exposure, depth and transfer lie before it, and how long they take is not measured.
 - **A new sensor** is a new program with this socket, its folder (13.3) and a `[[sensor]]` entry in the robot file. A new *kind* that is not a table also needs one converter in the bridge and one panel in the page.
-- **An owner's own sensor goes in through ROS**, beside the bridge in the ROS network. Then ROS programs see it, and page and Python client do not. Web, bridge and recorder read the list of sensors from the joined settings, not from fixed names.
+- **An owner's own sensor goes in through ROS**, beside the bridge in the ROS network. Then ROS programs see it, and page and Python client do not. Web, bridge and recorder read the list of sensors from the robot file or from `about.json`, not from fixed names.
 - Sound will return every block after number N that is still held, not the newest. This is an exception to rule 7 and is built with the first microphone.
 - If more than about four sensor programs of our own come to exist, this protocol has to be compared again with using ROS inside.
 
@@ -1916,6 +1916,8 @@ keep_gib = 4
 
 **What the programs read** is one file, `/run/rospider/settings/settings.json`, written by `python -m rospider_os.settings join`: `owner` (the settings above with their defaults), `speed` (x, y, turn in force), `joint` (for each joint `limits` in force, `zero`, `offset`, `calibrated`), `tilt`, `origins` (which file set what), `chimes` (the notes of each: when, hertz, seconds), `ignored` (the chimes and the entries of the calibration that cannot be used), and `refused`, the list of mistakes. With a mistake the other fields hold the last good settings,
 kept in `/var/lib/rospider/settings/settings-good.json`, and the guard does not arm while `refused` is not empty. `join` begins by putting the values of the release in the place of the old file, with one entry in `refused`: when it cannot finish, those hold, the page says so, and the guard does not arm. While a release is on trial the file `/run/rospider/on-trial` exists, and the guard does not arm either.
+
+**What this robot is** stands beside it in `about.json`, readable by every account: `robot` (the answer of `GET robot`, which the web program takes from here), `urdf` (the drawing) and `sockets` (the socket of each sensor, 11.6). So a program needs no web server to know joints, limits and drawing. Only the web program adds what it alone knows: `own_build`, and a `lie_down_after` set on the page since. Format: `contracts/schemas/about.json`.
 
 ```toml
 # /var/lib/rospider/web/calibration.toml

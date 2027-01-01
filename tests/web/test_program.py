@@ -28,12 +28,12 @@ from websockets.asyncio.client import connect
 from patience import HANG
 from rospider_os import paths, settings
 from rospider_os.messages.update import SetupResult
+from rospider_os.settings.about import robot_name
 from rospider_os.web import __main__ as program_file
 from rospider_os.web import address, check, computer, display, door
 from rospider_os.web.__main__ import make_server, read_setup
 from rospider_os.web.app import Web
 from rospider_os.web.door import network_listener
-from rospider_os.web.robot import robot_name
 
 MOST = 10  # connections in the test of HTTPS
 

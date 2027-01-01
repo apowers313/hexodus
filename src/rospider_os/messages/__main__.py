@@ -11,6 +11,7 @@ from pydantic.json_schema import models_json_schema
 from hexodus.codes import ERRORS, EVENTS, PLAN_CHECKS, REASONS, WARNINGS
 from hexodus.wire.messages import adapter
 from rospider_os.messages import CHANNELS, HTTP
+from rospider_os.messages.about import About
 from rospider_os.paths import TREE
 
 COMMENT = (
@@ -36,6 +37,7 @@ def tidy(schema: Any) -> Any:
 def schemas() -> dict[str, str]:
     """File name -> text."""
     found: dict[str, dict[str, Any]] = {name: adapter(name).json_schema() for name in CHANNELS}
+    found["about"] = About.model_json_schema()
     found["http"] = models_json_schema([(model, "validation") for model in HTTP.values()])[1]
     return {
         f"{name}.json": json.dumps(

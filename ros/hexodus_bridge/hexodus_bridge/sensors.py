@@ -10,7 +10,7 @@ from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.sensors import Form, Lens, Part, SensorRequest
 from hexodus.wire.sensors import SensorReader
 from hexodus_bridge import convert
-from rospider_os.robotfile.model import Sensor
+from rospider_os.messages.http import SensorInfo
 
 LOOK_EVERY = 0.2  # seconds between two looks whether somebody listens
 TRY_EVERY = 1.0  # seconds after a sensor refused
@@ -34,7 +34,7 @@ class Stream:
 
     def __init__(
         self,
-        sensor: Sensor,
+        sensor: SensorInfo,
         socket: Path,
         topics: list[Topic],
         send: Callable[[Any, Any, float, str], None],  # publisher, message, time, frame

@@ -27,6 +27,8 @@ Range = tuple[float, float]
 MEDIA_NAME = r"^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.webm)$"
 LONGEST_VIDEO = 1800.0  # seconds: about 230 MB
 
+INTERFACE = "1.0"  # version of the public interface under /api/v1
+
 
 class Login(Request):
     """POST login. `name` is what the others see: as delivered the kind of computer."""

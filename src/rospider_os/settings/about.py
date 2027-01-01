@@ -1,19 +1,12 @@
-"""GET robot: everything a page or program must know about this robot, so that neither knows a model by name."""
+"""Everything a page or program must know about this robot, so that none knows a model by name: about.json."""
 
-import os
 import socket
 
-from rospider_os import __version__, settings
-from rospider_os.messages.http import BatteryLimits, GaitInfo, JointInfo, LegInfo, RobotInfo, SensorInfo
-from rospider_os.robotfile import RobotFile
-from rospider_os.settings import Joined
-from rospider_os.web import INTERFACE
-
-OWN_BUILD = "HEXODUS_OWN_BUILD"  # set by whoever puts changed files over those of the release (section 18)
-
-
-def own_build() -> bool:
-    return bool(os.environ.get(OWN_BUILD))
+from rospider_os import __version__
+from rospider_os.messages.about import About
+from rospider_os.messages.http import INTERFACE, BatteryLimits, GaitInfo, JointInfo, LegInfo, RobotInfo, SensorInfo
+from rospider_os.robotfile import RobotDescription, RobotFile
+from rospider_os.settings.model import Joined
 
 
 def robot_name() -> str:
@@ -21,7 +14,12 @@ def robot_name() -> str:
     return socket.gethostname().partition(".")[0][:40] or "robot"
 
 
-def robot_info(joined: Joined, robot: RobotFile) -> RobotInfo:
+def about(joined: Joined, robot: RobotFile, described: RobotDescription, board: str) -> About:
+    sockets = {sensor.name: sensor.socket for sensor in robot.sensor}
+    return About(robot=_robot(joined, robot, described, board), urdf=described.urdf, sockets=sockets)
+
+
+def _robot(joined: Joined, robot: RobotFile, described: RobotDescription, board: str) -> RobotInfo:
     supply, body = robot.power[joined.owner.power], robot.body
     battery = None
     if supply.refuse_walk is not None and supply.lie_down is not None and supply.unlock is not None:
@@ -31,14 +29,13 @@ def robot_info(joined: Joined, robot: RobotFile) -> RobotInfo:
             lie_down=supply.lie_down,
             unlock=supply.unlock,
         )
-    pose, gaits = body.pose, settings.description(joined).gaits
+    pose, gaits = body.pose, described.gaits
     return RobotInfo(
         name=robot_name(),
         title=robot.title,
         release=__version__,
-        own_build=True if own_build() else None,
         interface=INTERFACE,
-        board=settings.load_board(joined.owner.board).title,
+        board=board,
         round_seconds=robot.round_seconds,
         max_speed=(joined.speed.x, joined.speed.y, joined.speed.turn) if joined.speed else None,
         gaits=[

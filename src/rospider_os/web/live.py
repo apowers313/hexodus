@@ -15,7 +15,7 @@ from hexodus.wire.connection import Connection
 from hexodus.wire.messages import MAX_TO_GUARD, Refusal, parse, stop_in
 from hexodus.wire.messages.guard import Command, Event, GuardHello, Result, State, Stop, WebHello
 from hexodus.wire.messages.live import Ask, LiveHello, LiveHelloAnswer, NotNow, Visible
-from rospider_os.web import INTERFACE
+from rospider_os.messages.http import INTERFACE
 from rospider_os.web.connections import Who, first
 from rospider_os.web.guard import Shared, number_of
 from rospider_os.web.refused import Refused, refused_result, sentence

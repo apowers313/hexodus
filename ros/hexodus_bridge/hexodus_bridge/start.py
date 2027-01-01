@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+from pathlib import Path
 
 from launch import LaunchContext
 from launch.action import Action
@@ -11,7 +12,6 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 from rospider_os import settings
-from rospider_os.settings.model import Joined
 
 TRANSPORTS = {"fastdds": "rmw_fastrtps_cpp", "zenoh": "rmw_zenoh_cpp"}
 THERE = "/run/rospider"
@@ -30,20 +30,21 @@ def ended(event: ProcessExited, context: LaunchContext) -> Shutdown | None:
     return Shutdown(reason=f"{event.process_name} has ended")
 
 
-def settings_of(robot: str) -> str:
-    """The joined settings of a robot that is reached through SSH."""
+def read_there(robot: str, path: Path) -> str:
+    """A file of the settings program, as joined_path() and about_path() name it, from a robot behind SSH."""
     if robot.startswith("-"):
         raise RuntimeError(f"{robot!r} is not the name of a robot")
     answer = subprocess.run(
-        [*SSH, robot, f"cat {THERE}/settings/settings.json"], capture_output=True, text=True, timeout=30
+        [*SSH, robot, f"cat {THERE}/settings/{path.name}"], capture_output=True, text=True, timeout=30
     )
     if answer.returncode:
         raise RuntimeError(f"The settings of {robot} could not be read: {answer.stderr.strip()}")
     return answer.stdout
 
 
-def nodes(joined: Joined, prefix: str) -> list[Action]:
+def nodes(prefix: str) -> list[Action]:
     """The bridge and the program that knows where every link of the robot is."""
+    joined = settings.load_joined()
     if not joined.owner.ros.enabled:
         return [LogInfo(msg="ROS is switched off in the settings of the robot (ros.enabled).")]
     frames = f"{prefix}/" if prefix else ""
@@ -74,7 +75,7 @@ def nodes(joined: Joined, prefix: str) -> list[Action]:
             namespace=prefix,
             parameters=[
                 {
-                    "robot_description": ParameterValue(settings.description(joined).urdf, value_type=str),
+                    "robot_description": ParameterValue(settings.load_about().urdf, value_type=str),
                     "frame_prefix": frames,
                     "publish_frequency": 100.0,  # higher than a round, so that no reading is left out
                 }

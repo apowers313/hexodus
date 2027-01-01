@@ -15,7 +15,9 @@ from pathlib import Path
 from typing import Any, cast
 
 from rospider_os import files, paths, robotfile
+from rospider_os.messages.about import About
 from rospider_os.robotfile import RobotDescription, RobotFile
+from rospider_os.settings.about import about
 from rospider_os.settings.chimes import SITUATIONS, WrongChime, parse
 from rospider_os.settings.model import (
     BoardFile,
@@ -52,6 +54,10 @@ def page_path() -> Path:
 
 def joined_path() -> Path:
     return paths.run_dir() / "settings/settings.json"
+
+
+def about_path() -> Path:
+    return paths.run_dir() / "settings/about.json"
 
 
 def last_good_path() -> Path:
@@ -424,15 +430,17 @@ def _robots() -> list[str]:
 
 
 def join_and_store() -> Joined:
-    """At start: writes settings.json. After a mistake that is the last good one, with the mistakes in `refused`.
+    """At start: writes settings.json, and about.json for it. After a mistake it is the last good one, with the mistakes
+    in `refused`.
 
     First the file of the last start goes, and one of the release's own values stands in its place, as refused ones.
     So whatever ends this program: no other one takes old settings for today's, and the page opens and says so.
     """
-    joined_path().unlink(missing_ok=True)
+    for old in (joined_path(), about_path()):
+        old.unlink(missing_ok=True)
     reason = "could not be checked and joined. The log of rospider-settings says why"
     unfinished = [{"file": "the settings", "path": "", "reason": reason}]
-    _write(joined_path(), defaults().model_copy(update={"refused": unfinished}))
+    publish(defaults().model_copy(update={"refused": unfinished}))
     try:
         joined = join()
         try:
@@ -442,8 +450,15 @@ def join_and_store() -> Joined:
     except FileRefused as refused:
         joined = _last_good() or defaults()
         joined = joined.model_copy(update={"refused": [_row(m) for m in refused.mistakes]})
-    _write(joined_path(), joined)
+    publish(joined)
     return joined
+
+
+def publish(joined: Joined) -> None:
+    """Writes what the programs read: settings.json, and what this robot is, about.json."""
+    robot, board = robotfile.load_robot(joined.owner.robot), load_board(joined.owner.board)
+    _write(about_path(), about(joined, robot, description(joined), board.title))
+    _write(joined_path(), joined)
 
 
 def _row(mistake: Mistake) -> dict[str, str | int]:
@@ -464,14 +479,19 @@ def _read(path: Path) -> Joined:
     return Joined.model_validate_json(path.read_bytes())
 
 
-def _write(path: Path, joined: Joined) -> None:
+def _write(path: Path, content: Joined | About) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    files.write(path, joined.model_dump_json(indent=1, exclude_none=True) + "\n", 0o644)
+    files.write(path, content.model_dump_json(indent=1, exclude_none=True) + "\n", 0o644)
 
 
 def load_joined(path: Path | None = None) -> Joined:
     """What `join` wrote. Every program reads its settings here, once, at its start."""
     return _read(path or joined_path())
+
+
+def load_about(path: Path | None = None) -> About:
+    """What this robot is, as `join` wrote it: joints, limits in force, drawing, sockets of the sensors."""
+    return About.model_validate_json((path or about_path()).read_bytes())
 
 
 def mistakes(joined: Joined) -> list[Mistake]:
@@ -521,6 +541,7 @@ __all__ = [
     "OwnerFile",
     "Speed",
     "Tilt",
+    "about_path",
     "battery_warning",
     "calibration_path",
     "calibration_text",
@@ -534,6 +555,7 @@ __all__ = [
     "joined_path",
     "last_good_path",
     "lie_down_after",
+    "load_about",
     "load_board",
     "load_calibration",
     "load_joined",
@@ -541,6 +563,7 @@ __all__ = [
     "next_chimes",
     "owner_path",
     "page_path",
+    "publish",
     "store_battery_warning",
     "store_calibration",
     "store_chime",

@@ -84,7 +84,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
   - Pictures and scans go straight from camera and lidar to who needs them.
   - The web server serves many connections at once, a simple program waits for each step: the core of the library must do both.
   - Decide with it whether Python programs on another computer stay.
-  - Done: the library holds what it shares with our programs, messages, codes, lines over sockets and clock, in `wire/` and `codes.py`, and what joins the wishes of several programs into one, `moving.py`, used by ROS. Its tests do not know its inside. Next: one connection for all, in `wire/`.
+  - Done: the library holds what it shares with our programs, messages, codes, lines over sockets and clock, in `wire/` and `codes.py`, and what joins the wishes of several programs into one, `moving.py`, used by ROS. Its tests do not know its inside. ROS bridge, servo check, web server and recorder share one connection to the safety program, `wire/connection.py`. Programs have a kind and places of their own on the socket of the bridge, and `about.json` says what the robot is without the web server. Next: the library itself uses them, in place of the web server.
   - `tools/move_into_library.py` goes when no branch from before the move is open any more.
 - Whether a walking plan is allowed: the walking program could ask the safety program instead of keeping its own copy of the rule. Measure first how long the question takes. The safety program goes on checking every plan itself.
 - Which warnings are serious: one table for page and ROS. Written, not tested, on the branch `one-source-later`.

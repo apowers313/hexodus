@@ -344,6 +344,19 @@ def test_joined_file_is_as_documented() -> None:
     assert not stat.S_IMODE(settings.joined_path().stat().st_mode) & 0o002
 
 
+def test_what_this_robot_is_stands_in_a_file_for_all() -> None:
+    joined, about = settings.join_and_store(), settings.load_about()
+    assert about.urdf == settings.description(joined).urdf
+    assert {j.name: j.limits for j in about.robot.joints} == {name: j.limits for name, j in joined.joint.items()}
+    assert about.robot.max_speed and about.robot.max_speed[0] == 0.12  # the owner's
+    assert about.sockets == {"scan": "lidar.sock", "camera": "camera.sock"}
+    assert stat.S_IMODE(settings.about_path().stat().st_mode) == 0o644
+    settings.owner_path().write_text('robot = "small"\npower = 3', encoding="utf-8")
+    settings.last_good_path().unlink()
+    assert settings.join_and_store().refused
+    assert len(settings.load_about().robot.joints) == len(settings.load_joined().joint) != len(about.robot.joints)
+
+
 def test_rows_for_the_page() -> None:
     settings.calibration_path().write_text(CALIBRATION.replace("lf_hip", "rf_hip"), encoding="utf-8")
     rows = {row.path: row for row in reference.rows(settings.join())}

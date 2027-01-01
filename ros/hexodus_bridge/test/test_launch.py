@@ -30,7 +30,7 @@ run, words = {run!r}, sys.argv[1:]
 with open({log!r}, "a") as log:
     print(json.dumps(words), file=log)
 if words[-1].startswith("cat "):
-    sys.stdout.write(open(run + "/settings/settings.json").read())
+    sys.stdout.write(open(words[-1].removeprefix("cat ").replace("/run/rospider", run)).read())
     sys.exit()
 
 def copy(a, b):

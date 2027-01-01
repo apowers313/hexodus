@@ -69,9 +69,8 @@ from hexodus.wire.messages.guard import (
 from hexodus_bridge import convert
 from hexodus_bridge.sensors import Stream, Topic, heard
 from rospider_os import __version__, paths, settings
+from rospider_os.messages.about import About
 from rospider_os.meters import Reader as MeterReader
-from rospider_os.robotfile import load_robot
-from rospider_os.settings.model import Joined
 
 TOO_OLD = 0.5  # seconds: a command with an older time stamp is dropped
 # For cmd_vel it is less. Until FRESH there must be time left for some rounds, or it would be obeyed now and then.
@@ -103,16 +102,16 @@ def reliable(depth: int, *, kept: bool = False) -> QoSProfile:
 
 
 class Bridge:
-    def __init__(self, joined: Joined, loop: asyncio.AbstractEventLoop) -> None:
+    def __init__(self, model: str, about: About, loop: asyncio.AbstractEventLoop) -> None:
         self.node = Node("hexodus_bridge")
         self._loop = loop
         self.node.declare_parameter("gait", "")  # of cmd_vel; empty: the robot chooses
         self._prefix = str(self.node.declare_parameter("frame_prefix", "").value)
-        self._robot = settings.description(joined)
-        self._file = load_robot(joined.owner.robot)
-        self._names = list(self._robot.joints)
-        self._battery = self._file.power[joined.owner.power].battery
-        self._driver = Driver(self._robot.joints, self._hint)
+        self._model, self._robot, self._sockets = model, about.robot, about.sockets
+        self._joint = {joint.name: joint for joint in about.robot.joints}
+        self._gaits = {gait.name: gait.max_speed for gait in about.robot.gaits}
+        self._names = list(self._joint)
+        self._driver = Driver(self._names, self._hint)
         self._clock = convert.WallClock()
         self._walked = convert.Walked()
         self._meters = MeterReader(None)
@@ -124,7 +123,7 @@ class Bridge:
         self._shown: object = None
         self._playing: dict[bytes, Movement | Walk] = {}  # by goal, so that a late cancel does not end a newer goal
         self._due = {"control_state": 0.0, "battery": 0.0, "diagnostics": 0.0}
-        self._imu_frame = "imu_link" if '"imu_link"' in self._robot.urdf else "base_link"
+        self._imu_frame = "imu_link" if '"imu_link"' in about.urdf else "base_link"
         self._publishers_and_inputs()
         self._services_and_actions()
         self._streams = self._sensor_topics()
@@ -175,12 +174,12 @@ class Bridge:
         )
         self._trigger("stop", None, "Stopping. The stop is latched until a person clears it.")
 
-        joints = self._robot.joints
+        joints = self._joint
         self._limb = [name for name, joint in joints.items() if joint.direct and not joint.opening]
         self._gripper = next((name for name, joint in joints.items() if joint.direct and joint.opening), None)
-        if "walk" in self._file.actions():
+        if "walk" in self._robot.actions:
             self._action(WalkAction, "walk", self._walk)
-        can_move = "joints" in self._file.actions()
+        can_move = "joints" in self._robot.actions
         if can_move and self._limb:
             self._action(FollowJointTrajectory, f"{LIMB}/follow_joint_trajectory", self._follow)
         if can_move and self._gripper:
@@ -223,8 +222,8 @@ class Bridge:
 
     def _sensor_topics(self) -> list[Stream]:
         make, streams = self.node.create_publisher, list[Stream]()
-        for sensor in self._file.sensor:
-            path, name = paths.sensor_socket(sensor.socket), sensor.name
+        for sensor in self._robot.sensors:
+            path, name = paths.sensor_socket(self._sockets[sensor.name]), sensor.name
             topics, jpeg = list[Topic](), list[Topic]()
             for kind in sensor.kinds:
                 if kind == "scan":
@@ -325,7 +324,7 @@ class Bridge:
             self._send(self._joy, convert.joy(state), pad.taken, "")
         if self._due_now("battery", 1.0):
             at = state.now if state.battery.taken is None else state.battery.taken
-            self._send(self._battery_state, convert.battery(state, self._battery), at, "")
+            self._send(self._battery_state, convert.battery(state, self._robot.battery is not None), at, "")
         self._show_control(state)
 
     async def _diagnose(self) -> None:
@@ -415,8 +414,8 @@ class Bridge:
                 f"The robot runs version {hello.release} and this bridge is version {__version__}. "
                 "Both must be the same: start the bridge of that version."
             )
-        if hello.robot != self._file.name or hello.joints != self._names:
-            raise WrongRobot(f"The settings are those of {self._file.name}, but the robot is {hello.robot}.")
+        if hello.robot != self._model or hello.joints != self._names:
+            raise WrongRobot(f"The settings are those of {self._model}, but the robot is {hello.robot}.")
         self._driver.client = hello.client
         self._walked.restart()
         self.node.get_logger().info(f"Connected to {hello.robot}, version {hello.release}.")
@@ -523,8 +522,8 @@ class Bridge:
 
     def _gait(self, name: str) -> str | None:
         """Empty: the robot chooses. Raises ValueError for one that it has not."""
-        if name and name not in self._robot.gaits:
-            has = f"It has {', '.join(self._robot.gaits)}" if self._robot.gaits else "It has none to choose from"
+        if name and name not in self._gaits:
+            has = f"It has {', '.join(self._gaits)}" if self._gaits else "It has none to choose from"
             raise ValueError(f'This robot has no gait "{name}". {has}')
         return name or None
 
@@ -566,7 +565,7 @@ class Bridge:
         ends = {"meters": asked.meters or None, "radians": asked.radians or None, "steps": asked.steps or None}
         try:
             gait = self._gait(asked.gait)
-            unit, amount = walk_end(velocity, ends, self._robot.gaits[gait] if gait else self._robot.max_speed)
+            unit, amount = walk_end(velocity, ends, self._gaits[gait] if gait else self._robot.max_speed)
         except OutOfLimits as error:
             result.error_string = f"outside_limits: {error}"
             return Outcome("bad_goal"), result
@@ -640,7 +639,7 @@ class Bridge:
         if missing := [n for n in names if n not in start]:
             raise NotAPath(invalid, f"It is not known where these joints are: {', '.join(missing)}")
         try:
-            return JointPath(points, start, self._robot.joints)
+            return JointPath(points, start, self._joint)
         except OutOfLimits as error:
             raise NotAPath(invalid, f"outside_limits: {error}") from None
         except (Refused, ValueError) as error:
@@ -671,7 +670,7 @@ class Bridge:
     async def _grip(self, goal: Any) -> tuple[Outcome, ParallelGripperCommand.Result]:
         name, result = self._gripper, ParallelGripperCommand.Result()
         assert name
-        joint, command = self._robot.joints[name], goal.request.command
+        joint, command = self._joint[name], goal.request.command
         assert joint.opening
         try:
             if len(command.position) != 1 or list(command.name) not in ([], [name]):
@@ -679,7 +678,7 @@ class Bridge:
             target, start = command.position[0], self._driver.commanded()
             slowly = command.velocity and 0 < command.velocity[0] < joint.speed
             speed = command.velocity[0] if slowly else joint.speed
-            needed = shortest({name: target}, start, self._robot.joints) if name in start else 0.0
+            needed = shortest({name: target}, start, self._joint) if name in start else 0.0
             # Long enough that another angle goes first: motion takes the same one again for no order
             path = self._path([(max(needed * joint.speed / speed, 2 * WITHIN), {name: target})], [name])
         except NotAPath as error:
@@ -719,9 +718,9 @@ class Bridge:
         return outcome, result
 
 
-async def _serve(joined: Joined) -> None:
+async def _serve(model: str, about: About) -> None:
     loop = asyncio.get_running_loop()
-    bridge = Bridge(joined, loop)
+    bridge = Bridge(model, about, loop)
     executor = EventsExecutor()
     executor.add_node(bridge.node)
     thread = threading.Thread(target=executor.spin, name="ros")
@@ -750,7 +749,7 @@ def main() -> None:
         return
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     try:
-        asyncio.run(_serve(joined))
+        asyncio.run(_serve(joined.owner.robot, settings.load_about()))
     except* WrongRobot as group:
         sys.exit(f"hexodus_bridge: {group.exceptions[0]}")
     except* asyncio.CancelledError:

@@ -114,6 +114,8 @@ async def test_state_and_robot(robot: Robot) -> None:
     assert [j.name for j in info.joints] == robot.guard.joints and "walk" in info.actions
     assert {s.name for s in info.sensors} == {"scan", "camera"}
     urdf = await program.get("robot/urdf")
+    about = json.loads(settings.about_path().read_text(encoding="utf-8"))
+    assert (await program.get("robot")).json() == about["robot"] and urdf.text == about["urdf"]
     assert urdf.text.startswith("<") and "xml" in urdf.headers["content-type"]
     model = await program.get("robot/model")
     assert model.headers["content-encoding"] == "gzip" and len({p.get("servo") for p in model.json()["parts"]}) == 25
