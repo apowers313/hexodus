@@ -10,6 +10,8 @@ Settings must be proper, checked and explained. No way may lead round a limit.
 
 One Pydantic model. Layers: defaults, board, robot, calibration, owner, secrets apart. TOML, because Python reads it without a further package. Limits are checked twice, by Python and by the guard, against values built into the release. The file is read at start. One with a mistake is refused as a whole, the last good settings stay in use, and the robot does not move until it is corrected: it may hold a tightened limit.
 
+The range of a joint that the robot stores by itself only gets tighter too ([record 28](0028-the-robot-measures-its-joints-and-stores-what-two-ends-prove.md)). A zero point is no limit: it moves what an angle means, by one tooth at most for a knee and by 0.02 rad for the rest.
+
 ## Rejected
 
 | Alternative | Why not |

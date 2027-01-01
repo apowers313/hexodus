@@ -28,3 +28,4 @@ Each file states one decision, what was rejected, and when to look at it again. 
 - [24. The power switch is the ordinary way to switch the robot off](0024-the-power-switch-is-the-way-off.md)
 - [25. GitHub signs the releases, and the robot compares the number of the repository](0025-releases-signed-by-github.md)
 - [26. The project is called Hexodus](0026-the-name-hexodus.md)
+- [28. The robot measures its joints at their own ends, and stores what two ends prove](0028-the-robot-measures-its-joints-and-stores-what-two-ends-prove.md)

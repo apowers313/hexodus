@@ -5,17 +5,17 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 ## Before the robot walks on the floor
 
 - Walk faster than 0.15 m/s. First measure on a robot, on the stand: how fast a leg servo turns at 10 V, and how far each hip turns before parts or cables touch. With 4.4 rad/s and 0.75 rad about 0.20 m/s is possible (calculated, [ARCHITECTURE.md](../ARCHITECTURE.md) 11.5). Then change `speed`, `limits` and `max_speed` in the robot file and the time in the air in the gait, and try it on the floor in small steps with the owner's `limits.walk_speed`.
-- Try **Check servos** on the real robot, in this order, one hand at the power switch. Go on only when a step went well, and note the times.
-  1. In the simulator with the same release, once.
-  2. Lay some legs and the arm out of place by hand, motors off, then start the check: it must raise and fold the arm and draw in the legs by itself, no faster than when it lies down.
-     Then the arm alone: start again, and press "End check" when the page says "Standing up". Watch how near the arm comes to lidar and body, and the temperature of the turntable.
-  3. The same, and press Stop while the arm is upright: it must stay up, and fold when the robot lies down.
-  4. One leg: press "End check" when the page says "Left middle leg". Do the other five feet stay where they are? Does the foot find the floor without tipping the body?
-  5. The same, and lift the robot by hand while a leg is in the air. It must stop.
-  6. All of it, twice. Compare what both say, and set the thresholds in `src/rospider_os/selfcheck/check.py`: rest short of the target, voltage, tilt.
-  7. Hold one joint of the arm by hand while it turns. It must name that joint.
-  8. Only then a planted fault: one knee horn moved by one tooth.
-- Push the elbow of the limp robot out of its range by hand and turn on the motors. The arm may move by itself for a moment, to the limit stored in the servo; no Stop may follow. The page should say so at **Turn on motors**: "The arm may move a little."
+- Try **Check servos** on the real robot, in this order, on a firm floor with 40 cm free, one hand at the power switch. Go on only when a step went well. No motor has pushed a knee or a hip against its own metal yet, and nobody knows how hard a servo then presses. Steps 2 to 5 run from a terminal and store nothing: `python -m rospider_os.selfcheck --joints NAMES --touches N --past DEGREES`, with the settings and the account of the web program ([ARCHITECTURE.md](../ARCHITECTURE.md) 10.5).
+  1. Motors off: push the elbow and one leg out of their range by hand. Turn on the motors, then stand up. The arm may move by itself for a moment, to the limit stored in its servo, and the page should say so at **Turn on motors**: "The arm may move a little." No Stop may follow.
+  2. The arm: `--joints limb_yaw,limb_shoulder,limb_elbow,limb_wrist,limb_roll,gripper`. Watch lidar, body and floor: by the drawing 13 to 54 mm stay free. Backward the shoulder comes near the top plate; there the robot may refuse to go on, which is no fault.
+  3. One knee, one touch, its target at most 3 degrees past the drawn end: `--joints lf_lower --touches 1 --past 3`. Watch voltage (it dips with the current) and temperature on the page. Does the plastic give? Do the other five feet stay where they are?
+  4. The same knee with three touches, `--past 20`. They must agree within 1 degree.
+  5. One front hip: `--joints lf_hip --touches 1 --past 3`, then three touches. By the drawing the leg stays about 12 mm from the lidar.
+  6. All of it, on the page. Before that, once: press Stop while a knee is at its end, and lift the robot while a leg is in the air; it must stop and hold.
+  7. All of it again. The ends of both checks must agree within 1 degree, and the second may set nothing. Set the thresholds in `src/rospider_os/selfcheck/check.py` from what both say: rest short of the target, voltage, tilt, and the times.
+  8. Walk 0.5 m, and measure with the lidar whether the drift to the left and the short way got smaller.
+  9. Only then a planted fault: one knee horn moved by one tooth. Then **Undo**.
+  - After a good run: delete `tests/robot/joint_ends.py` with its test and its part in `docs/how-to/repair.md`. The check does the same.
 - Find the zero point of the arm's joints by itself, which the check cannot: the depth camera sees the floor (gives the sum of shoulder, elbow and wrist), or the body tilts a little while the outstretched arm turns (turntable).
 - Stand up and walk on the stand on battery under full load, and log the input voltage of the computer (trial 13 in [ARCHITECTURE.md](../ARCHITECTURE.md)).
 - Try what the servos do just after power-on, and how firmly the gripper has to press (trial 3).
@@ -30,10 +30,11 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## To measure on the robot
 
+- Whether hips and upper legs can be measured well enough to store what their ends say: two checks on two floors must agree within 1 degree. And whether the free way of the check may be faster than 20 degrees a second: nobody has measured how far a free joint is behind at 40. An upper leg that sits off by less than a whole tooth is not named by the check.
 - Joints pushed by hand while the robot stands on the floor: that a leg gives way without a stop after about 2.4 s, that the robot stays up on the other five, and that the foot steps back without catching when the next walk begins. Then a short knock against a leg while it walks: nothing may stop. Tried only in the simulator.
 - The simulated servo wire is about twice as fast as the real one: while walking, a leg position was 0.48 to 0.58 s old on the robot, and 0.2 s in the simulator. Set the times of the simulated wire from the recordings, then find out whether anything needs the 0.25 s that `tests/board/check.py` asks for. Until then that check fails on the robot while it walks, and rightly.
 - How far each leg servo stands from its target on the floor, also after an hour of standing and with a low battery. Up to `blocked_at`, 0.087 rad, arming keeps the target; 0.070 was the most seen. Look on the **Legs** screen before a Stop, and again after **Clear stop** and arming: no target may have moved.
-- One joint led to its own metal (`touch`), on the stand first: how hard a knee presses when its target is 6 degrees past the metal, whether the plastic gives, and whether the joint really rests within a degree after a Stop. Then on the floor with the foot 18 cm up: does the robot lie down and stand up from there without tipping? Leg positions were up to 0.58 s old on the real wire, so the joint may be slower than the 10 degrees a second. Tried only in the simulator.
+- One joint led to its own metal (`touch`), in the order given above for **Check servos**: how hard a knee presses when its target is 6 degrees past the metal, whether the plastic gives, and whether the joint really rests within a degree after a Stop. And with the foot 18 cm up: does the robot lie down and stand up from there without tipping? Leg positions were up to 0.58 s old on the real wire, so the joint may be slower than the 10 degrees a second. Tried only in the simulator.
 - Whether a restarted safety program finishes a step on the floor, with a foot in the air: end `rospider-guard` hard while the robot walks. Tried only in the simulator. Restarted while the robot stands, it knows no targets: then the next arming takes the joints where they are, and the body sinks once by what the servos give way. Measure whether that is worth keeping the targets.
 - Whether every leg goes back to its target after button K2 was held for a moment, on the stand. A joint that K2 left less than `blocked_at` from its target gets that target again only while another one is farther away; arming keeps it as it is.
 - How long the camera needs from the exposure to the picture in the computer: a running clock in the picture. Until it is subtracted in `camera/sources/aurora930/adapter.cpp`, `taken` of a picture is the time of its arrival.

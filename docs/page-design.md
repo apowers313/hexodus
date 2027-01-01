@@ -120,7 +120,7 @@ during all of them.
 | Access | A fresh robot serves one locked screen, which takes the first password with the code on the robot's display. Without any network it opens a Wi-Fi of its own, and there one plain page takes password and home Wi-Fi. A setup file on the card can do the same. The page is one HTTPS port with a certificate the robot made; the browser warns until the owner installs it. Plain HTTP is not offered anywhere else. One password, no user names, no roles. A browser stays signed in for 90 days after its last use. Changing the password signs out all others; forgotten, it is set again with the setup file | Sections 9.12 to 9.14 |
 | Settings | One file that the owner edits, read at start. A file with a mistake is refused, the last good settings stay in use, the robot does not move until it is corrected, and the page names the line. Limits can only be made tighter than the robot's own file, and no limit is changed by a web request | Limits are shown read-only, with where they are set; a mistake in the file is a Caution with its line |
 | System check, logs, updates | The robot checks itself at every start and when the page asks. The page can fetch the logs, install a newer signed release, go back to the one before, restart the robot's programs, and shut the computer down; the last four only while every motor is off, or the servo supply is off | Sections 9.2 and 9.12 |
-| Joint ranges | Built into the release. Nobody sets a joint by hand | The page offers no calibration of joints |
+| Joint ranges | Built into the release. Nobody sets a joint by hand | The page offers no calibration of joints. What **Check servos** sets by itself it shows, with **Undo** |
 | The robot's own devices | Buzzer: sound before motion that no page commanded. Display: state and address | The address the owner types; section 3.2 asks for more |
 | Lidar | Blind from 120 to 240 degrees, behind the robot. The robot does not see table edges, stairs or low things | The lidar picture shows the blind spot and says what it can't see |
 | Servo supply | A board fed from USB alone is reported as "servo supply off", not as an empty battery | "Servo power off", a state of its own |
@@ -1238,6 +1238,7 @@ PASSWORD AND ACCESS
   together, because the foot that feels for the floor tries them all. A failed one says below what was found and what to do. Before
   the start it says what will move; while it runs, one line: "Now: Elbow. About 2.5 minutes left." No progress bar: it told nothing
   (the owner, on the first real robot). Voltage and the height of the feet are compared at the end, so a servo that passed can still fail then.
+  A servo that passed says how far it turns. What the robot set by itself stands above the list, and **Undo** takes it back.
   Before the start it also says that this page must stay in front. Behind another tab the robot pauses, "Now: Paused until this page is
   in front again", and goes on when the page is back within a minute.
 
