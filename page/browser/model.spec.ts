@@ -49,7 +49,7 @@ async function spot(page: Page, robot: FakeRobot, servo: string): Promise<[numbe
   const part = model.parts.find((p) => p.servo === servo);
   const middle = part && seenAt(eye, wide, part.at);
   if (!middle) throw new Error(`${servo} is not drawn`);
-  // the nearest to its middle. Few places: the robot of the test waits meanwhile
+  // the nearest to its middle. Few places, for speed
   const steps = Array.from({ length: 21 }, (_, i) => (i - 10) / 100).sort((a, b) => Math.abs(a) - Math.abs(b));
   const near = steps.flatMap((x) => steps.map((y) => [middle[0] + x, middle[1] + y] as const));
   const seen = near.filter((at) => [-0.01, 0, 0.01].every((d) => partAt(model, eye, wide, [at[0] + d, at[1] + d])?.servo === servo));

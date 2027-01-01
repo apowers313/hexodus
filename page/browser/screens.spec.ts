@@ -487,7 +487,7 @@ test('an old address leads to the screen that took its place', async ({ page, op
 test('Media stands at the top level of the menu, and no screen Camera is left', async ({ page, open }) => {
   await open('/media', 'media');
   const entries = page.getByRole('navigation', { name: 'Screens' }).getByRole('button');
-  await expect(entries).toHaveText(['Home', 'Servos', 'Media', 'Lidar', 'Sensors', 'Logs', 'Settings']);
+  await expect(entries).toHaveText(['Home', 'Servos', 'Media', 'Lidar', 'Sensors', 'Logs', /^Settings/]); // where an update is there, it says so
   const left = await entries.locator('span').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().left));
   expect(new Set(left).size).toBe(1);
   await expect(page.getByRole('tab')).toHaveCount(0);
