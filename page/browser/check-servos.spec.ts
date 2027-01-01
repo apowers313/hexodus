@@ -1,46 +1,39 @@
 import type { Page } from '@playwright/test';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, hide, hold, test } from './setup.ts';
+import { expect, glass, hide, hold, holdMouse, middle, tap, test } from './setup.ts';
 
-/** What stands beside each servo, by its number and short name, in the order of the page. */
-const words = (page: Page) =>
-  page
-    .locator('.servos li')
-    .evaluateAll((all) => all.map((li) => [...li.querySelectorAll('span')].map((s) => s.textContent.trim())));
+const rows = (page: Page) => page.locator('.two24 tbody tr');
+const names = (page: Page) => page.locator('.two24 tbody th').allTextContents();
 test('checks the servos: every one stands there from the start, with one of four words that changes live', async ({
   page,
   open,
   server,
 }) => {
-  const noFaults = async () =>
-    expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
-  await open('/settings/servos', 'lying');
-  await expect(page.getByRole('heading', { name: 'Check servos' })).toBeVisible();
-  await expect(page.getByText('40 cm free around and above it')).toBeVisible();
-  await expect(page.getByText('It takes about 3.5 minutes.')).toBeVisible();
-  await expect(page.getByText('Keep this page in front and watch the robot')).toBeVisible();
-  await expect(page.locator('.servos li')).toHaveCount(24);
-  expect(new Set((await words(page)).map(([, word]) => word))).toEqual(new Set(['Not checked']));
-  await expect(page.locator('.servos h2')).toHaveText([
-    'Left front leg', 'Left middle leg', 'Left rear leg', 'Right front leg', 'Right middle leg', 'Right rear leg', 'Arm',
-  ]); // prettier-ignore
-  await expect(page.getByText('Last check')).toHaveCount(0);
+  const noFaults = () => expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  const box = page.getByRole('region', { name: 'Check servos' });
+  await open('/settings/maintenance', 'lying');
+  await expect(box).toContainText('40 cm free around and above it');
+  await expect(box).toContainText('About 14 min.');
+  await expect(box).toContainText('Keep this tab in front and watch the robot');
+  await expect(rows(page)).toHaveCount(24);
+  await expect(rows(page).filter({ hasText: 'Not checked' })).toHaveCount(24);
+  await expect(box).toContainText('Last check-');
   await noFaults();
-  const before = (await words(page)).map(([name]) => name);
+  const before = await names(page);
 
   await hold(page, 'Hold to start');
-  await expect(page.getByRole('heading', { name: 'Checking servos' })).toBeVisible();
-  await expect(page.getByText('Now: Base turn. About 3 minutes left.')).toBeVisible();
+  await expect(box).toContainText('Last checkRunning');
+  await expect(page.getByText('Now: Base turn. About 13.5 min left.')).toBeVisible();
   await expect(page.locator('#stop')).toBeVisible();
-  await expect(page.locator('.servos .in_progress')).toHaveText(/Base turn\s*In progress/);
-  await expect(page.locator('.servos .not_checked')).toHaveCount(23);
+  await expect(rows(page).filter({ hasText: 'In progress' })).toHaveText(/Base turn\s*In progress/);
+  await expect(rows(page).filter({ hasText: 'Not checked' })).toHaveCount(23);
   await expect(page.locator('progress')).toHaveCount(0);
   const text = 'It does not answer. Check the plugs of its cable and of the servo before it.';
   const servos = server.servos({ limb_yaw: 'good', limb_shoulder: 'attention', limb_elbow: 'in_progress' }, text);
   server.selfCheck = { ...server.selfCheck, doing: 'Elbow', left: 160, servos };
-  await expect(page.locator('.servos .good')).toHaveText(/Base turn\s*Passed/);
-  await expect(page.locator('.servos .attention')).toHaveText(/Shoulder\s*Failed\s*It does not answer/);
-  await expect(page.locator('.servos .in_progress')).toHaveText(/Elbow\s*In progress/);
+  await expect(rows(page).filter({ hasText: 'Passed' })).toHaveText(/Base turn\s*Passed/);
+  await expect(rows(page).filter({ hasText: 'Failed' })).toHaveText(/Shoulder\s*Failed\s*It does not answer/);
+  await expect(rows(page).filter({ hasText: 'In progress' })).toHaveText(/Elbow\s*In progress/);
   await noFaults();
 
   const all = Object.fromEntries(server.robot.info.joints.map((j) => [j.name, 'good' as const]));
@@ -48,50 +41,122 @@ test('checks the servos: every one stands there from the start, with one of four
     ...server.selfCheck, running: false, doing: '', left: 0, time: '2026-12-31T10:00:00Z',
     servos: server.servos({ ...all, limb_shoulder: 'attention' }, text),
   }; // prettier-ignore
-  await expect(page.getByText('1 failed, 23 passed')).toBeVisible();
-  await expect(page.locator('.servos .attention')).toContainText('It does not answer');
-  await expect(page.getByText('The robot cannot feel whether a hip')).toBeVisible();
-  expect((await words(page)).map(([name]) => name)).toEqual(before); // each at its place
+  await expect(box).toContainText('Passed23Failed1Not checked0');
+  await expect(rows(page).filter({ hasText: 'Failed' })).toContainText('It does not answer');
+  await expect(page.getByText("The robot can't tell if a hip")).toBeVisible();
+  expect(await names(page)).toEqual(before); // each at its place
   await noFaults();
 });
 test('says what the robot set by itself, and takes it back', async ({ page, open, server }) => {
-  const servos = server.servos({ lm_lower: 'good' }, 'Turns from -85 to 116 degrees. Set by itself: 7 degrees.');
+  const servos = server.servos(
+    { lm_lower: 'good', lf_lower: 'good' },
+    'Turns from -85 to 116 degrees; the drawing ends it at -87 and 118. Set by itself: 7 degrees.',
+  );
   const note = 'Set by itself: Left middle knee, 7 degrees.';
+  servos.forEach((s) => s.reached && (s.reached = { low: -1.484, high: 2.025 }));
   server.selfCheck = { ...server.selfCheck, servos, notes: [note], can_undo: true };
-  await open('/settings/servos', 'lying');
+  await open('/settings/maintenance', 'lying');
   await expect(page.getByText(note)).toBeVisible();
-  await expect(page.locator('.servos .good')).toContainText('Turns from -85 to 116 degrees.');
-  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
-  await hold(page, 'Hold to undo');
+  const row = rows(page).filter({ hasText: 'Left middle knee' });
+  await expect(row.getByRole('cell')).toHaveText(['PassedSet by itself: 7 degrees.', '-85 to 116']); // each fact once
+  await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  await page.getByRole('button', { name: 'Undo...' }).click();
+  await expect(page.getByRole('dialog')).toContainText('The programs restart.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Undo' }).click({ delay: 600 });
   await expect(page.getByText('What the robot had set by itself is undone.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Hold to undo' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo...' })).toHaveCount(0);
+});
+test('undoes nothing while the motors are on, and says why', async ({ page, open, server }) => {
+  server.selfCheck = { ...server.selfCheck, servos: server.servos(), can_undo: true };
+  await open('/settings/maintenance', 'standing');
+  const undo = page.getByRole('button', { name: 'Undo...' });
+  await expect(undo).toHaveAttribute('aria-disabled', 'true');
+  await undo.click({ force: true });
+  await expect(page.locator('.toast')).toHaveText('Lie down and turn off the motors first');
+  expect(server.selfCheck.can_undo).toBe(true);
 });
 test('says at a servo that was exchanged why it is not checked', async ({ page, open, server }) => {
   const text = 'It was exchanged since then. Check the servos again.';
-  server.selfCheck = { ...server.selfCheck, servos: server.servos({ lm_lower: 'not_checked' }, text) };
-  await open('/settings/servos', 'lying');
-  await expect(page.locator('.servos .not_checked')).toHaveCount(24);
-  await expect(page.locator('.servos .not_checked p')).toHaveText([text]); // the others have nothing more to say
-  expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  const servos = server.servos({ lm_lower: 'not_checked' }, text);
+  server.selfCheck = { ...server.selfCheck, servos };
+  await open('/settings/maintenance', 'lying');
+  await expect(rows(page).filter({ hasText: 'Not checked' })).toHaveCount(24);
+  // the others have nothing more to say
+  await expect(rows(page).filter({ hasText: text })).toHaveText(/^Left middle kneeNot checked\s*It was exchanged/);
+  await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+});
+test('says that it rests, and that it waits for this tab', async ({ page, open, server }) => {
+  const running = { ...server.selfCheck, servos: server.servos(), running: true };
+  server.selfCheck = { ...running, doing: 'Letting the servos cool down', left: 400 };
+  await open('/settings/maintenance', 'lying');
+  await expect(page.getByText('Now: Letting the servos cool down. About 6.5 min left.')).toBeVisible();
+  server.selfCheck = { ...running, doing: 'Paused until this tab is in front again', left: 400 };
+  await expect(page.getByText('Now: Paused until this tab is in front again. About 6.5 min left.')).toBeVisible();
 });
 test('ends the check, and offers one while the robot stands', async ({ page, open, server }) => {
-  await open('/settings/servos', 'lying');
+  await open('/settings/maintenance', 'lying');
   await hold(page, 'Hold to start');
-  await page.getByRole('button', { name: 'End check and lie down' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByText('You ended the check.')).toBeVisible();
   expect(server.selfCheck.running).toBe(false);
-  await open('/settings/servos', 'standing');
-  await expect(page.getByText('If the robot stands, it lies down first.')).toBeVisible();
+  await open('/settings/maintenance', 'standing');
+  await expect(page.getByText('If it stands, it lies down first.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hold to start' })).toBeVisible();
 });
+test('a hold acts after a second, not before; it goes on when the button moves away under a still hand, and ends when the hand slides off', async ({
+  page,
+  open,
+  server,
+}) => {
+  await open('/settings/maintenance', 'lying');
+  await tap(page.getByRole('button', { name: 'Hold to start' }), 100);
+  await page.waitForTimeout(1200);
+  await holdMouse(page, 'Hold to start');
+  await page.mouse.move(5, 300);
+  await page.waitForTimeout(1300);
+  await page.mouse.up();
+  expect(server.selfCheck.running).toBe(false);
+  await holdMouse(page, 'Hold to start');
+  await page.waitForTimeout(200);
+  await page.locator('.hold').evaluate((el) => (el.style.marginTop = '90px'));
+  await expect.poll(() => server.selfCheck.running).toBe(true);
+  await page.mouse.up();
+});
+test.describe('with a finger', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'the test tool puts no finger on the other browsers');
+  test.use({ hasTouch: true });
+  test('a hold ends when the finger slides off, and acts when it stays', async ({ page, open, server }) => {
+    await open('/settings/maintenance', 'lying');
+    const finger = await glass(page);
+    const [x, y] = await middle(page, 'Hold to start');
+    await finger.down(1, [x, y]);
+    await expect(page.locator('.hold')).toHaveClass(/holding/);
+    await finger.move(1, [x, y - 60]);
+    await expect(page.locator('.hold')).not.toHaveClass(/holding/);
+    await page.waitForTimeout(1300);
+    expect(server.selfCheck.running).toBe(false);
+    await finger.lift(1);
+    await finger.down(1, [x, y]);
+    await finger.move(1, [x + 6, y + 2]);
+    await expect.poll(() => server.selfCheck.running).toBe(true);
+    await finger.lift(1);
+  });
+});
+test('while the robot is stopped the button stays, dimmed, and says why', async ({ page, open, server }) => {
+  await open('/settings/maintenance', 'stopped');
+  await expect(page.getByRole('button', { name: 'Hold to start' })).toHaveAttribute('aria-disabled', 'true');
+  await hold(page, 'Hold to start');
+  await expect(page.locator('.toast')).toHaveText('Clear the stop first');
+  expect(server.selfCheck.running).toBe(false);
+});
 test('a hidden page does not count as somebody who watches the check', async ({ page, open, server }) => {
-  await open('/settings/servos', 'lying');
+  await open('/settings/maintenance', 'lying');
   let asked = 0;
   page.on('request', (r) => {
     if (r.method() === 'GET' && r.url().endsWith('/self-check')) asked++;
   });
   await hold(page, 'Hold to start');
-  await expect(page.getByText('keep this page in front')).toBeVisible();
+  await expect(page.getByText('Keep hands away and keep this tab in front.')).toBeVisible();
   await expect.poll(() => asked).toBeGreaterThan(2);
   await hide(page);
   const before = asked;

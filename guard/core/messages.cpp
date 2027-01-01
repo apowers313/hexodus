@@ -39,6 +39,7 @@ constexpr auto kTypes = std::to_array<std::pair<std::string_view, Type>>({
     {"stop", Type::stop},
     {"show", Type::show},
     {"try_chime", Type::try_chime},
+    {"chime", Type::chime},
     {"lie_down_after", Type::lie_down_after},
     {"lock", Type::lock},
     {"plan", Type::plan},
@@ -376,6 +377,12 @@ Command read(Door door, Type type, Fields& fields) {
         return text.size() <= 18 && std::ranges::all_of(text, [](char c) { return c >= ' ' && c <= '~'; });
       });
       break;
+    case Type::chime: {
+      const std::string name =
+          fields.text("name", [](std::string_view text) { return std::ranges::find(kChimes, text) != kChimes.end(); });
+      command.chime = static_cast<Chime>(std::ranges::find(kChimes, name) - kChimes.begin());
+      [[fallthrough]];
+    }
     case Type::try_chime:
       try {
         command.notes = read_tune(fields.need("notes"));
@@ -384,7 +391,7 @@ Command read(Door door, Type type, Fields& fields) {
       } catch (const json::exception&) {
         throw Wrong("notes");
       }
-      if (command.notes.empty()) throw Wrong("notes");
+      if (command.notes.empty() && command.type == Type::try_chime) throw Wrong("notes");
       break;
     case Type::lie_down_after:
       command.seconds = real(fields.need("seconds"), "seconds");

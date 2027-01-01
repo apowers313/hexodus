@@ -1,7 +1,7 @@
 // The made-up room of the fake robot: what its camera and its lidar see from wherever it stands.
 import jpeg from 'jpeg-js';
 import type { Lens } from '../src/contract/sensors.out.ts';
-import { outward, type Place, type Vec } from '../src/robot/shape.ts';
+import { inward, outward, type Place, type Turn, type Vec } from '../src/robot/shape.ts';
 
 type Box = [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, g: number, b: number];
 type Color = [number, number, number];
@@ -61,6 +61,28 @@ function hit(o: Vec, d: Vec, far: number): [number, number, number] {
   }
   return [t, which, axis];
 }
+/** A box that stands at any angle, in the axes of the room. */
+export interface Thing extends Place {
+  half: Vec;
+  color: Color;
+}
+/** Distance along a ray to a box, and the way out of the side that it meets; undefined where it misses. */
+function hitThing(o: Vec, d: Vec, { at, turn, half }: Thing): [number, Vec] | undefined {
+  // most rays pass far from it, and this runs for every point
+  const [x, y, z] = [at[0] - o[0], at[1] - o[1], at[2] - o[2]];
+  const along = x * d[0] + y * d[1] + z * d[2];
+  if (x * x + y * y + z * z - along * along > half[0] ** 2 + half[1] ** 2 + half[2] ** 2) return undefined;
+  const from = inward({ at, turn }, o);
+  const to = inward({ at: [0, 0, 0], turn }, d);
+  let [near, far, side] = [-Infinity, Infinity, 0 as 0 | 1 | 2];
+  for (const k of [0, 1, 2] as const) {
+    const [a, b] = [(-half[k] - from[k]) / (to[k] || 1e-9), (half[k] - from[k]) / (to[k] || 1e-9)];
+    if (Math.min(a, b) > near) [near, side] = [Math.min(a, b), k];
+    far = Math.min(far, Math.max(a, b));
+  }
+  const s = to[side] > 0 ? -1 : 1;
+  return near > 1e-4 && near < far ? [near, [turn[0][side] * s, turn[1][side] * s, turn[2][side] * s]] : undefined;
+}
 const noise = (n: number) => {
   const s = Math.sin(n * 127.1) * 43758.5453;
   return s - Math.floor(s);
@@ -82,20 +104,36 @@ function intoRoom({ x, y, heading, height }: Stand, v: Vec, asPoint: boolean): V
   return asPoint ? [x - left, y + ahead, height + v[2]] : [-left, ahead, v[2]];
 }
 
+/** The same place on or in the robot, in the axes of the room. */
+export function inRoom(stand: Stand, { at, turn }: Place): Place {
+  const column = (k: 0 | 1 | 2) => intoRoom(stand, [turn[0][k], turn[1][k], turn[2][k]], false);
+  const [x, y, z] = [column(0), column(1), column(2)];
+  return { at: intoRoom(stand, at, true), turn: ([0, 1, 2] as const).map((k): Vec => [x[k], y[k], z[k]]) as Turn };
+}
+
 export const WIDTH = 256;
 export const HEIGHT = 160;
 export const LENS: Lens = { fx: 168.8, fy: 169.2, cx: 127.5, cy: 79.5, distortion: [0, 0, 0, 0, 0] };
 
 /** Color and depth as the camera gives them. */
-export function look(stand: Stand, eye: Place, seed: number): { color: Buffer; depth: Buffer } {
+export function look(...seen: Parameters<typeof draw>): { color: Buffer; depth: Buffer } {
+  const { rgba, depth } = draw(...seen);
+  return {
+    color: jpeg.encode({ data: rgba, width: WIDTH, height: HEIGHT }, 80).data,
+    depth: Buffer.from(depth.buffer),
+  };
+}
+/** `things`: what does not stand still in the room, in its axes. `fine`: so many points for each one of the camera. */
+export function draw(stand: Stand, eye: Place, seed: number, things: Thing[] = [], fine = 1) {
+  const [width, height] = [WIDTH * fine, HEIGHT * fine];
   const from = intoRoom(stand, eye.at, true);
   const axis = (v: Vec) => intoRoom(stand, outward({ at: [0, 0, 0], turn: eye.turn }, v), false);
   const [right, down, ahead] = [axis([1, 0, 0]), axis([0, 1, 0]), axis([0, 0, 1])];
-  const rgba = Buffer.alloc(WIDTH * HEIGHT * 4, 255);
-  const depth = Buffer.alloc(WIDTH * HEIGHT * 2);
-  for (let v = 0; v < HEIGHT; v++)
-    for (let u = 0; u < WIDTH; u++) {
-      const [X, Y] = [(u - LENS.cx) / LENS.fx, (v - LENS.cy) / LENS.fy];
+  const rgba = new Uint8ClampedArray(width * height * 4).fill(255);
+  const depth = new Uint16Array(width * height);
+  for (let v = 0; v < height; v++)
+    for (let u = 0; u < width; u++) {
+      const [X, Y] = [(u / fine - LENS.cx) / LENS.fx, (v / fine - LENS.cy) / LENS.fy];
       const l = 1 / Math.hypot(X, Y, 1);
       const dir: Vec = [
         (right[0] * X + down[0] * Y + ahead[0]) * l,
@@ -105,10 +143,19 @@ export function look(stand: Stand, eye: Place, seed: number): { color: Buffer; d
       let [t, which, side] = hit(from, dir, 30);
       const floor = dir[2] < 0 ? -from[2] / dir[2] : Infinity;
       if (floor < t) [t, which, side] = [floor, -2, 2];
+      let thing: Thing | undefined;
+      let out: Vec = [0, 0, 0];
+      for (const one of things) {
+        const met = hitThing(from, dir, one);
+        if (met && met[0] < t) [t, out, thing, which] = [met[0], met[1], one, 100];
+      }
       const at: Vec = [from[0] + dir[0] * t, from[1] + dir[1] * t, from[2] + dir[2] * t];
       const normal: Vec = [0, 0, 0];
       let color: Color = [0.74, 0.74, 0.74];
-      if (which === -2) {
+      if (thing) {
+        ({ color } = thing);
+        for (const k of [0, 1, 2] as const) normal[k] = out[k];
+      } else if (which === -2) {
         normal[2] = 1;
         const plank = Math.floor(at[0] / 0.115);
         const shade = 0.82 + 0.24 * noise(plank + 31 * Math.floor(at[1] / 1.1 + noise(plank)));
@@ -130,16 +177,13 @@ export function look(stand: Stand, eye: Place, seed: number): { color: Buffer; d
       const bright =
         which === -1 ? 1 : (0.34 + (0.9 * falls) / (1 + 0.22 * far * far)) * corner * (at[1] > 3.5 ? 0.4 : 1);
       const grain = (noise(u * 3.1 + v * 517.7 + seed) - 0.5) * 6;
-      const o = (v * WIDTH + u) * 4;
+      const o = (v * width + u) * 4;
       for (let i = 0; i < 3; i++)
         rgba[o + i] = Math.max(0, Math.min(255, 255 * Math.sqrt(Math.min(1, (color[i] ?? 0) * bright * 1.25)) + grain));
       const mm = t * l * 1000;
-      depth.writeUInt16LE(
-        mm > 200 && mm < 8000 && noise(u * 1.7 + v * 91 + seed) > 0.02 ? Math.round(mm) : 0,
-        (v * WIDTH + u) * 2,
-      );
+      depth[v * width + u] = mm > 200 && mm < 8000 && noise(u * 1.7 + v * 91 + seed) > 0.02 ? Math.round(mm) : 0;
     }
-  return { color: jpeg.encode({ data: rgba, width: WIDTH, height: HEIGHT }, 80).data, depth };
+  return { rgba, depth };
 }
 
 /** One turn of the lidar: distances in meters, counterclockwise from ahead; 0 where nothing came back. */

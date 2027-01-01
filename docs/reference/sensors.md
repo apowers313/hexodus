@@ -1,23 +1,23 @@
 # Sensors, display, lights and buttons
 
 What the ROSpider has, and where to read or use it. The same value has the same name and unit everywhere; angles are radians
-for programs and degrees on the page. "--" means: not there, and the last table says why.
+for programs and degrees on the website. "--" means: not there, and the last table says why.
 
 ## What the robot measures
 
 | What | Page | Web interface | Python | ROS 2 | Assistant | Own gait |
 |---|---|---|---|---|---|---|
-| Tilt of the body: roll, pitch | bar, Home, Sensors | `state.tilt` | `State.tilt` | `imu/data`, as an orientation without heading | `get_state` | -- |
+| Tilt of the body: roll, pitch | Home, Sensors | `state.tilt` | `State.tilt` | `imu/data`, as an orientation without heading | `get_state` | -- |
 | Turn rates and acceleration, about 114 samples a second | Sensors, the newest | `state.imu` | `State.imu` | `imu/data_raw` | -- | `Observation.imu` |
 | Battery: charge in percent, about | bar, Home, Sensors | `state.battery.charge` | `State.battery.charge` | `battery_state`, `percentage`, from 0 to 1 as ROS counts | `get_state` | -- |
-| Battery: volts | Home, Sensors | `state.battery.voltage`; `judged`: mean of 10 s | `State.battery.voltage` | `battery_state`, `voltage` | `get_state` | -- |
-| Each servo: angle | Legs, Arm | `state.measured` | `State.joints.measured` | `joint_states` | -- | `Observation.measured` |
-| Each servo: temperature, volts | Legs, Arm; the temperatures of all on Home | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
-| Lidar | Lidar, Drive | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
-| Camera: color, gray, depth, features | Camera, Drive | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
-| Wi-Fi: name, dBm, bars from 1 to 4 | bar, Home, Sensors | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
-| Computer: temperature, load, memory, storage | Home, Computer | `GET computer` | `Robot.computer()` | `diagnostics`, `computer`, without storage | `get_meters` | -- |
-| All meters of computer, sensors and programs, for finding a fault | Computer | `GET meters` | `Robot.meters()` | `diagnostics`, `computer`: without card and network | `get_meters` | -- |
+| Battery: volts | bar, a click; Sensors | `state.battery.voltage`; `judged`: mean of 10 s | `State.battery.voltage` | `battery_state`, `voltage` | `get_state` | -- |
+| Each servo: angle | Servos | `state.measured` | `State.joints.measured` | `joint_states` | -- | `Observation.measured` |
+| Each servo: temperature, volts | Servos; the temperatures of all on Home as colors | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
+| Lidar | Lidar, Home | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
+| Camera: color, gray, depth, features | Camera, Home | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
+| Wi-Fi: name, dBm, bars from 1 to 4 | bar, a click; Sensors | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
+| Computer: temperature, load, memory, storage | Sensors | `GET computer` | `Robot.computer()` | `diagnostics`, `computer`, without storage | `get_meters` | -- |
+| All meters of computer, sensors and programs, for finding a fault | Sensors | `GET meters` | `Robot.meters()` | `diagnostics`, `computer`: without card and network | `get_meters` | -- |
 | Gamepad of the kit. Shown, never obeyed | Sensors, while it is on | `state.gamepad` | -- | `joy` | -- | -- |
 
 ## What shows, sounds or is pressed
@@ -25,7 +25,7 @@ for programs and degrees on the page. "--" means: not there, and the last table 
 | What | Who uses it |
 |---|---|
 | Small display (OLED), line 1 | the safety program: what the robot does |
-| line 2 | name and address in turn. A text of yours: on the page under Sensors, `POST display`, or `Robot.display()` |
+| line 2 | name and address in turn. A text of yours: on the website under **Settings**, **Robot**, `POST display`, or `Robot.display()` |
 | line 3 | the control board itself: volts of the battery |
 | Buzzer | the safety program only: before it moves by itself, and when it needs somebody |
 | Button K1 on the control board | Stop. The page, `state.last_stop` and `control_state` tell that it was this button |

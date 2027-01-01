@@ -11,14 +11,14 @@ A mistake in it is told with its line, and the robot does not move until it is c
 | `board` |  | a name | must be given | Name of the folder in boards/ for the computer in it. |
 | `power` |  | a name | must be given | What feeds the servos; the robot file lists the names. A battery has thresholds of voltage. |
 | `sounds` |  | true, false | true | Whether the robot plays its chimes. Without them it waits as long before it moves, in silence. The control board itself also beeps below 9.6 V. |
-| `lie_down_after` | s | 10 to 600 | 60.0 | How long the robot stands with nobody in control before it lies down by itself. It says so 2 seconds ahead. Hot servos or an empty battery bring it down earlier. The page can set it too, and what was set there counts. |
-| `battery_warning` | % | 5 to 50 | 10 | Warn when the battery is below this charge. The page can set it too, and what was set there counts. When the robot refuses to walk and lies down for its battery does not depend on it. |
-| `chimes.ready` |  | "off", or notes for at most 3 s | "C6:0.09 E6:0.09 G6:0.09 C7:0.27" | After the computer was switched on, when the robot can be used. |
+| `lie_down_after` | s | 10 to 600 | 60.0 | How long the robot stands with nobody in control before it lies down automatically. It says so 2 seconds ahead. Hot servos or an empty battery bring it down earlier. The website can set it too, and what was set there counts. |
+| `battery_warning` | % | 5 to 50 | 10 | Warn when the battery is below this charge. The website can set it too, and what was set there counts. When the robot refuses to walk and lies down for its battery does not depend on it. |
+| `chimes.ready` |  | "off", or notes for at most 3 s | "C6:0.09 E6:0.09 G6:0.09 C7:0.27" | The robot is ready after it was turned on. |
 | `chimes.sleep` |  | "off", or notes for at most 2 s | "E7:0.12 D7:0.12 C7:0.15 G6:0.21 -:0.03 C6:0.42" | Nobody has been in control for a while, or the robot shuts down: it lies down. |
 | `chimes.about_to_move` |  | "off", or notes for at most 0.5 s | "G6:0.09 G6:0.09 C7:0.18" | A program or the assistant is about to move the robot. |
 | `chimes.battery_low` |  | "off", or notes for at most 3 s | "Eb6:0.15 C6:0.24 -:0.24 Eb6:0.15 C6:0.24" | The battery is low. Again every 5 minutes. |
 | `chimes.must_lie_down` |  | "off", or notes for at most 2 s | "C7:0.21 G6:0.21 Eb6:0.21 C6:0.42" | A servo is too hot, or the battery is empty. Again and again until the robot lies down. |
-| `chimes.something_wrong` |  | "off", or notes for at most 3 s | "F6:0.09 B6:0.09 F6:0.09 B6:0.09 F6:0.09 B6:0.18" | The robot has stopped by itself, for example at a blocked leg. |
+| `chimes.something_wrong` |  | "off", or notes for at most 3 s | "F6:0.09 B6:0.09 F6:0.09 B6:0.09 F6:0.09 B6:0.18" | The robot stopped because of a fault, for example a blocked leg. |
 | `limits.walk_speed` | m/s | tighter than the robot file | robot file | Highest speed of the body forward, back and sideways. |
 | `limits.turn_speed` | rad/s | tighter than the robot file | robot file | Highest turning speed of the body. |
 | `limits.joints` | rad | tighter than the robot file | robot file | Lowest and highest angle of single joints. |

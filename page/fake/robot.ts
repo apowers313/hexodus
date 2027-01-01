@@ -13,8 +13,10 @@ import type {
   State,
   StopRecord,
 } from '../src/contract/live.out.ts';
-import { type Drawn, place, readUrdf, type Shape, withModel } from '../src/robot/shape.ts';
-import { isFree, look, type Stand, turn } from './room.ts';
+import { type Drawn, outward, place, readUrdf, type Shape, withModel } from '../src/robot/shape.ts';
+import { Gait, type GaitFile } from './gait.ts';
+import { type Block, SIDE } from './block.ts';
+import { inRoom, isFree, look, type Stand, type Thing, turn } from './room.ts';
 
 interface Keyframe {
   seconds: number;
@@ -25,8 +27,9 @@ interface RobotFile {
   title: string;
   rounds_per_second: number;
   joint: { name: string; title: string; number: number; limits: [number, number]; speed: number; group: string; direct: boolean; words?: [string, string]; temperature?: { warn: number; lie_down: number }; gripper?: { closed: number; open: number } }[];
-  leg: { name: string; title: string; joints: string[]; hip_at: [number, number, number] }[];
-  body: { outline: [number, number][]; max_tilt: number; max_speed?: { x: number; y: number; turn: number }; pose?: RobotInfo['pose_limits'] };
+  leg: (GaitFile['leg'][number] & { name: string; title: string })[];
+  pair_limit?: GaitFile['pair_limit'];
+  body: { outline: [number, number][]; max_tilt: number; step_cycle?: number; max_speed?: { x: number; y: number; turn: number }; pose?: RobotInfo['pose_limits'] };
   pose_list: Record<string, Keyframe[]>;
   limb_pose: Record<string, Record<string, number>>;
   limb_pose_title: Record<string, string>;
@@ -35,6 +38,7 @@ interface RobotFile {
   texts: Record<string, string>; places?: RobotInfo['places'];
 } // prettier-ignore
 
+const METAL: Thing['color'] = [0.62, 0.64, 0.66];
 export interface Client {
   id: number;
   kind: 'page' | 'program' | 'assistant';
@@ -51,20 +55,12 @@ class No extends Error {
     this.more = more;
   }
 }
-const LIMP_AT = 0.5; // seconds of silence after which nothing moves any more
 const KEPT = 3; // and after which a page has lost control
 const NOBODY = 10;
 const near = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-const det = (a: number[], b: number[], c: number[]) => {
-  const [x = 0, y = 0, z = 0] = a;
-  const at = (v: number[], k: number) => v[k] ?? 0;
-  return (
-    x * (at(b, 1) * at(c, 2) - at(b, 2) * at(c, 1)) -
-    y * (at(b, 0) * at(c, 2) - at(b, 2) * at(c, 0)) +
-    z * (at(b, 0) * at(c, 1) - at(b, 1) * at(c, 0))
-  );
-};
+/** Rounds that a servo is behind its order, as on the real robot: 0.09 s. */
+const BEHIND = 3;
 
 export class FakeRobot {
   readonly shape: Shape;
@@ -82,6 +78,7 @@ export class FakeRobot {
   posture: State['posture'] = 'lying';
   supply: State['supply'] = 'on';
   playing: State['playing'];
+  limp_at = 0.5; // seconds of silence after which nothing moves any more; a test that is not about gaps may allow longer ones
   last_stop: StopRecord | undefined;
   last_end: ControlEnd | undefined;
   holder: (Holder & { lease: string; heard: number }) | undefined;
@@ -91,6 +88,8 @@ export class FakeRobot {
   moved: [number, number, number] = [0, 0, 0];
   stand: Stand = { x: 0, y: 0, heading: 0, height: 0.05 };
   gripped = false;
+  /** what the gripper can take */
+  blocks: Block[] = [];
   temperature: (number | null)[];
   /** what each servo warms or cools to */
   ambient: number[];
@@ -125,13 +124,17 @@ export class FakeRobot {
   private play: { frames: Keyframe[]; from: (number | null)[]; at: number; done: () => void } | undefined;
   private settleUntil = 0;
   private stopAfter: (() => void) | undefined;
-  private nobodySince = 0;
+  nobodySince = 0;
   private levelSince = 0;
   private armed = false;
   /** what was asked for when the page wanted to turn motors off, and how things stood then */
   private off: { code: string; until: number; about: string } | undefined;
   private asked: { client: number; until: number } | undefined;
-  private phase = 0;
+  private readonly gait: Gait | undefined;
+  /** the orders of the last rounds, the oldest first */
+  private orders: (number | null)[][] = [];
+  /** of each joint: when it was read last, and its angle then. Nothing: it is read just when somebody asks */
+  private reads: ([taken: number, is: number | null] | undefined)[] = [];
   private leases = 0;
   private hotLock = false;
   private emptyLock = false;
@@ -145,6 +148,7 @@ export class FakeRobot {
     this.looks = this.drawn ? withModel(this.shape, this.drawn) : this.shape;
     const { file } = this;
     this.dt = 1 / file.rounds_per_second;
+    if (file.leg.length && file.leg.every((leg) => leg.joints.length === 3)) this.gait = new Gait(file);
     const power = Object.values(file.power).find((p) => p.battery) ?? { battery: false };
     const { body } = file;
     const top = body.max_speed;
@@ -195,6 +199,7 @@ export class FakeRobot {
     const pose = this.endOf('stand');
     this.measured = this.info.joints.map((j, i) => pose[j.name] ?? this.measured[i] ?? 0);
     this.commanded = [...this.measured];
+    this.still();
     this.holding = this.holding.map(() => true);
     this.posture = 'standing';
     this.status = 'watching';
@@ -204,14 +209,17 @@ export class FakeRobot {
     this.voltage = this.voltage.map(() => 11.3);
     this.settle();
   }
-  poseNow(pose: string) {
-    const to = this.info.poses[pose] ?? {};
-    for (const [name, at] of Object.entries(to))
+  poseNow = (pose: string) => this.put(this.info.poses[pose] ?? {});
+  /** These joints are there at once, and ordered to be. */
+  put(joints: Record<string, number>) {
+    for (const [name, at] of Object.entries(joints))
       this.measured[this.index(name)] = this.commanded[this.index(name)] = at;
+    this.still();
   }
   limpNow() {
     this.holding = this.holding.map(() => false);
     this.commanded = this.commanded.map(() => null);
+    this.still();
     this.posture = 'lying';
     this.armed = false;
     this.play = undefined;
@@ -237,12 +245,11 @@ export class FakeRobot {
   tick() {
     this.now += this.dt;
     this.round += 1;
-    this.phase += this.dt * 2.6;
     const { now } = this;
     if (this.holder && this.holder.kind !== 'ros') {
       const quiet = now - this.holder.heard;
-      if (quiet > (this.holder.kind === 'page' ? KEPT : LIMP_AT)) this.endControl('silent');
-      else if (quiet > LIMP_AT && this.status === 'moving') this.silence();
+      if (quiet > (this.holder.kind === 'page' ? KEPT : this.limp_at)) this.endControl('silent');
+      else if (quiet > this.limp_at && this.status === 'moving') this.silence();
     }
     if (this.permission && now > this.permission.until) this.endPermission('permission_ended');
     if (this.asked && now > this.asked.until) this.endAsk('timeout');
@@ -254,7 +261,8 @@ export class FakeRobot {
     if (this.supply !== 'on') return;
     if (this.play) this.playOn();
     else this.moveOn();
-    if (this.status === 'settling' && !this.play && now >= this.settleUntil && !this.speed.some(Boolean)) {
+    this.read();
+    if (this.status === 'settling' && !this.play && now >= this.settleUntil && !this.gait?.walks) {
       const after = this.stopAfter;
       this.stopAfter = undefined;
       if (after) after();
@@ -290,6 +298,7 @@ export class FakeRobot {
   private playOn() {
     const { play } = this;
     if (!play) return;
+    this.footing = false;
     play.at += this.dt;
     let start = 0;
     let from = play.from;
@@ -312,15 +321,71 @@ export class FakeRobot {
     this.info.joints.forEach((j, i) => {
       if (!this.holding[i] || this.silent.has(j.name)) return;
       this.commanded[i] = to[i] ?? null;
-      this.measured[i] = (to[i] ?? 0) + (Math.random() - 0.5) * 0.004;
+    });
+    this.serve();
+  }
+  /** Every servo goes where it was ordered to be a moment ago. */
+  private serve() {
+    this.orders.push([...this.commanded]);
+    while (this.orders.length > BEHIND + 1) this.orders.shift();
+    this.info.joints.forEach((j, i) => {
+      if (!this.holding[i] || this.silent.has(j.name)) return;
+      const to = this.orders[0]?.[i] ?? this.commanded[i] ?? this.measured[i] ?? 0;
+      this.measured[i] = to + (Math.random() - 0.5) * 0.003;
     });
     this.settle();
+    this.grasp();
+  }
+  /** Jaws that close on the block stop there and hold it. */
+  private grasp() {
+    const grip = this.info.joints.findIndex((j) => j.opening);
+    const tip = place(this.shape, this.seen()).get('gripper_tip');
+    const at = this.measured[grip];
+    if (!this.blocks.length || !tip || typeof at !== 'number') return;
+    const hand = inRoom(this.stand, tip);
+    let stop: number | undefined;
+    // one that is held is between the jaws alone
+    for (const block of this.blocks.find((b) => b.taken) ? this.blocks.filter((b) => b.taken) : this.blocks)
+      stop = block.follow(hand, at) ?? stop;
+    this.gripped = this.blocks.some((b) => b.taken);
+    if (stop === undefined || !this.gripped) return;
+    this.measured[grip] = Math.max(at, stop);
+    this.commanded[grip] = Math.max(this.commanded[grip] ?? stop, stop - 0.07); // it squeezes, and no more
+  }
+  /** Every angle by its joint, where it truly is. */
+  private seen = () => Object.fromEntries(this.info.joints.map((j, i) => [j.name, this.measured[i] ?? 0]));
+  /** What the camera can see that is no part of the room: the gripper, and the block. */
+  things(): Thing[] {
+    const places = place(this.shape, this.seen());
+    const own = this.shape.solids.flatMap(({ link, at, half }) => {
+      const to = link.startsWith('gripper') && places.get(link);
+      return to ? [{ ...inRoom(this.stand, { at: outward(to, at), turn: to.turn }), half, color: METAL }] : [];
+    });
+    const half = SIDE / 2;
+    return [
+      ...own,
+      ...this.blocks.map(({ place }): Thing => ({ ...place, half: [half, half, half], color: [0.85, 0.3, 0.12] })),
+    ];
+  }
+  /** Where a sensor sits, by the name of its frame. */
+  seat = (frame: string) => place(this.shape, this.seen()).get(frame);
+  /** It was put somewhere at once, and everybody knows where. */
+  private still() {
+    this.orders = [];
+    this.reads = [];
+    this.footing = false;
+  }
+  /** The servos are read one after another: each of a leg about every 0.13 s, one of the arm every 0.2 s. */
+  private read() {
+    this.info.joints.forEach((j, i) => {
+      const turn = j.direct ? 6 : 4;
+      if (!this.reads[i] || i % turn === this.round % turn) this.reads[i] = [this.now, this.measured[i] ?? null];
+    });
   }
   /** The height of the body follows from the lowest foot. */
   private settle() {
     if (!this.info.legs.length) return;
-    const angles = Object.fromEntries(this.info.joints.map((j, i) => [j.name, this.measured[i] ?? 0]));
-    this.stand.height = Math.max(0.035, -Math.min(...[...place(this.shape, angles).values()].map((p) => p.at[2])));
+    this.stand.height = Math.max(0.035, -Math.min(...[...place(this.shape, this.seen()).values()].map((p) => p.at[2])));
   }
 
   /** The robot names every angle of the arm with what it does, also while nobody moves the arm. */
@@ -329,7 +394,7 @@ export class FakeRobot {
   /** when the last step has ended */
   private downAt = 0;
   private moveOn() {
-    if (this.downAt && this.now > this.downAt + 0.1 && !this.speed.some(Boolean)) {
+    if (this.downAt && this.now > this.downAt + 0.1 && !this.gait?.walks) {
       this.downAt = 0;
       this.wish = undefined;
       if (this.status === 'moving') this.status = 'ready';
@@ -337,18 +402,13 @@ export class FakeRobot {
     if (this.wish && this.now > this.wish.ends) {
       this.silence();
     }
-    const goal = this.wish?.velocity ?? [0, 0, 0];
-    const share = this.dt * 3;
-    const top = this.info.max_speed ?? [0, 0, 0];
-    this.speed = this.speed.map((v, k) => {
-      const next = v + near((goal[k] ?? 0) - v, -share * (top[k] ?? 0), share * (top[k] ?? 0));
-      return Math.abs(next) < 1e-6 ? 0 : next;
-    }) as [number, number, number];
+    const angles = this.walkOn(this.wish?.velocity ?? [0, 0, 0]);
     const [vx, vy, w] = this.speed;
     const { stand } = this;
     if (vx || vy || w) {
+      const way = stand.heading + (w * this.dt) / 2;
       stand.heading += w * this.dt;
-      const [c, s] = [Math.cos(stand.heading), Math.sin(stand.heading)];
+      const [c, s] = [Math.cos(way), Math.sin(way)];
       const [ahead, left] = [(vx * c - vy * s) * this.dt, (vx * s + vy * c) * this.dt];
       if (isFree(stand.x - left, stand.y + ahead)) {
         stand.x -= left;
@@ -357,83 +417,49 @@ export class FakeRobot {
       this.moved = [this.moved[0] + ahead, this.moved[1] + left, this.moved[2] + w * this.dt];
     }
     if (!this.isUp()) return;
-    const pace = Math.min(1, Math.abs(vx) / (top[0] || 1) + Math.abs(vy) / (top[1] || 1) + Math.abs(w) / (top[2] || 1));
-    const base = this.legsUnder(this.lean());
     this.info.joints.forEach((j, i) => {
       if (!this.holding[i] || this.silent.has(j.name)) return;
       let at = this.commanded[i] ?? this.measured[i] ?? 0;
       const want = this.wish?.joints[j.name];
       if (want !== undefined) at += near(want - at, -j.speed * this.dt, j.speed * this.dt);
-      const leg = this.info.legs.findIndex((l) => l.joints.includes(j.name));
-      const part = this.info.legs[leg]?.joints.indexOf(j.name) ?? -1;
-      if (leg >= 0 && this.posture === 'standing') {
-        // three legs swing while the other three push
-        const swing = Math.sin(this.phase * Math.PI + (leg % 2 ? Math.PI : 0));
-        at = base[j.name] ?? 0;
-        if (part === 0) at += 0.18 * swing * pace;
-        if (part === 1) at -= 0.25 * Math.max(0, swing) * pace;
-      }
-      this.commanded[i] = at;
-      this.measured[i] = at + (Math.random() - 0.5) * 0.003;
+      const [low, high] = j.limits;
+      const leg = angles[j.name];
+      this.commanded[i] = leg === undefined || Number.isNaN(leg) ? at : Math.max(low, Math.min(high, leg));
     });
-    this.settle();
+    this.serve();
+  }
+  /** the gait knows where the feet stand */
+  private footing = false;
+  /** One round of the legs: they walk, or the body moves over feet that stand. */
+  private walkOn(velocity: [number, number, number]): Record<string, number> {
+    const { gait, info } = this;
+    if (!gait || this.posture !== 'standing' || !this.isUp()) {
+      this.body = undefined; // it stands up as at first
+      this.footing = false;
+      this.speed = [0, 0, 0];
+      return {};
+    }
+    const names = info.legs.flatMap((leg) => leg.joints);
+    if (!this.footing) {
+      this.footing = true;
+      const angles = names.map((name) => this.commanded[this.index(name)] ?? this.measured[this.index(name)] ?? 0);
+      this.body = [gait.reset(angles), 0, 0];
+    }
+    const next = gait.next(velocity, this.lean());
+    this.speed = gait.walks ? gait.velocity : [0, 0, 0];
+    return Object.fromEntries(names.map((name, i) => [name, next[i] ?? NaN]));
   }
   /** Height, roll and pitch of the body over the feet, on the way to what was asked for. */
   private body: [number, number, number] | undefined;
   private lean(): [number, number, number] {
-    const pose = this.posture === 'standing' ? this.wish?.pose : undefined;
-    if (this.posture !== 'standing') this.body = undefined; // it stands up as at first
-    this.body ??= [-Math.min(...this.feet(this.endOf('stand')).map((p) => p[2])), 0, 0];
+    const pose = this.wish?.pose;
+    this.body ??= [0, 0, 0];
     if (!pose) return this.body;
     const [h, roll, pitch] = this.body;
     const go = (at: number, to = at, rate = 0) => at + near(to - at, -rate * this.dt, rate * this.dt);
     this.body = [go(h, pose.height, 0.1), go(roll, pose.roll, 0.6), go(pitch, pose.pitch, 0.6)];
     if (pose.roll !== undefined || pose.pitch !== undefined) this.tilt = [this.body[1], this.body[2]];
     return this.body;
-  }
-  private feet(angles: Record<string, number>): [number, number, number][] {
-    const places = place(this.shape, angles);
-    return this.info.legs.map((leg) => {
-      const last = this.shape.joints.find((j) => j.name === leg.joints.at(-1))?.child;
-      const foot = this.shape.joints.filter((j) => j.parent === last).at(-1)?.child ?? last ?? '';
-      return places.get(foot)?.at ?? [0, 0, 0];
-    });
-  }
-  private legs: { of: string; at: Record<string, number> } | undefined;
-  /** Leg angles that leave the feet where they stand while the body goes there. Newton's way, all legs at once. */
-  private legsUnder(body: [number, number, number]): Record<string, number> {
-    const of = String(body);
-    if (this.legs?.of === of) return this.legs.at;
-    const level = this.endOf('stand');
-    const flat = -Math.min(...this.feet(level).map((p) => p[2]));
-    const [h, roll, pitch] = body;
-    const goal = this.feet(level).map((p) => [
-      p[0],
-      p[1],
-      p[2] + flat - h + p[0] * Math.sin(pitch) - p[1] * Math.sin(roll),
-    ]);
-    let at = { ...(this.legs?.at ?? level) };
-    const three = this.info.legs.every((leg) => leg.joints.length === 3);
-    for (let round = 0; round < 6 && three; round++) {
-      const now = this.feet(at);
-      const moved = [0, 1, 2].map((k) => this.feet({ ...at, ...Object.fromEntries(this.info.legs.map((l) => [l.joints[k] ?? '', (at[l.joints[k] ?? ''] ?? 0) + 1e-4] as const)) })); // prettier-ignore
-      const next = { ...at };
-      this.info.legs.forEach((leg, i) => {
-        const v = [0, 1, 2].map((r) => (goal[i]?.[r] ?? 0) - (now[i]?.[r] ?? 0));
-        const m = moved.map((feet) => [0, 1, 2].map((r) => ((feet[i]?.[r] ?? 0) - (now[i]?.[r] ?? 0)) / 1e-4));
-        const [a = [], b = [], c = []] = m;
-        const size = det(a, b, c);
-        if (Math.abs(size) < 1e-7) return; // the leg is stretched out
-        [det(v, b, c), det(a, v, c), det(a, b, v)].forEach((d, k) => {
-          const name = leg.joints[k] ?? '';
-          const limits = this.info.joints[this.index(name)]?.limits ?? [0, 0];
-          next[name] = Math.max(limits[0], Math.min(limits[1], (at[name] ?? 0) + near(d / size, -0.2, 0.2)));
-        });
-      });
-      at = next;
-    }
-    this.legs = { of, at };
-    return at;
   }
 
   // ---------------------------------------------------------------- the rules
@@ -578,7 +604,7 @@ export class FakeRobot {
   handle(client: Client, message: LiveIn): Partial<Result> {
     if (this.status === 'not_known' && message.t !== 'stop' && message.t !== 'visible') throw new No('board_not_known');
     const party: Party = { kind: client.kind, name: client.name };
-    if ('seen' in message && this.round - message.seen > LIMP_AT / this.dt) throw new No('too_old');
+    if ('seen' in message && this.round - message.seen > this.limp_at / this.dt) throw new No('too_old');
     if ('lease' in message && message.lease !== undefined) {
       if (message.lease !== this.holder?.lease)
         throw new No('no_lease', this.last_end && { reason: this.last_end.reason });
@@ -675,7 +701,7 @@ export class FakeRobot {
         if (this.checksFail)
           throw new No('joint_silent', {
             part: this.checksFail,
-            message: `${this.info.joints[this.index(this.checksFail)]?.title ?? ''} didn't respond. The robot is still stopped.`,
+            message: `${this.info.joints[this.index(this.checksFail)]?.title ?? ''} not responding. The robot is still stopped.`,
           });
         this.status = 'watching';
         this.event('stop_cleared', { by: party });
@@ -734,7 +760,7 @@ export class FakeRobot {
     const top = this.info.max_speed ?? [0, 0, 0];
     const over = Math.max(1, Math.hypot(...velocity.map((v, k) => (v ? v / (top[k] || Infinity) : 0))));
     const taken = velocity.map((v) => v / over) as [number, number, number];
-    this.wish = { velocity: taken, joints, pose, ends: this.now + (message.within ?? LIMP_AT) };
+    this.wish = { velocity: taken, joints, pose, ends: this.now + (message.within ?? this.limp_at) };
     this.downAt = 0;
     this.status = 'moving';
     return { velocity: taken };
@@ -809,7 +835,7 @@ export class FakeRobot {
       imu: Array.from({ length: 5 }, (_, i) => [now - i * 0.02, 0.01, -0.02, 0, 0.1, -0.05, 9.81] as [number, number, number, number, number, number, number]),
       ...(this.wish && this.status === 'moving' && { wish: { velocity: this.wish.velocity, pose: this.wish.pose, joints: { ...this.armNow(), ...this.wish.joints }, within: 0.5 } }),
       moved: this.moved, gripped: this.gripped,
-      commanded: values(this.commanded), measured: values(this.measured).map((v, i) => (this.unread.has(this.info.joints[i]?.name ?? '') ? null : v)), taken: values(this.measured.map(() => now)),
+      commanded: values(this.commanded), measured: values(this.measured.map((v, i) => this.reads[i]?.[1] ?? v)).map((v, i) => (this.unread.has(this.info.joints[i]?.name ?? '') ? null : v)), taken: values(this.measured.map((_, i) => this.reads[i]?.[0] ?? now)),
       temperature: values(this.temperature), voltage: values(this.voltage), health_taken: values(this.temperature.map((_, i) => now - (i % 16) / 10)),
       holding: values(this.holding), counters: {},
     }; // prettier-ignore
@@ -841,13 +867,12 @@ export class FakeRobot {
         this.now - old.at < 0.99 / Math.min(sensor.rate, sensor.kinds.includes('color') ? 5 : 30))
     )
       return old;
-    const angles = Object.fromEntries(this.info.joints.map((j, i) => [j.name, this.measured[i] ?? 0]));
-    const seat = place(this.shape, angles).get(sensor.frame);
+    const seat = this.seat(sensor.frame);
     if (!seat) return undefined;
     const parts = new Map<string, Buffer>();
     if (sensor.kinds.includes('scan')) parts.set('scan', turn(this.stand, seat, sensor.blind ?? [], 500, this.round));
     if (sensor.kinds.includes('color')) {
-      const { color, depth } = look(this.stand, seat, this.round);
+      const { color, depth } = look(this.stand, seat, this.round, this.things());
       parts.set('color', color).set('depth', depth);
     }
     const made = { at: stalled ?? this.now, parts };

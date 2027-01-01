@@ -141,7 +141,7 @@ async def test_before_that_nothing_else_answers(host: Host, page: Page) -> None:
     for method, path in routes(page):
         if f"{method} {path}" in ("GET /session", "POST /setup"):
             continue
-        address = path[1:].format(name="camera", kind="color", action="restart")
+        address = path[1:].format(name="camera", kind="color", action="restart", key="0" * 16)
         for client in clients:
             answer = await client.request(method, address, json={"password": "x", "name": "x"})
             assert answer.status_code in (401, 400), (method, path)
@@ -283,7 +283,7 @@ async def test_the_plain_page_knows_nothing_but_the_setup(host: Host, page: Page
     for method, path in routes(page):
         if path in ("/session", "/setup"):
             continue
-        address = path[1:].format(name="camera", kind="color", action="restart")
+        address = path[1:].format(name="camera", kind="color", action="restart", key="0" * 16)
         assert (await here.request(method, address)).status_code in (404, 405), path
     body = {"password": PASSWORD, "network": "home", "wifi_password": WIFI}
     for headers in (
@@ -320,7 +320,7 @@ async def test_wifi_later_needs_a_signed_in_page(host: Host, page: Page, monkeyp
     wrong = await browser.post("wifi", json={"network": "home", "password": "not that"})
     assert _text(wrong) == (
         "wifi_wrong_password",
-        "The robot could not join: the password of the Wi-Fi seems to be wrong.",
+        "The robot couldn't join: wrong Wi-Fi password.",
     )
     assert (await browser.post("wifi", json={"network": "home", "password": WIFI})).status_code == 204
     stranger = page.browser()
@@ -372,7 +372,7 @@ async def test_taking_a_wifi_away(host: Host, page: Page, monkeypatch: pytest.Mo
     assert _text(stranger)[0] == "not_signed_in"
     assert _text(await browser.post("wifi/forget", json={"network": "x"}))[0] == "not_found"
     code, text = _text(await browser.post("wifi/forget", json={"network": "home"}))
-    assert code == "wifi_last" and "network cable only" in text
+    assert code == "wifi_last" and "network cable" in text
     assert (await browser.post("wifi/forget", json={"network": "home", "confirmed": code})).status_code == 204
     assert not setup.networks(host.place)
 

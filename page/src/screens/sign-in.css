@@ -1,0 +1,17 @@
+.intro {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+@media (max-width: 960px) {
+  .intro {
+    flex-wrap: wrap;
+  }
+}
+.plain.signin {
+  max-width: 28.5rem;
+}
+.signin .b.main {
+  min-height: 44px;
+  padding: 0 16px;
+}

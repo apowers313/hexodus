@@ -1,0 +1,99 @@
+.temp {
+  white-space: nowrap;
+}
+.temp > i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--soft);
+  vertical-align: -1px;
+}
+/* on a colored line the square has a white edge, so that red is seen on red */
+.msg .temp > i {
+  margin: 0 6px 0 2px;
+  box-shadow: 0 0 0 2px #fff;
+}
+.t .tc {
+  text-align: right;
+  font-weight: 700;
+}
+.tc.none,
+.hatch {
+  background: repeating-linear-gradient(135deg, var(--panel) 0 4px, var(--soft) 4px 6px);
+}
+.hatch {
+  display: inline-block;
+  width: 15px;
+  height: 11px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--soft);
+}
+.heatlegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 24px;
+  font-size: var(--fs-s);
+}
+.heatlegend > div {
+  flex: 1 1 240px;
+  max-width: 300px;
+}
+.heatlegend ul {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+.heatlegend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tempscale {
+  width: 100%;
+  max-width: 320px;
+  font-size: var(--fs-s);
+}
+.tempscale > div {
+  position: relative;
+  height: 10px;
+  margin: 3px 0;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--soft);
+}
+.tempscale i {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -2px;
+  background: var(--ink);
+}
+/* where the value stands */
+.tempscale em {
+  position: absolute;
+  top: -2px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--panel);
+}
+/* a name ends at its mark, or as near to it as both names have room */
+.tempscale > p {
+  display: grid;
+  column-gap: 12px;
+  justify-items: end;
+  min-height: 16px;
+  white-space: nowrap;
+}
+.graph .templine {
+  fill: none;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}

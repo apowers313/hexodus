@@ -36,17 +36,25 @@ export function clock(seconds: number): string {
   const minutes = Math.floor(s / 60);
   return minutes < 60 ? `${minutes}:${two(s % 60)}` : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(s % 60)}`;
 }
-export const megabytes = (bytes: number) =>
-  bytes < 1e8 ? `${(bytes / 1e6).toFixed(bytes < 1e7 ? 2 : 1)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
 
-/** "14:05:09" today, else "29 Dec 2026, 14:05:09"; pictures stay for months, so a weekday would mislead */
-export function whenText(time: string | undefined): string {
-  if (!time) return 'Time not set';
+/** "12 s", "1 min 32 s", "1 h 02 min" */
+export function lengthText(seconds: number): string {
+  const s = Math.round(seconds);
+  const two = (n: number) => String(n).padStart(2, '0');
+  const minutes = Math.floor(s / 60);
+  if (!minutes) return `${s} s`;
+  return minutes < 60 ? `${minutes} min ${two(s % 60)} s` : `${Math.floor(minutes / 60)} h ${two(minutes % 60)} min`;
+}
+
+/** "18:40" today, else "Dec 31, 18:40", with the year when it was another one */
+export function whenText(time: string | number | undefined): string {
+  if (!time) return 'No date';
   const day = new Date(time);
-  const hour = day.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-  return new Date().toDateString() === day.toDateString()
-    ? hour
-    : `${day.toLocaleDateString([], { dateStyle: 'medium' })}, ${hour}`;
+  const now = new Date();
+  const hour = day.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  if (now.toDateString() === day.toDateString()) return hour;
+  const year = now.getFullYear() === day.getFullYear() ? undefined : 'numeric';
+  return `${day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year })}, ${hour}`;
 }
 export const fileUrl = (name: string) => `/api/v1/media/${name}`;
 export const coverUrl = (name: string) => `/api/v1/media/${name}/cover`;
@@ -64,7 +72,7 @@ export function fileName(robot: string, file: MediaFile): string {
 }
 /** Why a video ended that nobody ended. */
 export function endedText({ last }: VideoState): string {
-  if (last?.why === 'no_space') return "The last video ended: the robot's storage was almost full.";
-  if (last?.why === 'failed') return 'The last video ended because of a fault. What was recorded until then is kept.';
+  if (last?.why === 'no_space') return 'The last video ended: storage almost full.';
+  if (last?.why === 'failed') return 'The last video ended because of a fault. What was recorded until then is saved.';
   return '';
 }

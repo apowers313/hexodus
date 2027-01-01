@@ -1,0 +1,91 @@
+/* The picture whole. Its controls stand in a column at its right whenever the window is wider than tall, else under it. */
+.camera {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 12.5rem;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  padding: 8px 12px 12px;
+}
+.tabs.title + .camera {
+  height: calc(100% - var(--btn) - 5px);
+}
+.shows {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  min-height: 0;
+  border-radius: 6px;
+  background: #05080a;
+  overflow: hidden;
+}
+.picname {
+  position: absolute;
+  z-index: 1;
+  left: 8px;
+  top: 8px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #10181dd6;
+  color: #fff;
+  font-size: var(--fs-s);
+  pointer-events: none;
+}
+.picname.depthof {
+  left: calc(50% + 8px);
+}
+.shows > :not(.picname) {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  background: #05080a;
+}
+.cam.whole img {
+  object-fit: contain;
+}
+.ctl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.ctl > * {
+  flex: none;
+}
+.ctl .b {
+  justify-content: center;
+}
+.ctl .seg button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+.length {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.length select {
+  flex: 1;
+  min-width: 0;
+  height: var(--btn);
+  border: 1px solid var(--soft);
+  border-radius: 4px;
+  background: var(--panel);
+}
+/* and in a very small one, as of a page enlarged four times */
+@media (max-aspect-ratio: 1/1), (max-width: 480px) {
+  .camera {
+    display: block;
+    height: auto !important;
+  }
+  .shows {
+    aspect-ratio: 1.6;
+    margin-bottom: 8px;
+  }
+  .shows.both {
+    aspect-ratio: 3.2;
+  }
+}

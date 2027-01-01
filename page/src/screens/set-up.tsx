@@ -1,18 +1,21 @@
 // The first setup, while the robot has no password: over a network with the code of the display, or over the robot's own
 // Wi-Fi, where being connected is the proof.
-import { type SubmitEvent, useEffect, useState } from 'react';
+import { type ReactNode, type SubmitEvent, useEffect, useState } from 'react';
 import type { SetupInfo } from '../contract/http.ts';
 import { api, Refused } from '../robot/api.ts';
 import { suggest } from '../robot/suggest.ts';
+import { Mistake } from '../ui/form.tsx';
+import { PasswordField, SHORTEST, tooShort } from '../ui/password.tsx';
+import { Sign } from '../ui/signs.tsx';
 import { kindOfComputer } from './sign-in.tsx';
-import { listed, type Wanted, wifiMistake, WifiChoice } from './wifi.tsx';
+import { joinFailed, listed, NOTHING, wifiMistake, WifiChoice } from './wifi.tsx';
+import './set-up.css';
 
-const SHORTEST = 15;
 const WHY: Record<NonNullable<SetupInfo['failed']>, string> = {
-  wrong_password: 'the password of the Wi-Fi seems to be wrong. Type it again.',
-  not_found: 'it was not found. Check its name, or bring the robot nearer.',
-  no_address: 'the Wi-Fi gave the robot no address. Use another Wi-Fi.',
-  failed: 'the Wi-Fi did not let it in. Check its password.',
+  wrong_password: 'wrong Wi-Fi password. Enter it again.',
+  not_found: 'network not found. Check the name, or move the robot closer.',
+  no_address: 'no IP address from the network. Try another network.',
+  failed: 'connection refused. Check the password.',
 };
 
 /** `enter` asks the robot again what to show, and takes along what the next screen should say. */
@@ -64,17 +67,15 @@ function Form(props: {
   const { robot, info, enter, left } = props;
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
-  const [show, setShow] = useState(true);
   const [kept, setKept] = useState(info?.password_kept === true);
-  const [wanted, setWanted] = useState<Wanted>({ network: '', other: '', password: '' });
+  const [wanted, setWanted] = useState(NOTHING);
   const [wrong, setWrong] = useState(
-    info?.failed ? `The robot could not join "${info.network ?? ''}": ${WHY[info.failed]}` : '',
+    info?.failed ? `The robot couldn't join "${info.network ?? ''}": ${WHY[info.failed]}` : '',
   );
   const [busy, setBusy] = useState(false);
-  const length = Array.from(password).length;
   const mistake = () => {
-    if (!info && !code.trim()) return "Type the code from the robot's display.";
-    if (!kept && length < SHORTEST) return `Use at least ${SHORTEST} characters. This one has ${length}.`;
+    if (!info && !code.trim()) return "Enter the code from the robot's display";
+    if (!kept && tooShort(password)) return `The password needs at least ${SHORTEST} characters`;
     return info ? wifiMistake(wanted) : '';
   };
   const send = async (e: SubmitEvent) => {
@@ -94,110 +95,103 @@ function Form(props: {
       await api.setUp({ code, password, name: kindOfComputer() });
       enter();
     } catch (error) {
-      const message = error instanceof Refused ? error.message : "That didn't work. Try again.";
+      const message = joinFailed(error, error instanceof Refused ? error.message : 'Setup failed. Try again.');
       setWrong(message);
       // somebody was faster, or the hour is over: another screen is right now
       if (error instanceof Refused && error.code === 'not_allowed') enter(message);
     }
     setBusy(false);
   };
+  const ready = {
+    code: /^\w{4}-?\w{4}$/.test(code.trim()),
+    password: kept || !tooShort(password),
+    wifi: !wifiMistake(wanted),
+  };
   return (
     <main className="scroller full">
-      <div className="plain">
+      <div className="plain signin">
         <header>
           <b>{robot}</b>
           <p>Nothing moves during setup.</p>
         </header>
-        <h1>Set up {robot}</h1>
+        <h1>Set up</h1>
         <form onSubmit={(e) => void send(e)} noValidate>
           <section>
-            <h2>1. {info ? 'Is this your robot?' : "The code on the robot's display"}</h2>
+            <Step n={1} done={info ? undefined : ready.code}>
+              {info ? 'Is this your robot?' : "Code on the robot's display"}
+            </Step>
             {info ? (
               <p>
-                You are connected straight to the robot. Its display shows <code>{info.code}</code>. If it shows another
-                code, close this page: it is not your robot.
+                Its display must show <code>{info.code}</code>. If it shows another code, close this tab: it is a
+                different robot.
               </p>
             ) : (
-              <>
-                <input
-                  className="codefield"
-                  aria-label="Code"
-                  aria-describedby="code-rule"
-                  value={code}
-                  placeholder="____-____"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  autoFocus
-                  onChange={(e) => setCode(e.target.value)}
-                />
-                <p id="code-rule" className="how">
-                  It follows the word &quot;code&quot;. It shows that you are standing next to the robot.
-                </p>
-              </>
+              <input
+                className="codefield"
+                aria-label="Code on the robot's display"
+                value={code}
+                placeholder="____-____"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoFocus
+                onChange={(e) => setCode(e.target.value)}
+              />
             )}
           </section>
           <section>
-            <h2>2. A password for this robot</h2>
+            <Step n={2} done={ready.password}>
+              Password
+            </Step>
             {kept ? (
               <p>
-                The password you chose is kept.{' '}
+                Your password is saved.{' '}
                 <button type="button" className="linkb" onClick={() => setKept(false)}>
-                  Choose another one
+                  Change
                 </button>
               </p>
             ) : (
               <>
                 <input name="username" autoComplete="username" defaultValue="robot" hidden />
-                <span className="pw">
-                  <input
-                    name="password"
-                    aria-label="Password for this robot"
-                    aria-describedby="password-rule"
-                    type={show ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                  <button type="button" className="b" onClick={() => {
-                      setPassword(suggest());
-                      setShow(true);
-                    }}>
-                    <b>Suggest one</b>
-                  </button>
-                  <button type="button" className="b" onClick={() => setShow(!show)}>
-                    <b>{show ? 'Hide' : 'Show'}</b>
-                  </button>
-                </span>
-                <p id="password-rule" className="how">
-                  {length < SHORTEST ? `${length} of ${SHORTEST} characters. ` : 'Long enough. '}
-                  Whoever knows it can drive the robot and see through its camera, so it is long: at least {SHORTEST}{' '}
-                  characters. Four words do it, like maple-river-candle-fox. Write it down. The robot has no reset button.
-                </p>
+                <PasswordField
+                  label="Robot password"
+                  name="password"
+                  autoComplete="new-password"
+                  value={password}
+                  set={setPassword}
+                  counts
+                  open
+                  suggest={suggest}
+                />
+                <p>Write it down. The robot has no reset button.</p>
               </>
             )}
           </section>
           {info && (
             <section>
-              <h2>3. Your Wi-Fi</h2>
+              <Step n={3} done={ready.wifi}>
+                Wi-Fi
+              </Step>
               <WifiChoice networks={info.networks} wanted={wanted} want={setWanted} />
             </section>
           )}
-          {wrong && (
-            <p className="err" role="alert">
-              {wrong}
-            </p>
-          )}
+          <Mistake>{wrong}</Mistake>
           <button type="submit" className={`b main ${busy ? 'busy' : ''}`}>
-            <b>Set up</b>
+            <b>{busy ? 'Setting up...' : 'Set up'}</b>
           </button>
         </form>
       </div>
     </main>
-  ); // prettier-ignore
+  );
 }
+/** Marked done as it is filled. */
+const Step = ({ n, done, children }: { n: number; done?: boolean; children: ReactNode }) => (
+  <h2 className={`step ${done ? 'done' : ''}`}>
+    <i>{done ? <Sign name="check" /> : n}</i>
+    {children}
+    {done && <span className="sr">, done</span>}
+  </h2>
+);
 
 /** Stays on the screen when the robot's Wi-Fi goes away. */
 function Watch({ robot, network, page }: { robot: string; network: string; page: string }) {
@@ -207,14 +201,14 @@ function Watch({ robot, network, page }: { robot: string; network: string; page:
         <header>
           <b>{robot}</b>
         </header>
-        <h1>Now watch the robot&apos;s display</h1>
-        <p>The robot is leaving this setup Wi-Fi to join &quot;{network}&quot;. This takes up to a minute.</p>
+        <h1>Watch the robot&apos;s display</h1>
+        <p>The robot is switching from the setup Wi-Fi to &quot;{network}&quot;. This takes up to 1 min.</p>
         <section>
           <h2>If it shows {robot}.local</h2>
           <ol className="steps">
-            <li>This computer returns to &quot;{network}&quot;, usually by itself. Check that it has.</li>
+            <li>Make sure this device is back on &quot;{network}&quot;. It usually reconnects automatically.</li>
             <li>
-              Open <a href={page}>{page.replace('https://', '')}</a> and follow the page.
+              Open <a href={page}>{page.replace('https://', '')}</a>.
             </li>
             <li>Sign in with your new password.</li>
           </ol>
@@ -222,8 +216,8 @@ function Watch({ robot, network, page }: { robot: string; network: string; page:
         <section>
           <h2>If it shows Wi-Fi failed</h2>
           <p>
-            Join the Wi-Fi &quot;{robot}&quot; again, with the same password, and open {location.host}. The page says
-            what went wrong. Your robot password is kept.
+            Rejoin the Wi-Fi &quot;{robot}&quot; with the same password and open {location.host} to see what went wrong.
+            Your robot password is saved.
           </p>
         </section>
       </div>
@@ -243,10 +237,7 @@ export function SetupClosed({ robot, enter }: { robot: string; enter: () => void
           <b>{robot}</b>
         </header>
         <h1>Setup is closed</h1>
-        <p>
-          Nobody chose a password within an hour of the robot&apos;s start. Switch the robot off and on: its display
-          then shows a new code.
-        </p>
+        <p>No password was set within 1 h of startup. Turn the robot off and on to get a new code.</p>
       </div>
     </main>
   );

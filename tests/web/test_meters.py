@@ -24,6 +24,23 @@ def test_pace_of_a_sensor() -> None:
     assert pace.meters(51.0).rate == pytest.approx(10)
 
 
+def test_a_sensor_that_goes_and_comes_back_is_a_reconnect() -> None:
+    pace = Pace()
+    pace.missing()
+    assert pace.meters(1.0).reconnects is None  # it was never there
+    pace.add(1, 1.0)
+    assert pace.meters(1.0).reconnects == 0
+    for _ in range(3):  # asked again and again while it is away
+        pace.missing()
+    assert pace.meters(5.0).reconnects == 0
+    pace.add(2, 6.0)
+    pace.add(3, 6.1)
+    assert pace.meters(6.1).reconnects == 1
+    pace.missing()
+    pace.add(1, 9.0)  # away, and its program started again: once
+    assert pace.meters(60.0).reconnects == 2  # also when nobody reads it any more
+
+
 def test_a_sensor_program_that_starts_again_between_two_pictures() -> None:
     """Each time somebody asks for one picture, and each time it has the number 1."""
     pace = Pace()
@@ -38,11 +55,11 @@ def test_a_sensor_at_rest_is_not_a_silent_one() -> None:
     pace = Pace()
     pace.asked(9.9)
     pace.add(1, 10.0)
-    assert pace.meters(13.0) == SensorMeters()  # one picture was taken, and nobody waits for the next
+    assert pace.meters(13.0) == SensorMeters(reconnects=0)  # one picture was taken, and nobody waits for the next
     pace.asked(13.0)
     assert pace.meters(13.1).rate == 0
     pace.left()  # whoever waited has gone
-    assert pace.meters(13.1) == SensorMeters()
+    assert pace.meters(13.1) == SensorMeters(reconnects=0)
 
 
 def test_lowest_voltage_of_the_last_minute() -> None:

@@ -107,7 +107,7 @@ def test_it_pauses_between_two_movements_while_no_page_looks_and_goes_on_when_on
         until(holds_still)
         assert page.state["holder"]["name"] == "Self-check"
         assert page.state["force"] == "holding"
-        assert asked(page)["doing"] == "Paused until this page is in front again"
+        assert asked(page)["doing"] == "Paused until this tab is in front again"
         until(lambda: asked(page)["doing"] == "Shoulder")  # it goes on where it was
         assert words(page)["limb_yaw"] == "good"
         page.http.post("self-check/end").raise_for_status()
@@ -131,7 +131,7 @@ def test_it_ends_when_no_page_looks_for_long(monkeypatch: pytest.MonkeyPatch) ->
     with Simulation(physics=False, programs={"guard", "motion"}) as robot:
         asyncio.run(alone())
         state = robot.witness.state
-        assert said == ["Nobody had the Check servos page in front for a minute, so the check ended."]
+        assert said == ["Check servos was not in front for 1 min, so the check ended."]
         assert (state["posture"], state["force"], state.get("holder")) == ("lying", "limp", None)
 
 

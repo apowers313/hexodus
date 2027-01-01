@@ -1,0 +1,99 @@
+/* Computer, a section of Sensors. */
+.computer {
+  min-width: 0;
+  scroll-margin-top: 8px;
+}
+.computer h2 {
+  color: var(--ink);
+  font-size: var(--fs-t);
+}
+/* four in a row, two by two, or one under the other, never three and one: two pairs, each side by side where both keep
+ their name and value on one line */
+.meters,
+.meters > div {
+  display: grid;
+  gap: 8px;
+}
+.meters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27em + 8px), 1fr));
+  margin-bottom: 12px;
+}
+.meters > div {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5em), 1fr));
+}
+.meter {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-content: start;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px;
+  text-align: left;
+}
+.meter:hover {
+  border-color: var(--accent);
+}
+.meter > b {
+  font-size: var(--fs-t);
+}
+.meter > .sign {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+.meter > :is(.lvl, .bar100, .tempscale, .graph) {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: none;
+}
+.meter > .lvl {
+  width: auto;
+  justify-self: start;
+}
+.meter .graph {
+  margin-top: 6px;
+}
+.meter .graph svg {
+  height: 2.125rem;
+}
+.meter .graph .now {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.meter > .tempscale {
+  margin-top: 1px;
+}
+.bar100 {
+  flex: none;
+  display: inline-block;
+  width: 90px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--soft);
+}
+.bar100 > b {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.boxes {
+  columns: 2 320px;
+  column-gap: 12px;
+}
+.boxes > .box {
+  break-inside: avoid;
+  margin-bottom: 12px;
+}
+.boxes h3 {
+  color: var(--ink);
+}
+.boxes .way {
+  margin: 0 8px;
+}
+.zones th:first-child {
+  width: 35%;
+}

@@ -200,18 +200,18 @@
     ]
    }
   },
-  "/api/v1/program-key": {
-   "post": {
-    "summary": "Program Key",
-    "description": "A new program key, shown once. The old one stops working at once.",
-    "operationId": "program_key_api_v1_program_key_post",
+  "/api/v1/application-keys": {
+   "get": {
+    "summary": "Get Keys",
+    "description": "The keys with which programs sign in: their names and when each was made and last used, never the keys.",
+    "operationId": "get_keys_api_v1_application_keys_get",
     "responses": {
      "200": {
       "description": "Successful Response",
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ProgramKey"
+         "$ref": "#/components/schemas/ApplicationKeys"
         }
        }
       }
@@ -232,6 +232,131 @@
       "page": []
      }
     ]
+   },
+   "post": {
+    "summary": "New Key",
+    "description": "One more key, shown once. The others go on working.",
+    "operationId": "new_key_api_v1_application_keys_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewApplicationKey"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationKeyMade"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
+  "/api/v1/application-keys/{key}": {
+   "post": {
+    "summary": "Replace Key",
+    "description": "Another key in the place of this one, shown once. The old one stops working and its connections end.",
+    "operationId": "replace_key_api_v1_application_keys__key__post",
+    "security": [
+     {
+      "page": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationKeyMade"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete Key",
+    "description": "The key stops working and its connections end.",
+    "operationId": "delete_key_api_v1_application_keys__key__delete",
+    "security": [
+     {
+      "page": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Key"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
    }
   },
   "/api/v1/state": {
@@ -1118,7 +1243,7 @@
    },
    "post": {
     "summary": "Post Chime",
-    "description": "Another chime for a situation, or none. It counts from the next start of the programs.",
+    "description": "Another chime for a situation, or none. It counts at once.",
     "operationId": "post_chime_api_v1_chimes_post",
     "requestBody": {
      "content": {
@@ -1685,6 +1810,65 @@
  },
  "components": {
   "schemas": {
+   "ApplicationKey": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
+      "title": "Name"
+     },
+     "created": {
+      "type": "string",
+      "title": "Created"
+     },
+     "used": {
+      "type": "string",
+      "title": "Used"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "ApplicationKey",
+    "description": "With a key a program signs in. The robot keeps only what it needs to check it, and cannot show it again."
+   },
+   "ApplicationKeyMade": {
+    "properties": {
+     "key": {
+      "type": "string",
+      "title": "Key"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key"
+    ],
+    "title": "ApplicationKeyMade",
+    "description": "Answer of POST application-keys and POST application-keys/{id}: shown once."
+   },
+   "ApplicationKeys": {
+    "properties": {
+     "keys": {
+      "items": {
+       "$ref": "#/components/schemas/ApplicationKey"
+      },
+      "type": "array",
+      "title": "Keys"
+     }
+    },
+    "type": "object",
+    "required": [
+     "keys"
+    ],
+    "title": "ApplicationKeys",
+    "description": "GET application-keys, the oldest first."
+   },
    "Battery": {
     "properties": {
      "voltage": {
@@ -1870,11 +2054,7 @@
       "type": "number",
       "title": "Longest"
      },
-     "now": {
-      "type": "string",
-      "title": "Now"
-     },
-     "next": {
+     "chime": {
       "$ref": "#/components/schemas/Chime"
      },
      "original": {
@@ -1891,8 +2071,7 @@
      "name",
      "title",
      "longest",
-     "now",
-     "next",
+     "chime",
      "original"
     ],
     "title": "ChimeRow",
@@ -2937,6 +3116,22 @@
     ],
     "title": "NetworkMeters"
    },
+   "NewApplicationKey": {
+    "additionalProperties": false,
+    "description": "POST application-keys.",
+    "properties": {
+     "name": {
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "NewApplicationKey",
+    "type": "object"
+   },
    "NewPassword": {
     "additionalProperties": false,
     "description": "POST password.",
@@ -3104,20 +3299,6 @@
     "type": "object",
     "title": "Pose",
     "description": "Height of the body above the floor in meters, roll and pitch in radians."
-   },
-   "ProgramKey": {
-    "properties": {
-     "key": {
-      "type": "string",
-      "title": "Key"
-     }
-    },
-    "type": "object",
-    "required": [
-     "key"
-    ],
-    "title": "ProgramKey",
-    "description": "Answer of POST program-key: shown once."
    },
    "ProgramMeters": {
     "properties": {
@@ -3555,11 +3736,15 @@
      "age": {
       "type": "number",
       "title": "Age"
+     },
+     "reconnects": {
+      "type": "integer",
+      "title": "Reconnects"
      }
     },
     "type": "object",
     "title": "SensorMeters",
-    "description": "Both are left out while nobody reads the sensor over this interface."
+    "description": "Rate and age are left out while nobody reads the sensor over this interface."
    },
    "SessionInfo": {
     "properties": {
@@ -3585,10 +3770,6 @@
       "type": "string",
       "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
       "title": "Computer"
-     },
-     "program_key": {
-      "type": "boolean",
-      "title": "Program Key"
      },
      "assistant": {
       "type": "boolean",
@@ -3622,7 +3803,7 @@
    },
    "SetChime": {
     "additionalProperties": false,
-    "description": "POST chimes: what is heard from the next start of the programs. \"off\": nothing.",
+    "description": "POST chimes: what is heard from now on. \"off\": nothing.",
     "properties": {
      "situation": {
       "pattern": "^[a-z][a-z0-9_]{0,39}$",

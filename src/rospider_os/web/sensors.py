@@ -50,7 +50,12 @@ class Sensors:
         try:
             answer = await reader.ask(request)
         except ConnectionError:
+            pace.missing()
             raise _not_running() from None
+        except Refusal as refusal:
+            if refusal.code == "sensor_missing":
+                pace.missing()
+            raise
         except asyncio.CancelledError:
             pace.left()
             raise
@@ -62,6 +67,7 @@ class Sensors:
         try:
             return await SensorReader.connect(paths.sensor_socket(sensor.socket))
         except OSError:
+            self._seen.sensors[sensor.name].missing()
             raise _not_running() from None
 
     async def one(self, name: str, kind: str, form: Form | None = None) -> Answer:
@@ -121,5 +127,5 @@ async def _requests(socket: WebSocket, waiting: asyncio.Queue[str | None]) -> No
 
 def _not_running() -> Refused:
     return Refused(
-        "sensor_missing", "The program of this sensor does not answer. If it has ended, it starts again by itself."
+        "sensor_missing", "This sensor's program is not responding. If it has ended, it restarts automatically."
     )

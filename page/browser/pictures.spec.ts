@@ -1,33 +1,46 @@
 // Live pictures and scans: they come back by themselves. What the robot keeps of them is in media.spec.ts.
-import { readFile } from 'node:fs/promises';
-import { expect, hide, test } from './setup.ts';
+import { expect, hide, test, goTo } from './setup.ts';
 
-const video = 'Live video from the robot';
+const video = 'Live video';
 
 test('the video comes back by itself after a gap in the Wi-Fi', async ({ page, open, server }) => {
   await open('/camera', 'lying');
   await expect(page.getByAltText(video)).toBeVisible();
   server.muteSensors(); // the connection looks open and stays silent; everything else goes on
   await expect(page.getByText('Video paused.')).toBeVisible();
-  await expect(page.getByText('Trying again by itself...')).toBeVisible();
+  await expect(page.getByText('Retrying...')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
   await expect(page.getByText('Video paused.')).toHaveCount(0);
   await expect(page.getByText(/^[1-9]\d* fps$/)).toBeVisible();
 });
 test('the video comes back by itself after the camera was gone for 12 seconds', async ({ page, open, server }) => {
-  await open('/drive', 'lying');
+  await open('/', 'lying');
   await expect(page.getByAltText(video)).toBeVisible();
   server.robot.stalled.set('camera', null);
   await expect(page.getByText('No video')).toBeVisible();
-  await expect(page.getByText('The sensor is not connected.')).toBeVisible();
-  await expect(page.getByText('Trying again by itself...')).toBeVisible();
+  await expect(page.getByText('Camera not connected.')).toBeVisible();
+  await expect(page.getByText('Retrying...')).toBeVisible();
   await page.waitForTimeout(2000);
   server.robot.stalled.delete('camera');
   await expect(page.getByAltText(video)).toBeVisible();
   await expect(page.getByText('No video')).toHaveCount(0);
 });
+test('the rate of the lidar is right from the first value shown, and does not climb to it', async ({ page, open }) => {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(globalThis, { seen });
+    const look = () =>
+      seen.push(...(/[\d.]+(?= Hz)/.exec(document.querySelector('.mapfacts')?.textContent ?? '') ?? []));
+    new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  await open('/lidar', 'lying');
+  const seen = () => page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen.map(Number));
+  await expect.poll(async () => (await seen()).length).toBeGreaterThan(20);
+  const [first = 0, last = 0] = [(await seen())[0], (await seen()).at(-1)];
+  expect(first / last).toBeGreaterThan(0.5);
+});
 test('a hidden page asks for no pictures, and has them again when it is seen', async ({ page, open, server }) => {
-  await open('/drive', 'lying');
+  await open('/', 'lying');
   await expect(page.getByAltText(video)).toBeVisible();
   await hide(page);
   await expect.poll(() => server.sensorConnections).toBe(0);
@@ -44,7 +57,7 @@ test('no fault of the lidar while only the connection is silent, or the page hid
 }) => {
   const fault = page.locator('.bar .fl');
   await open('/', 'lying');
-  await expect(page.getByText('0.41 m ahead left')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Nearest object 0.41 m, ahead left' })).toBeVisible();
   const silence = async (seconds: number) => {
     const until = Date.now() + seconds * 1000;
     while (Date.now() < until) {
@@ -54,33 +67,19 @@ test('no fault of the lidar while only the connection is silent, or the page hid
     }
   };
   await silence(5);
-  await expect(page.getByText('0.41 m ahead left')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Nearest object 0.41 m, ahead left' })).toBeVisible();
   await hide(page);
   await silence(4);
 });
 test('a lidar that sends nothing is a fault as long as it lasts', async ({ page, open, server }) => {
   await open('/', 'lying');
-  await expect(page.getByText('0.41 m ahead left')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Nearest object 0.41 m, ahead left' })).toBeVisible();
   server.robot.stalled.set('scan', server.robot.now);
   await expect(page.locator('.bar .fl')).toBeVisible();
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Faults').click();
-  await expect(page.locator('.lines')).toContainText("Lidar isn't sending data"); // also where nobody draws it
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Home').click();
+  await goTo(page, 'Logs');
+  await expect(page.getByRole('region', { name: 'Entries' })).toContainText('Lidar: no data'); // also where nobody draws it
+  await goTo(page, 'Home');
   await expect(page.locator('.bar .fl')).toBeVisible();
   server.robot.stalled.delete('scan');
   await expect(page.locator('.bar .fl')).toHaveCount(0);
-});
-test('the picture just taken is shown, and is a file with one click more', async ({ page, open }) => {
-  await open('/camera', 'lying');
-  await page.getByRole('button', { name: 'Take picture' }).click();
-  const shown = page.locator('.taken');
-  await expect
-    .poll(() => shown.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
-    .toBeGreaterThan(100);
-  const loading = page.waitForEvent('download');
-  await shown.getByRole('link', { name: 'Download' }).click();
-  const file = await loading;
-  expect(file.suggestedFilename()).toMatch(/^robot-7f3a \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.jpg$/);
-  const bytes = await readFile(await file.path());
-  expect([...bytes.subarray(0, 2)]).toEqual([0xff, 0xd8]);
 });

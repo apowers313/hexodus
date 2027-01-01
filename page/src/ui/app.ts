@@ -10,8 +10,8 @@ import { bodyUnknown, refusal, busyMoving, type Fault, isDown } from '../robot/w
 
 /** Choices of the moment. They are not kept. */
 export interface Choices {
-  /** what the drawing on Home shows */
-  home: 'parts' | 'heat' | 'model';
+  /** the one that is open under Logs, Faults */
+  fault?: string;
 }
 export interface Pop {
   near: HTMLElement | null;
@@ -19,6 +19,8 @@ export interface Pop {
   /** it asks something, so it goes when the robot's state changes */
   ask: boolean;
   label: string;
+  /** the list of the screens: it lies at the left, from the line down */
+  menu?: boolean;
 }
 export interface App extends Session {
   controls: Controls;
@@ -32,7 +34,7 @@ export interface App extends Session {
   pop: (pop: Pop | null) => void;
   confirm: (
     near: HTMLElement | null,
-    ask: { title: string; text: string; yes: string; red?: boolean },
+    ask: { title: string; text: string; yes: string; danger?: boolean },
     act: () => void,
   ) => void;
   signOut: () => void;

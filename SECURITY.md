@@ -23,7 +23,7 @@ The newest release only. There is no release yet.
 | The page | one password, over HTTPS, with a certificate made by the robot |
 | Programs | a key, made on the page. It can drive the robot, but not clear a stop or change the password |
 | An assistant | comes in over SSH with a key that opens nothing but its tools. It moves the robot only while you allow it |
-| Updates | from the page only what GitHub has built and signed from the public source of this project. **Settings**, **Update** shows from which commit. There is no release yet. You can put an own build on the robot [over SSH](docs/how-to/own-release.md); it is shown as not signed |
+| Updates | from the page only what GitHub has built and signed from the public source of this project. **Settings**, **System** shows from which commit. There is no release yet. You can put an own build on the robot [over SSH](docs/how-to/own-release.md); it is shown as not signed |
 
 - **Whoever holds the memory card holds the robot.** It is not encrypted. The Wi-Fi password stands on it in readable form.
 - **Set the robot up soon after you switch it on.** Until it has a password, somebody who can read its display could choose one first. You would notice: your own is refused. The card helps.

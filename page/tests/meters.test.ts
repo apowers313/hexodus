@@ -2,7 +2,18 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Meters } from '../src/contract/http.ts';
 import { History } from '../src/robot/history.ts';
 import type { View } from '../src/robot/live.ts';
-import { bytes, lasting, mainMeters, moreMeters } from '../src/robot/meters.ts';
+import {
+  bytes,
+  lasting,
+  mainMeters,
+  networks,
+  power,
+  programs,
+  sensorRows,
+  storage,
+  system,
+  zones,
+} from '../src/robot/meters.ts';
 import { Line } from './line.ts';
 
 let line: Line;
@@ -27,8 +38,10 @@ const LAPTOP: Meters = {
 const values = (m: Meters) => mainMeters(m).map((one) => `${one.name} ${one.value}${one.odd ? ` ${one.odd}` : ''}`);
 
 it('shows only what a computer can tell', () => {
-  expect(values(LAPTOP)).toEqual(['Processor 50%', 'Memory 75%']);
-  expect(moreMeters(LAPTOP, line.robot.info).map((g) => g.name)).toEqual(['Computer']);
+  expect(values(LAPTOP)).toEqual(['CPU 50%', 'Memory 75%']);
+  expect(system(LAPTOP)).toEqual([['Uptime', '1 day']]);
+  for (const none of [power(LAPTOP), zones(LAPTOP), networks(LAPTOP), programs(LAPTOP)]) expect(none).toEqual([]);
+  expect(storage(LAPTOP)).toBeUndefined();
 });
 it('says what is odd in words', () => {
   const hot: Meters = {
@@ -40,18 +53,42 @@ it('says what is odd in words', () => {
     off_at: 102,
     gpu: { load: 0, asleep: true },
   };
-  expect(values(hot)).toEqual(['Processor 50% Slowed down', 'Memory 98% Almost full', 'GPU Asleep', 'Temperature 88 C Too hot']); // prettier-ignore
-  expect(mainMeters(hot)[3]?.what).toContain('From 97 C on it works slower');
-  expect(mainMeters({ ...hot, slows_at: 98, off_at: 96 })[3]?.what).toContain('At 96 C it switches itself off');
+  expect(values(hot)).toEqual(['CPU 50% Throttled', 'Memory 98% Almost full', 'GPU Idle', 'Temperature 88 C Too hot']); // prettier-ignore
+  const heat = (more: Partial<Meters>) => mainMeters({ ...hot, ...more })[3];
+  expect(heat({})?.facts).toContainEqual(['Throttles at', '97 C']);
+  expect(heat({})?.limits).toEqual([97, 102]);
+  // one that switches off before it would slow down has one mark
+  expect(heat({ slows_at: 98, off_at: 96 })?.limits).toEqual([undefined, 96]);
+  expect(heat({ slows_at: 98, off_at: 96 })?.facts.map(([name]) => name)).not.toContain('Throttles at');
 });
-it('names the servos that lost most, with their numbers', () => {
-  const joints = line.robot.info.joints;
-  const lost = Object.fromEntries(joints.map((j, i) => [j.name, i]));
-  const group = moreMeters({ ...LAPTOP, counters: { readings_failed: 276 }, lost }, line.robot.info).at(-1);
-  const servos = group?.meters.filter((m) => m.key.startsWith('lost ')) ?? [];
-  expect(servos).toHaveLength(6);
-  expect(servos[0]?.name).toContain(joints.at(-1)?.title);
-  expect(servos[0]?.value).toBe(`${joints.length - 1} lost answers`);
+it('names the warmest zone, so that the meter and the table agree', () => {
+  const m: Meters = {
+    ...LAPTOP,
+    temperature: 61.2,
+    temperatures: { gpu: 58, cpu: 61.2, pllx: 57, mem: 59, ao_therm: 50 },
+  };
+  expect(values(m).at(-1)).toBe('Temperature CPU 61 C');
+  expect(zones(m).map((z) => z.name)).toEqual(['GPU', 'CPU', 'PLL', 'Memory', 'Ao therm']);
+});
+it('says of every sensor how often it gives something, and why it gives nothing', () => {
+  const m: Meters = {
+    ...LAPTOP,
+    sensors: {
+      camera: {},
+      lidar: { rate: 9.9, age: 0.14 },
+      imu: { rate: 113.6, age: 0.02 },
+      other: { rate: 0, age: 9 },
+    },
+  };
+  const rows = (silent = '') =>
+    sensorRows(m, line.robot.info, (name) => name === silent).map((r) => [r.name, r.rate, r.last, r.odd]);
+  expect(rows()).toEqual([
+    ['Camera', undefined, 'Not in use', false],
+    ['Lidar', '9.9', '0.1 s ago', false],
+    ['IMU', '113.6', 'Now', false],
+    ['Other', '0.0', 'No data', true],
+  ]);
+  expect(rows('camera')[0]).toEqual(['Camera', undefined, 'Not responding', true]);
 });
 it('writes sizes and times short', () => {
   expect([0, 9.2e4, 3.4e8, 1.8e10].map(bytes)).toEqual(['0 kB', '92 kB', '340 MB', '18 GB']);
@@ -74,7 +111,6 @@ it('calls a card without room for recordings almost full, and the assistant by i
     storage: [1.9e9, 29e9],
     programs: { 'mcp@3_71_996': { load: 0, memory: 1, runs: 1 } },
   };
-  const all = moreMeters(m, line.robot.info).flatMap((g) => g.meters);
-  expect(all.find((one) => one.key === 'storage')?.odd).toBe('Almost full');
-  expect(all.at(-1)?.name).toBe("Assistant's tools");
+  expect(storage(m)).toEqual({ text: '27 of 29 GB', share: 1 - 1.9 / 29, full: true });
+  expect(programs(m).map((p) => p.name)).toEqual(['Assistant tools']);
 });

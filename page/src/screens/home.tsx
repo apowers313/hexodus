@@ -1,99 +1,305 @@
-import { useState } from 'react';
-import { useApp } from '../ui/app.ts';
+// Home: what the camera sees behind everything, the map and the robot in two panels over it, and the controls of walking,
+// body and arm at the bottom. They keep their place in every state of the robot.
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { SCAN } from '../robot/sensors.ts';
+import { speedNow, type Way, wayOfOther } from '../robot/way.ts';
+import { blind, lost, other } from '../robot/words.ts';
+import { pictureEvery, ready, useApp, useFeed } from '../ui/app.ts';
 import { NextStep } from '../ui/banner.tsx';
-import { BodyPicture } from '../ui/body.tsx';
-import { LinkRow, Seg } from '../ui/buttons.tsx';
-import { Temperatures } from '../ui/heat.tsx';
-import { ModelBox } from '../ui/model-box.tsx';
-import { temps } from '../ui/temp.tsx';
-import { PartsList } from '../ui/values.tsx';
-import { Open } from '../ui/buttons.tsx';
-import { api } from '../robot/api.ts';
-import { useAsked } from './settings.tsx';
+import { Seg } from '../ui/buttons.tsx';
+import { isWalk, wayOf } from '../ui/controls.ts';
+import { deckOf, liftOf } from '../ui/deck.ts';
+import { StopButton } from '../ui/frame.tsx';
+import { ArmGroup, BodyGroup, shortcuts, SpeedSlider, useCameraNote, useControls, WalkGroup } from '../ui/groups.tsx';
+import { DRIVING, kept } from '../ui/look.ts';
+import { LidarMap, useNear } from '../ui/map.tsx';
+import { PanelModelBox } from '../ui/model-box.tsx';
+import { Panel, usePanels } from '../ui/panels.tsx';
+import { cameraOf, CameraPicture, healthOf, scannerOf } from '../ui/pictures.tsx';
+import { Posture } from '../ui/posture.tsx';
+import { Stick } from '../ui/stick.tsx';
+import { Recorders } from '../ui/video.tsx';
+import './home.css';
 
-export const timeText = (at: number) => {
-  const day = new Date(at);
-  const today = new Date().toDateString() === day.toDateString();
-  const time = day.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  return today ? time : `${day.toLocaleDateString([], { weekday: 'long' })} ${time}`;
-};
-
-const askComputer = () => api.computer();
-/** For a robot that hangs on its cable and could do without. */
-function FinishSetup() {
-  const [computer] = useAsked(askComputer, 30_000);
-  const network = computer?.network;
-  if (!network?.can_join || network.name) return null;
-  return (
-    <section className="block">
-      <h2>Finish setup</h2>
-      <p>Connect the robot to Wi-Fi, so it works without the cable.</p>
-      <Open look="main" to="/settings/network">
-        Connect
-      </Open>
-    </section>
+type Shows = (typeof DRIVING.controls)[number];
+/** How the controls are laid out in this window. While a finger is on a joystick nothing is taken away from under it. */
+function useDeck(keys: boolean) {
+  const [, { thumbs }] = useControls();
+  const box = useRef<HTMLDivElement>(null);
+  const held = thumbs.length > 0;
+  const measure = useCallback(
+    (room = innerHeight - 48) => {
+      const arm = kept('armJoysticks', DRIVING.armJoysticks) === 'show';
+      const finger = matchMedia('(pointer: coarse)').matches;
+      const text = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+      return deckOf({ w: innerWidth, h: innerHeight, room, finger, text, keys, arm });
+    },
+    [keys],
   );
+  const [deck, setDeck] = useState(() => measure());
+  useLayoutEffect(() => {
+    const main = box.current?.parentElement;
+    if (held || !main) return;
+    const watch = new ResizeObserver(() => {
+      setDeck((was) => {
+        const now = measure(main.clientHeight);
+        return JSON.stringify(now) === JSON.stringify(was) ? was : now;
+      });
+    });
+    watch.observe(main);
+    return () => watch.disconnect();
+  }, [held, measure]);
+  return [box, deck] as const;
 }
 
-export function Home() {
-  const { faultList, history, info, shape, choices, choose } = useApp();
-  const warm = info.legs.length > 0 && info.joints.some((j) => j.temperature);
-  const solid = !!shape?.visuals.length;
-  const [lit, setLit] = useState('');
-  const seen = history.ended.length + faultList.length;
-  return (
-    <div className="home">
-      <div className="left">
-        <NextStep />
-        {(warm || solid) && (
-          <div className="keys">
-            <Seg
-              label="What the drawing shows"
-              now={choices.home}
-              choose={(home) => choose({ home })}
-              list={[
-                { value: 'parts', text: 'Parts' },
-                ...(warm ? [{ value: 'heat' as const, text: 'Temperatures' }] : []),
-                ...(solid ? [{ value: 'model' as const, text: 'Model' }] : []),
-              ]}
-            />
-            {choices.home === 'heat' && <span className="soft">Degrees Celsius</span>}
-          </div>
-        )}
-        {warm && choices.home === 'heat' ? (
-          <Temperatures />
-        ) : solid && choices.home === 'model' ? (
-          <ModelBox lit={lit} setLit={setLit} />
-        ) : (
-          <BodyPicture lit={lit} setLit={setLit} />
-        )}
-      </div>
-      <div className="right">
-        <FinishSetup />
-        <PartsList lit={lit} setLit={setLit} />
-        <section className="block">
-          <LinkRow
-            label="Faults"
-            value={
-              faultList.length
-                ? `${faultList.length} active`
-                : seen
-                  ? `${seen} since this page opened`
-                  : 'None since this page opened'
-            }
-            to="/faults"
-          />
-          <LinkRow label="Safety rules" to="/settings/rules" />
-        </section>
-        {history.log.length > 0 && (
-          <section className="block">
-            <h2>Recent activity</h2>
-            {history.log.slice(0, 2).map((e, i) => (
-              <LinkRow key={`${e.at} ${i}`} label={temps(e.text)} value={timeText(e.at)} to="/log" />
-            ))}
-          </section>
-        )}
-      </div>
+/** Whatever Home has no room for. */
+function More({ keys, choice }: { keys: boolean; choice: ((next: Shows) => void) | undefined }) {
+  const { info, go, pop } = useApp();
+  // an iPhone has no full screen, and on an iPad a swipe down ends it, which is how the arm is moved
+  const full = document.fullscreenEnabled && !/iPad|iPhone|Macintosh.*Mobile/.test(navigator.userAgent);
+  const list: [string, () => void][] = [];
+  if (choice) list.push([keys ? 'Joysticks' : 'Keyboard', () => choice(keys ? 'joysticks' : 'keyboard')]);
+  if (full)
+    list.push([
+      document.fullscreenElement ? 'Leave full screen' : 'Full screen',
+      () =>
+        void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(
+          () => undefined,
+        ),
+    ]);
+  const ways: [string, () => void][] = [];
+  if (choice) ways.push(['Keyboard shortcuts', () => pop(shortcuts(info))]);
+  if (cameraOf(info)) ways.push(['Camera', () => go('/camera')]);
+  const body = (
+    <div className="lines">
+      {list.map(([name, act]) => (
+        <button type="button" className="line" key={name} onClick={() => { pop(null); act(); }}>
+          <span>{name}</span>
+        </button>
+      ))}
+      {ways.map(([name, act]) => (
+        <button type="button" className="line" key={name} onClick={act}>
+          <span>{name}</span>
+          <i className="chev" />
+        </button>
+      ))}
     </div>
   );
+  if (!list.length && !ways.length) return null;
+  return (
+    <button type="button" className="b" onClick={(e) => { pop({ near: e.currentTarget, ask: false, label: 'More', body }); }}>
+      <b>More</b>
+    </button>
+  );
+} // prettier-ignore
+
+export function Home() {
+  const app = useApp();
+  const { info, view, live, state } = app;
+  const [controls, { steps, limit, dragging, focus, pose: going }] = useControls();
+  const [shows, setShows] = useState<Shows>(() => kept('controls', DRIVING.controls));
+  const keys = shows === 'keyboard';
+  const [box, { layout, four, body: beside, ring, small }] = useDeck(keys);
+  const [opened, setTray] = useState<'' | 'body' | 'arm'>('');
+  const [camera, scanner] = [cameraOf(info), scannerOf(info)];
+  const video = useFeed(camera?.name, { color: 'jpeg' }, pictureEvery(view));
+  // one of them may be barred alone: a warm servo ends walking, and the body and the arm go on
+  const can = { walk: ready(app), body: ready(app, 'pose'), arm: ready(app, 'joints') };
+  const go = can.walk || can.body || can.arm;
+  const wide = layout === 'wide';
+  const tall = layout === 'upright';
+  const tray = opened && can[opened] && !wide && !(beside && opened === 'body') ? opened : '';
+  // the arm sets out for the floor: its group lies where the floor is seen, so it gives way to the small joysticks
+  const [went, setWent] = useState('');
+  if (went !== going) {
+    setWent(going);
+    if (controls.pointsDown(info.poses[going] ?? {})) setTray('');
+  }
+  const swaps = tall || layout === 'low'; // an open group takes the place of the rows
+  const has = { map: scanner !== undefined, robot: app.shape !== undefined };
+  const panels = usePanels(box, (['map', 'robot'] as const).filter((name) => has[name]), tall, swaps && !tall && tray !== ''); // prettier-ignore
+  const mapOpen = panels.places?.panels.map !== undefined;
+  const pace = mapOpen ? 100 : 500; // of the closed map only the nearest thing is told
+  const scan = useFeed(scanner?.name, SCAN, pace);
+  const near = useNear(scan, pace);
+  const seeing = healthOf(video, blind(view));
+  // What was begun with a fresh picture, or a fresh scan, does not go on without it. Told after every drawing and not only
+  // when it changed: age is read while drawing, and React may throw such a drawing away but remember that it was told.
+  const [sees, scans] = [!camera || seeing === 'live', healthOf(scan, blind(view), pace) === 'live'];
+  useEffect(() => controls.see(sees, scans));
+  useEffect(() => () => controls.see(true, true), [controls]);
+  // leaving the screen is letting go
+  useEffect(() => () => controls.letGoAll(), [controls]);
+  useEffect(() => {
+    document.documentElement.classList.toggle('nokeys', !focus);
+  }, [focus]);
+
+  // the pointer is on a control: what it would do is drawn, and nothing moves
+  const [pointed, setPointed] = useState('');
+  // the speed is what the robot says that it walks, and until it has said it, what was ordered
+  const [mine, speed] = [view.motion?.way, speedNow(state)];
+  const pointing = !view.motion && can.walk && isWalk(pointed);
+  const way: Way | undefined = mine
+    ? [speed?.[0] ?? mine[0], speed?.[1] ?? mine[1], speed?.[2] ?? mine[2], mine[3]]
+    : pointing ? wayOf(info, pointed, steps) : other(view) ? wayOfOther(state) : undefined; // prettier-ignore
+
+  const cameraNote = useCameraNote();
+  const note =
+    (dragging !== 'hand' && limit) ||
+    (seeing === 'live' && (cameraNote ?? ((way?.[0] ?? 0) < 0 && 'No rear view'))) ||
+    (keys && !focus && 'Click here to use the keys');
+
+  // The next step never reaches under the line: in a window too short for it, the button that also stands on the line goes,
+  // then the text beside a button, then all of a stop, for Details has it too, and then it scrolls. The short notes stand under what the panels reach to, where no control ever is.
+  const foot = useRef<HTMLDivElement>(null);
+  const { places } = panels;
+  useLayoutEffect(() => {
+    const el = foot.current;
+    const sight = box.current?.querySelector('.sight')?.getBoundingClientRect();
+    const robot = box.current?.closest('.robot')?.getBoundingClientRect();
+    if (!el || !sight || !robot || !places) return;
+    const most = Math.max(0, el.getBoundingClientRect().bottom - sight.top - 6);
+    el.classList.remove('tight', 'bare', 'gone');
+    for (const less of ['tight', 'bare', 'gone']) if (el.scrollHeight > most) el.classList.add(less);
+    el.style.maxHeight = `${most}px`;
+    const said = box.current?.querySelector<HTMLElement>('.vnote');
+    const { top, left, width, low } = places.note;
+    const under = said && !tall ? said.offsetHeight + 6 : 0;
+    const root = document.documentElement.style;
+    const picture = Math.min(sight.height, sight.width / 1.6);
+    // what the picture has to say while it is not live stands in what is free of it
+    const cam = box.current?.querySelector('.cam')?.getBoundingClientRect();
+    const rows = el.parentElement?.getBoundingClientRect().top ?? 0;
+    root.setProperty('--free-top', `${Math.max(0, sight.top - (cam?.top ?? 0))}px`);
+    root.setProperty('--free-foot', `${Math.max(0, (cam?.bottom ?? 0) - (el.offsetHeight ? el.getBoundingClientRect().top : rows))}px`);
+    root.setProperty('--note-top', `${sight.top - robot.top + (tall ? Math.max(sight.height - picture + 8, low) : top + under)}px`);
+    root.setProperty('--note-left', `${left}px`);
+    root.setProperty('--note-width', `${width}px`);
+  }); // prettier-ignore
+
+  // while the lines show where the jaws come down, the picture ends above the rows or the open groups. Upright it does anyway
+  useLayoutEffect(() => {
+    const el = box.current;
+    const sight = el?.querySelector('.sight')?.getBoundingClientRect();
+    if (!el || !sight) return;
+    const over = [...el.querySelectorAll('.trays > .group, .rows')].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+    const up = !tall && el.querySelector('[data-path=jaws]') ? liftOf(sight, over) : 0;
+    el.style.setProperty('--lift', `${up}px`);
+  }); // prettier-ignore
+
+  const body = info.actions.includes('pose');
+  const arm = info.joints.some((j) => j.direct);
+  const walks = info.actions.includes('walk');
+  const swapped = kept('walkJoystick', DRIVING.walkJoystick) === 'right';
+  // one rule for both pairs: across the floor at one side, height and turning at the other
+  const [first, second] = (
+    [
+      ['left', swapped ? 'lift' : 'reach', swapped ? 'turn' : 'walk'],
+      ['right', swapped ? 'reach' : 'lift', swapped ? 'walk' : 'turn'],
+    ] as const
+  ).map(
+    ([side, upper, lower]) =>
+      !keys && (
+        <div key={side} className={`pad ${side}`}>
+          {four && controls.hand && <Stick stick={upper} />}
+          {walks && <Stick stick={lower} />}
+        </div>
+      ),
+  );
+  const opener = (name: 'body' | 'arm', text: string) => (
+    <button
+      type="button"
+      className={`b opener ${can[name] ? '' : 'off'}`}
+      aria-expanded={tray === name}
+      aria-disabled={!can[name] || undefined}
+      onClick={() => {
+        if (can[name]) setTray(tray === name ? '' : name);
+        else live.note(controls.whyNotHere(name === 'arm' ? 'arm-up' : 'body-up', '/'));
+      }}
+    >
+      <b>{text}</b>
+      <i className={`chev ${tray === name ? 'down' : 'up'}`} />
+    </button>
+  );
+  const close = wide ? undefined : () => setTray('');
+  const show = (next: Shows) => {
+    controls.letGoAll();
+    localStorage.setItem('controls', next);
+    setShows(next);
+  };
+  const old = lost(view);
+  const age = old ? `${live.silence} s ago` : '';
+  const shared = { age, panels };
+  return (
+    <div className="home" data-shows={shows} data-layout={layout} ref={box}>
+      {camera && <CameraPicture whole reading={video} way={way} />}
+      <div className="sight">
+        {note && (
+          <div className="vnote" style={tall ? undefined : { top: places?.note.top, left: places?.note.left, maxWidth: places?.note.width }}>
+            {typeof note === 'string' ? <span>{note}</span> : note}
+          </div>
+        )}
+        {has.map && (
+          <Panel name="map" title="Map" what="map" chip={near && !old ? `Map ${near.text}` : 'Map'} said={old ? undefined : near?.said} {...shared}>
+            {() => (
+              <div className="pbody">
+                <LidarMap reading={scan} every={pace} old={old} way={way}
+                  steer={walks ? {
+                    why: controls.blocked('walk-drag') || (scans ? '' : 'Lidar paused'),
+                    on: controls.isSteering,
+                    turn: (to) => controls.steer(to),
+                    start: (to, by) => controls.steer(to, by),
+                  } : undefined} />
+              </div>
+            )}
+          </Panel>
+        )}
+        {has.robot && (
+          <Panel name="robot" title="Robot" what="robot model" chip="Robot" link={{ text: 'Servos', act: () => app.go('/servos') }} {...shared}>
+            {(width) => <PanelModelBox leads={width >= 200} old={old} />}
+          </Panel>
+        )}
+      </div>
+      <div className={`dash ${go ? '' : 'waits'}`} style={{ '--ring': `${ring}px`, '--ring2': `${small}px` } as CSSProperties}
+        onPointerOver={(e) => setPointed((e.target as Element).closest<HTMLElement>('[data-act]')?.dataset['act'] ?? '')}
+        onPointerLeave={() => setPointed('')}>
+        {first}
+        {walks && <WalkGroup hidden={!keys} corner={keys} />}
+        {body && beside && <BodyGroup corner={tall || layout === 'over'} />}
+        <div className="mid">
+          <div className="trays">
+            {body && !beside && <BodyGroup hidden={!wide && tray !== 'body'} close={close} />}
+            {arm && <ArmGroup sticks={!keys && four} hidden={!wide && tray !== 'arm'} close={close} />}
+          </div>
+          {!(swaps && tray) && (
+            <div className="rows">
+              <div className="foot" ref={foot}>{!tray && <NextStep />}</div>
+              <div>
+                {info.actions.includes('stand') && <Posture />}
+                {walks && <SpeedSlider />}
+              </div>
+              <div>
+                {camera && <Recorders />}
+                {body && !wide && !beside && opener('body', 'Body')}
+                {arm && !wide && opener('arm', 'Arm')}
+                {wide && walks && (
+                  <Seg label="Controls" now={shows} choose={show}
+                    list={[{ value: 'joysticks', text: 'Joysticks' }, { value: 'keyboard', text: 'Keyboard' }]} />
+                )}
+                {wide && (
+                  <button type="button" className="b" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" aria-keyshortcuts="?"
+                    onClick={() => app.pop(shortcuts(info))}>
+                    <b>?</b>
+                  </button>
+                )}
+                <More keys={keys} choice={wide || !walks ? undefined : show} />
+              </div>
+            </div>
+          )}
+        </div>
+        {second}
+        {tall && <StopButton second />}
+      </div>
+    </div>
+  ); // prettier-ignore
 }

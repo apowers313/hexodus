@@ -1,0 +1,162 @@
+.fr {
+  max-width: 40rem;
+}
+.fr > * {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+  min-height: var(--row);
+  padding: 2px 8px;
+}
+.fr > * + * {
+  border-top: 1px solid var(--line);
+}
+.fr > * > :nth-child(2) {
+  justify-self: start;
+}
+.fr > form > label {
+  display: block;
+  font-weight: 400;
+}
+.fr > form > span:not(.err) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.fr :is(small, .err) {
+  grid-column: 2;
+  padding-bottom: 2px;
+}
+.fr small:empty {
+  display: none;
+}
+.fr input {
+  width: 12.5rem;
+}
+.fr input[type='number'] {
+  width: 5.5rem;
+}
+/* the row of a switch is one button */
+.fr > :has(> .switch) {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+.fr .switch {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  justify-self: stretch;
+  padding: 2px 8px;
+}
+@media (max-width: 520px) {
+  .fr > *,
+  .fr .switch {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .fr > :has(> form, > .switch) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fr > * > :nth-child(2) {
+    justify-self: end;
+  }
+  .fr :is(small, .err) {
+    grid-column: 1 / -1;
+  }
+  .fr input:not([type='number']) {
+    width: 10rem;
+  }
+}
+[aria-invalid='true'] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+.err .sign {
+  --on-mark: var(--panel);
+}
+/* ---------- a box: what stands in it under its title ---------- */
+.box > :is(p, .acts, form, .err, ul) {
+  margin: 0;
+  padding: 8px;
+}
+.box > ul {
+  padding-left: 24px;
+}
+.box > form:has(.wifi) {
+  gap: 0;
+  padding: 0;
+}
+.box > form > :is(p, .acts) {
+  width: 100%;
+  padding: 8px;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.box > * + .acts,
+.box > .acts + *,
+.box > p + :is(.kv, .tbl) {
+  border-top: 1px solid var(--line);
+}
+.box > h2 + .acts {
+  border-top: 0;
+}
+/* ---------- a password ---------- */
+.field {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 20rem;
+}
+.field input {
+  padding-right: 3.75rem;
+}
+.field button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 3.5rem;
+  text-align: center;
+  color: var(--accent);
+  font-weight: 600;
+}
+.secret {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  max-width: 20rem;
+}
+.secret label {
+  display: block;
+}
+.secret small {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+  color: var(--soft);
+}
+/* ---------- what lies over a screen until it is closed: under the strip and the line, never over them ---------- */
+.overlay {
+  grid-area: main;
+  grid-column: 1 / -1;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 8px;
+  overflow: auto;
+  background: #0009;
+}
+.overlay > div {
+  width: min(26.25rem, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: var(--panel);
+  border-radius: 6px;
+}
+.overlay > div > * {
+  margin: 0;
+}

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
 import type { State } from '../src/contract/live.out.ts';
 import { chain, handOf } from '../src/robot/hand.ts';
-import { belongings, belongsTo, firstEye, looksOther, type Model, modelOf, nearer, notes, type Part, partAt, seenAt, turned } from '../src/robot/model.ts'; // prettier-ignore
+import { dragged, firstEye, inSight, looksOther, type Model, modelOf, nearer, notes, type Part, partAt, seenAt, turned } from '../src/robot/model.ts'; // prettier-ignore
 import { childOf, type Drawn, inward, outward, place, readUrdf, type Vec, withModel } from '../src/robot/shape.ts';
 import { ROSPIDER, SMALL } from './line.ts';
 
@@ -91,7 +91,7 @@ describe('the model', () => {
     expect(part(right, 'rm_foot').at[2]).toBeLessThan(part(right, 'lm_foot').at[2] - 0.05);
     const unknown = model({ ...standing, tilt: undefined });
     expect(part(unknown, foot).at[2]).toBeCloseTo(part(unknown, 'lr_foot').at[2], 2);
-    expect(notes(info, unknown)).toEqual(["The body is drawn level, because its tilt isn't known"]);
+    expect(notes(info, unknown)).toEqual(['Tilt unknown: body shown level']);
     expect(notes(info, ahead)).toEqual([]);
   });
   it('tells what is only ordered from what is measured, also when a value is old', () => {
@@ -99,7 +99,7 @@ describe('the model', () => {
       const m = model(state);
       // everything that hangs on it is as uncertain
       expect([...new Set(m.parts.filter((p) => p.sure === 'ordered').map((p) => p.link))]).toEqual(['lf_upper_link', 'lf_lower_link', 'lf_foot']); // prettier-ignore
-      expect(notes(info, m)[0]).toBe('Striped parts are only ordered to be there, not measured: Servo 3, left front upper leg'); // prettier-ignore
+      expect(notes(info, m)[0]).toBe('Striped: commanded position, not measured: Servo 3, left front upper leg'); // prettier-ignore
     }
     expect(model(change('taken', 'lf_upper', standing.now - 1.5)).ordered).toEqual([]);
   });
@@ -109,7 +109,7 @@ describe('the model', () => {
     expect(links).toContain('limb_shoulder_link');
     for (const link of ['limb_elbow_link', 'gripper_left_link', 'gripper_right_link', 'camera_link'])
       expect(links).not.toContain(link);
-    expect(notes(info, m)).toEqual(["Left out, because the angle isn't known: Servo 21, elbow"]);
+    expect(notes(info, m)).toEqual(['Not shown (angle unknown): Servo 21, elbow']);
     const nothing = info.joints.map(() => null);
     expect(modelOf(info, shape, { ...standing, measured: nothing, commanded: nothing })).toBeUndefined();
   });
@@ -156,7 +156,6 @@ describe('the shapes of robot.urdf', () => {
     const own = readUrdf(small.urdf);
     const m = modelOf(small.info, own, small.state());
     expect(m?.parts.length).toBe(own.visuals.length);
-    expect([...belongings(small.info, own).values()].every((b) => b.to.startsWith('/legs/'))).toBe(true);
   });
 });
 
@@ -183,18 +182,26 @@ describe('the eye', () => {
     expect(place && partAt(m, left, wide, place)?.link).toMatch(/^lm_/);
     expect(partAt(m, first, wide, [-0.95, 0.95])).toBeUndefined();
   }); // prettier-ignore
+  it('drags a point upright from the side and level from above, always under the pointer', () => {
+    const near: Vec = [0.15, 0.05, 0.2];
+    for (const [above, kept] of [[0.3, 'side'], [1.4, 'level']] as const) {
+      const eye = { ...first, above };
+      const at = seenAt(eye, 1.6, near) ?? [0, 0];
+      const up = dragged(eye, 1.6, [at[0], at[1] + 0.2], near) ?? near;
+      expect(seenAt(eye, 1.6, up)?.[1]).toBeCloseTo(at[1] + 0.2, 6);
+      if (kept === 'level') expect(up[2]).toBeCloseTo(near[2], 9);
+      else {
+        expect(up[2]).toBeGreaterThan(near[2] + 0.01);
+        // no step toward the eye or away from it
+        expect((up[0] - near[0]) * Math.cos(eye.around) + (up[1] - near[1]) * Math.sin(eye.around)).toBeCloseTo(0, 9);
+      }
+    }
+  }); // prettier-ignore
   it('goes neither under the floor nor into the robot', () => {
     expect(turned(first, 0, -9).above).toBe(0);
     expect(turned(first, 0, 9).above).toBeLessThan(Math.PI / 2);
     expect(nearer(first, 1000, first).far).toBeGreaterThan(0.2);
     expect(nearer(first, 0.001, first).far).toBe(first.far * 2);
-  });
-  it('knows which screen a part has', () => {
-    const own = belongings(info, shape);
-    const to = (link: string) => own.get(link)?.to;
-    expect(to('lf_foot')).toBe('/legs/lf_lower');
-    expect(to('gripper_right_link')).toBe('/arm/gripper');
-    expect([to('camera_link'), to('lidar_link'), to('base_link')]).toEqual(['/camera', '/lidar', undefined]);
   });
 });
 
@@ -221,14 +228,9 @@ describe('the robot as it looks', () => {
     expect(look.visuals.length).toBeLessThan(120); // each is given to the graphics system by itself
     expect(look.visuals.reduce((sum, v) => sum + (v.mesh?.faces.length ?? 0), 0)).toBeLessThan(30_000);
   });
-  it('has every servo once, and it opens its own screen', () => {
+  it('has every servo once', () => {
     const servos = look.visuals.flatMap((v) => v.servo ?? []);
     expect(servos.toSorted()).toEqual(info.joints.map((j) => j.name).toSorted());
-    const own = belongings(info, look);
-    for (const v of look.visuals)
-      if (v.servo) expect(belongsTo(own, look, v)?.to).toBe(own.get(childOf(shape, v.servo))?.to);
-    expect(belongsTo(own, look, servo('lf_hip'))?.to).toBe('/legs/lf_hip'); // screwed to the body
-    expect(belongsTo(own, look, servo('gripper'))?.to).toBe('/arm/gripper');
   });
   it.each(info.joints.map((j) => j.name))('%s turns its parts as robot.urdf says, and no other', (name) => {
     const [zero, turned] = [{}, { [name]: 0.3 }].map((angles) => [place(shape, angles), place(look, angles)] as const);
@@ -264,6 +266,11 @@ describe('the robot as it looks', () => {
       expect(Math.min(...foot.map((p) => low(p)))).toBeLessThan(0.004);
     }
     for (const made of [up, down]) expect(Math.min(...made.parts.map((p) => low(p)))).toBeCloseTo(0, 6);
+  });
+  it('knows which servo others hide', () => {
+    const eye = firstEye(m, 1.6); // from ahead and a little to the left
+    expect(inSight(m, eye, 1.6, servo('lf_lower'))).toBeGreaterThan(0.5);
+    expect(inSight(m, eye, 1.6, servo('limb_yaw'))).toBeLessThan(0.2); // inside the body
   });
   it('meets a part wherever one of its triangles is', () => {
     const eye = firstEye(m, 1.6);
