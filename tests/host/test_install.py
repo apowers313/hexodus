@@ -127,6 +127,14 @@ def test_the_keys_of_releases_from_before_github_signed_them_go(root: Path) -> N
     assert not old.exists()
 
 
+def test_after_an_own_host_part_the_system_is_no_longer_called_the_signed_one(root: Path) -> None:
+    assert install(root, "--power", "lipo-3s").returncode == 0
+    told = root / "etc/rospider-host/system.json"  # as card/put-on-spare writes it
+    told.write_text('{"version": "1.3.0", "origin": {"signed": true}}')
+    assert install(root, "--power", "lipo-3s").returncode == 0
+    assert not told.exists()
+
+
 def test_a_file_that_a_power_cut_left_empty_is_written_again(root: Path) -> None:
     assert install(root, "--power", "lipo-3s").returncode == 0
     owners = ("etc/rospider/robot.toml", "etc/rospider-host/release-page", "etc/rospider-host/setup/setup.toml")

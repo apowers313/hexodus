@@ -51,7 +51,7 @@ host/get-gh
 sudo host/install --board jetson-nano --robot rospider --power lipo-3s
 ```
 
-Then start the computer again. Settings and keys stay. On a Jetson Nano a
+Then start the computer again. Settings and keys stay. `status` no longer names a builder of the system, because the one who built it did not build this part. On a Jetson Nano a
 [newer system](../../boards/jetson-nano/README.md#a-newer-system-on-the-running-robot) brings the newer host with it.
 
 **A robot from before 2027** looks for updates at an old address, and `host/install` leaves that file alone, because it is yours. Put this line into `/etc/rospider-host/release-page`:
