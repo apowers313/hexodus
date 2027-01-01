@@ -42,7 +42,7 @@ class Joint(FileModel):
     title: Annotated[str, Field(min_length=1, max_length=40)]
     kind: Literal["position"]  # "velocity" is reserved for wheels (11.1)
     number: int | None = None  # as people find it on the servo
-    wire: dict[str, int | float | str]  # only the board driver reads this
+    wire: dict[str, int | float | str]  # only the board driver and the simulator read this
     limits: Range  # radians
     ends: Ends | None = None  # left out: nothing solid ends it, or nobody knows where
     speed: Positive  # rad/s

@@ -43,16 +43,6 @@ COOLED = 1.0  # degrees C below its limit at which a servo that let go from heat
 OHM = 0.02  # volts lost at full load of one servo
 
 
-# Counts that the servos of the ROSpider's arm have stored as their limits (read on a robot). The others: 0 and 1000.
-STORED_LIMITS = {
-    "limb_yaw": (20, 980),
-    "limb_elbow": (50, 950),
-    "limb_wrist": (80, 980),
-    "limb_roll": (50, 950),
-    "gripper": (380, 800),
-}
-
-
 def stored_offset(i: int) -> int:
     """Counts that joint number i has stored in its servo as delivered: different ones, as in a real robot."""
     return (7 * i) % 11 - 5
@@ -98,7 +88,8 @@ class Servos:
         self.heated_to = np.full(n, np.nan)  # a fault: this temperature is reached soon, whatever the load
         # Stored in the servo.
         self.offset = [stored_offset(i) for i in range(n)]
-        self.stored_limits = [STORED_LIMITS.get(name, (0, 1000)) for name in self.names]  # it cuts every target to them
+        # It cuts every target to them. Counts; the robot file tells what was read on a robot.
+        self.stored_limits = [(int(j.wire.get("stored_low", 0)), int(j.wire.get("stored_high", 1000))) for j in joints]
         self.switch_off = np.array([j.temperature.lie_down + 5 if j.temperature else 85.0 for j in joints])
         self._waiting: deque[tuple[float, Callable[[float], None]]] = deque()
 

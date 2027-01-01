@@ -1081,7 +1081,7 @@ name = "lf_hip"                      # left front; also lm lr rf rm rr
 title = "Left front hip"
 number = 5                           # as printed on the servo, for people
 kind = "position"
-wire = { servo = 5, zero_count = 500, direction = -1 }    # only the driver reads this
+wire = { servo = 5, zero_count = 500, direction = -1 }    # only the driver and the simulator read this
 limits = [-0.6, 0.6]                 # radians
 ends = { low = -0.9 }                # radians beyond the limits: where the joint's own metal ends it, by the drawing. Default: none known
 speed = 3.3                          # rad/s
@@ -1094,7 +1094,7 @@ name = "gripper"
 title = "Gripper"
 number = 24
 kind = "position"
-wire = { servo = 24, zero_count = 500, direction = 1 }
+wire = { servo = 24, zero_count = 500, direction = 1, stored_low = 380, stored_high = 800 }  # the last two, the limits stored in the servo, only for the simulator. Default: 0 and 1000
 limits = [-0.5, 0.71]
 speed = 2.0
 group = "gripper"

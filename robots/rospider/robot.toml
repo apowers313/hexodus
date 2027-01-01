@@ -279,13 +279,15 @@ words = ["in", "out"]
 # Within these limits the arm meets legs, lidar, body or floor in 21 of 100 poses (calculated from the maker's drawings).
 # The guard keeps it off all but the floor, with the boxes of robot.urdf. A joint that is held stops the robot.
 # Stored switch-off temperature of servos 21 to 24: 70 C (measured).
+# stored_low, stored_high: counts, the limits that a servo has stored (read on a robot; the others: 0 and 1000). Only the
+# simulator takes them from here; the guard reads those of the servos themselves.
 
 [[joint]]
 name = "limb_yaw"
 title = "Base turn"
 number = 19
 kind = "position"
-wire = { servo = 19, zero_count = 500, direction = 1 }
+wire = { servo = 19, zero_count = 500, direction = 1, stored_low = 20, stored_high = 980 }
 limits = [-2.0, 2.0]                 # not measured
 speed = 2.0                          # not measured
 group = "limb"
@@ -311,7 +313,7 @@ name = "limb_elbow"
 title = "Elbow"
 number = 21
 kind = "position"
-wire = { servo = 21, zero_count = 500, direction = 1 }
+wire = { servo = 21, zero_count = 500, direction = 1, stored_low = 50, stored_high = 950 }
 limits = [-1.9, 1.9]                 # measured
 speed = 2.0                          # not measured
 group = "limb"
@@ -324,7 +326,7 @@ name = "limb_wrist"
 title = "Wrist tilt"
 number = 22
 kind = "position"
-wire = { servo = 22, zero_count = 500, direction = 1 }
+wire = { servo = 22, zero_count = 500, direction = 1, stored_low = 80, stored_high = 980 }
 limits = [-1.72, 1.9]                # measured
 speed = 2.0                          # not measured
 group = "limb"
@@ -337,7 +339,7 @@ name = "limb_roll"
 title = "Wrist turn"
 number = 23
 kind = "position"
-wire = { servo = 23, zero_count = 500, direction = 1 }
+wire = { servo = 23, zero_count = 500, direction = 1, stored_low = 50, stored_high = 950 }
 limits = [-1.86, 1.82]               # measured
 speed = 2.0                          # not measured
 group = "limb"
@@ -350,7 +352,7 @@ name = "gripper"
 title = "Gripper"
 number = 24
 kind = "position"
-wire = { servo = 24, zero_count = 500, direction = 1 }
+wire = { servo = 24, zero_count = 500, direction = 1, stored_low = 380, stored_high = 800 }
 # Closed: -28.6 degrees, the limit stored in the servo (measured). Open: 40.7 degrees, 669 counts of the servo. Its own
 # limit of 71.8 protects nothing: beyond 700 counts, 48.0 degrees, the gears of the two fingers can part (calculated from
 # the maker's drawings). The 7.3 degrees between are what the servo may be off (keep_within) and a calibration may move

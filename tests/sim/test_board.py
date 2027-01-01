@@ -8,7 +8,7 @@ import pytest
 from rospider_os import robotfile, settings
 from rospider_os.settings import CalibrationFile, JointCalibration, OwnerFile
 from rospider_os.sim.board import BUFFER, UNANSWERED, Board, Gamepad
-from rospider_os.sim.body import COUNT, TOOTH, Body
+from rospider_os.sim.body import COUNT, TOOTH, Body, Servos
 from rospider_os.sim.packets import Function, Parser, Sub, packet
 
 ROBOT = robotfile.load_robot("rospider")
@@ -111,6 +111,14 @@ def test_a_servo_cuts_a_target_to_the_limits_stored_in_it(wire: Wire) -> None:
     wire.move({ELBOW: servos.counts(i)}, 0.1)
     wire.wait(0.5)
     assert servos.counts(i) == pytest.approx(50, abs=4)
+
+
+def test_what_a_servo_has_stored_stands_in_the_file_of_its_robot() -> None:
+    first = ROBOT.joint[0]
+    named = first.model_copy(update={"name": "gripper"})  # of another robot, whose file says nothing of it
+    told = first.model_copy(update={"wire": first.wire | {"stored_low": 20, "stored_high": 980}})
+    for joint, limits in ((named, (0, 1000)), (told, (20, 980))):
+        assert Servos(ROBOT.model_copy(update={"joint": [joint]})).stored_limits == [limits]
 
 
 @pytest.mark.parametrize("tooth", [0, 1])

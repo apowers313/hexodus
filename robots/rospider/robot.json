@@ -585,7 +585,9 @@
    "wire": {
     "servo": 19,
     "zero_count": 500,
-    "direction": 1
+    "direction": 1,
+    "stored_low": 20,
+    "stored_high": 980
    },
    "limits": [
     -2.0,
@@ -643,7 +645,9 @@
    "wire": {
     "servo": 21,
     "zero_count": 500,
-    "direction": 1
+    "direction": 1,
+    "stored_low": 50,
+    "stored_high": 950
    },
    "limits": [
     -1.9,
@@ -672,7 +676,9 @@
    "wire": {
     "servo": 22,
     "zero_count": 500,
-    "direction": 1
+    "direction": 1,
+    "stored_low": 80,
+    "stored_high": 980
    },
    "limits": [
     -1.72,
@@ -701,7 +707,9 @@
    "wire": {
     "servo": 23,
     "zero_count": 500,
-    "direction": 1
+    "direction": 1,
+    "stored_low": 50,
+    "stored_high": 950
    },
    "limits": [
     -1.86,
@@ -730,7 +738,9 @@
    "wire": {
     "servo": 24,
     "zero_count": 500,
-    "direction": 1
+    "direction": 1,
+    "stored_low": 380,
+    "stored_high": 800
    },
    "limits": [
     -0.5,
