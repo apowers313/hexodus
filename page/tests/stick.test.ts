@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { deckOf, type Room } from '../src/ui/deck.ts';
+import { deckOf, liftOf, type Room } from '../src/ui/deck.ts';
 import { DEAD, pushOf } from '../src/ui/stick.tsx';
 
 const free = { split: false, lock: '' as const, least: [0, 0] as const };
@@ -63,4 +63,13 @@ it('the layout of a window', () => {
   expect(as('844x390')).toBe('low');
   expect(as('844x390', { keys: true })).toBe('low');
   for (const size of ['390x844', '768x1024', '320x256']) expect(as(size), size).toBe('upright');
+});
+
+it('the picture goes up until it ends above what covers its middle, and never under the line across the top', () => {
+  const sight = { left: 0, top: 48, width: 844, height: 342 };
+  const rows = { left: 200, right: 640, top: 290 };
+  expect(liftOf(sight, [rows])).toBe(106); // 390 - 290 + 6
+  expect(liftOf(sight, [{ left: 0, right: 180, top: 100 }])).toBe(0); // a joystick in the corner covers nothing of it
+  expect(liftOf(sight, [{ ...rows, top: 100 }])).toBe(155); // its middle stays 16 under the line
+  expect(liftOf({ ...sight, width: 480, height: 800 }, [{ ...rows, top: 790 }])).toBe(0); // it ends above them already
 });

@@ -87,17 +87,16 @@
 .pan.old .pbody {
   opacity: 0.45;
 }
-/* why the hand goes no farther stands on a solid strip below the robot, never on it */
+/* why the hand goes no farther lies over the upper edge of the drawing, so the robot keeps its size */
 .pan footer {
-  flex: none;
-  padding: 2px 26px 3px 6px;
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 2px 6px 3px;
   font-size: var(--fs-s);
   line-height: 1.25;
-  background: #10181d;
-  border-top: 1px solid #ffffff40;
-}
-.pan[data-corner='r'] footer {
-  padding: 2px 6px 3px 26px;
+  background: rgba(16, 24, 29, 0.9);
+  border-bottom: 1px solid #ffffff40;
+  pointer-events: none;
 }
 .pan .grip {
   position: absolute;
@@ -169,6 +168,19 @@
   .pan header small {
     display: inline-block;
     white-space: nowrap;
+  }
+  /* in a narrow panel the signs leave it no room: it stands over the drawing */
+  .pan.tight header {
+    padding-left: 4px;
+  }
+  .pan.tight header > b {
+    white-space: nowrap;
+  }
+  .pan.tight header small {
+    position: absolute;
+    z-index: 1;
+    top: calc(max(44px, 2.75rem) + 2px);
+    left: 4px;
   }
   .pan .grip {
     width: 32px;

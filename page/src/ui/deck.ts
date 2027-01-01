@@ -32,6 +32,21 @@ const GAP = 8;
 /** The camera picture is this much wider than tall. */
 const SHAPE = 1.6;
 
+/**
+ * How far the camera picture of Home goes up while the lines in it show where the jaws come down: it ends above whatever lies
+ * over its middle, so the thing to take is in sight until the jaws have it. `sight`: what is left under the strip and the line.
+ */
+export function liftOf(
+  sight: { left: number; top: number; width: number; height: number },
+  over: { left: number; right: number; top: number }[],
+): number {
+  const high = Math.min(sight.height, sight.width / SHAPE);
+  const middle = sight.left + sight.width / 2;
+  const tops = over.filter((r) => r.left < middle + high * 0.3 && r.right > middle - high * 0.3).map((r) => r.top);
+  const far = sight.top + (sight.height + high) / 2 - Math.min(...tops) + 6;
+  return Math.max(0, Math.round(Math.min(far, sight.height / 2 - 16)));
+}
+
 export function deckOf({ w, h, room, finger, text = 1, keys, arm }: Room): Deck {
   const upright = w <= h || w < 480; // a window enlarged four times, too: it scrolls
   const low = h <= 500;

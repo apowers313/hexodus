@@ -151,22 +151,20 @@ function useServos({ shape, chosen, hand, press, small, old, ground, fail }: Com
   return { host, robot, model, there, why: no.hand === hand ? no.why : '' };
 } // prettier-ignore
 
-/** In the Robot panel: it is turned by a drag, a tap does nothing, and why the hand goes no farther stands under it. */
+/** In the Robot panel: it is turned by a drag, a tap does nothing, and why the hand goes no farther lies over its upper edge. */
 export function PanelModel({ shape, leads, old, fail }: PanelModelProps) {
   const [controls, { limit, dragging }] = useControls();
   const hand = leads && controls.hand ? controls.blocked('arm-drag') : undefined;
   const { host, there, why } = useServos({ shape, hand, old, small: true, ground: '#10181d', fail });
   const says = why || (dragging === 'hand' ? limit : '');
   return (
-    <>
-      <div className="pbody">
-        <div ref={host} />
-        {!there && <p className="noscan">No data</p>}
-      </div>
+    <div className="pbody">
+      <div ref={host} />
+      {!there && <p className="noscan">No data</p>}
       <footer role="status" hidden={!says}>
         {says}
       </footer>
-    </>
+    </div>
   );
 }
 

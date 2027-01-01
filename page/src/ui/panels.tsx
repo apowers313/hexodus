@@ -54,19 +54,24 @@ export interface Places {
   room: number;
   /** no panel has room now */
   wait: boolean;
-  panels: Partial<Record<PanelName, Spot & { width: number; height: number }>>;
+  /** `widths`: how wide each size would be here */
+  panels: Partial<Record<PanelName, Spot & { width: number; height: number; widths: Record<Size, number> }>>;
   chips: Partial<Record<PanelName, Spot>>;
   /** the middle of the free place for a note in the picture, and how wide that is; `low`: how far down the panels reach */
   note: { top: number; left: number; width: number; between: boolean; low: number };
 }
-const LEAST = { w: 132, h: 88 };
+const LEAST = 88; // of its height
+/** Its three signs and a little of its name: under a finger each sign is 44 wide. */
+const leastWide = (finger: boolean) => (finger ? 148 : 132);
 const TWO = 120; // the least height of each of two panels in one corner
 const TOP = 8;
 const clamp = (v: number, low: number, high: number) => Math.min(Math.max(low, high), Math.max(low, v));
 export const widthOf = (size: Size, W: number, finger: boolean) =>
-  ({ s: clamp(W * 0.14, LEAST.w, 200), m: clamp(W * 0.2, finger ? 180 : 160, 280), l: clamp(W * 0.34, 200, 480) })[
-    size
-  ];
+  ({
+    s: clamp(W * 0.14, leastWide(finger), 200),
+    m: clamp(W * 0.2, finger ? 180 : 160, 280),
+    l: clamp(W * 0.34, 200, 480),
+  })[size];
 
 /** Every panel ends 8 above whatever takes a touch below it, and never lies on a joystick or its name. */
 export function arrange(list: Kept[], around: Around): Places {
@@ -75,10 +80,10 @@ export function arrange(list: Kept[], around: Around): Places {
   const roomTo = (...limits: number[]) => Math.min(height, ...limits) - 8 - TOP;
   // where the joysticks leave too little room above them, as on a phone held sideways, panels begin at their inner edge
   const above = tall ? 0 : roomTo(...corners.map((c) => c.top), ...middle);
-  const inside = !tall && above < LEAST.h;
+  const inside = !tall && above < LEAST;
   const room = tall || inside ? roomTo(...middle) : above;
   const group = around.group || room < 52;
-  const wait = room < LEAST.h || group;
+  const wait = room < LEAST || group;
   const byTurn = (a: Kept, b: Kept) => a.at - b.at;
   const first = list.filter((p) => p.open).sort(byTurn)[0];
   const places: Places = { room, wait, panels: {}, chips: {}, note: { top: TOP, left: width / 2, width: width - 16, between: false, low: TOP } };
@@ -95,9 +100,12 @@ export function arrange(list: Kept[], around: Around): Places {
     const most = (room - 8 * (shown.length - 1)) / Math.max(1, shown.length);
     let [x, y] = [0, TOP];
     for (const p of shown) {
-      const w = clamp(p.w ?? widthOf(p.size, width, finger), LEAST.w, tall ? width * 0.44 : width * 0.47 - inset);
-      const h = clamp(p.h ?? w * 0.8 + 28, LEAST.h, most);
-      places.panels[p.name] = { side, inset: base, top: y, width: w, height: h };
+      // upright the middle of the picture stays free beside it
+      const fits = (v: number) => clamp(v, leastWide(finger), tall ? width / 2 - 14 : width * 0.47 - inset);
+      const of = (size: Size) => fits(widthOf(size, width, finger));
+      const w = p.w === undefined ? of(p.size) : fits(p.w);
+      const h = clamp(p.h ?? w * 0.8 + 28, LEAST, most);
+      places.panels[p.name] = { side, inset: base, top: y, width: w, height: h, widths: { s: of('s'), m: of('m'), l: of('l') } };
       y += h + 8;
       x = Math.max(x, w + 6);
       places.note.low = Math.max(places.note.low, y);
@@ -121,13 +129,25 @@ export function arrange(list: Kept[], around: Around): Places {
   return places;
 } // prettier-ignore
 
-/** What a press on the arrow changes: a panel goes to the other corner; without room for two there, they change places. */
-export function moved(list: Kept[], name: PanelName, { tall, room }: { tall: boolean; room: number }, at: number): Kept[] {
+/** Before all others: where there is room for one panel, the one that came first is shown. */
+const foremost = (list: Kept[]) => Math.min(0, ...list.map((p) => p.at)) - 1;
+/** The next size that is another width here: a phone has room for fewer than three. */
+export const nextSize = ({ size }: Kept, widths: Record<Size, number>): Size =>
+  (({ m: ['l', 's'], l: ['s', 'm'], s: ['m', 'l'] }) as const)[size].find(
+    (s) => Math.abs(widths[s] - widths[size]) > 8,
+  ) ?? size;
+/**
+ * What the arrow, and dragging by the title, change: a panel goes to the other corner; without room for two there, they change
+ * places, and the one that was moved stays in sight. Where both fit, who came later lies below.
+ */
+export function moved(list: Kept[], name: PanelName, { tall, room }: { tall: boolean; room: number }, now: number): Kept[] {
   const from = list.find((p) => p.name === name)?.corner;
   const other = list.find((p) => p.name !== name && p.open && p.corner !== from);
-  const swap = other && (tall || (room - 8) / 2 < TWO);
-  const over = (p: Kept): Kept => ({ ...p, corner: p.corner === 'l' ? 'r' : 'l', at });
-  return list.map((p) => (p.name === name || (swap && p === other) ? over(p) : p));
+  const crowded = tall || (room - 8) / 2 < TWO;
+  const over = (p: Kept): Kept => ({ ...p, corner: p.corner === 'l' ? 'r' : 'l' });
+  return list.map((p) =>
+    p.name === name ? { ...over(p), at: crowded ? foremost(list) : now } : crowded && p === other ? over(p) : p,
+  );
 } // prettier-ignore
 
 const keyOf = (name: PanelName) => `panel ${name}`;
@@ -223,7 +243,7 @@ export function Panel({ name, title, what, chip, said, age, link, panels, childr
         aria-label={said ? `Show ${what}. ${said}` : `Show ${what}`}
         onClick={() => {
           if (places.wait) live.note('Not enough room for this panel');
-          else change(name, { open: true, at: Math.min(0, ...list.map((p) => p.at)) - 1 });
+          else change(name, { open: true, at: foremost(list) });
         }}>
         {chip}
       </button>
@@ -243,7 +263,7 @@ export function Panel({ name, title, what, chip, said, age, link, panels, childr
     setOff(undefined);
   };
   return (
-    <section className={`pan ${off ? 'moving' : ''} ${age ? 'old' : ''}`} aria-label={title === 'Map' ? 'Lidar map' : 'Robot model'}
+    <section className={`pan ${off ? 'moving' : ''} ${age ? 'old' : ''} ${around.finger && at.width < 180 ? 'tight' : ''}`} aria-label={title === 'Map' ? 'Lidar map' : 'Robot model'}
       data-panel={name} data-corner={is.corner}
       style={{ [at.side]: at.inset, top: at.top, width: at.width, height: at.height, transform: off && `translate(${off[0]}px, ${off[1]}px)` }}>
       <header
@@ -267,12 +287,10 @@ export function Panel({ name, title, what, chip, said, age, link, panels, childr
         {link && at.width >= (around.finger ? 260 : 200) && (
           <button type="button" className="word" onClick={link.act}>{link.text}<i className="chev" /></button>
         )}
-        {(!around.finger || at.width >= 180) && (
-          <button type="button" aria-label={`Resize ${what}`} title="Resize"
-            onClick={() => { change(name, { size: is.w ? 'm' : ({ m: 'l', l: 's', s: 'm' } as const)[is.size], w: undefined, h: undefined }); }}>
-            <Sign name="size" />
-          </button>
-        )}
+        <button type="button" aria-label={`Resize ${what}`} title="Resize"
+          onClick={() => { change(name, { size: is.w ? 'm' : nextSize(is, at.widths), w: undefined, h: undefined }); }}>
+          <Sign name="size" />
+        </button>
         <button type="button" className="move" aria-label={`Move ${what} to the ${to}`} title={`Move to the ${to}`} onClick={() => { move(name); }}>
           <Sign name="aside" />
         </button>
@@ -287,7 +305,7 @@ export function Panel({ name, title, what, chip, said, age, link, panels, childr
           const from = by(e);
           if (!from) return;
           const wider = (is.corner === 'l' ? 1 : -1) * (e.clientX - from.x);
-          change(name, { w: Math.max(LEAST.w, from.w + wider), h: Math.max(LEAST.h, from.h + e.clientY - from.y) }, false);
+          change(name, { w: Math.max(leastWide(around.finger), from.w + wider), h: Math.max(LEAST, from.h + e.clientY - from.y) }, false);
         }}
         onLostPointerCapture={() => {
           end();

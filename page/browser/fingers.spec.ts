@@ -287,6 +287,20 @@ test.describe('two fingers', () => {
 });
 
 // ---------------------------------------------------------------- joysticks
+/** What lies over the lines that show where the jaws come down, or over the lower edge of the picture sideways. */
+const overJaws = () => {
+  const box = (el: Element) => el.getBoundingClientRect();
+  const lines = [...document.querySelectorAll('[data-path=jaws]')].map(box);
+  if (!lines.length) return ['no lines'];
+  const over = [...document.querySelectorAll('.trays > .group, .rows, .stick .ring, .pan, .panchip, .bar, .msg')].filter((el) => {
+    const r = box(el);
+    return r.width > 0 && lines.some((l) => r.left < l.right && l.left < r.right && r.top < l.bottom && l.top < r.bottom);
+  });
+  const [cam, rows] = ['.home > .cam', '.rows'].map((s) => document.querySelector(s)?.getBoundingClientRect());
+  const end = cam && cam.top + (cam.height + Math.min(cam.height, cam.width / 1.6)) / 2;
+  return [...over.map((el) => el.className), ...(end && rows && end > rows.top ? ['the rows lie over the picture'] : [])];
+}; // prettier-ignore
+
 type StickName = 'walk' | 'turn' | 'reach' | 'lift';
 const FOUR: StickName[] = ['walk', 'turn', 'reach', 'lift'];
 const ring = (page: Page, stick: StickName) => page.locator(`[data-stick=${stick}] .ring`);
@@ -498,6 +512,7 @@ test.describe('four joysticks', () => {
         await expect(page.locator('.going')).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Close arm' })).toBeHidden(); // its group gave way to the floor
         await expect(page.locator('[data-path=jaws]')).toBeVisible(); // where the jaws will come down
+        await expect.poll(() => page.evaluate(overJaws)).toEqual([]); // nothing lies over them: sideways the picture has moved up
         await expect(page.locator('.vnote')).toHaveCount(0); // and no note lies on the thing
       };
       const takes = async () => {

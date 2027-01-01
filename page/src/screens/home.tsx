@@ -8,7 +8,7 @@ import { pictureEvery, ready, useApp, useFeed } from '../ui/app.ts';
 import { NextStep } from '../ui/banner.tsx';
 import { Seg } from '../ui/buttons.tsx';
 import { isWalk, wayOf } from '../ui/controls.ts';
-import { deckOf } from '../ui/deck.ts';
+import { deckOf, liftOf } from '../ui/deck.ts';
 import { StopButton } from '../ui/frame.tsx';
 import { ArmGroup, BodyGroup, shortcuts, SpeedSlider, useCameraNote, useControls, WalkGroup } from '../ui/groups.tsx';
 import { DRIVING, kept } from '../ui/look.ts';
@@ -168,6 +168,16 @@ export function Home() {
     root.setProperty('--note-top', `${sight.top - robot.top + (tall ? Math.max(sight.height - picture + 8, low) : top + under)}px`);
     root.setProperty('--note-left', `${left}px`);
     root.setProperty('--note-width', `${width}px`);
+  }); // prettier-ignore
+
+  // while the lines show where the jaws come down, the picture ends above the rows or the open groups. Upright it does anyway
+  useLayoutEffect(() => {
+    const el = box.current;
+    const sight = el?.querySelector('.sight')?.getBoundingClientRect();
+    if (!el || !sight) return;
+    const over = [...el.querySelectorAll('.trays > .group, .rows')].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+    const up = !tall && el.querySelector('[data-path=jaws]') ? liftOf(sight, over) : 0;
+    el.style.setProperty('--lift', `${up}px`);
   }); // prettier-ignore
 
   const body = info.actions.includes('pose');

@@ -129,6 +129,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
         if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
         const b = p.getBoundingClientRect();
         const scrolls = /auto|scroll/.test(s.overflowY + s.overflowX) || (zoomed && p.matches('.tablebox'));
+        if (p.matches('.pan header > b')) continue next; // it is cut before a sign beside it is
         if (r.left < b.left - 1 || r.right > b.right + 1) {
           if (!scrolls) out.add(`cut at the side: ${text}`);
           else continue next;

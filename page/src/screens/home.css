@@ -38,6 +38,8 @@ body:has(.home) {
   position: absolute;
   inset: 0;
   background: none;
+  transform: translateY(calc(-1 * var(--lift, 0px)));
+  transition: transform 0.2s;
 }
 .home .sight {
   position: relative;

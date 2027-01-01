@@ -59,7 +59,36 @@ test.describe('on a phone', () => {
     await press(page, /^Show robot model/);
     await expect(model(page)).toBeVisible();
     await expect(map(page)).toHaveCount(0);
+    // moved to the other corner, where the waiting one belongs, it changes places with it and stays in sight
+    await press(page, 'Move robot model to the left');
+    await expect(model(page)).toHaveAttribute('data-corner', 'l');
+    await expect(map(page)).toHaveCount(0);
+    for (let i = 0; i < 3; i++) {
+      const before = await width(model(page));
+      await press(page, 'Resize robot model');
+      await expect.poll(async () => Math.abs((await width(model(page))) - before)).toBeGreaterThan(8); // every press
+    }
   });
+
+  test('the three signs of a panel are there at every width, each a finger wide', async ({ page, open }) => {
+    const tiny = '{"open":true,"w":60,"h":60}';
+    await open('/', 'standing', { controls: 'joysticks' });
+    for (const [stored, size] of [[bothOpen, 180], [{ 'panel map': tiny, 'panel robot': tiny }, 148]] as const) {
+      await page.evaluate((kept) => { for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v); }, stored);
+      await page.reload();
+      for (const [panel, what] of [[map(page), 'map'], [model(page), 'robot model']] as const) {
+        await expect.poll(() => width(panel)).toBeCloseTo(size, 0);
+        const box = await panel.boundingBox();
+        for (const name of [`Resize ${what}`, RegExp(`^Move ${what}`), `Close ${what}`]) {
+          const sign = await panel.getByRole('button', { name }).boundingBox();
+          if (!box || !sign) throw new Error(`no ${name}`);
+          expect(Math.min(sign.width, sign.height)).toBeGreaterThanOrEqual(44);
+          expect(sign.x).toBeGreaterThanOrEqual(box.x);
+          expect(sign.x + sign.width).toBeLessThanOrEqual(box.x + box.width);
+        }
+      }
+    }
+  }); // prettier-ignore
 });
 
 test('a panel is closed, brought back and resized, and the device keeps it', async ({ page, open }) => {
