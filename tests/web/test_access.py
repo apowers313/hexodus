@@ -67,10 +67,10 @@ async def test_a_stored_sign_out_is_not_called_lost_because_another_browser_aske
     assert who
     write = module.files.write
 
-    def meanwhile(*given: Any) -> bool:
+    def meanwhile(*given: Any) -> None:
         monkeypatch.setattr(access, "_today", lambda: 2 * module.DAY)  # the first time today that the phone asks
         assert access.identify(_browser(phone))
-        return write(*given)
+        write(*given)
 
     monkeypatch.setattr(module.files, "write", meanwhile)
     await access.sign_out(who.browser)
