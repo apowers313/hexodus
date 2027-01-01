@@ -128,6 +128,12 @@ def owners_data() -> list[str]:
     return [line for line in text.splitlines() if re.search(r"(PARTLABEL=robot-|^/)data", line)]
 
 
+def test_on_a_new_card_nothing_counts_as_changed_yet() -> None:
+    """put-on-spare lists what changed after /etc/system-written. Writing an image gives every file a new time."""
+    script = (NANO / "card/make-image").read_text()
+    assert script.index("\nexport SOURCE_DATE_EPOCH\n") < script.index("\nsystemd-repart ")
+
+
 def test_desktops_show_the_partition_of_the_setup_file_as_a_drive() -> None:
     """They hide one of the type `esp`. This is the type of an ordinary data partition."""
     text = (NANO / "card/repart.d/20-setup.conf").read_text()
@@ -519,6 +525,18 @@ OWN_ETC = """/usr/bin/mount -t tmpfs tmpfs /mnt; cp -a /etc /mnt; /usr/bin/mount
 """
 
 
+CHANGED = """
+    for at in /root /var/spool /home; do /usr/bin/mount -t tmpfs tmpfs $at; done
+    mkdir -p /root/.cache /var/spool/cron/crontabs /etc/systemd/system/multi-user.target.wants /home/second /home/ubuntu
+    for at in /root/notes.txt /root/.cache/x /var/spool/cron/crontabs/owner /home/second/letter.txt /home/ubuntu/x; do
+      echo x > $at
+    done
+    ln -sf /usr/share/zoneinfo/Europe/Berlin /etc/localtime
+    ln -s /etc/systemd/system/mine.service /etc/systemd/system/multi-user.target.wants/
+    ln -s /nowhere /etc/same
+"""
+
+
 def test_before_anything_is_written_it_says_what_will_not_be_carried_over(card: Path) -> None:
     (card / "work/system/etc/fstab").write_text("\n".join(["/dev/root / ext4", *owners_data(), ""]))
     (card / "tools/dpkg-query").write_text(
@@ -527,12 +545,23 @@ def test_before_anything_is_written_it_says_what_will_not_be_carried_over(card: 
     (card / "tools/dpkg-query").chmod(0o755)
     (card / "work/system/var/lib/dpkg").mkdir(parents=True)
     (card / "tools/mkfs.ext4").write_text("#!/bin/sh\necho ERASED\nexit 1\n")
-    done = put_on_spare(card, OWN_ETC + OWNERS)
+    (card / "work/system/etc/same").symlink_to("/nowhere")
+    done = put_on_spare(card, OWN_ETC + OWNERS + CHANGED)
     told, _, _ = done.stdout.partition("ERASED")
     assert "ERASED" in done.stdout
-    for what in ("/var/lib/rospider/recordings", "cowsay", "/usr/local/my-tool"):
+    for what in (
+        "/var/lib/rospider/recordings",
+        "cowsay",
+        "/usr/local/my-tool",
+        "/root/notes.txt",
+        "/var/spool/cron/crontabs/owner",
+        "/etc/localtime",
+        "/etc/systemd/system/multi-user.target.wants/mine.service",
+        "/home/second/letter.txt",
+    ):
         assert what in told, done.stdout + done.stderr
-    assert "base" not in told and "mine.py" not in told
+    for what in ("base", "mine.py", "/etc/same", "/root/.cache", "/home/ubuntu"):
+        assert what not in told
 
 
 def test_on_a_card_without_that_partition_the_new_system_does_not_look_for_it(card: Path) -> None:

@@ -79,15 +79,21 @@ kept=$(du -scB1 "${mine[@]}" | tail -n 1 | cut -f1) # alone: du counts nothing t
 left=$(
   apart "$state/recordings" || find "$state/recordings" -maxdepth 1 -name '*.mcap' -printf '%h (recordings)\n' 2> /dev/null | sort -u
   [ ! -d "$new/var/lib/dpkg" ] || comm -23 <(dpkg-query -W -f '${Package}\n' | sort -u) <(dpkg-query --admindir="$new/var/lib/dpkg" -W -f '${Package}\n' | sort -u) |
-    sed 's/$/ (package that the new system does not have)/'
-  # Files that somebody made or changed since this system was written. One from before 2027-01-01 does not know when.
-  if [ -e /etc/system-written ]; then find /etc /usr/local /opt -type f -cnewer /etc/system-written; else
+    sed 's/$/ (package that the new system does not have, with what it keeps in \/var)/'
+  # Files and links that somebody made or changed since this system was written: a unit that was switched on and the time
+  # zone are links. A system from before 2027-01-01 does not know when it was written.
+  if [ -e /etc/system-written ]; then
+    places=(/etc /usr/local /opt /root /var/spool/cron /var/lib/systemd/linger)
+    apart /home || places+=(/home)
+    find "${places[@]}" \( -path /root/.cache -o -path /home/ubuntu \) -prune -o \( -type f -o -type l \) \
+      -cnewer /etc/system-written -print 2> /dev/null || true # not every system has all of these folders
+  else
     echo "changed system files (this system is too old to know which)"
   fi | while read -r file; do
     for kept in "${mine[@]}"; do
       [[ $file/ != "$kept"/* ]] || continue 2
     done
-    cmp -s "$file" "$new$file" || echo "$file"
+    diff -q --no-dereference "$file" "$new$file" > /dev/null 2>&1 || echo "$file"
   done
 )
 if [ -n "$left" ]; then

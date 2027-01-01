@@ -62,7 +62,14 @@ Write the file to a card with Raspberry Pi Imager or a similar program. Put the 
 | 3 `system-a`, 4 `system-b` | One system that runs, and room for the next: 8 GB each |
 | 5 `robot-data` | What is yours: the recordings with pictures and videos, `/home` and `/srv`. No newer system touches it. It takes the rest of the image: 12 GB, and more on a larger card with `make-image 58G` |
 
-If the robot cannot open `robot-data`, it starts all the same, and then `/home`, `/srv` and **Media** seem empty. `findmnt /data` tells whether it is there.
+If the robot cannot open `robot-data`, it starts all the same, and then `/home`, `/srv` and **Media** seem empty. `findmnt /data` tells whether it is there. Such a robot takes no newer system: the one it runs stays the good one, and a new one is tried once and left again, because it does not count as healthy (`journalctl -u mark-good`). To mend the partition, over SSH:
+
+```sh
+sudo fsck.ext4 -f /dev/disk/by-partlabel/robot-data
+sudo systemctl reboot
+```
+
+If that does not help, what is on it is lost to the robot: [start again on a new card](../../docs/how-to/repair.md#start-again-on-a-new-card).
 
 Cards written before 2027-01-01 have no such partition, and go on working as before. To get one, make a new card and [copy your things over](../../docs/how-to/repair.md#start-again-on-a-new-card). It is not made on a card in use: for that the partition of the way back would have to go.
 
@@ -75,7 +82,7 @@ sudo boards/jetson-nano/card/put-on-spare
 sudo systemctl reboot
 ```
 
-It works only while the running system is the good one, because it erases the other. A minute after a healthy start that is so, at most ten when the network is late; `journalctl -u mark-good` tells it. Before it writes anything it lists what will not be carried over: packages that you installed, system files that you changed, and, on a card without the partition `robot-data`, the recordings. On a terminal it then asks whether to go on. They stay on the old partition until the next new system is written over it.
+It works only while the running system is the good one, because it erases the other. A minute after a healthy start that is so, at most ten when the network is late; `journalctl -u mark-good` tells it. Before it writes anything it lists what will not be carried over: packages that you installed, files that you made or changed in `/etc`, `/usr/local`, `/opt` and `/root`, what you told cron to do, units that you switched on or off, and, on a card without the partition `robot-data`, the recordings and the home folders of other accounts than `ubuntu`. It does not look at the rest of `/var`, where programs keep their data. On a terminal it then asks whether to go on. They stay on the old partition until the next new system is written over it.
 
 It writes to the partition that is not running, and copies network, keys, settings, releases and calibration. Without the partition `robot-data` it also copies `/home/ubuntu`, `/srv`, and the pictures and videos under **Media**; a picture that you take after this step stays behind. When there is no room for all, it says so and changes nothing. The new system is tried once. If it is healthy after a minute, it becomes the good one. Otherwise the next start uses the old one, also when you switched the robot off before that minute was over. If it hangs longer than five minutes, switch the robot off and on.
 

@@ -16,6 +16,9 @@ mount --bind "$work/system" "$source/system"
 trap 'umount "$source/system"' EXIT
 # The kernel in the Nano's built-in memory does not know this feature, and refuses a file system that was open for writing
 # when the power was cut.
+# Otherwise every file of the new card counts as changed since the system was written, and put-on-spare would list it.
+SOURCE_DATE_EPOCH=$(stat -c %Y "$work/system/etc/system-written")
+export SOURCE_DATE_EPOCH
 export SYSTEMD_REPART_MKFS_OPTIONS_EXT4='-O ^orphan_file'
 systemd-repart --definitions "$here/card/repart.d" --copy-source "$source" --empty=create --size="$size" --offline=yes \
   --dry-run=no "$source/card.img"
