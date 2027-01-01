@@ -548,7 +548,7 @@ def main() -> None:
         task = disk.read(512).decode().strip("\0 \n")
     try:
         run("systemctl", "is-system-running", "--wait", check=False)
-        if task == "look":
+        if task.startswith("look"):
             report(found=look())
             return
         tasks = {

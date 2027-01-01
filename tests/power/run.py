@@ -372,8 +372,8 @@ def try_cut(cut: Cut, story: Story) -> list[str]:
     return wrong
 
 
-def look(disk: Path, folder: Path) -> dict[str, Any]:
-    [said] = start(disk, "look", folder)
+def look(disk: Path, folder: Path, task: str = "look") -> dict[str, Any]:
+    [said] = start(disk, task, folder)
     if "found" not in said:
         raise Wrong(said["wrong"])
     (folder / "found.json").write_text(json.dumps(said["found"], indent=1))
@@ -418,7 +418,7 @@ def main() -> int:
 
         others = [*(name for name in names if name != "first"), "proof"]
         telling = [pool.submit(Story, name, first.after, given.again) for name in others]
-        extra = [pool.submit(side_load, first.after)]
+        extra = [pool.submit(side_load, first.after), pool.submit(long_check, first.after)]
         if "first" in names:
             cut_up(first)
         for told in as_completed(telling):  # the cuts of a story need not wait for the others
@@ -454,6 +454,19 @@ def prove(story: Story) -> bool:
     print(f"proof: of two files of 5000 bytes, the flushed one has {careful}, the other one {careless}", flush=True)
     disk.unlink()
     return careful == 5000 and careless in (0, None)
+
+
+def long_check(before: Path) -> bool:
+    """After a cut, or on a worn card, the check of the system's own partition may take minutes. The owner's data must
+    be there all the same: a robot that started without it would show empty folders and record into them."""
+    folder = WORK / "runs/long-check"
+    folder.mkdir(parents=True, exist_ok=True)
+    disk = folder / "card.img"
+    subprocess.run(["cp", "--sparse=always", "--reflink=auto", before, disk], check=True)
+    away = look(disk, folder, "look after a long check")["data"]["away"]
+    print(f"a check of 100 s: {f'WRONG, without the partition of the data: {away}' if away else 'good'}", flush=True)
+    disk.unlink()
+    return not away
 
 
 if __name__ == "__main__":
