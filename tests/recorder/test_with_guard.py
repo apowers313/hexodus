@@ -11,6 +11,7 @@ from mcap.reader import make_reader
 from patience import until
 from rospider_os import paths
 from rospider_os.sim import Simulation
+from rospider_os.sim.lidar import NEAREST
 from rospider_os.transport import BlockingLines
 
 
@@ -83,7 +84,9 @@ def test_a_fault_of_the_real_guard_and_a_killed_recorder() -> None:
         assert rounds == list(range(rounds[0], rounds[0] + len(rounds)))  # none is missing, none is there twice
         assert {"ready", "not_known", "stopped"} <= {s["status"] for s in found["/state"]}
         assert len(found["/scan"]) > len(rounds) / 10  # one comes with every third round
-        assert min(r for r in found["/scan"][0]["ranges"] if r) > 0.05
+        ranges = found["/scan"][0]["ranges"]
+        assert ranges[0] is ranges[-1] is None  # straight behind, where the lidar sees only the robot
+        assert min(r for r in ranges if r) >= NEAREST  # while it lies, a leg is 6 cm away
         log = (robot.logs / "recorder.log").read_text()
         assert "not understood" not in log
         assert "Traceback" not in log
