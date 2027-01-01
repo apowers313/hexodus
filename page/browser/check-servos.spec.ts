@@ -64,6 +64,13 @@ test('ends the check, and offers one while the robot stands', async ({ page, ope
   await expect(page.getByText('If the robot stands, it lies down first.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hold to start' })).toBeVisible();
 });
+test('while the robot is stopped the button stays, dimmed, and says why', async ({ page, open, server }) => {
+  await open('/settings/servos', 'stopped');
+  await expect(page.getByRole('button', { name: 'Hold to start' })).toHaveAttribute('aria-disabled', 'true');
+  await hold(page, 'Hold to start');
+  await expect(page.locator('.toast')).toHaveText('Clear the stop first');
+  expect(server.selfCheck.running).toBe(false);
+});
 test('a hidden page does not count as somebody who watches the check', async ({ page, open, server }) => {
   await open('/settings/servos', 'lying');
   let asked = 0;

@@ -544,7 +544,14 @@ Rules that hold on every screen:
 - **An action that cannot be used is not shown.** If the owner would look for it, one sentence says
   why it is missing. A control with a fixed place (an arrow, a mode) stays, is dimmed at readable
   contrast, stays in the keyboard order with its reason as its description, and shows a short note
-  when clicked: "Shoulder is at its limit, 95 deg".
+  when clicked: "Shoulder is at its limit, 95 deg". Every kind of button can do this: a plain one, one
+  that is held, a link, a switch and a choice.
+- **The whole row of a switch turns it**, its name too.
+- **What is compared stands in a table**: one frame, rows of one kind, the unit in the head in brackets, numbers and their
+  heads at the right. Facts about one thing are labels with one value each. A missing value is a dash. A result is a sign
+  and a word, so it reads the same without color.
+- **What is dangerous has a red outline and stands at the far end of its row**, 24 or more from what is pressed every day:
+  "Turn off motors...", "Delete...", "Shut down...".
 - **Ending a run of steps is "Cancel"**, never "Stop". After Cancel the robot stands still and
   nothing has to be cleared.
 - One kind has one design; the name of an object is the same word in the pages, the programming
@@ -1212,8 +1219,8 @@ PASSWORD AND ACCESS
   Wi-Fi, so it works without the cable. [Connect]".
 - A mistake in the settings file blocks motion: "Settings file has an error in line 12. Fix it to
   move the robot." Page and sensors go on with the earlier settings.
-- Every setting shows its range, unit, default, and what restarts, before it is changed; its
-  description and the file that set it are in its explanation. All of it comes from one schema.
+- The settings file is a table, one line a setting: name, value, unit, default, source. The pointer on a name shows what it is and its
+  range. All of it comes from one schema.
 - **What is used stands first, the rest in one closed section** whose first line says how it is changed: "All settings in the robot's
   settings file" under the battery warning, "How far each joint moves" at the end of Safety rules. "Check system", "Restart programs" and
   "Shut down..." stand above the list of the check.
@@ -1859,6 +1866,20 @@ The models are Home Assistant, BlueOS's vehicle page and Viam's cards. Reasons (
 - It is the cheapest to build.
 
 What a picture does better, driving, has its own screen.
+
+**Sizes**, in pixels. They are the variables at the top of `page/src/style.css`; no other file has its own.
+
+| | With a mouse | With a finger |
+|---|---|---|
+| Row that is pressed or holds a control; row that only shows a value | 28; 26 | 44; 30 |
+| Button, field, choice, link | 30 | 44 |
+| Button that is held | 44 | 44 |
+| Text; small text; title; tiny | 13; 12; 16; 10 | 15; 13; 18; 10 |
+
+- A list is one line a row, so that many settings are in sight at once.
+- A screen has at most these four sizes of text. Tiny stands only in a key, a held button and a chart. STOP is larger, and a field under a
+  finger has 16, because an iPhone enlarges the screen for less.
+- Distances are 2, 4, 6, 8, 12, 16 or 24.
 
 ## 14. Technology recommendation
 

@@ -1,8 +1,8 @@
 /* ---------- the robot's computer ---------- */
 .computer {
-  padding: 16px 20px;
+  padding: 12px 12px;
   display: grid;
-  gap: 16px;
+  gap: 12px;
   max-width: 1240px;
 }
 .meters {
@@ -15,10 +15,10 @@
   grid-template-columns: 1fr auto;
   align-content: start;
   gap: 8px;
-  padding: 12px 14px;
+  padding: 12px 12px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 6px;
 }
 .meter:hover {
   background: var(--wash);
@@ -34,10 +34,10 @@
 .odd {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-style: normal;
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--fs);
 }
 .bar100 {
   display: block;
@@ -73,7 +73,7 @@
 }
 .groups .block {
   break-inside: avoid;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 .meterline {
   width: 100%;

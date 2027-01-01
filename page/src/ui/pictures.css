@@ -42,16 +42,16 @@ canvas {
   top: 0;
   display: grid;
   justify-items: start;
-  gap: 3px;
+  gap: 2px;
   padding: 6px;
-  font-size: 13px;
+  font-size: var(--fs-s);
   pointer-events: none;
   max-width: calc(100% - 118px);
 }
 .cap span:not(:empty) {
   background: #0c1114c9;
   color: #fff;
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-radius: 3px;
 }
 .cap .strong {
@@ -144,8 +144,8 @@ canvas {
   pointer-events: none;
 }
 .low {
-  font-size: 13px;
-  padding: 5px 10px;
+  font-size: var(--fs-s);
+  padding: 4px 8px;
   background: var(--panel);
   border-top: 1px solid var(--line);
   flex: none;
@@ -173,9 +173,9 @@ canvas {
   background: var(--panel);
 }
 .fact {
-  min-height: 44px;
+  min-height: var(--row);
   padding: 4px 12px;
-  font-size: 14px;
+  font-size: var(--fs);
 }
 .fact b {
   font-weight: 600;
@@ -188,9 +188,9 @@ canvas {
   left: 0;
   bottom: 34px;
   margin: 0;
-  padding: 2px 10px;
+  padding: 2px 8px;
   background: var(--panel);
-  font-size: 14px;
+  font-size: var(--fs);
   font-weight: 600;
   pointer-events: none;
 }
@@ -204,7 +204,7 @@ canvas {
 }
 .drive .ctl.wait {
   display: block !important;
-  padding: 10px;
+  padding: 8px;
 }
 .notlive {
   position: absolute;
@@ -212,12 +212,12 @@ canvas {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 10px;
-  padding: 10px;
+  gap: 8px;
+  padding: 8px;
   text-align: center;
   color: #fff;
   background: #0c1114b8;
-  font-size: 16px;
+  font-size: var(--fs);
   font-weight: 600;
 }
 .gone .notlive {
@@ -233,9 +233,9 @@ canvas {
 }
 .view > aside {
   border-left: 1px solid var(--line);
-  padding: 16px;
+  padding: 12px;
   display: grid;
-  gap: 16px;
+  gap: 12px;
   align-content: start;
   overflow: auto;
 }
@@ -263,7 +263,7 @@ canvas {
   color: #fff;
   padding: 4px 8px;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: var(--fs-s);
 }
 .scale i {
   width: 110px;
@@ -274,7 +274,7 @@ canvas {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .video label {
   display: flex;
@@ -290,11 +290,11 @@ canvas {
     grid-template: none;
     grid-template-columns: minmax(0, 1fr);
     height: auto;
-    padding: 10px;
+    padding: 8px;
     gap: 12px;
   }
   .notlive {
-    padding: 10px 30px;
+    padding: 8px 24px;
   }
   .pane .cam,
   .pane .aroundbox,

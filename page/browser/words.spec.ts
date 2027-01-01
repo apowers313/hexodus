@@ -84,7 +84,7 @@ test('a filled Log and the list of all faults say from when they count', async (
   await page.locator('#stop').click();
   await expect(page.getByText(/^Since this page opened at \d\d:\d\d\. Before that, only stops/)).toBeVisible();
   await open('/faults', 'warm');
-  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await page.getByRole('tab', { name: 'All', exact: true }).click();
   await expect(page.getByText(/^Since this page opened at \d\d:\d\d\./)).toBeVisible();
 });
 test('a short note lies at the bottom, away from "Clear stop"', async ({ page, open, server }) => {

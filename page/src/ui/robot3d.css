@@ -25,7 +25,7 @@
 .stage ~ .ahead {
   position: absolute;
   transform: translate(-50%, -50%);
-  font-size: 14px;
+  font-size: var(--fs);
   font-weight: 600;
   pointer-events: none;
 }

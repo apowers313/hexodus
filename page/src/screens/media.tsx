@@ -6,6 +6,7 @@ import { clock, coverUrl, fileName, fileUrl, megabytes, whenText } from '../robo
 import { useApp } from '../ui/app.ts';
 import { Button } from '../ui/buttons.tsx';
 import { cameraOf } from '../ui/pictures.tsx';
+import { Facts, FarEnd } from '../ui/table.tsx';
 import { RecordVideo } from '../ui/video.tsx';
 import './media.css';
 
@@ -106,9 +107,11 @@ export function Media({ name }: { name: string }) {
                 All
               </label>
               {picked.length > 0 && (
-                <Button look="danger" act={(el) => remove(el, picked)}>
-                  {`Delete ${picked.length}...`}
-                </Button>
+                <FarEnd>
+                  <Button look="danger" act={(el) => remove(el, picked)}>
+                    {`Delete ${picked.length}...`}
+                  </Button>
+                </FarEnd>
               )}
             </div>
             <ul className="lines">
@@ -146,26 +149,23 @@ export function Media({ name }: { name: string }) {
           <Shown key={one.name} file={one} recording={one.name === now} />
           {one.name !== now && (
             <>
-              <dl className="facts2">
-                {one.seconds !== undefined && (
-                  <>
-                    <dt>Length</dt>
-                    <dd>{clock(one.seconds)}</dd>
-                  </>
-                )}
-                <dt>Size</dt>
-                <dd>{megabytes(one.bytes)}</dd>
-                <dt>File</dt>
-                <dd>{one.name}</dd>
-              </dl>
+              <Facts
+                list={[
+                  ...(one.seconds === undefined ? [] : [['Length', clock(one.seconds)] as const]),
+                  ['Size', megabytes(one.bytes)],
+                  ['File', one.name],
+                ]}
+              />
               {!one.time && <p>{"The robot's clock was not set then, so the time is not known. The order is right."}</p>}
               <div className="two">
                 <a className="b main" href={fileUrl(one.name)} download={fileName(info.name, one)}>
                   <b>Download</b>
                 </a>
-                <Button look="danger" act={(el) => remove(el, [one])}>
-                  Delete...
-                </Button>
+                <FarEnd>
+                  <Button look="danger" act={(el) => remove(el, [one])}>
+                    Delete...
+                  </Button>
+                </FarEnd>
               </div>
             </>
           )}

@@ -3,8 +3,8 @@ import type { SensorIn } from '../contract/sensors.in.ts';
 import { lastRow } from '../robot/sensors.ts';
 import { blind, readable } from '../robot/words.ts';
 import { useApp, useFeed } from '../ui/app.ts';
-import { Row } from '../ui/buttons.tsx';
 import { healthOf } from '../ui/pictures.tsx';
+import { Facts } from '../ui/table.tsx';
 
 export function SensorScreen({ name }: { name: string }) {
   const { info, view } = useApp();
@@ -21,14 +21,18 @@ export function SensorScreen({ name }: { name: string }) {
         <h1>{sensor.title}</h1>
         {health === 'paused' && <p>No new values for {Math.round(reading.age ?? 0)} s.</p>}
         {rows.length ? (
-          <div className="lines">
-            {rows.map((r) => (
-              <Row key={r.name} label={readable(r.name)}>
-                {r.values.map((v) => (Number.isInteger(v) ? String(v) : v.toFixed(3))).join(', ')}
-              </Row>
-            ))}
-            <Row label="Rate">{Math.round(reading.rate)} a second</Row>
-          </div>
+          <Facts
+            list={[
+              ...rows.map(
+                (r) =>
+                  [
+                    readable(r.name),
+                    r.values.map((v) => (Number.isInteger(v) ? String(v) : v.toFixed(3))).join(', '),
+                  ] as const,
+              ),
+              ['Rate', `${Math.round(reading.rate)} a second`],
+            ]}
+          />
         ) : (
           <p>{health === 'starting' ? 'Starting...' : 'No data'}</p>
         )}

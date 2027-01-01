@@ -19,6 +19,7 @@ import {
 import { type App, ready, slow, useApp } from './app.ts';
 import { Button, Hold, Open } from './buttons.tsx';
 import { Sign } from './signs.tsx';
+import { FarEnd } from './table.tsx';
 import { colorOf, Temp, temps } from './temp.tsx';
 
 // ---------------------------------------------------------------- actions
@@ -56,7 +57,7 @@ export function MotorsOffButton({
   const { state, live, confirm } = app;
   if (state?.status !== 'stopped' || isDown(state) || refusal(state, 'motors_off') !== undefined) return null;
   return (
-    <Button look="danger" act={(el) =>
+    <FarEnd><Button look="danger" act={(el) =>
         void live.askMotorsOff(joints).then(({ ok, code }) => {
           if (!ok || !code) return;
           const all = { title: 'Turn off motors?', text: 'The robot will drop to the floor and the arm will fall. Use this only if something is caught.' };
@@ -64,7 +65,7 @@ export function MotorsOffButton({
         })
       }>
       {children}
-    </Button>
+    </Button></FarEnd>
   ); // prettier-ignore
 }
 function ClearButton({ look = 'main' }: { look?: string }) {

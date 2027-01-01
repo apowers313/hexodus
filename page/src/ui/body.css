@@ -165,7 +165,7 @@
 }
 .lab {
   position: absolute;
-  font-size: 14px;
+  font-size: var(--fs);
   line-height: 1.15;
   white-space: nowrap;
   font-weight: 500;
@@ -184,7 +184,7 @@
 .where {
   width: 170px;
   flex: none;
-  font-size: 14px;
+  font-size: var(--fs);
 }
 .where svg {
   height: 150px;
@@ -231,12 +231,12 @@
 }
 @media (max-width: 960px) {
   .lab {
-    font-size: 12px;
+    font-size: var(--fs-s);
   }
 }
 .where {
   width: 170px;
-  font-size: 14px;
+  font-size: var(--fs);
   text-align: center;
 }
 .where svg {

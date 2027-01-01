@@ -5,10 +5,10 @@
 .servos {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px 18px;
+  gap: 12px 12px;
 }
 .servos h2 {
-  font-size: 15px;
+  font-size: var(--fs);
 }
 .job .servos ul {
   list-style: none;
@@ -18,29 +18,15 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 2px 10px;
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
-}
-.servos .word {
-  display: inline-flex;
   align-items: center;
-  gap: 5px;
-}
-.servos .not_checked .word {
-  color: var(--soft);
+  gap: 2px 8px;
+  min-height: var(--rowr);
+  border-top: 1px solid var(--line);
 }
 .servos .in_progress {
   font-weight: 600;
 }
-.servos .attention .word {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: var(--amber);
-  color: #000;
-  font-weight: 600;
-}
 .servos p {
   flex: 1 1 100%;
-  font-size: 15px;
+  font-size: var(--fs);
 }

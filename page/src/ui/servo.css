@@ -6,14 +6,14 @@
 .cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 20px;
-  padding: 16px 20px;
+  gap: 12px;
+  padding: 12px 12px;
   align-items: start;
   max-width: 1420px;
 }
 .cols > div {
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 .limbpic,
 .campic {
@@ -21,7 +21,7 @@
 }
 .limbpic,
 .campic {
-  border-radius: 8px;
+  border-radius: 6px;
   overflow: hidden;
 }
 .limbpic {
@@ -31,48 +31,48 @@
 
 .tablebox {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 6px;
   overflow: hidden;
   background: var(--panel);
 }
-table {
+.tablebox table {
   border-collapse: collapse;
   width: 100%;
-  font-size: 15px;
+  font-size: var(--fs);
 }
-th {
+.tablebox th {
   text-align: left;
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--fs);
   color: var(--soft);
-  padding: 8px 12px;
+  padding: 4px 8px;
 }
-td {
+.tablebox td {
   border-top: 1px solid var(--line);
-  padding: 0 12px;
-  height: 48px;
+  padding: 0 8px;
+  height: var(--rowr);
   white-space: nowrap;
 }
-td:first-child {
+.tablebox td:first-child {
   font-weight: 600;
 }
-td.act {
+.tablebox td.act {
   padding: 4px;
   width: 68px;
 }
-.limbtable td {
-  height: 66px;
+.tablebox.limbtable td {
+  height: 60px;
 }
-.limbtable td:last-child {
+.tablebox.limbtable td:last-child {
   white-space: normal;
 }
 .cell {
   display: inline-flex;
   align-items: center;
   min-width: 68px;
-  min-height: 44px;
+  min-height: var(--row);
   margin-left: -10px;
-  padding: 0 10px;
+  padding: 0 8px;
   border-radius: 5px;
 }
 .cell:hover {
@@ -90,9 +90,9 @@ td.act {
   width: 24px;
   height: 24px;
   margin-right: 7px;
-  border: 1.5px solid currentColor;
+  border: 1px solid currentColor;
   border-radius: 50%;
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 700;
   font-style: normal;
 }
@@ -103,19 +103,19 @@ td.act {
 .figs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 26px;
+  gap: 6px 24px;
 }
 .figs .val {
   display: grid;
   text-align: left;
 }
 .figs i {
-  font-size: 13px;
+  font-size: var(--fs-s);
   font-style: normal;
   color: var(--soft);
 }
 .figs span {
-  font-size: 18px;
+  font-size: var(--fs-t);
   font-weight: 700;
 }
 .chart {
@@ -140,15 +140,10 @@ td.act {
     grid-template: none;
     grid-template-columns: minmax(0, 1fr);
     height: auto;
-    padding: 10px;
+    padding: 8px;
     gap: 12px;
   }
   .tablebox {
     overflow: auto;
-  }
-  td,
-  th {
-    padding-left: 8px;
-    padding-right: 8px;
   }
 }

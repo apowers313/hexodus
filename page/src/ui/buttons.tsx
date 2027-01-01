@@ -6,12 +6,15 @@ import { pointerOf } from './controls.ts';
 import { Sign } from './signs.tsx';
 
 type Click = (el: HTMLButtonElement) => void;
-interface Tap {
+/** Every kind of button has it. */
+interface Dims {
+  /** why it does nothing now: it is dimmed and says so when clicked; empty when it works */
+  why?: string;
+}
+interface Tap extends Dims {
   children: ReactNode;
   act?: Click;
   look?: string;
-  /** why it does nothing now: it is dimmed and says so when clicked */
-  why?: string;
   busy?: boolean;
   submit?: boolean;
 }
@@ -35,10 +38,10 @@ export function Button({ children, act, look = '', why, busy, submit }: Tap) {
     </button>
   );
 }
-export function Open({ to, children, look }: { to: string; children: ReactNode; look?: string }) {
+export function Open({ to, children, look, why }: { to: string; children: ReactNode; look?: string } & Dims) {
   const { go } = useApp();
   return (
-    <Button act={() => go(to)} look={look}>
+    <Button act={() => go(to)} look={look} why={why}>
       {children}
     </Button>
   );
@@ -50,20 +53,21 @@ export function Hold({
   act,
   ask,
   look = '',
+  why,
 }: {
   children: string;
   act: () => void;
   ask: string;
   look?: string;
-}) {
-  const { confirm, controls } = useApp();
+} & Dims) {
+  const { confirm, controls, live } = useApp();
   const [phase, setPhase] = useState<'' | 'holding' | 'short'>('');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const at = useRef([0, 0]);
   const by = useRef('');
   const done = useRef(act);
   useEffect(() => {
-    done.current = act;
+    done.current = why ? () => live.note(why) : act; // also when that began while the finger was on it
   });
   const end = () => {
     if (timer.current === undefined) return;
@@ -85,9 +89,10 @@ export function Hold({
   return (
     <button
       type="button"
-      className={`b hold ${look} ${phase}`}
+      className={`b hold ${look} ${phase} ${why ? 'off' : ''}`}
+      aria-disabled={why ? true : undefined}
       onPointerDown={(e) => {
-        if (e.button || timer.current !== undefined) return;
+        if (why || e.button || timer.current !== undefined) return;
         by.current = pointerOf(e);
         at.current = [e.clientX, e.clientY];
         setPhase('holding');
@@ -106,7 +111,8 @@ export function Hold({
         if (e.clientX !== at.current[0] || e.clientY !== at.current[1]) end();
       }}
       onClick={(e) => {
-        if (e.detail === 0)
+        if (why) live.note(why);
+        else if (e.detail === 0)
           confirm(e.currentTarget, { title: `${ask}?`, text: 'Keep hands away from the robot.', yes: ask }, act);
       }}
     >
@@ -116,21 +122,18 @@ export function Hold({
   );
 }
 
-interface Choice<T> {
+interface Choice<T> extends Dims {
   value: T;
   text: string;
-  why?: string;
 }
-export function Seg<T extends string | number>(props: {
-  list: Choice<T>[];
-  now: T;
-  choose: (value: T) => void;
-  label: string;
-}) {
+/** One of a few. `why` dims one of them, or all. */
+export function Seg<T extends string | number>(
+  props: { list: Choice<T>[]; now: T; choose: (value: T) => void; label: string } & Dims,
+) {
   const { live } = useApp();
   return (
     <span className="seg" role="group" aria-label={props.label}>
-      {props.list.map(({ value, text, why }) => (
+      {props.list.map(({ value, text, why = props.why }) => (
         <button
           type="button"
           key={value}
@@ -149,12 +152,6 @@ export function Seg<T extends string | number>(props: {
   );
 }
 
-export const Row = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="line">
-    <span>{label}</span>
-    <span>{children}</span>
-  </div>
-);
 export function LinkRow({ label, value, to }: { label: ReactNode; value?: ReactNode; to: string }) {
   const { go } = useApp();
   return (
@@ -171,13 +168,30 @@ export const Mark = ({ level, word = true }: { level: 'warning' | 'caution'; wor
     {word && readable(level)}
   </em>
 );
-export const Switch = ({ on, set, label }: { on: boolean; set: (on: boolean) => void; label: string }) => (
-  <button
-    type="button"
-    className="switch"
-    role="switch"
-    aria-checked={on}
-    aria-label={label}
-    onClick={() => set(!on)}
-  />
-);
+/** A row with its name and the switch at its end: a press anywhere on the row turns it. `bare`: the switch alone, in a table. */
+export function Switch({
+  on,
+  set,
+  label,
+  bare,
+  why,
+}: { on: boolean; set: (on: boolean) => void; label: string; bare?: boolean } & Dims) {
+  const { live } = useApp();
+  return (
+    <button
+      type="button"
+      className={`switch ${why ? 'off' : ''}`}
+      role="switch"
+      aria-checked={on}
+      aria-disabled={why ? true : undefined}
+      aria-label={bare ? label : undefined}
+      onClick={() => {
+        if (why) live.note(why);
+        else set(!on);
+      }}
+    >
+      {!bare && <span>{label}</span>}
+      <i />
+    </button>
+  );
+}

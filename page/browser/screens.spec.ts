@@ -95,7 +95,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/settings/check', 'mistake', '1 problem found'],
   ['/settings/rules', 'lying', 'Top walking speed'],
   ['/settings/robot', 'lying', 'speed.x', (page) => page.getByText('All settings in').click()],
-  ['/settings/rules', 'lying', /-?\d+ to \d+ deg/, (page) => page.getByText('How far each joint moves').click()],
+  ['/settings/rules', 'lying', 'From (deg)', (page) => page.getByText('How far each joint moves').click()],
   ['/battery', 'lying', 'This robot has no such page'],
   ['/settings/sounds', 'lying', 'It lies down to sleep'],
   ['/settings/update', 'lying', 'Version 0.4.2 is available'],

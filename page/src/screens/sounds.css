@@ -2,8 +2,8 @@
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 10px 16px;
-  padding: 14px;
+  gap: 8px 12px;
+  padding: 12px;
 }
 .sounds section + section {
   border-top: 1px solid var(--line);
@@ -12,7 +12,7 @@
   grid-column: 1 / -1;
 }
 .sounds label {
-  font-size: 15px;
+  font-size: var(--fs);
 }
 .sounds code {
   white-space: nowrap;
@@ -22,12 +22,12 @@
 }
 .sounds select {
   display: block;
-  height: 48px;
+  height: var(--btn);
   width: 100%;
   max-width: 440px;
-  border: 1.5px solid var(--soft);
+  border: 1px solid var(--soft);
   border-radius: 5px;
   background: var(--panel);
   padding: 0 12px;
-  font-size: 16px;
+  font-size: var(--fs);
 }

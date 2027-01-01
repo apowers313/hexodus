@@ -47,10 +47,42 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
   ) ?? [])
     out.add(`a word that does not belong here: ${wrong}`);
 
+  // a label begins with a capital, but for the robot's own name, a name out of a file, a key, and a unit after its field
+  for (const e of document.querySelectorAll('button,[role=tab],th,dt,h1,h2,h3,summary,label,.b'))
+    if (
+      shown(e) &&
+      !e.matches('.nm') &&
+      !e.querySelector('code,kbd') &&
+      !(e.firstChild instanceof HTMLInputElement) &&
+      /^[a-z]/.test(e.textContent.trim())
+    )
+      out.add(`begins with a small letter: ${name(e)}`);
+
+  // no box is squeezed: each shows all that it holds, or scrolls
+  for (const e of document.querySelectorAll('main *')) {
+    if (!shown(e) || e.closest('svg') || !/hidden|clip/.test(getComputedStyle(e).overflowY)) continue;
+    if (e.clientHeight && e.scrollHeight > e.clientHeight + 2)
+      out.add(`a box is squeezed: ${name(e)} shows ${e.clientHeight} of ${e.scrollHeight}`);
+  }
+
+  const finger = matchMedia('(pointer: coarse)').matches;
   const controls = [...document.querySelectorAll('button,a,input')].filter(shown);
   for (const e of controls) {
-    const r = e.getBoundingClientRect();
-    const least = e.id === 'stop' ? 64 : e.matches('.mv,.hold') ? 55.5 : 24;
+    // a tick is pressed with its label
+    const r = ((e.matches('[type=checkbox],[type=radio]') && e.closest('label')) || e).getBoundingClientRect();
+    // a link in the middle of a sentence is as high as its line; what is pressed in a drawing stands in the list beside it
+    // too; the strip is made for a finger together with its menu
+    const small = e.matches('p a, li a, .hit, .item');
+    const least =
+      e.id === 'stop'
+        ? 64
+        : e.matches('.mv')
+          ? 55.5
+          : e.matches('.hold') || (finger && !small)
+            ? 43.5
+            : e.matches('p a, li a')
+              ? 0
+              : 24;
     if (r.width < least || r.height < least)
       out.add(`${r.width.toFixed(0)} x ${r.height.toFixed(0)} is too small a target: ${name(e)}`);
     const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
@@ -72,6 +104,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
 
   // every text inside the boxes that clip it, and no text over another
   const texts: [string, Element, DOMRect][] = [];
+  const sizes = new Map<string, string>();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let t = walker.nextNode(); t; t = walker.nextNode()) {
     const e = t.parentElement;
@@ -97,8 +130,11 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
       }
       if (r.right > W || r.left < 0) out.add(`off the screen: ${text}`);
       texts.push([text, e, r]);
+      // STOP is larger, and so is a field under a finger; a picture scales its own text
+      if (!e.closest('#stop,svg,input,select,textarea')) sizes.set(getComputedStyle(e).fontSize, text);
     }
   }
+  if (sizes.size > 4) out.add(`${sizes.size} sizes of text: ${[...sizes].map((s) => s.join(' ')).join(', ')}`);
   const layer = (e: Element) => e.closest('#pop,.panel,.notlive,.toast,.cap');
   texts.forEach(([a, ea, p], i) => {
     for (const [b, eb, q] of texts.slice(i + 1)) {

@@ -4,8 +4,9 @@ import { api } from '../robot/api.ts';
 import { coverUrl, fileName, fileUrl } from '../robot/media.ts';
 import { blind } from '../robot/words.ts';
 import { pictureEvery, useApp, useFeed } from '../ui/app.ts';
-import { Button, LinkRow, Open, Row, Seg } from '../ui/buttons.tsx';
+import { Button, LinkRow, Open, Seg } from '../ui/buttons.tsx';
 import { cameraOf, CameraPicture, DepthPicture, distanceText, healthOf } from '../ui/pictures.tsx';
+import { Facts } from '../ui/table.tsx';
 import { limbText } from '../ui/values.tsx';
 import { RecordVideo } from '../ui/video.tsx';
 import './camera.css';
@@ -51,22 +52,28 @@ export function Camera() {
         )}
         <TakePicture />
         <RecordVideo />
-        <div className="lines">
-          {deep && (
-            <Row label={at === CENTER || show === 'color' ? 'Distance at center' : 'Distance at point'}>
-              {seen === 'live' ? distanceText(depth.item, show === 'color' ? CENTER : at) : 'No data'}
-            </Row>
-          )}
-          <Row label="Frame rate">
-            {blind(view) || health === 'none'
-              ? 'No data'
-              : health === 'live'
-                ? `${Math.round(video.rate)} fps`
-                : health === 'paused'
-                  ? 'Paused'
-                  : 'Starting'}
-          </Row>
-        </div>
+        <Facts
+          list={[
+            ...(deep
+              ? [
+                  [
+                    at === CENTER || show === 'color' ? 'Distance at center' : 'Distance at point',
+                    seen === 'live' ? distanceText(depth.item, show === 'color' ? CENTER : at) : 'No data',
+                  ] as const,
+                ]
+              : []),
+            [
+              'Frame rate',
+              blind(view) || health === 'none'
+                ? 'No data'
+                : health === 'live'
+                  ? `${Math.round(video.rate)} fps`
+                  : health === 'paused'
+                    ? 'Paused'
+                    : 'Starting',
+            ],
+          ]}
+        />
         <div className="lines">
           {info.joints.some((j) => j.direct) && <LinkRow label="Aim the camera" value={limbText(app)} to="/arm" />}
           <LinkRow label="Media" to="/media" />

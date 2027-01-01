@@ -1,0 +1,45 @@
+/* The chosen tab has the accent and a thick line under it. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: var(--btn);
+  min-height: var(--btn);
+  padding: 0 12px;
+  border-bottom: 3px solid transparent;
+  color: var(--soft);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tabs [aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+.tabs :focus-visible {
+  outline-offset: -4px;
+  box-shadow: none;
+}
+.tabs.title button {
+  padding: 0 8px;
+  font-size: var(--fs-t);
+  font-weight: 700;
+}
+.tabs i {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--amber);
+  color: #000;
+  font-size: var(--fs-s);
+  font-weight: 700;
+  text-align: center;
+}

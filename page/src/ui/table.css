@@ -1,0 +1,103 @@
+/* One frame round a table or a list of facts; rows and numbers have none. */
+.tbl,
+.kv {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.t {
+  width: 100%;
+  border-collapse: collapse;
+}
+.t :is(th, td) {
+  height: var(--rowr);
+  padding: 2px 8px;
+  border: 0;
+  text-align: left;
+  font-size: var(--fs);
+  font-weight: 400;
+  color: var(--ink);
+}
+.t thead th {
+  font-size: var(--fs-s);
+  font-weight: 600;
+  color: var(--soft);
+}
+.t tbody :is(th, td) {
+  border-top: 1px solid var(--line);
+}
+.t .n {
+  text-align: right;
+  white-space: nowrap;
+}
+.t .grp th {
+  height: 22px;
+  font-size: var(--fs-s);
+  font-weight: 700;
+  color: var(--soft);
+  background: var(--ground);
+}
+.t .press {
+  cursor: pointer;
+}
+.t .press > * {
+  height: var(--row);
+}
+.t .press button {
+  width: 100%;
+  min-height: calc(var(--row) - 4px);
+}
+.t .press:hover,
+.t [aria-current] {
+  background: var(--wash);
+}
+.t [aria-current] > :first-child {
+  box-shadow: inset 4px 0 var(--accent);
+  font-weight: 700;
+}
+.kv > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-height: var(--rowr);
+  padding: 2px 8px;
+}
+.kv > div + div {
+  border-top: 1px solid var(--line);
+}
+.kv dt {
+  flex: none;
+  max-width: 60%;
+  color: var(--soft);
+}
+.kv dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.res {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.res.warn .sign {
+  color: var(--warn);
+}
+.res.fail .sign {
+  color: var(--danger);
+}
+.res.dim {
+  color: var(--soft);
+  font-weight: 400;
+}
+.far {
+  margin-left: auto;
+  padding-left: 16px; /* and the 8 between all buttons of a row */
+}

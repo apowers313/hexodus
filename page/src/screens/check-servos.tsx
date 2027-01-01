@@ -5,7 +5,7 @@ import { api, Refused } from '../robot/api.ts';
 import { busyMoving, upper } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
 import { Button, Hold } from '../ui/buttons.tsx';
-import { Sign } from '../ui/signs.tsx';
+import { Result } from '../ui/table.tsx';
 import { temps } from '../ui/temp.tsx';
 import { timeText } from './home.tsx';
 import { short } from './legs.tsx';
@@ -18,7 +18,7 @@ const minutes = (seconds: number) =>
     ? 'less than a minute'
     : `about ${Math.round(seconds / 30) / 2} minutes`.replace('about 1 minutes', 'about 1 minute');
 
-const WORDS = { not_checked: 'Not checked', in_progress: 'In progress', good: 'Passed', attention: 'Failed' };
+const WORDS = { not_checked: 'Not checked', in_progress: 'In progress', good: 'Passed', attention: 'Failed' } as const;
 type Servo = SelfCheck['servos'][number];
 
 /** Every servo at its fixed place, leg by leg and then the arm, before, during and after a check. */
@@ -43,12 +43,7 @@ function Servos({ servos }: { servos: Servo[] }) {
                       {s.servo !== undefined && `${s.servo} `}
                       {short(s, of)}
                     </span>
-                    <span className="word">
-                      {s.result === 'good' && <Sign name="check" />}
-                      {s.result === 'in_progress' && <Sign name="spin" />}
-                      {s.result === 'attention' && <Sign name="caution" />}
-                      {WORDS[s.result]}
-                    </span>
+                    <Result word={WORDS[s.result]} />
                     {s.result === 'attention' && <p>{temps(s.text)}</p>}
                   </li>
                 ))}
@@ -61,7 +56,7 @@ function Servos({ servos }: { servos: Servo[] }) {
   );
 }
 
-function Result({ check }: { check: SelfCheck }) {
+function LastCheck({ check }: { check: SelfCheck }) {
   const { info } = useApp();
   const count = (result: Servo['result']) => check.servos.filter((s) => s.result === result).length;
   const [failed, passed, missed] = [count('attention'), count('good'), count('not_checked')];
@@ -149,6 +144,7 @@ export function CheckServos() {
       </>
     );
   const checked = check.ended !== undefined || check.servos.some((s) => s.result !== 'not_checked');
+  const stopped = state?.status === 'stopped';
   const ready = state !== undefined && !busyMoving(state) && state.posture !== 'not_known';
   return (
     <>
@@ -169,16 +165,19 @@ export function CheckServos() {
         </li>
       </ul>
       {wrong && <p className="err">{wrong}</p>}
-      {state?.status === 'stopped' ? (
-        <p>Clear the stop first.</p>
-      ) : ready ? (
-        <Hold look={checked ? '' : 'main'} ask="Start the check" act={() => void start()}>
+      {ready || stopped ? (
+        <Hold
+          look={checked ? '' : 'main'}
+          ask="Start the check"
+          why={stopped ? 'Clear the stop first' : ''}
+          act={() => void start()}
+        >
           Hold to start
         </Hold>
       ) : (
         <LieFirst />
       )}
-      {checked && <Result check={check} />}
+      {checked && <LastCheck check={check} />}
       <Servos servos={check.servos} />
     </>
   ); // prettier-ignore

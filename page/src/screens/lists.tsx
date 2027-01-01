@@ -2,8 +2,10 @@
 import { type ReactNode, useState } from 'react';
 import type { Entry } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
-import { Mark, Open, Seg } from '../ui/buttons.tsx';
+import { Mark, Open } from '../ui/buttons.tsx';
 import { Sign } from '../ui/signs.tsx';
+import { Facts } from '../ui/table.tsx';
+import { Tabs } from '../ui/tabs.tsx';
 import { temps } from '../ui/temp.tsx';
 import { timeText } from './home.tsx';
 import './lists.css';
@@ -52,13 +54,8 @@ function ListDetail({
     </div>
   );
 }
-const Facts = ({ list }: { list: [string, string | undefined][] }) => (
-  <dl className="facts2">
-    {list.flatMap(([name, value]) =>
-      value ? [<dt key={name}>{name}</dt>, <dd key={`${name} value`}>{temps(value)}</dd>] : [],
-    )}
-  </dl>
-);
+const colored = (list: [string, string | undefined][]) =>
+  list.flatMap(([name, value]) => (value ? [[name, temps(value)] as const] : []));
 
 // ---------------------------------------------------------------- faults
 
@@ -81,7 +78,7 @@ export function Faults() {
           : undefined
       }
       tools={
-        <Seg
+        <Tabs
           label="Show"
           now={filter}
           choose={setFilter}
@@ -110,7 +107,7 @@ export function Faults() {
             <h2>{temps(one.title)}</h2>
             {one.more && <p>{temps(one.more)}</p>}
             {one.times > 2 && <p>It came {one.times} times. Turn off the robot and check the part.</p>}
-            <Facts list={[['Time', when(one)], ...one.facts, ['Times seen', String(one.times)]]} />
+            <Facts list={colored([['Time', when(one)], ...one.facts, ['Times seen', String(one.times)]])} />
             <div className="two">
               <Open to={one.link} look="main">
                 {one.view}
@@ -140,7 +137,7 @@ export function Log() {
       from={`Since this page opened at ${timeText(history.since)}. Before that, only stops are listed. The logs you can download hold the last 7 days.`}
       tools={
         <>
-          <Seg
+          <Tabs
             label="Show"
             now={filter}
             choose={setFilter}
@@ -180,11 +177,11 @@ export function Log() {
             <h2>{temps(one.text)}</h2>
             {one.more && <p>{temps(one.more)}</p>}
             <Facts
-              list={[
+              list={colored([
                 ['Time', exact(one.at)],
                 ['Result', one.result],
                 ['From', one.from || 'This computer'],
-              ]}
+              ])}
             />
           </>
         )

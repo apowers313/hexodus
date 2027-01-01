@@ -40,6 +40,7 @@ The first release, 0.1.0.
   - On a touch screen several fingers work at once: each control follows its own finger, and STOP, **Clear stop** and every other button work beside a control that is held. Two fingers no longer enlarge the page.
   - What was held when the robot was stopped, or when control or the connection was lost, does nothing afterward until it is pressed anew. So **Clear stop** never starts a motion.
   - A phone keeps its screen on while its page is in control, and nothing lies under its notch or home bar.
+  - Lists and tables of the page are one line a row, so much more is in sight at once; under a finger every row and button is 44 pixels high. Safety rules and the settings file are tables. A press anywhere on the row of a switch turns it. What is dangerous, such as **Delete...**, stands at the far end of its row.
   - The light buttons (gripper, stored positions, **Level**) begin with the press, as their keys do.
   - A silent lidar or camera stays a fault on every screen until it sends again.
   - Two computers of one kind get two names: "Linux computer" and "Linux computer 2".

@@ -6,10 +6,11 @@ import { api, Refused } from '../robot/api.ts';
 import { deg, isDown, lost, numbered, sentence, tiltOf } from '../robot/words.ts';
 import { type App, useApp } from '../ui/app.ts';
 import { LieButton, TakeButton } from '../ui/banner.tsx';
-import { Button, Mark, Row, Seg, Switch } from '../ui/buttons.tsx';
+import { Button, Mark, Seg, Switch } from '../ui/buttons.tsx';
 import { type Look, look, setLook } from '../ui/look.ts';
 import { setSound, soundOn } from '../ui/sound.ts';
 import { Sign } from '../ui/signs.tsx';
+import { Facts, FarEnd, Table } from '../ui/table.tsx';
 import { temps } from '../ui/temp.tsx';
 import { CheckServos } from './check-servos.tsx';
 import { Install } from './install.tsx';
@@ -142,13 +143,13 @@ function Check() {
         {state && mayRestart(app) && (
           <>
             <RestartButton look={mistaken ? 'main' : ''} />
-            <Button act={(el) =>
+            <FarEnd><Button look="danger" act={(el) =>
                 confirm(el, { title: "Shut down the robot's computer?", text: 'To start it again, use the power switch.', yes: 'Shut down' }, () =>
                   void api.powerOff().then((r) => (r.ok ? setOff(true) : live.note(r.message ?? "It didn't shut down.")), (e: unknown) => live.note(said(e))),
                 )
               }>
               Shut down...
-            </Button>
+            </Button></FarEnd>
           </>
         )}
       </div>
@@ -262,50 +263,60 @@ function Rules() {
     .flatMap((j) => (j.temperature && j.direct ? [j.temperature] : []))
     .sort((a, b) => a[1] - b[1])[0];
   const b = info.battery;
-  const rule = (when: string, does: string) => (
-    <div className="line" key={when}>
-      <span>{temps(when)}</span>
-      <span>{does}</span>
-    </div>
-  );
+  const rule = (when: string, does: string) => ({ when, does });
   const speed = info.max_speed;
   return (
     <>
       <h1>Safety rules</h1>
       <p>The robot does these by itself. They can't be switched off here.</p>
-      <div className="lines rules">
-        {rule('No command for 0.5 s', 'Stands still')}
-        {rule(`Nobody in control for ${info.lie_down_after} s`, 'Lies down')}
-        {b?.warning !== undefined && rule(`Battery under ${b.warning}%`, 'Warns')}
-        {b && rule(`Battery under ${b.refuse_walk.toFixed(1)} V`, 'No walking')}
-        {b && rule(`Battery under ${b.lie_down.toFixed(1)} V`, 'Lies down')}
-        {heat && rule(`A leg servo at ${heat[0]} C`, 'No walking')}
-        {heat && rule(`A leg servo at ${heat[1]} C`, 'Lies down')}
-        {armHeat && rule(`An arm servo at ${armHeat[1]} C`, 'Rests the arm, then lies down')}
-        {rule(`Tilted past ${deg(info.max_tilt)} deg`, 'Stops')}
-        {rule('A joint is blocked', 'Stops')}
-        {rule("A servo doesn't respond", 'Stops')}
-        {info.actions.includes('walk') && rule('The walking program fails', 'Stops')}
-      </div>
+      <Table
+        label="Safety rules"
+        columns={[
+          { head: 'Condition', of: (r) => temps(r.when) },
+          { head: 'Response', of: (r) => r.does },
+        ]}
+        rows={[
+          rule('No command for 0.5 s', 'Stands still'),
+          rule(`Nobody in control for ${info.lie_down_after} s`, 'Lies down'),
+          ...(b?.warning !== undefined ? [rule(`Battery under ${b.warning}%`, 'Warns')] : []),
+          ...(b ? [rule(`Battery under ${b.refuse_walk.toFixed(1)} V`, 'No walking')] : []),
+          ...(b ? [rule(`Battery under ${b.lie_down.toFixed(1)} V`, 'Lies down')] : []),
+          ...(heat ? [rule(`A leg servo at ${heat[0]} C`, 'No walking')] : []),
+          ...(heat ? [rule(`A leg servo at ${heat[1]} C`, 'Lies down')] : []),
+          ...(armHeat ? [rule(`An arm servo at ${armHeat[1]} C`, 'Rests the arm, then lies down')] : []),
+          rule(`Tilted past ${deg(info.max_tilt)} deg`, 'Stops'),
+          rule('A joint is blocked', 'Stops'),
+          rule("A servo doesn't respond", 'Stops'),
+          ...(info.actions.includes('walk') ? [rule('The walking program fails', 'Stops')] : []),
+        ]}
+        keyOf={(r) => r.when}
+      />
       <h2>Limits</h2>
       <p>
         These are set in the robot's settings file: see Robot settings. Limits can be made tighter there, never looser.
         The time before it lies down is set on the page Robot settings.
       </p>
-      <div className="lines">
-        {speed && <Row label="Top walking speed">{speed[0].toFixed(2)} m/s</Row>}
-        {speed && <Row label="Top speed sideways">{speed[1].toFixed(2)} m/s</Row>}
-        {speed && <Row label="Top turning speed">{deg(speed[2])} deg/s</Row>}
-      </div>
+      {speed && (
+        <Facts
+          list={[
+            ['Top walking speed', `${speed[0].toFixed(2)} m/s`],
+            ['Top speed sideways', `${speed[1].toFixed(2)} m/s`],
+            ['Top turning speed', `${deg(speed[2])} deg/s`],
+          ]}
+        />
+      )}
       <details>
         <summary>How far each joint moves</summary>
-        <div className="lines">
-          {info.joints.map((j) => (
-            <Row key={j.name} label={numbered(j)}>
-              {deg(j.limits[0])} to {deg(j.limits[1])} deg
-            </Row>
-          ))}
-        </div>
+        <Table
+          label="How far each joint moves"
+          columns={[
+            { head: 'Joint', of: numbered },
+            { head: 'From (deg)', number: true, of: (j) => deg(j.limits[0]) },
+            { head: 'To (deg)', number: true, of: (j) => deg(j.limits[1]) },
+          ]}
+          rows={info.joints}
+          keyOf={(j) => j.name}
+        />
       </details>
     </>
   );
@@ -421,6 +432,8 @@ function LieDownAfter() {
     </form>
   );
 }
+/** A text of the file without its quotes. */
+const bare = (value: string) => value.replace(/^"(.*)"$/, '$1');
 function RobotSettings() {
   const [report, again, wrong] = useAsked<SettingsReport>(askSettings);
   const [changed, setChanged] = useState<'all' | 'changed'>('all');
@@ -464,30 +477,25 @@ function RobotSettings() {
             { value: 'changed', text: 'Changed' },
           ]}
         />
-        {report && (
-          <div className="lines rules">
-            {rows.map((v) => (
-              <div className="line" key={v.path}>
-                <span>
-                  <b>{v.path}</b>
-                </span>
-                <span>
-                  {v.value.replace(/^"(.*)"$/, '$1')} {v.unit}
-                </span>
-                <span className="hint">
-                  {[
-                    v.text,
-                    v.range && `Range: ${v.range}.`,
-                    v.default !== undefined && `Default: ${v.default.replace(/^"(.*)"$/, '$1')}.`,
-                    `From ${v.origin}.`,
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                </span>
-              </div>
-            ))}
-            {rows.length === 0 && <div className="line">Every setting has its default value</div>}
-          </div>
+        {report && rows.length === 0 && <p>Every setting has its default value</p>}
+        {report && rows.length > 0 && (
+          <Table
+            label="Settings file"
+            columns={[
+              {
+                head: 'Name',
+                of: (v) => (
+                  <code title={[v.text, v.range && `Range: ${v.range}.`].filter(Boolean).join(' ')}>{v.path}</code>
+                ),
+              },
+              { head: 'Value', number: true, of: (v) => bare(v.value) },
+              { head: 'Unit', of: (v) => v.unit },
+              { head: 'Default', number: true, of: (v) => (v.default === undefined ? '' : bare(v.default)) },
+              { head: 'Source', of: (v) => v.origin },
+            ]}
+            rows={rows}
+            keyOf={(v) => v.path}
+          />
         )}
       </details>
     </>
@@ -601,11 +609,13 @@ function Update() {
       <>
         <h1>Version {newest.version} is available</h1>
         {newest.notes && <p>{newest.notes}</p>}
-        <div className="lines">
-          <Row label="From">{from(newest.origin)}</Row>
-          <Row label="Runs now">{running}</Row>
-          <Row label="From">{from(status.origin)}</Row>
-        </div>
+        <Facts list={[['From', from(newest.origin)]]} />
+        <Facts
+          list={[
+            ['Runs now', running],
+            ['From', from(status.origin)],
+          ]}
+        />
         {newest.host > status.host ? (
           <p>Run the host script first. The guide says how.</p>
         ) : may ? (
@@ -628,9 +638,7 @@ function Update() {
       ) : (
         <p>{found ? 'No newer version.' : 'This version runs now.'}</p>
       )}
-      <div className="lines">
-        <Row label="From">{from(status.origin)}</Row>
-      </div>
+      <Facts list={[['From', from(status.origin)]]} />
       <div className="two">
         {lookButton}
         {goBack}
@@ -825,10 +833,12 @@ function Key() {
     <>
       <h1>Program key</h1>
       <p>Your programs sign in to the robot with this key.</p>
-      <div className="lines">
-        <Row label="Programs">{session ? (set ? 'Key set' : 'No key yet') : ''}</Row>
-        <Row label="Assistant">{session ? (session.assistant ? 'Key set' : 'No key yet') : ''}</Row>
-      </div>
+      <Facts
+        list={[
+          ['Programs', session && (set ? 'Key set' : 'No key yet')],
+          ['Assistant', session && (session.assistant ? 'Key set' : 'No key yet')],
+        ]}
+      />
       <p className="soft">The assistant's key is named in the setup file on the robot's card.</p>
       <div>
         {set ? (
@@ -890,18 +900,12 @@ function ThisComputer() {
         <span>Appearance</span>
         <Seg label="Appearance" now={now.theme} choose={(theme) => change({ theme })} list={[{ value: 'auto', text: 'Auto' }, { value: 'light', text: 'Light' }, { value: 'dark', text: 'Dark' }]} />
       </div>
-      <div className="keys">
-        <span>More contrast</span>
-        <Switch label="More contrast" on={now.contrast} set={(contrast) => change({ contrast })} />
-      </div>
-      <div className="keys">
-        <span>Sound</span>
-        <Switch label="Sound" on={soundOn()} set={(on) => {
-            setSound(on);
-            draw((n) => n + 1);
-          }}
-        />
-      </div>
+      <Switch label="More contrast" on={now.contrast} set={(contrast) => change({ contrast })} />
+      <Switch label="Sound" on={soundOn()} set={(on) => {
+          setSound(on);
+          draw((n) => n + 1);
+        }}
+      />
       <Install />
     </>
   ); // prettier-ignore

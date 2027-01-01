@@ -431,7 +431,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
       const moved = robot && looksOther(model, now);
       if (robot) glide = undefined;
       if (moved) {
-        const before = shape === was?.shape && info === was?.info && model && now ? was?.state : undefined;
+        const before = shape === was?.shape && info === was?.info && model && now ? was.state : undefined;
         const ms = before && state ? 1000 * Math.min(LATE, state.now - before.now) : 0;
         if (drawn && ms > 0) glide = { from: drawn, began: performance.now(), ms };
         else pose(state);

@@ -99,6 +99,7 @@ function Situation({ row, chimes, saved }: { row: ChimeRow; chimes: Chimes; save
         <b>{title}</b>
       </span>
       <Switch
+        bare
         label={title}
         on={on}
         set={(wanted) => {

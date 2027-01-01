@@ -5,7 +5,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 .modelview {
   position: relative;
@@ -22,7 +22,7 @@
   }
   .modelbox .b {
     padding: 0 8px;
-    font-size: 14px;
+    font-size: var(--fs);
   }
 }
 /* No higher than the window leaves room for, so that its buttons stay in sight. */
@@ -46,22 +46,22 @@ main:has(.modelbox) {
 .home {
   display: grid;
   grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
-  gap: 24px;
-  padding: 18px 20px;
+  gap: 16px;
+  padding: 12px 12px;
   align-items: start;
   max-width: 1420px;
 }
 .left,
 .right {
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 .parts {
   list-style: none;
   padding: 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 6px;
   overflow: hidden;
 }
 .parts li {
@@ -69,8 +69,8 @@ main:has(.modelbox) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  min-height: 48px;
-  padding: 0 34px 0 106px;
+  min-height: var(--row);
+  padding: 0 24px 0 106px;
 }
 .parts li + li {
   border-top: 1px solid var(--line);
@@ -84,8 +84,8 @@ main:has(.modelbox) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px 0 12px;
-  font-size: 15px;
+  padding: 0 12px 0 12px;
+  font-size: var(--fs);
 }
 .rowlink b {
   font-weight: 600;
@@ -102,7 +102,7 @@ main:has(.modelbox) {
   pointer-events: none;
   font-style: normal;
   white-space: nowrap;
-  font-size: 15px;
+  font-size: var(--fs);
 }
 .parts li > em:not(.lvl) {
   color: var(--soft);
@@ -127,10 +127,10 @@ main:has(.modelbox) {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
-  font-size: 14px;
+  font-size: var(--fs);
 }
 .heatlegend p {
-  font-size: 14px;
+  font-size: var(--fs);
   margin: 4px 0 0;
 }
 @media (max-width: 960px) {
@@ -138,7 +138,7 @@ main:has(.modelbox) {
     grid-template: none;
     grid-template-columns: minmax(0, 1fr);
     height: auto;
-    padding: 10px;
+    padding: 8px;
     gap: 12px;
   }
 }

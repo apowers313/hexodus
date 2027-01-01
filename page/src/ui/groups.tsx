@@ -229,6 +229,7 @@ export function Strip() {
       <span className="lbl">
         Keys
         <Switch
+          bare
           label="Keyboard control"
           on={keys}
           set={(on) => {
