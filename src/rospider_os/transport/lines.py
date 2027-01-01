@@ -11,6 +11,8 @@ from typing import Self
 
 from rospider_os.messages.common import MAX_FROM_GUARD
 
+HELD_UP = 0.2  # seconds for what has come already, when a time is over
+
 
 class LineTooLong(Exception):
     """The sender is broken or hostile: answer `bad_message` and close."""
@@ -44,6 +46,19 @@ class Lines:
         if len(line) > self._limit:
             raise LineTooLong
         return line[:-1]
+
+    async def read_within(self, seconds: float) -> bytes | None:
+        """`read`, but raises TimeoutError when nothing comes for so long.
+
+        A program that was itself held up finds its time over and the line that came meanwhile, both at once. So it
+        looks a second time before it calls the other side silent.
+        """
+        try:
+            async with asyncio.timeout(seconds):
+                return await self.read()
+        except TimeoutError:
+            async with asyncio.timeout(HELD_UP):
+                return await self.read()
 
     async def read_bytes(self, count: int) -> bytes:
         """The bytes after a line. Raises asyncio.IncompleteReadError when the other side closes."""

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from patience import HANG, happens, meanwhile
+from patience import HANG, happens, meanwhile, until
 from rospider_os import clock
 from rospider_os.messages import Refusal
 from rospider_os.messages.sensors import Form, Lens, Part, SensorRequest
@@ -97,6 +97,26 @@ async def test_offers_are_dropped_while_the_reader_is_slow(tmp_path: Path) -> No
         assert line and len(line) == 60000
     await client.close()
     await server.close()
+
+
+async def test_a_program_that_was_held_up_does_not_call_the_other_side_silent(tmp_path: Path) -> None:
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(tmp_path / "late.sock"))
+    listener.listen()
+    lines = await Lines.connect(tmp_path / "late.sock")
+    other, _ = listener.accept()
+    with pytest.raises(TimeoutError):
+        await lines.read_within(0.01)
+    reading = asyncio.create_task(lines.read_within(0.01))
+    await asyncio.sleep(0)
+    other.sendall(b"here\n")
+    begun = time.monotonic()
+    until(lambda: time.monotonic() > begun + 0.05)  # the whole program stands still until its time is over
+    assert await reading == b"here"
+    other.close()
+    assert await lines.read_within(HANG) is None
+    await lines.close()
+    listener.close()
 
 
 def test_blocking_lines(tmp_path: Path) -> None:

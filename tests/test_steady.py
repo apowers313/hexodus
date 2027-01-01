@@ -84,6 +84,7 @@ EXCEPTIONS = {
     "tests/system/weak.py": SLOW,
     "tests/test_docs.py::test_own_gait.program": RHYTHM,
     "tests/test_steady.py::test_it_finds": "what the rule finds",
+    "tests/test_transport.py::test_a_program_that_was_held_up_does_not_call_the_other_side_silent": SLOW,
     "tests/test_transport.py::test_blocking_lines": PROMISE,
     "tests/web/fakes.py::Guard._run": RHYTHM,
     "tests/web/test_media.py::recorder.look": RHYTHM,

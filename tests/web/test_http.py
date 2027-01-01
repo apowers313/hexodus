@@ -145,11 +145,7 @@ async def test_a_text_on_the_display_stays_for_its_time(robot: Robot, monkeypatc
     await until(lambda: len(shown()) > 1)
     program = robot.client(KEY)
     assert (await program.post("display", json={"text": "Hello", "seconds": 60})).status_code == 204
-    await until(lambda: "Hello" in shown() and len(shown()) >= shown().index("Hello") + 3)
-    first = shown().index("Hello")
-    assert shown()[first : first + 3] == ["Hello"] * 3, (
-        "name and address wait, and a guard that restarted gets the text again"
-    )
+    await until(lambda: shown()[-3:] == ["Hello"] * 3)  # name and address wait, and a guard that restarted hears it
     with monkeypatch.context() as later:
         later.setattr(__main__, "clock", SimpleNamespace(now=lambda: clock.now() + 60))
         await until(lambda: shown()[-1] != "Hello")
@@ -164,6 +160,25 @@ async def test_a_text_on_the_display_stays_for_its_time(robot: Robot, monkeypatc
     before = len(shown())
     await until(lambda: len(shown()) > before + 2)
     assert "Lost" not in shown(), "a text that was refused does not hide name and address"
+    task.cancel()
+
+
+async def test_a_text_is_not_hidden_by_an_address_that_was_on_its_way(
+    robot: Robot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    show, program = robot.web.shared.show, robot.client(KEY)
+
+    async def slowly(text: str) -> None:
+        if text != "Hello" and not [m for m in robot.guard.of("show") if m["text"] == "Hello"]:
+            assert (await program.post("display", json={"text": "Hello", "seconds": 60})).status_code == 204
+        await show(text)
+
+    monkeypatch.setattr(robot.web.shared, "show", slowly)
+    monkeypatch.setattr(__main__, "DISPLAY_SECONDS", HANG)
+    task = asyncio.create_task(show_address(robot.web))
+    await until(lambda: len(robot.guard.of("show")) == 3)
+    texts = [m["text"] for m in robot.guard.of("show")]
+    assert texts[0] == texts[2] == "Hello" != texts[1]
     task.cancel()
 
 

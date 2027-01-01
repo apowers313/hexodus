@@ -27,7 +27,7 @@ from rospider_os.messages.guard import (
     WebStop,
 )
 from rospider_os.settings.chimes import Notes
-from rospider_os.transport import Lines, LineTooLong, Rate
+from rospider_os.transport import HELD_UP, Lines, LineTooLong, Rate
 from rospider_os.web.refused import Refused
 
 SILENT = 2.0  # seconds without a line, while one should come every round: the guard hangs
@@ -49,8 +49,7 @@ async def its_turn(rate: Rate, seconds: float) -> None:
 async def read(lines: Lines) -> bytes:
     """The next line. Raises Refused("guard_silent") when the guard has ended or hangs."""
     try:
-        async with asyncio.timeout(SILENT):
-            line = await lines.read()
+        line = await lines.read_within(SILENT)
     except (TimeoutError, LineTooLong):
         line = None
     if line is None:
@@ -187,7 +186,12 @@ class Shared:
         try:
             async with asyncio.timeout(SILENT):
                 await self._lines.send(message.to_line())
-                result = await waiting
+            # Once more, because the answer may have come while this program was held up.
+            if not (await asyncio.wait([waiting], timeout=SILENT))[0]:
+                await asyncio.wait([waiting], timeout=HELD_UP)
+            if not waiting.done():
+                raise TimeoutError
+            result = waiting.result()
         except (TimeoutError, ConnectionError):
             raise Refused("guard_silent") from None
         finally:

@@ -708,8 +708,7 @@ class Check:
         """Until the next state of the guard, which comes 30 times a second."""
         fresh, before = False, self._state
         while not fresh:
-            async with asyncio.timeout(SILENT):
-                line = await self._lines.read()
+            line = await self._lines.read_within(SILENT)
             if line is None:
                 raise ConnectionError
             try:
