@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import type { FakeRobot } from '../fake/robot.ts';
 import { firstEye, modelOf, partAt, seenAt } from '../src/robot/model.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, keepStanding, test, pass } from './setup.ts';
+import { expect, glass, keepStanding, pass, test } from './setup.ts';
 
 /** Counts in the page what reaches the graphics system, and every canvas that was given to it. */
 const count = (page: Page) =>
@@ -79,6 +79,38 @@ test.describe('with WebGL', () => {
     await expect.poll(() => picture(page)).not.toBe(before);
   }); // prettier-ignore
 
+  test('on Home no wheel, drag or second finger changes its view', async ({ page, open, browserName }) => {
+    await open('/', 'lying');
+    const first = await picture(page);
+    const box = await canvas(page).boundingBox();
+    if (!box) throw new Error('no picture');
+    const [x, y] = [box.x + box.width / 2, box.y + box.height - 20];
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, 300);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y - 30, { steps: 5 });
+    await page.mouse.up();
+    if (browserName === 'chromium') {
+      const fingers = await glass(page);
+      await fingers.down(0, [x - 20, y]);
+      await fingers.down(1, [x + 20, y]);
+      await fingers.move(1, [x + 90, y]);
+      await fingers.lift(1);
+      await fingers.lift(0);
+    }
+    expect(await picture(page)).toBe(first);
+  });
+  test('on Home it fits the robot again after the arm has reached out of it', async ({ page, open, server }) => {
+    const { robot } = server;
+    await open('/', 'lying');
+    const first = await picture(page);
+    const arm = robot.info.joints.flatMap((j, i) => (j.direct ? [i] : []));
+    const folded = arm.map((i) => robot.measured[i] ?? 0);
+    for (const i of arm) robot.measured[i] = 0;
+    await expect.poll(() => picture(page)).not.toBe(first);
+    arm.forEach((i, k) => (robot.measured[i] = folded[k] ?? 0));
+    await expect.poll(() => picture(page)).toBe(first);
+  });
   test('opened thirty times it leaves nothing behind', async ({ page, open }) => {
     await open('/', 'lying');
     const contexts = () =>

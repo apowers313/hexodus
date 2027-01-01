@@ -279,7 +279,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
       const seat = fake.seat(info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
       if (!seat) return '';
       [canvas.width, canvas.height] = [WIDTH * fine, HEIGHT * fine];
-      const { rgba } = draw(fake.stand, seat, fake.round, fake.things(), fine);
+      const rgba = draw(fake.stand, seat, fake.round, fake.things(), fine);
       canvas.getContext('2d')?.putImageData(new ImageData(rgba, canvas.width, canvas.height), 0, 0);
       const q = Object.fromEntries(info.joints.map((j, i) => [j.name, fake.measured[i] ?? 0]));
       const body = controls.standsNow();

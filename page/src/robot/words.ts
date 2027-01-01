@@ -373,7 +373,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
     }
   }
   for (const { name, title, kinds } of info.sensors.filter((s) => around.silent?.includes(s.name))) {
-    const [link, view] = kinds.includes('scan') ? ['/lidar', 'Open Lidar'] : ['/camera', 'Open Camera'];
+    const [link, view] = kinds.includes('scan') ? ['/lidar', 'Open Lidar'] : ['/', 'Open Home'];
     add(`silent ${name}`, 'caution', `${title}: no data`, 'Check its cable.', { parts: [name], link, view });
   }
   if (view.weak)

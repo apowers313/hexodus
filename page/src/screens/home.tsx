@@ -54,7 +54,7 @@ function useDeck(keys: boolean) {
 
 /** Whatever Home has no room for. */
 function More({ keys, choice }: { keys: boolean; choice: ((next: Shows) => void) | undefined }) {
-  const { info, go, pop } = useApp();
+  const { info, pop } = useApp();
   // an iPhone has no full screen, and on an iPad a swipe down ends it, which is how the arm is moved
   const full = document.fullscreenEnabled && !/iPad|iPhone|Macintosh.*Mobile/.test(navigator.userAgent);
   const list: [string, () => void][] = [];
@@ -69,7 +69,6 @@ function More({ keys, choice }: { keys: boolean; choice: ((next: Shows) => void)
     ]);
   const ways: [string, () => void][] = [];
   if (choice) ways.push(['Keyboard shortcuts', () => pop(shortcuts(info))]);
-  if (cameraOf(info)) ways.push(['Camera', () => go('/camera')]);
   const body = (
     <div className="lines">
       {list.map(([name, act]) => (
@@ -232,7 +231,7 @@ export function Home() {
   const shared = { age, panels };
   return (
     <div className="home" data-shows={shows} data-layout={layout} ref={box}>
-      {camera && <CameraPicture whole reading={video} way={way} />}
+      {camera && <CameraPicture reading={video} way={way} />}
       <div className="sight">
         {note && (
           <div className="vnote" style={tall ? undefined : { top: places?.note.top, left: places?.note.left, maxWidth: places?.note.width }}>

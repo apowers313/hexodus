@@ -1,12 +1,10 @@
-// Taking a photo, and recording a video: one button that starts and ends it, and how long it lasts.
+// Taking a photo, and recording a video: one button that starts and ends it.
 import { useState } from 'react';
 import { api } from '../robot/api.ts';
-import { endedText } from '../robot/media.ts';
 import { blind } from '../robot/words.ts';
 import { useApp } from './app.ts';
 import { said } from './asked.ts';
 import { Button } from './buttons.tsx';
-import { Mistake } from './form.tsx';
 import { Sign } from './signs.tsx';
 
 export function EndVideo({ done, look = 'main' }: { done?: () => void; look?: string }) {
@@ -33,21 +31,13 @@ export function EndVideo({ done, look = 'main' }: { done?: () => void; look?: st
   );
 }
 
-/** The longest is what the robot allows (messages/http.py). */
-const LENGTHS = [
-  ['', 'Until stopped'],
-  ['60', '1 min'],
-  ['300', '5 min'],
-  ['1800', '30 min'],
-] as const;
-function useRecord(say: (trouble: string) => void, length = '') {
+function useRecord(say: (trouble: string) => void) {
   const { recorder, live } = useApp();
   const [busy, setBusy] = useState(false);
   const begin = () => {
     setBusy(true);
-    say('');
     void api
-      .recordVideo(length ? Number(length) : undefined)
+      .recordVideo()
       .then(
         (state) => {
           recorder.tell(state);
@@ -59,43 +49,12 @@ function useRecord(say: (trouble: string) => void, length = '') {
   };
   return { busy, begin, video: recorder.state?.video };
 }
-export function RecordVideo() {
-  const { recorder } = useApp();
-  const [length, setLength] = useState('');
-  const [trouble, setTrouble] = useState('');
-  const { busy, begin, video } = useRecord(setTrouble, length);
-  return (
-    <>
-      {video ? (
-        <EndVideo look="" />
-      ) : (
-        <Button busy={busy} act={begin}>
-          {!busy && <Sign name="dot" />} Record video
-        </Button>
-      )}
-      <label className="length">
-        Length
-        <select disabled={video !== undefined} value={length} onChange={(e) => setLength(e.target.value)}>
-          {LENGTHS.map(([value, text]) => (
-            <option key={value} value={value}>
-              {text}
-            </option>
-          ))}
-        </select>
-      </label>
-      {video?.waiting && <p className="soft">No camera signal. The recording resumes when it returns.</p>}
-      <Mistake>{trouble || (recorder.state && !video && endedText(recorder.state))}</Mistake>
-    </>
-  );
-}
-
 /** Taken and kept by the robot, so it is there whatever becomes of this page: in Media. */
 function useShot(say: (trouble: string) => void) {
   const { live } = useApp();
   const [busy, setBusy] = useState(false);
   const take = () => {
     setBusy(true);
-    say('');
     void api
       .takePicture()
       .then(
@@ -106,24 +65,10 @@ function useShot(say: (trouble: string) => void) {
   };
   return { busy, take };
 }
-export function TakePhoto() {
-  const [trouble, setTrouble] = useState('');
-  const { busy, take } = useShot(setTrouble);
-  return (
-    <>
-      <Button look="main" busy={busy} act={take}>
-        {!busy && <Sign name="camera" />} Take photo
-      </Button>
-      <Mistake>{trouble}</Mistake>
-    </>
-  );
-}
 /** Both in the rows of Home, where a short note says what went wrong. They keep their place, also without a connection. */
 export function Recorders() {
   const { live, view } = useApp();
-  const note = (text: string) => {
-    if (text) live.note(text);
-  };
+  const note = (text: string) => live.note(text);
   const shot = useShot(note);
   const { busy, begin, video } = useRecord(note);
   const why = blind(view) ? 'No connection' : '';

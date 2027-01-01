@@ -14,7 +14,7 @@ for programs and degrees on the website. "--" means: not there, and the last tab
 | Each servo: angle | Servos | `state.measured` | `State.joints.measured` | `joint_states` | -- | `Observation.measured` |
 | Each servo: temperature, volts | Servos; the temperatures of all on Home as colors | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
 | Lidar | Lidar, Home | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
-| Camera: color, gray, depth, features | Camera, Home | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
+| Camera: color, gray, depth, features | Home, color | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
 | Wi-Fi: name, dBm, bars from 1 to 4 | bar, a click; Sensors | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
 | Computer: temperature, load, memory, storage | Sensors | `GET computer` | `Robot.computer()` | `diagnostics`, `computer`, without storage | `get_meters` | -- |
 | All meters of computer, sensors and programs, for finding a fault | Sensors | `GET meters` | `Robot.meters()` | `diagnostics`, `computer`: without card and network | `get_meters` | -- |

@@ -76,6 +76,10 @@
   position: absolute;
   inset: 0;
 }
+/* nobody turns the robot here */
+.pbody .stage {
+  cursor: default;
+}
 .pbody .noscan {
   position: absolute;
   inset: 0;

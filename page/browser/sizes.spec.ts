@@ -8,7 +8,6 @@ import { expect, keepStanding, pass, test } from './setup.ts';
 const SCREENS: [path: string, state: string][] = [
   ['/', 'lying'],
   ['/', 'stopped'],
-  ['/camera', 'lying'],
   ['/servos/gripper', 'lying'],
   ['/servos', 'lying'],
   ['/lidar', 'lying'],
@@ -116,7 +115,7 @@ test('larger text set in the browser makes the text larger, and the heights grow
   ]; // prettier-ignore
   await open('/settings/device', 'lying');
   const before = await all();
-  for (const path of ['/settings/device', '/', '/settings/robot', '/settings/system', '/settings/security', '/servos', '/sensors', '/logs/all', '/camera']) {
+  for (const path of ['/settings/device', '/', '/settings/robot', '/settings/system', '/settings/security', '/servos', '/sensors', '/logs/all', '/media']) {
     await open(path, 'lying');
     await page.evaluate(() => (document.documentElement.style.fontSize = '32px')); // what a browser does for a reader who chose twice the usual size
     await pass(200);

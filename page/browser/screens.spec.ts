@@ -14,7 +14,7 @@ const explain = (page: Page) => page.locator('.bar .bt').click();
 const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page: Page) => Promise<void>][] = [
   ['/', 'lying', 'This browser is not in control.'],
   ['/', 'lying', 'Slide to stand up.', click('Take control')],
-  ['/', 'standing', 'Camera', all(keepStanding, click('More'))],
+  ['/', 'standing', 'Full screen', all(keepStanding, click('More'))],
   ['/', 'standing', 'Standing', keepStanding],
   ['/', 'standing', 'Lying down in'],
   ['/', 'warm', 'Left front knee is warm, 71 C', keepStanding],
@@ -38,8 +38,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'batteryEmpty', '9.5 V', explain],
   ['/', 'powerOff', 'Servo power'],
   ['/', 'noBoard', 'Control board not responding'],
-  ['/lidar', 'noBoard', 'Scan rate'], // camera and lidar go on
-  ['/camera', 'noBoard', 'Distance at center'],
+  ['/lidar', 'noBoard', 'Scan rate'], // the lidar goes on
   ['/', 'mistake', 'Settings file error, line 12'],
   ['/', 'standing', 'Tilt fwd', keepStanding],
   [
@@ -53,11 +52,6 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'standing', 'Step 1 of 10', all(keepStanding, click('10'), click('Walk forward'))],
   ['/', 'videoPaused', 'Video paused.', keepStanding],
   ['/', 'noVideo', 'No video'],
-  ['/camera', 'lying', 'Distance at center'],
-  ['/camera', 'lying', '5 m', click('Both')],
-  ['/camera', 'lying', '5 m', click('Depth')],
-  ['/camera', 'videoPaused', 'Video paused.'],
-  ['/camera', 'noVideo', 'Camera not connected.'],
   ['/servos/limb_yaw', 'lying', 'Wrist turn'],
   ['/servos/limb_yaw', 'standing', 'Arm controls', keepStanding],
   ['/servos', 'wrist', 'Warm', keepStanding],
@@ -85,8 +79,8 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/media', 'media', "Time unknown: the robot's clock", (page) => page.getByText('No date').click()],
   ['/media', 'media', 'Delete 1...', (page) => page.getByRole('checkbox').first().check()],
   ['/media', 'media', 'Taken', click('List')],
-  ['/camera', 'lying', 'Photo saved', click('Take photo')],
-  ['/camera', 'lying', 'Stop recording', click('Record video')],
+  ['/', 'lying', 'Photo saved', click('Take photo')],
+  ['/', 'lying', 'Stop recording', click('Record video')],
   ['/logs/active', 'lying', 'No active faults'],
   ['/logs/active', 'warm', 'Let it cool before walking.', keepStanding],
   ['/logs/faults', 'hot', 'Warning'],
@@ -145,7 +139,7 @@ test("the browser's Back goes through the screens", async ({ page, open }) => {
   await open('/', 'standing');
   await keepStanding(page);
   const at = (name: string) => expect(page).toHaveTitle(new RegExp(`^${name} - `));
-  const screens = ['Servos', 'Camera', 'Media', 'Lidar', 'Sensors', 'Logs', 'Settings'];
+  const screens = ['Servos', 'Media', 'Lidar', 'Sensors', 'Logs', 'Settings'];
   for (const name of screens) await goTo(page, name);
   await page.getByRole('tab', { name: 'Safety' }).click();
   await page.goBack();
@@ -209,6 +203,34 @@ test('Sensors has the computer as a section, with all of its tables open', async
   await page.getByRole('button', { name: 'Timeouts by servo' }).click();
   await expect(page).toHaveURL(/\/servos$/);
 });
+for (const width of [390, 844, 1000, 1366, 1440, 1920])
+  test(`Sensors and Computer stand on one line with their cards, ${width} wide`, async ({ page, open }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await open('/sensors', 'lying');
+    await expect(page.locator('.meter')).toHaveCount(4);
+    const { titles, cards, heads, columns } = await page.evaluate(() => {
+      const all = (what: string) => [...document.querySelectorAll(what)];
+      const box = (e: Element | undefined) => e?.getBoundingClientRect() ?? new DOMRect();
+      const middle = (e: Element) => box(e).top + box(e).height / 2;
+      const look = (e: Element) => {
+        const { padding, fontSize, fontWeight, color, borderBottom } = getComputedStyle(e);
+        return [Math.round(box(e).height), padding, fontSize, fontWeight, color, borderBottom].join();
+      };
+      return {
+        titles: all('.sensors h1, #computer-title').map(middle),
+        cards: ['.own .box', '.meter'].map((what) => box(all(what)[0]).top),
+        heads: new Set(all('.sensors .box > :is(h2, h3)').map(look)).size,
+        columns: new Set(all('.sensors .box:not(.meter)').map((e) => box(e).left)).size,
+      };
+    });
+    const [[title = 0, other = 0], [card = 0, meter = 0]] = [titles, cards];
+    expect(heads).toBe(1);
+    if (width >= 1000) {
+      expect(other).toBeCloseTo(title, 0);
+      expect(meter).toBeCloseTo(card, 0);
+    } else expect(other).toBeGreaterThan(card);
+    if (width < 500) expect(columns).toBe(1);
+  });
 test('on a phone one press brings Computer to the top, and its old address opens there', async ({ page, open }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open('/sensors', 'lying');
@@ -405,7 +427,6 @@ test('every screen has its own title and one main heading', async ({ page, open,
   const { name } = server.robot.info;
   for (const [path, title, heading = title] of [
     ['/', 'Home'],
-    ['/camera', 'Camera'],
     ['/servos', 'Servos'],
     ['/lidar', 'Lidar'],
     ['/sensors', 'Sensors'],
@@ -453,6 +474,7 @@ test('an old address leads to the screen that took its place', async ({ page, op
     ['/limb/gripper', '/servos/gripper', '0 to 100% open'],
     ['/faults', '/logs/active', 'No active faults'],
     ['/log', '/logs/all', 'Download logs'],
+    ['/camera', '/', 'Take photo'],
     ['/settings/update', '/settings/system', 'Check for updates'],
     ['/settings/stop', '/settings/safety', 'About STOP'],
     ['/settings/key', '/settings/security', 'Application keys'],
@@ -462,23 +484,15 @@ test('an old address leads to the screen that took its place', async ({ page, op
     await expect(page).toHaveURL(server.url + to);
   }
 });
-test('the two screens of a pair have an entry each, and a tab each in the place of the title', async ({
-  page,
-  open,
-}) => {
-  await open('/lidar', 'lying');
-  for (const [name, path, other, says] of [
-    ['Camera', '/camera', 'Media', 'Take photo'],
-    ['Media', '/media', 'Camera', 'No photos or videos'],
-  ] as const) {
-    await goTo(page, name);
-    await expect(page).toHaveURL(new RegExp(`${path}$`));
-    await expect(page.getByText(says).first()).toBeVisible();
-    await expect(page.getByRole('tab', { selected: true })).toHaveText(name);
-    await expect(page.locator('.nav [aria-current]')).toHaveText(name);
-    await page.getByRole('tab', { name: other }).click();
-    await expect(page.locator('.nav [aria-current]')).toHaveText(other);
-  }
+test('Media stands at the top level of the menu, and no screen Camera is left', async ({ page, open }) => {
+  await open('/media', 'media');
+  const entries = page.getByRole('navigation', { name: 'Screens' }).getByRole('button');
+  await expect(entries).toHaveText(['Home', 'Servos', 'Media', 'Lidar', 'Sensors', 'Logs', 'Settings']);
+  const left = await entries.locator('span').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().left));
+  expect(new Set(left).size).toBe(1);
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Media' })).toBeVisible();
+  await expect(page.getByText(/^Storage .* free$/)).toBeVisible();
 });
 
 test('the state says what it means', async ({ page, open }) => {
@@ -526,7 +540,7 @@ for (const [width, height, path] of [
     ]) {
       await button.click();
       await expect(button).toHaveAttribute('aria-expanded', 'true');
-      await expect(menu.getByRole('button')).toHaveCount(8);
+      await expect(menu.getByRole('button')).toHaveCount(7);
       for (const entry of await menu.getByRole('button').all()) await expect(entry).toBeInViewport({ ratio: 1 });
       const [line, list] = [await page.locator('.msg').boundingBox(), await menu.boundingBox()];
       expect(list?.y).toBeCloseTo((line?.y ?? 0) + (line?.height ?? 0), 0);

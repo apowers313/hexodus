@@ -20,16 +20,10 @@ function MenuItems() {
   const here = entryOf(info, path);
   const [update] = useAsked(askUpdate);
   const newer = update?.newest && update.newest.version !== update.running;
-  return entries(info).map(({ name, to, sub, parts = [] }) => {
+  return entries(info).map(({ name, to, parts = [] }) => {
     const wrong = faultList.find((f) => f.parts.some((p) => parts.includes(p)));
     return (
-      <button
-        type="button"
-        key={to}
-        className={sub ? 'sub' : undefined}
-        aria-current={here?.to === to ? 'page' : undefined}
-        onClick={() => go(to)}
-      >
+      <button type="button" key={to} aria-current={here?.to === to ? 'page' : undefined} onClick={() => go(to)}>
         <span>
           {name}
           {to === '/settings' && newer && <small>Update available</small>}

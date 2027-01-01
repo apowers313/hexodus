@@ -13,11 +13,9 @@ export function Tabs<T extends string>(props: {
   list: readonly Tab<T>[];
   now: T;
   choose: (value: T) => void;
-  /** the names stand in the place of the screen's title */
-  title?: boolean;
 }) {
   return (
-    <div className={`tabs ${props.title ? 'title' : ''}`} role="tablist" aria-label={props.label}>
+    <div className="tabs" role="tablist" aria-label={props.label}>
       {props.list.map(({ value, text, mark }) => (
         <button
           type="button"

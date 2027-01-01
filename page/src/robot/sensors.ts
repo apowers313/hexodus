@@ -289,16 +289,6 @@ export function nearest(
 const AROUND = ['ahead', 'ahead left', 'left', 'behind left', 'behind', 'behind right', 'right', 'ahead right'];
 export const direction = (angle: number) => AROUND[((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8] ?? '';
 
-/** Meters at a place of the depth picture, x and y from 0 to 1; undefined where the camera has no value. */
-export function depthAt(item: Item, x: number, y: number): number | undefined {
-  const found = item.parts.get('depth');
-  if (!found) return undefined;
-  const { width = 0, height = 0 } = found.part;
-  const at = Math.min(height - 1, Math.floor(y * height)) * width + Math.min(width - 1, Math.floor(x * width));
-  if (at < 0 || at * 2 + 2 > found.bytes.byteLength) return undefined;
-  return new DataView(found.bytes).getUint16(at * 2, true) / 1000 || undefined;
-}
-
 export interface Row {
   name: string;
   values: number[];

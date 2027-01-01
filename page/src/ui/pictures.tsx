@@ -1,10 +1,10 @@
-// The live pictures of the camera: color and depth. The lidar's is in map.tsx. An old picture never passes for a live one.
-import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+// The live picture of the camera. The lidar's is in map.tsx. An old picture never passes for a live one.
+import { useEffect, useState } from 'react';
 import type { RobotInfo } from '../contract/http.ts';
 import type { Lens } from '../contract/sensors.out.ts';
 import { landing } from '../robot/hand.ts';
 import { measured } from '../robot/moves.ts';
-import { depthAt, type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
+import { type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
 import { inward, place, type Shape, type Turn, type Vec } from '../robot/shape.ts';
 import { LOOK, placesOf, type Way } from '../robot/way.ts';
 import { blind, whyNothing } from '../robot/words.ts';
@@ -136,18 +136,8 @@ function usePicture(item: Item | undefined): string | undefined {
   return jpeg && url;
 }
 
-/** `whole`: nothing of it is cut off; else it fills its box. */
-export function CameraPicture({
-  reading,
-  way,
-  whole,
-  children,
-}: {
-  reading: Reading;
-  way?: Way;
-  whole?: boolean;
-  children?: ReactNode;
-}) {
+/** Nothing of it is cut off. */
+export function CameraPicture({ reading, way }: { reading: Reading; way: Way | undefined }) {
   const { info, shape, state, view } = useApp();
   const camera = cameraOf(info);
   const health = healthOf(reading, blind(view));
@@ -156,16 +146,11 @@ export function CameraPicture({
   const [w, h] = [part?.width ?? 640, part?.height ?? 400];
   const shown = (health === 'live' || health === 'paused') && url;
   return (
-    <div className={`cam ${shown ? '' : 'gone'} ${whole ? 'whole' : ''}`}>
+    <div className={`cam ${shown ? '' : 'gone'}`}>
       {shown && (
         <>
           <img src={url} alt="Live video" />
-          <svg
-            className="over"
-            viewBox={`0 0 ${w} ${h}`}
-            preserveAspectRatio={`xMidYMid ${whole ? 'meet' : 'slice'}`}
-            aria-hidden="true"
-          >
+          <svg className="over" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
             {way && health === 'live' && shape && reading.item && camera && (
               <FloorWay
                 way={way}
@@ -181,9 +166,7 @@ export function CameraPicture({
           </svg>
         </>
       )}
-      {health === 'live' && shown ? (
-        children
-      ) : (
+      {!(health === 'live' && shown) && (
         <div className="notlive">
           <p>
             {health === 'starting' || health === 'live'
@@ -205,94 +188,3 @@ export function CameraPicture({
     </div>
   );
 }
-
-// ---------------------------------------------------------------- depth: near is dark, far is light
-
-const NEAR = 0.3;
-const FAR = 5;
-export function DepthPicture({
-  reading,
-  every,
-  at,
-  setAt,
-}: {
-  reading: Reading;
-  every: number;
-  at: [number, number];
-  setAt: (at: [number, number]) => void;
-}) {
-  const { info, view } = useApp();
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const health = healthOf(reading, blind(view), every);
-  const item = reading.item;
-  const part = item?.parts.get('depth')?.part;
-  useLayoutEffect(() => {
-    const found = item?.parts.get('depth');
-    const to = canvas.current?.getContext('2d');
-    if (!found || !to) return;
-    const { width = 0, height = 0 } = found.part;
-    const step = Math.max(1, Math.round(width / 320));
-    const [w, h] = [Math.floor(width / step), Math.floor(height / step)];
-    if (!w || !h) return;
-    to.canvas.width = w;
-    to.canvas.height = h;
-    const image = to.createImageData(w, h);
-    const from = new Uint16Array(found.bytes);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const mm = from[y * step * width + x * step] ?? 0;
-        const o = (y * w + x) * 4;
-        const k = Math.sqrt(Math.min(1, Math.max(0, (mm / 1000 - NEAR) / (FAR - NEAR))));
-        image.data.set(mm ? [22 + 216 * k, 38 + 206 * k, 52 + 196 * k, 255] : [0, 0, 0, 255], o);
-      }
-    to.putImageData(image, 0, 0);
-  }, [item, health]);
-  if (health !== 'live')
-    return (
-      <div className="cam gone">
-        <div className="notlive">
-          <p>{health === 'starting' ? 'Starting depth...' : 'No depth data'}</p>
-          {health === 'none' && !blind(view) && <Why reading={reading} of={cameraOf(info)?.title} />}
-        </div>
-      </div>
-    );
-  const aspect = (part?.width ?? 640) / (part?.height ?? 400);
-  const key = (e: KeyboardEvent) => {
-    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    if (!way) return;
-    e.preventDefault();
-    const inside = (v: number) => Math.min(0.99, Math.max(0.01, v));
-    setAt([inside(at[0] + (way[0] ?? 0) * 0.02), inside(at[1] + (way[1] ?? 0) * 0.02)]);
-  };
-  return (
-    <div className="depth">
-      <canvas
-        ref={canvas}
-        className="measure"
-        role="img"
-        tabIndex={0}
-        aria-label="Depth image. Near is dark, far is light."
-        onKeyDown={key}
-        onClick={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          // the whole picture stands in the middle of the box, with black at two sides
-          const k = Math.min(box.width / aspect, box.height);
-          const x = 0.5 + (e.clientX - box.left - box.width / 2) / (k * aspect);
-          const y = 0.5 + (e.clientY - box.top - box.height / 2) / k;
-          if (Math.min(x, y) >= 0 && Math.max(x, y) < 1) setAt([x, y]);
-        }}
-      />
-      <svg className="over" viewBox={`0 0 ${100 * aspect} 100`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        <circle className="mark" cx={at[0] * 100 * aspect} cy={at[1] * 100} r={2.4} strokeWidth={0.7} />
-      </svg>
-      <div className="scale">
-        {NEAR} m<i />
-        {FAR} m
-      </div>
-    </div>
-  );
-}
-export const distanceText = (item: Item | undefined, [x, y]: [number, number]) => {
-  const d = item && depthAt(item, x, y);
-  return d === undefined ? 'No data' : `${d.toFixed(2)} m`;
-};
