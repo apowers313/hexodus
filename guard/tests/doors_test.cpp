@@ -113,6 +113,25 @@ TEST_CASE("a client that sends a stop and leaves is obeyed") {
   CHECK(stopped);
 }
 
+TEST_CASE("a stop that comes together with the hello is in the name of its sender") {
+  Place place;
+  Socket watcher(place.folder / "watch.sock");
+  watcher.say("{\"t\":\"hello\",\"v\":1}\n");
+  place.turns(1500);
+  watcher.hear();
+  Socket client(place.folder / "ros.sock");
+  client.say("{\"t\":\"hello\",\"v\":1,\"kind\":\"program\",\"name\":\"one\"}\n{\"t\":\"stop\",\"v\":1,\"id\":5}\n");
+  place.turns(3);
+  const auto lines = client.hear();
+  REQUIRE(lines.size() >= 2);
+  CHECK(lines[0].at("id") == 5);
+  CHECK(lines[1].at("t") == "hello");
+  json by;
+  for (const json& line : watcher.hear())
+    if (line.value("what", "") == "stopped") by = line.at("by");
+  CHECK(by == json{{"kind", "program"}, {"name", "one"}});
+}
+
 TEST_CASE("long lines: 4096 bytes pass, one more closes") {
   Place place;
   Socket client(place.folder / "watch.sock");
