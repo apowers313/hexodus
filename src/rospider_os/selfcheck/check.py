@@ -197,15 +197,11 @@ class Check:
     async def _course(self) -> None:
         self.doing = "Getting ready"
         await self._round()
-        lease = (await self._ask(Take, name="Self-check")).lease
-        self._lease, self._taken = lease or "", self._now.round
-        await self._ask(Arm)
+        await self._take()
         if self._now.posture == "standing":  # it begins on the floor
             self.doing = "Lying down"
             await self._lie_down()
-            self._lease = (await self._ask(Take, name="Self-check")).lease or ""
-            await self._ask(Arm)
-        self._sent.clear()  # targets from before were no orders: limp, the arm sank since then or was turned by hand
+            await self._take()
         await self._fold()
         self._pose = {name: self._commanded(name) for name in self._limb}
         self._say = self._wish
@@ -223,21 +219,26 @@ class Check:
             self.trying = ()
         await self._part("lie_down", self._leave(halt=False))
 
+    async def _take(self) -> None:
+        """Control, then the motors. Arming may wait for seconds, and whoever is silent for so long loses control."""
+        self._lease = (await self._ask(Take, name="Self-check")).lease or ""
+        self._taken, self._say = self._now.round, self._keep
+        await self._ask(Arm)
+        self._sent.clear()  # targets from before were no orders: limp, the arm sank since then or was turned by hand
+
     def _wanted(self, name: str) -> bool:
         return self._only is None or name in self._only
 
     async def _rest(self) -> None:
         """Without force on the floor, and up again. Somebody else may take control meanwhile; then the check ends."""
         self.doing = "Letting the servos cool down"
-        self._moving, self._say = (), None
+        self._moving = ()
         self._closing = True  # it lies down in any case; whoever asks for an end is heard after that
         await self._lie_down()
         self._closing = False
         await self._wait(COOL)
-        self._lease = (await self._ask(Take, name="Self-check")).lease or ""
-        self._taken = self._now.round
-        await self._ask(Arm)
-        self._sent.clear()
+        await self._seen()  # or the motors would go on while nobody watches
+        await self._take()
         self.doing = STANDING_UP
         await self._stand()
 
@@ -273,7 +274,7 @@ class Check:
                 await self._ask(Wish)
             elif self._now.status == "moving" and self._say and self._home is not None:
                 await self._foot_home()  # from high up it takes some seconds
-            self._say = None
+            self._say = self._keep
             while self._now.playing:
                 await self._round()
             await self._lie_down()
@@ -285,6 +286,7 @@ class Check:
             self.ended = self.ended or "The safety program stopped answering. The robot settles by itself."
 
     async def _lie_down(self) -> None:
+        self._say = None  # from here on the guard needs nobody, and control ends with it
         await self._ask(LieDown)
         for _ in range(900):
             await self._round()

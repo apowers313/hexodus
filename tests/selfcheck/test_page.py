@@ -1,6 +1,8 @@
 """The self-check as the page asks for it, on the simulated robot."""
 
 import asyncio
+import math
+import tomllib
 from pathlib import Path
 
 import httpx
@@ -13,7 +15,8 @@ from rospider_os.messages.guard import GuardHello, WebHello
 from rospider_os.selfcheck import Check
 from rospider_os.selfcheck import check as check_module
 from rospider_os.sim import Simulation
-from rospider_os.sim.body import COUNT
+from rospider_os.sim.board import Sub
+from rospider_os.sim.body import COUNT, TOOTH
 from rospider_os.transport import Lines
 
 
@@ -221,6 +224,47 @@ def test_a_stop_while_it_lies_down_at_the_end_ends_it_and_is_told() -> None:
         ended = str(asked(page)["ended"])
         assert "You ended the check." in ended
         assert "stopped while it lay down" in ended
+
+
+def test_a_servo_that_does_not_tell_its_limits_is_waited_for_and_control_is_kept() -> None:
+    robot = Simulation(physics=False)
+    board, knee = robot.hardware.board, robot.hardware.body.servos.number[robot.hardware.check("servo-hot", "lf_lower")]
+    reply = board._reply  # pyright: ignore[reportPrivateUsage]
+
+    def quiet(t: float, sub: Sub, number: int, lost: bool) -> None:
+        reply(t, sub, number, lost or (sub == Sub.ANGLE_LIMITS and number == knee))
+
+    board._reply = quiet  # type: ignore[method-assign]
+    with robot, Live(robot) as page:
+        page.http.post("self-check").raise_for_status()
+        until(lambda: asked(page)["doing"] == "Base turn" or not asked(page)["running"])
+        assert asked(page)["running"], asked(page)["ended"]
+
+
+@pytest.mark.slow
+def test_the_whole_check_sets_knees_right_by_itself(tmp_path: Path) -> None:
+    """In one piece, as the page starts it: every joint, the floor, what is stored, and nothing else said."""
+    off = {"lm_lower": TOOTH, "rf_lower": -math.radians(7)}
+    robot = Simulation(folder=tmp_path, programs={"guard", "motion", "web"})
+    before = {name: robot.joined.joint[name].zero for name in off}
+    for name, by in off.items():
+        robot.hardware.body.servos.mount(robot.hardware.check("horn-off", name), by)
+    with robot, Live(robot) as page:
+        page.http.post("self-check").raise_for_status()
+        while asked(page)["running"]:
+            left = asked(page)["left"]
+            until(lambda left=left: asked(page)["left"] != left or not asked(page)["running"])  # type: ignore[misc]
+        now = asked(page)
+        assert now.get("ended") is None
+        assert set(words(page).values()) == {"good"}
+        assert robot.witness.state.get("last_stop") is None
+        notes: list[str] = now["notes"]  # type: ignore[assignment]
+        assert "Set by itself: Left middle knee, -14 degrees; Right front knee, 7 degrees." in notes
+        assert not [note for note in notes if "floor" in note]
+        assert not robot.hardware.board.judge.violations
+    after = tomllib.loads((tmp_path / "var/web/calibration.toml").read_text())["joint"]
+    for name, by in off.items():
+        assert after[name]["zero"] - before[name] == pytest.approx(-by, abs=math.radians(0.7))
 
 
 def test_programs_and_assistants_cannot_start_it() -> None:

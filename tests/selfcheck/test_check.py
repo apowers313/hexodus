@@ -72,7 +72,7 @@ def test_a_good_robot_has_no_fault_and_lies_folded_at_the_end() -> None:
         assert last == pytest.approx(robot.robot.limb_pose["carry"], abs=0.06)
 
 
-def test_each_planted_fault_is_found_at_its_own_servo_and_the_rest_is_checked_all_the_same() -> None:
+def test_each_planted_fault_is_found_at_its_own_servo_and_others_are_checked_all_the_same() -> None:
     robot = simulated()
     robot.hardware.fault("joint-blocked", "limb_elbow")
     robot.hardware.fault("horn-off", "lm_lower")
@@ -153,6 +153,38 @@ def test_a_fault_that_ends_the_check(fault: str, joint: str, during: str, word: 
         assert check.ended
         assert wrong(check) == {joint}
         assert word in " ".join(check.found[joint].said)
+
+
+def test_a_look_at_another_tab_when_the_rest_on_the_floor_ends_costs_nothing() -> None:
+    """Away twice, each time for longer than a silent client keeps control: before the motors go on, and after."""
+    with simulated() as robot:
+        seen: list[Check] = []
+        away: list[float] = []
+        forces: list[str] = []
+        rested: list[bool] = []
+
+        def watched() -> bool:
+            state, doing = robot.witness.state, seen[0].doing if seen else ""
+            if away and state["now"] <= away[-1] + 5:
+                return False
+            if len(forces) < len(away):
+                forces.append(state["force"])  # not at the beginning: the motors have just been told to hold
+            elif rested and len(away) < 2 and doing in ("Letting the servos cool down", "Standing up"):
+                away.append(state["now"])
+                return False
+            return True
+
+        def later(check: Check) -> None:
+            seen[:] = [check]
+            if check.doing == "Letting the servos cool down":
+                rested[:] = [True]
+            check.end = check.doing == "Left rear leg"
+
+        check = run(robot, later, watched=watched, only={"lf_hip", "lm_hip", "lr_hip"})
+        assert forces == ["limp", "holding"]
+        assert check.ended == "You ended the check."
+        assert {check.found[name].result for name in ("lf_hip", "lm_hip")} == {"good"}
+        assert (robot.witness.state["posture"], robot.witness.state["force"]) == ("lying", "limp")
 
 
 def test_it_stops_when_somebody_lifts_the_robot() -> None:
