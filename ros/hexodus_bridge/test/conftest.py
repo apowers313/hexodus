@@ -79,6 +79,11 @@ class Program:
         self.node.create_subscription(kind, topic, got.append, QoSProfile(depth=50, durability=durability))
         return got
 
+    def forget(self, destroy: Callable[..., Any], *what: Any) -> None:
+        """In the thread that waits for messages. What another thread destroys under its hands ends that thread, and
+        no later call is ever answered."""
+        self.wait(self._executor.create_task(destroy, *what))
+
     def call(self, kind: Any, service: str, **fields: Any) -> Any:
         client = self.node.create_client(kind, service)
         assert client.wait_for_service(HANG), f"no service {service}"
@@ -95,7 +100,7 @@ class Program:
         listener = TransformListener(buffer, self.node)
         latest = Time()  # of those that arrive from now on
         wait_until(lambda: buffer.can_transform(frame, link, latest))
-        listener.unregister()
+        self.forget(listener.unregister)
         return buffer.lookup_transform(frame, link, latest).transform
 
     @staticmethod

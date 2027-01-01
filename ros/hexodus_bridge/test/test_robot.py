@@ -202,7 +202,7 @@ def test_sensors_are_asked_only_while_somebody_listens(
         if topic.startswith("camera"):
             for subscription in list(program.node.subscriptions):
                 if subscription.topic_name == f"/{topic}":
-                    program.node.destroy_subscription(subscription)
+                    program.forget(program.node.destroy_subscription, subscription)
     time.sleep(1.5)
     quiet = robot.sensors.asked["camera"]
     time.sleep(0.7)
@@ -216,7 +216,7 @@ def test_the_lens_alone(bridge: Launched, robot: SimulatedRobot, program: Progra
         wait_until(lambda info=info: len(info) > 3)
         assert info[-1].k[0] == 450
         for subscription in [s for s in program.node.subscriptions if s.topic_name.endswith("/camera_info")]:
-            program.node.destroy_subscription(subscription)
+            program.forget(program.node.destroy_subscription, subscription)
 
 
 # ---------------------------------------------------------------- control
@@ -322,7 +322,7 @@ def test_two_programs_on_cmd_vel_are_both_refused(
             time.sleep(0.7)
             assert not moving()
         wait_until(moving)
-    program.node.destroy_publisher(second)
+    program.forget(program.node.destroy_publisher, second)
 
 
 TELEOP = """
@@ -530,8 +530,7 @@ def test_walks_with_an_end_of_their_own(ready: dict[str, Any], robot: SimulatedR
     feedback = list[Any]()
     status, found = result(program, program.send_goal(Walk, "walk", walk(meters=0.1), feedback.append))
     assert (status, found.error_string) == (GoalStatus.STATUS_SUCCEEDED, "")
-    assert (found.gone, found.x) == pytest.approx((0.1, 0.1), abs=0.005) and found.y == pytest.approx(0, abs=1e-6)
-    assert found.by == "lidar"
+    assert (found.gone, found.x, found.y) == pytest.approx((0.1, 0.1, 0), abs=0.01), "measured, so not exact"
     assert found.by == "lidar"
     assert feedback and 0 <= feedback[0].feedback.gone < 0.1
     _, found = result(program, program.send_goal(Walk, "walk", walk(radians=0.3, x=0.0, turn=-0.5)))

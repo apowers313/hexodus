@@ -338,11 +338,11 @@ async def test_a_permission_that_ends_while_lying_down(tools: Client, real: Simu
 
 
 async def test_a_question_that_is_given_up_gives_no_control(tools: Client, real: SimulatedRobot, owner: Owner) -> None:
-    owner.answer = None
+    owner.answer, ended = None, len(real.page.happened("ask_ended"))
     asking = asyncio.create_task(tools.call_tool("request_control", {"reason": "walk"}))
     await until(lambda: owner.questions)
     asking.cancel()
-    await until(lambda: real.page.happened("ask_ended"))
+    await until(lambda: len(real.page.happened("ask_ended")) > ended)
     owner.say(True, real.page.happened("asked")[-1]["client"])  # the owner allows it too late
     assert real.holder is None
     owner.answer = True

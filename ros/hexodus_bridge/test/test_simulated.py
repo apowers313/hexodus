@@ -69,7 +69,7 @@ def test_a_walk(states: list[ControlState], program: Program) -> None:
     wait_until(lambda: states[-1].status == "ready")  # silence stops it, and control stays
     most = 0.09 * (time.monotonic() - begin)
     assert states[-1].in_control and 0.25 < odom[-1].pose.pose.position.x - first < most
-    program.node.destroy_publisher(walk)
+    program.forget(program.node.destroy_publisher, walk)
 
     goal, first = Walk.Goal(meters=0.2), odom[-1].pose.pose.position.x
     goal.velocity.linear.x = 0.1
