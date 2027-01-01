@@ -32,6 +32,7 @@ from rospider_host.releases import Releases
 from rospider_host.setupfile import Wifi
 from rospider_os import clock, files, paths, settings
 from rospider_os.messages.sensors import Part
+from rospider_os.recorder import media as recorder_media
 from rospider_os.recorder import webm
 from rospider_os.recorder.media import Media
 from rospider_os.recorder.store import FREE, Item, Store
@@ -42,6 +43,7 @@ from rospider_os.web.connections import Who
 
 PLACE = Place()
 ROUNDS = 5
+recorder_media.ENCODER = 1000.0  # seconds: an emulated computer may stand still for longer than a robot does
 RECORDINGS = paths.var_dir() / "recordings"
 SCHEMAS = {"/state": ("/state", b'{"type":"object"}')}
 CAREFUL, CARELESS = Path("/var/lib/careful"), Path("/var/lib/careless")

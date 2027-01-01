@@ -81,7 +81,7 @@ class _Encoder:
     async def close(self) -> None:
         with contextlib.suppress(ProcessLookupError):
             self._process.kill()  # it keeps nothing that would be lost
-        await self._process.wait()
+        await self._process.communicate()  # not wait(): with an answer that nobody read, that would never return
 
 
 class _Video:
