@@ -3,6 +3,8 @@
 import asyncio
 import hashlib
 import json
+import os
+import signal
 import sys
 from collections.abc import AsyncIterator
 from contextlib import suppress
@@ -270,6 +272,22 @@ async def test_the_assistant_stops_when_the_last_page_vanishes_without_closing(r
     assert clock.now() - gone > 2.5
     await page.close()
     await assistant.close()
+
+
+async def test_a_stop_that_a_guard_did_not_hear_while_it_hung_is_sent_again(robot: Simulation) -> None:
+    page = Page(robot)
+    live = await page.open("Desktop")
+    guard = robot.programs["guard"].pid
+    assert guard
+    os.kill(guard, signal.SIGSTOP)
+    try:
+        await until(lambda: live.last.get("error") == "guard_silent")  # its connection has been given up
+        answer = await page.http.post("stop", json={"reason": "heard late"})
+        assert answer.json()["error"]["code"] == "guard_silent"
+    finally:
+        os.kill(guard, signal.SIGCONT)
+    await until(lambda: robot.witness.state.get("last_stop", {}).get("reason") == "heard late")
+    await live.close()
 
 
 async def test_the_guard_restarts(robot: Simulation) -> None:

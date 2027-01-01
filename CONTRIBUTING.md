@@ -40,9 +40,9 @@ A test runs on a laptop, on a small computer of GitHub and beside other work. No
 - **Compare a rate with what was offered meanwhile**, and a delay with the rounds of the guard. On a computer that is late, these are late too.
 - **A time that the robot must keep is measured on the robot**: `tests/board/check.py` and `tests/robot/key_to_servo.py`. Move it there and say so in [section 19](ARCHITECTURE.md#19-scenarios-and-result), so that the promise is not lost.
 
-The simulator measures how late the computer was. A run that failed then is repeated, and counts as not checked when it was late three times; the last lines of the output say how many failures were excused and name them. A run that passed counts, late or not. A target that breaks a limit in itself, and a program that ended by a mistake, are never excused.
+The simulator measures how late the computer was, its own work as well as the time in which a program of the robot waited for a processor. A run that failed then is repeated, and counts as not checked when it was late three times; the last lines of the output say how many failures were excused and name them. A run that passed counts, late or not. A target that breaks a limit in itself, and a program that ended by a mistake, are never excused.
 
-**Nothing imitates the safety program**, except in the page's own tests. `SimulatedRobot` in `client/tests/simulated.py` runs the real one without physics, for library, assistant and ROS. For a message that a real robot never sends, write a `Script` (`client/tests/script.py`).
+**Library, assistant and ROS are tested with the safety program itself**: `SimulatedRobot` in `client/tests/simulated.py` runs it without physics. For a message that a real robot never sends, write a `Script` (`client/tests/script.py`). Three imitations are left, each for the tests of one program alone: the page's, `Guard` in `tests/web/fakes.py` and `Guard` in `tests/motion/test_program.py`. What a safety program does is never proved with them: `tests/web/test_with_guard.py` and the tests in `tests/system` run the real one.
 
 ## Change something
 

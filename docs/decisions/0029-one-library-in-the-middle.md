@@ -21,7 +21,7 @@ One Python library, `hexodus`, in three layers: what a program calls (`Robot`, a
 
 **Two reasons for a stop have new names:** `page_stop` for Stop on a page and `robot_button` for the button at the robot. Before they were `stop_button` and `button_k1`, and the first did not say which button. A stored old name is still understood.
 
-**Tests use the safety program itself**, on the simulator without physics. What a real robot never does, such as a broken message, comes from a short script. Only the page's tests keep an imitation, because they run in Node and in browsers; `tests/guard_answers.json` holds it to the real answers.
+**The tests of library, assistant and ROS use the safety program itself**, on the simulator without physics. What a real robot never does, such as a broken message, comes from a short script. Three imitations are left. The page's tests run in Node and in browsers; `tests/guard_answers.json` holds theirs to the real answers. The tests of the web server and of the walking program each have a small one that says what a test tells it to; beside them, the same programs are tested with the real one.
 
 **The comparison of two releases is kept** (`tests/test_public.py`). Programs of others keep the library they were installed with while the robot is updated, so a name or message that changes by mistake breaks them without notice. The comparison takes seconds and needs no care between releases.
 
