@@ -45,7 +45,7 @@ The simulator measures how late the computer was. A run that failed then is repe
 The browser tests of the website (`page/browser`) turn one clock, for the page and its made-up robot. It stands still while a test does something and goes on only while the test waits: with `expect`, until what it asks for is there, or with `pass(600)`, for that long. Before each step everything that is on its way between page and robot has arrived. So a silence is there only when a test makes it. Three rules:
 
 - **Never sleep, read a clock, count frames, try again or give a wait a limit of its own.** The lint rule `page/tools/no-clock.ts` refuses all of it in every test, and no comment switches it off. An exception is an entry in `page/eslint.config.js`, with its reason.
-- **Only `page/hang.ts` ends a test that hangs**, after a quarter of an hour. It says nothing about speed.
+- **Only `page/hang.ts` ends a test that hangs**, after an hour. It says nothing about speed.
 - **A browser test that fails on a slow computer has found something**: in the test, in the made-up robot or in the page. Look there.
 
 `page/simulated` tries the page on the whole simulated robot, which goes by the clock of the computer. There, too, a test waits for what happens, never for a time.
