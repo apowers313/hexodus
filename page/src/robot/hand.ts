@@ -376,7 +376,8 @@ function handStep(hand: Hand, title: (joint: string) => string, q: Angles, step:
   for (let k = -6; k <= 6; k++) tries.push(c.f + (k / 6) * turn);
   tries.sort((a, b) => Math.abs(a - f) - Math.abs(b - f) || b - a);
   for (const part of [1, 0.5, 0.25, 0.1, 0.03])
-    for (const way of tries)
+    for (const way of tries) {
+      let floor = false;
       for (const bend of bends(hand, c.tip.r + step.r * part, c.tip.z + step.z * part, way)) {
         const to = { ...q };
         hand.tilts.forEach((n, k) => (to[n] = (q[n] ?? 0) + near((bend[k] ?? 0) - (q[n] ?? 0))));
@@ -389,7 +390,11 @@ function handStep(hand: Hand, title: (joint: string) => string, q: Angles, step:
         if (!hits) return { q: to };
         // an arm that could go on but for the floor is at the floor, whatever else is near
         if (!TOUCH.test(why) || hits === AT_FLOOR) why = hits;
+        floor ||= hits === AT_FLOOR;
       }
+      // led down, it ends at the floor in the direction that it has: laid flatter it would come lower, and onto the thing
+      if (floor && step.z < 0) break;
+    }
   return { why };
 } // prettier-ignore
 /**
@@ -398,6 +403,9 @@ function handStep(hand: Hand, title: (joint: string) => string, q: Angles, step:
  */
 export function slide(hand: Hand, title: (joint: string) => string, q: Angles, step: Point, f: number, around: Around, dt: number): Next {
   const first = handStep(hand, title, q, step, f, around, dt);
+  // led down and aside at once, it goes on along the floor
+  if (first.why === AT_FLOOR && step.z < 0 && step.r)
+    return { ...handStep(hand, title, q, { r: step.r, z: 0 }, f, around, dt), why: AT_FLOOR };
   if (first.q || (!step.r && !step.z) || TOUCH.test(first.why ?? '')) return first;
   // of two ways round, the one that brings the hand over the middle of its reach comes first
   const at = chain(hand, q).tip.r;

@@ -835,7 +835,8 @@ the left one moves across the floor, the right one in height, and turns the robo
 - The two at the right do one of their two things at a time: the way that the knob leaves the middle holds until it is back.
 - **To take something from the floor**: "Reach down" brings the hand over the floor ahead and opens the gripper on the way,
   unless it holds something; then the two small joysticks do the rest. Two amber lines in the camera picture show where the
-  jaws will come down. The hand stops at the floor by itself. The arm turns aside no faster than the hand moves out and in.
+  jaws will come down; the group "Arm" closes by itself, so that it does not cover them. Led down, the hand keeps its direction
+  until the floor stops it. The arm turns aside no faster than the hand moves out and in.
 - The gripper moves while its joystick is pushed, and may do so while the arm is on its way. An arm without a gripper has
   the turn of its wrist on that joystick.
 - A finger stays with the joystick it began in, wherever it slides. Four fingers move four joysticks at once.
@@ -980,7 +981,8 @@ the keys of the arm are on Drive.
 - **Nothing lies over the robot but the handle of its hand.** The buttons for the view stand under it. "?" tells what the picture leaves
   out. Under a finger, sideways turns the robot and up and down scrolls the screen.
 - **The handle leads the hand.** The arm follows at its own speed by its own reckoning of the joints; a see-through arm shows where it
-  goes. Seen from the side the hand moves in an upright plane, from above in a level one. Letting go stops it. At a limit, near the
+  goes, and two lines show where the open jaws would come down. Seen from the side the hand moves in an upright plane, from above
+  in a level one. Letting go stops it. At a limit, near the
   robot's own body, or while the robot may not be moved, the sentence under the picture says why.
 - **The tables show one kind of value at a time**, with its unit once, in the head. Every cell is a button. A temperature fills its cell
   with its color; a servo over a limit has a sign, too. Timeouts are the answers that did not come since the robot was switched on.

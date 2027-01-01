@@ -60,7 +60,7 @@ function useDeck(keys: boolean) {
 export function Drive() {
   const app = useApp();
   const { info, view } = app;
-  const [controls, { steered, steps, limit }] = useControls();
+  const [controls, { steered, steps, limit, pose: going }] = useControls();
   const [shows, setShows] = useState<View>(() => kept('controls', DRIVING.controls));
   const keys = shows === 'keyboard';
   const [box, { layout, four, swaps, body: beside, ring, small }] = useDeck(keys);
@@ -87,6 +87,13 @@ export function Drive() {
   }, [controls, sees, scans]);
   // leaving the screen is letting go
   useEffect(() => () => { controls.letGoAll(); }, [controls]); // prettier-ignore
+
+  // the arm sets out for the floor: its group lies where the floor is seen, so it gives way to the small joysticks
+  const [went, setWent] = useState('');
+  if (went !== going) {
+    setWent(going);
+    if (controls.pointsDown(info.poses[going] ?? {})) setTray('');
+  }
 
   const near = scan.item && (scanning === 'live' || scanning === 'paused') ? nearestTo(app, scan.item) : undefined;
   const nearText =

@@ -492,8 +492,7 @@ test.describe('four joysticks', () => {
         await tap(button);
         await expect.poll(() => poseNow(robot.info, robot.state())).toBe('reach_down');
         await expect(page.locator('.going')).toHaveCount(0);
-        const close = page.getByRole('button', { name: 'Close arm' });
-        if (await close.isVisible()) await tap(close);
+        await expect(page.getByRole('button', { name: 'Close arm' })).toBeHidden(); // its group gave way to the floor
         await expect(page.locator('[data-path=jaws]')).toBeVisible(); // where the jaws will come down
         await expect(page.locator('.look')).toHaveCount(0); // and no note lies on the thing
       };

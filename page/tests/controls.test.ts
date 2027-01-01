@@ -452,7 +452,11 @@ describe('the hand', () => {
     c.choose({ speed: 'Slow' });
     c.press('arm-left', 'key');
     await pass(1500);
+    expect(c.shown.limit).toBe(''); // no foot moves
+    c.press('walk-turn-left', 'key');
+    await pass(600);
     expect(c.shown.limit).toBe('The arm waits until the feet are down');
+    c.letGo('walk-turn-left', 'key');
     expect(Math.max(...wishes().map((w) => w.joints?.limb_yaw ?? 0))).toBeLessThan(8 * DEG);
     expect(wishes().findLast((w) => w.joints)?.joints?.limb_yaw).toBeLessThan(1 * DEG);
     clearInterval(stop);
@@ -465,6 +469,21 @@ describe('the hand', () => {
     await pass(2000);
     expect(tip().tip.r).toBeCloseTo(from.r + 0.02, 2);
     expect(tip().tip.z).toBeCloseTo(from.z + 0.03, 2);
+    c.lift('pointer 1');
+    await rests();
+  });
+  it('goes on at once from a pointer that rested, and says nothing of feet', async () => {
+    const from = tip().tip;
+    c.dragTo({ what: 'hand', r: from.r, z: from.z }, 'pointer 1');
+    await pass(2000);
+    const sent = wishes().length;
+    c.dragTo({ what: 'hand', r: from.r + 0.03, z: from.z });
+    for (let k = 0; k < 10; k++) {
+      await pass(50);
+      expect(c.shown.limit).toBe('');
+    }
+    expect(wishes().length).toBeGreaterThan(sent);
+    expect(tip().tip.r - from.r).toBeGreaterThan(0.015);
     c.lift('pointer 1');
     await rests();
   });

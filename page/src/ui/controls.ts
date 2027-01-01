@@ -9,7 +9,7 @@ import {
 } from '../robot/hand.ts'; // prettier-ignore
 import { angle, poseNow, poseTitle } from '../robot/moves.ts';
 import type { Session } from '../robot/session.ts';
-import { limited, LOOK, type Way } from '../robot/way.ts';
+import { limited, LOOK, speedNow, type Way } from '../robot/way.ts';
 import { deg, isDown, jointTitle, other } from '../robot/words.ts';
 import { ready, slow } from './app.ts';
 
@@ -648,8 +648,10 @@ export class Controls {
   private opensFor(q: Angles): boolean {
     if (!this.hand || !this.grip || this.state?.gripped || this.why('grip-open')) return false;
     if ([...this.held.keys(), ...this.pushed().map(([id]) => id)].some((id) => this.isGrip(id))) return false;
-    return chain(this.hand, q).f >= DOWNWARD;
+    return this.pointsDown(q);
   }
+  /** With the arm like this the hand points at the floor: what lies there is to be seen, and taken. */
+  pointsDown = (q: Angles) => this.hand !== undefined && chain(this.hand, q).f >= DOWNWARD;
 
   /** Dragging a part in a drawing: it follows its pointer until that is let go. `from`: the pointer that begins it. */
   dragTo(drag: Drag, from = ''): boolean {
@@ -976,13 +978,16 @@ export class Controls {
    */
   private notFarAhead(q: Angles, before: Angles, at: Angles, dt: number, now: number): Angles {
     const off = (a: Angles, b: Angles) => Math.max(0, ...this.joints.map((n) => Math.abs((a[n] ?? 0) - (b[n] ?? 0))));
+    if (off(q, before) < 1e-5) this.armFrom = now; // a hand that is held where it is waits for nothing
     this.rate = Math.max(10 * DEG, this.rate * 0.9, off(q, before) / dt);
     const { delay } = this.robot.view;
     const waits = this.still && now - this.armFrom > ROOM + delay;
     const room = this.rate * (waits ? 0.05 : (ROOM + delay) / 1000);
     const most = off(q, at);
     if (most <= room) return q;
-    if (waits && !this.limited) this.limit(REST);
+    const { state } = this;
+    const steps = this.walks || !!speedNow(state) || !!state?.walking || state?.status === 'settling';
+    if (waits && steps && !this.limited) this.limit(REST);
     return { ...q, ...Object.fromEntries(this.joints.map((n) => [n, mix(at[n] ?? 0, q[n] ?? 0, room / most)])) };
   }
   private jaws(grip: Going, name: string, q: Angles, at: Angles, dt: number, now: number): Angles {

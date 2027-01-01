@@ -179,6 +179,32 @@ describe('the hand', () => {
       expect(why, `${ahead}`).toBe('The hand is at the floor');
     }
   });
+  it('led down from Reach down until the floor stops it, keeps its direction, and then goes on along the floor', () => {
+    const { hand, around, angles, info } = all();
+    for (const ahead of [0.15, 0.18, 0.21, 0.23, 0.25]) {
+      let q: Angles = { ...angles, ...info.poses.reach_down };
+      const go = (r: number, z: number, there = () => false) => {
+        const { f } = chain(hand, q);
+        for (let k = 0; k < 600 && !there(); k++) {
+          const next = slide(hand, title(info), q, { r, z }, f, around, DT);
+          if (!next.q) return next.why;
+          q = next.q;
+        }
+        return '';
+      };
+      const over = () => ahead - hand.x - chain(hand, q).tip.r;
+      go(0.001 * Math.sign(over()), 0, () => Math.abs(over()) < 0.001);
+      const from = chain(hand, q);
+      expect(go(0, -0.002), `${ahead}`).toBe('The hand is at the floor');
+      const low = chain(hand, q);
+      expect(Math.abs(low.f - from.f), `${ahead}`).toBeLessThan(2.5 * DEG);
+      expect(lowest(hand, q, around.body), `${ahead}`).toBeLessThan(0.006);
+      const way = ahead < 0.2 ? 1 : -1; // to where the floor goes on
+      go(0.001 * way, -0.001, () => (chain(hand, q).tip.r - low.tip.r) * way > 0.01);
+      expect((chain(hand, q).tip.r - low.tip.r) * way, `${ahead}`).toBeGreaterThan(0.01);
+      expect(Math.abs(chain(hand, q).tip.z - low.tip.z), `${ahead}`).toBeLessThan(0.002);
+    }
+  });
   it('shows where the open jaws come down: under the hand that points down, and nowhere while it looks ahead', () => {
     const { hand, shape, around, angles, info } = all();
     const marks = (q: Angles) => landing(hand, info, shape, { ...angles, ...q }, around.body);
