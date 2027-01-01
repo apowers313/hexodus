@@ -620,7 +620,10 @@ export class Controls {
     const from = this.arm ?? this.angles();
     const pose = this.info.poses[id.slice(3)];
     const opens = line === 'arm' && !!pose && !!from && this.opensFor({ ...from, ...pose });
-    const here = line === 'arm' && poseNow(this.info, this.state) === id.slice(3) && !this.going.get('arm');
+    // as `along` ends it: an arm that was paused just before the position goes the rest of the way
+    const near = poseNow(this.info, this.state) === id.slice(3) && !this.going.get('arm');
+    const here =
+      line === 'arm' && near && this.joints.every((n) => Math.abs((pose?.[n] ?? 0) - (from?.[n] ?? 0)) < DEG / 2);
     const no = this.blocked(id) || (!from ? 'No data' : line === 'arm' ? here && `Arm already at ${poseTitle(this.info, id.slice(3))}` : this.why(id)); // prettier-ignore
     if (no || !from) {
       if (here && opens && !this.blocked(id)) this.go('grip-open');

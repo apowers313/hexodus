@@ -230,6 +230,24 @@ describe('what goes by itself', () => {
         expect(Math.abs(at(joint) - to), `${joint}, after ${after} ms`).toBeLessThan(DEG / 2);
     }
   });
+  it('goes the rest of the way at the next press when it was paused just before the position', async () => {
+    const arm = Object.entries(line.robot.info.poses['straight_up'] ?? {});
+    const off = () => Math.max(...arm.map(([joint, to]) => Math.abs(at(joint) - to)));
+    let close = 0;
+    for (let after = 50; after < 2500; after += 50) {
+      line.robot.poseNow('look_ahead');
+      await pass(1000);
+      c.go(goPose('straight_up'));
+      await pass(after);
+      line.stall(900); // the browser does nothing for so long
+      await pass(3000);
+      if (off() > DEG / 2 && off() < 3 * DEG) close++;
+      c.go(goPose('straight_up'));
+      await pass(6000);
+      expect(off(), `after ${after} ms`).toBeLessThan(DEG / 2);
+    }
+    expect(close).toBeGreaterThan(0); // it was paused there
+  });
   it('is canceled by the same press later, and not by a double click', async () => {
     c.go(goPose('straight_up'));
     await pass(200);
