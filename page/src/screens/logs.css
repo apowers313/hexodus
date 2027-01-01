@@ -92,8 +92,12 @@
 .lgrid .chosen > :is(h3, p) {
   padding: 0 8px;
 }
+.lgrid .chosen > h2 {
+  display: block;
+}
 .lgrid .chosen > h3 {
   margin-top: 8px;
+  border: 0;
   color: var(--soft);
 }
 .lgrid .chosen > h2 + p {

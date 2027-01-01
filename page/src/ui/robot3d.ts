@@ -180,7 +180,9 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   };
   const place = (el: HTMLElement, at: readonly [number, number] | undefined) => {
     el.hidden = !at;
-    if (at) el.style.cssText = `left:${at[0].toFixed(1)}px;top:${at[1].toFixed(1)}px`;
+    // in percent, so that it stays inside the picture when that changes its size, before it is drawn again
+    if (at)
+      el.style.cssText = `left:${((100 * at[0]) / stage.clientWidth).toFixed(3)}%;top:${((100 * at[1]) / stage.clientHeight).toFixed(3)}%`;
   };
   const paint = () => {
     const eye = eyeNow();
