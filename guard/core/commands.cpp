@@ -756,7 +756,7 @@ void Core::stop(Client& client, const Command& command, Time now) {
     by = *command.by;
     if (by.kind == "button" || by.kind == "guard") by.kind = "program";  // those two are not behind any socket
   }
-  latch(by, command.reason.empty() ? std::string(reason::asked) : command.reason, std::nullopt, now);
+  latch(by, std::string(command.reason.empty() ? reason::asked : reason::renamed(command.reason)), std::nullopt, now);
   done(client, command, now);
 }
 

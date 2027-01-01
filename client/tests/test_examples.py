@@ -73,7 +73,7 @@ def test_first_ten_lines(run: Run, served: FakeRobot) -> None:
 
 def test_keep_distance(run: Run, served: FakeRobot) -> None:
     ran = run("keep_distance.py", when=lambda: served.moved[0] > 0.05, then=served.press_stop)
-    assert ran.out == "stopped: stop_button by Laptop\n"
+    assert ran.out == "stopped: page_stop by Laptop\n"
 
 
 def test_keep_distance_with_a_silent_lidar(run: Run, served: FakeRobot) -> None:
@@ -147,7 +147,7 @@ def test_tell_when_stopped(served: FakeRobot) -> None:
     assert program.stdout
     assert program.stdout.readline() == "watching robot-7f3a\n"
     served.press_stop()
-    assert program.stdout.readline().endswith("stopped stop_button Laptop\n")
+    assert program.stdout.readline().endswith("stopped page_stop Laptop\n")
     program.send_signal(signal.SIGINT)
     assert program.wait(HANG) == 0
     program.stdout.close()
@@ -182,7 +182,7 @@ def test_any_robot_on_the_made_up_one(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("happens", "says"),
     [
-        ("stop", "a person must clear this: stop_button\n"),
+        ("stop", "a person must clear this: page_stop\n"),
         ("take over", "control ended: taken_over Desktop\n"),
         ("hang up", "no connection\n"),
         ("hot", "not now: locked_hot\n"),

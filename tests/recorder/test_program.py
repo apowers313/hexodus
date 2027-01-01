@@ -226,8 +226,8 @@ def test_one_minute_more_after_the_last_servo_let_go() -> None:
     ("event", "fault"),
     [
         ({"what": "stopped", "by": {"kind": "guard", "name": "guard"}, "reason": "tilted"}, True),
-        ({"what": "stopped", "by": {"kind": "page", "name": "Laptop"}, "reason": "stop_button"}, False),
-        ({"what": "stopped", "by": {"kind": "button", "name": "K1"}, "reason": "button_k1"}, False),
+        ({"what": "stopped", "by": {"kind": "page", "name": "Laptop"}, "reason": "page_stop"}, False),
+        ({"what": "stopped", "by": {"kind": "button", "name": "K1"}, "reason": "robot_button"}, False),
         ({"what": "lying_down", "by": {"kind": "guard", "name": "guard"}, "reason": "hot"}, True),
         ({"what": "lying_down", "by": {"kind": "guard", "name": "guard"}, "reason": "nobody"}, False),
         ({"what": "something_new"}, False),

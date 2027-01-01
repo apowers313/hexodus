@@ -354,7 +354,7 @@ void Core::power_lost(Time now) {
   status_ = stopped_ ? Status::stopped : Status::watching;
 }
 
-void Core::stop_button(Time now) { latch({"button", "K1"}, std::string(reason::button_k1), std::nullopt, now); }
+void Core::stop_button(Time now) { latch({"button", "K1"}, std::string(reason::robot_button), std::nullopt, now); }
 
 void Core::fault(Fault fault) {
   if (fault == Fault::bad_checksum) ++count_.bad_checksums;

@@ -149,7 +149,7 @@ def test_no_event_is_skipped(robot: Robot, served: FakeRobot) -> None:
     seen: list[Event] = [next(events) for _ in range(201)]
     assert [e.what for e in seen] == ["warning"] * 200 + ["stopped"]
     assert seen[0].reason == "servo_warm"
-    assert (seen[-1].reason, seen[-1].by) == ("stop_button", Party("page", "Laptop"))
+    assert (seen[-1].reason, seen[-1].by) == ("page_stop", Party("page", "Laptop"))
 
 
 @pytest.mark.parametrize("ahead", [0.0, 5000.0, -3000.0])
@@ -375,7 +375,7 @@ def test_a_page_takes_over_during_a_walk(standing: Control, served: FakeRobot) -
 def test_a_person_stops_a_walk(standing: Control, robot: Robot, served: FakeRobot) -> None:
     with later(0.3, served.press_stop), pytest.raises(Stopped) as stop:
         standing.walk(forward=0.1, seconds=5)
-    assert (stop.value.reason, stop.value.by) == ("stop_button", Party("page", "Laptop"))
+    assert (stop.value.reason, stop.value.by) == ("page_stop", Party("page", "Laptop"))
     with pytest.raises(Stopped) as again:
         robot.control("again")
     assert again.value.code == "stopped"

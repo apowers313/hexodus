@@ -59,8 +59,8 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 
 | Code | Meaning |
 |---|---|
-| `stop_button` | Stop was pressed on a page. |
-| `button_k1` | The stop button on the robot was pressed. |
+| `page_stop` | Stop was pressed on a page. |
+| `robot_button` | The stop button on the robot was pressed. |
 | `asked` | A program or person asked for it. |
 | `joint_blocked` | A joint did not follow its target. Something may be pressing against it. |
 | `joint_silent` | A servo did not answer three times in a row. |

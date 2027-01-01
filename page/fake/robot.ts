@@ -226,7 +226,7 @@ export class FakeRobot {
   }
   /** Stop with the button on the robot. */
   button() {
-    this.latch({ kind: 'button', name: 'button' }, 'button_k1');
+    this.latch({ kind: 'button', name: 'button' }, 'robot_button');
   }
   tip(roll: number, pitch: number) {
     this.tilt = [roll, pitch];
@@ -681,7 +681,7 @@ export class FakeRobot {
         this.event('stop_cleared', { by: party });
         return { lease: this.give(client) };
       case 'stop':
-        this.latch(party, message.reason === 'stop_button' ? 'stop_button' : 'asked');
+        this.latch(party, message.reason === 'page_stop' ? 'page_stop' : 'asked');
         return {};
       case 'ask':
         this.asked = { client: client.id, until: this.now + 60 };

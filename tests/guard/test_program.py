@@ -127,10 +127,10 @@ def test_walk_stop_clear_lie_down() -> None:
         assert page.state["counters"]["plans_refused"] == 0
         assert page.state["moved"][0] > 0.15
 
-        page.tell("stop", reason="stop_button")
+        page.tell("stop", reason="page_stop")
         page.lease = ""
         page.until(lambda: page.state["status"] == "stopped")
-        assert page.state["last_stop"]["reason"] == "stop_button"
+        assert page.state["last_stop"]["reason"] == "page_stop"
 
         cleared = page.ask("clear_stop")
         assert cleared["ok"], cleared
@@ -284,7 +284,7 @@ def test_after_the_servo_supply_was_off_arming_makes_every_servo_hold() -> None:
 def test_after_a_long_time_without_its_cable_a_stopped_robot_stays_where_it_is() -> None:
     with simulated() as robot, contextlib.closing(Page(robot)) as page:
         page.stand_up()
-        assert page.ask("stop", reason="stop_button")["ok"]
+        assert page.ask("stop", reason="page_stop")["ok"]
         page.lease = ""
         page.rest(1)
         robot.hardware.plug(False)

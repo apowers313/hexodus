@@ -548,7 +548,7 @@ export class FakeServer {
       case 'POST stop':
         this.stopsReceived++;
         if (this.guardSilent) throw new Wrong('guard_silent');
-        robot.latch({ kind: 'page', name: who }, 'stop_button');
+        robot.latch({ kind: 'page', name: who }, 'page_stop');
         return undefined;
       case 'GET settings':
         return this.settings();

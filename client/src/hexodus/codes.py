@@ -72,8 +72,8 @@ ERRORS: Mapping[str, Error] = {
 # A person or program may send words of its own as the reason of a Stop; those are not in this table.
 REASONS: Mapping[str, str] = {
     # Stop
-    "stop_button": "Stop was pressed on a page.",
-    "button_k1": "The stop button on the robot was pressed.",
+    "page_stop": "Stop was pressed on a page.",
+    "robot_button": "The stop button on the robot was pressed.",
     "asked": "A program or person asked for it.",
     "joint_blocked": "A joint did not follow its target. Something may be pressing against it.",
     "joint_silent": "A servo did not answer three times in a row.",
@@ -107,6 +107,9 @@ REASONS: Mapping[str, str] = {
     "timeout": "Nobody answered within 60 seconds.",
     "gone": "The client that asked has gone.",
 }
+
+# Reasons that had another word before the first release. Lists and notes on a robot may still hold the old one.
+RENAMED: Mapping[str, str] = {"stop_button": "page_stop", "button_k1": "robot_button"}
 
 # What is wrong now: `warnings` in the state. `part` names the joint; without it, all of them are meant, or the robot.
 WARNINGS: Mapping[str, str] = {

@@ -1256,7 +1256,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 {"t":"result","now":5123.930,"id":812,"ok":true,"velocity":[0.10,0.0,0.0]}
 {"t":"keep","v":1,"lease":"7f3a91","seen":88213}
 {"t":"result","now":5123.930,"id":812,"ok":false,"error":"held_by_other","holder":{"kind":"page","name":"Desktop","client":3,"since":5000.5}}
-{"t":"event","round":88240,"now":5123.922,"what":"stopped","by":{"kind":"page","name":"Laptop"},"reason":"stop_button"}
+{"t":"event","round":88240,"now":5123.922,"what":"stopped","by":{"kind":"page","name":"Laptop"},"reason":"page_stop"}
 {"t":"plan","v":1,"for":88216,"lease":"7f3a91","q1":[0.12],"q2":[0.13],"ending":[{"s":0.10,"q":[0.14]},{"s":0.35,"q":[0.10]}],"velocity_estimate":[0.09,0.0,0.0],"done":false,"gripped":false}
 ```
 

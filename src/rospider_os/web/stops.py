@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from hexodus.codes import RENAMED
 from hexodus.wire.messages.guard import State
 from rospider_os import files
 from rospider_os.messages.http import StopEntry, Stops
@@ -26,7 +27,8 @@ class StopList:
         self._cleared = -1  # nothing seen yet
         self._seen = -1.0
         try:
-            self._stops = Stops.model_validate_json(path.read_bytes()).stops[:KEEP]
+            stored = Stops.model_validate_json(path.read_bytes()).stops[:KEEP]
+            self._stops = [s.model_copy(update={"reason": RENAMED.get(s.reason, s.reason)}) for s in stored]
         except FileNotFoundError:
             pass
         except (OSError, ValidationError):

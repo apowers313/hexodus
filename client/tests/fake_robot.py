@@ -152,7 +152,7 @@ class FakeRobot:
     # ------------------------------------------------------------ what tests do to it
 
     def press_stop(self, name: str = "Laptop") -> None:
-        self.call(lambda: self._stop({"kind": "page", "name": name}, "stop_button"))
+        self.call(lambda: self._stop({"kind": "page", "name": name}, "page_stop"))
 
     def stop_told_last(self) -> None:
         """A Stop of which every client gets the state at rest first and the news right behind it."""
@@ -161,7 +161,7 @@ class FakeRobot:
             lines = [(client, client.out) for client in self.clients]
             for client, _ in lines:
                 client.out = asyncio.Queue()
-            self._stop({"kind": "page", "name": "Laptop"}, "stop_button")
+            self._stop({"kind": "page", "name": "Laptop"}, "page_stop")
             self._step()
             for client, out in lines:
                 out.put_nowait(self._state())

@@ -322,7 +322,7 @@ describe('stop', () => {
   });
   it('is not confirmed by an older stop', async () => {
     line.robot.standNow();
-    line.robot.latch({ kind: 'button', name: 'button' }, 'button_k1');
+    line.robot.latch({ kind: 'button', name: 'button' }, 'robot_button');
     await pass(300);
     line.live.stop();
     expect(line.live.view.stop).toBe('sent');
@@ -331,7 +331,7 @@ describe('stop', () => {
   });
   it('gives control back when it is cleared', async () => {
     line.robot.standNow();
-    line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
+    line.robot.latch({ kind: 'page', name: 'Desk' }, 'page_stop');
     await pass(300);
     const cleared = line.live.clearStop(false);
     expect(line.live.view.clearing).toBe('Clearing...');
@@ -342,7 +342,7 @@ describe('stop', () => {
   });
   it('is cleared although the first request was held up on its way', async () => {
     line.robot.standNow();
-    line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
+    line.robot.latch({ kind: 'page', name: 'Desk' }, 'page_stop');
     await pass(300);
     line.gap(800);
     const cleared = line.live.clearStop(false);
@@ -353,19 +353,19 @@ describe('stop', () => {
   });
   it('is not cleared by a request that was held up while somebody stopped it again', async () => {
     line.robot.standNow();
-    line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
+    line.robot.latch({ kind: 'page', name: 'Desk' }, 'page_stop');
     await pass(300);
     line.gap(800);
     void line.live.clearStop(false);
     await pass(400);
-    line.robot.latch({ kind: 'button', name: 'button' }, 'button_k1');
+    line.robot.latch({ kind: 'button', name: 'button' }, 'robot_button');
     await pass(1500);
     expect(line.robot.status).toBe('stopped');
     expect(line.live.view).toMatchObject({ clearing: '', inControl: false, panel: true }); // with the reason
   });
   it('wins over clearing, and nothing says otherwise in between', async () => {
     line.robot.standNow();
-    line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
+    line.robot.latch({ kind: 'page', name: 'Desk' }, 'page_stop');
     await pass(300);
     line.delay = 150;
     void line.live.clearStop(false);
@@ -505,7 +505,7 @@ it('shows the details of a stop that the robot made itself, and drops a note tha
   await pass(300);
   void live.clearStop(false);
   await pass(300);
-  robot.latch({ kind: 'page', name: 'Laptop' }, 'stop_button');
+  robot.latch({ kind: 'page', name: 'Laptop' }, 'page_stop');
   await pass(300);
   expect(live.view).toMatchObject({ panel: false, note: null }); // who pressed there reads it there
 });

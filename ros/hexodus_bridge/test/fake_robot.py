@@ -86,7 +86,7 @@ class FakeGuard:
 
     # ------------------------------------------------------------ what a test does
 
-    def stop(self, by: Party = PAGE, reason: str = "stop_button") -> None:
+    def stop(self, by: Party = PAGE, reason: str = "page_stop") -> None:
         self.last_stop = g.StopRecord(round=self.round, now=clock.now(), by=by, reason=reason)
         self._send(g.Event(t="event", now=clock.now(), round=self.round, what="stopped", by=by, reason=reason))
         self.end("stopped", by)

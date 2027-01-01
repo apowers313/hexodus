@@ -8,7 +8,7 @@ from typing import Any, cast
 
 from pydantic.json_schema import models_json_schema
 
-from hexodus.codes import ERRORS, EVENTS, PLAN_CHECKS, REASONS, WARNINGS
+from hexodus.codes import ERRORS, EVENTS, PLAN_CHECKS, REASONS, RENAMED, WARNINGS
 from hexodus.wire.messages import adapter
 from rospider_os.messages import CHANNELS, HTTP
 from rospider_os.messages.about import About
@@ -77,6 +77,14 @@ def errors_hpp() -> str:
         "#pragma once",
         "",
         "#include <string_view>",
+        "",
+        "namespace hexodus::reason {",
+        "// The word of today for one that a note or an older program may still use.",
+        "constexpr std::string_view renamed(std::string_view reason) {",
+        *(f'  if (reason == "{old}") return "{new}";' for old, new in RENAMED.items()),
+        "  return reason;",
+        "}",
+        "}  // namespace hexodus::reason",
     ]
     for name, table in groups.items():
         lines += ["", f"namespace hexodus::{name} {{"]

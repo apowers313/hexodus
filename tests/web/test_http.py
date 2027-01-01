@@ -12,7 +12,7 @@ import pytest
 from fastapi.routing import APIRoute
 from tests.web.fakes import ASSISTANT, KEY, OWNER_FILE, PASSWORD, Robot, until
 
-from hexodus.codes import ERRORS
+from hexodus.codes import ERRORS, RENAMED
 from hexodus.wire import clock
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.sensors import SensorItem
@@ -157,12 +157,12 @@ async def test_own_build_is_said(robot: Robot, monkeypatch: pytest.MonkeyPatch) 
 
 async def test_stop(robot: Robot) -> None:
     page = await robot.page("Laptop")
-    assert (await page.post("stop", json={"reason": "stop_button"})).status_code == 204
+    assert (await page.post("stop", json={"reason": "page_stop"})).status_code == 204
     assert (await robot.client(KEY).post("stop")).status_code == 204
     assert (await robot.client(ASSISTANT).post("stop", content=b"not JSON")).status_code == 204, "Stop is obeyed"
     by = [(stop["by"], stop["reason"]) for stop in robot.guard.of("stop")]
     assert by == [
-        ({"kind": "page", "name": "Laptop"}, "stop_button"),
+        ({"kind": "page", "name": "Laptop"}, "page_stop"),
         ({"kind": "program", "name": "program"}, ""),
         ({"kind": "assistant", "name": "Assistant"}, ""),
     ]
@@ -205,10 +205,14 @@ async def test_the_list_of_stops(robot: Robot) -> None:
     file = paths.var_dir() / "web/stops.json"
     await until(lambda: file.exists() and len(json.loads(file.read_text())["stops"]) == 2)
     assert Web(settings.load_joined()).stops.newest_first.stops == found
+    stored = file.read_text()
+    for old, now in RENAMED.items():
+        file.write_text(stored.replace("Too close", old))
+        assert Web(settings.load_joined()).stops.newest_first.stops[0].reason == now
 
 
 async def test_a_stop_that_is_repeated_is_listed_once(robot: Robot) -> None:
-    def stopped(now: float, name: str = "Desktop", kind: str = "page", reason: str = "stop_button") -> None:
+    def stopped(now: float, name: str = "Desktop", kind: str = "page", reason: str = "page_stop") -> None:
         by = {"kind": kind, "name": name}
         robot.guard.fields = {"last_stop": {"round": 90, "now": now, "by": by, "reason": reason}}
 
@@ -223,7 +227,7 @@ async def test_a_stop_that_is_repeated_is_listed_once(robot: Robot) -> None:
         stopped(now)
         await seen()
     assert listed() == [("Desktop", 1.0)]
-    stopped(2.0, "K1", "button", "button_k1")
+    stopped(2.0, "K1", "button", "robot_button")
     await seen()
     assert listed() == [("K1", 2.0), ("Desktop", 1.0)], "another source is a new entry"
     stopped(2.1)
@@ -242,7 +246,7 @@ async def test_stops_that_come_together_are_joined(robot: Robot) -> None:
     begun = clock.now()
     flood = [asyncio.create_task(program.post("stop")) for _ in range(100)]
     await asyncio.sleep(0.01)
-    assert (await page.post("stop", json={"reason": "stop_button"})).status_code == 204
+    assert (await page.post("stop", json={"reason": "page_stop"})).status_code == 204
     assert {(await one).status_code for one in flood} == {204}
     most = 2 + (clock.now() - begun) / STOP_EVERY
     kinds = [stop["by"]["kind"] for stop in robot.guard.of("stop")]
@@ -435,7 +439,7 @@ async def test_the_log_file(robot: Robot, secrets: Path) -> None:
     page = await robot.page()
     robot.updates.log = b"guard: ready\n" * 20_000
     robot.guard.fields = {
-        "last_stop": {"round": 9, "now": 1.0, "by": {"kind": "page", "name": "Laptop"}, "reason": "stop_button"}
+        "last_stop": {"round": 9, "now": 1.0, "by": {"kind": "page", "name": "Laptop"}, "reason": "page_stop"}
     }
     fault = paths.var_dir() / "recordings/faults/00000124-20261230T141101Z-joint_blocked"
     fault.mkdir(parents=True)
@@ -444,7 +448,7 @@ async def test_the_log_file(robot: Robot, secrets: Path) -> None:
     text = answer.text
     assert text.endswith("guard: ready\n") and text.count("guard: ready") == 20_000
     assert "attachment" in answer.headers["content-disposition"]
-    for part in ("Hexodus 0.1.0", "Kernel: ", 'robot = "rospider"', "Laptop: stop_button", str(fault)):
+    for part in ("Hexodus 0.1.0", "Kernel: ", 'robot = "rospider"', "Laptop: page_stop", str(fault)):
         assert part in text, part
     for name in ("password", "program-key", "assistant-key", "sessions.json"):
         assert (secrets / name).read_text().strip() not in text

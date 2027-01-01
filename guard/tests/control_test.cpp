@@ -252,10 +252,13 @@ TEST_CASE("the shared connection of the web program speaks for nobody") {
   CHECK(web.ask({{"t", "show"}, {"text", "robot.local"}})["ok"] == true);
   world.run(0.2);
   CHECK(world.board.lines == std::array<std::string, 2>{"Watching", "robot.local"});
-  CHECK(web.ask({{"t", "stop"}, {"by", {{"kind", "page"}, {"name", "Phone"}}}, {"reason", "stop_button"}})["ok"] ==
-        true);
+  CHECK(web.ask({{"t", "stop"}, {"by", {{"kind", "page"}, {"name", "Phone"}}}, {"reason", "page_stop"}})["ok"] == true);
   world.run(0.1);
   CHECK(web.state()["last_stop"]["by"]["name"] == "Phone");
+  CHECK(web.ask({{"t", "stop"}, {"by", {{"kind", "page"}, {"name", "Old tab"}}}, {"reason", "stop_button"}})["ok"] ==
+        true);
+  world.run(0.1);
+  CHECK(web.state()["last_stop"]["reason"] == "page_stop");  // the word of today for that of an older program
   CHECK(world.board.lines[0] == "Stopped");
   TestClient page = world.new_page();
   CHECK(page.ask({{"t", "show"}, {"text", "mine"}})["error"] == "not_allowed");
