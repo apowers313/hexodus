@@ -25,7 +25,9 @@ signal.signal(signal.SIGINT, signal.default_int_handler)
 def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo[None]
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
-    if call.excinfo and isinstance(call.excinfo.value, ComputerTooLate):
+    funcargs: dict[str, object] = getattr(item, "funcargs", {})
+    shared = any(getattr(value, "too_late", False) for value in funcargs.values())  # a robot that many tests use
+    if call.excinfo and (shared or isinstance(call.excinfo.value, ComputerTooLate)):
         item.stash[LATE] = True
     return (yield)
 

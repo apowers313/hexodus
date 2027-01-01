@@ -56,7 +56,7 @@ test('what must be done before clearing stays in sight', async ({ page, open }) 
 test('a stop made while this page or another window drives is cleared from either', async ({ page, open, server }) => {
   await open('/drive', 'other');
   await expect(page.locator('.next')).toContainText('Laptop is driving');
-  server.robot.latch({ kind: 'page', name: 'Laptop' }, 'stop_button');
+  server.robot.latch({ kind: 'page', name: 'Laptop' }, 'page_stop');
   await press(page);
   await expect.poll(() => server.robot.status).toBe('ready');
   await expect(page.getByRole('button', { name: 'Walk forward' })).toBeVisible();

@@ -25,9 +25,10 @@ from hexodus import (
     State,
     Stopped,
 )
-from hexodus.codes import ERRORS, REASONS, WARNINGS
+from hexodus.codes import ERRORS, REASONS, WARNINGS, who
 from hexodus.order import slowed, walk_end, walk_rate
 from hexodus.robot import AssistantRobot
+from hexodus.wire.messages.guard import PERMISSION_SECONDS
 from rospider_os import __version__
 from rospider_os.messages.http import LONGEST_VIDEO
 from rospider_os.meters import flat
@@ -47,11 +48,12 @@ DIRECTIONS = (
     ("right", 270),
     ("ahead right", 315),
 )
-INSTRUCTIONS = """Tools of a small walking robot in somebody's home.
+MINUTES = round(PERMISSION_SECONDS / 60)
+INSTRUCTIONS = f"""Tools of a small walking robot in somebody's home.
 get_state, take_picture, look_around and stop always work. So do save_picture, record_video and end_video: they keep
 something on the robot for the owner, who sees that a video is being recorded. You see only what take_picture gives.
 To move the robot, first call request_control with a reason the owner understands. The owner is asked on a page and may
-say no. The permission lasts 10 minutes. It ends on any stop, when the owner takes control, when the robot has
+say no. The permission lasts {MINUTES} minutes. It ends on any stop, when the owner takes control, when the robot has
 lain down, and when no page is open. Then ask again, or leave it.
 A move lasts at most 10 seconds, longer where feet slip on the way to a distance or an angle. Give its end as a
 distance, an angle, steps or seconds. The answer says whether the way was measured with the lidar or calculated from the
@@ -168,7 +170,7 @@ class Assistant:
 
     def request_control(self, reason: str) -> str:
         self._control = self.robot().ask(reason)
-        return "The owner allowed it, for 10 minutes. The robot is armed. " + _describe(self.robot().state())
+        return f"The owner allowed it, for {MINUTES} minutes. The robot is armed. " + _describe(self.robot().state())
 
     def move(
         self,
@@ -255,10 +257,7 @@ class Assistant:
 def _who(party: Party | None) -> str:
     if party is None:
         return "nobody"
-    if party.kind == "assistant":
-        return "an assistant"
-    names = {"page": "the page on", "program": "the program", "ros": "the ROS program", "button": "the button"}
-    return f"{names[party.kind]} {party.name}" if party.kind in names else "the robot itself"
+    return f"{'the page on ' if party.kind == 'page' else ''}{who(party.kind, party.name)}"
 
 
 def _reason(code: str) -> str:

@@ -9,19 +9,17 @@ import pytest
 from rospider_os.paths import TREE
 
 SOURCE = TREE / "src/rospider_os"
-BASE = {"clock", "errors", "files", "messages", "meters", "paths", "robotfile", "settings", "tomlfile", "transport"}
-# What each part may import of rospider_os besides itself.
+BASE = {"files", "messages", "meters", "paths", "robotfile", "settings", "tomlfile", "transport"}
+# What each part may import of rospider_os besides itself. Every one may use the library.
 ALLOWED: dict[str, set[str]] = {
-    "clock": set(),
-    "errors": set(),
     "files": set(),
     "paths": set(),
     "tomlfile": set(),
-    "messages": {"errors", "paths"},  # the errors only for the files in contracts/
-    "meters": {"clock", "messages"},
+    "messages": {"paths"},
+    "meters": {"messages"},
     "robotfile": {"paths", "tomlfile"},
     "settings": {"files", "messages", "paths", "robotfile", "tomlfile"},
-    "transport": {"clock", "messages"},
+    "transport": set(),
     "compute": {"paths"},
     "motion": BASE,
     "selfcheck": BASE | {"motion"},  # where a foot is
@@ -30,13 +28,6 @@ ALLOWED: dict[str, set[str]] = {
     "lidar": BASE,
     "recorder": BASE,
     "sim": BASE | {"motion", "selfcheck", "web", "lidar", "recorder", "mcp"},  # starts the whole robot
-}
-# What the Python library will take over: these files use nothing of ours but each other.
-SHARED = {
-    "clock",
-    "errors",
-    *(f"messages.{name}" for name in ("channels", "common", "guard", "live", "sensors")),
-    *(f"transport.{name}" for name in ("lines", "sensors")),
 }
 # Libraries with one home.
 HOMES = {"rclpy": set[str](), "fastapi": {"web"}, "uvicorn": {"web", "sim"}, "mujoco": {"sim"}, "mcp": {"mcp"}}
@@ -75,24 +66,12 @@ def test_imports(path: Path) -> None:
 LIBRARY = sorted((TREE / "client/src/hexodus").rglob("*.py"))
 
 
-@pytest.mark.parametrize(
-    "path", [SOURCE / f"{name.replace('.', '/')}.py" for name in sorted(SHARED)] + LIBRARY, ids=lambda p: p.stem
-)
-def test_the_library_and_what_it_will_take_need_nothing_else_of_ours(path: Path) -> None:
-    """Each import is written down to the file, because a package may load more than the library will have."""
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Import):
-            assert "rospider_os" not in {n.name.split(".")[0] for n in node.names}, "write: from rospider_os... import"
-        elif isinstance(node, ast.ImportFrom):
-            assert node.module and not node.level, "write imports in full"
-            if node.module.split(".")[0] != "rospider_os":
-                continue
-            module = node.module.removeprefix("rospider_os").removeprefix(".")
-            found = {module} if module in SHARED else {f"{module}.{n.name}".removeprefix(".") for n in node.names}
-            assert found <= SHARED
+@pytest.mark.parametrize("path", LIBRARY, ids=lambda p: str(p.relative_to(TREE / "client/src")))
+def test_the_library_knows_nothing_of_our_programs(path: Path) -> None:
+    assert not {name for name in _imports(path) if name.split(".")[0] == "rospider_os"}
 
 
-@pytest.mark.parametrize("path", FILES, ids=lambda p: str(p.relative_to(SOURCE)))
+@pytest.mark.parametrize("path", FILES + LIBRARY, ids=lambda p: str(p.relative_to(TREE)))
 def test_no_fact_of_the_rospider_in_general_code(path: Path) -> None:
     assert not ROBOT_FACTS.findall(path.read_text(encoding="utf-8"))
 
@@ -110,3 +89,46 @@ def test_includes() -> None:
             assert "cuda" not in include or name.startswith("compute/"), f"{name}: CUDA belongs in compute/"
         if name.startswith("guard/") and not name.startswith(("guard/drivers/", "guard/tests/")):
             assert not ROBOT_FACTS.findall(text), f"{name}: facts of one robot"
+
+
+# Our programs that open a Unix socket by themselves, and whose. None but the two with a loop of their own may open one
+# of the safety program: what a client must keep to stands once, in the library's Connection.
+OPENS = {
+    "src/rospider_os/motion/__main__.py": "safety program: it must not wait for an event loop",
+    "src/rospider_os/sim/run.py": "safety program: the judge of the simulator, which is no client to be protected",
+    "src/rospider_os/recorder/media.py": "its own",
+    "src/rospider_os/sim/camera.py": "its own",
+    "src/rospider_os/sim/pictures.py": "simulator",
+    "src/rospider_os/transport/notify.py": "systemd",
+    "src/rospider_os/transport/servers.py": "its own",
+    "src/rospider_os/web/door.py": "its own",
+    "src/rospider_os/web/first_setup.py": "network service of the host",
+    "src/rospider_os/web/media.py": "recorder",
+    "src/rospider_os/web/updates.py": "update service of the host",
+}
+OPENING = re.compile(
+    r"\bAF_UNIX\b|\b(open|create)_unix_connection\b|\bBlockingLines\b|\bLines\b|\bwire import .*\blines\b"
+)
+
+
+def _opens(text: str) -> bool:
+    return bool(OPENING.search(text))
+
+
+def test_only_the_library_speaks_with_the_safety_program() -> None:
+    bridge = (TREE / "ros/hexodus_bridge/hexodus_bridge").glob("*.py")
+    found = {p.relative_to(TREE).as_posix() for p in [*FILES, *bridge] if _opens(p.read_text(encoding="utf-8"))}
+    assert found == OPENS.keys(), "use hexodus.wire.connection.Connection, or say here whose socket it is"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'await asyncio.open_unix_connection(paths.guard_socket("watch"))',
+        "from hexodus.wire import clock, lines",
+        "from hexodus.wire.lines import Lines",
+        "socket.socket(socket.AF_UNIX)",
+    ],
+)
+def test_a_socket_opened_in_any_way_is_noticed(line: str) -> None:
+    assert _opens(line) and not _opens("from hexodus.wire.lines import Rate")

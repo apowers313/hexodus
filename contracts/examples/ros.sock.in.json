@@ -3,8 +3,11 @@
  "examples": [
   {"name": "hello with a name", "error": null, "message": {"t": "hello", "v": 1, "name": "laptop"}},
   {"name": "hello without states", "error": null, "message": {"t": "hello", "v": 1, "state": false}},
+  {"name": "hello of a program", "error": null, "message": {"t": "hello", "v": 1, "kind": "program", "name": "laptop"}},
+  {"name": "hello of the bridge", "error": null, "message": {"t": "hello", "v": 1, "kind": "ros"}},
   {"name": "take under a new name", "error": null, "message": {"t": "take", "v": 1, "seen": 88213, "name": "nav2"}},
-  {"name": "hello with a kind", "error": "bad_message", "message": {"t": "hello", "v": 1, "kind": "page", "name": "x"}},
+  {"name": "hello as a page", "error": "bad_message", "message": {"t": "hello", "v": 1, "kind": "page", "name": "x"}},
+  {"name": "hello as the assistant", "error": "bad_message", "message": {"t": "hello", "v": 1, "kind": "assistant"}},
   {"name": "obeyed all the same: stop in the name of another", "error": null, "message": {"t": "stop", "v": 1, "by": {"kind": "page", "name": "x"}}},
   {"name": "allow_assistant", "error": "not_allowed", "message": {"t": "allow_assistant", "v": 1, "seen": 88213, "client": 4}},
   {"name": "motors_off", "error": "not_allowed", "message": {"t": "motors_off", "v": 1, "seen": 88213}},

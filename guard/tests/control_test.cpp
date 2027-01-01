@@ -252,10 +252,13 @@ TEST_CASE("the shared connection of the web program speaks for nobody") {
   CHECK(web.ask({{"t", "show"}, {"text", "robot.local"}})["ok"] == true);
   world.run(0.2);
   CHECK(world.board.lines == std::array<std::string, 2>{"Watching", "robot.local"});
-  CHECK(web.ask({{"t", "stop"}, {"by", {{"kind", "page"}, {"name", "Phone"}}}, {"reason", "stop_button"}})["ok"] ==
-        true);
+  CHECK(web.ask({{"t", "stop"}, {"by", {{"kind", "page"}, {"name", "Phone"}}}, {"reason", "page_stop"}})["ok"] == true);
   world.run(0.1);
   CHECK(web.state()["last_stop"]["by"]["name"] == "Phone");
+  CHECK(web.ask({{"t", "stop"}, {"by", {{"kind", "page"}, {"name", "Old tab"}}}, {"reason", "stop_button"}})["ok"] ==
+        true);
+  world.run(0.1);
+  CHECK(web.state()["last_stop"]["reason"] == "page_stop");  // the word of today for that of an older program
   CHECK(world.board.lines[0] == "Stopped");
   TestClient page = world.new_page();
   CHECK(page.ask({{"t", "show"}, {"text", "mine"}})["error"] == "not_allowed");
@@ -363,6 +366,52 @@ TEST_CASE("the update service locks arming only when the robot is limp, until it
   for (const json& message : world.heard[service.number]) CHECK(message.at("t") != "event");
 }
 
+TEST_CASE("a program on the socket of the bridge may do what the bridge may, and nothing else") {
+  const auto told = [](const std::string& kind) {
+    World world;
+    world.start();
+    world.start_motion();
+    TestClient client = world.join(Door::ros, kind, "one");
+    world.run(2);
+    for (const json& command : std::vector<json>{{{"t", "arm"}},
+                                                 {{"t", "take"}, {"from_other", true}},
+                                                 {{"t", "motors_off"}},
+                                                 {{"t", "clear_stop"}},
+                                                 {{"t", "allow_assistant"}, {"client", 1}},
+                                                 {{"t", "end_permission"}},
+                                                 {{"t", "ask"}, {"reason", "x"}},
+                                                 {{"t", "show"}, {"text", "x"}},
+                                                 {{"t", "lock"}},
+                                                 {{"t", "lie_down"}},
+                                                 {{"t", "hello"}, {"kind", kind}}})
+      client.ask(command);
+    world.stand_up(client);
+    world.wish_for(client, 0.5, {{"velocity", {0.05, 0, 0}}});
+    world.run(1);
+    client.ask({{"t", "lie_down"}});
+    world.run(3);
+    client.ask({{"t", "release"}});
+    client.ask({{"t", "stop"}, {"reason", "x"}});
+    client.ask({{"t", "take"}});
+    world.run(1);
+    json all = json::array();
+    for (json message : world.heard[client.number]) {
+      if (message.contains("lease")) message["lease"] = "";  // drawn by lot
+      std::string text = message.dump();
+      for (std::size_t at = 0; (at = text.find(R"("kind":")" + kind + '"', at)) != std::string::npos;)
+        text.erase(at, kind.size() + 9);
+      all.push_back(text);
+    }
+    return std::pair{all, client.state()["last_stop"]["by"]["kind"].get<std::string>()};
+  };
+  const auto [ros, bridge] = told("ros");
+  const auto [program, other] = told("program");
+  CHECK(bridge == "ros");
+  CHECK(other == "program");
+  CHECK(ros.size() > 100);
+  CHECK(ros == program);
+}
+
 TEST_CASE("connections: hello first and once, within 5 s; 16 of a kind; 20 messages a round; stop is never buried") {
   World world;
   world.start();
@@ -395,6 +444,22 @@ TEST_CASE("connections: hello first and once, within 5 s; 16 of a kind; 20 messa
     TestClient other = world.new_page();
     world.run(0.1);
     CHECK(other.state()["status"] == "stopped");
+  }
+  SUBCASE("what came while the guard was late counts for the rounds that it missed") {
+    const auto send = [&](int count) {
+      const std::vector<std::pair<ClientNumber, std::string>> lines(
+          count, {page.number, R"({"t":"release","v":1,"lease":"abcdef"})"});
+      world.core->lines(lines, world.clock.time);
+    };
+    const double length = world.robot.round_seconds;
+    world.clock.time += 9.5 * length;
+    send(100);  // read before the round begins, and after it
+    world.core->step(world.clock.time);
+    send(60);
+    CHECK_FALSE(page.closed());
+    world.run(3 * length);
+    send(21);  // what is left over does not count for ever
+    CHECK(page.closed());
   }
   SUBCASE("a line that is too long") {
     world.core->line_too_long(page.number, world.clock.time);

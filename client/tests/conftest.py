@@ -1,23 +1,40 @@
-import signal
 from collections.abc import Iterator
 
 import pytest
 
-from fake_robot import KEY, FakeRobot
+from hexodus import Robot
+from script import KEY, Script
+from simulated import SimulatedRobot, built
 
-# A run that a script started in the background ignores Ctrl-C, and so would every program that a test starts.
-signal.signal(signal.SIGINT, signal.default_int_handler)
+
+@pytest.fixture(scope="session")
+def _simulated() -> Iterator[SimulatedRobot]:
+    if not built():
+        pytest.skip("the guard is not built: tools/check cpp")
+    with SimulatedRobot() as robot:
+        yield robot
 
 
 @pytest.fixture
-def fake() -> Iterator[FakeRobot]:
-    yield FakeRobot()
+def real(_simulated: SimulatedRobot, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimulatedRobot]:
+    """A running robot; Robot() without arguments finds it. Nobody is in control. It may stand or lie."""
+    _simulated.leave()
+    for name in ("HEXODUS_ADDRESS", "HEXODUS_KEY"):
+        monkeypatch.setenv(name, _simulated.sim.env[name])
+    yield _simulated
 
 
 @pytest.fixture
-def served(fake: FakeRobot, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeRobot]:
-    """A running fake; Robot() without arguments finds it."""
-    with fake.serve() as address:
+def script(monkeypatch: pytest.MonkeyPatch) -> Iterator[Script]:
+    """Robot() without arguments finds this one instead."""
+    script = Script()
+    with script.serve() as address:
         monkeypatch.setenv("HEXODUS_ADDRESS", address)
         monkeypatch.setenv("HEXODUS_KEY", KEY)
-        yield fake
+        yield script
+
+
+@pytest.fixture
+def scripted(script: Script) -> Iterator[Robot]:
+    with Robot() as robot:
+        yield robot

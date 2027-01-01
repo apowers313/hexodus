@@ -54,6 +54,7 @@ cp /src/tests/host/gh "$system/usr/lib/rospider-host/gh" # nobody can have a sig
 # What the tests bring along: the program that writes and looks, our packages, and theirs.
 mkdir -p "$system/power/lib" "$system/power/boards"
 cp -r /src/src "$system/power/src"
+cp -r /src/client/src/hexodus "$system/power/src/"
 cp -r /src/robots "$system/power/robots"
 for board in /src/boards/*/board.toml; do
   mkdir "$system/power/boards/$(basename "$(dirname "$board")")"

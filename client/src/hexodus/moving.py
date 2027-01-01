@@ -1,7 +1,8 @@
 """What several programs want, put together into one wish for the whole robot. No ROS, no socket and no clock in here.
 
 Once a round `Driver.step` looks at the new state of the robot and says what to send: a wish, `keep`, or nothing.
-All times are on the robot's clock. Used by the ROS bridge.
+All times are on the robot's clock. Used by the ROS bridge, for all its programs together, and by the calls of the
+library that wait, one Driver for each call.
 """
 
 import asyncio
@@ -11,8 +12,9 @@ from dataclasses import dataclass, field
 from typing import Literal, NamedTuple
 
 from hexodus.codes import ERRORS, REASONS
+from hexodus.errors import RobotError
 from hexodus.order import Pose as Place
-from hexodus.order import seen_from
+from hexodus.order import seen_from, way
 from hexodus.path import WITHIN, JointPath
 from hexodus.wire.messages.guard import Keep, Pose, Result, State, Until, Wish
 
@@ -25,6 +27,7 @@ KEEP_EVERY = 0.1
 ARRIVED = 0.003  # radians: a commanded joint is where the path ends
 SERVO_DELAY = 0.2  # seconds until a servo has done what it was told
 CLOSE_ENOUGH = 0.1  # radians between target and measurement at the end, when the goal names no tolerance # not measured
+ANNOUNCED = 2.0  # seconds: the sound before an assistant's step takes 1
 SETTLE = 2.0  # seconds after the end of a path to get there, when the goal names no time
 
 
@@ -53,6 +56,7 @@ class Outcome:
     code: str = ""
     text: str = ""
     stalled: bool = False
+    refusal: Result | None = None  # what the robot said, when it refused
 
 
 class Tolerance(NamedTuple):
@@ -66,11 +70,13 @@ class Movement:
     """One action that plays a path."""
 
     path: JointPath
-    tolerance: Tolerance
+    tolerance: Tolerance | None  # None: it ends when its last point was accepted, wherever the joints are
     done: asyncio.Future[Outcome]
     delay: float = 0.0  # seconds before it starts
     grips: bool = False  # a gripper that closes: holding something is a success too
     feedback: Callable[[float, View], None] | None = None
+    again: Callable[[], JointPath] | None = None  # the path from where the joints are now, after the robot moved them
+    accepted: bool = field(default=False, init=False)  # the last point
     began: float | None = field(default=None, init=False)
     _arrived: float | None = field(default=None, init=False)
 
@@ -87,14 +93,37 @@ class Movement:
             return {}
         if self.feedback:
             self.feedback(t, view)
-        self._watch(view)
-        if t >= self.path.seconds:
-            self._finish(t, view)
+        if self.tolerance is None:
+            if t >= self.path.seconds and (self.accepted or not self.path.at(t)):
+                self.end(Outcome())
+        else:
+            self._watch(view, self.tolerance)
+            if t >= self.path.seconds:
+                self._finish(t, view, self.tolerance)
         return self.path.at(t + WITHIN)
 
-    def _watch(self, view: View) -> None:
+    def told(self, wish: Wish) -> None:
+        """The robot accepted it."""
+        last = self.path.at(math.inf)
+        self.accepted = self.accepted or (wish.joints is not None and last.items() <= wish.joints.items())
+
+    def wait(self, seconds: float) -> dict[str, float]:
+        """The robot first does something else. Gives the targets that are not as before."""
+        if self.began is None:
+            return {}
+        self.began += seconds
+        if self.again is None:
+            return {}
+        try:
+            self.path = self.again()
+        except (RobotError, ValueError) as error:
+            self.done.set_exception(error)
+            return {}
+        return self.path.at(WITHIN)
+
+    def _watch(self, view: View, tolerance: Tolerance) -> None:
         assert self.began is not None
-        for name, allowed in self.tolerance.path.items():
+        for name, allowed in tolerance.path.items():
             angle, taken = view.measured[name], view.taken[name]
             if angle is None or taken is None or taken < self.began:
                 continue
@@ -102,7 +131,7 @@ class Movement:
             if off > allowed:
                 self.end(Outcome("path_tolerance", f"{name} is {off:.3f} rad off its path; {allowed:g} is allowed"))
 
-    def _finish(self, t: float, view: View) -> None:
+    def _finish(self, t: float, view: View, tolerance: Tolerance) -> None:
         final = self.path.at(math.inf)
         if self._arrived is None and all(
             abs((view.commanded[name] or 0.0) - angle) < ARRIVED for name, angle in final.items()
@@ -116,41 +145,75 @@ class Movement:
                 continue
             if taken >= self._arrived + SERVO_DELAY:
                 off[name] = abs(angle - target)
-        allowed = {name: self.tolerance.goal.get(name, CLOSE_ENOUGH) for name in final}
+        allowed = {name: tolerance.goal.get(name, CLOSE_ENOUGH) for name in final}
         if self.grips and view.gripped and t > self.path.seconds + SERVO_DELAY:
             self.end(Outcome(stalled=True))
         elif all(off[name] <= allowed[name] for name in final):
             self.end(Outcome())
-        elif t > self.path.seconds + self.tolerance.time:
+        elif t > self.path.seconds + tolerance.time:
             worst = max(final, key=lambda name: off[name] - allowed[name] if math.isfinite(allowed[name]) else -1.0)
             where = f"{off[worst]:.3f} rad off its target" if math.isfinite(off[worst]) else "not known to be there"
-            late = f"{self.tolerance.time:g} s after the end of the path"
+            late = f"{tolerance.time:g} s after the end of the path"
             self.end(Outcome("goal_tolerance", f"{worst} is {where} {late}"))
 
 
 @dataclass
 class Walk:
-    """One action that walks to an end of its own. The walking program watches for that end."""
+    """One action that walks to an end of its own. The walking program watches for that end; the Driver for seconds."""
 
     velocity: tuple[float, float, float]
-    unit: Literal["meters", "radians", "steps"]
+    unit: Literal["seconds", "meters", "radians", "steps"]
     amount: float
     done: asyncio.Future[Outcome]
     feedback: Callable[[float], None] | None = None
     gait: str | None = None  # None: the robot chooses
-    until: Until | None = field(default=None, init=False)  # its number is that of the round in which it began
+    number: int | None = None  # another one than that of the walk before; None: that of the round in which it begins
+    announced: bool = False  # the robot sounds before it walks; for an end by seconds
+    until: Until | None = field(default=None, init=False)
+    speed: Place | None = field(default=None, init=False)  # accepted last
+    commanded: Place = field(default=(0.0, 0.0, 0.0), init=False)  # the way of the accepted speeds; only for seconds
     gone: float = field(default=0.0, init=False)
     by: Literal["lidar", "steps"] = field(default="steps", init=False)
     way: Place = field(default=(0.0, 0.0, 0.0), init=False)
     _began: Place = field(default=(0.0, 0.0, 0.0), init=False)
+    _asked: float | None = field(default=None, init=False)
+    _since: float | None = field(default=None, init=False)
+    _even: tuple[Place, float, Place] | None = field(default=None, init=False)  # a speed, and when and where it began
 
     def end(self, outcome: Outcome) -> None:
         if not self.done.done():
             self.done.set_result(outcome)
 
+    def wait(self, seconds: float) -> None:
+        """The robot first does something else."""
+        if self._since is not None:
+            self._since += seconds
+
+    def _by_time(self, state: State) -> None:
+        if self._asked is None:
+            self._asked = state.now
+        if self._since is None:
+            if self.announced and state.status != "moving" and state.now < self._asked + ANNOUNCED:
+                return
+            self._since = state.now
+        if self.speed is None:  # no wish was answered yet
+            return
+        if self._even is None or self._even[0] != self.speed:
+            self._even = self.speed, self.gone, self.commanded
+        speed, before, (x, y, turned) = self._even
+        self.gone = min(state.now - self._since, self.amount)
+        ahead, aside, more = way(speed, self.gone - before)
+        c, s = math.cos(turned), math.sin(turned)
+        self.commanded = (x + c * ahead - s * aside, y + s * ahead + c * aside, turned + more)
+        if self.gone >= self.amount:
+            self.end(Outcome())
+
     def step(self, state: State) -> None:
+        if self.unit == "seconds":
+            self._by_time(state)
+            return
         if self.until is None:
-            self.until = Until(number=state.round, unit=self.unit, amount=self.amount)
+            self.until = Until(number=self.number or state.round, unit=self.unit, amount=self.amount)
             self._began = state.moved
         self.way = seen_from(self._began, state.moved)
         if state.walked is None or state.walked.number != self.until.number:
@@ -170,10 +233,12 @@ class Speed(NamedTuple):
 
 
 class Driver:
-    """One client, whose wishes may come from several programs. joints: the names, in the robot's order."""
+    """One client, whose wishes may come from several programs. joints: the names, in the robot's order.
 
-    def __init__(self, joints: Iterable[str], log: Callable[[str], None]) -> None:
-        self._names, self._log = list(joints), log
+    alone: for one call of one program. What the robot puts back into its place is then always for this call."""
+
+    def __init__(self, joints: Iterable[str], log: Callable[[str], None], *, alone: bool = False) -> None:
+        self._names, self._log, self._alone = list(joints), log, alone
         self.client: int | None = None  # our number at the guard
         self.lease: str | None = None
         self.state: State | None = None
@@ -244,6 +309,11 @@ class Driver:
 
     # ------------------------------------------------------------ what the guard says
 
+    @property
+    def unanswered(self) -> int | None:
+        """The newest round that was known when the oldest wish without an answer was sent."""
+        return min((wish.seen for wish in self._sent.values()), default=None)
+
     def lost(self, code: str) -> None:
         """Control is gone. Nothing of what was asked before may move the robot later."""
         self.lease = self._speed = self._pose = self._last = None
@@ -263,6 +333,10 @@ class Driver:
         if result.ok:
             if wish.pose is not None and wish.pose == self._pose:
                 self._pose = None  # the robot keeps it from now on
+            for movement in self.movements.values():
+                movement.told(wish)
+            if self._walk and result.velocity and wish.velocity == self._walk.velocity:
+                self._walk.speed = result.velocity
             return True
         code, part = result.error or "", result.part or ""
         if code in ("no_lease", "stopped", "too_old"):
@@ -274,10 +348,10 @@ class Driver:
             self._pose = None
         elif owners:
             for controller in owners:
-                self.stop_playing(controller, Outcome(code, text))
+                self.stop_playing(controller, Outcome(code, text, refusal=result))
         else:
             self._speed = self._pose = None
-            self._stop_all(Outcome(code, text))
+            self._stop_all(Outcome(code, text, refusal=result))
         return True
 
     def step(self, state: State, number: int) -> Wish | Keep | None:
@@ -292,14 +366,14 @@ class Driver:
         if state.holder is None or state.holder.client != self.client:
             self.lost(state.last_end.reason if state.last_end else "no_lease")
             return None
-        folds = state.playing == "rest_limb" and state.status == "moving" and self._last is not None
+        folds = state.playing == "rest_limb" and state.status == "moving" and (self._alone or self._last is not None)
         if state.playing and not folds:  # a stored motion. What was asked for before is out of date when it ends
             self._speed = self._pose = None
             self._stop_all(Outcome("busy", sentence("busy")))
-        if folds:
-            wish = self._again(state, number, passed)
+        if folds and self._last:
+            wish = self._again(self._last, state, number, passed)
         else:
-            wish = None if state.playing or self.standing_up else self._wish(state, number)
+            wish = None if (state.playing and not folds) or self.standing_up else self._wish(state, number)
         if wish:
             self._sent[number], self._last, self._wished = wish, wish, state.now
             if len(self._sent) > 100:  # the guard answers every one; without answers we do not grow
@@ -310,20 +384,21 @@ class Driver:
             return Keep(t="keep", v=1, lease=self.lease, seen=state.round)
         return None
 
-    def _again(self, state: State, number: int, passed: float) -> Wish:
+    def _again(self, last: Wish, state: State, number: int, passed: float) -> Wish:
         """The robot first puts something back into its place. Then the last wish follows, and paths go on."""
-        assert self._last
         movements = [movement for movement in self.movements.values() if not movement.done.done()]
+        targets = dict(last.joints or {})
         for movement in movements:
-            if movement.began is not None:
-                movement.began += passed
+            targets |= movement.wait(passed)
         speed = self._speed if self._speed and state.now - self._speed.at <= FRESH else None
         walks = self._walk is not None and not self._walk.done.done()
+        if self._walk:
+            self._walk.wait(passed)
         seen = speed.seen if speed else state.round
-        if movements or speed or walks or self._last.pose:
-            return self._last.model_copy(update={"id": number, "seen": seen})
+        if movements or speed or walks or last.pose:
+            return last.model_copy(update={"id": number, "seen": seen, "joints": targets or None})
         # nobody wants it any more
-        return Wish(t="wish", v=1, id=number, seen=seen, lease=self._last.lease, within=WITHIN)
+        return Wish(t="wish", v=1, id=number, seen=seen, lease=last.lease, within=WITHIN)
 
     def _wish(self, state: State, number: int) -> Wish | None:
         assert self.lease
@@ -369,7 +444,7 @@ class Driver:
         return asked
 
     def _walking(self, state: State) -> Walk | None:
-        if self._walk and (code := state.cannot.get("walk")):
+        if self._walk and any(self._walk.velocity) and (code := state.cannot.get("walk")):
             self._stop_walk(Outcome(code, sentence(code)))
         if self._walk and not self._walk.done.done():  # it may have been canceled
             self._walk.step(state)

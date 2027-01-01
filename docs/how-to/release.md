@@ -52,7 +52,7 @@ Nobody can have a signature of GitHub for a test. So GitHub signs once what is n
 Three numbers, such as `1.4.2`. The first rises when something public was removed, the second when something was added, the third for repairs. Before
 1.0 the second may also remove.
 
-1. Write it into `pyproject.toml` and `client/pyproject.toml`, and run `tools/dev uv lock`.
+1. Write it into `pyproject.toml`, there also as the version of `hexodus` that is needed, and into `client/pyproject.toml`, and run `tools/dev uv lock`.
 2. In `CHANGELOG.md`, turn "Not released yet" into the version and the day.
 
 ## 2. Test

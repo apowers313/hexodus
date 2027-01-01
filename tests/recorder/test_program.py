@@ -177,6 +177,19 @@ async def test_the_guard_starts_again(folder: Path) -> None:
     assert not list((folder / "VAR/recordings/faults").iterdir())  # a person's Stop is no fault
 
 
+async def test_a_guard_that_hangs_is_left_and_sought_again(folder: Path) -> None:
+    enough, times = asyncio.Event(), itertools.count(1)
+
+    async def say(lines: Lines) -> None:
+        if next(times) == 2:
+            enough.set()
+        while await lines.read() is not None:  # it listens, and says no more
+            pass
+
+    async with guard(folder / "RUN/guard/watch.sock", say):
+        await record(enough)
+
+
 class _Kept(Store):
     """Remembers instead of writing."""
 
@@ -213,8 +226,8 @@ def test_one_minute_more_after_the_last_servo_let_go() -> None:
     ("event", "fault"),
     [
         ({"what": "stopped", "by": {"kind": "guard", "name": "guard"}, "reason": "tilted"}, True),
-        ({"what": "stopped", "by": {"kind": "page", "name": "Laptop"}, "reason": "stop_button"}, False),
-        ({"what": "stopped", "by": {"kind": "button", "name": "K1"}, "reason": "button_k1"}, False),
+        ({"what": "stopped", "by": {"kind": "page", "name": "Laptop"}, "reason": "page_stop"}, False),
+        ({"what": "stopped", "by": {"kind": "button", "name": "K1"}, "reason": "robot_button"}, False),
         ({"what": "lying_down", "by": {"kind": "guard", "name": "guard"}, "reason": "hot"}, True),
         ({"what": "lying_down", "by": {"kind": "guard", "name": "guard"}, "reason": "nobody"}, False),
         ({"what": "something_new"}, False),

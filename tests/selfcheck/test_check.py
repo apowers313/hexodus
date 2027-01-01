@@ -8,9 +8,8 @@ from typing import Any
 import pytest
 from tests.system.driving import until
 
-from hexodus.wire.lines import Lines
-from hexodus.wire.messages import MAX_FROM_GUARD, parse
-from hexodus.wire.messages.guard import GuardHello, WebHello
+from hexodus.wire.connection import Connection
+from hexodus.wire.messages.guard import WebHello
 from rospider_os import settings
 from rospider_os.selfcheck import Check
 from rospider_os.sim import Simulation
@@ -20,11 +19,9 @@ pytestmark = pytest.mark.slow
 
 
 async def _run(robot: Simulation, meanwhile: Callable[[Check], None], **told: Any) -> Check:
-    lines = await Lines.connect(Path(robot.run) / "guard/web.sock", MAX_FROM_GUARD)
-    await lines.send(WebHello(t="hello", v=1, kind="program", name="Self-check").to_line())
-    hello = parse("web.sock.out", await lines.read() or b"")
-    assert isinstance(hello, GuardHello)
-    check = Check(lines, hello, robot.robot, settings.description(robot.joined), **told)
+    hello = WebHello(t="hello", v=1, kind="program", name="Self-check")
+    guard = await Connection.open(Path(robot.run) / "guard/web.sock", hello)
+    check = Check(guard, robot.robot, settings.description(robot.joined), **told)
     task, said = asyncio.create_task(check.run()), ""
     while not task.done():
         if check.doing != said:
@@ -33,7 +30,7 @@ async def _run(robot: Simulation, meanwhile: Callable[[Check], None], **told: An
         meanwhile(check)
         await asyncio.sleep(0.02)
     await task
-    await lines.close()
+    await guard.close()
     print(check.ended, check.notes, {n: (f.result, f.said) for n, f in check.found.items() if f.result != "good"})
     return check
 

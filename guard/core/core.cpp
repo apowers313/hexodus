@@ -47,6 +47,7 @@ constexpr double kMotionGone = 0.025;   // s; the board sends motion data every 
 constexpr double kMotionLate = 0.015;   // s; of 192,798 samples on a robot none came more than 0.0145 s after the last
 constexpr double kAnswerWithin = 0.02;  // s; the driver gives up a question before that
 constexpr int kMessagesPerRound = 20;
+constexpr double kMissedRounds = 60;      // for so many at most a client's messages count after a pause
 constexpr std::size_t kConnections = 16;  // for each socket
 // Radians, 3 degrees. So far behind its target a servo may give all its force already (10.5).
 constexpr double kPresses = 0.0524;
@@ -149,10 +150,12 @@ void Core::lines(std::span<const std::pair<ClientNumber, std::string>> lines, Ti
     const auto& command = read.back().second.command;
     if (command && command->type == Type::stop) stop(*find(number), *command, now);
   }
+  // What came while this program was late was sent in more than one round.
+  const int allowed = kMessagesPerRound * rounds_passed(now);
   for (const auto& [number, parsed] : read) {
     Client* client = find(number);
     if (client == nullptr) continue;
-    if (++client->messages > kMessagesPerRound) {
+    if (++client->messages > allowed) {
       out_.log("a client of kind " + client->who.kind + " sent more than 20 messages in one round");
       drop(number, now);
       continue;
@@ -353,7 +356,7 @@ void Core::power_lost(Time now) {
   status_ = stopped_ ? Status::stopped : Status::watching;
 }
 
-void Core::stop_button(Time now) { latch({"button", "K1"}, std::string(reason::button_k1), std::nullopt, now); }
+void Core::stop_button(Time now) { latch({"button", "K1"}, std::string(reason::robot_button), std::nullopt, now); }
 
 void Core::fault(Fault fault) {
   if (fault == Fault::bad_checksum) ++count_.bad_checksums;
@@ -404,6 +407,11 @@ void Core::step(Time now) {
   if (tell_motion_at_ && now >= *tell_motion_at_) tell_motion(now);
 }
 
+int Core::rounds_passed(Time now) const {
+  const double passed = std::round((now - rounds_.started()) / robot_.round_seconds);
+  return static_cast<int>(std::clamp(passed, 1.0, kMissedRounds));
+}
+
 void Core::begin_round(Time now, bool at_once) {
   const double length = robot_.round_seconds;
   if (next_round_ > 0) {
@@ -416,8 +424,11 @@ void Core::begin_round(Time now, bool at_once) {
   in_round_ = true;
   asked_.reset();
   unanswered_ = 0;
+  // Of a late round more may still wait in the socket: what it leaves over counts for this one.
+  const int passed = rounds_passed(now);
+  for (auto& [number, client] : clients_)
+    client.messages = std::clamp(client.messages - kMessagesPerRound * passed, -kMessagesPerRound * (passed - 1), 0);
   rounds_.begin(now);
-  for (auto& [number, client] : clients_) client.messages = 0;
 
   expire(now);
   judge(now);

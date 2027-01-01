@@ -3,8 +3,10 @@
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -57,21 +59,26 @@ def test_what_a_delay_explains_is_excused() -> None:
 
 
 def test_a_failure_on_a_late_computer_is_repeated(tmp_path: Path) -> None:
-    """tests/conftest.py, in a pytest of its own."""
-    (tmp_path / "conftest.py").write_bytes((Path(__file__).parents[1] / "conftest.py").read_bytes())
+    """tests/late.py, in a pytest of its own."""
+    (tmp_path / "conftest.py").write_bytes((Path(__file__).parents[1] / "late.py").read_bytes())
     (tmp_path / "test_it.py").write_text(
         "from rospider_os.sim import ComputerTooLate\n"
         "runs = []\n"
         "def test_once():\n    runs.append(1)\n    if len(runs) == 1: raise ComputerTooLate('late')\n"
         "def test_always():\n    runs.append(1)\n    raise ComputerTooLate('late')\n"
         "def test_other():\n    runs.append(1)\n    assert False\n"
+        "import pytest\n"
+        "class Shared: too_late = True\n"
+        "@pytest.fixture(scope='module')\ndef robot(): return Shared()\n"
+        "def test_shared(robot):\n    robot.too_late = not hasattr(robot, 'once'); robot.once = 1\n"
+        "    assert not robot.too_late\n"
         "def test_count():\n    assert len(runs) == 2 + 3 + 1\n"
     )
     command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--rootdir", str(tmp_path), str(tmp_path)]
     done = subprocess.run(command, capture_output=True, text=True, check=False)
-    assert "1 failed, 2 passed, 1 skipped" in done.stdout, done.stdout
+    assert "1 failed, 3 passed, 1 skipped" in done.stdout, done.stdout
     assert "NOT CHECKED: this computer was too late, every time: test_it.py::test_always" in done.stdout
-    assert "4 failures excused because this computer was late; 1 tests NOT CHECKED" in done.stdout
+    assert "5 failures excused because this computer was late; 1 tests NOT CHECKED" in done.stdout
 
 
 def test_a_wake_at_the_very_end_fails() -> None:
@@ -134,6 +141,18 @@ def test_what_a_killed_simulator_left_in_memory_goes() -> None:
     assert robot.run.exists()  # it lives
     robot.close()
     assert not robot.run.exists()
+
+
+def test_memory_that_is_full(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Killed programs of ROS fill /dev/shm with what they leave there."""
+
+    def full(_: Path) -> SimpleNamespace:
+        return SimpleNamespace(free=1000)
+
+    monkeypatch.setattr("shutil.disk_usage", full)
+    robot = Simulation(physics=False, programs=set())
+    assert robot.run.parent == Path(tempfile.gettempdir())
+    robot.close()
 
 
 def test_a_folder_keeps_the_owners_settings(tmp_path: Path) -> None:

@@ -7,6 +7,8 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 
+#include "errors.hpp"
+
 namespace hexodus::guard {
 
 using nlohmann::json;
@@ -70,7 +72,7 @@ Notes::Found Notes::read(std::size_t joints) const {
       StopRecord stop{note.at("round").get<RoundNumber>(),
                       note.at("now").get<double>(),
                       {note.at("by").at("kind").get<std::string>(), note.at("by").at("name").get<std::string>()},
-                      note.at("reason").get<std::string>(),
+                      std::string(reason::renamed(note.at("reason").get<std::string>())),
                       {}};
       if (note.contains("part") && note.at("part").get<std::size_t>() < joints)
         stop.part = note.at("part").get<std::size_t>();

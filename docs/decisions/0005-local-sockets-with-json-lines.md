@@ -1,6 +1,6 @@
 # 5. Programs on the robot talk over Unix stream sockets with one JSON object per line
 
-Status: accepted, 2026-12-29.
+Status: accepted, 2026-12-29. The messages for programs are public since [record 29](0029-one-library-in-the-middle.md).
 
 ## Situation
 

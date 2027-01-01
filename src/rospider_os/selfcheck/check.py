@@ -17,13 +17,12 @@ from typing import Any, Literal
 
 import numpy as np
 
-from hexodus.wire.lines import Lines, LineTooLong
-from hexodus.wire.messages import Refusal, parse
+from hexodus.wire.connection import Connection
+from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.guard import (
     Arm,
     Command,
     Event,
-    GuardHello,
     Keep,
     LieDown,
     Release,
@@ -45,7 +44,6 @@ from rospider_os.settings.found import Change
 SECONDS = {"limb": 137, "stand": 7, "leg": 100, "rest": 41, "lie_down": 9}  # how long each part takes, in the simulator
 
 PATIENCE = 60.0  # seconds that it holds still, between two movements, until somebody watches again
-SILENT = 2.0  # seconds without a word of the guard
 PACE = 0.35  # rad/s
 INSIDE = 0.02  # radians that a joint stays inside its limits
 COOL = 30.0  # seconds without force after every two legs: standing warms the servos, and so they cool as fast
@@ -129,8 +127,7 @@ class Check:
 
     def __init__(
         self,
-        lines: Lines,
-        hello: GuardHello,
+        guard: Connection,
         robot: RobotFile,
         description: RobotDescription,
         watched: Callable[[], bool] = lambda: True,
@@ -141,12 +138,12 @@ class Check:
         touches: int = TOUCHES,
         past: float = math.inf,
     ) -> None:
-        self._lines, self._robot, self._watched = lines, robot, watched
-        self._names = list(hello.joints)
+        self._guard, self._robot, self._watched = guard, robot, watched
+        self._names = list(guard.hello.joints)
         self._at = {name: i for i, name in enumerate(self._names)}
         self._limits = {name: joint.limits for name, joint in description.joints.items()}
-        self._offsets = dict(zip(self._names, hello.offsets, strict=True))
-        self._scale = dict(zip(self._names, hello.stored_limits or [None] * len(self._names), strict=True))
+        self._offsets = dict(zip(self._names, guard.hello.offsets, strict=True))
+        self._scale = dict(zip(self._names, guard.hello.stored_limits or [None] * len(self._names), strict=True))
         self._before, self._zeros = before or {}, zeros or {}
         self._only, self._wanted_touches, self._past = only, touches, past
         self._pairs = description.pair_limits
@@ -155,8 +152,6 @@ class Check:
         self._limb = [joint.name for joint in robot.joint if joint.direct]
         self._state: State | None = None
         self._lease, self._taken = "", 0  # and the round in which we got it
-        self._ids = 0
-        self._results: dict[int, Result] = {}
         self._say: Callable[[], Command] | None = None  # what keeps the control: repeated every other round
         self._pose: dict[str, float] = {}  # what is wished for the limb
         self._leg: dict[str, float] = {}  # and for the leg that moves alone
@@ -189,7 +184,7 @@ class Check:
         except Problem as problem:
             self.ended = str(problem)
             await self._leave(problem.halt)
-        except (ConnectionError, TimeoutError, LineTooLong):
+        except Refusal:
             self.ended = "The safety program stopped answering. The robot settles by itself."
         await asyncio.to_thread(self._judge)  # it computes too long for a program that answers pages meanwhile
         self.doing, self.left, self.trying = "", 0, ()
@@ -282,7 +277,7 @@ class Check:
                 await self._ask(Release)
         except Problem as problem:
             self.ended = f"{self.ended} {problem}".strip()
-        except (ConnectionError, TimeoutError, LineTooLong):
+        except Refusal:
             self.ended = self.ended or "The safety program stopped answering. The robot settles by itself."
 
     async def _lie_down(self) -> None:
@@ -683,17 +678,15 @@ class Check:
             await self._round()
 
     async def _ask(self, command: type[Command], **fields: Any) -> Result:
-        self._ids += 1
-        number = self._ids
-        message: dict[str, Any] = {"t": _NAMES[command], "v": 1, "id": number} | fields
+        message: dict[str, Any] = {"t": _NAMES[command], "v": 1} | fields
         if command not in (Release, Stop):
             message["seen"] = self._now.round
         if command not in (Take, Stop):
             message["lease"] = self._lease
-        await self._lines.send(command.model_validate(message).to_line())
-        while number not in self._results:
+        answer = await self._guard.order(command.model_validate(message))
+        while not answer.done():
             await self._round()
-        result = self._results.pop(number)
+        result = answer.result()
         if not result.ok:
             raise self._refused(result)
         return result
@@ -706,33 +699,21 @@ class Check:
 
     async def _round(self) -> None:
         """Until the next state of the guard, which comes 30 times a second."""
-        fresh, before = False, self._state
-        while not fresh:
-            async with asyncio.timeout(SILENT):
-                line = await self._lines.read()
-            if line is None:
-                raise ConnectionError
-            try:
-                message = parse("web.sock.out", line)
-            except Refusal:
-                continue
-            if isinstance(message, State):
-                self._state, fresh = message, True
-            elif isinstance(message, Result):
-                if message.id is not None:
-                    self._results[message.id] = message
-                elif message.error == "own_body":
+        before = self._state
+        while not isinstance(message := await self._guard.hear(), State):
+            if isinstance(message, Result):
+                if message.error == "own_body":
                     self._own_body = True
                 elif not message.ok and message.error != "no_lease":
                     raise self._refused(message)
-            elif isinstance(message, Event):
+            if isinstance(message, Event):
                 if message.offsets:  # read by the guard only after our hello
                     self._offsets = dict(zip(self._names, message.offsets, strict=True))
                 if message.stored_limits:
                     self._scale = dict(zip(self._names, message.stored_limits, strict=True))
                 if message.what == "control_ended":
                     self._lease = ""
-        now = self._now
+        self._state = now = message
         self.left = max(self._ends, self.left - (now.now - before.now if before else 0))
         self._sent.append((now.now, np.array([math.nan if at is None else at for at in now.commanded])))
         for name, volts in zip(self._names, now.voltage, strict=True):
@@ -740,7 +721,7 @@ class Check:
                 self.volts[name] = min(volts, self.volts.get(name, volts))
         self._look()
         if self._say and self._lease and now.round % 2 == 0:
-            await self._lines.send(self._say().to_line())
+            await self._guard.send(self._say())
 
     def _look(self) -> None:
         """Every round: is all as it should be?"""

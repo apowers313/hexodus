@@ -27,7 +27,7 @@
   },
   "stopped": {
    "http": 409,
-   "text": "The robot is stopped. Clear the stop on the page."
+   "text": "The robot is stopped. Clear the stop on the page first."
   },
   "locked_hot": {
    "http": 409,
@@ -51,7 +51,7 @@
   },
   "too_old": {
    "http": 409,
-   "text": "The request came too late, or the connection is too slow."
+   "text": "That took too long to reach the robot. Try again."
   },
   "not_stopped": {
    "http": 409,
@@ -59,7 +59,7 @@
   },
   "newer_stop": {
    "http": 409,
-   "text": "The robot was stopped again in the meantime. Look at the new stop first."
+   "text": "The robot was stopped again. Look at it, then clear the stop."
   },
   "board_not_known": {
    "http": 503,
@@ -67,7 +67,7 @@
   },
   "busy": {
    "http": 409,
-   "text": "The robot is busy with something else. Try again in a moment."
+   "text": "The robot is busy. Try again in a moment."
   },
   "not_supported": {
    "http": 422,
@@ -199,8 +199,8 @@
   }
  },
  "reasons": {
-  "stop_button": "Stop was pressed on a page.",
-  "button_k1": "The stop button on the robot was pressed.",
+  "page_stop": "Stop was pressed on a page.",
+  "robot_button": "The stop button on the robot was pressed.",
   "asked": "A program or person asked for it.",
   "joint_blocked": "A joint did not follow its target. Something may be pressing against it.",
   "joint_silent": "A servo did not answer three times in a row.",
@@ -251,6 +251,25 @@
   "on_trial": "This release is on trial. The robot does not move.",
   "board_silent": "The control board does not answer.",
   "tilted": "The robot is tilted."
+ },
+ "severe": [
+  "servo_hot",
+  "battery_empty",
+  "battery_flat",
+  "settings_refused",
+  "limits_disagree",
+  "board_silent",
+  "tilted",
+  "motor_off",
+  "part_missing"
+ ],
+ "speakers": {
+  "page": "{name}",
+  "program": "program {name}",
+  "assistant": "the assistant",
+  "ros": "ROS",
+  "button": "the button on the robot",
+  "guard": "the robot itself"
  },
  "events": {
   "stopped": "The robot was stopped. The stop is latched.",

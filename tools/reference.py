@@ -111,7 +111,7 @@ def _default(field: dict[str, Any]) -> str:
 def web() -> list[str]:
     interface = contract("openapi.json")
     lines = head(
-        "src/rospider_os/web/app.py and src/rospider_os/messages/",
+        "src/rospider_os/web/app.py, src/rospider_os/messages/ and client/src/hexodus/wire/messages/",
         "Web interface",
         "The page, the Python package and the assistant all use this. Programs in another language can too. "
         f"The rules stand in [section 12.3 of the architecture]({ARCHITECTURE}#123-web-interface). For programs: "

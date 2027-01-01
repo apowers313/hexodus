@@ -86,7 +86,7 @@ def _bring(page: Talk, doing: str) -> None:
             page.becomes(playing="lie_down")
             time.sleep(0.7)
         case "stopped":
-            page.do("stop", reason="stop_button")
+            page.do("stop", reason="page_stop")
             page.becomes(status="stopped")
         case "limb" | "gripper":
             name = {"limb": "limb_yaw", "gripper": "gripper"}[doing]
@@ -221,7 +221,7 @@ def test_the_cable_of_the_board_is_pulled_and_put_back(doing: str) -> None:
         robot.hardware.plug(True)
         until(lambda: page.state["status"] == "stopped")
         joints.stay(1)
-        assert page.state["last_stop"]["reason"] == ("stop_button" if doing == "stopped" else "board_silent")
+        assert page.state["last_stop"]["reason"] == ("page_stop" if doing == "stopped" else "board_silent")
         assert starts == {name: program.starts for name, program in robot.programs.items()}
         if doing != "standing":  # that takes too long for every change
             _down(robot, page)
@@ -335,7 +335,7 @@ def test_stop_from_every_source(doing: str) -> None:
         Ros(robot) as ros,
     ):
         sources: list[tuple[str, str, Callable[[], object]]] = [
-            ("page", "page", lambda: page.do("stop", reason="stop_button")),
+            ("page", "page", lambda: page.do("stop", reason="page_stop")),
             ("page over HTTP", "page", lambda: page.http.post("stop", json={}).raise_for_status()),
             ("client", "program", lambda: client.stop("enough")),
             ("assistant", "assistant", lambda: assistant.do("stop")),
@@ -410,14 +410,14 @@ def test_a_joint_that_fails_in_mid_walk_is_named_and_the_reason_is_kept() -> Non
             assert (newest["reason"], newest["part"], newest["by"]["kind"]) == (reason, joint, "guard")
             _down(robot, page)
         page.stand_up()
-        page.do("stop", reason="stop_button")
+        page.do("stop", reason="page_stop")
         newest = page.http.get("stops").raise_for_status().json()["stops"][0]
-        assert (newest["reason"], newest["by"]["kind"], newest["by"]["name"]) == ("stop_button", "page", "Desktop")
+        assert (newest["reason"], newest["by"]["kind"], newest["by"]["name"]) == ("page_stop", "page", "Desktop")
         _down(robot, page)
         folder = robot.folder / "var/recordings/faults"
         kept = {path.name.rsplit("-", 1)[1] for path in folder.iterdir()}
         assert "joint_blocked" in kept  # the second one belongs to the same time, or has a folder of its own
-        assert "stop_button" not in kept
+        assert "page_stop" not in kept
         assert all(list(path.glob("*.mcap")) for path in folder.iterdir())
 
 
@@ -487,7 +487,7 @@ def _check_after(
         joints.stay(1)
         _whole(robot)
         assert _state(robot)["status"] == "stopped"
-        assert _state(robot)["last_stop"]["reason"] == "stop_button"
+        assert _state(robot)["last_stop"]["reason"] == "page_stop"
     elif doing == "lying":
         if name not in ("lidar", "camera"):  # with weight, limp joints may sag
             joints.stay(1)

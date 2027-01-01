@@ -567,7 +567,7 @@ TEST_CASE("stop while standing still, while watched, and from somebody who said 
 TEST_CASE("a person's stop is not followed by lying down, another one is") {
   Walking world;
   SUBCASE("person") {
-    world.page.tell({{"t", "stop"}, {"reason", "stop_button"}});
+    world.page.tell({{"t", "stop"}, {"reason", "page_stop"}});
     world.run(60);
     CHECK(world.status() == "stopped");
     CHECK(world.page.state()["force"] == "holding");
@@ -1070,7 +1070,7 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
     page = world.new_page();
     world.run(30);
     CHECK(page.state()["status"] == "stopped");
-    CHECK(page.state()["last_stop"]["reason"] == "button_k1");
+    CHECK(page.state()["last_stop"]["reason"] == "robot_button");
     CHECK(page.state()["force"] == "holding");
     page.ask({{"t", "clear_stop"}});
     world.run(1);

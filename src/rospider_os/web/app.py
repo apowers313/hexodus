@@ -4,6 +4,7 @@ import asyncio
 import gzip
 import json
 import logging
+import os
 import platform
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping, Sequence
 from pathlib import Path
@@ -34,7 +35,7 @@ from rospider_os.messages.network import NetworkTold
 from rospider_os.messages.update import SetupResult, UpdateResult, UpdateStatus
 from rospider_os.meters import Reader as MeterReader
 from rospider_os.settings import Joined, reference
-from rospider_os.web import INTERFACE, address, calibration, check, chimes, first_setup, meters, updates
+from rospider_os.web import address, calibration, check, chimes, first_setup, meters, updates
 from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
 from rospider_os.web.computer import Computer, interface_has, room_folder
 from rospider_os.web.connections import Connections, Who
@@ -43,7 +44,6 @@ from rospider_os.web.guard import Shared
 from rospider_os.web.live import Live
 from rospider_os.web.media import ask_recorder, media_file
 from rospider_os.web.refused import Refused, error_body, refused_result
-from rospider_os.web.robot import own_build, robot_info
 from rospider_os.web.selfcheck import SelfCheck
 from rospider_os.web.sensors import MEDIA, Sensors, sensor_error, usual_form
 from rospider_os.web.stops import StopList
@@ -57,6 +57,7 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
 }
 
+OWN_BUILD = "HEXODUS_OWN_BUILD"  # set by whoever puts changed files over those of the release (section 18)
 log = logging.getLogger(__name__)
 
 
@@ -69,9 +70,11 @@ class Web:
         self.secrets = paths.etc_dir() / "secrets/web"
         self.joined, self.setup = joined, setup
         self.robot = robotfile.load_robot(joined.owner.robot)
-        self.info = robot_info(joined, self.robot)
+        about = settings.load_about()
+        self.info, self.urdf = about.robot, about.urdf
+        if os.environ.get(OWN_BUILD):
+            self.info = self.info.model_copy(update={"own_build": True})
         self.short = address.is_short()
-        self.urdf = robotfile.urdf_text(joined.owner.robot)
         model = robotfile.model_text(joined.owner.robot)
         self.model = gzip.compress(model.encode(), mtime=0) if model else b""  # a quarter of the way over a weak Wi-Fi
         self.access = Access(self.secrets)
@@ -167,7 +170,7 @@ class Web:
         ]
         parts = {
             "Robot": [
-                f"Hexodus {__version__}{', own build' if own_build() else ''}",
+                f"Hexodus {__version__}{', own build' if self.info.own_build else ''}",
                 f"Robot: {self.info.title}",
                 f"Board: {self.info.board}",
                 f"Kernel: {platform.release()} {platform.machine()}",
@@ -302,7 +305,7 @@ def _address(request: Request) -> str:
 def create_app(web: Web) -> FastAPI:
     app = FastAPI(
         title="Hexodus",
-        version=INTERFACE,
+        version=bodies.INTERFACE,
         openapi_url=None,
         separate_input_output_schemas=False,
         responses={"default": {"model": bodies.ErrorBody, "description": "Refused"}},

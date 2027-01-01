@@ -113,7 +113,7 @@ def addresses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str
     for name in ("etc", "var", "run"):
         (tmp_path / name).mkdir()
         monkeypatch.setenv(f"HEXODUS_{name.upper()}", str(tmp_path / name))
-    app = create_app(Web(settings.defaults(), SetupResult(format=1, page=True, ok=True)))
+    app = create_app(Web(settings.join_and_store(), SetupResult(format=1, page=True, ok=True)))
     found: list[tuple[str, str]] = []
     for route in app.routes:
         if isinstance(route, APIRoute):
@@ -403,6 +403,9 @@ def test_who_may_open_each_door_of_the_guard(running: Computer) -> None:
         assert stat.S_IMODE((running.run / "guard" / name).stat().st_mode) == 0o660
         group = f"rospider-{name.removesuffix('.sock')}"
         assert {u.name for u in SERVICES if group in _groups(u)} - {GUARD} == units, name
+    # The assistant comes in through the web server, which shows it to the owner as what it is.
+    assert not {"rospider-ros", "rospider-web"} & _accounts()["rospider-mcp"]
+    assert not {"rospider-ros", "rospider-web"} & _groups(UNITS / "rospider-mcp@.service")
     # Whoever may connect here can keep the robot from being armed: only the administrator, for the update service.
     assert stat.S_IMODE((running.run / "guard/service.sock").stat().st_mode) == 0o600
     source = (TREE / "guard/program/door.cpp").read_text()

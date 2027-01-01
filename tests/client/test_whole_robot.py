@@ -21,9 +21,12 @@ from websockets.asyncio.client import connect
 from hexodus import ConnectionLost, HeldByOther, OutOfLimits, Robot, Stopped
 from mcp import Client
 from patience import HANG, until
-from rospider_os import paths
+from rospider_os import paths, settings
 from rospider_os.mcp.tools import make_server
 from rospider_os.sim import Simulation
+from rospider_os.web.__main__ import make_server as make_web_server
+from rospider_os.web.__main__ import network_listener
+from rospider_os.web.app import Web
 
 EXAMPLES = Path(__file__).parents[2] / "client/examples"
 ASSISTANT = "the-key-of-the-assistant-in-this-test"
@@ -55,13 +58,56 @@ def sim(monkeypatch: pytest.MonkeyPatch) -> Iterator[Simulation]:
         yield robot
 
 
+def _run_example(name: str, env: dict[str, str], folder: Path) -> None:
+    command = [sys.executable, str(EXAMPLES / f"{name}.py")]
+    done = subprocess.run(command, env=env, cwd=folder, capture_output=True, text=True, timeout=2 * HANG, check=False)
+    assert done.returncode == 0, done.stderr
+
+
 @pytest.mark.parametrize("name", EVERYWHERE)
 def test_example(sim: Simulation, tmp_path: Path, name: str) -> None:
-    command = [sys.executable, str(EXAMPLES / f"{name}.py")]
-    done = subprocess.run(
-        command, env=sim.env, cwd=tmp_path, capture_output=True, text=True, timeout=2 * HANG, check=False
-    )
-    assert done.returncode == 0, done.stderr
+    _run_example(name, sim.env, tmp_path)
+
+
+@pytest.mark.parametrize("name", EVERYWHERE)
+def test_example_on_the_robot_without_web_server_and_key(tmp_path: Path, name: str) -> None:
+    with Simulation(programs={"guard", "motion", "camera", "lidar"}) as robot:
+        until(lambda: "motion_missing" not in {w["code"] for w in robot.witness.state["warnings"]})
+        for file in json.loads((robot.run / "settings/about.json").read_text())["sockets"].values():
+            until((robot.run / "sensors" / Path(file).stem / file).exists)
+        env = {name: value for name, value in robot.env.items() if name not in ("HEXODUS_ADDRESS", "HEXODUS_KEY")}
+        _run_example(name, env | {"HOME": str(tmp_path)}, tmp_path)
+
+
+@pytest.fixture
+def https(sim: Simulation, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, str]]:
+    """A second web server for the same robot. The simulator itself opens none to the network."""
+    for name, value in sim.env.items():
+        monkeypatch.setenv(name, value)
+    certificate = tmp_path / "certificate.pem"
+    make = "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj /CN=robot"
+    files = ["-addext", "subjectAltName=IP:127.0.0.1", "-keyout", tmp_path / "certificate-key.pem", "-out", certificate]
+    subprocess.run([*make.split(), *files], check=True, capture_output=True)
+    web = Web(settings.load_joined(), None)
+    server, door = make_web_server(web, certificate), network_listener("127.0.0.1", 0, web.door)
+
+    async def serve() -> None:
+        reading = asyncio.create_task(web.shared.run())
+        await server.serve([door])
+        reading.cancel()
+
+    serving = threading.Thread(target=lambda: asyncio.run(serve()))
+    serving.start()
+    until(lambda: server.started)
+    address = f"https://127.0.0.1:{door.getsockname()[1]}"
+    yield sim.env | {"HEXODUS_ADDRESS": address, "HEXODUS_CERTIFICATE": str(certificate)}
+    server.should_exit = True
+    serving.join()
+
+
+@pytest.mark.parametrize("name", EVERYWHERE)
+def test_example_from_another_computer(https: dict[str, str], tmp_path: Path, name: str) -> None:
+    _run_example(name, https, tmp_path)
 
 
 def test_a_program_records_a_video(sim: Simulation, tmp_path: Path) -> None:

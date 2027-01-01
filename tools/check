@@ -23,6 +23,7 @@ slow() {
 package() { # the Python packages, as a newcomer installs them, on every Python they are for
   tools/wheels
   $dev python tests/package.py
+  compile build/dev # the tests of the assistant's tools run the safety program
   # the tests themselves run on the newest Python; here those of files, messages, settings and tools on the oldest, and
   # those of videos: only an older asyncio, also the one on the robot, waits for a killed program until all it said was read
   UV_PROJECT_ENVIRONMENT=$PWD/build/python-3.12 $dev uv sync -q --locked --python 3.12
@@ -118,6 +119,7 @@ browsers() { # the page in Chromium, Firefox and WebKit, or only in $BROWSER: on
 ros() {
   $dev ruff check ros/*
   $dev ruff format --check ros/*
+  compile build/dev # its tests run the safety program itself
   # In Ubuntu 26.04 with ROS 2 Lyrical: tools/setup --sandbox makes it.
   tools/sandbox/enter bash -c '
     set -eo pipefail
@@ -133,7 +135,6 @@ ros() {
     unshare --net sh -c "ip link set lo up; exec \"\$@\"" sh \
       colcon $log test --base-paths ros --build-base build/ros/build --install-base build/ros/install \
         --event-handlers console_direct+ --return-code-on-test-failure'
-  compile build/dev
   $dev python ros/simulated.py -q
 }
 

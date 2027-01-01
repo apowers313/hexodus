@@ -3,6 +3,15 @@
 
 #include <string_view>
 
+namespace hexodus::reason {
+// The word of today for one that a note or an older program may still use.
+constexpr std::string_view renamed(std::string_view reason) {
+  if (reason == "stop_button") return "page_stop";
+  if (reason == "button_k1") return "robot_button";
+  return reason;
+}
+}  // namespace hexodus::reason
+
 namespace hexodus::error {
 inline constexpr std::string_view bad_message = "bad_message";
 inline constexpr std::string_view not_signed_in = "not_signed_in";
@@ -56,8 +65,8 @@ inline constexpr std::string_view internal = "internal";
 }  // namespace hexodus::error
 
 namespace hexodus::reason {
-inline constexpr std::string_view stop_button = "stop_button";
-inline constexpr std::string_view button_k1 = "button_k1";
+inline constexpr std::string_view page_stop = "page_stop";
+inline constexpr std::string_view robot_button = "robot_button";
 inline constexpr std::string_view asked = "asked";
 inline constexpr std::string_view joint_blocked = "joint_blocked";
 inline constexpr std::string_view joint_silent = "joint_silent";

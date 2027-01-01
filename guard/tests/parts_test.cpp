@@ -227,7 +227,7 @@ TEST_CASE("notes: damaged ones are no notes, a damaged stop is a stop, those of 
   const auto folder = std::filesystem::path(HEXODUS_ROOT) / "tmp/guard/parts-notes";
   std::filesystem::remove_all(folder);
   std::filesystem::create_directories(folder);
-  const StopRecord stop{7, 12.5, {"page", "Laptop"}, "stop_button", 2};
+  const StopRecord stop{7, 12.5, {"page", "Laptop"}, "page_stop", 2};
   {
     Notes notes(folder, "one");
     CHECK_FALSE(notes.read(4).any);
@@ -245,6 +245,11 @@ TEST_CASE("notes: damaged ones are no notes, a damaged stop is a stop, those of 
     REQUIRE(found.stop.has_value());
     CHECK(found.stop.value_or(StopRecord{}).by.name == "Laptop");
     CHECK(found.stop.value_or(StopRecord{}).part == 2);
+    for (const auto& [old, now] : {std::pair{"stop_button", "page_stop"}, std::pair{"button_k1", "robot_button"}}) {
+      const StopRecord before{7, 12.5, {"page", "Laptop"}, old, {}};
+      notes.stop(&before);  // as a release before the new words left it
+      CHECK(notes.read(4).stop.value_or(StopRecord{}).reason == now);
+    }
     CHECK_FALSE(notes.read(3).ending.has_value());
     notes.round(10, 14, std::nullopt);  // shorter than the line before
     CHECK_FALSE(notes.read(4).ending.has_value());

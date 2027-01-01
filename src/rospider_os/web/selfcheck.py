@@ -12,6 +12,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from hexodus.wire import clock
+from hexodus.wire.connection import Connection
 from hexodus.wire.messages.guard import State, WebHello
 from rospider_os import files, settings
 from rospider_os.messages import http as bodies
@@ -22,7 +23,7 @@ from rospider_os.selfcheck.ranges import Pair, degrees, drawn
 from rospider_os.settings import FileRefused, Joined
 from rospider_os.settings import found as stored
 from rospider_os.web.computer import wall_time
-from rospider_os.web.guard import ROUND, Shared, connect
+from rospider_os.web.guard import ROUND, Shared
 from rospider_os.web.refused import Refused
 
 NAME = "Self-check"
@@ -85,19 +86,18 @@ class SelfCheck:
             raise Refused("busy", "The robot is still coming to rest. Try again in a moment.")
         if state.posture == "not_known":  # from anywhere else it lies down and folds legs and arm by itself
             raise Refused("wrong_posture", "Nobody knows how the robot stands: a servo does not answer.")
-        lines, hello = await connect(self._guard, WebHello(t="hello", v=1, kind="program", name=NAME))
+        guard = await Connection.open(self._guard, WebHello(t="hello", v=1, kind="program", name=NAME))
         self._asked = clock.now()
         description = settings.description(self._joined)
         self._check = Check(
-            lines,
-            hello,
+            guard,
             self._robot,
             description,
             lambda: clock.now() - self._asked < UNSEEN,
             before={one.joint: (one.held.low, one.held.high) for one in self._last.servos if one.held},
             zeros={name: joint.zero for name, joint in self._joined.joint.items()},
         )
-        self._task = asyncio.create_task(self._run(self._check, lines.close))
+        self._task = asyncio.create_task(self._run(self._check, guard.close))
 
     def end(self) -> None:
         if self._check:

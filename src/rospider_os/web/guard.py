@@ -1,24 +1,20 @@
 """The connections to the guard: the shared one with the state for all viewers, and one for each `live` (11.4)."""
 
 import asyncio
-import contextlib
-import itertools
 import json
 import logging
-import socket
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from hexodus.wire import clock
-from hexodus.wire.lines import Lines, LineTooLong, Rate
-from hexodus.wire.messages import MAX_FROM_GUARD, Refusal, parse
+from hexodus.wire.connection import SILENT, Connection
+from hexodus.wire.messages import Message, Refusal
 from hexodus.wire.messages.common import Party
 from hexodus.wire.messages.guard import (
     Command,
     EndPermission,
     Event,
-    GuardHello,
     LieDownAfter,
     Result,
     Show,
@@ -30,63 +26,11 @@ from hexodus.wire.messages.guard import (
 from rospider_os.settings.chimes import Notes
 from rospider_os.web.refused import Refused
 
-SILENT = 2.0  # seconds without a line, while one should come every round: the guard hangs
 AGAIN = 0.3  # seconds between two tries to reach it
 STOP_EVERY = 0.05  # seconds between two Stops of the same speaker over HTTP: those that come meanwhile are joined
-A_ROUND = 10  # messages of the shared connection; the guard disconnects a client that sends more than 20
 ROUND = 1 / 30  # seconds
 
 log = logging.getLogger(__name__)
-
-
-async def its_turn(rate: Rate, seconds: float) -> None:
-    """Returns when one more message fits. `seconds`: the stretch of time that the rate is for."""
-    if not rate.ok():
-        await asyncio.sleep(seconds)
-        await its_turn(rate, seconds)
-
-
-async def read(lines: Lines) -> bytes:
-    """The next line. Raises Refused("guard_silent") when the guard has ended or hangs."""
-    try:
-        async with asyncio.timeout(SILENT):
-            line = await lines.read()
-    except (TimeoutError, LineTooLong):
-        line = None
-    if line is None:
-        raise Refused("guard_silent")
-    return line
-
-
-async def connect(path: Path, hello: WebHello) -> tuple[Lines, GuardHello]:
-    """Raises Refusal: guard_silent, or what the guard says, for example busy."""
-    raw = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    raw.setblocking(False)
-    loop = asyncio.get_running_loop()
-    try:
-        await loop.sock_connect(raw, str(path))
-        # A guard without room says so and closes, perhaps before our hello. A stream that fails to send forgets what
-        # has come, so it is made only now.
-        with contextlib.suppress(ConnectionError):
-            await loop.sock_sendall(raw, hello.to_line())
-        lines = Lines(*await asyncio.open_unix_connection(sock=raw, limit=MAX_FROM_GUARD), MAX_FROM_GUARD)
-    except OSError:
-        raw.close()
-        raise Refused("guard_silent") from None
-    except BaseException:
-        raw.close()
-        raise
-    try:
-        answer = parse("web.sock.out", await read(lines))
-        if isinstance(answer, Result) and answer.error:
-            full = "Too many pages and programs are connected to the robot. Close one of them first."
-            raise Refused(answer.error, answer.message or (full if answer.error == "busy" else ""))
-        if not isinstance(answer, GuardHello):
-            raise Refused("guard_silent")
-    except BaseException:
-        await lines.close()
-        raise
-    return lines, answer
 
 
 class Shared:
@@ -94,19 +38,20 @@ class Shared:
 
     def __init__(self, path: Path) -> None:
         self._path = path
-        self._lines: Lines | None = None
-        self._ids = itertools.count(1)
-        self._waiting: dict[int, asyncio.Future[Result]] = {}
-        self._state: State | None = None
-        self._rate = Rate(A_ROUND, ROUND)
+        self._guard: Connection | None = None
         self._stops: dict[tuple[str, str], asyncio.Task[None]] = {}  # not sent yet, by speaker
         self._stopped: dict[tuple[str, str], float] = {}  # when a speaker's newest Stop was sent
+        self._unheard: WebStop | None = None  # the newest that the guard did not confirm, for the next connection
         self.boot = ""
         self.joints: list[str] = []  # in the order of all lists with one value a joint
         self.cleared = 0  # how often a stop was, or may have been, cleared
         self.lie_down_after: float | None = None  # every guard hears it: its own file may be older
         self._telling: asyncio.Task[None] | None = None
         self.on_state: list[Callable[[State, str], None]] = []  # with the line as it came
+
+    @property
+    def _state(self) -> State | None:
+        return self._guard.state if self._guard else None
 
     @property
     def state(self) -> State:
@@ -129,72 +74,46 @@ class Shared:
         while True:
             try:
                 await self._talk()
-            except (Refusal, ConnectionError) as error:
-                if reached or self._state:
+            except Refusal as error:
+                if reached or self._guard:
                     log.warning("No connection to the guard: %s", error)
                 reached = False
             finally:
-                self._lost()
+                self._guard = None
             await asyncio.sleep(AGAIN)
 
     async def _talk(self) -> None:
-        lines, hello = await connect(self._path, WebHello(t="hello", v=1))
+        guard = await Connection.open(self._path, WebHello(t="hello", v=1))
         try:
-            self._lines, self.boot, self.joints = lines, hello.boot, hello.joints
+            self._guard, self.boot, self.joints = guard, guard.hello.boot, guard.hello.joints
             self.cleared += 1  # perhaps while we were not connected
             log.info("Connected to the guard")
+            if stop := self._unheard:
+                await guard.send(stop)
+                self._unheard = None
             self._telling = asyncio.create_task(self.tell_lie_down_after())
             while True:
-                self._take(await read(lines))
+                self._take(await guard.hear(), guard.line)
         finally:
-            await lines.close()
+            await guard.close()
 
-    def _take(self, line: bytes) -> None:
-        try:
-            message = parse("web.sock.out", line)
-        except Refusal as refusal:
-            log.error("The guard sent a line that is no message: %s", refusal)
-            return
+    def _take(self, message: Message, line: bytes) -> None:
         if isinstance(message, State):
-            self._state = message
             text = line.decode()
             for listener in self.on_state:
                 listener(message, text)
-        elif isinstance(message, Result):
-            waiting = self._waiting.pop(message.id, None) if message.id is not None else None
-            if waiting and not waiting.done():
-                waiting.set_result(message)
-            elif not message.ok:
-                log.warning("The guard refused: %s", message.error)
+        elif isinstance(message, Result) and not message.ok:
+            log.warning("The guard refused: %s", message.error)
         elif isinstance(message, Event):
             self.cleared += message.what == "stop_cleared"
 
-    def _lost(self) -> None:
-        self._lines, self._state = None, None
-        for waiting in self._waiting.values():
-            if not waiting.done():
-                waiting.set_exception(Refused("guard_silent"))
-        self._waiting.clear()
-
-    async def ask(self, command: type[Command], **fields: Any) -> Result:
-        """Sends a command and waits for its result. Raises Refused."""
-        await its_turn(self._rate, ROUND)
-        if self._lines is None:
+    async def _ask(self, command: Command) -> None:
+        """Sends a command and waits for its result. Raises Refusal."""
+        if self._guard is None:
             raise Refused("guard_silent")
-        number = next(self._ids)
-        message = command.model_validate({"v": 1, "id": number} | fields)
-        waiting = self._waiting[number] = asyncio.get_running_loop().create_future()
-        try:
-            async with asyncio.timeout(SILENT):
-                await self._lines.send(message.to_line())
-                result = await waiting
-        except (TimeoutError, ConnectionError):
-            raise Refused("guard_silent") from None
-        finally:
-            self._waiting.pop(number, None)
+        result = await self._guard.ask(command, SILENT)
         if not result.ok:
             raise Refused(result.error or "internal", result.message or "")
-        return result
 
     async def stop(self, by: Party, reason: str) -> None:
         """Returns when the stop is latched.
@@ -212,23 +131,29 @@ class Shared:
         await asyncio.sleep(self._stopped.get(speaker, 0) + STOP_EVERY - clock.now())  # not at all when it is over
         del self._stops[speaker]
         self._stopped[speaker] = clock.now()
-        await self.ask(WebStop, t="stop", by=by, reason=reason)
+        stop = WebStop(t="stop", v=1, by=by, reason=reason)
+        try:
+            await self._ask(stop)
+        except Refusal as refusal:
+            if refusal.code == "guard_silent":
+                self._unheard = stop
+            raise
 
     async def show(self, text: str) -> None:
-        await self.ask(Show, t="show", text=text)
+        await self._ask(Show(t="show", v=1, text=text))
 
     async def tell_lie_down_after(self) -> None:
         if self.lie_down_after is not None:
             try:
-                await self.ask(LieDownAfter, t="lie_down_after", seconds=self.lie_down_after)
-            except Refused as refused:  # there is none now; the next one hears it
+                await self._ask(LieDownAfter(t="lie_down_after", v=1, seconds=self.lie_down_after))
+            except Refusal as refused:  # there is none now; the next one hears it
                 log.warning("The guard was not told when the robot lies down: %s", refused)
 
     async def try_chime(self, notes: Notes) -> None:
-        await self.ask(TryChime, t="try_chime", notes=notes)
+        await self._ask(TryChime(t="try_chime", v=1, notes=notes))
 
     async def end_permission(self) -> None:
-        await self.ask(EndPermission, t="end_permission")
+        await self._ask(EndPermission(t="end_permission", v=1))
 
 
 def number_of(text: str | bytes) -> int | None:

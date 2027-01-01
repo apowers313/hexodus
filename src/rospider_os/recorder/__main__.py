@@ -12,7 +12,7 @@ import sys
 import time
 
 from hexodus.wire import clock
-from hexodus.wire.lines import Lines, LineTooLong
+from hexodus.wire.connection import Connection
 from hexodus.wire.messages import Refusal, parse
 from hexodus.wire.messages.guard import Event, GuardHello, Hello, State
 from hexodus.wire.messages.sensors import SensorRequest
@@ -79,14 +79,14 @@ class Recorder:
     async def watch(self) -> None:
         """Reads what the guard says, as long as this program runs."""
         while True:
-            with contextlib.suppress(OSError, LineTooLong):
-                lines = await Lines.connect(paths.guard_socket("watch"))
+            with contextlib.suppress(Refusal):
+                guard = await Connection.open(paths.guard_socket("watch"), Hello(t="hello", v=1, name="recorder"))
                 try:
-                    await lines.send(Hello(t="hello", v=1, name="recorder").to_line())
-                    while (line := await lines.read()) is not None:
-                        self.line(line)
+                    self.line(guard.line)
+                    while True:
+                        self.line(await guard.read())
                 finally:
-                    await lines.close()
+                    await guard.close()
             self._active.clear()
             await asyncio.sleep(AGAIN)
 

@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from typing import Any
 
+from hexodus.codes import ERRORS, in_control
 from hexodus.model import Party, party
 
 
@@ -79,11 +80,13 @@ def from_answer(answer: Mapping[str, Any]) -> RobotError:
     """The exception for a refusal: a `result` or sensor line (`error`), or the error of an HTTP answer (`code`)."""
     code = str(answer.get("error") or answer.get("code") or "internal")
     kind = CLASSES.get(code, Refused)
-    ended: dict[type[RobotError], str] = {
-        Stopped: "The robot was stopped.",
-        ControlLost: "Control has ended.",
-    }  # an event brings no text
-    message = str(answer.get("message") or ended.get(kind) or f"The robot refused: {code}")
+    # An event brings no text, and the safety program sends codes only.
+    ended: dict[type[RobotError], str] = {Stopped: "The robot was stopped.", ControlLost: "Control has ended."}
+    text = ended.get(kind)
+    if kind is HeldByOther and (holder := answer.get("holder")):
+        text = in_control(holder["kind"], holder["name"])
+    known = ERRORS[code].text if code in ERRORS else f"The robot refused: {code}"
+    message = str(answer.get("message") or text or known)
     if kind is OutOfLimits:
         low, high = answer.get("allowed") or (float("nan"), float("nan"))
         part = str(answer.get("part", ""))

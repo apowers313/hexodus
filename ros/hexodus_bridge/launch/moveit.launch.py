@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from itertools import combinations
 from typing import Any
 
-from hexodus_bridge.start import settings_of
+from hexodus_bridge.start import read_there
 from launch import LaunchContext, LaunchDescription
 from launch.action import Action
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
@@ -19,7 +19,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 from rospider_os import settings
-from rospider_os.robotfile import RobotDescription, load_robot
+from rospider_os.messages.about import About
 
 ACCELERATION = 4.0  # rad/s2; the robot file knows no limit, and a gentle start keeps the body still
 
@@ -36,22 +36,22 @@ def below(urdf: ET.Element, joint: str) -> set[str]:
     return found
 
 
-def srdf(robot: RobotDescription, poses: dict[str, dict[str, float]]) -> str:
+def srdf(about: About) -> str:
     """The groups, and the pairs of links that never need a look: MoveIt guards the limb and not the legs."""
-    urdf = ET.fromstring(robot.urdf)
+    urdf = ET.fromstring(about.urdf)
     root = ET.Element("robot", name=urdf.get("name"))
-    limb = [name for name, joint in robot.joints.items() if joint.group == "limb"]
+    limb = [joint.name for joint in about.robot.joints if joint.group == "limb"]
     moving, hand = below(urdf, limb[0]), below(urdf, limb[-1])
     arm = ET.SubElement(root, "group", name="limb")
     base = urdf.find(f"joint[@name='{limb[0]}']/parent").get("link")
     ET.SubElement(arm, "chain", base_link=base, tip_link=tip(urdf, hand))
-    for name, joint in robot.joints.items():
+    for joint in about.robot.joints:
         if joint.opening:
-            ET.SubElement(ET.SubElement(root, "group", name="gripper"), "joint", name=name)
+            ET.SubElement(ET.SubElement(root, "group", name="gripper"), "joint", name=joint.name)
             for state, angle in zip(("closed", "open"), joint.opening, strict=True):
                 pose = ET.SubElement(root, "group_state", name=state, group="gripper")
-                ET.SubElement(pose, "joint", name=name, value=str(angle))
-    for state, angles in poses.items():
+                ET.SubElement(pose, "joint", name=joint.name, value=str(angle))
+    for state, angles in about.robot.poses.items():
         pose = ET.SubElement(root, "group_state", name=state, group="limb")
         for name in limb:
             ET.SubElement(pose, "joint", name=name, value=str(angles.get(name, 0.0)))
@@ -68,9 +68,10 @@ def tip(urdf: ET.Element, hand: set[str]) -> str:
     return next(link.get("name") for link in urdf.iter("link") if link.get("name") in hand and not len(link))
 
 
-def parameters(robot: RobotDescription, poses: dict[str, dict[str, float]]) -> dict[str, Any]:
-    limb = [name for name, joint in robot.joints.items() if joint.group == "limb"]
-    grip = [name for name, joint in robot.joints.items() if joint.opening]
+def parameters(about: About) -> dict[str, Any]:
+    joints = about.robot.joints
+    limb = [joint.name for joint in joints if joint.group == "limb"]
+    grip = [joint.name for joint in joints if joint.opening]
     if not limb:
         raise RuntimeError("This robot has no limb to plan for")
     controllers: dict[str, Any] = {
@@ -85,8 +86,8 @@ def parameters(robot: RobotDescription, poses: dict[str, dict[str, float]]) -> d
             "type": "ParallelGripperCommand", "action_ns": "gripper_cmd", "default": True, "joints": grip,
         }  # fmt: skip
     return {
-        "robot_description": robot.urdf,
-        "robot_description_semantic": srdf(robot, poses),
+        "robot_description": about.urdf,
+        "robot_description_semantic": srdf(about),
         "robot_description_kinematics": {
             "limb": {
                 "kinematics_solver": "kdl_kinematics_plugin/KDLKinematicsPlugin",
@@ -97,12 +98,12 @@ def parameters(robot: RobotDescription, poses: dict[str, dict[str, float]]) -> d
         # The limits in force, which calibration and settings may have made narrower than those of the drawing.
         "robot_description_planning": {
             "joint_limits": {
-                name: {
+                joint.name: {
                     "has_position_limits": True, "min_position": joint.limits[0], "max_position": joint.limits[1],
                     "has_velocity_limits": True, "max_velocity": 0.9 * joint.speed,
                     "has_acceleration_limits": True, "max_acceleration": ACCELERATION,
                 }
-                for name, joint in robot.joints.items() if name in limb + grip
+                for joint in joints if joint.name in limb + grip
             }
         },
         "planning_pipelines": ["ompl"],
@@ -132,13 +133,13 @@ def parameters(robot: RobotDescription, poses: dict[str, dict[str, float]]) -> d
 
 def _start(context: LaunchContext) -> list[Action]:
     name = LaunchConfiguration("robot").perform(context)
-    joined = settings.Joined.model_validate_json(settings_of(name)) if name else settings.load_joined()
-    poses = load_robot(joined.owner.robot).limb_pose
+    there = read_there(name, settings.about_path()) if name else ""
+    about = About.model_validate_json(there) if there else settings.load_about()
     return [
         Node(
             package="moveit_ros_move_group",
             executable="move_group",
-            parameters=[parameters(settings.description(joined), poses)],
+            parameters=[parameters(about)],
             output="screen",
         )
     ]

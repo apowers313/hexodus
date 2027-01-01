@@ -47,7 +47,7 @@ TEST_CASE("the release number comes from pyproject.toml") {
 TEST_CASE("the codes of the header are those of the table") {
   const json table = read(contracts() / "errors.json");
   CHECK(table.at("errors").contains(std::string(hexodus::error::bad_message)));
-  CHECK(table.at("reasons").contains(std::string(hexodus::reason::button_k1)));
+  CHECK(table.at("reasons").contains(std::string(hexodus::reason::robot_button)));
   CHECK(table.at("warnings").contains(std::string(hexodus::warning::servo_hot)));
   CHECK(table.at("events").contains(std::string(hexodus::event::stopped)));
   CHECK(table.at("plan_checks").contains(std::string(hexodus::plan_check::pair_limit)));

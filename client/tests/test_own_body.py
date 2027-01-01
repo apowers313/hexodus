@@ -3,14 +3,17 @@
 import json
 import math
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
+from tests.system.driving import by_hand
 
-from fake_robot import FakeRobot
 from hexodus import Robot, Scan
 from hexodus.own_body import OwnBody
 from patience import until
+from rospider_os.robotfile import urdf_text
+from simulated import SimulatedRobot, walls
 
 TREE = Path(__file__).parents[2]
 # The lidar stands 0.1 m above the body, turned left. A leg of 0.2 m hangs from the front and turns up about y.
@@ -50,18 +53,18 @@ def test_without_a_drawing_everything_far_enough_stays() -> None:
     assert own(OwnBody(OUTLINE, "<robot />"), (0.0, 0.04), (0.0, 0.2)) == [True, False]
 
 
-def test_the_same_points_as_on_the_page(served: FakeRobot) -> None:
+def test_the_same_points_as_on_the_page() -> None:
     given = json.loads((TREE / "tests/own_body.json").read_text(encoding="ascii"))
     outline = json.loads((TREE / "robots/rospider/robot.json").read_text(encoding="ascii"))["body"]["outline"]
-    body = OwnBody(outline, served.urdf)
+    body = OwnBody(outline, urdf_text("rospider"))
     assert all(own(body, *given["own"], **given["angles"]))
     assert not any(own(body, *given["things"], **given["angles"]))
 
 
-def test_parts_of_the_real_robot_are_thick(served: FakeRobot) -> None:
+def test_parts_of_the_real_robot_are_thick() -> None:
     given = json.loads((TREE / "tests/own_body.json").read_text(encoding="ascii"))["real"]["moments"]
     outline = json.loads((TREE / "robots/rospider/robot.json").read_text(encoding="ascii"))["body"]["outline"]
-    body = OwnBody(outline, served.urdf)
+    body = OwnBody(outline, urdf_text("rospider"))
     assert [all(own(body, *moment["own"], **moment["angles"])) for moment in given] == [True] * 7
 
 
@@ -79,14 +82,22 @@ def test_nearest_leaves_the_robot_out() -> None:
     assert Scan(1, 0.0, 0.1, flat, seen.ranges, flat, ~np.isnan(seen.ranges)).nearest(-1, 1) is None
 
 
-def test_a_scan_knows_where_the_legs_are_now(served: FakeRobot) -> None:
+def test_a_scan_knows_where_the_legs_are_now(real: SimulatedRobot) -> None:
     """A thing at the place of a leg is taken for the leg, and not while that leg is turned away."""
     given = json.loads((TREE / "tests/own_body.json").read_text(encoding="ascii"))
-    served.near = angle, _ = given["own"][1]
-    served.q["lf_hip"] = -0.6
+    angle, near = given["own"][1]
+    real.lie_down()
+
+    def one_thing(angles: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+        found = walls(angles)
+        found[np.abs(angles - angle).argmin()] = near
+        return found
+
+    real.sensors.ranges = one_thing
+    by_hand(real.sim, dict.fromkeys(given["angles"], 0.0) | {"lf_hip": -0.6})
     with Robot() as robot:
-        assert not robot.lidar.scan().own.any()
-        served.call(lambda: served.q.update(given["angles"]))
+        until(lambda: np.nanmin(robot.lidar.scan().ranges) < 0.2 and not robot.lidar.scan().own.any())
+        by_hand(real.sim, given["angles"])
         until(lambda: robot.lidar.scan().own.any())
         scan = robot.lidar.scan()
     there = scan.nearest(angle - 0.05, angle + 0.05)

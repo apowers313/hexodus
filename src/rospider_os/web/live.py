@@ -10,33 +10,25 @@ from pathlib import Path
 
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from hexodus.codes import BUSY, REASONS, in_control
 from hexodus.wire import clock
-from hexodus.wire.lines import Lines, Rate
+from hexodus.wire.connection import Connection
 from hexodus.wire.messages import MAX_TO_GUARD, Refusal, parse, stop_in
 from hexodus.wire.messages.guard import Command, Event, GuardHello, Result, State, Stop, WebHello
 from hexodus.wire.messages.live import Ask, LiveHello, LiveHelloAnswer, NotNow, Visible
-from rospider_os.web import INTERFACE
+from rospider_os.messages.http import INTERFACE
 from rospider_os.web.connections import Who, first
-from rospider_os.web.guard import Shared, connect, its_turn, number_of, read
+from rospider_os.web.guard import Shared, number_of
 from rospider_os.web.refused import Refused, refused_result, sentence
 
 HELLO_WITHIN = 5.0  # seconds
-# The guard disconnects a client that sends 20 messages in a round. After a gap in the network they come in a
-# bundle, so they are passed on more slowly instead. A Stop does not wait for the others and has a number of its own.
-A_ROUND = 7
-STOPS_A_ROUND = 3
+# After a gap in the network messages come in a bundle, and wait here until the connection has room for them.
 MOST_UNSENT = 1000  # messages of a client that wait for their round: many more than a gap in the network can hold back
 MOST_WAITING = 100  # events that a slow client has not taken yet
 QUESTION_SECONDS = 60.0
 # Without a visible page the assistant's permission ends. A page that has said nothing for so long counts as gone: it
 # may have vanished without closing.
 UNSEEN_SECONDS = 3.0
-# With what the robot is busy, where its state says it.
-BUSY = {
-    "lying_down": "The robot is lying down. Try again when it lies.",
-    "settling": "The robot is still coming to rest. Try again in a moment.",
-}
-
 log = logging.getLogger(__name__)
 
 
@@ -133,7 +125,8 @@ class Live:
         hello = await self._hello(socket, who)
         name = who.name if who.kind != "program" else hello.name or who.name
         who = who._replace(name=name)
-        lines, answer = await connect(self._path, WebHello(t="hello", v=1, kind=who.kind, name=name, state=False))
+        guard = await Connection.open(self._path, WebHello(t="hello", v=1, kind=who.kind, name=name, state=False))
+        answer = guard.hello
         client = Client(who, answer.client, 1 / hello.rate if hello.rate else None)
         self._tolerance = answer.round_seconds / 2
         client.outbox.add(_hello_answer(answer, who))
@@ -143,14 +136,12 @@ class Live:
         try:
             waiting: asyncio.Queue[Command | None] = asyncio.Queue(MOST_UNSENT)
             await first(
-                self._from_client(socket, client, lines, waiting, answer.round_seconds),
-                self._pass_on(client, lines, waiting, answer.round_seconds),
-                self._from_guard(client, lines),
+                self._from_client(socket, client, guard, waiting),
+                self._pass_on(client, guard, waiting),
+                self._from_guard(client, guard),
                 client.outbox.run(socket),
                 client.outbox.overrun(),
             )
-        except ConnectionError:
-            raise Refused("guard_silent") from None
         except Refusal:
             with contextlib.suppress(TimeoutError):  # a slow client does not get them any more
                 async with asyncio.timeout(1):
@@ -160,7 +151,7 @@ class Live:
             self._clients.discard(client)
             if self._question and self._question.asker is client:
                 self._end_question("gone")
-            await lines.close()
+            await guard.close()
 
     async def _hello(self, socket: WebSocket, who: Who) -> LiveHello:
         try:
@@ -179,15 +170,9 @@ class Live:
             raise Refused("bad_message", "No hello came within 5 seconds.") from None
 
     async def _from_client(
-        self,
-        socket: WebSocket,
-        client: Client,
-        lines: Lines,
-        waiting: asyncio.Queue[Command | None],
-        round_seconds: float,
+        self, socket: WebSocket, client: Client, guard: Connection, waiting: asyncio.Queue[Command | None]
     ) -> None:
         """Reads at once whatever comes. A Stop goes to the guard ahead of everything that waits (section 11.4)."""
-        rate = Rate(STOPS_A_ROUND, round_seconds)
         while True:
             try:
                 text = await _receive(socket)
@@ -201,8 +186,7 @@ class Live:
             try:
                 message: Command = parse("live.in", text)
                 if isinstance(message, Stop):
-                    await its_turn(rate, round_seconds)
-                    await lines.send(_line(message))
+                    await guard.pass_on(_line(message), stop=True)
                 else:
                     waiting.put_nowait(message)
             except asyncio.QueueFull:
@@ -210,12 +194,10 @@ class Live:
             except Refusal as refusal:
                 client.outbox.add(refused_result(refusal, number_of(text)))
 
-    async def _pass_on(
-        self, client: Client, lines: Lines, waiting: asyncio.Queue[Command | None], round_seconds: float
-    ) -> None:
-        rate = Rate(A_ROUND, round_seconds)
+    async def _pass_on(self, client: Client, guard: Connection, waiting: asyncio.Queue[Command | None]) -> None:
         while (message := await waiting.get()) is not None:
-            await its_turn(rate, round_seconds)
+            if isinstance(message, LiveHello | Ask | NotNow | Visible):
+                await guard.turn()  # answered here, but not faster than the others
             try:
                 match message:
                     case LiveHello():
@@ -234,7 +216,7 @@ class Live:
                             self._seen = clock.now()
                         _confirm(client, message.id)
                     case _:
-                        await lines.send(_line(message))
+                        await guard.pass_on(_line(message))
             except Refusal as refusal:
                 client.outbox.add(refused_result(refusal, message.id))
 
@@ -243,9 +225,9 @@ class Live:
         if client.who.kind != kind:
             raise Refused("not_allowed")
 
-    async def _from_guard(self, client: Client, lines: Lines) -> None:
+    async def _from_guard(self, client: Client, guard: Connection) -> None:
         while True:
-            line = await read(lines)
+            line = await guard.read()
             kind = json.loads(line)["t"]
             if kind == "round":
                 client.outbox.renew("round", line.decode())
@@ -266,10 +248,7 @@ class Live:
         if result.error == "busy":
             text = BUSY.get(self._shared.status, text)
         if result.holder:
-            name = {"page": result.holder.name, "assistant": "The assistant"}.get(
-                result.holder.kind, f"Program {result.holder.name}"
-            )
-            text = f"{name} is in control."
+            text = in_control(result.holder.kind, result.holder.name)
         return result.model_copy(update={"message": text}).model_dump_json()
 
     # ------------------------------------------------------------ the assistant's question
@@ -294,8 +273,7 @@ class Live:
         if reason == "allowed":
             _confirm(question.asker, question.id)
         else:
-            words = {"not_now": "The owner said not now.", "timeout": "Nobody answered within 60 seconds."}
-            refused = Refused("not_allowed", words.get(reason, ""), reason=reason)
+            refused = Refused("not_allowed", REASONS[reason], reason=reason)
             question.asker.outbox.add(refused_result(refused, question.id))
 
     def _event(self, what: str, client: Client, **more: object) -> str:

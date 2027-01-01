@@ -2,6 +2,8 @@
 
 import asyncio
 import math
+import os
+import signal
 import tomllib
 from pathlib import Path
 
@@ -9,9 +11,8 @@ import httpx
 import pytest
 from tests.system.driving import Live, by_hand, until
 
-from hexodus.wire.lines import Lines
-from hexodus.wire.messages import MAX_FROM_GUARD, parse
-from hexodus.wire.messages.guard import GuardHello, WebHello
+from hexodus.wire.connection import Connection
+from hexodus.wire.messages.guard import WebHello
 from rospider_os import settings
 from rospider_os.selfcheck import Check
 from rospider_os.selfcheck import check as check_module
@@ -118,13 +119,11 @@ def test_it_ends_when_no_page_looks_for_long(monkeypatch: pytest.MonkeyPatch) ->
     said: list[str] = []
 
     async def alone() -> None:
-        lines = await Lines.connect(Path(robot.run) / "guard/web.sock", MAX_FROM_GUARD)
-        await lines.send(WebHello(t="hello", v=1, kind="program", name="Self-check").to_line())
-        hello = parse("web.sock.out", await lines.read() or b"")
-        assert isinstance(hello, GuardHello)
-        check = Check(lines, hello, robot.robot, settings.description(robot.joined), watched=lambda: False)
+        hello = WebHello(t="hello", v=1, kind="program", name="Self-check")
+        guard = await Connection.open(Path(robot.run) / "guard/web.sock", hello)
+        check = Check(guard, robot.robot, settings.description(robot.joined), watched=lambda: False)
         await check.run()
-        await lines.close()
+        await guard.close()
         said.append(check.ended)
 
     monkeypatch.setattr(check_module, "PATIENCE", 2.0)
@@ -133,6 +132,20 @@ def test_it_ends_when_no_page_looks_for_long(monkeypatch: pytest.MonkeyPatch) ->
         state = robot.witness.state
         assert said == ["Nobody had the Check servos page in front for a minute, so the check ended."]
         assert (state["posture"], state["force"], state.get("holder")) == ("lying", "limp", None)
+
+
+def test_it_ends_when_the_safety_program_hangs() -> None:
+    with Simulation(physics=False) as robot, Live(robot) as page:
+        page.http.post("self-check").raise_for_status()
+        until(lambda: asked(page)["doing"] == "Base turn")
+        pid = robot.programs["guard"].pid
+        assert pid
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            until(lambda: not asked(page)["running"])
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        assert "The safety program stopped answering" in str(asked(page)["ended"])
 
 
 def test_somebody_presses_stop() -> None:

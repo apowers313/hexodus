@@ -37,6 +37,7 @@ GIVE_UP = 10  # starts without success in a row; then the program stays away
 LONG = 5.0  # seconds: a program that ran this long was a success
 LIE_DOWN = 20.0  # seconds that the guard may take to lie down and end
 GAIT = "own"  # the name that a gait given with --gait gets in the settings
+ROOM = 1 << 20  # bytes: what the folder of the sockets may come to need
 ALIVE = "alive"  # a file in the folder of the sockets, locked as long as its simulator runs
 NOT_COUNTED = "A failure on a computer so late does not count: repeat the test."
 ZEROS = (0.004, -0.007, 0.002, 0.009, -0.003)  # radians: no two servos are mounted alike
@@ -247,10 +248,10 @@ class Simulation:
         # Sockets and joined settings, as /run/rospider: in memory, so that a busy disk does not hold up the guard.
         # And short, because the path of a socket has at most 107 characters.
         memory = Path("/dev/shm")
-        if os.access(memory, os.W_OK):
-            _sweep(memory)
-        else:
+        _sweep(memory)
+        if not os.access(memory, os.W_OK) or shutil.disk_usage(memory).free < ROOM:
             memory = Path(tempfile.gettempdir())
+            _sweep(memory)
         self.run = Path(tempfile.mkdtemp(prefix="rospider-", dir=memory))
         self._alive = (self.run / ALIVE).open("w")
         fcntl.flock(self._alive, fcntl.LOCK_EX)

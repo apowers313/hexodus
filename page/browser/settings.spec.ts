@@ -13,7 +13,7 @@ test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Before the first use' })).toBeVisible();
   expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
-  server.robot.latch({ kind: 'button', name: 'K1' }, 'button_k1');
+  server.robot.latch({ kind: 'button', name: 'K1' }, 'robot_button');
   await expect(page.locator('.bar')).toContainText('Stopped');
   await expect(page.getByText('Press STOP now to try it.')).toBeVisible(); // nobody pressed it here
   await page.getByRole('button', { name: 'Stop', exact: true }).click();

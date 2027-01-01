@@ -1,11 +1,11 @@
 """The robot's never-jumping clock. All times in messages are on it (section 11.4)."""
 
 import ctypes
+import math
 import time
 from pathlib import Path
 
 TIME_ERROR = 5
-_libc = ctypes.CDLL(None)
 _was_set = False
 
 
@@ -24,5 +24,26 @@ def is_set() -> bool:
     global _was_set
     if not _was_set:
         # adjtimex with an empty request only asks. The kernel says TIME_ERROR until somebody has set the clock.
-        _was_set = _libc.adjtimex(ctypes.create_string_buffer(512)) not in (TIME_ERROR, -1)
+        _was_set = ctypes.CDLL(None).adjtimex(ctypes.create_string_buffer(512)) not in (TIME_ERROR, -1)
     return _was_set
+
+
+class Offset:
+    """How far another computer's never-jumping clock is behind this one's, from the times in the messages it sends.
+
+    The smallest difference seen belongs to the fastest message (section 11.4).
+    """
+
+    DRIFT = 1e-4  # seconds a second: two clocks may run apart by this much, so an old smallest one slowly gives way
+
+    def __init__(self) -> None:
+        self.seconds, self._at = math.inf, 0.0
+
+    def heard(self, now: float, here: float) -> None:
+        """A message with that `now` came when this computer's clock said `here`."""
+        self.seconds = min(here - now, self.seconds + (here - self._at) * self.DRIFT)
+        self._at = here
+
+    def robot(self, here: float) -> float:
+        """The other clock at a moment of this computer's."""
+        return here - self.seconds

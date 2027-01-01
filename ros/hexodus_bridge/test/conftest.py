@@ -1,5 +1,7 @@
-"""Fixtures: joined settings in a folder of their own, a fake robot, the launched bridge, a ROS program that watches."""
+"""Fixtures: joined settings in a folder of their own, the simulated robot, the launched bridge, a ROS program
+that watches."""
 
+import contextlib
 import os
 import re
 import signal
@@ -17,26 +19,39 @@ from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.time import Time
+from tests.late import (  # noqa: F401 - pytest finds its hooks here
+    pytest_runtest_makereport,
+    pytest_runtest_protocol,
+    pytest_terminal_summary,
+)
 from tf2_ros import Buffer, TransformListener
 
-from fake_robot import FakeRobot
 from rospider_os import settings
+from simulated import SimulatedRobot
 
+TREE = Path(__file__).parents[3]
 HANG = 60.0  # seconds after which a test that waits has failed. It only ends a hang, however slow the computer is.
-ROBOTS = {
-    "rospider": 'format = 1\nrobot = "rospider"\nboard = "laptop"\npower = "lipo-3s"\n',
-    "small": 'format = 1\nrobot = "small"\nboard = "laptop"\npower = "bench-supply"\n',
-}
+SMALL = TREE / "tests/robots/small/robot.toml"
 
 
-def make_run_folder(folder: Path, robot: str = "rospider", more: str = "") -> Path:
-    """Joined settings as `python -m rospider_os.settings join` writes them."""
+def make_run_folder(folder: Path, more: str = "") -> Path:
+    """Joined settings as `python -m rospider_os.settings join` writes them, for a robot that does not run."""
     for name in ("run", "etc", "var"):
         (folder / name).mkdir()
         os.environ[f"HEXODUS_{name.upper()}"] = str(folder / name)
-    (folder / "etc/robot.toml").write_text(ROBOTS[robot] + more, encoding="utf-8")
+    text = 'format = 1\nrobot = "rospider"\nboard = "laptop"\npower = "lipo-3s"\n'
+    (folder / "etc/robot.toml").write_text(text + more, encoding="utf-8")
     assert not settings.join_and_store().refused
     return folder / "run"
+
+
+@contextlib.contextmanager
+def simulated(robot: str | Path = "rospider") -> Iterator[SimulatedRobot]:
+    """Real safety program, real walking program; the bridge that is launched next finds them. No web program: what it
+    needs is not installed for ROS."""
+    with SimulatedRobot(robot, web=False) as found:
+        os.environ |= {name: value for name, value in found.sim.env.items() if name.startswith("HEXODUS_")}
+        yield found
 
 
 class Program:
@@ -140,11 +155,14 @@ def program() -> Iterator[Program]:
 
 
 @pytest.fixture(scope="module")
-def run_folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return make_run_folder(tmp_path_factory.mktemp("robot"))
-
-
-@pytest.fixture(scope="module")
-def robot(run_folder: Path) -> Iterator[FakeRobot]:
-    with FakeRobot(run_folder) as robot:
+def robot(program: Program) -> Iterator[SimulatedRobot]:
+    """After `program`: while Zenoh starts, no other thread of this process runs, and the board would be silent."""
+    with simulated() as robot:
         yield robot
+
+
+@pytest.fixture(autouse=True)
+def _left(request: pytest.FixtureRequest) -> None:
+    """What one test did to the robot does not reach the next, nor its own repetition on a late computer."""
+    if "robot" in request.fixturenames:
+        request.getfixturevalue("robot").leave()

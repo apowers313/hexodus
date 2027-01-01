@@ -78,26 +78,39 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - **The owner sets** [one variable at GitHub](how-to/release.md#once-before-the-first-release-settings-at-github) to yes for NVIDIA's files in the public system. That the driver's libraries go in is decided; its firmware and the one for USB were not named, and their licenses seem to allow it. Until then GitHub makes no system and no card image.
 - Our GPU part in the public system, so that the GPU works without `gpu/get-parts`: GitHub would compile it with CUDA. It then holds a piece of CUDA, `libcudart_static.a`. Attachment A of CUDA's license allows that under conditions that somebody must read first; `card/may-be-published` refuses it until then.
 - Keep the sources of the starter's three programs from Ubuntu 18.04 (kexec, busybox, C library) beside the card image as well. Ubuntu's archive has them today.
-- Two reasons for a stop have misleading names: `stop_button` means Stop on a page, though the robot file calls the button on the robot so, and `button_k1` is the name of one board's button. New words for both, such as `page_stop` and `robot_button`; give `stop_button` no other meaning. The cheapest time is before the first release.
 
 ## One source instead of two
 
-- **The Python library in the middle.** It talks to the safety program itself; ROS, the assistant's tools and the web server use it instead of each having its own connection. To be done before the first public release and after the first walk on the floor, because programs of others will depend on the library.
-  - The safety program stays separate, in C++, and goes on checking everything itself.
-  - The library is shared code, not one shared process: each program keeps its own connection and its own rights.
-  - Pictures and scans go straight from camera and lidar to who needs them.
-  - The web server serves many connections at once, a simple program waits for each step: the core of the library must do both.
-  - Decide with it whether Python programs on another computer stay.
-  - Ready for it: what joins the wishes of several programs into one, `moving.py` of the library, used by ROS; tests of the library that do not know its inside; and files of `rospider_os` that need nothing else of ours, listed as `SHARED` in `tests/test_layers.py`. The next step moves those into the library. Until then `moving.py` needs `rospider_os` installed; nothing public uses it.
+- What is left of the Python library in the middle ([record 29](decisions/0029-one-library-in-the-middle.md)):
+  - Not done: sensors without threads in `hexodus.aio`. Each wait for a picture or scan takes a thread; with many streams at once that costs memory. Nobody needs it yet.
+  - Before the first public release, register the names `hexodus` and `rospider-os` on the public Python index (on 2027-01-01 nobody had them). Our programs require the library by its name; whoever took the name first would be installed in its place wherever the wheel of the library is not given too. Until then give `pip` both wheels, as the README does.
+  - `tools/move_into_library.py` goes when no branch from before the move is open any more.
+  - Tests that are missing: a path for ROS that begins at an elbow outside its range, and Ctrl-C during `gripper`, `arm` and `release`.
 - Whether a walking plan is allowed: the walking program could ask the safety program instead of keeping its own copy of the rule. Measure first how long the question takes. The safety program goes on checking every plan itself.
-- Which warnings are serious: one table for page and ROS. Written, not tested, on the branch `one-source-later`.
-- Sentences for refusals: the page replaces some of those in `client/src/hexodus/codes.py`. Put the better wording there.
-- The three imitation robots in the tests of page, client and ROS: use the real safety program with the simulated board where possible.
-- Times after which a connection counts as lost, how much free space is enough, the clock of the robot on another computer, the name of who is in control, what programs may not do: each stands in more than one place.
+
+## To do at the robot before the first release
+
+The Python library in the middle has run only in the simulator, where all accounts are one and nothing has weight.
+
+On the computer of the robot, motors off:
+
+- A program in an account with the groups `rospider-ros` and `rospider-sensors` connects without address and key; one in an account without them is told which groups are missing.
+- The same program goes on after `systemctl stop rospider-web`.
+- Processor and memory of web server and library, with the release from before the library and with this one: 30 states a second, `drive` 48 times a second, pictures as JPEG and raw. On the desktop computer, one run of 8 s each: states took 1.7 % of a core before and 2.3 % now, `drive` 3.4 and 4.4 %, `walk` 2.4 and 3.2 %, raw pictures 1.4 % both times. If the robot is 10 to 20 times slower, which is not measured, the difference is 6 to 20 % of a core. The way to save: read a state once, in `link.py`, in place of twice.
+- `tests/robot/key_to_servo.py`, before and after: the way from a key to the servo has not become longer.
+
+On the stand, feet in the air, then once on the floor:
+
+- `walk` for seconds, for meters and for an angle, and `follow` with the arm: no stutter.
+- Ctrl-C in the middle of each: the robot settles and keeps its feet under it.
+- A program killed with `kill -9` while it walks: the robot settles within about a second.
+- Stop on the page during each, and the button at the robot: the program is told `page_stop` or `robot_button`.
+- ROS at the same time as a program of the owner: who comes second is refused and told who is in control.
+
+If a movement stutters, the commit "One implementation of connection and movements, for programs that wait and for those with an event loop" can be taken back alone.
 
 ## To decide: keep or drop
 
-- Python programs that run on another computer: decide with the library in the middle, above.
 - The second way for ROS to use the network.
 
 ## Ideas

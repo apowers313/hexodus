@@ -345,3 +345,133 @@ def test_what_the_limb_cannot_do_does_not_end_a_walk(rounds: Rounds) -> None:
         assert walk.done.result().code == "too_hot"
 
     asyncio.run(play())
+
+
+def alone(rounds: Rounds) -> None:
+    """The Driver of one call of the library, in place of the one that several ROS programs share."""
+    rounds.driver = Driver(ROBOT.joints, rounds.hints.append, alone=True)
+    rounds.driver.client, rounds.driver.lease = 7, "abcdef"
+
+
+def timed(seconds: float, **more: Any) -> Walk:
+    return Walk((0.1, 0.0, 0.0), "seconds", seconds, asyncio.get_running_loop().create_future(), **more)
+
+
+def test_a_walk_for_seconds_counts_the_accepted_speed_and_not_the_folding_before(rounds: Rounds) -> None:
+    async def play() -> None:
+        alone(rounds)
+        walk = timed(1.0)
+        rounds.driver.walk(walk)
+        wish = rounds.next()
+        assert isinstance(wish, Wish) and wish.velocity == (0.1, 0.0, 0.0) and wish.until is None
+        rounds.answer(wish, velocity=(0.08, 0.0, 0.0))
+        for _ in range(60):  # two seconds in which something is put back into its place
+            again = rounds.next(status="moving", playing="rest_limb")
+            assert isinstance(again, Wish) and again.velocity == (0.1, 0.0, 0.0)
+        began = rounds.now
+        rounds.fields["playing"] = None
+        while not walk.done.done():
+            assert isinstance(rounds.next(), Wish)
+        assert rounds.now - began == pytest.approx(1.0, abs=2 * ROUND)
+        assert (walk.commanded, walk.speed) == ((0.08, 0.0, 0.0), (0.08, 0.0, 0.0))
+
+        turns = Walk((0.0, 0.0, 1.0), "seconds", 2.0, asyncio.get_running_loop().create_future())
+        alone(rounds)
+        rounds.driver.walk(turns)
+        rounds.answer(rounds.next(), velocity=(0.0, 0.0, math.pi / 2))
+        for _ in range(30):
+            wish = rounds.next()
+        rounds.answer(wish, velocity=(0.1, 0.0, 0.0))  # a speed that changes on the way: now along its left
+        while not turns.done.done():
+            rounds.next()
+        assert turns.commanded == pytest.approx((0.0, 0.1, math.pi / 2), abs=0.06)
+
+    asyncio.run(play())
+
+
+def test_the_sound_before_the_step_of_an_assistant_is_no_walking(rounds: Rounds) -> None:
+    async def play() -> None:
+        walk = timed(0.5, announced=True)
+        rounds.driver.walk(walk)
+        for _ in range(30):
+            wish = rounds.next(status="ready")
+            assert isinstance(wish, Wish) and wish.velocity
+            rounds.answer(wish, velocity=(0.1, 0.0, 0.0))
+        assert walk.commanded == (0.0, 0.0, 0.0)
+        began = rounds.now
+        while not walk.done.done():
+            rounds.next(status="moving")
+        assert rounds.now - began == pytest.approx(0.5, abs=2 * ROUND)
+
+    asyncio.run(play())
+
+
+def test_a_walk_without_an_answer_is_noticed_and_does_not_end(rounds: Rounds) -> None:
+    async def play() -> None:
+        walk = timed(0.1)
+        rounds.driver.walk(walk)
+        first = rounds.next()
+        for _ in range(10):
+            rounds.next(status="moving")
+        assert isinstance(first, Wish) and rounds.driver.unanswered == first.seen
+        assert not walk.done.done(), "nobody knows whether it walks"
+
+    asyncio.run(play())
+
+
+def test_a_path_without_tolerance_ends_when_its_last_point_was_accepted(rounds: Rounds) -> None:
+    async def play() -> None:
+        alone(rounds)
+        movement = limb([(0.5, {"limb_yaw": 0.1})], tolerance=None)
+        rounds.driver.play("", movement)
+        sent = [rounds.next(status="moving") for _ in range(30)]
+        wish = sent[-1]
+        assert not movement.done.done(), "every wish may have been too late"
+        assert isinstance(wish, Wish) and wish.joints == {"limb_yaw": 0.1}
+        rounds.answer(wish)
+        rounds.next()
+        assert movement.done.result() == Outcome()
+
+    asyncio.run(play())
+
+
+def test_a_path_is_made_anew_from_where_the_folding_has_left_the_joints(rounds: Rounds) -> None:
+    async def play() -> None:
+        alone(rounds)
+        places = iter([0.5, 0.25, 0.0])
+
+        def way() -> JointPath:
+            return JointPath([(1.0, {"limb_yaw": 1.0})], {"limb_yaw": next(places)}, ROBOT.joints)
+
+        movement = Movement(way(), None, asyncio.get_running_loop().create_future(), again=way)
+        rounds.driver.play("", movement)
+        rounds.next(status="moving", playing="rest_limb")  # it is folding already when the path is asked for
+        for start in (0.25, 0.0):
+            wish = rounds.next()
+            assert isinstance(wish, Wish) and wish.joints
+            assert wish.joints["limb_yaw"] == pytest.approx(start + 0.1 * (1 - start))
+        rounds.next(playing=None)
+        assert not movement.done.done()
+
+    asyncio.run(play())
+
+
+def test_the_refusal_of_the_robot_comes_with_the_outcome(rounds: Rounds) -> None:
+    async def play() -> None:
+        walk = timed(1.0)
+        rounds.driver.walk(walk)
+        rounds.answer(rounds.next(), ok=False, error="own_body", part="left front leg")
+        refusal = walk.done.result().refusal
+        assert refusal and (refusal.error, refusal.part) == ("own_body", "left front leg")
+
+    asyncio.run(play())
+
+
+def test_a_walk_without_speed_only_waits_wherever_the_robot_is(rounds: Rounds) -> None:
+    async def play() -> None:
+        walk = Walk((0.0, 0.0, 0.0), "seconds", 1.0, asyncio.get_running_loop().create_future())
+        rounds.driver.walk(walk)
+        assert isinstance(rounds.next(cannot={"walk": "wrong_posture"}), Wish)
+        assert not walk.done.done()
+
+    asyncio.run(play())

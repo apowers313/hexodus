@@ -1,6 +1,6 @@
 # 11. Pictures are pulled one by one, as JPEG unless a program asks for raw
 
-Status: accepted, 2026-12-29.
+Status: accepted, 2026-12-29. A program on the robot reads the camera's socket since [record 29](0029-one-library-in-the-middle.md).
 
 ## Situation
 
