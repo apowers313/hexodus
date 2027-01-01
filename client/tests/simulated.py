@@ -149,7 +149,7 @@ class SimulatedRobot:
         self.sim = Simulation(robot, physics=False, programs=programs, owner=LYING)
         self.sensors = Sensors(self.sim)
         self.wishes: list[dict[str, Any]] = []  # that were in force, one for each round
-        self._web, self._late = web, 0.0
+        self._web, self._late, self._before = web, 0.0, 0.0
         take = self.sim.witness._take  # pyright: ignore[reportPrivateUsage]
 
         def remember(message: dict[str, Any]) -> None:
@@ -240,13 +240,15 @@ class SimulatedRobot:
 
     @property
     def too_late(self) -> bool:
-        """This computer was, since the last `leave`. tests/late.py repeats a test that failed so."""
-        return self.sim.too_late
+        """This computer was, in this test or the one before. tests/late.py repeats a test that failed so.
+
+        The one before counts, because temperatures that could not be read then are missing for the next walk."""
+        return self.sim.too_late or self._before > self.sim.robot.round_seconds
 
     def leave(self) -> None:
         """Nobody is in control, and nothing stops the robot. It stays as it is, on its feet or not."""
         hardware = self.sim.hardware
-        self._late, hardware.late = max(self._late, hardware.late), 0.0
+        self._late, self._before, hardware.late = max(self._late, hardware.late), hardware.late, 0.0
         self.sensors.held.clear()
         self.sensors.missing.clear()
         begun = clock.now()

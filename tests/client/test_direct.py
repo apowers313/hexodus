@@ -33,7 +33,7 @@ from hexodus import (
 from hexodus.link import _program  # pyright: ignore[reportPrivateUsage]
 from hexodus.wire import clock
 from hexodus.wire.lines import Lines
-from patience import HANG, until
+from patience import HANG, happens, until
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.transport import LineServer
@@ -181,9 +181,7 @@ async def test_the_form_to_await(sim: Simulation) -> None:
         await c.stand()
         assert (await c.walk(forward=0.1, seconds=1)).commanded[0] == pytest.approx(0.1, abs=0.02)
         walk = asyncio.create_task(c.walk(forward=0.1, seconds=600))
-        async for state in robot.states():
-            if state.status == "moving":
-                break
+        await happens(lambda: walk.done() or sim.witness.state["status"] == "moving")
         walk.cancel()
         with pytest.raises(asyncio.CancelledError):
             await walk
@@ -298,9 +296,7 @@ async def test_a_program_that_stood_still_itself_keeps_its_connection(sim: Simul
             await c.arm()
             await c.stand()
             walk = asyncio.create_task(c.walk(forward=0.1, seconds=600))
-            async for state in robot.states():
-                if state.status == "moving":
-                    break
+            await happens(lambda: walk.done() or sim.witness.state["status"] == "moving")
             time.sleep(STOOD_STILL)  # noqa: ASYNC251
             with pytest.raises(ControlLost) as lost:
                 await walk
