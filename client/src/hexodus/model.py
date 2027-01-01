@@ -12,7 +12,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 Floats = NDArray[np.float64]
-STATUSES = {"watching", "ready", "moving", "settling", "stopped", "lying_down", "not_known"}
+# The words of a state that this version knows. Of a later robot another one may come.
+WORDS = {
+    "status": {"watching", "ready", "moving", "settling", "stopped", "lying_down", "not_known"},
+    "force": {"holding", "limp", "mixed", "not_known"},
+    "posture": {"standing", "lying", "other", "not_known"},
+    "supply": {"on", "off", "not_known"},
+}
 
 
 class Velocity(NamedTuple):
@@ -199,14 +205,12 @@ def event(data: Mapping[str, Any]) -> Event:
 
 def state(data: Mapping[str, Any]) -> State:
     imu = np.array(data["imu"], np.float64).reshape(-1, 7)
-    status, wish, tilt, end = data["status"], data.get("wish"), data.get("tilt"), data.get("last_end")
+    words = {part: data[part] if data[part] in known else "not_known" for part, known in WORDS.items()}
+    wish, tilt, end = data.get("wish"), data.get("tilt"), data.get("last_end")
     return State(
         round=data["round"],
         taken=data["now"],
-        status=status if status in STATUSES else "not_known",
-        force=data["force"],
-        posture=data["posture"],
-        supply=data["supply"],
+        **words,
         tilt=(tilt[0], tilt[1]) if tilt else None,
         holder=party(data.get("holder")),
         last_end=ControlEnd(end["now"], _party(end["who"]), end["reason"], party(end.get("by"))) if end else None,

@@ -106,7 +106,9 @@ OPENS = {
     "src/rospider_os/web/media.py": "recorder",
     "src/rospider_os/web/updates.py": "update service of the host",
 }
-OPENING = re.compile(r"\bAF_UNIX\b|\b(open|create)_unix_connection\b|\bBlockingLines\b|\bLines\b|\bwire import .*\blines\b")
+OPENING = re.compile(
+    r"\bAF_UNIX\b|\b(open|create)_unix_connection\b|\bBlockingLines\b|\bLines\b|\bwire import .*\blines\b"
+)
 
 
 def _opens(text: str) -> bool:

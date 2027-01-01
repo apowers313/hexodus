@@ -6,7 +6,7 @@ import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import numpy as np
 import pytest
@@ -29,6 +29,7 @@ from hexodus import (
     model,
 )
 from hexodus.errors import CLASSES, from_answer
+from hexodus.wire.messages import guard
 
 TREE = Path(__file__).parents[2]
 SOURCE = TREE / "client/src/hexodus"
@@ -112,6 +113,14 @@ def test_reasons_named_in_the_interface_are_in_the_table() -> None:
     named = re.search(r"class ControlLost\(RobotError\): +# (.*)", text)
     assert named
     assert {r.strip() for r in named[1].split(",")} <= set(CODES["reasons"])
+
+
+@pytest.mark.parametrize(
+    ("part", "kind"),
+    [("status", guard.Status), ("force", guard.Force), ("posture", guard.Posture), ("supply", guard.Supply)],
+)
+def test_the_words_of_a_state_are_those_of_the_robot(part: str, kind: Any) -> None:
+    assert model.WORDS[part] == set(get_args(kind))
 
 
 # ------------------------------------------------------------------ examples of messages

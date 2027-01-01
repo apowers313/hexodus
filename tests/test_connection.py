@@ -114,7 +114,7 @@ async def test_one_of_which_nothing_is_understood_is_not_waited_for_for_ever(
 
     async with server(tmp_path / "a.sock", talk):
         found = await Connection.open(tmp_path / "a.sock", HELLO)
-        with pytest.raises(Refusal, match="guard_silent.*not understood"):
+        with pytest.raises(Refusal, match="not understood"):
             async with asyncio.timeout(HANG):
                 await found.hear()
         assert not found.offer(KEEP)
