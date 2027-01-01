@@ -18,14 +18,15 @@ With `SIMULATED_TIME_TELL=1` it says at the end how much time went by in there, 
 - **Write it as usual**: `time.sleep`, `until`, timeouts, threads, processes. All of them use the simulated clock, also `time.time()`.
 - **Work takes no time.** Two things that used to come one after the other, because a program needs a while to start, now come at
   the same moment. Wait for what you need, as always.
-- **A loop that never waits stops the time for everybody.** Put `time.sleep` into it. After a real hour the run ends and names who worked.
+- **A loop that never waits stops the time for everybody.** Put `time.sleep` into it. Every ten minutes the run then names who works. It goes on all the
+  same, because a slow computer may need that long for an honest calculation.
 - **A program started without `LD_PRELOAD` and `SIMULATED_TIME`** in its environment waits on the real clock, and the others do
   not wait for it. Hand both on when you give a program an environment of its own, as `tests/system/units.py` does.
 - **It says nothing about the robot's computer.** Whether that one keeps its times is measured there: `tests/board/check.py`,
   `tests/robot/key_to_servo.py`.
 
 Who starts `python -m rospider_os.sim` by hand gets real time, and so do the tests of the page in a browser and those of the
-ROS bridge in its sandbox. A browser moves the arm by its own clock, and ROS has waits that this library does not see; a robot
+ROS bridge in its sandbox, and those of the camera program with a sanitizer (`SIMULATED_TIME=no`). A browser moves the arm by its own clock, and ROS has waits that this library does not see; a robot
 with another clock would seem too fast to one and silent to the other.
 
 ## How it works

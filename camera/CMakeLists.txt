@@ -61,5 +61,7 @@ add_test(NAME camera COMMAND camera_test)
 find_program(PYTEST pytest HINTS ${PROJECT_SOURCE_DIR}/.venv/bin)
 if(PYTEST AND HEXODUS_SANITIZE)
   add_test(NAME camera_program COMMAND ${PYTEST} -m "not slow" tests/camera WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
-  set_tests_properties(camera_program PROPERTIES ENVIRONMENT "HEXODUS_CAMERA=$<TARGET_FILE:rospider-camera>")
+  # In real time: a sanitizer must be the first library itself, and it halts the whole program to look for leaks.
+  set_tests_properties(camera_program PROPERTIES ENVIRONMENT
+    "HEXODUS_CAMERA=$<TARGET_FILE:rospider-camera>;SIMULATED_TIME=no")
 endif()
