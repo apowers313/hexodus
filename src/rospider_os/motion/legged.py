@@ -62,6 +62,7 @@ HEAVY = (0.015, 0.030)  # meters the center of mass may be off the middle: full 
 ENDING = ((0.1, 0.7), (0.2, 0.4), (0.3, 0.1), (0.4, 0.0))  # seconds, and what is left of the height of a lifted foot
 LOWERED = np.array([[left] for _, left in ENDING])
 PARTS = np.array([1.0, 0.9, 0.8]), np.linspace(0.7, 0.1, 7)  # of a speed: mostly one of the first three can be walked
+HIGH_PARTS = 1.0, 0.9, 0.8, 0.7, 0.6, 0.5
 HALF = 0.5  # part of a joint's speed that an ending may ask for
 ALONE_PACE = 0.4  # rad/s of a leg that moves alone
 ALONE_LIFT = 0.02  # meters its foot comes back above the floor, if it was moved aside by more than ASIDE
@@ -157,6 +158,7 @@ class Body:
         self._kept = self._stance.pose
         self._aimed: tuple[object, Array] | None = None
         self._fitted: tuple[object, tuple[Array, float, float]] | None = None
+        self._slowed: tuple[object, float] | None = None
         self._heavy: tuple[Array, float] | None = None
         self._center = np.zeros(3)
 
@@ -297,7 +299,8 @@ class Body:
         goal = self._aim(wish, bool(velocity.any()))
         speed, lift = velocity, LIFTS[-1]
         if velocity.any():
-            speed, lift, share = self._fit(velocity * self._speed_left(joints))
+            velocity = velocity * self._speed_left(joints)
+            speed, lift, share = self._fit(velocity * self._slower(wish, velocity))
             self._shares = share, self._shares[1]
         if self._mode is _Mode.REST and not speed.any() and np.abs(goal - self._stance.pose).max() < 1e-6:
             rows = np.repeat(self._joints[None], 4, 0)
@@ -527,6 +530,20 @@ class Body:
         """At each of these moments the feet on the floor carry the center of mass with something to spare."""
         away = feet - from_body(self._center[None, None], poses)
         return bool(np.where(feet[..., 2:] < LANDED, away[..., :2] @ AROUND, -1.0).max(1).min() > SPARE)
+
+    def _slower(self, wish: Wish, velocity: Array) -> float:
+        """The part of this speed at which the feet still lift by LIFTS[0], for a walk of an ordered distance or angle:
+        on a carpet lower feet brush the pile, and the robot would not get there. 1: nothing helps, or a gait is named,
+        which keeps its speed."""
+        until = wish.until
+        if not until or until.unit == "steps" or wish.gait:
+            return 1.0
+        if until.unit == "meters":
+            velocity = velocity * (1, 1, 0)  # without what the heading needs
+        key = until.number, velocity.tobytes()
+        if not self._slowed or self._slowed[0] != key:  # once for an order
+            self._slowed = key, next((part for part in HIGH_PARTS if self._fit(velocity * part)[1] == LIFTS[0]), 1.0)
+        return self._slowed[1]
 
     def _fit(self, velocity: Array) -> tuple[Array, float, float]:
         """The fastest walk in this direction that the legs can do in the present pose, how high the feet lift, and the
