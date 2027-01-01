@@ -3,7 +3,7 @@ import { deckOf } from '../src/ui/deck.ts';
 import { GROUPS } from '../src/ui/screens.ts';
 import type { Page } from '@playwright/test';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, keepStanding, test } from './setup.ts';
+import { expect, keepStanding, pass, test } from './setup.ts';
 
 const SCREENS: [path: string, state: string][] = [
   ['/', 'lying'],
@@ -26,11 +26,11 @@ test.describe('with a finger', () => {
   for (const [path, state] of SCREENS)
     test(`${path}, ${state}: 44 under every finger, upright and lying`, async ({ page, open }) => {
       await open(path, state);
-      await page.waitForTimeout(300);
+      await pass(300);
       for (const [width, height] of [[390, 844], [844, 390], [1024, 768]] as const) {
         await page.setViewportSize({ width, height });
-        await page.waitForTimeout(150);
-        await expect.configure({ soft: true }).poll(() => page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), `${width} x ${height}`).toEqual([]);
+        await pass(150);
+        await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), `${width} x ${height}`).toEqual([]);
       }
     }); // prettier-ignore
 });
@@ -68,9 +68,9 @@ test.describe('Home with a finger', () => {
             const opener = page.locator('.opener', { hasText: tray });
             if (tray && (state !== 'standing' || !(await opener.isVisible()))) continue;
             if (tray) await opener.click();
-            await page.waitForTimeout(150); // what was pressed is drawn
+            await pass(150); // what was pressed is drawn
             const faults = () => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false });
-            await expect.configure({ soft: true }).poll(faults, { message: `${width} x ${height} ${tray}`, timeout: 5000 }).toEqual([]);
+            await expect.poll(faults, `${width} x ${height} ${tray}`).toEqual([]);
             const shut = page.locator('.shut').filter({ visible: true });
             if (tray && (await shut.count())) await shut.click();
           }
@@ -119,9 +119,9 @@ test('larger text set in the browser makes the text larger, and the heights grow
   for (const path of ['/settings/device', '/', '/settings/robot', '/settings/system', '/settings/security', '/servos', '/sensors', '/logs/all', '/camera']) {
     await open(path, 'lying');
     await page.evaluate(() => (document.documentElement.style.fontSize = '32px')); // what a browser does for a reader who chose twice the usual size
-    await page.waitForTimeout(200);
+    await pass(200);
     if (path === '/settings/device') expect(await all()).toEqual(before.map((v) => v * 2));
-    await expect.configure({ soft: true }).poll(() => page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), path).toEqual([]);
+    await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), path).toEqual([]);
   } // prettier-ignore
 });
 test('Text size Large makes every text larger', async ({ page, open }) => {
@@ -132,11 +132,8 @@ test('Text size Large makes every text larger', async ({ page, open }) => {
   expect(await font()).toBe('16px');
   for (const [path, state] of SCREENS) {
     await open(path, state);
-    await page.waitForTimeout(200);
+    await pass(200);
     expect(await page.locator('body').evaluate((e) => getComputedStyle(e).fontSize)).toBe('16px');
-    await expect
-      .configure({ soft: true })
-      .poll(() => page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), path)
-      .toEqual([]);
+    await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), path).toEqual([]);
   }
 });

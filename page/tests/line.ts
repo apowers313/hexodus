@@ -10,5 +10,8 @@ export class Line extends AnyLine {
     super(folder, outside);
   }
 }
+/** That time, and what somebody does later in it. */
+export const now = () => Date.now();
+export const later = (ms: number, run: () => void) => void setTimeout(run, ms);
 /** Time goes on, with everything that is due in it. */
 export const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);

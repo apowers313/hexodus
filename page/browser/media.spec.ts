@@ -1,7 +1,7 @@
 // Photos and videos: the robot keeps them, the page takes, shows, downloads and deletes them.
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { expect, plays, test, goTo } from './setup.ts';
+import { expect, pass, plays, test, goTo } from './setup.ts';
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 const inMedia = (page: Page) => page.getByRole('region', { name: 'Photos and videos' }).getByRole('listitem');
@@ -9,7 +9,7 @@ const selected = (page: Page) => page.getByRole('region', { name: 'Selected' });
 const yes = async (page: Page) => {
   const ask = page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true });
   await expect(ask).toBeVisible();
-  await page.waitForTimeout(600);
+  await pass(600);
   await ask.click();
 };
 test('a photo is kept on the robot, shown, downloaded and deleted', async ({ page, open, server }) => {
@@ -113,10 +113,11 @@ test('a video is still shown as recorded while the connection is bad', async ({ 
   await button(page, 'Record video').click();
   const item = button(page, /^Recording video, 0:\d\d$/);
   await expect(item).toBeVisible();
-  const asked = page.waitForEvent('requestfailed', (request) => request.url().endsWith('/api/v1/video'));
+  let failed = 0;
+  page.on('requestfailed', (request) => (failed += Number(request.url().endsWith('/api/v1/video'))));
   await page.route('**/api/v1/video', (route) => route.abort());
-  await asked;
-  await page.waitForTimeout(500);
+  await expect.poll(() => failed).toBeGreaterThan(0);
+  await pass(500);
   await expect(item).toBeVisible();
 });
 

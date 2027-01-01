@@ -1,6 +1,6 @@
 // The way on after a stop, wherever the person goes. All that the robot can say of itself meanwhile: tests/stopped.test.ts.
 import type { Page } from '@playwright/test';
-import { clearable, expect, goTo, keepStanding, middle, test } from './setup.ts';
+import { clearable, expect, goTo, keepStanding, middle, pass, test } from './setup.ts';
 
 const PATHS = ['/', '/camera', '/media', '/servos', '/servos/gripper', '/servos/rm_lower', '/lidar', '/sensors', '/computer', '/logs', '/logs/active', '/logs/faults', '/logs/stops', '/logs/all', '/settings', '/settings/update', '/nothing']; // prettier-ignore
 const clear = (page: Page) => page.locator('.msg').getByRole('button', { name: 'Clear stop' });
@@ -57,7 +57,7 @@ for (const [width, height] of [
     await page.mouse.click(...stop);
     await expect(page.locator('body')).toHaveAttribute('data-hurried', 'yes');
     await page.mouse.click(stop[0], 48 + 16); // just under STOP
-    await page.waitForTimeout(300);
+    await pass(300);
     expect(server.robot.status).toBe('stopped');
     await expect(page.locator('.toast')).toHaveCount(0); // the strip and the line say it
     const box = await clear(page).boundingBox();

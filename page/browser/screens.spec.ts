@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { SCENARIOS } from '../fake/scenarios.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, holdMouse, keepStanding, test, posture, goTo, menuOf } from './setup.ts';
+import { expect, holdMouse, keepStanding, test, posture, goTo, menuOf, pass } from './setup.ts';
 
 const click = (name: string) => (page: Page) => page.getByRole('button', { name, exact: true }).click();
 const all =
@@ -116,9 +116,8 @@ VIEWS.forEach(([path, state, text, first], i) => {
       [360, 256],
     ] as const) {
       if (width !== 1440) await page.setViewportSize({ width, height });
-      await page.waitForTimeout(150);
+      await pass(150);
       await expect
-        .configure({ soft: true })
         .poll(() => page.evaluate(faultsOfLayout, { zoomed: width === 360, signIn: false }), `at ${width} x ${height}`)
         .toEqual([]);
     }
@@ -302,17 +301,16 @@ test('Logs opens on what is wrong now, and its filters divide the rest', async (
   await expect(page).toHaveURL(/\/servos\/lf_lower$/);
 });
 
-test('over a weak Wi-Fi the questions about the computer do not pile up', async ({ page, open }) => {
-  let [waiting, most, asked] = [0, 0, 0];
-  await page.route('**/api/v1/computer', async (route) => {
-    asked++;
-    most = Math.max(most, ++waiting);
-    await new Promise((done) => setTimeout(done, 3000));
-    waiting--;
-    await route.continue().catch(() => undefined); // the page may be closed by then
-  });
+test('over a weak Wi-Fi the questions about the computer do not pile up', async ({ page, open, server }) => {
+  let [asked, most] = [0, 0];
+  page.on('request', (r) => (asked += Number(r.url().endsWith('/computer'))));
+  server.late['/api/v1/computer'] = 3000;
   await open('/sensors', 'lying');
-  await expect.poll(() => asked, { timeout: 15_000 }).toBeGreaterThan(2);
+  const count = () => {
+    most = Math.max(most, server.waiting.size);
+    return asked;
+  };
+  await expect.poll(count).toBeGreaterThan(2);
   expect(most).toBe(1);
 });
 

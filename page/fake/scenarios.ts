@@ -22,15 +22,14 @@ function driven(server: FakeServer, kind: 'page' | 'program' | 'assistant', name
     robot.answer(client, { v: 1, t: 'arm', lease: lease ?? '', seen: robot.round });
   }
   robot.clients.delete(owner.id);
-  const timer = setInterval(() => {
+  const end = server.clock.every(100, () => {
     const head = { v: 1, lease: lease ?? '', seen: robot.round };
     const done = robot.answer(
       client,
       walks ? { ...head, t: 'wish', velocity: [0.05, 0, 0.12] } : { ...head, t: 'keep' },
     );
-    if (!done.ok) clearInterval(timer);
-  }, 100);
-  timer.unref();
+    if (!done.ok) end();
+  });
 }
 
 export const SCENARIOS: Record<string, (server: FakeServer) => void> = {

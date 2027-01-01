@@ -1,5 +1,5 @@
 // Live pictures and scans: they come back by themselves. What the robot keeps of them is in media.spec.ts.
-import { expect, hide, test, goTo } from './setup.ts';
+import { expect, hide, pass, test, goTo } from './setup.ts';
 
 const video = 'Live video';
 
@@ -20,7 +20,7 @@ test('the video comes back by itself after the camera was gone for 12 seconds', 
   await expect(page.getByText('No video')).toBeVisible();
   await expect(page.getByText('Camera not connected.')).toBeVisible();
   await expect(page.getByText('Retrying...')).toBeVisible();
-  await page.waitForTimeout(2000);
+  await pass(2000);
   server.robot.stalled.delete('camera');
   await expect(page.getByAltText(video)).toBeVisible();
   await expect(page.getByText('No video')).toHaveCount(0);
@@ -59,11 +59,10 @@ test('no fault of the lidar while only the connection is silent, or the page hid
   await open('/', 'lying');
   await expect(page.getByRole('img', { name: 'Nearest object 0.41 m, ahead left' })).toBeVisible();
   const silence = async (seconds: number) => {
-    const until = Date.now() + seconds * 1000;
-    while (Date.now() < until) {
+    for (let i = 0; i < 10 * seconds; i++) {
       server.muteSensors(); // new connections too
       expect(await fault.count()).toBe(0);
-      await page.waitForTimeout(100);
+      await pass(100);
     }
   };
   await silence(5);

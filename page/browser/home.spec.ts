@@ -1,7 +1,7 @@
 // Home as a whole: the picture stays free, the two panels over it, and the notes in the picture.
 import type { Page } from '@playwright/test';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, keepStanding, middle, test } from './setup.ts';
+import { expect, keepStanding, middle, test, pass } from './setup.ts';
 
 const map = (page: Page) => page.getByRole('region', { name: 'Lidar map' });
 const model = (page: Page) => page.getByRole('region', { name: 'Robot model' });
@@ -157,7 +157,7 @@ test('a touch on the map does not walk, and on a small map a drag says what to d
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 3, y - 4); // a hand that settles
-    await page.waitForTimeout(200);
+    await pass(200);
     expect(server.robot.status).toBe('ready');
     await page.mouse.move(x, y - 50, { steps: 4 });
   };

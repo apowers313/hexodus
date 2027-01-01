@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { Block } from '../fake/block.ts';
 import type { FakeServer } from '../fake/server.ts';
 import { poseNow } from '../src/robot/moves.ts';
-import { clearable, expect, glass, hide, keepStanding, middle, type Point, test } from './setup.ts';
+import { clearable, expect, glass, hide, keepStanding, middle, pass, type Point, test } from './setup.ts';
 
 interface Wish {
   velocity?: number[];
@@ -60,7 +60,7 @@ test.describe('two fingers', () => {
     await nothingPressed(page);
     await expect.poll(() => server.robot.status).not.toMatch(/moving|settling/);
     const count = wishes.length;
-    await page.waitForTimeout(400);
+    await pass(400);
     expect(wishes.slice(count).filter(moves)).toEqual([]);
   };
 
@@ -86,7 +86,7 @@ test.describe('two fingers', () => {
     await expect.poll(() => walks(wishes.at(-1))).toBe(true);
     await finger.tap(2, await middle(page, 'Fast'));
     await expect(page.getByText('Fast from the next push')).toBeVisible();
-    await page.waitForTimeout(300);
+    await pass(300);
     expect(wishes.at(-1)?.velocity?.[0]).toBeCloseTo((robot.info.max_speed?.[0] ?? 0) / 2, 9);
     await finger.lift(1);
     await finger.down(1, await middle(page, 'Walk forward'));
@@ -174,7 +174,7 @@ test.describe('two fingers', () => {
     const finger = await glass(page);
     const from = server.robot.stand.y;
     await finger.down(1, await middle(page, 'Walk forward'));
-    await page.waitForTimeout(1500);
+    await pass(1500);
     await page.evaluate(() => document.querySelector('[data-act="walk-forward"]')?.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true }))); // prettier-ignore
     await expect.poll(() => server.robot.stand.y - from).toBeGreaterThan(0.2);
     await pressed(page, 'Walk forward');
@@ -190,7 +190,7 @@ test.describe('two fingers', () => {
     await finger.down(1, [x, y]);
     await finger.move(1, [x, y - 60]);
     await expect.poll(() => walks(wishes.at(-1))).toBe(true);
-    await page.waitForTimeout(300); // the last step of the finger is ordered, too
+    await pass(300); // the last step of the finger is ordered, too
     const ahead = wishes.at(-1)?.velocity;
     await finger.down(2, [x - 60, y + 40]);
     await finger.move(2, [x - 90, y + 40]);
@@ -295,7 +295,7 @@ test('a joystick follows the mouse, faster the farther it is pushed, and a speed
   await page.mouse.move(...at);
   await page.mouse.down();
   await expect(heldSticks(page)).toHaveCount(1);
-  await page.waitForTimeout(250);
+  await pass(250);
   expect(wishes.filter(moves)).toEqual([]); // a touch alone moves nothing
   await page.mouse.move(...toward(at, 0, 28), { steps: 3 });
   await expect.poll(() => walks(wishes.at(-1))).toBe(true);
@@ -305,7 +305,7 @@ test('a joystick follows the mouse, faster the farther it is pushed, and a speed
   await expect.poll(() => wishes.at(-1)?.velocity?.[0]).toBeCloseTo(most / 2, 9); // Slow, pushed all the way
   await page.getByRole('button', { name: 'Fast', exact: true }).evaluate((b: HTMLElement) => b.click());
   await expect(page.getByText('Fast from the next push')).toBeVisible();
-  await page.waitForTimeout(200);
+  await pass(200);
   expect(wishes.at(-1)?.velocity?.[0]).toBeCloseTo(most / 2, 9);
   await page.mouse.up();
   await expect(heldSticks(page)).toHaveCount(0);
@@ -323,7 +323,7 @@ test('the knob of the speed can be dragged, and a press that only lands sets not
   const stop = (name: string) => page.getByRole('button', { name, exact: true });
   await page.mouse.move(...(await middle(page, 'Fast')));
   await page.mouse.down();
-  await page.waitForTimeout(150);
+  await pass(150);
   await expect(stop('Slow')).toHaveAttribute('aria-pressed', 'true');
   await page.mouse.move(5, 300);
   await page.mouse.up();
@@ -336,7 +336,7 @@ test('the knob of the speed can be dragged, and a press that only lands sets not
     await page.mouse.move(...(await middle(page, name)), { steps: 4 });
     await page.mouse.up();
     await expect(stop(name)).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(200); // the knob goes there
+    await pass(200); // the knob goes there
   }
 });
 
@@ -363,7 +363,7 @@ test.describe('four joysticks', () => {
     test(`at ${width} x ${height} four fingers hold all four at once, and one more presses STOP`, async ({ page, server }) => {
       await page.setViewportSize({ width, height });
       await expect(page.locator('.stick').filter({ visible: true })).toHaveCount(4);
-      await page.waitForTimeout(200);
+      await pass(200);
       const boxes = await page.locator('#stop, .stick .reach').evaluateAll((all) =>
         all.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as [number, number, number, number]; }));
       for (const [i, a] of boxes.entries()) {
@@ -380,7 +380,7 @@ test.describe('four joysticks', () => {
       await expect.poll(() => Math.max(...arm(server).map((v, i) => Math.abs(v - (before[i] ?? 0))))).toBeGreaterThan(0.03);
       // a finger stays with the joystick it began in: that of the small left one slides down onto the large one
       await finger.move(3, [at[0][0], at[0][1] + 10]);
-      await page.waitForTimeout(150);
+      await pass(150);
       await expect(heldSticks(page)).toHaveCount(4);
       expect(wishes.at(-1)?.velocity?.[0]).toBeGreaterThan(0);
       await finger.lift(3);
@@ -394,7 +394,7 @@ test.describe('four joysticks', () => {
   test('a thumb that lands anywhere on a joystick, or settles there, moves nothing', async ({ page }) => {
     for (const [width, height] of [[844, 390], [667, 375], [390, 844], [1024, 768]] as const) {
       await page.setViewportSize({ width, height });
-      await page.waitForTimeout(200);
+      await pass(200);
       for (const stick of FOUR) {
         const box = await ring(page, stick).boundingBox();
         if (!box) throw new Error(stick);
@@ -404,7 +404,7 @@ test.describe('four joysticks', () => {
           await finger.down(1, at);
           await finger.move(1, [at[0] + 6, at[1] + 7]); // it rolls as it settles
           await expect(page.locator(`[data-stick=${stick}]`)).toHaveClass(/ on/);
-          await page.waitForTimeout(120);
+          await pass(120);
           await finger.lift(1);
           await expect(heldSticks(page)).toHaveCount(0);
         }
@@ -453,7 +453,7 @@ test.describe('four joysticks', () => {
         const at = await center(page, stick);
         await finger.down(1, at);
         await finger.move(1, toward(at, deg, far));
-        await expect.poll(until, { intervals: [20], message: `${stick} ${deg}` }).toBe(true);
+        await expect.poll(until, `${stick} ${deg}`).toBe(true);
         if (says) await expect(page.getByText(says).filter({ visible: true }).first()).toBeVisible();
         await finger.lift(1);
         await expect(heldSticks(page)).toHaveCount(0);
@@ -550,11 +550,11 @@ test.describe('four joysticks', () => {
     }, async (page, server) => {
       server.dark = false;
       await expect(page.getByRole('button', { name: 'Keep standing' })).toBeVisible();
-      await page.waitForTimeout(600);
+      await pass(600);
       await finger.tap(5, await middle(page, 'Keep standing'));
     }],
     ['another in control', (_, server) => Promise.resolve(server.robot.answer(server.join('page', 'Laptop'), { v: 1, t: 'take', seen: server.robot.round, from_other: true })), async (page) => {
-      await page.waitForTimeout(600);
+      await pass(600);
       await finger.tap(5, await middle(page, 'Take control'));
     }],
   ]; // prettier-ignore
@@ -569,11 +569,11 @@ test.describe('four joysticks', () => {
       await leave(page, server);
       await expect(page.locator('.stick').filter({ visible: true })).toHaveCount(0);
       await back(page, server);
-      await expect(page.locator('.stick').filter({ visible: true })).toHaveCount(4, { timeout: 20_000 });
+      await expect(page.locator('.stick').filter({ visible: true })).toHaveCount(4);
       wishes.length = 0;
       await finger.move(1, toward(large, 0, 44)); // the fingers are still there and still move
       await finger.move(2, toward(small, 0, 26));
-      await page.waitForTimeout(300);
+      await pass(300);
       expect(wishes.filter(moves)).toEqual([]);
       await finger.lift(1);
       await finger.lift(2);
@@ -610,7 +610,7 @@ test.describe('four joysticks', () => {
     await finger.move(1, toward(walk, 0, 40));
     await expect.poll(() => walks(wishes.at(-1))).toBe(true);
     await page.setViewportSize({ width: 844, height: 300 }); // four do not fit here
-    await page.waitForTimeout(300);
+    await pass(300);
     await expect(heldSticks(page)).toHaveCount(2);
     expect(walks(wishes.at(-1))).toBe(true);
     await finger.lift(1);
@@ -625,7 +625,7 @@ test.describe('four joysticks', () => {
     await expect.poll(() => walks(wishes.at(-1))).toBe(true);
     const fast = await middle(page, 'Fast');
     await finger.down(2, fast);
-    await page.waitForTimeout(150);
+    await pass(150);
     await expect(page.getByRole('button', { name: 'Fast', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await finger.lift(2);
     await expect(page.getByText('Fast from the next push')).toBeVisible();
@@ -653,7 +653,7 @@ test.describe('four joysticks', () => {
       await finger.move(1, [x - part * way, y]);
       await finger.lift(1);
     }
-    await page.waitForTimeout(300);
+    await pass(300);
     expect(server.robot.playing).toBeUndefined();
     await finger.down(1, [x, y]);
     await finger.move(1, [x - way, y]);

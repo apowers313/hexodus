@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import type { FakeRobot } from '../fake/robot.ts';
 import { firstEye, modelOf, partAt, seenAt } from '../src/robot/model.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, keepStanding, test } from './setup.ts';
+import { expect, keepStanding, test, pass } from './setup.ts';
 
 /** Counts in the page what reaches the graphics system, and every canvas that was given to it. */
 const count = (page: Page) =>
@@ -30,12 +30,13 @@ const press = (page: Page, name: string) => page.getByRole('button', { name, exa
 /** The picture itself. It stands still when two in a row are the same. */
 async function picture(page: Page): Promise<string> {
   let last = '';
-  await expect(async () => {
+  const stands = async () => {
     const now = await page.locator('canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
     const same = now === last;
     last = now;
-    expect(same).toBe(true);
-  }).toPass();
+    return same;
+  };
+  await expect.poll(stands).toBe(true);
   return last;
 }
 /** A place where the page draws a servo in its first view, not covered by another part. */
@@ -75,7 +76,7 @@ test.describe('with WebGL', () => {
     expect(await draws(page)).toBe(drawn);
     robot.measured[robot.index('limb_yaw')] = 1;
     await expect.poll(() => draws(page)).toBeGreaterThan(drawn);
-    expect(await picture(page)).not.toBe(before);
+    await expect.poll(() => picture(page)).not.toBe(before);
   }); // prettier-ignore
 
   test('opened thirty times it leaves nothing behind', async ({ page, open }) => {
@@ -192,10 +193,12 @@ test("a leg's motors are turned off only after a stop and a question", async ({ 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Turn off left front leg motors?The leg goes limp. The robot may drop.');
   expect(robot.holding.every(Boolean)).toBe(true);
-  await expect(async () => {
-    await dialog.getByRole('button', { name: 'Turn off motors' }).click(); // not in the first half second
-    await expect(dialog).toHaveCount(0, { timeout: 500 });
-  }).toPass();
+  const yes = dialog.getByRole('button', { name: 'Turn off motors' });
+  await yes.click(); // not in the first half second
+  await pass(600);
+  expect(robot.holding.every(Boolean)).toBe(true);
+  await yes.click();
+  await expect(dialog).toHaveCount(0);
   await expect.poll(() => robot.info.joints.filter((_, i) => !robot.holding[i]).map((j) => j.name)).toEqual(robot.info.legs[0]?.joints); // prettier-ignore
 });
 
@@ -246,12 +249,9 @@ test.describe('the model on Servos', () => {
     page.on('websocket', (s) => s.on('framereceived', ({ payload }) => (states += Number(String(payload).includes('"state"'))))); // prettier-ignore
     await open('/servos', 'lying');
     await picture(page);
-    const frames = 20;
-    await expect(async () => {
-      const [drawn, heard] = [await draws(page), states];
-      await expect.poll(() => states).toBeGreaterThan(heard + frames);
-      expect(await draws(page)).toBe(drawn);
-    }).toPass();
+    const [drawn, heard] = [await draws(page), states];
+    await expect.poll(() => states).toBeGreaterThan(heard + 20);
+    expect(await draws(page)).toBe(drawn);
   });
   test('the handle leads the hand, letting go stops it, and a stopped robot says why it does not follow', async ({ page, open, server }) => {
     const { robot } = server;
