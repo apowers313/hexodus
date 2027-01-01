@@ -102,7 +102,7 @@ test('a panel is closed, brought back and resized, and the device keeps it', asy
   await expect(model(page)).toHaveCount(0);
   await page.reload();
   await expect(map(page)).toBeVisible();
-  expect(await width(map(page))).toBe(large);
+  await expect.poll(() => width(map(page))).toBe(large);
   await expect(model(page)).toHaveCount(0);
   await press(page, 'Show robot model');
   await expect(model(page)).toBeVisible();
@@ -142,7 +142,7 @@ test('the corner of a panel resizes it, and moves nothing', async ({ page, open,
   await page.mouse.down();
   await page.mouse.move(x - 80, y + 40, { steps: 5 });
   await page.mouse.up();
-  expect(await width(model(page))).toBeGreaterThan(before + 40);
+  await expect.poll(() => width(model(page))).toBeGreaterThan(before + 40);
   expect(server.robot.status).toBe('ready');
   expect(await page.evaluate(() => String(getSelection()))).toBe('');
 });

@@ -518,6 +518,7 @@ test.describe('four joysticks', () => {
       // 20 cm ahead of the robot and 12 cm to its left: the arm does not get there, the robot steps aside
       const { x, y } = robot.stand;
       robot.blocks = [new Block(x - 0.12, y + 0.2)];
+      await pass(200); // the page knows that nothing is held any more: else Reach down leaves the gripper as it is
       await reachDown();
       await thumb('walk', -90, 42, () => robot.stand.x < x - 0.105);
       await still(server);
