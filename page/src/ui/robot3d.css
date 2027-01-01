@@ -125,3 +125,58 @@
     border: 2px solid;
   }
 }
+
+/* The bead on the ring turns the wrist, the bead on the arc tilts the hand. A finger gets 44 pixels here, too. */
+.handbead {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.handbead::before {
+  content: '';
+  position: absolute;
+  inset: 15px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px #16212a;
+}
+/* the one that tilts is hollow, so that the wrist is seen through it */
+.handbead.tilt::before {
+  inset: 13px;
+  background: none;
+  box-shadow:
+    inset 0 0 0 3px #fff,
+    0 0 0 2px #16212a;
+}
+.handbead.on {
+  cursor: grabbing;
+}
+.handbead.on::before {
+  box-shadow:
+    0 0 0 2px #16212a,
+    0 0 0 6px rgba(255, 191, 0, 0.55);
+}
+.handbead.tilt.on::before {
+  box-shadow:
+    inset 0 0 0 3px #fff,
+    0 0 0 2px #16212a,
+    0 0 0 6px rgba(255, 191, 0, 0.55);
+}
+.handbead.off {
+  cursor: default;
+  opacity: 0.5;
+}
+.handbead.faint,
+.handgrip.faint {
+  opacity: 0.25;
+}
+.handlines .ring,
+.handlines .arc {
+  stroke-width: 2px;
+  stroke-dasharray: 3 3;
+}

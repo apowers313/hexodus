@@ -1,10 +1,10 @@
 // The robot of the mockups: robot3d.ts as the website has it, on a robot that is only a program. Between them are the
 // website's own controls and its own connection, so the arm here goes as fast, as far and as softly as on the website.
-import { type Angles, chain, DEG, type Hand, handOf, landing } from '../../src/robot/hand.ts';
+import { aimAt, type Angles, between, chain, DEG, type Hand, handOf, landing, tipOf } from '../../src/robot/hand.ts';
 import { HEAT, heatOf } from '../../src/robot/heat.ts';
 import type { Part } from '../../src/robot/model.ts';
 import { poseNow } from '../../src/robot/moves.ts';
-import { inward } from '../../src/robot/shape.ts';
+import { inward, outward, type Vec } from '../../src/robot/shape.ts';
 import { Controls, goPose, pointerOf, type Speed, type StickName } from '../../src/ui/controls.ts';
 import style from '../../src/ui/robot3d.css?inline';
 import { robot3d, type Shows } from '../../src/ui/robot3d.ts';
@@ -107,6 +107,35 @@ export function robot(host: HTMLElement, options: Options = {}) {
   let leading: string | undefined;
   /** what the last picture of the camera was made from, and the path in it */
   let pictured = ['', ''];
+  /** where the jaws come down in that picture: the middle between them, how the line from jaw to jaw stands, how far apart */
+  let marked: { at: [number, number]; turn: number; apart: number } | undefined;
+  /** the place on the floor that a finger pulls at, in the axes of the body */
+  let pulled: Vec | undefined;
+  const measured = (): Angles => Object.fromEntries(info.joints.map((j, i) => [j.name, fake.measured[i] ?? 0]));
+  const eye = () => fake.seat(info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
+  const seenAt = ([x = 0, y = 0, z = 1]: number[]): [number, number] => [(LENS.fx * x) / z + LENS.cx, (LENS.fy * y) / z + LENS.cy];
+  /** The jaws' landing place in the camera's picture with the wrist turned so: its middle, its turn in radians, its width. */
+  const markOf = (q: Angles) => {
+    const [seat, body] = [eye(), controls.standsNow()];
+    const lines = seat && body ? landing(arm, info, shape, q, body).map((line) => line.map((p) => inward(seat, p))) : [];
+    const [a, b] = lines.map((line) => line.map(seenAt));
+    if (!a?.[0] || !a[1] || !b?.[0] || !b[1] || lines.flat().some(([, , far]) => far < 0.02)) return undefined;
+    const [m, n] = [a, b].map(([p, r]) => [((p?.[0] ?? 0) + (r?.[0] ?? 0)) / 2, ((p?.[1] ?? 0) + (r?.[1] ?? 0)) / 2]) as [number[], number[]]; // prettier-ignore
+    const [dx, dy] = [(m[0] ?? 0) - (n[0] ?? 0), (m[1] ?? 0) - (n[1] ?? 0)];
+    return { at: [((m[0] ?? 0) + (n[0] ?? 0)) / 2, ((m[1] ?? 0) + (n[1] ?? 0)) / 2] as [number, number], turn: Math.atan2(dy, dx), apart: Math.hypot(dx, dy) };
+  }; // prettier-ignore
+  /** The place on the floor that this point of the camera's picture shows, in the axes of the body; nothing beyond 0.8 m. */
+  const floorAt = (u: number, v: number): Vec | undefined => {
+    const [seat, body] = [eye(), controls.standsNow()];
+    if (!seat || !body) return undefined;
+    const over = (p: Vec) => p[2] + body.height - p[0] * Math.sin(body.pitch) + p[1] * Math.sin(body.roll);
+    const ray: Vec = [(u - LENS.cx) / LENS.fx, (v - LENS.cy) / LENS.fy, 1];
+    const [from, to] = [seat.at, outward(seat, ray)];
+    const falls = over(from) - over(to);
+    const far = over(from) / falls;
+    if (falls < 0.05 || far * Math.hypot(...ray) > 0.8) return undefined;
+    return from.map((p, k) => p + ((to[k] ?? 0) - p) * far) as Vec;
+  };
   const view = robot3d(host, {
     point: (part) => {
       handlers.point?.(part?.servo);
@@ -120,6 +149,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
       handlers.hand?.({ turn, r, z, joints });
       return true;
     },
+    turn: (to, by, first) => controls.dragTo(to, first ? pointerOf(by) : ''),
     let: (by) => {
       leading = undefined;
       controls.lift(pointerOf(by));
@@ -282,14 +312,51 @@ export function robot(host: HTMLElement, options: Options = {}) {
       [canvas.width, canvas.height] = [WIDTH * fine, HEIGHT * fine];
       const rgba = draw(fake.stand, seat, fake.round, fake.things(), fine);
       canvas.getContext('2d')?.putImageData(new ImageData(rgba, canvas.width, canvas.height), 0, 0);
-      const q = Object.fromEntries(info.joints.map((j, i) => [j.name, fake.measured[i] ?? 0]));
+      const q = measured();
       const body = controls.standsNow();
       const seen = body ? landing(arm, info, shape, q, body).map((line) => line.map((p) => inward(seat, p))) : [];
+      marked = markOf(q);
       const at = ([x, y, z]: number[]) => `${(LENS.fx * (x ?? 0)) / (z ?? 1) + LENS.cx} ${(LENS.fy * (y ?? 0)) / (z ?? 1) + LENS.cy}`; // prettier-ignore
       const near = seen.flat().some(([, , far]) => far < 0.02);
       pictured = [now, near ? '' : seen.map((line) => `M${line.map(at).join('L')}`).join('')];
       return pictured[1];
     },
+    /** Where the jaws come down in the picture of `look`, for a view box of 256 by 160: middle, turn in degrees, width. */
+    mark: () => marked && { at: marked.at, turn: marked.turn / DEG, apart: marked.apart },
+    /**
+     * The bead of the ring round that mark: the line from jaw to jaw shall stand at this angle in the picture, in degrees.
+     * The jaws are alike, so the wrist takes the shorter way. `first`: the finger has just come down.
+     */
+    ring: (by: PointerEvent, angle: number, first: boolean) => {
+      const q = measured();
+      const roll = q[arm.roll ?? ''] ?? 0;
+      const [is, then] = [markOf(q), markOf({ ...q, [arm.roll ?? '']: roll + 0.2 })];
+      if (!is || !then || !arm.roll) return false;
+      const near = (a: number, turn: number) => a - turn * Math.round(a / turn);
+      const way = Math.sign(near(then.turn - is.turn, 2 * Math.PI)) || 1;
+      const to = roll + way * near(angle * DEG - is.turn, Math.PI);
+      const limits = arm.limits[arm.roll] ?? [0, 0];
+      const free = [to, to + Math.PI, to - Math.PI].filter((a) => a === between(a, limits));
+      const best = free.sort((a, b) => Math.abs(a - roll) - Math.abs(b - roll))[0] ?? between(to, limits);
+      return controls.dragTo({ what: 'wrist', to: best }, first ? pointerOf(by) : '');
+    },
+    /**
+     * A finger pulls at the floor in the picture of `look`: what it touched first stays under it, so the hand goes the
+     * other way, at its height. `u`, `v`: where the finger is, in the view box of 256 by 160.
+     */
+    pull: (by: PointerEvent, u: number, v: number, first: boolean) => {
+      const at = floorAt(u, v);
+      if (first) pulled = at;
+      if (!pulled || !at) return false;
+      const q = measured();
+      const tip = tipOf(arm, q);
+      const to = aimAt(arm, q, [tip[0] + pulled[0] - at[0], tip[1] + pulled[1] - at[1], chain(arm, q).tip.z]);
+      return controls.dragTo({ what: 'hand', ...to }, first ? pointerOf(by) : '');
+    },
+    /** The finger of `ring` or `pull` is up. */
+    drop: (by: PointerEvent) => controls.lift(pointerOf(by)),
+    /** The jaws go to this opening, 0 to 100, and stop there. */
+    grip: (percent: number) => controls.gripTo(percent / 100),
     /** the mockup has control of its robot, which takes a moment after the start */
     ready,
     gripper: (opens: boolean) => controls.go(opens ? 'grip-open' : 'grip-close'),

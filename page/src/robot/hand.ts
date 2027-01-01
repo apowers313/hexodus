@@ -468,6 +468,28 @@ export function aimAt(hand: Hand, q: Angles, [x, y, z]: Vec): Required<Aim> {
   const off = near(Math.atan2(dy, dx) - yaw);
   return Math.abs(off) <= Math.PI / 2 ? { turn: yaw + off, r, z } : { turn: yaw + near(off + Math.PI), r: -r, z };
 }
+/**
+ * How far the hand can tilt about the point between its jaws where that point is now: the least and the most direction, around
+ * the one it has. The elbow keeps its side, no joint passes its end, and nothing comes nearer to what the arm must not touch.
+ */
+export function leans(hand: Hand, q: Angles, around: Around): [number, number] {
+  const c = chain(hand, q);
+  const side = Math.sign(c.f2 - c.f1) || 1;
+  const free = (f: number) =>
+    bends(hand, c.tip.r, c.tip.z, f).some((bend) => {
+      const to = { ...q };
+      hand.tilts.forEach((n, k) => (to[n] = (q[n] ?? 0) + near((bend[k] ?? 0) - (q[n] ?? 0))));
+      if (Math.sign(chain(hand, to).f2 - chain(hand, to).f1) === -side) return false;
+      if (hand.tilts.some((n) => (to[n] ?? 0) !== between(to[n] ?? 0, hand.limits[n] ?? [0, 0]))) return false;
+      return !worse(hand, to, q, around);
+    });
+  const end = (way: number) => {
+    let f = c.f;
+    while (Math.abs(f - c.f) < Math.PI && free(f + way * 2 * DEG)) f += way * 2 * DEG;
+    return f;
+  };
+  return [end(-1), end(1)];
+}
 /** Where the tip is, in the axes of the body. `past`: so far beyond it, along the hand. */
 export function tipOf(hand: Hand, q: Angles, past = 0): Vec {
   const { tip, f } = chain(hand, q);

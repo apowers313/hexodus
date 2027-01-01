@@ -46,10 +46,10 @@ const SIDES = ['up', 'down', 'left', 'right'] as const;
 const MIDDLE: Point = [0, 0];
 
 export function Stick({ stick }: { stick: StickName }) {
-  const { view, info } = useApp();
+  const { view } = useApp();
   const [controls, { on, thumbs }] = useControls();
   const { small, split, least } = KINDS[stick];
-  const acts = sticksOf(info)[stick];
+  const acts = sticksOf()[stick];
   const off = slow(view) !== '' || Object.values(acts).every((id) => controls.blocked(id));
   const grips = acts.left.startsWith('joint:');
   const name = stick === 'lift' && !grips ? 'Arm: height, wrist' : KINDS[stick].name; // an arm without a gripper
