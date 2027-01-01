@@ -7,9 +7,10 @@ import {
   aimAt, type Aim, type Angles, type Around, chain, type Hand, handOf, lead, standing, tipOf,
 } from '../robot/hand.ts'; // prettier-ignore
 import {
-  between, dragged, type Eye, firstEye, inSight, looksOther, type Model, modelOf, nearer, type Part, partAt, seenAt, turned,
+  dragged, type Eye, firstEye, inSight, looksOther, type Model, modelOf, nearer, type Part, partAt, seenAt, turned,
 } from '../robot/model.ts'; // prettier-ignore
 import { angle } from '../robot/moves.ts';
+import { Clock, LAG, Play, READ } from '../robot/play.ts';
 import { inward, outward, type Shape, type Vec } from '../robot/shape.ts';
 import { jointTitle, lower } from '../robot/words.ts';
 import { type Color, type Colors, draw, FRONT, type Paint } from './scene.ts';
@@ -61,7 +62,7 @@ const INSIDE = 30; // pixels that the middle of the handle keeps from every edge
 const AHEAD = 0.03; // meters that the robot's arm is led along the way, so that it goes round what the way goes round
 const TIRED = 6; // milliseconds of a picture that the arm's way may take to work out
 const SEEN = { little: 0.25, enough: 0.4 }; // of the chosen servo: between them nothing changes, so nothing flickers
-const LATE = 0.25; // seconds: a report that took longer is not made up for more slowly than this
+const REST = 1; // seconds after the last report of a movement: then nothing is drawn until the next
 const NEAR = 14; // pixels: a servo this close to a finger is meant
 
 function put<K extends keyof HTMLElementTagNameMap>(into: HTMLElement, tag: K, name: string): HTMLElementTagNameMap[K] {
@@ -97,9 +98,11 @@ export function robot3d(host: HTMLElement, tells: Tells) {
 
   let shows: Shows | undefined;
   let model: Model | undefined;
-  /** the robot as it is drawn: on its way from the report before to the last one, which `shows` has */
+  /** the robot as it is drawn: a moment before the last report, which `shows` has */
   let drawn: State | undefined;
-  let glide: { from: State; began: number; ms: number } | undefined;
+  const play = new Play();
+  const clock = new Clock();
+  let until = 0; // milliseconds of this page: as long is the movement played
   let hand: Hand | undefined;
   let wide = 0; // as many times as high; 0 before it is known
   let first: Eye | undefined;
@@ -197,7 +200,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
       shows.points && over?.servo !== undefined ? model.parts.find((p) => p.servo === over?.servo) : undefined;
     const { why = '' } = led ?? {};
     picture.show({
-      model, eye, colors: shows.colors, through: hidden && !led, bare: small, barred: !!why,
+      model, eye, colors: shows.colors, gone: drawn?.moved, through: hidden && !led, bare: small, barred: !!why,
       paintOf: (part) => (why && !part.servo && bars(info, why, part) ? 'mark' : paintOf(part)),
       outlined: [...new Set([mine, pointed].flatMap((p) => p ?? []))],
       ghost: led ? ghostOf(led.q) : [],
@@ -269,13 +272,9 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   const again = () => {
     frame ||= requestAnimationFrame(() => {
       frame = 0;
-      if (glide) {
-        const part = Math.min(1, (performance.now() - glide.began) / glide.ms);
-        const { from } = glide;
-        if (part === 1) glide = undefined;
-        pose(shows?.state && between(from, shows.state, part));
-      }
-      const more = follow() || glide !== undefined;
+      const plays = performance.now() < until;
+      if (plays && play.last) pose(play.at(clock.go(performance.now() / 1000, play.last.now + LAG)));
+      const more = follow() || plays;
       tellLed();
       const eye = eyeNow();
       if (keeps && eye && !turns.size) {
@@ -424,22 +423,31 @@ export function robot3d(host: HTMLElement, tells: Tells) {
       shows = { ...(shows as Shows), ...change };
       const { info, shape, state } = shows;
       if (shape !== was?.shape || info !== was?.info) hand = handOf(info, shape);
-      // What is drawn stays until something looks different: servos and tilt sensor flutter a little all the time. Then it
-      // goes there in the time that lay between the two reports, so the joints run on and do not jump ten times a second.
-      const now = shape && state ? modelOf(info, shape, state) : undefined;
-      const robot = state !== was?.state || shape !== was?.shape || info !== was?.info;
-      const moved = robot && looksOther(model, now);
-      if (robot) glide = undefined;
-      if (moved) {
-        const before = shape === was?.shape && info === was?.info && model && now ? was.state : undefined;
-        const ms = before && state ? 1000 * Math.min(LATE, state.now - before.now) : 0;
-        if (drawn && ms > 0) glide = { from: drawn, began: performance.now(), ms };
-        else pose(state);
+      const same = shape === was?.shape && info === was?.info;
+      let moved = false;
+      if (!same || state !== was.state) {
+        if (!same || !state) play.forget();
+        const here = performance.now();
+        if (here > until) clock.reset();
+        if (state) {
+          play.add(state);
+          clock.hear(state.now, here / 1000);
+        }
+        // What is drawn stays until something looks different: servos and tilt sensor flutter a little all the time.
+        // Then the movement is played, so the joints run on and do not jump ten times a second.
+        const end = state && play.at(state.now + READ);
+        const now = shape && end ? modelOf(info, shape, end) : undefined;
+        moved = looksOther(model, now);
+        if (moved && same && model && now) until = here + 1000 * REST;
+        else if (moved) {
+          until = 0;
+          pose(end);
+        }
       }
-      if (led && (shows.hand !== '' || !now)) end(led.by);
+      if (led && (shows.hand !== '' || !state)) end(led.by);
       if (!first) fit();
-      const same = (['colors', 'paintOf', 'chosen', 'hand', 'small', 'points'] as const).every((k) => was?.[k] === shows?.[k]); // prettier-ignore
-      if (moved || !same) again();
+      const looks = (['colors', 'paintOf', 'chosen', 'hand', 'small', 'points'] as const).every((k) => was?.[k] === shows?.[k]); // prettier-ignore
+      if (moved || !looks) again();
     },
     /** Radians to the side and up; the eye stops straight above and at the height of the floor. */
     turn: (around: number, above: number) => look((eye) => turned(eye, around, above)),

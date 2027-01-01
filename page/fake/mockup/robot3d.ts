@@ -25,9 +25,10 @@ export interface Options {
   scrolls?: boolean;
   chosen?: string;
   temps?: Record<string, number | null>;
-  /** milliseconds between two reports, as of the real robot; left out: one for every picture of the browser */
+  /** milliseconds between two reports; left out: 100, as of the real robot */
   every?: number;
 }
+type Ways = Partial<Record<string, number>>;
 export interface Events {
   /** under the mouse: the joint, or undefined */
   point: (joint: string | undefined) => void;
@@ -136,6 +137,10 @@ export function robot(host: HTMLElement, options: Options = {}) {
   const recolor = () => view.show({ colors: colorsOf(host) });
   dark.addEventListener('change', recolor);
 
+  /** what shall move, and was asked for before the robot could */
+  let asked: Ways | undefined;
+  let begun = false;
+  const ready = () => line.live.view.inControl && line.live.view.state?.status === 'ready';
   /** Like a robot of the website that somebody has taken control of. */
   let taking = false;
   let said = '';
@@ -147,6 +152,10 @@ export function robot(host: HTMLElement, options: Options = {}) {
       taking = true;
       void line.live.take().then(() => (taking = false));
     }
+    if (!begun && ready()) {
+      begun = true;
+      if (asked) hold(asked);
+    }
     const why = leading ?? (controls.get().limit || (note && note.id !== heard ? note.text : ''));
     if (note) heard = note.id;
     if (why !== said) handlers.limit?.(why);
@@ -154,11 +163,10 @@ export function robot(host: HTMLElement, options: Options = {}) {
     handlers.state?.(Object.fromEntries(info.joints.map((j, i) => [j.name, state.measured[i] ?? 0])));
   }, 100);
   let heard = -1;
-  // the real robot tells ten times a second; here every picture of the browser has its own, so the arm runs smoothly
   let told = -Infinity;
   let fast = requestAnimationFrame(function next() {
     const now = performance.now();
-    if (now - told >= (options.every ?? 0)) {
+    if (now - told >= (options.every ?? 100)) {
       told = now;
       view.show({ state: fake.state() });
     }
@@ -170,6 +178,16 @@ export function robot(host: HTMLElement, options: Options = {}) {
     out: ['arm-out', 'arm-in'], up: ['arm-up', 'arm-down'], turn: ['arm-left', 'arm-right'], tilt: ['arm-tilt-up', 'arm-tilt-down'],
     wrist: ['arm-roll-left', 'arm-roll-right'], forward: ['walk-forward', 'walk-back'], left: ['walk-left', 'walk-right'],
     spin: ['walk-turn-left', 'walk-turn-right'], height: ['body-up', 'body-down'],
+  }; // prettier-ignore
+  const hold = (ways: Ways) => {
+    for (const [name, [more, less]] of Object.entries(WAYS)) {
+      const way = ways[name] ?? 0;
+      for (const [id, on] of [[more, way > 0.3], [less, way < -0.3]] as const) {
+        const held = controls.get().on.includes(id);
+        if (on && !held) controls.press(id, 'mockup');
+        if (!on && held) controls.letGo(id, 'mockup', false);
+      }
+    }
   }; // prettier-ignore
   return {
     /** all 24, in the order of the robot's own list */
@@ -190,21 +208,18 @@ export function robot(host: HTMLElement, options: Options = {}) {
       if (next.arm !== undefined) controls.go(goPose(next.arm));
     },
     /** -1, 0 or 1 for each: out, up, turn (left is 1), tilt, wrist, and forward, left, spin, height. What is not named rests. */
-    move: (ways: Partial<Record<string, number>>) => {
-      for (const [name, [more, less]] of Object.entries(WAYS)) {
-        const way = ways[name] ?? 0;
-        for (const [id, on] of [[more, way > 0.3], [less, way < -0.3]] as const) {
-          const held = controls.get().on.includes(id);
-          if (on && !held) controls.press(id, 'mockup');
-          if (!on && held) controls.letGo(id, 'mockup', false);
-        }
-      } // prettier-ignore
+    move: (ways: Ways) => {
+      if (begun) hold(ways);
+      else asked = ways;
     },
     /** the mockup has control of its robot, which takes a moment after the start */
-    ready: () => line.live.view.inControl && line.live.view.state?.status === 'ready',
+    ready,
     gripper: (opens: boolean) => controls.go(opens ? 'grip-open' : 'grip-close'),
     /** everything that moves stops at once */
-    halt: () => controls.letGoAll(),
+    halt: () => {
+      asked = undefined;
+      controls.letGoAll();
+    },
     view: (what: 'first' | 'above' | 'side' | 'left' | 'right' | 'in' | 'out') => {
       const turn = Math.PI / 6;
       if (what === 'first') view.reset();

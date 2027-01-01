@@ -522,8 +522,7 @@ test('opens and closes the gripper from its row of the table', async ({ page, op
     [wide, 100],
     [(closed + wide) / 2, 50],
   ] as const) {
-    robot.measured[robot.index('gripper')] = angle;
-    robot.commanded[robot.index('gripper')] = angle;
+    robot.put({ gripper: angle });
     await expect(page.getByRole('row', { name: 'Gripper' })).toContainText(`${percent}% open`);
   }
   for (const [name, way] of [
