@@ -697,6 +697,12 @@ def _care_routes(app: FastAPI, web: Web) -> None:
         """Joins a Wi-Fi, with all motors off. Answered when the robot is in it, or not: up to a minute."""
         await first_setup.join(web.network_socket, await _body(request, bodies.JoinWifi))
 
+    @app.post(f"{API}/wifi/forget", status_code=204, openapi_extra=_takes(bodies.ForgetWifi))
+    async def forget_wifi(_: Page, request: Request) -> None:
+        """Takes a known Wi-Fi away. `wifi_in_use` and `wifi_last` say what follows, and nothing has changed: ask the
+        person, then send the same again with that code in `confirmed`."""
+        await first_setup.forget(web.network_socket, await _body(request, bodies.ForgetWifi))
+
     @app.get(f"{API}/self-check", response_model=bodies.SelfCheck)
     async def get_self_check(_: Page) -> Response:
         """The self-check of the servos: how it goes on for each, or its last result. While it runs, ask once a second:
@@ -892,6 +898,7 @@ def _openapi(app: FastAPI) -> dict[str, Any]:
         bodies.SetUp,
         bodies.SetupInfo,  # only on the robot's own Wi-Fi, so it has no address here
         bodies.JoinWifi,
+        bodies.ForgetWifi,
     ]
     models = [(model, "validation") for model in (*taken, bodies.InstallUpdate)]
     _, more = models_json_schema(cast("Any", models), ref_template="#/components/schemas/{model}")

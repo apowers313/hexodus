@@ -49,7 +49,7 @@ def main() -> None:
     sock.bind(str(path))
     sock.settimeout(0.05)
     clients: set[str] = set()
-    state, given, told = "SCANNING", {}, 0
+    state, given, told, joined = "SCANNING", {}, 0, ""
 
     def tell(event: str) -> None:
         for client in clients:
@@ -63,7 +63,8 @@ def main() -> None:
         told = len(events)
         if points is not None and state != "COMPLETED" and clients:
             event = join(points)
-            state = "COMPLETED" if "CONNECTED" in event else state
+            if "CONNECTED" in event:
+                state, joined = "COMPLETED", next(name for name in seen() if name in points)
             tell(event)
         try:
             data, client = sock.recvfrom(4096)
@@ -79,6 +80,15 @@ def main() -> None:
             answer = "PONG\n"
         elif command == "STATUS":
             answer = f"wpa_state={state}\naddress=02:00:00:00:00:02\n"
+            if state == "COMPLETED":
+                answer += f"ssid={joined}\n"
+        elif command == "LIST_NETWORKS":
+            rows = [f"{number}\t{name}\tany\t\n" for number, name in enumerate(points or {})]
+            answer = "network id / ssid / bssid / flags\n" + "".join(rows)
+        elif command.startswith("REMOVE_NETWORK "):
+            assert points is not None
+            del points[list(points)[int(command.split()[1])]]
+            (AIR / "knows.json").write_text(json.dumps(list(points)))
         elif command == "SCAN_RESULTS":
             answer = "bssid / frequency / signal level / flags / ssid\n" + "".join(
                 f"02:00:00:00:00:0{i}\t{n.get('frequency', 2412)}\t{n.get('signal', -50 - i)}"

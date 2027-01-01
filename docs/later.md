@@ -25,7 +25,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 - On the robot, for what an emulated computer [cannot show](../ARCHITECTURE.md#171-cutting-the-power): switch it off in the middle of a start, while it writes a new system, and during a trial. Above all, whether the old kernel in the built-in memory still opens the first partition when the power went while a note was written there. And see how long a full check of the card takes. The starter allows 180 s.
 - Measure whether falls from standing harm gears or arm.
-- Signing out on a card that takes no more writes is answered as done. After the next start that browser counts as signed in again, for whoever has copied its cookie. Say so on the page, as a new password does.
+- Signing out on a card that takes no more writes: the robot now says that after its next start that browser counts as signed in again. The page does not show it yet: **Sign out** has to wait for the answer of `POST logout` and show its message.
 - A loss of servo power below about 10 ms, or one of a few servos only while they move, can pass the guard unnoticed. If servos let go in so short a time, they are sent back to their last targets: by up to about 0.2 rad in the simulator. Find out on the stand whether a real servo lets go that fast, and whether motion data stops and returns together with the power of the servos.
 
 ## To measure on the robot
@@ -59,7 +59,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## Networks
 
-- Take a known Wi-Fi away, on the page and with the setup file. Today a Wi-Fi is only ever added, and with two in reach nobody can say which one the robot takes. In the first setup the robot keeps its Wi-Fi at once, also one in which the owner cannot reach it; then only a cable helps.
+- Take a known Wi-Fi away on the page. The robot can do it: `GET wifi` lists them as `known`, and `POST wifi/forget` takes one away ([ARCHITECTURE.md](../ARCHITECTURE.md) 13.4).
 
 ## Building and publishing at GitHub
 

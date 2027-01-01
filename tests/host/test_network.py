@@ -79,8 +79,7 @@ class Robot:
         shutil.rmtree(self.computer.root / "run/netplan", ignore_errors=True)
         setup.finish_saving(self.place)
         network.begin(self.place)
-        if setup.networks(self.place):
-            setup.run("systemctl", "restart", "netplan-wpa-wlan0.service")
+        setup.run("systemctl", "restart" if setup.networks(self.place) else "stop", "netplan-wpa-wlan0.service")
         self.run()
 
     def run(self) -> None:
@@ -320,16 +319,56 @@ def test_a_wpa_supplicant_that_dies_is_started_again(robot: Robot) -> None:
     until(lambda: robot.service and robot.service.program not in (None, first) and robot.told.own_wifi == "open")
 
 
-def test_set_up_over_the_own_wifi(robot: Robot) -> None:
+def test_set_up_over_the_own_wifi(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:
     robot.on()
     until(lambda: robot.told.own_wifi == "open")
     assert robot.ask(t="networks")["networks"][0]["name"] == "home"
     assert robot.ask(t="set_up", password=PASSWORD)["error"] == "not_allowed"  # only both together
     robot.ask(t="set_up", password=PASSWORD, network="home", wifi_password=WIFI)
     until(lambda: robot.settled)
-    assert robot.password() and setup.networks(robot.place) == {"home": {"password": WIFI, "hidden": True}}
+    assert robot.password() and robot.told == Told(to_keep="wlan0") and robot.address == "192.0.2.7"
+    assert not setup.networks(robot.place), "the owner may not reach the robot there"
+    signed_in(robot)
+    monkeypatch.setattr(network, "IDLE", HANG)
+    robot.off()
+    robot.run()
+    assert robot.ask(t="keep")["ok"]
+    assert setup.networks(robot.place) == {"home": {"password": WIFI, "hidden": True}}
     assert robot.told == Told()
     assert not (robot.computer.root / "run/netplan/60-rospider-wifi.yaml").exists()
+    robot.off()
+    robot.on()
+    until(lambda: robot.address == "192.0.2.7")
+    assert robot.password()
+
+
+def signed_in(robot: Robot) -> None:
+    """What `web` writes when somebody has signed in."""
+    (robot.place.secrets / "web/sessions.json").write_text("{}")
+
+
+@pytest.mark.parametrize("by_cable", [False, True])
+def test_a_first_wifi_in_which_nobody_reached_the_robot_is_gone_after_a_start(robot: Robot, by_cable: bool) -> None:
+    """Then it is a new robot again and opens its own Wi-Fi, unless its owner has signed in all the same: by cable, or
+    with a release that does not say `keep`."""
+    robot.on()
+    until(lambda: robot.told.own_wifi == "open")
+    first = robot.told
+    robot.ask(t="set_up", password=PASSWORD, network="home", wifi_password=WIFI)
+    until(lambda: robot.settled)
+    if by_cable:
+        signed_in(robot)
+    robot.off()
+    robot.on()
+    assert bool(robot.password()) == by_cable
+    assert setup.networks(robot.place).keys() == ({"home"} if by_cable else set()), "by cable he can take it away"
+    if not by_cable:
+        told = until(lambda: robot.told.own_wifi == "open" and robot.told)
+        assert told.code and told.code != first.code
+    assert not (robot.place.host_var / "first-wifi.json").exists()
+    robot.off()
+    robot.on()
+    assert bool(robot.password()) == by_cable
 
 
 @pytest.mark.parametrize(
@@ -477,6 +516,67 @@ def test_an_older_release_joins_for_good(at_home: Robot) -> None:
     """It asks with `join` and never says that a page came."""
     assert at_home.ask(t="join", network="guests", wifi_password="guests only")["ok"]
     assert setup.networks(at_home.place).keys() == {"home", "guests"} and not at_home.told.to_keep
+
+
+# ---------------------------------------------------------------- taking a known Wi-Fi away
+
+
+@pytest.fixture
+def at_two(at_home: Robot) -> Robot:
+    """It knows two and is in `home`."""
+    at_home.off()
+    setup.save(at_home.place, "", setup.Wifi("guests", "guests only", ""))
+    at_home.on()
+    until(lambda: at_home.address == "192.0.2.7")
+    return at_home
+
+
+def forget(robot: Robot, name: str, confirmed: str = "") -> dict[str, Any]:
+    return robot.ask(t="forget", network=name, confirmed=confirmed)
+
+
+def test_a_known_wifi_that_is_not_in_use_is_taken_away(at_two: Robot) -> None:
+    robot = at_two
+    known = [{"name": "home", "in_use": True}, {"name": "guests", "in_use": False}]
+    assert robot.ask(t="networks")["known"] == known
+    assert forget(robot, "nowhere")["error"] == "not_found"
+    begun = len(robot.computer.calls())
+    assert forget(robot, "guests") == {"t": "result", "ok": True}
+    assert setup.networks(robot.place).keys() == {"home"} and robot.address == "192.0.2.7"
+    until((robot.air / "knows.json").exists)
+    assert json.loads((robot.air / "knows.json").read_text()) == ["home"]
+    assert not any("restart" in call for call in robot.computer.calls()[begun:])
+    assert robot.ask(t="networks")["known"] == known[:1]
+
+
+def test_the_wifi_in_use_goes_only_when_somebody_knows_what_follows(at_two: Robot) -> None:
+    robot = at_two
+    assert forget(robot, "home")["error"] == "wifi_in_use"
+    assert forget(robot, "home", "wifi_last")["error"] == "wifi_in_use"
+    assert setup.networks(robot.place).keys() == {"home", "guests"} and robot.address == "192.0.2.7"
+    assert forget(robot, "home", "wifi_in_use")["ok"]
+    until(lambda: robot.address == "198.51.100.5")
+    assert setup.networks(robot.place).keys() == {"guests"}
+    assert forget(robot, "guests", "wifi_in_use")["error"] == "wifi_last", "more follows than was confirmed"
+    assert forget(robot, "guests", "wifi_last")["ok"]
+    until(lambda: not robot.address)
+    assert not setup.networks(robot.place) and not setup.netplan_file(robot.place).exists()
+    robot.off()
+    robot.on()
+    assert not robot.address and robot.told == Told()
+
+
+def test_the_wifi_in_use_stays_while_a_motor_is_on(at_two: Robot) -> None:
+    guard(at_two, {"ok": False, "error": "motors_on"})
+    assert forget(at_two, "home", "wifi_in_use")["error"] == "motors_on"
+    assert setup.networks(at_two.place).keys() == {"home", "guests"}
+    assert forget(at_two, "guests")["ok"]
+
+
+def test_a_new_robot_takes_nothing_away_for_the_web_program(robot: Robot) -> None:
+    (robot.air / "cable").touch()
+    robot.on()
+    assert forget(robot, "home")["error"] == "not_allowed"
 
 
 # ---------------------------------------------------------------- power cuts

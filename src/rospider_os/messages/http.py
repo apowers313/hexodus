@@ -21,7 +21,7 @@ from rospider_os.messages.common import (
     Vector,
     Version,
 )
-from rospider_os.messages.network import Failure, Password, WifiName, WifiNetwork
+from rospider_os.messages.network import Failure, KnownWifi, Password, WifiName, WifiNetwork
 
 Range = tuple[float, float]
 MEDIA_NAME = r"^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.webm)$"
@@ -91,6 +91,14 @@ class WifiList(Message):
     # true: a Wi-Fi that is joined now is kept once a signed-in page came through it. Until then a start of the robot
     # brings back the earlier one. Left out: it is kept at once
     kept_when_opened: Maybe[bool] = None
+    known: Maybe[list[KnownWifi]] = None  # those the robot joins by itself. Left out: none can be taken away
+
+
+class ForgetWifi(Request):
+    """POST wifi/forget."""
+
+    network: WifiName
+    confirmed: Maybe[Literal["wifi_in_use", "wifi_last"]] = None  # the refusal whose text the person has accepted
 
 
 class JoinWifi(Request):

@@ -46,6 +46,8 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `wifi_not_found` | 409 | The robot could not join: it does not find that Wi-Fi. Check its name. |
 | `wifi_no_address` | 409 | The robot joined that Wi-Fi, but got no address from it. |
 | `wifi_failed` | 409 | The robot could not join that Wi-Fi. Check its password. |
+| `wifi_in_use` | 409 | The robot is in this Wi-Fi now. Without it the robot joins another one it knows, if that is in reach. If not, you reach it with a network cable only. |
+| `wifi_last` | 409 | This is the only Wi-Fi the robot knows. Without it you reach the robot with a network cable only. |
 | `no_internet` | 502 | The release page could not be reached. |
 | `not_newer` | 409 | This robot already had that release or a newer one. |
 | `needs_host` | 409 | This release needs a newer host system. Run the host script first. |

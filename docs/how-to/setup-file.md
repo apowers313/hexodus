@@ -113,6 +113,18 @@ It then has an icon and a window of its own, and says so when the robot is switc
 
 Your computer shows no drive `ROBOT-SETUP`? On cards written before 2026-12-31 Windows and some Linux desktops hide it. Use another computer, or [SSH](#open-the-file). All browsers are then signed out.
 
+## Take a Wi-Fi away
+
+The robot keeps every Wi-Fi it has joined, and with two in reach nobody can say which one it takes. Under `[wifi]` write the names of those that shall go, and start the robot again:
+
+```toml
+format = 1
+[wifi]
+forget = ['Old one', 'Guests']
+```
+
+`result.txt` tells what became of each. The line may stay: a Wi-Fi that you join again later is kept. If no Wi-Fi is left, only a network cable reaches the robot. It does that only when the next line says `only_cable = true`; otherwise it refuses the file.
+
 ## Lost laptop
 
 1. Take the key of that laptop out of `ssh_keys`. If an assistant ran on it, also out of `assistant_key`.

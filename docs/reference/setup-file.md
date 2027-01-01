@@ -22,4 +22,5 @@ sign_in_password = ''    # at least 15 characters. Empty: chosen in the browser
 network = ''             # exactly as your computer lists it
 password = ''
 country = ''             # such as 'US'. Empty is fine at home
+# forget = ['Old one']   # known Wi-Fis that the robot shall no longer join
 ```

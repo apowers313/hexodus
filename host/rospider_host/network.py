@@ -5,11 +5,9 @@ over network.sock. `web` has no rights: this is the narrow door through which it
 what the setup file could hold goes through, checked by the same code (setupfile.understand). What the web program needs
 to know stands in /run/rospider/network.json, which only its account can read, because the codes are in it.
 
-The home Wi-Fi is tried from memory: a file in /run/netplan takes the place of the one in /etc/netplan. In the first
-setup, only when the robot has joined is anything written to the card, password and Wi-Fi in one step, so a power cut
-leaves the old state or the new one. A Wi-Fi that is joined later stays in memory until `web` says that a signed-in page
-came through it: a robot can be in a network and still out of its owner's reach. Until then a start brings back the
-earlier one.
+A Wi-Fi is tried from memory: a file in /run/netplan takes the place of the one in /etc/netplan. There it stays until
+`web` says that a signed-in page came through it: a robot can be in a network and still out of its owner's reach. Until
+then a start brings back the earlier one, and a robot in its first setup is new again (setup.settle_first).
 """
 
 import contextlib
@@ -23,7 +21,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, cast
@@ -100,6 +98,7 @@ REQUESTS: dict[str, set[str]] = {
     "join": {"t", "network", "wifi_password"},  # by a release that does not know `try`: stored at once
     "try": {"t", "network", "wifi_password"},
     "keep": {"t"},
+    "forget": {"t", "network", "confirmed"},
 }
 
 
@@ -153,6 +152,7 @@ def new_code(groups: int) -> str:
 
 def begin(place: Place) -> None:
     """At every start. New codes, but only for a robot that has a page and no password."""
+    setup.settle_first(place)
     told = Told()
     if read_json(place.host_var / "setup.json").get("page") and not setup.has_password(place):
         told = Told(new_code(2), new_code(3), time.monotonic() + OPEN_FOR)
@@ -218,24 +218,27 @@ class Supplicant:
         return understand_scan(self.ask("SCAN_RESULTS"))
 
 
-def understand_scan(text: str) -> list[dict[str, Any]]:
-    """The strongest first, each name once. `kind`: password, open, user_name or other."""
+def plain_name(text: str) -> str:
+    """The name of a network as wpa_supplicant writes it. Empty: netplan could not name it either."""
 
     def plain(part: re.Match[bytes]) -> bytes:
         sign = part[1]
         known = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"e": b"\x1b"}
         return bytes([int(sign[1:], 16)]) if len(sign) == 3 else known.get(sign, sign)
 
+    with contextlib.suppress(UnicodeDecodeError):
+        return re.sub(rb"\\(x[0-9a-fA-F]{2}|.)", plain, text.encode("latin-1")).decode()
+    return ""
+
+
+def understand_scan(text: str) -> list[dict[str, Any]]:
+    """The strongest first, each name once. `kind`: password, open, user_name or other."""
     found: dict[str, dict[str, Any]] = {}
     for line in text.splitlines():
         words = line.split("\t")
         if len(words) != 5 or not re.fullmatch(r"-?\d+", words[2]):
             continue
-        raw = re.sub(rb"\\(x[0-9a-fA-F]{2}|.)", plain, words[4].encode("latin-1"))
-        try:
-            name = raw.decode()
-        except UnicodeDecodeError:
-            continue  # netplan could not name it either
+        name = plain_name(words[4])
         flags, signal, channel = words[3], int(words[2]), int(words[1])
         if not name or not name.isprintable() or (name in found and found[name]["signal"] >= signal):
             continue
@@ -582,11 +585,16 @@ class Network:
             request = understand(read_line(sock))
             match request["t"]:
                 case "networks":
+                    in_use = self.in_use()
+                    known = [{"name": name, "in_use": name == in_use} for name in setup.networks(self.place)]
                     found = {"card": self.has_card(), "networks": self.around(), "kept_when_opened": True}
+                    found["known"] = known
                     say({"t": "networks", "ok": True} | found)
                 case "join" | "try":
                     self.join_later(request)
                     say({"t": "result", "ok": True})
+                case "forget":
+                    self.forget_wifi(request, lambda: say({"t": "result", "ok": True}))
                 case "keep":
                     self.keep()
                     say({"t": "result", "ok": True})
@@ -645,9 +653,10 @@ class Network:
         self.set(own_wifi="joining", failed="", network=wifi.network)
         why = self.join(wifi)
         if not why:
-            self.store(wifi, hashed)
+            setup.save_first(self.place, hashed, wifi)
             self.told = replace(self.told, failed="", network="")
             self.forget()
+            self.set(to_keep=self.interface)
             self.turn_away()
         else:
             self.turn_away()  # before anybody can see the robot's own Wi-Fi again
@@ -685,7 +694,55 @@ class Network:
             points = read_json(self.trial_file)["network"]["wifis"][self.interface]["access-points"]
             ((name, point),) = points.items()
             self.store(Wifi(name, point["password"], ""))
+            remove(setup.first_wifi(self.place))
             self.set(to_keep="")
+
+    def in_use(self) -> str:
+        """The name of the Wi-Fi the robot is in."""
+        with contextlib.suppress(OSError), contextlib.closing(self.home_supplicant()) as supplicant:
+            lines = (line.partition("=") for line in supplicant.ask("STATUS").splitlines())
+            said = {name: value for name, _, value in lines}
+            if said.get("wpa_state") == "COMPLETED":
+                return plain_name(said.get("ssid", ""))
+        return ""
+
+    def forget_wifi(self, request: dict[str, str], done: Callable[[], None]) -> None:
+        """Takes a known Wi-Fi away. One whose loss can cut the robot off only when that was `confirmed`."""
+        name, known = request["network"], setup.networks(self.place).keys()
+        if not setup.has_password(self.place):
+            raise Failed("not_allowed")
+        if name not in known:
+            raise Failed("not_found", "The robot does not know that Wi-Fi.")
+        in_use = name == self.in_use()
+        follows = "wifi_last" if len(known) == 1 else "wifi_in_use" if in_use else ""
+        if follows and request["confirmed"] != follows:
+            raise Failed(follows)
+        lock = trial.lock(self.place) if in_use else None  # as when it joins another
+        try:
+            setup.wifi(self.place, None, {name})
+            done()
+            if in_use:
+                time.sleep(LINGER)  # the page that asked is in this Wi-Fi too
+                self.stop_home()
+                run("networkctl", "reload")
+                if len(known) > 1:
+                    self.start_home()
+            else:
+                self.drop(name)
+        finally:
+            if lock:
+                lock.close()
+
+    def drop(self, name: str) -> None:
+        """Out of the memory of the running wpa_supplicant. The robot stays in its Wi-Fi."""
+        with contextlib.suppress(OSError), contextlib.closing(self.home_supplicant()) as supplicant:
+            for line in reversed(supplicant.ask("LIST_NETWORKS").splitlines()[1:]):
+                number, ssid = line.split("\t")[:2]
+                if plain_name(ssid) == name:
+                    supplicant.order(f"REMOVE_NETWORK {number}")
+
+    def home_supplicant(self) -> Supplicant:
+        return Supplicant(self.place, control(self.place) / self.interface)
 
     def around(self) -> list[dict[str, Any]]:
         if self.supplicant or not self.has_card():
@@ -700,7 +757,7 @@ class Network:
         program = None
         try:
             try:
-                supplicant = Supplicant(self.place, control(self.place) / self.interface)
+                supplicant = self.home_supplicant()
             except OSError:
                 folder = self.place.host_run / "wifi"
                 (folder / self.interface).unlink(missing_ok=True)
@@ -744,7 +801,7 @@ def understand(line: bytes) -> dict[str, str]:
         json.dumps(found, ensure_ascii=False).encode()  # half of a sign of two parts
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         right, found = False, {}
-    if not right or found["t"] not in ("networks", "set_up", "join", "try", "keep"):
+    if not right or found["t"] == "set_up_with_wifi":  # a name of this table only
         raise Failed("bad_message")
     return cast(dict[str, str], found)
 
