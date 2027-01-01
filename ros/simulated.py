@@ -3,9 +3,10 @@ more against one that lacks limb, gripper and camera.
 
 tools/dev python ros/simulated.py [ARGUMENTS OF PYTEST]
 
-The simulator runs here and ROS in the sandbox; the sockets in /dev/shm are visible to both.
+The simulator runs here and ROS in the sandbox; the folder in /dev/shm with the sockets is visible to both.
 """
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -32,7 +33,7 @@ def test(robot: Simulation, file: str, *settings: str) -> int:
         robot.wait()
         enter = [str(paths.TREE / "tools/sandbox/enter"), "unshare", "--net", "env", f"HEXODUS_RUN={robot.run}"]
         command = [*enter, *settings, "bash", "-c", INSIDE, "bash", f"test/{file}", *sys.argv[1:]]
-        return subprocess.run(command, check=False).returncode
+        return subprocess.run(command, check=False, env=os.environ | {"SHARED": str(robot.run)}).returncode
 
 
 def main() -> int:
