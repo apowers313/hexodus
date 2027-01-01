@@ -1,62 +1,57 @@
+// The colors themselves are tried in heat.test.ts; here what the tables and texts make of them.
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { colorOf, inkOf, Temp, temps } from '../src/ui/temp.tsx';
+import { FakeRobot } from '../fake/robot.ts';
+import { heatOf } from '../src/robot/heat.ts';
+import type { App } from '../src/ui/app.ts';
+import { heatsOf } from '../src/ui/heat.tsx';
+import { colorOf, inkOf, Temp, TempCell, temps, TempScale } from '../src/ui/temp.tsx';
+import { ROSPIDER } from './line.ts';
 
-type Rgb = [number, number, number];
-type Matrix = [Rgb, Rgb, Rgb];
-const read = (color: string) => color.match(/\d+/g)?.map(Number) as Rgb;
-const linear = (rgb: Rgb) =>
-  rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as Rgb;
-const dot = (a: Rgb, b: Rgb) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const light = (rgb: Rgb) => dot([0.2126, 0.7152, 0.0722], linear(rgb));
-const contrast = (a: Rgb, b: Rgb) => {
-  const [x, y] = [light(a), light(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-};
-/** Machado, Oliveira and Fernandes 2009, severity 1.0, on linear RGB. */
-const EYES: Record<string, Matrix> = {
-  all: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-  'not red': [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
-  'not green': [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
-  'not blue': [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
-}; // prettier-ignore
-const lab = (rgb: Rgb, eye: Matrix): Rgb => {
-  const seen = eye.map((row) => Math.min(1, Math.max(0, dot(row, linear(rgb))))) as Rgb;
-  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-  const x = f(dot([0.4124, 0.3576, 0.1805], seen) / 0.95047);
-  const y = f(dot([0.2126, 0.7152, 0.0722], seen));
-  const z = f(dot([0.0193, 0.1192, 0.9505], seen) / 1.08883);
-  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
-};
-const degrees = Array.from({ length: 61 }, (_, i) => 20 + i);
+const light = (color: string) =>
+  (color.match(/\d+/g) ?? [])
+    .map(Number)
+    .map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0);
 
-it('has its five colors at fixed degrees, and beyond the ends those of the ends', () => {
-  expect([20, 35, 50, 65, 80].map(colorOf)).toEqual([
-    'rgb(44 95 168)', 'rgb(138 180 214)', 'rgb(232 232 228)', 'rgb(238 160 128)', 'rgb(201 32 31)',
+it.each([80, 65, 102])('is blue at half of %s C, purple between and red at it', (limit) => {
+  expect([0, limit / 2, (limit * 3) / 4, limit, 2 * limit].map((heat) => colorOf(heat, limit))).toEqual([
+    'rgb(90 110 255)', 'rgb(90 110 255)', 'rgb(185 100 170)', 'rgb(235 65 50)', 'rgb(235 65 50)',
   ]); // prettier-ignore
-  expect([colorOf(-5), colorOf(120)]).toEqual([colorOf(20), colorOf(80)]);
 });
 it('lets its number be read at every degree', () => {
-  expect(contrast([255, 255, 255], [0, 0, 0])).toBeCloseTo(21, 9);
-  for (const c of degrees)
-    expect(contrast(read(colorOf(c)), inkOf(c) === '#000' ? [0, 0, 0] : [255, 255, 255]), `${c} C`).toBeGreaterThan(
-      4.6,
-    );
+  for (const limit of [80, 65, 102])
+    for (let heat = 20; heat <= limit + 5; heat++) {
+      const [a, b] = [light(colorOf(heat, limit)) + 0.05, (inkOf(heat, limit) === '#000' ? 0 : 1) + 0.05];
+      expect(Math.max(a, b) / Math.min(a, b), `${heat} of ${limit} C`).toBeGreaterThan(4.5);
+    }
 });
-it.each(Object.entries(EYES))('keeps cold, middle and hot apart for eyes that see %s', (_, eye) => {
-  const apart = (a: number, b: number) => {
-    const [p, q] = [lab(read(colorOf(a)), eye), lab(read(colorOf(b)), eye)];
-    return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
-  };
-  for (const [a, b] of [[20, 80], [20, 50], [50, 80]] as const) expect(apart(a, b)).toBeGreaterThan(40); // prettier-ignore
-  for (const c of degrees.filter((d) => d <= 65)) expect(apart(c, c + 15), `${c} C`).toBeGreaterThan(12);
+it('gives one servo one color, in the drawings, the tables and the robot in 3D', () => {
+  const robot = new FakeRobot(ROSPIDER);
+  robot.heat('limb_elbow', 56);
+  robot.heat('lf_lower', 56);
+  const app = { info: robot.info, state: robot.state(), view: { link: 'on', stop: '', state: robot.state() } } as unknown as App; // prettier-ignore
+  const looks = heatsOf(app);
+  for (const [name, limit] of [['limb_elbow', 65], ['lf_lower', 80]] as const) {
+    const color = `rgb(${heatOf(56, limit).join(' ')})`;
+    expect(looks.get(name)?.color).toBe(color);
+    expect(renderToStaticMarkup(createElement(TempCell, { heat: 56, limit }))).toContain(`background:${color}`);
+  }
+  expect(renderToStaticMarkup(createElement(TempCell, { heat: undefined }))).toBe('<td class="tc none">?</td>');
+}); // prettier-ignore
+it('names the marks of its scale, each where it is', () => {
+  const scale = (limits: [number, number]) => renderToStaticMarkup(createElement(TempScale, { of: 'Legs', limits }));
+  expect(scale([70, 80])).toContain('<span style="left:75%">Stops 70</span><span>Max 80 C</span>');
+  expect(scale([98, 102])).toContain('<span>Stops 98</span><span>Max 102 C</span>'); // too close for that: side by side
 });
 it('finds every temperature in a sentence, and nothing else', () => {
   const found = (text: string) => {
-    const parts = temps(text) as (string | { type: unknown; props: { heat: number } })[];
-    return parts.flatMap((p) => (typeof p === 'object' && p.type === Temp ? [p.props.heat] : []));
+    const parts = temps(text, 65) as (string | { type: unknown; props: { heat: number; limit: number } })[];
+    return parts.flatMap((p) => (typeof p === 'object' && p.type === Temp ? [[p.props.heat, p.props.limit]] : []));
   };
-  expect(found('Left front knee is warm (71 C). Let it cool.')).toEqual([71]);
-  expect(found('cpu 61 C, gpu 58 C')).toEqual([61, 58]);
-  expect(found('-4 C at the start, 1.5 GB, 3 Cores, 12 V, within 10 degrees')).toEqual([-4]);
+  expect(found('Elbow is warm (61 C). Let it cool.')).toEqual([[61, 65]]);
+  expect(found('cpu 61 C, gpu 58 C')).toEqual([[61, 65], [58, 65]]);
+  expect(found('-4 C at the start, 1.5 GB, 3 Cores, 12 V, within 10 degrees')).toEqual([[-4, 65]]);
   expect(temps('Standing')).toEqual(['Standing']);
-});
+}); // prettier-ignore

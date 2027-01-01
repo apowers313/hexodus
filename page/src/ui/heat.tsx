@@ -4,7 +4,7 @@ import { type App, useApp } from './app.ts';
 import { BodyPicture, LimbRow, type Look } from './body.tsx';
 import { Mark } from './buttons.tsx';
 import { bodyUnknown } from '../robot/words.ts';
-import { colorOf, Temp, TempScale } from './temp.tsx';
+import { colorOf, TempScale } from './temp.tsx';
 import { HEALTH_PERIOD } from './values.tsx';
 
 /** By the name of the joint; a value that is not fresh is none. */
@@ -18,7 +18,7 @@ export function heatsOf({ info, state, view }: Pick<App, 'info' | 'state' | 'vie
       const [warn, stop] = joint.temperature ?? [Infinity, Infinity];
       const level = heat >= stop ? 'warning' : heat >= warn ? 'caution' : undefined;
       const text = String(Math.round(heat));
-      return [joint.name, { color: colorOf(heat), text, spoken: `${text} C`, level }];
+      return [joint.name, { color: colorOf(heat, joint.temperature?.[1]), text, spoken: `${text} C`, level }];
     }),
   );
 }
@@ -40,22 +40,18 @@ function groups({ info }: App): { limits: readonly [number, number]; who: string
     return { limits, who: all ? 'All servos' : [...(legs ? ['Legs'] : []), ...others.map((j) => j.title)].join(', ') };
   });
 }
-function Legend() {
-  const app = useApp();
-  const list = groups(app);
-  return (
-    <div className="heatlegend">
-      <TempScale marks={[...new Set(list.flatMap((g) => g.limits))]} />
-      {list.map(({ limits: [warn, stop], who }) => (
-        <p key={who}>
-          <b>{who}:</b> <Mark level="caution" word={false} /> from <Temp heat={warn} /> the robot does not walk,{' '}
-          <Mark level="warning" word={false} /> from <Temp heat={stop} /> the robot rests until it has cooled
-        </p>
-      ))}
-      <p className="soft">"?" means no fresh value.</p>
-    </div>
-  );
-}
+/** One scale for each kind of servo. */
+const Legend = () => (
+  <div className="heatlegend">
+    {groups(useApp()).map(({ limits, who }) => (
+      <TempScale key={who} of={who} limits={limits} />
+    ))}
+    <p>
+      <Mark level="caution" word={false} /> Over first limit <Mark level="warning" word={false} /> Over max
+    </p>
+    <p className="soft">? = no reading</p>
+  </div>
+);
 
 export function Temperatures() {
   const app = useApp();

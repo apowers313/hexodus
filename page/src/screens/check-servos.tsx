@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { SelfCheck } from '../contract/http.ts';
 import { api, Refused } from '../robot/api.ts';
-import { busyMoving, upper } from '../robot/words.ts';
+import { busyMoving, jointOf, upper } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
 import { Button, Hold } from '../ui/buttons.tsx';
 import { Result } from '../ui/table.tsx';
@@ -44,7 +44,7 @@ function Servos({ servos }: { servos: Servo[] }) {
                       {short(s, of)}
                     </span>
                     <Result word={WORDS[s.result]} />
-                    {s.result === 'attention' && <p>{temps(s.text)}</p>}
+                    {s.result === 'attention' && <p>{temps(s.text, jointOf(info, s.joint)?.temperature?.[1])}</p>}
                   </li>
                 ))}
               </ul>

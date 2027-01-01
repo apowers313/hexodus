@@ -109,7 +109,7 @@ export class History {
     this.active = now.map((fault) => {
       const old = before.find((f) => f.key === fault.key);
       if (old) return { ...fault, since: old.since, times: old.times };
-      this.add({ at, text: fault.title, kind: 'fault', from: 'Robot', more: fault.more });
+      this.add({ at, text: fault.title, kind: 'fault', from: 'Robot', more: fault.more, limit: fault.limit });
       return { ...fault, since: at, times: 1 + this.ended.filter((f) => f.key === fault.key).length };
     });
     for (const old of before)

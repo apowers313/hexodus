@@ -50,7 +50,7 @@ export function deckOf({ w, h, width, room, finger, keys, arm }: Room): Deck {
     // the small pair gives way where the picture would lose more than three eighths of its height; a line of warning does
     // not count, so that the pair does not come and go while somebody drives
     const rows = 2 * GAP + 50 + (finger ? 44 : 32);
-    const line = Math.min(44, Math.max(0, h - 64 - room));
+    const line = Math.min(44, Math.max(0, h - 48 - room));
     const picture = room + line - rows - both;
     return {
       layout: 'upright',

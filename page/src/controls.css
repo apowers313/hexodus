@@ -738,6 +738,13 @@ kbd svg {
 .limbtable .mv {
   width: 72px;
 }
+@media (max-width: 1060px) {
+  .drive .ctl,
+  .drive .strip {
+    padding-inline: 8px;
+    gap: 8px;
+  }
+}
 @media (max-width: 1150px) {
   .limbtable .mv {
     width: 58px;

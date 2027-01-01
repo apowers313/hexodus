@@ -1,6 +1,6 @@
 // Live pictures and scans: they come back by themselves. What the robot keeps of them is in media.spec.ts.
 import { readFile } from 'node:fs/promises';
-import { expect, hide, test } from './setup.ts';
+import { expect, hide, test, goTo } from './setup.ts';
 
 const video = 'Live video from the robot';
 
@@ -63,9 +63,9 @@ test('a lidar that sends nothing is a fault as long as it lasts', async ({ page,
   await expect(page.getByText('0.41 m ahead left')).toBeVisible();
   server.robot.stalled.set('scan', server.robot.now);
   await expect(page.locator('.bar .fl')).toBeVisible();
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Faults').click();
+  await goTo(page, 'Logs');
   await expect(page.locator('.lines')).toContainText("Lidar isn't sending data"); // also where nobody draws it
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Home').click();
+  await goTo(page, 'Home');
   await expect(page.locator('.bar .fl')).toBeVisible();
   server.robot.stalled.delete('scan');
   await expect(page.locator('.bar .fl')).toHaveCount(0);

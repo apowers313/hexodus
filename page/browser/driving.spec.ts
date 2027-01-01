@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, hide, holdMouse, keepStanding, middle, shows, tap, test, slide, posture } from './setup.ts';
+import { expect, hide, holdMouse, keepStanding, middle, shows, tap, test, slide, posture, goTo } from './setup.ts';
 
 test('taking control does not interrupt the video', async ({ page, open }) => {
   const cameras: string[] = [];
@@ -167,7 +167,7 @@ test.describe('driving', () => {
     await hide(page);
     await expect.poll(() => moving(server.robot.status)).toBe(false);
     await expect.poll(() => server.robot.holder).toBeUndefined();
-    await expect(page.getByText('You left this page, so it gave up control.')).toBeAttached();
+    await expect(page.getByText('Control was released when you left this tab.')).toBeAttached();
   });
   test('Escape while walking is Stop', async ({ page, server }) => {
     await page.keyboard.down('d');
@@ -175,6 +175,7 @@ test.describe('driving', () => {
     await page.keyboard.press('Escape');
     await expect.poll(() => server.robot.status).toBe('stopped');
     await expect(page.locator('.msg')).toContainText('Stopped');
+    await page.getByRole('button', { name: 'Details' }).click();
     await expect(page.getByText('Standing with motors on.')).toBeVisible();
   });
   test('Stop works with the mouse while a key is held', async ({ page, server }) => {
@@ -326,7 +327,7 @@ test.describe('driving', () => {
   test('changing the screen lets go', async ({ page, server }) => {
     await page.keyboard.down('w');
     await expect.poll(() => server.robot.status).toBe('moving');
-    await page.getByRole('navigation', { name: 'Screens' }).getByText('Log').click();
+    await goTo(page, 'Logs');
     await expect.poll(() => server.robot.status).toBe('ready');
   });
   test('another computer takes over', async ({ page, server }) => {
@@ -367,7 +368,7 @@ test.describe('Stop', () => {
     server.dark = true;
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(page.getByText('Robot may still be moving').first()).toBeVisible();
-    await expect(page.getByText('If it moves, turn off its power switch.').first()).toBeVisible();
+    await expect(page.getByText('If the robot moves, turn off its power switch.').first()).toBeVisible();
     expect(server.robot.status).not.toBe('stopped');
     server.dark = false;
     await page.reload();
@@ -382,7 +383,7 @@ test.describe('Stop', () => {
   });
   test('turning off the motors asks first', async ({ page, open, server }) => {
     await open('/', 'stopped');
-    await page.getByRole('button', { name: /Show details$/ }).click();
+    await page.getByRole('button', { name: 'Details' }).click();
     await page.waitForTimeout(600); // what opens under the mouse is dead for half a second
     await page.getByRole('button', { name: 'Turn off motors...' }).click();
     const ask = page.getByRole('dialog');
@@ -542,7 +543,7 @@ test('moves the arm and the body', async ({ page, open, server }) => {
   await expect.poll(() => Math.abs((robot.measured[robot.index('limb_shoulder')] ?? 0) - before)).toBeGreaterThan(0.05);
   await page.mouse.up();
   await expect.poll(() => robot.status).not.toBe('moving'); // a late browser also lets go of the motors' permission
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Drive').click();
+  await goTo(page, 'Drive');
   const height = robot.stand.height;
   await holdMouse(page, 'Lower the body');
   await expect.poll(() => robot.stand.height).toBeLessThan(height - 0.004);

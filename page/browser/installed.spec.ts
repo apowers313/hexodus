@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import type { FakeServer } from '../fake/server.ts';
 import { PASSWORD } from '../fake/server.ts';
 import { PlainChrome, type Tab } from './plain-chrome.ts';
-import { expect, keepStanding, plays, serve, test as base } from './setup.ts';
+import { expect, keepStanding, plays, serve, test as base, goTo } from './setup.ts';
 
 const test = base.extend<{ chrome: PlainChrome }>({
   chrome: async ({}, use) => {
@@ -81,7 +81,7 @@ test('opens while the robot is off, says so, and goes on by itself at the same a
   await expect(offPage(page)).toBeVisible();
   server = await serve(undefined, undefined, server.port);
   await expect(page.locator('.bar')).toContainText('Motors off');
-  expect(new URL(page.url()).pathname).toBe('/legs');
+  expect(new URL(page.url()).pathname).toBe('/servos');
   await server.close();
 });
 
@@ -116,7 +116,7 @@ test('a servo, a sensor and the meters are there again after a reload and after 
   ] as const) {
     const there = async () => {
       await expect(page.getByRole('main').getByRole('heading', { name: heading }).first()).toBeVisible();
-      expect(new URL(page.url()).pathname).toBe(path);
+      expect(new URL(page.url()).pathname).toBe(path.replace('/arm', '/servos'));
     };
     await page.goto(server.url + path);
     await there();
@@ -137,7 +137,7 @@ test('a video goes on when the page is left, and control goes back', async ({ pa
   await open('/camera', 'standing');
   await page.getByRole('button', { name: 'Record video' }).click();
   await expect(page.getByRole('button', { name: 'End video' })).toBeVisible();
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Drive').click();
+  await goTo(page, 'Drive');
   await keepStanding(page);
   await expect.poll(() => server.robot.holder).toBeDefined();
   await page.goto(`${server.url}/icon.svg`);
@@ -324,7 +324,7 @@ test.describe('while it walks', () => {
     await page.goto(`${server.url}/icon.svg`);
     const at = await atRest(server);
     await page.goBack();
-    await expect(page.locator('.bar .st')).toContainText('Standing');
+    await expect(page.locator('.bar .st strong')).toContainText('Standing');
     expect(new URL(page.url()).pathname).toBe('/drive');
     await expect(page.getByRole('button', { name: 'Keep standing' })).toBeVisible();
     expect(server.robot.holder).toBeUndefined();
@@ -334,7 +334,7 @@ test.describe('while it walks', () => {
 
 test.describe('a tab that is left behind while it walks', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium can be told to do this to a tab');
-  const text = "document.querySelector('.bar .st')?.textContent ?? ''";
+  const text = "document.querySelector('.bar .st strong')?.textContent ?? ''";
   async function walking(chrome: PlainChrome, server: FakeServer): Promise<Tab> {
     server.robot.standNow();
     const tab = await chrome.open(`${server.url}/drive`);

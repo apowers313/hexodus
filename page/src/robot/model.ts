@@ -152,7 +152,7 @@ export function belongings(info: RobotInfo, shape: Shape): Map<string, Belongs> 
     if (j.fixed || !joint) continue;
     const leg = info.legs.find((l) => l.joints.includes(joint.name));
     const part = leg ? `leg-${leg.name}` : joint.direct ? 'limb' : 'legs';
-    out.set(j.child, { part, title: upper(servoOf(info, joint.name)), to: linkOf(info, joint.name) });
+    out.set(j.child, { part, title: upper(servoOf(info, joint.name)), to: linkOf(joint.name) });
   }
   // a sensor is drawn where its frame is, or by the link that carries the frame
   const drawn = (link: string) => shape.visuals.some((v) => v.link === link);

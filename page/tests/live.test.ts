@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Motion } from '../src/robot/live.ts';
+import { type Motion, signalOf } from '../src/robot/live.ts';
 import { Line, pass } from './line.ts';
 import { faultsNow } from '../src/robot/words.ts';
 
@@ -283,7 +283,7 @@ describe('stop', () => {
     line.live.stop();
     expect(line.sent[0]).toMatchObject({ t: 'stop' });
     expect(line.posted).toBe(1);
-    expect(line.live.view).toMatchObject({ stop: 'sent', motion: null, panel: true });
+    expect(line.live.view).toMatchObject({ stop: 'sent', motion: null, panel: false }); // who pressed it knows why
     await pass(1000);
     expect(line.live.view.stop).toBe('');
     expect(line.live.view.state?.status).toBe('stopped');
@@ -428,13 +428,38 @@ describe('connection', () => {
       await pass(6000);
     }
     expect(weak).toEqual([]);
-    line.delay = 160;
+    line.delay = 160; // the sign shows it, and nothing is stopped or said
+    await pass(6000);
+    expect(line.live.view.weak).toBe(false);
+    expect(signalOf(line.live.view)).toEqual({ level: 1, word: 'Poor', limitedBy: 'Latency' });
+    line.delay = 280;
     await pass(6000);
     expect(line.live.view.weak).toBe(true);
-    expect(line.live.view.delay).toBeGreaterThanOrEqual(320);
+    expect(line.live.view.delay).toBeGreaterThan(500);
     line.delay = 0;
     await pass(6000);
     expect(line.live.view.weak).toBe(false);
+  });
+  it('tells how long ago the robot was last heard, whatever was tried since', async () => {
+    await inControl();
+    line.deaf = true;
+    await pass(12_000);
+    expect(line.live.view.link).not.toBe('on');
+    expect(line.live.silence).toBe(12);
+  });
+  it.each([
+    [-54, 35, 4, 'Strong', undefined],
+    [-60, 99, 4, 'Strong', undefined],
+    [-61, 35, 3, 'Good', 'Wi-Fi strength'],
+    [-70, 199, 3, 'Good', 'Both'],
+    [-76, 35, 2, 'Weak', 'Wi-Fi strength'],
+    [-54, 299, 2, 'Weak', 'Latency'],
+    [-81, 35, 1, 'Poor', 'Wi-Fi strength'],
+    [-54, 300, 1, 'Poor', 'Latency'],
+    [undefined, 35, 4, 'Strong', undefined], // over a cable
+  ])('shows the worse of %s dBm and %s ms', (strength, delay, level, word, limitedBy) => {
+    expect(signalOf({ link: 'on', delay }, strength)).toEqual({ level, word, limitedBy });
+    expect(signalOf({ link: 'lost', delay }, strength)).toMatchObject({ level: 0, word: 'No connection' });
   });
   it('is weak when it breaks off again and again', async () => {
     await inControl();

@@ -1,4 +1,4 @@
-// Faults and Log: a list, and the chosen entry beside it.
+// The two tabs of Logs: a list, and the chosen entry beside it.
 import { type ReactNode, useState } from 'react';
 import type { Entry } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
@@ -54,19 +54,18 @@ function ListDetail({
     </div>
   );
 }
-const colored = (list: [string, string | undefined][]) =>
-  list.flatMap(([name, value]) => (value ? [[name, temps(value)] as const] : []));
+const colored = (list: [string, string | undefined][], limit?: number) =>
+  list.flatMap(([name, value]) => (value ? [[name, temps(value, limit)] as const] : []));
 
 // ---------------------------------------------------------------- faults
 
 export function Faults() {
-  const { history, faultList } = useApp();
+  const { history, faultList, choices, choose } = useApp();
   const [filter, setFilter] = useState<'now' | 'all'>('now');
-  const [chosen, setChosen] = useState<string>();
   const key = (f: { key: string; since: number }) => `${f.key} ${f.since}`;
   const active = history.active.filter((a) => faultList.some((f) => f.key === a.key));
   const list = filter === 'now' ? active : [...active, ...history.ended];
-  const one = list.find((f) => key(f) === chosen) ?? list[0];
+  const one = list.find((f) => [f.key, key(f)].includes(choices.fault ?? '')) ?? list[0];
   const when = (f: (typeof list)[number]) =>
     f.until === undefined ? `Since ${timeText(f.since)}` : `${timeText(f.since)} to ${timeText(f.until)}`;
   return (
@@ -91,11 +90,11 @@ export function Faults() {
       rows={list.map((f) => ({
         key: key(f),
         on: f === one,
-        pick: () => setChosen(key(f)),
+        pick: () => choose({ fault: key(f) }),
         inner: (
           <>
             <Sign name={f.level} />
-            <span>{temps(f.title)}</span>
+            <span>{temps(f.title, f.limit)}</span>
             <time>{when(f)}</time>
           </>
         ),
@@ -104,10 +103,10 @@ export function Faults() {
         one && (
           <>
             <Mark level={one.level} />
-            <h2>{temps(one.title)}</h2>
-            {one.more && <p>{temps(one.more)}</p>}
+            <h2>{temps(one.title, one.limit)}</h2>
+            {one.more && <p>{temps(one.more, one.limit)}</p>}
             {one.times > 2 && <p>It came {one.times} times. Turn off the robot and check the part.</p>}
-            <Facts list={colored([['Time', when(one)], ...one.facts, ['Times seen', String(one.times)]])} />
+            <Facts list={colored([['Time', when(one)], ...one.facts, ['Times seen', String(one.times)]], one.limit)} />
             <div className="two">
               <Open to={one.link} look="main">
                 {one.view}
@@ -162,7 +161,7 @@ export function Log() {
         inner: (
           <>
             <span>
-              {temps(e.text)}
+              {temps(e.text, e.limit)}
               {e.kind === 'move' && /^(Assistant|Program|ROS)/.test(e.from)
                 ? `, ${e.from.replace(/^[AP]/, (c) => c.toLowerCase())}`
                 : ''}
@@ -174,8 +173,8 @@ export function Log() {
       detail={
         one && (
           <>
-            <h2>{temps(one.text)}</h2>
-            {one.more && <p>{temps(one.more)}</p>}
+            <h2>{temps(one.text, one.limit)}</h2>
+            {one.more && <p>{temps(one.more, one.limit)}</p>}
             <Facts
               list={colored([
                 ['Time', exact(one.at)],

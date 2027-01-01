@@ -4,7 +4,7 @@ import type { FakeServer } from '../fake/server.ts';
 import { poseNow } from '../src/robot/moves.ts';
 import { ACTS, digitOf, keysOf } from '../src/ui/controls.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, holdMouse, keepStanding, tap, test } from './setup.ts';
+import { expect, holdMouse, keepStanding, tap, test, goTo } from './setup.ts';
 
 interface Wish {
   velocity?: number[];
@@ -486,12 +486,13 @@ for (const pop of [false, true])
           const other = server.join('page', 'Laptop');
           const { lease = '' } = server.robot.answer(other, { v: 1, t: 'take', seen: server.robot.round });
           server.robot.answer(other, { v: 1, t: 'lie_down', lease, seen: server.robot.round } as never);
-          await expect(page.locator('.bar .st')).toContainText('Lying down');
-        } else if (what.startsWith('walks')) await expect(page.locator('.bar .st')).toContainText('Walking forward');
+          await expect(page.locator('.bar .st strong')).toContainText('Lying down');
+        } else if (what.startsWith('walks'))
+          await expect(page.locator('.bar .st strong')).toContainText('Walking forward');
         else {
-          await expect(page.locator('.bar .who')).toBeVisible();
+          await expect(page.locator('.bar .st small')).toContainText('in control');
           await page.waitForTimeout(1100); // longer than a movement counts after its end
-          await expect(page.locator('.bar .st')).toHaveText('Standing');
+          await expect(page.locator('.bar .st strong')).toHaveText('Standing');
         }
         await page.keyboard.press(key);
         await expect.poll(() => server.robot.status).toBe('stopped');
@@ -500,7 +501,6 @@ for (const pop of [false, true])
 test('a key works only where its button is, and says where that is', async ({ page, open, server }) => {
   await drive(page, open, '/arm');
   const wishes = listen(server);
-  const nav = page.getByRole('navigation', { name: 'Screens' });
   for (const [key, id] of keysOf(server.robot.info)) {
     if (!/^(walk|body)/.test(id)) continue;
     await page.keyboard.press(key);
@@ -511,8 +511,8 @@ test('a key works only where its button is, and says where that is', async ({ pa
   await page.keyboard.press('y');
   await expect.poll(() => wishes.some((w) => w.joints)).toBe(true);
   await rests(server);
-  for (const screen of ['Home', 'Camera', 'Legs', 'Lidar', 'Media', 'Faults', 'Log', 'Settings']) {
-    await nav.getByText(screen, { exact: true }).click();
+  for (const screen of ['Home', 'Camera', 'Servos', 'Lidar', 'Media', 'Computer', 'Logs', 'Settings']) {
+    await goTo(page, screen);
     wishes.length = 0;
     for (const key of keysOf(server.robot.info).keys()) await page.keyboard.press(key);
     await page.waitForTimeout(150);

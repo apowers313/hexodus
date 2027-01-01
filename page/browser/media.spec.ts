@@ -1,6 +1,6 @@
 // Pictures and videos: the robot keeps them, the page takes, shows, downloads and deletes them.
 import type { Locator, Page } from '@playwright/test';
-import { expect, plays, test } from './setup.ts';
+import { expect, plays, test, goTo } from './setup.ts';
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 const inMedia = (page: Page) => page.getByRole('region', { name: 'Pictures and videos' }).getByRole('listitem');
@@ -37,7 +37,7 @@ test('a video goes on without the page, shows on every screen, and plays', async
   await expect(page.getByLabel(/^Select Video/)).toBeDisabled();
   await page.goto(`${server.url}/none.svg`);
   expect(server.video).toBeDefined();
-  await page.goto(`${server.url}/faults`);
+  await page.goto(`${server.url}/logs`);
   const item = button(page, /^Recording video, 0:\d\d$/);
   await expect(item).toBeVisible();
   const first = await item.innerText();
@@ -45,7 +45,7 @@ test('a video goes on without the page, shows on every screen, and plays', async
   await item.click();
   await page.getByRole('dialog').getByRole('button', { name: 'End video' }).click();
   await expect(item).toHaveCount(0);
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Media').click();
+  await goTo(page, 'Media');
   await expect(page.getByRole('heading', { name: /^Video/ })).toBeVisible();
   await plays(page, 0.5);
   await page.locator('.shot video').evaluate((v: HTMLVideoElement) => (v.currentTime = 2.2)); // needs the index
@@ -118,7 +118,7 @@ test('a video is still shown as recorded while the connection is bad', async ({ 
 
 test('the address names the picture that is shown, and Back leaves Media', async ({ page, open, server }) => {
   await open('/', 'media');
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Media').click();
+  await goTo(page, 'Media');
   const heading = page.getByRole('region', { name: 'Chosen' }).getByRole('heading');
   await inMedia(page).nth(0).getByRole('checkbox').check();
   await inMedia(page).nth(3).getByRole('button').click();
@@ -159,5 +159,5 @@ test('on Camera each answer stands under its button, and a row leads to aiming',
   for (const text of order) ys.push(await place(text));
   expect(ys).toEqual([...ys].sort((a, b) => a - b));
   await page.getByRole('button', { name: /^Aim the camera/ }).click();
-  await expect(page).toHaveURL(/\/arm$/);
+  await expect(page).toHaveURL(/\/servos\/limb_yaw$/);
 });

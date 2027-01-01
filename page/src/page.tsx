@@ -17,13 +17,12 @@ import { Camera } from './screens/camera.tsx';
 import { ComputerScreen } from './screens/computer.tsx';
 import { Drive } from './screens/drive.tsx';
 import { Home } from './screens/home.tsx';
-import { Legs } from './screens/legs.tsx';
 import { Lidar } from './screens/lidar.tsx';
-import { Limb } from './screens/limb.tsx';
-import { Faults, Log } from './screens/lists.tsx';
+import { FILTERS, Logs } from './screens/logs.tsx';
 import { Media } from './screens/media.tsx';
 import { SensorScreen } from './screens/sensor.tsx';
 import { Sensors } from './screens/sensors.tsx';
+import { Servos } from './screens/servos.tsx';
 import { Settings, TABS } from './screens/settings.tsx';
 import { SetupClosed, SetUp } from './screens/set-up.tsx';
 import { FirstUse, SignIn } from './screens/sign-in.tsx';
@@ -31,11 +30,12 @@ import { type App, AppContext, type Choices, type Pop, useApp } from './ui/app.t
 import { Button, Open } from './ui/buttons.tsx';
 import { KEEP_OPEN } from './ui/banner.tsx';
 import { Controls } from './ui/controls.ts';
-import { entryName, Frame, PopOver } from './ui/frame.tsx';
+import { Frame } from './ui/frame.tsx';
 import { shortcuts } from './ui/groups.tsx';
 import { listen } from './ui/press.ts';
-import { cameraOf, scannerOf } from './ui/pictures.tsx';
+import { entryOf, isStep, leadsTo, otherSensors, tabsOf } from './ui/screens.ts';
 import { play } from './ui/sound.ts';
+import { Tabs } from './ui/tabs.tsx';
 
 const titleOf = (robot: string) => `${robot} - Hexodus`;
 
@@ -76,9 +76,7 @@ export function Page() {
       setPhase('in');
     } catch (error) {
       setTrouble(
-        error instanceof Refused && error.code !== 'no_answer'
-          ? error.message
-          : "The robot doesn't answer. Trying again...",
+        error instanceof Refused && error.code !== 'no_answer' ? error.message : 'Robot not responding. Retrying...',
       );
     } finally {
       entering.current = false;
@@ -123,33 +121,29 @@ function usePath(): [string, (to: string) => void] {
   );
   const go = useCallback((to: string) => {
     if (to === location.pathname) return;
-    // choosing another servo or picture is no step: Back leaves the screen, and does not go through all that were looked at
-    const screen = /^\/(?:legs|arm|media)(?=\/)/.exec(to)?.[0];
-    if (screen && location.pathname.startsWith(screen)) history.replaceState(null, '', to);
-    else history.pushState(null, '', to);
+    if (isStep(location.pathname, to)) history.pushState(null, '', to);
+    else history.replaceState(null, '', to);
     dispatchEvent(new PopStateEvent('popstate'));
   }, []);
   return [path, go];
 }
-const SCREENS = ['', 'drive', 'camera', 'arm', 'limb', 'legs', 'lidar', 'sensors', 'media', 'faults', 'log', 'settings', 'computer']; // prettier-ignore
+/** What an address asks for that another robot has. */
+const LACKS: Record<string, string> = {
+  drive: 'This robot has no legs',
+  camera: 'This robot has no camera',
+  media: 'This robot has no camera',
+  lidar: 'This robot has no lidar',
+};
 function Screen({ path }: { path: string }) {
   const { info } = useApp();
   const [, screen = '', rest = ''] = path.split('/');
-  // an address from another robot may name what this one lacks
-  const lacks =
-    screen === 'drive' && !info.actions.includes('walk')
-      ? 'This robot does not walk'
-      : (screen === 'arm' || screen === 'limb') && !info.joints.some((j) => j.direct)
-        ? 'This robot has no arm'
-        : screen === 'camera' && !cameraOf(info)
-          ? 'This robot has no camera'
-          : screen === 'lidar' && !scannerOf(info)
-            ? 'This robot has no lidar'
-            : ['legs', 'arm', 'limb'].includes(screen) && rest && !jointOf(info, rest)
-              ? 'This robot has no such servo'
-              : !SCREENS.includes(screen) || (screen === 'settings' && !TABS.some(([tab]) => tab === rest))
-                ? 'This robot has no such page'
-                : '';
+  const lacks = !entryOf(info, path)
+    ? (LACKS[screen] ?? 'Page not found')
+    : screen === 'servos' && rest && !jointOf(info, rest)
+      ? 'Servo not found'
+      : (screen === 'settings' && !TABS.some(([tab]) => tab === rest)) || (screen === 'logs' && !FILTERS.includes(rest))
+        ? 'Page not found'
+        : '';
   if (lacks)
     return (
       <div className="noscan">
@@ -162,21 +156,16 @@ function Screen({ path }: { path: string }) {
       return <Drive />;
     case 'camera':
       return <Camera />;
-    case 'arm':
-    case 'limb': // as the address was called before
-      return <Limb joint={rest} />;
-    case 'legs':
-      return <Legs joint={rest} />;
+    case 'servos':
+      return <Servos joint={rest} />;
     case 'lidar':
       return <Lidar />;
     case 'sensors':
       return rest ? <SensorScreen key={rest} name={rest} /> : <Sensors />;
     case 'media':
       return <Media name={rest} />;
-    case 'faults':
-      return <Faults />;
-    case 'log':
-      return <Log />;
+    case 'logs':
+      return <Logs filter={rest} />;
     case 'settings':
       return <Settings tab={rest} />;
     case 'computer':
@@ -189,7 +178,11 @@ function Screen({ path }: { path: string }) {
 function Inside({ session }: { session: Session }) {
   const { live, info } = session;
   const view = useSyncExternalStore(live.subscribe, live.get);
-  const [path, setPath] = usePath();
+  const [asks, setPath] = usePath();
+  const path = leadsTo(info, asks);
+  useLayoutEffect(() => {
+    if (path !== asks) history.replaceState(null, '', path); // an old address
+  }, [path, asks]);
   const [choices, choose] = useReducer((old: Choices, change: Partial<Choices>) => ({ ...old, ...change }), {
     home: 'parts',
   });
@@ -204,7 +197,8 @@ function Inside({ session }: { session: Session }) {
   const setPop = useCallback(
     (next: Pop | null) => {
       if (next) controls.letGoAll();
-      setPopNow(next);
+      // a second press on what opened it closes it
+      setPopNow((now) => (next?.near && !next.ask && now?.near === next.near ? null : next));
     },
     [controls],
   );
@@ -235,12 +229,12 @@ function Inside({ session }: { session: Session }) {
   else if (pop?.ask && asked.asIs !== asIs) setPopNow(null);
 
   const confirm = useCallback<App['confirm']>(
-    (near, { title, text, yes, red }, act) =>
+    (near, { title, text, yes, danger }, act) =>
       setPop({
         near,
         ask: true,
         label: title,
-        body: <Question title={title} text={text} yes={yes} red={red} close={close} act={act} />,
+        body: <Question title={title} text={text} yes={yes} danger={danger} close={close} act={act} />,
       }),
     [close, setPop],
   );
@@ -291,9 +285,9 @@ function Inside({ session }: { session: Session }) {
   const title =
     screen === 'settings'
       ? TABS.find(([tab]) => tab === part)?.[1]
-      : screen === 'computer'
-        ? 'Computer'
-        : entryName(app, known);
+      : screen === 'sensors' && part
+        ? otherSensors(info).find((s) => s.name === part)?.title
+        : entryOf(info, known)?.name;
   useEffect(() => {
     if (title) document.title = `${title} - ${titleOf(info.name)}`;
     return () => {
@@ -301,16 +295,21 @@ function Inside({ session }: { session: Session }) {
     };
   }, [title, info]);
   // these begin with a heading that everybody sees; the others are known by their place in the navigation
-  const headed = ['settings', 'computer'].includes(screen) || (screen === 'sensors' && part);
+  const headed = screen === 'settings' || (screen === 'sensors' && part);
+  const tabs = tabsOf(info, known);
   return (
     <AppContext value={app}>
       {used ? (
-        <Frame>
+        <Frame pop={pop} close={close}>
           {title && !headed && <h1 className="sr">{title}</h1>}
+          {tabs.length > 0 && (
+            <Tabs title label="Screen" now={tabs.find((t) => t.to === `/${screen}`)?.to ?? ''} choose={go}
+              list={tabs.map((t) => ({ value: t.to, text: t.name }))} />
+          )}
           <Screen path={known} />
         </Frame>
       ) : (
-        <Frame start>
+        <Frame start pop={pop} close={close}>
           <FirstUse done={() => {
               localStorage.setItem(seenKey, 'yes');
               setUsed(true);
@@ -318,7 +317,6 @@ function Inside({ session }: { session: Session }) {
           />
         </Frame>
       )}
-      {pop && <PopOver key={pop.label} pop={pop} close={close} />}
     </AppContext>
   ); // prettier-ignore
 }
@@ -327,14 +325,14 @@ function Question({
   title,
   text,
   yes,
-  red,
+  danger,
   close,
   act,
 }: {
   title: string;
   text: string;
   yes: string;
-  red?: boolean;
+  danger?: boolean;
   close: () => void;
   act: () => void;
 }) {
@@ -346,7 +344,7 @@ function Question({
       <div className="two">
         <Button act={close}>Cancel</Button>
         <Button
-          look={red ? 'red' : 'main'}
+          look={danger ? 'danger' : 'main'}
           act={() => {
             if (performance.now() - opened < 500) return; // a double click never drops the robot
             close();

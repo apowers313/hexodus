@@ -28,11 +28,11 @@ export interface View {
   stopping: boolean;
   /** the usual time for a message and its answer in the last 5 s, milliseconds */
   delay: number;
-  /** driving is hampered: answers usually take long, or the connection broke off more than once in half a minute */
+  /** the robot cannot be driven, or hardly: answers usually take too long, or the connection broke off more than once in half a minute */
   weak: boolean;
   /** what became of a press on Stop that the robot has not confirmed */
   stop: '' | 'sent' | 'wait' | 'fail';
-  /** the banner's details are open: by a click, after a press on Stop here, or when the robot stopped itself */
+  /** the details of the line are open: by a click, or because the robot stopped itself or cannot be heard */
   panel: boolean;
   clearing: '' | 'Clearing...' | 'Checking servos...';
   clearFailed: { text: string; part?: string } | null;
@@ -74,6 +74,18 @@ export interface Outside {
   now?: () => number;
 }
 
+/** From how many dBm on and under how many milliseconds. To be tuned on the robot. */
+const STEPS = [[4, -60, 100], [3, -70, 200], [2, -80, 300]] as const; // prettier-ignore
+const SIGNAL = ['No connection', 'Poor', 'Weak', 'Good', 'Strong'] as const;
+/** One sign for the connection: the worse of how well the robot receives the Wi-Fi and how long it takes to answer. */
+export function signalOf({ link, delay }: Pick<View, 'link' | 'delay'>, strength?: number) {
+  const wifi = strength === undefined ? 4 : (STEPS.find(([, least]) => strength >= least)?.[0] ?? 1);
+  const time = STEPS.find(([, , most]) => delay < most)?.[0] ?? 1;
+  const level = link === 'on' ? Math.min(wifi, time) : 0;
+  const limit = wifi < time ? 'Wi-Fi strength' : time < wifi ? 'Latency' : 'Both';
+  return { level, word: SIGNAL[level as 0], limitedBy: level === 4 || level === 0 ? undefined : limit };
+}
+
 export const TICK = 50;
 const SILENCE = 1000; // no message for this long: the page says that the connection is lost
 const KEPT = 3000; // and for this long: a new one is opened. The robot keeps control for this page as long.
@@ -82,7 +94,6 @@ const NOT_CONFIRMED = 2000;
 const REST = 3000; // the longest time an ending can take, with room
 const WAITS = [1000, 2000, 4000, 8000, 15000];
 const TOO_SLOW = 500; // the robot has come to rest by then
-const WEAK = 300; // of the half second for which a wish counts, little is left
 const BREAKS = 30_000;
 const PAUSED = 'The robot paused: for a moment it heard nothing from this page. Press again.';
 const OPEN = 1;
@@ -118,6 +129,8 @@ export class Live {
   private attempt = 0;
   private openedAt = 0;
   private heardAt = 0;
+  /** when the last message came, whatever was tried since */
+  private contactAt = 0;
   /** when the page last ran: what waited while the browser was busy did not wait for the connection */
   private awakeAt = 0;
   /** when the connection was silent for so long that a walk ended */
@@ -163,6 +176,11 @@ export class Live {
   };
   readonly get = (): View => this.view;
 
+  /** Seconds since the robot was last heard. */
+  get silence(): number {
+    return Math.round((this.now() - this.contactAt) / 1000);
+  }
+
   start() {
     this.timer ??= setInterval(() => this.tick(), TICK);
     this.open();
@@ -190,7 +208,12 @@ export class Live {
     if (!this.view.stop) {
       this.stopAt = this.now();
       this.stopNow = this.view.state?.now ?? 0;
-      this.set({ stop: this.view.link === 'on' ? 'sent' : 'fail', panel: true, clearFailed: null, guardSilent: false });
+      this.set({
+        stop: this.view.link === 'on' ? 'sent' : 'fail',
+        panel: false,
+        clearFailed: null,
+        guardSilent: false,
+      });
     }
     this.sendStop();
   }
@@ -566,7 +589,7 @@ export class Live {
     // The middle one: a Wi-Fi sends a message again now and then, and that single one says nothing about the others.
     const took = this.pings.map((p) => p.took || now - p.at).filter((t, i) => this.pings[i]?.took || t > TOO_SLOW);
     const delay = Math.round(took.sort((x, y) => x - y)[took.length >> 1] ?? 0);
-    const weak = (took.length >= 5 && delay >= WEAK) || this.breaks.length > 1;
+    const weak = (took.length >= 5 && delay > TOO_SLOW) || this.breaks.length > 1;
     // Not normal: every change. Normal: only a coarse one, so that nothing is drawn anew for a millisecond.
     if (weak !== this.view.weak || Math.abs(delay - this.view.delay) >= 10) this.set({ delay, weak });
     if (weak && delay > TOO_SLOW) this.pause();
@@ -591,7 +614,7 @@ export class Live {
 
   private read(message: LiveOut) {
     this.awake();
-    this.heardAt = this.now();
+    this.heardAt = this.contactAt = this.now();
     if (this.view.link === 'lost') this.set({ link: 'on', panel: this.panelBefore || this.view.stop !== '' });
     switch (message.t) {
       case 'hello': {
@@ -656,7 +679,7 @@ export class Live {
       // the robot's own reason needs somebody to do something
       if (state.status === 'stopped' && before?.status !== 'stopped' && state.last_stop?.by.kind === 'guard')
         change.panel = true;
-    }
+    } else if (before?.status === 'stopped') change.panel = false; // what it told is over
     this.set(change);
     if (before?.status === 'moving' && !stopping && ['settling', 'watching'].includes(state.status)) this.pause();
     if (this.restFrom && this.now() - this.restFrom > (state.status === 'moving' ? REST : 200)) this.restFrom = 0;

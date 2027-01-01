@@ -34,17 +34,17 @@ it('of two things one at a time: the way out of the middle holds until the knob 
 
 const room = (size: string, more: Partial<Room> = {}): Room => {
   const [w = 0, h = 0] = size.split('x').map(Number);
-  return { w, h, width: w, room: h - 64, finger: true, keys: false, arm: true, ...more };
+  return { w, h, width: w, room: h - 48, finger: true, keys: false, arm: true, ...more };
 };
 it("four joysticks where they fit; where they do not, the arm's pair gives way", () => {
   for (const size of ['1024x768', '844x390', '667x375', '390x844', '390x664', '375x667', '360x640', '768x1024'])
     expect(deckOf(room(size)).four, size).toBe(true);
-  for (const size of ['760x320', '375x553', '320x568']) expect(deckOf(room(size)).four, size).toBe(false);
+  for (const size of ['760x320', '375x540', '320x540']) expect(deckOf(room(size)).four, size).toBe(false);
   expect(deckOf(room('390x844', { arm: false })).four).toBe(false);
   expect(deckOf(room('844x390', { room: 200 })).four).toBe(false); // a question takes the room
 });
 it('a warning of one line takes no joystick away from an upright phone', () => {
-  expect(deckOf(room('390x664', { room: 664 - 64 - 44 })).four).toBe(true);
+  expect(deckOf(room('390x664', { room: 664 - 48 - 44 })).four).toBe(true);
 });
 it('every group is open where there is room', () => {
   expect(deckOf(room('1440x900', { width: 1244 })).layout).toBe('wide');

@@ -1,6 +1,6 @@
 import { PASSWORD } from '../fake/server.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, test, slide, posture } from './setup.ts';
+import { expect, test, slide, posture, goTo } from './setup.ts';
 
 test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await open('/', 'lying', { first: true });
@@ -20,10 +20,10 @@ test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await expect.poll(() => server.robot.status).toBe('stopped');
   await expect(page.getByText('STOP works on this computer.')).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click(); // also while it is stopped
-  await expect(page.getByRole('navigation', { name: 'Screens' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Screens' })).toBeVisible();
-  await page.getByRole('navigation', { name: 'Screens' }).getByText('Settings').click();
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
+  await goTo(page, 'Settings');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByLabel('Password')).toBeVisible();
 });
@@ -159,14 +159,12 @@ test('stands up by itself when the legs are out of place, and says that it folds
 }) => {
   await open('/', 'lying');
   server.robot.posture = 'other'; // limp, and somebody moved the legs
-  await expect(
-    page.getByText('It first raises and folds its arm and draws in its legs, then it stands up'),
-  ).toBeVisible();
+  await expect(page.getByText('The robot will fold its arm and draw in its legs, then stand up.')).toBeVisible();
   await slide(page, 'stand up');
-  await expect(page.locator('.bar .st')).toHaveText('Folding legs...');
+  await expect(page.locator('.bar .st strong')).toHaveText('Folding legs...');
   await expect(page.locator('.next')).toContainText('Then it stands up.');
-  await expect(page.locator('.bar .st')).toHaveText('Standing up...');
-  await expect(page.locator('.bar .st')).toHaveText('Standing', { timeout: 20_000 });
+  await expect(page.locator('.bar .st strong')).toHaveText('Standing up...');
+  await expect(page.locator('.bar .st strong')).toHaveText('Standing', { timeout: 20_000 });
 });
 test('installs an update', async ({ page, open }) => {
   await open('/settings/update', 'lying');

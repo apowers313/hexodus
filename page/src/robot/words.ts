@@ -18,6 +18,8 @@ export interface Fault {
   /** names of the parts to mark: joints, `tilt`, `battery`, a sensor */
   parts: string[];
   facts: [string, string][];
+  /** the highest temperature of its part, for the color of the temperatures in its texts */
+  limit?: number;
 }
 
 export const deg = (radians: number) => Math.round((radians * 180) / Math.PI);
@@ -59,7 +61,7 @@ export const numbered = (joint: { title: string; servo?: number }) =>
   joint.servo === undefined ? joint.title : `${joint.title} (servo ${joint.servo})`;
 /** Joints that may be moved one by one: the arm and its gripper. */
 export const isLimb = (info: RobotInfo, joint: string) => jointOf(info, joint)?.direct === true;
-export const linkOf = (info: RobotInfo, joint: string) => `/${isLimb(info, joint) ? 'arm' : 'legs'}/${joint}`;
+export const linkOf = (joint: string) => `/servos/${joint}`;
 export const viewOf = (info: RobotInfo, joint: string) =>
   isLimb(info, joint) ? 'View arm' : legOf(info, joint) ? 'View leg' : 'View servo';
 
@@ -215,8 +217,9 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
     const at: Partial<Fault> = joint
       ? {
           parts,
-          link: linkOf(info, joint.name),
+          link: linkOf(joint.name),
           view: viewOf(info, joint.name),
+          limit: joint.temperature?.[1],
           facts: [
             ...(joint.servo === undefined ? [] : [['Servo', String(joint.servo)] as [string, string]]),
             ...(heat === undefined || !code.startsWith('servo_')
@@ -375,9 +378,9 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
     add(`silent ${name}`, 'caution', `${title} isn't sending data`, 'Check its cable.', { parts: [name], link, view });
   }
   if (view.weak)
-    add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : view.delay < 300 ? 'Connection keeps breaking off' : 'Weak connection', 'Move closer to the robot or your Wi-Fi router.', {
+    add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : 'Connection keeps breaking off', 'Move closer to the robot or your Wi-Fi router.', {
       parts: ['network'],
-      facts: [['Usual answer', `${view.delay} ms`], ['Limit', '500 ms']],
+      facts: [['Latency', `${view.delay} ms`], ['Limit', '500 ms']],
     }); // prettier-ignore
   return found.sort((a, b) => Number(b.level === 'warning') - Number(a.level === 'warning'));
 }
@@ -396,7 +399,6 @@ export const faultCount = (faults: Fault[]) => {
 // ---------------------------------------------------------------- the banner while the robot is stopped
 
 export interface StopInfo {
-  red: boolean;
   title: string;
   body: string;
   link?: { to: string; label: string };
@@ -410,12 +412,11 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
   const rest = down ? 'Motors off.' : state.posture === 'standing' ? 'Standing with motors on.' : 'Motors on.';
   const failed = faults.find((f) => f.key.startsWith('motor_off'));
   const part = jointTitle(info, stop?.part);
-  const to = stop?.part ? { to: linkOf(info, stop.part), label: viewOf(info, stop.part) } : undefined;
+  const to = stop?.part ? { to: linkOf(stop.part), label: viewOf(info, stop.part) } : undefined;
   if (state.cannot.clear_stop === 'tilted')
-    return { red: true, title: 'Stopped: robot is tilted', body: 'Support the body and set it on level ground.' };
+    return { title: 'Stopped: robot is tilted', body: 'Support the body and set it on level ground.' };
   if (failed)
     return {
-      red: true,
       title: `Stopped: ${lower(failed.title)}`,
       body: down ? failed.more : 'The robot is standing without it and may fall.',
       link: down ? { to: failed.link, label: failed.view } : undefined,
@@ -424,59 +425,52 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
   if (view.clearFailed?.part) {
     const servo = servoIn(info, view.clearFailed.part);
     return {
-      red: true,
       title: `Stopped: ${servo} didn't respond`,
       body: `${rest} Check ${servo}, then clear the stop.`,
-      link: { to: linkOf(info, view.clearFailed.part), label: 'View servo' },
+      link: { to: linkOf(view.clearFailed.part), label: 'View servo' },
     };
   }
   switch (stop?.by.kind === 'guard' ? stop.reason : '') {
     case 'tilted':
       if (state.warnings.some((w) => w.code === 'no_tilt'))
         return {
-          red: true,
           title: 'Stopped: robot was tilted',
           body: "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level.",
         };
       return {
-        red: false,
         title: 'Stopped: robot is level again',
         body: 'Make sure all feet are on the ground, then clear the stop.',
       };
     case 'joint_blocked':
       return {
-        red: true,
         title: `Stopped: ${lower(part)} is blocked`,
         body: `${rest} Something may be pressing against ${servoIn(info, stop?.part)}. Move the robot free, then clear the stop.`,
         link: to,
       };
     case 'joint_silent':
       return {
-        red: true,
         title: `Stopped: ${lower(part)} didn't respond`,
         body: `${rest} Check the cable of ${servoIn(info, stop?.part)}.`,
         link: to,
       };
     case 'restarted':
       return {
-        red: false,
         title: 'Stopped: robot restarted',
         body: 'Somebody may have stopped it before. Look at the robot, then clear the stop.',
       };
     case 'own_body':
-      return { red: true, title: 'Stopped: the arm was in the way', body: `${rest} Fold the arm, then go on.` };
+      return { title: 'Stopped: the arm was in the way', body: `${rest} Fold the arm, then go on.` };
     case 'walking_silent':
-      return { red: true, title: 'Stopped: walking program failed', body: rest };
+      return { title: 'Stopped: walking program failed', body: rest };
     case 'board_silent':
-      return { red: true, title: "Stopped: control board didn't answer", body: rest };
+      return { title: "Stopped: control board didn't answer", body: rest };
     case 'own_fault':
       return {
-        red: true,
         title: 'Stopped: safety program found a fault',
         body: `${rest} Download the logs to find out why.`,
       };
   }
-  return { red: false, title: stoppedBy(stop?.by, view.hello?.name), body: rest };
+  return { title: stoppedBy(stop?.by, view.hello?.name), body: rest };
 }
 /** Why a sensor gives nothing, as the robot says it. */
 export const whyNothing = (code: string | undefined) =>
@@ -538,6 +532,7 @@ export interface Entry {
   from: string;
   result?: string;
   more?: string;
+  limit?: number;
 }
 /** What an event of the robot says in the log; undefined for those that say nothing to a person. */
 export function eventEntry(event: Event, view: View, info: RobotInfo, at: number): Entry | undefined {

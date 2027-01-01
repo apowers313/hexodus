@@ -171,7 +171,7 @@ describe('the shapes of robot.urdf', () => {
     const own = readUrdf(small.urdf);
     const m = modelOf(small.info, own, small.state());
     expect(m?.parts.length).toBe(own.visuals.length);
-    expect([...belongings(small.info, own).values()].every((b) => b.to.startsWith('/legs/'))).toBe(true);
+    expect([...belongings(small.info, own).values()].every((b) => b.to.startsWith('/servos/'))).toBe(true);
   });
 });
 
@@ -222,8 +222,8 @@ describe('the eye', () => {
   it('knows which screen a part has', () => {
     const own = belongings(info, shape);
     const to = (link: string) => own.get(link)?.to;
-    expect(to('lf_foot')).toBe('/legs/lf_lower');
-    expect(to('gripper_right_link')).toBe('/arm/gripper');
+    expect(to('lf_foot')).toBe('/servos/lf_lower');
+    expect(to('gripper_right_link')).toBe('/servos/gripper');
     expect([to('camera_link'), to('lidar_link'), to('base_link')]).toEqual(['/camera', '/lidar', undefined]);
   });
 });
@@ -257,8 +257,8 @@ describe('the robot as it looks', () => {
     const own = belongings(info, look);
     for (const v of look.visuals)
       if (v.servo) expect(belongsTo(own, look, v)?.to).toBe(own.get(childOf(shape, v.servo))?.to);
-    expect(belongsTo(own, look, servo('lf_hip'))?.to).toBe('/legs/lf_hip'); // screwed to the body
-    expect(belongsTo(own, look, servo('gripper'))?.to).toBe('/arm/gripper');
+    expect(belongsTo(own, look, servo('lf_hip'))?.to).toBe('/servos/lf_hip'); // screwed to the body
+    expect(belongsTo(own, look, servo('gripper'))?.to).toBe('/servos/gripper');
   });
   it.each(info.joints.map((j) => j.name))('%s turns its parts as robot.urdf says, and no other', (name) => {
     const [zero, turned] = [{}, { [name]: 0.3 }].map((angles) => [place(shape, angles), place(look, angles)] as const);

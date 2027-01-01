@@ -33,6 +33,16 @@
   font-size: var(--fs-t);
   font-weight: 700;
 }
+.tabs.title {
+  flex: none;
+  margin: 4px 12px 0;
+}
+/* a picture fills what the tabs leave */
+@media (min-width: 961px) {
+  .tabs.title + .view {
+    height: calc(100% - var(--btn) - 5px);
+  }
+}
 .tabs i {
   min-width: 18px;
   padding: 0 5px;

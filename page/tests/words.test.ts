@@ -25,7 +25,6 @@ async function words(name: string) {
   return {
     state: stateWords(view)[1],
     stop: stop?.title,
-    red: stop?.red,
     faults: faults.map((f) => `${f.level}: ${f.title}`),
   };
 }

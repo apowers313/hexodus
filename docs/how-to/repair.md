@@ -7,7 +7,7 @@
 This software never writes anything into a servo ([why](../decisions/0016-no-servo-settings-written.md)). A new servo has a number from the
 factory, and must first get the number of the old one.
 
-1. Look up the number: on the page under **Legs**, or in [robot.toml](../../robots/rospider/robot.toml).
+1. Look up the number: on the page under **Servos**, or in [robot.toml](../../robots/rospider/robot.toml).
 2. Set it with a tool for these servos, **with only this one servo connected**. If others are connected, all of them may get the same
    number, and to repair that you must take the robot apart. If you use such a tool on the robot itself, its programs must not run:
    `sudo systemctl stop rospider.target`.

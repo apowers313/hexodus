@@ -16,20 +16,22 @@ interface Tap extends Dims {
   act?: Click;
   look?: string;
   busy?: boolean;
+  /** it does nothing yet, and says nothing */
+  rests?: boolean;
   submit?: boolean;
 }
-export function Button({ children, act, look = '', why, busy, submit }: Tap) {
+export function Button({ children, act, look = '', why, busy, rests, submit }: Tap) {
   const { live } = useApp();
   const off = why !== undefined && why !== '';
   return (
     <button
       type={submit ? 'submit' : 'button'}
-      className={`b ${look} ${off ? 'off' : ''} ${busy ? 'busy' : ''}`}
-      aria-disabled={off || busy || undefined}
+      className={`b ${look} ${off ? 'off' : ''} ${busy ? 'busy' : ''} ${rests ? 'rests' : ''}`}
+      aria-disabled={off || busy || rests || undefined}
       onClick={(e) => {
-        if (off || busy) {
+        if (off || busy || rests) {
           e.preventDefault();
-          if (off) live.note(why);
+          if (off && !rests) live.note(why);
         } else act?.(e.currentTarget);
       }}
     >
