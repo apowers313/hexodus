@@ -1,6 +1,6 @@
 // The page as an app of this computer: installed, opened while the robot is off, stopped and woken by the browser.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -278,6 +278,15 @@ test('a page left open at the sign-in does not work with a robot that has a newe
   server.files = {
     'index.html': dist('index.html').replace(script, 'assets/newer.js'),
     'assets/newer.js': dist(script),
+    // the model's file takes what it shares from the program by its name; under the old one the page would run twice
+    ...Object.fromEntries(
+      readdirSync(new URL('../dist/assets/', import.meta.url))
+        .filter((file) => file.startsWith('model-'))
+        .map((file) => [
+          `assets/${file}`,
+          dist(`assets/${file}`).replaceAll(script.replace('assets/', ''), 'newer.js'),
+        ]),
+    ),
   };
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();

@@ -296,6 +296,7 @@ test('six groups are six tabs; what cannot be done now is dimmed and says why', 
   await page.getByRole('tab', { name: 'System' }).click();
   await expect(page).toHaveURL(/\/settings\/system$/);
   const [restart, off] = [page.getByRole('button', { name: 'Restart programs' }), page.getByRole('button', { name: 'Shut down...' })]; // prettier-ignore
+  await expect(page.locator('.wifi tbody tr').first()).toBeVisible(); // it stands above the two and moves them as it comes
   for (const button of [restart, off, page.getByRole('button', { name: 'Update...' })]) {
     await expect(button).toHaveAttribute('aria-disabled', 'true');
     await button.click({ force: true });
