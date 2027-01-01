@@ -5,6 +5,7 @@ computer can use this way too when SSH forwards the sockets, as it does for ROS.
 """
 
 import contextlib
+import errno
 import json
 import os
 import socket
@@ -35,6 +36,8 @@ def _no_way(path: Path, error: OSError) -> ConnectionLost:
             f"This account may not open {path}. An administrator of the robot can put it into the groups rospider-ros "
             "and rospider-sensors; that counts from its next sign-in on."
         )
+    if error.errno in (errno.EAGAIN, errno.ENOTCONN):  # its queue of new connections is full
+        return ConnectionLost("The robot does not answer. It may still be moving")
     hint = "" if path.parent.exists() else " On another computer, give the address of the robot."
     return ConnectionLost(f"No connection to the robot at {path}: {error.strerror or error}.{hint}")
 
@@ -47,6 +50,7 @@ class Local:
         self._guard = run / "guard/ros.sock"  # ROS and programs share it; `kind` tells them apart
         self._sockets: dict[str, str] = {}
         self._web: Web | None = None
+        self._name = ""
 
     @property
     def web(self) -> "Web":
@@ -63,6 +67,7 @@ class Local:
 
     async def open(self, name: str) -> Connection:
         """Raises RobotError."""
+        self._name = name
         try:
             return await Connection.open(self._guard, _hello(name))
         except Refusal as refusal:
@@ -104,8 +109,8 @@ class Local:
         """On a connection of its own."""
         until = time.monotonic() + seconds
         try:
-            with contextlib.closing(BlockingLines(self._guard)) as lines:
-                lines.send(_hello("stop").to_line() + Stop(t="stop", v=1, id=1, reason=reason).to_line())
+            with contextlib.closing(BlockingLines(self._guard, connecting=seconds)) as lines:
+                lines.send(_hello(self._name).to_line() + Stop(t="stop", v=1, id=1, reason=reason).to_line())
                 while (rest := until - time.monotonic()) > 0:
                     for line in map(json.loads, lines.wait(rest)):
                         if line["t"] == "result" and line.get("id") == 1:

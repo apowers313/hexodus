@@ -148,6 +148,8 @@ void Core::lines(std::span<const std::pair<ClientNumber, std::string>> lines, Ti
     if (client == nullptr) continue;
     read.emplace_back(number, line.size() < kMaxLine ? parse(client->door, line) : Parsed{});
     const auto& command = read.back().second.command;
+    // A stop goes before all else, but in the name that its sender gave just before it.
+    if (command && command->type == Type::hello && !client->greeted) introduce(*find(number), *command);
     if (command && command->type == Type::stop) stop(*find(number), *command, now);
   }
   // What came while this program was late was sent in more than one round.

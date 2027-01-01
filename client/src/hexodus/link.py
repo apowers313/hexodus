@@ -11,19 +11,17 @@ import weakref
 from collections.abc import Callable, Coroutine, Mapping
 from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol, get_args
-
-from pydantic import ValidationError
+from typing import TYPE_CHECKING, Any, Protocol
 
 from hexodus.codes import BUSY
 from hexodus.errors import ConnectionLost, Refused, RobotError, from_answer
 from hexodus.local import Local, run_dir
-from hexodus.model import WORDS, Event, event
+from hexodus.model import Event, event
 from hexodus.moving import Driver
 from hexodus.wire import clock
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages import MAX_TO_GUARD, Refusal
-from hexodus.wire.messages.guard import FRESH_SECONDS, Playing, Result, State
+from hexodus.wire.messages.guard import FRESH_SECONDS, ControlEnd, Holder, Result, State, Walked
 
 if TYPE_CHECKING:
     from hexodus import sensors
@@ -70,16 +68,13 @@ def _boot() -> str:
         return "not known"  # not Linux, so not the robot
 
 
-def _typed(line: bytes) -> State:
-    """For the Driver. A word of a later robot does not end the movement: it counts as not known."""
-    try:
-        return State.model_validate_json(line)
-    except ValidationError:
-        message: dict[str, Any] = json.loads(line)
-        message |= {part: "not_known" for part, known in WORDS.items() if message[part] not in known}
-        if "playing" in message and message["playing"] not in get_args(Playing):
-            message["playing"] = "ending"  # some stored movement, which no wish may disturb
-        return State.model_validate_json(json.dumps(message))
+def _typed(message: dict[str, Any]) -> State:
+    """For the Driver. Without a check: what a later robot says in a new way must not end a movement."""
+    kinds = {"holder": Holder, "last_end": ControlEnd, "walked": Walked}  # the parts into which the Driver looks
+    parts: dict[str, Any] = {
+        name: kind.model_construct(**message[name]) for name, kind in kinds.items() if name in message
+    }
+    return State.model_construct(**(message | parts))
 
 
 class Lease:
@@ -310,13 +305,13 @@ class Link:
         if kind == "state":
             self.state = message
             if self.lease:
-                self._go_on(self.lease, line)
+                self._go_on(self.lease)
         elif kind == "event":
             self._take_event(message)
         elif kind == "result":
-            self._take_result(message, line)
+            self._take_result(message)
 
-    def _take_result(self, message: dict[str, Any], line: bytes) -> None:
+    def _take_result(self, message: dict[str, Any]) -> None:
         if message.get("id") in self._results:
             self._results[message["id"]] = message
             self.answered = message["now"]
@@ -324,13 +319,13 @@ class Link:
                 self.lease = Lease(lease)
         elif lease := message.get("lease"):  # whoever asked was interrupted
             self._send({"t": "release", "lease": lease})
-        elif self.driver and self.driver.answered(Result.model_validate_json(line)):
+        elif self.driver and self.driver.answered(Result.model_construct(**message)):
             self.answered = message["now"]
         elif not message["ok"]:
             last = message.get("id") is None and message["error"] in _FAREWELLS  # else a late answer to a wish
             self._last_refusal = message if last else None
 
-    def _go_on(self, lease: Lease, line: bytes) -> None:
+    def _go_on(self, lease: Lease) -> None:
         """Once a round."""
         now = self.state["now"]
         if self.driver is None:
@@ -338,7 +333,7 @@ class Link:
                 self._kept = now
                 self._send({"t": "keep", "lease": lease.name})
             return
-        if command := self.driver.step(_typed(line), next(self._numbers)):
+        if command := self.driver.step(_typed(self.state), next(self._numbers)):
             self._start(self._pass_on(command.to_line()))
         oldest = self.driver.unanswered
         if oldest is not None and (self._seen - oldest) * self.hello["round_seconds"] > ANSWER:

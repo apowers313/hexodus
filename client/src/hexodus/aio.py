@@ -303,9 +303,8 @@ class Control:
     async def lie_down(self) -> None:
         """Lowers the body and lets the servos go. Control ends with it. Only stop() interrupts it."""
 
-        async def finish() -> None:
-            if begun == math.inf:
-                return
+        async def down() -> None:
+            begun = (await self._link.request({"t": "lie_down"}, SLOW_ANSWER, self._lease))["now"]
             try:
                 await self._link.wait(lambda: self._down(begun), None, self._lease)
             except ControlLost as end:
@@ -315,10 +314,9 @@ class Control:
                 if not await self._link.wait(lambda: self._down(begun), ANSWER):
                     raise
 
-        begun = math.inf
-        async with self._movement(finish):
-            begun = (await self._link.request({"t": "lie_down"}, SLOW_ANSWER, self._lease))["now"]
-            await finish()
+        async with self._movement(lambda: lying_down):
+            lying_down = asyncio.create_task(down())
+            await asyncio.shield(lying_down)
 
     async def walk(
         self,

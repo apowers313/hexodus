@@ -14,6 +14,7 @@ from hexodus.wire.messages import MAX_FROM_GUARD, Refusal, parse
 from hexodus.wire.messages.guard import Command, Event, GuardHello, Hello, Result, RoundOnly, State, Stop, WebHello
 
 SILENT = 2.0  # seconds without a line, while one should come every round: the safety program hangs
+LOOK = 0.1  # seconds for what has come already, when that time is over
 ANSWER_WITHIN = 10.0  # seconds. `arm` waits for all joints, `take` until the robot has settled
 # The safety program disconnects a client that sends more than 20 messages in a round. So they wait their turn here.
 # A Stop does not wait for the others and has a number of its own.
@@ -184,9 +185,16 @@ class Connection:
 
 
 async def _next(lines: Way, silent: float) -> bytes:
+    """A program that stood still itself, for longer than `silent`, first reads what came meanwhile."""
+    loop = asyncio.get_running_loop()
+    due = loop.time() + silent
     try:
-        async with asyncio.timeout(silent):
-            line = await lines.read()
+        try:
+            async with asyncio.timeout_at(due):
+                line = await lines.read()
+        except TimeoutError:  # the later this is noticed, the longer it stood still
+            async with asyncio.timeout(min(loop.time() - due, silent) + LOOK):
+                line = await lines.read()
     except (TimeoutError, LineTooLong) as error:
         raise Refusal("guard_silent") from error
     if line is None:

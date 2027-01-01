@@ -323,10 +323,18 @@ void Core::command(Client& client, const Command& command, Time now) {
   }
 }
 
+void Core::introduce(Client& client, const Command& hello) {
+  if (hello.kind) {
+    client.speaks = true;
+    client.who = {*hello.kind, *hello.kind};
+  }
+  if (hello.name) client.who.name = *hello.name;
+}
+
 void Core::hello(Client& client, const Command& command, Time now) {
   if (client.door == Door::ros && command.kind == "program") {
     const auto programs = std::ranges::count_if(clients_, [](const auto& entry) {
-      return entry.second.door == Door::ros && entry.second.who.kind == "program";
+      return entry.second.door == Door::ros && entry.second.greeted && entry.second.who.kind == "program";
     });
     if (programs >= kPrograms) {
       refused(client.number, command.id, {error::busy, {}, {}, {}}, now);
@@ -336,11 +344,7 @@ void Core::hello(Client& client, const Command& command, Time now) {
   }
   client.greeted = true;
   client.wants_state = command.state;
-  if (command.kind) {
-    client.speaks = true;
-    client.who = {*command.kind, *command.kind};
-  }
-  if (command.name) client.who.name = *command.name;
+  introduce(client, command);
   json joints = json::array();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     joints.push_back(robot_.joints[j].name);

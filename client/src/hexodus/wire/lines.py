@@ -96,8 +96,12 @@ class Rate:
 class BlockingLines:
     """For a program with one loop and no asyncio: the walking program."""
 
-    def __init__(self, path: Path, limit: int = MAX_FROM_GUARD) -> None:
+    def __init__(self, path: Path, limit: int = MAX_FROM_GUARD, connecting: float = 0) -> None:
+        """connecting: seconds to wait for a place where too many wait already, then BlockingIOError. 0: without end."""
         self._socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        # Not settimeout: with it a socket of this kind does not wait for a place at all.
+        seconds = struct.pack("ll", int(connecting), int(connecting % 1 * 1_000_000))
+        self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, seconds)
         self._limit, self._rest = limit, b""
         try:
             self._socket.connect(str(path))

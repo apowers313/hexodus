@@ -201,6 +201,7 @@ class Core final : public EventSink {
   Refusal check_kind(const Client& client, const Command& command) const;
   Refusal check_sender(const Client& client, const Command& command, Time now) const;
   void done(const Client& client, const Command& command, Time now);  // accepted, nothing more to say
+  static void introduce(Client& client, const Command& hello);
   void hello(Client& client, const Command& command, Time now);
   void take(Client& client, const Command& command, Time now);
   void wish(Client& client, const Command& command, Time now);
