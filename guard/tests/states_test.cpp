@@ -1024,6 +1024,9 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
     CHECK(world.board.moves.size() == moves);
   }
   SUBCASE("walking, with servos that give way under the weight") {
+    double unsent = 0;  // a question was open when the guard ended, so the last step had not left the driver
+    SUBCASE("") {}
+    SUBCASE("and the last targets never left") { unsent = 0.05; }
     TestBoard::Servo& leg = world.board.servos[0];
     double before = 0;
     const auto rises = [&] {  // away from where the weight draws it, so the first step of the ending is the longest
@@ -1032,6 +1035,7 @@ TEST_CASE("a restart with notes: a latched stop stays, and a step is finished on
     };
     REQUIRE(world.until(rises, 5));
     for (TestBoard::Servo& servo : world.board.servos) servo.sag = 0.070;
+    leg.goal -= unsent;
     world.start();
     page = world.new_page();
     REQUIRE(world.until([&] { return page.state()["status"] == "settling"; }));

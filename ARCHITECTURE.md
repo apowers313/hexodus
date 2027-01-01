@@ -709,7 +709,7 @@ sequenceDiagram
   Note over G1: crash. Servos finish at most 100 ms, then hold,<br/>perhaps with three feet in the air
   G2->>B: read all joints. Sends no target
   G2->>V: what was going on?
-  alt walking less than 5 s ago, every joint where arming would keep its last target (10.3, rule 2), no person's stop
+  alt walking less than 5 s ago, every joint where arming would keep its last target (10.3, rule 2) or one step behind, no person's stop
     G2->>V: delete the notes on this ending
     G2->>B: the chime "about to move", 0.5 s later the stored ending: feet down
   else anything does not fit
@@ -719,6 +719,8 @@ sequenceDiagram
 ```
 
 The latched stop is kept in a file of its own. The notes on an ending are deleted before the ending is played, so it is played at most once.
+
+One step behind: the driver keeps the newest targets back while a question to a servo is open. A guard that ends in that moment has noted them, but no servo has heard them. Without this allowance 1 of 82 such restarts in the simulator, at 0.15 m/s, left the feet in the air.
 
 This is the one motion after a restart. The reason: a servo holding the body on three legs carries 26 to 37 percent of its largest torque and heats quickly; on six
 legs it is about 10 percent (calculated).

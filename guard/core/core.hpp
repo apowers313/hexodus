@@ -166,7 +166,7 @@ class Core final : public EventSink {
   bool must_come_down() const;
   void begin_lying(std::string_view reason, double sound, bool limb_only, Time now);
   bool far_from_target(JointIndex joint) const;
-  bool stands_at(JointIndex joint, double target, bool holds) const;
+  bool stands_at(JointIndex joint, double target, bool holds, double behind = 0) const;
   JointSet read_on_their_way(Time now) const;
   void play_lying();
   void let_go(const JointSet& joints, Time now);
