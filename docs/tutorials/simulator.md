@@ -54,8 +54,8 @@ Walk again, and type:
 fault servo-silent lf_hip
 ```
 
-The servo of the left front hip no longer answers, as if its cable had come off. The robot stops within a moment, and the page names the joint. **Faults** at the
-side tells what to look at. Repair it:
+The servo of the left front hip no longer answers, as if its cable had come off. The robot stops within a moment, and the page names the joint. **Logs** in the menu
+tells what to look at. Repair it:
 
 ```text
 clear servo-silent lf_hip

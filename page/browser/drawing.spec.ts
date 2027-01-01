@@ -50,7 +50,7 @@ test('the camera over the folded arm opens the camera, and the arm in front of a
   open,
 }) => {
   await open('/', 'lying');
-  const current = page.getByRole('navigation', { name: 'Screens' }).locator('[aria-current]');
+  const current = page.locator('.nav [aria-current], .tabs.title [aria-selected=true]').last(); // the menu, or the tab
   const camera = await page.locator('.bodybox .cbody').boundingBox();
   const arm = await page.locator('.bodybox').getByRole('button', { name: 'Arm' }).boundingBox();
   if (!camera || !arm) throw new Error('not drawn');

@@ -391,14 +391,14 @@ export class Controls {
   }
   /** Why a key does nothing on this screen. */
   whyNotHere(id: string, screen: string): string {
-    const on = screen === '/drive' || (screen === '/arm' && !isWalk(id) && !isBody(id));
+    const on = screen === '/drive' || (screen.startsWith('/servos') && !isWalk(id) && !isBody(id));
     const why = on && this.blocked(id);
     if (why) return why;
     return isWalk(id)
       ? 'Walking is on Drive'
       : isBody(id)
         ? 'Moving the body is on Drive'
-        : 'The arm is on Drive and on Arm';
+        : 'The arm is on Drive and on Servos';
   }
   press(id: string, from: string, steps = 1): boolean {
     const now = this.now();

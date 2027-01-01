@@ -4,7 +4,7 @@ import type { RobotInfo } from '../contract/http.ts';
 import { ACTS, type Controls, isWalk, keysOf, pointerOf } from './controls.ts';
 
 /** Whatever can move the robot, or lets it move. Space never presses it. */
-const MOVERS = '[data-act], [data-go], .hold, .panel .b, .msg .b, .next .b, #pop .main, #pop .red';
+const MOVERS = '[data-act], [data-go], .hold, .panel .b, .msg .b, .next .b, #pop .main, #pop .danger';
 /** The light buttons begin with the press, as their keys do. The banner's "Clear stop and open gripper" is a click. */
 const GOES_AT_ONCE = '.go[data-go]';
 const BUTTON = 'button, [role="switch"]';

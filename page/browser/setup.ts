@@ -80,8 +80,19 @@ export const keepStanding = async (page: Page) => {
   await expect(page.getByRole('button', { name: 'Keep standing' })).toHaveCount(0);
   await expect(page.locator('.bar')).toContainText('Standing'); // the button goes away, too, when the robot lies down
   // the page dims every movement while an answer took longer than 500 ms, and says so to a press
-  await expect(page.getByRole('button', { name: /^Connection ([5-9]\d\d|\d{4,}) ms$/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Signal: .*, ([5-9]\d\d|\d{4,}) ms$/ })).toHaveCount(0);
 };
+/** The list of the screens stands beside the screen or lies behind "Menu". */
+export const menuOf = async (page: Page) => {
+  const menu = page.getByRole('navigation', { name: 'Screens' });
+  if (!(await menu.isVisible())) await page.getByRole('button', { name: 'Menu' }).click();
+  return menu;
+};
+export const goTo = async (page: Page, name: string) =>
+  (await menuOf(page)).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+/** In the first second of a stop "Clear stop" does nothing. */
+export const clearable = (page: Page) =>
+  expect(page.getByRole('button', { name: 'Clear stop', exact: true })).toBeEnabled();
 /** The middle of an element, for the mouse. */
 export async function middle(page: Page, name: string | RegExp): Promise<[number, number]> {
   const button = page.getByRole('button', { name, exact: true });

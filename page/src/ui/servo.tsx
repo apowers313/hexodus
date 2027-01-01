@@ -188,7 +188,7 @@ export function ServoCell({ joint, i, selected }: { joint: JointInfo; i: number;
       title={servoOf(info, joint.name)}
       aria-label={`${joint.title}${joint.servo === undefined ? '' : `, servo ${joint.servo}`}, ${value}`}
       aria-current={selected ? 'true' : undefined}
-      onClick={() => go(linkOf(info, joint.name))}
+      onClick={() => go(linkOf(joint.name))}
     >
       <ServoNumber joint={joint} />
       <span>{temps(value, joint.temperature?.[1])}</span>

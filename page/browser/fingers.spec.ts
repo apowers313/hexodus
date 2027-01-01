@@ -1,7 +1,7 @@
 // Every control follows its own finger. Only Chromium lets a test put two fingers on the glass at once.
 import type { Page } from '@playwright/test';
 import type { FakeServer } from '../fake/server.ts';
-import { expect, hide, keepStanding, middle, test } from './setup.ts';
+import { expect, hide, keepStanding, middle, test, clearable } from './setup.ts';
 
 type Point = [x: number, y: number];
 /** Fingers by their numbers, as the browser itself gets them from the glass. */
@@ -139,7 +139,7 @@ test.describe('two fingers', () => {
     await expect.poll(() => walks(wishes.at(-1))).toBe(true);
     await finger.tap(2, await middle(page, 'Stop'));
     await expect.poll(() => server.robot.status).toBe('stopped');
-    await page.waitForTimeout(600); // what opens under a finger is dead for half a second
+    await clearable(page);
     wishes.length = 0;
     await finger.tap(2, await middle(page, 'Clear stop'));
     await expect.poll(() => server.robot.status).toBe('ready');
@@ -231,7 +231,7 @@ test.describe('two fingers', () => {
     expect(wishes.at(-1)?.velocity).toEqual(ahead);
     await finger.tap(2, await middle(page, 'Stop'));
     await expect.poll(() => server.robot.status).toBe('stopped');
-    await page.waitForTimeout(600);
+    await clearable(page);
     await finger.tap(2, await middle(page, 'Clear stop'));
     await expect.poll(() => server.robot.status).toBe('ready');
     await expect(page.locator('.steer')).toBeVisible();
@@ -261,18 +261,21 @@ test.describe('two fingers', () => {
       await page.setViewportSize({ width, height });
       await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
       const box = await page.locator('#stop').boundingBox();
-      expect(box).toMatchObject({ y: insets.top, x: width - insets.right - 112 });
+      expect(box).toMatchObject({ y: insets.top, x: width - insets.right - (width < 480 ? 84 : 112) });
       const inside = await page.locator('.robot').boundingBox();
       expect(inside).toEqual({
         x: insets.left, y: insets.top, width: width - insets.left - insets.right, height: height - insets.top - insets.bottom,
       }); // prettier-ignore
-      await page.locator('.bar .item').first().tap();
-      const pop = await page.getByRole('dialog').boundingBox();
-      if (!pop) throw new Error('nothing opened');
-      expect(pop.x).toBeGreaterThanOrEqual(insets.left);
-      expect(pop.x + pop.width).toBeLessThanOrEqual(width - insets.right);
-      expect(pop.y + pop.height).toBeLessThanOrEqual(height - insets.bottom);
-      await page.keyboard.press('Escape');
+      for (const opens of ['.bar .menu', '.bar .sg']) {
+        await page.locator(opens).tap();
+        const pop = await page.locator('#pop').boundingBox();
+        if (!pop) throw new Error('nothing opened');
+        expect(pop.x).toBeGreaterThanOrEqual(insets.left);
+        expect(pop.y).toBeGreaterThanOrEqual(insets.top + 48);
+        expect(pop.x + pop.width).toBeLessThanOrEqual(width - insets.right);
+        expect(pop.y + pop.height).toBeLessThanOrEqual(height - insets.bottom);
+        await page.keyboard.press('Escape');
+      }
     }
   });
 });

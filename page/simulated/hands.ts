@@ -3,6 +3,8 @@ import { connect } from 'node:net';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { hold } from '../browser/setup.ts';
 
+export { goTo } from '../browser/setup.ts';
+
 export const { PAGE_ADDRESS = '', PAGE_PASSWORD = '', PAGE_HAND = '' } = process.env;
 
 /** What somebody does at the robot, or a fault: `home`, `turn lower`, `k1`, `fault camera-missing`. */
@@ -16,9 +18,7 @@ export const atRobot = (line: string) =>
     socket.once('error', failed);
   });
 export const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
-export const state = (page: Page): Locator => page.locator('.bar .st');
-export const goTo = (page: Page, name: string) =>
-  page.getByRole('navigation', { name: 'Screens' }).getByText(name).click();
+export const state = (page: Page): Locator => page.locator('.bar .st strong');
 
 export async function enter(page: Page) {
   await page.addInitScript(() => localStorage.setItem('told', 'yes'));

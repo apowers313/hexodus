@@ -19,7 +19,7 @@ export function Legs({ joint: wanted }: { joint: string }) {
   const servos = servosOf(app);
   // without a name in the address: one with a fault, or the one that was the warmest when the screen was opened
   const [first, setFirst] = useState<string>();
-  if (first === undefined && app.state) setFirst(warmest(app)?.joint.name ?? '');
+  if (first === undefined && app.state) setFirst(warmest(app, servos)?.joint.name ?? '');
   const named = (name: string | undefined) => servos.find((s) => s.joint.name === name);
   const one = named(wanted) ?? named(faultList.flatMap((f) => f.parts).find(named)) ?? named(first) ?? servos[0];
   const columns = Math.max(0, ...info.legs.map((l) => l.joints.length));

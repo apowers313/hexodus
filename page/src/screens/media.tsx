@@ -62,7 +62,7 @@ export function Media({ name }: { name: string }) {
     const [first] = gone;
     if (!first) return;
     const what = gone.length > 1 ? `these ${gone.length}` : `this ${kindText(first).toLowerCase()}`;
-    confirm(near, { title: `Delete ${what}?`, text: "It is deleted from the robot and can't be brought back.", yes: 'Delete', red: true }, () => {
+    confirm(near, { title: `Delete ${what}?`, text: "It is deleted from the robot and can't be brought back.", yes: 'Delete', danger: true }, () => {
       void Promise.allSettled(gone.map((f) => api.deleteMedia(f.name))).then(async (results) => {
         const failed = results.find((r) => r.status === 'rejected');
         if (!failed) live.note('Deleted');

@@ -75,7 +75,13 @@ export function Camera() {
           ]}
         />
         <div className="lines">
-          {info.joints.some((j) => j.direct) && <LinkRow label="Aim the camera" value={limbText(app)} to="/arm" />}
+          {info.joints.some((j) => j.direct) && (
+            <LinkRow
+              label="Aim the camera"
+              value={limbText(app)}
+              to={`/servos/${info.joints.find((j) => j.direct)?.name}`}
+            />
+          )}
           <LinkRow label="Media" to="/media" />
         </div>
       </aside>

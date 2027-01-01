@@ -15,12 +15,15 @@ import {
   bodyUnknown,
   refusal,
   sentence,
+  count,
+  upper,
 } from '../robot/words.ts';
 import { type App, ready, slow, useApp } from './app.ts';
 import { Button, Hold, Open } from './buttons.tsx';
+import { Facts } from './table.tsx';
 import { Sign } from './signs.tsx';
 import { FarEnd } from './table.tsx';
-import { colorOf, Temp, temps } from './temp.tsx';
+import { temps } from './temp.tsx';
 
 // ---------------------------------------------------------------- actions
 
@@ -61,20 +64,28 @@ export function MotorsOffButton({
         void live.askMotorsOff(joints).then(({ ok, code }) => {
           if (!ok || !code) return;
           const all = { title: 'Turn off motors?', text: 'The robot will drop to the floor and the arm will fall. Use this only if something is caught.' };
-          confirm(el, { title: title ?? all.title, text: text ?? all.text, yes: 'Turn off motors', red: true }, () => void live.motorsOff(code, joints));
+          confirm(el, { title: title ?? all.title, text: text ?? all.text, yes: 'Turn off motors', danger: true }, () => void live.motorsOff(code, joints));
         })
       }>
       {children}
     </Button></FarEnd>
   ); // prettier-ignore
 }
-function ClearButton({ look = 'main' }: { look?: string }) {
-  const { state, live, view } = useApp();
-  if (refusal(state, 'clear_stop') !== undefined && !view.clearing) return null;
+/** Stays while the robot is stopped: what it cannot do now it says. In the first second of a stop a nervous second click does nothing. */
+function ClearButton() {
+  const { state, live, view, info } = useApp();
+  const [fresh, setFresh] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setFresh(false), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  const why = view.clearing ? undefined : refusal(state, 'clear_stop');
   return (
     <Button
-      look={look}
+      look="act"
+      rests={fresh}
       busy={view.clearing !== ''}
+      why={why && sentence({ error: why }, info)}
       act={() => void live.clearStop(state?.last_stop?.reason === 'tilted' || view.clearFailed?.part !== undefined)}
     >
       {view.clearing || 'Clear stop'}
@@ -91,7 +102,7 @@ function FreeButton() {
     </button>
   );
 }
-export const KEEP_OPEN = 'Keep this page open. The robot lies down if you leave it.';
+export const KEEP_OPEN = 'Keep this tab open. The robot lies down if you leave.';
 export const TakeButton = ({ children = 'Take control', look = 'main' }: { children?: string; look?: string }) => {
   const { live } = useApp();
   return (
@@ -114,10 +125,10 @@ interface Banner {
   acts?: ReactNode;
   /** open and without a way to close it */
   fixed?: boolean;
-  /** the button on the line itself, while the details are closed */
-  inline?: ReactNode;
-  link?: string;
-  more?: number;
+  /** the way out, at the left end of the line, far from STOP */
+  act?: ReactNode;
+  /** the key of the fault that the line tells: a press on it opens it under Logs */
+  fault?: string;
   /** the sentence on the card of Home and Drive while the banner is closed */
   short?: string;
 }
@@ -136,7 +147,7 @@ const COOLER = 15;
 export function bannerNow(app: App): Banner | null {
   const { view, state, info, faultList, history } = app;
   const power = info.texts.supply_switch;
-  const where = power ? <p><b>Where it is:</b> {power}</p> : null; // prettier-ignore
+  const where = power ? <p><b>Power switch:</b> {power}</p> : null; // prettier-ignore
   if (view.stop === 'fail')
     return {
       key: 'fail', icon: 'warning', look: 'red', title: 'Robot may still be moving', fixed: true,
@@ -144,7 +155,7 @@ export function bannerNow(app: App): Banner | null {
         <><p className="lead">The robot's safety program isn't responding. Turn off the power switch. The robot will drop.</p>{where}</>
       ) : (
         <>
-          <p className="lead">It didn't respond to Stop. If it moves, turn off its power switch. The robot will drop.</p>
+          <p className="lead">No response to STOP. If the robot moves, turn off its power switch. The robot will drop.</p>
           {where}
           <p>Still trying to reach the robot.</p>
         </>
@@ -159,27 +170,24 @@ export function bannerNow(app: App): Banner | null {
     };
   if (lost(view))
     return {
-      key: 'lost', icon: 'offline', look: 'strong', title: 'Connection lost',
+      key: 'lost', icon: 'offline', look: 'red', title: `Connection lost ${app.live.silence} s ago. Reconnecting...`,
       body: (
         <>
-          <p>Reconnecting...</p>
-          {state?.status === 'moving' && <p>It should stop by itself, but this page can't confirm it.</p>}
+          {state?.status === 'moving' && <p>The robot should stop automatically, but that can't be confirmed from here.</p>}
           <p>If the robot must stop now, turn off its power switch. The robot will drop.</p>
           {where}
         </>
       ),
-      acts: <Button busy={view.link === 'trying'} act={() => app.live.retry()}>Retry</Button>,
+      act: <Button look="act" act={() => app.live.retry()}>Retry</Button>,
     }; // prettier-ignore
   if (!state) return null;
   if (busyMoving(state)) return faultList[0]?.level === 'warning' ? faultBanner(faultList) : null;
   if (view.stopping) return { key: 'stopping', icon: 'spin', look: 'dark', title: 'Stopping...' };
 
   const failed = view.clearFailed && <p className="err">{view.clearFailed.text}</p>;
-  // Who stopped it may close the details, go to another page or load this one again: the way on stays in sight. Where the
-  // stop cannot be cleared yet, the sentence that says what to do does.
-  const clears = refusal(state, 'clear_stop') === undefined;
-  const inline = state.status === 'stopped' ? <ClearButton look="main inline" /> : undefined;
-  const stuck = state.status === 'stopped' && !clears;
+  // whatever the line tells, on every screen and after the page was loaded anew
+  const act = state.status === 'stopped' ? <ClearButton /> : undefined;
+  const stuck = act && refusal(state, 'clear_stop') !== undefined;
   const hot = isDown(state) && !stuck && state.cannot.stand === 'locked_hot' ? hottest(app, state) : undefined;
   if (hot?.joint.temperature) {
     const at = Math.round(hot.heat);
@@ -189,19 +197,15 @@ export function bannerNow(app: App): Banner | null {
       ? `You can stand up again in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
       : 'You can stand up again when it has cooled.';
     return {
-      key: 'hot', icon: 'warning', look: 'dark', title: `${hot.joint.title} overheated`, short: when, inline,
+      key: 'hot', icon: 'warning', look: 'red', title: temps(`${hot.joint.title} overheated, ${at} C`, hot.joint.temperature[1]), short: when, act,
+      fault: faultList.find((f) => f.parts.includes(hot.joint.name))?.key,
       body: (
         <>
-          <p>The robot lay down to protect it. {when}</p>
-          <label className="cool">
-            <progress max={COOLER} value={Math.max(0, hot.joint.temperature[1] - at)} style={{ color: colorOf(at, hot.joint.temperature[1]) }} />
-            <span><Temp heat={at} limit={hot.joint.temperature[1]} />, ready at <Temp heat={cool} limit={hot.joint.temperature[1]} /></span>
-          </label>
-          {state.status === 'stopped' && <p>The robot is also stopped.</p>}
+          <p>The robot lay down to protect it.{act && ' It is also stopped.'}</p>
           {failed}
+          <Facts list={[['Ready at', temps(`${cool} C`, hot.joint.temperature[1])], ['Ready in, about', minutes ? count(minutes, 'minute', 'minutes') : undefined]]} />
         </>
       ),
-      acts: state.status === 'stopped' ? <ClearButton /> : undefined,
     }; // prettier-ignore
   }
   const stop = stopInfo(view, info, faultList);
@@ -214,8 +218,8 @@ export function bannerNow(app: App): Banner | null {
         : undefined;
     const lies = stop.lieDownFirst && refusal(state, 'lie_down') === undefined;
     return {
-      fixed: lies || !clears, inline,
-      key: `stop ${stop.title}`, icon: stop.red ? 'warning' : 'octagon', look: stop.red ? 'red' : 'dark', title: stop.title, time: at,
+      act,
+      key: `stop ${stop.title}`, icon: 'warning', look: 'red', title: stop.title, time: at,
       body: (
         <>
           <p>{stop.body}</p>
@@ -230,7 +234,6 @@ export function bannerNow(app: App): Banner | null {
         </>
       ) : (
         <>
-          <ClearButton />
           <FreeButton />
           {stop.link && <Open to={stop.link.to}>{stop.link.label}</Open>}
           {!isDown(state) && state.cannot.clear_stop !== 'tilted' && <LieButton />}
@@ -248,11 +251,11 @@ export function bannerNow(app: App): Banner | null {
   const asked = view.asked;
   if (asked && !view.motion)
     return {
-      key: 'asked', icon: 'assistant', look: 'strong', title: 'Assistant wants to move the robot', fixed: true,
+      key: 'asked', icon: 'assistant', look: 'dark', title: 'Assistant wants to move the robot', fixed: true,
       body: (
         <>
           <p>
-            It can stand up, walk and lie down. {asked.reason && <>Its reason: <span className="quote">'{asked.reason}'</span></>}
+            It can stand up, walk and lie down. {asked.reason && <>Reason: <span className="quote">'{asked.reason}'</span></>}
           </p>
           {alone !== undefined && <p>With nobody in control, the robot lies down in {alone} s.</p>}
         </>
@@ -268,61 +271,76 @@ export function bannerNow(app: App): Banner | null {
     return {
       key: 'countdown',
       icon: 'clock',
-      look: 'strong',
+      look: 'dark',
       title: `Lying down in ${alone} s`,
-      inline: (
-        <TakeButton look="main inline">{state.posture === 'standing' ? 'Keep standing' : 'Take control'}</TakeButton>
-      ),
+      act: <TakeButton look="act">{state.posture === 'standing' ? 'Keep standing' : 'Take control'}</TakeButton>,
     };
   return faultBanner(faultList);
+}
+/** Its name, and the number that matters: "Left front knee overheated, 81 C". */
+function faultLine({ title, facts }: App['faultList'][0]) {
+  const heat = facts.find(([name]) => name === 'Temperature')?.[1];
+  return heat ? `${title.replace(` (${heat})`, '')}, ${heat}` : title;
 }
 function faultBanner([first, ...rest]: App['faultList']): Banner | null {
   if (!first) return null;
   return {
-    key: first.key, icon: first.level, look: first.level === 'warning' ? 'red' : 'caution', title: temps(`${first.title}. ${first.more}`.trim(), first.limit),
-    link: rest.length ? '/faults' : first.link, more: rest.length,
+    key: first.key, fault: first.key, icon: first.level, look: first.level === 'warning' ? 'red' : 'caution', title: temps(faultLine(first), first.limit),
+    body: (
+      <>
+        {first.more && <p>{temps(first.more, first.limit)}</p>}
+        <Facts list={first.facts.map(([name, value]) => [name, temps(value, first.limit)] as const)} />
+        {rest.length > 0 && <Facts list={rest.map((f) => [upper(f.level), temps(faultLine(f), f.limit)] as const)} />}
+      </>
+    ),
+    acts: <Open to={first.link}>{first.view}</Open>,
   }; // prettier-ignore
 }
 export const isOpen = (app: App, banner: Banner | null) =>
   banner !== null && banner.body !== undefined && (banner.fixed === true || app.view.panel);
 
 export function BannerLine({ banner, open }: { banner: Banner | null; open: boolean }) {
-  const app = useApp();
+  const { live, choose, go } = useApp();
   if (!banner) return null;
-  const { icon, title, more, time } = banner;
+  const { icon, title, time, fault } = banner;
   const inner = (
     <>
       <Sign name={icon} />
-      <span className="mt">{title}</span>
-      {more ? <span className="more" aria-label={`${more} more`}>{`+${more}`}</span> : null}
-      {time && <time>{time}</time>}
+      <span>
+        {title}
+        {time && (
+          <>
+            , <time>{time}</time>
+          </>
+        )}
+      </span>
     </>
   );
   return (
     <div className={`msg ${banner.look}`}>
-      {banner.body !== undefined && !banner.fixed ? (
+      {banner.act}
+      {fault ? (
         <button
           type="button"
           className="msgmain"
-          aria-expanded={open}
-          aria-controls="panel"
-          onClick={() => app.live.setPanel(!open)}
+          onClick={() => {
+            choose({ fault });
+            go('/logs/faults');
+          }}
         >
           {inner}
-          <i className={`chev ${open ? 'up' : 'down'}`} />
-          <span className="sr">{open ? 'Hide' : 'Show'} details</span>
-        </button>
-      ) : banner.link && banner.link !== app.path ? (
-        <button type="button" className="msgmain" onClick={() => app.go(banner.link ?? '/')}>
-          {inner}
-          <i className="chev" />
         </button>
       ) : (
         <div className="msgmain">{inner}</div>
       )}
-      {!open && banner.inline}
+      {banner.body !== undefined && !banner.fixed && (
+        <button type="button" className="b det" aria-expanded={open} aria-controls="panel" onClick={() => live.setPanel(!open)}>
+          <b>Details</b>
+          <i className={`chev ${open ? 'up' : 'down'}`} />
+        </button>
+      )}
     </div>
-  );
+  ); // prettier-ignore
 }
 /** The open part. Its buttons do nothing for half a second, so that a nervous second click does nothing. */
 export function BannerPanel({ banner }: { banner: Banner }) {
@@ -365,7 +383,7 @@ export function NextStep({ drive = false }: { drive?: boolean }) {
     <>
       {view.left && (
         <Card
-          text={`You left this page, so it gave up control. With nobody in control for ${info.lie_down_after} seconds, the robot lies down.`}
+          text={`Control was released when you left this tab. With nobody in control for ${info.lie_down_after} s, the robot lies down.`}
         />
       )}
       <Next drive={drive} />
@@ -376,7 +394,8 @@ function Next({ drive }: { drive: boolean }) {
   const app = useApp();
   const { view, state, info, faultList } = app;
   const banner = bannerNow(app);
-  if (blind(view) || !state || view.stop || view.stopping || isOpen(app, banner)) return null;
+  if (blind(view) || !state || view.stop || view.stopping) return null;
+  if (isOpen(app, banner) && (banner?.short || !banner?.fault)) return null; // the details say it, and have its buttons
   const silent = faultList.find((f) => f.key === 'board_silent');
   if (silent) return <Card title={silent.title} text={silent.more}><Open to={silent.link}>{silent.view}</Open></Card>; // prettier-ignore
   if (bodyUnknown(view)) return null;
@@ -393,24 +412,24 @@ function Next({ drive }: { drive: boolean }) {
         <TakeButton />
       </Card>
     );
-  if (state.cannot.stand === 'on_trial') return <Card title="Installing update" text="The robot can't move until it is done."><Open to="/settings/update">View update</Open></Card>; // prettier-ignore
+  if (state.cannot.stand === 'on_trial') return <Card title="Installing update" text="The robot can't move until it finishes."><Open to="/settings/update">Open Update</Open></Card>; // prettier-ignore
   if (state.supply === 'off')
     return (
       <Card
         text={
           info.texts.supply_switch
-            ? `Switch on the servo power: ${info.texts.supply_switch}.`
-            : 'Switch on the servo power.'
+            ? `Turn on the servo power: ${info.texts.supply_switch}.`
+            : 'Turn on the servo power.'
         }
       />
     );
   // somebody moved the legs, or standing up was stopped halfway
   const foldsFirst = outOfPlace(state, info)
-    ? 'Its legs or arm are out of place. It first raises and folds its arm and draws in its legs, then it stands up.'
+    ? 'Legs or arm out of place. The robot will fold its arm and draw in its legs, then stand up.'
     : undefined;
   if (isDown(state)) {
     const why = refusal(state, 'stand');
-    if (why === 'settings_refused') return <Card><Open to="/settings/check">Open system check</Open></Card>; // prettier-ignore
+    if (why === 'settings_refused') return <Card><Open to="/settings/check">Open System check</Open></Card>; // prettier-ignore
     const failed = faultList.find((f) => f.key.startsWith('motor_off'));
     if (failed) return <Card><Open to={failed.link}>{failed.view}</Open></Card>; // prettier-ignore
     if (why === undefined) return <Card text={foldsFirst}><StandButton /></Card>; // prettier-ignore
@@ -419,12 +438,12 @@ function Next({ drive }: { drive: boolean }) {
   // standing up was stopped halfway
   if (state.posture !== 'standing')
     return <Card text={foldsFirst}>{refusal(state, 'stand') === undefined && <StandButton />}<LieButton /></Card>; // prettier-ignore
-  const waits = !view.inControl && banner?.inline !== undefined;
+  const waits = !view.inControl && banner?.act !== undefined;
   const text =
     !view.inControl && slow(view)
       ? `${slow(view)}. Move closer to the robot or your Wi-Fi router.`
       : waits
-        ? 'Nobody is in control. Press "Keep standing", above, to take control.'
+        ? 'Nobody is in control. Press Keep standing to take control.'
         : undefined;
   return (
     <Card text={text}>

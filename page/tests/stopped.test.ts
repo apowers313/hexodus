@@ -53,11 +53,11 @@ function* every<T extends Record<string, readonly unknown[]>>(all: T): Generator
   }
 }
 
-it('shows "Clear stop" wherever the robot is stopped, or says what to do first', () => {
+it('shows "Clear stop" wherever the robot is stopped, dimmed while it cannot be cleared', () => {
   const robot = new FakeRobot(ROSPIDER);
   robot.heat('lf_lower', 81);
   const plain = robot.state();
-  const seen = { clear: 0, lie: 0, sentence: 0 };
+  const seen = new Set<boolean>();
   for (const now of every(ALL)) {
     const { clear, lie, stand, warning, open, failed } = now;
     const state = {
@@ -81,21 +81,14 @@ it('shows "Clear stop" wherever the robot is stopped, or says what to do first',
       renderToStaticMarkup(createElement(AppContext, { value: app }, createElement(Fragment, null, ...(parts as []))));
     const line = html(createElement(BannerLine, { banner, open: shown }), banner && shown && createElement(BannerPanel, { banner })); // prettier-ignore
     const what = JSON.stringify(now);
-    const clears = line.split('Clear stop<').length - 1;
-    const lies = line.includes('Hold to lie down') && line.includes('may fall');
-    if (clear !== 'tilted' && !lies) {
-      expect(clears, what).toBe(1);
-      seen.clear += 1;
-    } else if (clear !== 'tilted') {
-      expect(clears, what).toBe(0);
-      seen.lie += 1;
-    } else {
-      expect(clears, what).toBe(0);
+    // one, whatever the line tells and whether its details are open; what it cannot do now it says when it is pressed
+    expect(line.split('Clear stop<').length - 1, what).toBe(1);
+    expect(/<button[^>]*act off [^>]*><b>Clear stop</.test(line), what).toBe(clear === 'tilted');
+    seen.add(shown);
+    if (shown && clear === 'tilted' && stand === undefined)
       expect(line, what).toContain('Support the body and set it on level ground.');
-      seen.sentence += 1;
-    }
     // the card on Home, Drive, Legs and Arm offers nothing twice, and nothing that would be refused
     expect(html(createElement(NextStep)), what).not.toMatch(/Clear stop<|stand up|Take control/);
   }
-  expect(Math.min(...Object.values(seen))).toBeGreaterThan(0);
+  expect(seen.size).toBe(2);
 });

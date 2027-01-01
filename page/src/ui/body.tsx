@@ -213,7 +213,7 @@ export const servoStop = (
     id: joint,
     part,
     spoken: says.filter(Boolean).join(', '),
-    to: linkOf(app.info, joint),
+    to: linkOf(joint),
     at: [x - r, y - r, 2 * r, 2 * r],
     servo: [x, y],
   };
@@ -363,7 +363,7 @@ export function BodyPicture({
         id: slot,
         part: slot,
         spoken: says(`${title} leg`, level).spoken,
-        to: open ? linkOf(info, open) : '/legs',
+        to: open ? linkOf(open) : '/servos',
         at: [side === 'left' ? left : inner, from, width / 2 - inner, to - from],
         label: beside
           ? {
@@ -394,7 +394,7 @@ export function BodyPicture({
       'limb',
       'Arm',
       arm.map((s) => s.joint),
-      '/arm',
+      `/servos/${arm[0]?.joint ?? ''}`,
       [base[0] - 20, base[1] - 26, 40, Math.max(...arm.map((s) => s.at[1])) - base[1] + 36],
     );
   // after the arm, so over it, as the camera hangs over the folded arm

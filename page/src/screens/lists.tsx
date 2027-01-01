@@ -1,4 +1,4 @@
-// Faults and Log: a list, and the chosen entry beside it.
+// The two tabs of Logs: a list, and the chosen entry beside it.
 import { type ReactNode, useState } from 'react';
 import type { Entry } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
@@ -60,13 +60,12 @@ const colored = (list: [string, string | undefined][], limit?: number) =>
 // ---------------------------------------------------------------- faults
 
 export function Faults() {
-  const { history, faultList } = useApp();
+  const { history, faultList, choices, choose } = useApp();
   const [filter, setFilter] = useState<'now' | 'all'>('now');
-  const [chosen, setChosen] = useState<string>();
   const key = (f: { key: string; since: number }) => `${f.key} ${f.since}`;
   const active = history.active.filter((a) => faultList.some((f) => f.key === a.key));
   const list = filter === 'now' ? active : [...active, ...history.ended];
-  const one = list.find((f) => key(f) === chosen) ?? list[0];
+  const one = list.find((f) => [f.key, key(f)].includes(choices.fault ?? '')) ?? list[0];
   const when = (f: (typeof list)[number]) =>
     f.until === undefined ? `Since ${timeText(f.since)}` : `${timeText(f.since)} to ${timeText(f.until)}`;
   return (
@@ -91,7 +90,7 @@ export function Faults() {
       rows={list.map((f) => ({
         key: key(f),
         on: f === one,
-        pick: () => setChosen(key(f)),
+        pick: () => choose({ fault: key(f) }),
         inner: (
           <>
             <Sign name={f.level} />

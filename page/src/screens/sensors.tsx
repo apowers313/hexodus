@@ -1,11 +1,12 @@
 // Everything the robot measures of itself, live, and the small display that shows a text.
 import { type ReactNode, useState } from 'react';
 import { api } from '../robot/api.ts';
-import { blind, bodyUnknown } from '../robot/words.ts';
+import { bodyUnknown } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
-import { Button, Open } from '../ui/buttons.tsx';
+import { Button, LinkRow, Open } from '../ui/buttons.tsx';
+import { otherSensors } from '../ui/screens.ts';
 import { said } from './settings.tsx';
-import { NONE, tiltWords, batteryText, networkText, type Topic, useExplain } from '../ui/values.tsx';
+import { NONE, tiltWords, batteryText, signalNow, type Topic, useExplain } from '../ui/values.tsx';
 import './sensors.css';
 
 function Value({
@@ -31,7 +32,7 @@ function Value({
         onClick={(e) => {
           const near = e.currentTarget;
           if (topic) ask(topic, near);
-          else pop({ near, ask: false, label: 'Explanation', body: <><h2>{label}</h2><p>{about}</p></> }); // prettier-ignore
+          else pop({ near, ask: false, label: 'Details', body: <><h2>{label}</h2><p>{about}</p></> }); // prettier-ignore
         }}
       >
         <span>{children}</span>
@@ -45,7 +46,6 @@ const three = (values: number[], factor: number, unit: string) =>
 export function Sensors() {
   const app = useApp();
   const { info, state, view } = app;
-  const computer = blind(view) ? undefined : app.computer();
   const body = bodyUnknown(view) ? undefined : state;
   const motion = body?.imu.at(-1);
   const pad = body?.gamepad;
@@ -69,12 +69,13 @@ export function Sensors() {
           )}
         </div>
         <p>Every servo tells its angle, temperature and voltage. None tells its load.</p>
-        <Open to="/legs">Open servos</Open>
+        <Open to="/servos">Open Servos</Open>
+        {otherSensors(info).map((s) => <LinkRow key={s.name} label={s.title} to={`/sensors/${s.name}`} />)}
       </section>
       <section className="job">
         <h2 className="big">Computer</h2>
         <div className="lines">
-          <Value label="Network" topic="network">{computer ? networkText(computer.network) : NONE}</Value>
+          <Value label="Signal" topic="signal">{signalNow(app).word}</Value>
         </div>
         <Open to="/computer">Open Computer</Open>
       </section>

@@ -150,10 +150,7 @@ export function ComputerScreen() {
   if (!meters || blind(view)) return <p className="noscan">{blind(view) ? 'No data' : wrong || 'Measuring...'}</p>;
   return (
     <div className="computer">
-      <div>
-        <h1>Computer</h1>
-        <p className="soft">{computer()?.title}</p>
-      </div>
+      <p className="soft">{computer()?.title}</p>
       {wrong && <p role="alert">{wrong}</p>}
       <div className="meters">
         {mainMeters(meters).map((m) => (

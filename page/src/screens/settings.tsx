@@ -102,7 +102,7 @@ export function RestartButton({ look, accepted }: { look?: string; accepted?: ()
 
 const SERIOUS = new Set(['guard', 'board', 'joints', 'settings', 'motion', 'battery', 'storage']);
 const WHERE: Record<string, string> = {
-  joints: '/legs',
+  joints: '/servos',
   settings: '/settings/robot',
   calibration: '/settings/level',
   release: '/settings/update',

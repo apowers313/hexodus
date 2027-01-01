@@ -30,7 +30,7 @@ How to read it:
 
 1. **Home is the robot.** A drawing of its body with every part as a button, and the same parts as
    a list. Each part opens its own page. Screens are the robot's parts, never developer topics.
-2. **One bar is on every screen**: robot name, state in words, connection, battery, and Stop. Who
+2. **One bar is on every screen**: the menu, the state in words, the warmest servo, the signal, the battery, and Stop. Who
    is in control, faults and a recording appear in it only when there is something to say.
 3. **Stop sits at the top right on every screen and in every state.** It always reads "STOP" and
    looks the same. One press, never a question, from every signed-in page. The robot stands still
@@ -561,43 +561,38 @@ Rules that hold on every screen:
 
 ### 7.1 The bar
 
-One bar, on every screen. It never scrolls away, and no
-dialog or sheet covers it.
+One bar of 48 pixels, on every screen. It never scrolls away, and no dialog or sheet covers it.
 
 | Item | Shown | Text | A click opens |
 |---|---|---|---|
-| Robot name | always | "robot-7f3a" | Robot details |
-| State | always | shape and word: "Standing"; section 11.2 | its explanation |
-| Who is in control | only when it is not this computer | mark and "Laptop", "Program gait-test" or "Assistant" | its explanation |
-| Connection | always | signal mark; the delay as a number only when it hampers driving, section 11.5: "420 ms", amber | its explanation |
-| Battery | always | meter and "43%"; volts while no percentage is known | its explanation, with the volts |
-| Wi-Fi | while the robot uses it; not on a window under 480 wide | arcs, one to four; no text | its explanation, with name and dBm |
-| Tilt | while it is known; not in the bar of two lines | small level and "2 deg" | its explanation, with both directions |
-| Faults | only when one is active | shape of the worst level, and the count | the list of active faults |
+| Menu | always | "Menu" | the list of the screens, section 8 |
+| State | always | a dot, filled while the motors are on, and the word: "Standing"; section 11.2 | its explanation |
+| Who is in control, or the robot's name | always, where there is room | "Laptop in control"; while it is this computer or nobody, "robot-7f3a" | the same |
 | Video | only while one is recorded | red dot and "2:14" | its explanation, with "End video" |
-| Recording | only while one runs | mark and "02:14" | its explanation |
+| Faults | only when one is active | shape of the worst level, and the count | Logs, Faults |
+| Warmest servo | while no fault is active | "Servo", the square of its color and "54 C" | its name and its limits |
+| Signal | always | bars, none to four; in amber while it hampers driving | its strength, the latency, the network, and which of the two limits it |
+| Battery | always | meter and "43%"; volts while no percentage is known | its explanation, with the volts |
 | Stop | always | "STOP" | nothing; it acts |
 
 Rules:
 
-- With no connection the bar shows the name, "No connection" and STOP, and nothing else.
-- Every item is its own target.
-- When the line is too short, the items move closer together. Stop and the state word never
-  shorten.
-- **When the page is zoomed** so far that less than about 500 pixels of height or 1024 of width are
-  left, the bar takes two lines, the columns follow each other, and the navigation is one "Menu"
-  button in the bar. Its entries stand in three columns, all in sight at 200% zoom. The scrolling area keeps the control that has keyboard focus clear of the
-  fixed parts.
+- **The warmest servo is the one nearest to its own limit**, not the one with the highest number: 54 C is more for the
+  elbow, which rests at 55 C, than 60 C for a knee. With a fault active, the count stands in its place.
+- **Signal is the worse of the strength of the Wi-Fi and of the latency** (section 11.5). The explanation says which.
+- While the connection is lost no old reading stands in the bar: "-", and "Last contact 12 s ago" beside the state.
+  The explanation gives the last reading and its age.
+- Every item is its own target. When the bar is too short, the names of the items go first, then the robot's name. Stop
+  and the state word never shorten.
 
 ### 7.2 Stop
 
-- **Top right, on every screen, in every state.** At least 64 by 64 pixels, nothing else within 16
-  pixels. Solid red, white letters, one line: "STOP". The label, color and size never change; only
+- **Top right, on every screen, in every state.** 112 by 48 pixels; 84 by 48 in a window under 480 wide. What stands
+  within 16 pixels of it only tells something and never acts on the robot: an item of the bar, "Details", "Close". Solid red, white letters, one line: "STOP". The label, color and size never change; only
   a short pressed look answers the press. Not a red mushroom on yellow, which is the sign of a real
   emergency stop.
 - **Every press sends Stop**, also while the robot is stopped, while the page is offline and while
-  an earlier press is unconfirmed. Sending it twice is harmless. If the stop banner is closed, the
-  press also opens it.
+  an earlier press is unconfirmed. Sending it twice is harmless.
 - It acts on press, not on release, whatever other fingers do meanwhile: hold a control, rest or scroll. Moving the mouse from an arrow to Stop lets go of the arrow, so
   the walk has ended before the press; Esc is the shorter way. A press makes the page stop sending
   every motion command and the message that holds control at
@@ -622,7 +617,7 @@ Rules:
 
 ### 7.3 The banner
 
-Under the bar there is room for one banner. **There is none while there is nothing to act on**, so
+Under the bar there is room for one line, from edge to edge. **There is none while there is nothing to act on**, so
 that people do not learn to ignore the place. It shows one thing, the highest of this order:
 
 1. A Stop that is being sent, or that the robot has not confirmed.
@@ -632,13 +627,14 @@ that people do not learn to ignore the place. It shows one thing, the highest of
 5. "Lying down in 7 s", with "Keep standing".
 6. An active Warning, then an active Caution. A count ("+1") stands for the others.
 
-- A banner with details is an ordinary expanding banner: the whole line is the target, with a
-  chevron that points down when closed and up when open. It opens by itself on the page that
-  pressed Stop, and on every page when the robot stopped itself: somebody has to do something then.
-  A fault's banner opens the part it is about.
-- **While the robot is stopped the way on is never hidden.** With its details closed, by a click, by going to another
-  screen or by loading the page again, the banner has "Clear stop" on its line. Where the stop cannot be cleared yet, or
-  the robot has to lie down first, the details stay open and say what to do.
+- Left is the one action that works now ("Clear stop", "Keep standing", "Retry"), then sign, text and time. At the right
+  end "Details" opens what else there is to say and to do, under the line.
+- A click on the text of a fault opens it under Logs.
+- The details open by themselves when the robot stopped itself: somebody has to do something then. After STOP on this
+  page they stay closed: whoever pressed it knows why.
+- **While the robot is stopped "Clear stop" is on the line, on every screen**, after going to another screen and after
+  a reload too. It stands at the left end, away from STOP, and is dimmed for the first second, so a hurried second
+  press clears nothing. Where the stop cannot be cleared yet it stays dimmed, and a press says what to do first.
 - While the robot stands up or lies down, only a Warning has a banner. Overheated or with an empty
   battery the robot lies down by itself, and the reason stays in sight. If it is stopped on the way,
   the reason and "Let the robot lie down." stand in the banner of the stop.
@@ -666,15 +662,20 @@ that people do not learn to ignore the place. It shows one thing, the highest of
 
 - **Home is the robot.** From Home every part is one click away, on the drawing or in the list.
   From a part, its related objects are one click away as rows.
-- **Fixed entries**, in this order: Home, Drive, then the parts the robot's description marks as
-  main (here Camera, Arm, Legs, Lidar), then Media, Faults, Log, Settings. A robot with no arm
-  has no Arm entry.
-  They stand in a rail at the left.
-- **Every object has its own address** (for example `/legs/left-front/servo-7`), so the browser's
+- **Fixed entries**, in this order: Home, Drive, Servos, Camera, Media, Lidar, Sensors, Computer, Logs, Settings. What the
+  robot does not have has no entry. Media and Computer are indented: they share a screen with the entry above them, and
+  each half has its own entry, its own address, and a tab in the place of the title.
+- **"Menu" opens the list.** On a window of 1000 pixels or more it stands as a column at the left, except on Home, which
+  needs the whole width; "Menu" hides and shows it, and the browser remembers that. Everywhere else it lies over the
+  screen, under the bar and the line, and goes away with a choice, a click beside it, Esc, or "Menu" again. STOP and "Clear stop" stay free. In a low window it has two columns, so that all entries are in sight.
+- An entry has the sign of a fault of its part; Logs has the count of active faults; Settings says "Update available".
+- **Every object has its own address**, such as `/servos/lf_lower` or `/logs/faults`, so the browser's
   back button works, a page can be bookmarked, and a fault can link to its part. Choosing one servo after
-  the other on Legs, or one picture after the other in Media, is no step: Back leaves the screen. Back also closes an open pop-over and lets go of
+  the other, or one picture after the other in Media, is no step: Back leaves the screen. Back also closes an open pop-over and lets go of
   what is pressed.
-- **An address that names nothing says so**, "This robot has no such page", with a button to Home. It never shows another screen instead.
+- **An address of an earlier version leads to the screen that took its place**: `/legs`, `/arm`, `/faults`, `/log` and what
+  was under them. `page/src/ui/screens.ts` has the list.
+- **An address that names nothing says so**, "Page not found" or "Servo not found", with a button to Home. It never shows another screen instead.
 - **Nothing the page links to takes the user off the page.** Help and the guide open in a sheet
   inside the page; downloads start without leaving it. Leaving the page costs control (section
   12.8).
@@ -701,8 +702,8 @@ after it, or both side by side. "Step 2" marks a screen that comes after the sta
 
 ### 9.0 The frame every screen shares
 
-From top to bottom: the bar with Stop at its right end; the banner, when there is one; below them the
-rail at the left and the screen's own content, which scrolls, in two columns or panes.
+From top to bottom: the bar with Stop at its right end; the line, when there is one; below them the
+menu at the left, where it stands beside the screen, and the screen's own content, which scrolls, in two columns or panes.
 
 ### 9.1 Home
 
@@ -929,9 +930,9 @@ The picture fills the main pane, and the side pane holds the rest.
 - Developer details give the picture rate at three points: made by the camera, received by the
   web program, drawn by this page.
 
-### 9.5 Arm
+### 9.5 Servos, Arm
 
-Purpose: the arm alone, for work with the hand. The camera's picture is on the
+One of the two tabs of Servos. Purpose: the arm alone, for work with the hand. The camera's picture is on the
 same page, because the camera shows what the gripper reaches for.
 
 ```
@@ -966,9 +967,9 @@ same page, because the camera shows what the gripper reaches for.
   the dialog: "Turn off the arm's motors? The arm will fall." It frees a caught part without dropping the
   whole robot.
 
-### 9.6 Legs, and the list of servos
+### 9.6 Servos, Legs
 
-Purpose: the six legs and every servo in one list. Height and tilt of the body are on Drive; a line here leads there.
+The other tab of Servos. Without a servo in the address it opens the one with a fault, or the one nearest to its limit. Purpose: the six legs and every servo in one list. Height and tilt of the body are on Drive; a line here leads there.
 
 ```
 -------------------------------------------------------------------------------------------------
@@ -1105,9 +1106,9 @@ ONE RECORDING, OPENED (a sheet beside the list)
 - An item made by a program, the assistant or the robot carries that mark. An item made on a page
   carries none.
 
-### 9.10 Faults
+### 9.10 Logs, Faults
 
-Purpose: one list of what needs a person, most urgent first.
+One of the two tabs of Logs, and the one that opens while a fault is active. Purpose: one list of what needs a person, most urgent first.
 
 ```
 -----------------------------------------------------
@@ -1135,7 +1136,7 @@ The list is in the main pane and the chosen fault in the side pane.
   does not flicker.
 - Each fault has a stable name and its own help, opened in a sheet.
 
-### 9.11 Log
+### 9.11 Logs, Log
 
 Purpose: one list of what happened: movements, stops, changes of control, faults, refusals,
 events. Opened from an object, it is filtered to it.
@@ -1313,8 +1314,7 @@ minute."
 ### 9.15 After Stop
 
 Not a page: the banner under the bar opens in place, on whatever screen the
-user is on, and never covers the bar. On the page that pressed Stop it opens by itself; elsewhere it
-is one line until clicked. Its buttons do nothing for the first half second after it opens, so a
+user is on, and never covers the bar. Its details open by themselves only when the robot stopped itself. "Clear stop" does nothing in its first second, and the buttons of the details for half a second after they open, so a
 nervous double click does nothing. Section 11.3 has every text.
 
 - **"Clear stop"** is a plain click, the same on every page. It moves nothing, and it gives this page
@@ -1326,8 +1326,8 @@ nervous double click does nothing. Section 11.3 has every text.
   will drop to the floor and the arm will fall. Use this only if something is caught." with "Cancel"
   and "Turn off motors". STOP stays reachable. The dialog closes if the robot's state changes, and
   its red button is dead for the first half second.
-- **Only actions that work now are shown.** Lying: "Clear stop". Tilted: none until the robot is
-  level. A failed leg: "Hold to lie down".
+- **Only actions that work now are shown.** Only "Clear stop" always stands on the line: while the robot is tilted or
+  stands on a failed leg it is dimmed, and a press says what to do first.
 - **After a tilt** the page sees by itself when the robot has been level for 2 s. "Clear stop" then
   checks all servos first; if one fails, the robot stays stopped.
 - Every stop says where it came from, unless it was this page.
@@ -1335,7 +1335,7 @@ nervous double click does nothing. Section 11.3 has every text.
 ### 9.16 The robot's computer
 
 Purpose: see at a glance whether the computer is well, and find out which part is not. Opened from Computer on Home and
-from Sensors, whose entry stays lit in the navigation. It is not a setting, so Settings does not list it: "This computer" there is the person's own.
+from the menu; it is the second tab of Sensors. It is not a setting, so Settings does not list it: "This computer" there is the person's own.
 
 ```
 -----------------------------------------------------------------
@@ -1529,7 +1529,7 @@ values.
 | In control | Bar | Card on Home and Drive |
 |---|---|---|
 | this page | nothing | the action that works now |
-| nothing | nothing | motors off: "Hold to stand up". Standing: "Hold to lie down", and the banner "Lying down in 7 s" with "Keep standing". On Drive, Arm and Legs the place of the controls says: "Nobody is in control. Press "Keep standing", above, to take control." |
+| nothing | nothing | motors off: "Hold to stand up". Standing: "Hold to lie down", and the banner "Lying down in 7 s" with "Keep standing". On Drive and Servos the place of the controls says: "Nobody is in control. Press Keep standing to take control." |
 | another computer | "Laptop" | "Laptop is driving", or "Laptop is in control" while the robot stands; "Take control" |
 | another window on this computer | "Another window" | "Another window is in control"; "Take control" |
 | a program | "Program gait-test" | "Program gait-test is in control"; "Take control" |
@@ -1549,12 +1549,12 @@ discards one that answers a state message older than half a second.
 
 | Meaning (starting values) | Bar | Banner |
 |---|---|---|
-| answers usually within 300 ms | signal mark | none |
-| nothing came for half a second, while something was pressed | signal mark | none. A note: "The robot paused: for a moment it heard nothing from this page. Press again." |
-| silent for half a second twice within 30 s | signal mark, amber | "Connection keeps breaking off. Move closer to the robot or your Wi-Fi router." |
-| usually 300 ms or more | "420 ms", amber | "Weak connection. Move closer to the robot or your Wi-Fi router." |
-| usually over 500 ms: the robot would discard every command as too old | "620 ms", amber | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router." The controls are dimmed |
-| no answer for 1 s | "No connection"; "Reconnecting..." while trying | "Connection lost", section 11.7 |
+| good | bars, by the strength of the Wi-Fi and the latency | none |
+| nothing came for half a second, while something was pressed | the same | none. A note: "The robot paused: for a moment it heard nothing from this page. Press again." |
+| silent for half a second twice within 30 s | amber | "Connection keeps breaking off. Move closer to the robot or your Wi-Fi router." |
+| usually 300 ms or more | one bar less, or two | none. The explanation says "Limited by Latency" |
+| usually over 500 ms: the robot would discard every command as too old | amber | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router." The controls are dimmed |
+| no answer for 1 s | "-", and "Last contact 2 s ago" beside the state | "Connection lost 2 s ago" with "Retry", section 11.7 |
 
 A step is sent by the page like any other command today, so it fails on the same weak connection.
 Steps stay usable on a slow one only once the robot carries out a bounded move by itself (section
@@ -1710,8 +1710,8 @@ Times and thresholds are the stack's where it gives one, and starting values oth
 
 ### 12.2 Lag
 
-- The delay is always measured; its number appears in the bar when it hampers driving (section
-  11.5), with one Caution. No speed limit follows from delay.
+- The delay is always measured; it counts in Signal, and when it hampers driving (section
+  11.5) there is one Caution. No speed limit follows from delay.
 - When answers usually take over 500 ms the robot discards every command as too old, so the controls are dimmed.
 - Only the newest command ever waits to be sent. Nothing queues, so nothing bursts out when the
   delay clears (Valetudo's pattern).
@@ -1749,7 +1749,7 @@ state and is never shown as an empty battery.
 | Level | When (leg servos; in brackets the four at the end of the arm) | The robot | The page |
 |---|---|---|---|
 | Caution | 70 C (55 C) | refuses new walking | the banner "... is warm"; the leg and the Legs row marked |
-| Warning | 80 C (65 C) | sounds, lies down, motors off until 15 C cooler. For a servo of the arm alone it rests the arm first | "Cooling down" in the bar; the banner with the time left and the progress bar |
+| Warning | 80 C (65 C) | sounds, lies down, motors off until 15 C cooler. For a servo of the arm alone it rests the arm first | "Cooling down" in the bar; the banner; its details say how warm it is, at what temperature the robot can stand again, and about when |
 | No temperature from a servo for 5 s | -- | refuses walking; after 30 s lies down | a Caution; the safety rule is shown as not active |
 | A servo switched itself off | -- | stopped | "Stopped: right middle leg failed" |
 
@@ -1853,9 +1853,9 @@ cost small:
 ```
 bar ................................ [STOP]
 banner, if any
-rail | body drawing         | parts list
-     | what can be done now | Faults, Robot details
-     |                      | Recent activity
+body drawing         | parts list
+what can be done now | Faults, Robot details
+                     | Recent activity
 ```
 
 The models are Home Assistant, BlueOS's vehicle page and Viam's cards. Reasons (judgment):

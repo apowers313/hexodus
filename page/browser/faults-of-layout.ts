@@ -19,7 +19,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
   if (signIn !== (stop === null)) out.add(signIn ? 'Stop is shown before anybody signed in' : 'Stop is missing');
   if (stop) {
     const r = stop.getBoundingClientRect();
-    if (Math.abs(r.right - W) > 0.5 || r.top !== 0 || r.height !== 64 || r.width !== 112)
+    if (Math.abs(r.right - W) > 0.5 || r.top !== 0 || r.height !== 48 || r.width !== (W < 480 ? 84 : 112))
       out.add(`Stop is not in its place: ${JSON.stringify(r)}`);
     if (stop.textContent !== 'STOP' || stop.getAttribute('aria-label') !== 'Stop') out.add('Stop reads differently');
     for (const x of [0.08, 0.5, 0.92])
@@ -33,7 +33,9 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
           [r.left + r.width * f, r.bottom + d],
         ] as const) {
           const near = document.elementFromPoint(x, y)?.closest('button,a,input');
-          if (near && near !== stop) out.add(`within ${d} px of Stop: ${name(near)}`);
+          // what stands there only tells something: the strip ends at STOP, and the line begins under it
+          if (near && near !== stop && !near.matches('.item,.det,.close'))
+            out.add(`within ${d} px of Stop: ${name(near)}`);
         }
   }
 
@@ -51,7 +53,6 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
   for (const e of document.querySelectorAll('button,[role=tab],th,dt,h1,h2,h3,summary,label,.b'))
     if (
       shown(e) &&
-      !e.matches('.nm') &&
       !e.querySelector('code,kbd') &&
       !(e.firstChild instanceof HTMLInputElement) &&
       /^[a-z]/.test(e.textContent.trim())
@@ -71,11 +72,11 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
     // a tick is pressed with its label
     const r = ((e.matches('[type=checkbox],[type=radio]') && e.closest('label')) || e).getBoundingClientRect();
     // a link in the middle of a sentence is as high as its line; what is pressed in a drawing stands in the list beside it
-    // too; the strip is made for a finger together with its menu
-    const small = e.matches('p a, li a, .hit, .item');
+    // too
+    const small = e.matches('p a, li a, .hit');
     const least =
       e.id === 'stop'
-        ? 64
+        ? 47.5
         : e.matches('.mv')
           ? 55.5
           : e.matches('.hold') || (finger && !small)
@@ -130,8 +131,8 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
       }
       if (r.right > W || r.left < 0) out.add(`off the screen: ${text}`);
       texts.push([text, e, r]);
-      // STOP is larger, and so is a field under a finger; a picture scales its own text
-      if (!e.closest('#stop,svg,input,select,textarea')) sizes.set(getComputedStyle(e).fontSize, text);
+      // STOP and the strip are larger, and so is a field under a finger; a picture scales its own text
+      if (!e.closest('#stop,.bar,svg,input,select,textarea')) sizes.set(getComputedStyle(e).fontSize, text);
     }
   }
   if (sizes.size > 4) out.add(`${sizes.size} sizes of text: ${[...sizes].map((s) => s.join(' ')).join(', ')}`);
