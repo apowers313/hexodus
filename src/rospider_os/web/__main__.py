@@ -107,7 +107,7 @@ def read_setup() -> SetupResult | None:
 
 async def _tidy(web: Web) -> None:
     while True:
-        await web.access.tidy(web.connections.browsers())
+        await web.access.tidy(web.connections.browsers(), web.connections.keys())
         await asyncio.to_thread(web.meters.see_programs)
         await asyncio.sleep(TIDY_SECONDS)
 

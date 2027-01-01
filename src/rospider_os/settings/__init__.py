@@ -340,7 +340,7 @@ def _chimes(page: bool) -> dict[str, str]:
 
 
 def next_chimes(joined: Joined) -> dict[str, str]:
-    """Those that count from the next start of the programs."""
+    """What the files say now."""
     try:
         return _chimes(page=True)
     except FileRefused:  # the last good settings hold on
@@ -348,8 +348,8 @@ def next_chimes(joined: Joined) -> dict[str, str]:
 
 
 def store_chime(name: str, text: str) -> None:
-    """Keeps what was set on the page; it counts from the next start. The same as in the owner's file needs no keeping,
-    and a later change there counts again. Raises WrongChime, FileRefused and OSError.
+    """The same for a chime. The web program also tells the guard, so it counts at once. Raises WrongChime,
+    FileRefused and OSError.
     """
     parse(text, SITUATIONS[name].longest)
     text = " ".join(text.split())

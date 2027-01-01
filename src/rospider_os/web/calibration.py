@@ -27,10 +27,10 @@ async def store(new: Calibration, robot: RobotFile) -> None:
     """It counts from the next start of the programs. What the file says about joints stays."""
     up = math.hypot(*new.tilt.acceleration)
     if abs(up - GRAVITY) > GRAVITY_WITHIN or math.hypot(*new.tilt.turn) > settings.TURN_AT_REST:
-        raise Refused("outside_limits", "The robot was not at rest while the tilt sensor was measured.", part="tilt")
+        raise Refused("outside_limits", "The robot moved during calibration. Keep it still and try again.", part="tilt")
     tilt = settings.Tilt(acceleration=new.tilt.acceleration, turn=new.tilt.turn)
     if settings.check_calibration(robot, settings.CalibrationFile(format=1, tilt=tilt)):
-        raise Refused("outside_limits", "The robot was not level while the tilt sensor was measured.", part="tilt")
+        raise Refused("outside_limits", "The robot was not level. Put it on level ground and try again.", part="tilt")
     await asyncio.to_thread(_store, tilt)
 
 

@@ -15,6 +15,27 @@ const PATHS: Record<Name, React.ReactNode> = {
     </>
   ),
   check: <path d="M2.5 8.5l3.6 3.7L13.5 4" fill="none" stroke="currentColor" strokeWidth="2.2" />,
+  cross: <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" strokeWidth="2.4" />,
+  minus: <path d="M3 8h10" stroke="currentColor" strokeWidth="2.2" />,
+  plus: <path d="M3 8h10M8 3v10" stroke="currentColor" strokeWidth="2.2" />,
+  info: (
+    <path
+      d="M8 1.3a6.7 6.7 0 1 0 0 13.4A6.700 6.700 0 0 0 8 1.300zM7.200 4.500h1.600v1.700H7.200zm0 2.800h1.600v4.200H7.200z"
+      fill="currentColor"
+      fillRule="evenodd"
+    />
+  ),
+  size: <path d="M2 2h12v12H2zM3.500 3.500v9h9v-9zM4.700 7.300h4v4h-4z" fill="currentColor" fillRule="evenodd" />,
+  aside: <path d="M1.300 7H8V4l4.700 4L8 12V9H1.300zM13.700 2.700h1.600v10.600h-1.600z" fill="currentColor" />,
+  download: <path d="M7 1.500h2v6.300h2.800L8 12 4.200 7.800H7zM2.500 13h11v1.800h-11z" fill="currentColor" />,
+  camera: (
+    <path
+      d="M5.5 2.500h5l1 1.800H14a1 1 0 0 1 1 1V13a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V5.300a1 1 0 0 1 1-1h2.500zM8 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"
+      fill="currentColor"
+      fillRule="evenodd"
+    />
+  ),
+  video: <path d="M1.500 4h8.500v3l4.500-2.500v7L10 9v3H1.500z" fill="currentColor" />,
   ring: <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="2.4" />,
   dot: <circle cx="8" cy="8" r="5.6" fill="currentColor" />,
   arrow: <path d="M4 2.5 L13.5 8 L4 13.5 Z" fill="currentColor" />,
@@ -102,10 +123,16 @@ const ACT: Record<string, React.ReactNode> = {
   'arm-tilt-up': turned(HAND, 'rotate(-35 6 12)'),
   'arm-tilt-down': turned(HAND, 'rotate(35 6 12)'),
   'arm-roll-left': line('M4 15a8 8 0 0 1 16 0M4 15l-2-4M4 15l4-2'),
+  'grip-open': line('M12 22v-5M12 17l-8-4V4M12 17l8-4V4'),
+  'grip-close': line('M12 22v-5M12 17l-5-4 3-4V3M12 17l5-4-3-4V3'),
   'arm-roll-right': turned(line('M4 15a8 8 0 0 1 16 0M4 15l-2-4M4 15l4-2'), MIRROR),
+  'grip:1': line('M12 21v-5M12 16L4 10l3-7M12 16l8-6-3-7'),
+  'grip:-1': line('M12 21v-5M12 16L7 10l4-7M12 16l5-6-4-7'),
 }; // prettier-ignore
+/** The gripper has one sign, and one pair of keys, whichever control moves it. */
+export const signOf = (id: string) => id.replace(/^joint:.*:(-?)1$/, (_, less) => (less ? 'grip-close' : 'grip-open'));
 export const ActSign = ({ id }: { id: string }) => (
   <svg className="mvs" viewBox="0 0 24 24" aria-hidden="true">
-    {ACT[id]}
+    {ACT[signOf(id)]}
   </svg>
 );

@@ -20,6 +20,7 @@ from rospider_os.messages.guard import (
     GuardHello,
     LieDownAfter,
     Result,
+    SetChime,
     Show,
     State,
     TryChime,
@@ -27,6 +28,7 @@ from rospider_os.messages.guard import (
     WebStop,
 )
 from rospider_os.settings.chimes import Notes
+from rospider_os.settings.chimes import parse as notes_of
 from rospider_os.transport import Lines, LineTooLong, Rate
 from rospider_os.web.refused import Refused
 
@@ -105,6 +107,7 @@ class Shared:
         self.joints: list[str] = []  # in the order of all lists with one value a joint
         self.cleared = 0  # how often a stop was, or may have been, cleared
         self.lie_down_after: float | None = None  # every guard hears it: its own file may be older
+        self.chimes: dict[str, str] = {}  # the same for those that its file does not have, by situation
         self._telling: asyncio.Task[None] | None = None
         self.on_state: list[Callable[[State, str], None]] = []  # with the line as it came
 
@@ -143,7 +146,7 @@ class Shared:
             self._lines, self.boot, self.joints = lines, hello.boot, hello.joints
             self.cleared += 1  # perhaps while we were not connected
             log.info("Connected to the guard")
-            self._telling = asyncio.create_task(self.tell_lie_down_after())
+            self._telling = asyncio.create_task(self._tell_all())
             while True:
                 self._take(await read(lines))
         finally:
@@ -223,6 +226,18 @@ class Shared:
                 await self.ask(LieDownAfter, t="lie_down_after", seconds=self.lie_down_after)
             except Refused as refused:  # there is none now; the next one hears it
                 log.warning("The guard was not told when the robot lies down: %s", refused)
+
+    async def tell_chimes(self) -> None:
+        for name, chime in list(self.chimes.items()):
+            try:
+                await self.ask(SetChime, t="chime", name=name, notes=notes_of(chime))
+            except Refused as refused:  # as above; and with `sounds = false` none is heard
+                if refused.code != "not_supported":
+                    log.warning("The guard was not told a chime: %s", refused)
+
+    async def _tell_all(self) -> None:
+        await self.tell_lie_down_after()
+        await self.tell_chimes()
 
     async def try_chime(self, notes: Notes) -> None:
         await self.ask(TryChime, t="try_chime", notes=notes)

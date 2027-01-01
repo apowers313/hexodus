@@ -20,6 +20,8 @@ export interface Session {
   recorder: Recorder;
   faults: () => Fault[];
   computer: () => ComputerInfo | undefined;
+  /** how well the robot receives its Wi-Fi, dBm: the middle of some readings. None over a cable */
+  strength: () => number | undefined;
   mistakes: () => Mistake[];
   end: () => void;
 }
@@ -56,6 +58,7 @@ export async function begin(told: Told): Promise<Session> {
   const recorder = new Recorder();
   let faults: Fault[] = [];
   let computer: ComputerInfo | undefined;
+  let strengths: number[] = [];
   let mistakes: Mistake[] = [];
   let refused = false;
 
@@ -98,6 +101,7 @@ export async function begin(told: Told): Promise<Session> {
     asking = true;
     void api.computer().then((c) => {
       computer = c;
+      strengths = c.network?.signal === undefined ? [] : [...strengths.slice(-4), c.network.signal];
       // these have a line already when somebody comes to look
       history.readMeter('load', c.now, c.load);
       history.readMeter('memory', c.now, 1 - c.memory[0] / Math.max(1, c.memory[1]));
@@ -149,6 +153,7 @@ export async function begin(told: Told): Promise<Session> {
     recorder,
     faults: () => faults,
     computer: () => computer,
+    strength: () => strengths.toSorted((a, b) => a - b)[strengths.length >> 1],
     mistakes: () => mistakes,
     end: () => {
       clearInterval(timer);

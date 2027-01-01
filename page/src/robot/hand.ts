@@ -64,7 +64,9 @@ const LEG_ROOM: Room = [[0.035, 0.035], [0.035, 0.045], [0.045, 0.055]]; // pret
 const CORNER_ROOM: Room = [[0.03, 0.03], [0.03, 0.045], [0.045, 0.04]]; // prettier-ignore
 const MOST_ROOM = Math.max(...LEG_ROOM.flat(), ...CORNER_ROOM.flat()) ** 2;
 const FLOOR = 0.004;
+const AT_FLOOR = 'The hand is at the floor';
 const KEPT = 0.101; // radians of roll and pitch together that a walk leaves alone; leaning back counts double
+const STRAIGHT = 20 * DEG; // a hand that is led never brings its elbow nearer to straight: out of there, in would swing it up
 const LOW = 0.03; // with the hand lower than this over the floor the robot walks slowly
 
 /** The arm of this robot, if it is built as the page can lead it: a base that turns, three joints that tilt, all upright at 0. */
@@ -250,6 +252,39 @@ export const lowest = (hand: Hand, q: Angles, body: Body) =>
   Math.min(...cornersOf(hand, q).map((p) => overFloor(p, body)));
 export const handLow = (hand: Hand, q: Angles, body: Body) => lowest(hand, q, body) < LOW;
 
+const LANDING = 0.5; // meters along the hand: farther than this the floor is not what it is led to
+/**
+ * Where the open jaws come down when the hand goes on the way that it points: two short lines on the floor, as far apart as
+ * the jaws and turned as they are. In the axes of the body; nothing while the hand does not point at the floor.
+ */
+export function landing(hand: Hand, info: RobotInfo, shape: Shape, q: Angles, body: Body): Line[] {
+  const grip = info.joints.find((j) => j.direct && j.opening);
+  const link = shape.joints.find((j) => j.name === hand.roll)?.child ?? '';
+  const palm = place(shape, q).get(link);
+  if (!grip?.opening || !palm) return [];
+  // the jaw is what reaches farthest along the hand; its inner side is what matters
+  const open = place(shape, { ...q, [grip.name]: grip.opening[1] });
+  const parts = shape.solids.flatMap((s) => {
+    const to = under(shape, s.link, link) && open.get(s.link);
+    if (!to) return [];
+    const [, y, z] = inward(palm, outward(to, s.at));
+    return [{ end: z + s.half[2], inner: Math.abs(y) - s.half[1] }];
+  });
+  const jaw = parts.sort((a, b) => b.end - a.end)[0];
+  if (!jaw || jaw.inner < 0.005) return [];
+  const down = (x: number, y: number): Vec | undefined => {
+    const [from, next] = [outward(palm, [x, y, jaw.end]), outward(palm, [x, y, jaw.end + 1])];
+    const falls = overFloor(from, body) - overFloor(next, body);
+    const far = overFloor(from, body) / falls;
+    if (falls < 0.1 || far > LANDING) return undefined;
+    return from.map((v, k) => v + ((next[k] ?? 0) - v) * far) as Vec;
+  };
+  return [1, -1].flatMap((side): Line[] => {
+    const [a, b] = [-0.014, 0.014].map((x) => down(x, side * jaw.inner)); // longer than the jaw is wide, to be seen
+    return a && b ? [[a, b]] : [];
+  });
+}
+
 /** What the arm would touch, and how deep. */
 export function touches(hand: Hand, q: Angles, around: Around, body: Body = around.body): Map<string, number> {
   const deepest = new Map<string, number>();
@@ -266,7 +301,7 @@ export function touches(hand: Hand, q: Angles, around: Around, body: Body = arou
   // nothing but the hand is higher; this runs a thousand times for one step of a hand that is barred
   const top = Math.max(...boxes.map((b) => b.high[2]), ...lines.map((l) => l.a[2] + Math.max(0, l.d[2]) + Math.sqrt(MOST_ROOM)));
   const floor = (p: Vec) => {
-    see('The hand is at the floor', FLOOR - overFloor(p, body));
+    see(AT_FLOOR, FLOOR - overFloor(p, body));
   };
   const solid = (p: Vec, less: number) => {
     for (const { part, low, high } of boxes) {
@@ -335,22 +370,31 @@ function handStep(hand: Hand, title: (joint: string) => string, q: Angles, step:
   const c = chain(hand, q);
   const most = 90 * DEG * dt;
   const turn = 60 * DEG * dt;
-  let why = 'The arm does not reach farther';
+  let why = 'Arm at full reach';
   // the angle that is wanted, then what lies around it; forward rather than back
   const tries = [between(f, [c.f - turn, c.f + turn])];
   for (let k = -6; k <= 6; k++) tries.push(c.f + (k / 6) * turn);
   tries.sort((a, b) => Math.abs(a - f) - Math.abs(b - f) || b - a);
   for (const part of [1, 0.5, 0.25, 0.1, 0.03])
-    for (const way of tries)
+    for (const way of tries) {
+      let floor = false;
       for (const bend of bends(hand, c.tip.r + step.r * part, c.tip.z + step.z * part, way)) {
         const to = { ...q };
         hand.tilts.forEach((n, k) => (to[n] = (q[n] ?? 0) + near((bend[k] ?? 0) - (q[n] ?? 0))));
         if (hand.tilts.some((n) => Math.abs((to[n] ?? 0) - (q[n] ?? 0)) > most)) continue;
+        // an elbow that is straighter already, as at Straight up, goes as before until it is out of there
+        const [was, bent] = [q[hand.tilts[1]] ?? 0, to[hand.tilts[1]] ?? 0];
+        if (Math.abs(bent) < STRAIGHT && Math.abs(was) >= STRAIGHT) continue;
         const end = hand.tilts.find((n) => (to[n] ?? 0) !== between(to[n] ?? 0, hand.limits[n] ?? [0, 0]));
         const hits = end ? `${title(end)} is at its limit` : worse(hand, to, q, around);
         if (!hits) return { q: to };
-        if (!TOUCH.test(why)) why = hits; // an arm that could go on but for the floor is at the floor
+        // an arm that could go on but for the floor is at the floor, whatever else is near
+        if (!TOUCH.test(why) || hits === AT_FLOOR) why = hits;
+        floor ||= hits === AT_FLOOR;
       }
+      // led down, it ends at the floor in the direction that it has: laid flatter it would come lower, and onto the thing
+      if (floor && step.z < 0) break;
+    }
   return { why };
 } // prettier-ignore
 /**
@@ -359,6 +403,9 @@ function handStep(hand: Hand, title: (joint: string) => string, q: Angles, step:
  */
 export function slide(hand: Hand, title: (joint: string) => string, q: Angles, step: Point, f: number, around: Around, dt: number): Next {
   const first = handStep(hand, title, q, step, f, around, dt);
+  // led down and aside at once, it goes on along the floor
+  if (first.why === AT_FLOOR && step.z < 0 && step.r)
+    return { ...handStep(hand, title, q, { r: step.r, z: 0 }, f, around, dt), why: AT_FLOOR };
   if (first.q || (!step.r && !step.z) || TOUCH.test(first.why ?? '')) return first;
   // of two ways round, the one that brings the hand over the middle of its reach comes first
   const at = chain(hand, q).tip.r;
@@ -375,6 +422,54 @@ export function slide(hand: Hand, title: (joint: string) => string, q: Angles, s
     }
   }
   return first;
+} // prettier-ignore
+
+/** Where the tip shall be: `turn` of the arm seen from above, how far from its axis and how high. */
+export interface Aim {
+  turn?: number;
+  r: number;
+  z: number;
+}
+const DRAG = 0.12; // meters a second
+const SWING = 60 * DEG; // and this for an arm that is drawn in
+/** The piece of the way to there that a dragged hand goes in `dt` seconds. */
+export function toward(hand: Hand, q: Angles, to: Aim, dt: number): Required<Aim> {
+  const { tip } = chain(hand, q);
+  const [r, z] = [to.r - tip.r, to.z - tip.z];
+  const k = Math.min(1, (DRAG * dt) / Math.max(Math.hypot(r, z), 1e-9));
+  const most = Math.min(SWING, DRAG / Math.max(Math.abs(tip.r), 1e-3)) * dt;
+  const yaw = q[hand.yaw] ?? 0;
+  return { turn: between((to.turn ?? yaw) - yaw, [-most, most]), r: r * k, z: z * k };
+}
+/** A point in the axes of the body as the arm gets there. Behind its axis it may reach over its back instead of turning. */
+export function aimAt(hand: Hand, q: Angles, [x, y, z]: Vec): Required<Aim> {
+  const yaw = q[hand.yaw] ?? 0;
+  const [dx, dy] = [x - hand.x, y - hand.y];
+  const r = Math.hypot(dx, dy);
+  if (r < 0.01) return { turn: yaw, r: 0, z }; // over its own axis every way is right
+  const off = near(Math.atan2(dy, dx) - yaw);
+  return Math.abs(off) <= Math.PI / 2 ? { turn: yaw + off, r, z } : { turn: yaw + near(off + Math.PI), r: -r, z };
+}
+/** Where the tip is, in the axes of the body. `past`: so far beyond it, along the hand. */
+export function tipOf(hand: Hand, q: Angles, past = 0): Vec {
+  const { tip, f } = chain(hand, q);
+  const [yaw, r] = [q[hand.yaw] ?? 0, tip.r + past * Math.sin(f)];
+  return [hand.x + r * Math.cos(yaw), hand.y + r * Math.sin(yaw), tip.z + past * Math.cos(f)];
+}
+/** The same step as a robot that is led: the base turns, the other joints follow the tip. `why`: what bars it. */
+export function lead(hand: Hand, title: (joint: string) => string, q: Angles, to: Required<Aim>, f: number, around: Around, dt: number): Required<Next> {
+  const way = toward(hand, q, to, dt);
+  let [now, why] = [q, ''];
+  if (Math.abs(way.turn) > 1e-5) {
+    const turn = between((q[hand.yaw] ?? 0) + way.turn, hand.limits[hand.yaw] ?? [0, 0]);
+    const next = { ...q, [hand.yaw]: turn };
+    why = worse(hand, next, q, around);
+    if (!why) now = next;
+    if (!why && Math.abs(turn - (q[hand.yaw] ?? 0)) < 1e-6) why = `${title(hand.yaw)} is at its limit`;
+  }
+  if (Math.hypot(way.r, way.z) < 1e-5) return { q: now, why };
+  const next = slide(hand, title, now, way, f, around, dt);
+  return { q: next.q ?? now, why: next.why ?? why };
 } // prettier-ignore
 
 /** The way to a stored position: straight in the joints; when that would touch something, by way of the raised arm. */

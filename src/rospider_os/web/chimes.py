@@ -29,16 +29,14 @@ def _sentence(wrong: WrongChime) -> str:
     return f"This {wrong}."
 
 
-def report(joined: Joined) -> bodies.Chimes:
-    following, now = settings.next_chimes(joined), joined.owner.chimes.model_dump()
+def report(joined: Joined, heard: dict[str, str]) -> bodies.Chimes:
     wrong = {mistake.path: str(mistake) for mistake in settings.ignored(joined)}
     rows = [
         bodies.ChimeRow(
             name=name,
             title=situation.title,
             longest=situation.longest,
-            now=now[name],
-            next=read(bodies.ChimeText(chime=following[name])),
+            chime=read(bodies.ChimeText(chime=heard[name])),
             original=situation.versions[0],
             problem=wrong.get(f"chimes.{name}"),
         )

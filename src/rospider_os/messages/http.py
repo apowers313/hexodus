@@ -57,7 +57,6 @@ class SessionInfo(Message):
     # own Wi-Fi, where being there is the proof. closed: nobody set it up within an hour of its start.
     setup: Maybe[Literal["code", "own_wifi", "closed"]] = None
     computer: Maybe[Name] = None  # name of this browser's computer
-    program_key: Maybe[bool] = None  # whether one has been made
     assistant: Maybe[bool] = None  # whether the setup file names a key for it
 
 
@@ -146,10 +145,13 @@ class NetworkMeters(Message):
 
 
 class SensorMeters(Message):
-    """Both are left out while nobody reads the sensor over this interface."""
+    """Rate and age are left out while nobody reads the sensor over this interface."""
 
     rate: Maybe[float] = None  # items a second
     age: Maybe[float] = None  # seconds since the newest one was taken
+    # how often it went missing and came back while somebody read it, since the web program started. Left out: nothing
+    # has come from it yet
+    reconnects: Maybe[int] = None
 
 
 class ProgramMeters(Message):
@@ -196,8 +198,29 @@ class DisplayText(Request):
     seconds: Annotated[float, Field(gt=0, le=3600)] = 10  # then name and address return
 
 
-class ProgramKey(Message):
-    """Answer of POST program-key: shown once."""
+class ApplicationKey(Message):
+    """With a key a program signs in. The robot keeps only what it needs to check it, and cannot show it again."""
+
+    id: str  # for the two requests below; it opens nothing
+    name: Name
+    created: Maybe[str] = None  # RFC 3339. Left out when it is not known, as for the key of an older release
+    used: Maybe[str] = None  # the last time. Left out: never, or the clock was not set
+
+
+class ApplicationKeys(Message):
+    """GET application-keys, the oldest first."""
+
+    keys: list[ApplicationKey]
+
+
+class NewApplicationKey(Request):
+    """POST application-keys."""
+
+    name: Name
+
+
+class ApplicationKeyMade(Message):
+    """Answer of POST application-keys and POST application-keys/{id}: shown once."""
 
     key: str
 
@@ -395,7 +418,7 @@ class ChimeText(Request):
 
 
 class SetChime(Request):
-    """POST chimes: what is heard from the next start of the programs. "off": nothing."""
+    """POST chimes: what is heard from now on. "off": nothing."""
 
     situation: Code
     chime: Annotated[str, Field(max_length=1000)]
@@ -416,8 +439,7 @@ class ChimeRow(Message):
     name: Code
     title: str
     longest: float  # seconds
-    now: str  # until the programs start again
-    next: Chime  # from then on
+    chime: Chime  # what is heard now
     original: str
     problem: Maybe[str] = None  # with what stands in the settings file or was set on the page
 

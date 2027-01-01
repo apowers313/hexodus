@@ -56,7 +56,7 @@ speeds, feet that do not slip, a robot that does not fall over, an ending that e
 $ ~/hexodus/bin/python -m rospider_os.sim --gait lean
 ```
 
-Open the page, let the robot stand up, and hold W and Q together under **Drive**. **Tilt** on the page is no longer 0 in the curve.
+Open the page, let the robot stand up, and hold W and Q together on **Home**. **Tilt** on the website is no longer 0 in the curve.
 
 ## 4. See the check refuse one
 
@@ -94,7 +94,7 @@ Nobody has walked a real robot yet, with any gait. When you do, put it on a stan
    ```
 
 3. Run `sync`, or the new files may be empty when the robot is switched off soon.
-4. Lay the robot down, and press **Restart programs** on the page under **Settings**, **System check**. The button is there only while the robot lies with its motors off.
+4. Lay the robot down, and press **Restart programs** on the website under **Settings**, **System**. The button works only while the robot lies with its motors off.
 
 The gait runs there with the Python packages of the release, numpy among them, and no others. If it cannot be loaded, the page says that the walking program
 is missing. The robot then still stands up and lies down.

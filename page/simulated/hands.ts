@@ -1,7 +1,9 @@
 // What a person does at the simulated robot and on its page.
 import { connect } from 'node:net';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
-import { hold } from '../browser/setup.ts';
+import { slide } from '../browser/setup.ts';
+
+export { goTo } from '../browser/setup.ts';
 
 export const { PAGE_ADDRESS = '', PAGE_PASSWORD = '', PAGE_HAND = '' } = process.env;
 
@@ -16,12 +18,13 @@ export const atRobot = (line: string) =>
     socket.once('error', failed);
   });
 export const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
-export const state = (page: Page): Locator => page.locator('.bar .st');
-export const goTo = (page: Page, name: string) =>
-  page.getByRole('navigation', { name: 'Screens' }).getByText(name).click();
+export const state = (page: Page): Locator => page.locator('.bar .st strong');
 
 export async function enter(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('told', 'yes'));
+  await page.addInitScript(() => {
+    localStorage.setItem('told', 'yes');
+    if (!localStorage.getItem('controls')) localStorage.setItem('controls', 'keyboard');
+  });
   await page.goto(PAGE_ADDRESS);
   await page.getByLabel('Password').fill(PAGE_PASSWORD);
   await page.keyboard.press('Enter');
@@ -29,12 +32,12 @@ export async function enter(page: Page) {
   await expect(state(page)).toContainText('Motors off');
 }
 export async function stand(page: Page) {
-  await hold(page, 'Hold to stand up');
+  await slide(page, 'stand up');
   await expect(state(page)).toContainText('Standing up');
   await expect(state(page)).toHaveText('Standing');
 }
 export async function lie(page: Page) {
-  await hold(page, 'Hold to lie down');
+  await slide(page, 'lie down');
   await expect(state(page)).toContainText('Lying down');
   await expect(state(page)).toContainText('Motors off');
 }

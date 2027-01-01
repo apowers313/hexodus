@@ -1,6 +1,19 @@
 // A chime of the robot as a sound file. An iPad in silent mode plays a file, but none of the tones of sound.ts.
 const RATE = 22050;
 
+/** What is heard, as the name of each: "Rising, 4 notes", "2 beeps"; the second one that is called so gets a number. */
+export function chimeNames(all: readonly [number, number, number][][]): string[] {
+  const names: string[] = [];
+  return all.map((notes) => {
+    const steps = notes.slice(1).map(([, hertz], i) => Math.sign(hertz - (notes[i]?.[1] ?? 0)));
+    const way = !steps.includes(-1) ? 'Rising' : !steps.includes(1) ? 'Falling' : 'Up and down';
+    const name = steps.some(Boolean) ? `${way}, ${notes.length} notes` : `${notes.length} beep${notes.length === 1 ? '' : 's'}`;
+    names.push(name);
+    const times = names.filter((n) => n === name).length;
+    return times > 1 ? `${name} (${times})` : name;
+  });
+} // prettier-ignore
+
 /** `notes`: when each begins, hertz, seconds. */
 export function wave(notes: [number, number, number][]): ArrayBuffer {
   const [begin = 0, , last = 0] = notes.at(-1) ?? [];

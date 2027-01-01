@@ -107,10 +107,56 @@ async def test_keys(secrets: Path) -> None:
     assert who and who.kind == "program"
     for wrong in (f"Bearer {KEY}x", f"Basic {KEY}", "Bearer", "Bearer ", KEY):
         assert access.identify(_asks(authorization=wrong)) is None
-    new = await access.new_program_key()
-    assert access.identify(_asks(authorization=f"Bearer {KEY}")) is None
-    assert Access(secrets).identify(_asks(authorization=f"Bearer {new}"))
-    assert new not in (secrets / "program-key").read_text()
+    new = await access.new_key("Laptop")
+    for key in (KEY, new):
+        assert access.identify(_asks(authorization=f"Bearer {key}"))
+        assert Access(secrets).identify(_asks(authorization=f"Bearer {key}"))
+    assert new not in (secrets / "keys.json").read_text()
+
+
+def _works(access: Access, key: str) -> bool:
+    return access.identify(_asks(authorization=f"Bearer {key}")) is not None
+
+
+async def test_a_key_that_was_deleted_never_comes_back(secrets: Path) -> None:
+    access = Access(secrets)
+    laptop = await access.new_key("Laptop")
+    first, second = access.keys(set())
+    assert (first.name, second.name) == ("Programs", "Laptop")
+    await access.delete_key(first.id)
+    for now in (access, Access(secrets)):
+        assert (_works(now, KEY), _works(now, laptop)) == (False, True)
+    await access.delete_key(second.id)
+    assert not _works(access, laptop) and not Access(secrets).keys(set())
+
+
+async def test_the_older_release_ran_again_and_made_another_key(secrets: Path) -> None:
+    access = Access(secrets)
+    laptop = await access.new_key("Laptop")
+    (secrets / "program-key").write_text(hashlib.sha256(b"made there").hexdigest())
+    after = Access(secrets)
+    assert (_works(after, "made there"), _works(after, KEY), _works(after, laptop)) == (True, False, True)
+
+
+async def test_when_a_key_was_made_and_last_used(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    passed = clock.now()
+    monkeypatch.setattr(module, "clock_set", lambda: True)
+    monkeypatch.setattr(time, "time", lambda: 1.8e9)
+    monkeypatch.setattr(clock, "now", lambda: passed)
+    access = Access(secrets)
+    key = await access.new_key("Laptop")
+    assert [(k.created, k.used) for k in access.keys(set())] == [(None, None), ("2027-01-15T08:00:00Z", None)]
+    passed += 7200
+    assert _works(access, key)
+    await access.tidy(set(), set())
+    assert Access(secrets).keys(set())[1].used == "2027-01-15T10:00:00Z", "stored"
+    written = (secrets / "keys.json").stat().st_mtime_ns
+    passed += 600
+    assert _works(access, key) and access.keys(set())[1].used == "2027-01-15T10:10:00Z"
+    await access.tidy(set(), set())
+    assert (secrets / "keys.json").stat().st_mtime_ns == written, "the card is spared"
+    passed += 7200
+    assert access.keys({hashlib.sha256(key.encode()).hexdigest()})[1].used == "2027-01-15T12:10:00Z", "in use now"
 
 
 async def test_without_files_nobody_gets_in(folders: Path) -> None:
@@ -249,7 +295,7 @@ async def test_a_password_that_cannot_be_stored_changes_nothing(secrets: Path, m
         with pytest.raises(Refusal, match="no_space"):
             await access.change_password(who, PASSWORD, "another long password")
         monkeypatch.undo()
-        await access.tidy(set())
+        await access.tidy(set(), set())
         for now in (access, Access(secrets)):
             assert all(now.identify(_browser(cookie)) for cookie in cookies), full
     await access.sign_in("", PASSWORD, "x")
@@ -279,15 +325,22 @@ async def test_who_comes_with_the_old_password_during_the_change(
         assert not access.identify(_browser(await late[0]))
 
 
-async def test_two_keys_at_the_same_moment(secrets: Path) -> None:
-    """A double click. The card then holds the one that counts, and nobody is told that it is damaged."""
+async def test_keys_changed_at_the_same_moment(secrets: Path) -> None:
+    """A double click, and two pages. What counts here and on the card is the same."""
     access = Access(secrets)
     for _ in range(20):
-        keys = await asyncio.gather(access.new_program_key(), access.new_program_key())
-        works = [bool(access.identify(_asks(authorization=f"Bearer {key}"))) for key in keys]
-        after = Access(secrets)
-        assert works == [bool(after.identify(_asks(authorization=f"Bearer {key}"))) for key in keys]
-        assert works.count(True) == 1
+        which = access.keys(set())[0].id
+        made = await asyncio.gather(
+            access.replace_key(which), access.replace_key(which), access.new_key("x"), return_exceptions=True
+        )
+        keys = [key for key in made if isinstance(key, str)]
+        assert len(keys) == 2 and all(_works(access, key) and _works(Access(secrets), key) for key in keys)
+        gone = access.keys(set())[1]
+        await asyncio.gather(access.new_key("y"), access.delete_key(gone.id), access.new_key("z"))
+        for now in (access, Access(secrets)):
+            assert gone.id not in [key.id for key in now.keys(set())]
+        for key in access.keys(set())[1:]:
+            await access.delete_key(key.id)
 
 
 def _used(folder: Path, days_ago: float | None) -> None:
@@ -307,7 +360,7 @@ async def test_a_sign_in_ends_90_days_after_its_last_use(secrets: Path, monkeypa
     access = Access(secrets)
     assert access.identify(_browser(cookie))
     before = time.time() - 1  # it may be stored without the part of a second
-    await access.tidy(set())
+    await access.tidy(set(), set())
     assert json.loads((secrets / "sessions.json").read_text())["browsers"].popitem()[1]["used"] > before
 
 
@@ -317,9 +370,9 @@ async def test_an_open_page_keeps_its_sign_in(secrets: Path, monkeypatch: pytest
     _used(secrets, 89)
     access = Access(secrets)
     now = clock.now()
-    await access.tidy({hashlib.sha256(cookie.encode()).hexdigest()})
+    await access.tidy({hashlib.sha256(cookie.encode()).hexdigest()}, set())
     monkeypatch.setattr(clock, "now", lambda: now + 80 * 86400)
-    await access.tidy(set())
+    await access.tidy(set(), set())
     assert access.identify(_browser(cookie))
 
 
@@ -331,13 +384,13 @@ async def test_a_clock_that_jumps_by_years_signs_nobody_out(secrets: Path, monke
     access = Access(secrets)
     cookie = await access.sign_in("", PASSWORD, "Desktop")
     is_set, now = True, 1.8e9
-    await access.tidy(set())
+    await access.tidy(set(), set())
     assert access.identify(_browser(cookie))
-    await access.tidy(set())
+    await access.tidy(set(), set())
     for wrong in (2.2e9, 1.0e9):  # somebody sets it so while the robot runs
         now = wrong
         assert access.identify(_browser(cookie))
-        await access.tidy(set())
+        await access.tidy(set(), set())
     passed += 91 * 86400  # from the moment the clock was right, the 90 days count
     assert access.identify(_browser(cookie)) is None
 
@@ -351,10 +404,13 @@ async def test_a_full_card_does_not_keep_the_owner_out(secrets: Path, monkeypatc
     cookie = await access.sign_in("", PASSWORD, "Desktop")
     assert access.identify(_browser(cookie))
     with pytest.raises(Refusal, match="no_space"):
-        await access.new_program_key()
+        await access.replace_key(access.keys(set())[0].id)
     assert access.identify(_asks(authorization=f"Bearer {KEY}")), "the old key still works"
+    with pytest.raises(Refusal, match="no longer works"):
+        await access.delete_key(access.keys(set())[0].id)
+    assert not _works(access, KEY), "a deleted one does not, and the answer says for how long"
     monkeypatch.undo()
-    await access.tidy(set())
+    await access.tidy(set(), set())
     assert Access(secrets).identify(_browser(cookie)), "stored later"
 
 

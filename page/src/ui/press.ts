@@ -3,8 +3,8 @@
 import type { RobotInfo } from '../contract/http.ts';
 import { ACTS, type Controls, isWalk, keysOf, pointerOf } from './controls.ts';
 
-/** Whatever can move the robot, or lets it move. Space never presses it. */
-const MOVERS = '[data-act], [data-go], .hold, .panel .b, .msg .b, .next .b, #pop .main, #pop .red';
+/** Whatever can move the robot, or lets it move: no menu of the browser opens there. */
+const MOVERS = '[data-act], [data-go], .hold, .psw, .panel .b, .msg .b, .next .b, #pop .main, #pop .danger';
 /** The light buttons begin with the press, as their keys do. The banner's "Clear stop and open gripper" is a click. */
 const GOES_AT_ONCE = '.go[data-go]';
 const BUTTON = 'button, [role="switch"]';
@@ -19,6 +19,7 @@ const keyOf = ({ key, code }: KeyboardEvent) => {
   if (key.length === 1 && code.startsWith('Numpad')) return ''; // 8 is "ahead" there for many, and no position of the arm
   // with Shift, and on a French keyboard without, the browser reports other characters for the digits
   if (code === 'Minus') return '-';
+  if (code === 'Equal') return '=';
   if (code.startsWith('Digit')) return code[5] ?? '';
   // Cyrillic, Greek and the like have the Latin letters on the same keys, and an open input method reports none
   if (code.startsWith('Key') && (key === 'Process' || (key.length === 1 && key > '~')))
@@ -27,7 +28,7 @@ const keyOf = ({ key, code }: KeyboardEvent) => {
 };
 const isLeft = (id: string) => isWalk(id) || (id.startsWith('body') && id in ACTS);
 const LET_GO_FIRST = 300;
-const LET_GO = 'Let go of the walking and body controls first';
+const LET_GO = 'Release the walk and body controls first';
 
 export function listen(controls: Controls, info: RobotInfo, showKeys: () => void): () => void {
   const end = new AbortController();
@@ -72,11 +73,11 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     }
     if (e.key === ' ' && !writes(e.target)) {
       const stops = controls.moving();
-      if (!stops && !within(e.target, MOVERS)) return;
+      if (!stops && !within(e.target, BUTTON)) return;
       e.preventDefault();
       swallow = true;
       if (stops) live.stop();
-      else if (!e.repeat) live.note('Enter presses a button. Space is for STOP.');
+      else if (!e.repeat) live.note('Space is STOP. Press Enter to use a button.');
       return;
     }
     if (e.key === 'Enter' && e.repeat && within(e.target, BUTTON)) {
@@ -101,10 +102,6 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
       if (!key.startsWith('Arrow')) live.note(controls.whyNotHere(id, location.pathname));
       return;
     }
-    if (!controls.shown.keys) {
-      live.note('Keyboard control is off');
-      return;
-    }
     if (id in ACTS) {
       if (key.startsWith('Arrow') && !arrows) {
         arrows = true;
@@ -115,7 +112,7 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
       return;
     }
     // the digits and X lie over the left hand, that walks
-    const near = [...down.values()].some(isLeft) || performance.now() - leftAt < LET_GO_FIRST;
+    const near = controls.drives() || [...down.values()].some(isLeft) || performance.now() - leftAt < LET_GO_FIRST;
     if (!id.startsWith('grip') && near) live.note(LET_GO);
     else controls.go(id);
   };
@@ -144,7 +141,8 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     const from = pointerOf(e);
     if (e.button || held.has(from)) return;
     if (goes) {
-      if (!goes.startsWith('grip') && [...held.values()].some(({ id }) => isLeft(id))) live.note(LET_GO);
+      if (!goes.startsWith('grip') && (controls.drives() || [...held.values()].some(({ id }) => isLeft(id))))
+        live.note(LET_GO);
       else controls.go(goes);
     }
     const el = within(e.target, '[data-act]');
@@ -170,7 +168,7 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     else if (act && e.detail === 0 && controls.press(act, 'click')) controls.letGo(act, 'click');
   };
   const contextmenu = (e: MouseEvent) => {
-    const quiet = within(e.target, `.pane, ${MOVERS}`);
+    const quiet = within(e.target, `.sight, .dash, ${MOVERS}`);
     if (quiet) e.preventDefault();
     // A finger that rests on a control asks for the menu, too, and holds on: none opens there.
     if (quiet && kind === 'touch') return;
@@ -187,7 +185,7 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
   addEventListener('contextmenu', contextmenu, { signal });
   addEventListener('blur', () => {
     controls.setFocus(false);
-    forget('Let go: this window lost the keyboard');
+    forget('Controls released: the window lost focus');
   }, { signal }); // prettier-ignore
   addEventListener('focus', () => { controls.setFocus(true); }, { signal }); // prettier-ignore
   addEventListener('pagehide', () => { forget(); }, { signal }); // prettier-ignore

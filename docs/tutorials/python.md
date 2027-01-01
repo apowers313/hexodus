@@ -6,7 +6,7 @@ You need the simulator from the [first tutorial](simulator.md), running in a ter
 ## 1. Tell your programs where the robot is
 
 Open a second terminal and paste the three lines that begin with `export`. They hold the address and a key for programs. On a real
-robot the key comes from the page, under **Settings**.
+robot the key comes from the page, under **Settings**, **Security**.
 
 ## 2. Walk
 
@@ -41,7 +41,7 @@ What happened:
 - `estimated` is where the robot went. After `meters` or `radians`, `moved.by` is `"lidar"` when that was measured, and the robot walked until it was that far; how it turned the motion sensor says. `"steps"` means calculated: a real robot slips, on a carpet by a quarter of its way or more.
 - At the end of the block control is given back.
 
-Start it again and press **STOP** on the page while it walks. The program ends with `hexodus.errors.Stopped`. It cannot clear the stop: only a person can. Press **Clear stop** before you go on.
+Start it again and press **STOP** on the website while it walks. The program ends with `hexodus.errors.Stopped`. It cannot clear the stop: only a person can. Press **Clear stop** before you go on.
 
 ## 3. React
 

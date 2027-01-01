@@ -7,7 +7,7 @@
 This software never writes anything into a servo ([why](../decisions/0016-no-servo-settings-written.md)). A new servo has a number from the
 factory, and must first get the number of the old one.
 
-1. Look up the number: on the page under **Legs**, or in [robot.toml](../../robots/rospider/robot.toml).
+1. Look up the number: on the website under **Servos**, or in [robot.toml](../../robots/rospider/robot.toml).
 2. Set it with a tool for these servos, **with only this one servo connected**. If others are connected, all of them may get the same
    number, and to repair that you must take the robot apart. If you use such a tool on the robot itself, its programs must not run:
    `sudo systemctl stop rospider.target`.
@@ -18,7 +18,7 @@ A new servo stands on its axis with an error of up to one degree. The robot walk
 
 ### Check the servos
 
-The robot turns every servo through its whole range by itself; you hold and turn nothing. On the page: **Settings**, **Check servos**. It is never needed. It helps after a repair, or when the robot walks badly.
+The robot turns every servo through its whole range by itself; you hold and turn nothing. On the website: **Settings**, **Maintenance**, **Check servos**. It is never needed. It helps after a repair, or when the robot walks badly.
 
 Put the robot on a flat, firm floor with 40 cm free around and above it, the gripper empty. Legs and arm may lie as they are: the robot first raises and folds the arm and draws in the legs, and one that stands lies down before. It takes about fourteen minutes (measured in the simulator):
 
@@ -67,13 +67,13 @@ sudo python3 tests/robot/joint_ends.py --joint lf_knee
 `--knees` and `--hips` take all six. With `--box 60`, for a box 60 mm high under the belly, a knee shows both of its ends. Upper legs are not measured: their ends lie outside what a servo can report.
 Afterward: `sudo systemctl start rospider.target`.
 
-## Set level
+## Calibrate the IMU
 
 Only after the control board was replaced, or when **Home** shows a tilt although the robot lies on level ground:
 
 1. Lay the robot on level ground. Press **STOP** and turn off its motors.
-2. On the page: **Settings**, **Tilt sensor**, **Set level**. It takes two seconds.
-3. Press **Restart programs**.
+2. On the website: **Settings**, **Maintenance**, **Calibrate IMU**. It takes two seconds.
+3. Press **Restart programs** under **Settings**, **System**.
 
 The result lies in `/var/lib/rospider/web/calibration.toml`. Its parts `[joint.NAME]` come from **Check servos**, or from somebody who measured joints by hand on a terminal.
 After such a servo was replaced, the robot deletes its part by itself once the motors are off, and asks for a new check.
@@ -87,8 +87,8 @@ Your own things are in a few places on the robot. Copy them from time to time:
 | `/etc/rospider/robot.toml` | settings |
 | `/etc/rospider/gaits/`, `/etc/rospider/ros/` | own gaits and ROS programs |
 | `/var/lib/rospider/web/calibration.toml` | what is level, if you set it, and what **Check servos** set by itself. `calibration-before.toml` beside it is for **Undo** |
-| `/var/lib/rospider/web/page.toml` | below which charge the robot warns, and its chimes, if you set them on the page |
-| `/var/lib/rospider/recordings/media/` | pictures and videos; **Media** on the page downloads them too |
+| `/var/lib/rospider/web/page.toml` | below which charge the robot warns, and its chimes, if you set them on the website |
+| `/var/lib/rospider/recordings/media/` | pictures and videos; **Media** on the website downloads them too |
 | `/srv/`, `/home/ubuntu/` | own programs and files, if you put them there |
 | the rest of `/var/lib/rospider/recordings/` | what the robot recorded, if you want to keep it |
 
@@ -99,7 +99,7 @@ account of the web program: `sudo chown rospider-web: /var/lib/rospider/web/*.to
 `sudo chown -R rospider-recorder: /var/lib/rospider/recordings`. Then run `sync`, or a power cut within the next half minute can
 leave the copies empty, and start the robot again.
 
-Password, program key and certificate are not among them: a new card is [set up in a browser](first-start.md#1-set-it-up-in-a-browser) like a new robot.
+Password, application keys and certificate are not among them: a new card is [set up in a browser](first-start.md#1-set-it-up-in-a-browser) like a new robot.
 
 ## The robot does not start
 
@@ -109,5 +109,5 @@ Password, program key and certificate are not among them: a new card is [set up 
   and read `result.txt` beside [the setup file](setup-file.md).
 - **Nothing answers:** wait five minutes, because a start after a power cut may have to repair the card. Then switch it off and on once more. When a Nano cannot read its system, it takes the other one on the card by itself, if
   there is one, and it leaves a new system that never became healthy. If still nothing answers, use a second card.
-- **The page says that the calibration is damaged:** the robot works without it. [Set level](#set-level) again if you had done so, or delete `/var/lib/rospider/web/calibration.toml`, and restart the programs.
+- **The page says that the calibration is damaged:** the robot works without it. [Calibrate the IMU](#calibrate-the-imu) again if you had done so, or delete `/var/lib/rospider/web/calibration.toml`, and restart the programs.
   If it names one line of that file, only this entry is not in use: correct it, or take it out.

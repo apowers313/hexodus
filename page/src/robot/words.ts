@@ -18,6 +18,8 @@ export interface Fault {
   /** names of the parts to mark: joints, `tilt`, `battery`, a sensor */
   parts: string[];
   facts: [string, string][];
+  /** the highest temperature of its part, for the color of the temperatures in its texts */
+  limit?: number;
 }
 
 export const deg = (radians: number) => Math.round((radians * 180) / Math.PI);
@@ -59,9 +61,7 @@ export const numbered = (joint: { title: string; servo?: number }) =>
   joint.servo === undefined ? joint.title : `${joint.title} (servo ${joint.servo})`;
 /** Joints that may be moved one by one: the arm and its gripper. */
 export const isLimb = (info: RobotInfo, joint: string) => jointOf(info, joint)?.direct === true;
-export const linkOf = (info: RobotInfo, joint: string) => `/${isLimb(info, joint) ? 'arm' : 'legs'}/${joint}`;
-export const viewOf = (info: RobotInfo, joint: string) =>
-  isLimb(info, joint) ? 'View arm' : legOf(info, joint) ? 'View leg' : 'View servo';
+export const linkOf = (joint: string) => `/servos/${joint}`;
 
 // ---------------------------------------------------------------- who
 
@@ -85,7 +85,8 @@ const holderName = (holder: Party, me: string | undefined) =>
 
 export type Sign =
   | 'spin' | 'offline' | 'device' | 'check' | 'ring' | 'dot' | 'arrow' | 'octagon' | 'warning' | 'caution' | 'assistant'
-  | 'link' | 'battery' | 'clock' | 'question' | 'plug'; // prettier-ignore
+  | 'link' | 'battery' | 'clock' | 'question' | 'plug' | 'cross' | 'minus' | 'plus' | 'info' | 'download' | 'camera' | 'video'
+  | 'size' | 'aside'; // prettier-ignore
 
 /** No value on the page can be trusted: no connection, or a Stop that nobody has answered. */
 export const blind = (view: View) => view.link !== 'on' || !view.state || view.stop === 'wait' || view.stop === 'fail';
@@ -131,7 +132,7 @@ export function walkingWords(velocity: readonly number[]): string {
 }
 function doing(view: View, state: State): string {
   if (state.status !== 'moving') return '';
-  if (state.playing === 'rest_limb') return 'Moving into place';
+  if (state.playing === 'rest_limb') return 'Moving into position';
   if (view.motion) return view.motion.doing;
   const walking = (state.wish && walkingWords(state.wish.velocity)) || view.doing;
   if (walking) return walking;
@@ -145,7 +146,7 @@ export function stateWords(view: View): [Sign, string] {
   if (view.link === 'lost') return ['offline', 'No connection'];
   if (!state) return ['spin', 'Connecting...'];
   if (state.status === 'not_known' || view.stop === 'fail')
-    return ['question', state.warnings.some((w) => w.code === 'board_silent') ? 'Control board silent' : 'No data'];
+    return ['question', state.warnings.some((w) => w.code === 'board_silent') ? 'Control board offline' : 'No data'];
   if (state.status === 'lying_down') return ['arrow', 'Lying down...'];
   if (folding(state)) return ['arrow', 'Folding legs...'];
   if (state.playing === 'stand') return ['arrow', 'Standing up...'];
@@ -198,8 +199,8 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       level,
       title,
       more,
-      link: '/settings/check',
-      view: 'View system check',
+      link: '/settings/maintenance',
+      view: 'Open System check',
       parts: [],
       facts: [],
       ...rest,
@@ -215,10 +216,11 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
     const at: Partial<Fault> = joint
       ? {
           parts,
-          link: linkOf(info, joint.name),
-          view: viewOf(info, joint.name),
+          link: linkOf(joint.name),
+          view: 'View servo',
+          limit: joint.temperature?.[1],
           facts: [
-            ...(joint.servo === undefined ? [] : [['Servo', String(joint.servo)] as [string, string]]),
+            ...(joint.servo === undefined ? [] : [['Servo number', String(joint.servo)] as [string, string]]),
             ...(heat === undefined || !code.startsWith('servo_')
               ? []
               : [['Temperature', `${Math.round(heat)} C`] as [string, string]]),
@@ -259,7 +261,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
             facts: [
               ...(at.facts ?? []),
               [
-                'Usual causes',
+                'Likely causes',
                 joint?.direct
                   ? "Holding something for a long time, or a joint that can't move freely"
                   : "Standing for a long time, or a leg that can't move freely",
@@ -271,7 +273,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         const charge = `${state.battery.charge ?? first?.value}%`;
         add(code, 'caution', `Battery low (${charge})`, down ? 'Charge it before standing up.' : 'Walk the robot to where it can lie down.', {
           parts: ['battery'],
-          facts: [['Charge, about', charge], ['Warns below', `${info.battery?.warning}%`]],
+          facts: [['Charge (estimated)', charge], ['Warning level', `${info.battery?.warning}%`]],
         }); // prettier-ignore
         break;
       }
@@ -295,8 +297,8 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         break;
       case 'settings_refused': {
         const mistake = around.mistakes[0];
-        const where = mistake?.line === undefined ? '' : ` in line ${mistake.line}`;
-        add(code, 'warning', `Settings file has an error${where}`, 'Fix it to move the robot.', {
+        const where = mistake?.line === undefined ? '' : `, line ${mistake.line}`;
+        add(code, 'warning', `Settings file error${where}`, 'Fix it to move the robot.', {
           facts: mistake
             ? [
                 ['File', mistake.file],
@@ -312,9 +314,9 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
           code,
           'caution',
           several
-            ? `${list.length} servos are not those that were calibrated`
-            : `${joint ? numbered(joint) : title} has another servo`,
-          'The robot moves all the same, a little less exactly.',
+            ? `${list.length} servos were replaced since calibration`
+            : `${joint ? numbered(joint) : title}: servo replaced since calibration`,
+          'The robot still works, slightly less accurately.',
           at,
         );
         break;
@@ -333,7 +335,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         add(
           code,
           'caution',
-          several ? `${list.length} servos send no temperature` : `${title} sends no temperature`,
+          several ? `${list.length} servos report no temperature` : `${title} reports no temperature`,
           `The robot will not start a new walk. Check the cable${several ? 's' : ` of ${servoIn(info, first?.part)}`}.`,
           at,
         );
@@ -342,7 +344,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         add(
           code + (first?.part ?? ''),
           'warning',
-          `${joint ? title : readable(first?.part ?? 'A part')} doesn't answer`,
+          `${joint ? title : readable(first?.part ?? 'A part')} not responding`,
           joint ? `Check the cable of ${servoIn(info, joint.name)}.` : 'Check its cable.',
           at,
         );
@@ -351,8 +353,8 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         add(
           code,
           'warning',
-          "The control board doesn't answer",
-          "The robot can't be moved or stopped from this page. Before you touch it, turn off its power switch: if it stands, it drops. Then check the USB cable and switch it on again.",
+          'Control board not responding',
+          "The robot can't be moved or stopped from here. Before you touch it, turn off its power switch: if it stands, it will drop. Then check the USB cable and turn it on again.",
           {
             parts: ['battery', 'tilt'],
           },
@@ -361,7 +363,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       case 'tilted':
         add(code, 'warning', 'Robot is tilted', 'Set it on level ground.', {
           parts: ['tilt'],
-          view: 'View system check',
+          view: 'Open System check',
         });
         break;
       default: {
@@ -371,32 +373,47 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
     }
   }
   for (const { name, title, kinds } of info.sensors.filter((s) => around.silent?.includes(s.name))) {
-    const [link, view] = kinds.includes('scan') ? ['/lidar', 'View lidar'] : ['/camera', 'View camera'];
-    add(`silent ${name}`, 'caution', `${title} isn't sending data`, 'Check its cable.', { parts: [name], link, view });
+    const [link, view] = kinds.includes('scan') ? ['/lidar', 'Open Lidar'] : ['/camera', 'Open Camera'];
+    add(`silent ${name}`, 'caution', `${title}: no data`, 'Check its cable.', { parts: [name], link, view });
   }
   if (view.weak)
-    add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : view.delay < 300 ? 'Connection keeps breaking off' : 'Weak connection', 'Move closer to the robot or your Wi-Fi router.', {
+    add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : 'Connection keeps dropping', 'Move closer to the robot or your Wi-Fi router.', {
       parts: ['network'],
-      facts: [['Usual answer', `${view.delay} ms`], ['Limit', '500 ms']],
+      facts: [['Latency', `${view.delay} ms`], ['Limit', '500 ms']],
     }); // prettier-ignore
   return found.sort((a, b) => Number(b.level === 'warning') - Number(a.level === 'warning'));
 }
+/** What the robot did by itself, and what a person is to do, from the sentences of a fault. */
+export function didAndDo(more: string): [did: string, todo: string] {
+  const all = more.split(/(?<=\.) /);
+  const did = (s: string) => /^(The robot (?!can't)|The arm |It )/.test(s);
+  return [all.filter(did).join(' '), all.filter((s) => !did(s)).join(' ')];
+}
 export const bare = (text: string) => text.replace(/\.$/, '');
+/** As the robot itself names and places it: "power switch S1, on the right side of the robot". */
+export const powerSwitch = (info: RobotInfo) => lower(info.texts.supply_switch ?? 'its power switch');
 export const switchOn = (info: RobotInfo) =>
-  info.texts.supply_switch ? `Switch it on: ${info.texts.supply_switch}.` : 'Switch the servo power on.';
-export const faultCount = (faults: Fault[]) => {
-  const n = faults.filter((f) => f.level === 'warning').length;
-  const words = [
-    n && count(n, 'warning', 'warnings'),
-    faults.length - n && count(faults.length - n, 'caution', 'cautions'),
-  ];
-  return words.filter(Boolean).join(', ') || 'No faults';
-};
+  info.texts.supply_switch ? `Turn on ${powerSwitch(info)}.` : 'Turn on the servo power.';
+/** Why the robot walks nowhere although its body and its arm still move, and until when; empty when it walks, or does nothing at all. */
+export function noWalking(state: State, info: RobotInfo): string {
+  const why = refusal(state, 'walk');
+  if (!why || (refusal(state, 'pose') && refusal(state, 'joints'))) return '';
+  if (why === 'locked_battery') return 'The battery is too low to walk. Charge it.';
+  const warm = state.warnings
+    .flatMap((w) => (w.code === 'servo_warm' ? [{ joint: jointOf(info, w.part), heat: w.value ?? 0 }] : []))
+    .sort((a, b) => b.heat - (b.joint?.temperature?.[0] ?? 0) - (a.heat - (a.joint?.temperature?.[0] ?? 0)))[0]?.joint;
+  if (why === 'locked_hot' && warm?.temperature)
+    return `${warm.title} is warm. Walking resumes below ${Math.round(warm.temperature[0] - COOLER)} C.`;
+  return sentence({ error: why }, info);
+}
+/** A warm servo counts as warm until it is this much below its first limit (guard/core/health.cpp). */
+const COOLER = 2;
 
 // ---------------------------------------------------------------- the banner while the robot is stopped
 
+/** A stopped robot whose motors are on. */
+export const HELD = 'The motors hold the robot in place.';
 export interface StopInfo {
-  red: boolean;
   title: string;
   body: string;
   link?: { to: string; label: string };
@@ -407,15 +424,14 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
   if (state?.status !== 'stopped') return null;
   const stop = state.last_stop;
   const down = isDown(state);
-  const rest = down ? 'Motors off.' : state.posture === 'standing' ? 'Standing with motors on.' : 'Motors on.';
+  const rest = down ? 'Motors off.' : HELD;
   const failed = faults.find((f) => f.key.startsWith('motor_off'));
   const part = jointTitle(info, stop?.part);
-  const to = stop?.part ? { to: linkOf(info, stop.part), label: viewOf(info, stop.part) } : undefined;
+  const to = stop?.part ? { to: linkOf(stop.part), label: 'View servo' } : undefined;
   if (state.cannot.clear_stop === 'tilted')
-    return { red: true, title: 'Stopped: robot is tilted', body: 'Support the body and set it on level ground.' };
+    return { title: 'Stopped: robot is tilted', body: 'Support the body and set it on level ground.' };
   if (failed)
     return {
-      red: true,
       title: `Stopped: ${lower(failed.title)}`,
       body: down ? failed.more : 'The robot is standing without it and may fall.',
       link: down ? { to: failed.link, label: failed.view } : undefined,
@@ -424,67 +440,64 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
   if (view.clearFailed?.part) {
     const servo = servoIn(info, view.clearFailed.part);
     return {
-      red: true,
-      title: `Stopped: ${servo} didn't respond`,
+      title: `Stopped: ${servo} not responding`,
       body: `${rest} Check ${servo}, then clear the stop.`,
-      link: { to: linkOf(info, view.clearFailed.part), label: 'View servo' },
+      link: { to: linkOf(view.clearFailed.part), label: 'View servo' },
     };
   }
   switch (stop?.by.kind === 'guard' ? stop.reason : '') {
     case 'tilted':
       if (state.warnings.some((w) => w.code === 'no_tilt'))
         return {
-          red: true,
           title: 'Stopped: robot was tilted',
-          body: "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level.",
+          body: 'The IMU is not responding. Check the robot. Clear the stop only when it stands level.',
         };
       return {
-        red: false,
         title: 'Stopped: robot is level again',
         body: 'Make sure all feet are on the ground, then clear the stop.',
       };
     case 'joint_blocked':
       return {
-        red: true,
         title: `Stopped: ${lower(part)} is blocked`,
-        body: `${rest} Something may be pressing against ${servoIn(info, stop?.part)}. Move the robot free, then clear the stop.`,
+        body: `${rest} Something may be pressing against ${servoIn(info, stop?.part)}. Free the robot, then clear the stop.`,
         link: to,
       };
     case 'joint_silent':
       return {
-        red: true,
-        title: `Stopped: ${lower(part)} didn't respond`,
+        title: `Stopped: ${lower(part)} not responding`,
         body: `${rest} Check the cable of ${servoIn(info, stop?.part)}.`,
         link: to,
       };
     case 'restarted':
       return {
-        red: false,
         title: 'Stopped: robot restarted',
-        body: 'Somebody may have stopped it before. Look at the robot, then clear the stop.',
+        body: 'It may have been stopped before the restart. Check the robot, then clear the stop.',
       };
     case 'own_body':
-      return { red: true, title: 'Stopped: the arm was in the way', body: `${rest} Fold the arm, then go on.` };
+      return { title: 'Stopped: the arm was in the way', body: `${rest} Fold the arm, then continue.` };
     case 'walking_silent':
-      return { red: true, title: 'Stopped: walking program failed', body: rest };
+      return { title: 'Stopped: walking program failed', body: rest };
     case 'board_silent':
-      return { red: true, title: "Stopped: control board didn't answer", body: rest };
+      return { title: 'Stopped: control board not responding', body: rest };
     case 'own_fault':
       return {
-        red: true,
         title: 'Stopped: safety program found a fault',
         body: `${rest} Download the logs to find out why.`,
       };
   }
-  return { red: false, title: stoppedBy(stop?.by, view.hello?.name), body: rest };
+  const title = stoppedBy(stop?.by, view.hello?.name);
+  const here = stop?.by.kind === 'page' && title === 'Stopped';
+  return { title: here ? 'Stopped: STOP pressed in this browser' : title, body: rest };
 }
-/** Why a sensor gives nothing, as the robot says it. */
-export const whyNothing = (code: string | undefined) =>
-  (errors.errors as Record<string, { text: string }>)[code ?? '']?.text;
-/** "Stopped" on the computer that did it, and on the others where it came from. */
+/** Why a sensor gives nothing, by its name: "Camera not connected." */
+export const whyNothing = (code: string | undefined, title: string) =>
+  code === 'sensor_missing' ? `${title} not connected.`
+  : code === 'no_data' ? `${title} not responding.`
+  : (errors.errors as Record<string, { text: string }>)[code ?? '']?.text; // prettier-ignore
 /** Why the robot stopped itself, to follow "Stopped". */
 export const whyOf = (reason: string | undefined) =>
   `: ${lower(bare((errors.reasons as Record<string, string>)[reason ?? ''] ?? 'fault'))}`;
+/** "Stopped" on the computer that did it, and on the others where it came from. */
 export function stoppedBy(by: Party | undefined, me: string | undefined): string {
   if (!by || by.kind === 'guard' || (by.kind === 'page' && by.name === me)) return 'Stopped';
   if (by.kind === 'page') return `Stopped from ${by.name}`;
@@ -496,11 +509,11 @@ export function stoppedBy(by: Party | undefined, me: string | undefined): string
 
 const REFUSED: Record<string, string> = {
   busy: 'The robot is busy. Try again in a moment.',
-  too_old: 'That took too long to reach the robot. Try again.',
+  too_old: 'The command reached the robot too late. Try again.',
   stopped: 'The robot is stopped. Clear the stop first.',
   not_armed: 'The robot is not ready to move. A motor may be off. Let it lie down, then stand up.',
-  newer_stop: 'The robot was stopped again. Look at it, then clear the stop.',
-  joint_silent: "A servo doesn't respond. Check its cable.",
+  newer_stop: 'The robot was stopped again. Check it, then clear the stop.',
+  joint_silent: 'A servo is not responding. Check its cable.',
 };
 export function sentence(
   result: Pick<Result, 'error' | 'message' | 'part' | 'allowed' | 'holder'>,
@@ -513,19 +526,19 @@ export function sentence(
     const leg = info.legs.find((l) => l.name === part)?.title;
     const sensor = info.sensors.find((s) => s.name === part)?.title;
     const what = leg ? `${lower(leg)} leg` : lower(sensor ?? (part === 'body' ? "robot's body" : 'robot itself'));
-    return `The arm would hit the ${what}. Go another way, or fold it first.`;
+    return `The arm would hit the ${what}. Move it another way, or fold it first.`;
   }
   if (info && part && jointOf(info, part)) {
     const title = jointTitle(info, part);
     if (error === 'outside_limits' && allowed)
-      return `${title} can't go that far. Its limits are ${deg(allowed[0])} and ${deg(allowed[1])} deg.`;
+      return `${title} can't go that far. Range: ${deg(allowed[0])} to ${deg(allowed[1])} deg.`;
     if (error === 'locked_hot') return `${title} is too hot. Let it cool first.`;
-    if (error === 'joint_moving') return `${title} is still moving. Let it come to rest, then try again.`;
+    if (error === 'joint_moving') return `${title} is still moving. Wait until it stops, then try again.`;
     if (error === 'joint_silent' || error === 'part_missing')
-      return `${title} doesn't respond. Check the cable of ${servoIn(info, part)}.`;
+      return `${title} is not responding. Check the cable of ${servoIn(info, part)}.`;
   }
   const known = (errors.errors as Record<string, { text: string }>)[error]?.text;
-  return REFUSED[error] ?? result.message ?? known ?? "That didn't work. Try again.";
+  return REFUSED[error] ?? result.message ?? known ?? 'Something went wrong. Try again.';
 }
 
 // ---------------------------------------------------------------- the log
@@ -538,6 +551,7 @@ export interface Entry {
   from: string;
   result?: string;
   more?: string;
+  limit?: number;
 }
 /** What an event of the robot says in the log; undefined for those that say nothing to a person. */
 export function eventEntry(event: Event, view: View, info: RobotInfo, at: number): Entry | undefined {
@@ -547,7 +561,7 @@ export function eventEntry(event: Event, view: View, info: RobotInfo, at: number
     !by || by.kind === 'guard'
       ? 'Robot'
       : by.kind === 'button'
-        ? 'Button on the robot'
+        ? 'Stop button on the robot'
         : by.kind === 'page' && by.name === me
           ? ''
           : nameOf(by);
@@ -564,18 +578,18 @@ export function eventEntry(event: Event, view: View, info: RobotInfo, at: number
       return from && from !== 'Robot' ? line('control', `${from} took control`) : undefined;
     case 'control_ended':
       return event.reason && ['silent', 'idle', 'closed', 'permission_ended', 'supply_off'].includes(event.reason)
-        ? line('control', `${from && from !== 'Robot' ? from : 'This computer'} lost control`, reason)
+        ? line('control', `${from && from !== 'Robot' ? from : 'This device'} lost control`, reason)
         : undefined;
     case 'permission_given':
-      return line('control', 'Assistant may move the robot');
+      return line('control', 'Assistant allowed to move the robot');
     case 'permission_ended':
       return line('control', "Assistant's permission ended");
     case 'stood_up':
       return line('move', 'Stood up');
     case 'lay_down':
       // the robot gives this reason when it was told to, and does not say by whom
-      if (event.reason === 'asked') return { ...line('move', 'Lay down'), from: by ? from : 'Not known' };
-      return line('move', 'Lay down by itself', reason);
+      if (event.reason === 'asked') return { ...line('move', 'Lay down'), from: by ? from : 'Unknown' };
+      return line('move', 'Lay down automatically', reason);
     case 'motors_off':
       return line(
         'move',

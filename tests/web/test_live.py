@@ -96,7 +96,7 @@ async def test_commands_reach_the_guard_as_they_are(robot: Robot) -> None:
         assert (await hear(socket, "result", id=2))["velocity"] == [0.1, 0, 0]
         await say(socket, "arm", id=3, lease=LEASE, seen=5)
         refused = await hear(socket, "result", id=3)
-        assert refused["error"] == "part_missing" and "sends nothing" in refused["message"]
+        assert refused["error"] == "part_missing" and "not responding" in refused["message"]
         await say(socket, "stand", id=4, lease=LEASE, seen=5)
         assert (await hear(socket, "result", id=4))["message"] == "Desktop is in control."
     assert [kind for kind, _ in robot.guard.got] == ["program"] * 4
@@ -191,21 +191,26 @@ async def test_most_connections(robot: Robot, place: str, key: str, most: int) -
         await socket.close()
 
 
-async def test_a_new_key_ends_every_connection_of_the_old_one(robot: Robot) -> None:
+@pytest.mark.parametrize("deleted", [True, False])
+async def test_a_key_that_is_gone_ends_its_connections_and_no_others(robot: Robot, deleted: bool) -> None:
     page = await robot.page()
+    other = (await page.post("application-keys", json={"name": "Other"})).json()["key"]
+    at = f"application-keys/{(await page.get('application-keys')).json()['keys'][0]['id']}"
     async with (
         robot.connect(key=KEY) as program,
         robot.connect("sensors/camera", key=KEY) as pictures,
         robot.connect(page=page) as own,
+        robot.connect(key=other) as stays,
     ):
-        await _hello(program)
-        await _hello(own)
-        assert (await page.post("program-key")).status_code == 200
+        for socket in (program, own, stays):
+            await _hello(socket)
+        assert (await page.request("DELETE" if deleted else "POST", at)).is_success
         last = await _closed(program)
         assert (last["ok"], last["error"], last["reason"]) == (False, "not_signed_in", "new_key")
         assert (await _closed(pictures))["error"] == "not_signed_in"
-        await until(lambda: len(robot.guard.open) == 2)  # the shared one and the page
+        await until(lambda: len(robot.guard.open) == 3)  # the shared one, the page and the other program
         await hear(own, "state")
+        await hear(stays, "state")
 
 
 async def test_a_new_password_ends_the_pages_of_the_others(robot: Robot) -> None:

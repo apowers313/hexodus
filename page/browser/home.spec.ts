@@ -1,0 +1,188 @@
+// Home as a whole: the picture stays free, the two panels over it, and the notes in the picture.
+import type { Page } from '@playwright/test';
+import { faultsOfLayout } from './faults-of-layout.ts';
+import { expect, keepStanding, middle, test } from './setup.ts';
+
+const map = (page: Page) => page.getByRole('region', { name: 'Lidar map' });
+const model = (page: Page) => page.getByRole('region', { name: 'Robot model' });
+const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click();
+const width = async (of: ReturnType<typeof map>) => (await of.boundingBox())?.width ?? 0;
+const bothOpen = { 'panel map': '{"open":true}', 'panel robot': '{"open":true}' };
+
+/** Shares of the camera picture, as it is drawn, that something lies on. What only takes touches hides nothing. */
+const covered = (page: Page) =>
+  page.evaluate(() => {
+    const box = document.querySelector('.cam')?.getBoundingClientRect() ?? new DOMRect();
+    const k = Math.min(box.width / 640, box.height / 400);
+    const [x0, y0] = [box.left + (box.width - 640 * k) / 2, box.top + (box.height - 400 * k) / 2];
+    const clear = [...document.querySelectorAll<HTMLElement>('.reach')];
+    for (const el of clear) el.style.pointerEvents = 'none';
+    let [all, hidden] = [0, 0];
+    for (let y = y0 + 3; y < y0 + 400 * k; y += 6)
+      for (let x = x0 + 3; x < x0 + 640 * k; x += 6) {
+        const top = document.elementFromPoint(x, y);
+        if (!top) continue;
+        all += 1;
+        if (!top.closest('.cam') && !top.matches('.home, .sight, .dash, .pad, .mid, .trays, .rows, .rows > div')) hidden += 1;
+      }
+    for (const el of clear) el.style.pointerEvents = '';
+    return hidden / all;
+  }); // prettier-ignore
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
+
+  test('sideways an open group leaves half of the picture free', async ({ page, open }) => {
+    await open('/', 'standing', { controls: 'joysticks', stored: bothOpen });
+    await keepStanding(page);
+    for (const [width, height, most] of [[844, 390, 0.5], [667, 375, 0.5], [760, 320, 0.55]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const tray of ['Body', 'Arm']) {
+        await page.locator('.opener', { hasText: tray }).click();
+        await expect(page.locator('.pan')).toHaveCount(0); // the panels wait
+        expect.soft(await covered(page), `${tray} at ${width} x ${height}`).toBeLessThanOrEqual(most);
+        await page.locator('.shut').filter({ visible: true }).click();
+      }
+    }
+  }); // prettier-ignore
+
+  test('both panels start closed, and upright a press opens one at a time', async ({ page, open }) => {
+    const files: string[] = [];
+    page.on('request', (r) => files.push(r.url()));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open('/', 'lying');
+    await expect(page.locator('.panchip')).toHaveCount(2);
+    await expect(page.locator('.pan')).toHaveCount(0);
+    expect(files.filter((f) => f.includes('/assets/model'))).toEqual([]); // not fetched before somebody opens it
+    await press(page, /^Show map/);
+    await expect(map(page)).toBeVisible();
+    await press(page, /^Show robot model/);
+    await expect(model(page)).toBeVisible();
+    await expect(map(page)).toHaveCount(0);
+    // moved to the other corner, where the waiting one belongs, it changes places with it and stays in sight
+    await press(page, 'Move robot model to the left');
+    await expect(model(page)).toHaveAttribute('data-corner', 'l');
+    await expect(map(page)).toHaveCount(0);
+    for (let i = 0; i < 3; i++) {
+      const before = await width(model(page));
+      await press(page, 'Resize robot model');
+      await expect.poll(async () => Math.abs((await width(model(page))) - before)).toBeGreaterThan(8); // every press
+    }
+  });
+
+  test('the three signs of a panel are there at every width, each a finger wide', async ({ page, open }) => {
+    const tiny = '{"open":true,"w":60,"h":60}';
+    await open('/', 'standing', { controls: 'joysticks' });
+    for (const [stored, size] of [[bothOpen, 180], [{ 'panel map': tiny, 'panel robot': tiny }, 148]] as const) {
+      await page.evaluate((kept) => { for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v); }, stored);
+      await page.reload();
+      for (const [panel, what] of [[map(page), 'map'], [model(page), 'robot model']] as const) {
+        await expect.poll(() => width(panel)).toBeCloseTo(size, 0);
+        const box = await panel.boundingBox();
+        for (const name of [`Resize ${what}`, RegExp(`^Move ${what}`), `Close ${what}`]) {
+          const sign = await panel.getByRole('button', { name }).boundingBox();
+          if (!box || !sign) throw new Error(`no ${name}`);
+          expect(Math.min(sign.width, sign.height)).toBeGreaterThanOrEqual(44);
+          expect(sign.x).toBeGreaterThanOrEqual(box.x);
+          expect(sign.x + sign.width).toBeLessThanOrEqual(box.x + box.width);
+        }
+      }
+    }
+  }); // prettier-ignore
+});
+
+test('a panel is closed, brought back and resized, and the device keeps it', async ({ page, open }) => {
+  await open('/', 'lying');
+  await expect(map(page).locator('p, footer, dl')).toHaveCount(0); // no text but its title, and what is drawn
+  const before = await width(map(page));
+  await press(page, 'Resize map');
+  await expect.poll(() => width(map(page))).toBeGreaterThan(before);
+  const large = await width(map(page));
+  await press(page, 'Close robot model');
+  await expect(model(page)).toHaveCount(0);
+  await page.reload();
+  await expect(map(page)).toBeVisible();
+  expect(await width(map(page))).toBe(large);
+  await expect(model(page)).toHaveCount(0);
+  await press(page, 'Show robot model');
+  await expect(model(page)).toBeVisible();
+  await press(page, 'Close map');
+  // the small button keeps the distance, and says the direction too
+  await expect(page.getByRole('button', { name: /^Show map\. Nearest object 0\.4\d m, ahead left$/ })).toHaveText(/^Map 0\.4\d m$/);
+}); // prettier-ignore
+
+test('a panel goes to the other corner by its arrow or by its title, and the other makes room', async ({ page, open }) => {
+  await open('/', 'lying');
+  const corner = async (of: ReturnType<typeof map>, is: 'l' | 'r') => {
+    await expect(of).toHaveAttribute('data-corner', is);
+    expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
+  };
+  await corner(map(page), 'l');
+  await press(page, 'Move map to the right');
+  await corner(map(page), 'r');
+  await expect(model(page)).toBeVisible();
+  const title = await map(page).locator('header b').boundingBox();
+  if (!title) throw new Error('no title');
+  await page.mouse.move(title.x + 5, title.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(title.x - 800, title.y + 30, { steps: 5 });
+  await page.mouse.up();
+  await corner(map(page), 'l');
+  await expect(page.getByRole('button', { name: 'Move map to the right' })).toBeVisible();
+}); // prettier-ignore
+
+test('the corner of a panel resizes it, and moves nothing', async ({ page, open, server }) => {
+  await open('/', 'standing');
+  await keepStanding(page);
+  const before = await width(model(page));
+  const grip = await model(page).locator('.grip').boundingBox();
+  if (!grip) throw new Error('no corner');
+  const [x, y] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 80, y + 40, { steps: 5 });
+  await page.mouse.up();
+  expect(await width(model(page))).toBeGreaterThan(before + 40);
+  expect(server.robot.status).toBe('ready');
+  expect(await page.evaluate(() => String(getSelection()))).toBe('');
+});
+
+test('a touch on the map does not walk, and on a small map a drag says what to do', async ({ page, open, server }) => {
+  await open('/', 'standing', { stored: { 'panel map': '{"open":true,"size":"s"}' } });
+  await keepStanding(page);
+  const drag = async () => {
+    const box = await page.locator('.lidarmap').boundingBox();
+    if (!box) throw new Error('no map');
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 3, y - 4); // a hand that settles
+    await page.waitForTimeout(200);
+    expect(server.robot.status).toBe('ready');
+    await page.mouse.move(x, y - 50, { steps: 4 });
+  };
+  await drag();
+  await expect(page.locator('.toast')).toHaveText('Enlarge the map to walk by dragging');
+  expect(server.robot.status).toBe('ready');
+  await page.mouse.up();
+  await press(page, 'Resize map');
+  await drag();
+  await expect.poll(() => server.robot.status).toBe('moving');
+  await page.mouse.up();
+  await expect.poll(() => server.robot.status).toBe('ready');
+});
+
+test('with Keyboard every key is on the screen from 1000 x 600', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await open('/', 'standing', { controls: 'keyboard' });
+  await keepStanding(page);
+  await expect(page.locator('.stick')).toHaveCount(0);
+  const keys = () => page.locator('.dash kbd').filter({ visible: true }).evaluateAll((all) => new Set(all.map((k) => k.textContent || k.ariaLabel)).size); // prettier-ignore
+  await expect.poll(keys).toBeGreaterThanOrEqual(31);
+  await page.mouse.move(...(await middle(page, 'Walk backward')));
+  await page.mouse.down();
+  await expect(page.locator('.vnote')).toContainText('No rear view');
+  await page.mouse.up();
+  await page.mouse.move(1, 1);
+  await expect(page.locator('.vnote')).toHaveCount(0);
+});

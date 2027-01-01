@@ -42,9 +42,9 @@ The body lies on something firm, such as a box, and all feet hang free. Nothing 
 
 Switch the robot on, type its name and `.local` into the browser, and sign in. [If the page does not open](setup-file.md#open-the-page). Nothing moves at a start. Then look:
 
-- **Settings**, **System check**: every line should be good.
-- **Legs**: every servo shows an angle and a temperature. Turn a joint gently by hand, and its number changes. If a servo is missing, check its cable.
-- **Settings**, **Safety rules**: what the robot does by itself.
+- **Settings**, **Maintenance**, **System check**: every line should be good.
+- **Servos**: every servo shows an angle and a temperature. Turn a joint gently by hand, and its number changes. If a servo is missing, check its cable.
+- **Settings**, **Safety**: what the robot does by itself.
 
 ## 4. Let single motors move, once per robot type
 
@@ -83,8 +83,8 @@ python3 tests/robot/key_to_servo.py
 
 ## 5. Stand up, still on the stand
 
-1. Hold **Hold to stand up**. The legs move as if to stand. All six must look alike. If one stands at another angle, its servo sits wrongly on its axis: do not put the robot on the floor, and see [repairs](repair.md#replace-a-servo).
-2. Press **STOP**, then **Clear stop**. Do not go on before that works. You may try button K1 on the control board too, while the robot stands still: a short press stops, and **Clear stop** on the page
+1. Slide the switch from **Lying** to **Standing**. The legs move as if to stand. All six must look alike. If one stands at another angle, its servo sits wrongly on its axis: do not put the robot on the floor, and see [repairs](repair.md#replace-a-servo).
+2. Press **STOP**, then **Clear stop**. Do not go on before that works. You may try button K1 on the control board too, while the robot stands still: a short press stops, and **Clear stop** on the website
    clears it. Nobody has tried a long press. **Never hold button K2**: the board then moves the legs by itself.
 3. Walk with the feet in the air, at the speed **Slow**.
 4. Lie down.
@@ -94,8 +94,8 @@ python3 tests/robot/key_to_servo.py
 On a floor with some grip, such as a thin carpet, with two meters of room to each side, and no edges or stairs. The robot lies on its belly.
 
 - Stand beside the robot, not in front of it, with one hand near its main power switch. Somebody else works the page, or you have the computer beside you.
-- **STOP** on the page is the normal stop. The power switch is for the case that STOP does not work: the robot then drops, and a computer on its battery loses power too.
-- Keep the page open and in front. When you leave it, it gives up control, and a minute later the robot plays a few notes and lies down (**Settings**, **Robot settings** changes the time).
+- **STOP** on the website is the normal stop. The power switch is for the case that STOP does not work: the robot then drops, and a computer on its battery loses power too.
+- Keep the page open and in front. When you leave it, it gives up control, and a minute later the robot plays a few notes and lies down (**Settings**, **Robot** changes the time).
 
 1. Stand up. The body rises evenly and stays level. Wait half a minute and look at the temperatures of the servos.
 2. Press **STOP**, clear the stop, and lie down.
@@ -119,4 +119,4 @@ What a power cut can cost, at any moment:
 Only the memory card itself can do worse: some cards damage their own data when the power fails while they write. The robot looks for that at every start and repairs what it can. A second card with the
 same system is the best protection, and a [copy of your own files](repair.md#start-again-on-a-new-card).
 
-**Shut down...** under **Settings** is there for two cases: you leave the robot connected to a charger or supply and want its computer off, or you want to take the card out without turning the switch.
+**Shut down...** under **Settings**, **System** is there for two cases: you leave the robot connected to a charger or supply and want its computer off, or you want to take the card out without turning the switch.
