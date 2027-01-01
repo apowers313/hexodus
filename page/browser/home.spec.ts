@@ -147,6 +147,21 @@ test('the corner of a panel resizes it, and moves nothing', async ({ page, open,
   expect(await page.evaluate(() => String(getSelection()))).toBe('');
 });
 
+test('a panel keeps its new size when the browser was too busy to draw it before the corner was let go', async ({ page, open }) => {
+  await open('/', 'lying');
+  const before = await width(model(page));
+  await model(page).locator('.grip').evaluate((grip) => {
+    Element.prototype.setPointerCapture = () => undefined; // there is no such pointer
+    const { x, y } = grip.getBoundingClientRect();
+    const at = (kind: string, dx: number) => grip.dispatchEvent(new PointerEvent(kind, { bubbles: true, pointerId: 7, clientX: x + dx, clientY: y }));
+    at('pointerdown', 0);
+    at('pointermove', -80);
+    at('lostpointercapture', -80);
+  });
+  await pass(500);
+  expect(await width(model(page))).toBeGreaterThan(before + 40);
+}); // prettier-ignore
+
 test('a touch on the map does not walk, and on a small map a drag says what to do', async ({ page, open, server }) => {
   await open('/', 'standing', { stored: { 'panel map': '{"open":true,"size":"s"}' } });
   await keepStanding(page);
