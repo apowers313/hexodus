@@ -16,7 +16,8 @@ import pytest
 
 from rospider_os.paths import TREE
 
-SCHEMAS = ("http", "live.in", "live.out", "sensors.in", "sensors.out")  # the other channels stay inside a release
+# What programs of others read and write; the other channels stay inside a release.
+SCHEMAS = ("http", "live.in", "live.out", "sensors.in", "sensors.out", "ros.sock.in", "ros.sock.out", "about")
 WORDS = ("title", "description", "summary", "$comment")
 
 
@@ -182,6 +183,8 @@ def test_a_change_must_be_named() -> None:
         ("src/rospider_os/robotfile/model.py", "keep_within:", "within:", "robot file Joint.keep_within"),
         ("src/rospider_os/settings/model.py", "    watchdog:", "    dog:", "board file BoardFile.watchdog"),
         ("contracts/schemas/live.in.json", '"seen"', '"known"', "live.in Arm.seen"),
+        ("contracts/schemas/ros.sock.in.json", '"kind"', '"sort"', "ros.sock.in RosHello.kind"),
+        ("contracts/schemas/about.json", '"sockets"', '"files"', "about about.sockets"),
         ("contracts/openapi.json", '"/api/v1/robot"', '"/api/v1/body"', "GET /api/v1/robot"),
         ("docs/interfaces/hexodus/__init__.pyi", "def stand(", "def rise(", "hexodus.Control.stand"),
         ("docs/interfaces/rospider_motion/__init__.pyi", "    urdf:", "    form:",

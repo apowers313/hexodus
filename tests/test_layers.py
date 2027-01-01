@@ -91,13 +91,42 @@ def test_includes() -> None:
             assert not ROBOT_FACTS.findall(text), f"{name}: facts of one robot"
 
 
+# Our programs that open a Unix socket by themselves, and whose. None but the two with a loop of their own may open one
+# of the safety program: what a client must keep to stands once, in the library's Connection.
+OPENS = {
+    "src/rospider_os/motion/__main__.py": "safety program: it must not wait for an event loop",
+    "src/rospider_os/sim/run.py": "safety program: the judge of the simulator, which is no client to be protected",
+    "src/rospider_os/recorder/media.py": "its own",
+    "src/rospider_os/sim/camera.py": "its own",
+    "src/rospider_os/sim/pictures.py": "simulator",
+    "src/rospider_os/transport/notify.py": "systemd",
+    "src/rospider_os/transport/servers.py": "its own",
+    "src/rospider_os/web/door.py": "its own",
+    "src/rospider_os/web/first_setup.py": "network service of the host",
+    "src/rospider_os/web/media.py": "recorder",
+    "src/rospider_os/web/updates.py": "update service of the host",
+}
+OPENING = re.compile(r"\bAF_UNIX\b|\b(open|create)_unix_connection\b|\bBlockingLines\b|\bLines\b|\bwire import .*\blines\b")
+
+
+def _opens(text: str) -> bool:
+    return bool(OPENING.search(text))
+
+
 def test_only_the_library_speaks_with_the_safety_program() -> None:
-    """All others use its Connection, so that what a client must keep to stands once. Two have a loop of their own."""
-    bridge = list((TREE / "ros/hexodus_bridge/hexodus_bridge").glob("*.py"))
-    found = {
-        path.relative_to(TREE).as_posix()
-        for path in FILES + bridge
-        if (imports := _imports(path)) & {"hexodus.wire.lines.BlockingLines"}
-        or {"hexodus.wire.messages.guard", "hexodus.wire.lines.Lines"} <= imports
-    }
-    assert found == {"src/rospider_os/motion/__main__.py", "src/rospider_os/sim/run.py"}
+    bridge = (TREE / "ros/hexodus_bridge/hexodus_bridge").glob("*.py")
+    found = {p.relative_to(TREE).as_posix() for p in [*FILES, *bridge] if _opens(p.read_text(encoding="utf-8"))}
+    assert found == OPENS.keys(), "use hexodus.wire.connection.Connection, or say here whose socket it is"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'await asyncio.open_unix_connection(paths.guard_socket("watch"))',
+        "from hexodus.wire import clock, lines",
+        "from hexodus.wire.lines import Lines",
+        "socket.socket(socket.AF_UNIX)",
+    ],
+)
+def test_a_socket_opened_in_any_way_is_noticed(line: str) -> None:
+    assert _opens(line) and not _opens("from hexodus.wire.lines import Rate")
