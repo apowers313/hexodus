@@ -86,6 +86,9 @@ class Store:
             self._faults.mkdir(parents=True, exist_ok=True)
             for left in self._folder.rglob("*.part"):
                 left.unlink()
+            for folder in self._faults.iterdir():  # cut off before its first file: it would take the place of a fault
+                if FAULT.fullmatch(folder.name) and not any(folder.iterdir()):
+                    folder.rmdir()
         except OSError as error:
             self._failed(error)
         # The second part finds those whose name in the ring is gone.

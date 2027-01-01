@@ -169,6 +169,20 @@ def test_at_most_five_faults(tmp_path: Path, make: Make, clock: Clock) -> None:
     assert names == ["fault_2", "fault_3", "fault_4", "fault_5", "fault_6"]
 
 
+def test_a_fault_that_a_power_cut_left_empty_takes_no_place(tmp_path: Path, make: Make, clock: Clock) -> None:
+    """The power went between the folder and the first file in it. Those minutes are still in the ring."""
+    store = make()
+    run(store, clock, 20)
+    store.set_aside("tilted", clock.now)
+    store.close()
+    empty = tmp_path / "faults/00000009-20270101T110211Z-joint_blocked"
+    other = tmp_path / "faults/mine"
+    for folder in (empty, other):
+        folder.mkdir()
+    make()
+    assert not empty.exists() and other.exists() and len(list((tmp_path / "faults").glob("*-tilted/*.mcap"))) == 1
+
+
 def test_words_of_a_program_do_not_become_a_path(tmp_path: Path, make: Make, clock: Clock) -> None:
     store = make()
     run(store, clock, 4)
