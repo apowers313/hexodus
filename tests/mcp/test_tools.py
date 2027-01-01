@@ -166,8 +166,9 @@ async def test_state(tools: Client, real: SimulatedRobot) -> None:
 async def test_state_with_a_warning(tools: Client, real: SimulatedRobot) -> None:
     real.sim.hardware.fault("battery-dip")
     text = ""
-    while not ("Warning: The battery is" in text and re.search(r"Battery: about \d+ percent, \d+\.\d V", text)):
-        text = await call(tools, "get_state")
+    async with asyncio.timeout(patience.HANG):  # a robot that stopped for a reason of its own never says it
+        while not ("Warning: The battery is" in text and re.search(r"Battery: about \d+ percent, \d+\.\d V", text)):
+            text = await call(tools, "get_state")
     await until(lambda: not real.state["warnings"])
 
 
