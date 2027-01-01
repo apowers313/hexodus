@@ -1,5 +1,6 @@
 // Calibration and updates with the real web program and the real update service.
 import { expect } from '@playwright/test';
+import { shows } from '../browser/setup.ts';
 import { button, lie, PAGE_ADDRESS, stand, test } from './hands.ts';
 
 test('measures what is level, and the programs restart with it', async ({ page }) => {
@@ -7,8 +8,9 @@ test('measures what is level, and the programs restart with it', async ({ page }
   await page.locator('#stop').click();
   await button(page, 'Set level').click();
   await expect(page.getByText('Level is saved.')).toBeVisible();
+  const back = await shows(page, 'Reconnected'); // for a moment only: the robot is stopped, which matters more
   await button(page, 'Restart programs').click();
-  await expect(page.getByText('Reconnected').first()).toBeVisible();
+  await expect.poll(back).toBe(true);
   const clear = button(page, 'Clear stop');
   await expect(clear.or(button(page, 'Hold to stand up')).first()).toBeVisible();
   if (await clear.isVisible()) await clear.click();
