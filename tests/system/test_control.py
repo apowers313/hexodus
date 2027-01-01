@@ -138,6 +138,7 @@ def test_a_network_that_falls_silent(to_the_floor: bool) -> None:
             assert joints.rest(begun) < WISH + 0.1 + ENDING
             ended = joints.told("control_ended", begun)  # some seconds after its last message, for a page
             assert (ended - begun) * ROUND > 2
+            until(lambda: "last_end" in _state(robot))  # the event can arrive before the state that tells the same
             assert _state(robot)["last_end"]["reason"] == "silent"
             if to_the_floor:
                 until(lambda: _state(robot)["status"] == "lying_down")

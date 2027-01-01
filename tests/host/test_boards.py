@@ -293,7 +293,7 @@ def parts_of_nvidia(folder: Path, *words: str) -> Path:
         "firmware": [f"lib/firmware/gm20b/{name}" for name in firmware],
     }
     (work / "downloads").mkdir(parents=True)
-    listed = []
+    listed: list[str] = []
     for part, files in contents.items():
         tree, documents = folder / part, f"usr/share/doc/nvidia-l4t-{part}"
         for name in (*files, f"{documents}/copyright", "DEBIAN/control"):
