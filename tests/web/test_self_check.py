@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from tests.web.fakes import Robot, until
 
+from hexodus.wire.connection import Connection
 from rospider_os import paths, settings
 from rospider_os.selfcheck import Found
 from rospider_os.selfcheck.ranges import Ended
@@ -23,9 +24,9 @@ class Finds:
 
     changes: dict[str, Change] = {}  # noqa: RUF012 - set by each test
 
-    def __init__(self, _lines: object, hello: Any, *_: object, **told: Any) -> None:
+    def __init__(self, guard: Connection, *_: object, **told: Any) -> None:
         TOLD.update(told)
-        self.found = {name: Found("good", text="Turns.") for name in hello.joints}
+        self.found = {name: Found("good", text="Turns.") for name in guard.hello.joints}
         self.found["lf_hip"] = Found(
             "attention", ["Held."], stops=[Ended(-0.4, "held"), Ended(0.58, "free")], held=(-0.4, None)
         )
