@@ -38,6 +38,10 @@
   {"name": "a chime that never ends", "error": "bad_message", "message": {"t": "try_chime", "v": 1, "notes": [[0, 1047, 60]]}},
   {"name": "a chime that begins before now", "error": "bad_message", "message": {"t": "try_chime", "v": 1, "notes": [[-1, 1047, 0.2]]}},
   {"name": "a chime of texts", "error": "bad_message", "message": {"t": "try_chime", "v": 1, "notes": [["0", 1047, 0.2]]}},
-  {"name": "half a note", "error": "bad_message", "message": {"t": "try_chime", "v": 1, "notes": [[0, 1047]]}}
+  {"name": "half a note", "error": "bad_message", "message": {"t": "try_chime", "v": 1, "notes": [[0, 1047]]}},
+  {"name": "another chime", "error": null, "message": {"t": "chime", "v": 1, "id": 9, "name": "sleep", "notes": [[0, 1047, 0.2]]}},
+  {"name": "a chime that is turned off", "error": null, "message": {"t": "chime", "v": 1, "name": "must_lie_down", "notes": []}},
+  {"name": "a chime for no situation", "error": "bad_message", "message": {"t": "chime", "v": 1, "name": "trial", "notes": []}},
+  {"name": "another chime, too high", "error": "bad_message", "message": {"t": "chime", "v": 1, "name": "sleep", "notes": [[0, 5001, 0.2]]}}
  ]
 }

@@ -11,7 +11,7 @@ import { Mark } from '../ui/buttons.tsx';
 import { Sign } from '../ui/signs.tsx';
 import { Facts, Table } from '../ui/table.tsx';
 import { TempCell, TempLine, temps, TempScale } from '../ui/temp.tsx';
-import { said } from './settings.tsx';
+import { said } from '../ui/asked.ts';
 import './computer.css';
 
 const EVERY = 2; // seconds
@@ -79,7 +79,7 @@ function Trend({ meter: { key, limits }, now }: { meter: Meter; now: number }) {
         {limits ? <TempLine id="trend" d={d} y={y} limit={limits[1]} /> : <path className="now" d={d} />}
       </svg>
       <i style={{ top: 4 }}>{limits ? `${Math.round(high)} C` : '100%'}</i>
-      <i style={{ top: HIGH - 4 }}>{Math.round(low)}</i>
+      <i style={{ top: `calc(${HIGH / 16}rem - 4px)` }}>{Math.round(low)}</i>
       <small>Last 5 min</small>
     </span>
   ); // prettier-ignore

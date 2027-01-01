@@ -1,81 +1,128 @@
-.detail .shot {
+.media {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 12px 12px;
+}
+/* at the right end of the row of tabs, which page.tsx draws */
+.storage {
+  position: absolute;
+  top: 4px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--btn);
+}
+.storage small {
+  color: var(--soft);
+}
+.med {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  gap: 12px;
+  align-items: start;
+}
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.thumbs > li {
   position: relative;
-  aspect-ratio: 4 / 3;
+  border: 1px solid var(--line);
   border-radius: 6px;
+  background: var(--panel);
   overflow: hidden;
 }
-.shot img {
+.thumbs > [aria-current] {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.thumbs button {
   display: block;
   width: 100%;
-  height: 100%;
 }
-
-/* Pictures and videos */
-.shot video {
+.thumbs button:focus-visible {
+  outline-offset: -4px;
+  box-shadow: none;
+}
+.pic,
+.shot {
+  position: relative;
   display: block;
+  aspect-ratio: 1.6;
+  background: #05080a;
+}
+.pic img,
+.shot :is(img, video) {
+  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  background: #0c1114;
-}
-.media .shot {
-  aspect-ratio: 8 / 5;
-  width: 100%;
-  max-height: max(200px, calc(100dvh - 330px)); /* the buttons under it stay in the window */
-}
-@media (min-width: 961px) {
-  .media .detail {
-    position: sticky;
-    top: 16px;
-  }
-}
-.media .shot img {
   object-fit: contain;
 }
-.media ul {
-  list-style: none;
-  margin: 0;
+.len {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #10181dd6;
+  color: #fff;
+  font-size: var(--fs-s);
+}
+.thumbs small {
+  display: block;
+  padding: 2px 8px;
+}
+.tick {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+}
+.thumbs .tick {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.media .t td:has(.tick) {
+  width: 30px;
   padding: 0;
 }
-.media li.line {
+.tick input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+/* the buttons under it stay in the window */
+.shot {
+  max-height: max(160px, calc(100dvh - 330px));
+  width: 100%;
+  border-radius: 5px 5px 0 0;
+  overflow: hidden;
+}
+.media .box {
   padding: 0;
   gap: 0;
 }
-.media .tick,
-.picks label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--row);
-  padding: 0 12px;
+@media (pointer: coarse) {
+  .tick {
+    width: 44px;
+    height: 44px;
+  }
+  .media .t td:has(.tick) {
+    width: 44px;
+  }
 }
-.media input[type='checkbox'] {
-  width: 24px;
-  height: 24px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-.media li button {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 12px 6px 0;
-  text-align: left;
-}
-.media li img {
-  flex: none;
-  object-fit: cover;
-  border-radius: 4px;
-  background: #0c1114;
-}
-.picks {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: var(--row);
-  margin-bottom: 6px;
-}
-.media li time {
-  margin-left: auto;
+@media (max-width: 760px) {
+  .med {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -87,7 +87,7 @@ const holderName = (holder: Party, me: string | undefined) =>
 
 export type Sign =
   | 'spin' | 'offline' | 'device' | 'check' | 'ring' | 'dot' | 'arrow' | 'octagon' | 'warning' | 'caution' | 'assistant'
-  | 'link' | 'battery' | 'clock' | 'question' | 'plug' | 'cross' | 'minus' | 'plus' | 'info' | 'download'; // prettier-ignore
+  | 'link' | 'battery' | 'clock' | 'question' | 'plug' | 'cross' | 'minus' | 'plus' | 'info' | 'download' | 'camera' | 'video'; // prettier-ignore
 
 /** No value on the page can be trusted: no connection, or a Stop that nobody has answered. */
 export const blind = (view: View) => view.link !== 'on' || !view.state || view.stop === 'wait' || view.stop === 'fail';
@@ -200,7 +200,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       level,
       title,
       more,
-      link: '/settings/check',
+      link: '/settings/maintenance',
       view: 'View system check',
       parts: [],
       facts: [],

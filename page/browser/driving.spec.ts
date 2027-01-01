@@ -343,7 +343,7 @@ test.describe('driving', () => {
 
 test.describe('Stop', () => {
   test('is reachable with the keyboard alone from every screen', async ({ page, open, server }) => {
-    await open('/settings/password', 'standing');
+    await open('/settings/security', 'standing');
     await page.getByLabel('Current password').focus();
     await page.keyboard.press('Escape');
     await page.locator('#stop').focus();

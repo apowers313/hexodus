@@ -1,36 +1,59 @@
 .wifi {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
   width: 100%;
+}
+.wifi .line {
+  border-width: 1px 0;
+  border-radius: 0;
+  margin: 0;
+}
+.wifi .asks {
   display: grid;
   gap: 8px;
+  padding: 8px;
 }
-.wifi label:not(.field) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--row);
-  font-weight: 400;
+.wifi .asks > label {
+  display: grid;
+  gap: 4px;
+  max-width: 20rem;
+  font-weight: 600;
 }
-.wifi label b {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.plain .wifi {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
 }
-.wifi label span:not(.pw) {
-  margin-left: auto;
-  text-align: right;
-  color: var(--soft);
+.plain .wifi .tbl {
+  border: 0;
 }
-.wifi label.off b {
-  color: var(--soft);
-  font-weight: 400;
+.plain .wifi > .line:last-child {
+  border-bottom: 0;
 }
-.wifi input[type='radio'] {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  margin: 0;
-  accent-color: var(--accent);
+/* four bars, as many of them full as the Wi-Fi is strong */
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 18px;
+  height: 14px;
+}
+.bars b {
+  flex: 1;
+  height: 100%;
+  background: currentColor;
+  opacity: 0.3;
+}
+.bars b:nth-child(1) {
+  height: 25%;
+}
+.bars b:nth-child(2) {
+  height: 50%;
+}
+.bars b:nth-child(3) {
+  height: 75%;
+}
+.bars[data-level='1'] b:nth-child(-n + 1),
+.bars[data-level='2'] b:nth-child(-n + 2),
+.bars[data-level='3'] b:nth-child(-n + 3),
+.bars[data-level='4'] b {
+  opacity: 1;
 }

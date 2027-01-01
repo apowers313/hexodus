@@ -23,41 +23,46 @@
   --metal-line: #46545e;
   --servo: #2a343b;
   /* Heights with a mouse: a row that is pressed or holds a control, a row that only shows a value, and a button. */
-  --row: 28px;
-  --rowr: 26px;
-  --btn: 30px;
+  --row: 1.75rem;
+  --rowr: 1.625rem;
+  --btn: 1.875rem;
   /* Three sizes of text: text, small (heads of columns, hints, units) and title. A fourth, tiny, stands only inside a key
-   or a hold button and on the axis of a chart. Every distance is 2, 4, 6, 8, 12, 16 or 24. */
-  --fs: 13px;
-  --fs-s: 12px;
-  --fs-t: 16px;
-  --fs-x: 10px;
+   or a hold button and on the axis of a chart. In rem, so that larger text set in the browser counts; every height that
+   holds text grows with it. 1rem is 16px as delivered. Every distance is 2, 4, 6, 8, 12, 16 or 24. */
+  --fs: 0.8125rem;
+  --fs-s: 0.75rem;
+  --fs-t: 1rem;
+  --fs-x: 0.625rem;
   /* STOP is the right end of the strip, the same on every screen */
-  --strip: 48px;
-  --stop: 112px;
+  --strip: 3rem;
+  --stop: 7rem;
   color-scheme: light;
-  font:
-    var(--fs)/1.35 -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    Roboto,
-    'Helvetica Neue',
-    Arial,
-    sans-serif;
+}
+:root[data-text='large'] {
+  --fs: 1rem;
+  --fs-s: 0.875rem;
+  --fs-t: 1.1875rem;
+  --fs-x: 0.75rem;
 }
 /* with a finger */
 @media (pointer: coarse) {
   :root {
-    --row: 44px;
-    --rowr: 30px;
-    --btn: 44px;
-    --fs: 15px;
-    --fs-s: 13px;
-    --fs-t: 18px;
+    --row: max(44px, 2.75rem);
+    --rowr: 1.875rem;
+    --btn: max(44px, 2.75rem);
+    --fs: 0.9375rem;
+    --fs-s: 0.8125rem;
+    --fs-t: 1.125rem;
+  }
+  :root[data-text='large'] {
+    --fs: 1.125rem;
+    --fs-s: 0.9375rem;
+    --fs-t: 1.3125rem;
+    --fs-x: 0.75rem;
   }
   input,
   select {
-    font-size: 16px !important; /* an iPhone enlarges the screen for a smaller one */
+    font-size: max(16px, var(--fs)) !important; /* an iPhone enlarges the screen for a smaller one */
   }
 }
 :root[data-look='dark'] {
@@ -168,12 +173,20 @@ body {
   /* One finger scrolls, two do nothing: STOP can never leave the window. */
   touch-action: pan-x pan-y;
   color: var(--ink);
+  font:
+    var(--fs)/1.35 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-text-size-adjust: 100%;
 }
 @media (max-width: 479px) {
   :root {
-    --stop: 84px;
+    --stop: 5.25rem;
   }
 }
 /* the color of the strip goes on up there and beside it */
@@ -292,7 +305,7 @@ i {
   z-index: 3;
 }
 .stop b {
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 800;
   letter-spacing: 0.02em;
 }
@@ -376,7 +389,7 @@ i {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 24px;
+  height: 1.5rem;
   padding: 0 8px;
   border-radius: 12px;
   background: var(--amber);
@@ -1215,40 +1228,6 @@ div.line:hover {
   left: 20px;
 }
 
-/* Media: a list, and the chosen entry beside it */
-.split {
-  display: grid;
-  grid-template: 't t' auto 'l d' auto / minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px 12px;
-  padding: 12px 12px;
-  align-items: start;
-  max-width: 1420px;
-}
-.tools {
-  grid-area: t;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-}
-.tools .end {
-  margin-left: auto;
-}
-.list {
-  grid-area: l;
-}
-.detail {
-  grid-area: d;
-}
-.detail:empty {
-  display: none;
-}
-.list .line span:first-child {
-  min-width: 0;
-}
-.detail .lvl {
-  justify-self: start;
-}
 #pop div > .b {
   margin-top: 8px;
 }
@@ -1301,18 +1280,6 @@ div.line:hover {
   max-width: 720px;
 }
 
-@media (max-width: 999px) {
-  .split {
-    grid-template: none;
-    grid-template-columns: minmax(0, 1fr);
-    height: auto;
-    padding: 8px;
-    gap: 12px;
-  }
-  .split > * {
-    grid-area: auto !important;
-  }
-}
 @media (max-width: 999px) and (max-height: 460px) {
   [data-panel='open'] .panel {
     grid-area: main;

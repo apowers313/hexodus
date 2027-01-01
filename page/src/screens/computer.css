@@ -54,7 +54,7 @@
   margin-top: 6px;
 }
 .meter .graph svg {
-  height: 34px;
+  height: 2.125rem;
 }
 .meter .graph .now {
   fill: none;

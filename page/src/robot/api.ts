@@ -30,6 +30,7 @@ const post = (path: string, body?: object, seconds = 10) =>
     { method: 'POST', ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) },
     seconds,
   );
+const made = async (answer: Response) => ((await answer.json()) as Http.ApplicationKeyMade).key;
 const update = async (what: string, body?: object) =>
   (await (await post(`update/${what}`, body, 60)).json()) as Http.UpdateResult;
 
@@ -67,7 +68,11 @@ export const api = {
   password: (body: Http.NewPassword) => post('password', body),
   computerName: (name: string) => post('computer-name', { name }),
   display: (body: Http.DisplayText) => post('display', body),
-  programKey: async () => ((await (await post('program-key')).json()) as Http.ProgramKey).key,
+  keys: async () => (await read<Http.ApplicationKeys>('application-keys')).keys,
+  /** The key itself is told this once. */
+  newKey: async (name: string) => made(await post('application-keys', { name })),
+  replaceKey: async (id: string) => made(await post(`application-keys/${id}`)),
+  deleteKey: (id: string) => ask(`application-keys/${id}`, { method: 'DELETE' }, 10),
   media: () => read<Http.MediaList>('media', 30),
   takePicture: async () => (await (await post('media/picture', undefined, 30)).json()) as Http.MediaFile,
   deleteMedia: (name: string) => ask(`media/${name}`, { method: 'DELETE' }, 30),

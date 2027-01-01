@@ -25,6 +25,7 @@ class Who(NamedTuple):
     kind: Speaker
     name: str
     browser: str = ""  # page only: the hash of its cookie
+    key: str = ""  # program only: the hash of its key
 
     @property
     def party(self) -> Party:
@@ -58,8 +59,9 @@ class Connections:
         """Raises Refused when there is no room, and when `end` ends this connection."""
         most = MOST.get((who.kind, place))
         if most is not None and sum(o.who.kind == who.kind and o.place == place for o in self._open) >= most:
-            whose = "The robot's page is already open" if who.kind == "page" else "This key is already in use"
-            raise Refused("busy", f"{whose} {most} times. Close one of them first.")
+            whose = {"page": "The robot's page is already open", "program": "Your programs are already connected"}
+            said = whose.get(who.kind, "This key is already in use")
+            raise Refused("busy", f"{said} {most} times. Close one of them first.")
         mine = _Open(who, place, asyncio.get_running_loop().create_future())
         self._open.append(mine)
 
@@ -79,3 +81,7 @@ class Connections:
     def browsers(self) -> set[str]:
         """Those with an open page: their sign-in does not run out."""
         return {one.who.browser for one in self._open if one.who.browser}
+
+    def keys(self) -> set[str]:
+        """Those that a program uses now."""
+        return {one.who.key for one in self._open if one.who.key}

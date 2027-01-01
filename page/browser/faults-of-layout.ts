@@ -5,11 +5,15 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
   const shown = (e: Element) => {
     const r = e.getBoundingClientRect();
     return (
-      r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[inert],.sr,.skip')
+      r.width > 0 &&
+      r.height > 0 &&
+      getComputedStyle(e).visibility !== 'hidden' &&
+      !e.closest('[inert],.sr,.skip,details:not([open]) > :not(summary)')
     );
   };
   const name = (e: Element) => (e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 40);
   const root = document.documentElement;
+  const rem = parseFloat(getComputedStyle(root).fontSize);
   if (root.scrollWidth > W) out.add('the page scrolls sideways');
   if (root.scrollHeight > H + 1) out.add('the document itself scrolls');
   for (const e of document.querySelectorAll('main,.panel,.nav'))
@@ -19,7 +23,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
   if (signIn !== (stop === null)) out.add(signIn ? 'Stop is shown before anybody signed in' : 'Stop is missing');
   if (stop) {
     const r = stop.getBoundingClientRect();
-    if (Math.abs(r.right - W) > 0.5 || r.top !== 0 || r.height !== 48 || r.width !== (W < 480 ? 84 : 112))
+    if (Math.abs(r.right - W) > 0.5 || r.top !== 0 || r.height !== 3 * rem || r.width !== (W < 480 ? 5.25 : 7) * rem)
       out.add(`Stop is not in its place: ${JSON.stringify(r)}`);
     if (stop.textContent !== 'STOP' || stop.getAttribute('aria-label') !== 'Stop') out.add('Stop reads differently');
     for (const x of [0.08, 0.5, 0.92])
@@ -55,6 +59,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
       shown(e) &&
       !e.querySelector('code,kbd') &&
       !(e.firstChild instanceof HTMLInputElement) &&
+      !e.closest('.wifi') && // named by others
       /^[a-z]/.test(e.textContent.trim())
     )
       out.add(`begins with a small letter: ${name(e)}`);
@@ -70,7 +75,11 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
   const controls = [...document.querySelectorAll('button,a,input')].filter(shown);
   for (const e of controls) {
     // a tick is pressed with its label
-    const r = ((e.matches('[type=checkbox],[type=radio]') && e.closest('label')) || e).getBoundingClientRect();
+    const r = (
+      (e.matches('[type=checkbox],[type=radio]') && e.closest('label')) ||
+      (e.matches('.t .press button') && e.closest('tr')) || // the whole row is pressed
+      e
+    ).getBoundingClientRect();
     // a link in the middle of a sentence is as high as its line; what is pressed in a drawing stands in the list beside it
     // too
     const small = e.matches('p a, li a, .hit');

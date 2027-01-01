@@ -2,8 +2,8 @@
 import { type ReactNode, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '../robot/api.ts';
 import { lost, stateWords, stopInfo } from '../robot/words.ts';
-import { useAsked } from '../screens/settings.tsx';
 import { type Pop, useApp } from './app.ts';
+import { useAsked } from './asked.ts';
 import { BannerLine, bannerNow, BannerPanel, isOpen } from './banner.tsx';
 import { entries, entryOf } from './screens.ts';
 import { Sign } from './signs.tsx';

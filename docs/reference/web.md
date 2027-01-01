@@ -15,7 +15,10 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `POST /api/v1/logout` | Signs this browser out and closes its connections. | page |
 | `POST /api/v1/computer-name` | The name under which the others see this browser's computer. | page |
 | `POST /api/v1/password` | A new password. Signs out all other browsers. | page |
-| `POST /api/v1/program-key` | A new program key, shown once. The old one stops working at once. | page |
+| `GET /api/v1/application-keys` | The keys with which programs sign in: their names and when each was made and last used, never the keys. | page |
+| `POST /api/v1/application-keys` | One more key, shown once. The others go on working. | page |
+| `POST /api/v1/application-keys/{key}` | Another key in the place of this one, shown once. The old one stops working and its connections end. | page |
+| `DELETE /api/v1/application-keys/{key}` | The key stops working and its connections end. | page |
 | `GET /api/v1/state` | The newest state of the robot. | page or program key |
 | `GET /api/v1/stops` | The last stops with their reasons, newest first. | page or program key |
 | `GET /api/v1/robot` | What this robot is and has. | page or program key |
@@ -38,7 +41,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `POST /api/v1/settings/battery-warning` | Below which charge the robot warns. It counts from the next start of the programs, and rules nothing else. | page |
 | `POST /api/v1/settings/lie-down-after` | How long the robot stands with nobody in control before it lies down by itself. It counts at once. | page |
 | `GET /api/v1/chimes` | When the robot is heard and with which notes, and the chimes to choose from. | page |
-| `POST /api/v1/chimes` | Another chime for a situation, or none. It counts from the next start of the programs. | page |
+| `POST /api/v1/chimes` | Another chime for a situation, or none. It counts at once. | page |
 | `POST /api/v1/chimes/check` | The notes of a chime, or what is wrong with it. Nothing is stored or heard. | page |
 | `POST /api/v1/chimes/play` | Lets the robot play a chime once. Refused while it plays one of its own; one of its own cuts it off. | page |
 | `GET /api/v1/check` | The system check, done now. It can take some seconds, because the sensors are asked. | page |

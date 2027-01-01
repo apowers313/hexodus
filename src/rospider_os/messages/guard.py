@@ -197,6 +197,15 @@ class TryChime(Command):
     notes: Annotated[list[tuple[NoteBegin, Hertz, NoteSeconds]], Field(min_length=1, max_length=32)]
 
 
+class SetChime(Command):
+    """The shared connection of the web program only: the owner chose another chime on the page. It counts until the
+    guard ends; what is playing is played to its end."""
+
+    t: Literal["chime"]
+    name: Literal["must_lie_down", "something_wrong", "about_to_move", "sleep", "battery_low", "ready"]
+    notes: Annotated[list[tuple[NoteBegin, Hertz, NoteSeconds]], Field(max_length=32)]  # empty: silence
+
+
 class LieDownAfter(Command):
     """The shared connection of the web program only: the owner set this on the page. It counts until the guard ends."""
 
@@ -435,6 +444,7 @@ WebCommand = Annotated[
     | WebStop
     | Show
     | TryChime
+    | SetChime
     | LieDownAfter,
     Field(discriminator="t"),
 ]

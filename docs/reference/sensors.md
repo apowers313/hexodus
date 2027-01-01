@@ -25,7 +25,7 @@ for programs and degrees on the page. "--" means: not there, and the last table 
 | What | Who uses it |
 |---|---|
 | Small display (OLED), line 1 | the safety program: what the robot does |
-| line 2 | name and address in turn. A text of yours: on the page under **Settings**, **Robot settings**, `POST display`, or `Robot.display()` |
+| line 2 | name and address in turn. A text of yours: on the page under **Settings**, **Robot**, `POST display`, or `Robot.display()` |
 | line 3 | the control board itself: volts of the battery |
 | Buzzer | the safety program only: before it moves by itself, and when it needs somebody |
 | Button K1 on the control board | Stop. The page, `state.last_stop` and `control_state` tell that it was this button |

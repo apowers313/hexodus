@@ -24,27 +24,27 @@ class Situation(NamedTuple):
 
 SITUATIONS: Mapping[str, Situation] = {
     "ready": Situation(
-        "The robot is ready",
+        "Ready after startup",
         3,
         ("C6:0.09 E6:0.09 G6:0.09 C7:0.27", "G6:0.09 C7:0.09 E7:0.09 -:0.06 C7:0.09 E7:0.27"),
     ),
     "sleep": Situation(
-        "It lies down to sleep",
+        "Lying down: no one in control",
         2,
         ("E7:0.12 D7:0.12 C7:0.15 G6:0.21 -:0.03 C6:0.42", "C7:0.12 G6:0.15 E6:0.21 C6:0.42"),
     ),
     "about_to_move": Situation(
-        "It is about to move",
+        "A program is about to move the robot",
         0.5,
         ("G6:0.09 G6:0.09 C7:0.18", "C7:0.09 -:0.03 C7:0.09 -:0.03 E7:0.18"),
     ),
     "battery_low": Situation(
-        "Battery is low",
+        "Battery low",
         3,
         ("Eb6:0.15 C6:0.24 -:0.24 Eb6:0.15 C6:0.24", "G6:0.12 Eb6:0.12 C6:0.3 -:0.18 Eb6:0.12 C6:0.3"),
     ),
     "must_lie_down": Situation(
-        "It has to lie down now",
+        "Must lie down now",
         2,
         (
             "C7:0.21 G6:0.21 Eb6:0.21 C6:0.42",
@@ -55,7 +55,7 @@ SITUATIONS: Mapping[str, Situation] = {
         ),
     ),
     "something_wrong": Situation(
-        "Something is wrong",
+        "Stopped by a fault",
         3,
         (
             "F6:0.09 B6:0.09 F6:0.09 B6:0.09 F6:0.09 B6:0.18",

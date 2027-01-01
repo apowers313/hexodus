@@ -82,6 +82,9 @@
   box-shadow: inset 4px 0 var(--accent);
   font-weight: 700;
 }
+.t .dim > * {
+  color: var(--soft);
+}
 .kv > div {
   display: flex;
   align-items: center;
@@ -106,6 +109,7 @@
 }
 .res {
   display: inline-flex;
+  vertical-align: middle;
   align-items: center;
   gap: 4px;
   white-space: nowrap;
@@ -128,7 +132,7 @@
 /* A line over time: both ends of its scale at the right, its span under it. */
 .graph {
   position: relative;
-  padding-right: 34px;
+  padding-right: 2.125rem;
 }
 .graph svg {
   display: block;
@@ -147,7 +151,7 @@
 .graph i {
   position: absolute;
   right: 0;
-  width: 30px;
+  width: 1.875rem;
   transform: translateY(-50%);
   font-size: var(--fs-x);
   line-height: 1;

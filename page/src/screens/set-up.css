@@ -1,4 +1,27 @@
 .codefield {
-  width: 12em;
-  font-family: ui-monospace, Menlo, monospace;
+  width: 12.5rem;
+  min-height: 44px;
+  font-size: var(--fs-t) !important;
+  letter-spacing: 0.08em;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+.step i {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--soft);
+  border-radius: 50%;
+  font-size: var(--fs-s);
+}
+.step.done i {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }

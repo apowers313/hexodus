@@ -7,6 +7,7 @@ import { extname } from 'node:path';
 import { type WebSocket, WebSocketServer } from 'ws';
 import errors from '../../contracts/errors.json' with { type: 'json' };
 import type {
+  ApplicationKey,
   Calibration,
   CheckReport,
   ErrorDetail,
@@ -39,6 +40,7 @@ const TYPES: Record<string, string> = {
 /** The rules for the browser that the real robot sends: nothing from outside, nothing written into the page itself. */
 const RULES = "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'";
 
+const FAKE_KEY = 'example-key-7f3a-not-a-real-one';
 class Wrong extends Error {
   readonly detail: ErrorDetail;
   constructor(code: string, message?: string, more: Partial<ErrorDetail> = {}) {
@@ -97,9 +99,11 @@ export class FakeServer {
   displayed: string[] = [];
   calibrated: Calibration[] = [];
   batteryWarning = 10; // what counts from the next restart
-  /** by situation; what is missing is the original. `chimesNow`: until the next restart */
+  /** by situation; what is missing is the original. */
   chimes: Record<string, string> = {};
-  chimesNow: Record<string, string> = {};
+  keys: ApplicationKey[] = [
+    { id: 'key0', name: 'Programs', created: '2026-12-29T12:00:00Z', used: '2026-12-31T12:00:00Z' },
+  ];
   sounds = true;
   /** what the robot was asked to play */
   tried: string[] = [];
@@ -140,7 +144,7 @@ export class FakeServer {
         camera: program(0.71, 240, { memory_limit: 6e8 }), lidar: program(0.08, 38),
       },
       battery_lowest: 10.9,
-      sensors: { camera: {}, scan: { rate: 9.9, age: 0.1 }, imu: { rate: 113.6, age: 0.02 } },
+      sensors: { camera: { reconnects: 0 }, scan: { rate: 9.9, age: 0.1, reconnects: 1 }, imu: { rate: 113.6, age: 0.02, reconnects: 0 } },
       counters: { rounds_late: 0, longest_round_us: 33545, plans_missed: 2, readings_failed: 17, bad_checksums: 0 },
       lost: { rm_lower: 12, limb_yaw: 5 },
     }; // prettier-ignore
@@ -460,7 +464,7 @@ export class FakeServer {
         name: robot.info.name,
         signed_in: who !== undefined && !this.setup,
         ...(this.setup && { setup: this.setup }),
-        ...(who && !this.setup && { computer: who, program_key: true, assistant: false }),
+        ...(who && !this.setup && { computer: who, assistant: false }),
       };
     if (this.setup && what !== 'POST login') return this.firstSetup(what, body, request, answer);
     if (what === 'POST login') {
@@ -480,6 +484,19 @@ export class FakeServer {
       job();
       return { t: 'result', ok: true };
     };
+    const [, method, id] = /^(DELETE|POST) application-keys\/(.+)$/.exec(what) ?? [];
+    if (id) {
+      const known = this.keys.find((key) => key.id === id);
+      if (!known) throw new Wrong('not_found');
+      if (method === 'POST') {
+        this.keys = this.keys.map((key) =>
+          key === known ? { ...key, created: new Date().toISOString(), used: undefined } : key,
+        );
+        return { key: FAKE_KEY };
+      }
+      this.keys = this.keys.filter((key) => key !== known);
+      return undefined;
+    }
     if (this.mediaFails && /media|video/.test(what)) throw new Wrong(this.mediaFails);
     if (what.startsWith('DELETE media/')) {
       this.media = this.media.filter((f) => f.name !== what.slice(13));
@@ -512,8 +529,14 @@ export class FakeServer {
         if (body.current !== this.password) throw new Wrong('not_signed_in');
         this.password = String(body.new);
         return undefined;
-      case 'POST program-key':
-        return { key: 'example-key-7f3a-not-a-real-one' };
+      case 'GET application-keys':
+        return { keys: this.keys };
+      case 'POST application-keys':
+        this.keys = [
+          ...this.keys,
+          { id: `key${++this.count}`, name: String(body.name), created: new Date().toISOString() },
+        ];
+        return { key: FAKE_KEY };
       case 'GET robot':
         return robot.info;
       case 'GET robot/urdf':
@@ -563,7 +586,7 @@ export class FakeServer {
         robot.info = { ...robot.info, lie_down_after: Number(body.seconds) };
         return;
       case 'GET chimes':
-        return chimes(this.chimesNow, this.chimes, this.sounds);
+        return chimes(this.chimes, this.sounds);
       case 'POST chimes':
         this.chimes = { ...this.chimes, [String(body.situation)]: String(body.chime) };
         return;
@@ -666,7 +689,6 @@ export class FakeServer {
   }
   private restart() {
     const { robot } = this;
-    this.chimesNow = this.chimes;
     robot.mistakes = [];
     robot.status = 'watching';
     if (robot.info.battery)
@@ -728,6 +750,13 @@ export class FakeServer {
           range: '1 to 30',
           text: 'Pictures each second.',
         },
+        ...this.robot.info.joints.map((joint) => ({
+          path: `limits.joints.${joint.name}`,
+          value: JSON.stringify(joint.limits),
+          origin: 'default',
+          unit: 'rad',
+          text: 'The range in force.',
+        })),
       ],
     };
   }

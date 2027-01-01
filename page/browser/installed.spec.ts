@@ -90,9 +90,9 @@ test('pictures and videos pass by the worker, and it keeps none', async ({ page,
   await workerReady(page);
   await page.reload();
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
-  for (const kind of ['Picture', 'Video']) {
-    await page.getByRole('region', { name: 'Pictures and videos' }).getByRole('button', { name: kind }).first().click();
-    await expect(page.getByRole('heading', { name: new RegExp(`^${kind}`) })).toBeVisible();
+  for (const kind of ['Photo', 'Video']) {
+    await page.getByRole('region', { name: 'Photos and videos' }).getByRole('button', { name: kind }).first().click();
+    await expect(page.getByRole('region', { name: 'Selected' }).getByText(kind, { exact: true })).toBeVisible();
     const loading = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download' }).click();
     expect(await (await loading).failure()).toBeNull();
@@ -136,7 +136,7 @@ test('a servo, a sensor and the meters are there again after a reload and after 
 test('a video goes on when the page is left, and control goes back', async ({ page, open, server }) => {
   await open('/camera', 'standing');
   await page.getByRole('button', { name: 'Record video' }).click();
-  await expect(page.getByRole('button', { name: 'End video' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
   await goTo(page, 'Drive');
   await keepStanding(page);
   await expect.poll(() => server.robot.holder).toBeDefined();
@@ -287,7 +287,7 @@ test('a page left open at the sign-in does not work with a robot that has a newe
 
 test('without what the browser kept, only comfort is lost', async ({ page, server }) => {
   server.open = false;
-  await page.goto(`${server.url}/settings/computer`);
+  await page.goto(`${server.url}/settings/device`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -300,7 +300,7 @@ test('without what the browser kept, only comfort is lost', async ({ page, serve
   await page.reload();
   await expect(page.locator('.bar')).toContainText('Motors off'); // signed in still
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page).toHaveURL(`${server.url}/settings/computer`); // where the reader was
+  await expect(page).toHaveURL(`${server.url}/settings/device`); // where the reader was
   await workerReady(page);
 });
 
@@ -407,19 +407,22 @@ test.describe('a tab that is left behind while it walks', () => {
 });
 
 test.describe('the help to install it', () => {
-  test('stands at the end of This computer, and opens when it is asked for', async ({ page, open, browserName }) => {
-    await open('/settings/computer');
-    await expect(page.getByRole('heading', { name: 'Install this page' })).toBeVisible();
-    await expect(page.locator('.job ol')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Show how' }).click();
+  test('stands at the end of This device, and opens when it is asked for', async ({ page, open, browserName }) => {
+    await open('/settings/device');
+    await expect(page.locator('ol.steps')).toHaveCount(0);
+    await page.getByRole('button', { name: 'How to install' }).click();
     if (browserName === 'firefox') await expect(page.getByText('Firefox can do this only on Windows.')).toBeVisible();
     else {
-      await expect(page.locator('.job ol li').first()).toContainText("Did the browser warn about the robot's cert");
-      await expect(page.locator('.job ol')).toContainText(browserName === 'webkit' ? 'Add to Dock' : 'Install page as');
+      await expect(page.locator('ol.steps li').first()).toContainText(
+        "If the browser warned about the robot's certificate",
+      );
+      await expect(page.locator('ol.steps')).toContainText(
+        browserName === 'webkit' ? 'Add to Dock' : 'Install page as',
+      );
     }
   });
   test("is one button where the browser makes an offer, and shows the browser's question", async ({ page, open }) => {
-    await open('/settings/computer');
+    await open('/settings/device');
     await page.evaluate(() => {
       const offer = new Event('beforeinstallprompt');
       Object.assign(offer, { prompt: () => Promise.resolve((document.title = 'asked')) });
@@ -428,6 +431,6 @@ test.describe('the help to install it', () => {
     await page.getByRole('button', { name: 'Install...' }).click();
     await expect(page).toHaveTitle('asked');
     await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
-    await expect(page.getByRole('heading', { name: 'Install this page' })).toHaveCount(0);
+    await expect(page.getByText('Installed', { exact: true })).toBeVisible();
   });
 });

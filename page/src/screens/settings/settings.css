@@ -1,0 +1,125 @@
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  align-content: start;
+  padding: 12px;
+}
+/* a wide window gets a second column of boxes, never wider rows */
+.groups {
+  columns: 2 32.5rem;
+  column-gap: 16px;
+}
+.groups > * {
+  break-inside: avoid;
+  max-width: 40rem;
+  margin-bottom: 12px;
+}
+.groups > .wide {
+  max-width: 47.5rem;
+}
+.grouphead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.b.back {
+  justify-content: center;
+  width: var(--btn);
+  padding: 0;
+}
+.back .chev {
+  margin-left: 4px;
+  transform: rotate(-135deg);
+}
+.settings .rows .line > span {
+  min-width: 0;
+  padding: 4px 0;
+}
+.settings .rows small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--soft);
+}
+.news,
+.settings .tabs i {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  background: var(--wash);
+  color: var(--accent);
+  font-size: var(--fs-s);
+  font-weight: 700;
+}
+details.box > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-weight: 700;
+}
+details.box > summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+details.box[open] > summary::before {
+  transform: rotate(135deg);
+}
+details.box[open] > * + * {
+  margin-top: 0;
+}
+details.box > p {
+  color: var(--soft);
+}
+.box .scales {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+.scales > .tempscale {
+  flex: 1 1 15rem;
+  max-width: 18.75rem;
+}
+.box > .intro {
+  padding: 8px;
+}
+.box > h3,
+.key > h3 {
+  padding: 6px 8px 0;
+  color: var(--ink);
+}
+.key,
+.key + .fr,
+.fr + h3 {
+  border-top: 2px solid var(--line);
+}
+.key .acts {
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+.newkey {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  user-select: all;
+  -webkit-user-select: all;
+}
+/* Check servos: all in view, in two halves side by side where there is room */
+.two24 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16.25rem, 100%), 1fr));
+  border-top: 1px solid var(--line);
+}
+.two24 > * + * {
+  border-left: 1px solid var(--line);
+}
+.box progress {
+  flex: 1 1 200px;
+}

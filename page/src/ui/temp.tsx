@@ -57,7 +57,6 @@ export function TempScale({
 }) {
   const place = (heat: number) => 100 * Math.max(0, Math.min(1, (2 * heat) / most - 1));
   const at = place(first ?? most);
-  const close = at > 80; // then the names stand side by side at the hot end
   return (
     <div className="tempscale" role="img" aria-label={`${of}: blue is ${most / 2} C or colder, red is ${most} C`}>
       {now === undefined && <b>{of}</b>}
@@ -66,8 +65,8 @@ export function TempScale({
         <i style={{ left: '100%' }} />
         {now !== undefined && <em style={{ left: `${place(now)}%` }} />}
       </div>
-      <p className={close ? undefined : 'apart'}>
-        {first !== undefined && <span style={close ? undefined : { left: `${at}%` }}>{`${names[0]} ${Math.round(first)}`}</span>}
+      <p style={{ gridTemplateColumns: `minmax(max-content, ${at}%) minmax(max-content, 1fr)` }}>
+        {first !== undefined && <span>{`${names[0]} ${Math.round(first)}`}</span>}
         <span>{`${names[1]} ${Math.round(most)} C`}</span>
       </p>
     </div>

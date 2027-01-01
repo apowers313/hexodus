@@ -257,7 +257,7 @@ def test_a_body_that_nobody_wanted_does_not_flow_for_ever(running: Computer) -> 
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(HANG)
         sock.connect(str(running.run / "web/api.sock"))
-        sock.sendall(b"POST /api/v1/program-key HTTP/1.1\r\n" + HOST + b"Transfer-Encoding: chunked\r\n\r\n")
+        sock.sendall(b"POST /api/v1/application-keys HTTP/1.1\r\n" + HOST + b"Transfer-Encoding: chunked\r\n\r\n")
         assert b" 401 " in sock.recv(65536)
         with pytest.raises(ConnectionError):
             for _ in range(500):
@@ -534,7 +534,7 @@ def test_no_secret_in_logs_and_recordings(computer: Computer) -> None:
     headers = computer.sign_in()
     secrets = [PASSWORD, "nearly the right password", headers["Cookie"].partition("=")[2], "another long password"]
     with computer.http(**headers) as page:
-        secrets.append(page.post("/api/v1/program-key").json()["key"])
+        secrets.append(page.post("/api/v1/application-keys", json={"name": "Laptop"}).json()["key"])
         page.post("/api/v1/login", json={"password": secrets[1], "name": "Desktop"})
         body = {"current": PASSWORD, "new": secrets[3]}
         assert page.post("/api/v1/password", json=body).status_code == 204

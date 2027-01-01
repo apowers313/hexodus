@@ -2,6 +2,27 @@
 
 export type Http = unknown;
 
+/**
+ * With a key a program signs in. The robot keeps only what it needs to check it, and cannot show it again.
+ */
+export interface ApplicationKey {
+  id: string;
+  name: string;
+  created?: string;
+  used?: string;
+}
+/**
+ * Answer of POST application-keys and POST application-keys/{id}: shown once.
+ */
+export interface ApplicationKeyMade {
+  key: string;
+}
+/**
+ * GET application-keys, the oldest first.
+ */
+export interface ApplicationKeys {
+  keys: ApplicationKey[];
+}
 export interface Battery {
   voltage?: number;
   judged?: number;
@@ -58,8 +79,7 @@ export interface ChimeRow {
   name: string;
   title: string;
   longest: number;
-  now: string;
-  next: Chime;
+  chime: Chime;
   original: string;
   problem?: string;
 }
@@ -304,11 +324,12 @@ export interface ProgramMeters {
   restarts?: number;
 }
 /**
- * Both are left out while nobody reads the sensor over this interface.
+ * Rate and age are left out while nobody reads the sensor over this interface.
  */
 export interface SensorMeters {
   rate?: number;
   age?: number;
+  reconnects?: number;
 }
 export interface Mistake {
   file: string;
@@ -316,6 +337,12 @@ export interface Mistake {
   path?: string;
   reason: string;
   allowed?: string;
+}
+/**
+ * POST application-keys.
+ */
+export interface NewApplicationKey {
+  name: string;
 }
 /**
  * POST password.
@@ -361,12 +388,6 @@ export interface Pose {
   height?: number;
   roll?: number;
   pitch?: number;
-}
-/**
- * Answer of POST program-key: shown once.
- */
-export interface ProgramKey {
-  key: string;
 }
 /**
  * GET robot. What the robot does not have is absent.
@@ -465,7 +486,6 @@ export interface SessionInfo {
   signed_in: boolean;
   setup?: 'code' | 'own_wifi' | 'closed';
   computer?: string;
-  program_key?: boolean;
   assistant?: boolean;
 }
 /**
@@ -475,7 +495,7 @@ export interface SetBatteryWarning {
   percent: number;
 }
 /**
- * POST chimes: what is heard from the next start of the programs. "off": nothing.
+ * POST chimes: what is heard from now on. "off": nothing.
  */
 export interface SetChime {
   situation: string;

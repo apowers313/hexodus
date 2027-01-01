@@ -35,6 +35,7 @@ enum class Type : std::uint8_t {
   stop,
   show,
   try_chime,
+  chime,
   lie_down_after,
   lock,
   plan
@@ -67,7 +68,8 @@ struct Command {
   std::string reason, text;
   std::optional<Party> by;
   std::optional<Plan> plan;
-  Tune notes;          // try_chime
+  Tune notes;          // try_chime, chime
+  Chime chime{};       // chime
   double seconds = 0;  // lie_down_after
 };
 

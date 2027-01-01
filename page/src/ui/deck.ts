@@ -7,6 +7,8 @@ export interface Room {
   width: number;
   room: number;
   finger: boolean;
+  /** how much larger the text set in the browser is than as delivered */
+  text?: number;
   /** the keys are shown, not the joysticks */
   keys: boolean;
   /** the choice of this device: the arm's joysticks are wanted */
@@ -30,7 +32,7 @@ const GAP = 8;
 /** The camera picture is this much wider than tall. */
 const SHAPE = 1.6;
 
-export function deckOf({ w, h, width, room, finger, keys, arm }: Room): Deck {
+export function deckOf({ w, h, width, room, finger, text = 1, keys, arm }: Room): Deck {
   const upright = w <= h || w < 480; // a window enlarged four times, too: it scrolls
   const low = h <= 500;
   const [ring, small] = upright
@@ -44,13 +46,14 @@ export function deckOf({ w, h, width, room, finger, keys, arm }: Room): Deck {
       : low && w <= 720
         ? [120, 84]
         : [132, 88];
-  const one = NAME + ring + GAP;
-  const both = one + NAME + small + GAP;
+  const name = NAME * text;
+  const one = name + ring + GAP;
+  const both = one + name + small + GAP;
   if (upright) {
     // the small pair gives way where the picture would lose more than three eighths of its height; a line of warning does
     // not count, so that the pair does not come and go while somebody drives
-    const rows = 2 * GAP + 50 + (finger ? 44 : 32);
-    const line = Math.min(44, Math.max(0, h - 48 - room));
+    const rows = 2 * GAP + text * (50 + (finger ? 44 : 32));
+    const line = Math.min(44, Math.max(0, h - 48 * text - room));
     const picture = room + line - rows - both;
     return {
       layout: 'upright',

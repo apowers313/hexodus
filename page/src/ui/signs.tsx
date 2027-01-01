@@ -26,6 +26,14 @@ const PATHS: Record<Name, React.ReactNode> = {
     />
   ),
   download: <path d="M7 1.500h2v6.300h2.800L8 12 4.200 7.800H7zM2.500 13h11v1.800h-11z" fill="currentColor" />,
+  camera: (
+    <path
+      d="M5.5 2.500h5l1 1.800H14a1 1 0 0 1 1 1V13a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V5.300a1 1 0 0 1 1-1h2.500zM8 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"
+      fill="currentColor"
+      fillRule="evenodd"
+    />
+  ),
+  video: <path d="M1.500 4h8.500v3l4.500-2.500v7L10 9v3H1.500z" fill="currentColor" />,
   ring: <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="2.4" />,
   dot: <circle cx="8" cy="8" r="5.6" fill="currentColor" />,
   arrow: <path d="M4 2.5 L13.5 8 L4 13.5 Z" fill="currentColor" />,

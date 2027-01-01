@@ -117,6 +117,10 @@
   white-space: normal;
   line-height: 1.15;
 }
+.grid.arm thead .n {
+  padding-inline: 2px;
+  overflow-wrap: anywhere;
+}
 .grid tbody td {
   height: var(--row);
   border-left: 1px solid var(--line);

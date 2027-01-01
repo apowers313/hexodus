@@ -1,5 +1,4 @@
 // Live pictures and scans: they come back by themselves. What the robot keeps of them is in media.spec.ts.
-import { readFile } from 'node:fs/promises';
 import { expect, hide, test, goTo } from './setup.ts';
 
 const video = 'Live video from the robot';
@@ -69,18 +68,4 @@ test('a lidar that sends nothing is a fault as long as it lasts', async ({ page,
   await expect(page.locator('.bar .fl')).toBeVisible();
   server.robot.stalled.delete('scan');
   await expect(page.locator('.bar .fl')).toHaveCount(0);
-});
-test('the picture just taken is shown, and is a file with one click more', async ({ page, open }) => {
-  await open('/camera', 'lying');
-  await page.getByRole('button', { name: 'Take picture' }).click();
-  const shown = page.locator('.taken');
-  await expect
-    .poll(() => shown.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
-    .toBeGreaterThan(100);
-  const loading = page.waitForEvent('download');
-  await shown.getByRole('link', { name: 'Download' }).click();
-  const file = await loading;
-  expect(file.suggestedFilename()).toMatch(/^robot-7f3a \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.jpg$/);
-  const bytes = await readFile(await file.path());
-  expect([...bytes.subarray(0, 2)]).toEqual([0xff, 0xd8]);
 });

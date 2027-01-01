@@ -300,8 +300,9 @@ class Core final : public EventSink {
   PersonsWill will_;
   std::optional<Time> nobody_since_;
   bool nobody_sounded_ = false;
-  Chime chime_ = Chime::trial;  // the last one that began
-  std::span<const Note> tune_;  // its notes; empty when all are sent
+  std::array<Tune, kChimes.size()> chimes_ = robot_.chimes;  // the page may set others while this runs
+  Chime chime_ = Chime::trial;                               // the last one that began
+  std::span<const Note> tune_;                               // its notes; empty when all are sent
   std::size_t note_ = 0;
   int tune_times_ = 0;
   double tune_every_ = 0;

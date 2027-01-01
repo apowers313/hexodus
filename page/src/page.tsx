@@ -22,7 +22,7 @@ import { Media } from './screens/media.tsx';
 import { SensorScreen } from './screens/sensor.tsx';
 import { Sensors } from './screens/sensors.tsx';
 import { Servos } from './screens/servos.tsx';
-import { Settings, TABS } from './screens/settings.tsx';
+import { Settings } from './screens/settings/settings.tsx';
 import { SetupClosed, SetUp } from './screens/set-up.tsx';
 import { FirstUse, SignIn } from './screens/sign-in.tsx';
 import { type App, AppContext, type Choices, type Pop, useApp } from './ui/app.ts';
@@ -32,7 +32,8 @@ import { Controls } from './ui/controls.ts';
 import { Frame } from './ui/frame.tsx';
 import { shortcuts } from './ui/groups.tsx';
 import { listen } from './ui/press.ts';
-import { entryOf, isStep, leadsTo, otherSensors, tabsOf } from './ui/screens.ts';
+import { entryOf, GROUPS, isGroup, isStep, leadsTo, otherSensors, tabsOf } from './ui/screens.ts';
+import { awakeOn } from './ui/look.ts';
 import { play } from './ui/sound.ts';
 import { Tabs } from './ui/tabs.tsx';
 
@@ -140,7 +141,7 @@ function Screen({ path }: { path: string }) {
     ? (LACKS[screen] ?? 'Page not found')
     : screen === 'servos' && rest && !jointOf(info, rest)
       ? 'Servo not found'
-      : (screen === 'settings' && !TABS.some(([tab]) => tab === rest)) || (screen === 'logs' && !FILTERS.includes(rest))
+      : (screen === 'settings' && rest && !isGroup(rest)) || (screen === 'logs' && !FILTERS.includes(rest))
         ? 'Page not found'
         : '';
   if (lacks)
@@ -167,7 +168,7 @@ function Screen({ path }: { path: string }) {
     case 'logs':
       return <Logs filter={rest} />;
     case 'settings':
-      return <Settings tab={rest} />;
+      return <Settings group={isGroup(rest) ? rest : ''} />;
     default:
       return <Home />;
   }
@@ -249,7 +250,7 @@ function Inside({ session }: { session: Session }) {
   // the screen stays awake while this browser is in control, and as long as the assistant may move the robot
   const awake = view.inControl || state?.permission !== undefined;
   useEffect(() => {
-    if (!awake || !('wakeLock' in navigator)) return;
+    if (!awake || !awakeOn() || !('wakeLock' in navigator)) return;
     const lock = navigator.wakeLock.request('screen').catch(() => undefined);
     return () => void lock.then((l) => l?.release());
   }, [awake]);
@@ -278,14 +279,13 @@ function Inside({ session }: { session: Session }) {
     () => ({ ...session, controls, view, state, faultList, path, go, choices, choose, pop: setPop, confirm, signOut }),
     [session, controls, view, state, faultList, path, go, choices, setPop, confirm, signOut],
   );
-  const known = path === '/settings' ? '/settings/check' : path;
-  const [, screen = '', part = ''] = known.split('/');
+  const [, screen = '', part = ''] = path.split('/');
   const title =
-    screen === 'settings'
-      ? TABS.find(([tab]) => tab === part)?.[1]
+    screen === 'settings' && isGroup(part)
+      ? GROUPS[part]
       : screen === 'sensors' && part
         ? otherSensors(info).find((s) => s.name === part)?.title
-        : entryOf(info, known)?.name;
+        : entryOf(info, path)?.name;
   useEffect(() => {
     if (title) document.title = `${title} - ${titleOf(info.name)}`;
     return () => {
@@ -294,7 +294,7 @@ function Inside({ session }: { session: Session }) {
   }, [title, info]);
   // these begin with a heading that everybody sees; the others are known by their place in the navigation
   const headed = ['settings', 'servos', 'logs', 'sensors', 'computer'].includes(screen);
-  const tabs = tabsOf(info, known);
+  const tabs = tabsOf(info, path);
   return (
     <AppContext value={app}>
       {used ? (
@@ -304,7 +304,7 @@ function Inside({ session }: { session: Session }) {
             <Tabs title label="Screen" now={tabs.find((t) => t.to === `/${screen}`)?.to ?? ''} choose={go}
               list={tabs.map((t) => ({ value: t.to, text: t.name }))} />
           )}
-          <Screen path={known} />
+          <Screen path={path} />
         </Frame>
       ) : (
         <Frame start pop={pop} close={close}>

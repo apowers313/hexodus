@@ -71,7 +71,7 @@ connected at once, and sometimes a program or an AI assistant as well.
 | Who | Computer and place | Wants | May do |
 |---|---|---|---|
 | The owner | laptop or desktop, often with a terminal beside the page; at home, sometimes outdoors with no internet | see, drive, move the arm, take pictures, keep recordings, find out why something failed, stop | everything the page offers. Limits are changed only in the robot's settings file |
-| The owner's program | connects with the program key | move the robot and read sensors in a few lines | take control when it is free, move within limits, Stop. Not: take control from another, clear a stop, turn off the motors |
+| The owner's program | connects with an application key | move the robot and read sensors in a few lines | take control when it is free, move within limits, Stop. Not: take control from another, clear a stop, turn off the motors |
 | The AI assistant | connects with its own key | a few clear tools with honest answers | only while the owner allows it: stand up, walk, lie down. Pictures and Stop at any time. Not: move the arm, clear a stop, turn off the motors, change anything |
 | Bystander | is called to the computer when something goes wrong, or stands at the robot | make it stop | Stop on a page that is signed in; the power switch otherwise, and the robot drops |
 
@@ -110,7 +110,7 @@ during all of them.
 | Nothing in control | Motors on with nothing in control for 60 s (the owner can set 10 to 600), and no Stop from a page: a sound 2 s ahead, then lie down | A countdown on every page |
 | Taking control | A page takes free control as part of standing up, "Keep standing" and "Clear stop", and may take it from anything else; the robot stands still first. Every client sees what is in control, since when, and why the last one lost it. The requirements ask that every page shows a change within 1 s | Sections 11.4 and 12.5 |
 | Allowing motion | Holding control moves nothing by itself; a separate request (`arm`) allows motion. It reads all joints first and is refused, with the joint named, if one does not answer | The page never shows this word. It sends the request together with taking control when the robot stands, and with standing up when it lies (judgment). If it was refused when control was taken, for example because the connection was held up, the next press on a control that moves the robot sends it again: once for each press, never by itself, and not while a motor is off. The press then moves the robot, or a note says why not. "On a stand" travels with it (section 11.7) |
-| Programs | All programs of the owner sign in with one program key. A program may take control when it is free, never from another; it may Stop; it may not clear a stop, turn off the motors or allow the assistant | Section 12.7 |
+| Programs | Each program of the owner signs in with an application key. A program may take control when it is free, never from another; it may Stop; it may not clear a stop, turn off the motors or allow the assistant | Section 12.7 |
 | Assistant | Connects with a key of its own that can do nothing else. Motion only after the owner has allowed it on a page, for 10 minutes. The permission ends on Stop, when a page takes control, when the robot has lain down, and 3 s after the last visible page is gone. Its tools: read the state, take a picture, read distances around, ask for control (the question waits up to 60 s), walk for at most 10 s after a sound, stand up or lie down, give control back, Stop. No tool moves the arm, clears a stop, turns off the motors or changes a setting | Section 12.6 |
 | Handheld controller | In the stack's first release it is shown and does not drive | Never in control in this design |
 | Rules the robot follows by itself | Section 12 lists them with their numbers: servo heat (70 and 80 C; 55 and 65 C for the four servos at the end of the arm), battery (10.0 and 9.6 V, judged over 10 s), a servo or the walking program gone silent, a joint that does not follow, tilt past 35 degrees. While it is tilted, the robot refuses to clear the stop, to lie down on request and to turn off the motors | Sections 11.3, 12.3 and 12.4 |
@@ -395,7 +395,7 @@ Things with a page of their own:
 | Battery | power source | |
 | Computer | computer | the board; "Jetson Nano" is an attribute of it |
 | Network | network | |
-| Program | program | one of the robot's own programs, or one that connects with the program key; step 2 |
+| Program | program | one of the robot's own programs, or one that connects with an application key; step 2 |
 | Microphone | microphone | only if fitted; later |
 
 Stored things, each with a row in a list and a short sheet: Picture, Recording, Fault, and Log
@@ -405,10 +405,10 @@ Not objects, though the interface speaks of them:
 
 | Thing | Where it lives |
 |---|---|
-| The safety program | one section, "Safety rules", on Robot details |
+| The safety program | Settings, Safety |
 | Who is in control | the bar, and the card with "Take control", only when it is not this computer |
 | A movement | a line in the log. It cannot be repeated from there |
-| Password, program key, assistant | one row in Settings, "Password and access" |
+| Password, application keys, assistant | Settings, Security |
 | Buzzer, light, display | three rows on Robot details |
 
 Leg and joint names are examples; the real ones come from the robot's description (section 15).
@@ -431,9 +431,9 @@ value and no mark.
 | Arm | 1 | Motors off, a named pose, Moving | Go to a pose, Move a joint; Turn off motors, the arm only (while stopped) |
 | Gripper | 1 | Open, Closed, Holding something, Moving | Open, Close, Set opening |
 | Servo | 24 | Motor off | arm and gripper only: Move by a step within limits; all of them: Check servos (guided by the robot itself, in Settings) |
-| Camera | 1 | Live, Paused, No video | choose the pictures to show (color, depth, and what else the camera offers), Take picture, Record video, End video, Restart camera |
+| Camera | 1 | Live, Paused, No video | choose the pictures to show (color, depth, and what else the camera offers), Take photo, Record video, Stop recording, Restart camera |
 | Lidar | 1 | Live, Paused, No data | none |
-| Tilt sensor | 1 | none | Set level, in Settings, for repairs |
+| Tilt sensor | 1 | none | Calibrate IMU, in Settings, for repairs |
 | Battery | 1 | Low, Empty | none; its alarm levels are limits |
 | Computer | 1 | Hot, Storage almost full, Updating | Check system, Download logs, Update (guided), Go back |
 | Network | 1 | Strong, Weak | Join another Wi-Fi, in Settings |
@@ -498,7 +498,7 @@ show at once.
 
 There is one owner and one password. Every signed-in page can do everything in the first column.
 
-| Act | Page, signed in | Program, with the program key | Assistant, with its own key |
+| Act | Page, signed in | Program, with its application key | Assistant, with its own key |
 |---|---|---|---|
 | See everything; take a picture, record a video | yes | yes | read the state, take a picture, record a video, read distances |
 | Stop | yes | yes | yes |
@@ -510,7 +510,7 @@ There is one owner and one password. Every signed-in page can do everything in t
 | Clear stop; turn off motors | yes | no | no |
 | Allow the assistant | yes | no | no |
 | Recordings, pictures and videos on the robot | yes | keep and download | keep only |
-| Password, program key, updates, system check, check of the servos, set level; settings in step 2 | yes, all but limits | no | no |
+| Password, application keys, updates, system check, check of the servos, calibrating the IMU; settings in step 2 | yes, all but limits | no | no |
 
 Pictures, recordings and clearing a stop need no control; only motion does.
 
@@ -568,7 +568,7 @@ One bar of 48 pixels, on every screen. It never scrolls away, and no dialog or s
 | Menu | always | "Menu" | the list of the screens, section 8 |
 | State | always | a dot, filled while the motors are on, and the word: "Standing"; section 11.2 | its explanation |
 | Who is in control, or the robot's name | always, where there is room | "Laptop in control"; while it is this computer or nobody, "robot-7f3a" | the same |
-| Video | only while one is recorded | red dot and "2:14" | its explanation, with "End video" |
+| Video | only while one is recorded | red dot and "2:14" | its explanation, with "Stop recording" |
 | Faults | only when one is active | shape of the worst level, and the count | Logs, Faults |
 | Warmest servo | while no fault is active | "Servo", the square of its color and "54 C" | its name and its limits |
 | Signal | always | bars, none to four; in amber while it hampers driving | its strength, the latency, the network, and which of the two limits it |
@@ -655,8 +655,8 @@ that people do not learn to ignore the place. It shows one thing, the highest of
   Each plays once, except the second, which is clearly unlike the first.
 - The first click or key of any kind, "Sign in" included, switches sound on. It is opened while the page loads:
   Firefox stands still for that long, and no press may wait for it. In a browser that cannot open it the page works
-  without sound, and the switch stays off. Settings, This computer,
-  has a "Sound" switch; it silences nothing else. The chimes of the robot itself are under Settings, Sounds.
+  without sound, and the switch stays off. Settings, This device,
+  has a "Sound" switch; it silences nothing else. The chimes of the robot itself are under Settings, Robot.
 
 ## 8. Navigation
 
@@ -809,10 +809,10 @@ On for 1 h 12 min                            | Nothing in control 60 s    Lies d
   look.
 - "Check system" lists every device, setting, port and version with pass or fail and what to do. The
   robot does the same check at every start; the last result stands there with its time.
-- "Restart programs" is shown only while every motor is off, or the servo supply is off. A changed settings file
-  or a new level counts from then on.
-- "Shut down..." is shown under the same condition. When it is done the page says "Computer is off. Now
-  use the power switch." Shutting down only lowers the drain on the battery.
+- "Restart programs" works only while every motor is off, or the servo supply is off. A changed settings file
+  or a new calibration counts from then on.
+- "Shut down..." works under the same condition. When it is done the page says "The computer is off. You can now
+  turn off the power switch." Shutting down only lowers the drain on the battery.
 
 ### 9.3 Drive
 
@@ -840,7 +840,7 @@ the left one moves across the floor, the right one in height and about its own a
 
 **The rows** under the controls stay in every state: the switch "Lying / Standing", the speed, and the choice "Joysticks" or
 "Keyboard", which this computer keeps. "Body" and "Arm" open those groups where there is no room for both; on a phone
-the group then takes the place of the rows. **Settings**, **This computer** puts the walk joystick at the right, or hides the arm's.
+the group then takes the place of the rows. **Settings**, **This device** puts the walk joystick at the right, or hides the arm's.
 
 **The layout** (`page/src/ui/deck.ts`): both groups open beside each other in a wide window; one at a time in a narrower one.
 On a phone held sideways the controls lie over the camera picture, upright they stand under it; the lidar and the side view are not in sight there.
@@ -916,46 +916,35 @@ them in four tables.
 
 ### 9.4 Camera
 
-Purpose: watch, choose which pictures to see, take a picture, see where the camera points.
+Purpose: watch, choose what to see, take a photo, record a video.
 
 ```
 -----------------------------------------------------
- Camera
- +---------------------------------------------------+
- |           (live picture, color)                   |
- +---------------------------------------------------+
- Show  [x] Color  [ ] Depth
- Distance at the center   1.12 m
------------------------------------------------------
- [Take picture]
- [Record video]  (o) Until I end it  ( ) For a time [30] seconds
------------------------------------------------------
- Aim the camera   Lowered                         >
------------------------------------------------------
- Last pictures   14:07  14:02  13:55               >
- Settings >   Log >   Developer details >
+ Camera  Media
+ +------------------------------+ [Color|Depth|Both]
+ |                              | [Take photo]
+ |   (live picture, whole)      | [Record video]
+ |                              | Length [Until stopped v]
+ |                              | Distance at center  1.12 m
+ |                              | Frame rate          15 fps
+ +------------------------------+ Arm controls >
 ```
 
-The picture fills the main pane, and the side pane holds the rest.
+Nothing of the picture is cut off. Whenever the window is wider than tall, the controls stand in a column at its
+right, so that they are in view on a phone held sideways; else they stand under it.
 
-- With two kinds of picture ticked they are shown side by side, so color and depth can be compared
-  without switching. The list of kinds comes from the camera's
-  description.
+- **Both** shows color and depth side by side, each with its name.
 - A stalled picture looks as on Drive, wherever it is shown, and so does a stalled lidar scan. An
   old picture must never pass for a live one.
-- There is no button that pauses the live picture. Take picture gives a still to study.
+- There is no button that pauses the live picture. A photo gives a still to study.
 - The depth scale runs from dark (near) to light (far), with no red, and is labeled at both ends.
-  The exact distance at a point is fetched when the user clicks it; with keys, the arrow keys move
-  the measuring point.
-- The arm aims the camera. Its buttons are on Drive; the row "Aim the camera" says in which position it is and opens Drive.
-- Take picture keeps the picture on the robot, shows it, and offers "Open in Media" and "Download".
+  A click measures the distance at a point; with keys, the arrow keys move the measuring point.
+- The arm aims the camera. "Arm controls" leads to them, on Drive.
+- "Take photo" keeps the photo on the robot and says "Photo saved". It is the first one in Media.
 - Color and depth are asked for apart, depth at most 5 times a second, and once a second when only the
   distance at the center is shown: a depth picture has half a megabyte, and would fill the Wi-Fi.
-- Record video begins at once. Beside it stands how long it is to be: "Until I end it", 30 minutes at
-  most, or a number of seconds. While it is recorded, "Recording video, 0:12" and "End video" stand in
-  this place. When it ended by itself for want of space or by a fault, one sentence says so here.
-- Developer details give the picture rate at three points: made by the camera, received by the
-  web program, drawn by this page.
+- "Record video" begins at once and becomes "Stop recording". **Length**: Until stopped (30 minutes at most), 1 min,
+  5 min or 30 min. When a video ended by itself for want of space or by a fault, one sentence says so here.
 
 ### 9.5 Servos
 
@@ -1023,28 +1012,33 @@ blind from 120 to 240 degrees, behind the robot.
 
 ### 9.9 Media
 
-Purpose: pictures and videos as things: take, look at, download, delete.
+Purpose: photos and videos as things: look at, download, delete.
 
 ```
 -----------------------------------------------------
- [Take picture] [Record video] (o) Until I end it ( ) For a time     Kept on the robot. Space for 9.4 GB more.
- [ ] All   [Delete 2...]
- [ ] (small picture)  Picture              14:07:20  |  Video 14:06:02
- [x] (small picture)  Video     1:32       14:06:02  |  (player)
- [x] (small picture)  Picture  29 Dec 2026, 13:20:11 |  Length, size, name of the file
- [ ] (small picture)  Picture          Time not set  |  [Download]  [Delete...]
+ Camera  Media                     Storage 9.4 GB free
+ [Grid|List] [Select all]                 [Delete 2...]
+ +--------+ +--------+ +--------+ | (photo, or player)
+ |[x]     | |[x]     | |[ ]     | | Kind         Video
+ |        | | 1 min 32 s        | | Taken        18:40
+ +--------+ +--------+ +--------+ | Length  1 min 32 s
+  18:40      18:12      No date   | [Download] [Delete...]
 ```
 
+- **Grid** has small pictures with their date: the time alone for today. **List** is a table with Kind, Taken, Length
+  and Size. The browser remembers which.
+- The chosen one stands beside them. In a window of 760 or narrower it opens over them, so that its facts and both
+  buttons are in view at once; **Close**, Escape or a press beside it closes it.
 - The address names the chosen one, so it is still there after a reload. Choosing one after the other is no step for Back.
-- Both lie on the robot, so every computer sees the same list, newest first. The robot numbers them,
-  so the order is right although its clock was not set.
+- All lie on the robot, so every computer sees the same list, newest first. It renews itself every 5 seconds, and
+  what is ticked stays ticked. The robot numbers them, so the order is right although its clock was not set.
 - A video goes on when the page is closed. The bar shows it on every screen (section 7.1). Only one is
   recorded at a time. It can be played when it has ended.
 - Delete asks once, for one or for all that are ticked. There is no trash and no "Undo".
 - A downloaded file has the robot's name and the time of this computer in its name. Videos are WebM
   files: every current browser plays them, some players of an operating system do not.
 - Recordings of the robot's data are not in this list. They are for another reader and another program,
-  most owners never need them, and among pictures they would only be in the way.
+  most owners never need them, and among photos they would only be in the way.
 
 **Recordings of the robot's data** get a screen of their own later (step 2). Until then a
 [how-to](how-to/recordings.md) says how to copy them. The design for it:
@@ -1079,8 +1073,8 @@ ONE RECORDING, OPENED (a sheet beside the list)
 - The explanation of "Recording" says what it is: sensor data for a computer, not a video. It opens
   in a viewer such as Lichtblick. Pictures are not in it yet.
 - Recording is done on the robot, so a dropped browser loses nothing. A running recording shows
-  in the bar on every screen. Its buttons are "End recording" and "Add marker"; no button but Stop
-  carries the word "Stop".
+  in the bar on every screen. Its buttons are "End recording" and "Add marker"; no button but
+  STOP and "Stop recording" carries the word "Stop".
 - The robot keeps a stretch by itself at every Warning, every failed movement and every stop it
   made itself: the 10 minutes before and 1 minute after. The fault and the log entry link to it.
 - One recording at a time. It ends by itself when a stated reserve of space is reached, with a
@@ -1122,91 +1116,57 @@ One screen, one list. Purpose: what needs a person now, and what happened.
 
 ### 9.12 Settings
 
-Purpose: an index of every setting, grouped by the object it belongs to. The value lives on its
-object; the index opens it in place. In step 1 the robot's settings are shown and not changed here.
+Purpose: what is chosen once, in six groups that say what they are about.
 
-```
--------------------------------------------------------------------------------------------------
-Settings   Show: all v                         | Camera
-                                               |
-This computer         name, appearance, sound> | Pictures per second              [ 15 ] [-] [+]
-Password and access                          > |  5 to 30. Default 15.
-Robot                 name, units            > |  Restarts the camera.
-Limits                                       > |
-Legs                                         > | [Apply]   [Reset]
-Arm                                         > |
-Camera                                       > |
-Network                                      > |
-Computer              check, updates, logs   > |
-Programs                                     > |
-About Stop                                   > |
-```
+| Group | Address | What it holds |
+|---|---|---|
+| This device | `/settings/device` | Device name, Appearance, Increase contrast, Text size, Sound, Home controls, Walk joystick, Arm joysticks, Keep screen awake, Install as an app |
+| Robot | `/settings/robot` | Battery warning, Lie down after, Display text; Sounds; the settings file, closed and read only |
+| Safety | `/settings/safety` | What the robot does by itself and at which limit, Max speed, Joint ranges, About STOP. Only to read |
+| System | `/settings/system` | Software, Wi-Fi, Power |
+| Security | `/settings/security` | Password, Application keys, Sign out |
+| Maintenance | `/settings/maintenance` | System check, Check servos, Calibrate IMU |
 
-```
-PASSWORD AND ACCESS
------------------------------------------------------
- Change password
-  Current password   [            ]
-  New password       [            ] [Show]
-  Signs out all your other computers.
-  [Change password]
- Programs     key set                              >
- Assistant    connected                            >
- [Sign out]
-```
-
-- **Password and access** is everything there is to manage about access. There is no list of
-  computers. Changing the password signs out every other browser at once, closes its connections, and
-  lets go of control if it had it. A lost laptop also needs a new program key and its SSH keys taken
-  out of the setup file; the guide has the steps. A new password has at least 15 characters and no
-  other rules. "Programs" has "Make new key": it shows the key once, with "Copy", and says that the
-  old one stops working. "Assistant" tells how to name its key in the setup file.
-- **This computer** holds the name under which the others see it (as delivered "Mac", "Windows
-  computer" or "Linux computer"; the second of a name gets a number, "Linux computer 2"), "Appearance" (Auto, Light, Dark), "More contrast" and "Sound". It
-  concerns this browser only. Last comes "Install this page": a button where the browser offers one,
-  else "Show how" with the two or three steps for this browser, and first the certificate. Nothing
-  else on the page asks for it, and it is gone once the page is installed.
-- **Computer** has "Check system", "Download logs" and the update: "Look for update", then "Update..."
-  with the version and what changed, or "Go back to 0.4.1...". Both work only while every
-  motor is off, or the servo supply is off, and take a few minutes; the page reconnects and says "Updated to 0.4.2" or
-  "Update failed. The robot runs 0.4.1 again." An update that needs more says so: "Run the host script
-  first", with a link to the guide.
-- **Network** lists the Wi-Fi networks in reach, strongest first, with "strong", "good", "fair" or "weak", and "Another network" for one that hides its
-  name. What the robot cannot join is listed and cannot be chosen: "needs a user name: not supported", "has no password: not supported".
-  "Join" works only while every motor is off. It answers "The robot is on "Home". You can pull the cable now.", or why not, in a full
-  sentence. The form says that the robot keeps the new Wi-Fi once this page was opened through it, and that until then switching
-  the robot off and on brings back the earlier one. A robot that is not in a Wi-Fi though it has a card shows on Home, above the parts: "Finish setup. Connect the robot to
-  Wi-Fi, so it works without the cable. [Connect]".
-- A mistake in the settings file blocks motion: "Settings file has an error in line 12. Fix it to
-  move the robot." Page and sensors go on with the earlier settings.
-- The settings file is a table, one line a setting: name, value, unit, default, source. The pointer on a name shows what it is and its
-  range. All of it comes from one schema.
-- **What is used stands first, the rest in one closed section** whose first line says how it is changed: "All settings in the robot's
-  settings file" under the battery warning, "How far each joint moves" at the end of Safety rules. "Check system", "Restart programs" and
-  "Shut down..." stand above the list of the check.
-- Limits are one list, shown read-only wherever else they appear. The page never changes a limit:
-  the stack allows that only in the owner's file, where it can be made tighter, never looser.
-- "Warn when the battery is below (%)" and the chimes are the only settings of the robot that are changed on the page: they warn, and
-  limit nothing. They count after "Restart programs", and the page says so until then.
-- **Sounds** has one block for each situation in which the robot plays a chime: "The robot is ready", "It lies down to sleep", "It is
-  about to move", "Battery is low", "It has to lie down now", "Something is wrong". Each has a switch, a list of chimes, "Hear it here",
-  "Hear it on the robot" and, once it was changed, "Back to the original". The list has every chime that fits into the time before the
-  movement, and "Own notes": a field that says while one types what is wrong. A choice is stored at once and counts after "Restart
-  programs". When "It is about to move", "It has to lie down now" or "Something is wrong" is off, one sentence says what then happens without a sound.
-  "Hear it here" plays a sound file made in the page, because an iPad in silent mode plays files but no tones of a page.
-- Step 2: a number is a field that can be typed, with steppers beside it. "Show: changed" filters to
-  the values that differ from their defaults. Applying a change restarts the
-  robot's programs, so "Apply" is dimmed while the robot stands and answers "Lie down first".
-- A program that declares values of its own gets them listed under Programs, built from what it
-  declares (name, description, range, read-only).
-- "About Stop" holds the text of the page "Before the first use" (section 9.13).
-- **Check servos** lists all servos from the start, leg by leg and then the arm, each at a place that never changes. Beside each stands
-  one of four words, which changes live: "Not checked", "In progress", "Passed", "Failed". The three servos of a leg are in progress
-  together, because the foot that feels for the floor tries them all. A failed one says below what was found and what to do. Before
-  the start it says what will move; while it runs, one line: "Now: Elbow. About 2.5 minutes left." No progress bar: it told nothing
-  (the owner, on the first real robot). Voltage and the height of the feet are compared at the end, so a servo that passed can still fail then.
-  Before the start it also says that this page must stay in front. Behind another tab the robot pauses, "Now: Paused until this page is
-  in front again", and goes on when the page is back within a minute.
+- **From 760 wide the groups are tabs** under the title; `/settings` shows This device. In a window of 1280 or more each group has two
+  columns of boxes; a box is never wider than 760, so that a name and its control stay together. **Narrower, Settings is a list of the
+  six**, each with one line of its state ("0.9.3, update available, Wi-Fi home"), and a group has a back arrow in its title. There is no
+  drop-down. Addresses of the earlier sections lead to their group (`leadsTo` in `page/src/ui/screens.ts`).
+- **A choice acts at once; a typed value has a button.** What is wrong stands at its field: "Enter a number from 10 to 600".
+- **What cannot be done now stays in its place, dimmed, and a press says why**: "Lie down and turn off the motors first" for an update, a
+  restart, shutting down and joining a Wi-Fi.
+- **This device** concerns this browser only. Its name as delivered is "Mac", "Windows computer" or "Linux computer"; the second of a name
+  gets a number. Large text is 16 instead of 13 with a mouse, and 18 instead of 15 with a finger. A text size set in the browser counts
+  too: every size and every height that holds text is in rem. Without Keep screen awake a phone turns its screen off as usual, and the
+  robot then loses who is in control. Install as an app is a button where the browser offers one, else "How to install" with the steps for
+  this browser, and first the certificate.
+- **Battery warning** counts after the programs restart, and the page says so until then. Lie down after and the sounds count at once.
+- **Sounds** is a table, and on a narrow screen three lines for each: the switch, the chime, "Play here", "Play on robot" and, once it was
+  changed, "Reset". The list has every chime that fits into the time before the movement, and "Custom...": a field that says while one
+  types what is wrong. Where turning one off means that the robot moves or lies down without a sound before it, one sentence says so.
+  "Play here" plays a sound file made in the page, because an iPad in silent mode plays files but no tones of a page.
+- **The settings file** is a table, one line a setting: name, value, unit, default, source. The pointer on a name shows what it is and its
+  range. The limits of all joints are one line; Joint ranges under Safety has each. A mistake in the file blocks motion and stands above
+  everything else of the group: "Using the last valid settings. The robot won't move."
+- **Software** says what is installed and from where, what is available, and when it was looked for. Update and Go back take a few minutes; the page
+  reconnects. While it runs there is a bar and "Don't turn off the robot." After a failure: "Update failed. ... 0.4.1 is running again."
+- **Wi-Fi** lists the networks in reach, strongest first, with bars and a word, and a state: "Connected", "Needs a user name", "Open network,
+  not supported". The last two cannot be chosen. "Other network..." is for one that hides its name. Join answers "Connected to "Home". You
+  can unplug the cable.", or why not. A robot that is not in a Wi-Fi though it has a card shows on Home, above the parts: "Finish setup.
+  Connect the robot to Wi-Fi to use it without the cable."
+- **Security** is everything there is to manage about access. There is no list of devices. Changing the password signs out every other
+  browser at once. A new password has at least 15 characters and no other rules. Each program or computer of the owner has an application
+  key of its own, with a name, when it was made and when it was last used. A new key is shown once, in a box that closes with "Done" alone
+  and never covers STOP: the robot keeps only what it needs to check it. Deleting or replacing a key ends the connections made with it. The
+  key of the assistant is only shown as set or not; it is made in the setup file.
+- **System check** lists every device, setting and version with "OK", "Warning", "Failed" or "Not checked", and a value where one was
+  measured. What is wrong says what to do. The robot does the same check at every start.
+- **Check servos** lists all servos from the start, leg by leg and then the arm, in two halves, each at a place that never changes. Beside
+  each stands one of four words, which changes live: "Not checked", "In progress", "Passed", "Failed". The three servos of a leg are in
+  progress together, because the foot that feels for the floor tries them all. A failed one says what was found and what to do. Before the start it
+  says what will move; while it runs, one line: "Now: Elbow. About 2.5 min left." No progress bar: it told nothing (the owner, on the first
+  real robot). Voltage and the height of the feet are compared at the end, so a servo that passed can still fail then. The page must stay
+  in front: behind another tab the robot pauses, and goes on when the page is back within a minute.
+- Later: a program that declares values of its own gets them listed here.
 
 ### 9.13 First use
 
@@ -1217,22 +1177,21 @@ Wi-Fi", the robot's name and the password of that Wi-Fi, and once a computer is 
 
 **"Set up robot-7f3a"** is the only thing a robot without a password shows, in up to three parts, with "Nothing moves during setup." at the top:
 
-1. *With a cable* "The code on the robot's display", with one field. "It follows the word "code". It shows that you are standing next to the
-   robot." Capitals, spaces and hyphens do not matter. *On the robot's own Wi-Fi* "Is this your robot?": "You are connected straight to the robot. Its
-   display shows k7m2-9xpw-hd4c. If it shows another code, close this page: it is not your robot."
-2. "A password for this robot", shown as typed, with "Suggest one" (four words), "Hide" and the count "11 of 15 characters". "Whoever knows it can
-   drive the robot and see through its camera, so it is long: at least 15 characters. Four words do it, like maple-river-candle-fox. Write it down.
-   The robot has no reset button."
-3. *On the robot's own Wi-Fi* "Your Wi-Fi", the list of Settings, Network (section 9.12).
+1. *With a cable* "Code on the robot's display", with one field. Capitals, spaces and hyphens do not matter. *On the robot's own Wi-Fi* "Is this your
+   robot?": "Its display must show k7m2-9xpw-hd4c. If it shows another code, close this page."
+2. "Password", shown as typed, with "Hide", "Suggest one" (four words) and the count "11 / 15". "Write it down. The robot has no reset button."
+3. *On the robot's own Wi-Fi* "Wi-Fi", the list of Settings, System (section 9.12).
 
-Mistakes stand above the button "Set up", and what was typed stays: "That is not the code on the display.", "Use at least 15 characters. This one has 9.",
+Each step has its number, which becomes a check mark when the step is filled.
+
+Mistakes stand above the button "Set up", and what was typed stays: "That is not the code on the display.", "The password needs at least 15 characters",
 "This robot has a password now. Sign in with it." (the sign-in screen says that one). With a cable the browser is signed in at once.
 
 **"Now watch the robot's display"** follows on the robot's own Wi-Fi, and stays when that Wi-Fi goes away. It says what to do when the display shows the
 address, with a link, and when it shows "Wi-Fi failed". When the robot comes back, the page asks by itself, says why it failed ("The robot could not
-join "Home": the password of the Wi-Fi seems to be wrong. Type it again."), and "The password you chose is kept."
+join "Home": the password of the Wi-Fi seems to be wrong. Type it again."), and "Your password is saved."
 
-**"Setup is closed"** after an hour: "Switch the robot off and on: its display then shows a new code." The page goes on by itself when that is done.
+**"Setup is closed"** after an hour: "Turn the robot off and on. Its display then shows a new code." The page goes on by itself when that is done.
 
 **The browser warns at the first visit**, because the robot made its certificate itself. This is the
 browser's own screen; the robot can put nothing on it. The guide shows, for each of the four
@@ -1257,8 +1216,8 @@ page that was asked for, also while the robot is stopped.
 
 ### 9.14 Sign in
 
-One field, "Password", with "Show"; the button "Sign in"; and "Forgot password?", which says that
-the robot has no reset button, so that nobody who walks past can take it over, and lists the four steps with the setup file on the card. A wrong password: "Wrong password." After too many tries: "Too many tries. Try again in 1
+One field, "Password", with "Show"; the button "Sign in"; and "Forgot password?": "The robot has no
+reset button. To set a new password, edit the setup file on its SD card." A wrong password: "Wrong password." After too many tries: "Too many tries. Try again in 1
 minute."
 
 - Pasting and password managers work. A hidden user name field lets them save the entry properly.
@@ -1300,7 +1259,7 @@ One screen. Purpose: what the robot measures of itself, whether its computer is 
  Battery      Charge, Voltage, Lowest   | Computer   Jetson Nano
  IMU tilt     Forward, Right            | [CPU 34%] [Memory 48%] [GPU 12%] [Temperature CPU 61 C]
  IMU motion   X, Y, Z                   |  bar and line; of the temperature its scale and its line
- Sensor data  Rate, Last reading        | CPU        each core        Temperature by zone
+ Sensor data  Rate, Reconnects          | CPU        each core        Temperature by zone
  Gamepad                                | Programs   CPU, memory      Safety program   counters
                                         | System, Power               Network, Storage
 ---------------------------------------------------------------------------------------------
@@ -1315,7 +1274,7 @@ One screen. Purpose: what the robot measures of itself, whether its computer is 
   mark where the computer slows down and where it switches off.
 - What is odd says so in words with the sign for caution: "Throttled", "Almost full", "Too hot", "No data", "Not responding".
 - What this computer cannot tell is absent. Without a GPU there are three meters.
-- "Timeouts by servo" leads to Servos. Who sends a text to the small display does it under Settings, Robot settings.
+- "Timeouts by servo" leads to Servos. Who sends a text to the small display does it under Settings, Robot.
 
 ## 10. Flows for twelve key tasks
 
@@ -1352,7 +1311,7 @@ Two slides, plus the driving, without leaving the screen.
 4. Click "Fold".
 
 **6. Take a picture, record a video, keep a recording, fetch them later** (recordings: step 2).
-1. Camera, "Take picture": "Picture saved on the robot". "Record video", walk about, "End video".
+1. Camera, "Take photo": "Photo saved". "Record video", walk about, "Stop recording".
 2. Something odd just happened: Recordings, "Save last 10 minutes". Or, before a trial, "Start
    recording"; the time runs in the bar; "Add marker" when it matters; "End recording".
 3. Later: Media, choose a picture or video, "Download".
@@ -1491,7 +1450,7 @@ values.
 | the assistant | "Assistant" | "Assistant is in control until 14:30"; "Take control" |
 
 "Take control" is always these two words and one click. A computer's name is the one given in
-Settings, This computer. The explanation reads: "Only one
+Settings, This device. The explanation reads: "Only one
 computer or program can move the robot at a time. Stop works from all of them."
 
 ### 11.5 The connection
@@ -1618,7 +1577,7 @@ words.
 | Step | what one short press moves |
 | Paused | a picture that has stalled. No button pauses a picture |
 | Recording | sensor data kept for a computer, never video |
-| Video | what the camera saw, kept on the robot. "Record video" begins it, "End video" ends it |
+| Video | what the camera saw, kept on the robot. "Record video" begins it, "Stop recording" ends it |
 | Arm | the robot's arm with the gripper |
 
 **For screen readers** every sign and short form has a spoken name: "Connection 38 ms", "Laptop is in
@@ -1691,7 +1650,7 @@ volts the rule uses; the first level goes by the charge in percent, as the bar s
 
 | Level | When | The robot | The page |
 |---|---|---|---|
-| Caution | charge under 10%; the owner can set 5 to 50% under Settings, Robot settings | nothing | "Battery low (9%)...", while there is still time to walk the robot somewhere |
+| Caution | charge under 10%; the owner can set 5 to 50% under Settings, Robot | nothing | "Battery low (9%)...", while there is still time to walk the robot somewhere |
 | Caution, new text | under 10.0 V | refuses a new walk; a walk under way ends when the control is let go | one more sound; "Battery too low to walk (9.9 V)..."; the controls give way to the switch "Lying / Standing" |
 | Warning | under 9.6 V for 10 s | sounds, lies down, motors off until 11.1 V or more over 10 s | "Battery empty" in the bar; "Charge the battery" in the banner; the robot's buzzer |
 | Warning, lying | under 9.3 V for 5 minutes | sounds, shuts its computer down | "Computer is off. Now use the power switch." |
@@ -1761,7 +1720,7 @@ state and is never shown as an empty battery.
 
 ### 12.7 A program in control
 
-- All of the owner's programs use one program key, made under Password and access. The program
+- Each of the owner's programs has an application key, made under Settings, Security. The program
   gives its own name, for example with the Python library: `robot.control("gait-test")`. The page
   always shows it with the word "Program".
 - It takes control when nothing has it; it cannot take it from anything. "Take control" on a page
@@ -1894,7 +1853,7 @@ as if it were measured.
 
 What the interface needs from the robot's web program: one signed-in door for pages, data,
 pictures and downloads; messages about objects, not topics; the age of every value; the assistant
-with its own key, programs with the program key, each program with its name; and the points of section
+with its own key, programs with a key each, each program with its name; and the points of section
 3.2.
 
 ## 15. How the interface stays independent of the robot model and the computer board
@@ -1970,7 +1929,7 @@ zero changed files in the web interface for a new robot or board.
 | Maps and mapping | the Lidar page shows the live scan | mapping is fitted |
 | Saved motions, and editing walking styles | no screen needs them yet; the arm's poses stay | asked for |
 | Repeating a movement from the log | it would start motion with nothing pressed | never |
-| A button that pauses the live picture | a paused picture looks like a failed camera; Take picture gives a still | never, unless asked |
+| A button that pauses the live picture | a paused picture looks like a failed camera; a photo is a still | never, unless asked |
 | Video better than single JPEGs (H.264 over WebRTC from a media server) | raising the camera's rate matters more | the JPEG path is measured and found too slow. Before that step, name the measure of "paused": the browser reports each frame it shows, to be compared with a frame count the robot sends |
 | Comparing sensors side by side; a chart library; a second data cache | no requirement asks for it; color and depth already stand side by side on the Camera page | asked for |
 | Search | ten entries need none | asked for |

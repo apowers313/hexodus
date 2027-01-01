@@ -41,12 +41,35 @@ export function tabsOf(info: RobotInfo, path: string): Entry[] {
   return at >= 0 && list[second]?.sub ? list.slice(second - 1, second + 1) : [];
 }
 
+/** The groups of Settings, by the end of their address. */
+export const GROUPS = {
+  device: 'This device',
+  robot: 'Robot',
+  safety: 'Safety',
+  system: 'System',
+  security: 'Security',
+  maintenance: 'Maintenance',
+} as const;
+export type Group = keyof typeof GROUPS;
+export const isGroup = (name: string): name is Group => Object.hasOwn(GROUPS, name);
+/** Where the sections of the earlier Settings went. */
+const WENT: Record<string, string> = {
+  check: 'maintenance', servos: 'maintenance', level: 'maintenance',
+  rules: 'safety', stop: 'safety',
+  sounds: 'robot',
+  update: 'system', network: 'system',
+  password: 'security', key: 'security',
+  computer: 'device',
+}; // prettier-ignore
+
 /** Where an old address leads; any other is itself. */
 export function leadsTo(info: RobotInfo, path: string): string {
   const [, screen, rest] = path.split('/');
   const arm = info.joints.find((j) => j.direct)?.name;
   const servo = rest || (screen === 'legs' ? undefined : arm);
   if (screen === 'legs' || screen === 'arm' || screen === 'limb') return servo ? `/servos/${servo}` : '/servos';
+  if (screen === 'settings' && rest === 'logs') return '/logs/all';
+  if (screen === 'settings' && rest && Object.hasOwn(WENT, rest)) return `/settings/${WENT[rest]}`;
   return path === '/faults' ? '/logs/active' : path === '/log' ? '/logs/all' : path;
 }
 /** Choosing another servo, picture or filter is no step: Back leaves the screen, and does not go through all that were looked at. */

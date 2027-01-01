@@ -1,4 +1,5 @@
 // How large everything is, with a mouse and with a finger.
+import { GROUPS } from '../src/ui/screens.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
 import { expect, keepStanding, test } from './setup.ts';
 
@@ -14,9 +15,8 @@ const SCREENS: [path: string, state: string][] = [
   ['/media', 'media'],
   ['/logs/active', 'hot'],
   ['/logs/all', 'stopped'],
-  ...['check', 'servos', 'rules', 'robot', 'sounds', 'update', 'network', 'password', 'key', 'computer', 'level'].map(
-    (tab): [string, string] => [`/settings/${tab}`, 'lying'],
-  ),
+  ['/settings', 'lying'],
+  ...Object.keys(GROUPS).map((group): [string, string] => [`/settings/${group}`, 'lying']),
 ];
 
 test.describe('with a finger', () => {
@@ -60,22 +60,55 @@ test.describe('Drive with a finger', () => {
 test('with a mouse a list is one line a row', async ({ page, open }) => {
   const rows = (of: string) =>
     page.locator(of).evaluateAll((all) => [...new Set(all.map((e) => Math.round(e.getBoundingClientRect().height)))]);
-  await open('/settings/rules', 'lying');
+  await open('/settings/safety', 'lying');
   await expect(page.getByRole('cell', { name: 'Lies down' }).first()).toBeVisible();
   for (const height of await rows('.t tbody tr')) expect(height).toBeLessThanOrEqual(28);
   await open('/settings/robot', 'lying');
-  await page.getByText('All settings in').click();
+  await page.getByText('Settings file (read only)').click();
   await expect(page.getByRole('rowheader', { name: 'speed.x' })).toBeVisible();
   for (const height of await rows('.t tbody tr')) expect(height).toBeLessThanOrEqual(28);
-  await open('/settings/check', 'lying');
+  await open('/settings/maintenance', 'lying');
   await expect(page.getByText('No problems found')).toBeVisible();
-  for (const height of await rows('button.line, .line')) expect(height).toBeLessThanOrEqual(30);
+  for (const height of await rows('.t tbody tr')) expect(height).toBeLessThanOrEqual(28);
 });
 
 test('a press anywhere on the row of a switch turns it', async ({ page, open }) => {
-  await open('/settings/computer', 'lying');
-  const sound = page.getByRole('switch', { name: 'More contrast' });
+  await open('/settings/device', 'lying');
+  const sound = page.getByRole('switch', { name: 'Increase contrast' });
   await expect(sound).not.toBeChecked();
-  await page.getByText('More contrast', { exact: true }).click();
+  await page.getByText('Increase contrast', { exact: true }).click();
   await expect(sound).toBeChecked();
+});
+
+test('larger text set in the browser makes the text larger, and the heights grow with it', async ({ page, open }) => {
+  const size = (of: string, what: 'font' | 'height') =>
+    page
+      .locator(of)
+      .first()
+      .evaluate((e, what) => (what === 'font' ? parseFloat(getComputedStyle(e).fontSize) : e.getBoundingClientRect().height), what); // prettier-ignore
+  const all = async () => [
+    await size('.fr > div > span', 'font'), await size('.fr .b', 'height'), await size('.bar', 'height'), await size('#stop', 'height'),
+  ]; // prettier-ignore
+  await open('/settings/device', 'lying');
+  const before = await all();
+  for (const path of ['/settings/device', '/settings/robot', '/settings/system', '/settings/security', '/servos', '/sensors', '/logs/all', '/camera']) {
+    await open(path, 'lying');
+    await page.evaluate(() => (document.documentElement.style.fontSize = '32px')); // what a browser does for a reader who chose twice the usual size
+    await page.waitForTimeout(200);
+    if (path === '/settings/device') expect(await all()).toEqual(before.map((v) => v * 2));
+    expect.soft(await page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), path).toEqual([]);
+  } // prettier-ignore
+});
+test('Text size Large makes every text larger', async ({ page, open }) => {
+  await open('/settings/device', 'lying');
+  const font = () => page.getByText('Appearance').evaluate((e) => getComputedStyle(e).fontSize);
+  expect(await font()).toBe('13px');
+  await page.getByRole('group', { name: 'Text size' }).getByRole('button', { name: 'Large' }).click();
+  expect(await font()).toBe('16px');
+  for (const [path, state] of SCREENS) {
+    await open(path, state);
+    await page.waitForTimeout(200);
+    expect(await page.locator('body').evaluate((e) => getComputedStyle(e).fontSize)).toBe('16px');
+    expect.soft(await page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), path).toEqual([]);
+  }
 });

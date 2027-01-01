@@ -79,6 +79,7 @@ export function Sensors({ computer }: { computer: boolean }) {
                 { head: 'Sensor', of: (r) => r.name },
                 { head: 'Rate (Hz)', number: true, of: (r) => r.rate },
                 { head: 'Last reading', of: (r) => (r.odd ? <Mark level="caution" word={r.last} /> : r.last) },
+                { head: 'Reconnects', number: true, of: (r) => r.reconnects },
               ]} />
               {m?.usb_again !== undefined && <Facts list={[['USB reconnects', String(m.usb_again)]]} />}
             </section>

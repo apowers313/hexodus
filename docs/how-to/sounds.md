@@ -13,18 +13,17 @@ What you order on a page is silent. If the robot was switched on and plays no ch
 
 ## Change one or turn it off
 
-1. On the page: **Settings**, **Sounds**.
-2. Switch a chime off, or choose another one. **Hear it here** plays it on your computer, **Hear it on the robot** on the robot.
-3. Lay the robot down with its motors off and press **Restart programs**. Until then it plays the earlier chimes.
+1. On the website: **Settings**, **Robot**.
+2. Switch a chime off, or choose another one. It counts at once. **Play here** plays it on your device, **Play on robot** on the robot.
 
-**Back to the original** brings back what the robot was delivered with.
+**Reset** brings back what the robot was delivered with.
 
-If you turn off "It lies down to sleep", "It has to lie down now", "It is about to move" or "Something is wrong", the robot moves or stops
-without a sound. It still waits as long before it moves.
+If you turn off "Lying down: no one in control", "Must lie down now", "A program is about to move the robot" or "Stopped by a fault",
+the robot moves or stops without a sound. It still waits as long before it moves.
 
 ## Your own notes
 
-Choose **Own notes** and write one word for each note:
+Choose **Custom...** and write one word for each note:
 
 ```
 C7:0.21 G6:0.21 -:0.03 C6:0.42
@@ -33,12 +32,12 @@ C7:0.21 G6:0.21 -:0.03 C6:0.42
 - `C7:0.21` is the note C in octave 7 for 0.21 seconds. `F#6` and `Eb6` are half tones. `-:0.03` is a rest.
 - Notes go from `G#2` to `D#8`.
 - A note or rest lasts 0.03 to 0.99 seconds. The buzzer counts in steps of 0.03.
-- At most 24 notes and rests. A chime must fit into the time before the movement: 0.5 seconds for "It is about to move", 2 for "It lies down
-  to sleep" and "It has to lie down now", 3 for the others.
+- At most 24 notes and rests. A chime must fit into the time before the movement: 0.5 seconds for "A program is about to
+  move the robot", 2 for "Lying down: no one in control" and "Must lie down now", 3 for the others.
 
 ## In the settings file
 
-The same can stand in `/etc/rospider/robot.toml`. What you set on the page counts more than this file.
+The same can stand in `/etc/rospider/robot.toml`. It counts after the programs restart. What you set on the website counts more than this file.
 
 ```toml
 [chimes]

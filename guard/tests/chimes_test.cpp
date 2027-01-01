@@ -384,11 +384,48 @@ TEST_CASE("a chime on trial: for the web program only, and never against one of 
   }
 }
 
+TEST_CASE("another chime counts at once: from the web program only, and one that plays is played to its end") {
+  Walking world;
+  TestClient web = world.join(Door::web);
+  const auto set = [](json notes) {
+    return json{{"t", "chime"}, {"name", "something_wrong"}, {"notes", std::move(notes)}};
+  };
+  const json other = {{0.0, 1000, 0.1}, {0.2, 2000, 0.1}};
+  const std::vector<double> before = world.tones(Chime::something_wrong);
+  SUBCASE("before it is heard") {
+    CHECK(web.ask(set(other))["ok"] == true);
+    block(world);
+    world.run(3);
+    CHECK(world.board.pitches() == std::vector<double>{1000, 2000});
+  }
+  SUBCASE("while the one before plays") {
+    block(world);
+    REQUIRE(world.until([&] { return !world.board.sounds.empty(); }));
+    CHECK(web.ask(set(other))["ok"] == true);
+    world.run(3);
+    CHECK(world.board.pitches() == before);
+  }
+  SUBCASE("turned off") {
+    CHECK(web.ask(set(json::array()))["ok"] == true);
+    block(world);
+    world.run(3);
+    CHECK(world.board.sounds.empty());
+  }
+  SUBCASE("nobody else may") {
+    CHECK(world.page.ask(set(other))["error"] == "not_allowed");
+    CHECK(world.join(Door::web, "assistant", "Assistant").ask(set(other))["error"] == "not_allowed");
+    CHECK(world.join(Door::ros).ask(set(other))["error"] == "not_allowed");
+  }
+}
+
 TEST_CASE("without sounds none is tried") {
   json settings = test_settings();
   settings["owner"]["sounds"] = false;
   Walking world(test_robot(), settings);
-  CHECK(world.join(Door::web).ask(trial())["error"] == "not_supported");
+  TestClient web = world.join(Door::web);
+  CHECK(web.ask(trial())["error"] == "not_supported");
+  CHECK(web.ask({{"t", "chime"}, {"name", "something_wrong"}, {"notes", {{0.0, 1000, 0.1}}}})["error"] ==
+        "not_supported");
   block(world);
   world.run(3);
   CHECK(world.board.sounds.empty());

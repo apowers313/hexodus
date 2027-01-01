@@ -46,6 +46,10 @@ it("four joysticks where they fit; where they do not, the arm's pair gives way",
 it('a warning of one line takes no joystick away from an upright phone', () => {
   expect(deckOf(room('390x664', { room: 664 - 48 - 44 })).four).toBe(true);
 });
+it('larger text takes more of the room, so that the small pair gives way sooner', () => {
+  expect(deckOf(room('390x664')).four).toBe(true);
+  expect(deckOf(room('390x664', { text: 2, room: 664 - 96 })).four).toBe(false);
+});
 it('every group is open where there is room', () => {
   expect(deckOf(room('1440x900', { width: 1244 })).layout).toBe('wide');
   expect(deckOf(room('1024x768', { width: 885 })).layout).toBe('beside');

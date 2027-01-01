@@ -119,10 +119,11 @@ export const programs = (m: Meters) =>
 
 /** `silent`: the robot says of it that it gives nothing. */
 export const sensorRows = (m: Meters, info: RobotInfo, silent: (name: string) => boolean) =>
-  Object.entries(m.sensors ?? {}).map(([key, { rate, age }]) => ({
+  Object.entries(m.sensors ?? {}).map(([key, { rate, age, reconnects }]) => ({
     key,
     name: key === 'imu' ? 'IMU' : (info.sensors.find((s) => s.name === key)?.title ?? readable(key)),
     rate: rate?.toFixed(1),
+    reconnects,
     odd: silent(key) || rate === 0,
     last: silent(key) ? 'Not responding' : rate === 0 ? 'No data' : rate === undefined && age === undefined ? 'Not in use'
       : age === undefined ? undefined : age < 0.1 ? 'Now' : `${age.toFixed(1)} s ago`,

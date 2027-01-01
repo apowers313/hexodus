@@ -56,7 +56,7 @@ The assistant comes in over SSH, with a key of its own that opens these tools an
 
 To take the access away, write `assistant_key = ""` and start the robot again.
 
-**Keep your other keys away from it.** An assistant that can read your files can also read your own SSH key and your program key, and
+**Keep your other keys away from it.** An assistant that can read your files can also read your own SSH key and your application keys, and
 then has your rights.
 
 **What was tried:** the tools and the permission, with the simulator. The way over SSH was tested in parts, and never with a robot

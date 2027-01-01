@@ -1596,7 +1596,7 @@ void Core::end(Time now) {
 // ---------------------------------------------------------------- chimes
 
 void Core::play(Chime chime, Time now, double lead) {
-  const Tune& tune = chime == Chime::trial ? trial_ : robot_.chimes.at(static_cast<std::size_t>(chime));
+  const Tune& tune = chime == Chime::trial ? trial_ : chimes_.at(static_cast<std::size_t>(chime));
   if (tune.empty() || (now < tune_until_ && chime_ < chime)) return;
   chime_ = chime;
   tune_ = tune;

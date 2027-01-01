@@ -410,7 +410,7 @@ function Next({ drive }: { drive: boolean }) {
         <TakeButton />
       </Card>
     );
-  if (state.cannot.stand === 'on_trial') return <Card title="Installing update" text="The robot can't move until it finishes."><Open to="/settings/update">Open Update</Open></Card>; // prettier-ignore
+  if (state.cannot.stand === 'on_trial') return <Card title="Installing update" text="The robot can't move until it finishes."><Open to="/settings/system">Open System</Open></Card>; // prettier-ignore
   if (state.supply === 'off')
     return (
       <Card
@@ -427,7 +427,7 @@ function Next({ drive }: { drive: boolean }) {
     : undefined;
   if (isDown(state)) {
     const why = refusal(state, 'stand');
-    if (why === 'settings_refused') return <Card><Open to="/settings/check">Open System check</Open></Card>; // prettier-ignore
+    if (why === 'settings_refused') return <Card><Open to="/settings/robot">Open Settings</Open></Card>; // prettier-ignore
     const failed = faultList.find((f) => f.key.startsWith('motor_off'));
     if (failed) return <Card><Open to={failed.link}>{failed.view}</Open></Card>; // prettier-ignore
     if (why === undefined) return <Card text={foldsFirst ?? 'Slide to stand up.'}><PostureSwitch /></Card>; // prettier-ignore

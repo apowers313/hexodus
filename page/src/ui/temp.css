@@ -83,19 +83,13 @@
   border-radius: 50%;
   background: var(--panel);
 }
-/* a name ends at its mark; two marks close together have their names side by side */
+/* a name ends at its mark, or as near to it as both names have room */
 .tempscale > p {
-  position: relative;
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
+  display: grid;
+  column-gap: 12px;
+  justify-items: end;
   min-height: 16px;
   white-space: nowrap;
-}
-.tempscale > .apart span {
-  position: absolute;
-  left: 100%;
-  transform: translateX(-100%);
 }
 .graph .templine {
   fill: none;
