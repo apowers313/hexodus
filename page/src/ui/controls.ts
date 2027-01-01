@@ -5,7 +5,7 @@ import type { RobotInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import type { Motion, Wish } from '../robot/live.ts';
 import {
-  type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, mix, sinks, slide, standing, toward, wayTo, worse,
+  type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, mix, type Next, sinks, slide, standing, toward, wayTo, worse,
 } from '../robot/hand.ts'; // prettier-ignore
 import { angle, poseNow, poseTitle } from '../robot/moves.ts';
 import type { Session } from '../robot/session.ts';
@@ -206,7 +206,9 @@ export class Controls {
   /** this page could move the robot when it last heard of it */
   private could = false;
   private shift = false;
+  /** where the hand was last asked to point, and how the arm was left then: it turns away only for as long as it has to */
   private wantF = 0;
+  private left: Angles = {};
   private tickAt = 0;
   private armAt = -Infinity;
   private armFrom = 0;
@@ -896,7 +898,7 @@ export class Controls {
     const { hand, around } = this;
     if (!this.arm) {
       this.arm = { ...at }; // from where it was sent last, so that a new press never jumps
-      if (hand) this.wantF = chain(hand, at).f;
+      if (hand) this.wantF = this.wants(hand, at);
       // not when a turn of this page only comes late: the robot may hold the arm just then
       this.armFrom = now;
       this.rate = 0;
@@ -917,14 +919,18 @@ export class Controls {
     if (hand && around && (axis.has('out') || axis.has('up') || axis.has('tilt') || drag)) {
       const { f } = chain(hand, q);
       const step = { r: strength(axis, 'out') * HAND[speed] * dt, z: strength(axis, 'up') * HAND[speed] * dt };
+      let turns = 0;
       if (drag) {
         const way = toward(hand, q, drag, dt);
         if (drag.turn !== undefined) one(hand.yaw, way.turn);
         [step.r, step.z] = [way.r, way.z];
+        turns = drag.turn === undefined ? 0 : way.turn;
       }
       const tilt = strength(axis, 'tilt') * TURN[speed] * dt;
       if (tilt) this.wantF = f + tilt;
-      const next = slide(hand, title, q, step, this.wantF, around, dt);
+      // a hand that is where the finger is stays as it is
+      const moves = tilt || Math.hypot(step.r, step.z, turns) > 1e-5;
+      const next: Next = moves ? slide(hand, title, q, step, this.wantF, around, dt, !!tilt) : {};
       if (next.q) q = next.q;
       let { why } = next;
       if (tilt) {
@@ -947,12 +953,21 @@ export class Controls {
         if (hand && !opens) this.wantF = chain(hand, q).f;
       }
     if (way) q = this.along(way, q, at, dt);
+    if (way && hand) this.wantF = chain(hand, q).f;
     q = this.notFarAhead(q, before, at, dt, now);
     if (grip && this.grip) q = this.jaws(grip, this.grip, q, at, dt, now);
     this.arm = q;
+    this.left = q;
     const sent = Object.keys(q).filter((n) => q[n] !== before[n] || q[n] !== at[n] || (n === this.grip ? grip : way));
     return sent.length ? Object.fromEntries(sent.map((n) => [n, q[n] ?? 0])) : undefined;
   }
+  /** Where the hand is asked to point, with the arm as it is: as last asked, unless something else has moved it since. */
+  private wants(hand: Hand, at: Angles): number {
+    const same = this.joints.every((n) => Math.abs((at[n] ?? 0) - (this.left[n] ?? Infinity)) < 5 * DEG);
+    return same ? this.wantF : chain(hand, at).f;
+  }
+  /** The same for a picture in which the hand is led. */
+  pointing = (at: Angles) => (this.hand ? this.wants(this.hand, at) : 0);
   private along(way: Going, q: Angles, at: Angles, dt: number): Angles {
     const [to] = way.way;
     if (!to) return q;
@@ -975,7 +990,6 @@ export class Controls {
         ++way.late > 20
       ) {
         this.going.delete('arm');
-        if (this.hand) this.wantF = chain(this.hand, next).f;
       }
     }
     return next;

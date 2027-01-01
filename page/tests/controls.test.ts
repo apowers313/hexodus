@@ -598,6 +598,20 @@ describe('the hand', () => {
     c.lift('pointer 1');
     await rests();
   });
+  it('points as it was asked to again, also when it was let go on the way', async () => {
+    c.go(goPose('reach_down'));
+    await pass(8000);
+    const from = tip();
+    for (const out of [0.1, 0]) {
+      c.dragTo({ what: 'hand', r: from.tip.r + out, z: from.tip.z }, 'pointer 1');
+      await pass(3000);
+      if (out) expect(from.f - tip().f).toBeGreaterThan(15 * DEG);
+      c.lift('pointer 1');
+      await rests();
+      await pass(1000);
+    }
+    expect(Math.abs(tip().f - from.f)).toBeLessThan(4 * DEG);
+  });
   it('goes on at once from a pointer that rested, and says nothing of feet', async () => {
     const from = tip().tip;
     c.dragTo({ what: 'hand', r: from.r, z: from.z }, 'pointer 1');

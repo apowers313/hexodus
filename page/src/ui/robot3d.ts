@@ -46,6 +46,8 @@ export interface Tells {
   /** returns what the part is called, which shows beside the mouse */
   point?: (part: Part | undefined) => string | undefined;
   press?: (part: Part | undefined) => void;
+  /** where the hand is asked to point, in an arm that stands so */
+  pointing: (arm: Angles) => number;
   /** returns false when the robot cannot be led now: that ends it */
   lead?: (to: Led, by: PointerEvent, first: boolean) => boolean;
   /** the finger that led the hand is up, or was taken away: the arm stops where it is */
@@ -454,7 +456,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     }
     grip.setPointerCapture(e.pointerId);
     holds();
-    led = { by: e, off: tip.map((v, k) => v - (at[k] ?? 0)) as Vec, at: tip, f: chain(hand, q).f, q, way: [q], to: '', why: '', around }; // prettier-ignore
+    led = { by: e, off: tip.map((v, k) => v - (at[k] ?? 0)) as Vec, at: tip, f: tells.pointing(q), q, way: [q], to: '', why: '', around }; // prettier-ignore
     keeps = true;
     point(undefined);
     tellLed(true);

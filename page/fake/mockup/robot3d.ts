@@ -113,6 +113,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
       return info.joints.find((j) => j.name === part?.servo)?.title;
     },
     press: (part) => handlers.choose?.(part?.servo),
+    pointing: controls.pointing,
     lead: ({ turn, r, z, joints, why }, by, first) => {
       leading = why;
       if (!controls.dragTo({ what: 'hand', turn, r, z }, first ? pointerOf(by) : '')) return false;
