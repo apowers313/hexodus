@@ -16,6 +16,7 @@ from hexodus.wire.connection import Connection
 from hexodus.wire.lines import Lines
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.guard import Event, Hello, Keep, Result, State, Stop
+from patience import HANG
 from rospider_os import paths
 from rospider_os.paths import TREE
 from rospider_os.sim import Simulation
@@ -97,6 +98,26 @@ async def test_silence_ends_it_for_everybody_who_waits(tmp_path: Path, monkeypat
         assert isinstance(silent.value.__cause__, TimeoutError)
         with pytest.raises(Refusal, match="guard_silent"):
             await asked
+        await found.close()
+
+
+async def test_one_of_which_nothing_is_understood_is_not_waited_for_for_ever(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A safety program of a later release: its states come all the time, with a status that this library lacks."""
+    monkeypatch.setattr(connection, "SILENT", 0.2)
+
+    async def talk(lines: Lines) -> None:
+        while True:
+            await lines.send(line(EXAMPLES["state with everything"], status="charging"))
+            await asyncio.sleep(0.01)
+
+    async with server(tmp_path / "a.sock", talk):
+        found = await Connection.open(tmp_path / "a.sock", HELLO)
+        with pytest.raises(Refusal, match="guard_silent.*not understood"):
+            async with asyncio.timeout(HANG):
+                await found.hear()
+        assert not found.offer(KEEP)
         await found.close()
 
 

@@ -5,6 +5,7 @@ import contextlib
 import itertools
 import logging
 import socket
+import time
 from pathlib import Path
 from typing import Self
 
@@ -38,6 +39,7 @@ class Connection:
         self._numbers = itertools.count(1)
         self._waiting: dict[int, asyncio.Future[Result]] = {}
         self._ended = self._strange = False
+        self._understood = time.monotonic()
 
     @classmethod
     async def open(cls, path: Path, hello: Hello | WebHello) -> Self:
@@ -89,10 +91,14 @@ class Connection:
             except Refusal as refusal:
                 if self._ended:
                     raise
+                if time.monotonic() - self._understood > SILENT:  # of use to nobody, though it is not silent
+                    self._end()
+                    raise Refusal("guard_silent", "What it sends is not understood") from refusal
                 if not self._strange:  # said once: of a later version they would come every round
                     log.warning("The safety program sent a line that is not understood: %s", refusal)
                 self._strange = True
                 continue
+            self._understood = time.monotonic()
             if isinstance(message, State):
                 self.state = message
             elif isinstance(message, Result) and message.id is not None and message.id in self._waiting:
