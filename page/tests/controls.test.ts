@@ -467,6 +467,18 @@ describe('the hand', () => {
     c.lift('pointer 1');
     await rests();
   });
+  it('turns to the pointer as well, no faster than the hand goes straight', async () => {
+    const { r, z } = tip().tip;
+    c.dragTo({ what: 'hand', r, z, turn: 0.5 }, 'pointer 1');
+    await pass(1000);
+    expect(at('limb_yaw') * r).toBeGreaterThan(0.05);
+    expect(at('limb_yaw') * r).toBeLessThan(0.13);
+    await pass(3000);
+    expect(at('limb_yaw')).toBeCloseTo(0.5, 2);
+    expect(tip().tip.r).toBeCloseTo(r, 2);
+    c.lift('pointer 1');
+    await rests();
+  });
 });
 
 describe('everything ends', () => {

@@ -377,6 +377,54 @@ export function slide(hand: Hand, title: (joint: string) => string, q: Angles, s
   return first;
 } // prettier-ignore
 
+/** Where the tip shall be: `turn` of the arm seen from above, how far from its axis and how high. */
+export interface Aim {
+  turn?: number;
+  r: number;
+  z: number;
+}
+const DRAG = 0.12; // meters a second
+const SWING = 60 * DEG; // and this for an arm that is drawn in
+/** The piece of the way to there that a dragged hand goes in `dt` seconds. */
+export function toward(hand: Hand, q: Angles, to: Aim, dt: number): Required<Aim> {
+  const { tip } = chain(hand, q);
+  const [r, z] = [to.r - tip.r, to.z - tip.z];
+  const k = Math.min(1, (DRAG * dt) / Math.max(Math.hypot(r, z), 1e-9));
+  const most = Math.min(SWING, DRAG / Math.max(Math.abs(tip.r), 1e-3)) * dt;
+  const yaw = q[hand.yaw] ?? 0;
+  return { turn: between((to.turn ?? yaw) - yaw, [-most, most]), r: r * k, z: z * k };
+}
+/** A point in the axes of the body as the arm gets there. Behind its axis it may reach over its back instead of turning. */
+export function aimAt(hand: Hand, q: Angles, [x, y, z]: Vec): Required<Aim> {
+  const yaw = q[hand.yaw] ?? 0;
+  const [dx, dy] = [x - hand.x, y - hand.y];
+  const r = Math.hypot(dx, dy);
+  if (r < 0.01) return { turn: yaw, r: 0, z }; // over its own axis every way is right
+  const off = near(Math.atan2(dy, dx) - yaw);
+  return Math.abs(off) <= Math.PI / 2 ? { turn: yaw + off, r, z } : { turn: yaw + near(off + Math.PI), r: -r, z };
+}
+/** Where the tip is, in the axes of the body. `past`: so far beyond it, along the hand. */
+export function tipOf(hand: Hand, q: Angles, past = 0): Vec {
+  const { tip, f } = chain(hand, q);
+  const [yaw, r] = [q[hand.yaw] ?? 0, tip.r + past * Math.sin(f)];
+  return [hand.x + r * Math.cos(yaw), hand.y + r * Math.sin(yaw), tip.z + past * Math.cos(f)];
+}
+/** The same step as a robot that is led: the base turns, the other joints follow the tip. `why`: what bars it. */
+export function lead(hand: Hand, title: (joint: string) => string, q: Angles, to: Required<Aim>, f: number, around: Around, dt: number): Required<Next> {
+  const way = toward(hand, q, to, dt);
+  let [now, why] = [q, ''];
+  if (Math.abs(way.turn) > 1e-5) {
+    const turn = between((q[hand.yaw] ?? 0) + way.turn, hand.limits[hand.yaw] ?? [0, 0]);
+    const next = { ...q, [hand.yaw]: turn };
+    why = worse(hand, next, q, around);
+    if (!why) now = next;
+    if (!why && Math.abs(turn - (q[hand.yaw] ?? 0)) < 1e-6) why = `${title(hand.yaw)} is at its limit`;
+  }
+  if (Math.hypot(way.r, way.z) < 1e-5) return { q: now, why };
+  const next = slide(hand, title, now, way, f, around, dt);
+  return { q: next.q ?? now, why: next.why ?? why };
+} // prettier-ignore
+
 /** The way to a stored position: straight in the joints; when that would touch something, by way of the raised arm. */
 export function wayTo(hand: Hand | undefined, from: Angles, pose: Angles, around: Around | undefined): { way?: Angles[]; why?: string } {
   const to = { ...from, ...pose };

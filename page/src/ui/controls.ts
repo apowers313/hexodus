@@ -5,7 +5,7 @@ import type { RobotInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import type { Motion, Wish } from '../robot/live.ts';
 import {
-  type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, mix, sinks, slide, standing, wayTo, worse,
+  type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, mix, sinks, slide, standing, toward, wayTo, worse,
 } from '../robot/hand.ts'; // prettier-ignore
 import { angle, poseNow, poseTitle } from '../robot/moves.ts';
 import type { Session } from '../robot/session.ts';
@@ -68,7 +68,6 @@ const TURN: Record<Speed, number> = { Slow: 15 * DEG, Normal: 30 * DEG, Fast: 60
 const BODY_RATE = { height: 0.025, roll: 10 * DEG, pitch: 10 * DEG };
 const POSE_RATE = 40 * DEG;
 const GRIP_RATE = 0.8;
-const DRAG = 0.12;
 const ROOM = 350; // milliseconds that the arm's target may be ahead of the arm
 const LEAST = (id: string) => (id.startsWith('walk') ? 600 : 200); // a press lasts at least this long
 const SHORT = 250;
@@ -115,7 +114,8 @@ interface Going {
   way: Angles[];
   late: number;
 }
-export type Drag = { what: 'hand'; r: number; z: number } | { what: 'body'; to: Partial<Body> };
+/** `turn`: the way the arm shall point, seen from above; without it the arm keeps its own. */
+export type Drag = { what: 'hand'; r: number; z: number; turn?: number } | { what: 'body'; to: Partial<Body> };
 
 /** What the page shows of it. */
 export interface Shown {
@@ -775,12 +775,12 @@ export class Controls {
       else q = to;
     };
     if (hand && around && (axis.has('out') || axis.has('up') || axis.has('tilt') || drag)) {
-      const { tip, f } = chain(hand, q);
+      const { f } = chain(hand, q);
       const step = { r: Math.sign(axis.get('out') ?? 0) * HAND[speed] * dt, z: Math.sign(axis.get('up') ?? 0) * HAND[speed] * dt };
       if (drag) {
-        const far = Math.hypot(drag.r - tip.r, drag.z - tip.z);
-        const k = Math.min(1, (DRAG * dt) / Math.max(far, 1e-9));
-        [step.r, step.z] = [(drag.r - tip.r) * k, (drag.z - tip.z) * k];
+        const way = toward(hand, q, drag, dt);
+        if (drag.turn !== undefined) one(hand.yaw, way.turn);
+        [step.r, step.z] = [way.r, way.z];
       }
       const tilt = Math.sign(axis.get('tilt') ?? 0) * TURN[speed] * dt;
       if (tilt) this.wantF = f + tilt;

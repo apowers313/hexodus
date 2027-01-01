@@ -27,6 +27,8 @@ export interface Part extends Visual {
 }
 export interface Model {
   parts: Part[];
+  /** where the axes of the body are over the floor, in which the arm is led */
+  body: Place;
   /** false: too few legs are known to say where the floor is */
   floor: boolean;
   /** the tilt sensor says how the body leans; else it is drawn level */
@@ -82,6 +84,7 @@ export function modelOf(info: RobotInfo, shape: Shape, state: State): Model | un
   const low = Math.min(...parts.map((p) => p.at[2] - rise(p)));
   return {
     parts: parts.map((p) => ({ ...p, at: [p.at[0], p.at[1], p.at[2] - low] })),
+    body: { at: [0, 0, -low], turn: leaning },
     floor: !info.legs.length || feet.length >= 3,
     leans: state.tilt !== undefined,
     ordered: named('ordered'),
@@ -186,7 +189,7 @@ export const turned = (eye: Eye, around: number, above: number): Eye => ({
 /** `times` nearer. `first` has the distance that shows all of the robot. */
 export const nearer = (eye: Eye, times: number, first: Eye): Eye => ({
   ...eye,
-  far: Math.max(first.far / 4, Math.min(first.far * 2, eye.far / times)),
+  far: Math.max(first.far / 2.5, Math.min(first.far * 2, eye.far / times)),
 });
 /** Where the eye is, with its axes in the columns of `turn`: to the right, up, and back to the eye. */
 export function eyePlace({ around, above, far, to }: Eye): Place {
@@ -217,15 +220,50 @@ function meets(from: Vec, way: Vec, a: Vec, b: Vec, c: Vec): number {
   const [u, v] = [dot(ac, aside) / down, -dot(ab, aside) / down];
   return u >= 0 && v >= 0 && u + v <= 1 ? dot(to, out) / down : Infinity;
 } // prettier-ignore
-/** The part that is seen at this place of the picture. */
-export function partAt(model: Model, eye: Eye, wide: number, [x, y]: readonly [number, number]): Part | undefined {
-  const from = eyePlace(eye);
+type Spot = readonly [number, number];
+/** From the eye through this place of the picture. */
+function ray(eye: Eye, wide: number, [x, y]: Spot): { from: Vec; way: Vec } {
+  const { at, turn } = eyePlace(eye);
   const k = Math.tan(HALF_VIEW);
-  const way = outward({ at: [0, 0, 0], turn: from.turn }, [x * k * wide, y * k, -1]);
+  return { from: at, way: outward({ at: [0, 0, 0], turn }, [x * k * wide, y * k, -1]) };
+}
+/**
+ * The point that a pointer at this place of the picture means when it drags something that is at `near`. Seen from the
+ * side it moves in the upright plane that faces the eye, so up is up and nothing else; seen from above, level.
+ */
+export function dragged(eye: Eye, wide: number, spot: Spot, near: Vec): Vec | undefined {
+  const { from, way } = ray(eye, wide, spot);
+  const level = eye.above > Math.PI / 4;
+  const face: Vec = level ? [0, 0, 1] : [Math.cos(eye.around), Math.sin(eye.around), 0];
+  const along = (v: Vec) => face[0] * v[0] + face[1] * v[1] + face[2] * v[2];
+  const far = (along(near) - along(from)) / along(way);
+  return far > 0 ? [from[0] + far * way[0], from[1] + far * way[1], from[2] + far * way[2]] : undefined;
+}
+/** How much of a part is seen: 0 when others hide it, 1 when nothing is before it. */
+export function inSight(model: Model, eye: Eye, wide: number, part: Part): number {
+  const ends = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((n) => {
+    const at = seenAt(eye, wide, outward(part, part.half.map((h, i) => (n & (1 << i) ? h : -h)) as Vec));
+    return at ? [at] : [];
+  });
+  const span = (k: 0 | 1) => [Math.min(...ends.map((p) => p[k])), Math.max(...ends.map((p) => p[k]))] as const;
+  const [[left, right], [low, high]] = [span(0), span(1)];
+  let [all, seen] = [0, 0];
+  for (let i = 0.5; i < 6; i++)
+    for (let j = 0.5; j < 6; j++) {
+      const spot = [left + ((right - left) * i) / 6, low + ((high - low) * j) / 6] as const;
+      if (!partAt({ ...model, parts: [part] }, eye, wide, spot)) continue;
+      all += 1;
+      if (partAt(model, eye, wide, spot) === part) seen += 1;
+    }
+  return all ? seen / all : 0;
+}
+/** The part that is seen at this place of the picture. */
+export function partAt(model: Model, eye: Eye, wide: number, spot: Spot): Part | undefined {
+  const { from, way } = ray(eye, wide, spot);
   let found: { part: Part; far: number } | undefined;
   for (const part of model.parts) {
     const { half, mesh, ...at } = part;
-    const a = inward(at, from.at);
+    const a = inward(at, from);
     const d = inward({ at: [0, 0, 0], turn: at.turn }, way);
     // between the two planes of each pair at once is within the box
     const pairs = ([0, 1, 2] as const).map((n) => [(-half[n] - a[n]) / d[n], (half[n] - a[n]) / d[n]].sort((p, q) => p - q));

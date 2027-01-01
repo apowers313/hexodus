@@ -2,16 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
 import type { RobotInfo } from '../src/contract/http.ts';
 import {
+  aimAt,
   type Angles,
   type Body,
   chain,
   DEG,
   handOf,
+  lead,
   legLines,
   lowest,
   sinks,
   slide,
   standing,
+  tipOf,
   touches,
   wayTo,
   worse,
@@ -52,6 +55,28 @@ describe('the hand', () => {
       expect(at[2]).toBeCloseTo(z, 4);
     }
   });
+  it('is led to any point around the robot, and stops where something bars it', () => {
+    const { hand, around, angles, info } = all();
+    const from = { ...angles, ...info.poses.look_ahead };
+    const go = (to: [number, number, number]) => {
+      let [q, why] = [from, ''];
+      for (let step = 0; step < 80; step++) {
+        const next = lead(hand, title(info), q, aimAt(hand, q, to), chain(hand, q).f, around, 0.1);
+        expect(worse(hand, next.q, q, around)).toBe('');
+        for (const [name, [low, high]] of Object.entries(hand.limits)) {
+          expect(next.q[name]).toBeGreaterThanOrEqual(low);
+          expect(next.q[name]).toBeLessThanOrEqual(high);
+        }
+        [q, why] = [next.q, next.why];
+      }
+      return { off: Math.hypot(...tipOf(hand, q).map((v, k) => v - (to[k] ?? 0))), why };
+    };
+    for (const to of [[0.25, 0.1, 0.15], [0.2, -0.15, 0.2], [0.1, 0.2, 0.25]] as const) expect(go([...to]).off).toBeLessThan(0.003);
+    expect(go([0.6, 0, 0.2]).why).toBe('The arm does not reach farther');
+    const into = go([0, 0, 0]);
+    expect(into.off).toBeGreaterThan(0.03);
+    expect(into.why).toMatch(/^The hand would hit|is at its limit$/);
+  }); // prettier-ignore
   it('is not led on a robot without such an arm', () => {
     expect(made(SMALL).hand).toBeUndefined();
     const { info, shape } = all();
