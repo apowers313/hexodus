@@ -73,6 +73,7 @@ class Rate:
     def __init__(self, count: int, seconds: float) -> None:
         self._times = [float("-inf")] * count
         self._seconds, self._next = seconds, 0
+        self._first = asyncio.Lock()
 
     def ok(self, now: float | None = None) -> bool:
         """Counts one, and says whether it still fits."""
@@ -82,6 +83,14 @@ class Rate:
         self._times[self._next] = now
         self._next = (self._next + 1) % len(self._times)
         return True
+
+    async def turn(self) -> None:
+        """Returns when one more fits, in the order of asking."""
+        async with self._first:
+            while True:
+                if self.ok():
+                    return
+                await asyncio.sleep(self._seconds)
 
 
 class BlockingLines:

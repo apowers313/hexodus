@@ -173,7 +173,7 @@ walking, ROS or the web exist; it knows sockets and joints. Knowledge of one *ki
 | Names of computer boards | `boards/` |
 | Browsers, the password | `web/` |
 
-**Our programs know the Python library, and it knows none of them.** What both need stands once, in `client/src/hexodus`: the messages of the safety program, of `live` and of the sensors, the table of codes, the lines over local sockets, the reader's end of a sensor socket, and the clock.
+**Our programs know the Python library, and it knows none of them.** What both need stands once, in `client/src/hexodus`: the messages of the safety program, of `live` and of the sensors, the table of codes, the connection to the safety program, the lines over local sockets, the reader's end of a sensor socket, and the clock.
 
 A test reads all imports and includes and fails when one breaks this table or this rule. Without such a test the rule would not last (judgment).
 
@@ -1326,6 +1326,7 @@ The guard learns nothing new for it. Every plan on the way is checked as ever an
 
 **One connection for each client.**
 
+- All our programs in Python but the walking program use one piece of code for it, `hexodus/wire/connection.py`. It sends at most 7 messages in a round and, beside them, 3 Stops, which do not wait for the others; what comes faster waits for its turn. Without a line for 2 s it takes the guard for hung.
 - `web` opens one connection to the guard for each `live` connection, says once at the start who is speaking (kind and name), and closes it when `live` closes. So lease, message limit and disconnection apply to each client alone.
 - One further connection is opened first and kept: it delivers the state that `web` shares among its viewers, and carries Stop from HTTP. On the others the state is switched off in the first message. At most 16 connections.
 - The bridge is one client and has one connection.
@@ -2138,7 +2139,7 @@ src/rospider_os/         one Python package
   sim/             simulated board, servo model, body in MuJoCo, faults
 client/            hexodus, the library, published on its own; examples/
   src/hexodus/codes.py           every error, reason, warning and event code with its sentence
-  src/hexodus/wire/              messages of safety program, live and sensors: the only definition; lines over sockets; clock
+  src/hexodus/wire/              messages of safety program, live and sensors: the only definition; the connection to the safety program; lines over sockets; clock
 camera/            C++ program; sources/aurora930, sources/recorded, sources/simulated; hexodus-video
 compute/           C header, CPU version, cuda/, Python wrapper, stored pictures
 page/              TypeScript, React, Vite
