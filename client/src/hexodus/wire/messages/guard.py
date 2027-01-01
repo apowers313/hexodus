@@ -89,6 +89,12 @@ class Hello(Command):
     state: bool = True  # false: only `round`, no `state`
 
 
+class RosHello(Hello):
+    """The same socket is for the ROS bridge and for programs on the robot. Without `kind` it is the bridge."""
+
+    kind: Maybe[Literal["ros", "program"]] = None
+
+
 class WebHello(Command):
     """The web program says for whom this connection speaks. Without `kind` it is the shared one."""
 
@@ -416,7 +422,7 @@ class MotionRound(GuardMessage):
 # ---------------------------------------------------------------- which message on which socket
 
 RosCommand = Annotated[
-    Hello | Take | Release | Keep | Arm | Wish | Stand | LieDown | Stop,
+    RosHello | Take | Release | Keep | Arm | Wish | Stand | LieDown | Stop,
     Field(discriminator="t"),
 ]
 WebCommand = Annotated[

@@ -44,45 +44,6 @@
    "title": "Arm",
    "type": "object"
   },
-  "Hello": {
-   "additionalProperties": false,
-   "description": "First message of every connection but that of the web program.",
-   "properties": {
-    "v": {
-     "maximum": 1,
-     "minimum": 1,
-     "title": "V",
-     "type": "integer"
-    },
-    "id": {
-     "maximum": 9007199254740991,
-     "minimum": 0,
-     "title": "Id",
-     "type": "integer"
-    },
-    "t": {
-     "const": "hello",
-     "title": "T",
-     "type": "string"
-    },
-    "name": {
-     "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
-     "title": "Name",
-     "type": "string"
-    },
-    "state": {
-     "default": true,
-     "title": "State",
-     "type": "boolean"
-    }
-   },
-   "required": [
-    "v",
-    "t"
-   ],
-   "title": "Hello",
-   "type": "object"
-  },
   "Keep": {
    "additionalProperties": false,
    "properties": {
@@ -216,6 +177,53 @@
     "lease"
    ],
    "title": "Release",
+   "type": "object"
+  },
+  "RosHello": {
+   "additionalProperties": false,
+   "description": "The same socket is for the ROS bridge and for programs on the robot. Without `kind` it is the bridge.",
+   "properties": {
+    "v": {
+     "maximum": 1,
+     "minimum": 1,
+     "title": "V",
+     "type": "integer"
+    },
+    "id": {
+     "maximum": 9007199254740991,
+     "minimum": 0,
+     "title": "Id",
+     "type": "integer"
+    },
+    "t": {
+     "const": "hello",
+     "title": "T",
+     "type": "string"
+    },
+    "name": {
+     "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]{1,40}$",
+     "title": "Name",
+     "type": "string"
+    },
+    "state": {
+     "default": true,
+     "title": "State",
+     "type": "boolean"
+    },
+    "kind": {
+     "enum": [
+      "ros",
+      "program"
+     ],
+     "title": "Kind",
+     "type": "string"
+    }
+   },
+   "required": [
+    "v",
+    "t"
+   ],
+   "title": "RosHello",
    "type": "object"
   },
   "Stand": {
@@ -475,7 +483,7 @@
  "discriminator": {
   "mapping": {
    "arm": "#/$defs/Arm",
-   "hello": "#/$defs/Hello",
+   "hello": "#/$defs/RosHello",
    "keep": "#/$defs/Keep",
    "lie_down": "#/$defs/LieDown",
    "release": "#/$defs/Release",
@@ -488,7 +496,7 @@
  },
  "oneOf": [
   {
-   "$ref": "#/$defs/Hello"
+   "$ref": "#/$defs/RosHello"
   },
   {
    "$ref": "#/$defs/Take"

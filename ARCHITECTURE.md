@@ -1240,13 +1240,13 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 - **`stop` is the exception: it is obeyed whatever else is wrong in its message**, on `web.sock`, `ros.sock` and `watch.sock`, and with or without a `v`. The other two sockets know no `stop`: the update service has no need of one, and a walking program that finds a fault sends no more plans, which stops a moving robot after three rounds. What cannot be read is left out, and a reason is cut to 200 characters, with a space for each that cannot be printed. A robot older than a client, or a program that puts the text of an error into the reason, must not lose a Stop. Only a line that is no JSON, or longer than 4 KiB on a local socket (64 KiB on `live`), is no Stop.
 - **A field that does not apply is left out, never null.** Only inside arrays null stands for "not known".
 - `id` is optional and chosen by the sender. A command with an `id` gets exactly one `result` with the same `id`. Without one, only a refusal is answered.
-- A line that is too long is answered with `bad_message`, and the connection is closed. So is a connection that has not said `hello` within 5 s, except that `stop` is obeyed before `hello`. A 17th connection gets `busy` and is closed.
+- A line that is too long is answered with `bad_message`, and the connection is closed. So is a connection that has not said `hello` within 5 s, except that `stop` is obeyed before `hello`. A 17th connection gets `busy` and is closed. On `ros.sock` so does a 13th program when it says `hello`, so that programs always leave room for the bridge.
 - `contracts/examples/` holds good and bad examples of every message, each with the error expected.
 
 | Socket | Who may connect | In | Out |
 |---|---|---|---|
 | `web.sock` | account of `web` | take, release, keep, allow_assistant, end_permission, arm, wish, stand, lie_down, motors_off, clear_stop (the answer carries a new lease), stop, show | hello, round, state, event, result |
-| `ros.sock` | account of `ros-bridge`, owner | take, release, keep, arm, wish, stand, lie_down, stop | same |
+| `ros.sock` | account of `ros-bridge`, the owner's programs in the group `rospider-ros`, owner | take, release, keep, arm, wish, stand, lie_down, stop | same |
 | `service.sock` | administrator, for the update service | lock: refuse arming until this connection closes or the guard restarts; granted only when every servo is known to be limp, or was told to let go and is silent, or the servo supply is off | hello, result |
 | `watch.sock` | group `rospider-watch` | stop | same as `web.sock` |
 | `motion.sock` | account of `motion` | plan | hello, round, result (only for a line that is no plan) |
@@ -1268,7 +1268,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 
 | Command | Fields |
 |---|---|
-| `hello` | `name`?, `state`? (true: send the state; default true). On `web.sock` also `kind`? (`page`, `program`, `assistant`). Without a kind the connection speaks for nobody and may send only `stop`, `end_permission` and `show` |
+| `hello` | `name`?, `state`? (true: send the state; default true). On `web.sock` also `kind`? (`page`, `program`, `assistant`). Without a kind that connection speaks for nobody and may send only `stop`, `end_permission` and `show` |
 | `take` | `seen`, `from_other`? (page), `name`? (a new name for this connection; not for page and assistant). The result carries `lease`, after settling if somebody else had it |
 | `release`; `keep`, `stand` | `lease`; `lease`, `seen` |
 | `arm` | `lease`, `seen` |
@@ -1283,7 +1283,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `show` | `text`: at most 18 ASCII characters for the second line of the robot's display. The guard writes the first line, the state, itself, and clears the second when this connection closes |
 | `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`?, `walked`?, `walking`? |
 
-- **Who speaks.** On `ros.sock` the kind is `ros`, on `watch.sock` `program`. Where a name is left out, the kind stands for it.
+- **Who speaks.** On `ros.sock` the client says in `hello` whether it is `ros` or a `program`; left out, it is `ros`. Both may do exactly the same: the kind is for the sentence "program nav2 is in control" and for the 12 places that programs have. On `watch.sock` the kind is `program`. Where a name is left out, the kind stands for it.
 - **When the result comes.** At once, when the command is accepted; how a movement goes on is told by the state and by events. Four wait: `take`, until a former holder's movement has settled; `arm`, `clear_stop` and `lie_down` with limp servos, until all joints have answered; `allow_assistant`, which does everything in one step: it ends any lease, arms and hands the new lease to the assistant, and is refused for the same reasons as `arm`.
 
 **Answers.** `hello` gives `v`, `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints` (the order of all arrays), `offsets` and `stored_limits`: the lowest and the highest angle that each servo has stored, `null` until it is read. Who said `hello` before that hears both in the event `offsets`. Every round each connection gets either `state` or, when it asked for no state, the short message `round` with the number alone.

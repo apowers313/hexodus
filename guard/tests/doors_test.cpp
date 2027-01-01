@@ -148,6 +148,28 @@ TEST_CASE("the 17th connection is told that it is one too many") {
   CHECK(clients.back()->hear().at(0).at("t") == "hello");
 }
 
+TEST_CASE("programs leave four places on their socket to the bridge") {
+  Place place;
+  std::vector<std::unique_ptr<Socket>> programs;
+  for (int i = 0; i < 13; ++i) {
+    programs.push_back(std::make_unique<Socket>(place.folder / "ros.sock"));
+    programs.back()->say("{\"t\":\"hello\",\"v\":1,\"kind\":\"program\",\"name\":\"one\"}\n");
+    place.turns(2);
+    CHECK(programs.back()->hear().at(0).at("t") == (i < 12 ? "hello" : "result"));
+  }
+  CHECK(programs.back()->closed);
+  Socket bridge(place.folder / "ros.sock");
+  bridge.say("{\"t\":\"hello\",\"v\":1}\n");
+  place.turns(2);
+  CHECK(bridge.hear().at(0).at("t") == "hello");
+  programs.front().reset();
+  place.turn();
+  Socket next(place.folder / "ros.sock");
+  next.say("{\"t\":\"hello\",\"v\":1,\"kind\":\"program\"}\n");
+  place.turns(2);
+  CHECK(next.hear().at(0).at("t") == "hello");
+}
+
 TEST_CASE("who does not read misses states, holds up nobody, and gets the newest afterward") {
   Place place;
   Socket slow(place.folder / "watch.sock");

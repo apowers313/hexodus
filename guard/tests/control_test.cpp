@@ -363,6 +363,52 @@ TEST_CASE("the update service locks arming only when the robot is limp, until it
   for (const json& message : world.heard[service.number]) CHECK(message.at("t") != "event");
 }
 
+TEST_CASE("a program on the socket of the bridge may do what the bridge may, and nothing else") {
+  const auto told = [](const std::string& kind) {
+    World world;
+    world.start();
+    world.start_motion();
+    TestClient client = world.join(Door::ros, kind, "one");
+    world.run(2);
+    for (const json& command : std::vector<json>{{{"t", "arm"}},
+                                                 {{"t", "take"}, {"from_other", true}},
+                                                 {{"t", "motors_off"}},
+                                                 {{"t", "clear_stop"}},
+                                                 {{"t", "allow_assistant"}, {"client", 1}},
+                                                 {{"t", "end_permission"}},
+                                                 {{"t", "ask"}, {"reason", "x"}},
+                                                 {{"t", "show"}, {"text", "x"}},
+                                                 {{"t", "lock"}},
+                                                 {{"t", "lie_down"}},
+                                                 {{"t", "hello"}, {"kind", kind}}})
+      client.ask(command);
+    world.stand_up(client);
+    world.wish_for(client, 0.5, {{"velocity", {0.05, 0, 0}}});
+    world.run(1);
+    client.ask({{"t", "lie_down"}});
+    world.run(3);
+    client.ask({{"t", "release"}});
+    client.ask({{"t", "stop"}, {"reason", "x"}});
+    client.ask({{"t", "take"}});
+    world.run(1);
+    json all = json::array();
+    for (json message : world.heard[client.number]) {
+      if (message.contains("lease")) message["lease"] = "";  // drawn by lot
+      std::string text = message.dump();
+      for (std::size_t at = 0; (at = text.find(R"("kind":")" + kind + '"', at)) != std::string::npos;)
+        text.erase(at, kind.size() + 9);
+      all.push_back(text);
+    }
+    return std::pair{all, client.state()["last_stop"]["by"]["kind"].get<std::string>()};
+  };
+  const auto [ros, bridge] = told("ros");
+  const auto [program, other] = told("program");
+  CHECK(bridge == "ros");
+  CHECK(other == "program");
+  CHECK(ros.size() > 100);
+  CHECK(ros == program);
+}
+
 TEST_CASE("connections: hello first and once, within 5 s; 16 of a kind; 20 messages a round; stop is never buried") {
   World world;
   world.start();
