@@ -1,0 +1,437 @@
+// The robot in three dimensions as one thing that a screen puts into itself: the picture, turning and enlarging it,
+// pointing at a part, and the handle that leads the hand. It belongs to no framework and knows no connection: a screen
+// gives it what the robot says and is told what somebody did. Keys do nothing here, because keys drive the robot.
+import type { RobotInfo } from '../contract/http.ts';
+import type { State } from '../contract/live.out.ts';
+import {
+  aimAt, type Aim, type Angles, type Around, chain, type Hand, handOf, lead, standing, tipOf,
+} from '../robot/hand.ts'; // prettier-ignore
+import {
+  dragged, type Eye, firstEye, inSight, looksOther, type Model, modelOf, nearer, type Part, partAt, seenAt, turned,
+} from '../robot/model.ts'; // prettier-ignore
+import { angle } from '../robot/moves.ts';
+import { inward, outward, type Shape, type Vec } from '../robot/shape.ts';
+import { jointTitle, lower } from '../robot/words.ts';
+import { type Color, type Colors, draw, FRONT, type Paint } from './scene.ts';
+
+/** What the picture shows. */
+export interface Shows {
+  info: RobotInfo;
+  shape: Shape | undefined;
+  /** undefined: nobody knows where the robot is, and nothing is drawn */
+  state: State | undefined;
+  colors: Colors;
+  /** `none`: a value that nobody knows */
+  paintOf: (part: Part) => Paint | Color | 'none';
+  /** the joint whose servo has a line round it. Where others hide that servo they turn pale, and it is seen through them */
+  chosen?: string;
+  /** whether the hand can be led: '' yes, a sentence says why not, undefined: there is no handle */
+  hand?: string;
+  /** for a small panel: no floor, no word, and the robot fills the picture */
+  small?: boolean;
+  /** what is under the mouse gets the line, too */
+  points?: boolean;
+}
+/** Where the hand shall go next, as `Controls.dragTo` takes it: a piece of the way ahead of the robot's own arm. */
+export interface Led extends Required<Aim> {
+  /** the arm at the end of the way, as it is drawn see-through */
+  joints: Angles;
+  /** why it goes no farther; empty when nothing bars it */
+  why: string;
+}
+/** What somebody did with it. `by`: the finger or the mouse that does it. */
+export interface Tells {
+  /** returns what the part is called, which shows beside the mouse */
+  point?: (part: Part | undefined) => string | undefined;
+  press?: (part: Part | undefined) => void;
+  /** returns false when the robot cannot be led now: that ends it */
+  lead?: (to: Led, by: PointerEvent, first: boolean) => boolean;
+  /** the finger that led the hand is up, or was taken away: the arm stops where it is */
+  let?: (by: PointerEvent) => void;
+  refused?: (why: string) => void;
+  /** another model, or another side of it, is shown */
+  drawn?: (model: Model | undefined, eye: Eye | undefined) => void;
+  /** the browser cannot show it, or not any more */
+  lost: () => void;
+}
+
+const PAST = 0.03; // meters from the tip of the gripper to the handle, so that the handle hides nothing
+const BESIDE = 30; // pixels, at least, from the tip to the middle of the handle: in a small picture 0.03 m is nothing
+const INSIDE = 30; // pixels that the middle of the handle keeps from every edge of the picture
+const AHEAD = 0.03; // meters that the robot's arm is led along the way, so that it goes round what the way goes round
+const TIRED = 6; // milliseconds of a picture that the arm's way may take to work out
+const SEEN = { little: 0.25, enough: 0.4 }; // of the chosen servo: between them nothing changes, so nothing flickers
+const NEAR = 14; // pixels: a servo this close to a finger is meant
+
+function put<K extends keyof HTMLElementTagNameMap>(into: HTMLElement, tag: K, name: string): HTMLElementTagNameMap[K] {
+  const made = document.createElement(tag);
+  made.className = name;
+  into.append(made);
+  return made;
+}
+/** Whether this is what `why` speaks of: the servo at its limit, or what the hand would hit. */
+export function bars(info: RobotInfo, why: string, part: Part): boolean {
+  if (!why) return false;
+  if (part.servo !== undefined) return why.startsWith(`${jointTitle(info, part.servo)} is at its limit`);
+  const leg = info.legs.find((l) => why.endsWith(`the ${lower(l.title)} leg`));
+  if (leg) return leg.joints.some((joint) => part.link.startsWith(joint)) && part.look === 'metal';
+  return why.startsWith('The hand would hit') && part.look === 'metal' && !part.link.includes('_');
+}
+
+/** Puts it into `host`, which has a size of its own. Throws when the browser has no WebGL. */
+export function robot3d(host: HTMLElement, tells: Tells) {
+  const stage = put(host, 'div', 'stage');
+  stage.setAttribute('role', 'img');
+  stage.setAttribute('aria-label', 'The robot in three dimensions, as it is now');
+  const ahead = put(host, 'span', 'ahead');
+  ahead.textContent = 'Front';
+  const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  lines.setAttribute('class', 'handlines');
+  lines.innerHTML = '<path class="drop"/><path class="tether"/><path class="stem"/>';
+  const [drop, tether, stem] = lines.children;
+  host.append(lines);
+  const grip = put(host, 'div', 'handgrip');
+  grip.setAttribute('role', 'img');
+  const picture = draw(stage, tells.lost);
+
+  let shows: Shows | undefined;
+  let model: Model | undefined;
+  let hand: Hand | undefined;
+  let wide = 0; // as many times as high; 0 before it is known
+  let first: Eye | undefined;
+  let own: Eye | undefined;
+  let over: Part | undefined;
+  let hidden = false;
+  /** the fingers that turn the picture; a second one enlarges it */
+  const turns = new Map<number, { x: number; y: number; far: boolean }>();
+  /** the one that leads the hand. `off`: from it to the tip. `f`: where the hand points */
+  let led: { by: PointerEvent; off: Vec; at: Vec; f: number; q: Angles; way: Angles[]; to: string; why: string; around: Around } | undefined; // prettier-ignore
+  let frame = 0;
+
+  const eyeNow = () => own ?? first;
+  const spotOf = (e: PointerEvent | MouseEvent) => {
+    const r = stage.getBoundingClientRect();
+    return [(2 * (e.clientX - r.left)) / r.width - 1, 1 - (2 * (e.clientY - r.top)) / r.height] as const;
+  };
+  const pixels = (point: Vec, eye = eyeNow()) => {
+    const at = eye && seenAt(eye, wide, point);
+    return at && ([(stage.clientWidth * (1 + at[0])) / 2, (stage.clientHeight * (1 - at[1])) / 2] as const);
+  };
+  /** Where the handle stands: past the tip of the gripper, and far enough from it that the gripper is seen. */
+  const gripAt = (eye = eyeNow()) => {
+    if (!hand || !shows?.state || !model || shows.hand === undefined) return undefined;
+    const q = led?.q ?? armNow(shows.state);
+    const tip = outward(model.body, tipOf(hand, q, PAST));
+    const [end, far] = [pixels(outward(model.body, tipOf(hand, q)), eye), pixels(tip, eye)];
+    if (!end || !far) return { tip, end, at: far };
+    const [dx, dy] = [far[0] - end[0], far[1] - end[1]];
+    const long = Math.hypot(dx, dy);
+    const [ux, uy] = long > 1 ? [dx / long, dy / long] : [0, -1];
+    return { tip, end, at: long < BESIDE ? ([end[0] + ux * BESIDE, end[1] + uy * BESIDE] as const) : far };
+  };
+  /** The eye goes back until the handle is whole inside the picture: what cannot be seen cannot be taken. */
+  const keepHand = (eye: Eye): Eye => {
+    let kept = eye;
+    for (let step = 0; step < 40; step++) {
+      const at = gripAt(kept)?.at;
+      const [w, h] = [stage.clientWidth, stage.clientHeight];
+      if (!at || w < 4 * INSIDE || h < 4 * INSIDE) return kept;
+      if (at[0] >= INSIDE && at[0] <= w - INSIDE && at[1] >= INSIDE && at[1] <= h - INSIDE) return kept;
+      kept = { ...kept, far: kept.far * 1.04 };
+    }
+    return kept;
+  };
+  /** What a pointer means: what it is on, and for a finger the servo beside it. */
+  const under = (e: PointerEvent): Part | undefined => {
+    const eye = eyeNow();
+    if (!model || !eye) return undefined;
+    const at = spotOf(e);
+    const part = partAt(model, eye, wide, at);
+    if (part?.servo !== undefined || e.pointerType === 'mouse') return part;
+    for (const far of [NEAR / 2, NEAR])
+      for (let i = 0; i < 8; i++) {
+        const [x, y] = [far * Math.cos((i * Math.PI) / 4), far * Math.sin((i * Math.PI) / 4)];
+        const beside = partAt(model, eye, wide, [at[0] + (2 * x) / stage.clientWidth, at[1] + (2 * y) / stage.clientHeight]);
+        if (beside?.servo !== undefined) return beside;
+      }
+    return part;
+  }; // prettier-ignore
+  const title = (joint: string) => jointTitle(shows?.info as RobotInfo, joint);
+  const armNow = (state: State): Angles =>
+    Object.fromEntries(
+      (shows?.info.joints ?? []).map((j) => [j.name, angle(shows?.info as RobotInfo, state, j.name) ?? 0]),
+    );
+
+  /** The arm as it will stand: what of the model is elsewhere than now. */
+  const ghostOf = (q: Angles): Part[] => {
+    if (!shows?.shape || !shows.state || !model) return [];
+    const { info, shape, state } = shows;
+    const then = modelOf(info, shape, { ...state, measured: info.joints.map((j, i) => (j.direct ? (q[j.name] ?? null) : (state.measured[i] ?? null))) }); // prettier-ignore
+    return (then?.parts ?? []).filter((p, i) => {
+      const is = model?.parts[i];
+      return !!is && (Math.hypot(...p.at.map((v, k) => v - (is.at[k] ?? 0))) > 0.004 || p.turn.some((row, k) => row.some((v, n) => Math.abs(v - (is.turn[k]?.[n] ?? 0)) > 0.04))); // prettier-ignore
+    });
+  };
+  const place = (el: HTMLElement, at: readonly [number, number] | undefined) => {
+    el.hidden = !at;
+    if (at) el.style.cssText = `left:${at[0].toFixed(1)}px;top:${at[1].toFixed(1)}px`;
+  };
+  const paint = () => {
+    const eye = eyeNow();
+    stage.hidden = !model;
+    if (!shows || !model || !eye) {
+      for (const el of [ahead, grip]) el.hidden = true;
+      lines.style.display = 'none';
+      return;
+    }
+    const { info, state, paintOf, chosen, small } = shows;
+    const mine = model.parts.find((p) => p.servo !== undefined && p.servo === chosen);
+    const sight = mine ? inSight(model, eye, wide, mine) : 1;
+    hidden = sight < (hidden ? SEEN.enough : SEEN.little);
+    const pointed =
+      shows.points && over?.servo !== undefined ? model.parts.find((p) => p.servo === over?.servo) : undefined;
+    const { why = '' } = led ?? {};
+    picture.show({
+      model, eye, colors: shows.colors, through: hidden && !led, bare: small, barred: !!why,
+      paintOf: (part) => (why && !part.servo && bars(info, why, part) ? 'mark' : paintOf(part)),
+      outlined: [...new Set([mine, pointed].flatMap((p) => p ?? []))],
+      ghost: led ? ghostOf(led.q) : [],
+    }); // prettier-ignore
+    const front = model.floor && !small && seenAt(eye, wide, [FRONT, 0, 0]);
+    place(ahead, front && Math.max(...front.map(Math.abs)) < 0.96 ? pixels([FRONT, 0, 0]) : undefined);
+    const held = state ? gripAt() : undefined;
+    const tip = held?.tip;
+    place(grip, held?.at);
+    grip.classList.toggle('off', !!shows.hand);
+    grip.classList.toggle('on', !!led);
+    grip.classList.toggle('barred', !!why);
+    grip.setAttribute('aria-label', shows.hand ? `Hand handle: ${shows.hand}` : 'Hand handle');
+    const path = (points: (readonly [number, number] | undefined)[]) =>
+      points.flatMap((p, i) => (p ? [`${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`] : [])).join('');
+    lines.style.display = held?.at ? '' : 'none';
+    stem?.setAttribute('d', held?.at && held.end ? path([held.end, held.at]) : '');
+    if (!led || !tip) {
+      for (const line of [drop, tether]) line?.setAttribute('d', '');
+      return;
+    }
+    // how high the hand is, and where over the floor: the picture alone does not show how far away a thing is
+    const ring = Array.from({ length: 25 }, (_, i) => pixels([tip[0] + 0.014 * Math.cos((i * Math.PI) / 12), tip[1] + 0.014 * Math.sin((i * Math.PI) / 12), 0])); // prettier-ignore
+    drop?.setAttribute('d', path([pixels(tip), pixels([tip[0], tip[1], 0])]) + path(ring));
+    tether?.setAttribute('d', why ? path([pixels(tip), pixels(led.at)]) : '');
+    lines.classList.toggle('barred', !!why);
+  };
+
+  const far = (q: Angles, aim: Required<Aim>): number => {
+    if (!hand) return 0;
+    const { tip } = chain(hand, q);
+    return Math.hypot(tip.r - aim.r, tip.z - aim.z) + Math.abs(aim.turn - (q[hand.yaw] ?? 0)) * Math.max(0.05, Math.abs(tip.r));
+  }; // prettier-ignore
+  /** Goes on with the arm toward the finger, as far as one picture leaves time for. */
+  const follow = (): boolean => {
+    if (!led || !hand || !model) return false;
+    const [began, aim] = [performance.now(), aimAt(hand, led.q, inward(model.body, led.at))];
+    while (far(led.q, aim) > 0.002) {
+      const next = lead(hand, title, led.q, aim, led.f, led.around, 0.1);
+      if (far(next.q, aim) > far(led.q, aim) - 1e-4) {
+        led.why = next.why || 'The arm does not reach farther';
+        return false;
+      }
+      led.way.push((led.q = next.q));
+      if (performance.now() - began > TIRED) return true;
+    }
+    led.why = '';
+    return false;
+  };
+  const aimOf = (q: Angles): Required<Aim> => {
+    const { tip } = chain(hand as Hand, q);
+    return { turn: q[(hand as Hand).yaw] ?? 0, r: tip.r, z: tip.z };
+  };
+  /** Says what comes next on the way, when that is something else than before. */
+  const tellLed = (isFirst = false) => {
+    if (!led || !hand || !shows?.state) return;
+    const is = aimOf(armNow(shows.state));
+    const passed = led.way.findLastIndex((q) => far(q, is) < AHEAD);
+    if (passed > 0) led.way.splice(0, passed);
+    const to = aimOf(led.way[0] ?? led.q);
+    const text = JSON.stringify([to, led.why]);
+    if (text === led.to && !isFirst) return;
+    led.to = text;
+    const { by } = led;
+    if (tells.lead?.({ ...to, joints: led.q, why: led.why }, by, isFirst) === false) end(by);
+  };
+  /** set while the hand is led, and for one picture after it: the handle is kept inside the picture */
+  let keeps = false;
+  const again = () => {
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      const more = follow();
+      tellLed();
+      const eye = eyeNow();
+      if (keeps && eye && !turns.size) {
+        const kept = keepHand(eye);
+        if (kept !== eye) {
+          if (own) own = kept;
+          else first = kept;
+          tells.drawn?.(model, kept);
+        }
+        keeps = !!led;
+      }
+      paint();
+      if (more) again();
+    });
+  };
+  const look = (change: (eye: Eye, first: Eye) => Eye) => {
+    if (!first) return;
+    own = change(own ?? first, first);
+    tells.drawn?.(model, own);
+    again();
+  };
+  const fit = () => {
+    if (!model || !wide) return;
+    first = firstEye(model, wide);
+    if (shows?.small) first = { ...first, far: first.far * 0.9 };
+    first = keepHand(first);
+  };
+
+  // ---------------------------------------------------------------- turning, enlarging, pointing
+
+  const point = (part: Part | undefined) => {
+    if (part === over) return;
+    const other = part?.servo !== over?.servo || part?.link !== over?.link;
+    over = part;
+    stage.classList.toggle('over', !!part);
+    if (!other) return;
+    stage.title = tells.point?.(part) ?? '';
+    if (!stage.title) stage.removeAttribute('title');
+    if (shows?.points) again();
+  };
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.button || turns.size > 1) return;
+    stage.setPointerCapture(e.pointerId);
+    turns.set(e.pointerId, { x: e.clientX, y: e.clientY, far: turns.size > 0 });
+    if (turns.size > 1) for (const t of turns.values()) t.far = true;
+  });
+  stage.addEventListener('pointermove', (e) => {
+    const from = turns.get(e.pointerId);
+    if (!from) {
+      if (!turns.size && e.pointerType === 'mouse') point(under(e));
+      return;
+    }
+    const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
+    if (!from.far && Math.hypot(dx, dy) < 5) return; // a click with a hand that trembles
+    const other = [...turns].find(([id]) => id !== e.pointerId)?.[1];
+    turns.set(e.pointerId, { x: e.clientX, y: e.clientY, far: true });
+    stage.classList.add('dragged');
+    stage.removeAttribute('title');
+    if (other) {
+      const apart = (x: number, y: number) => Math.max(20, Math.hypot(x - other.x, y - other.y));
+      look((eye, first) => nearer(eye, apart(e.clientX, e.clientY) / apart(from.x, from.y), first));
+    } else look((eye) => turned(eye, -dx / 120, dy / 120));
+  });
+  const up = (e: PointerEvent, click: boolean) => {
+    const from = turns.get(e.pointerId);
+    if (!from) return;
+    turns.delete(e.pointerId);
+    if (!turns.size) stage.classList.remove('dragged');
+    if (click && !from.far) tells.press?.(under(e));
+  };
+  stage.addEventListener('pointerup', (e) => up(e, true));
+  stage.addEventListener('pointercancel', (e) => up(e, false));
+  stage.addEventListener('pointerleave', () => point(undefined));
+  stage.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) return; // the browser's own zoom
+    e.preventDefault();
+    look((eye, first) => nearer(eye, Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) / 500), first));
+  }, { passive: false }); // prettier-ignore
+
+  // ---------------------------------------------------------------- leading the hand
+
+  grip.addEventListener('pointerdown', (e) => {
+    if (e.button || led) return;
+    e.preventDefault();
+    const eye = eyeNow();
+    if (shows?.hand) tells.refused?.(shows.hand);
+    if (shows?.hand !== '' || !hand || !model || !eye || !shows.state || !shows.shape) return;
+    const q = armNow(shows.state);
+    const around = standing(shows.shape, shows.info, q);
+    const tip = outward(model.body, tipOf(hand, q));
+    const at = dragged(eye, wide, spotOf(e), tip);
+    if (!around || !at) {
+      tells.refused?.('The robot must stand still once before that');
+      return;
+    }
+    grip.setPointerCapture(e.pointerId);
+    led = { by: e, off: tip.map((v, k) => v - (at[k] ?? 0)) as Vec, at: tip, f: chain(hand, q).f, q, way: [q], to: '', why: '', around }; // prettier-ignore
+    keeps = true;
+    point(undefined);
+    tellLed(true);
+    again();
+  });
+  grip.addEventListener('pointermove', (e) => {
+    const eye = eyeNow();
+    if (led?.by.pointerId !== e.pointerId || !eye || !model || !hand) return;
+    // always from where the finger took it: the plane goes through that height, or through that place
+    const at = dragged(eye, wide, spotOf(e), led.at.map((v, k) => v - (led?.off[k] ?? 0)) as Vec);
+    if (!at) return;
+    led.by = e;
+    led.at = at.map((v, k) => v + (led?.off[k] ?? 0)) as Vec;
+    again();
+  });
+  function end(e: PointerEvent) {
+    if (led?.by.pointerId !== e.pointerId) return;
+    led = undefined;
+    tells.let?.(e);
+    again();
+  }
+  for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) grip.addEventListener(kind, end);
+
+  const watch = new ResizeObserver(() => {
+    if (!host.clientHeight || !host.clientWidth) return; // hidden
+    wide = host.clientWidth / host.clientHeight;
+    fit();
+    tells.drawn?.(model, eyeNow());
+    again();
+  });
+  watch.observe(host);
+
+  return {
+    /** What has changed. It is drawn once, in the browser's next picture, and nothing is drawn while nothing changes. */
+    show: (change: Partial<Shows>) => {
+      const was = shows;
+      shows = { ...(shows as Shows), ...change };
+      const { info, shape, state } = shows;
+      if (shape !== was?.shape || info !== was?.info) hand = handOf(info, shape);
+      // what is drawn stays until something looks different: servos and tilt sensor flutter a little all the time
+      const now = shape && state ? modelOf(info, shape, state) : undefined;
+      const moved = looksOther(model, now);
+      if (moved) model = now;
+      if (led && (shows.hand !== '' || !model)) end(led.by);
+      // the first view fits the robot as it was then, and does not follow a robot that stands up, unless it grows out of it
+      const out = moved && !own && first && model && !led && model.parts.some((p) => Math.max(...(seenAt(first as Eye, wide, p.at) ?? [9]).map(Math.abs)) > 1); // prettier-ignore
+      if (!first || out) fit();
+      // the arm was moved by something else than the handle: in the first view the handle stays in sight
+      else if (moved && !own && !led) first = keepHand(first);
+      if (moved) tells.drawn?.(model, eyeNow());
+      const same = (['colors', 'paintOf', 'chosen', 'hand', 'small', 'points'] as const).every((k) => was?.[k] === shows?.[k]); // prettier-ignore
+      if (moved || !same) again();
+    },
+    /** Radians to the side and up; the eye stops straight above and at the height of the floor. */
+    turn: (around: number, above: number) => look((eye) => turned(eye, around, above)),
+    zoom: (times: number) => look((eye, first) => nearer(eye, times, first)),
+    /** From this side, wherever the eye was: radians round the robot, 0 is straight ahead of it, and above the floor. */
+    from: (around: number, above: number) => look((eye) => turned({ ...eye, around, above: 0 }, 0, above)),
+    /** Back to the first view, fitted to the robot as it is now. */
+    reset: () => {
+      own = undefined;
+      fit();
+      tells.drawn?.(model, first);
+      again();
+    },
+    end: () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+      picture.end();
+      for (const el of [stage, ahead, lines, grip]) el.remove();
+    },
+  };
+}

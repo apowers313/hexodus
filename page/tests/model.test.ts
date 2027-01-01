@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
 import type { State } from '../src/contract/live.out.ts';
 import { chain, handOf } from '../src/robot/hand.ts';
-import { belongings, belongsTo, firstEye, looksOther, type Model, modelOf, nearer, notes, type Part, partAt, seenAt, turned } from '../src/robot/model.ts'; // prettier-ignore
+import { belongings, belongsTo, dragged, firstEye, inSight, looksOther, type Model, modelOf, nearer, notes, type Part, partAt, seenAt, turned } from '../src/robot/model.ts'; // prettier-ignore
 import { childOf, type Drawn, inward, outward, place, readUrdf, type Vec, withModel } from '../src/robot/shape.ts';
 import { ROSPIDER, SMALL } from './line.ts';
 
@@ -183,6 +183,21 @@ describe('the eye', () => {
     expect(place && partAt(m, left, wide, place)?.link).toMatch(/^lm_/);
     expect(partAt(m, first, wide, [-0.95, 0.95])).toBeUndefined();
   }); // prettier-ignore
+  it('drags a point upright from the side and level from above, always under the pointer', () => {
+    const near: Vec = [0.15, 0.05, 0.2];
+    for (const [above, kept] of [[0.3, 'side'], [1.4, 'level']] as const) {
+      const eye = { ...first, above };
+      const at = seenAt(eye, 1.6, near) ?? [0, 0];
+      const up = dragged(eye, 1.6, [at[0], at[1] + 0.2], near) ?? near;
+      expect(seenAt(eye, 1.6, up)?.[1]).toBeCloseTo(at[1] + 0.2, 6);
+      if (kept === 'level') expect(up[2]).toBeCloseTo(near[2], 9);
+      else {
+        expect(up[2]).toBeGreaterThan(near[2] + 0.01);
+        // no step toward the eye or away from it
+        expect((up[0] - near[0]) * Math.cos(eye.around) + (up[1] - near[1]) * Math.sin(eye.around)).toBeCloseTo(0, 9);
+      }
+    }
+  }); // prettier-ignore
   it('goes neither under the floor nor into the robot', () => {
     expect(turned(first, 0, -9).above).toBe(0);
     expect(turned(first, 0, 9).above).toBeLessThan(Math.PI / 2);
@@ -264,6 +279,11 @@ describe('the robot as it looks', () => {
       expect(Math.min(...foot.map((p) => low(p)))).toBeLessThan(0.004);
     }
     for (const made of [up, down]) expect(Math.min(...made.parts.map((p) => low(p)))).toBeCloseTo(0, 6);
+  });
+  it('knows which servo others hide', () => {
+    const eye = firstEye(m, 1.6); // from ahead and a little to the left
+    expect(inSight(m, eye, 1.6, servo('lf_lower'))).toBeGreaterThan(0.5);
+    expect(inSight(m, eye, 1.6, servo('limb_yaw'))).toBeLessThan(0.2); // inside the body
   });
   it('meets a part wherever one of its triangles is', () => {
     const eye = firstEye(m, 1.6);
