@@ -3,7 +3,7 @@ Description=Switch the GPU on once, so that its firmware is loaded and the power
 # Through the driver's power file. If the first contact is opening nvhost-ctrl-gpu instead, the driver loads its firmware
 # inside open(), the kernel refuses that (error -40), and the driver crashes. So GPU programs start after this.
 After=systemd-modules-load.service local-fs.target
-# A system from the release page has no firmware of NVIDIA until the owner fetches it. Then the GPU stays off.
+# A system from the release page has no firmware for the GPU until the owner fetches it. Then the GPU stays off.
 ConditionPathExists=/usr/lib/firmware/gm20b/gpmu_ucode_image.bin
 # The programs of the release start with this one.
 Before=rospider-setup.service

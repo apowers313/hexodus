@@ -11,12 +11,13 @@ For maintainers. A release is one file for each type of computer, with a signed 
 - Settings, Actions, General: allow only actions of GitHub, and only when they are named by commit; the token of a workflow may read only; approval for every pull request from outside. Add no computer of your own as a runner.
 - Sign in to GitHub with a passkey. Whoever has this login can publish software that every robot accepts.
 - Never rename the repository again. Robots look for releases under its name.
+- **Decide on one file of NVIDIA.** The kernel of the Nano has NVIDIA's firmware for USB inside; without it the robot has no USB. As we read its license, it may be passed on unchanged, for an open operating system and with the text of the license, which the system has. Files that GitHub keeps from a run can be downloaded by others too, also from a trial. So GitHub builds neither kernel nor system until you say yes: Settings, Secrets and variables, Actions, Variables, New repository variable, `NVIDIA_USB_FIRMWARE` with the value `yes`. Without it there is a release for the robots, and no system and no card image.
 
 ## Once, before the first release: try the signature
 
 Nobody can have a signature of GitHub for a test. So GitHub signs once what is no release, and the small results stay in the tests. It costs about three hours of waiting. **The signatures stay in Sigstore's public log for good**, with the name of the repository and of the branch.
 
-1. The branch `main` must have `.github/workflows/release.yml`, or GitHub offers no button for it. Push what you want to try as the branch `trial-signature`. The test rule names this branch.
+1. The variable `NVIDIA_USB_FIRMWARE` of above must be `yes`, or there is no system to sign. The branch `main` must have `.github/workflows/release.yml`, or GitHub offers no button for it. Push what you want to try as the branch `trial-signature`. The test rule names this branch.
 2. Start it, and wait for its end:
 
    ```text
@@ -43,7 +44,7 @@ Nobody can have a signature of GitHub for a test. So GitHub signs once what is n
    ```
 
    They ask that the robot's rule refuses all of it, because it is no version tag; that a rule which names the branch takes ours; and that even this rule refuses the copy, by its number. If one fails, make no release. Commit `tests/host/trial/`.
-6. On a robot that lies down, with the files of `release-system`: first `sudo boards/jetson-nano/card/put-on-spare hexodus-system-jetson-nano.list`, which must refuse; then the same with `--unsigned` before the name, and restart. Write the image to a spare card and start the robot from it. Both for the first time, so keep the old card.
+6. On a robot that lies down. If its host part is older than this, run [`host/install`](own-release.md#a-release-that-needs-a-newer-host) first. Put the files of `release-system` and of `release-system-signatures` into one folder there: without the signature beside the list the robot refuses for that reason alone, and shows nothing. First `sudo boards/jetson-nano/card/put-on-spare hexodus-system-jetson-nano.list`, which must refuse with "The signature is not this project's for this release"; then the same with `--unsigned` before the name, and restart. Write the image to a spare card and start the robot from it. Both for the first time, so keep the old card.
 7. Delete the branch.
 
 ## 1. Decide the version
@@ -65,7 +66,7 @@ status in `boards/*/README.md` once: is it all still true?
 
 ## 3. Build and sign
 
-Commit, and give the commit a tag: `v` and the version. When the tag is pushed, GitHub builds the release for each board and the system of the Nano, signs the lists and the card image, and makes a draft of the release page. Robots do not see drafts. It stops when tag and version differ. Tag only a commit of `main` that you have looked at.
+Commit, and give the commit a tag: `v` and the version. When the tag is pushed, GitHub builds the release for each board and, [once you allowed it](#once-before-the-first-release-settings-at-github), the system of the Nano, signs the lists and the card image, and makes a draft of the release page. Robots do not see drafts. It stops when tag and version differ. Tag only a commit of `main` that you have looked at.
 
 **Build the same on a computer of your own**, and compare the `.txt` files, which name every package in the release:
 
@@ -81,7 +82,7 @@ The draft has for each board the files that end in `.squashfs`, `.list`, `.list.
 
 For the Nano there are also `hexodus-system-...`, for [the spare partition](../../boards/jetson-nano/README.md#a-newer-system-on-the-running-robot); `hexodus-card-...img.xz`, which you check [as its owner will](jetson-nano.md#a-card-from-the-release-page) and start once; and `source-...`, the sources of kernel and graphics driver. The GPL asks for these: leave them there as long as the system.
 
-**No file of NVIDIA may be in it** until the owner of the project has decided that. `card/may-be-published` stops the build when one is.
+**Of NVIDIA only the firmware for USB may be in it**, inside the kernel and with its license, until the owner of the project has decided about the others. `card/may-be-published` stops the build when it finds one of the others, or when that license is missing.
 
 Then press **Publish**. This cannot be undone. The robots ask that page for the newest release. Publish the Python packages that `tools/wheels` makes in `dist/`.
 

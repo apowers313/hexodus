@@ -168,14 +168,25 @@ def jobs_of_the_release() -> dict[str, str]:
     text = (TREE / ".github/workflows/release.yml").read_text()
     head, _, body = text.partition("\njobs:\n")
     assert "id-token" not in head and "actions/cache" not in text and "pull_request" not in text
-    return dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*)?\n)+)", body, re.M))
+    jobs = dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*)?\n)+)", body, re.M))
+    assert "".join(f"  {name}:\n{steps}" for name, steps in jobs.items()) == body  # none was overlooked
+    return jobs
+
+
+def rights(text: str) -> list[str]:
+    """Every line with the word, and what stands indented below it. Written in another way it fails the test too."""
+    found = re.findall(r"^( *)(.*permissions.*\n(?:\1 +.*\n)*)", re.sub(r" +#.*", "", text), re.M)
+    return [" ".join(block.split()) for _, block in found]
 
 
 def test_only_the_signing_jobs_can_ask_for_a_signature_and_they_build_nothing() -> None:
     jobs = jobs_of_the_release()
     signing = {"sign", "sign-system"}
-    assert {name for name, body in jobs.items() if "id-token: write" in body} == signing
-    assert {name for name, body in jobs.items() if "contents: write" in body} == {"draft"}
+    wanted = {name: ["permissions: id-token: write attestations: write"] for name in signing}
+    wanted["draft"] = ["permissions: contents: write"]
+    assert {name: given for name, body in jobs.items() if (given := rights(body))} == wanted
+    head = (TREE / ".github/workflows/release.yml").read_text().partition("\njobs:\n")[0]
+    assert rights(head + "\n") == ["permissions: contents: read"]
     for name in (*signing, "draft"):
         used = {line.split("@")[0] for line in re.findall(r"uses: (.*)", jobs[name])}
         assert used <= {"actions/download-artifact", "actions/upload-artifact", "actions/attest"}, name
@@ -191,6 +202,52 @@ def test_the_system_is_looked_through_before_it_is_packed_for_others() -> None:
     assert order == sorted(order) and "--without-nvidia" in steps
 
 
+def test_the_files_of_the_system_arrive_where_github_takes_them(tmp_path: Path) -> None:
+    """The steps at GitHub run without the rights of the administrator, who made the folder of the packed system."""
+    found = re.search(
+        r"- name: Make the image of a card\n        run: \|\n((?: {10}.*\n)+)", jobs_of_the_release()["system"]
+    )
+    assert found
+    made, tools = tmp_path / "build/jetson-nano/packed", tmp_path / "tools"
+    made.mkdir(parents=True)
+    tools.mkdir()
+    (made / "hexodus-system-jetson-nano.list").write_text('{"version": "1.3.0"}')
+    (made / "hexodus-system-1.3.0-jetson-nano.squashfs").write_text("system")
+    (tools / "sudo").write_text(f"""#!/bin/sh
+case $1 in */make-image) echo image > build/jetson-nano/card.img; exit ;; esac
+chmod 755 "{made}"; "$@"; code=$?; chmod 555 "{made}"; exit $code
+""")
+    (tools / "jq").write_text("#!/bin/sh\necho 1.3.0\n")
+    for tool in tools.iterdir():
+        tool.chmod(0o755)
+    made.chmod(0o555)
+    try:
+        path = {"PATH": f"{tools}:{os.environ['PATH']}"}
+        done = subprocess.run(
+            ["bash", "-ec", found[1]], cwd=tmp_path, env=os.environ | path, capture_output=True, text=True
+        )
+    finally:
+        made.chmod(0o755)
+    assert done.returncode == 0, done.stderr
+    assert {file.name for file in tmp_path.glob("hexodus-*")} == {
+        "hexodus-card-1.3.0-jetson-nano.img.xz",
+        "hexodus-system-1.3.0-jetson-nano.squashfs",
+        "hexodus-system-jetson-nano.list",
+    }
+
+
+def test_the_system_is_made_at_github_only_after_the_owner_has_said_yes_to_the_file_of_nvidia_in_it() -> None:
+    """Without that the release for the robots is drafted alone."""
+    jobs = jobs_of_the_release()
+    assert "if: vars.NVIDIA_USB_FIRMWARE == 'yes'\n" in jobs["kernel"]
+    assert (
+        "needs.kernel.result == 'success'" in jobs["system"]
+        and "needs.system.result == 'success'" in jobs["sign-system"]
+    )
+    assert "needs.sign.result == 'success'" in jobs["draft"]
+    assert "(needs.sign-system.result == 'success' || vars.NVIDIA_USB_FIRMWARE != 'yes')" in jobs["draft"]
+
+
 def test_what_must_not_be_published_is_found(tmp_path: Path) -> None:
     look = NANO / "card/may-be-published"
     (tmp_path / "etc/rospider-host/setup").mkdir(parents=True)
@@ -198,6 +255,11 @@ def test_what_must_not_be_published_is_found(tmp_path: Path) -> None:
     (tmp_path / "etc/shadow").write_text("root:*:20000::::::\nubuntu:!:20000::::::\n")
     (tmp_path / "etc/machine-id").write_text("uninitialized\n")
     shutil.copy(TREE / "host/setup.toml", tmp_path / "etc/rospider-host/setup")
+    licenses = {"linux-nano": "GNU GENERAL PUBLIC LICENSE\nLicense For Customer Use of NVIDIA Software\n"}
+    licenses["nvgpu-nano"] = "GNU GENERAL PUBLIC LICENSE\n"
+    for package, text in licenses.items():
+        (tmp_path / "usr/share/doc" / package).mkdir(parents=True)
+        (tmp_path / "usr/share/doc" / package / "copyright").write_text(text)
     clean = subprocess.run([look, tmp_path], capture_output=True, text=True)
     assert clean.returncode == 0, clean.stdout
     bad = {
@@ -211,6 +273,8 @@ def test_what_must_not_be_published_is_found(tmp_path: Path) -> None:
         "home/ubuntu/.ssh/authorized_keys": "key",
         "opt/cuda/bin/nvcc": "nvcc",
         "usr/lib/firmware/gm20b/fecs.bin": "firmware",
+        "usr/lib/firmware/nvidia/tegra210/xusb.bin": "firmware",
+        "usr/share/doc/linux-nano/copyright": "GNU GENERAL PUBLIC LICENSE\n",  # the one of NVIDIA is missing
     }
     for name, text in bad.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
@@ -219,6 +283,18 @@ def test_what_must_not_be_published_is_found(tmp_path: Path) -> None:
     assert done.returncode == 1 and len(done.stdout.splitlines()) == len(bad), done.stdout
     for name in bad:
         assert str(tmp_path / "/".join(name.split("/")[:2])) in done.stdout, name
+    (tmp_path / "usr/share/doc/nvgpu-nano/copyright").unlink()
+    done = subprocess.run([look, tmp_path], capture_output=True, text=True)
+    assert f"{tmp_path}/usr/share/doc/nvgpu-nano/copyright: " in done.stdout
+
+
+def test_the_licenses_lie_where_a_system_without_documentation_keeps_them() -> None:
+    """mkosi leaves out everything below usr/share/doc but the files with this one name."""
+    assert "WithDocs=no" in (NANO / "card/mkosi.conf").read_text()
+    for script in ("build-kernel", "build-gpu-driver"):
+        for line in (NANO / "kernel" / script).read_text().splitlines():
+            if "COPYING" in line or 'usb_license"' in line:
+                assert line.endswith('/copyright"'), line
 
 
 # ---- the starter, and what it is told

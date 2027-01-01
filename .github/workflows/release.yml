@@ -48,7 +48,9 @@ jobs:
       - run: docker run --rm hexodus /opt/rospider/venv/bin/python -c "import rospider_os.web, hexodus"
   kernel:
     # Kernel and graphics driver of the Nano, with the compiler named in versions.env, and their sources, which the GPL
-    # asks for.
+    # asks for. The kernel has a file of NVIDIA in it, for USB: so this, and with it the system, waits for the owner's yes
+    # (docs/how-to/release.md). Without it the release for the robots is drafted alone.
+    if: vars.NVIDIA_USB_FIRMWARE == 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -117,7 +119,7 @@ jobs:
           if-no-files-found: error
   system:
     # The Nano's system with the release of above in it: packed for the spare partition of a robot, and as the image of a
-    # whole card. Without the files of NVIDIA (boards/jetson-nano/README.md).
+    # whole card. Of NVIDIA it has only what is in the kernel, with its license (boards/jetson-nano/README.md).
     needs: [build, kernel, sign]
     # Monthly nothing is signed, and this must still build.
     if: ${{ !cancelled() && needs.build.result == 'success' && needs.kernel.result == 'success' && (needs.sign.result == 'success' || github.event_name == 'schedule') }}
@@ -150,7 +152,7 @@ jobs:
           sudo boards/jetson-nano/card/make-image
           version=$(jq -er .version build/jetson-nano/packed/hexodus-system-jetson-nano.list)
           xz -T0 -c build/jetson-nano/card.img > "hexodus-card-$version-jetson-nano.img.xz"
-          mv build/jetson-nano/packed/* .
+          sudo mv build/jetson-nano/packed/* . # the administrator made the folder
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-system
@@ -196,7 +198,7 @@ jobs:
           if-no-files-found: error
   draft:
     needs: [sign, sign-system]
-    if: ${{ !cancelled() && needs.sign-system.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ !cancelled() && needs.sign.result == 'success' && (needs.sign-system.result == 'success' || vars.NVIDIA_USB_FIRMWARE != 'yes') && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

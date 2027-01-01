@@ -19,7 +19,7 @@ There is nothing ready to download yet. Do not give your own card image to other
 
 ## A card from the release page
 
-From the first release on, the release page has `hexodus-card-VERSION-jetson-nano.img.xz`. It has no files of NVIDIA, so the ordinary processor computes the features of the pictures until you [fetch them](../../boards/jetson-nano/README.md#the-graphics-processor-with-a-system-from-the-release-page). A robot cannot check its own first card. So check it on your computer, with GitHub's program `gh` and the file `.sigstore.json` from the same page; no account is needed. For version 0.1.0:
+From the first release on, the release page has `hexodus-card-VERSION-jetson-nano.img.xz`. It has none of NVIDIA's files for the graphics processor, so the ordinary processor computes the features of the pictures until you [fetch them](../../boards/jetson-nano/README.md#the-graphics-processor-with-a-system-from-the-release-page). A robot cannot check its own first card. So check it on your computer, with GitHub's program `gh` and the file `.sigstore.json` from the same page; no account is needed. For version 0.1.0:
 
 ```text
 gh attestation verify hexodus-card-0.1.0-jetson-nano.img.xz --bundle hexodus-card-0.1.0-jetson-nano.img.xz.sigstore.json \

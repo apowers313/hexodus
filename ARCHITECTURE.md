@@ -2160,7 +2160,7 @@ through the import rules of section 5, not through repositories. `client/` and `
 
 - Everything from outside is pinned: Python with `uv.lock`, the page with its npm lock file, Ubuntu and ROS packages by a dated snapshot, base image, compilers, downloads and the tools that build the Python packages by checksum. The sandbox for the checks with ROS 2 is made from the same base and the same day (`deploy/pins.env`) as the release.
 - One command builds the release, on a laptop and in the automatic build alike. Every release lists what is in it.
-- `boards/jetson-nano/` holds the kernel's version, patches, settings and build script, and `card/`, the description from which `mkosi` makes the complete system (record [0020](docs/decisions/0020-the-card-described-by-files.md)). The kernel's source is downloaded, not copied into the repository. NVIDIA's files are downloaded from NVIDIA by whoever builds the card, because they are not ours to pass on. The system on the release page is built without them, and `put-on-spare` carries those of the owner over.
+- `boards/jetson-nano/` holds the kernel's version, patches, settings and build script, and `card/`, the description from which `mkosi` makes the complete system (record [0020](docs/decisions/0020-the-card-described-by-files.md)). The kernel's source is downloaded, not copied into the repository. NVIDIA's files are downloaded from NVIDIA by whoever builds the card, because they are not ours to pass on. The system on the release page is built without them, except the firmware for USB inside the kernel, which goes with its license, and `put-on-spare` carries those of the owner over.
 - No robot is set up by hand. Test: a card made from nothing by the script starts and passes `tests/board/`.
 
 **Taken from others:** systemd, OpenSSH, ROS 2 with its standard messages, `robot_state_publisher`, FastAPI, uvicorn (which also does HTTPS), Pydantic, numpy, the MCP Python package, `mcap` (recording format), MuJoCo, `libvpx` (video encoder, BSD license), `gh` (GitHub's program, checks signatures; MIT license), React, Babylon.js (the model of the robot on the page; Apache-2.0, Copyright 2023 The Babylon.js team), one C++ JSON header, scikit-build-core, Playwright.
@@ -2168,7 +2168,7 @@ through the import rules of section 5, not through repositories. `client/` and `
 
 **Not used, and why:** `ros2_control` (record [0001](docs/decisions/0001-guard-outside-ros.md)); the two public lidar drivers (record [0018](docs/decisions/0018-own-lidar-reader.md)); a message broker, a database, a web proxy, a container engine on the robot: nothing needs them.
 
-**Licenses.** `LICENSE` covers what is written here. Files from others and the kernel patches (GPL-2.0) lie in folders of their own with license text and a line on their origin. Finished card images are not published, because they contain NVIDIA's files.
+**Licenses.** `LICENSE` covers what is written here. Files from others and the kernel patches (GPL-2.0) lie in folders of their own with license text and a line on their origin. A card image that was built with NVIDIA's libraries is not published. The one from GitHub has of NVIDIA only the firmware for USB, inside the kernel, with its license in `/usr/share/doc/linux-nano/copyright`; GitHub makes it only after the owner has said yes.
 The two GPU driver trees are fetched from the account of the volunteer project that ported them, pinned by commit. The pin does not help if that account goes away (section 22, question 4).
 
 ---

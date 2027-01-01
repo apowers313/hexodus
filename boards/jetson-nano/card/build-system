@@ -2,7 +2,7 @@
 # card/build-system [--power NAME] [--release FILE.list] [--unsigned] [--without-nvidia]: makes the Nano's complete system as a folder,
 # build/jetson-nano/system. FILE.list comes from deploy/build-release, with the .squashfs beside it. Without it the
 # system has no programs of the robot until one is added (docs/how-to/own-release.md). --unsigned: it is an own build.
-# --without-nvidia: leaves out what gpu/get-parts fetches, so that the system may be given to others.
+# --without-nvidia: leaves out what gpu/get-parts fetches. The firmware for USB stays in the kernel, and its license beside it.
 # Runs on an arm64 computer with Ubuntu 26.04 and mkosi 26, as administrator; the robot itself will do (3 minutes).
 # Before it: kernel/build-kernel, kernel/build-gpu-driver, gpu/get-parts, on any computer; copy build/jetson-nano over.
 # It writes to no card. After it: card/put-on-spare, card/make-image, or card/pack-system for another computer.
