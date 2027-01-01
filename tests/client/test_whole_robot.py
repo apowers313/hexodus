@@ -55,13 +55,25 @@ def sim(monkeypatch: pytest.MonkeyPatch) -> Iterator[Simulation]:
         yield robot
 
 
+def _run_example(name: str, env: dict[str, str], folder: Path) -> None:
+    command = [sys.executable, str(EXAMPLES / f"{name}.py")]
+    done = subprocess.run(command, env=env, cwd=folder, capture_output=True, text=True, timeout=2 * HANG, check=False)
+    assert done.returncode == 0, done.stderr
+
+
 @pytest.mark.parametrize("name", EVERYWHERE)
 def test_example(sim: Simulation, tmp_path: Path, name: str) -> None:
-    command = [sys.executable, str(EXAMPLES / f"{name}.py")]
-    done = subprocess.run(
-        command, env=sim.env, cwd=tmp_path, capture_output=True, text=True, timeout=2 * HANG, check=False
-    )
-    assert done.returncode == 0, done.stderr
+    _run_example(name, sim.env, tmp_path)
+
+
+@pytest.mark.parametrize("name", EVERYWHERE)
+def test_example_on_the_robot_without_web_server_and_key(tmp_path: Path, name: str) -> None:
+    with Simulation(programs={"guard", "motion", "camera", "lidar"}) as robot:
+        until(lambda: "motion_missing" not in {w["code"] for w in robot.witness.state["warnings"]})
+        for file in json.loads((robot.run / "settings/about.json").read_text())["sockets"].values():
+            until((robot.run / "sensors" / Path(file).stem / file).exists)
+        env = {name: value for name, value in robot.env.items() if name not in ("HEXODUS_ADDRESS", "HEXODUS_KEY")}
+        _run_example(name, env | {"HOME": str(tmp_path)}, tmp_path)
 
 
 def test_a_program_records_a_video(sim: Simulation, tmp_path: Path) -> None:

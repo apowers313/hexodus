@@ -7,7 +7,7 @@ import logging
 import socket
 import time
 from pathlib import Path
-from typing import Self
+from typing import Protocol, Self
 
 from hexodus.wire.lines import Lines, LineTooLong, Rate
 from hexodus.wire.messages import MAX_FROM_GUARD, Refusal, parse
@@ -24,14 +24,23 @@ FULL = "Too many pages and programs are connected to the robot. Close one of the
 log = logging.getLogger(__name__)
 
 
+class Way(Protocol):
+    """What carries the lines: Lines, or a WebSocket of the web server."""
+
+    async def read(self) -> bytes | None: ...
+    async def send(self, *parts: bytes) -> None: ...
+    def offer(self, line: bytes) -> bool: ...
+    async def close(self) -> None: ...
+
+
 class Connection:
     """Whoever has one reads it all the time, with `hear` or `read`: only then do answers arrive.
 
     When the safety program ends, hangs or cannot be reached, everything here raises Refusal("guard_silent").
     """
 
-    def __init__(self, lines: Lines, line: bytes, hello: GuardHello) -> None:
-        self._lines = lines
+    def __init__(self, lines: Way, line: bytes, hello: GuardHello, silent: float | None = None) -> None:
+        self._lines, self.silent = lines, silent or SILENT
         self.hello = hello
         self.line = line  # the newest, as it came
         self.state: State | None = None  # the newest that `hear` gave
@@ -60,9 +69,14 @@ class Connection:
         except BaseException:
             raw.close()
             raise
+        return await cls.greeted(lines, "ros.sock.out")
+
+    @classmethod
+    async def greeted(cls, lines: Way, channel: str, silent: float | None = None) -> Self:
+        """When hello has been sent. Raises Refusal as `open` does."""
         try:
-            line = await _next(lines)
-            answer = parse("ros.sock.out", line)
+            line = await _next(lines, silent or SILENT)
+            answer = parse(channel, line)
             if isinstance(answer, Result) and answer.error:
                 raise Refusal(answer.error, answer.message or (FULL if answer.error == "busy" else ""))
             if not isinstance(answer, GuardHello):
@@ -70,14 +84,14 @@ class Connection:
         except BaseException:
             await lines.close()
             raise
-        return cls(lines, line, answer)
+        return cls(lines, line, answer, silent)
 
     # ------------------------------------------------------------ hearing
 
     async def read(self) -> bytes:
         """The next line as it came, for whoever passes it on. Answers to `ask` are then not looked for."""
         try:
-            self.line = await _next(self._lines)
+            self.line = await _next(self._lines, self.silent)
         except Refusal:
             self._end()
             raise
@@ -91,7 +105,7 @@ class Connection:
             except Refusal as refusal:
                 if self._ended:
                     raise
-                if time.monotonic() - self._understood > SILENT:  # of use to nobody, though it is not silent
+                if time.monotonic() - self._understood > self.silent:  # of use to nobody, though it is not silent
                     self._end()
                     raise Refusal("guard_silent", "What it sends is not understood") from refusal
                 if not self._strange:  # said once: of a later version they would come every round
@@ -169,9 +183,9 @@ class Connection:
         await self._lines.close()
 
 
-async def _next(lines: Lines) -> bytes:
+async def _next(lines: Way, silent: float) -> bytes:
     try:
-        async with asyncio.timeout(SILENT):
+        async with asyncio.timeout(silent):
             line = await lines.read()
     except (TimeoutError, LineTooLong) as error:
         raise Refusal("guard_silent") from error

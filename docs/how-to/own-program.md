@@ -31,12 +31,13 @@ On the robot, as administrator. The example has the name `my-program`.
 ```ini my-program.service
 [Unit]
 Description=My robot program
-After=rospider-web.service
+After=rospider-guard.service
 
 [Service]
 ExecStart=/bin/sh -c 'HEXODUS_KEY=$$(cat %d/key) exec /srv/my-program/venv/bin/python /srv/my-program/program.py'
 LoadCredential=key:/srv/my-program/key
 DynamicUser=yes
+SupplementaryGroups=rospider-ros rospider-sensors
 Restart=no
 MemoryMax=300M
 
@@ -47,8 +48,12 @@ WantedBy=multi-user.target
 4. Try it: `sudo systemctl start my-program`. What it prints: `journalctl -u my-program`. To start it with the robot from now on:
    `sudo systemctl enable my-program`, then `sync`: files written in the last half minute may be empty after a power cut.
 
-In the program, `Robot()` without an address finds the robot. Right after a start the robot may not be ready; catch `ConnectionLost`
-and try again.
+In the program, `Robot()` without an address finds the robot. The two groups in the unit let it move the robot and see pictures and
+scans, whether the web server runs or not. The program key is only for what the web server keeps: the pictures and videos on the robot,
+`meters()`, `computer()` and `display()`. A program that uses none of these can do without step 2 and the line `LoadCredential`, with
+`ExecStart=/srv/my-program/venv/bin/python /srv/my-program/program.py`. A new program key does not shut out a program on the robot.
+
+Right after a start the robot may not be ready; catch `ConnectionLost` and try again.
 
 ## A ROS program
 

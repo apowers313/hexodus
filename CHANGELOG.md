@@ -64,6 +64,7 @@ The first release, 0.1.0.
 - **Check servos** in the settings of the page: the robot tries all its servos by itself on the floor, legs and arm, and says for each, live, whether it passed or failed. While its page is not in front it pauses, for up to a minute. It stores no correction. Never tried on a real robot.
 - A wish may name one `leg`, which then moves alone while the others stand; own gaits see it as `Wish.leg`.
 - A Python package, ROS 2 topics, services and actions, and tools for an AI assistant that must ask before it moves the robot.
+  - On the robot a Python program needs neither address, key nor the web server: `Robot()` speaks to the safety program itself. Its account must be in the groups `rospider-ros` and `rospider-sensors`, as the owner's is. [Own programs](docs/how-to/own-program.md).
   - The library for your programs, `hexodus`, holds the messages and the table of codes that the robot's own programs use, so it needs Pydantic, version 2.11 or newer, besides httpx, websockets, numpy and Pillow. `pip` fetches it.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - The nearest thing that the lidar sees, on the page and as `Scan.nearest`, is no longer a leg of the robot itself.

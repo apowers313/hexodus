@@ -12,7 +12,7 @@ from typing import Any, Self
 
 from hexodus import model
 from hexodus.errors import ConnectionLost, ControlLost, HeldByOther, OutOfLimits, Refused, RobotError
-from hexodus.link import Lease, Link, find_address, find_key
+from hexodus.link import Lease, Link, find_way
 from hexodus.model import Computer, Description, Event, Gait, Media, Moved, State, Velocity
 from hexodus.order import Unit, seen_from, walk_end, walk_rate, way
 from hexodus.own_body import OwnBody
@@ -33,19 +33,21 @@ Wish = dict[str, object]
 
 
 class Robot:
-    """address: the argument, else HEXODUS_ADDRESS, else the local socket.
-    key: the argument, else HEXODUS_KEY, else the file ~/.config/rospider/key.
+    """address: the argument, else HEXODUS_ADDRESS. Without one: the robot of this computer, through its own sockets,
+    with the web server running or not.
+    key: the argument, else HEXODUS_KEY, else the file ~/.config/rospider/key. Needed with an address, and for what only
+    the web server has: meters, computer, display, pictures and videos on the robot.
     Reading needs no control. Several threads may read at once."""
 
     description: Description
+    _direct = True
     _announced = False  # the guard sounds for a second before this client's first step
 
     def __init__(self, address: str | None = None, key: str | None = None) -> None:
-        self._link = Link(find_address(address), find_key(key))
+        self._link = Link(find_way(address, key, direct=self._direct))
         self._control: Control | None = None
         try:
-            self._about = self._link.http("GET", "robot").json()
-            urdf = self._link.http("GET", "robot/urdf").text
+            self._about, urdf = self._link.way.about()
             self.description = model.description(self._about, urdf, self._link.hello["joints"])
         except BaseException:
             self._link.close()
@@ -105,16 +107,16 @@ class Robot:
     def meters(self) -> Mapping[str, Any]:
         """How computer, sensors and programs are doing, for finding a fault: `GET meters` in docs/reference/web.md.
         What the robot cannot tell is absent. It is measured when asked, at most once a second."""
-        return self._link.http("GET", "meters").json()
+        return self._link.way.web.http("GET", "meters").json()
 
     def computer(self) -> Computer:
         """Temperature, load, memory, storage and Wi-Fi of the computer in the robot. Not for the assistant's key."""
-        return model.computer(self._link.http("GET", "computer").json())
+        return model.computer(self._link.way.web.http("GET", "computer").json())
 
     def display(self, text: str, seconds: float = 10) -> None:
         """Up to 18 plain characters on the small display, in place of name and address, which then return. "" ends it.
         Needs no control. Not for the assistant's key."""
-        self._link.http("POST", "display", {"text": text, "seconds": seconds})
+        self._link.way.web.http("POST", "display", {"text": text, "seconds": seconds})
 
     # ------------------------------------------------------------ sensors
 
@@ -122,7 +124,7 @@ class Robot:
         if name not in self.description.sensors:
             has = ", ".join(self.description.sensors) or "none"
             raise Refused(f"This robot has no sensor {name}. It has: {has}.", "not_supported")
-        return Sensor(name, lambda: self._link.connect(f"sensors/{name}"), self.now)
+        return Sensor(name, lambda: self._link.way.sensor(name), self.now)
 
     @property
     def camera(self) -> Camera:
@@ -149,25 +151,27 @@ class Robot:
 
     def media(self) -> Sequence[Media]:
         """Newest first. They are deleted on the page."""
-        return [model.media(m) for m in self._link.http("GET", "media", timeout=CAMERA_ANSWER).json()["files"]]
+        return [model.media(m) for m in self._link.way.web.http("GET", "media", timeout=CAMERA_ANSWER).json()["files"]]
 
     def take_picture(self) -> Media:
         """Keeps it on the robot. For one in your program: camera.frame()."""
-        return model.media(self._link.http("POST", "media/picture", timeout=CAMERA_ANSWER).json())
+        return model.media(self._link.way.web.http("POST", "media/picture", timeout=CAMERA_ANSWER).json())
 
     def record_video(self, seconds: float | None = None) -> str:
         """Returns its name when it has begun. It goes on without this program: for `seconds`, or until end_video()
         and for half an hour at most. Raises Refused, code "busy", while another one is recorded."""
-        answer = self._link.http("POST", "video", None if seconds is None else {"seconds": seconds}, CAMERA_ANSWER)
+        answer = self._link.way.web.http(
+            "POST", "video", None if seconds is None else {"seconds": seconds}, CAMERA_ANSWER
+        )
         return str(answer.json()["video"]["name"])
 
     def end_video(self) -> None:
         """Ends it, whoever began it, and returns when its file is finished. Without a video nothing changes."""
-        self._link.http("POST", "video/end", timeout=CAMERA_ANSWER)
+        self._link.way.web.http("POST", "video/end", timeout=CAMERA_ANSWER)
 
     def download(self, name: str, path: str) -> None:
         """Copies a picture (JPEG) or video (WebM) to a file on this computer."""
-        self._link.download(f"media/{name}", path)
+        self._link.way.web.download(f"media/{name}", path)
 
     # ------------------------------------------------------------ stopping and driving
 
@@ -183,7 +187,7 @@ class Robot:
             rest = until - time.monotonic()
             if self._link.closed or rest <= 0:
                 raise
-            self._link.http("POST", "stop", {"reason": reason}, rest)  # the connection was dead already: a new one
+            self._link.way.stop(reason, rest)  # the connection was dead already: a new one
 
     def control(self, name: str) -> "Control":
         """Takes control. `name` is what others see: the program, never a person.
@@ -212,8 +216,9 @@ class Robot:
 
 
 class AssistantRobot(Robot):
-    """For the assistant's key, which cannot take control: the owner gives it on a page."""
+    """For the assistant's key, which cannot take control: the owner gives it on a page. Never around the web server."""
 
+    _direct = False
     _announced = True
 
     def ask(self, reason: str) -> "Control":

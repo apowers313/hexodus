@@ -131,6 +131,19 @@ WARNINGS: Mapping[str, str] = {
     "tilted": "The robot is tilted.",
 }
 
+# With what the robot is busy, where its `status` says it.
+BUSY: Mapping[str, str] = {
+    "lying_down": "The robot is lying down. Try again when it lies.",
+    "settling": "The robot is still coming to rest. Try again in a moment.",
+}
+
+
+def in_control(kind: str, name: str) -> str:
+    """Who is, in a sentence, for error `held_by_other`."""
+    who = {"page": name, "assistant": "The assistant", "ros": "A ROS program"}.get(kind, f"Program {name}")
+    return f"{who} is in control."
+
+
 # `what` of an event.
 EVENTS: Mapping[str, str] = {
     "stopped": "The robot was stopped. The stop is latched.",

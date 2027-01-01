@@ -1,6 +1,7 @@
 """The package against a small fake robot behind the real web interface."""
 
 import _thread
+import asyncio
 import contextlib
 import math
 import os
@@ -40,7 +41,8 @@ from hexodus import (
 )
 from hexodus.model import Pace
 from hexodus.order import LONGEST_STEP
-from patience import HANG, until
+from hexodus.remote import LiveLines
+from patience import HANG, happens, until
 from rospider_os.robotfile import load_robot
 
 
@@ -603,27 +605,27 @@ def test_why_the_robot_hung_up_though_a_command_finds_the_closed_line_first(
     served: FakeRobot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The robot's last line has come but is not read yet when the command is sent."""
-    send, recv = Connection.send, Connection.recv
+    send, read = LiveLines.send, LiveLines.read
     held, found_closed = threading.Event(), threading.Event()
 
-    def send_when_closed(line: Connection, text: str) -> None:
-        until(lambda: line.close_code is not None)
+    async def send_when_closed(lines: LiveLines, *parts: bytes) -> None:
         try:
-            send(line, text)
-        finally:
+            await send(lines, *parts)
+        except ConnectionError:
             found_closed.set()
+            raise
 
-    def read_late(line: Connection, timeout: float | None = None) -> str | bytes:
-        text = recv(line, timeout)
-        if "safety program" in str(text):
+    async def read_late(lines: LiveLines) -> bytes | None:
+        line = await read(lines)
+        if line and b"safety program" in line:
             held.set()
-            found_closed.wait(HANG)
-            time.sleep(0.2)  # as on a busy computer: a command that does not wait for the reason has failed by now
-        return text
+            await happens(found_closed.is_set)
+            await asyncio.sleep(0.2)  # a command that does not wait for the reason has failed by now
+        return line
 
-    monkeypatch.setattr(Connection, "recv", read_late)
+    monkeypatch.setattr(LiveLines, "read", read_late)
+    monkeypatch.setattr(LiveLines, "send", send_when_closed)
     with Robot() as robot:
-        monkeypatch.setattr(Connection, "send", send_when_closed)
         served.call(lambda: served.hang_up({"error": "guard_silent", "message": "The safety program does not answer."}))
         until(held.is_set)  # if this fails, the library no longer reads with this class: hold back what it uses now
         with pytest.raises(ConnectionLost, match="safety program"):

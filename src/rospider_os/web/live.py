@@ -10,6 +10,7 @@ from pathlib import Path
 
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from hexodus.codes import BUSY, in_control
 from hexodus.wire import clock
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages import MAX_TO_GUARD, Refusal, parse, stop_in
@@ -28,12 +29,6 @@ QUESTION_SECONDS = 60.0
 # Without a visible page the assistant's permission ends. A page that has said nothing for so long counts as gone: it
 # may have vanished without closing.
 UNSEEN_SECONDS = 3.0
-# With what the robot is busy, where its state says it.
-BUSY = {
-    "lying_down": "The robot is lying down. Try again when it lies.",
-    "settling": "The robot is still coming to rest. Try again in a moment.",
-}
-
 log = logging.getLogger(__name__)
 
 
@@ -253,10 +248,7 @@ class Live:
         if result.error == "busy":
             text = BUSY.get(self._shared.status, text)
         if result.holder:
-            name = {"page": result.holder.name, "assistant": "The assistant"}.get(
-                result.holder.kind, f"Program {result.holder.name}"
-            )
-            text = f"{name} is in control."
+            text = in_control(result.holder.kind, result.holder.name)
         return result.model_copy(update={"message": text}).model_dump_json()
 
     # ------------------------------------------------------------ the assistant's question

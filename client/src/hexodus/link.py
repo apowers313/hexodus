@@ -1,95 +1,56 @@
-"""The connection to the robot: address, key, certificate, HTTP, and the WebSocket `live` with its one thread."""
+"""The connection to the robot for calls that wait: a thread with an event loop, which receives and sends `keep`."""
 
+import asyncio
 import contextlib
-import ipaddress
 import itertools
 import json
 import os
-import ssl
 import sys
 import threading
 import time
 import weakref
 from collections.abc import Callable, Mapping
-from contextlib import AbstractContextManager, ExitStack
+from contextlib import AbstractContextManager
+from functools import partial
 from pathlib import Path
-from typing import Any, NamedTuple
-from urllib.parse import urlsplit
+from typing import TYPE_CHECKING, Any, Protocol
 
-import httpx
-from websockets.exceptions import WebSocketException
-from websockets.sync.client import connect, unix_connect
-from websockets.sync.connection import Connection
-
-from hexodus.errors import ConnectionLost, NotSignedIn, Refused, RobotError, from_answer
+from hexodus.codes import BUSY
+from hexodus.errors import ConnectionLost, Refused, RobotError, from_answer
+from hexodus.local import Local, run_dir
 from hexodus.model import Event, event
-from hexodus.wire.clock import Offset
+from hexodus.wire import clock
+from hexodus.wire.connection import Connection
+from hexodus.wire.messages import MAX_TO_GUARD, Refusal
 
-LOCAL_SOCKET = "/run/rospider/web/api.sock"
-API = "/api/v1/"
-INTERFACE = "1"  # the major version this package speaks (section 15.3)
+if TYPE_CHECKING:
+    from hexodus import sensors
+    from hexodus.remote import Web
+
 KEEP = 0.1  # seconds between two `keep`
-SILENCE = 5.0  # seconds without any message: the robot sends 30 a second
-OPENING = 10.0  # seconds
-LARGEST = 64 * 1024 * 1024  # bytes in one message
+OPENING = 20.0  # seconds: no way needs longer to say that there is no robot
 
 
-class Address(NamedTuple):
-    url: str
-    socket: str | None  # a Unix socket: on the robot, or forwarded by SSH
-    ssl: ssl.SSLContext | None
+class Way(Protocol):
+    """How to reach the robot: Local or Web."""
+
+    @property
+    def web(self) -> "Web": ...
+    async def open(self, name: str) -> Connection: ...
+    def about(self) -> tuple[dict[str, Any], str]: ...
+    def sensor(self, name: str) -> AbstractContextManager["sensors.Connection"]: ...
+    def stop(self, reason: str, seconds: float) -> None: ...
+    def close(self) -> None: ...
 
 
-def find_address(given: str | None) -> Address:
-    text = given or os.environ.get("HEXODUS_ADDRESS") or LOCAL_SOCKET
-    if text.startswith("/"):
-        return Address("http://localhost", text, None)
-    parts = urlsplit(text)
-    if parts.scheme not in ("http", "https") or not parts.hostname or parts.path.strip("/"):
-        raise ValueError(f"{text} is not an address like https://robot-7f3a.local")
-    url = f"{parts.scheme}://{parts.netloc}"
-    if parts.scheme == "https":
-        return Address(url, None, _trust())
-    if not _this_computer(parts.hostname):
-        raise ValueError("http is only for this computer, because it would show the key to others. Use https")
-    return Address(url, None, None)
+def find_way(address: str | None, key: str | None, *, direct: bool = True) -> Way:
+    """direct: without an address, to the robot's own sockets; else to its web server."""
+    address = address or os.environ.get("HEXODUS_ADDRESS")
+    if direct and not address:
+        return Local(run_dir(), key)
+    from hexodus.remote import Web, find_address, find_key  # only who needs them waits for httpx and websockets
 
-
-def _this_computer(host: str) -> bool:
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return host == "localhost"
-
-
-def _trust() -> ssl.SSLContext:
-    """Trusts the robot's certificate and nothing else."""
-    file = Path(os.environ.get("HEXODUS_CERTIFICATE") or Path.home() / ".config/rospider/certificate.pem")
-    try:
-        context = ssl.create_default_context(cafile=str(file))
-    except (OSError, ssl.SSLError) as error:
-        raise ConnectionLost(
-            f"The robot's certificate cannot be read from {file}: {error}. Copy it from the robot over SSH, "
-            "as the guide for the page says, or name the file in HEXODUS_CERTIFICATE."
-        ) from error
-    # The key that signed it is gone, so the certificate itself is the anchor. Python 3.13 does this by itself.
-    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
-    return context
-
-
-def find_key(given: str | None) -> str:
-    if key := given or os.environ.get("HEXODUS_KEY"):
-        return key.strip()
-    file = Path.home() / ".config/rospider/key"
-    try:
-        if file.stat().st_mode & 0o077:
-            raise NotSignedIn(f"Others can read the key in {file}. Run: chmod 600 {file}")
-        return file.read_text(encoding="utf-8").strip()
-    except OSError:
-        raise NotSignedIn(
-            f"No program key. Make one on the robot's page, under Settings, and put it into {file}, "
-            "into the variable HEXODUS_KEY, or into Robot(key=...)."
-        ) from None
+    return Web(find_address(address), find_key(key))
 
 
 def _program() -> str:
@@ -100,9 +61,9 @@ def _program() -> str:
 
 def _boot() -> str:
     try:
-        return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+        return clock.boot_id()
     except OSError:
-        return ""  # not Linux, so not the robot
+        return "not known"  # not Linux, so not the robot
 
 
 class Lease:
@@ -141,116 +102,46 @@ class Events:
         return self._waiting.pop(0)
 
 
-def _refusal(answer: httpx.Response) -> RobotError:
-    try:
-        return from_answer(answer.json()["error"])
-    except (ValueError, KeyError, TypeError):
-        return ConnectionLost(f"No answer of a robot, but HTTP {answer.status_code}")
-
-
 class Link:
-    """One `live` connection. Its one thread receives, and sends `keep` while there is a lease; never a movement."""
+    """One connection. Its one thread receives, and sends `keep` while there is a lease; never a movement."""
 
-    def __init__(self, address: Address, key: str) -> None:
-        self._address, self._headers = address, {"Authorization": f"Bearer {key}"}
-        self._http = httpx.Client(
-            base_url=address.url,
-            headers=self._headers,
-            transport=httpx.HTTPTransport(uds=address.socket, verify=address.ssl or True),
-            timeout=OPENING,
-            trust_env=False,  # the robot is near: no proxy, and no password from .netrc
-        )
+    def __init__(self, way: Way) -> None:
+        self.way = way
         self.closed = False
         self.hello: dict[str, Any] = {}
         self.state: dict[str, Any] = {}  # the newest
         self.answered = float("-inf")  # the robot's clock at the last result
         self.lease: Lease | None = None
         self._seen = 0  # the newest round
-        self._clock = Offset()
+        self._clock = clock.Offset()
         self._ended: Mapping[str, Any] | None = None  # why the connection is over
+        self._failed: RobotError | None = None  # why there was none
         self._last_refusal: Mapping[str, Any] | None = None
         self._numbers = itertools.count(1)
         self._results: dict[int, dict[str, Any] | None] = {}
         self._events: weakref.WeakSet[Events] = weakref.WeakSet()
         self._changed = threading.Condition()
-        self._open = ExitStack()
-        try:
-            self._live = self._open.enter_context(self.connect("live"))
-        except (OSError, WebSocketException) as error:
-            self._http.close()
-            self._open.close()
-            raise ConnectionLost(f"No connection to the robot at {address.socket or address.url}: {error}") from error
-        with contextlib.suppress(OSError, WebSocketException):  # closed already: the last line received says why
-            self._live.send(json.dumps({"t": "hello", "v": 1, "name": _program(), "rate": 30}))
-        self._thread = threading.Thread(target=self._receive, name="hexodus", daemon=True)
+        self._loop = asyncio.new_event_loop()
+        self._receiving = self._loop.create_task(self._receive())
+        self._sending: set[asyncio.Task[None]] = set()
+        self._thread = threading.Thread(target=self._run, name="hexodus", daemon=True)
         self._thread.start()
         try:
-            if not self.wait(lambda: self.hello and self.state, OPENING):
+            if not self.wait(lambda: self._failed or (self.hello and self.state), OPENING):
                 raise ConnectionLost("The robot accepted the connection but sends no state")
-            interface = str(self.hello["interface"])
-            if interface.split(".")[0] != INTERFACE:
-                text = f"The robot speaks version {interface} of the interface, this package version {INTERFACE}. "
-                raise Refused(text + "Install the hexodus that fits the robot's release.", "not_supported")
+            if self._failed:
+                raise self._failed
         except BaseException:
             self.close()
             raise
-
-    # ------------------------------------------------------------ connections
-
-    def connect(self, path: str) -> AbstractContextManager[Connection]:
-        """A WebSocket. It connects when this is called or entered; the version of websockets decides."""
-        if self._address.socket:
-            return unix_connect(
-                self._address.socket,
-                f"ws://localhost{API}{path}",
-                additional_headers=self._headers,
-                compression=None,
-                open_timeout=OPENING,
-                close_timeout=1,
-                max_size=LARGEST,
-            )
-        return connect(
-            f"ws{self._address.url[4:]}{API}{path}",
-            ssl=self._address.ssl,
-            proxy=None,
-            additional_headers=self._headers,
-            compression=None,  # pictures are compressed already, and the rest is small
-            open_timeout=OPENING,
-            close_timeout=1,
-            max_size=LARGEST,
-        )
-
-    def http(self, method: str, path: str, body: object = None, timeout: float = OPENING) -> httpx.Response:
-        try:
-            answer = self._http.request(method, API + path, json=body, timeout=timeout)
-        except httpx.HTTPError as error:
-            raise ConnectionLost(f"The robot does not answer: {error}") from error
-        if answer.is_success:
-            return answer
-        raise _refusal(answer)
-
-    def download(self, path: str, to: str) -> None:
-        """Into a file, piece by piece."""
-        try:
-            with self._http.stream("GET", API + path, timeout=OPENING) as answer:
-                if answer.is_success:
-                    with Path(to).open("wb") as file:
-                        for piece in answer.iter_bytes():
-                            file.write(piece)
-                    return
-                answer.read()
-        except httpx.HTTPError as error:
-            raise ConnectionLost(f"The robot does not answer: {error}") from error
-        raise _refusal(answer)
 
     def close(self) -> None:
         with self._changed:
             self.closed = True
             self._changed.notify_all()
-        self._open.close()
-        self._http.close()
-        if threading.current_thread() is not self._thread:
-            self._thread.join(2)
+        self._in_loop(self._receiving.cancel)
+        self._thread.join(2)
+        self.way.close()
 
     # ------------------------------------------------------------ asking
 
@@ -297,22 +188,33 @@ class Link:
         finally:
             del self._results[number]
         if not result["ok"]:
+            if result["error"] == "busy" and self.state["status"] in BUSY:
+                result = {"message": BUSY[self.state["status"]], **result}
             raise from_answer(result)
         return result
 
     def _send(self, message: dict[str, object]) -> None:
+        """When the connection has ended, nothing is sent; whoever waits for the answer learns why from `check`."""
+        stop = message["t"] == "stop"
         if message["t"] not in ("stop", "release", "ask"):
             message["seen"] = self._seen
-        text = json.dumps({"v": 1, **message}, allow_nan=False)
-        try:
-            self._live.send(text)
-        except (OSError, WebSocketException) as error:
-            # The robot's last line, which says why it closed, may not be taken in yet. The thread takes it in and ends.
-            if threading.current_thread() is self._thread:
-                return
-            with self._changed:
-                if not self._changed.wait_for(lambda: self._ended is not None, 1):
-                    self._lose(f"The connection to the robot ended: {error}")
+        line = json.dumps({"v": 1, **message}, allow_nan=False).encode() + b"\n"
+        if len(line) > MAX_TO_GUARD:
+            raise Refused("That is too much for one message.", "bad_message")
+        self._in_loop(partial(self._start, line, stop))
+
+    def _start(self, line: bytes, stop: bool) -> None:
+        task = self._loop.create_task(self._pass_on(line, stop))
+        self._sending.add(task)  # the loop itself keeps none
+        task.add_done_callback(self._sending.discard)
+
+    async def _pass_on(self, line: bytes, stop: bool) -> None:
+        with contextlib.suppress(Refusal):  # it has ended
+            await self._connection.pass_on(line, stop=stop)
+
+    def _in_loop(self, call: Callable[[], object]) -> None:
+        with contextlib.suppress(RuntimeError):  # the loop is closed, and with it the connection
+            self._loop.call_soon_threadsafe(call)
 
     def _lose(self, text: str) -> None:
         """The first reason stays."""
@@ -321,10 +223,7 @@ class Link:
                 self._ended = {"error": "guard_silent", "message": text}
             self.end_lease(self._ended)
             self._changed.notify_all()
-        if not self.closed:
-            # Closes the line itself, without a farewell that a dead network would hold up.
-            with contextlib.suppress(OSError):
-                self._live.socket.shutdown(2)
+        self._in_loop(self._receiving.cancel)
 
     def give_back(self) -> None:
         """Ends control that nobody can use, because the call that asked for it was interrupted."""
@@ -348,38 +247,55 @@ class Link:
 
     # ------------------------------------------------------------ the thread
 
-    def _receive(self) -> None:
-        text = "The robot closed the connection"
+    def _run(self) -> None:
+        async def wait() -> None:
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._receiving
+
+        with asyncio.Runner(loop_factory=lambda: self._loop) as runner:  # ends what is still being sent, too
+            runner.run(wait())
+
+    async def _receive(self) -> None:
         try:
-            keep_at = heard = 0.0
+            self._connection = connection = await self.way.open(_program())
+        except RobotError as error:
+            with self._changed:
+                self._failed = error
+                self._changed.notify_all()
+            return
+        keeping = asyncio.create_task(self._keep())
+        try:
+            self._lose(await self._read(connection))
+        finally:
+            keeping.cancel()
+            await connection.close()
+
+    async def _read(self, connection: Connection) -> str:
+        """Until the connection ends. Says why it did."""
+        line = connection.line
+        try:
             while True:
-                now = time.monotonic()
-                heard = heard or now
-                lease = self.lease
-                if lease and now >= keep_at:
-                    keep_at = now + KEEP
-                    self._send({"t": "keep", "lease": lease.name})
-                try:
-                    line = self._live.recv(timeout=KEEP)
-                except TimeoutError:
-                    if time.monotonic() - heard > SILENCE:
-                        text = f"The robot sent nothing for {SILENCE:g} s"
-                        break
-                    continue
-                heard = time.monotonic()
                 with self._changed:
                     self._take_in(json.loads(line))
                     self._changed.notify_all()
-        except (OSError, WebSocketException):
-            pass
+                line = await connection.read()
+        except Refusal as silent:
+            if isinstance(silent.__cause__, TimeoutError):
+                return f"The robot sent nothing for {connection.silent:g} s"
         except Exception as error:  # nobody may wait for a thread that has died
-            text = f"The robot sent something this package does not understand: {error!r}"
+            return f"The robot sent something this package does not understand: {error!r}"
         with self._changed:
             if self._last_refusal and self._ended is None:  # the robot's last line says why it closed
                 self._ended = self._last_refusal
                 if self._ended.get("reason") == "new_key":
                     self.end_lease({**self._ended, "error": "no_lease"})
-        self._lose(text)
+        return "The robot closed the connection"
+
+    async def _keep(self) -> None:
+        while True:
+            if lease := self.lease:
+                self._send({"t": "keep", "lease": lease.name})
+            await asyncio.sleep(KEEP)
 
     def _take_in(self, message: dict[str, Any]) -> None:
         kind = message["t"]
@@ -422,6 +338,6 @@ class Link:
         return reader
 
 
-_BOOT = _boot() or "not known"
+_BOOT = _boot()
 # The last line before the robot closes a connection (section 12.3).
 _FAREWELLS = {"not_signed_in", "busy", "guard_silent"}

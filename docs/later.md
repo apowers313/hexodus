@@ -83,8 +83,10 @@ One line for each piece of work that was put off. Who finishes one deletes its l
   - The library is shared code, not one shared process: each program keeps its own connection and its own rights.
   - Pictures and scans go straight from camera and lidar to who needs them.
   - The web server serves many connections at once, a simple program waits for each step: the core of the library must do both.
-  - Decide with it whether Python programs on another computer stay.
-  - Done: the library holds what it shares with our programs, messages, codes, lines over sockets and clock, in `wire/` and `codes.py`, and what joins the wishes of several programs into one, `moving.py`, used by ROS. Its tests do not know its inside. ROS bridge, servo check, web server and recorder share one connection to the safety program, `wire/connection.py`. Programs have a kind and places of their own on the socket of the bridge, and `about.json` says what the robot is without the web server. Next: the library itself uses them, in place of the web server.
+  - Done: the library holds what it shares with our programs, messages, codes, lines over sockets and clock, in `wire/` and `codes.py`, and what joins the wishes of several programs into one, `moving.py`, used by ROS. Its tests do not know its inside. ROS bridge, servo check, web server and recorder share one connection to the safety program, `wire/connection.py`. Programs have a kind and places of their own on the socket of the bridge, and `about.json` says what the robot is without the web server. On the robot the library uses them itself: a program works with the web server ended and without a key ([record 27](decisions/0027-programs-speak-to-the-safety-program.md)). Programs on another computer stay, with address and key.
+  - To try on the robot: a program in an account with the two groups, and one without them. In the simulator all accounts are one.
+  - Not done: a second form of the library to `await`. Nobody asks for it yet; the assistant's tools run in threads and work. It would be one more promise to programs of others. Its base, `wire/connection.py`, is there.
+  - Not done: one engine for movements in place of two, `moving.py` for ROS and `Control` in the library. It changes who repeats a wish while a call waits, so it needs the robot on the stand, and saves little.
   - Before the first public release, register the names `hexodus` and `rospider-os` on the public Python index (on 2027-01-01 nobody had them). Our programs require the library by its name; whoever took the name first would be installed in its place wherever the wheel of the library is not given too. Until then give `pip` both wheels, as the README does.
   - `tools/move_into_library.py` goes when no branch from before the move is open any more.
 - Whether a walking plan is allowed: the walking program could ask the safety program instead of keeping its own copy of the rule. Measure first how long the question takes. The safety program goes on checking every plan itself.
@@ -95,7 +97,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## To decide: keep or drop
 
-- Python programs that run on another computer: decide with the library in the middle, above.
 - Updating the robot from the page.
 - The second way for ROS to use the network.
 - The comparison of two releases.

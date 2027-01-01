@@ -12,13 +12,12 @@ from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 from websockets.exceptions import WebSocketException
-from websockets.sync.connection import Connection
 
 from hexodus.errors import ConnectionLost, from_answer
 from hexodus.own_body import OwnBody
@@ -116,6 +115,13 @@ class Item:
     taken: float
     info: Mapping[str, object]  # the answer line of section 11.6
     data: bytes
+
+
+class Connection(Protocol):
+    """A WebSocket, or a sensor's own socket."""
+
+    def send(self, text: str, /) -> None: ...
+    def recv(self, timeout: float | None = None) -> str | bytes: ...
 
 
 class Sensor:

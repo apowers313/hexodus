@@ -41,7 +41,7 @@ class Shared:
         self._guard: Connection | None = None
         self._stops: dict[tuple[str, str], asyncio.Task[None]] = {}  # not sent yet, by speaker
         self._stopped: dict[tuple[str, str], float] = {}  # when a speaker's newest Stop was sent
-        self._unheard: WebStop | None = None  # the newest that the guard did not confirm: the next connection begins with it
+        self._unheard: WebStop | None = None  # the newest that the guard did not confirm, for the next connection
         self.boot = ""
         self.joints: list[str] = []  # in the order of all lists with one value a joint
         self.cleared = 0  # how often a stop was, or may have been, cleared
