@@ -380,7 +380,7 @@ class Control:
         """Points of (seconds from the start, targets), straight lines between. Refused before it starts if too fast."""
         with self._movement(self._rest):
             names = {name for _, targets in path for name in targets}
-            self._follow(JointPath(path, self._commanded(names), self._robot.description.joints))
+            self._follow(lambda: JointPath(path, self._commanded(names), self._robot.description.joints))
 
     def gripper(self, opening: float) -> bool:
         """0 closed, 1 open. True: it holds something."""
@@ -447,9 +447,11 @@ class Control:
     def _wish(self, wish: Wish) -> dict[str, Any]:
         return self._link.request({"t": "wish", **wish}, ANSWER, self._lease)
 
-    def _play(self, wish_at: Callable[[float], Wish], seconds: float) -> tuple[Pose, Velocity]:
+    def _play(
+        self, wish_at: Callable[[float], Wish], seconds: float, moved: Callable[[], object] = lambda: None
+    ) -> tuple[Pose, Velocity]:
         """Sends the wish for each moment, then the last one until the robot is at rest. Returns the way of the accepted
-        speeds, seen from the start, and the last of them."""
+        speeds, seen from the start, and the last of them. moved: called while the robot first folds its arm."""
         x = y = heading = vx = vy = turn = 0.0
         begun = time.monotonic()
         passed = 0.0
@@ -459,6 +461,7 @@ class Control:
             now = time.monotonic() - begun
             if self._link.state.get("playing") == "rest_limb":  # something comes back to its place before this begins
                 begun += now - passed
+                moved()
                 continue
             step, passed = now - passed, now
             middle = heading + turn * step / 2
@@ -511,11 +514,23 @@ class Control:
     def _move(self, targets: Mapping[str, float], seconds: float) -> None:
         joints = self._robot.description.joints
         check_joints(targets, joints)
-        start = self._commanded(set(targets))
-        self._follow(JointPath([(max(seconds, shortest(targets, start, joints), WITHIN), targets)], start, joints))
 
-    def _follow(self, path: JointPath) -> None:
-        self._play(lambda t: {"joints": path.at(t + WITHIN)}, path.seconds)
+        def way() -> JointPath:
+            start = self._commanded(set(targets))
+            return JointPath([(max(seconds, shortest(targets, start, joints), WITHIN), targets)], start, joints)
+
+        self._follow(way)
+
+    def _follow(self, way: Callable[[], JointPath]) -> None:
+        """way: the path from where the joints are now. The one from where somebody had pushed them could lead through
+        the robot, so it is made anew when the robot has first folded its arm."""
+        path = way()
+
+        def begin() -> None:
+            nonlocal path
+            path = way()
+
+        self._play(lambda t: {"joints": path.at(t + WITHIN)}, path.seconds, begin)
 
 
 def _check_time(seconds: float) -> None:
