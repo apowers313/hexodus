@@ -28,7 +28,8 @@ export interface Shows {
   chosen?: string;
   /** whether the hand can be led: '' yes, a sentence says why not, undefined: there is no handle */
   hand?: string;
-  /** for a small panel: no floor, no word, and the robot fills the picture */
+  /** for a small panel: no floor, no word, and the robot fills the picture. Nobody turns or enlarges it, and it fits the robot again
+   * whenever that comes to rest */
   small?: boolean;
   /** what is under the mouse gets the line, too */
   points?: boolean;
@@ -288,7 +289,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     const { by } = led;
     if (tells.lead?.({ ...to, joints: led.q, why: led.why }, by, isFirst) === false) end(by);
   };
-  /** set while the hand is led, and for one picture after it: the handle is kept inside the picture */
+  /** set while the hand is led, and for one picture after it: the handle is kept inside the picture, except in a small panel */
   let keeps = false;
   const again = () => {
     frame ||= requestAnimationFrame(() => {
@@ -298,7 +299,9 @@ export function robot3d(host: HTMLElement, tells: Tells) {
       const more = follow() || plays;
       tellLed();
       const eye = eyeNow();
-      if (keeps && eye && !turns.size) {
+      if (shows?.small) {
+        if (!led && !plays) fit();
+      } else if (keeps && eye && !turns.size) {
         const kept = keepHand(eye);
         if (kept !== eye) {
           if (own) own = kept;
@@ -351,7 +354,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     if (shows?.points) again();
   };
   stage.addEventListener('pointerdown', (e) => {
-    if (e.button || turns.size > 1) return;
+    if (shows?.small || e.button || turns.size > 1) return;
     stage.setPointerCapture(e.pointerId);
     turns.set(e.pointerId, { x: e.clientX, y: e.clientY, far: turns.size > 0 });
     if (turns.size > 1) for (const t of turns.values()) t.far = true;
@@ -359,7 +362,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   stage.addEventListener('pointermove', (e) => {
     const from = turns.get(e.pointerId);
     if (!from) {
-      if (!turns.size && e.pointerType === 'mouse') point(under(e));
+      if (!shows?.small && !turns.size && e.pointerType === 'mouse') point(under(e));
       return;
     }
     const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
@@ -384,7 +387,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   stage.addEventListener('pointercancel', (e) => up(e, false));
   stage.addEventListener('pointerleave', () => point(undefined));
   stage.addEventListener('wheel', (e) => {
-    if (e.ctrlKey) return; // the browser's own zoom
+    if (shows?.small || e.ctrlKey) return; // the browser's own zoom
     e.preventDefault();
     look((eye, first) => nearer(eye, Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) / 500), first));
   }, { passive: false }); // prettier-ignore
@@ -433,7 +436,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   const watch = new ResizeObserver(() => {
     if (!host.clientHeight || !host.clientWidth) return; // hidden
     wide = host.clientWidth / host.clientHeight;
-    fit();
+    if (!(led && shows?.small)) fit();
     tells.drawn?.(model, eyeNow());
     again();
   });

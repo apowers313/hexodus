@@ -738,8 +738,11 @@ finger landed.
   servo as a part of its own. A robot without that file is drawn from the boxes, cylinders and spheres of `robot.urdf`.
 - It moves by the *measured* angles, and the body leans as the tilt sensor says. A part is striped when a joint between it and the body is only ordered to be there: not measured, or
   not for 1.8 s. When the order is not known either, the part is left out.
-- Dragging turns it. A tap does nothing, so a stray thumb never leaves Home; "Servos" in the title does. In a panel of 200 or wider
-  the round handle leads the hand, as on Servos.
+- **Its view always fits the whole robot.** Wheel, drag, tap and a second finger do nothing to it, so nothing can leave it enlarged or turned.
+  While an arm reaches far out the view goes back, and when the robot comes to rest it fits again. It is looked at from other sides on
+  Servos, where "Servos" in the title leads.
+- In a panel of 200 or wider the round handle leads the hand, as on Servos. The view stands still as long as the finger is on the handle, also
+  where the hand leaves the picture.
 - Why the hand goes no farther lies over the upper edge of the drawing, so the robot keeps its size.
 - It never turns by itself and does not glide. Its program is fetched when the panel is open, and it draws only when something changed. When the browser
   has no WebGL or the file does not arrive, one sentence says so in the panel.

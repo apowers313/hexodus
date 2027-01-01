@@ -148,6 +148,38 @@ test('at the robot itself the hand stops, and says so', async ({ page }) => {
   await expect(page.locator('.handgrip')).not.toHaveClass(/barred/);
 }); // prettier-ignore
 
+test('a small picture stands still under the finger that leads the hand, and fits the robot again after it', async ({ page }) => {
+  await start(page, { hand: '', small: true });
+  const top = 100; // the finger leaves the picture, but not the window: outside it Firefox tells a test's mouse nothing
+  await page.evaluate((px) => (document.body.style.marginTop = `${px}px`), top);
+  /** whether the hand is led, and where the legs end in the lowest fifth, which the arm does not reach */
+  const feet = () =>
+    page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+      const flat = document.createElement('canvas');
+      [flat.width, flat.height] = [canvas.width, Math.round(canvas.height / 5)];
+      const on = flat.getContext('2d');
+      on?.drawImage(canvas, 0, flat.height - canvas.height);
+      const { data } = on?.getImageData(0, 0, flat.width, flat.height) ?? { data: [] };
+      const legs = Array.from({ length: data.length / 4 }, (_, i) => i).filter((i) => Math.abs((data[4 * i] ?? 0) - (data[0] ?? 0)) > 20);
+      const across = legs.map((i) => i % flat.width);
+      const ends = [across.reduce((a, b) => Math.min(a, b)), across.reduce((a, b) => Math.max(a, b)), Math.floor((legs.at(-1) ?? 0) / flat.width)];
+      return { led: document.querySelector('.handgrip.on') !== null, ends };
+    });
+  const from = await hand(page);
+  const [x, y] = await middle(page);
+  const { ends } = await feet();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, top - 40, { steps: 10 });
+  await expect.poll(async () => (await hand(page)).up).toBeGreaterThan(from.up + 0.1);
+  await expect.poll(async () => (await middle(page))[1]).toBeLessThan(top); // the handle has left the picture with the finger
+  const now = await feet();
+  expect(now.led).toBe(true);
+  for (const [k, end] of ends.entries()) expect(Math.abs((now.ends[k] ?? NaN) - end)).toBeLessThanOrEqual(2); // a servo trembles a little
+  await page.mouse.up();
+  await expect.poll(async () => (await middle(page))[1]).toBeGreaterThan(top);
+}); // prettier-ignore
+
 test('a hand that cannot be led says why, and without permission there is no handle', async ({ page }) => {
   await start(page, { hand: 'Take control first' });
   const from = await hand(page);
