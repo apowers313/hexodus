@@ -473,6 +473,31 @@
    "title": "ErrorDetail",
    "type": "object"
   },
+  "ForgetWifi": {
+   "additionalProperties": false,
+   "description": "POST wifi/forget.",
+   "properties": {
+    "network": {
+     "maxLength": 32,
+     "minLength": 1,
+     "title": "Network",
+     "type": "string"
+    },
+    "confirmed": {
+     "enum": [
+      "wifi_in_use",
+      "wifi_last"
+     ],
+     "title": "Confirmed",
+     "type": "string"
+    }
+   },
+   "required": [
+    "network"
+   ],
+   "title": "ForgetWifi",
+   "type": "object"
+  },
   "GaitInfo": {
    "description": "A way to set the feet that a walk may ask for by name. Without a name the robot chooses by the speed.",
    "properties": {
@@ -756,6 +781,24 @@
     "direct"
    ],
    "title": "JointInfo",
+   "type": "object"
+  },
+  "KnownWifi": {
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "in_use": {
+     "title": "In Use",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "name",
+    "in_use"
+   ],
+   "title": "KnownWifi",
    "type": "object"
   },
   "LastAction": {
@@ -2909,6 +2952,13 @@
     "kept_when_opened": {
      "title": "Kept When Opened",
      "type": "boolean"
+    },
+    "known": {
+     "items": {
+      "$ref": "#/$defs/KnownWifi"
+     },
+     "title": "Known",
+     "type": "array"
     }
    },
    "required": [

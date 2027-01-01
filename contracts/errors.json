@@ -157,6 +157,14 @@
    "http": 409,
    "text": "The robot could not join that Wi-Fi. Check its password."
   },
+  "wifi_in_use": {
+   "http": 409,
+   "text": "The robot is in this Wi-Fi now. Without it the robot joins another one it knows, if that is in reach. If not, you reach it with a network cable only."
+  },
+  "wifi_last": {
+   "http": 409,
+   "text": "This is the only Wi-Fi the robot knows. Without it you reach the robot with a network cable only."
+  },
   "no_internet": {
    "http": 502,
    "text": "The release page could not be reached."

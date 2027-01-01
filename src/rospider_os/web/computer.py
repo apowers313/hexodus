@@ -140,6 +140,13 @@ class Computer:
         )
 
 
+def room_folder() -> Path:
+    """Where recordings, pictures and videos need the room: maybe a partition of its own. A robot without a recorder has
+    no such folder."""
+    kept = paths.var_dir() / "recordings"
+    return kept if kept.is_dir() else paths.var_dir() / "web"
+
+
 def read_only(folder: Path) -> bool:
     """A damaged card is switched to read-only by the kernel."""
     return bool(os.statvfs(folder).f_flag & os.ST_RDONLY)

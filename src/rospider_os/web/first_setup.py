@@ -115,7 +115,9 @@ async def wifi_list(path: Path) -> http.WifiList:
     found = await ask(path, t="networks")
     if not isinstance(found, Networks):
         raise Refused("internal", "The network service did not answer.")
-    return http.WifiList(card=found.card, networks=found.networks, kept_when_opened=found.kept_when_opened)
+    return http.WifiList(
+        card=found.card, networks=found.networks, kept_when_opened=found.kept_when_opened, known=found.known
+    )
 
 
 async def join(path: Path, body: http.JoinWifi) -> None:
@@ -126,6 +128,15 @@ async def join(path: Path, body: http.JoinWifi) -> None:
         if refused.code != "bad_message" or refused.text:
             raise
         await ask(path, t="join", network=body.network, wifi_password=body.password)
+
+
+async def forget(path: Path, body: http.ForgetWifi) -> None:
+    try:
+        await ask(path, t="forget", network=body.network, confirmed=body.confirmed or "")
+    except Refused as refused:
+        if refused.code != "bad_message" or refused.text:
+            raise
+        raise Refused("not_supported", "The host system of this robot cannot do that. Update it first.") from None
 
 
 def way_on(browser: str, there: str) -> str:

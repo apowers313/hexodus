@@ -67,7 +67,22 @@ class KeepRequest(Request):
     t: Literal["keep"]
 
 
-NetworkRequest = Annotated[NetworksRequest | SetUpRequest | JoinRequest | KeepRequest, Field(discriminator="t")]
+class ForgetRequest(Request):
+    """Takes a known Wi-Fi away. Refused with `wifi_in_use` or `wifi_last` unless `confirmed` is that code."""
+
+    t: Literal["forget"]
+    network: WifiName
+    confirmed: Literal["", "wifi_in_use", "wifi_last"]
+
+
+NetworkRequest = Annotated[
+    NetworksRequest | SetUpRequest | JoinRequest | KeepRequest | ForgetRequest, Field(discriminator="t")
+]
+
+
+class KnownWifi(Message):
+    name: str
+    in_use: bool  # the robot is in it now
 
 
 class Networks(Message):
@@ -76,6 +91,7 @@ class Networks(Message):
     card: bool  # false: this computer has no Wi-Fi
     networks: list[WifiNetwork]
     kept_when_opened: Maybe[bool] = None  # this host knows `try`
+    known: Maybe[list[KnownWifi]] = None  # those stored on the card. Left out: this host cannot take one away
 
 
 class NetworkResult(Message):

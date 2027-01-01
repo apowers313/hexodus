@@ -23,9 +23,10 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## Switching off
 
+- A new card with the partition of the owner's data, `robot-data`, in the real robot: made and tried only in an emulated computer.
 - On the robot, for what an emulated computer [cannot show](../ARCHITECTURE.md#171-cutting-the-power): switch it off in the middle of a start, while it writes a new system, and during a trial. Above all, whether the old kernel in the built-in memory still opens the first partition when the power went while a note was written there. And see how long a full check of the card takes. The starter allows 180 s.
 - Measure whether falls from standing harm gears or arm.
-- Signing out on a card that takes no more writes is answered as done. After the next start that browser counts as signed in again, for whoever has copied its cookie. Say so on the page, as a new password does.
+- Signing out on a card that takes no more writes: the robot now says that after its next start that browser counts as signed in again. The page does not show it yet: **Sign out** has to wait for the answer of `POST logout` and show its message.
 - A loss of servo power below about 10 ms, or one of a few servos only while they move, can pass the guard unnoticed. If servos let go in so short a time, they are sent back to their last targets: by up to about 0.2 rad in the simulator. Find out on the stand whether a real servo lets go that fast, and whether motion data stops and returns together with the power of the servos.
 
 ## To measure on the robot
@@ -59,7 +60,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## Networks
 
-- Take a known Wi-Fi away, on the page and with the setup file. Today a Wi-Fi is only ever added, and with two in reach nobody can say which one the robot takes. In the first setup the robot keeps its Wi-Fi at once, also one in which the owner cannot reach it; then only a cable helps.
+- Take a known Wi-Fi away on the page. The robot can do it: `GET wifi` lists them as `known`, and `POST wifi/forget` takes one away ([ARCHITECTURE.md](../ARCHITECTURE.md) 13.4).
 
 ## Building and publishing at GitHub
 
@@ -73,11 +74,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - **The owner decides:** may NVIDIA's driver libraries and firmware (51 MB) be in the system on the release page, with their license? Until then they are not. With a yes: `gpu/get-parts` must leave CUDA out on request, GitHub compiles our GPU part, and `card/may-be-published` allows these files.
 - Keep the sources of the starter's three programs from Ubuntu 18.04 (kexec, busybox, C library) beside the card image as well. Ubuntu's archive has them today.
 - Two reasons for a stop have misleading names: `stop_button` means Stop on a page, though the robot file calls the button on the robot so, and `button_k1` is the name of one board's button. New words for both, such as `page_stop` and `robot_button`; give `stop_button` no other meaning. The cheapest time is before the first release.
-
-## Data of the owner
-
-- A partition of its own for recordings and the owner's files, which no update of the system touches. Until then an update of the system copies the pictures and videos, which takes room twice, and leaves recordings, programs installed by the owner and changed system files behind on the old partition, and the next one erases them.
-- Say before an update of the system what will not be carried over.
 
 ## One source instead of two
 

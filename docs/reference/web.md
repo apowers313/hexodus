@@ -12,7 +12,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `GET /api/v1/session` | The robot's name, and whether this browser is signed in. | anybody |
 | `POST /api/v1/login` | Signs this browser in; the answer sets the cookie. | anybody |
 | `POST /api/v1/setup` | The first setup: with the code on the robot's display, a password is set and this browser is signed in. | anybody |
-| `POST /api/v1/logout` | Signs this browser out and closes its connections. | page |
+| `POST /api/v1/logout` | Signs this browser out and closes its connections. With `no_space` it is signed out too, but only until the next start of the robot: the message says what to do. | page |
 | `POST /api/v1/computer-name` | The name under which the others see this browser's computer. | page |
 | `POST /api/v1/password` | A new password. Signs out all other browsers. | page |
 | `POST /api/v1/program-key` | A new program key, shown once. The old one stops working at once. | page |
@@ -46,6 +46,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `POST /api/v1/calibration` | Stores what the tilt sensor reads on level ground. It counts from the next start of the programs. | page |
 | `GET /api/v1/wifi` | The Wi-Fi networks that the robot sees now. It takes some seconds. | page |
 | `POST /api/v1/wifi` | Joins a Wi-Fi, with all motors off. Answered when the robot is in it, or not: up to a minute. | page |
+| `POST /api/v1/wifi/forget` | Takes a known Wi-Fi away. `wifi_in_use` and `wifi_last` say what follows, and nothing has changed: ask the person, then send the same again with that code in `confirmed`. | page |
 | `GET /api/v1/self-check` | The self-check of the servos: how it goes on for each, or its last result. While it runs, ask once a second: when no page has asked for 5 seconds it pauses before the next movement, and after a minute more it ends. | page |
 | `POST /api/v1/self-check` | The robot tries all its servos by itself, which takes minutes. It must lie, and nobody may be in control. | page |
 | `POST /api/v1/self-check/end` | Ends it in order: the robot lies down. To halt the robot, use Stop. | page |

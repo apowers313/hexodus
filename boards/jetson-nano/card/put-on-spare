@@ -42,11 +42,12 @@ here_as() { # NAME [was:NAME...]: prints the name on this card
   done
   echo "$1"
 }
+apart() { findmnt -n --mountpoint "$1" > /dev/null; } # lies on the partition of the owner's data, so both systems see it
 mine=() names=()
 keep() { # NAME [was:NAME...]: notes a file or folder that the new system gets, when it is here
   local file
   file=$(here_as "$@")
-  [ ! -e "$file" ] || { mine+=("$file") names+=("$1"); }
+  [ ! -e "$file" ] || apart "$file" || { mine+=("$file") names+=("$1"); }
 }
 for file in boot/Image boot/start.dtb boot/cmdline etc/rospider-host/host.json; do
   [ -s "$new/$file" ] || stop "$new/$file is missing: no whole system. card/build-system makes one"
@@ -80,9 +81,10 @@ keep /etc/rospider-host/release-page was:/etc/rospider-host/release-page
 keep /etc/rospider-host/setup was:/etc/rospider-host/setup
 keep /opt/rospider was:/opt/rospider
 keep /var/lib/rospider-host was:/var/lib/rospider-host
-for file in /etc/ssh/ssh_host_* /etc/hostname /etc/hosts /etc/machine-id /etc/jetson-nano /var/lib/systemd/timesync /home/ubuntu; do
+for file in /etc/ssh/ssh_host_* /etc/hostname /etc/hosts /etc/machine-id /etc/jetson-nano /var/lib/systemd/timesync /srv; do
   keep "$file"
 done
+apart /home || keep /home/ubuntu
 # What gpu/get-parts fetched from NVIDIA. A system from the release page may not bring it.
 nvidia=
 if [ ! -e "$new/usr/lib/nvidia-l4t" ] && [ -e /usr/lib/nvidia-l4t ]; then
@@ -95,7 +97,9 @@ fi
 state=$(here_as /var/lib/rospider was:/var/lib/rospider)
 for file in "$state"/*; do
   name=/var/lib/rospider/${file##*/}
-  # Recordings can be many gigabytes, and stay on the old system. The pictures and videos beside them are the owner's.
+  # Without a partition for them recordings stay on the old system: they can be many gigabytes. The pictures and videos
+  # beside them are the owner's.
+  ! apart "$file" || continue
   [ "$file" != "$state/recordings" ] || { file+=/media name+=/media; }
   [ ! -e "$file" ] || { mine+=("$file") names+=("$name"); }
 done
@@ -104,6 +108,36 @@ kept=$(du -scB1 "${mine[@]}" | tail -n 1 | cut -f1) # alone: du counts nothing t
 [ "$room" -gt $(($(du -sxB1 "$new" | cut -f1) + kept + 1000000000)) ] ||
   stop "$device is too small for the new system and what is kept of this one." \
     "Pictures and videos may be the most of it: download and delete some on the page, under Media"
+
+# Said before anything is written.
+left=$(
+  apart "$state/recordings" || find "$state/recordings" -maxdepth 1 -name '*.mcap' -printf '%h (recordings)\n' 2> /dev/null | sort -u
+  [ ! -d "$new/var/lib/dpkg" ] || comm -23 <(dpkg-query -W -f '${Package}\n' | sort -u) <(dpkg-query --admindir="$new/var/lib/dpkg" -W -f '${Package}\n' | sort -u) |
+    sed 's/$/ (package that the new system does not have, with what it keeps in \/var)/'
+  # Files and links that somebody made or changed since this system was written: a unit that was switched on and the time
+  # zone are links. A system from before 2027-01-01 does not know when it was written.
+  if [ -e /etc/system-written ]; then
+    places=(/etc /usr/local /opt /root /var/spool/cron /var/lib/systemd/linger)
+    apart /home || places+=(/home)
+    find "${places[@]}" \( -path /root/.cache -o -path /home/ubuntu \) -prune -o \( -type f -o -type l \) \
+      -cnewer /etc/system-written -print 2> /dev/null || true # not every system has all of these folders
+  else
+    echo "changed system files (this system is too old to know which)"
+  fi | while read -r file; do
+    for kept in "${mine[@]}"; do
+      [[ $file/ != "$kept"/* ]] || continue 2
+    done
+    diff -q --no-dereference "$file" "$new$file" > /dev/null 2>&1 || echo "$file"
+  done
+)
+if [ -n "$left" ]; then
+  printf '%s\n' "Not carried over to the new system:" "$(sed 's/^/  /' <<< "$left")" \
+    "It stays on $here_now, until the next new system is written over that one. Copy what you need to your computer."
+  if [ -t 0 ]; then
+    read -rp "Go on? [y/N] " answer
+    [[ $answer = [yY]* ]] || stop "you chose so"
+  fi
+fi
 
 # What the starter would start now must be the running system: the spare is about to be erased.
 rescue=$(mktemp -d)
@@ -131,6 +165,9 @@ for i in "${!mine[@]}"; do
 done
 echo "$about" > "$to/etc/rospider-host/system.json" # where this system is from
 [ ! "$nvidia" ] || ldconfig -r "$to"
+[ -e /dev/disk/by-partlabel/robot-data ] || apart /data || [ ! -e "$to/etc/fstab" ] ||
+  sed -i -E '/^(PARTLABEL=robot-|\/)data/d' "$to/etc/fstab"
+touch "$to/etc/system-written"
 # Names inside files. Only the copies are changed.
 door=$to/etc/ssh/rospider/rospider-assistant # has the name of the account
 for old in was:rospider-assistant; do

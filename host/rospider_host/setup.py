@@ -14,7 +14,7 @@ import secrets
 import shutil
 import socket
 import sys
-from collections.abc import Generator
+from collections.abc import Collection, Generator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -48,11 +48,17 @@ def main(place: Place) -> int:
         except (OSError, ToolFailed) as error:
             print(error, file=sys.stderr)  # tried again at the next start
         apply(place, folder)
-    network.begin(place)  # before the programs start: the web program shows the code
-    if before.exists() and before.read_bytes() != old:
+    tried = network.begin(place)  # before the programs start: the web program shows the code
+    now = before.read_bytes() if before.exists() else b""
+    if now != old or tried:
         # The network has not started yet. Lets systemd see the units that netplan has just made for it.
         run("systemctl", "daemon-reload")
-        run("systemctl", "start", "--no-block", f"netplan-wpa-{wifi_interface(place)}.service")
+        unit = f"netplan-wpa-{wifi_interface(place)}.service"
+        if now or tried:
+            run("systemctl", "start", "--no-block", unit)
+        else:
+            with contextlib.suppress(ToolFailed):  # netplan has removed it, and it may never have run
+                run("systemctl", "stop", "--no-block", unit)
     run("systemctl", "restart", "--no-block", "rospider-network.service")
     return 0
 
@@ -109,15 +115,16 @@ def apply(place: Place, folder: Path) -> bool:
     """True when the file was applied. A file with a mistake changes nothing."""
     file, state = folder / setupfile.NAME, place.host_var / "setup.json"
     wrong: list[Mistake] = []
-    begun, old_names = False, ()
+    begun, old_names, about_wifi = False, (), list[str]()
     try:
         raw = finish_erasing(place, file, file.read_bytes())
         setup, text = setupfile.read(raw)
         old_names = setup.old_names
         check(place, setup, text)
-        if setup.wifi:
-            wifi(place, setup.wifi)  # first: the one step that can still be refused, and then it leaves no trace
-        begun = True
+        gone, about = to_forget(place, setup)
+        if setup.wifi or gone:
+            wifi(place, setup.wifi, gone)  # first: the one step that can still be refused, and then it leaves no trace
+        begun, about_wifi = True, about
         carry_out(place, setup, read_json(state))
         erase(place, file, raw)
         tidy(folder)
@@ -133,7 +140,7 @@ def apply(place: Place, folder: Path) -> bool:
     except Refused as refused:
         wrong = refused.mistakes
     now = read_json(state)
-    tell(place, folder, now, wrong, begun, old_names, short=firewall(bool(now.get("page"))))
+    tell(place, folder, now, wrong, begun, old_names, about_wifi, short=firewall(bool(now.get("page"))))
     return not wrong
 
 
@@ -148,6 +155,16 @@ def check(place: Place, setup: Setup, text: str) -> None:
         line = setupfile.line_of(text, "wifi", "password") or setupfile.line_of(text, "wifi", "network")
         reason = "wifi.password is needed for a network this robot does not know yet"
         wrong.append(Mistake(line, reason, "no Wi-Fi password"))
+    known, (gone, _) = networks(place).keys(), to_forget(place, setup)
+    if gone and not known - gone and not setup.only_cable:
+        reason = "wifi.forget takes away the last Wi-Fi this robot knows, and then only a network cable reaches it. "
+        if setup.wifi:  # its name or password may be mistyped
+            reason = (
+                "wifi.forget takes away every Wi-Fi this robot has been in. Leave it out until the robot is in the new "
+                "one, or only a network cable may reach it. "
+            )
+        reason += "If you want that, write only_cable = true on the next line"
+        wrong.append(Mistake(setupfile.line_of(text, "wifi", "forget"), reason, "the last Wi-Fi?"))
     owners = stored(owner_keys(place)) if setup.ssh_keys is None else "\n".join(setup.ssh_keys)
     assistants = stored(assistant_keys(place)) if setup.assistant_key is None else setup.assistant_key
     if setupfile.fingerprints(owners) & setupfile.fingerprints(assistants):
@@ -158,6 +175,24 @@ def check(place: Place, setup: Setup, text: str) -> None:
         wrong.append(Mistake(setupfile.line_of(text, name), reason, "one key used twice"))
     if wrong:
         raise Refused(wrong)
+
+
+def to_forget(place: Place, setup: Setup) -> tuple[set[str], list[str]]:
+    """Which known Wi-Fis go now, and what result.txt says about each name. Once for each name: the line stays in the
+    file, and one that somebody joined again later must not be gone after the next start."""
+    known, done = networks(place), read_json(place.host_var / "setup.json").get("forgotten", [])
+    said: list[str] = []
+    for name in setup.forget:
+        if name in known and name in done:
+            said.append(f'The Wi-Fi "{name}" was added again later, so it stays.')
+        elif name in known or name in done:
+            said.append(f'The robot does not know the Wi-Fi "{name}" now.')
+        else:
+            said.append(f'The robot did not know a Wi-Fi "{name}". Is the name right?')
+    gone = {name for name in setup.forget if name in known and name not in done}
+    if gone and (left := known.keys() - gone):
+        said.append(f"It still knows: {', '.join(f'"{name}"' for name in sorted(left))}.")
+    return gone, said
 
 
 def owner_keys(place: Place) -> Path:
@@ -185,7 +220,8 @@ def carry_out(place: Place, setup: Setup, before: dict[str, Any]) -> None:
         assistant(place, setup.assistant_key)
     computer_name(place, name)
     certificate.ensure(place, name, released(place))
-    write_json(place.host_var / "setup.json", {"name": name, "page": page}, 0o600)
+    forgotten = {"forgotten": setup.forget} if setup.forget else {}
+    write_json(place.host_var / "setup.json", {"name": name, "page": page} | forgotten, 0o600)
 
 
 def hash_password(password: str) -> str:
@@ -199,6 +235,34 @@ def hash_password(password: str) -> str:
 def store_password(place: Place, hashed: str) -> None:
     write(place.secrets / "web/password", hashed + "\n", 0o600, "rospider-web")
     remove(place.secrets / "web/sessions.json")  # signs out every browser
+
+
+def first_wifi(place: Place) -> Path:
+    return place.host_var / "first-wifi.json"
+
+
+def save_first(place: Place, hashed: str, given: Wifi) -> None:
+    """Password and Wi-Fi of a new robot, until it is known whether its owner reaches it there (settle_first)."""
+    note = {"password": hashed, "network": given.network, "wifi_password": given.password}
+    write_json(first_wifi(place), note, 0o600)
+    store_password(place, hashed)
+
+
+def settle_first(place: Place) -> Wifi | None:
+    """At each start, as long as no signed-in page came through the first Wi-Fi. Nobody signed in: nobody reached the
+    robot, as in many guest networks, and it is a new robot again that opens its own Wi-Fi. Somebody did, or the
+    password is another by now: he came by cable, or the power went before the page came. Then this Wi-Fi is the
+    answer, to be tried from memory once more, unless the robot knows another one."""
+    if not (note := read_json(first_wifi(place))):
+        return None
+    password = place.secrets / "web/password"
+    if (place.secrets / "web/sessions.json").exists() or stored(password) not in ("", note["password"] + "\n"):
+        if not networks(place):
+            return Wifi(note["network"], note["wifi_password"], "")
+    else:
+        remove(password)
+    remove(first_wifi(place))
+    return None
 
 
 def has_password(place: Place) -> bool:
@@ -248,26 +312,31 @@ def networks(place: Place) -> dict[str, Any]:
     return {name: point for one in interface.values() for name, point in one.get("access-points", {}).items()}
 
 
-def wifi_content(place: Place, given: Wifi, *, alone: bool = False) -> str:
-    """The content of netplan's file with this network. `alone`: without the earlier ones, to try it."""
-    points = {} if alone else networks(place)
-    if given.password:
+def wifi_content(place: Place, given: Wifi | None, gone: Collection[str] = (), *, alone: bool = False) -> str:
+    """The content of netplan's file with this network and without those that go. `alone`: without all earlier ones,
+    to try it. Empty: no network is left."""
+    points = {} if alone else {name: point for name, point in networks(place).items() if name not in gone}
+    if given and given.password:
         # hidden: the robot asks for it by name, so that a network that hides its name is found too
         points[given.network] = {"password": given.password, "hidden": True}
+    if not points:
+        return ""
     before = read_json(netplan_file(place)).get("network", {}).get("wifis", {}).get(wifi_interface(place), {})
     interface: dict[str, Any] = before | {"dhcp4": True, "optional": True, "access-points": points}
-    if given.country:
+    if given and given.country:
         interface["regulatory-domain"] = given.country
     content = {"network": {"version": 2, "wifis": {wifi_interface(place): interface}}}
     return json.dumps(content, indent=1, ensure_ascii=False) + "\n"
 
 
-def wifi(place: Place, given: Wifi) -> None:
-    """Added beside the earlier networks, so a mistyped one takes nothing away."""
-    content = wifi_content(place, given)
+def wifi(place: Place, given: Wifi | None, gone: Collection[str] = ()) -> None:
+    """Added beside the earlier networks, so a mistyped one takes nothing away. `gone`: names of those that go."""
+    content = wifi_content(place, given, gone)
     file = netplan_file(place)
     old = file.read_bytes() if file.exists() else None
-    if write(file, content, 0o600):
+    if not content:
+        remove(file)
+    if write(file, content, 0o600) if content else old:
         try:
             run("netplan", "generate")
         except ToolFailed:
@@ -361,6 +430,7 @@ def tell(
     wrong: list[Mistake],
     begun: bool,
     old_names: tuple[str, ...] = (),
+    about_wifi: Collection[str] = (),
     *,
     short: bool,
 ) -> None:
@@ -400,6 +470,7 @@ def tell(
             leave("certificate.pem", (certificate.folder(place) / "certificate.pem").read_bytes())
             leave("certificate-for-browsers.crt", certificate.signer(place).encode())
     print(*lines, sep="\n")
+    lines += about_wifi  # not in the log: that is sent to others
     try:
         leave("result.txt", ("\r\n".join(lines) + "\r\n").encode())
     except OSError as error:

@@ -79,7 +79,10 @@ Your own things are in a few places on the robot. Copy them from time to time:
 | `/var/lib/rospider/web/calibration.toml` | what is level, if you set it |
 | `/var/lib/rospider/web/page.toml` | below which charge the robot warns, and its chimes, if you set them on the page |
 | `/var/lib/rospider/recordings/media/` | pictures and videos; **Media** on the page downloads them too |
-| `/srv/` | own programs, if you put them there |
+| `/srv/`, `/home/ubuntu/` | own programs and files, if you put them there |
+| the rest of `/var/lib/rospider/recordings/` | what the robot recorded, if you want to keep it |
+
+`scp` brings them to your computer, for example `scp -r ROBOT:/srv ROBOT:/var/lib/rospider/recordings .` The card that you take out keeps them too.
 
 On a new card ([Jetson Nano](jetson-nano.md)), copy them back after the first start, as administrator. `calibration.toml` and `page.toml` must belong to the
 account of the web program: `sudo chown rospider-web: /var/lib/rospider/web/*.toml`, and pictures and videos to that of the recorder:

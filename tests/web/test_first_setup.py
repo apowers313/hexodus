@@ -24,7 +24,7 @@ from tests.web.fakes import ASSISTANT, OWNER_FILE, Guard, until
 from patience import HANG
 from rospider_host import network, setup
 from rospider_os import paths, settings
-from rospider_os.messages.http import JoinWifi
+from rospider_os.messages.http import ForgetWifi, JoinWifi
 from rospider_os.messages.network import NetworkTold, WifiNetwork
 from rospider_os.messages.update import SetupResult
 from rospider_os.transport import Lines, LineServer
@@ -358,6 +358,25 @@ async def test_a_later_wifi_is_kept_once_a_signed_in_page_came_through_it(
     await until(lambda: "home" in setup.networks(host.place) and not host.told.to_keep)
 
 
+async def test_taking_a_wifi_away(host: Host, page: Page, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(network, "IDLE", HANG)
+    (host.air / "cable").touch()
+    test_network.guard(host, {"ok": True})
+    host.on()
+    browser = page.browser()
+    assert (await browser.post("setup", json={"code": host.told.code, "password": PASSWORD})).status_code == 204
+    assert (await browser.get("wifi")).json()["known"] == []
+    setup.save(host.place, "", setup.Wifi("home", WIFI, ""))
+    assert (await browser.get("wifi")).json()["known"] == [{"name": "home", "in_use": False}]
+    stranger = await page.browser().post("wifi/forget", json={"network": "home"})
+    assert _text(stranger)[0] == "not_signed_in"
+    assert _text(await browser.post("wifi/forget", json={"network": "x"}))[0] == "not_found"
+    code, text = _text(await browser.post("wifi/forget", json={"network": "home"}))
+    assert code == "wifi_last" and "network cable only" in text
+    assert (await browser.post("wifi/forget", json={"network": "home", "confirmed": code})).status_code == 204
+    assert not setup.networks(host.place)
+
+
 def test_an_address_belongs_to_one_interface() -> None:
     six = [line.split() for line in Path("/proc/net/if_inet6").read_text().splitlines()]
     known = {(words[-1], str(ipaddress.IPv6Address(int(words[0], 16)))) for words in six} | {*addresses().items()}
@@ -370,7 +389,7 @@ def test_an_address_belongs_to_one_interface() -> None:
     assert not interface_has(next(iter(known))[0], "2001:db8::1")
 
 
-async def test_an_older_host_joins_without_a_trial(folders: Path) -> None:
+async def test_an_older_host_joins_without_a_trial_and_takes_nothing_away(folders: Path) -> None:
     """It does not know `try`, and says so without a word."""
     asked = list[str]()
 
@@ -384,6 +403,8 @@ async def test_an_older_host_joins_without_a_trial(folders: Path) -> None:
     await server.start()
     await first_setup.join(folders / "run/network.sock", JoinWifi(network="Home", password="example-only"))
     assert asked == ["try", "join"]
+    with pytest.raises(first_setup.Refused, match="Update it first"):
+        await first_setup.forget(folders / "run/network.sock", ForgetWifi(network="Home"))
     await server.close()
 
 

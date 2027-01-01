@@ -71,6 +71,8 @@ cp -r "$work/pictures" "$system/power/"
 cp -r "$here/computer/." "$system/"
 systemctl --root="$system" enable power-test.service
 
+touch "$system/etc/system-written" # as card/build-system
+
 # The kernel, where the starter looks for it.
 cp "$system"/boot/vmlinuz-* "$system/boot/Image"
 cp "$system/boot/Image" "$work/starter"
@@ -96,8 +98,9 @@ cp "$here/setup.toml" "$from/setup/"
 mv "$system" "$from/system"
 mkdir "$work/parts"
 cp "$nano"/card/repart.d/*.conf "$work/parts/"
-sed -i 's/=14G$/=2500M/' "$work"/parts/*-system-*.conf
-printf '[Partition]\n# Where inside.py notes what it has been told. See run.py.\nType=linux-generic\nLabel=marks\nSizeMinBytes=4M\nSizeMaxBytes=4M\n' > "$work/parts/50-marks.conf"
+sed -i 's/=8G$/=2500M/' "$work"/parts/*-system-*.conf
+sed -i 's/=4G$/=300M/' "$work/parts/50-data.conf"
+printf '[Partition]\n# Where inside.py notes what it has been told. See run.py.\nType=linux-generic\nLabel=marks\nSizeMinBytes=4M\nSizeMaxBytes=4M\n' > "$work/parts/60-marks.conf"
 
 # Some programs delete files in a way that fakeroot does not see. When a later file gets the same number on the disk, it is
 # taken for the deleted one, for example a link for a file. Such files are made again.
@@ -122,4 +125,4 @@ python3 /src/deploy/make_list.py jetson-nano "$packed"/*.squashfs apowers313/hex
 /src/tests/host/gh sign "$packed/hexodus-system-jetson-nano.list"
 
 SYSTEMD_REPART_MKFS_OPTIONS_EXT4='-O ^orphan_file' systemd-repart --definitions "$work/parts" --copy-source "$from" \
-  --empty=create --size=5600M --offline=yes --dry-run=no "$work/card.img"
+  --empty=create --size=5900M --offline=yes --dry-run=no "$work/card.img"

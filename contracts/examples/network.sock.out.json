@@ -2,6 +2,7 @@
  "channels": ["network.sock.out"],
  "examples": [
   {"name": "networks", "error": null, "message": {"t": "networks", "ok": true, "card": true, "networks": [{"name": "Home", "signal": -52, "kind": "password"}, {"name": "School", "signal": -60, "kind": "user_name"}]}},
+  {"name": "known networks", "error": null, "message": {"t": "networks", "ok": true, "card": true, "networks": [], "kept_when_opened": true, "known": [{"name": "Home", "in_use": true}]}},
   {"name": "no Wi-Fi in this computer", "error": null, "message": {"t": "networks", "ok": true, "card": false, "networks": []}},
   {"name": "done", "error": null, "message": {"t": "result", "ok": true}},
   {"name": "refused", "error": null, "message": {"t": "result", "ok": false, "error": "wifi_wrong_password"}},

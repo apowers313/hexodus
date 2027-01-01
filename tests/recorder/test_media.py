@@ -328,6 +328,30 @@ async def test_a_video_program_that_dies_costs_only_the_rest(make: Make) -> None
     assert video.seconds
 
 
+async def test_a_video_program_that_answers_too_late_does_not_keep_the_video_from_ending(
+    make: Make, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a computer that stood still for seconds. Its answer is larger than what asyncio takes without a reader, and
+    asyncio sees that a program has ended only when all it said was read."""
+    late = folder / "late"
+    late.write_text("#!/bin/sh\nsleep 0.3\nhead -c 1000000 /dev/zero | tr '\\0' x\nexec sleep 1000\n")
+    late.chmod(0o755)
+    monkeypatch.setenv("HEXODUS_VIDEO", str(late))
+    monkeypatch.setattr(module, "ENCODER", 0.1)
+    close = module._Encoder.close  # pyright: ignore[reportPrivateUsage]
+
+    async def after_it_spoke(encoder: Any) -> None:
+        await until(lambda: encoder._process.stdout._paused)
+        await close(encoder)
+
+    monkeypatch.setattr(module._Encoder, "close", after_it_spoke)  # pyright: ignore[reportPrivateUsage]
+    media = make()
+    await media.begin(None)
+    async with asyncio.timeout(HANG):
+        ended = (await media.end()).last
+    assert ended and ended.why == "failed"
+
+
 @needs_video
 async def test_the_end_of_the_recorder_during_a_write_writes_nothing_twice(
     make: Make, monkeypatch: pytest.MonkeyPatch

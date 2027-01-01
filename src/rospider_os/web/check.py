@@ -20,7 +20,7 @@ from rospider_os.robotfile import RobotFile
 from rospider_os.robotfile.model import Joint, Sensor
 from rospider_os.settings import Joined
 from rospider_os.web import address
-from rospider_os.web.computer import read_only, wall_time
+from rospider_os.web.computer import read_only, room_folder, wall_time
 from rospider_os.web.guard import Shared
 from rospider_os.web.refused import sentence
 from rospider_os.web.robot import robot_name
@@ -121,7 +121,7 @@ def _storage(folder: Path) -> CheckItem:
             file.flush()
     except OSError as error:
         return _item("storage", title, f"It cannot be written: {error.strerror}.", "", broken)
-    free = shutil.disk_usage(folder).free
+    free = shutil.disk_usage(room_folder()).free
     text = f"Only {free / GIB:.1f} GB are free. Nothing is recorded." if free < LEAST_FREE else None
     return _item("storage", title, text, f"{free / GIB:.1f} GB free.", "Delete files that you do not need.")
 

@@ -32,6 +32,7 @@ from rospider_host.releases import Releases
 from rospider_host.setupfile import Wifi
 from rospider_os import clock, files, paths, settings
 from rospider_os.messages.sensors import Part
+from rospider_os.recorder import media as recorder_media
 from rospider_os.recorder import webm
 from rospider_os.recorder.media import Media
 from rospider_os.recorder.store import FREE, Item, Store
@@ -42,7 +43,10 @@ from rospider_os.web.connections import Who
 
 PLACE = Place()
 ROUNDS = 5
+recorder_media.ENCODER = 1000.0  # seconds: an emulated computer may stand still for longer than a robot does
 RECORDINGS = paths.var_dir() / "recordings"
+DATA = [Path("/data"), Path("/home"), Path("/srv"), RECORDINGS]  # from the partition of the owner's data
+OWNERS = [Path("/home/ubuntu/mine"), Path("/srv/mine"), RECORDINGS / "mine"]
 SCHEMAS = {"/state": ("/state", b'{"type":"object"}')}
 CAREFUL, CARELESS = Path("/var/lib/careful"), Path("/var/lib/careless")
 
@@ -152,7 +156,8 @@ def owner(marks: Marks) -> None:
     joined = settings.join_and_store()
     joint = next(iter(joined.joint))
     for n in range(1, ROUNDS + 1):
-        # Typed at the first setup, or in a browser when the robot shall join another Wi-Fi: both or none.
+        # Typed in a browser: both or none. The first setup waits for its owner before it stores the Wi-Fi; the cuts of
+        # that are in tests/host/test_network.py.
         with marks.around("password", 2 * n), marks.around("wifi", n):
             setup.save(PLACE, setup.hash_password(password(2 * n)), Wifi(f"net-{n}", f"secret of {n}", ""))
         with marks.around("battery", 10 + n):
@@ -360,6 +365,9 @@ def spare(marks: Marks) -> None:
         said = refused.stderr
         if "does not match its list" not in said or "Nothing was changed" not in said:
             raise RuntimeError(f"a changed file: {said}")
+        for file in OWNERS:
+            files.write(file, "the owner's")
+        marks.done("owners", 1)
         with marks.around("spare", 1):
             run(program, listed)
         marks.begin("trial", 1)
@@ -384,6 +392,10 @@ def look() -> dict[str, Any]:
         "state": lambda: run("systemctl", "is-system-running", "--wait", check=False),
         "failed": lambda: run("systemctl", "--failed", "--no-legend", "--plain"),
         "root": lambda: run("findmnt", "-no", "OPTIONS", "/"),
+        "data": lambda: {
+            "away": [str(at) for at in DATA if not at.is_mount()],
+            "lost": [str(f) for f in OWNERS if not whole(f)],
+        },
         "starter": starter,
         "same": same_as_the_other,
         "login": login,
@@ -400,6 +412,10 @@ def look() -> dict[str, Any]:
         except Exception:
             found[name] = {"wrong": traceback.format_exc()}
     return found
+
+
+def whole(file: Path) -> bool:
+    return file.exists() and file.read_text() == "the owner's"
 
 
 def starter() -> dict[str, str | None]:

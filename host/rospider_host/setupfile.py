@@ -22,7 +22,7 @@ KEY_TYPES = {
     "sk-ecdsa-sha2-nistp256@openssh.com",
 }
 KNOWN = {"format", "name", "web_server", "sign_in_password", "ssh_keys", "assistant_key", "wifi"}
-KNOWN_WIFI = {"network", "password", "country"}
+KNOWN_WIFI = {"network", "password", "country", "forget", "only_cable"}
 OLD_NAMES = {"page": "web_server", "page_password": "sign_in_password"}  # they still work, and result.txt says so
 SECRETS = (("sign_in_password",), ("page_password",), ("wifi", "password"))
 ROWS = ("1234567890" * 3, "qwertyuiopasdfghjklzxcvbnm", "abcdefghijklmnopqrstuvwxyz")  # keys side by side
@@ -69,6 +69,8 @@ class Setup:
     ssh_keys: list[str] | None = None
     assistant_key: str | None = None  # empty: no assistant
     wifi: Wifi | None = field(default=None, repr=False)
+    forget: tuple[str, ...] = ()  # names of known Wi-Fis that go
+    only_cable: bool = False  # the last one may go too, also for one that was never tried
     old_names: tuple[str, ...] = ()  # which of OLD_NAMES the file has
 
 
@@ -168,7 +170,7 @@ def understand(data: dict[str, Any], text: str = "") -> Setup:
     if assistant and (reason := wrong_key(assistant)):
         mistake(reason, "assistant_key", short="wrong SSH key")
 
-    wifi = None
+    wifi, forget, only_cable = None, list[object](), False
     if get(dict, None, "wifi") is not None:
         for name_ in sorted(data["wifi"].keys() - KNOWN_WIFI):
             mistake("is not a known name", "wifi", name_, short="unknown name")
@@ -187,9 +189,16 @@ def understand(data: dict[str, Any], text: str = "") -> Setup:
             mistake("is given without a network", "wifi", "password", short="no Wi-Fi name")
         if network:
             wifi = Wifi(network, secret, country)
+        forget = cast(list[object], get(list, [], "wifi", "forget") or [])
+        only_cable = bool(get(bool, False, "wifi", "only_cable"))
+        for number, name_ in enumerate(forget, 1):
+            if not isinstance(name_, str) or not name_:
+                mistake(f"number {number} must be the name of a Wi-Fi in quotation marks", "wifi", "forget")
+        if network and network in forget:
+            mistake("names the Wi-Fi that shall also be joined", "wifi", "forget")
     if wrong:
         raise Refused(wrong)
-    return Setup(name, web_server, password, keys, assistant, wifi, old_names)
+    return Setup(name, web_server, password, keys, assistant, wifi, tuple(map(str, forget)), only_cable, old_names)
 
 
 def only_signs(text: str) -> str:

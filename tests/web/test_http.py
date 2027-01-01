@@ -91,6 +91,23 @@ async def test_session(robot: Robot) -> None:
     assert _code(await page.get("state")) == "not_signed_in"
 
 
+async def test_a_sign_out_that_the_card_does_not_take_is_said(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:
+    def read_only(*_: object) -> None:
+        raise OSError(30, "Read-only file system")
+
+    page = await robot.page()
+    copied = robot.client()
+    copied.cookies.update(page.cookies)
+    assert (await copied.get("state")).status_code == 200
+    with monkeypatch.context() as patch:
+        patch.setattr(access.files, "write", read_only)
+        answer = await page.post("logout")
+    assert (answer.status_code, _code(answer)) == (507, "no_space")
+    assert answer.json()["error"]["message"].startswith("You are signed out")
+    assert not page.cookies, "this browser is signed out all the same"
+    assert _code(await copied.get("state")) == "not_signed_in"
+
+
 async def test_a_foreign_page_can_change_nothing(robot: Robot) -> None:
     page = await robot.page()
     for origin in ("https://robot", "http://evil.example", "http://robot:81", "null"):

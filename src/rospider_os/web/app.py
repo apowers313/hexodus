@@ -35,7 +35,7 @@ from rospider_os.settings import Joined, reference
 from rospider_os.transport import Answer
 from rospider_os.web import INTERFACE, address, calibration, check, chimes, first_setup, meters, updates
 from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
-from rospider_os.web.computer import Computer, interface_has
+from rospider_os.web.computer import Computer, interface_has, room_folder
 from rospider_os.web.connections import Connections, Who
 from rospider_os.web.door import Door
 from rospider_os.web.guard import Shared
@@ -82,9 +82,9 @@ class Web:
         self.live = Live(paths.guard_socket("web"), self.shared)
         self.seen = meters.Seen()
         self.sensors = Sensors(self.robot.sensor, self.seen)
-        self.meters = MeterReader(own)
+        self.meters = MeterReader(room_folder())
         self.shared.on_state.append(self.seen.state)
-        self.computer = Computer(self.info.board, own)
+        self.computer = Computer(self.info.board, room_folder())
         self.own_text: tuple[str, float] = ("", 0.0)  # what somebody put on the display, and until when
         self.stops = StopList(own / "stops.json")
         self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot, self.shared.cleared))
@@ -371,11 +371,15 @@ def _access_routes(app: FastAPI, web: Web) -> None:
         return answer
 
     @app.post(f"{API}/logout", status_code=204)
-    async def logout(who: Page) -> Response:
-        """Signs this browser out and closes its connections."""
-        await access.sign_out(who.browser)
-        connections.end(lambda w: w.browser == who.browser, Refused("not_signed_in"))
+    async def logout(who: Page, request: Request) -> Response:
+        """Signs this browser out and closes its connections. With `no_space` it is signed out too, but only until the
+        next start of the robot: the message says what to do."""
         answer = Response(status_code=204)
+        try:
+            await access.sign_out(who.browser)
+        except Refused as refused:
+            answer = await _refused(request, refused)
+        connections.end(lambda w: w.browser == who.browser, Refused("not_signed_in"))
         answer.delete_cookie(COOKIE)
         return answer
 
@@ -693,6 +697,12 @@ def _care_routes(app: FastAPI, web: Web) -> None:
         """Joins a Wi-Fi, with all motors off. Answered when the robot is in it, or not: up to a minute."""
         await first_setup.join(web.network_socket, await _body(request, bodies.JoinWifi))
 
+    @app.post(f"{API}/wifi/forget", status_code=204, openapi_extra=_takes(bodies.ForgetWifi))
+    async def forget_wifi(_: Page, request: Request) -> None:
+        """Takes a known Wi-Fi away. `wifi_in_use` and `wifi_last` say what follows, and nothing has changed: ask the
+        person, then send the same again with that code in `confirmed`."""
+        await first_setup.forget(web.network_socket, await _body(request, bodies.ForgetWifi))
+
     @app.get(f"{API}/self-check", response_model=bodies.SelfCheck)
     async def get_self_check(_: Page) -> Response:
         """The self-check of the servos: how it goes on for each, or its last result. While it runs, ask once a second:
@@ -888,6 +898,7 @@ def _openapi(app: FastAPI) -> dict[str, Any]:
         bodies.SetUp,
         bodies.SetupInfo,  # only on the robot's own Wi-Fi, so it has no address here
         bodies.JoinWifi,
+        bodies.ForgetWifi,
     ]
     models = [(model, "validation") for model in (*taken, bodies.InstallUpdate)]
     _, more = models_json_schema(cast("Any", models), ref_template="#/components/schemas/{model}")

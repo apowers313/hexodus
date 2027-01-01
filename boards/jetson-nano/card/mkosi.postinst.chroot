@@ -11,10 +11,16 @@ chmod 440 /etc/sudoers.d/90-owner
 visudo -cq
 find /etc/ssh -name 'ssh_host_*' -delete # every robot makes its own at its first start
 mkdir -p /mnt/rescue
+# The partition of the owner's data: a robot that cannot open it starts all the same, with empty folders in its place.
+# put-on-spare leaves these lines out on a card that has no such partition.
 # With the first line, and "ro" in kernel/cmdline, the running system is checked at every start and then opened for writing.
 cat > /etc/fstab << 'END'
 /dev/root / ext4 errors=remount-ro 0 1
 PARTLABEL=rescue /mnt/rescue ext4 noauto 0 2
+PARTLABEL=robot-data /data ext4 nofail,x-systemd.before=local-fs.target,x-systemd.device-timeout=30s 0 2
+/data/home /home none bind,nofail,x-systemd.before=local-fs.target 0 0
+/data/srv /srv none bind,nofail,x-systemd.before=local-fs.target 0 0
+/data/recordings /var/lib/rospider/recordings none bind,nofail,x-systemd.before=local-fs.target 0 0
 END
 for kernel in /usr/lib/modules/*; do depmod "${kernel##*/}"; done
 ldconfig

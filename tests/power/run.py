@@ -236,6 +236,9 @@ def judge(before: Before, found: dict[str, Any], tried: bool = False) -> list[st
     must("rw" in found["root"].split(","), "the system is not open for writing:", found["root"])
     must(found["left"] == [], "left behind:", found["left"])
 
+    must(found["data"]["away"] == [], "not from the partition of the owner's data:", found["data"]["away"])
+    must("owners" not in before.done or found["data"]["lost"] == [], "the owner's files:", found["data"]["lost"])
+
     # The starter and the two systems.
     good, now = str(found["starter"]["good"]).strip(), found["system"]
     # A trial that lasted a minute until it was cut, on a loaded computer, may have ended well: then mark-good noted it.

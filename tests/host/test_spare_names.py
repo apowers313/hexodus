@@ -151,6 +151,7 @@ def expected(word: str) -> dict[str, str]:
     built = dict.fromkeys(("boot/Image", "boot/start.dtb", "boot/cmdline", f"etc/{word}-host/host.json"), "new\n")
     own = {"origin": {"signed": False, "by": f"root@{socket.gethostname()}"}}
     built[f"etc/{word}-host/system.json"] = json.dumps(own) + "\n"
+    built["etc/system-written"] = ""
     return built | {named(word, file): named(word, text) for file, text in KEPT.items()}
 
 

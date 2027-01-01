@@ -57,6 +57,14 @@ ERRORS: Mapping[str, Error] = {
     "wifi_not_found": Error(409, "The robot could not join: it does not find that Wi-Fi. Check its name."),
     "wifi_no_address": Error(409, "The robot joined that Wi-Fi, but got no address from it."),
     "wifi_failed": Error(409, "The robot could not join that Wi-Fi. Check its password."),
+    "wifi_in_use": Error(
+        409,
+        "The robot is in this Wi-Fi now. Without it the robot joins another one it knows, if that is in reach. "
+        "If not, you reach it with a network cable only.",
+    ),
+    "wifi_last": Error(
+        409, "This is the only Wi-Fi the robot knows. Without it you reach the robot with a network cable only."
+    ),
     # update service
     "no_internet": Error(502, "The release page could not be reached."),
     "not_newer": Error(409, "This robot already had that release or a newer one."),

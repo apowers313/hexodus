@@ -102,7 +102,7 @@
   "/api/v1/logout": {
    "post": {
     "summary": "Logout",
-    "description": "Signs this browser out and closes its connections.",
+    "description": "Signs this browser out and closes its connections. With `no_space` it is signed out too, but only until the\nnext start of the robot: the message says what to do.",
     "operationId": "logout_api_v1_logout_post",
     "responses": {
      "204": {
@@ -1403,6 +1403,43 @@
     ]
    }
   },
+  "/api/v1/wifi/forget": {
+   "post": {
+    "summary": "Forget Wifi",
+    "description": "Takes a known Wi-Fi away. `wifi_in_use` and `wifi_last` say what follows, and nothing has changed: ask the\nperson, then send the same again with that code in `confirmed`.",
+    "operationId": "forget_wifi_api_v1_wifi_forget_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ForgetWifi"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     }
+    ]
+   }
+  },
   "/api/v1/self-check": {
    "get": {
     "summary": "Get Self Check",
@@ -2092,6 +2129,32 @@
     ],
     "title": "ErrorDetail"
    },
+   "ForgetWifi": {
+    "additionalProperties": false,
+    "description": "POST wifi/forget.",
+    "properties": {
+     "network": {
+      "maxLength": 32,
+      "minLength": 1,
+      "title": "Network",
+      "type": "string"
+     },
+     "confirmed": {
+      "default": null,
+      "enum": [
+       "wifi_in_use",
+       "wifi_last"
+      ],
+      "title": "Confirmed",
+      "type": "string"
+     }
+    },
+    "required": [
+     "network"
+    ],
+    "title": "ForgetWifi",
+    "type": "object"
+   },
    "GaitInfo": {
     "properties": {
      "name": {
@@ -2376,6 +2439,24 @@
      "direct"
     ],
     "title": "JointInfo"
+   },
+   "KnownWifi": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "in_use": {
+      "type": "boolean",
+      "title": "In Use"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "in_use"
+    ],
+    "title": "KnownWifi"
    },
    "LastAction": {
     "properties": {
@@ -4524,6 +4605,13 @@
      "kept_when_opened": {
       "type": "boolean",
       "title": "Kept When Opened"
+     },
+     "known": {
+      "items": {
+       "$ref": "#/components/schemas/KnownWifi"
+      },
+      "type": "array",
+      "title": "Known"
      }
     },
     "type": "object",

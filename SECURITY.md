@@ -44,7 +44,7 @@ The newest release only. There is no release yet.
 | Somebody on your network guesses codes | 10 tries a minute from each address, for an hour, against 150,000,000,000 codes | Nothing of note |
 | Somebody on your network sits between you and the robot at the first visit | You pass the browser's warning as told; code and new password can be read | Accepted, as for every sign-in before you [trust the certificate](docs/how-to/setup-file.md#let-the-browser-trust-the-robot) |
 | Another web page in your browser sends the form | Refused: it comes from elsewhere | Nothing |
-| A child switches the robot off and on | Before setup there is a new code. Afterward nothing happens | Nothing. This is why the robot has no reset |
+| A child switches the robot off and on | Before the first sign-in the robot is new again, with a new code. Afterward nothing happens | Nothing. This is why the robot has no reset |
 
 The rules in full: [section 14 of the architecture](ARCHITECTURE.md#14-security). A lost laptop or a forgotten password:
 [the setup file](docs/how-to/setup-file.md).

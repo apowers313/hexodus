@@ -103,6 +103,9 @@ MISTAKES: list[tuple[str, int | None, str]] = [
     ("format = 1\n[wifi]\npassword = 'secret78'\n", 3, "without a network"),
     ("format = 1\nwifi = { network = 'x', password = 'secret7' }\n", 2, "inline: 8 to 63"),
     ("format = 1\nwifi.network = 'x'\nwifi.password = 'secret7'\n", 3, "dotted: 8 to 63"),
+    ("format = 1\n[wifi]\nforget = 'x'\n", 3, "wifi.forget must be a list"),
+    ("format = 1\n[wifi]\nforget = ['x', 7]\n", 3, "wifi.forget number 2"),
+    ("format = 1\n[wifi]\nnetwork = 'x'\npassword = 'secret78'\nforget = ['x']\n", 5, "shall also be joined"),
 ]
 
 
@@ -289,6 +292,41 @@ def test_networks_are_added_and_known_ones_need_no_password(computer: Computer, 
         "one": {"password": "password-1", "hidden": True},
         "two": {"password": "password-2", "hidden": True},
     }
+
+
+def test_known_networks_are_taken_away_once(
+    computer: Computer, folder: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def start(wifi: str) -> bool:
+        (folder / "setup.toml").write_text(f"format = 1\n[wifi]\n{wifi}\n")
+        return setup.apply(computer.place, folder)
+
+    def known() -> set[str]:
+        return {*setup.networks(computer.place)}
+
+    for name in ("home", "work"):
+        assert start(f"network = '{name}'\npassword = 'secret78'\ncountry = 'US'")
+    capsys.readouterr()
+    assert start("forget = ['work', 'never heard of']") and known() == {"home"}
+    told = (folder / "result.txt").read_text()
+    assert 'The robot does not know the Wi-Fi "work" now.' in told and '"never heard of"' in told
+    assert '"work"' not in "".join(capsys.readouterr()), "the names of networks do not belong into the log"
+    setup.wifi(computer.place, setupfile.Wifi("work", "secret78", ""))  # somebody joins it again, on the page
+    for _ in range(2):
+        assert setup.apply(computer.place, folder) and known() == {"home", "work"}
+    assert 'The Wi-Fi "work" was added again later, so it stays.' in (folder / "result.txt").read_text()
+    assert start("") and start("forget = ['work']") and known() == {"home"}
+
+    assert not start("forget = ['work', 'home']") and known() == {"home"}
+    assert "only a network cable" in result(computer).message and "only_cable = true" in result(computer).message
+    mistyped = "forget = ['home']\nnetwork = 'hoem'\npassword = 'secret78'"
+    assert not start(mistyped) and known() == {"home"}, "the robot has never been in the new one"
+    assert '"hoem"' not in result(computer).message and "only_cable = true" in result(computer).message
+    assert start("network = 'new'\npassword = 'secret78'") and start("forget = ['home']") and known() == {"new"}
+    assert 'It still knows: "new".' in (folder / "result.txt").read_text()
+    assert start(mistyped.replace("home", "new") + "\nonly_cable = true") and known() == {"hoem"}
+    assert start("forget = ['hoem']\nonly_cable = true") and known() == set()
+    assert not setup.netplan_file(computer.place).exists()
 
 
 def test_a_refused_file_keeps_the_page_as_it_was(computer: Computer, folder: Path, laptop: str, helper: str) -> None:

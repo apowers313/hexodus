@@ -112,7 +112,27 @@ def test_downloads_are_https_and_have_a_checksum() -> None:
 def test_both_systems_get_the_same_room() -> None:
     a, b = ((NANO / f"card/repart.d/{name}.conf").read_text() for name in ("30-system-a", "40-system-b"))
     sizes = [re.findall(r"^Size\w+=(\S+)$", text, re.MULTILINE) for text in (a, b)]
-    assert sizes[0] == sizes[1] == ["14G", "14G"]
+    assert sizes[0] == sizes[1] == ["8G", "8G"]
+
+
+def test_the_partition_of_the_owners_data_takes_what_is_left_and_cannot_keep_the_robot_from_starting() -> None:
+    assert not re.search("^SizeMax", (NANO / "card/repart.d/50-data.conf").read_text(), re.MULTILINE)
+    lines = [line.split() for line in owners_data()]
+    assert [line[1] for line in lines] == ["/data", "/home", "/srv", "/var/lib/rospider/recordings"]
+    for _, _, _, options, *_ in lines:
+        assert {"nofail", "x-systemd.before=local-fs.target"} <= {*options.split(",")}
+
+
+def owners_data() -> list[str]:
+    """Its lines in the fstab of every system."""
+    text = (NANO / "card/mkosi.postinst.chroot").read_text().partition("/etc/fstab << 'END'\n")[2].partition("END\n")[0]
+    return [line for line in text.splitlines() if re.search(r"(PARTLABEL=robot-|^/)data", line)]
+
+
+def test_on_a_new_card_nothing_counts_as_changed_yet() -> None:
+    """put-on-spare lists what changed after /etc/system-written. Writing an image gives every file a new time."""
+    script = (NANO / "card/make-image").read_text()
+    assert script.index("\nexport SOURCE_DATE_EPOCH\n") < script.index("\nsystemd-repart ")
 
 
 def test_desktops_show_the_partition_of_the_setup_file_as_a_drive() -> None:
@@ -642,6 +662,79 @@ def test_pictures_and_videos_go_with_the_robot_and_recordings_stay(card: Path) -
     kept = card / "spare/var/lib/rospider/recordings"
     assert [p.name for p in kept.iterdir()] == ["media"]
     assert (kept / "media/picture.jpg").read_text() == "picture\n"
+
+
+ON_DATA = (
+    'case "$*" in *mountpoint\\ /data | *mountpoint\\ /home | *mountpoint\\ /srv | *mountpoint\\ */recordings) true ;; '
+)
+
+
+def test_what_lies_on_the_partition_of_the_owner_is_left_alone(card: Path) -> None:
+    """Nothing of it is copied, so it needs no room twice, and both systems show the same."""
+    (card / "tools/findmnt").write_text(f"#!/bin/sh\n{FAKE_CARD['findmnt'].replace('case "$*" in ', ON_DATA)}\n")
+    (card / "work/system/etc/fstab").write_text("\n".join(["/dev/root / ext4", *owners_data(), ""]))
+    done = put_on_spare(card, OWNERS)
+    assert done.returncode == 0, done.stderr
+    assert not (card / "spare/var/lib/rospider/recordings").exists() and not (card / "spare/srv/mine.py").exists()
+    assert (card / "spare/etc/fstab").read_text().splitlines()[1:] == owners_data()
+    assert "recordings" not in done.stdout and "mine.py" not in done.stdout
+
+
+OWNERS = """for at in /srv /usr/local; do /usr/bin/mount -t tmpfs tmpfs $at; done
+    echo robot > /srv/mine.py; echo tool > /usr/local/my-tool; mkdir /var/lib/rospider/recordings/media
+    echo scan > /var/lib/rospider/recordings/000001.mcap"""
+
+
+OWN_ETC = """/usr/bin/mount -t tmpfs tmpfs /mnt; cp -a /etc /mnt; /usr/bin/mount --bind /mnt/etc /etc
+    touch -d '1 minute ago' /etc/system-written
+"""
+
+
+CHANGED = """
+    for at in /root /var/spool /home; do /usr/bin/mount -t tmpfs tmpfs $at; done
+    mkdir -p /root/.cache /var/spool/cron/crontabs /etc/systemd/system/multi-user.target.wants /home/second /home/ubuntu
+    for at in /root/notes.txt /root/.cache/x /var/spool/cron/crontabs/owner /home/second/letter.txt /home/ubuntu/x; do
+      echo x > $at
+    done
+    ln -sf /usr/share/zoneinfo/Europe/Berlin /etc/localtime
+    ln -s /etc/systemd/system/mine.service /etc/systemd/system/multi-user.target.wants/
+    ln -s /nowhere /etc/same
+"""
+
+
+def test_before_anything_is_written_it_says_what_will_not_be_carried_over(card: Path) -> None:
+    (card / "work/system/etc/fstab").write_text("\n".join(["/dev/root / ext4", *owners_data(), ""]))
+    (card / "tools/dpkg-query").write_text(
+        '#!/bin/sh\ncase "$*" in *--admindir*) echo base ;; *) printf "base\\ncowsay\\n" ;; esac\n'
+    )
+    (card / "tools/dpkg-query").chmod(0o755)
+    (card / "work/system/var/lib/dpkg").mkdir(parents=True)
+    (card / "tools/mkfs.ext4").write_text("#!/bin/sh\necho ERASED\nexit 1\n")
+    (card / "work/system/etc/same").symlink_to("/nowhere")
+    done = put_on_spare(card, OWN_ETC + OWNERS + CHANGED)
+    told, _, _ = done.stdout.partition("ERASED")
+    assert "ERASED" in done.stdout
+    for what in (
+        "/var/lib/rospider/recordings",
+        "cowsay",
+        "/usr/local/my-tool",
+        "/root/notes.txt",
+        "/var/spool/cron/crontabs/owner",
+        "/etc/localtime",
+        "/etc/systemd/system/multi-user.target.wants/mine.service",
+        "/home/second/letter.txt",
+    ):
+        assert what in told, done.stdout + done.stderr
+    for what in ("base", "mine.py", "/etc/same", "/root/.cache", "/home/ubuntu"):
+        assert what not in told
+
+
+def test_on_a_card_without_that_partition_the_new_system_does_not_look_for_it(card: Path) -> None:
+    (card / "work/system/etc/fstab").write_text("\n".join(["/dev/root / ext4", *owners_data(), ""]))
+    done = put_on_spare(card, OWNERS)
+    assert done.returncode == 0, done.stderr
+    assert (card / "spare/etc/fstab").read_text() == "/dev/root / ext4\n"
+    assert (card / "spare/srv/mine.py").read_text() == "robot\n"
 
 
 def test_a_release_is_built_with_the_tools_of_the_build_only(tmp_path: Path) -> None:

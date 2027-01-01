@@ -148,6 +148,13 @@ export interface ErrorDetail {
   by?: Party;
 }
 /**
+ * POST wifi/forget.
+ */
+export interface ForgetWifi {
+  network: string;
+  confirmed?: 'wifi_in_use' | 'wifi_last';
+}
+/**
  * A way to set the feet that a walk may ask for by name. Without a name the robot chooses by the speed.
  */
 export interface GaitInfo {
@@ -202,6 +209,10 @@ export interface JointInfo {
   opening?: [number, number];
   temperature?: [number, number];
   words?: [string, string];
+}
+export interface KnownWifi {
+  name: string;
+  in_use: boolean;
 }
 export interface LastAction {
   action: 'check' | 'install' | 'go_back' | 'restart' | 'power_off' | 'logs';
@@ -724,4 +735,5 @@ export interface WifiList {
   card: boolean;
   networks: WifiNetwork[];
   kept_when_opened?: boolean;
+  known?: KnownWifi[];
 }
