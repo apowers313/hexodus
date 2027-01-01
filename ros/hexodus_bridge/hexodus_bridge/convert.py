@@ -26,6 +26,7 @@ from sensor_msgs.msg import (
 
 from hexodus.codes import ERRORS, WARNINGS
 from hexodus.model import NOT_FOR_PROGRAMS
+from hexodus.wire.clock import Offset
 from hexodus.wire.messages.guard import Pose, State
 from hexodus.wire.messages.sensors import Lens, Part
 from rospider_os.messages.http import Meters
@@ -102,32 +103,20 @@ def _nan(values: Sequence[float | None]) -> list[float]:
     return [math.nan if v is None else v for v in values]
 
 
-class WallClock:
-    """Turns times of the robot's never-jumping clock into those of this computer's calendar, which ROS uses.
+class WallClock(Offset):
+    """Turns times of the robot's never-jumping clock into those of this computer's calendar, which ROS uses."""
 
-    The robot sends its time with every message. The smallest difference seen is the one with the least delay.
-    """
-
-    DRIFT = 1e-4  # seconds a second: two clocks may run apart by this much
     STEADY = 0.001  # seconds
 
     def __init__(self) -> None:
-        self._offset, self._at = math.inf, 0.0
+        super().__init__()
         self._shift = math.inf  # robot's clock to calendar
-
-    def heard(self, now: float, monotonic: float) -> None:
-        self._offset = min(monotonic - now, self._offset + (monotonic - self._at) * self.DRIFT)
-        self._at = monotonic
-
-    def robot(self, monotonic: float) -> float:
-        """The robot's time at a moment of this computer's own never-jumping clock."""
-        return monotonic - self._offset
 
     def wall(self, robot_time: float, monotonic: float, wall: float) -> Time:
         """The date is looked at each time, because it may be set while we run. Small changes are not followed at once:
         what was taken at one moment shall carry one time, whichever topic it goes to.
         """
-        shift = self._offset + (wall - monotonic)
+        shift = self.seconds + (wall - monotonic)
         if not abs(shift - self._shift) < self.STEADY:
             self._shift = shift
         return ros_time(max(0.0, robot_time + self._shift))

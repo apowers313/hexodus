@@ -23,6 +23,7 @@ from websockets.sync.connection import Connection
 
 from hexodus.errors import ConnectionLost, NotSignedIn, Refused, RobotError, from_answer
 from hexodus.model import Event, event
+from hexodus.wire.clock import Offset
 
 LOCAL_SOCKET = "/run/rospider/web/api.sock"
 API = "/api/v1/"
@@ -165,8 +166,7 @@ class Link:
         self.answered = float("-inf")  # the robot's clock at the last result
         self.lease: Lease | None = None
         self._seen = 0  # the newest round
-        self._offset: float | None = None  # this computer's clock minus the robot's
-        self._offset_from = 0.0
+        self._clock = Offset()
         self._ended: Mapping[str, Any] | None = None  # why the connection is over
         self._last_refusal: Mapping[str, Any] | None = None
         self._numbers = itertools.count(1)
@@ -343,17 +343,8 @@ class Link:
     def now(self) -> float:
         """The robot's clock."""
         with self._changed:
-            return time.monotonic() - (self._offset or 0.0)
-
-    def _set_clock(self, robot: float) -> None:
-        """The smallest difference seen belongs to the fastest message (section 11.4)."""
-        here = time.monotonic()
-        if self.hello.get("boot") == _BOOT:
-            self._offset = 0.0  # the same computer
-            return
-        # Two clocks drift apart, by up to 100 millionths. So an old smallest difference slowly gives way.
-        aged = float("inf") if self._offset is None else self._offset + (here - self._offset_from) * 1e-4
-        self._offset, self._offset_from = min(here - robot, aged), here
+            here = time.monotonic()
+            return here if self.hello.get("boot") == _BOOT else self._clock.robot(here)  # the same computer
 
     # ------------------------------------------------------------ the thread
 
@@ -394,7 +385,7 @@ class Link:
         kind = message["t"]
         if kind == "hello":
             self.hello = message
-        self._set_clock(message["now"])
+        self._clock.heard(message["now"], time.monotonic())
         self._seen = max(self._seen, message.get("round", 0))
         if kind == "state":
             self.state = message

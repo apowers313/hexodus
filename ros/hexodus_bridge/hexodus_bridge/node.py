@@ -49,22 +49,24 @@ from hexodus.errors import OutOfLimits, Refused
 from hexodus.moving import SETTLE, Driver, Movement, Outcome, Tolerance, View, Walk, sentence
 from hexodus.order import walk_end
 from hexodus.path import WITHIN, JointPath, shortest
+from hexodus.wire.connection import Connection
 from hexodus.wire.messages import Refusal, explain
 from hexodus.wire.messages.guard import (
     Arm,
     Command,
     Event,
     GuardHello,
+    Hello,
     LieDown,
     Release,
     Result,
+    RoundOnly,
     Stand,
     State,
     Stop,
     Take,
 )
 from hexodus_bridge import convert
-from hexodus_bridge.guard import Guard
 from hexodus_bridge.sensors import Stream, Topic, heard
 from rospider_os import __version__, paths, settings
 from rospider_os.meters import Reader as MeterReader
@@ -114,7 +116,7 @@ class Bridge:
         self._clock = convert.WallClock()
         self._walked = convert.Walked()
         self._meters = MeterReader(None)
-        self._guard = Guard(paths.guard_socket("ros"), f"ROS on {socket.gethostname()}"[:40], self._heard)
+        self._guard: Connection | None = None
         self._hints: dict[str, float] = {}
         self._senders: dict[bytes, float] = {}  # who sent cmd_vel, and when
         self._last: State | None = None
@@ -353,20 +355,29 @@ class Bridge:
                 tasks.create_task(stream.run())
 
     async def _stay_connected(self) -> None:
+        hello = Hello(t="hello", v=1, name=f"ROS on {socket.gethostname()}"[:40])
         while True:
-            why = "It closed the connection"
             try:
-                await self._guard.run()
-            except (BrokenPipeError, ConnectionResetError):
-                pass  # closed too, only sooner
-            except OSError as error:
-                why = error.strerror or str(error) or "It sends nothing"
+                guard = await Connection.open(paths.guard_socket("ros"), hello)
+                try:
+                    self._welcome(guard.hello)
+                    self._guard = guard
+                    while True:
+                        self._heard(guard, await guard.hear())
+                finally:
+                    self._guard = None
+                    await guard.close()
+            except Refusal as refusal:
+                why, cause = refusal.text.rstrip("."), refusal.__cause__
+                if isinstance(cause, OSError):
+                    why = cause.strerror or "It sends nothing"
             if self._driver.client is not None:
                 self.node.get_logger().error(ERRORS["guard_silent"].text)
             else:
                 self._hint(
-                    f"No connection to the safety program. {why}. Does it run, and is this account in the groups "
-                    "rospider-ros and rospider-sensors? From a laptop, the account on the robot counts."
+                    f"No connection to the safety program. {why or 'It closed the connection'}. Does it run, and is "
+                    "this account in the groups rospider-ros and rospider-sensors? From a laptop, the account on the "
+                    "robot counts."
                 )
             self._driver.disconnected()
             self._last = None
@@ -376,19 +387,17 @@ class Bridge:
     def _heard_time(self, now: float) -> None:
         self._clock.heard(now, time.monotonic())
 
-    def _heard(self, message: GuardHello | State | Event | Result) -> None:
+    def _heard(self, guard: Connection, message: GuardHello | RoundOnly | State | Event | Result) -> None:
         self._heard_time(message.now)
         match message:
             case State():
                 before, self._last = self._last, message
                 self._next.set_result(None)
                 self._next = self._loop.create_future()
-                command = self._driver.step(message, self._guard.next_id())
+                command = self._driver.step(message, guard.next_id())
                 if command:
-                    self._guard.send(command)
+                    guard.offer(command)
                 self._publish_state(message, before)
-            case GuardHello():
-                self._welcome(message)
             case Event():
                 if message.what in WORTH_A_LINE:
                     by = f" By {message.by.kind} {message.by.name}." if message.by else ""
@@ -400,6 +409,7 @@ class Bridge:
                 pass
 
     def _welcome(self, hello: GuardHello) -> None:
+        self._heard_time(hello.now)
         if hello.release != __version__:
             raise WrongRobot(
                 f"The robot runs version {hello.release} and this bridge is version {__version__}. "
@@ -415,6 +425,8 @@ class Bridge:
 
     async def _ask(self, command: Command) -> Result:
         try:
+            if self._guard is None:
+                raise Refusal("guard_silent")
             return await self._guard.ask(command)
         except Refusal as refusal:
             return Result(t="result", now=0.0, ok=False, error=refusal.code)
