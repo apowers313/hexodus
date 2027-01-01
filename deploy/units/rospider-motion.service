@@ -15,6 +15,7 @@ Restart=always
 RestartSec=1
 # Fed once a second by the loop that plans, so a gait that hangs is started again. In 58 minutes recorded on the robot,
 # 7 of them moving, at most 3 plans in a row were late: 0.1 s. A hundred times that is no busy computer any more.
+# Beside three busy programs on one core, and behind all of them, it was never silent for more than 1.3 s (on a PC).
 WatchdogSec=10
 
 RootDirectory=/run/rospider/release
