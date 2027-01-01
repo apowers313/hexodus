@@ -8,4 +8,5 @@ exec env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 TERM=dumb
   unshare --map-root-user --mount --pid --fork --kill-child sh -c '
     mkdir -p "$INSIDE/src"
     mount --rbind /proc "$INSIDE/proc" && mount --rbind /dev "$INSIDE/dev" && mount --rbind "$PROJECT" "$INSIDE/src" &&
+    mount -t tmpfs tmpfs "$INSIDE/dev/shm" && # its own: a killed ROS program leaves its shared memory behind
     exec chroot "$INSIDE" "$@"' sh "$@"
