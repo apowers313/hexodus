@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import type { MediaFile, MediaList } from '../contract/http.ts';
 import { api } from '../robot/api.ts';
-import { coverUrl, fileName, fileUrl, lengthText, megabytes, whenText } from '../robot/media.ts';
+import { coverUrl, fileName, fileUrl, lengthText, whenText } from '../robot/media.ts';
+import { bytes } from '../robot/meters.ts';
 import { useApp } from '../ui/app.ts';
 import { said, useAsked } from '../ui/asked.ts';
 import { Button, Seg } from '../ui/buttons.tsx';
@@ -69,7 +70,7 @@ export function Media({ name }: { name: string }) {
     <div className="media">
       {list && (
         <span className="storage">
-          <small>Storage</small> {megabytes(list.room)} free
+          <small>Storage</small> {bytes(list.room)} free
         </span>
       )}
       {wrong && (
@@ -144,7 +145,7 @@ export function Media({ name }: { name: string }) {
                         <th scope="row"><button type="button">{kindText(f)}</button></th>
                         <td>{whenText(f.time)}</td>
                         <td className="n">{f.name === now ? 'Recording...' : f.seconds === undefined ? '-' : lengthText(f.seconds)}</td>
-                        <td className="n">{f.name === now ? '-' : megabytes(f.bytes)}</td>
+                        <td className="n">{f.name === now ? '-' : bytes(f.bytes)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -184,7 +185,7 @@ function Chosen({ file, recording, remove }: One) {
           ['Kind', kindText(file)],
           ['Taken', whenText(file.time)],
           ...(file.seconds === undefined || recording ? [] : [['Length', lengthText(file.seconds)] as const]),
-          ...(recording ? [] : [['Size', megabytes(file.bytes)] as const]),
+          ...(recording ? [] : [['Size', bytes(file.bytes)] as const]),
           ['File', file.name],
         ]}
       />

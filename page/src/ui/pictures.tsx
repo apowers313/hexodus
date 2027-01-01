@@ -6,7 +6,7 @@ import { landing } from '../robot/hand.ts';
 import { measured } from '../robot/moves.ts';
 import { depthAt, type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
 import { inward, place, type Shape, type Turn, type Vec } from '../robot/shape.ts';
-import { placesOf, type Way } from '../robot/way.ts';
+import { LOOK, placesOf, type Way } from '../robot/way.ts';
 import { blind, whyNothing } from '../robot/words.ts';
 import { type App, useApp } from './app.ts';
 import { Sign } from './signs.tsx';
@@ -16,12 +16,12 @@ import './pictures.css';
 export type Health = 'live' | 'paused' | 'none' | 'starting';
 /** `every`: milliseconds between two items, where they are asked for less than ten times a second. */
 export function healthOf(reading: Reading, blinded: boolean, every = 0): Health {
-  if (blinded) return 'none';
+  if (blinded) return reading.item ? 'paused' : 'none'; // what was seen last stays, with its age
   if (reading.age === undefined) return reading.error && reading.error !== 'no_data' ? 'none' : 'starting';
   return reading.age > 10 ? 'none' : reading.age > 1 + every / 1000 ? 'paused' : 'live';
 }
-export function Why({ reading }: { reading: Reading }) {
-  const why = whyNothing(reading.error);
+export function Why({ reading, of = 'Sensor' }: { reading: Reading; of: string | undefined }) {
+  const why = whyNothing(reading.error, of);
   return why ? <p>{why}</p> : null;
 }
 export const seconds = (reading: Reading) => Math.round(reading.age ?? 0);
@@ -34,6 +34,7 @@ export const scannerOf = (info: RobotInfo) => info.sensors.find((s) => s.kinds.i
 // ---------------------------------------------------------------- where a walk leads
 
 export const front = (info: RobotInfo) => Math.max(0, ...info.outline.map(([x]) => x));
+const FAR_WAY = 1.5; // meters
 const LANE = 0.13; // meters from the middle of the way to each of its lines
 
 /** Where the camera sees a point of the body's axes, as a path has it; nothing for one that is nearer than `near`. */
@@ -85,8 +86,11 @@ function FloorWay({
   const floor = Math.min(...[...places.values()].map((p) => p.at[2]));
   const pixel = (right: number, ahead: number) => seenAt(eye, lens, [ahead, -right, floor], 0.12);
   const nose = front(info);
+  // The camera sees no floor before the robot's feet: a walk without an end is drawn on, as far as this or half round.
+  const seen: Way =
+    way[3] < LOOK ? way : [way[0], way[1], way[2], Math.min(FAR_WAY / way[0], Math.PI / Math.abs(way[2]))];
   const side = (s: number) =>
-    placesOf(way).flatMap(([x, y, a]) =>
+    placesOf(seen).flatMap(([x, y, a]) =>
       pixel(s * LANE * Math.cos(a) - y - nose * Math.sin(a), x + nose * Math.cos(a) + s * LANE * Math.sin(a)),
     );
   const left = side(-1);
@@ -190,7 +194,7 @@ export function CameraPicture({
           </p>
           {(health === 'paused' || health === 'none') && !blind(view) && (
             <>
-              <Why reading={reading} />
+              <Why reading={reading} of={camera?.title} />
               <p>
                 <Sign name="spin" /> Retrying...
               </p>
@@ -217,7 +221,7 @@ export function DepthPicture({
   at: [number, number];
   setAt: (at: [number, number]) => void;
 }) {
-  const { view } = useApp();
+  const { info, view } = useApp();
   const canvas = useRef<HTMLCanvasElement>(null);
   const health = healthOf(reading, blind(view), every);
   const item = reading.item;
@@ -248,7 +252,7 @@ export function DepthPicture({
       <div className="cam gone">
         <div className="notlive">
           <p>{health === 'starting' ? 'Starting depth...' : 'No depth data'}</p>
-          {health === 'none' && !blind(view) && <Why reading={reading} />}
+          {health === 'none' && !blind(view) && <Why reading={reading} of={cameraOf(info)?.title} />}
         </div>
       </div>
     );

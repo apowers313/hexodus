@@ -113,13 +113,14 @@
   padding-left: 8px;
 }
 .grid.arm :is(thead, tbody) tr > :first-child {
-  width: 68px;
+  width: 58px;
   white-space: normal;
   line-height: 1.15;
 }
 .grid.arm thead .n {
-  padding-inline: 2px;
+  padding-inline: 1px;
   overflow-wrap: anywhere;
+  letter-spacing: -0.02em;
 }
 .grid tbody td {
   height: var(--row);

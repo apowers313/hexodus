@@ -36,7 +36,7 @@ export function Lidar() {
             list={[
               ['Nearest', live(near?.text ?? 'None')],
               ['Direction', live(near && upper(near.way))],
-              ['Scan rate', live(`${reading.rate.toFixed(1)} Hz`)],
+              ['Scan rate', live(reading.rate ? `${reading.rate.toFixed(1)} Hz` : undefined)],
             ]}
           />
         </div>

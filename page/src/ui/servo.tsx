@@ -7,7 +7,7 @@ import { MotorsOffButton } from './banner.tsx';
 import { Mark } from './buttons.tsx';
 import { Act } from './groups.tsx';
 import { Facts } from './table.tsx';
-import { TempLine, temps } from './temp.tsx';
+import { LIMITS, TempLine, temps } from './temp.tsx';
 import { aged, HEALTH_PERIOD, heatText, limbOf, NONE } from './values.tsx';
 
 /** "Left front knee" on the row "Left front" is "Knee". */
@@ -88,8 +88,8 @@ export function ServoDetail({ joint, i, lost, more }: { joint: JointInfo; i: num
             ...(heat
               ? ([
                   ['Temperature', temps(heatText(app, i), heat[1])],
-                  [joint.direct ? 'Arm stops at' : 'Walking stops at', temps(`${heat[0]} C`, heat[1])],
-                  [joint.direct ? 'Max' : 'Lies down at', temps(`${heat[1]} C`, heat[1])],
+                  [LIMITS[0], temps(`${heat[0]} C`, heat[1])],
+                  [LIMITS[1], temps(`${heat[1]} C`, heat[1])],
                 ] as const)
               : []),
             ['Voltage', dead || typeof volts !== 'number' ? NONE : aged(`${volts.toFixed(1)} V`, state.now - (state.health_taken[i] ?? 0), HEALTH_PERIOD)],

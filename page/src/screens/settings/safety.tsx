@@ -4,7 +4,7 @@ import { deg, numbered } from '../../robot/words.ts';
 import { useApp } from '../../ui/app.ts';
 import { Box } from '../../ui/form.tsx';
 import { Facts, Table } from '../../ui/table.tsx';
-import { Temp, TempScale } from '../../ui/temp.tsx';
+import { LIMITS, Temp, TempScale } from '../../ui/temp.tsx';
 import { AboutStop } from '../sign-in.tsx';
 
 /** A hot servo counts as cool again this much below its highest temperature (ARCHITECTURE.md, 10.1). */
@@ -50,11 +50,11 @@ export function Safety() {
   const rows: (Rule | string | false | undefined)[] = [
     battery && 'Battery',
     battery?.warning !== undefined && { when: 'Battery charge', limit: `Below ${battery.warning}%`, does: 'Warns' },
-    battery && { when: 'Battery voltage', limit: `Below ${battery.refuse_walk.toFixed(1)} V`, does: 'No walking' },
+    battery && { when: 'Battery voltage', limit: `Below ${battery.refuse_walk.toFixed(1)} V`, does: LIMITS[0] },
     battery && { when: 'Battery voltage ', limit: `Below ${battery.lie_down.toFixed(1)} V`, does: 'Lies down' },
     servos.length > 0 && 'Servo temperature',
     ...servos.flatMap(({ of, limits: [first, most], legs }) => [
-      { when: of, limit: <Temp heat={first} limit={most} />, does: 'No walking' },
+      { when: of, limit: <Temp heat={first} limit={most} />, does: LIMITS[0] },
       {
         when: `${of} `,
         limit: <Temp heat={most} limit={most} />,
@@ -90,7 +90,7 @@ export function Safety() {
         />
         <div className="scales">
           {scales(servos).map(([of, limits]) => (
-            <TempScale key={of} of={of} limits={limits} names={['No walking', 'Max']} />
+            <TempScale key={of} of={of} limits={limits} />
           ))}
         </div>
       </Box>

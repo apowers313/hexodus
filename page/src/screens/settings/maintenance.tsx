@@ -4,11 +4,12 @@ import type { CheckItem, CheckReport } from '../../contract/http.ts';
 import type { State } from '../../contract/live.out.ts';
 import { api, Refused } from '../../robot/api.ts';
 import { count, isDown, lost, tiltOf } from '../../robot/words.ts';
+import { whenText } from '../../robot/media.ts';
 import { useApp } from '../../ui/app.ts';
 import { said, useAsked } from '../../ui/asked.ts';
 import { Button, Open } from '../../ui/buttons.tsx';
 import { Box, Mistake } from '../../ui/form.tsx';
-import { FarEnd, Result, Table, timeText } from '../../ui/table.tsx';
+import { FarEnd, Result, Table } from '../../ui/table.tsx';
 import { temps } from '../../ui/temp.tsx';
 import { CheckServos } from './check-servos.tsx';
 
@@ -63,7 +64,7 @@ function SystemCheck() {
             <>
               <Result word={worst} /> <b>{problemsText(bad)}</b>{' '}
               <span className="soft">
-                Checked {timeText(report.time ? Date.parse(report.time) : history.timeOf(report.now))}
+                Checked {whenText(report.time ?? history.timeOf(report.now))}
               </span>
             </>
           ) : (
@@ -87,7 +88,6 @@ function SystemCheck() {
             { head: 'Result', of: (i) => <Result word={wordOf(i)} /> },
             {
               head: 'Value',
-              number: true,
               of: (i) => {
                 const link = i.ok === false && to(i);
                 if (!valueOf(i)) return undefined;

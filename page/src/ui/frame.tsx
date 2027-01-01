@@ -109,12 +109,21 @@ function PopOver({ pop, close }: { pop: Pop; close: () => void }) {
   // every time: the line may have come or gone, and nothing lies over it
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el || menu) return;
+    if (!el) return;
+    // an upright phone has a second STOP, and nothing lies over that either
+    // (in a window enlarged four times Home scrolls and carries it along: there is no room to keep clear of it)
+    const top = document.querySelector('.stop2')?.getBoundingClientRect().top;
+    const stop = top !== undefined && top > 240 && top < innerHeight ? top : undefined;
+    if (menu) {
+      el.style.height = stop === undefined ? '' : `${stop - 4 - el.getBoundingClientRect().top}px`;
+      return;
+    }
     const under = [...document.querySelectorAll('.bar, .msg')].at(-1)?.getBoundingClientRect().bottom ?? 48;
     const r = near?.getBoundingClientRect();
     // inside the padding of the body, which keeps clear of the notch and the home bar
     const edge = getComputedStyle(document.body);
-    const [left, right, foot] = [edge.paddingLeft, edge.paddingRight, edge.paddingBottom].map((v) => 8 + parseFloat(v)) as [number, number, number]; // prettier-ignore
+    const [left, right, home] = [edge.paddingLeft, edge.paddingRight, edge.paddingBottom].map((v) => 8 + parseFloat(v)) as [number, number, number]; // prettier-ignore
+    const foot = stop === undefined ? home : innerHeight - stop + 4;
     el.style.maxHeight = `${innerHeight - under - 4 - foot}px`;
     const [w, h] = [el.offsetWidth, el.offsetHeight];
     const x = r ? Math.min(r.left, innerWidth - w - right) : (innerWidth - w) / 2;
@@ -169,7 +178,7 @@ function Announcements() {
   const [key, text] = failed
     ? ['failed', 'Robot may still be moving. If it moves, turn off its power switch. The robot will drop.']
     : link
-      ? ['lost', 'Connection lost']
+      ? ['lost', view.full || 'Connection lost']
       : stop
         ? [stop.title, stop.title]
         : warning

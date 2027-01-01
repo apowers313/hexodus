@@ -124,7 +124,7 @@ test('chooses a chime, turns one off, and hears it here and on the robot', async
   await expect(choice.locator('option')).toHaveCount(3); // what is too long for the time before it moves is not offered
   await move.getByRole('button', { name: 'Play here' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(['0.40']);
-  await choice.selectOption({ label: 'A program is about to move the robot, 2' });
+  await choice.selectOption({ label: 'Rising, 3 notes (2)' });
   await expect.poll(() => server.chimes['about_to_move']).toBe('C7:0.09 -:0.03 C7:0.09 -:0.03 E7:0.18');
   await move.getByRole('button', { name: 'Play on robot' }).click();
   await expect.poll(() => server.tried).toEqual(['C7:0.09 -:0.03 C7:0.09 -:0.03 E7:0.18']);
@@ -282,7 +282,7 @@ test('the assistant asks, and is allowed for ten minutes', async ({ page, open, 
   await expect(page.getByText('To look around the table.')).toBeVisible();
   await expect(page.locator('#panel')).toContainText('With nobody in control, the robot lies down in');
   await page.waitForTimeout(600); // what opens under the mouse is dead for half a second
-  await page.getByRole('button', { name: 'Allow for 10 minutes' }).click();
+  await page.getByRole('button', { name: 'Allow for 10 min' }).click();
   await expect.poll(() => robot.permission?.client).toBe(assistant.id);
 });
 test('six groups are six tabs; what cannot be done now is dimmed and says why', async ({ page, open }) => {

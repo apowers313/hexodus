@@ -103,8 +103,8 @@ it('names the servo that stopped the robot by its number', async () => {
     const stop = view.state?.last_stop && { ...view.state.last_stop, reason, part: 'lm_hip' };
     return stopInfo({ ...view, state: view.state && { ...view.state, last_stop: stop } }, line.robot.info, [])?.body;
   };
-  expect(said('joint_silent')).toBe('Standing with motors on. Check the cable of servo 11.');
-  expect(said('own_body')).toBe('Standing with motors on. Fold the arm, then continue.');
+  expect(said('joint_silent')).toBe('The motors hold the robot in place. Check the cable of servo 11.');
+  expect(said('own_body')).toBe('The motors hold the robot in place. Fold the arm, then continue.');
   expect(said('joint_blocked')).toContain('Something may be pressing against servo 11.');
 });
 it('says every situation of the fake robot in plain sentences', async () => {
@@ -176,7 +176,7 @@ it('says Motors off only when they are off: not of a robot that was halted while
   await pass(1000);
   const { info } = line.robot;
   expect(line.live.view.state).toMatchObject({ status: 'stopped', posture: 'lying', force: 'holding' });
-  expect(stopInfo(line.live.view, info, [])?.body).toBe('Motors on.');
+  expect(stopInfo(line.live.view, info, [])?.body).toBe('The motors hold the robot in place.');
   void line.live.clearStop(false);
   await pass(300);
   expect(stateWords(line.live.view)[1]).toBe('Motors on');
@@ -196,7 +196,7 @@ it('says of a hot servo what the robot does at that moment, and what a person ca
   robot.limpNow();
   await pass(300);
   expect(more()?.more).toBe('The robot lay down to protect it.');
-  expect(more()?.facts.map(([name]) => name)).toEqual(['Servo', 'Temperature', 'Limit', 'Likely causes']);
+  expect(more()?.facts.map(([name]) => name)).toEqual(['Servo number', 'Temperature', 'Limit', 'Likely causes']);
 });
 it('tells a robot that lies to be charged, not to lie down', async () => {
   for (const volts of [10.4, 9.9]) {

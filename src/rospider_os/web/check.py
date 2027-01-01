@@ -71,7 +71,7 @@ def guard_items(state: State, robot: RobotFile, joined: Joined) -> Iterator[Chec
             yield _not_checked("joints", "Servos", "Unknown without servo power.")
         else:
             text = f"Not responding: {', '.join(silent)}." if silent else None
-            yield _item("joints", "Servos", text, f"All {len(titles)} respond.", "Check the cables of these servos.")
+            yield _item("joints", "Servos", text, f"{len(titles)} of {len(titles)}.", "Check the cables of these servos.")
         yield _item("tilt", "IMU", WARNINGS["no_tilt"] if "no_tilt" in codes else None, "Sends data.", _CABLE)
     missing = "motion_missing" in codes
     yield _item("motion", "Walking program", WARNINGS["motion_missing"] if missing else None, "Runs.", _GUARD_FIX)
@@ -167,7 +167,7 @@ def _release(made: float) -> CheckItem:
         return _not_checked("release", "Release", "Age unknown: the robot's clock is not set.")
     days = int((time.time() - made) / 86400)
     text = "It is older than 6 months." if days > OLD_RELEASE_DAYS else None
-    return _item("release", "Release", text, "Younger than 6 months.", "Check for updates.")
+    return _item("release", "Release", text, f"{days} days old.", "Check for updates.")
 
 
 def _host() -> CheckItem:
@@ -198,7 +198,7 @@ async def _sensor(sensors: Sensors, sensor: Sensor) -> CheckItem:
             return _not_checked(name, sensor.title, text)
         return _item(name, sensor.title, text, "", "Check its cable, then restart the robot's programs.")
     age = max(0.0, clock.now() - answer.item.taken)
-    return _item(name, sensor.title, None, f"Sends. The last item is {age:.1f} s old.")
+    return _item(name, sensor.title, None, f"{age:.1f} s old.")
 
 
 async def check(

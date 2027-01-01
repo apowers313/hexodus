@@ -27,7 +27,7 @@ test('"Clear stop" and "Details" are on every screen, also after going there and
     await page.goto(server.url + path);
     await expect(clear(page), path).toBeVisible();
     await details(page).click();
-    await expect(page.locator('.panel'), path).toContainText('Standing with motors on.');
+    await expect(page.locator('.panel'), path).toContainText('The motors hold the robot in place.');
     await expect(clear(page), path).toHaveCount(1);
   }
   await clear(page).click();
@@ -43,10 +43,19 @@ for (const [width, height] of [
     await open('/', 'standing');
     await keepStanding(page);
     const stop = await middle(page, 'Stop');
+    // pressed by the page itself in the moment in which it appears: certainly in its first second
+    await page.evaluate(() => {
+      const watch = new MutationObserver(() => {
+        const button = document.querySelector<HTMLElement>('.msg .act');
+        if (!button) return;
+        watch.disconnect();
+        button.click();
+        document.body.dataset['hurried'] = 'yes';
+      });
+      watch.observe(document.body, { subtree: true, childList: true });
+    });
     await page.mouse.click(...stop);
-    await expect(clear(page)).toBeVisible();
-    // the button begins to count when it appears: pressed at once, it is certainly in its first second
-    await clear(page).evaluate((el: HTMLButtonElement) => el.classList.contains('rests') && el.click());
+    await expect(page.locator('body')).toHaveAttribute('data-hurried', 'yes');
     await page.mouse.click(stop[0], 48 + 16); // just under STOP
     await page.waitForTimeout(300);
     expect(server.robot.status).toBe('stopped');
@@ -88,7 +97,7 @@ test('a stop that cannot be cleared says what to do first, and so does a press o
 });
 test('a stop made while this page or another window drives is cleared from either', async ({ page, open, server }) => {
   await open('/', 'other');
-  await expect(page.locator('.next')).toContainText('Laptop is driving');
+  await expect(page.locator('.next')).toContainText('Laptop is in control.');
   server.robot.latch({ kind: 'page', name: 'Laptop' }, 'stop_button');
   await clearable(page);
   await clear(page).click();

@@ -10,7 +10,7 @@ import {
 import { angle, poseNow, poseTitle } from '../robot/moves.ts';
 import type { Session } from '../robot/session.ts';
 import { limited, LOOK, speedNow, type Way } from '../robot/way.ts';
-import { deg, isDown, jointTitle, other } from '../robot/words.ts';
+import { deg, isDown, jointTitle, noWalking, other } from '../robot/words.ts';
 import { ready, slow } from './app.ts';
 
 export type Speed = 'Slow' | 'Normal' | 'Fast';
@@ -347,7 +347,9 @@ export class Controls {
     if (slow(view)) return slow(view);
     if (id === 'grip-open' && isDown(state) && state.cannot.gripper === undefined) return '';
     if (!ready({ view, state }, isWalk(id) ? 'walk' : isBody(id) ? 'pose' : 'joints'))
-      return isDown(state) ? 'Stand up first' : 'The robot is busy. Try again in a moment.';
+      return isDown(state)
+        ? 'Stand up first'
+        : (isWalk(id) && noWalking(state, this.info)) || 'The robot is busy. Try again in a moment.';
     // before the page knows where feet and floor are it cannot keep the hand off them
     if (!this.around && (isBody(id) || (this.hand && !id.startsWith('grip') && !this.isGrip(id))) && !isWalk(id))
       return FIRST;

@@ -24,7 +24,7 @@ test('a robot that was halted while it stood up is not said to have its motors o
   await expect.poll(() => robot.playing).toBe('stand');
   await page.locator('#stop').click();
   await page.getByRole('button', { name: 'Details' }).click();
-  await expect(page.locator('.panel')).toContainText('Motors on.');
+  await expect(page.locator('.panel')).toContainText('The motors hold the robot in place.');
   await expect(page.getByRole('button', { name: 'Turn off motors...' })).toBeVisible();
   await page.locator('.msg').getByRole('button', { name: 'Clear stop' }).click();
   await expect(page.locator('.bar .st strong')).toHaveText('Motors on');
@@ -38,8 +38,8 @@ test('the robot stops for a blocked joint: what to do is in sight, on every page
   await keepStanding(page);
   server.robot.latch({ kind: 'guard', name: 'guard' }, 'joint_blocked', 'lf_upper');
   const panel = page.locator('.panel');
-  await expect(panel).toContainText('Standing with motors on. Something may be pressing against servo');
-  for (const name of ['View leg', 'Turn off motors...'])
+  await expect(panel).toContainText('The motors hold the robot in place. Something may be pressing against servo');
+  for (const name of ['View servo', 'Turn off motors...'])
     await expect(panel.getByRole('button', { name })).toBeVisible();
   await posture(page).click({ trial: true }); // in the rows, and the panel leaves it free
   await expect(page.locator('.sr[role=alert]')).toHaveText('Stopped: left front upper leg is blocked');
@@ -52,7 +52,7 @@ test('the reason stays while the robot lies down to protect itself, and after ST
   await expect(page.locator('.msg')).toContainText(/^Right front knee overheated, \d+ C/);
   await page.locator('#stop').click();
   await page.getByRole('button', { name: 'Details' }).click();
-  await expect(page.locator('.panel')).toContainText('otors on.');
+  await expect(page.locator('.panel')).toContainText('The motors hold the robot in place.');
   await expect(page.locator('.panel')).toContainText('Right front knee overheated. Let the robot lie down.');
 });
 test('a silent lidar and camera stay a fault on every screen until they send again', async ({ page, open, server }) => {

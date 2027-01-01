@@ -190,6 +190,7 @@ test.describe('two fingers', () => {
     await finger.down(1, [x, y]);
     await finger.move(1, [x, y - 60]);
     await expect.poll(() => walks(wishes.at(-1))).toBe(true);
+    await page.waitForTimeout(300); // the last step of the finger is ordered, too
     const ahead = wishes.at(-1)?.velocity;
     await finger.down(2, [x - 60, y + 40]);
     await finger.move(2, [x - 90, y + 40]);

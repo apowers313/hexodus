@@ -8,7 +8,7 @@ import { useControls } from '../ui/groups.tsx';
 import { heatsOf, Legend } from '../ui/heat.tsx';
 import { ServosModelBox } from '../ui/model-box.tsx';
 import { angleOf, levelOf, ServoDetail, short } from '../ui/servo.tsx';
-import { TempCell, temps } from '../ui/temp.tsx';
+import { LIMITS, TempCell, temps } from '../ui/temp.tsx';
 import { heatText, limbOf, servosOf, warmest } from '../ui/values.tsx';
 import { useMeters } from './computer.tsx';
 import './servos.css';
@@ -174,7 +174,7 @@ export function Servos({ joint: wanted }: { joint: string }) {
                   </tr>
                   {show === 'Temperature' && (
                     <tr className="stops">
-                      <th scope="row">Stops at</th>
+                      <th scope="row">{LIMITS[0]}</th>
                       {arm.map(({ joint }) => <td className="n" key={joint.name}>{joint.temperature?.[0] ?? '-'}</td>)}
                     </tr>
                   )}

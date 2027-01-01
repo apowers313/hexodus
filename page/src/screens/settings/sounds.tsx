@@ -6,7 +6,7 @@ import { useApp } from '../../ui/app.ts';
 import { said, useAsked } from '../../ui/asked.ts';
 import { Button, Switch } from '../../ui/buttons.tsx';
 import { Box, Mistake } from '../../ui/form.tsx';
-import { wave } from '../../ui/wave.ts';
+import { chimeNames, wave } from '../../ui/wave.ts';
 import './sounds.css';
 
 const OFF = 'off';
@@ -56,7 +56,10 @@ function Situation({ row, chimes, saved }: { row: ChimeRow; chimes: Chimes; save
   const [own, setOwn] = useState<string>(); // the text in the field, while it is not stored
   const [checked, setChecked] = useState<Chime>();
   const [before, setBefore] = useState(original); // what the switch brings back
-  const fitting = chimes.library.filter(({ chime }) => chime.seconds <= row.longest);
+  const names = chimeNames(chimes.library.map(({ chime }) => chime.notes));
+  const fitting = chimes.library
+    .map(({ chime }, i) => ({ chime, title: names[i] }))
+    .filter(({ chime }) => chime.seconds <= row.longest);
   const known = fitting.some(({ chime }) => chime.chime === now.chime);
   const writes = on && (own !== undefined || !known);
   const text = own ?? now.chime;

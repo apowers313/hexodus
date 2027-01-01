@@ -1,7 +1,7 @@
 /* every control in view; on a narrow screen each sound is three lines */
 .snd {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px 10rem auto 4.25rem;
+  grid-template-columns: minmax(6rem, 1fr) 44px 10rem auto 4.25rem;
   align-items: center;
   gap: 4px 8px;
   min-height: var(--row);
@@ -17,12 +17,12 @@
 }
 /* as wide as the two buttons under it, which the head does not know */
 .snd.head > :last-child {
-  width: 14.5rem;
+  width: 12.5rem;
 }
 .snd .play {
   display: flex;
   gap: 4px;
-  min-width: 14.5rem;
+  min-width: 12.5rem;
 }
 .snd .b {
   padding: 2px 8px;

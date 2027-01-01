@@ -103,10 +103,12 @@ export function Home() {
   const [opened, setTray] = useState<'' | 'body' | 'arm'>('');
   const [camera, scanner] = [cameraOf(info), scannerOf(info)];
   const video = useFeed(camera?.name, { color: 'jpeg' }, pictureEvery(view));
-  const go = ready(app);
+  // one of them may be barred alone: a warm servo ends walking, and the body and the arm go on
+  const can = { walk: ready(app), body: ready(app, 'pose'), arm: ready(app, 'joints') };
+  const go = can.walk || can.body || can.arm;
   const wide = layout === 'wide';
   const tall = layout === 'upright';
-  const tray = go && !wide && !(beside && opened === 'body') ? opened : '';
+  const tray = opened && can[opened] && !wide && !(beside && opened === 'body') ? opened : '';
   // the arm sets out for the floor: its group lies where the floor is seen, so it gives way to the small joysticks
   const [went, setWent] = useState('');
   if (went !== going) {
@@ -136,7 +138,7 @@ export function Home() {
   const [pointed, setPointed] = useState('');
   // the speed is what the robot says that it walks, and until it has said it, what was ordered
   const [mine, speed] = [view.motion?.way, speedNow(state)];
-  const pointing = !view.motion && go && isWalk(pointed);
+  const pointing = !view.motion && can.walk && isWalk(pointed);
   const way: Way | undefined = mine
     ? [speed?.[0] ?? mine[0], speed?.[1] ?? mine[1], speed?.[2] ?? mine[2], mine[3]]
     : pointing ? wayOf(info, pointed, steps) : other(view) ? wayOfOther(state) : undefined; // prettier-ignore
@@ -165,6 +167,11 @@ export function Home() {
     const under = said && !tall ? said.offsetHeight + 6 : 0;
     const root = document.documentElement.style;
     const picture = Math.min(sight.height, sight.width / 1.6);
+    // what the picture has to say while it is not live stands in what is free of it
+    const cam = box.current?.querySelector('.cam')?.getBoundingClientRect();
+    const rows = el.parentElement?.getBoundingClientRect().top ?? 0;
+    root.setProperty('--free-top', `${Math.max(0, sight.top - (cam?.top ?? 0))}px`);
+    root.setProperty('--free-foot', `${Math.max(0, (cam?.bottom ?? 0) - (el.offsetHeight ? el.getBoundingClientRect().top : rows))}px`);
     root.setProperty('--note-top', `${sight.top - robot.top + (tall ? Math.max(sight.height - picture + 8, low) : top + under)}px`);
     root.setProperty('--note-left', `${left}px`);
     root.setProperty('--note-width', `${width}px`);
@@ -202,11 +209,11 @@ export function Home() {
   const opener = (name: 'body' | 'arm', text: string) => (
     <button
       type="button"
-      className={`b opener ${go ? '' : 'off'}`}
+      className={`b opener ${can[name] ? '' : 'off'}`}
       aria-expanded={tray === name}
-      aria-disabled={!go || undefined}
+      aria-disabled={!can[name] || undefined}
       onClick={() => {
-        if (go) setTray(tray === name ? '' : name);
+        if (can[name]) setTray(tray === name ? '' : name);
         else live.note(controls.whyNotHere(name === 'arm' ? 'arm-up' : 'body-up', '/'));
       }}
     >
@@ -266,7 +273,7 @@ export function Home() {
           </div>
           {!(swaps && tray) && (
             <div className="rows">
-              <div className="foot" ref={foot}><NextStep /></div>
+              <div className="foot" ref={foot}>{!tray && <NextStep />}</div>
               <div>
                 {info.actions.includes('stand') && <Posture />}
                 {walks && <SpeedSlider />}

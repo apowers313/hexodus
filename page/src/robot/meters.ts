@@ -151,4 +151,4 @@ export const networks = (m: Meters) =>
     facts: told([['Sent', `${bytes(n.sent)}/s`], ['Received', `${bytes(n.received)}/s`], ['Disconnects', String(n.again)]]),
   })); // prettier-ignore
 export const storage = ({ storage: card }: Meters) =>
-  card && { text: `${bytes(card[1] - card[0])} of ${bytes(card[1])}`, share: 1 - card[0] / Math.max(1, card[1]), full: card[0] < RECORDS }; // prettier-ignore
+  card && { text: `${bytes(card[1] - card[0])} of ${bytes(card[1])}`.replace(/ (\w+) of (.* \1)$/, ' of $2'), share: 1 - card[0] / Math.max(1, card[1]), full: card[0] < RECORDS }; // prettier-ignore

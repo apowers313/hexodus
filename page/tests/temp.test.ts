@@ -1,5 +1,5 @@
 // The colors themselves are tried in heat.test.ts; here what the tables and texts make of them.
-import { createElement } from 'react';
+import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
@@ -42,16 +42,18 @@ it('gives one servo one color, in the drawings, the tables and the robot in 3D',
 }); // prettier-ignore
 it('names the marks of its scale, each where it is', () => {
   const scale = (limits: [number, number]) => renderToStaticMarkup(createElement(TempScale, { of: 'Legs', limits }));
-  expect(scale([70, 80])).toContain('75%) minmax(max-content, 1fr)"><span>Stops 70</span><span>Max 80 C</span>');
-  expect(scale([98, 102])).toContain('<span>Stops 98</span><span>Max 102 C</span>'); // too close for that: side by side
+  expect(scale([70, 80])).toContain(
+    '75%) minmax(max-content, 1fr)"><span>Walking stops 70</span><span>Max 80 C</span>',
+  );
+  expect(scale([98, 102])).toContain('<span>Walking stops 98</span><span>Max 102 C</span>'); // too close for that: side by side
 });
 it('finds every temperature in a sentence, and nothing else', () => {
   const found = (text: string) => {
-    const parts = temps(text, 65) as (string | { type: unknown; props: { heat: number; limit: number } })[];
+    const { children: parts } = (temps(text, 65) as ReactElement<{ children: unknown }>).props as { children: (string | { type: unknown; props: { heat: number; limit: number } })[] };
     return parts.flatMap((p) => (typeof p === 'object' && p.type === Temp ? [[p.props.heat, p.props.limit]] : []));
   };
   expect(found('Elbow is warm (61 C). Let it cool.')).toEqual([[61, 65]]);
   expect(found('cpu 61 C, gpu 58 C')).toEqual([[61, 65], [58, 65]]);
   expect(found('-4 C at the start, 1.5 GB, 3 Cores, 12 V, within 10 degrees')).toEqual([[-4, 65]]);
-  expect(temps('Standing')).toEqual(['Standing']);
+  expect((temps('Standing') as ReactElement<{ children: unknown }>).props.children).toEqual(['Standing']);
 }); // prettier-ignore

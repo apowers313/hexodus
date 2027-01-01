@@ -48,7 +48,7 @@ body:has(.home) {
 /* a picture that is not live says so above the next step, and nothing lies over the picture itself */
 .home .cam .notlive {
   place-content: center;
-  padding: 0 25%;
+  padding: var(--free-top, 0) 25% var(--free-foot, 0);
 }
 .home .dash {
   position: relative;
@@ -108,8 +108,8 @@ body:has(.home) {
 .home .bare .next {
   padding: 0 8px;
 }
-.bare .says:has(+ .two),
-.gone .next:has(.again),
+.bare .next:not(.must) .says:has(+ .two),
+.gone .next:not(.must):has(.again),
 .tight .again,
 .tight .two:not(:has(> :not(.again))) {
   display: none;

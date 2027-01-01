@@ -30,7 +30,7 @@ export function SensorScreen({ name }: { name: string }) {
                     r.values.map((v) => (Number.isInteger(v) ? String(v) : v.toFixed(3))).join(', '),
                   ] as const,
               ),
-              ['Rate', `${Math.round(reading.rate)} Hz`],
+              ['Rate', reading.rate ? `${Math.round(reading.rate)} Hz` : undefined],
             ]}
           />
         ) : (

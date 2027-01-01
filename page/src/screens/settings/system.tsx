@@ -3,12 +3,13 @@ import { type SubmitEvent, useState } from 'react';
 import type { Origin, UpdateStatus, WifiList } from '../../contract/http.ts';
 import { api, Refused } from '../../robot/api.ts';
 import { sentence } from '../../robot/words.ts';
+import { whenText } from '../../robot/media.ts';
 import { useApp } from '../../ui/app.ts';
 import { said, useAsked } from '../../ui/asked.ts';
 import { Button } from '../../ui/buttons.tsx';
 import { Box, Mistake } from '../../ui/form.tsx';
-import { Facts, FarEnd, timeText } from '../../ui/table.tsx';
-import { listed, NOTHING, type Wanted, wifiMistake, WifiChoice } from '../wifi.tsx';
+import { Facts, FarEnd } from '../../ui/table.tsx';
+import { joinFailed, listed, NOTHING, type Wanted, wifiMistake, WifiChoice } from '../wifi.tsx';
 import { RestartButton, whyNotNow } from './restart.tsx';
 
 export const SystemGroup = () => (
@@ -90,7 +91,7 @@ function Software() {
           ['Available', newest ? newest.version : check?.ok ? 'Up to date' : undefined],
           ...(newest ? [['Update from', from(newest.origin)] as const] : []),
           // where the system on the card is from: its row belongs here
-          ...(check?.time ? [['Last checked', timeText(Date.parse(check.time))] as const] : []),
+          ...(check?.time ? [['Last checked', whenText(check.time)] as const] : []),
         ]}
       />
       {looked && check && !check.ok && <Mistake>{sentence(check)}</Mistake>}
@@ -152,7 +153,7 @@ function Wifi() {
       setWrong(
         error instanceof Refused && error.code === 'no_answer'
           ? 'The robot is not responding here any more. If its display shows a new address, open that.'
-          : said(error),
+          : joinFailed(error, said(error)),
       );
     }
     setBusy(false);

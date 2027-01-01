@@ -1,6 +1,7 @@
 // Pages without the frame's navigation: signing in, and what Stop is before the first use.
 import { type SubmitEvent, useState } from 'react';
 import { api, Refused } from '../robot/api.ts';
+import { powerSwitch } from '../robot/words.ts';
 import { useApp } from '../ui/app.ts';
 import { Where } from '../ui/map.tsx';
 import { Button } from '../ui/buttons.tsx';
@@ -77,14 +78,12 @@ export function AboutStop() {
           <b>STOP halts the robot. It stays standing.</b>
         </p>
         <p>
-          STOP needs a connection. It is not an emergency stop. If the website can't reach the robot, turn off the power
-          switch{info.texts.supply_switch ? ` (${info.texts.supply_switch})` : ''}. The robot will drop.
+          STOP needs a connection. It is not an emergency stop. If the website can't reach the robot, turn off{' '}
+          {powerSwitch(info)}. The robot will drop.
         </p>
         <p>Keep hands away from the legs unless the status shows "Motors off".</p>
         {info.texts.stop_button && (
-          <p>
-            The robot has a small stop button too: {info.texts.stop_button}. Don't reach for it while the robot moves.
-          </p>
+          <p>{info.texts.stop_button}, also stops the robot. Don't reach for it while the robot moves.</p>
         )}
         <Where info={info} />
       </div>

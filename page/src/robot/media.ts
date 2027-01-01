@@ -36,8 +36,6 @@ export function clock(seconds: number): string {
   const minutes = Math.floor(s / 60);
   return minutes < 60 ? `${minutes}:${two(s % 60)}` : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(s % 60)}`;
 }
-export const megabytes = (bytes: number) =>
-  bytes < 1e8 ? `${(bytes / 1e6).toFixed(bytes < 1e7 ? 2 : 1)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
 
 /** "12 s", "1 min 32 s", "1 h 02 min" */
 export function lengthText(seconds: number): string {
@@ -49,7 +47,7 @@ export function lengthText(seconds: number): string {
 }
 
 /** "18:40" today, else "Dec 31, 18:40", with the year when it was another one */
-export function whenText(time: string | undefined): string {
+export function whenText(time: string | number | undefined): string {
   if (!time) return 'No date';
   const day = new Date(time);
   const now = new Date();

@@ -8,7 +8,7 @@ import { Mistake } from '../ui/form.tsx';
 import { PasswordField, SHORTEST, tooShort } from '../ui/password.tsx';
 import { Sign } from '../ui/signs.tsx';
 import { kindOfComputer } from './sign-in.tsx';
-import { listed, NOTHING, wifiMistake, WifiChoice } from './wifi.tsx';
+import { joinFailed, listed, NOTHING, wifiMistake, WifiChoice } from './wifi.tsx';
 import './set-up.css';
 
 const WHY: Record<NonNullable<SetupInfo['failed']>, string> = {
@@ -95,7 +95,7 @@ function Form(props: {
       await api.setUp({ code, password, name: kindOfComputer() });
       enter();
     } catch (error) {
-      const message = error instanceof Refused ? error.message : 'Setup failed. Try again.';
+      const message = joinFailed(error, error instanceof Refused ? error.message : 'Setup failed. Try again.');
       setWrong(message);
       // somebody was faster, or the hour is over: another screen is right now
       if (error instanceof Refused && error.code === 'not_allowed') enter(message);

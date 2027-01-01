@@ -81,7 +81,9 @@ class Feed {
   }
   reading(): Reading {
     const now = performance.now();
-    const rate = this.times.filter((t) => now - t < 5000).length / 5;
+    // over the time between the first and the last of them: from the start it is the rate, and no count that climbs
+    const times = this.times.filter((t) => now - t < 5000);
+    const rate = times.length > 1 ? (1000 * (times.length - 1)) / ((times.at(-1) ?? 0) - (times[0] ?? 0)) : 0;
     if (!this.item) return { rate, error: this.error };
     const { head } = this.item;
     const age = Math.max(0, head.now - head.taken) + (now - this.arrivedAt) / 1000;

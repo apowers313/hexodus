@@ -111,6 +111,6 @@ it('calls a card without room for recordings almost full, and the assistant by i
     storage: [1.9e9, 29e9],
     programs: { 'mcp@3_71_996': { load: 0, memory: 1, runs: 1 } },
   };
-  expect(storage(m)).toEqual({ text: '27 GB of 29 GB', share: 1 - 1.9 / 29, full: true });
+  expect(storage(m)).toEqual({ text: '27 of 29 GB', share: 1 - 1.9 / 29, full: true });
   expect(programs(m).map((p) => p.name)).toEqual(['Assistant tools']);
 });

@@ -65,7 +65,7 @@ export function Camera() {
               'Frame rate',
               blind(view) || health === 'none'
                 ? undefined
-                : health === 'live'
+                : health === 'live' && video.rate
                   ? `${Math.round(video.rate)} fps`
                   : health === 'paused'
                     ? 'Paused'

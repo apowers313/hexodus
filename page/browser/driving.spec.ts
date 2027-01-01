@@ -176,7 +176,7 @@ test.describe('driving', () => {
     await expect.poll(() => server.robot.status).toBe('stopped');
     await expect(page.locator('.msg')).toContainText('Stopped');
     await page.getByRole('button', { name: 'Details' }).click();
-    await expect(page.getByText('Standing with motors on.')).toBeVisible();
+    await expect(page.getByText('The motors hold the robot in place.')).toBeVisible();
   });
   test('Stop works with the mouse while a key is held', async ({ page, server }) => {
     await page.keyboard.down('w');
@@ -373,7 +373,7 @@ test.describe('Stop', () => {
     server.dark = true;
     await page.locator('#stop').click();
     await expect(page.getByText('Robot may still be moving').first()).toBeVisible();
-    await expect(page.getByText('If the robot moves, turn off its power switch.').first()).toBeVisible();
+    await expect(page.getByText(/If the robot moves, turn off power switch S1, on the right/).first()).toBeVisible();
     expect(server.robot.status).not.toBe('stopped');
     server.dark = false;
     await page.reload();
@@ -500,7 +500,7 @@ test('a robot that stays away is asked without a WebSocket, and the page comes b
   await expect(page.locator('.cam img')).toBeVisible();
   server.dark = true;
   server.cut();
-  const retry = page.getByRole('button', { name: 'Retry' });
+  const retry = page.locator('.msg').getByRole('button', { name: 'Retry' });
   const tried = async (times: number) => {
     const from = asked + (await sockets());
     const press = () => retry.click().then(sockets);

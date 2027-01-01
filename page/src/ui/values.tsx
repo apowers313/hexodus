@@ -6,7 +6,7 @@ import { blind, bodyUnknown, other, stateWords, isDown, nameOf, numbered } from 
 import { type App, useApp } from './app.ts';
 import { Facts } from './table.tsx';
 import { EndVideo } from './video.tsx';
-import { temps } from './temp.tsx';
+import { LIMITS, temps } from './temp.tsx';
 
 export type Topic = 'state' | 'signal' | 'video' | 'servo' | 'battery';
 
@@ -16,7 +16,7 @@ export function aged(text: string | undefined, age: number | undefined, period: 
   if (text === undefined || age === undefined || age < -0.5 || age > 10 * period) return NONE;
   return age > 3 * period ? `${text}, ${Math.round(age)} s ago` : text;
 }
-const ago = (seconds: number) => (seconds < 1 ? 'Less than 1 s ago' : `${Math.round(seconds)} s ago`);
+const ago = (seconds: number) => `${Math.max(1, Math.round(seconds))} s ago`;
 
 export const servosOf = (app: App) => app.info.joints.flatMap((joint, i) => (joint.direct ? [] : [{ joint, i }]));
 export const limbOf = (app: App) => app.info.joints.flatMap((joint, i) => (joint.direct ? [{ joint, i }] : []));
@@ -120,8 +120,8 @@ function aboutServo(app: App, title: string, { joint, i }: { joint: App['info'][
     facts: [
       ['Warmest', numbered(joint)],
       ...(blind(app.view) && typeof heat === 'number' ? [['Last reading', `${Math.round(heat)} C`] as [string, string]] : []),
-      [joint.direct ? 'Arm rests at' : 'Walking stops at', `${t[0]} C`],
-      ['Lies down at', `${t[1]} C`],
+      [LIMITS[0], `${t[0]} C`],
+      [LIMITS[1], `${t[1]} C`],
       ['Updated', ago((state?.now ?? 0) - (state?.health_taken[i] ?? 0) + live.silence)],
     ],
     to,
@@ -192,12 +192,12 @@ function useAbout(topic: Topic): About {
         value: batteryText(app, true),
         facts: [
           ...(blind(view) && charge !== undefined ? [['Last reading', `${charge}%`] as [string, string]] : []),
-          ['Voltage, 10 s average', volts === undefined ? undefined : `${volts.toFixed(1)} V`],
+          ['Average voltage', volts === undefined ? undefined : `${volts.toFixed(1)} V`],
           ...(limits
             ? ([
                 ...(limits.warning === undefined ? [] : [['Warning level', `${limits.warning}%`]]),
-                ['Walking stops at', `${limits.refuse_walk.toFixed(1)} V`],
-                ['Lies down at, 0%', `${limits.lie_down.toFixed(1)} V`],
+                [LIMITS[0], `${limits.refuse_walk.toFixed(1)} V`],
+                ['Lies down', `${limits.lie_down.toFixed(1)} V`],
               ] as [string, string][])
             : []),
           ['Updated', ago((state?.now ?? 0) - (state?.battery.taken ?? 0) + live.silence)],

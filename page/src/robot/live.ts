@@ -34,6 +34,8 @@ export interface View {
   stop: '' | 'sent' | 'wait' | 'fail';
   /** the details of the line are open: by a click, or because the robot stopped itself or cannot be heard */
   panel: boolean;
+  /** why the robot takes no connection from this window, in its own words */
+  full: string;
   clearing: '' | 'Clearing...' | 'Checking servos...';
   clearFailed: { text: string; part?: string } | null;
   inControl: boolean;
@@ -107,6 +109,7 @@ const EMPTY: View = {
   weak: false,
   stop: '',
   panel: false,
+  full: '',
   clearing: '',
   clearFailed: null,
   inControl: false,
@@ -343,6 +346,7 @@ export class Live {
     this.lost();
   }
   retry() {
+    if (this.view.stop === 'fail') this.sendStop();
     if (this.view.link !== 'lost') return;
     if (this.socket) this.lost();
     this.open();
@@ -621,7 +625,7 @@ export class Live {
         const back = this.everConnected;
         this.everConnected = true;
         this.tries = 0;
-        this.set({ link: 'on', hello: message, state: undefined, guardSilent: false, delay: 0, weak: false });
+        this.set({ link: 'on', full: '', hello: message, state: undefined, guardSilent: false, delay: 0, weak: false });
         if (this.view.stop) {
           this.stopAt = this.now();
           this.stopNow = 0; // the clock of a computer that was restarted begins anew
@@ -700,6 +704,11 @@ export class Live {
     if (result.error === 'not_signed_in') {
       this.end();
       this.outside.signedOut();
+      return;
+    }
+    // before its first word: the robot has no room for another window, and says so
+    if (result.error === 'busy' && this.view.link !== 'on') {
+      this.set({ full: result.message ?? '' });
       return;
     }
     if (result.error === 'guard_silent') {

@@ -203,7 +203,7 @@ export function LidarMap({ reading, every = 0, zoom = 1, whole = false, old = fa
       {nothing ? (
         <div className="noscan">
           <p>{health === 'starting' ? 'Starting lidar...' : 'No data'}</p>
-          {health === 'none' && !blind(view) && <Why reading={reading} />}
+          {health === 'none' && !blind(view) && <Why reading={reading} of={scanner?.title} />}
         </div>
       ) : (
         <svg

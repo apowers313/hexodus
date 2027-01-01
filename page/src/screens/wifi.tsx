@@ -1,6 +1,8 @@
 // Choosing a Wi-Fi: in the first setup and in the settings.
 import type { ReactNode } from 'react';
 import type { JoinWifi, WifiNetwork } from '../contract/http.ts';
+import { Refused } from '../robot/api.ts';
+import { signalOf } from '../robot/live.ts';
 import { PasswordField } from '../ui/password.tsx';
 import { Table } from '../ui/table.tsx';
 import './wifi.css';
@@ -18,10 +20,9 @@ const NOT: Record<Exclude<WifiNetwork['kind'], 'password'>, string> = {
   user_name: 'Needs a user name',
   other: 'Not supported',
 };
-/** As the robot's own computer calls it (web/computer.py), and how many of the four bars that are. */
-export const strength = (dBm: number): [bars: number, word: string] =>
-  dBm >= -60 ? [4, 'Strong'] : dBm >= -67 ? [3, 'Good'] : dBm >= -75 ? [2, 'Fair'] : [1, 'Weak'];
-
+/** What the robot says when it joins no Wi-Fi; that it cannot at all is said as anybody would say it. */
+export const joinFailed = (error: unknown, other: string) =>
+  error instanceof Refused && error.code === 'not_supported' ? "Wi-Fi can't be changed on this robot." : other;
 export const listed = (wanted: Wanted): JoinWifi => ({
   network: wanted.network === OTHER ? wanted.other : wanted.network,
   password: wanted.password,
@@ -32,7 +33,8 @@ export const wifiMistake = (wanted: Wanted) => {
   return password.length < 8 ? 'Wi-Fi passwords have at least 8 characters' : '';
 };
 
-const Bars = ({ of: [level, word] }: { of: [number, string] }) => (
+/** In the words of Signal in the strip, without its latency. */
+const Bars = ({ of: { level, word } }: { of: { level: number; word: string } }) => (
   <span className="res">
     <i className="bars" data-level={level} aria-hidden="true">
       <b />
@@ -63,7 +65,7 @@ export function WifiChoice({ networks, wanted, want, now, wrong }: Props): React
         label="Wi-Fi networks"
         columns={[
           { head: 'Network', of: (n) => n.name },
-          { head: 'Wi-Fi strength', of: (n) => <Bars of={strength(n.signal)} /> },
+          { head: 'Wi-Fi strength', of: (n) => <Bars of={signalOf({ link: 'on', delay: 0 }, n.signal)} /> },
           {
             head: 'State',
             of: (n) =>

@@ -3,13 +3,14 @@ import { type SubmitEvent, useId, useState } from 'react';
 import type { ApplicationKey } from '../../contract/http.ts';
 import { api, Refused } from '../../robot/api.ts';
 import { lost } from '../../robot/words.ts';
+import { whenText } from '../../robot/media.ts';
 import { useApp } from '../../ui/app.ts';
 import { said, useAsked } from '../../ui/asked.ts';
 import { Button } from '../../ui/buttons.tsx';
 import { Box, Mistake, Rows, TypedRow } from '../../ui/form.tsx';
 import { Over } from '../../ui/over.tsx';
 import { PasswordField, tooShort } from '../../ui/password.tsx';
-import { Facts, FarEnd, timeText } from '../../ui/table.tsx';
+import { Facts, FarEnd } from '../../ui/table.tsx';
 import { askSession } from './device.tsx';
 
 export function Security() {
@@ -73,7 +74,6 @@ function Password() {
           counts
           wrong={wrong.next}
         />
-        <small>Signs out all your other devices.</small>
         <Mistake>{wrong.all}</Mistake>
         <Button submit look="main" busy={busy}>
           Change password
@@ -86,7 +86,6 @@ function Password() {
 // ---------------------------------------------------------------- application keys
 
 const askKeys = () => api.keys();
-const when = (time: string | undefined) => time && timeText(Date.parse(time));
 export const keysText = (n: number) => `${n} application key${n === 1 ? '' : 's'}`;
 
 function Keys() {
@@ -100,7 +99,6 @@ function Keys() {
   };
   return (
     <Box title="Application keys">
-      <p>Your programs sign in with a key. Give each program or computer its own.</p>
       {wrong && <p className="err">{wrong}</p>}
       {keys?.map((key) => <OneKey key={key.id} of={key} made={show(key.name)} again={again} />)}
       <Rows>
@@ -134,8 +132,8 @@ function OneKey({ of: key, made, again }: { of: ApplicationKey; made: (key: stri
       <h3>{key.name}</h3>
       <Facts
         list={[
-          ['Created', when(key.created)],
-          ['Last used', when(key.used)],
+          ['Created', key.created && whenText(key.created)],
+          ['Last used', key.used && whenText(key.used)],
         ]}
       />
       <div className="acts">

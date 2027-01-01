@@ -62,8 +62,6 @@ export const numbered = (joint: { title: string; servo?: number }) =>
 /** Joints that may be moved one by one: the arm and its gripper. */
 export const isLimb = (info: RobotInfo, joint: string) => jointOf(info, joint)?.direct === true;
 export const linkOf = (joint: string) => `/servos/${joint}`;
-export const viewOf = (info: RobotInfo, joint: string) =>
-  isLimb(info, joint) ? 'View arm' : legOf(info, joint) ? 'View leg' : 'View servo';
 
 // ---------------------------------------------------------------- who
 
@@ -219,10 +217,10 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       ? {
           parts,
           link: linkOf(joint.name),
-          view: viewOf(info, joint.name),
+          view: 'View servo',
           limit: joint.temperature?.[1],
           facts: [
-            ...(joint.servo === undefined ? [] : [['Servo', String(joint.servo)] as [string, string]]),
+            ...(joint.servo === undefined ? [] : [['Servo number', String(joint.servo)] as [string, string]]),
             ...(heat === undefined || !code.startsWith('servo_')
               ? []
               : [['Temperature', `${Math.round(heat)} C`] as [string, string]]),
@@ -392,11 +390,29 @@ export function didAndDo(more: string): [did: string, todo: string] {
   return [all.filter(did).join(' '), all.filter((s) => !did(s)).join(' ')];
 }
 export const bare = (text: string) => text.replace(/\.$/, '');
+/** As the robot itself names and places it: "power switch S1, on the right side of the robot". */
+export const powerSwitch = (info: RobotInfo) => lower(info.texts.supply_switch ?? 'its power switch');
 export const switchOn = (info: RobotInfo) =>
-  info.texts.supply_switch ? `Turn it on: ${info.texts.supply_switch}.` : 'Turn on the servo power.';
+  info.texts.supply_switch ? `Turn on ${powerSwitch(info)}.` : 'Turn on the servo power.';
+/** Why the robot walks nowhere although its body and its arm still move, and until when; empty when it walks, or does nothing at all. */
+export function noWalking(state: State, info: RobotInfo): string {
+  const why = refusal(state, 'walk');
+  if (!why || (refusal(state, 'pose') && refusal(state, 'joints'))) return '';
+  if (why === 'locked_battery') return 'The battery is too low to walk. Charge it.';
+  const warm = state.warnings
+    .flatMap((w) => (w.code === 'servo_warm' ? [{ joint: jointOf(info, w.part), heat: w.value ?? 0 }] : []))
+    .sort((a, b) => b.heat - (b.joint?.temperature?.[0] ?? 0) - (a.heat - (a.joint?.temperature?.[0] ?? 0)))[0]?.joint;
+  if (why === 'locked_hot' && warm?.temperature)
+    return `${warm.title} is warm. Walking resumes below ${Math.round(warm.temperature[0] - COOLER)} C.`;
+  return sentence({ error: why }, info);
+}
+/** A warm servo counts as warm until it is this much below its first limit (guard/core/health.cpp). */
+const COOLER = 2;
 
 // ---------------------------------------------------------------- the banner while the robot is stopped
 
+/** A stopped robot whose motors are on. */
+export const HELD = 'The motors hold the robot in place.';
 export interface StopInfo {
   title: string;
   body: string;
@@ -408,10 +424,10 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
   if (state?.status !== 'stopped') return null;
   const stop = state.last_stop;
   const down = isDown(state);
-  const rest = down ? 'Motors off.' : state.posture === 'standing' ? 'Standing with motors on.' : 'Motors on.';
+  const rest = down ? 'Motors off.' : HELD;
   const failed = faults.find((f) => f.key.startsWith('motor_off'));
   const part = jointTitle(info, stop?.part);
-  const to = stop?.part ? { to: linkOf(stop.part), label: viewOf(info, stop.part) } : undefined;
+  const to = stop?.part ? { to: linkOf(stop.part), label: 'View servo' } : undefined;
   if (state.cannot.clear_stop === 'tilted')
     return { title: 'Stopped: robot is tilted', body: 'Support the body and set it on level ground.' };
   if (failed)
@@ -469,15 +485,19 @@ export function stopInfo(view: View, info: RobotInfo, faults: Fault[]): StopInfo
         body: `${rest} Download the logs to find out why.`,
       };
   }
-  return { title: stoppedBy(stop?.by, view.hello?.name), body: rest };
+  const title = stoppedBy(stop?.by, view.hello?.name);
+  const here = stop?.by.kind === 'page' && title === 'Stopped';
+  return { title: here ? 'Stopped: STOP pressed in this browser' : title, body: rest };
 }
-/** Why a sensor gives nothing, as the robot says it. */
-export const whyNothing = (code: string | undefined) =>
-  (errors.errors as Record<string, { text: string }>)[code ?? '']?.text;
-/** "Stopped" on the computer that did it, and on the others where it came from. */
+/** Why a sensor gives nothing, by its name: "Camera not connected." */
+export const whyNothing = (code: string | undefined, title: string) =>
+  code === 'sensor_missing' ? `${title} not connected.`
+  : code === 'no_data' ? `${title} not responding.`
+  : (errors.errors as Record<string, { text: string }>)[code ?? '']?.text; // prettier-ignore
 /** Why the robot stopped itself, to follow "Stopped". */
 export const whyOf = (reason: string | undefined) =>
   `: ${lower(bare((errors.reasons as Record<string, string>)[reason ?? ''] ?? 'fault'))}`;
+/** "Stopped" on the computer that did it, and on the others where it came from. */
 export function stoppedBy(by: Party | undefined, me: string | undefined): string {
   if (!by || by.kind === 'guard' || (by.kind === 'page' && by.name === me)) return 'Stopped';
   if (by.kind === 'page') return `Stopped from ${by.name}`;

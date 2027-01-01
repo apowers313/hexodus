@@ -166,6 +166,13 @@ test.describe('on Home', () => {
     await page.keyboard.press(' ');
     await expect(page.locator('.toast')).toHaveText('Space is STOP. Press Enter to use a button.');
     expect(wishes).toEqual([]);
+    const fast = page.getByRole('button', { name: 'Fast', exact: true }); // one that moves nothing
+    await fast.focus();
+    await page.keyboard.press(' ');
+    await expect(fast).toHaveAttribute('aria-pressed', 'false');
+    await page.keyboard.press('Enter');
+    await expect(fast).toHaveAttribute('aria-pressed', 'true');
+    await go(page, 'go-look_ahead').focus();
     for (let i = 0; i < 12; i++) await page.keyboard.down('Enter'); // held
     await expect(go(page, 'go-look_ahead')).toHaveClass(/going/);
     await page.keyboard.up('Enter');

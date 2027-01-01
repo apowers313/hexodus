@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 import type { SelfCheck } from '../../contract/http.ts';
 import { api } from '../../robot/api.ts';
 import { busyMoving, jointOf, upper } from '../../robot/words.ts';
+import { whenText } from '../../robot/media.ts';
 import { useApp } from '../../ui/app.ts';
 import { said } from '../../ui/asked.ts';
 import { Button, Hold } from '../../ui/buttons.tsx';
 import { Box, Mistake } from '../../ui/form.tsx';
-import { Facts, Result, Table, timeText } from '../../ui/table.tsx';
+import { Facts, Result, Table } from '../../ui/table.tsx';
 import { temps } from '../../ui/temp.tsx';
 
 const minutes = (seconds: number) => (seconds < 60 ? 'less than 1 min' : `about ${Math.round(seconds / 30) / 2} min`);
@@ -148,7 +149,7 @@ export function CheckServos() {
       </div>
       <Facts
         list={[
-          ['Last check', running ? 'Running' : check.time && timeText(Date.parse(check.time))],
+          ['Last check', running ? 'Running' : check.time && whenText(check.time)],
           ['Passed', count('good')],
           ['Failed', count('attention')],
           ['Not checked', count('not_checked')],

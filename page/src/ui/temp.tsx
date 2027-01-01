@@ -9,6 +9,9 @@ const LIMIT = 80;
 /** Where the computer switches itself off, when it does not say so itself. */
 export const COMPUTER_LIMIT = 102;
 
+/** What the two limits of a servo are called, wherever they stand: at the first the robot starts no walk, whichever servo it is. */
+export const LIMITS = ['Walking stops', 'Max'] as const;
+
 export const colorOf = (heat: number, limit = LIMIT) => `rgb(${heatOf(heat, limit).join(' ')})`;
 /** Black or white, whichever is read better on that color. */
 export function inkOf(heat: number, limit = LIMIT): '#000' | '#fff' {
@@ -37,15 +40,20 @@ export const TempCell = ({ heat, limit, children }: { heat: number | undefined; 
     </td>
   ); // prettier-ignore
 /** A sentence, with the square before every temperature in it. */
-export const temps = (text: string, limit?: number): ReactNode =>
-  text.split(/(-?\d+ C\b)/).map((part, i) => (i % 2 ? <Temp key={i} heat={parseFloat(part)} limit={limit} /> : part));
+export const temps = (text: string, limit?: number): ReactNode => (
+  <span>
+    {text
+      .split(/(-?\d+ C\b)/)
+      .map((part, i) => (i % 2 ? <Temp key={i} heat={parseFloat(part)} limit={limit} /> : part))}
+  </span>
+);
 
 const QUARTERS = [0, 1, 2, 3, 4].map((k) => k / 4);
 /** The scale of one kind of part, from half of its highest temperature to it. Its two marks carry their names. */
 export function TempScale({
   of,
   limits: [first, most],
-  names = ['Stops', 'Max'],
+  names = LIMITS,
   at: now,
 }: {
   of: string;

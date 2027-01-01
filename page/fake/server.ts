@@ -61,6 +61,8 @@ export class FakeServer {
   delay = 0;
   /** nothing answers: no page, no message, open connections fall silent */
   dark = false;
+  /** no room for another window: what the robot says then */
+  full = '';
   /** the web program answers, the safety program does not */
   guardSilent = false;
   password = PASSWORD;
@@ -241,6 +243,11 @@ export class FakeServer {
       else if (ws.readyState === ws.OPEN) ws.send(text);
     };
     const { robot } = this;
+    if (this.full) {
+      send({ t: 'result', now: robot.now, ok: false, error: 'busy', message: this.full });
+      ws.close();
+      return;
+    }
     const client = this.join('page', name, send);
     let timer: ReturnType<typeof setInterval> | undefined;
     const read = (message: LiveIn) => {
@@ -763,11 +770,11 @@ export class FakeServer {
   private check(): CheckReport {
     const items: [string, string, string][] = [
       ['guard', 'Safety program', 'Responds.'], ['board', 'Control board', 'Responds.'], ['supply', 'Servo power', 'On.'],
-      ['joints', 'Servos', `All ${this.robot.info.joints.length} respond.`], ['tilt', 'IMU', 'Sends data.'], ['motion', 'Walking program', 'Runs.'],
+      ['joints', 'Servos', `${this.robot.info.joints.length} of ${this.robot.info.joints.length}.`], ['tilt', 'IMU', 'Sends data.'], ['motion', 'Walking program', 'Runs.'],
       ...(this.robot.info.battery ? [['battery', 'Battery', `${this.robot.volts.toFixed(1)} V.`] as [string, string, string]] : []),
       ['settings', 'Settings', 'No errors.'], ['calibration', 'Calibration', 'None. The robot does not need one.'],
-      ...this.robot.info.sensors.map((s): [string, string, string] => [`sensor_${s.name}`, s.title, 'Sends. The last item is 0.1 s old.']),
-      ['storage', 'Memory card', '18.2 GB free.'], ['clock', 'Clock', 'Set.'], ['release', 'Release', 'Younger than 6 months.'],
+      ...this.robot.info.sensors.map((s): [string, string, string] => [`sensor_${s.name}`, s.title, '0.1 s old.']),
+      ['storage', 'Memory card', '18.2 GB free.'], ['clock', 'Clock', 'Set.'], ['release', 'Release', '12 days old.'],
     ]; // prettier-ignore
     return {
       now: this.robot.now,

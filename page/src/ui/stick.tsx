@@ -50,6 +50,7 @@ export function Stick({ stick }: { stick: StickName }) {
   const [controls, { on, thumbs }] = useControls();
   const { small, split, least } = KINDS[stick];
   const acts = sticksOf(info)[stick];
+  const off = slow(view) !== '' || Object.values(acts).every((id) => controls.blocked(id));
   const grips = acts.left.startsWith('joint:');
   const name = stick === 'lift' && !grips ? 'Arm: height, wrist' : KINDS[stick].name; // an arm without a gripper
   const ring = useRef<HTMLDivElement>(null);
@@ -67,7 +68,7 @@ export function Stick({ stick }: { stick: StickName }) {
     <div
       role="group"
       aria-label={`${name} joystick`}
-      className={`stick ${small ? 'small' : ''} ${held ? 'on' : ''} ${slow(view) ? 'off' : ''}`}
+      className={`stick ${small ? 'small' : ''} ${held ? 'on' : ''} ${off ? 'off' : ''}`}
       data-stick={stick}
       onPointerDown={(e) => {
         const box = ring.current?.getBoundingClientRect();

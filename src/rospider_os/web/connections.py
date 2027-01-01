@@ -59,7 +59,7 @@ class Connections:
         """Raises Refused when there is no room, and when `end` ends this connection."""
         most = MOST.get((who.kind, place))
         if most is not None and sum(o.who.kind == who.kind and o.place == place for o in self._open) >= most:
-            whose = {"page": "The robot's page is already open", "program": "Your programs are already connected"}
+            whose = {"page": "The robot's website is already open", "program": "Your programs are already connected"}
             said = whose.get(who.kind, "This key is already in use")
             raise Refused("busy", f"{said} {most} times. Close one of them first.")
         mine = _Open(who, place, asyncio.get_running_loop().create_future())

@@ -3,7 +3,7 @@
 import type { RobotInfo } from '../contract/http.ts';
 import { ACTS, type Controls, isWalk, keysOf, pointerOf } from './controls.ts';
 
-/** Whatever can move the robot, or lets it move. Space never presses it. */
+/** Whatever can move the robot, or lets it move: no menu of the browser opens there. */
 const MOVERS = '[data-act], [data-go], .hold, .psw, .panel .b, .msg .b, .next .b, #pop .main, #pop .danger';
 /** The light buttons begin with the press, as their keys do. The banner's "Clear stop and open gripper" is a click. */
 const GOES_AT_ONCE = '.go[data-go]';
@@ -73,7 +73,7 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
     }
     if (e.key === ' ' && !writes(e.target)) {
       const stops = controls.moving();
-      if (!stops && !within(e.target, MOVERS)) return;
+      if (!stops && !within(e.target, BUTTON)) return;
       e.preventDefault();
       swallow = true;
       if (stops) live.stop();

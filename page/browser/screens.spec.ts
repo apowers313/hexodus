@@ -19,9 +19,9 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'standing', 'Lying down in'],
   ['/', 'warm', 'Left front knee is warm, 71 C', keepStanding],
   ['/', 'hot', 'Left front knee overheated'],
-  ['/', 'hot', 'Ready at', click('Details')],
+  ['/', 'hot', 'The robot lay down to cool. Ready when the left front knee is at 65 C'],
   ['/', 'hotAndStopped', 'Clear stop'],
-  ['/', 'other', 'Laptop is driving'],
+  ['/', 'other', 'Laptop is in control.'],
   ['/', 'program', 'gait-test'],
   ['/', 'assistant', 'Assistant is in control until'],
   ['/', 'stopped', 'Clear stop'],
@@ -57,7 +57,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/camera', 'lying', '5 m', click('Both')],
   ['/camera', 'lying', '5 m', click('Depth')],
   ['/camera', 'videoPaused', 'Video paused.'],
-  ['/camera', 'noVideo', 'The sensor is not connected.'],
+  ['/camera', 'noVideo', 'Camera not connected.'],
   ['/servos/limb_yaw', 'lying', 'Wrist turn'],
   ['/servos/limb_yaw', 'standing', 'Arm controls', keepStanding],
   ['/servos', 'wrist', 'Warm', keepStanding],
@@ -69,13 +69,13 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'standing', 'Nobody is in control.'],
   ['/servos', 'lying', 'Over first limit'],
   ['/servos/rm_lower', 'standing', 'Right middle knee', keepStanding],
-  ['/servos/lf_lower', 'warm', 'Walking stops at', keepStanding],
+  ['/servos/lf_lower', 'warm', 'Walking stops', keepStanding],
   ['/servos', 'hot', 'Too hot'],
   ['/servos/rm_lower', 'legFailed', 'Warning'],
   ['/lidar', 'lying', 'Ahead left'],
   ['/lidar', 'lying', '4 m', click('Zoom out')],
   ['/lidar', 'lidarPaused', 'Lidar paused.'],
-  ['/lidar', 'noLidar', 'The sensor is not connected.'],
+  ['/lidar', 'noLidar', 'Lidar not connected.'],
   ['/computer', 'lying', 'Memory'],
   ['/computer', 'lying', 'Missed cycles'],
   ['/computer', 'noBoard', 'Jetson Nano'],
@@ -243,7 +243,7 @@ test('the strip shows servo, signal and battery on every screen, and says what e
   robot.volts = 12.05;
   await bar.getByRole('button', { name: 'Battery 81%' }).click();
   await expect(dialog).toContainText('81%, 12.1 V');
-  await expect(dialog).toContainText('Walking stops at');
+  await expect(dialog).toContainText('Walking stops');
   await bar.getByRole('button', { name: 'Battery 81%' }).click(); // the same button closes it
   await expect(dialog).toHaveCount(0);
   await bar.getByRole('button', { name: /^Signal: Strong, \d+ ms$/ }).click();
@@ -254,7 +254,7 @@ test('the strip shows servo, signal and battery on every screen, and says what e
   robot.heat('lf_lower', 60);
   robot.heat('limb_elbow', 54);
   await bar.getByRole('button', { name: 'Warmest servo 54 C' }).click();
-  await expect(dialog).toContainText(/WarmestElbow.*Arm rests at.*55 C.*65 C/);
+  await expect(dialog).toContainText(/WarmestElbow.*Walking stops.*55 C.*Max.*65 C/);
   await page.getByRole('button', { name: 'Open Servos' }).click();
   await expect(page).toHaveURL(/\/servos\/limb_elbow$/);
   robot.heat('limb_elbow', 58); // then the count of faults says it, and nothing says it twice
@@ -297,7 +297,7 @@ test('Logs opens on what is wrong now, and its filters divide the rest', async (
   await expect(entries.filter({ hasText: 'Caution' })).toHaveCount(1);
   await entries.filter({ hasText: 'Caution' }).click();
   await expect(chosen.getByRole('heading', { level: 2 })).toHaveText('Left front knee is warm (71 C)');
-  await chosen.getByRole('button', { name: 'View leg' }).click();
+  await chosen.getByRole('button', { name: 'View servo' }).click();
   await expect(page).toHaveURL(/\/servos\/lf_lower$/);
 });
 
@@ -449,7 +449,7 @@ test('an old address leads to the screen that took its place', async ({ page, op
   await open('/', 'lying');
   for (const [from, to, says] of [
     ['/legs', '/servos', 'Left front'],
-    ['/legs/lf_hip', '/servos/lf_hip', 'Walking stops at'],
+    ['/legs/lf_hip', '/servos/lf_hip', 'Walking stops'],
     ['/arm', '/servos/limb_yaw', 'Base turn'],
     ['/limb/gripper', '/servos/gripper', '0 to 100% open'],
     ['/faults', '/logs/active', 'No active faults'],
@@ -592,6 +592,7 @@ test('every temperature has its color, on every screen and in every explanation'
   // what the servo may have to stand up again
   SCENARIOS['hot']?.(server);
   await page.goto(server.url + '/');
+  await expect(page.locator('.next .temp')).toHaveText(['65 C']);
   await page.getByRole('button', { name: 'Details' }).click();
   await expect(page.locator('.panel .temp')).toHaveText(['65 C']);
   await look('the banner');
@@ -603,7 +604,7 @@ test('every temperature has its color, on every screen and in every explanation'
     await page.keyboard.press('Escape');
   }
   await page.goto(server.url + '/servos');
-  await expect(page.locator('.tempscale')).toHaveText([/Stops 70Max 80 C$/, /Stops 55Max 65 C$/]);
+  await expect(page.locator('.tempscale')).toHaveText([/Walking stops 70Max 80 C$/, /Walking stops 55Max 65 C$/]);
   await look('the scale');
   for (const [path, name] of [['/computer', /^Temperature: /]] as const) {
     await page.goto(server.url + path);
