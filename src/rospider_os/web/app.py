@@ -371,11 +371,15 @@ def _access_routes(app: FastAPI, web: Web) -> None:
         return answer
 
     @app.post(f"{API}/logout", status_code=204)
-    async def logout(who: Page) -> Response:
-        """Signs this browser out and closes its connections."""
-        await access.sign_out(who.browser)
-        connections.end(lambda w: w.browser == who.browser, Refused("not_signed_in"))
+    async def logout(who: Page, request: Request) -> Response:
+        """Signs this browser out and closes its connections. With `no_space` it is signed out too, but only until the
+        next start of the robot: the message says what to do."""
         answer = Response(status_code=204)
+        try:
+            await access.sign_out(who.browser)
+        except Refused as refused:
+            answer = await _refused(request, refused)
+        connections.end(lambda w: w.browser == who.browser, Refused("not_signed_in"))
         answer.delete_cookie(COOKIE)
         return answer
 

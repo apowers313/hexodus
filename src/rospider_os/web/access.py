@@ -220,8 +220,16 @@ class Access:
         return next(free for free in names if free not in taken)
 
     async def sign_out(self, browser: str) -> None:
+        """Raises Refused when only this program forgets it, and not the card."""
         self._browsers.pop(browser, None)
         await self._save_browsers()
+        if self._changed:
+            raise Refused(
+                "no_space",
+                "You are signed out, but the robot could not store that: its card may be full or damaged. After its "
+                "next start it takes a copy of this browser's cookie for you again. As soon as the card works, choose "
+                "a new password for the robot: that signs out every browser.",
+            )
 
     async def change_password(self, who: Who, current: str, new: str) -> None:
         """Signs out all other browsers."""
