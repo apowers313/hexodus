@@ -82,9 +82,11 @@ class Web:
         self.live = Live(paths.guard_socket("web"), self.shared)
         self.seen = meters.Seen()
         self.sensors = Sensors(self.robot.sensor, self.seen)
-        self.meters = MeterReader(own)
+        kept = paths.var_dir() / "recordings"
+        kept = kept if kept.is_dir() else own  # where pictures and recordings need the room: maybe its own partition
+        self.meters = MeterReader(kept)
         self.shared.on_state.append(self.seen.state)
-        self.computer = Computer(self.info.board, own)
+        self.computer = Computer(self.info.board, kept)
         self.own_text: tuple[str, float] = ("", 0.0)  # what somebody put on the display, and until when
         self.stops = StopList(own / "stops.json")
         self.shared.on_state.append(lambda state, _: self.stops.see(state, self.shared.boot, self.shared.cleared))

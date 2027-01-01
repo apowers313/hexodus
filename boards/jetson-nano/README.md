@@ -7,7 +7,7 @@
 | Kernel 7.3.11, GPU driver, starter, two systems, way back | Run on the robot |
 | Release, from `deploy/build-release` | Built on the robot in 22 minutes, 189 MB |
 | Whole system, from `card/build-system` and `card/put-on-spare` | Built on the robot in 6 minutes, written in 1.5. All programs run 25 s after the start. `tests/board/check.py`: all good |
-| Whole new card from `card/make-image` | The partitions were made in a file on an x86 computer, with smaller sizes for the two systems. No card was made |
+| Whole new card from `card/make-image` | The partitions were made in a file on an x86 computer, with smaller sizes, and an emulated computer starts from them, also when `robot-data` is unreadable. No card was made |
 | New starter, `starter/init`, which takes the other system when one cannot be read | Tried in a test on a computer. An earlier version, without that, is in use |
 | Check of the file system at every start, SSH keys after a first start that was cut off | Tried with this kernel in an emulated computer. Not on the robot |
 
@@ -59,7 +59,12 @@ Write the file to a card with Raspberry Pi Imager or a similar program. Put the 
 |---|---|
 | 1 `rescue` | The starter: a small program that the built-in memory starts. It loads the kernel of the chosen system |
 | 2 `ROBOT-SETUP` | The setup file |
-| 3 `system-a`, 4 `system-b` | One system that runs, and room for the next |
+| 3 `system-a`, 4 `system-b` | One system that runs, and room for the next: 8 GB each |
+| 5 `robot-data` | What is yours: the recordings with pictures and videos, `/home` and `/srv`. No newer system touches it. It takes the rest of the image: 12 GB, and more on a larger card with `make-image 58G` |
+
+If the robot cannot open `robot-data`, it starts all the same, and then `/home`, `/srv` and **Media** seem empty. `findmnt /data` tells whether it is there.
+
+Cards written before 2027-01-01 have no such partition, and go on working as before. To get one, make a new card and [copy your things over](../../docs/how-to/repair.md#start-again-on-a-new-card). It is not made on a card in use: for that the partition of the way back would have to go.
 
 ## A newer system, on the running robot
 
@@ -70,7 +75,9 @@ sudo boards/jetson-nano/card/put-on-spare
 sudo systemctl reboot
 ```
 
-It works only while the running system is the good one, because it erases the other. A minute after a healthy start that is so, at most ten when the network is late; `journalctl -u mark-good` tells it. It writes to the partition that is not running, and copies network, keys, settings, releases, calibration, and the pictures and videos under **Media**. Recordings stay on the old partition, and so does a picture that you take after this step. When there is no room for all, it says so and changes nothing. The new system is tried once. If it is healthy after a minute, it becomes the good one. Otherwise the next start uses the old one, also when you switched the robot off before that minute was over. If it hangs longer than five minutes, switch the robot off and on.
+It works only while the running system is the good one, because it erases the other. A minute after a healthy start that is so, at most ten when the network is late; `journalctl -u mark-good` tells it. Before it writes anything it lists what will not be carried over: packages that you installed, system files that you changed, and, on a card without the partition `robot-data`, the recordings. On a terminal it then asks whether to go on. They stay on the old partition until the next new system is written over it.
+
+It writes to the partition that is not running, and copies network, keys, settings, releases and calibration. Without the partition `robot-data` it also copies `/home/ubuntu`, `/srv`, and the pictures and videos under **Media**; a picture that you take after this step stays behind. When there is no room for all, it says so and changes nothing. The new system is tried once. If it is healthy after a minute, it becomes the good one. Otherwise the next start uses the old one, also when you switched the robot off before that minute was over. If it hangs longer than five minutes, switch the robot off and on.
 
 To choose by hand, in one go. **Never switch the robot off while `/mnt/rescue` is mounted**: the old kernel in the Nano's built-in memory may then refuse the card.
 

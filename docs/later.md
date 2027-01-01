@@ -23,6 +23,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## Switching off
 
+- A new card with the partition of the owner's data, `robot-data`, in the real robot: made and tried only in an emulated computer.
 - On the robot, for what an emulated computer [cannot show](../ARCHITECTURE.md#171-cutting-the-power): switch it off in the middle of a start, while it writes a new system, and during a trial. Above all, whether the old kernel in the built-in memory still opens the first partition when the power went while a note was written there. And see how long a full check of the card takes. The starter allows 180 s.
 - Measure whether falls from standing harm gears or arm.
 - Signing out on a card that takes no more writes: the robot now says that after its next start that browser counts as signed in again. The page does not show it yet: **Sign out** has to wait for the answer of `POST logout` and show its message.
@@ -70,11 +71,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Compare the checksum of the pinned `gh` in `host/get-gh` with a newer one now and then: the robot's check is only as good as this program.
 - Build the whole system with kernel and graphics driver there too, not only the release with our programs. Sign it the same way, and let `put-on-spare` refuse one without a signature unless the administrator insists.
 - Two reasons for a stop have misleading names: `stop_button` means Stop on a page, though the robot file calls the button on the robot so, and `button_k1` is the name of one board's button. New words for both, such as `page_stop` and `robot_button`; give `stop_button` no other meaning. The cheapest time is before the first release.
-
-## Data of the owner
-
-- A partition of its own for recordings and the owner's files, which no update of the system touches. Until then an update of the system copies the pictures and videos, which takes room twice, and leaves recordings, programs installed by the owner and changed system files behind on the old partition, and the next one erases them.
-- Say before an update of the system what will not be carried over.
 
 ## One source instead of two
 

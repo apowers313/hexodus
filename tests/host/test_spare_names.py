@@ -147,6 +147,7 @@ def folder() -> Iterator[Path]:
 def expected(word: str) -> dict[str, str]:
     """What the new system has then: everything that is kept, under its own names, and what it was built with."""
     built = dict.fromkeys(("boot/Image", "boot/start.dtb", "boot/cmdline", f"etc/{word}-host/host.json"), "new\n")
+    built["etc/system-written"] = ""
     return built | {named(word, file): named(word, text) for file, text in KEPT.items()}
 
 

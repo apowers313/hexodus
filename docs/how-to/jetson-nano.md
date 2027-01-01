@@ -43,6 +43,8 @@ sudo boards/jetson-nano/card/make-image
 
 ## 3. Write the card
 
+For a card of 64 GB write `make-image 58G` above: the larger part is then room for your recordings and files.
+
 1. Write `build/jetson-nano/card.img` to the new card, with Raspberry Pi Imager or a similar program.
 2. For the next steps you need SSH. Take the card out and put it in again, open its drive `ROBOT-SETUP`, and put your key into `ssh_keys` in `setup.toml` ([how](setup-file.md#the-first-time)).
 3. Put the body of the robot on a stand. Put the card into the robot, and switch it on.

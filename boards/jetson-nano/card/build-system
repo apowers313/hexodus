@@ -28,6 +28,7 @@ output=$(mktemp -d "$work/system-XXXXXX")
 mkosi --directory "$here/card" --package-directory "$work/packages" --extra-tree "$work/gpu-root" \
   --output-directory "$output" build
 "$here/../../host/install" --root "$output/system" --board jetson-nano --robot rospider --power "$power" --owner ubuntu "${release[@]}" "${unsigned[@]}"
+touch "$output/system/etc/system-written" # put-on-spare asks what was changed since
 if [ -e "$work/system" ]; then mv "$work/system" "$output/before"; fi
 mv "$output/system" "$work/system"
 rm -rf --one-file-system "${output:?}"

@@ -45,6 +45,8 @@ PLACE = Place()
 ROUNDS = 5
 recorder_media.ENCODER = 1000.0  # seconds: an emulated computer may stand still for longer than a robot does
 RECORDINGS = paths.var_dir() / "recordings"
+DATA = [Path("/data"), Path("/home"), Path("/srv"), RECORDINGS]  # from the partition of the owner's data
+OWNERS = [Path("/home/ubuntu/mine"), Path("/srv/mine"), RECORDINGS / "mine"]
 SCHEMAS = {"/state": ("/state", b'{"type":"object"}')}
 CAREFUL, CARELESS = Path("/var/lib/careful"), Path("/var/lib/careless")
 
@@ -351,6 +353,9 @@ def spare(marks: Marks) -> None:
         work = Path("/run/nano")
         (work / "system").mkdir(parents=True)
         run("mount", "--bind", "/", work / "system")
+        for file in OWNERS:
+            files.write(file, "the owner's")
+        marks.done("owners", 1)
         with marks.around("spare", 1):
             run("env", f"NANO_WORK={work}", "/power/jetson-nano/card/put-on-spare")
         run("umount", work / "system")
@@ -376,6 +381,10 @@ def look() -> dict[str, Any]:
         "state": lambda: run("systemctl", "is-system-running", "--wait", check=False),
         "failed": lambda: run("systemctl", "--failed", "--no-legend", "--plain"),
         "root": lambda: run("findmnt", "-no", "OPTIONS", "/"),
+        "data": lambda: {
+            "away": [str(at) for at in DATA if not at.is_mount()],
+            "lost": [str(f) for f in OWNERS if not whole(f)],
+        },
         "starter": starter,
         "same": same_as_the_other,
         "login": login,
@@ -392,6 +401,10 @@ def look() -> dict[str, Any]:
         except Exception:
             found[name] = {"wrong": traceback.format_exc()}
     return found
+
+
+def whole(file: Path) -> bool:
+    return file.exists() and file.read_text() == "the owner's"
 
 
 def starter() -> dict[str, str | None]:
