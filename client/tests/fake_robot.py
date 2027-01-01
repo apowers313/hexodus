@@ -21,6 +21,7 @@ import uvicorn
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from PIL import Image
 
+from patience import HANG, until
 from rospider_os.errors import ERRORS
 from rospider_os.messages import Refusal, parse
 from rospider_os.messages.http import RobotInfo
@@ -115,9 +116,8 @@ class FakeRobot:
         self.server = uvicorn.Server(config)
         thread = threading.Thread(target=lambda: asyncio.run(self._run()), daemon=True)
         thread.start()
-        assert self._ready.wait(10)
-        while not self.server.started:
-            time.sleep(0.005)
+        assert self._ready.wait(HANG)
+        until(lambda: self.server.started)
         try:
             if socket:
                 yield str(socket)
@@ -127,7 +127,7 @@ class FakeRobot:
         finally:
             self.server.should_exit = self.server.force_exit = True
             self.call(self.hang_up)
-            thread.join(10)
+            thread.join(HANG)
 
     async def _run(self) -> None:
         self.loop = asyncio.get_running_loop()
@@ -145,7 +145,7 @@ class FakeRobot:
             done.set()
 
         self.loop.call_soon_threadsafe(run)
-        assert done.wait(5)
+        assert done.wait(HANG)
 
     def now(self) -> float:
         return time.monotonic() + self.ahead

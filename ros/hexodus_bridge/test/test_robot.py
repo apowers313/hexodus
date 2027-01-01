@@ -5,7 +5,6 @@ import math
 import re
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -40,7 +39,7 @@ from tf2_msgs.msg import TFMessage
 from tf2_ros import Buffer, TransformListener
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
-from conftest import Launched, Program, wait_until
+from conftest import Launched, Program, Repeated, wait_until
 from fake_robot import FakeRobot
 from hexodus.path import WITHIN
 from rospider_os.messages import guard as g
@@ -93,25 +92,15 @@ def trajectory(points: list[tuple[float, list[float]]], names: list[str]) -> Fol
     return goal
 
 
-class Repeated:
-    """Publishes the same message 20 times a second, with a fresh time, until it ends."""
+def falls_quiet(robot: FakeRobot, told: Callable[[], object], seconds: float) -> None:
+    """Waits until something has stayed the same for so long."""
 
-    def __init__(self, program: Program, publisher: Any, message: Any, ago: float = 0.0) -> None:
-        self._end = threading.Event()
+    def same() -> bool:
+        before = told()
+        robot.pause(seconds)
+        return told() == before
 
-        def loop() -> None:
-            while not self._end.wait(0.05):
-                message.header.stamp = program.now(ago)
-                publisher.publish(message)
-
-        self._thread = threading.Thread(target=loop)
-
-    def __enter__(self) -> None:
-        self._thread.start()
-
-    def __exit__(self, *_: object) -> None:
-        self._end.set()
-        self._thread.join()
+    wait_until(same)
 
 
 @pytest.fixture(scope="module")
@@ -168,9 +157,7 @@ def test_description_and_transforms(bridge: Launched, robot: FakeRobot, program:
 
 
 def test_sensors_are_asked_only_while_somebody_listens(bridge: Launched, robot: FakeRobot, program: Program) -> None:
-    quiet = robot.asked["camera"]
-    time.sleep(0.5)
-    assert robot.asked["camera"] == quiet
+    falls_quiet(robot, lambda: robot.asked["camera"], 0.5)
     scan = program.listen("scan", LaserScan)
     color, small = (
         program.listen("camera/color/image_raw", Image),
@@ -203,10 +190,7 @@ def test_sensors_are_asked_only_while_somebody_listens(bridge: Launched, robot: 
             for subscription in list(program.node.subscriptions):
                 if subscription.topic_name == f"/{topic}":
                     program.node.destroy_subscription(subscription)
-    time.sleep(1.5)
-    quiet = robot.asked["camera"]
-    time.sleep(0.7)
-    assert robot.asked["camera"] == quiet
+    falls_quiet(robot, lambda: robot.asked["camera"], 0.7)
 
 
 def test_the_lens_alone(bridge: Launched, robot: FakeRobot, program: Program) -> None:
@@ -241,7 +225,7 @@ def test_control_by_services(bridge: Launched, robot: FakeRobot, program: Progra
     wait_until(lambda: states[-1].in_control and states[-1].holder_name == "walker")
     assert program.call(Trigger, "arm").success and program.call(Trigger, "stand").success
     wait_until(lambda: states[-1].posture == "standing" and states[-1].status == "ready")
-    time.sleep(4)
+    robot.pause(4)
     assert states[-1].in_control, "at rest `keep` holds control for longer than 3 s"
     assert program.call(Trigger, "lie_down").success
     wait_until(lambda: not states[-1].in_control and states[-1].last_end_reason == "lay_down")
@@ -261,18 +245,14 @@ def test_control_by_services(bridge: Launched, robot: FakeRobot, program: Progra
 def test_walking_by_cmd_vel(ready: g.State, robot: FakeRobot, program: Program, cmd_vel: Any) -> None:
     states, odom = program.got["control_state"], program.listen("odom", Odometry)
     wait_until(lambda: odom)
-    start, begun = odom[-1].pose.pose.position.x, time.monotonic()
+    start, begun = odom[-1].pose.pose.position.x, robot.guard.round - 2  # the message may be older
     with Repeated(program, cmd_vel, forward(0.1)):
-        time.sleep(1.5)
-        assert states[-1].status == "moving"
-        assert odom[-1].twist.twist.linear.x == pytest.approx(0.1, abs=0.05)
+        wait_until(lambda: odom[-1].pose.pose.position.x - start > 0.1)
+        wait_until(lambda: states[-1].status == "moving" and abs(odom[-1].twist.twist.linear.x - 0.1) < 0.05)
     wait_until(lambda: states[-1].status == "ready")
     assert states[-1].in_control, "silence on cmd_vel stops the robot and keeps control"
-    assert 0.05 < odom[-1].pose.pose.position.x - start < 0.1 * (time.monotonic() - begun)
-    # Nothing goes on by itself.
-    wishes = len(robot.guard.wishes)
-    time.sleep(0.5)
-    assert len(robot.guard.wishes) == wishes
+    assert odom[-1].pose.pose.position.x - start < 0.1 * (robot.guard.round - begun) / 30
+    falls_quiet(robot, lambda: len(robot.guard.wishes), 0.5)  # nothing goes on by itself
 
 
 def test_the_gait_of_a_walk_and_of_cmd_vel(
@@ -303,7 +283,7 @@ def test_cmd_vel_with_a_wrong_time_is_dropped(
     with Repeated(program, cmd_vel, forward(0.1), ago):
         when = r"\d\.\d s in the future" if ago < 0 else r"\d\.\d+ s old, more than 0\.3 s"
         wait_until(lambda: re.search(rf"its time stamp is {when}\. Are the clocks", bridge.log))
-        time.sleep(0.5)
+        robot.pause(0.5)
     assert not robot.guard.wishes
 
 
@@ -319,10 +299,13 @@ def test_two_programs_on_cmd_vel_are_both_refused(
         wait_until(moving)  # one that is silent disturbs nobody
         with Repeated(program, second, forward(0.1)):
             wait_until(lambda: "2 programs send it" in bridge.log)
-            time.sleep(0.3)
-            robot.guard.wishes.clear()
-            time.sleep(0.7)
-            assert not moving()
+
+            def still() -> bool:
+                robot.guard.wishes.clear()
+                robot.pause(0.7)
+                return not moving()
+
+            wait_until(still)
         wait_until(moving)
     program.node.destroy_publisher(second)
 
@@ -368,7 +351,7 @@ def test_cmd_vel_without_control(robot: FakeRobot, program: Program, cmd_vel: An
     with Repeated(program, cmd_vel, forward(0.1)):
         wait_until(lambda: "cmd_vel does nothing: no_lease" in bridge.log)
         assert program.call(TakeControl, "take_control").ok  # taking control arms nothing
-        time.sleep(0.5)
+        robot.pause(0.5)
         assert not robot.guard.wishes
 
 
@@ -448,7 +431,8 @@ def test_a_bad_path_never_starts(
     ready: g.State, robot: FakeRobot, program: Program, goal: Goals, code: int, text: str
 ) -> None:
     robot.do(robot.guard.commanded.update, {"limb_yaw": 0.0})
-    time.sleep(0.1)
+    told = program.listen("commanded_joint_states", JointState)
+    wait_until(lambda: told and told[-1].position[told[-1].name.index("limb_yaw")] == 0)
     status, found = result(program, program.send_goal(FollowJointTrajectory, FOLLOW, goal()))
     assert status == GoalStatus.STATUS_ABORTED and found.error_code == code and text in found.error_string
     assert not robot.guard.wishes
@@ -467,7 +451,7 @@ def test_a_stop_ends_both_actions_for_good(ready: g.State, robot: FakeRobot, pro
     robot.do(robot.guard.end, "stopped")  # cleared by a person
     robot.guard.wishes.clear()
     assert program.call(TakeControl, "take_control").ok and program.call(Trigger, "arm").success
-    time.sleep(1)
+    robot.pause(1)
     assert not robot.guard.wishes, "control again: the old path does not go on"
 
 
@@ -476,10 +460,8 @@ def test_cancel(ready: g.State, robot: FakeRobot, program: Program) -> None:
     wait_until(lambda: robot.guard.commanded["limb_wrist"] > 0.1)
     program.wait(handle.cancel_goal_async())
     assert result(program, handle)[0] == GoalStatus.STATUS_CANCELED
-    time.sleep(0.5)
-    at = robot.guard.commanded["limb_wrist"]
-    time.sleep(0.5)
-    assert robot.guard.commanded["limb_wrist"] == at < 1.45
+    falls_quiet(robot, lambda: robot.guard.commanded["limb_wrist"], 0.5)
+    assert robot.guard.commanded["limb_wrist"] < 1.45
 
 
 def test_a_cancel_is_never_a_failure(ready: g.State, robot: FakeRobot, program: Program) -> None:
@@ -620,7 +602,8 @@ def test_a_restart_of_the_guard(ready: g.State, robot: FakeRobot, program: Progr
     wait_until(lambda: any(s.status == "not_known" for s in states[-20:]))
     wait_until(lambda: states[-1].status != "not_known")
     assert not states[-1].in_control
-    time.sleep(0.3)
+    seen = len(odom)
+    wait_until(lambda: len(odom) > seen + 5)
     assert odom[-1].pose.pose.position.x == pytest.approx(before), "the robot did not jump"
 
 

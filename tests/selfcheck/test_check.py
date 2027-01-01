@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from tests.system.driving import until
 
+from patience import happens
 from rospider_os import settings
 from rospider_os.messages import MAX_FROM_GUARD, parse
 from rospider_os.messages.guard import GuardHello, WebHello
@@ -26,12 +27,16 @@ async def _run(robot: Simulation, meanwhile: Callable[[Check], None], **told: An
     assert isinstance(hello, GuardHello)
     check = Check(lines, hello, robot.robot, settings.description(robot.joined), **told)
     task, said = asyncio.create_task(check.run()), ""
-    while not task.done():
+
+    def over() -> bool:
+        nonlocal said
         if check.doing != said:
             said = check.doing
             print(f"{robot.witness.state['now']:.1f}", said, flush=True)
         meanwhile(check)
-        await asyncio.sleep(0.02)
+        return task.done()
+
+    await happens(over)
     await task
     await lines.close()
     print(check.ended, check.notes, {n: (f.result, f.said) for n, f in check.found.items() if f.result != "good"})

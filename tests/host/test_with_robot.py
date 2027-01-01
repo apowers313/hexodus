@@ -8,6 +8,7 @@ import pytest
 from tests.host.conftest import Computer
 from tests.host.test_releases import add, make_release, result
 
+from patience import HANG
 from rospider_host import trial
 from rospider_os import __version__, paths
 from rospider_os.sim import Simulation
@@ -30,13 +31,14 @@ def arm(run: Path) -> tuple[BlockingLines, str]:
     state: dict[str, Any] = {}
 
     def answer(kind: str, found: dict[str, Any]) -> dict[str, Any]:
-        while True:
-            for line in lines.wait(0.1):
+        while heard := lines.wait(HANG):
+            for line in heard:
                 message = json.loads(line)
                 if message["t"] == "state":
                     state.update(message)
                 if message["t"] == kind:
                     return found | message
+        raise AssertionError("the guard says nothing")
 
     lines.send(b'{"t":"hello","v":1,"name":"test"}\n')
     answer("state", {})

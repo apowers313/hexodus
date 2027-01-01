@@ -11,7 +11,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +19,7 @@ import pytest
 from tests.host.conftest import Computer
 from tests.host.test_setup import PowerCut, cut_before_step, everything
 
-from patience import HANG
+from patience import HANG, until
 from rospider_host import network, setup
 from rospider_host.network import Network, Told, understand_scan
 from rospider_os.paths import TREE
@@ -52,14 +52,6 @@ export POINTS
 "$PYTHON" "$AIR_PY" -iwlan0 -C"$ROOT/run/wpa_supplicant" >/dev/null 2>&1 &
 echo $! > "$AIR/home.pid"
 """
-
-
-def until(true: Callable[[], Any]) -> Any:
-    end = time.monotonic() + HANG
-    while not (found := true()):
-        assert time.monotonic() < end, "it does not happen"
-        time.sleep(0.02)
-    return found
 
 
 class Robot:

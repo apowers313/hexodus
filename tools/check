@@ -35,7 +35,7 @@ power() { # cuts the power of an emulated computer at up to 48 moments. More: to
   $dev python tests/power/run.py
 }
 
-contracts() { $dev python -m pytest tests/test_messages.py tests/test_robotfile.py tests/test_settings.py tests/test_public.py; }
+contracts() { $dev python -m pytest tests/test_messages.py tests/test_robotfile.py tests/test_settings.py tests/test_public.py tests/test_steady.py; }
 
 docs() {
   $dev python tools/check_docs.py

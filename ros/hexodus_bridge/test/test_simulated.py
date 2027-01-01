@@ -4,7 +4,6 @@ import math
 import os
 import subprocess
 import sys
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -22,7 +21,7 @@ from sensor_msgs.msg import CameraInfo, CompressedImage, Image, Imu, JointState,
 from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
-from conftest import HANG, Launched, Program, wait_until
+from conftest import HANG, Launched, Program, Repeated, speed, wait_until
 from rospider_os import paths, settings
 
 pytestmark = pytest.mark.skipif("HEXODUS_SIMULATED" not in os.environ, reason="needs ros/simulated.py")
@@ -59,16 +58,13 @@ def test_a_walk(states: list[ControlState], program: Program) -> None:
 
     walk = program.node.create_publisher(TwistStamped, "cmd_vel", 1)
     wait_until(walk.get_subscription_count)
-    begin, first = time.monotonic(), odom[-1].pose.pose.position.x
-    while time.monotonic() < begin + 5:
-        message = TwistStamped()
-        message.header.stamp = program.now()
-        message.twist.linear.x = 0.08
-        walk.publish(message)
-        time.sleep(0.05)
+    begin, message = odom[-1], TwistStamped()
+    message.twist.linear.x = 0.08
+    with Repeated(program, walk, message):
+        wait_until(lambda: odom[-1].pose.pose.position.x - begin.pose.pose.position.x > 0.3)
+    assert speed(begin, odom[-1]) < 0.09
     wait_until(lambda: states[-1].status == "ready")  # silence stops it, and control stays
-    most = 0.09 * (time.monotonic() - begin)
-    assert states[-1].in_control and 0.25 < odom[-1].pose.pose.position.x - first < most
+    assert states[-1].in_control
     program.node.destroy_publisher(walk)
 
     goal, first = Walk.Goal(meters=0.2), odom[-1].pose.pose.position.x
@@ -104,7 +100,7 @@ def test_the_limb_and_the_gripper(states: list[ControlState], program: Program) 
     def send(kind: Any, name: str, goal: Any) -> Any:
         handle = program.send_goal(kind, name, goal)
         assert handle.accepted
-        return program.wait(handle.get_result_async(), 20)
+        return program.wait(handle.get_result_async())
 
     names = ["limb_yaw", "limb_shoulder", "limb_elbow", "limb_wrist", "limb_roll"]
     points = [
@@ -172,7 +168,7 @@ def test_the_program_of_the_tutorial(states: list[ControlState], program: Progra
     page = (paths.TREE / "docs/tutorials/ros.md").read_text(encoding="utf-8")
     file = tmp_path / "curve.py"
     file.write_text(page.partition("```python curve.py\n")[2].partition("```")[0])
-    done = subprocess.run([sys.executable, str(file)], capture_output=True, text=True, timeout=2 * HANG)
+    done = subprocess.run([sys.executable, str(file)], capture_output=True, text=True, timeout=HANG)
     assert done.returncode == 0, done.stderr
     assert states[-1].posture == "lying"
     walked = odom[-1].pose.pose.position, odom[0].pose.pose.position

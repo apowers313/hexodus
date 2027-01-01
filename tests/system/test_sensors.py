@@ -18,7 +18,7 @@ import pytest
 from tests.guard.test_program import Page
 from websockets.sync.client import connect
 
-from patience import HANG, until
+from patience import HANG, passed, until
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.sim import lidar as sim_lidar
@@ -182,7 +182,7 @@ def test_a_sensor_in_trouble_disturbs_nothing_else(trouble: Trouble, seconds: fl
             page.until(lambda: all(r.broken or r.good(0) for r in readers.values()))
             began = time.monotonic()
             with trouble(robot):
-                page.until(lambda: time.monotonic() > began + seconds, velocity=WALK)
+                page.until(passed(page, seconds), velocity=WALK)
                 for reader in (readers[name] for name in fails):  # it is told, however long the trouble lasts
                     page.until(lambda r=reader: r.broken or r.failed(began), velocity=WALK)
                 assert page.state["status"] == "moving"

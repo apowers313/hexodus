@@ -7,7 +7,6 @@ import signal
 import subprocess
 import sys
 import threading
-import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
@@ -16,7 +15,7 @@ import numpy as np
 import pytest
 
 from fake_robot import KEY, FakeRobot
-from patience import HANG
+from patience import HANG, until
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 
@@ -31,19 +30,16 @@ Run = Callable[..., Ran]
 
 @pytest.fixture
 def run(served: FakeRobot, tmp_path: Path) -> Run:
-    def start(name: str, *arguments: str, when: Callable[[], object] | None = None, then: object = None) -> Ran:
-        """when, then: once the first is true, the second is done: a signal for the program, or something to call."""
+    def start(
+        name: str, *arguments: str, when: Callable[[], object] = lambda: True, then: Callable[[], object] = str
+    ) -> Ran:
+        """when, then: once the first is true, the second is done."""
         command = [sys.executable, "-W", "error", str(EXAMPLES / name), *arguments]
         program = subprocess.Popen(command, cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
         def watch() -> None:
-            while when and not when() and program.poll() is None:
-                time.sleep(0.02)
-            time.sleep(0.2)
-            if callable(then):
-                then()
-            elif isinstance(then, signal.Signals):
-                program.send_signal(then)
+            until(lambda: when() or program.poll() is not None)
+            then()
 
         watcher = threading.Thread(target=watch)
         watcher.start()
@@ -52,8 +48,7 @@ def run(served: FakeRobot, tmp_path: Path) -> Run:
         finally:
             program.kill()
             watcher.join()
-        if then is not signal.SIGINT:
-            assert program.returncode == 0, wrong
+        assert program.returncode == 0, wrong
         return Ran(out, tmp_path)
 
     return start
@@ -128,7 +123,8 @@ def test_color_and_depth(run: Run) -> None:
 
 
 @pytest.mark.skipif(shutil.which("cc") is None, reason="needs a C compiler")
-def test_own_gpu_code(run: Run, tmp_path: Path) -> None:
+@pytest.mark.usefixtures("served")
+def test_own_gpu_code(tmp_path: Path) -> None:
     """With C in place of CUDA: the way of the picture into the library is the same."""
     source, library = tmp_path / "mine.c", tmp_path / "libmine.so"
     source.write_text(
@@ -136,8 +132,13 @@ def test_own_gpu_code(run: Run, tmp_path: Path) -> None:
         encoding="ascii",
     )
     subprocess.run(["cc", "-shared", "-fPIC", "-o", library, source], check=True)
-    ran = run("own_gpu_code.py", str(library), then=signal.SIGINT, when=lambda: time.sleep(1.5) or True)
-    assert ran.out.splitlines()[0].endswith(f": {640 * 400 + 200}")
+    command = [sys.executable, str(EXAMPLES / "own_gpu_code.py"), str(library)]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as program:
+        try:
+            assert program.stdout
+            assert program.stdout.readline().endswith(f": {640 * 400 + 200}\n")
+        finally:
+            program.kill()
 
 
 def test_tell_when_stopped(served: FakeRobot) -> None:

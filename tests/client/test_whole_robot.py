@@ -17,7 +17,7 @@ import pytest
 from mcp_types import TextContent
 from websockets.asyncio.client import connect
 
-from hexodus import ConnectionLost, HeldByOther, OutOfLimits, Robot, Stopped
+from hexodus import ConnectionLost, HeldByOther, OutOfLimits, Robot, State, Stopped
 from mcp import Client
 from patience import HANG, meanwhile, pause, until
 from rospider_os import paths
@@ -57,9 +57,7 @@ def sim(monkeypatch: pytest.MonkeyPatch) -> Iterator[Simulation]:
 @pytest.mark.parametrize("name", EVERYWHERE)
 def test_example(sim: Simulation, tmp_path: Path, name: str) -> None:
     command = [sys.executable, str(EXAMPLES / f"{name}.py")]
-    done = subprocess.run(
-        command, env=sim.env, cwd=tmp_path, capture_output=True, text=True, timeout=2 * HANG, check=False
-    )
+    done = subprocess.run(command, env=sim.env, cwd=tmp_path, capture_output=True, text=True, timeout=HANG, check=False)
     assert done.returncode == 0, done.stderr
 
 
@@ -145,11 +143,15 @@ def test_a_guard_that_dies(sim: Simulation) -> None:
     with Robot() as robot, robot.control("dies") as c:
         c.arm()
         sim.kill("guard")
-        time.sleep(1)
-        with pytest.raises(ConnectionLost):
-            c.drive()
-    with Robot() as robot:
-        assert robot.state().holder is None
+        with pytest.raises(ConnectionLost):  # the next order after it was noticed
+            until(c.drive)
+
+    def after() -> State | None:
+        with contextlib.suppress(ConnectionLost), Robot() as robot:  # until the guard has started again
+            return robot.state()
+        return None
+
+    assert until(after).holder is None
 
 
 @contextlib.asynccontextmanager

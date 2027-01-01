@@ -13,13 +13,16 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parents[1] / "client/tests"))
+from patience import HANG
+
 ROOT = Path(__file__).parents[1]
 PYTHONS = ("3.12", "3.13", "3.14")
 
 
 def run(*command: str | Path, **env: str) -> str:
     done = subprocess.run(
-        command, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=os.environ | env, timeout=300
+        command, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=os.environ | env, timeout=HANG
     )
     if done.returncode:
         raise SystemExit(f"{' '.join(map(str, command))}\n{done.stdout}{done.stderr}")
@@ -45,18 +48,18 @@ def try_it(python: Path, folder: Path) -> None:
             said += line
         try:
             env = dict(re.findall(r"export (\w+)=(\S+)", said))
-            with urllib.request.urlopen(env["HEXODUS_ADDRESS"], timeout=10) as answer:
+            with urllib.request.urlopen(env["HEXODUS_ADDRESS"], timeout=HANG) as answer:
                 page = answer.read().decode()
             script = re.search(r'src="(/[^"]+\.js)"', page)
             assert script, "the page is not in the package"
-            with urllib.request.urlopen(env["HEXODUS_ADDRESS"] + script[1], timeout=10) as answer:
+            with urllib.request.urlopen(env["HEXODUS_ADDRESS"] + script[1], timeout=HANG) as answer:
                 assert len(answer.read()) > 50_000
             run(python, ROOT / "client/examples/first_ten_lines.py", **env)
             run(python, "-m", "rospider_os.mcp", **env)  # nobody speaks to it, so it ends at once
         finally:
             process.send_signal(signal.SIGINT)
         rest = process.stdout.read()
-        assert process.wait(60) == 0, rest
+        assert process.wait(HANG) == 0, rest
     assert "gait may move a robot" in run(python, "-m", "rospider_os.motion.check", "--robot", "rospider")
 
 

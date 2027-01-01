@@ -342,8 +342,7 @@ def test_without_board_and_settings_it_is_ready_feeds_the_watchdog_and_ends_at_o
                 lines = BlockingLines(tmp_path / "watch.sock")
                 lines.send(b'{"t":"hello","v":1}\n')
                 state: dict[str, Any] = {}
-                while not state:
-                    assert (heard := lines.wait(HANG)), "the guard says nothing"
+                while not state and (heard := lines.wait(HANG)):
                     for message in map(json.loads, heard):
                         state = message if message["t"] == "state" else state
                 lines.close()

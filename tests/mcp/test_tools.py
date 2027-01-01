@@ -13,7 +13,7 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp_types import CallToolResult, ImageContent, TextContent
 
 import patience
-from fake_robot import ASSISTANT_KEY, FakeRobot
+from fake_robot import ASSISTANT_KEY, ROUND, FakeRobot
 from mcp import Client
 from rospider_os.mcp import listing
 from rospider_os.mcp.tools import make_server
@@ -101,8 +101,12 @@ async def test_state(tools: Client, fake: FakeRobot) -> None:
     assert "too low to walk" in text
     fake.tilt = [0.004, -0.004]
     fake.press_stop()
-    await asyncio.sleep(0.2)  # the next state
-    text = await call(tools, "get_state")
+
+    async def stopped() -> str:
+        text = await call(tools, "get_state")
+        return text if "It is still stopped" in text else ""
+
+    text = await patience.happens(stopped)
     assert "Tilt of the body: level." in text
     assert "by the page on Laptop. Stop was pressed on a page. It is still stopped" in text
     assert "Not possible now: to stand up. The robot is stopped." in text
@@ -269,7 +273,8 @@ async def test_a_question_that_is_given_up_gives_no_control(tools: Client, fake:
     asking = asyncio.create_task(tools.call_tool("request_control", {"reason": "walk"}))
     await until(lambda: fake.commands("ask"))
     asking.cancel()
-    await asyncio.sleep(1.3)  # the owner allows it meanwhile
+    asked = fake.round
+    await until(lambda: fake.round > asked + 1.3 / ROUND)  # the owner allows it meanwhile
     assert fake.holder is None
     assert not fake.armed
     fake.owner_thinks = 0.0
@@ -305,8 +310,11 @@ async def test_release(tools: Client, fake: FakeRobot) -> None:
 async def test_the_web_program_restarts(tools: Client, fake: FakeRobot) -> None:
     await call(tools, "request_control", reason="walk")
     fake.call(fake.hang_up)
-    await asyncio.sleep(0.2)
-    assert "request_control" in await refused(tools, "move", forward=0.1)
+
+    async def told() -> bool:  # one that still finds the old connection hears only that it is closed
+        return "request_control" in await refused(tools, "move", forward=0.1)
+
+    await patience.happens(told)
     assert "watching" in await call(tools, "get_state")
 
 

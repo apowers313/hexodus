@@ -328,9 +328,10 @@ async def test_what_a_slow_viewer_sees_is_never_old(secrets: Path, secure: bool)
 async def test_the_check_tells_the_end_of_the_certificate(
     folders: Path, monkeypatch: pytest.MonkeyPatch, days: int, ok: bool
 ) -> None:
+    before = datetime.now(UTC) - timedelta(minutes=5)
     path = await asyncio.to_thread(_certificate, folders, days)
-    wanted = datetime.now(UTC) + timedelta(days=days)
-    assert abs(check.certificate_ends(path.read_text()) - wanted) < timedelta(minutes=5)
+    ends = check.certificate_ends(path.read_text()) - timedelta(days=days)
+    assert before < ends < datetime.now(UTC) + timedelta(minutes=5)
     monkeypatch.setattr(check, "clock_set", lambda: True)
     items = {item.name: item for item in check.computer_items(path)}
     assert items["certificate"].ok is ok

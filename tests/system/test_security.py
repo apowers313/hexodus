@@ -17,7 +17,6 @@ import stat
 import struct
 import subprocess
 import tempfile
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -80,17 +79,22 @@ def running() -> Iterator[Computer]:
         yield computer
 
 
-def raw(computer: Computer, data: bytes, seconds: float = HANG) -> bytes:
-    """Everything that comes back for some bytes."""
+def raw(computer: Computer, data: bytes, *, nonsense: bool = False) -> bytes:
+    """Everything that comes back for some bytes. To nonsense perhaps nothing comes: it is given up when somebody who
+    came later has an answer."""
     with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(seconds)
+        sock.settimeout(HANG)
         sock.connect(str(computer.run / "web/api.sock"))
         got = b""
         try:
             sock.sendall(data)
+            if nonsense:
+                with computer.http() as later:
+                    later.get("/api/v1/session")
+                sock.shutdown(socket.SHUT_WR)
             while piece := sock.recv(65536):
                 got += piece
-        except (TimeoutError, ConnectionError):
+        except ConnectionError:
             pass
         return got
 
@@ -246,7 +250,7 @@ def test_malformed_requests_get_an_answer_and_no_line_in_the_log(running: Comput
     requests += [b"GET / HTTP/1.1\r\n" + HOST + b"X: " + b"x" * 2_000_000 + b"\r\n\r\n", b"GET /" + b"a" * 200_000]
     requests += [chance.randbytes(3000) + b"\r\n\r\n" for _ in range(20)]
     for request in requests:
-        answer = raw(running, request, 0.5)
+        answer = raw(running, request, nonsense=True)
         assert not answer or answer.split()[1][:1] == b"4", (request[:80], answer[:200])
     assert running.log(WEB) == before
     well(running)
@@ -321,13 +325,13 @@ def test_guard_and_sensor_programs_take_any_bytes(running: Computer, name: str) 
     inputs += [chance.randbytes(2000) + b"\n" for _ in range(20)]
     for data in inputs:
         with socket.socket(socket.AF_UNIX) as sock:
-            sock.settimeout(0.05)
+            sock.settimeout(HANG)
             sock.connect(str(running.run / name))
-            try:
+            with contextlib.suppress(ConnectionError):
                 sock.sendall(data)
-                sock.recv(65536)
-            except (TimeoutError, ConnectionError):
-                pass
+                sock.shutdown(socket.SHUT_WR)
+                while sock.recv(65536):
+                    pass
     assert all(program.poll() is None for program in running.started.values())
     assert not any("Traceback" in running.log(unit) for unit in running.started)
     with socket.socket(socket.AF_UNIX) as sock:  # the next one is heard as before
@@ -542,10 +546,16 @@ def test_no_secret_in_logs_and_recordings(computer: Computer) -> None:
     with computer.http(Authorization=f"Bearer {secrets[-1]}") as program:
         assert program.post("/api/v1/stop", json={"reason": "to be recorded"}).status_code == 204
     until(lambda: (computer.var / "web/stops.json").exists())
-    time.sleep(1.5)  # the recorder writes once a second
+
+    def written() -> int:
+        return sum(file.stat().st_size for file in (computer.var / "recordings").rglob("*.mcap"))
+
+    for _ in range(2):  # the recorder writes once a second: what the second time holds came after the stop
+        before = written()
+        until(lambda before=before: written() > before)
     secrets.append((computer.secrets / "password").read_text().strip().rpartition("$")[2])
     os.kill(computer.inside("rospider-recorder.service"), signal.SIGTERM)
-    computer.started["rospider-recorder.service"].wait(10)
+    computer.started["rospider-recorder.service"].wait(HANG)
     recorded: list[bytes] = []
     for file in (computer.var / "recordings").rglob("*.mcap"):
         with file.open("rb") as stream:

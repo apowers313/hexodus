@@ -1,15 +1,15 @@
 """A guard and two sensors without a robot: the sockets, the lease and joints that follow their targets.
 
 It obeys the rules of sections 10 and 11.4 as far as the bridge can notice them, checks every line it gets, and lets a
-test do what is hard to provoke with the real guard.
+test do what is hard to provoke with the real guard. Its rounds are its clock.
 """
 
 import asyncio
 import contextlib
 import io
 import math
+import sys
 import threading
-import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from rospider_os import __version__, clock, settings
+from rospider_os import __version__, clock, paths, settings
 from rospider_os.messages import Refusal, parse
 from rospider_os.messages import guard as g
 from rospider_os.messages.common import Party
@@ -26,11 +26,13 @@ from rospider_os.robotfile import load_robot
 from rospider_os.settings.model import Joined
 from rospider_os.transport import Lines, LineServer, SensorServer
 
+sys.path.append(str(paths.TREE / "client/tests"))  # the last: it has a fake_robot.py, too
+from patience import HANG, ROUND, until
+
 HALF_ROOM = (2.0, 1.5)  # meters from the middle to the walls
 PILLAR = (0.9, 0.05, 0.12)  # x, y, radius
 LIDAR_AT = 0.09  # meters in front of the middle of the robot
 PAGE = Party(kind="page", name="Desktop")
-ROUND = 1 / 30
 
 
 class FakeGuard:
@@ -147,11 +149,11 @@ class FakeGuard:
             if self.lease is None:  # else it is ours already and stays the same
                 self.lease = f"{self.round:08x}"
             self.holder = g.Holder(kind="ros", name=command.name or "ROS", client=self._clients, since=clock.now())
-            self._heard = clock.now()
+            self._heard = self._time
             return {"lease": self.lease}
         if command.lease != self.lease or self.lease is None:
             return "no_lease"
-        self._heard = clock.now()
+        self._heard = self._time
         if not isinstance(command, g.Release) and not 0 <= self.round - command.seen <= 15:
             return "too_old"
         match command:
@@ -164,9 +166,9 @@ class FakeGuard:
                     return "not_armed"
                 if self.posture == "standing":
                     return {}
-                self.status, self.playing = "moving", ("stand", clock.now() + 0.6)
+                self.status, self.playing = "moving", ("stand", self._time + 0.6)
             case g.LieDown():
-                self.status, self.playing = "lying_down", ("lie_down", clock.now() + 0.4)
+                self.status, self.playing = "lying_down", ("lie_down", self._time + 0.4)
             case g.Wish():
                 return self._accept(command)
         return {}
@@ -193,32 +195,36 @@ class FakeGuard:
             self.walked = g.Walked(number=wish.until.number, gone=0.0, reached=False, done=False)
         self.wish = wish
         self._targets |= wish.joints or {}
-        self._until = min(clock.now() + 0.45, clock.now() - (self.round - wish.seen) * ROUND + 0.5)
+        self._until = min(self._time + 0.45, wish.seen * ROUND + 0.5)
         self.status = "moving"
         return {"velocity": wish.velocity or (0.0, 0.0, 0.0)}
 
     # ------------------------------------------------------------ a round
 
+    @property
+    def _time(self) -> float:
+        return self.round * ROUND
+
     def _round(self) -> None:
         self.round += 1
         now = clock.now()
-        if self.playing and now > self.playing[1]:
+        if self.playing and self._time > self.playing[1]:
             what, self.playing = self.playing[0], None
             self.posture = "standing" if what == "stand" else "lying"
             self.status = "ready"
             if what == "lie_down":
                 self.end("lay_down")
         elif self.status == "moving" and not self.playing:
-            self._move(now)
-        if self.holder and self.holder.client == self._clients and now - self._heard > 3:
+            self._move()
+        if self.holder and self.holder.client == self._clients and self._time - self._heard > 3:
             self.end("silent")
         for name in self.names[self.round % 5 :: 5]:  # a fifth of the joints is read
             sag = self.sag if name.startswith("limb") else 0.0
             self.measured[name], self.taken[name] = self.commanded[name] - sag, now
         self._send(self.state(now))
 
-    def _move(self, now: float) -> None:
-        if now > self._until:
+    def _move(self) -> None:
+        if self._time > self._until:
             self.end("silent")
             return
         assert self.wish
@@ -275,8 +281,7 @@ class FakeRobot:
 
     def __enter__(self) -> "FakeRobot":
         self._thread.start()
-        while not (self._run / "guard/ros.sock").exists():
-            time.sleep(0.01)
+        until((self._run / "guard/ros.sock").exists)
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -290,7 +295,12 @@ class FakeRobot:
             result = function(*arguments)
             return await result if asyncio.iscoroutine(result) else result
 
-        return asyncio.run_coroutine_threadsafe(call(), self._loop).result(10)
+        return asyncio.run_coroutine_threadsafe(call(), self._loop).result(HANG)
+
+    def pause(self, seconds: float) -> None:
+        """So long in rounds of the guard."""
+        end = self.guard.round + seconds / ROUND
+        until(lambda: self.guard.round >= end)
 
     def _main(self) -> None:
         self._work = self._loop.create_task(self._all())

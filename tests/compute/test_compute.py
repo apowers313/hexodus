@@ -11,6 +11,7 @@ import numpy.typing as npt
 import pytest
 from PIL import Image
 
+from patience import HANG
 from rospider_os.compute import FEATURE, Compute, ComputeError
 from rospider_os.paths import TREE
 
@@ -61,7 +62,7 @@ def test_a_cuda_library_for_another_graphics_processor_is_refused_at_once() -> N
     if not (other / "librospider_compute_cuda.so").is_file():
         pytest.skip("not built: there was no nvcc")
     environment = os.environ | {"LD_LIBRARY_PATH": str(other)}
-    ended = subprocess.run([check, "--cuda", PICTURES], capture_output=True, text=True, env=environment, timeout=60)
+    ended = subprocess.run([check, "--cuda", PICTURES], capture_output=True, text=True, env=environment, timeout=HANG)
     assert ended.returncode == 1
     assert "corners" not in ended.stdout  # it did not get as far as a picture
 

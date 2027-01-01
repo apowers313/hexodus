@@ -40,7 +40,7 @@ from hexodus import (
 )
 from hexodus.model import Pace
 from hexodus.order import LONGEST_STEP
-from patience import HANG, until
+from patience import HANG, meanwhile, until
 from rospider_os.robotfile import load_robot
 
 
@@ -58,14 +58,20 @@ def standing(robot: Robot) -> Iterator[Control]:
         yield c
 
 
-@contextlib.contextmanager
-def later(seconds: float, action: Callable[[], object]) -> Generator[None]:
-    timer = threading.Timer(seconds, action)
-    timer.start()
-    try:
-        yield
-    finally:
-        timer.join()
+def later(served: FakeRobot, seconds: float, action: Callable[[], object]) -> contextlib.AbstractContextManager[None]:
+    """So long after the robot has begun to move, in its rounds."""
+
+    def act() -> None:
+        until(lambda: served.status == "moving" or served.playing)
+        pause(served, seconds)
+        action()
+
+    return meanwhile(act)
+
+
+def pause(served: FakeRobot, seconds: float) -> None:
+    here = served.round
+    until(lambda: served.round >= here + seconds / ROUND)
 
 
 # ------------------------------------------------------------------ reading
@@ -232,7 +238,7 @@ def test_standing_twice_is_nothing(standing: Control, robot: Robot, served: Fake
 
 def test_control_stays_while_nothing_is_asked(standing: Control, served: FakeRobot) -> None:
     before, begun = len(served.commands("keep")), time.monotonic()
-    time.sleep(3)  # longer than the robot leaves control to somebody silent
+    pause(served, 3)  # longer than the robot leaves control to somebody silent
     keeps = len(served.commands("keep")) - before
     assert served.holder and 1 < keeps < 2 + (time.monotonic() - begun) / 0.1
     standing.walk(seconds=0)
@@ -355,9 +361,9 @@ def test_leaving_the_block_settles(robot: Robot, served: FakeRobot) -> None:
     assert served.holder is None
 
 
-def test_silence_ends_control(standing: Control) -> None:
+def test_silence_ends_control(standing: Control, served: FakeRobot) -> None:
     standing.drive(forward=0.1)
-    time.sleep(0.8)
+    until(lambda: served.last_end)
     with pytest.raises(ControlLost) as lost:
         standing.drive(forward=0.1)
     assert lost.value.reason == "silent"
@@ -365,13 +371,13 @@ def test_silence_ends_control(standing: Control) -> None:
 
 
 def test_a_page_takes_over_during_a_walk(standing: Control, served: FakeRobot) -> None:
-    with later(0.3, served.take_over), pytest.raises(ControlLost) as lost:
+    with later(served, 0.3, served.take_over), pytest.raises(ControlLost) as lost:
         standing.walk(forward=0.1, seconds=5)
     assert (lost.value.reason, lost.value.by) == ("taken_over", Party("page", "Desktop"))
 
 
 def test_a_person_stops_a_walk(standing: Control, robot: Robot, served: FakeRobot) -> None:
-    with later(0.3, served.press_stop), pytest.raises(Stopped) as stop:
+    with later(served, 0.3, served.press_stop), pytest.raises(Stopped) as stop:
         standing.walk(forward=0.1, seconds=5)
     assert (stop.value.reason, stop.value.by) == ("stop_button", Party("page", "Laptop"))
     with pytest.raises(Stopped) as again:
@@ -379,8 +385,8 @@ def test_a_person_stops_a_walk(standing: Control, robot: Robot, served: FakeRobo
     assert again.value.code == "stopped"
 
 
-def test_stop_from_another_thread(standing: Control, robot: Robot) -> None:
-    with later(0.3, lambda: robot.stop("too close")), pytest.raises(Stopped) as stop:
+def test_stop_from_another_thread(standing: Control, robot: Robot, served: FakeRobot) -> None:
+    with later(served, 0.3, lambda: robot.stop("too close")), pytest.raises(Stopped) as stop:
         standing.walk(forward=0.1, seconds=5)
     assert stop.value.reason == "too close"
     last = robot.state().last_stop
@@ -401,15 +407,14 @@ def test_why_control_ended_while_standing_up(robot: Robot, served: FakeRobot) ->
     served.events_late = 0.2
     with robot.control("test") as c:
         c.arm()
-        threading.Timer(0.1, served.take_over).start()
-        with pytest.raises(ControlLost) as lost:
+        with later(served, 0.1, served.take_over), pytest.raises(ControlLost) as lost:
             c.stand()
         assert lost.value.reason == "taken_over"
 
 
 def test_a_page_takes_over_while_lying_down(standing: Control, served: FakeRobot) -> None:
     served.takes = HANG
-    with later(0.1, served.take_over), pytest.raises(ControlLost) as lost:
+    with later(served, 0.1, served.take_over), pytest.raises(ControlLost) as lost:
         standing.lie_down()
     assert lost.value.reason == "taken_over"
 
@@ -419,7 +424,7 @@ def test_a_stop_is_told_although_the_robot_rests_already(robot: Robot, served: F
     served.takes = HANG
     with robot.control("late") as c:
         c.arm()
-        with later(0.15, served.stop_told_last), pytest.raises(Stopped):
+        with later(served, 0.15, served.stop_told_last), pytest.raises(Stopped):
             c.stand()
 
 
@@ -526,7 +531,7 @@ def test_a_walk_that_ends_early_says_how_far_it_came(standing: Control, served: 
         until(lambda: served.moved[0] > came + 0.02)
         served.press_stop()
 
-    with later(0, stop_on_the_way), pytest.raises(Stopped, match=r"of 2 meters far, by calculation") as stop:
+    with later(served, 0, stop_on_the_way), pytest.raises(Stopped, match=r"of 2 meters far, by calculation") as stop:
         standing.walk(forward=0.1, meters=2)
     assert stop.value.moved is not None
     assert 0.02 < stop.value.moved[0] < 2
@@ -540,7 +545,7 @@ def test_a_walk_that_loses_control_says_how_far_it_came(
         until(lambda: served.moved[0] > 0.02)
         served.call(served.hang_up) if how == "hang_up" else served.take_over()
 
-    with later(0, lose), pytest.raises(kind, match=r"of 2 meters far, by calculation") as lost:
+    with later(served, 0, lose), pytest.raises(kind, match=r"of 2 meters far, by calculation") as lost:
         standing.walk(forward=0.1, meters=2)
     assert lost.value.moved is not None
     assert 0.01 < lost.value.moved[0] < 2
@@ -550,7 +555,7 @@ def test_the_longest_walk_is_that_of_the_robot() -> None:
     assert load_robot("rospider").body.step_cycle == LONGEST_STEP
 
 
-def test_one_movement_at_a_time(standing: Control) -> None:
+def test_one_movement_at_a_time(standing: Control, served: FakeRobot) -> None:
     codes: list[str] = []
 
     def second() -> None:
@@ -559,7 +564,7 @@ def test_one_movement_at_a_time(standing: Control) -> None:
         except RobotError as error:
             codes.append(error.code)
 
-    with later(0.2, second):
+    with later(served, 0.2, second):
         standing.walk(forward=0.1, seconds=2)
     assert codes == ["busy"]
 
@@ -567,8 +572,8 @@ def test_one_movement_at_a_time(standing: Control) -> None:
 # ------------------------------------------------------------------ Ctrl-C
 
 
-def test_interrupting_a_walk_keeps_control(standing: Control, robot: Robot) -> None:
-    with later(0.3, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
+def test_interrupting_a_walk_keeps_control(standing: Control, robot: Robot, served: FakeRobot) -> None:
+    with later(served, 0.3, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
         standing.walk(forward=0.1, seconds=1000)
     assert robot.state().status == "ready"
     standing.walk(forward=0.1, seconds=0.1)
@@ -589,7 +594,7 @@ def test_interrupting_stand_leaves_another_posture(robot: Robot, served: FakeRob
     served.takes = HANG
     with robot.control("test") as c:
         c.arm()
-        with later(0.15, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
+        with later(served, 0.15, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
             c.stand()
         assert served.posture == "other"
         assert set(served.commands("wish")[-1]) == {"t", "v", "id", "lease", "seen"}
@@ -597,7 +602,7 @@ def test_interrupting_stand_leaves_another_posture(robot: Robot, served: FakeRob
 
 def test_lying_down_is_finished_after_ctrl_c(standing: Control, served: FakeRobot) -> None:
     served.takes = 2
-    with later(0.1, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
+    with later(served, 0.1, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
         standing.lie_down()
     assert served.posture == "lying"
 
@@ -640,7 +645,7 @@ def test_why_the_robot_hung_up_though_a_command_finds_the_closed_line_first(
 def test_the_robot_hangs_up_during_a_walk(standing: Control, robot: Robot, served: FakeRobot) -> None:
     last = {"error": "guard_silent", "message": "The safety program does not answer."}
     with (
-        later(0.3, lambda: served.call(lambda: served.hang_up(last))),
+        later(served, 0.3, lambda: served.call(lambda: served.hang_up(last))),
         pytest.raises(ConnectionLost, match="safety program") as lost,
     ):
         standing.walk(forward=0.1, seconds=5)
@@ -675,7 +680,7 @@ def test_stop_finds_another_way_when_the_connection_is_dead(robot: Robot, served
 
 def test_a_new_key_ends_control(standing: Control, robot: Robot, served: FakeRobot) -> None:
     last = {"error": "not_signed_in", "reason": "new_key", "message": "Sign in first."}
-    with later(0.3, lambda: served.call(lambda: served.hang_up(last))), pytest.raises(ControlLost) as lost:
+    with later(served, 0.3, lambda: served.call(lambda: served.hang_up(last))), pytest.raises(ControlLost) as lost:
         standing.walk(forward=0.1, seconds=5)
     assert lost.value.reason == "new_key"
     with pytest.raises(NotSignedIn):
@@ -701,7 +706,7 @@ def test_close_ends_readers_in_other_threads(served: FakeRobot) -> None:
     threads = [threading.Thread(target=read, args=(name,)) for name in ("events", "states")]
     for thread in threads:
         thread.start()
-    time.sleep(0.2)
+    pause(served, 0.2)
     robot.close()
     robot.close()
     for thread in threads:

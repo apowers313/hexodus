@@ -444,7 +444,7 @@ def test_the_assistant_moves_only_with_permission_and_never_for_long() -> None:
         page.do("allow_assistant", client=assistant.number)
         until(lambda: assistant.lease)
         assistant.wish = WALK
-        allowed = joints.told("control_given", asked)
+        allowed = joints.told("permission_given", asked)
         until(lambda: joints.moved_in > allowed)
         assert (joints.moved_in - allowed) * ROUND > 0.9  # first it sounds
         assert 10 < joints.rest(allowed) < 1.2 + 10 + ENDING  # though it goes on wishing

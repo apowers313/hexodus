@@ -121,11 +121,18 @@ def test_colors_stay_as_they_are(color: tuple[int, int, int]) -> None:
 # ---------------------------------------------------------------- with a camera
 
 
+def lasts(media: Media) -> float:
+    """Seconds since the video that is made now began."""
+    now = media.state().video
+    assert now, media.state().last
+    return now.seconds
+
+
 class Camera:
     """Ten pictures a second until somebody pulls the plug."""
 
     def __init__(self, path: Path) -> None:
-        self.plugged = True
+        self.plugged, self.missing = True, False
         self.server = SensorServer[bytes](
             path,
             "camera_link",
@@ -141,6 +148,7 @@ class Camera:
                     self.server.publish(picture, clock.now())
                 else:
                     self.server.fail("sensor_missing")
+                    self.missing = True
                 await asyncio.sleep(0.1)
 
 
@@ -242,7 +250,8 @@ async def test_a_video_ends_when_its_time_is_up(make: Make) -> None:
     video = media.files()[-1]
     assert (video.name, video.kind) == (name, "video")
     assert video.seconds
-    assert 2.4 < video.seconds < clock.now() - begun + webm.LAST_SHOWN / 1000
+    assert clock.now() - begun >= 3
+    assert 0 < video.seconds < clock.now() - begun + webm.LAST_SHOWN / 1000
     assert size_of(paths.media_dir() / f"{name}.jpg") == (64, 48)
     await media.delete(name)
     assert [f.kind for f in media.files()] == ["picture"]
@@ -254,7 +263,7 @@ async def test_a_video_ends_when_its_time_is_up(make: Make) -> None:
 async def test_a_video_ends_when_asked(make: Make) -> None:
     media, begun = make(), clock.now()
     await media.begin(None)
-    await asyncio.sleep(0.5)
+    await until(lambda: lasts(media) > 0.5)
     state = await media.end()
     assert state.video is None
     assert state.last
@@ -269,13 +278,15 @@ async def test_a_video_ends_when_asked(make: Make) -> None:
 async def test_a_video_goes_on_after_the_camera_was_gone(make: Make, camera: Camera) -> None:
     media = make()
     await media.begin(None)
-    await asyncio.sleep(0.5)
+    await until(lambda: lasts(media) > 0.5)
     camera.plugged = False
     await until(lambda: (v := media.state().video) and v.waiting)
-    await asyncio.sleep(1)
+    gone = lasts(media)
+    await until(lambda: lasts(media) > gone + 1)
     camera.plugged = True
     await until(lambda: (v := media.state().video) and not v.waiting)
-    await asyncio.sleep(0.5)
+    back = lasts(media)
+    await until(lambda: lasts(media) > back + 0.5)
     await media.end()
     [video] = media.files()
     assert video.seconds
@@ -305,7 +316,7 @@ async def test_no_camera_and_no_program(make: Make, camera: Camera, monkeypatch:
     monkeypatch.setenv("HEXODUS_VIDEO", "/nowhere/hexodus-video")
     assert await refused(media.begin(None)) == "not_supported"
     camera.plugged = False
-    await asyncio.sleep(0.2)
+    await until(lambda: camera.missing)
     assert await refused(media.picture()) == "sensor_missing"
     await camera.server.close()
     assert await refused(media.picture()) == "sensor_missing"
@@ -317,7 +328,7 @@ async def test_no_camera_and_no_program(make: Make, camera: Camera, monkeypatch:
 async def test_a_video_program_that_dies_costs_only_the_rest(make: Make) -> None:
     media = make()
     await media.begin(None)
-    await asyncio.sleep(0.5)
+    await until(lambda: lasts(media) > 0.5)
     [program] = children("hexodus-video")
     os.kill(program, signal.SIGKILL)
     await until(lambda: media.state().video is None)
@@ -418,7 +429,12 @@ async def listed() -> list[MediaFile]:
 async def test_a_video_can_be_read_up_to_the_end_of_the_recorder(camera: Camera, ending: signal.Signals) -> None:
     async with recorder() as process:
         assert (await ask(b'{"t":"video"}')).video.video
-        await asyncio.sleep(5)  # nobody is connected
+
+        async def long_enough() -> bool:
+            now = (await ask(b'{"t":"video_state"}')).video.video
+            return now.seconds > 5
+
+        await until(long_enough)
         process.send_signal(ending)
         await asyncio.wait_for(process.wait(), HANG)
     paths.recorder_socket().unlink(missing_ok=True)

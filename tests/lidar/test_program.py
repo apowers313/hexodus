@@ -14,12 +14,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from patience import HANG
+from patience import HANG, happens
 from rospider_os import clock, settings
 from rospider_os.lidar.turns import checksum
 from rospider_os.messages import Refusal
 from rospider_os.messages.sensors import SensorRequest
-from rospider_os.transport import SensorReader
+from rospider_os.transport import Answer, SensorReader
 
 SCAN = SensorRequest(want={"scan": "raw"}, wait_ms=3000)
 
@@ -59,11 +59,12 @@ async def turn_head(line: int) -> None:
 
 
 async def connect(path: Path) -> SensorReader:
-    for _ in range(1200):
+    async def connected() -> SensorReader | None:
         with contextlib.suppress(OSError):
             return await SensorReader.connect(path)
-        await asyncio.sleep(0.05)
-    raise AssertionError("the program offers no socket")
+        return None
+
+    return await happens(connected)
 
 
 async def test_scans_a_lost_port_and_an_orderly_end(folders: Path, tmp_path: Path) -> None:
@@ -79,11 +80,13 @@ async def test_scans_a_lost_port_and_an_orderly_end(folders: Path, tmp_path: Pat
             device.symlink_to(os.ttyname(far))
             os.close(far)
             asked, head = clock.now(), asyncio.create_task(turn_head(line))
-            answer = None
-            while answer is None:
+
+            async def answered() -> Answer | None:
                 with contextlib.suppress(Refusal):
-                    answer = await reader.ask(SCAN)
-                await asyncio.sleep(0.05)
+                    return await reader.ask(SCAN)
+                return None
+
+            answer: Answer = await happens(answered)
             [part] = answer.item.parts
             assert answer.item.frame == "lidar_link"
             assert part.count in (499, 500, 501)
@@ -98,10 +101,15 @@ async def test_scans_a_lost_port_and_an_orderly_end(folders: Path, tmp_path: Pat
                 os.close(os.open(device, os.O_RDONLY | os.O_NOCTTY))
             head.cancel()
             os.close(line)
-            with pytest.raises(Refusal, match="sensor_missing"):
-                while True:
-                    await reader.ask(SCAN.model_copy(update={"after": answer.item.number + 1000}))
-                    await asyncio.sleep(0.05)
+
+            async def missing() -> bool:
+                try:
+                    await reader.ask(SCAN)
+                except Refusal as refusal:
+                    return refusal.code == "sensor_missing"
+                return False
+
+            await happens(missing)
         await reader.close()
         process.send_signal(signal.SIGTERM)
         assert await asyncio.wait_for(process.wait(), HANG) == 0

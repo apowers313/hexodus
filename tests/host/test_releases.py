@@ -19,6 +19,7 @@ from collections.abc import Callable, Iterator
 from functools import partial
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -375,22 +376,37 @@ def test_a_program_that_sends_a_byte_now_and_then_holds_nobody_up(tmp_path: Path
         def drip() -> None:
             sock = listener.accept()[0]
             with sock, contextlib.suppress(OSError):
-                while not theirs.wait(0.05):
+                for _ in range(2000):  # without a limit the end of the connection would be the answer
+                    if theirs.wait(0.05):
+                        break
                     sock.sendall(b" ")
 
         thread = threading.Thread(target=drip, daemon=True)
         thread.start()
         with trial.Line(ours, 0.4) as line, pytest.raises(TimeoutError):
-            threading.Timer(HANG, theirs.set).start()  # without a limit the end of the connection would be the answer
             line.read()
         theirs.set()
         thread.join()
 
 
+@pytest.fixture
+def quick_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For the judge his own pauses take time, and are over at once, and each look at the clock takes a little."""
+    now = [0.0]
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    def monotonic() -> float:
+        sleep(0.001)
+        return now[0]
+
+    monkeypatch.setattr(trial, "time", SimpleNamespace(monotonic=monotonic, sleep=sleep))
+
+
+@pytest.mark.usefixtures("quick_time")
 @pytest.mark.parametrize("well", [True, False])
-def test_the_judge(computer: Computer, monkeypatch: pytest.MonkeyPatch, well: bool) -> None:
-    for name, value in {"WITHIN": 0.5, "STEADY": 0.1, "EVERY": 0.02}.items():
-        monkeypatch.setattr(trial, name, value)
+def test_the_judge(computer: Computer, well: bool) -> None:
     found = add(computer, "1.2.0")
     assert trial.main(computer.place) == 0  # nothing to judge
     found.add(make_release(computer.root / "made", "1.3.0"))

@@ -17,7 +17,7 @@ from patience import HANG
 from rospider_os import clock, errors, paths, settings
 from rospider_os.messages import HTTP, Refusal, http
 from rospider_os.messages.sensors import SensorItem
-from rospider_os.web import __main__, access, openapi
+from rospider_os.web import __main__, access, openapi, sensors
 from rospider_os.web.__main__ import show_address, spare_the_battery
 from rospider_os.web.app import Web, create_app
 from rospider_os.web.guard import STOP_EVERY
@@ -266,7 +266,10 @@ async def test_stops_that_come_together_are_joined(robot: Robot) -> None:
     assert kinds.count("page") == 1 and kinds.count("program") <= min(most, 50)
 
 
-async def test_a_program_gets_no_more_pictures_at_once_than_it_may(robot: Robot) -> None:
+async def test_a_program_gets_no_more_pictures_at_once_than_it_may(
+    robot: Robot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sensors, "FIRST_WAIT_MS", 10_000)
     page, program = await robot.page(), robot.client(KEY)  # the camera has nothing yet, so every request waits
     asked = [asyncio.create_task(program.get("sensors/camera/color")) for _ in range(20)]
     await until(lambda: sum(one.done() for one in asked) == 16)

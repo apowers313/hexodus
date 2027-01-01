@@ -68,21 +68,24 @@ class Person:
 
     def until(self, *words: str) -> str:
         """Reads on until one of the words is said, and returns that word."""
-        end = time.monotonic() + 2 * HANG
         while True:
             places = [(at, word) for word in words if (at := self.text.find(word, self._seen)) >= 0]
             if places:
                 at, word = min(places)
                 self._seen = at + len(word)
                 return word
-            left = end - time.monotonic()
-            assert left > 0, f"never said {words}; it said:\n{self.text[-3000:]}"
-            if select.select([self._fd], [], [], left)[0]:
-                try:
-                    data = os.read(self._fd, 65536)
-                except OSError:  # it has ended
-                    raise AssertionError(f"ended before {words}:\n{self.text[-3000:]}") from None
-                self.text += data.decode("ascii").replace("\r\n", "\n")
+            ready = select.select([self._fd], [], [], HANG)[0]
+            assert ready, f"never said {words}; it said:\n{self.text[-3000:]}"
+            try:
+                data = os.read(self._fd, 65536)
+            except OSError:  # it has ended
+                raise AssertionError(f"ended before {words}:\n{self.text[-3000:]}") from None
+            self.text += data.decode("ascii").replace("\r\n", "\n")
+
+    def asks(self, times: int) -> None:
+        """Waits until the script has asked the servos so often."""
+        before = self.hardware.board.counts["reads"]
+        until(lambda: self.hardware.board.counts["reads"] > before + times)
 
     def type(self, text: str) -> None:
         os.write(self._fd, text.encode())
@@ -202,10 +205,10 @@ def test_listening_and_questions_move_nothing(person: Person, hardware: Hardware
 def test_moves_before_an_answer(person: Person, hardware: Hardware) -> None:
     person.begin(BACKLOG)
     person.until('"s" to leave it out: ')
-    time.sleep(0.3)
-    assert moves(hardware) == 0  # it waits for the word
     person.type("yes\n")
-    person.go()
+    person.until('"s" to leave it out: ')
+    assert moves(hardware) == 0  # it waits for the word
+    person.type("go\n")
     found = person.finish()
     assert found["answer_proves_moves"] is True
     assert found["answer_after_moves_ms"]["24"] > 23.9 + 1.9  # their way over the wire, and that of an answer
@@ -319,11 +322,10 @@ def test_ranges_by_hand(person: Person, tmp_path: Path) -> None:
         person.until(f"{joint.title} (servo {joint.wire['servo']})")
         for angle in (low, high):
             person.turn(joint.name, angle)
-            time.sleep(0.3)
+            person.asks(24)
         person.answer("leave this joint out.")
         person.until("zero pose and press Enter. ")
         person.turn(joint.name, zero)
-        time.sleep(0.05)
         person.type("\n")
     for _ in ROBOT.joint[3:]:
         person.answer("leave this joint out.", "s")
@@ -362,9 +364,10 @@ def test_a_key_or_the_button_stops(person: Person, hardware: Hardware, stop: Cal
     stop(person)
     person.until("STOPPED")
     sent = moves(hardware)
-    time.sleep(0.1)
+    stopped = hardware.board.now
+    until(lambda: hardware.board.now > stopped + 0.1)
     here = hardware.angle("gripper")
-    time.sleep(0.5)
+    until(lambda: hardware.board.now > stopped + 0.6)
     assert (moves(hardware), hardware.angle("gripper")) == (sent, here)
     person.finish()
 

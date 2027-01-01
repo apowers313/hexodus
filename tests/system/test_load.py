@@ -27,7 +27,7 @@ from tests.web.fakes import until
 from tests.web.test_with_guard import Client
 from websockets.asyncio.client import connect
 
-from patience import HANG
+from patience import HANG, pause
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.sim.world import World
@@ -160,7 +160,7 @@ def user(robot: Simulation, *words: object) -> Generator[Callable[[], dict[str, 
     process = subprocess.Popen(command, env=robot.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     def end() -> dict[str, int]:
-        out, wrong = process.communicate(timeout=2 * HANG)
+        out, wrong = process.communicate(timeout=HANG)
         assert process.returncode == 0, wrong
         return json.loads(out)
 
@@ -299,15 +299,10 @@ def test_it_walks_beside_a_busy_core() -> None:
                 process.wait()
 
 
-def _threads(process: int, file: str, wanted: str) -> list[str]:
-    """What stands there for each thread of a program."""
-    texts = [path.read_text() for path in Path(f"/proc/{process}/task").glob(f"*/{file}")]
-    return [found[1] for text in texts if (found := re.search(wanted, text))]
-
-
 def _woke(process: int) -> int:
     """How many times its threads have gone to sleep."""
-    return sum(map(int, _threads(process, "status", r"\nvoluntary_ctxt_switches:\s+(\d+)")))
+    texts = [path.read_text() for path in Path(f"/proc/{process}/task").glob("*/status")]
+    return sum(int(text.partition("\nvoluntary_ctxt_switches:")[2].split()[0]) for text in texts)
 
 
 def test_without_a_viewer_no_picture_is_made() -> None:
@@ -315,12 +310,10 @@ def test_without_a_viewer_no_picture_is_made() -> None:
     with Simulation(programs={"guard", "web", "camera"}) as robot:
         camera = robot.programs["camera"]
         assert camera.pid
-        before, begun, running = _woke(camera.pid), time.monotonic(), 0
-        for _ in range(100):
-            time.sleep(0.03)
-            running += "R" in _threads(camera.pid, "stat", r"\) (\S)")
-        woke, passed = _woke(camera.pid) - before, time.monotonic() - begun
-        assert woke < 15 * passed and running < 50, (woke, passed, running)
+        before, begun, used = _woke(camera.pid), time.monotonic(), use(camera.pid).seconds
+        pause(robot.witness, 3)
+        woke, used, passed = _woke(camera.pid) - before, use(camera.pid).seconds - used, time.monotonic() - begun
+        assert woke < 15 * passed and used < passed / 2, (woke, used, passed)
         assert "is started" not in camera.log.read_text()
 
 
@@ -378,7 +371,7 @@ async def test_bad_viewers_take_nothing_from_a_good_one() -> None:
             socket.transport.pause_reading()
             for _ in range(20):
                 await socket.send(json.dumps({"want": want, "wait_ms": 5000}))
-            await asyncio.sleep(60)
+            await asyncio.Event().wait()
 
     robot, slow = Simulation(), list[int]()
     await asyncio.to_thread(robot.__enter__)
@@ -446,8 +439,9 @@ async def test_each_key_press_soon_moves_the_servos() -> None:
             ways.append(moved[0] - taken - missed)
             seen = page.seen
             while page.state["round"] <= seen or page.state["status"] != "ready":  # an empty wish brings it to rest
+                told = page.state["round"]
                 await page.ask("wish", lease=page.lease)
-                await asyncio.sleep(0.05)
+                await until(lambda told=told: page.state["round"] > told)
         await page.close()
     finally:
         await asyncio.to_thread(robot.close)
