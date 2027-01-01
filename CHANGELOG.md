@@ -35,7 +35,7 @@ The first release, 0.1.0.
   - **Servos** is one screen for all 24: the robot in three dimensions with every servo in the color of its temperature, tables with temperature, angle, voltage or timeouts, and one servo in detail. A round handle beside the gripper leads the hand; the arm stops when you let go, and a sentence says why it goes no farther. The keys of the arm are on **Home**.
   - **Sensors** is one screen with the robot's computer as a section: what is compared stands in tables, and all of them are open. The temperature of the computer names its warmest zone, on a scale with the points where it slows down and switches off. The text for the small display is under **Settings**, **Robot**.
   - **Logs** is one list of faults, stops, movements and events, with a filter for each. It opens on the active faults when there are any, and says what the robot did and what to do. Addresses of the earlier screens lead to the new ones.
-  - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
+  - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar: no data" appears only when the robot says so.
   - The line in the camera picture and on the map shows where the robot will really be in 3 seconds, or after its steps, to scale. Programs read the speed that the gait walks at in `State.walking`, `Walking`.
   - Every temperature has a color that says how near its part is to its own highest temperature: blue at half of it or colder, purple between, red at it. So 60 C is cool for the computer, which bears 102 C, and hot for a servo at the end of the arm, which bears 65 C. Home and **Servos** show the robot with the color of every servo.
   - When the robot cannot be driven, the one action that works now stands on **Home** above the switch. A click on the state says what it means.
@@ -56,8 +56,9 @@ The first release, 0.1.0.
   - The light buttons (gripper, stored positions, **Level**) begin with the press, as their keys do.
   - **Settings** has six groups: **This device**, **Robot**, **Safety**, **System**, **Security** and **Maintenance**. On a narrow screen it is a list of the six, each with a line of its state. Addresses of the earlier sections lead there. What cannot be done now stays in its place, dimmed, and a press says why.
   - Larger text set in the browser makes the text of the page larger, and its rows, buttons and the top bar grow with it. **Text size** under **This device** does it for the page alone. **Keep screen awake** is a choice there, too.
+  - The texts are shorter and use one name for one thing: IMU, latency, application key, "not responding". The sentences behind the codes of errors, reasons and warnings, which programs and the assistant receive too, are reworded with them; the codes are the same.
   - A silent lidar or camera stays a fault on every screen until it sends again.
-  - Two computers of one kind get two names: "Linux computer" and "Linux computer 2".
+  - Two computers of one kind get two names: "Linux PC" and "Linux PC 2".
   - Display and system check say when another computer in the network has the same name.
   - The part with the gripper is called the arm. Names in programs stay: `limb_yaw`, `rest_limb`, `limb_controller/follow_joint_trajectory`.
 - A robot with a servo that does not answer stops, lies down once and lets go. You can also ask it to lie down. A calibration of the tilt sensor that was not taken at rest is refused.

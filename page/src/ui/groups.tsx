@@ -317,7 +317,7 @@ export function shortcuts(info: RobotInfo) {
       'Stop and speed',
       [
         ['Esc', 'STOP'],
-        ['Space', 'STOP while it moves or another has control'],
+        ['Space', 'STOP while the robot moves or someone else is in control'],
         ['Shift', 'Fast while held'],
         ['?', 'Keyboard shortcuts'],
       ],
@@ -363,7 +363,7 @@ export function useCameraNote(): ReactNode {
   return (
     <>
       <span>
-        {turned ? `Camera looks ${Math.abs(aside)} deg ${aside > 0 ? 'left' : 'right'}` : 'The way ahead is not in the picture'}
+        {turned ? `Camera looks ${Math.abs(aside)} deg ${aside > 0 ? 'left' : 'right'}` : 'Path ahead not in view'}
       </span>
       {pose !== undefined && poseNow(info, state) !== pose && <Go id={goPose(pose)} name={poseTitle(info, pose)} keyName={digitOf(info, pose)} />}
     </>

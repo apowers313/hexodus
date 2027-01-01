@@ -64,12 +64,12 @@ test('a silent lidar and camera stay a fault on every screen until they send aga
   await page.locator('.bar .fl').click();
   const list = page.getByRole('region', { name: 'Entries' });
   await page.waitForTimeout(1500);
-  await expect(list).toContainText("Lidar isn't sending data");
-  await expect(list).toContainText("Camera isn't sending data");
+  await expect(list).toContainText('Lidar: no data');
+  await expect(list).toContainText('Camera: no data');
   await goTo(page, 'Home');
   await expect(page.getByText('No video')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Lidar map' })).toContainText('No data');
-  await expect(page.locator('.sr[role=status]').last()).toContainText("Caution: Lidar isn't sending data.");
+  await expect(page.locator('.sr[role=status]').last()).toContainText('Caution: Lidar: no data.');
   await page.locator('.bar .fl').click();
   robot.stalled.clear();
   await expect(page.getByText('No active faults')).toBeVisible(); // nobody has drawn them meanwhile
@@ -109,5 +109,5 @@ test('a control board that is silent: what to do first, and the bar after STOP',
   server.robot.latch = () => undefined; // no answer to a Stop either
   await page.locator('#stop').click();
   await expect(page.locator('.msg')).toContainText('Robot may still be moving');
-  await expect(page.locator('.bar .st strong')).toHaveText('Control board silent');
+  await expect(page.locator('.bar .st strong')).toHaveText('Control board offline');
 });

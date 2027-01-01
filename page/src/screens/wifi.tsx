@@ -28,8 +28,8 @@ export const listed = (wanted: Wanted): JoinWifi => ({
 });
 export const wifiMistake = (wanted: Wanted) => {
   const { network, password } = listed(wanted);
-  if (!network) return wanted.network ? 'Enter the name of the Wi-Fi' : 'Choose a Wi-Fi';
-  return password.length < 8 ? 'A Wi-Fi password has at least 8 characters' : '';
+  if (!network) return wanted.network ? 'Enter the network name' : 'Choose a network';
+  return password.length < 8 ? 'Wi-Fi passwords have at least 8 characters' : '';
 };
 
 const Bars = ({ of: [level, word] }: { of: [number, string] }) => (
@@ -95,7 +95,7 @@ export function WifiChoice({ networks, wanted, want, now, wrong }: Props): React
             </label>
           )}
           <PasswordField
-            label={chosen ? `Password of "${chosen}"` : 'Wi-Fi password'}
+            label={chosen ? `Password for "${chosen}"` : 'Wi-Fi password'}
             autoComplete="off"
             value={wanted.password}
             set={(password) => want({ ...wanted, password })}

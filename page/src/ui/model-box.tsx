@@ -30,13 +30,13 @@ function useModel() {
     let here = true;
     Promise.all([import('./model.tsx'), look()]).then(
       ([parts, shape]) => here && setGot({ ...parts, shape }),
-      () => here && setWrong("The model couldn't be loaded."),
+      () => here && setWrong("Couldn't load the model."),
     );
     return () => {
       here = false;
     };
   }, [look]);
-  return { got, wrong, fail: () => setWrong("This browser can't show the model.") };
+  return { got, wrong, fail: () => setWrong("This browser can't display the 3D model.") };
 }
 const Loading = () => (
   <p className="noscan" role="status">

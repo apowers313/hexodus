@@ -164,7 +164,7 @@ test.describe('on Home', () => {
     }
     await go(page, 'go-look_ahead').focus();
     await page.keyboard.press(' ');
-    await expect(page.locator('.toast')).toHaveText('Enter presses a button. Space is for STOP.');
+    await expect(page.locator('.toast')).toHaveText('Space is STOP. Press Enter to use a button.');
     expect(wishes).toEqual([]);
     for (let i = 0; i < 12; i++) await page.keyboard.down('Enter'); // held
     await expect(go(page, 'go-look_ahead')).toHaveClass(/going/);
@@ -334,7 +334,7 @@ test.describe('on Home', () => {
       await page.keyboard.up(height);
       await go(page, 'go-straight_up').click();
       await arrives(page, server, 'straight_up');
-      await expect(note).toContainText('The way ahead is not in the picture');
+      await expect(note).toContainText('Path ahead not in view');
       await note.locator('[data-go]').click();
       await expect(note).toHaveCount(0);
       await rests(server);

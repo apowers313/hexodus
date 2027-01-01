@@ -77,7 +77,7 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
       e.preventDefault();
       swallow = true;
       if (stops) live.stop();
-      else if (!e.repeat) live.note('Enter presses a button. Space is for STOP.');
+      else if (!e.repeat) live.note('Space is STOP. Press Enter to use a button.');
       return;
     }
     if (e.key === 'Enter' && e.repeat && within(e.target, BUTTON)) {
@@ -185,7 +185,7 @@ export function listen(controls: Controls, info: RobotInfo, showKeys: () => void
   addEventListener('contextmenu', contextmenu, { signal });
   addEventListener('blur', () => {
     controls.setFocus(false);
-    forget('Let go: this window lost the keyboard');
+    forget('Controls released: the window lost focus');
   }, { signal }); // prettier-ignore
   addEventListener('focus', () => { controls.setFocus(true); }, { signal }); // prettier-ignore
   addEventListener('pagehide', () => { forget(); }, { signal }); // prettier-ignore

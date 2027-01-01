@@ -664,7 +664,7 @@ export class FakeRobot {
         if (this.checksFail)
           throw new No('joint_silent', {
             part: this.checksFail,
-            message: `${this.info.joints[this.index(this.checksFail)]?.title ?? ''} didn't respond. The robot is still stopped.`,
+            message: `${this.info.joints[this.index(this.checksFail)]?.title ?? ''} not responding. The robot is still stopped.`,
           });
         this.status = 'watching';
         this.event('stop_cleared', { by: party });

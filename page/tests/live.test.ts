@@ -468,9 +468,7 @@ describe('connection', () => {
       await pass(5000);
     }
     expect(line.live.view.weak).toBe(true);
-    expect(faultsNow(line.live.view, line.robot.info, { mistakes: [] })[0]?.title).toBe(
-      'Connection keeps breaking off',
-    );
+    expect(faultsNow(line.live.view, line.robot.info, { mistakes: [] })[0]?.title).toBe('Connection keeps dropping');
     await pass(30_000);
     expect(line.live.view.weak).toBe(false);
   });

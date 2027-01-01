@@ -250,7 +250,7 @@ class Media:
             return await SensorReader.connect(self._camera)
         except OSError:
             raise Refusal(
-                "sensor_missing", "The camera's program does not answer. It starts again by itself."
+                "sensor_missing", "The camera program is not responding. It restarts automatically."
             ) from None
 
     async def _first(self) -> _First:
@@ -340,7 +340,7 @@ async def _ask(reader: SensorReader, wait_ms: int, after: int | None = None) -> 
     try:
         return await reader.ask(SensorRequest(want={"color": "jpeg"}, after=after, wait_ms=wait_ms))
     except ConnectionError:
-        raise Refusal("sensor_missing", "The camera's program does not answer. It starts again by itself.") from None
+        raise Refusal("sensor_missing", "The camera program is not responding. It restarts automatically.") from None
 
 
 @contextlib.contextmanager

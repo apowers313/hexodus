@@ -104,7 +104,7 @@ async def test_state(tools: Client, fake: FakeRobot) -> None:
     await asyncio.sleep(0.2)  # the next state
     text = await call(tools, "get_state")
     assert "Tilt of the body: level." in text
-    assert "by the page on Laptop. Stop was pressed on a page. It is still stopped" in text
+    assert "by the page on Laptop. STOP was pressed in a browser. It is still stopped" in text
     assert "Not possible now: to stand up. The robot is stopped." in text
 
 
@@ -281,7 +281,7 @@ async def test_the_owner_takes_over(tools: Client, fake: FakeRobot) -> None:
     await until(lambda: fake.moved[0] > 0.01)
     fake.take_over()
     text = await move
-    assert "by the page on Desktop. A page took control." in text
+    assert "by the page on Desktop. A browser took control." in text
 
 
 async def test_a_move_that_is_given_up_ends(tools: Client, fake: FakeRobot) -> None:

@@ -83,7 +83,7 @@ python3 tests/robot/key_to_servo.py
 ## 5. Stand up, still on the stand
 
 1. Slide the switch from **Lying** to **Standing**. The legs move as if to stand. All six must look alike. If one stands at another angle, its servo sits wrongly on its axis: do not put the robot on the floor, and see [repairs](repair.md#replace-a-servo).
-2. Press **STOP**, then **Clear stop**. Do not go on before that works. You may try button K1 on the control board too, while the robot stands still: a short press stops, and **Clear stop** on the page
+2. Press **STOP**, then **Clear stop**. Do not go on before that works. You may try button K1 on the control board too, while the robot stands still: a short press stops, and **Clear stop** on the website
    clears it. Nobody has tried a long press. **Never hold button K2**: the board then moves the legs by itself.
 3. Walk with the feet in the air, at the speed **Slow**.
 4. Lie down.
@@ -93,7 +93,7 @@ python3 tests/robot/key_to_servo.py
 On a floor with some grip, such as a thin carpet, with two meters of room to each side, and no edges or stairs. The robot lies on its belly.
 
 - Stand beside the robot, not in front of it, with one hand near its main power switch. Somebody else works the page, or you have the computer beside you.
-- **STOP** on the page is the normal stop. The power switch is for the case that STOP does not work: the robot then drops, and a computer on its battery loses power too.
+- **STOP** on the website is the normal stop. The power switch is for the case that STOP does not work: the robot then drops, and a computer on its battery loses power too.
 - Keep the page open and in front. When you leave it, it gives up control, and a minute later the robot plays a few notes and lies down (**Settings**, **Robot** changes the time).
 
 1. Stand up. The body rises evenly and stays level. Wait half a minute and look at the temperatures of the servos.

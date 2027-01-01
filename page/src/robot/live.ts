@@ -95,7 +95,7 @@ const REST = 3000; // the longest time an ending can take, with room
 const WAITS = [1000, 2000, 4000, 8000, 15000];
 const TOO_SLOW = 500; // the robot has come to rest by then
 const BREAKS = 30_000;
-const PAUSED = 'The robot paused: for a moment it heard nothing from this page. Press again.';
+const PAUSED = 'Paused: the connection dropped for a moment. Press again.';
 const OPEN = 1;
 
 const VOID: Result = { t: 'result', now: 0, ok: false };
@@ -382,7 +382,7 @@ export class Live {
   private refused(result: Result): Result {
     if (result.error === 'no_lease') this.loseControl();
     if (!this.view.stop) {
-      this.note(result.error ? this.outside.sentence(result) : "The robot didn't answer. Try again.");
+      this.note(result.error ? this.outside.sentence(result) : 'Robot not responding. Try again.');
       this.outside.onRefusal?.(result);
     }
     return result;

@@ -45,7 +45,7 @@ How to read it:
    control", one click.
 7. **The robot stops by itself** half a second after the last valid command, and lies down after
    60 s with nothing in control, counted down on every page. It does not lie down for absence after
-   Stop was pressed on a page. A returning connection starts nothing.
+   STOP was pressed in a browser. A returning connection starts nothing.
 8. **Driving is one composed screen**: camera, and the lidar's top-down picture with the predicted
    path, side by side. Three ways to walk: arrow buttons or keys that move the robot while pressed,
    dragging on the lidar picture, and steps.
@@ -885,7 +885,7 @@ them in four tables.
   or when the floor 1 m ahead is not in it. A button beside it brings the camera back. In a small window the
   note is one line, so that it covers less than half of the picture.
 - It carries the predicted path on the floor and no figures while it is
-  healthy. A stalled picture gets a plain dark overlay: "Video paused. Last image 3 s ago." with "Trying
+  healthy. A stalled picture gets a plain dark overlay: "Video paused. Last frame 3 s ago." with "Trying
   again by itself..."; after 10 s "No video" with the reason. There is nothing to click: the page asks
   again every second, and takes a new connection when one stays silent for 3 s (section 12.2). What began with a live picture ends
   when it pauses; then a press on a walking control is one step, however long it lasts.
@@ -1120,7 +1120,7 @@ Purpose: what is chosen once, in six groups that say what they are about.
 - **A choice acts at once; a typed value has a button.** What is wrong stands at its field: "Enter a number from 10 to 600".
 - **What cannot be done now stays in its place, dimmed, and a press says why**: "Lie down and turn off the motors first" for an update, a
   restart, shutting down and joining a Wi-Fi.
-- **This device** concerns this browser only. Its name as delivered is "Mac", "Windows computer" or "Linux computer"; the second of a name
+- **This device** concerns this browser only. Its name as delivered is "Mac", "Windows PC" or "Linux PC"; the second of a name
   gets a number. Large text is 16 instead of 13 with a mouse, and 18 instead of 15 with a finger. A text size set in the browser counts
   too: every size and every height that holds text is in rem. Without Keep screen awake a phone turns its screen off as usual, and the
   robot then loses who is in control. Install as an app is a button where the browser offers one, else "How to install" with the steps for
@@ -1173,7 +1173,7 @@ Each step has its number, which becomes a check mark when the step is filled.
 Mistakes stand above the button "Set up", and what was typed stays: "That is not the code on the display.", "The password needs at least 15 characters",
 "This robot has a password now. Sign in with it." (the sign-in screen says that one). With a cable the browser is signed in at once.
 
-**"Now watch the robot's display"** follows on the robot's own Wi-Fi, and stays when that Wi-Fi goes away. It says what to do when the display shows the
+**"Watch the robot's display"** follows on the robot's own Wi-Fi, and stays when that Wi-Fi goes away. It says what to do when the display shows the
 address, with a link, and when it shows "Wi-Fi failed". When the robot comes back, the page asks by itself, says why it failed ("The robot could not
 join "Home": the password of the Wi-Fi seems to be wrong. Type it again."), and "Your password is saved."
 
@@ -1187,7 +1187,7 @@ comes; and how to compare the fingerprint before going on without installing.
 **Two pages follow.**
 
 1. "Set up", or later "Sign in" (section 9.14).
-2. "Before the first use", once per robot, with the picture of the robot's own Stop button:
+2. "Before first use", once per robot, with the picture of the robot's own Stop button:
 
 > **STOP halts the robot. It stays standing.** STOP needs a connection. It is not an emergency stop.
 > If the page can't reach the robot, turn off the power switch. The robot drops. Keep hands away from
@@ -1269,7 +1269,7 @@ Each step is what the owner does, then what the screen says.
 **1. Set the robot up for the first time.**
 1. Put the card in the robot and switch it on. The display says what to join and what to open.
 2. "Set up" takes a password for the robot, and the Wi-Fi or the code. The display then shows the address.
-3. "Before the first use" says what STOP is and offers to try it.
+3. "Before first use" says what STOP is and offers to try it.
 4. Home opens: "Motors off", and after setup by cable "Finish setup", for the Wi-Fi.
 
 **2. See whether everything is all right.** Open the page. Home shows the state, the battery, every
@@ -1318,7 +1318,7 @@ Two slides, plus the driving, without leaving the screen.
    the robot. It should stop by itself, but this page can't confirm it." The page behind is dimmed.
 3. After 60 s with nothing in control the robot sounds and, 2 s later, lies down.
 4. The connection returns: "Reconnected". Nothing moves. Home shows the present state and, under
-   "Recent activity", "Lay down by itself". A Stop that was never confirmed is sent again.
+   "Recent activity", "Lay down automatically". A Stop that was never confirmed is sent again.
 
 **9. Let the assistant work, watch it, take control back.**
 1. The assistant asks. Every open page shows "Assistant wants to move the robot" with its reason,
@@ -1382,7 +1382,7 @@ values.
 | "Cooling down" | clock | lying, motors off, after a servo overheated | wait |
 | "Battery empty" | battery | lying, motors off | charge the battery |
 | "Servo power off" | plug with a stroke | the control board runs, the servos have no power | the act the robot's description names |
-| "Control board silent" | question mark | not known | the power switch; the robot drops |
+| "Control board offline" | question mark | not known | the power switch; the robot drops |
 | "No data" | question mark | not known, also when the safety program is silent | the banner |
 | "Reconnecting...", "No connection" | spinner; crossed signal | the page cannot reach the robot | Retry; the power switch, and the robot drops |
 
@@ -1405,15 +1405,15 @@ values.
 | confirmed, feet still going down | "Stopping..." | | |
 | stopped on this page | "Stopped", with the time | "Standing with motors on.", "Motors on." or "Motors off." | Clear stop; the switch to "Lying"; Turn off motors... |
 | stopped elsewhere | "Stopped from laptop"; "Stopped by assistant"; "Stopped by program gait-test" | the same | the same |
-| the computer restarted while the robot stood with its motors on | "Stopped: robot restarted" | "Somebody may have stopped it before. Look at the robot, then clear the stop." | Clear stop; the switch to "Lying"; Turn off motors... |
+| the computer restarted while the robot stood with its motors on | "Stopped: robot restarted" | "It may have been stopped before the restart. Check the robot, then clear the stop." | Clear stop; the switch to "Lying"; Turn off motors... |
 | the robot's own button | "Stopped at the robot" | "Standing with motors on." or "Motors off." | Clear stop; the switch to "Lying"; Turn off motors... |
 | tilted | red: "Stopped: robot is tilted" | "Support the body and set it on level ground." | none |
 | level again | "Stopped: robot is level again" | "Make sure all six feet are on the ground, then clear the stop." | Clear stop; the switch to "Lying"; Turn off motors... |
-| tilted before, and the tilt sensor fell silent | red: "Stopped: robot was tilted" | "The tilt sensor doesn't answer any more. Look at the robot. Clear the stop only when it stands level." | Clear stop; the switch to "Lying"; Turn off motors... |
-| servo check failed | red: "Stopped: servo 7 didn't respond" | "Standing with motors on. Check servo 7, then clear the stop." | Clear stop; View servo; the switch to "Lying"; Turn off motors... |
+| tilted before, and the tilt sensor fell silent | red: "Stopped: robot was tilted" | "The IMU is not responding. Check the robot. Clear the stop only when it stands level." | Clear stop; the switch to "Lying"; Turn off motors... |
+| servo check failed | red: "Stopped: servo 7 not responding" | "Standing with motors on. Check servo 7, then clear the stop." | Clear stop; View servo; the switch to "Lying"; Turn off motors... |
 | a leg failed | red: "Stopped: right middle leg failed" | "The robot is standing on five legs and may fall." Once lying: "Check servo 8 before standing up." | the switch to "Lying". Once lying: Clear stop; View leg |
-| a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Standing with motors on. Something may be pressing against servo 14. Move the robot free, then clear the stop." | Clear stop; View leg; the switch to "Lying"; Turn off motors... |
-| a servo is silent | red: "Stopped: left middle hip didn't respond" | "Standing with motors on. Check the cable of servo 11." | the switch to "Lying"; View leg |
+| a joint is blocked | red: "Stopped: right rear ankle is blocked" | "Standing with motors on. Something may be pressing against servo 14. Free the robot, then clear the stop." | Clear stop; View leg; the switch to "Lying"; Turn off motors... |
+| a servo is silent | red: "Stopped: left middle hip not responding" | "Standing with motors on. Check the cable of servo 11." | the switch to "Lying"; View leg |
 
 - The page says "Stopped" only after the robot has confirmed it. The red banner never contains that
   word, and differs in color, shape and sound.
@@ -1450,8 +1450,8 @@ discards one that answers a state message older than half a second.
 | Meaning (starting values) | Bar | Banner |
 |---|---|---|
 | good | bars, by the strength of the Wi-Fi and the latency | none |
-| nothing came for half a second, while something was pressed | the same | none. A note: "The robot paused: for a moment it heard nothing from this page. Press again." |
-| silent for half a second twice within 30 s | amber | "Connection keeps breaking off. Move closer to the robot or your Wi-Fi router." |
+| nothing came for half a second, while something was pressed | the same | none. A note: "Paused: the connection dropped for a moment. Press again." |
+| silent for half a second twice within 30 s | amber | "Connection keeps dropping. Move closer to the robot or your Wi-Fi router." |
 | usually 300 ms or more | one bar less, or two | none. The explanation says "Limited by Latency" |
 | usually over 500 ms: the robot would discard every command as too old | amber | "Connection too slow to drive. Move closer to the robot or your Wi-Fi router." The controls are dimmed |
 | no answer for 1 s | "-", and "Last contact 2 s ago" beside the state | "Connection lost 2 s ago" with "Retry", section 11.7 |
@@ -1503,11 +1503,11 @@ events are shown in the computer's own time.
 | Servo warm | "Left front knee is warm (71 C). Let it cool before walking." |
 | Servo hot, a leg | "Left front knee overheated". "The robot lay down to protect it. You can stand up again in about 6 minutes." With a progress bar, "71 C, ready at 65 C". If a stop is also in force: "The robot is also stopped." [Clear stop] |
 | Servo hot or battery empty, not lying yet | "The robot lies down to protect it." After a Stop on the way: "Let the robot lie down." |
-| Control board silent | "The control board doesn't answer". "The robot can't be moved or stopped from this page. Before you touch it, turn off its power switch: if it stands, it drops. Then check the USB cable and switch it on again." |
-| Lidar or camera silent | "Lidar isn't sending data. Check its cable." On every screen, until it sends again. Of a camera the page knows it only after a screen has shown it. |
+| Control board offline | "Control board not responding". "The robot can't be moved or stopped from here. Before you touch it, turn off its power switch: if it stands, it will drop. Then check the USB cable and turn it on again." |
+| Lidar or camera silent | "Lidar: no data. Check its cable." On every screen, until it sends again. Of a camera the page knows it only after a screen has shown it. |
 | Servo hot, the end of the arm | "Wrist motor overheated (66 C). The arm is resting." |
 | The same fault a third time in an hour | in its details: "Third time in an hour. Turn off the robot and check the leg." |
-| Another servo than the one calibrated | "Left front knee (servo 1) has another servo". "The robot moves all the same, a little less exactly." [View leg] |
+| Another servo than the one calibrated | "Left front knee (servo 1): servo replaced since calibration". "The robot still works, slightly less accurately." [View leg] |
 | The assistant asks | "Assistant wants to move the robot". "It can stand up, walk and lie down. Its reason: 'walk to the kitchen door'". With nothing in control: "With nobody in control, the robot lies down in 7 s." [Not now] [Allow for 10 minutes] |
 | Command refused | short note: "The arm can't reach 31 cm. Its limit is 28 cm." |
 | A dimmed control, clicked | short note: "The body is at its highest" |
@@ -1744,7 +1744,7 @@ cost small:
   leaving: the page lets go of control and closes its connection. When it returns it connects anew,
   on the same screen, and nothing moves. If the robot has a new release by then, the page loads itself
   anew first. What the browser forgets of the page's own notes costs only comfort: appearance,
-  sound, and that "Before the first use" was read.
+  sound, and that "Before first use" was read.
 
 ## 13. The layout
 

@@ -24,10 +24,10 @@ export function Lidar() {
       <div className="mapbox" onWheel={(e) => setZoom((z) => Math.min(2, Math.max(0, z - Math.sign(e.deltaY))))}>
         <LidarMap reading={reading} zoom={ZOOM[zoom] ?? 1} whole />
         <div className="mapzoom">
-          <Button name="Zoom in" act={() => setZoom(zoom + 1)} why={zoom < 2 ? '' : 'This is the closest view'}>
+          <Button name="Zoom in" act={() => setZoom(zoom + 1)} why={zoom < 2 ? '' : 'Fully zoomed in'}>
             <Sign name="plus" />
           </Button>
-          <Button name="Zoom out" act={() => setZoom(zoom - 1)} why={zoom ? '' : 'This is the widest view'}>
+          <Button name="Zoom out" act={() => setZoom(zoom - 1)} why={zoom ? '' : 'Fully zoomed out'}>
             <Sign name="minus" />
           </Button>
         </div>

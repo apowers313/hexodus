@@ -1,14 +1,14 @@
 // Live pictures and scans: they come back by themselves. What the robot keeps of them is in media.spec.ts.
 import { expect, hide, test, goTo } from './setup.ts';
 
-const video = 'Live video from the robot';
+const video = 'Live video';
 
 test('the video comes back by itself after a gap in the Wi-Fi', async ({ page, open, server }) => {
   await open('/camera', 'lying');
   await expect(page.getByAltText(video)).toBeVisible();
   server.muteSensors(); // the connection looks open and stays silent; everything else goes on
   await expect(page.getByText('Video paused.')).toBeVisible();
-  await expect(page.getByText('Trying again by itself...')).toBeVisible();
+  await expect(page.getByText('Retrying...')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
   await expect(page.getByText('Video paused.')).toHaveCount(0);
   await expect(page.getByText(/^[1-9]\d* fps$/)).toBeVisible();
@@ -19,7 +19,7 @@ test('the video comes back by itself after the camera was gone for 12 seconds', 
   server.robot.stalled.set('camera', null);
   await expect(page.getByText('No video')).toBeVisible();
   await expect(page.getByText('The sensor is not connected.')).toBeVisible();
-  await expect(page.getByText('Trying again by itself...')).toBeVisible();
+  await expect(page.getByText('Retrying...')).toBeVisible();
   await page.waitForTimeout(2000);
   server.robot.stalled.delete('camera');
   await expect(page.getByAltText(video)).toBeVisible();
@@ -63,7 +63,7 @@ test('a lidar that sends nothing is a fault as long as it lasts', async ({ page,
   server.robot.stalled.set('scan', server.robot.now);
   await expect(page.locator('.bar .fl')).toBeVisible();
   await goTo(page, 'Logs');
-  await expect(page.getByRole('region', { name: 'Entries' })).toContainText("Lidar isn't sending data"); // also where nobody draws it
+  await expect(page.getByRole('region', { name: 'Entries' })).toContainText('Lidar: no data'); // also where nobody draws it
   await goTo(page, 'Home');
   await expect(page.locator('.bar .fl')).toBeVisible();
   server.robot.stalled.delete('scan');

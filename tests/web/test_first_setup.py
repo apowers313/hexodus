@@ -320,7 +320,7 @@ async def test_wifi_later_needs_a_signed_in_page(host: Host, page: Page, monkeyp
     wrong = await browser.post("wifi", json={"network": "home", "password": "not that"})
     assert _text(wrong) == (
         "wifi_wrong_password",
-        "The robot could not join: the password of the Wi-Fi seems to be wrong.",
+        "The robot couldn't join: wrong Wi-Fi password.",
     )
     assert (await browser.post("wifi", json={"network": "home", "password": WIFI})).status_code == 204
     stranger = page.browser()

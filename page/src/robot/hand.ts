@@ -337,7 +337,7 @@ function handStep(hand: Hand, title: (joint: string) => string, q: Angles, step:
   const c = chain(hand, q);
   const most = 90 * DEG * dt;
   const turn = 60 * DEG * dt;
-  let why = 'The arm does not reach farther';
+  let why = 'Arm at full reach';
   // the angle that is wanted, then what lies around it; forward rather than back
   const tries = [between(f, [c.f - turn, c.f + turn])];
   for (let k = -6; k <= 6; k++) tries.push(c.f + (k / 6) * turn);

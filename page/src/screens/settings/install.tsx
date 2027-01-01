@@ -32,18 +32,18 @@ function How() {
       {list.length ? (
         <ol className="steps">
           <li>
-            If the browser warned about the robot's certificate, first{' '}
+            If the browser warned about the robot's certificate,{' '}
             <a href={GUIDE} target="_blank" rel="noreferrer">
-              make the browser trust it
-            </a>
-            .
+              trust the certificate
+            </a>{' '}
+            first.
           </li>
           {list.map((step) => (
             <li key={step}>{step}</li>
           ))}
         </ol>
       ) : (
-        <p>Firefox can do this only on Windows. Use Chrome, Edge or Safari, or make a bookmark.</p>
+        <p>Firefox supports this only on Windows. Use Chrome, Edge or Safari, or add a bookmark.</p>
       )}
     </>
   );

@@ -16,7 +16,7 @@ For a release from the project's page, leave `--unsigned` out and put the three 
 
 The first release on a robot is started at once. Every later one is tried: it must work within five minutes, or the robot goes back to the one before. It also goes back when you switch it off meanwhile. Until that is decided, no other release can be tried. When the connection breaks, run the command again. If it says that a release is on trial, or is the good one already, everything was done.
 
-To return to signed software, install a version on the page. **Go back** leads to the one release before, signed or not.
+To return to signed software, install a version on the website. **Go back** leads to the one release before, signed or not.
 
 ## See what runs and who built it
 

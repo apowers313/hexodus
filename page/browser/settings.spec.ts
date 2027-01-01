@@ -11,14 +11,14 @@ test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await expect(page.getByRole('alert')).toContainText('Wrong password');
   await page.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Before the first use' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Before first use' })).toBeVisible();
   expect(await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   server.robot.latch({ kind: 'button', name: 'K1' }, 'button_k1');
   await expect(page.locator('.bar')).toContainText('Stopped');
   await expect(page.getByText('Press STOP now to try it.')).toBeVisible(); // nobody pressed it here
   await page.locator('#stop').click();
   await expect.poll(() => server.robot.status).toBe('stopped');
-  await expect(page.getByText('STOP works on this computer.')).toBeVisible();
+  await expect(page.getByText('STOP works on this device.')).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click(); // also while it is stopped
   await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
   await page.reload();
@@ -214,7 +214,7 @@ test('says what came of looking for an update, and not before it is known', asyn
   const look = page.getByRole('button', { name: 'Check for updates' });
   await look.click();
   await expect(page.getByText('Checking...')).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: 'The release page could not be reached.' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: "Couldn't reach the update server." })).toBeVisible();
   await expect(page.getByText('Up to date')).toHaveCount(0);
   server.lookFails = { error: 'bad_signature', message: 'Signed by GitHub, but built from somebody/hexodus.' };
   await look.click();

@@ -11,7 +11,7 @@ export function SensorScreen({ name }: { name: string }) {
   const sensor = info.sensors.find((s) => s.name === name);
   const want: SensorIn['want'] = Object.fromEntries((sensor?.kinds ?? []).map((k) => [k, 'table']));
   const reading = useFeed(sensor?.name, want, 200);
-  if (!sensor) return <p className="noscan">This robot has no such sensor</p>;
+  if (!sensor) return <p className="noscan">Sensor not found</p>;
   const health = healthOf(reading, blind(view));
   const { item } = reading;
   const rows = item && health !== 'none' ? sensor.kinds.flatMap((kind) => lastRow(item, kind)) : [];
@@ -19,7 +19,7 @@ export function SensorScreen({ name }: { name: string }) {
     <div className="single">
       <section className="job">
         <h1>{sensor.title}</h1>
-        {health === 'paused' && <p>No new values for {Math.round(reading.age ?? 0)} s.</p>}
+        {health === 'paused' && <p>No data for {Math.round(reading.age ?? 0)} s.</p>}
         {rows.length ? (
           <Facts
             list={[
@@ -30,7 +30,7 @@ export function SensorScreen({ name }: { name: string }) {
                     r.values.map((v) => (Number.isInteger(v) ? String(v) : v.toFixed(3))).join(', '),
                   ] as const,
               ),
-              ['Rate', `${Math.round(reading.rate)} a second`],
+              ['Rate', `${Math.round(reading.rate)} Hz`],
             ]}
           />
         ) : (

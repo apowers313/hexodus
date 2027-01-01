@@ -116,9 +116,9 @@ export function CheckServos() {
       {running ? (
         <>
           <p role="status">
-            Now: {check.doing || 'Finishing'}. {upper(minutes(check.left))} left.
+            Now: {check.doing || 'Finishing...'} {upper(minutes(check.left))} left.
           </p>
-          <p>Keep hands away, and keep this page in front. The robot also stops if you lift it.</p>
+          <p>Keep hands away and keep this tab in front. The robot also stops if you lift it.</p>
         </>
       ) : (
         <>
@@ -127,8 +127,7 @@ export function CheckServos() {
             it lies down. {upper(minutes(check.takes))}. If it stands, it lies down first.
           </p>
           <p>
-            Put it on a flat, firm floor with 40 cm free around and above it, and nothing in the gripper. Keep this page in
-            front and watch the robot: when you leave the page it pauses, and after 1 min it lies down.
+            Put it on a flat, firm floor with 40 cm free around and above it, and nothing in the gripper. Keep this tab in front and watch the robot: when you leave the tab the check pauses, and after 1 min it lies down.
           </p>
           {checked && <LastCheck check={check} />}
         </>

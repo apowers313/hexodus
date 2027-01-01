@@ -124,7 +124,7 @@ function FaultDetail({ fault: f }: { fault: SeenFault }) {
       <h2>{temps(f.title, f.limit)}</h2>
       {did && <><h3>What the robot did</h3><p>{temps(did, f.limit)}</p></>}
       {(todo || f.times > 2) && (
-        <><h3>What to do</h3><p>{temps(todo, f.limit)}{f.times > 2 && ' It came back several times: turn off the robot and check the part.'}</p></>
+        <><h3>What to do</h3><p>{temps(todo, f.limit)}{f.times > 2 && ' It came back several times. Turn off the robot and check the part.'}</p></>
       )}
       <Facts list={colored([
         ['Level', f.level === 'warning' ? 'Warning' : 'Caution'],

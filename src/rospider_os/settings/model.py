@@ -48,14 +48,16 @@ def _heard(name: str, when: str) -> Any:
 
 
 class Chimes(FileModel):
-    ready: Chime = _heard("ready", "After the computer was switched on, when the robot can be used.")
+    ready: Chime = _heard("ready", "The robot is ready after it was turned on.")
     sleep: Chime = _heard("sleep", "Nobody has been in control for a while, or the robot shuts down: it lies down.")
     about_to_move: Chime = _heard("about_to_move", "A program or the assistant is about to move the robot.")
     battery_low: Chime = _heard("battery_low", "The battery is low. Again every 5 minutes.")
     must_lie_down: Chime = _heard(
         "must_lie_down", "A servo is too hot, or the battery is empty. Again and again until the robot lies down."
     )
-    something_wrong: Chime = _heard("something_wrong", "The robot has stopped by itself, for example at a blocked leg.")
+    something_wrong: Chime = _heard(
+        "something_wrong", "The robot stopped because of a fault, for example a blocked leg."
+    )
 
 
 class Ros(FileModel):
@@ -112,17 +114,17 @@ class OwnerFile(FileModel):
     lie_down_after: Annotated[
         LieDownAfter,
         Field(
-            description="How long the robot stands with nobody in control before it lies down by itself. It says so "
-            "2 seconds ahead. Hot servos or an empty battery bring it down earlier. The page can set it too, and what "
-            "was set there counts.",
+            description="How long the robot stands with nobody in control before it lies down automatically. It says "
+            "so 2 seconds ahead. Hot servos or an empty battery bring it down earlier. The website can set it too, and "
+            "what was set there counts.",
             json_schema_extra=unit("s"),
         ),
     ] = 60.0
     battery_warning: Annotated[
         BatteryWarning,
         Field(
-            description="Warn when the battery is below this charge. The page can set it too, and what was set there "
-            "counts. When the robot refuses to walk and lies down for its battery does not depend on it.",
+            description="Warn when the battery is below this charge. The website can set it too, and what was set "
+            "there counts. When the robot refuses to walk and lies down for its battery does not depend on it.",
             json_schema_extra=unit("%"),
         ),
     ] = 10

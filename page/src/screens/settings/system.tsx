@@ -95,7 +95,7 @@ function Software() {
       />
       {looked && check && !check.ok && <Mistake>{sentence(check)}</Mistake>}
       {put && !put.ok && <Mistake>{`Update failed. ${sentence(put)} ${running} is running again.`}</Mistake>}
-      {newest && newest.host > status.host && <p>Run the host script first. The guide says how.</p>}
+      {newest && newest.host > status.host && <p>Run the host script first. See the update guide.</p>}
       <div className="acts">
         {newest && (
           <Button look="main" why={why} act={(el) =>
@@ -160,9 +160,7 @@ function Wifi() {
   if (!list?.card)
     return (
       <Box title="Wi-Fi">
-        <p role="status">
-          {list ? "This robot's computer has no Wi-Fi. It needs its cable." : unread || 'Scanning for networks...'}
-        </p>
+        <p role="status">{list ? 'No Wi-Fi adapter. Use the network cable.' : unread || 'Scanning for networks...'}</p>
       </Box>
     );
   const chosen = wanted.network !== '' && wanted.network !== now;

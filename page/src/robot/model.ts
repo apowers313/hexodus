@@ -99,9 +99,9 @@ export const looksOther = (a: Model | undefined, b: Model | undefined): boolean 
 export function notes(info: RobotInfo, model: Model): string[] {
   const who = (names: string[]) => (names.length > 3 ? `${names.length} servos` : names.map((n) => servoOf(info, n)).join('; '));
   return [
-    ...(model.ordered.length ? [`Striped parts are only ordered to be there, not measured: ${who(model.ordered)}`] : []),
-    ...(model.unknown.length ? [`Left out, because the angle isn't known: ${who(model.unknown)}`] : []),
-    ...(model.leans ? [] : ["The body is drawn level, because its tilt isn't known"]),
+    ...(model.ordered.length ? [`Striped: commanded position, not measured: ${who(model.ordered)}`] : []),
+    ...(model.unknown.length ? [`Not shown (angle unknown): ${who(model.unknown)}`] : []),
+    ...(model.leans ? [] : ['Tilt unknown: body shown level']),
   ];
 } // prettier-ignore
 

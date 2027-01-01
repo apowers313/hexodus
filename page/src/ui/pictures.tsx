@@ -132,7 +132,7 @@ export function CameraPicture({
     <div className={`cam ${shown ? '' : 'gone'} ${whole ? 'whole' : ''}`}>
       {shown && (
         <>
-          <img src={url} alt="Live video from the robot" />
+          <img src={url} alt="Live video" />
           <svg
             className="over"
             viewBox={`0 0 ${w} ${h}`}
@@ -161,14 +161,14 @@ export function CameraPicture({
             {health === 'starting' || health === 'live'
               ? 'Starting video...'
               : health === 'paused'
-                ? `Video paused. Last image ${seconds(reading)} s ago.`
+                ? `Video paused. Last frame ${seconds(reading)} s ago.`
                 : 'No video'}
           </p>
           {(health === 'paused' || health === 'none') && !blind(view) && (
             <>
               <Why reading={reading} />
               <p>
-                <Sign name="spin" /> Trying again by itself...
+                <Sign name="spin" /> Retrying...
               </p>
             </>
           )}
@@ -223,7 +223,7 @@ export function DepthPicture({
     return (
       <div className="cam gone">
         <div className="notlive">
-          <p>{health === 'starting' ? 'Starting depth...' : 'No depth'}</p>
+          <p>{health === 'starting' ? 'Starting depth...' : 'No depth data'}</p>
           {health === 'none' && !blind(view) && <Why reading={reading} />}
         </div>
       </div>
@@ -243,7 +243,7 @@ export function DepthPicture({
         className="measure"
         role="img"
         tabIndex={0}
-        aria-label="Depth: near is dark, far is light. Click to measure a point; arrow keys move it."
+        aria-label="Depth image. Near is dark, far is light."
         onKeyDown={key}
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect();

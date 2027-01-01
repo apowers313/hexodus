@@ -72,7 +72,7 @@ describe('the hand', () => {
       return { off: Math.hypot(...tipOf(hand, q).map((v, k) => v - (to[k] ?? 0))), why };
     };
     for (const to of [[0.25, 0.1, 0.15], [0.2, -0.15, 0.2], [0.1, 0.2, 0.25]] as const) expect(go([...to]).off).toBeLessThan(0.003);
-    expect(go([0.6, 0, 0.2]).why).toBe('The arm does not reach farther');
+    expect(go([0.6, 0, 0.2]).why).toBe('Arm at full reach');
     const into = go([0, 0, 0]);
     expect(into.off).toBeGreaterThan(0.03);
     expect(into.why).toMatch(/^The hand would hit|is at its limit$/);

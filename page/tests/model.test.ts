@@ -91,7 +91,7 @@ describe('the model', () => {
     expect(part(right, 'rm_foot').at[2]).toBeLessThan(part(right, 'lm_foot').at[2] - 0.05);
     const unknown = model({ ...standing, tilt: undefined });
     expect(part(unknown, foot).at[2]).toBeCloseTo(part(unknown, 'lr_foot').at[2], 2);
-    expect(notes(info, unknown)).toEqual(["The body is drawn level, because its tilt isn't known"]);
+    expect(notes(info, unknown)).toEqual(['Tilt unknown: body shown level']);
     expect(notes(info, ahead)).toEqual([]);
   });
   it('tells what is only ordered from what is measured, also when a value is old', () => {
@@ -99,7 +99,7 @@ describe('the model', () => {
       const m = model(state);
       // everything that hangs on it is as uncertain
       expect([...new Set(m.parts.filter((p) => p.sure === 'ordered').map((p) => p.link))]).toEqual(['lf_upper_link', 'lf_lower_link', 'lf_foot']); // prettier-ignore
-      expect(notes(info, m)[0]).toBe('Striped parts are only ordered to be there, not measured: Servo 3, left front upper leg'); // prettier-ignore
+      expect(notes(info, m)[0]).toBe('Striped: commanded position, not measured: Servo 3, left front upper leg'); // prettier-ignore
     }
     expect(model(change('taken', 'lf_upper', standing.now - 1.5)).ordered).toEqual([]);
   });
@@ -109,7 +109,7 @@ describe('the model', () => {
     expect(links).toContain('limb_shoulder_link');
     for (const link of ['limb_elbow_link', 'gripper_left_link', 'gripper_right_link', 'camera_link'])
       expect(links).not.toContain(link);
-    expect(notes(info, m)).toEqual(["Left out, because the angle isn't known: Servo 21, elbow"]);
+    expect(notes(info, m)).toEqual(['Not shown (angle unknown): Servo 21, elbow']);
     const nothing = info.joints.map(() => null);
     expect(modelOf(info, shape, { ...standing, measured: nothing, commanded: nothing })).toBeUndefined();
   });

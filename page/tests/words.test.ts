@@ -55,8 +55,8 @@ it('does not call a robot level whose tilt sensor is silent', async () => {
   expect(stopInfo({ ...view, state }, line.robot.info, [])?.title).toBe('Stopped: robot was tilted');
 });
 it.each([
-  [[{ part: 'left_front_knee' }], 'Left front knee has another servo'],
-  [[{ part: 'left_front_knee' }, { part: 'right_rear_knee' }], '2 servos are not those that were calibrated'],
+  [[{ part: 'left_front_knee' }], 'Left front knee: servo replaced since calibration'],
+  [[{ part: 'left_front_knee' }, { part: 'right_rear_knee' }], '2 servos were replaced since calibration'],
 ])('says which servo was exchanged: %j', async (parts, title) => {
   await words('standing');
   const { view } = line.live;
@@ -85,7 +85,7 @@ it('tells the number with a refusal, a failed leg and an exchanged servo', async
   await words('legFailed');
   const { info } = line.robot;
   expect(sentence({ error: 'joint_silent', part: 'lm_hip' }, info)).toBe(
-    "Left middle hip doesn't respond. Check the cable of servo 11.",
+    'Left middle hip is not responding. Check the cable of servo 11.',
   );
   const { view } = line.live;
   const state = view.state && { ...view.state, posture: 'lying' as const, force: 'limp' as const };
@@ -93,7 +93,7 @@ it('tells the number with a refusal, a failed leg and an exchanged servo', async
   expect(stopInfo({ ...view, state }, info, failed)?.body).toBe(failed[0]?.more);
   const other = view.state && { ...view.state, warnings: [{ code: 'servo_exchanged', part: 'rr_lower' }] };
   expect(faultsNow({ ...view, state: other }, info, { mistakes: [] })[0]?.title).toBe(
-    'Right rear knee (servo 14) has another servo',
+    'Right rear knee (servo 14): servo replaced since calibration',
   );
 });
 it('names the servo that stopped the robot by its number', async () => {
@@ -104,7 +104,7 @@ it('names the servo that stopped the robot by its number', async () => {
     return stopInfo({ ...view, state: view.state && { ...view.state, last_stop: stop } }, line.robot.info, [])?.body;
   };
   expect(said('joint_silent')).toBe('Standing with motors on. Check the cable of servo 11.');
-  expect(said('own_body')).toBe('Standing with motors on. Fold the arm, then go on.');
+  expect(said('own_body')).toBe('Standing with motors on. Fold the arm, then continue.');
   expect(said('joint_blocked')).toContain('Something may be pressing against servo 11.');
 });
 it('says every situation of the fake robot in plain sentences', async () => {
@@ -119,10 +119,10 @@ it('says every situation of the fake robot in plain sentences', async () => {
 it('turns a refusal into a sentence with its part and limits', () => {
   const { info } = line.robot;
   expect(sentence({ error: 'outside_limits', part: 'lf_lower', allowed: [-0.5, 0.5] }, info)).toBe(
-    "Left front knee can't go that far. Its limits are -29 and 29 deg.",
+    "Left front knee can't go that far. Range: -29 to 29 deg.",
   );
   const hits = (part: string) => sentence({ error: 'own_body', part }, info);
-  expect(hits('lf')).toBe('The arm would hit the left front leg. Go another way, or fold it first.');
+  expect(hits('lf')).toBe('The arm would hit the left front leg. Move it another way, or fold it first.');
   expect(hits('scan')).toContain('hit the lidar.');
   expect(hits('body')).toContain("hit the robot's body.");
   expect(sentence({ error: 'held_by_other', holder: { kind: 'page', name: 'Laptop', client: 2, since: 1 } })).toBe(
@@ -130,7 +130,7 @@ it('turns a refusal into a sentence with its part and limits', () => {
   );
   // the guard also says this when the robot may not stand up
   expect(sentence({ error: 'wrong_posture' })).toMatch(/^The robot is not in the right posture/);
-  expect(sentence({ error: 'nobody_knows_this' })).toBe("That didn't work. Try again.");
+  expect(sentence({ error: 'nobody_knows_this' })).toBe('Something went wrong. Try again.');
 });
 
 it('says that a leg moves when one is moved alone, as in the check of the servos', async () => {
@@ -147,8 +147,8 @@ it('says that a leg moves when one is moved alone, as in the check of the servos
 });
 it('names a silent control board as the fault, and not as a lost connection', async () => {
   const { state, faults } = await words('noBoard');
-  expect(state).toBe('Control board silent');
-  expect(faults[0]).toBe("warning: The control board doesn't answer");
+  expect(state).toBe('Control board offline');
+  expect(faults[0]).toBe('warning: Control board not responding');
 });
 it('says what the robot did until its feet are down, and never that the arm moves', async () => {
   await words('standing');
@@ -196,7 +196,7 @@ it('says of a hot servo what the robot does at that moment, and what a person ca
   robot.limpNow();
   await pass(300);
   expect(more()?.more).toBe('The robot lay down to protect it.');
-  expect(more()?.facts.map(([name]) => name)).toEqual(['Servo', 'Temperature', 'Limit', 'Usual causes']);
+  expect(more()?.facts.map(([name]) => name)).toEqual(['Servo', 'Temperature', 'Limit', 'Likely causes']);
 });
 it('tells a robot that lies to be charged, not to lie down', async () => {
   for (const volts of [10.4, 9.9]) {
@@ -211,18 +211,15 @@ it('does not say of a robot that walks that it does not walk', async () => {
   const { view } = line.live;
   const state = view.state && { ...view.state, warnings: [{ code: 'no_tilt' }] };
   const [fault] = faultsNow({ ...view, state }, line.robot.info, { mistakes: [] });
-  expect([fault?.title, fault?.more]).toEqual([
-    'The tilt sensor sends nothing',
-    'The robot will not start a new walk.',
-  ]);
+  expect([fault?.title, fault?.more]).toEqual(['No data from the IMU', 'The robot will not start a new walk.']);
 });
 it('keeps the silent control board in the bar when nobody answers a Stop', async () => {
   await words('noBoard');
   const { view } = line.live;
-  expect(stateWords({ ...view, stop: 'fail' })[1]).toBe('Control board silent');
+  expect(stateWords({ ...view, stop: 'fail' })[1]).toBe('Control board offline');
   expect(stateWords({ ...view, stop: 'fail', link: 'lost' })[1]).toBe('No connection');
   const [fault] = faultsNow(view, line.robot.info, { mistakes: [] });
-  expect(fault?.more).toMatch(/^The robot can't be moved or stopped from this page\. .*turn off its power switch/);
+  expect(fault?.more).toMatch(/^The robot can't be moved or stopped from here\. .*turn off its power switch/);
 });
 it('logs who made the robot lie down, and one stop once', async () => {
   line.end();
@@ -238,7 +235,7 @@ it('logs who made the robot lie down, and one stop once', async () => {
   expect(log.log[0]).toMatchObject({ text: 'Lay down', from: '', more: undefined });
   line.robot.standNow();
   await pass(25_000);
-  expect(log.log[0]).toMatchObject({ text: 'Lay down by itself', from: 'Robot' });
+  expect(log.log[0]).toMatchObject({ text: 'Lay down automatically', from: 'Robot' });
   line.robot.standNow();
   await pass(300);
   const stops = () => log.log.filter((e) => e.text === 'Stopped').length;
@@ -256,7 +253,7 @@ it('tells in the log that control ended because the servos lost their power', as
   const event = { t: 'event' as const, now: 1, round: 1, what: 'control_ended', client: 1, reason: 'supply_off' };
   expect(eventEntry(event, line.live.view, line.robot.info, 0)).toMatchObject({
     kind: 'control',
-    text: 'This computer lost control',
+    text: 'This device lost control',
     more: 'The servos lost their power.',
   });
 });
@@ -270,8 +267,8 @@ it.each([
     'Check the cables.',
   ],
   [
-    "The robot can't be moved or stopped from this page. Before you touch it, turn off its power switch.",
+    "The robot can't be moved or stopped from here. Before you touch it, turn off its power switch.",
     '',
-    "The robot can't be moved or stopped from this page. Before you touch it, turn off its power switch.",
+    "The robot can't be moved or stopped from here. Before you touch it, turn off its power switch.",
   ],
 ])('what a fault says: %s', (more, did, todo) => expect(didAndDo(more)).toEqual([did, todo]));

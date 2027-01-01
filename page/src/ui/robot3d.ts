@@ -244,7 +244,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     while (far(led.q, aim) > 0.002) {
       const next = lead(hand, title, led.q, aim, led.f, led.around, 0.1);
       if (far(next.q, aim) > far(led.q, aim) - 1e-4) {
-        led.why = next.why || 'The arm does not reach farther';
+        led.why = next.why || 'Arm at full reach';
         return false;
       }
       led.way.push((led.q = next.q));
@@ -382,7 +382,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     const tip = outward(model.body, tipOf(hand, q));
     const at = dragged(eye, wide, spotOf(e), tip);
     if (!around || !at) {
-      tells.refused?.('The robot must stand still once before that');
+      tells.refused?.('Let the robot stand still first');
       return;
     }
     grip.setPointerCapture(e.pointerId);

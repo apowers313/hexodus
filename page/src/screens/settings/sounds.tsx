@@ -12,10 +12,10 @@ import './sounds.css';
 const OFF = 'off';
 /** What happens without a warning when one of these is off. The robot waits as long as before all the same. */
 const UNHEARD: Record<string, string> = {
-  sleep: 'Off: when no one is in control, the robot lies down without a sound before it.',
-  must_lie_down: 'Off: when it is too hot or its battery is empty, the robot lies down without a sound before it.',
-  about_to_move: 'Off: when a program or the assistant moves the robot, it starts without a sound before it.',
-  something_wrong: 'Off: when the robot stops by itself because something is wrong, only the website says so.',
+  sleep: 'Off: the robot lies down without warning when nobody has been in control for a while.',
+  must_lie_down: 'Off: the robot lies down without warning when it is too hot or the battery is empty.',
+  about_to_move: 'Off: the robot starts moving without warning when a program or the assistant drives it.',
+  something_wrong: 'Off: when the robot stops because of a fault, only the website says so.',
 };
 let player: HTMLAudioElement | undefined;
 async function hearHere(chime: Chime) {
@@ -33,7 +33,7 @@ export function Sounds() {
       {wrong && <p className="err">{wrong}</p>}
       {chimes && !chimes.sounds && (
         <p>
-          All are silent: the robot's settings file says <code>sounds = false</code>.
+          All sounds are off: the robot's settings file has <code>sounds = false</code>.
         </p>
       )}
       <div className="snd head" aria-hidden="true">
@@ -168,8 +168,8 @@ function Situation({ row, chimes, saved }: { row: ChimeRow; chimes: Chimes; save
             )}
           </span>
           <small id={`${name}-rule`}>
-            <code>C6:0.2</code> is a note of 0.2 s, <code>F#6</code> and <code>Eb6</code> are half tones,{' '}
-            <code>-:0.2</code> is a rest. {row.longest} s at most.
+            <code>C6:0.2</code> = the note C6 for 0.2 s. <code>F#6</code>, <code>Eb6</code> = sharp, flat.{' '}
+            <code>-:0.2</code> = rest. Max {row.longest} s.
           </small>
           <Mistake>{problem}</Mistake>
         </form>

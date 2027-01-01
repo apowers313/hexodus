@@ -7,7 +7,7 @@
 This software never writes anything into a servo ([why](../decisions/0016-no-servo-settings-written.md)). A new servo has a number from the
 factory, and must first get the number of the old one.
 
-1. Look up the number: on the page under **Servos**, or in [robot.toml](../../robots/rospider/robot.toml).
+1. Look up the number: on the website under **Servos**, or in [robot.toml](../../robots/rospider/robot.toml).
 2. Set it with a tool for these servos, **with only this one servo connected**. If others are connected, all of them may get the same
    number, and to repair that you must take the robot apart. If you use such a tool on the robot itself, its programs must not run:
    `sudo systemctl stop rospider.target`.
@@ -18,7 +18,7 @@ A new servo stands on its axis with an error of up to one degree. The robot walk
 
 ### Check the servos
 
-The robot tries its servos by itself; you hold and turn nothing. On the page: **Settings**, **Maintenance**, **Check servos**. It is never needed. It helps after a repair, or when the robot walks badly.
+The robot tries its servos by itself; you hold and turn nothing. On the website: **Settings**, **Maintenance**, **Check servos**. It is never needed. It helps after a repair, or when the robot walks badly.
 
 Put the robot on a flat, firm floor with 40 cm free around and above it, the gripper empty. Legs and arm may lie as they are: the robot first raises and folds the arm and draws in the legs, and one that stands lies down before. It takes about three and a half minutes (measured in the simulator):
 
@@ -62,7 +62,7 @@ Afterward: `sudo systemctl start rospider.target`.
 Only after the control board was replaced, or when **Home** shows a tilt although the robot lies on level ground:
 
 1. Lay the robot on level ground. Press **STOP** and turn off its motors.
-2. On the page: **Settings**, **Maintenance**, **Calibrate IMU**. It takes two seconds.
+2. On the website: **Settings**, **Maintenance**, **Calibrate IMU**. It takes two seconds.
 3. Press **Restart programs** under **Settings**, **System**.
 
 The result lies in `/var/lib/rospider/web/calibration.toml`. If that file has parts `[joint.NAME]`, somebody measured joints by hand on a terminal.
@@ -77,8 +77,8 @@ Your own things are in a few places on the robot. Copy them from time to time:
 | `/etc/rospider/robot.toml` | settings |
 | `/etc/rospider/gaits/`, `/etc/rospider/ros/` | own gaits and ROS programs |
 | `/var/lib/rospider/web/calibration.toml` | what is level, if you set it |
-| `/var/lib/rospider/web/page.toml` | below which charge the robot warns, and its chimes, if you set them on the page |
-| `/var/lib/rospider/recordings/media/` | pictures and videos; **Media** on the page downloads them too |
+| `/var/lib/rospider/web/page.toml` | below which charge the robot warns, and its chimes, if you set them on the website |
+| `/var/lib/rospider/recordings/media/` | pictures and videos; **Media** on the website downloads them too |
 | `/srv/` | own programs, if you put them there |
 
 On a new card ([Jetson Nano](jetson-nano.md)), copy them back after the first start, as administrator. `calibration.toml` and `page.toml` must belong to the

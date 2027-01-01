@@ -188,7 +188,7 @@ export function ServosModel({ shape, chosen, children, fail }: ServosModelProps)
       {children}
       <div className="views">
         <p role="status">{why}</p>
-        <div role="group" aria-label="View of the model">
+        <div role="group" aria-label="Model view">
           <Button act={() => robot.current?.reset()}>Reset view</Button>
           {/* from above with the front upward, and from the robot's right with the front to the right */}
           <Button act={() => robot.current?.from(Math.PI, HALF)}>Top</Button>

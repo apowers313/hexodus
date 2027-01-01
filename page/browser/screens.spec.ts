@@ -37,12 +37,17 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'batteryTooLow', '9.9 V', keepStanding],
   ['/', 'batteryEmpty', '9.5 V', explain],
   ['/', 'powerOff', 'Servo power'],
-  ['/', 'noBoard', "The control board doesn't answer"],
+  ['/', 'noBoard', 'Control board not responding'],
   ['/lidar', 'noBoard', 'Scan rate'], // camera and lidar go on
   ['/camera', 'noBoard', 'Distance at center'],
-  ['/', 'mistake', 'Settings file has an error in line 12'],
+  ['/', 'mistake', 'Settings file error, line 12'],
   ['/', 'standing', 'Tilt fwd', keepStanding],
-  ['/', 'standing', 'STOP while it moves or another has control', all(keepStanding, click('Keyboard shortcuts'))],
+  [
+    '/',
+    'standing',
+    'STOP while the robot moves or someone else is in control',
+    all(keepStanding, click('Keyboard shortcuts')),
+  ],
   ['/', 'aside', /Camera looks \d+ deg left/, keepStanding],
   ['/', 'standing', 'Walking forward', all(keepStanding, (page) => holdMouse(page, 'Walk forward'))],
   ['/', 'standing', 'Step 1 of 10', all(keepStanding, click('10'), click('Walk forward'))],
@@ -60,7 +65,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/servos/limb_yaw', 'other', 'Laptop in control'],
   ['/servos/limb_yaw', 'stopped', 'Turn off arm motors...'],
   ['/servos/rm_lower', 'stopped', "Turn off this leg's motors..."],
-  ['/', 'blocked', 'Move the robot free, then clear the stop.'],
+  ['/', 'blocked', 'Free the robot, then clear the stop.'],
   ['/', 'standing', 'Nobody is in control.'],
   ['/servos', 'lying', 'Over first limit'],
   ['/servos/rm_lower', 'standing', 'Right middle knee', keepStanding],
@@ -420,7 +425,7 @@ test('every screen has its own title and one main heading', async ({ page, open,
 test('the explanation of a value in the strip opens the screen that shows it', async ({ page, open }) => {
   await open('/', 'lying');
   await page.locator('.bar .bt').click();
-  await expect(page.getByRole('dialog')).toContainText('Warns below10%');
+  await expect(page.getByRole('dialog')).toContainText('Warning level10%');
   await page.getByRole('button', { name: 'Open Sensors' }).click();
   await expect(page).toHaveURL(/\/sensors$/);
 });

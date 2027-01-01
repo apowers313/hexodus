@@ -1,6 +1,6 @@
 # Read the recordings of the robot
 
-The robot keeps what its safety program said while a servo held, and one minute more: state 30 times a second, every scan, and events always. Pictures are not among them. The pictures and videos that you take yourself are on the page, under **Media**; they lie in the folder `media/` beside the recordings.
+The robot keeps what its safety program said while a servo held, and one minute more: state 30 times a second, every scan, and events always. Pictures are not among them. The pictures and videos that you take yourself are on the website, under **Media**; they lie in the folder `media/` beside the recordings.
 
 **Where they are.** In `/var/lib/rospider/recordings/` on the robot, one file a minute, the oldest go first. `faults/` holds the ten minutes before each of the last five faults. Every account of the robot may read them. Copy them over SSH, for example `scp -r ROBOT:/var/lib/rospider/recordings .` The newest file is still being written, and most programs refuse it until its minute is over.
 

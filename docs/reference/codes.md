@@ -9,71 +9,71 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 |---|---|---|
 | `bad_message` | 400 | The robot did not understand this request. |
 | `not_signed_in` | 401 | Sign in first. |
-| `not_allowed` | 403 | This client may not do that. |
-| `no_lease` | 409 | This client is not in control. Take control first. |
+| `not_allowed` | 403 | Not allowed for this client. |
+| `no_lease` | 409 | Not in control. Take control first. |
 | `held_by_other` | 409 | Somebody else is in control. |
 | `not_armed` | 409 | Motion is not allowed yet. Arm the robot first. |
-| `stopped` | 409 | The robot is stopped. Clear the stop on the page. |
+| `stopped` | 409 | The robot is stopped. Clear the stop on the website. |
 | `locked_hot` | 409 | A servo is too hot. Wait until it has cooled. |
 | `locked_battery` | 409 | The battery is too low. Charge it. |
-| `supply_off` | 409 | The servos have no power. Switch the servo supply on. |
+| `supply_off` | 409 | The servos have no power. Turn on the servo power. |
 | `outside_limits` | 422 | That is outside the limits of this robot. |
-| `own_body` | 409 | The arm would hit the robot itself. Go another way, or fold the arm first. |
+| `own_body` | 409 | The arm would hit the robot. Move it another way, or fold the arm first. |
 | `too_old` | 409 | The request came too late, or the connection is too slow. |
-| `not_stopped` | 409 | That is possible only while the robot is stopped. |
-| `newer_stop` | 409 | The robot was stopped again in the meantime. Look at the new stop first. |
-| `board_not_known` | 503 | The control board does not answer. The state of the robot is not known. |
+| `not_stopped` | 409 | Stop the robot first. |
+| `newer_stop` | 409 | The robot was stopped again. Check the new stop first. |
+| `board_not_known` | 503 | Control board not responding. The state of the robot is unknown. |
 | `busy` | 409 | The robot is busy with something else. Try again in a moment. |
 | `not_supported` | 422 | This robot cannot do that. |
-| `settings_refused` | 409 | The settings hold a mistake. Correct it to move the robot. |
+| `settings_refused` | 409 | The settings file has an error. Fix it to move the robot. |
 | `tilted` | 409 | The robot is tilted. Set it on level ground first. |
-| `part_missing` | 409 | A sensor or part the robot needs for that sends nothing. The warnings name it. |
+| `part_missing` | 409 | A sensor or part needed for this is not responding. See the active faults. |
 | `motion_missing` | 503 | The walking program is not running. Try again in a moment. |
-| `joint_silent` | 409 | A servo does not answer. Check its cable. |
-| `joint_moving` | 409 | A joint without force still moves. Let it come to rest, then try again. |
-| `on_trial` | 409 | This release is on trial. The robot moves once the check has passed. |
+| `joint_silent` | 409 | A servo is not responding. Check its cable. |
+| `joint_moving` | 409 | A joint with its motor off is still moving. Wait until it stops, then try again. |
+| `on_trial` | 409 | This version is being checked. The robot can move once the check passes. |
 | `wrong_posture` | 409 | The robot is not in the right posture for that. Lie down or stand up first. |
 | `walk_ended` | 409 | The walk ended before its goal. |
 | `motors_on` | 409 | The motors must be off for that. Lie down first. |
-| `guard_silent` | 503 | The safety program does not answer. Turn off the power switch if the robot moves. |
-| `no_data` | 504 | The sensor sent nothing in the time given. |
+| `guard_silent` | 503 | The safety program is not responding. If the robot moves, turn off the power switch. |
+| `no_data` | 504 | No data from the sensor in time. |
 | `sensor_missing` | 503 | The sensor is not connected. |
-| `not_installed` | 503 | The camera library is not installed. The guide says how to add it. |
-| `switched_off` | 503 | That is switched off in the settings. |
+| `not_installed` | 503 | The camera library is not installed. See the guide. |
+| `switched_off` | 503 | Turned off in the settings. |
 | `recorder_missing` | 503 | The recorder is not running. Try again in a moment. |
-| `not_found` | 404 | There is nothing of that name. |
-| `wifi_wrong_password` | 409 | The robot could not join: the password of the Wi-Fi seems to be wrong. |
-| `wifi_not_found` | 409 | The robot could not join: it does not find that Wi-Fi. Check its name. |
-| `wifi_no_address` | 409 | The robot joined that Wi-Fi, but got no address from it. |
-| `wifi_failed` | 409 | The robot could not join that Wi-Fi. Check its password. |
-| `no_internet` | 502 | The release page could not be reached. |
-| `not_newer` | 409 | This robot already had that release or a newer one. |
-| `needs_host` | 409 | This release needs a newer host system. Run the host script first. |
-| `bad_signature` | 409 | The release is damaged or not signed by this project. It was not installed. |
-| `no_previous` | 409 | There is no earlier release on the card. |
-| `no_space` | 507 | The card has too little free space. |
-| `trial_failed` | 409 | The new release did not pass its check. The earlier one runs again. |
-| `internal` | 500 | Something went wrong in the robot's software. The log says more. |
+| `not_found` | 404 | Not found. |
+| `wifi_wrong_password` | 409 | The robot couldn't join: wrong Wi-Fi password. |
+| `wifi_not_found` | 409 | The robot couldn't join: network not found. Check the name. |
+| `wifi_no_address` | 409 | The robot joined the network but got no IP address. |
+| `wifi_failed` | 409 | The robot couldn't join the network. Check the password. |
+| `no_internet` | 502 | Couldn't reach the update server. |
+| `not_newer` | 409 | Already on this version or a newer one. |
+| `needs_host` | 409 | This version needs a newer host system. Run the host script first. |
+| `bad_signature` | 409 | Update rejected: the file is damaged or not signed by this project. |
+| `no_previous` | 409 | No earlier version on the SD card. |
+| `no_space` | 507 | Not enough free space on the SD card. |
+| `trial_failed` | 409 | The new version failed its check. The robot is back on the previous one. |
+| `internal` | 500 | Internal error in the robot's software. See the logs. |
 
 ## Reasons: why the robot stopped, lay down, or control ended
 
 | Code | Meaning |
 |---|---|
-| `stop_button` | Stop was pressed on a page. |
+| `stop_button` | STOP was pressed in a browser. |
 | `button_k1` | The stop button on the robot was pressed. |
 | `asked` | A program or person asked for it. |
 | `joint_blocked` | A joint did not follow its target. Something may be pressing against it. |
-| `joint_silent` | A servo did not answer three times in a row. |
+| `joint_silent` | A servo did not respond three times in a row. |
 | `tilted` | The body was tilted more than allowed. |
-| `walking_silent` | The walking program sent nothing for three rounds. |
+| `walking_silent` | The walking program sent nothing for three cycles. |
 | `own_body` | The arm and another part of the robot would have hit each other. |
-| `board_silent` | The control board did not answer. |
+| `board_silent` | The control board did not respond. |
 | `restarted` | The computer restarted. Whether the robot had been stopped before is not known. |
-| `own_fault` | The safety program caught a mistake of its own software. |
+| `own_fault` | The safety program detected an internal error. |
 | `silent` | The client in control sent nothing in time. |
 | `idle` | The client in control gave no command for 5 minutes. |
-| `taken_over` | A page took control. |
-| `lay_down` | The robot has lain down. |
+| `taken_over` | A browser took control. |
+| `lay_down` | The robot lay down. |
 | `new_key` | The key or password with which it had signed in was changed or deleted. |
 | `permission_ended` | The permission for the assistant ended. |
 | `robot_restarted` | The safety program restarted. |
@@ -85,34 +85,34 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `hot` | A servo was too hot. |
 | `battery` | The battery was too low. |
 | `no_temperature` | The temperature of a servo was not known for 30 seconds. |
-| `shutting_down` | The robot's software was told to end. |
+| `shutting_down` | The robot's software is shutting down. |
 | `allowed` | The owner allowed it. |
-| `not_now` | The owner said not now. |
+| `not_now` | The owner declined. |
 | `timeout` | Nobody answered within 60 seconds. |
-| `gone` | The client that asked has gone. |
+| `gone` | The client that asked disconnected. |
 
 ## Warnings: what is wrong now
 
 | Code | Meaning |
 |---|---|
-| `servo_warm` | A servo is warm. The robot does not walk until it has cooled. |
+| `servo_warm` | A servo is warm. No walking until it has cooled. |
 | `servo_hot` | A servo is too hot. The robot lies down and waits until it has cooled. |
-| `no_temperature` | The temperature of a servo is not known. |
+| `no_temperature` | A servo reports no temperature. |
 | `battery_warning` | The battery is getting low. |
 | `battery_low` | The battery is too low to walk. |
 | `battery_empty` | The battery is empty. Charge it. |
-| `battery_flat` | The battery is almost flat. The computer shuts down. |
+| `battery_flat` | The battery is almost flat. The computer is shutting down. |
 | `supply_off` | The servos have no power. |
-| `no_tilt` | The tilt sensor sends nothing. The robot will not start a new walk. |
-| `servo_exchanged` | This servo is not the one that was calibrated. The robot moves a little less exactly. |
-| `settings_refused` | The settings hold a mistake. The last good ones are in use, and the robot does not move. |
-| `limits_disagree` | The settings are looser than this robot allows. The robot does not move. |
+| `no_tilt` | No data from the IMU. The robot will not start a new walk. |
+| `servo_exchanged` | This servo was replaced since calibration. The robot moves slightly less accurately. |
+| `settings_refused` | The settings file has an error. The last valid settings are in use, and the robot does not move. |
+| `limits_disagree` | The settings exceed the limits of this robot. The robot does not move. |
 | `motion_missing` | The walking program is not running. |
 | `motor_off` | The motor of this joint is off. |
-| `joint_pushed` | This joint was pushed away while the robot was at rest. It stays there until the next movement. |
-| `part_missing` | A part this robot should have does not answer. |
-| `on_trial` | This release is on trial. The robot does not move. |
-| `board_silent` | The control board does not answer. |
+| `joint_pushed` | This joint was pushed out of position while the robot was at rest. It stays there until the next movement. |
+| `part_missing` | A part of this robot is not responding. |
+| `on_trial` | This version is being checked. The robot does not move. |
+| `board_silent` | Control board not responding. |
 | `tilted` | The robot is tilted. |
 
 ## Events: what happened

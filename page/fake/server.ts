@@ -775,7 +775,7 @@ export class FakeServer {
       items: items.map(([name, title, text]) => {
         const mistake = name === 'settings' && this.robot.mistakes[0];
         const wrong = mistake
-          ? [`Line ${mistake.line}.`, 'Settings file has an error. Fix it to move the robot.']
+          ? [`Line ${mistake.line}.`, 'Settings file error. Fix it to move the robot.']
           : this.wrong[name];
         return { name, title, ok: !wrong, text: wrong?.[0] ?? text, ...(wrong?.[1] && { fix: wrong[1] }) };
       }),

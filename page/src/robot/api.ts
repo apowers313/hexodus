@@ -6,7 +6,7 @@ export class Refused extends Error {
   readonly code: string;
   readonly detail: Partial<Http.ErrorDetail>;
   constructor(code: string, detail: Partial<Http.ErrorDetail>) {
-    super(detail.message ?? "The robot didn't answer. Try again.");
+    super(detail.message ?? 'Robot not responding. Try again.');
     this.code = code;
     this.detail = detail;
   }

@@ -195,7 +195,7 @@ function useAbout(topic: Topic): About {
           ['Voltage, 10 s average', volts === undefined ? undefined : `${volts.toFixed(1)} V`],
           ...(limits
             ? ([
-                ...(limits.warning === undefined ? [] : [['Warns below', `${limits.warning}%`]]),
+                ...(limits.warning === undefined ? [] : [['Warning level', `${limits.warning}%`]]),
                 ['Walking stops at', `${limits.refuse_walk.toFixed(1)} V`],
                 ['Lies down at, 0%', `${limits.lie_down.toFixed(1)} V`],
               ] as [string, string][])

@@ -9,11 +9,7 @@ import './sign-in.css';
 
 /** What the others see until the owner gives this computer a name. */
 export const kindOfComputer = () =>
-  navigator.userAgent.includes('Mac')
-    ? 'Mac'
-    : navigator.userAgent.includes('Win')
-      ? 'Windows computer'
-      : 'Linux computer';
+  navigator.userAgent.includes('Mac') ? 'Mac' : navigator.userAgent.includes('Win') ? 'Windows PC' : 'Linux PC';
 
 /** `note`: why somebody who was at the first setup is here now. */
 export function SignIn({ robot, enter, note = '' }: { robot: string; enter: () => void; note?: string }) {
@@ -34,7 +30,7 @@ export function SignIn({ robot, enter, note = '' }: { robot: string; enter: () =
       enter();
     } catch (error) {
       const { code, message } =
-        error instanceof Refused ? error : { code: '', message: 'Something went wrong. Try again.' };
+        error instanceof Refused ? error : { code: '', message: "Couldn't sign in. Try again." };
       setWrong(code === 'not_signed_in' ? 'Wrong password' : message);
     }
     setBusy(false);
@@ -81,10 +77,10 @@ export function AboutStop() {
           <b>STOP halts the robot. It stays standing.</b>
         </p>
         <p>
-          STOP needs a connection. It is not an emergency stop. If the page can't reach the robot, turn off the power
-          switch{info.texts.supply_switch ? ` (${info.texts.supply_switch})` : ''}. The robot drops.
+          STOP needs a connection. It is not an emergency stop. If the website can't reach the robot, turn off the power
+          switch{info.texts.supply_switch ? ` (${info.texts.supply_switch})` : ''}. The robot will drop.
         </p>
-        <p>Keep hands away from the legs unless the page says "Motors off".</p>
+        <p>Keep hands away from the legs unless the status shows "Motors off".</p>
         {info.texts.stop_button && (
           <p>
             The robot has a small stop button too: {info.texts.stop_button}. Don't reach for it while the robot moves.
@@ -106,9 +102,9 @@ export function FirstUse({ done }: { done: () => void }) {
   if (pressed && stopped && by?.kind === 'page' && by.name === view.hello?.name && !tried) setTried(true);
   return (
     <div className="plain">
-      <h1>Before the first use</h1>
+      <h1>Before first use</h1>
       <AboutStop />
-      <p>{tried ? <b>STOP works on this computer.</b> : 'Press STOP now to try it.'}</p>
+      <p>{tried ? <b>STOP works on this device.</b> : 'Press STOP now to try it.'}</p>
       <p>
         <Button look="main" act={done}>
           Continue

@@ -127,5 +127,5 @@ async def _requests(socket: WebSocket, waiting: asyncio.Queue[str | None]) -> No
 
 def _not_running() -> Refused:
     return Refused(
-        "sensor_missing", "The program of this sensor does not answer. If it has ended, it starts again by itself."
+        "sensor_missing", "This sensor's program is not responding. If it has ended, it restarts automatically."
     )

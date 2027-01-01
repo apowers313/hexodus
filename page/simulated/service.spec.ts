@@ -26,6 +26,6 @@ test('asks the update service, and says what came of it', async ({ page }) => {
   await page.goto(`${PAGE_ADDRESS}/settings/system`);
   await expect(page.getByRole('region', { name: 'Software' })).toContainText('0.4.1');
   await button(page, 'Check for updates').click();
-  await expect(page.getByRole('alert').filter({ hasText: 'The release page could not be reached.' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: "Couldn't reach the update server." })).toBeVisible();
   await expect(page.getByText('Up to date')).toHaveCount(0);
 });

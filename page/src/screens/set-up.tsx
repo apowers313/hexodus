@@ -12,10 +12,10 @@ import { listed, NOTHING, wifiMistake, WifiChoice } from './wifi.tsx';
 import './set-up.css';
 
 const WHY: Record<NonNullable<SetupInfo['failed']>, string> = {
-  wrong_password: 'the password of the Wi-Fi seems to be wrong. Type it again.',
-  not_found: 'it was not found. Check its name, or bring the robot nearer.',
-  no_address: 'the Wi-Fi gave the robot no address. Use another Wi-Fi.',
-  failed: 'the Wi-Fi did not let it in. Check its password.',
+  wrong_password: 'wrong Wi-Fi password. Enter it again.',
+  not_found: 'network not found. Check the name, or move the robot closer.',
+  no_address: 'no IP address from the network. Try another network.',
+  failed: 'connection refused. Check the password.',
 };
 
 /** `enter` asks the robot again what to show, and takes along what the next screen should say. */
@@ -70,7 +70,7 @@ function Form(props: {
   const [kept, setKept] = useState(info?.password_kept === true);
   const [wanted, setWanted] = useState(NOTHING);
   const [wrong, setWrong] = useState(
-    info?.failed ? `The robot could not join "${info.network ?? ''}": ${WHY[info.failed]}` : '',
+    info?.failed ? `The robot couldn't join "${info.network ?? ''}": ${WHY[info.failed]}` : '',
   );
   const [busy, setBusy] = useState(false);
   const mistake = () => {
@@ -122,7 +122,8 @@ function Form(props: {
             </Step>
             {info ? (
               <p>
-                Its display must show <code>{info.code}</code>. If it shows another code, close this page.
+                Its display must show <code>{info.code}</code>. If it shows another code, close this tab: it is a
+                different robot.
               </p>
             ) : (
               <input
@@ -153,7 +154,7 @@ function Form(props: {
               <>
                 <input name="username" autoComplete="username" defaultValue="robot" hidden />
                 <PasswordField
-                  label="Password for this robot"
+                  label="Robot password"
                   name="password"
                   autoComplete="new-password"
                   value={password}
@@ -200,14 +201,14 @@ function Watch({ robot, network, page }: { robot: string; network: string; page:
         <header>
           <b>{robot}</b>
         </header>
-        <h1>Now watch the robot&apos;s display</h1>
+        <h1>Watch the robot&apos;s display</h1>
         <p>The robot is switching from the setup Wi-Fi to &quot;{network}&quot;. This takes up to 1 min.</p>
         <section>
           <h2>If it shows {robot}.local</h2>
           <ol className="steps">
-            <li>This computer returns to &quot;{network}&quot;, usually by itself. Check that it has.</li>
+            <li>Make sure this device is back on &quot;{network}&quot;. It usually reconnects automatically.</li>
             <li>
-              Open <a href={page}>{page.replace('https://', '')}</a> and follow the page.
+              Open <a href={page}>{page.replace('https://', '')}</a>.
             </li>
             <li>Sign in with your new password.</li>
           </ol>
@@ -236,10 +237,7 @@ export function SetupClosed({ robot, enter }: { robot: string; enter: () => void
           <b>{robot}</b>
         </header>
         <h1>Setup is closed</h1>
-        <p>
-          No password was set within 1 h of the robot&apos;s start. Turn the robot off and on. Its display then shows a
-          new code.
-        </p>
+        <p>No password was set within 1 h of startup. Turn the robot off and on to get a new code.</p>
       </div>
     </main>
   );

@@ -98,10 +98,10 @@ test.describe('with WebGL', () => {
 });
 
 for (const [why, says, first] of [
-  ['the browser has no WebGL', "This browser can't show the model.", (page: Page) => page.addInitScript(() => {
+  ['the browser has no WebGL', "This browser can't display the 3D model.", (page: Page) => page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
   })],
-  ['the file does not arrive', "The model couldn't be loaded.", (page: Page) => page.route('**/assets/model*', (r) => r.abort())],
+  ['the file does not arrive', "Couldn't load the model.", (page: Page) => page.route('**/assets/model*', (r) => r.abort())],
 ] as const)
   test(`the panel says so when ${why}`, async ({ page, open }) => {
     await first(page);
@@ -202,7 +202,7 @@ test("a leg's motors are turned off only after a stop and a question", async ({ 
 test('Servos tells what it can without the model', async ({ page, open }) => {
   await page.route('**/assets/model*', (r) => r.abort());
   await open('/servos', 'lying');
-  await expect(page.getByText("The model couldn't be loaded.")).toBeVisible();
+  await expect(page.getByText("Couldn't load the model.")).toBeVisible();
   await cells(page).first().click();
   await expect(page.getByRole('heading', { name: 'Left front hip' })).toBeVisible();
 });

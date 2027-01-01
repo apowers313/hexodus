@@ -41,7 +41,7 @@ What happened:
 - `estimated` is worked out from the steps, not measured. A real robot slips.
 - At the end of the block control is given back.
 
-Start it again and press **STOP** on the page while it walks. The program ends with `hexodus.errors.Stopped`. It cannot clear the stop: only a person can. Press **Clear stop** before you go on.
+Start it again and press **STOP** on the website while it walks. The program ends with `hexodus.errors.Stopped`. It cannot clear the stop: only a person can. Press **Clear stop** before you go on.
 
 ## 3. React
 

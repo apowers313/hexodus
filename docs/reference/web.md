@@ -19,24 +19,24 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `POST /api/v1/application-keys` | One more key, shown once. The others go on working. | page |
 | `POST /api/v1/application-keys/{key}` | Another key in the place of this one, shown once. The old one stops working and its connections end. | page |
 | `DELETE /api/v1/application-keys/{key}` | The key stops working and its connections end. | page |
-| `GET /api/v1/state` | The newest state of the robot. | page or program key |
-| `GET /api/v1/stops` | The last stops with their reasons, newest first. | page or program key |
-| `GET /api/v1/robot` | What this robot is and has. | page or program key |
-| `GET /api/v1/robot/urdf` | The drawing of the robot. | page or program key |
-| `GET /api/v1/robot/model` | What the robot looks like, part by part, for the page: its form may change. Not every robot has one. | page or program key |
-| `GET /api/v1/computer` | The computer in the robot. | page or program key |
-| `GET /api/v1/meters` | How computer, sensors and programs are doing, for finding a fault. Measured only when asked. | page or program key |
-| `POST /api/v1/display` | Shows a text on the robot's small display for some seconds, in place of its name and address. | page or program key |
-| `POST /api/v1/stop` | Stop. Answered when the stop is latched, which is before the robot is at rest. | page or program key |
-| `GET /api/v1/sensors/{name}/{kind}` | The newest item of a sensor. Left out, `as` is jpeg for color, table for computed kinds, else raw. | page or program key |
-| `GET /api/v1/media` | The pictures and videos on the robot, newest first. | page or program key |
-| `POST /api/v1/media/picture` | Takes a picture with the robot's camera and keeps it on the robot. | page or program key |
-| `GET /api/v1/video` | Whether a video is being recorded, for how long, and why the last one ended. | page or program key |
-| `POST /api/v1/video` | Begins a video. It goes on without this client, until its time is up or its end is asked for. | page or program key |
-| `POST /api/v1/video/end` | Ends the video. Answered when its file is finished; without a video nothing changes. | page or program key |
-| `GET /api/v1/media/{name}` | One picture or video. A part of it with the header Range. | page or program key |
+| `GET /api/v1/state` | The newest state of the robot. | page or application key |
+| `GET /api/v1/stops` | The last stops with their reasons, newest first. | page or application key |
+| `GET /api/v1/robot` | What this robot is and has. | page or application key |
+| `GET /api/v1/robot/urdf` | The drawing of the robot. | page or application key |
+| `GET /api/v1/robot/model` | What the robot looks like, part by part, for the page: its form may change. Not every robot has one. | page or application key |
+| `GET /api/v1/computer` | The computer in the robot. | page or application key |
+| `GET /api/v1/meters` | How computer, sensors and programs are doing, for finding a fault. Measured only when asked. | page or application key |
+| `POST /api/v1/display` | Shows a text on the robot's small display for some seconds, in place of its name and address. | page or application key |
+| `POST /api/v1/stop` | Stop. Answered when the stop is latched, which is before the robot is at rest. | page or application key |
+| `GET /api/v1/sensors/{name}/{kind}` | The newest item of a sensor. Left out, `as` is jpeg for color, table for computed kinds, else raw. | page or application key |
+| `GET /api/v1/media` | The pictures and videos on the robot, newest first. | page or application key |
+| `POST /api/v1/media/picture` | Takes a picture with the robot's camera and keeps it on the robot. | page or application key |
+| `GET /api/v1/video` | Whether a video is being recorded, for how long, and why the last one ended. | page or application key |
+| `POST /api/v1/video` | Begins a video. It goes on without this client, until its time is up or its end is asked for. | page or application key |
+| `POST /api/v1/video/end` | Ends the video. Answered when its file is finished; without a video nothing changes. | page or application key |
+| `GET /api/v1/media/{name}` | One picture or video. A part of it with the header Range. | page or application key |
 | `DELETE /api/v1/media/{name}` | Deletes it from the robot. It cannot be brought back. | page |
-| `GET /api/v1/media/{name}/cover` | A picture to show in a list: the picture itself, or the first one of a video. | page or program key |
+| `GET /api/v1/media/{name}/cover` | A picture to show in a list: the picture itself, or the first one of a video. | page or application key |
 | `GET /api/v1/settings` | The settings in use with their origin, and the mistakes for which a file was refused. | page |
 | `POST /api/v1/settings/battery-warning` | Below which charge the robot warns. It counts from the next start of the programs, and rules nothing else. | page |
 | `POST /api/v1/settings/lie-down-after` | How long the robot stands with nobody in control before it lies down by itself. It counts at once. | page |
