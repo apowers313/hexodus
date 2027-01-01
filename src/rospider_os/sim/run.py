@@ -61,6 +61,7 @@ class Program:
         self._since = self._ended = float("-inf")
         self._failures = 0
         self._lock = threading.Lock()  # the supervisor starts, another thread ends
+        self._waited: tuple[int | None, float] = None, 0.0  # which process, and its seconds without a processor so far
         self.starts = 0
         self.finished = False  # it ended with success, or could not be kept running
         self.failed = False
@@ -75,6 +76,14 @@ class Program:
         """It ended by its own mistake, and has not run well since."""
         with self._lock:
             return self._failures > 0 and not (self.pid and clock.now() - self._since > LONG)
+
+    def waited(self) -> float:
+        """Seconds since the last call in which it had to do something and this computer gave it no processor."""
+        pid, total = self.pid, 0.0
+        with contextlib.suppress(OSError, IndexError):  # it has ended; or a kernel that does not tell
+            total = int(Path(f"/proc/{pid}/schedstat").read_text(encoding="ascii").split()[1]) / 1e9
+        (before, already), self._waited = self._waited, (pid, total)
+        return max(0.0, total - already) if before == pid else 0.0
 
     def last_words(self) -> str:
         """The end of its log."""
@@ -431,6 +440,9 @@ class Simulation:
                 return
             for program in self.programs.values():
                 program.look()
+            waited = max((program.waited() for program in self.programs.values()), default=0.0)
+            with self.hardware.lock:
+                self.hardware.late = max(self.hardware.late, waited)
 
     def wait(self, seconds: float = 60.0) -> None:
         """Until the guard knows its robot and the web program listens. Raises SimulationFailed."""

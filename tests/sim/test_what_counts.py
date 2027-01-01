@@ -35,6 +35,32 @@ def test_a_failure_on_a_late_computer_does_not_count() -> None:
     assert isinstance(found.value.__cause__, AssertionError)
 
 
+def test_a_program_that_did_not_get_its_turn_makes_the_run_late(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The safety program judges what is missing by its own clock, so the simulated hardware alone does not tell."""
+    robot = Simulation(physics=False, programs=set())
+    robot.programs["slow"] = Program("slow", ["sleep", "60"], robot.env, robot.logs / "slow.log")
+    monkeypatch.setattr(robot.programs["slow"], "waited", lambda: 0.2)
+    with pytest.raises(ComputerTooLate), robot:
+        while not robot.programs["slow"].pid or not robot.too_late:
+            time.sleep(0.02)
+        raise AssertionError("a part is missing")
+
+
+def test_how_long_a_program_waited_for_its_turn(tmp_path: Path) -> None:
+    here = str(min(os.sched_getaffinity(0)))
+    busy = ["taskset", "-c", here, sys.executable, "-c", "while True: pass"]
+    two = [Program(name, busy, dict(os.environ), tmp_path / name) for name in "ab"]  # on one processor
+    try:
+        while not two[0].waited():
+            two[0].look()
+            two[1].look()
+            time.sleep(0.02)
+    finally:
+        for program in two:
+            program.end(0)
+    assert two[0].waited() == 0
+
+
 @pytest.mark.parametrize("asserts", [False, True])
 def test_a_broken_limit_counts_on_a_late_computer(asserts: bool) -> None:
     """Whatever the test itself found, and also when it found nothing."""
