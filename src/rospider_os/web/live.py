@@ -10,11 +10,11 @@ from pathlib import Path
 
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from rospider_os import clock
-from rospider_os.messages import MAX_TO_GUARD, Refusal, parse, stop_in
-from rospider_os.messages.guard import Command, Event, GuardHello, Result, State, Stop, WebHello
-from rospider_os.messages.live import Ask, LiveHello, LiveHelloAnswer, NotNow, Visible
-from rospider_os.transport import Lines, Rate
+from hexodus.wire import clock
+from hexodus.wire.lines import Lines, Rate
+from hexodus.wire.messages import MAX_TO_GUARD, Refusal, parse, stop_in
+from hexodus.wire.messages.guard import Command, Event, GuardHello, Result, State, Stop, WebHello
+from hexodus.wire.messages.live import Ask, LiveHello, LiveHelloAnswer, NotNow, Visible
 from rospider_os.web import INTERFACE
 from rospider_os.web.connections import Who, first
 from rospider_os.web.guard import Shared, connect, its_turn, number_of, read

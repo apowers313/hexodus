@@ -422,6 +422,10 @@ def test_one_version_number(file: str) -> None:
     assert re.findall(r"""^ *(?:<version>|version ?= ?")([^<"]+)""", text, re.MULTILINE) == [__version__]
 
 
+def test_our_programs_need_the_library_of_their_own_version() -> None:
+    assert f'"hexodus=={__version__}"' in (TREE / "pyproject.toml").read_text(encoding="utf-8")
+
+
 def test_a_name_too_long_for_a_folder_is_no_folder() -> None:
     """Before Python 3.14 the system's own complaint came through, and the programs did not start."""
     with pytest.raises(FileNotFoundError, match="is not the name of a folder"):

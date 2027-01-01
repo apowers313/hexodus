@@ -15,8 +15,9 @@ from pathlib import Path
 
 import pytest
 
+from hexodus.wire import clock
 from patience import HANG, until
-from rospider_os import clock, robotfile, settings
+from rospider_os import robotfile, settings
 from rospider_os.settings import CalibrationFile, OwnerFile
 from rospider_os.sim.body import Body
 from rospider_os.sim.camera import SOCKET

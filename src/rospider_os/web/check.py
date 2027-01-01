@@ -10,11 +10,12 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
-from rospider_os import clock, paths, settings
-from rospider_os.clock import is_set as clock_set
-from rospider_os.errors import WARNINGS
-from rospider_os.messages import Refusal
-from rospider_os.messages.guard import State
+from hexodus.codes import WARNINGS
+from hexodus.wire import clock
+from hexodus.wire.clock import is_set as clock_set
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.guard import State
+from rospider_os import paths, settings
 from rospider_os.messages.http import CheckItem, CheckReport
 from rospider_os.robotfile import RobotFile
 from rospider_os.robotfile.model import Joint, Sensor

@@ -12,6 +12,7 @@ license-files = ["LICENSE", "third_party/*/LICENSE*"]
 requires-python = ">=3.12"
 dependencies = [
   "fastapi",
+  "hexodus==0.1.0", # published beside this package, always of the same version
   "mcap",
   "numpy",
   "pydantic>=2.11",
@@ -21,7 +22,7 @@ dependencies = [
 
 [project.optional-dependencies]
 sim = ["mujoco", "rospider-os[mcp]"]  # python -m rospider_os.sim, which also offers the tools of the assistant
-mcp = ["mcp", "httpx", "Pillow"]    # the assistant's tools stand on hexodus, published beside this package
+mcp = ["mcp"] # the assistant's tools
 
 [dependency-groups]
 dev = [
@@ -41,6 +42,9 @@ dev = [
 [tool.uv]
 package = false
 required-version = ">=0.8"
+
+[tool.uv.sources]
+hexodus = { path = "client", package = false } # only what it requires
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"

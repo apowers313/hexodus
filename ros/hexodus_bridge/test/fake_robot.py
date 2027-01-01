@@ -17,14 +17,16 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from rospider_os import __version__, clock, settings
-from rospider_os.messages import Refusal, parse
-from rospider_os.messages import guard as g
-from rospider_os.messages.common import Party
-from rospider_os.messages.sensors import Column, Lens, Part
+from hexodus.wire import clock
+from hexodus.wire.lines import Lines
+from hexodus.wire.messages import Refusal, parse
+from hexodus.wire.messages import guard as g
+from hexodus.wire.messages.common import Party
+from hexodus.wire.messages.sensors import Column, Lens, Part
+from rospider_os import __version__, settings
 from rospider_os.robotfile import load_robot
 from rospider_os.settings.model import Joined
-from rospider_os.transport import Lines, LineServer, SensorServer
+from rospider_os.transport import LineServer, SensorServer
 
 HALF_ROOM = (2.0, 1.5)  # meters from the middle to the walls
 PILLAR = (0.9, 0.05, 0.12)  # x, y, radius

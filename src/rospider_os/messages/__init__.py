@@ -1,24 +1,13 @@
-"""Every message between the programs and to the outside: the only definition (record 0005).
+"""The messages that only our own programs use, and HTTP. The others are in hexodus.wire.messages.
 
-Reading a line:   message = parse("web.sock.in", line)     raises Refusal(code, text)
-Writing a line:   Stop(t="stop", v=1).to_line()
+Importing this package, or any part of it, teaches `parse` of the library these channels as well.
 
-`python -m rospider_os.messages` writes the JSON Schemas and the table of errors.py to contracts/.
+`python -m rospider_os.messages` writes the JSON Schemas and the table of hexodus.codes to contracts/.
 """
 
-from rospider_os.messages import guard, http, media, network, update
-from rospider_os.messages.channels import CHANNELS, adapter, message_types, parse, stop_in
-from rospider_os.messages.common import (
-    MAX_FROM_GUARD,
-    MAX_JOINTS,
-    MAX_TO_GUARD,
-    MAX_UPDATE_REQUEST,
-    Message,
-    Party,
-    Refusal,
-    Request,
-    explain,
-)
+from hexodus.wire.messages import Message, guard
+from hexodus.wire.messages.channels import CHANNELS
+from rospider_os.messages import http, media, network, update
 
 CHANNELS.update(
     {
@@ -36,20 +25,4 @@ HTTP: dict[str, type[Message]] = {
     if isinstance(model, type) and issubclass(model, Message) and model.__module__ == http.__name__
 } | {model.__name__: model for model in (guard.State, update.UpdateStatus, update.UpdateResult)}
 
-__all__ = [
-    "CHANNELS",
-    "HTTP",
-    "MAX_FROM_GUARD",
-    "MAX_JOINTS",
-    "MAX_TO_GUARD",
-    "MAX_UPDATE_REQUEST",
-    "Message",
-    "Party",
-    "Refusal",
-    "Request",
-    "adapter",
-    "explain",
-    "message_types",
-    "parse",
-    "stop_in",
-]
+__all__ = ["CHANNELS", "HTTP"]

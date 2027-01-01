@@ -13,8 +13,8 @@ import pytest
 from starlette.requests import HTTPConnection
 from tests.web.fakes import KEY, PASSWORD
 
-from rospider_os import clock
-from rospider_os.messages import Refusal
+from hexodus.wire import clock
+from hexodus.wire.messages import Refusal
 from rospider_os.web import access as module
 from rospider_os.web.access import COOKIE, Access, hash_password, password_fits
 

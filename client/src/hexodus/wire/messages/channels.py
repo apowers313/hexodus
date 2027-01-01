@@ -9,8 +9,8 @@ from typing import Any, get_args
 
 from pydantic import TypeAdapter, ValidationError
 
-from rospider_os.messages import guard, live, sensors
-from rospider_os.messages.common import Refusal, as_reason, explain
+from hexodus.wire.messages import guard, live, sensors
+from hexodus.wire.messages.common import Refusal, as_reason, explain
 
 # channel.direction -> type. "in" is toward the robot's side: guard, web program, sensor.
 CHANNELS: dict[str, Any] = {

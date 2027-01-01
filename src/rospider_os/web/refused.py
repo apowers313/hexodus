@@ -2,10 +2,10 @@
 
 from typing import Any
 
-from rospider_os import clock
-from rospider_os.errors import ERRORS
-from rospider_os.messages import Refusal
-from rospider_os.messages.guard import Result
+from hexodus.codes import ERRORS
+from hexodus.wire import clock
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.guard import Result
 from rospider_os.messages.http import ErrorBody, ErrorDetail
 
 

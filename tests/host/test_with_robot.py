@@ -8,10 +8,10 @@ import pytest
 from tests.host.conftest import Computer
 from tests.host.test_releases import add, make_release, result
 
+from hexodus.wire.lines import BlockingLines
 from rospider_host import trial
 from rospider_os import __version__, paths
 from rospider_os.sim import Simulation
-from rospider_os.transport import BlockingLines
 
 
 def _built() -> bool:

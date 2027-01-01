@@ -13,14 +13,16 @@ from typing import NoReturn
 
 import numpy as np
 
-from rospider_os import clock, messages, paths, settings
-from rospider_os.messages import guard
+from hexodus.wire import clock, messages
+from hexodus.wire.lines import BlockingLines
+from hexodus.wire.messages import guard
+from rospider_os import paths, settings
 from rospider_os.motion import gaits
 from rospider_os.motion.interface import Body, JointVector, LastPlan, MotionSettings, Observation, Plan, Until, Wish
 from rospider_os.motion.order import Order
 from rospider_os.motion.rules import Rules
 from rospider_os.robotfile import RobotDescription
-from rospider_os.transport import BlockingLines, notify
+from rospider_os.transport import notify
 
 AGAIN = 0.2  # seconds until the guard is looked for again
 ALIVE = 1.0  # seconds between two words to systemd, which ends this program after 10 without one (WatchdogSec)

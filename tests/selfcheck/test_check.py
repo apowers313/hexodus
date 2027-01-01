@@ -7,13 +7,13 @@ from pathlib import Path
 import pytest
 from tests.system.driving import until
 
+from hexodus.wire.lines import Lines
+from hexodus.wire.messages import MAX_FROM_GUARD, parse
+from hexodus.wire.messages.guard import GuardHello, WebHello
 from rospider_os import settings
-from rospider_os.messages import MAX_FROM_GUARD, parse
-from rospider_os.messages.guard import GuardHello, WebHello
 from rospider_os.selfcheck import Check
 from rospider_os.sim import Simulation
 from rospider_os.sim.body import TOOTH
-from rospider_os.transport import Lines
 
 pytestmark = pytest.mark.slow
 

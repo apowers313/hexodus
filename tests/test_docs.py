@@ -13,8 +13,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from hexodus.codes import REASONS, WARNINGS
 from rospider_host import setupfile
-from rospider_os import errors
 from rospider_os.paths import TREE
 from rospider_os.sim.run import Simulation
 
@@ -133,8 +133,8 @@ def test_safety_page_names_what_exists() -> None:
     """Each code in it is one of ours, each reason to stop or lie down is in it, and the numbers are the robot's."""
     page = (TREE / "SAFETY.md").read_text(encoding="utf-8")
     named = set(re.findall(r"`([a-z_0-9]+)`", page))
-    assert named <= errors.REASONS.keys() | errors.WARNINGS.keys(), "SAFETY.md names a code that does not exist"
-    reasons = list(errors.REASONS)
+    assert named <= REASONS.keys() | WARNINGS.keys(), "SAFETY.md names a code that does not exist"
+    reasons = list(REASONS)
     by_itself = {*reasons[reasons.index("joint_blocked") : reasons.index("silent")]}
     by_itself |= {*reasons[reasons.index("nobody") : reasons.index("allowed")]}
     assert by_itself <= named, "SAFETY.md leaves out a reason to stop or to lie down"

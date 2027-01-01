@@ -10,10 +10,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from rospider_os import clock
-from rospider_os.messages import MAX_FROM_GUARD, Refusal, parse
-from rospider_os.messages.common import Party
-from rospider_os.messages.guard import (
+from hexodus.wire import clock
+from hexodus.wire.lines import Lines, LineTooLong, Rate
+from hexodus.wire.messages import MAX_FROM_GUARD, Refusal, parse
+from hexodus.wire.messages.common import Party
+from hexodus.wire.messages.guard import (
     Command,
     EndPermission,
     Event,
@@ -27,7 +28,6 @@ from rospider_os.messages.guard import (
     WebStop,
 )
 from rospider_os.settings.chimes import Notes
-from rospider_os.transport import Lines, LineTooLong, Rate
 from rospider_os.web.refused import Refused
 
 SILENT = 2.0  # seconds without a line, while one should come every round: the guard hangs

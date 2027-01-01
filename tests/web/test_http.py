@@ -12,10 +12,13 @@ import pytest
 from fastapi.routing import APIRoute
 from tests.web.fakes import ASSISTANT, KEY, OWNER_FILE, PASSWORD, Robot, until
 
+from hexodus.codes import ERRORS
+from hexodus.wire import clock
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.sensors import SensorItem
 from patience import HANG
-from rospider_os import clock, errors, paths, settings
-from rospider_os.messages import HTTP, Refusal, http
-from rospider_os.messages.sensors import SensorItem
+from rospider_os import paths, settings
+from rospider_os.messages import HTTP, http
 from rospider_os.web import __main__, access, openapi
 from rospider_os.web.__main__ import show_address, spare_the_battery
 from rospider_os.web.app import Web, create_app
@@ -35,7 +38,7 @@ ANYBODY = {"GET /session", "POST /login", "POST /setup"}
 def _code(answer: httpx.Response) -> str:
     body = http.ErrorBody.model_validate_json(answer.content)
     assert body.error.message.endswith((".", ")")) or answer.status_code == 400
-    known = errors.ERRORS[body.error.code].http
+    known = ERRORS[body.error.code].http
     assert answer.status_code == known or answer.status_code in (404, 405)
     return body.error.code
 

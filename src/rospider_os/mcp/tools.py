@@ -25,10 +25,10 @@ from hexodus import (
     State,
     Stopped,
 )
+from hexodus.codes import ERRORS, REASONS, WARNINGS
 from hexodus.order import slowed, walk_end, walk_rate
 from hexodus.robot import AssistantRobot
 from rospider_os import __version__
-from rospider_os.errors import ERRORS, REASONS, WARNINGS
 from rospider_os.messages.http import LONGEST_VIDEO
 from rospider_os.meters import flat
 

@@ -21,13 +21,14 @@ from tests.host.test_network import HOME, PASSWORD, WIFI
 from tests.host.test_network import Robot as Host
 from tests.web.fakes import ASSISTANT, OWNER_FILE, Guard, until
 
+from hexodus.wire.lines import Lines
 from patience import HANG
 from rospider_host import network, setup
 from rospider_os import paths, settings
 from rospider_os.messages.http import JoinWifi
 from rospider_os.messages.network import NetworkTold, WifiNetwork
 from rospider_os.messages.update import SetupResult
-from rospider_os.transport import Lines, LineServer
+from rospider_os.transport import LineServer
 from rospider_os.web import __main__, display, first_setup
 from rospider_os.web import app as app_module
 from rospider_os.web.__main__ import make_server, own_wifi_page

@@ -13,7 +13,7 @@ from collections.abc import Callable
 from math import radians
 from pathlib import Path
 
-from rospider_os import clock
+from hexodus.wire import clock
 from rospider_os.robotfile import RobotFile
 from rospider_os.settings import Joined
 from rospider_os.sim.board import Board

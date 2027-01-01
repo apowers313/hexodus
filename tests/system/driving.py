@@ -17,11 +17,11 @@ import numpy as np
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
+from hexodus.wire import clock
+from hexodus.wire.lines import BlockingLines
 from patience import HANG
-from rospider_os import clock
 from rospider_os.sim import Simulation
 from rospider_os.sim.world import World
-from rospider_os.transport import BlockingLines
 
 WALK = {"velocity": [0.1, 0.0, 0.0]}
 MOVED = 0.012  # radians, almost 3 counts: what a joint may turn and still counts as at rest (Q6)

@@ -9,8 +9,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from hexodus.codes import ERRORS, EVENTS, PLAN_CHECKS, REASONS, WARNINGS
 from mcp import Client
-from rospider_os import errors
 from rospider_os.mcp.tools import make_server
 
 ROOT = Path(__file__).parents[1]
@@ -39,20 +39,20 @@ def contract(name: str) -> Any:
 
 def codes() -> list[str]:
     lines = head(
-        "src/rospider_os/errors.py",
+        "client/src/hexodus/codes.py",
         "Codes",
         "Page, Python, ROS and the web interface use the same codes. A new release may add some, so treat a code you "
         "do not know as a refusal without a special meaning. For programs: "
         "[contracts/errors.json](../../contracts/errors.json).",
         "## Errors: why a request was refused",
     )
-    rows = [(f"`{code}`", str(error.http), error.text) for code, error in errors.ERRORS.items()]
+    rows = [(f"`{code}`", str(error.http), error.text) for code, error in ERRORS.items()]
     lines += table(("Code", "HTTP", "Meaning"), *rows)
     for title, found in (
-        ("Reasons: why the robot stopped, lay down, or control ended", errors.REASONS),
-        ("Warnings: what is wrong now", errors.WARNINGS),
-        ("Events: what happened", errors.EVENTS),
-        ("Plan checks: why the safety program refused a plan of the gait", errors.PLAN_CHECKS),
+        ("Reasons: why the robot stopped, lay down, or control ended", REASONS),
+        ("Warnings: what is wrong now", WARNINGS),
+        ("Events: what happened", EVENTS),
+        ("Plan checks: why the safety program refused a plan of the gait", PLAN_CHECKS),
     ):
         lines += [f"## {title}", "", *table(("Code", "Meaning"), *((f"`{k}`", v) for k, v in found.items()))]
     return lines
@@ -111,7 +111,7 @@ def _default(field: dict[str, Any]) -> str:
 def web() -> list[str]:
     interface = contract("openapi.json")
     lines = head(
-        "src/rospider_os/web/app.py and src/rospider_os/messages/",
+        "src/rospider_os/web/app.py, src/rospider_os/messages/ and client/src/hexodus/wire/messages/",
         "Web interface",
         "The page, the Python package and the assistant all use this. Programs in another language can too. "
         f"The rules stand in [section 12.3 of the architecture]({ARCHITECTURE}#123-web-interface). For programs: "

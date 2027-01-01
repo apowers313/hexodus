@@ -88,23 +88,6 @@ def test_nothing_more_and_nothing_less_is_public() -> None:
     assert all(hasattr(hexodus, name) for name in published)
 
 
-def test_the_package_stands_alone() -> None:
-    # moving.py is not public, and the others may not use it, until the files it needs are here (tests/test_layers.py)
-    for file in set(SOURCE.glob("*.py")) - {SOURCE / "moving.py"}:
-        assert not {"rospider_os", "hexodus.moving"} & {
-            part
-            for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
-            for name in (
-                [a.name for a in node.names]
-                if isinstance(node, ast.Import)
-                else [node.module or "", *(f"{node.module}.{a.name}" for a in node.names)]
-                if isinstance(node, ast.ImportFrom)
-                else []
-            )
-            for part in (name.split(".")[0], name)
-        }
-
-
 # ------------------------------------------------------------------ codes
 
 

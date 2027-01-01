@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
-from rospider_os import clock as robot_clock
+from hexodus.wire import clock as robot_clock
 from rospider_os.messages.http import GpuMeters, Meters, NetworkMeters, ProgramMeters
 
 SHARED = 1.0  # seconds for which everybody gets the same reading

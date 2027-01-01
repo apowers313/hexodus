@@ -14,8 +14,9 @@ from typing import Any, Literal
 
 import numpy as np
 
-from rospider_os.messages import Refusal, parse
-from rospider_os.messages.guard import (
+from hexodus.wire.lines import Lines, LineTooLong
+from hexodus.wire.messages import Refusal, parse
+from hexodus.wire.messages.guard import (
     Arm,
     Command,
     Event,
@@ -33,7 +34,6 @@ from rospider_os.messages.guard import (
 from rospider_os.motion.geometry import Array, Legs
 from rospider_os.robotfile import RobotDescription, RobotFile
 from rospider_os.selfcheck.floor import Touch, judge
-from rospider_os.transport import Lines, LineTooLong
 
 SECONDS = {"limb": 49, "stand": 6, "leg": 24, "lie_down": 8}  # how long each part takes, in the simulator
 

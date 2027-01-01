@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from rospider_os.messages.common import Code, Maybe, Message, Request
+from hexodus.wire.messages.common import Code, Maybe, Message, Request
 from rospider_os.messages.http import MediaFile, MediaList, MediaName, NewVideo, VideoState
 
 

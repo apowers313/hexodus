@@ -4,10 +4,10 @@ import asyncio
 from pathlib import Path
 from typing import NamedTuple, Self
 
-from rospider_os.messages.channels import parse
-from rospider_os.messages.common import Refusal
-from rospider_os.messages.sensors import SensorAnswer, SensorError, SensorItem, SensorRequest
-from rospider_os.transport.lines import Lines, LineTooLong
+from hexodus.wire.lines import Lines, LineTooLong
+from hexodus.wire.messages.channels import parse
+from hexodus.wire.messages.common import Refusal
+from hexodus.wire.messages.sensors import SensorAnswer, SensorError, SensorItem, SensorRequest
 
 ANSWER = 3.0  # seconds beyond the time that a request may wait: a program that has not answered by then hangs
 

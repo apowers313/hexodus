@@ -13,9 +13,9 @@ from tests.web.fakes import ASSISTANT, KEY, PASSWORD, ROUND, Robot, hear, say, u
 from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
+from hexodus.wire import clock
+from hexodus.wire.messages import parse
 from patience import HANG
-from rospider_os import clock
-from rospider_os.messages import parse
 from rospider_os.web import __main__, live
 from rospider_os.web.connections import Who
 

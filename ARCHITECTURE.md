@@ -173,7 +173,9 @@ walking, ROS or the web exist; it knows sockets and joints. Knowledge of one *ki
 | Names of computer boards | `boards/` |
 | Browsers, the password | `web/` |
 
-A test reads all imports and includes and fails when one breaks this table. Without such a test the rule would not last (judgment).
+**Our programs know the Python library, and it knows none of them.** What both need stands once, in `client/src/hexodus`: the messages of the safety program, of `live` and of the sensors, the table of codes, the lines over local sockets, the reader's end of a sensor socket, and the clock.
+
+A test reads all imports and includes and fails when one breaks this table or this rule. Without such a test the rule would not last (judgment).
 
 **There is deliberately no layer that wraps ROS, no general GPU layer and no general driver framework.** Each would protect against a
 change nobody expects, and would cost upkeep every month. Each boundary that does exist answers a named change:
@@ -249,7 +251,7 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 | **ros-bridge** (Python, program) | Presents the robot as standard ROS 2 | ROS release, transport, message types | ROS 2, the sockets, `path.py` and `moving.py` of `hexodus`: paths, and one wish out of what several programs want | Started against a simulated robot |
 | **web** (Python FastAPI, TypeScript page) | Lets the owner and programs in, shows live data, runs the system check | Sign-in, HTTP, browser rules | The sockets | Interface tests without a browser; a few tests in Chromium, Firefox and WebKit |
 | **mcp** (Python, started on demand) | Offers a few honest tools | MCP version | Python client | Tool by tool, with and without permission |
-| **Python client** (library) | Makes ten-line programs possible | HTTP and connection details, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow` | Example programs run in every build |
+| **Python client** (library) | Makes ten-line programs possible | HTTP and connection details, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow`, Pydantic | Example programs run in every build |
 | **recorder** (Python, program; for videos it starts `hexodus-video`, C++) | Keeps the last minutes of small data, and the owner's pictures and videos | File formats, the encoder | The sockets, `mcap` package, `libvpx` | Full card, damaged end of file, camera that drops out |
 | **setup, network and update services** (Python with its standard library only, three host programs) | Apply the setup file and mount the release at start; first setup in a browser and joining a Wi-Fi; exchange releases | Host accounts, network, signatures | The host's Python, `netplan`, `wpa_supplicant`, `nft`, `curl`, `ssh-keygen`; `gh`, brought along | Every wrong file and request; program cut off at each step |
 | **settings** (Python library) | Defines, joins and checks every setting | File layout | Pydantic | Wrong files, loosened limits |
@@ -1287,7 +1289,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 **Answers.** `hello` gives `v`, `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints` (the order of all arrays), `offsets` and `stored_limits`: the lowest and the highest angle that each servo has stored, `null` until it is read. Who said `hello` before that hears both in the event `offsets`. Every round each connection gets either `state` or, when it asked for no state, the short message `round` with the number alone.
 A `result` that says `ok: false` carries `error` and, where they apply, `part` and `allowed` (`outside_limits`), `holder` (`held_by_other`), `reason` and `by` (`no_lease`, `stopped`). `reason` is a code when guard, button or web program chose it, and free text when a person or program sent it with a Stop.
 
-**Codes.** `src/rospider_os/errors.py` is the one table of error codes, reasons, warnings, events and failed plan checks, each with a plain sentence. `contracts/errors.json` is its copy for page and programs, `contracts/errors.hpp` that for C++.
+**Codes.** `client/src/hexodus/codes.py` is the one table of error codes, reasons, warnings, events and failed plan checks, each with a plain sentence. `contracts/errors.json` is its copy for page and programs, `contracts/errors.hpp` that for C++.
 
 **Why a command is refused**, where the code does not say it by itself. The order is that of the checks: the first that applies is the answer.
 
@@ -1637,7 +1639,7 @@ the Zenoh transport lacks them.
 
 ### 12.2 Python
 
-One plain package, `hexodus`, without ROS, for Python 3.12 or newer. It needs httpx, websockets, numpy and Pillow. It speaks the web interface: on the robot through its local socket, elsewhere through HTTPS or an SSH tunnel.
+One plain package, `hexodus`, without ROS, for Python 3.12 or newer. It needs httpx, websockets, numpy, Pillow and Pydantic. It speaks the web interface: on the robot through its local socket, elsewhere through HTTPS or an SSH tunnel.
 
 **Three levels in one package.** All share one lease, arming, one set of limits, Stop, units, joint names and the robot's clock.
 
@@ -2124,18 +2126,19 @@ README.md  ARCHITECTURE.md  SAFETY.md  SECURITY.md  CONTRIBUTING.md  CHANGELOG.m
 guard/             C++: door, authority, rules, player, limiter, health; tests beside the code
   drivers/rospider_board/        packets, wire plan
 src/rospider_os/         one Python package
-  messages/        every message of every socket, of live and of HTTP: the only definition
-  errors.py        every error, reason, warning and event code with its sentence
+  messages/        the messages that only our own programs use, and those of HTTP
   robotfile/       model of robot.toml, compiler to robot.json, typed description
   settings/        settings model, calibration and board file, joining, reference page
-  transport/       lines over sockets, both ends of a sensor socket, systemd messages
-  tomlfile.py  paths.py  clock.py
+  transport/       the listening ends of our sockets, systemd messages
+  tomlfile.py  paths.py
   motion/          Body, legged, leg geometry, Limb, check, program loop
   lidar/  recorder/  mcp/
   selfcheck/       the robot tries its own servos: course, judgment, what the floor says about the legs
   web/             FastAPI server, system check
   sim/             simulated board, servo model, body in MuJoCo, faults
-client/            hexodus, published on its own; examples/
+client/            hexodus, the library, published on its own; examples/
+  src/hexodus/codes.py           every error, reason, warning and event code with its sentence
+  src/hexodus/wire/              messages of safety program, live and sensors: the only definition; lines over sockets; clock
 camera/            C++ program; sources/aurora930, sources/recorded, sources/simulated; hexodus-video
 compute/           C header, CPU version, cuda/, Python wrapper, stored pictures
 page/              TypeScript, React, Vite
@@ -2144,7 +2147,7 @@ robots/rospider/   robot.toml; made from it: robot.json, model.json (what the pa
 boards/jetson-nano/  jetson-orin/  raspberry-pi/  laptop/
 host/              setup service, network service, update service
 deploy/            Dockerfile, systemd units of the release, release scripts
-contracts/         made from messages/ and errors.py: schemas/, errors.json, errors.hpp; written by hand: examples/
+contracts/         made from both folders messages/ and from codes.py: schemas/, errors.json, errors.hpp; written by hand: examples/
 docs/              tutorials/, how-to/, reference/, decisions/, interfaces/ (Python); README.md lists the pages
 brand/             the logo: files for every use, the colors, and README.md, the guide to using them; made by page/tools/brand.ts
 tests/             tests of the shared parts; whole-system scenarios, named after section 19; board/ and robot/, run on a robot;

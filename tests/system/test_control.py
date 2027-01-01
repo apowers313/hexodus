@@ -17,7 +17,8 @@ import pytest
 from tests.system.driving import ROUND, WALK, Cable, Joints, Live, Ros, Talk, WallClock, until, walker, watched
 
 from hexodus import ControlLost, Robot, RobotError
-from rospider_os import clock, paths
+from hexodus.wire import clock
+from rospider_os import paths
 from rospider_os.settings.chimes import SITUATIONS, parse
 from rospider_os.sim import Simulation
 from rospider_os.sim.world import World

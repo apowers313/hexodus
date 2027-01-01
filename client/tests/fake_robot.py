@@ -1,6 +1,6 @@
 """A robot made of a few rules, behind the real web interface: HTTP, `live` and `sensors`.
 
-It checks every message it gets and sends with the models of rospider_os.messages, so the client is tested against the
+It checks every message it gets and sends with the models of the package, so the client is tested against the
 contract. It keeps the rules of sections 10.1 and 11.4 a client can notice: lease, freshness, silence, settling, limits.
 Faults are switched on by the test. The real guard and web program are tested elsewhere.
 """
@@ -21,10 +21,10 @@ import uvicorn
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from PIL import Image
 
-from rospider_os.errors import ERRORS
-from rospider_os.messages import Refusal, parse
+from hexodus.codes import ERRORS
+from hexodus.wire.messages import Refusal, parse
+from hexodus.wire.messages.sensors import SensorError, SensorItem
 from rospider_os.messages.http import RobotInfo
-from rospider_os.messages.sensors import SensorError, SensorItem
 from rospider_os.robotfile import load_robot, urdf_text
 
 KEY, ASSISTANT_KEY = "program-key-of-the-test", "assistant-key-of-the-test"

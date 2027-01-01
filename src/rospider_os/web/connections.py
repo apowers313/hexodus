@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Callable, Coroutine
 from typing import Any, Literal, NamedTuple
 
-from rospider_os.messages.common import Party, Speaker
+from hexodus.wire.messages.common import Party, Speaker
 from rospider_os.web.refused import Refused
 
 Place = Literal["live", "sensors"]

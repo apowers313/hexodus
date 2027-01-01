@@ -8,10 +8,10 @@ from typing import Any
 import pytest
 from mcap.reader import make_reader
 
+from hexodus.wire.lines import BlockingLines
 from patience import until
 from rospider_os import paths
 from rospider_os.sim import Simulation
-from rospider_os.transport import BlockingLines
 
 
 def _built() -> bool:

@@ -22,17 +22,18 @@ from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect, HTTPConnection
 from starlette.websockets import WebSocketDisconnect
 
-from rospider_os import __version__, clock, paths, robotfile, settings
-from rospider_os.messages import Message, Refusal, explain
+from hexodus.wire import clock
+from hexodus.wire.messages import Message, Refusal, explain
+from hexodus.wire.messages.guard import State
+from hexodus.wire.messages.sensors import Form
+from hexodus.wire.sensors import Answer
+from rospider_os import __version__, paths, robotfile, settings
 from rospider_os.messages import http as bodies
-from rospider_os.messages.guard import State
 from rospider_os.messages.media import AskVideo, DeleteMedia, EndVideo, ListMedia, RecordVideo, TakePicture
 from rospider_os.messages.network import NetworkTold
-from rospider_os.messages.sensors import Form
 from rospider_os.messages.update import SetupResult, UpdateResult, UpdateStatus
 from rospider_os.meters import Reader as MeterReader
 from rospider_os.settings import Joined, reference
-from rospider_os.transport import Answer
 from rospider_os.web import INTERFACE, address, calibration, check, chimes, first_setup, meters, updates
 from rospider_os.web.access import COOKIE, COOKIE_SECONDS, Access
 from rospider_os.web.computer import Computer, interface_has

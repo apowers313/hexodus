@@ -7,10 +7,10 @@ from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-from rospider_os import clock
-from rospider_os.messages import MAX_TO_GUARD, Refusal, parse
-from rospider_os.messages.sensors import Form, Part, SensorError, SensorItem, SensorRequest
-from rospider_os.transport.lines import Lines, LineTooLong
+from hexodus.wire import clock
+from hexodus.wire.lines import Lines, LineTooLong
+from hexodus.wire.messages import MAX_TO_GUARD, Refusal, parse
+from hexodus.wire.messages.sensors import Form, Part, SensorError, SensorItem, SensorRequest
 
 MAX_CONNECTIONS = 16
 MAX_AGE = 1.0  # seconds: an older item is not handed out; the reader waits for the next one

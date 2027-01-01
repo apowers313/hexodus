@@ -16,18 +16,20 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from hexodus.wire import clock
+from hexodus.wire.lines import Lines
+from hexodus.wire.messages import Refusal, parse
+from hexodus.wire.messages.sensors import Part
 from patience import HANG
 from patience import happens as until
-from rospider_os import clock, paths, settings
-from rospider_os.messages import Refusal, parse
+from rospider_os import paths, settings
 from rospider_os.messages.http import MediaFile
-from rospider_os.messages.sensors import Part
 from rospider_os.recorder import media as module
 from rospider_os.recorder import webm
 from rospider_os.recorder.media import Media
 from rospider_os.recorder.store import FREE, NEXT, Store
 from rospider_os.recorder.webm import Picture
-from rospider_os.transport import Lines, SensorServer
+from rospider_os.transport import SensorServer
 
 VIDEO = paths.video_program()
 needs_video = pytest.mark.skipif(VIDEO is None, reason="hexodus-video is not built: tools/check cpp")

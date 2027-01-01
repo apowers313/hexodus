@@ -10,13 +10,11 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, NamedTuple
 
+from hexodus.codes import ERRORS, REASONS
 from hexodus.order import Pose as Place
 from hexodus.order import seen_from
 from hexodus.path import WITHIN, JointPath
-
-# ponytail: still files of rospider_os, so this module needs it installed. They are the next to move into this package.
-from rospider_os import errors
-from rospider_os.messages.guard import Keep, Pose, Result, State, Until, Wish
+from hexodus.wire.messages.guard import Keep, Pose, Result, State, Until, Wish
 
 # A cmd_vel counts for so long. Shorter than the 0.45 s for which the guard believes a wish, so that silence
 # on cmd_vel stops the robot by a wish without speed, and control stays.
@@ -32,8 +30,8 @@ SETTLE = 2.0  # seconds after the end of a path to get there, when the goal name
 
 def sentence(code: str) -> str:
     """code: what it means."""
-    known = errors.ERRORS.get(code)
-    text = errors.REASONS.get(code) or (known.text if known else "")
+    known = ERRORS.get(code)
+    text = REASONS.get(code) or (known.text if known else "")
     return f"{code}: {text}" if text else code
 
 

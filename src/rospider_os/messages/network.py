@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from rospider_os.messages.common import Code, Maybe, Message, One, Request, Seconds
+from hexodus.wire.messages.common import Code, Maybe, Message, One, Request, Seconds
 
 Kind = Literal["password", "open", "user_name", "other"]
 Failure = Literal["wrong_password", "not_found", "no_address", "failed"]
