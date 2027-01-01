@@ -193,6 +193,7 @@ export interface Event {
   value?: number;
   until?: number;
   offsets?: (number | null)[];
+  stored_limits?: ([number, number] | null)[];
 }
 export interface Result {
   now: number;

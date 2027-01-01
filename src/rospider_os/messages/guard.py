@@ -367,7 +367,8 @@ class Event(GuardMessage):
     warning: Maybe[Code] = None  # warning, warning_ended
     value: Maybe[float] = None
     until: Maybe[Seconds] = None  # permission_given
-    offsets: Maybe[list[int | None]] = None
+    offsets: Maybe[list[int | None]] = None  # with stored_limits, as in hello, once the servos have told them
+    stored_limits: Maybe[list[tuple[float, float] | None]] = None
 
 
 class Result(GuardMessage):

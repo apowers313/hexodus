@@ -1284,7 +1284,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 - **Who speaks.** On `ros.sock` the kind is `ros`, on `watch.sock` `program`. Where a name is left out, the kind stands for it.
 - **When the result comes.** At once, when the command is accepted; how a movement goes on is told by the state and by events. Four wait: `take`, until a former holder's movement has settled; `arm`, `clear_stop` and `lie_down` with limp servos, until all joints have answered; `allow_assistant`, which does everything in one step: it ends any lease, arms and hands the new lease to the assistant, and is refused for the same reasons as `arm`.
 
-**Answers.** `hello` gives `v`, `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints` (the order of all arrays), `offsets` and `stored_limits`: the lowest and the highest angle that each servo has stored, `null` until it is read. Every round each connection gets either `state` or, when it asked for no state, the short message `round` with the number alone.
+**Answers.** `hello` gives `v`, `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints` (the order of all arrays), `offsets` and `stored_limits`: the lowest and the highest angle that each servo has stored, `null` until it is read. Who said `hello` before that hears both in the event `offsets`. Every round each connection gets either `state` or, when it asked for no state, the short message `round` with the number alone.
 A `result` that says `ok: false` carries `error` and, where they apply, `part` and `allowed` (`outside_limits`), `holder` (`held_by_other`), `reason` and `by` (`no_lease`, `stopped`). `reason` is a code when guard, button or web program chose it, and free text when a person or program sent it with a Stop.
 
 **Codes.** `src/rospider_os/errors.py` is the one table of error codes, reasons, warnings, events and failed plan checks, each with a plain sentence. `contracts/errors.json` is its copy for page and programs, `contracts/errors.hpp` that for C++.
@@ -1352,7 +1352,7 @@ The guard learns nothing new for it. Every plan on the way is checked as ever an
 **The other messages.**
 
 - `motors_off` may name joints; without names it means all.
-- `hello` and an event `offsets` carry the offset read from each servo.
+- `hello` and an event `offsets` carry the offset and the limits read from each servo.
 - A refused plan (failed check, joint) and an ending that is being played are events, so a recording can explain a fall. Accepted plans are not recorded.
 - `round` on `motion.sock` carries round, `now`, the `lease` that goes back in the plan (the last one also while the robot settles after its end), the arrays `commanded`, `measured` and `taken`, the new IMU samples, the wish completed with what a client left out, `end_by`, and `last_plan`: first, second, ending or refused; the failed check; the joint.
   `plans` is true while the guard wants plans: from arming until the robot has settled after the lease ended, except while the guard plays a pose list or has given up waiting for a plan.

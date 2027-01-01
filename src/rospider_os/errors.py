@@ -150,7 +150,7 @@ EVENTS: Mapping[str, str] = {
     "plan_refused": "The safety program refused a plan of the walking program.",
     "warning": "A warning began.",
     "warning_ended": "A warning ended.",
-    "offsets": "The offsets stored in the servos were read.",
+    "offsets": "The offsets and limits stored in the servos were read.",
     "asked": "The assistant asks for permission to move the robot.",
     "ask_ended": "The assistant's question was answered or withdrawn.",
 }

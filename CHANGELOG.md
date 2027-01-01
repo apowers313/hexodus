@@ -64,7 +64,7 @@ The first release, 0.1.0.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - The nearest thing that the lidar sees, on the page and as `Scan.nearest`, is no longer a leg of the robot itself.
 - Meters for finding a fault: processor, memory, GPU, temperatures, supply, card, network, sensors, lost answers of each servo (`lost`) and all programs, on the page, as `GET meters`, `Robot.meters`, `get_meters`, and as `computer` in the ROS diagnostics.
-- An arm joint that somebody pushed far out while its motor was off no longer stops the robot after the motors are turned on. Its servo runs back to the limit that it has stored, by itself and fast, and the guard now expects it there. For programs that send messages themselves: `stored_limits` in the answer to `hello`.
+- An arm joint that somebody pushed far out while its motor was off no longer stops the robot after the motors are turned on. Its servo runs back to the limit that it has stored, by itself and fast, and the guard now expects it there. For programs that send messages themselves: `stored_limits` in the answer to `hello` and in the event `offsets`.
 - A knee may be calibrated with its horn on the next tooth (14.4 degrees off); before, only a zero point of 1.15 degrees was taken. `robot.toml` has `ends`: where the metal of a joint ends it.
 - Updates that go back by themselves when the new release does not work.
 - A simulator that runs all of it on a laptop.

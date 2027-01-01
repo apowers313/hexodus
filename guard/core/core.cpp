@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <tuple>
 #include <utility>
 
 #include "core/way_down.hpp"
@@ -220,16 +221,22 @@ void Core::reading(const Reading& reading) {
     // One that nobody told to hold, as after a silence of the board: the robot no longer stands on it.
     if (!joint.should_hold && joint.holding == false && robot_.carrying[reading.joint]) stood_up_ = false;
   }
-  if (reading.what == What::offset) {
+  if (reading.what == What::offset || reading.what == What::limits) {  // limits come first, or are told when they come
     for (JointIndex j = 0; j < robot_.joints.size(); ++j)
       if (!health_.joint(j).offset && health_.joint(j).failures < kSilentReadings) return;
-    json offsets = json::array();
-    for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
-      const auto& offset = health_.joint(j).offset;
-      offsets.push_back(offset ? json(*offset) : json());
-    }
-    event(event::offsets, {{"offsets", offsets}}, reading.taken);
+    event(event::offsets, stored_in_servos(), reading.taken);
   }
+}
+
+json Core::stored_in_servos() const {
+  json offsets = json::array();
+  json limits = json::array();
+  for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
+    const auto& [offset, stored] = std::tie(health_.joint(j).offset, health_.joint(j).stored_limits);
+    offsets.push_back(offset ? json(*offset) : json());
+    limits.push_back(stored ? json::array({stored->low, stored->high}) : json());
+  }
+  return {{"offsets", offsets}, {"stored_limits", limits}};
 }
 
 void Core::imu(const ImuSample& sample) {

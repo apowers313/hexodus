@@ -333,6 +333,19 @@ TEST_CASE("a joint beyond the limits stored in its servo counts as standing at t
   for (const std::string& line : world.logged) CHECK(line.find("was moved at rest") == std::string::npos);
 }
 
+TEST_CASE("who said hello before the servos were read hears what they store") {
+  World world(test_robot(), test_settings());
+  world.board.servos[3].high = 0.9;
+  world.start();
+  const TestClient page = world.new_page();
+  CHECK(world.heard[page.number].front()["stored_limits"][3].is_null());
+  world.run(5);
+  const std::vector<json> told = page.events("offsets");
+  REQUIRE(told.size() == 1);
+  CHECK(told[0]["offsets"][3] == 3);
+  CHECK(told[0]["stored_limits"][3][1].get<double>() == doctest::Approx(0.9));
+}
+
 TEST_CASE(
     "a gripper found farther open than its limit may always close, whatever the robot does, and never opens more") {
   constexpr double kWide = 0.7;
