@@ -115,6 +115,7 @@ async def test_undo_puts_back_what_was_there_and_restarts(robot: Robot) -> None:
     assert now["can_undo"] is False
     assert now["notes"] == ["What the robot had set by itself is undone."]
     assert "set" not in servo(now, "lm_lower")
+    assert servo(now, "lm_lower")["text"] == "Turns."
 
 
 async def test_where_nothing_can_restart_the_programs_it_says_so(robot: Robot) -> None:

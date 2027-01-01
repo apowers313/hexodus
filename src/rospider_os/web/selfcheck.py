@@ -181,7 +181,12 @@ class SelfCheck:
             text = "The robot could not store this. Its card may be full or damaged."
             raise Refused("no_space", text) from None
         log.warning("What the self-check had stored is undone")
-        servos = [one.model_copy(update={"set": None, "held": None}) for one in self._last.servos]
+        servos = [
+            one.model_copy(
+                update={"set": None, "held": None, "text": one.text.removesuffix(f" Set by itself: {one.set}.")}
+            )
+            for one in self._last.servos
+        ]
         undone = "What the robot had set by itself is undone."
         self._last = self._last.model_copy(update={"servos": servos, "notes": [undone]})
         await self._write()
