@@ -8,7 +8,7 @@ import { Button, Hold } from '../ui/buttons.tsx';
 import { Result } from '../ui/table.tsx';
 import { temps } from '../ui/temp.tsx';
 import { timeText } from './home.tsx';
-import { short } from './legs.tsx';
+import { short } from '../ui/servo.tsx';
 import { LieFirst } from './settings.tsx';
 import './check-servos.css';
 

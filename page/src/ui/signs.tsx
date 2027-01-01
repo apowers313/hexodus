@@ -17,6 +17,7 @@ const PATHS: Record<Name, React.ReactNode> = {
   check: <path d="M2.5 8.5l3.6 3.7L13.5 4" fill="none" stroke="currentColor" strokeWidth="2.2" />,
   cross: <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" strokeWidth="2.4" />,
   minus: <path d="M3 8h10" stroke="currentColor" strokeWidth="2.2" />,
+  plus: <path d="M3 8h10M8 3v10" stroke="currentColor" strokeWidth="2.2" />,
   ring: <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="2.4" />,
   dot: <circle cx="8" cy="8" r="5.6" fill="currentColor" />,
   arrow: <path d="M4 2.5 L13.5 8 L4 13.5 Z" fill="currentColor" />,

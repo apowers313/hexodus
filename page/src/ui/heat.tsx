@@ -3,7 +3,7 @@ import type { JointInfo } from '../contract/http.ts';
 import { type App, useApp } from './app.ts';
 import { BodyPicture, LimbRow, type Look } from './body.tsx';
 import { Mark } from './buttons.tsx';
-import { bodyUnknown } from '../robot/words.ts';
+import { bodyUnknown, upper } from '../robot/words.ts';
 import { colorOf, TempScale } from './temp.tsx';
 import { HEALTH_PERIOD } from './values.tsx';
 
@@ -37,19 +37,31 @@ function groups({ info }: App): { limits: readonly [number, number]; who: string
       info.legs.length > 0 && info.legs.every((l) => l.joints.every((n) => joints.some((j) => j.name === n)));
     const others = joints.filter((j) => !legs || !info.legs.some((l) => l.joints.includes(j.name)));
     const all = joints.length === info.joints.length;
-    return { limits, who: all ? 'All servos' : [...(legs ? ['Legs'] : []), ...others.map((j) => j.title)].join(', ') };
+    return {
+      limits,
+      who: all
+        ? 'All servos'
+        : upper([...(legs ? ['Legs'] : []), ...others.map((j) => j.title)].join(', ').toLowerCase()),
+    };
   });
 }
 /** One scale for each kind of servo. */
-const Legend = () => (
+export const Legend = () => (
   <div className="heatlegend">
     {groups(useApp()).map(({ limits, who }) => (
       <TempScale key={who} of={who} limits={limits} />
     ))}
-    <p>
-      <Mark level="caution" word={false} /> Over first limit <Mark level="warning" word={false} /> Over max
-    </p>
-    <p className="soft">? = no reading</p>
+    <ul>
+      <li>
+        <Mark level="caution" word={false} /> Over first limit
+      </li>
+      <li>
+        <Mark level="warning" word={false} /> Over max
+      </li>
+      <li>
+        <i className="hatch" /> No reading
+      </li>
+    </ul>
   </div>
 );
 

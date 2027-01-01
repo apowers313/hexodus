@@ -17,7 +17,7 @@ const LONG = 300;
 const GAP = 12; // seconds: over a longer hole no line is drawn
 
 /** Measured only while this screen is in front. */
-function useMeters(): [Meters | undefined, string] {
+export function useMeters(): [Meters | undefined, string] {
   const { history, info } = useApp();
   const [now, setNow] = useState<Meters>();
   const [wrong, setWrong] = useState('');

@@ -499,18 +499,14 @@ for (const pop of [false, true])
       });
 
 test('a key works only where its button is, and says where that is', async ({ page, open, server }) => {
-  await drive(page, open, '/arm');
+  await drive(page, open, '/servos/limb_elbow');
   const wishes = listen(server);
-  for (const [key, id] of keysOf(server.robot.info)) {
-    if (!/^(walk|body)/.test(id)) continue;
+  for (const key of keysOf(server.robot.info).keys()) {
     await page.keyboard.press(key);
     if (!key.startsWith('Arrow')) await expect(page.locator('.toast')).toContainText('is on Drive');
   }
   await ended(server, wishes);
   expect(wishes).toEqual([]);
-  await page.keyboard.press('y');
-  await expect.poll(() => wishes.some((w) => w.joints)).toBe(true);
-  await rests(server);
   for (const screen of ['Home', 'Camera', 'Servos', 'Lidar', 'Media', 'Computer', 'Logs', 'Settings']) {
     await goTo(page, screen);
     wishes.length = 0;
@@ -534,13 +530,9 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await open('/drive', 'aside');
     await keepStanding(page);
-    for (const screen of ['Drive', 'Arm']) {
-      if (screen === 'Arm') {
-        await page.goto(new URL('/arm', page.url()).href);
-        await page.getByRole('button', { name: 'Keep standing' }).or(page.locator('.armctl')).first().waitFor();
-        if (!(await page.locator('.armctl').isVisible())) await keepStanding(page);
-      }
-      await expect(page.locator('.g6')).toBeVisible();
+    for (const screen of ['Drive', 'Servos']) {
+      if (screen === 'Servos') await page.goto(new URL('/servos/limb_yaw', page.url()).href);
+      await expect(page.locator(screen === 'Drive' ? '.g6' : '.movers')).toBeVisible();
       const found = await page.evaluate(() => {
         const main = document.querySelector('main');
         const hidden: string[] = [];
@@ -555,7 +547,9 @@ for (const [width, height] of [
         return {
           hidden,
           wide: (main?.scrollWidth ?? 0) - (main?.clientWidth ?? 0),
-          drawing: Boolean(side && main && side.height >= 150 && side.top >= main.getBoundingClientRect().top - 1),
+          drawing:
+            !document.querySelector('.drive') ||
+            Boolean(side && main && side.height >= 150 && side.top >= main.getBoundingClientRect().top - 1),
         };
       });
       expect(found, screen).toEqual({ hidden: [], wide: 0, drawing: true });
@@ -584,18 +578,10 @@ test('a hand that trembles across the border of two pixels is at rest, one that 
   const page = { locator: () => ({ boundingBox }) } as unknown as Page;
   expect(await handle(page, '.handle')).toEqual([220.6, 220.6]);
 });
-test('the hand is led from the drawing of Arm too, and one joint by its button', async ({ page, open, server }) => {
-  await drive(page, open, '/arm');
+test('one joint is moved by its button on Servos', async ({ page, open, server }) => {
+  await drive(page, open, '/servos/limb_elbow');
   const wishes = listen(server);
   await holdMouse(page, 'Elbow, back');
-  await expect.poll(() => wishes.some((w) => w.joints)).toBe(true);
-  await page.mouse.up();
-  await ended(server, wishes);
-  wishes.length = 0;
-  const [x, y] = await handle(page, '.handle');
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 10, y - 20);
   await expect.poll(() => wishes.some((w) => w.joints)).toBe(true);
   await page.mouse.up();
   await ended(server, wishes);

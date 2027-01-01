@@ -110,7 +110,7 @@ test('a servo, a sensor and the meters are there again after a reload and after 
   await page.goto(server.url);
   await workerReady(page);
   for (const [path, heading] of [
-    ['/arm/gripper', 'Servo 24, gripper'],
+    ['/arm/gripper', 'Gripper'],
     ['/sensors/scan', 'Lidar'],
     ['/computer', 'Computer'],
   ] as const) {

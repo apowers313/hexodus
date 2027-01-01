@@ -129,11 +129,6 @@ main:has(.modelbox) {
   align-items: center;
   font-size: var(--fs);
 }
-.heatlegend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-}
 @media (max-width: 960px) {
   .home {
     grid-template: none;

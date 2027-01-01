@@ -387,7 +387,7 @@ Things with a page of their own:
 | Legs | legged base | the six legs as the unit that carries the robot; on a wheeled robot the same kind is shown as "Wheels" |
 | Leg: Left front, Left middle, Left rear, Right front, Right middle, Right rear | joint group | named by where it sits |
 | Arm | manipulator | the six-servo arm on top |
-| Gripper | gripper | a section of the Arm page, and a page of its own |
+| Gripper | gripper | one of the six servos of the arm, with its own facts on Servos |
 | Servo 7 (left front knee) | joint servo | always the number and the joint name together |
 | Camera | camera | |
 | Lidar | range scanner | |
@@ -481,8 +481,8 @@ show at once.
 - The robot has legs, an arm, sensors, a battery, a computer, a network and programs.
 - Legs has six legs; a leg has three servos. The arm has five joint servos and carries the
   gripper (one servo) and the camera. 18 and 6 servos make 24.
-- The camera is mounted on the arm: moving the arm changes what the camera sees. The Arm page
-  shows the camera's tile; the Camera page shows the arm's row.
+- The camera is mounted on the arm: moving the arm changes what the camera sees. Drive shows both;
+  the Camera page shows the arm's row.
 - A movement is commanded by the one in control, is checked by the safety program, and moves one
   or more of legs, arm and gripper.
 - In control is one computer, one program, or the assistant; or nothing.
@@ -521,7 +521,7 @@ Four views, designed once per kind and used everywhere:
 - **Row**: name, one value, and a mark if something is wrong. Used in lists and in the parts list on
   Home. On the body drawing a part is its name and, if something is wrong, the mark.
 - **Tile**: the live view of an object at a small size, used where one object is shown beside
-  another: the camera on the Arm page, the corner of Drive.
+  another: the corner of Drive.
 - **Page**: the object's own page. Sections in this order, each shown only when it holds
   something:
   1. **Now**: the live view and the main values.
@@ -920,7 +920,7 @@ The picture fills the main pane, and the side pane holds the rest.
 - The depth scale runs from dark (near) to light (far), with no red, and is labeled at both ends.
   The exact distance at a point is fetched when the user clicks it; with keys, the arrow keys move
   the measuring point.
-- The arm aims the camera. Its buttons are on Drive and on Arm; the row "Aim the camera" says in which position it is and opens Arm.
+- The arm aims the camera. Its buttons are on Drive; the row "Aim the camera" says in which position it is and opens Drive.
 - Take picture keeps the picture on the robot, shows it, and offers "Open in Media" and "Download".
 - Color and depth are asked for apart, depth at most 5 times a second, and once a second when only the
   distance at the center is shown: a depth picture has half a megabyte, and would fill the Wi-Fi.
@@ -930,89 +930,49 @@ The picture fills the main pane, and the side pane holds the rest.
 - Developer details give the picture rate at three points: made by the camera, received by the
   web program, drawn by this page.
 
-### 9.5 Servos, Arm
+### 9.5 Servos
 
-One of the two tabs of Servos. Purpose: the arm alone, for work with the hand. The camera's picture is on the
-same page, because the camera shows what the gripper reaches for.
-
-```
---------------------------------------------------------------------------
- Robot from the side                  | Camera
- (hand and body can be dragged)       |
---------------------------------------------------------------------------
- Arm and camera   Gripper 60% open    | Joint       Angle      Servo
- [T][Y][U][I][O] {Open}               | Base turn   {left}  12 deg {right}
- [G][H][J][K][L] {Close}              | Shoulder    ...
- {Fold}  {Look ahead} ...             | Elbow       ...
- Speed   Keys   {All keys}            | Gripper     {close} 60% {open}
---------------------------------------------------------------------------
- [Turn off arm motors...]     only while stopped
-```
-
-- "Hold to lie down" stands beside the speed, above the hints, and in a low window the two pictures are lower: so it is in sight at 1366 x 640.
-- The group "Arm and camera" is the one of Drive, with the same keys. Walking and body keys say here that they are on Drive.
-- The picture shows the robot from the side of its arm: right is where the arm points, so the arm is never seen shortened.
-- **The picture follows the measured angles, and every servo of the arm is a button in it**, with its number, as on Legs. The two
-  that turn the arm about itself, base turn and wrist turn, stand beside it, so that all six stay apart. The word at the edge
-  says where the front of the robot is, or where the arm points when it points to a side.
-- The table and the details of a servo are those of Legs (9.7). Its values stand beside the controls, so that they are in sight in a
-  window of 1280 x 720; its last ten minutes stand under the table.
-- Each joint has two buttons named by direction, with the words from the robot's description.
-  There is no slider. At its limit the button is dimmed and
-  answers "At its limit, 95 deg". The explanation of an angle says that it is the commanded value
-  and gives the measured one.
-- A joint that is blocked is named: "Elbow is blocked. Something may be pressing against it." A gripper that
-  closed on something is not blocked: its state reads "Holding something".
-- "Turn off arm motors..." on this page and "Turn off this leg's motors..." on Legs concern that part only, and so does
-  the dialog: "Turn off the arm's motors? The arm will fall." It frees a caught part without dropping the
-  whole robot.
-
-### 9.6 Servos, Legs
-
-The other tab of Servos. Without a servo in the address it opens the one with a fault, or the one nearest to its limit. Purpose: the six legs and every servo in one list. Height and tilt of the body are on Drive; a line here leads there.
+One screen for all 24. Purpose: which servo is warm, slow or silent, and where it sits. Height and tilt of the body, walking and
+the keys of the arm are on Drive.
 
 ```
--------------------------------------------------------------------------------------------------
-Legs                                         | Move the body: height and tilt are on Drive  >
-(top-down drawing; the six legs are buttons) |
-                                             | Walking style  (o) Three legs  ( ) One leg
-                                             | [Hold to lie down]
-SERVOS   Show: legs v   Sort: nearest its limit v
- No.  Joint               Temperature    Voltage   Commanded   Measured   Last 10 min
-  7   Left front knee     58 C           11.3 V    512         510        (chart)
-  4   Left middle hip     55 C           11.3 V    498         498        (chart)
- 15   Right rear ankle    51 C           11.2 V    430         431        (chart)
- ...  18 rows; 24 with "Show: all"
+-------------------------------------------------------------------------------------------
+ Servos   Warmest  Left front knee [] 71 C   Over limit  1
+-------------------------------------------------------------------------------------------
+ (the robot in three dimensions, every servo | (Temperature) Angle  Voltage  Timeouts
+  in the color of its temperature, a round   | Legs, Temperature (C)   Hip  Upper leg  Knee
+  handle beside the gripper)                 |  Left front              44      51     ! 71
+                                             |  ...
+                                             | Arm, Temperature (C)   Base turn ... Gripper
+                                             |  Now                     50  45  52  47  54  49
+                                             |  Stops at                70  70  55  55  55  55
+ why the arm goes no farther                 | Left front knee   Warm
+      [Reset view][Top][Side][+][-][?]       |  Temperature 71 C       Servo number 1
+ (the scales; Over first limit, Over max,    |  ...                    ...
+  No reading)                                |  (last 10 min)
+                                             |       [Turn off this leg's motors...]
 ```
 
-- A click on a servo in the drawing selects that servo; the one under the mouse is outlined. The keyboard
-  selects a leg, and shows its faulty or middle servo.
-- One list answers "which servo is warm, slow or silent" without opening 24 pages. It sorts by
-  any column and opens a servo on a click on its name.
-- Walking, and moving the body, are on Drive only. Standing up and lying down are here because they are the legs' own.
-
-### 9.7 Servo
-
-```
------------------------------------------------------
- Servo 7, left front knee
- 58 C     11.3 V              (a click on a value explains it)
- Commanded 512    Measured 510    Motor On
- +---------------------------------------------------+
- | Temperature, last 10 min. Lines at 70 and 80 C.   |
- +---------------------------------------------------+
- Left front leg                                    >
- Limits   45 to 180 deg, no walking above 70 C
- Log >    Developer details >
-```
-
-A chart first asks the robot for what its record holds, then goes live, and says so in its
-explanation. It is not empty after a reload, and the rise that caused a fault is on it.
-
-The load is not shown: these servos do not tell it.
-
-A servo of the arm or the gripper also has "Move" with its two direction buttons. The joints of a leg
-move only by walking.
+- **The robot is the model** of 9.1. A servo without a reading is striped. The one under the mouse is outlined; a press chooses it, and
+  one that others hide is seen through them. When the screen opens nobody has chosen a servo: none is marked on the robot, so every
+  color is seen, and the facts are those of the warmest. A fault marks its servo.
+- **Nothing lies over the robot but the handle of its hand.** The buttons for the view stand under it. "?" tells what the picture leaves
+  out. Under a finger, sideways turns the robot and up and down scrolls the screen.
+- **The handle leads the hand.** The arm follows at its own speed by its own reckoning of the joints; a see-through arm shows where it
+  goes. Seen from the side the hand moves in an upright plane, from above in a level one. Letting go stops it. At a limit, near the
+  robot's own body, or while the robot may not be moved, the sentence under the picture says why.
+- **The tables show one kind of value at a time**, with its unit once, in the head. Every cell is a button. A temperature fills its cell
+  with its color; a servo over a limit has a sign, too. Timeouts are the answers that did not come since the robot was switched on.
+- **The facts of the chosen servo** are a label and a value each. Its temperature over the last 10 minutes has both limits as dashed lines.
+  The load is not shown: these servos do not tell it.
+- **A joint of the arm has two hold buttons** with the words of the robot's description. At its limit a button is dimmed and answers "At its
+  limit, 95 deg". The joints of a leg move only by walking.
+- "Turn off this leg's motors..." and "Turn off arm motors..." stand at the far end, dimmed until the robot is stopped, and concern that part
+  only: a caught part comes free without dropping the whole robot.
+- A joint that is blocked is named: "Elbow is blocked. Something may be pressing against it."
+- On a phone, from the top: the robot, the chosen servo in one line that leads to its facts, the buttons for the view, the tables, the
+  facts, the scales. No box is ever squeezed: where the window is low, the column scrolls.
+- A robot without legs has one table of its servos. Without WebGL the tables and the facts are there, and a sentence in the robot's place.
 
 ### 9.8 Lidar
 

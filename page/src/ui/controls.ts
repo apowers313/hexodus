@@ -301,7 +301,7 @@ export class Controls {
     state !== undefined && (['moving', 'settling', 'lying_down'].includes(state.status) || state.playing !== undefined);
 
   /** Why nothing can move now; empty when it can. */
-  private blocked(id: string): string {
+  blocked(id: string): string {
     const { view } = this.robot;
     const { state } = view;
     if (view.link !== 'on' || !state) return 'No connection';
@@ -391,14 +391,9 @@ export class Controls {
   }
   /** Why a key does nothing on this screen. */
   whyNotHere(id: string, screen: string): string {
-    const on = screen === '/drive' || (screen.startsWith('/servos') && !isWalk(id) && !isBody(id));
-    const why = on && this.blocked(id);
+    const why = screen === '/drive' && this.blocked(id);
     if (why) return why;
-    return isWalk(id)
-      ? 'Walking is on Drive'
-      : isBody(id)
-        ? 'Moving the body is on Drive'
-        : 'The arm is on Drive and on Servos';
+    return isWalk(id) ? 'Walking is on Drive' : isBody(id) ? 'Moving the body is on Drive' : 'The arm is on Drive';
   }
   press(id: string, from: string, steps = 1): boolean {
     const now = this.now();

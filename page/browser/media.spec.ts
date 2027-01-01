@@ -159,5 +159,5 @@ test('on Camera each answer stands under its button, and a row leads to aiming',
   for (const text of order) ys.push(await place(text));
   expect(ys).toEqual([...ys].sort((a, b) => a - b));
   await page.getByRole('button', { name: /^Aim the camera/ }).click();
-  await expect(page).toHaveURL(/\/servos\/limb_yaw$/);
+  await expect(page).toHaveURL(/\/drive$/);
 });

@@ -4,9 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FakeRobot } from '../fake/robot.ts';
 import { type Dot, fromAbove } from '../src/robot/drawing.ts';
-import { handOf } from '../src/robot/hand.ts';
 import { readUrdf } from '../src/robot/shape.ts';
-import { armSpots } from '../src/ui/side.tsx';
 import { ROSPIDER, SMALL } from './line.ts';
 
 const load = (folder: URL) => ({
@@ -53,30 +51,4 @@ describe('from above', () => {
     expect(drawn.legs[1]?.spots.map((s) => s.at)).toEqual([[0.04, -0.05], [expect.closeTo(0.06, 4), expect.closeTo(-0.05, 4)]]); // prettier-ignore
     expect(drawn.arm).toEqual([]);
   });
-});
-
-describe('the arm from the side', () => {
-  const hand = handOf(info, shape);
-  /** 480 pixels for a meter is what the screen Arm has in a window of 1280 x 720 */
-  const at = (angles: Record<string, number>, k = 480) =>
-    armSpots(info, shape, hand, angles, (x, y) => {
-      const turn = angles.limb_yaw ?? 0;
-      return (x - (hand?.x ?? 0)) * Math.cos(turn) + (y - (hand?.y ?? 0)) * Math.sin(turn);
-    }, (r, z) => [r * k, -z * k]).map((s) => s.at); // prettier-ignore
-  it('has the lengths of the specification', () => {
-    const [, shoulder, elbow, wrist] = at({}, 100_000);
-    if (!shoulder || !elbow || !wrist) throw new Error();
-    expect(far(shoulder, elbow) / 1e5).toBeCloseTo(0.08, 3);
-    expect(far(elbow, wrist) / 1e5).toBeCloseTo(0.0806, 3);
-  });
-  it.each(Object.keys(info.poses))(
-    'keeps all six servos apart in the pose %s, wherever the base has turned',
-    (pose) => {
-      for (const turn of [0, 0.7, Math.PI / 2, -2]) {
-        const dots = at({ ...info.poses[pose], limb_yaw: turn });
-        expect(dots).toHaveLength(6);
-        expect(closest(dots)).toBeGreaterThan(24); // a button is 24 pixels wide
-      }
-    },
-  );
 });

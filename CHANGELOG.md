@@ -27,14 +27,15 @@ The first release, 0.1.0.
   - **Signal** in the bar is the worse of the strength of the Wi-Fi and of the latency; a click says which. A caution appears only when driving suffers: when answers usually take more than 500 ms, or when nothing arrives for half a second twice within half a minute. A single late answer and a busy browser do not count.
   - The bar shows the warmest servo, measured by its own limit, or the count of active faults, which opens them. While the connection is lost it shows no old reading, but how long ago the last one came.
   - **Menu** opens the list of all screens. In a wide window the list stands beside the screen, except on **Home**, and can be hidden. It marks the part that has a fault and says when an update is there.
-  - **Servos** holds the legs and the arm, **Logs** the faults and the log. Addresses of the earlier screens lead there.
+  - **Servos** is one screen for all 24: the robot in three dimensions with every servo in the color of its temperature, tables with temperature, angle, voltage or timeouts, and one servo in detail. A round handle beside the gripper leads the hand; the arm stops when you let go, and a sentence says why it goes no farther. The keys of the arm are on **Drive**.
+  - **Logs** holds the faults and the log. Addresses of the earlier screens lead to the new ones.
   - Video and lidar come back by themselves after a gap in the Wi-Fi or in the camera. "Lidar isn't sending data" appears only when the robot says so.
   - The line in the pictures of **Drive** shows where the robot will really be in 3 seconds, or after its steps, to scale; a label says how far. Programs read the speed that the gait walks at in `State.walking`, `Walking`.
   - Every temperature has a color that says how near its part is to its own highest temperature: blue at half of it or colder, purple between, red at it. So 60 C is cool for the computer, which bears 102 C, and hot for a servo at the end of the arm, which bears 65 C. Home shows the color of every servo, under **Temperatures**.
-  - The one action that works now stands at the top of **Home**, in sight in a low window too. A click on the state or on a value of a servo says what it means.
+  - The one action that works now stands at the top of **Home**, in sight in a low window too. A click on the state says what it means.
   - A picture or video has its own address: reload and bookmarks show it again. An address that names nothing says so.
   - Home shows the robot in three dimensions, under **Model**: as its joints are measured and moving as smoothly as the robot, to be turned and enlarged with the mouse or with buttons, which stay in sight in a low window. A click on a part opens it. Every visible part has its true size and place, and each of the 24 servos is a part of its own, which opens that servo. For programs: `GET robot/model`.
-  - A click on a servo in the drawing selects that servo. Back leaves **Servos** at once.
+  - Back leaves **Servos** at once, however many servos were looked at.
   - Before the first warning of the browser it says what to press in this browser, not in every one, and offers the robot's number for a computer on which the name does not open.
   - Its address is the name of the robot alone: `robot-7f3a.local`. The address with `:8443` still works. A robot with an older system on its card keeps that one.
   - It can be installed as an app from Chrome, Edge and Safari, and from Firefox on Windows. **Settings** shows how.

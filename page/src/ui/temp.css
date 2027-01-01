@@ -19,8 +19,38 @@
   text-align: right;
   font-weight: 700;
 }
-.tc.none {
+.tc.none,
+.hatch {
   background: repeating-linear-gradient(135deg, var(--panel) 0 4px, var(--soft) 4px 6px);
+}
+.hatch {
+  display: inline-block;
+  width: 15px;
+  height: 11px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--soft);
+}
+.heatlegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 24px;
+  font-size: var(--fs-s);
+}
+.heatlegend > div {
+  flex: 1 1 240px;
+  max-width: 300px;
+}
+.heatlegend ul {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+.heatlegend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .tempscale {
   width: 100%;

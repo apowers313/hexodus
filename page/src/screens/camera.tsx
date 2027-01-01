@@ -79,7 +79,7 @@ export function Camera() {
             <LinkRow
               label="Aim the camera"
               value={limbText(app)}
-              to={`/servos/${info.joints.find((j) => j.direct)?.name}`}
+              to={info.actions.includes('walk') ? '/drive' : '/servos'}
             />
           )}
           <LinkRow label="Media" to="/media" />

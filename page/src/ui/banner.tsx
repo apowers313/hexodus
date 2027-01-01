@@ -50,17 +50,21 @@ export function MotorsOffButton({
   joints,
   title,
   text,
+  stays,
 }: {
   children?: string;
   joints?: string[];
   title?: string;
   text?: string;
+  /** it is there at every time, and dimmed while it cannot be used */
+  stays?: boolean;
 }) {
   const app = useApp();
   const { state, live, confirm } = app;
-  if (state?.status !== 'stopped' || isDown(state) || refusal(state, 'motors_off') !== undefined) return null;
+  const why = state && isDown(state) ? 'Motors are off already' : state?.status !== 'stopped' || refusal(state, 'motors_off') !== undefined ? 'Stop the robot first' : ''; // prettier-ignore
+  if (why && !stays) return null;
   return (
-    <FarEnd><Button look="danger" act={(el) =>
+    <FarEnd><Button look="danger" why={why} act={(el) =>
         void live.askMotorsOff(joints).then(({ ok, code }) => {
           if (!ok || !code) return;
           const all = { title: 'Turn off motors?', text: 'The robot will drop to the floor and the arm will fall. Use this only if something is caught.' };

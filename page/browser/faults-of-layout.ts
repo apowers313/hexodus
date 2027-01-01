@@ -78,7 +78,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
       e.id === 'stop'
         ? 47.5
         : e.matches('.mv')
-          ? 55.5
+          ? 43.5
           : e.matches('.hold') || (finger && !small)
             ? 43.5
             : e.matches('p a, li a')

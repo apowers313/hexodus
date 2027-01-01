@@ -510,11 +510,11 @@ test('a robot that stays away is asked without a WebSocket, and the page comes b
   await expect(retry).toHaveCount(0);
   await expect(page.locator('.cam img')).toBeVisible();
 });
-test('opens and closes the gripper from its row of the table', async ({ page, open, server }) => {
+test('opens and closes the gripper on Servos', async ({ page, open, server }) => {
   const { robot } = server;
-  await open('/arm', 'standing');
+  await open('/servos/gripper', 'standing');
   await keepStanding(page);
-  await expect(page.getByRole('row', { name: 'Gripper' }).locator('.act button')).toHaveText(['Close', 'Open']);
+  await expect(page.locator('.movers .mv')).toHaveText(['Open', 'Close']);
   const at = () => robot.measured[robot.index('gripper')] ?? 0;
   const [closed, wide] = robot.info.joints[robot.index('gripper')]?.opening ?? [0, 0];
   for (const [angle, percent] of [
@@ -524,7 +524,7 @@ test('opens and closes the gripper from its row of the table', async ({ page, op
   ] as const) {
     robot.measured[robot.index('gripper')] = angle;
     robot.commanded[robot.index('gripper')] = angle;
-    await expect(page.getByRole('row', { name: 'Gripper' })).toContainText(`${percent}% open`);
+    await expect(page.locator('.pair')).toContainText(`Measured${percent}% open`);
   }
   for (const [name, way] of [
     ['Gripper, open', 1],
@@ -539,7 +539,7 @@ test('opens and closes the gripper from its row of the table', async ({ page, op
 });
 test('moves the arm and the body', async ({ page, open, server }) => {
   const { robot } = server;
-  await open('/arm', 'standing');
+  await open('/servos/limb_shoulder', 'standing');
   await keepStanding(page);
   const before = robot.measured[robot.index('limb_shoulder')] ?? 0;
   await holdMouse(page, 'Shoulder, forward'); // back, the folded arm soon meets the top plate
