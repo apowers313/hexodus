@@ -4,6 +4,7 @@ import { api, Refused } from '../robot/api.ts';
 import { useApp } from '../ui/app.ts';
 import { Where } from '../ui/body.tsx';
 import { Button } from '../ui/buttons.tsx';
+import './sign-in.css';
 
 /** What the others see until the owner gives this computer a name. */
 export const kindOfComputer = () =>

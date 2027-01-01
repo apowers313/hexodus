@@ -6,6 +6,7 @@ import { Mark, Open, Seg } from '../ui/buttons.tsx';
 import { Sign } from '../ui/signs.tsx';
 import { temps } from '../ui/temp.tsx';
 import { timeText } from './home.tsx';
+import './lists.css';
 
 function ListDetail({
   tools,

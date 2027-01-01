@@ -1,0 +1,10 @@
+.intro {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+@media (max-width: 960px) {
+  .intro {
+    flex-wrap: wrap;
+  }
+}

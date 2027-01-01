@@ -6,6 +6,7 @@ import { type Dot, fromAbove, type Spot } from '../robot/drawing.ts';
 import { type Fault, jointOf, linkOf, lost, servoOf, upper } from '../robot/words.ts';
 import { type App, useApp } from './app.ts';
 import { Mark } from './buttons.tsx';
+import './body.css';
 
 type Box = readonly [x: number, y: number, width: number, height: number];
 /** The drawing from above. The robot fills it, whatever its size; the ROSpider has about one unit for a millimeter. */

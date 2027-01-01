@@ -1,0 +1,43 @@
+/* Settings, and screens of one sheet */
+.settings {
+  display: grid;
+  grid-template-columns: clamp(210px, 20vw, 260px) minmax(0, 680px);
+  gap: 22px;
+  padding: 16px 20px;
+  align-items: start;
+}
+.settings nav {
+  display: grid;
+  gap: 14px;
+}
+
+.key {
+  font-size: 17px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--accent);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+@media (max-width: 960px) {
+  .settings {
+    grid-template: none;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    padding: 10px;
+    gap: 12px;
+  }
+}
+.rules .line {
+  align-items: center;
+}
+.rules .hint {
+  flex: 1 1 100%;
+  color: var(--soft);
+  font-size: 14px;
+}
+.rules .line {
+  flex-wrap: wrap;
+}

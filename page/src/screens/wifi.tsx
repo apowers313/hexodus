@@ -1,6 +1,7 @@
 // Choosing a Wi-Fi: in the first setup and in the settings.
 import { useState } from 'react';
 import type { JoinWifi, WifiNetwork } from '../contract/http.ts';
+import './wifi.css';
 
 export interface Wanted {
   /** a name of the list, or OTHER */

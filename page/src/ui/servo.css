@@ -1,0 +1,154 @@
+.answer.no {
+  border-color: var(--danger);
+}
+
+/* Arm and Legs: two columns */
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  padding: 16px 20px;
+  align-items: start;
+  max-width: 1420px;
+}
+.cols > div {
+  display: grid;
+  gap: 16px;
+}
+.limbpic,
+.campic {
+  height: 280px;
+}
+.limbpic,
+.campic {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.limbpic {
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.tablebox {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--panel);
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 15px;
+}
+th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--soft);
+  padding: 8px 12px;
+}
+td {
+  border-top: 1px solid var(--line);
+  padding: 0 12px;
+  height: 48px;
+  white-space: nowrap;
+}
+td:first-child {
+  font-weight: 600;
+}
+td.act {
+  padding: 4px;
+  width: 68px;
+}
+.limbtable td {
+  height: 66px;
+}
+.limbtable td:last-child {
+  white-space: normal;
+}
+.cell {
+  display: inline-flex;
+  align-items: center;
+  min-width: 68px;
+  min-height: 44px;
+  margin-left: -10px;
+  padding: 0 10px;
+  border-radius: 5px;
+}
+.cell:hover {
+  background: var(--wash);
+}
+.cell[aria-current] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+/* the number of a servo, round as in the drawings */
+.no {
+  display: inline-grid;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  font-style: normal;
+}
+.cell .lvl {
+  margin-left: 5px;
+  padding: 2px 4px;
+}
+.figs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 26px;
+}
+.figs .val {
+  display: grid;
+  text-align: left;
+}
+.figs i {
+  font-size: 13px;
+  font-style: normal;
+  color: var(--soft);
+}
+.figs span {
+  font-size: 18px;
+  font-weight: 700;
+}
+.chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.chart .g {
+  stroke: var(--line);
+}
+.chart .lim {
+  stroke: var(--danger);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.chart text {
+  font-size: 13px;
+  fill: var(--soft);
+}
+@media (max-width: 960px) {
+  .cols {
+    grid-template: none;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    padding: 10px;
+    gap: 12px;
+  }
+  .tablebox {
+    overflow: auto;
+  }
+  td,
+  th {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}

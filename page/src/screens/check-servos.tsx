@@ -10,6 +10,7 @@ import { temps } from '../ui/temp.tsx';
 import { timeText } from './home.tsx';
 import { short } from './legs.tsx';
 import { LieFirst } from './settings.tsx';
+import './check-servos.css';
 
 const said = (error: unknown) => (error instanceof Refused ? error.message : "That didn't work. Try again.");
 const minutes = (seconds: number) =>

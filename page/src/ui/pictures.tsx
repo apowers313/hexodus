@@ -20,6 +20,7 @@ import { type App, pictureEvery, useApp, useFeed } from './app.ts';
 import { outlinePath } from './body.tsx';
 import { type Curve, pointerOf } from './controls.ts';
 import { Sign } from './signs.tsx';
+import './pictures.css';
 
 /** live: fresh; paused: its last item is shown with its age; none: there is nothing to show. */
 export type Health = 'live' | 'paused' | 'none' | 'starting';

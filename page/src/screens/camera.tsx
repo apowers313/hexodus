@@ -8,6 +8,7 @@ import { Button, LinkRow, Open, Row, Seg } from '../ui/buttons.tsx';
 import { cameraOf, CameraPicture, DepthPicture, distanceText, healthOf } from '../ui/pictures.tsx';
 import { limbText } from '../ui/values.tsx';
 import { RecordVideo } from '../ui/video.tsx';
+import './camera.css';
 
 const CENTER: [number, number] = [0.5, 0.5];
 const COLOR = { color: 'jpeg' } as const;

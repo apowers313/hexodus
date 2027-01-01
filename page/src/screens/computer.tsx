@@ -10,6 +10,7 @@ import { Mark } from '../ui/buttons.tsx';
 import { colorOf, TempLine, temps } from '../ui/temp.tsx';
 import { scannerOf } from '../ui/pictures.tsx';
 import { said } from './settings.tsx';
+import './computer.css';
 
 const EVERY = 2; // seconds
 const LONG = 300;

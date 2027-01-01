@@ -17,6 +17,7 @@ import { AboutStop } from './sign-in.tsx';
 import { Sounds } from './sounds.tsx';
 import { listed, type Wanted, wifiMistake, WifiChoice } from './wifi.tsx';
 import { timeText } from './home.tsx';
+import './settings.css';
 
 export const said = (error: unknown) => (error instanceof Refused ? error.message : "That didn't work. Try again.");
 

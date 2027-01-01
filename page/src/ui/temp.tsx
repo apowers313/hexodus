@@ -1,6 +1,7 @@
 // One scale for every temperature: a color is the same number of degrees wherever it shows, on a servo or in the computer.
 // Limits differ from part to part. They are marks on the scale and signs on the part, never the color.
 import type { ReactNode } from 'react';
+import './temp.css';
 
 type Rgb = readonly [number, number, number];
 /** Evenly from the coldest, 20 C, to the hottest, 80 C, where a servo of a leg makes the robot lie down. */

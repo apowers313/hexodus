@@ -6,6 +6,7 @@ import { useApp } from '../ui/app.ts';
 import { Button, Switch } from '../ui/buttons.tsx';
 import { wave } from '../ui/wave.ts';
 import { LieFirst, mayRestart, RestartButton, said, useAsked } from './settings.tsx';
+import './sounds.css';
 
 const OFF = 'off';
 /** What happens without a warning when one of these is off. The robot waits as long as before all the same. */

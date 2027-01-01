@@ -6,6 +6,7 @@ import { api, Refused } from '../robot/api.ts';
 import { suggest } from '../robot/suggest.ts';
 import { kindOfComputer } from './sign-in.tsx';
 import { listed, type Wanted, wifiMistake, WifiChoice } from './wifi.tsx';
+import './set-up.css';
 
 const SHORTEST = 15;
 const WHY: Record<NonNullable<SetupInfo['failed']>, string> = {

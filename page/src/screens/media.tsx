@@ -7,6 +7,7 @@ import { useApp } from '../ui/app.ts';
 import { Button } from '../ui/buttons.tsx';
 import { cameraOf } from '../ui/pictures.tsx';
 import { RecordVideo } from '../ui/video.tsx';
+import './media.css';
 
 const kindText = (file: MediaFile) => (file.kind === 'video' ? 'Video' : 'Picture');
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));

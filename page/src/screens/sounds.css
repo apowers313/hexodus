@@ -1,0 +1,33 @@
+.sounds section {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 14px;
+}
+.sounds section + section {
+  border-top: 1px solid var(--line);
+}
+.sounds section > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+.sounds label {
+  font-size: 15px;
+}
+.sounds code {
+  white-space: nowrap;
+}
+.sounds form {
+  gap: 8px;
+}
+.sounds select {
+  display: block;
+  height: 48px;
+  width: 100%;
+  max-width: 440px;
+  border: 1.5px solid var(--soft);
+  border-radius: 5px;
+  background: var(--panel);
+  padding: 0 12px;
+  font-size: 16px;
+}

@@ -1,0 +1,144 @@
+/* the robot in three dimensions, as large as the drawing whose place it takes */
+.modelbox {
+  aspect-ratio: 500 / 412;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.modelview {
+  position: relative;
+  flex: 1;
+  min-height: 160px;
+}
+.modelview > div {
+  position: absolute;
+  inset: 0;
+}
+@media (max-width: 1150px) {
+  .modelbox .two {
+    gap: 6px;
+  }
+  .modelbox .b {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+}
+/* No higher than the window leaves room for, so that its buttons stay in sight. */
+main:has(.modelbox) {
+  container-type: size;
+}
+.left:has(.modelbox) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100cqh - 36px);
+}
+.left > * {
+  flex: none;
+}
+.left > .modelbox {
+  flex: 0 1 auto;
+  min-height: 218px; /* its buttons under a picture of 160 */
+}
+
+/* ---------- Home ---------- */
+.home {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  gap: 24px;
+  padding: 18px 20px;
+  align-items: start;
+  max-width: 1420px;
+}
+.left,
+.right {
+  display: grid;
+  gap: 16px;
+}
+.parts {
+  list-style: none;
+  padding: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.parts li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 34px 0 106px;
+}
+.parts li + li {
+  border-top: 1px solid var(--line);
+}
+.parts li.lit {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+.rowlink {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px 0 12px;
+  font-size: 15px;
+}
+.rowlink b {
+  font-weight: 600;
+}
+.rowlink:hover {
+  background: var(--wash);
+}
+.rowlink:focus-visible {
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.parts li > em {
+  position: relative;
+  pointer-events: none;
+  font-style: normal;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.parts li > em:not(.lvl) {
+  color: var(--soft);
+}
+.parts .line {
+  border-width: 0 0 1px;
+  border-radius: 0;
+  margin: 0;
+}
+
+.parts li {
+  gap: 8px;
+}
+.parts li > em {
+  flex: none;
+}
+.heat {
+  display: grid;
+  gap: 8px;
+}
+.armrow {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  font-size: 14px;
+}
+.heatlegend p {
+  font-size: 14px;
+  margin: 4px 0 0;
+}
+@media (max-width: 960px) {
+  .home {
+    grid-template: none;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    padding: 10px;
+    gap: 12px;
+  }
+}

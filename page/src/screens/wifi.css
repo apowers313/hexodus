@@ -1,0 +1,36 @@
+.wifi {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  gap: 8px;
+}
+.wifi label:not(.field) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  font-weight: 400;
+}
+.wifi label b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wifi label span:not(.pw) {
+  margin-left: auto;
+  text-align: right;
+  color: var(--soft);
+}
+.wifi label.off b {
+  color: var(--soft);
+  font-weight: 400;
+}
+.wifi input[type='radio'] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}

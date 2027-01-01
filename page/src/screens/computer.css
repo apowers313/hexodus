@@ -1,0 +1,91 @@
+/* ---------- the robot's computer ---------- */
+.computer {
+  padding: 16px 20px;
+  display: grid;
+  gap: 16px;
+  max-width: 1240px;
+}
+.meters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+.meter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.meter:hover {
+  background: var(--wash);
+}
+.meter > b {
+  grid-area: 1 / 2;
+}
+.meter .odd,
+.meter .trend,
+.meter .bar100 {
+  grid-column: 1 / -1;
+}
+.odd {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 14px;
+}
+.bar100 {
+  display: block;
+  width: 100%;
+  height: 10px;
+  border: 1px solid var(--soft);
+  border-radius: 3px;
+}
+.bar100 .all {
+  fill: var(--ground);
+}
+.bar100 .now {
+  fill: var(--accent);
+}
+.trend {
+  display: block;
+  width: 100%;
+  height: 34px;
+  border-bottom: 1px solid var(--line);
+}
+.trend path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.groups {
+  columns: 2 460px;
+  column-gap: 16px;
+}
+.groups .line {
+  border-radius: 0;
+}
+.groups .block {
+  break-inside: avoid;
+  margin-bottom: 16px;
+}
+.meterline {
+  width: 100%;
+}
+.meterline > b {
+  font-weight: 400;
+  text-align: right;
+}
+.meterline .trend,
+.meterline .bar100 {
+  flex: 0 0 72px;
+}
+.meterline .trend {
+  height: 22px;
+}

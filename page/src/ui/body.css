@@ -1,0 +1,249 @@
+/* ---------- the robot from above, and its arm from the side ---------- */
+.bodybox {
+  position: relative;
+  aspect-ratio: 500 / 412;
+  width: 100%;
+  margin: auto;
+}
+.bodybox > svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.body {
+  width: 100%;
+  height: 100%;
+  display: block;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke: var(--metal-line);
+  stroke-width: 1.4;
+}
+.deck {
+  fill: var(--metal);
+  stroke-width: 2;
+}
+.bone,
+.bone2,
+.jaws {
+  fill: none;
+  stroke: var(--metal-line);
+  stroke-width: 15;
+}
+.bone2 {
+  stroke: var(--metal2);
+  stroke-width: 12;
+}
+.jaws {
+  stroke-width: 5;
+}
+.foot {
+  fill: var(--metal2);
+}
+.lid {
+  fill: var(--metal-line);
+}
+.lid2,
+.turn {
+  fill: var(--metal2);
+}
+.turn.bad {
+  fill: var(--amber);
+}
+.turn.warning {
+  fill: var(--red);
+}
+.cbody {
+  fill: var(--ink);
+}
+.part.lit > *:not(.bone2) {
+  stroke: var(--accent);
+}
+.part.lit > *:not(.bone):not(.bone2) {
+  stroke-width: 4.5;
+}
+/* a servo: light while its motor is off, dark while it holds */
+.sv .disc {
+  fill: var(--panel);
+  stroke: var(--metal-line);
+  stroke-width: 2.5;
+}
+.sv text {
+  fill: var(--ink);
+  stroke: none;
+  font-size: 15px;
+  font-weight: 700;
+}
+.sv.on .disc {
+  fill: var(--metal-line);
+  stroke: var(--panel);
+}
+.sv.on > text {
+  fill: var(--panel);
+}
+.sv.bad .disc {
+  fill: var(--amber);
+  stroke: var(--ink);
+}
+.sv.bad > text {
+  fill: #000;
+}
+.sv.bad.warning .disc {
+  fill: var(--red);
+}
+.sv.bad.warning > text {
+  fill: #fff;
+}
+.sv.unknown .disc {
+  stroke-dasharray: 4 3;
+}
+/* on any color */
+.sv.colored > text {
+  fill: #000;
+  stroke: #fff;
+  stroke-width: 3;
+  paint-order: stroke;
+}
+.sv .ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 5;
+}
+.sv .said text {
+  font-size: 15px;
+  stroke: var(--panel);
+  stroke-width: 3;
+  paint-order: stroke;
+}
+.sv .said.caution text,
+.sv .said.warning text {
+  stroke: none;
+}
+.said path {
+  stroke: none;
+}
+.said.caution path {
+  fill: var(--amber);
+}
+.sv .said.caution text {
+  fill: #000;
+}
+.said.warning path {
+  fill: var(--red);
+}
+.sv .said.warning text {
+  fill: #fff;
+}
+.here {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 4;
+}
+.leaders {
+  fill: none;
+  stroke-width: 1.2;
+  stroke: var(--soft);
+}
+.hit {
+  position: absolute;
+  border-radius: 8px;
+}
+.hit:focus-visible {
+  outline-offset: -2px;
+}
+.hit.servo {
+  aspect-ratio: 1;
+  min-width: 24px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.hit.servo:hover {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.hit.servo:focus-visible {
+  outline-offset: 2px;
+}
+.lab {
+  position: absolute;
+  font-size: 14px;
+  line-height: 1.15;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.lab.ends {
+  transform: translateX(-100%);
+}
+.lab .lvl {
+  display: flex;
+  margin-top: 2px;
+}
+.lab .lvl {
+  width: max-content;
+}
+
+.where {
+  width: 170px;
+  flex: none;
+  font-size: 14px;
+}
+.where svg {
+  height: 150px;
+}
+.where figcaption {
+  text-align: center;
+  font-weight: 600;
+}
+.here {
+  fill: var(--red) !important;
+}
+
+.link {
+  fill: var(--metal2);
+}
+.ground {
+  stroke: var(--line);
+  stroke-width: 3;
+}
+.legline {
+  fill: none;
+  stroke: var(--metal-line);
+  stroke-width: 7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.side {
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.side .bone {
+  stroke-width: 17;
+}
+.side .bone2 {
+  stroke-width: 13;
+}
+.rowbox {
+  position: relative;
+}
+.rowbox .nm {
+  fill: var(--ink);
+  stroke: none;
+  font-size: 13px;
+}
+@media (max-width: 960px) {
+  .lab {
+    font-size: 12px;
+  }
+}
+.where {
+  width: 170px;
+  font-size: 14px;
+  text-align: center;
+}
+.where svg {
+  height: 150px;
+}
+.here {
+  fill: var(--red);
+  stroke: var(--panel);
+  stroke-width: 4;
+}

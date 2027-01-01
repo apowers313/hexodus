@@ -6,6 +6,7 @@ import { useApp } from '../ui/app.ts';
 import { Button, Open } from '../ui/buttons.tsx';
 import { said } from './settings.tsx';
 import { NONE, tiltWords, batteryText, networkText, type Topic, useExplain } from '../ui/values.tsx';
+import './sensors.css';
 
 function Value({
   label,

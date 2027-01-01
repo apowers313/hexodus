@@ -10,6 +10,7 @@ import { PartsList } from '../ui/values.tsx';
 import { Open } from '../ui/buttons.tsx';
 import { api } from '../robot/api.ts';
 import { useAsked } from './settings.tsx';
+import './home.css';
 
 export const timeText = (at: number) => {
   const day = new Date(at);

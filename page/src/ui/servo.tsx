@@ -6,6 +6,7 @@ import { MotorsOffButton } from './banner.tsx';
 import { Mark } from './buttons.tsx';
 import { TempLabel, TempLine, temps } from './temp.tsx';
 import { aged, HEALTH_PERIOD, heatText } from './values.tsx';
+import './servo.css';
 
 function Chart({ joint, app }: { joint: JointInfo; app: App }) {
   const points = app.history.heat.get(joint.name) ?? [];
