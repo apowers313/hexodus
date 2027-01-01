@@ -466,12 +466,24 @@ class Calibration(Request):
     tilt: TiltCalibration
 
 
+class Sides(Message):
+    """Angles on the lower and the upper side of a joint, radians. One may be missing."""
+
+    low: Maybe[float] = None
+    high: Maybe[float] = None
+
+
 class SelfCheckServo(Message):
     joint: JointName
     title: str
     servo: Maybe[int] = None  # the number on the servo
     result: Literal["not_checked", "in_progress", "good", "attention"]
     text: str  # what was found, and what to do
+    reached: Maybe[Sides] = None  # how far it turned
+    ends: Maybe[Sides] = None  # where its own metal ended it
+    drawn: Maybe[Sides] = None  # where it should, by the drawing
+    held: Maybe[Sides] = None  # where something else held it inside its range
+    set: Maybe[str] = None  # what the robot set by itself
 
 
 class SelfCheck(Message):
@@ -484,6 +496,7 @@ class SelfCheck(Message):
     time: Maybe[str] = None  # when it ended, RFC 3339; left out when the clock was not set
     ended: Maybe[str] = None  # why it ended before all servos were checked
     notes: list[str]  # what concerns no single servo
+    can_undo: bool = False  # the robot has set something by itself, and POST self-check/undo takes it back
     servos: list[SelfCheckServo]
 
 

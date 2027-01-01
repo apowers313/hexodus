@@ -448,6 +448,10 @@ export interface SelfCheck {
   time?: string;
   ended?: string;
   notes: string[];
+  /**
+   * @default false
+   */
+  can_undo?: boolean;
   servos: SelfCheckServo[];
 }
 export interface SelfCheckServo {
@@ -456,6 +460,18 @@ export interface SelfCheckServo {
   servo?: number;
   result: 'not_checked' | 'in_progress' | 'good' | 'attention';
   text: string;
+  reached?: Sides;
+  ends?: Sides;
+  drawn?: Sides;
+  held?: Sides;
+  set?: string;
+}
+/**
+ * Angles on the lower and the upper side of a joint, radians. One may be missing.
+ */
+export interface Sides {
+  low?: number;
+  high?: number;
 }
 /**
  * GET session: the one answer that needs no sign-in. Then it holds the first three fields only.

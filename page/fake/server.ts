@@ -88,7 +88,7 @@ export class FakeServer {
   files: Record<string, string> = {};
   /** the files that browsers asked for */
   readonly asked = new Set<string>();
-  selfCheck: SelfCheck = { running: false, doing: '', left: 0, takes: 207, notes: [], servos: [] };
+  selfCheck: SelfCheck = { running: false, doing: '', left: 0, takes: 207, notes: [], can_undo: false, servos: [] };
   stopsReceived = 0;
   metersAsked = 0;
   /** meters that a test sets otherwise */
@@ -583,6 +583,9 @@ export class FakeServer {
         return undefined;
       case 'POST self-check/end':
         this.selfCheck = { ...this.selfCheck, running: false, doing: '', left: 0, ended: 'You ended the check.' };
+        return undefined;
+      case 'POST self-check/undo':
+        this.selfCheck = { ...this.selfCheck, can_undo: false, notes: ['What the robot had set by itself is undone.'] };
         return undefined;
       case 'POST calibration': {
         this.calibrate(body as unknown as Calibration);

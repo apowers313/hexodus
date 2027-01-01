@@ -101,7 +101,7 @@ def _calibration(joined: Joined, robot: RobotFile, state: State | None) -> Check
     text = f"Another servo than the one calibrated: {wrong}." if wrong else None
     used = joined.tilt or any(j.calibrated for j in joined.joint.values())
     good = "In use." if used else "None. The robot does not need one."
-    fix = "The robot moves all the same. Take these joints out of calibration.toml, then restart the programs."
+    fix = "The robot moves all the same. Turn off its motors: then it forgets the old one. Check the servos after that."
     return _item("calibration", "Calibration", text, good, fix)
 
 

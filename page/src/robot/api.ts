@@ -62,6 +62,7 @@ export const api = {
   selfCheck: () => read<Http.SelfCheck>('self-check'),
   startSelfCheck: () => post('self-check'),
   endSelfCheck: () => post('self-check/end'),
+  undoSelfCheck: () => post('self-check/undo'),
   login: (body: Http.Login) => post('login', body, 60), // checked one after the other, those of others too
   logout: () => post('logout'),
   password: (body: Http.NewPassword) => post('password', body),
