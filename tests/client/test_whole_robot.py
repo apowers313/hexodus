@@ -21,9 +21,12 @@ from websockets.asyncio.client import connect
 from hexodus import ConnectionLost, HeldByOther, OutOfLimits, Robot, Stopped
 from mcp import Client
 from patience import HANG, until
-from rospider_os import paths
+from rospider_os import paths, settings
 from rospider_os.mcp.tools import make_server
 from rospider_os.sim import Simulation
+from rospider_os.web.__main__ import make_server as make_web_server
+from rospider_os.web.__main__ import network_listener
+from rospider_os.web.app import Web
 
 EXAMPLES = Path(__file__).parents[2] / "client/examples"
 ASSISTANT = "the-key-of-the-assistant-in-this-test"
@@ -74,6 +77,37 @@ def test_example_on_the_robot_without_web_server_and_key(tmp_path: Path, name: s
             until((robot.run / "sensors" / Path(file).stem / file).exists)
         env = {name: value for name, value in robot.env.items() if name not in ("HEXODUS_ADDRESS", "HEXODUS_KEY")}
         _run_example(name, env | {"HOME": str(tmp_path)}, tmp_path)
+
+
+@pytest.fixture
+def https(sim: Simulation, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, str]]:
+    """A second web server for the same robot. The simulator itself opens none to the network."""
+    for name, value in sim.env.items():
+        monkeypatch.setenv(name, value)
+    certificate = tmp_path / "certificate.pem"
+    make = "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj /CN=robot"
+    files = ["-addext", "subjectAltName=IP:127.0.0.1", "-keyout", tmp_path / "certificate-key.pem", "-out", certificate]
+    subprocess.run([*make.split(), *files], check=True, capture_output=True)
+    web = Web(settings.load_joined(), None)
+    server, door = make_web_server(web, certificate), network_listener("127.0.0.1", 0, web.door)
+
+    async def serve() -> None:
+        reading = asyncio.create_task(web.shared.run())
+        await server.serve([door])
+        reading.cancel()
+
+    serving = threading.Thread(target=lambda: asyncio.run(serve()))
+    serving.start()
+    until(lambda: server.started)
+    address = f"https://127.0.0.1:{door.getsockname()[1]}"
+    yield sim.env | {"HEXODUS_ADDRESS": address, "HEXODUS_CERTIFICATE": str(certificate)}
+    server.should_exit = True
+    serving.join()
+
+
+@pytest.mark.parametrize("name", EVERYWHERE)
+def test_example_from_another_computer(https: dict[str, str], tmp_path: Path, name: str) -> None:
+    _run_example(name, https, tmp_path)
 
 
 def test_a_program_records_a_video(sim: Simulation, tmp_path: Path) -> None:
