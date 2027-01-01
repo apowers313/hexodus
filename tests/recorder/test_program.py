@@ -177,6 +177,19 @@ async def test_the_guard_starts_again(folder: Path) -> None:
     assert not list((folder / "VAR/recordings/faults").iterdir())  # a person's Stop is no fault
 
 
+async def test_a_guard_that_hangs_is_left_and_sought_again(folder: Path) -> None:
+    enough, times = asyncio.Event(), itertools.count(1)
+
+    async def say(lines: Lines) -> None:
+        if next(times) == 2:
+            enough.set()
+        while await lines.read() is not None:  # it listens, and says no more
+            pass
+
+    async with guard(folder / "RUN/guard/watch.sock", say):
+        await record(enough)
+
+
 class _Kept(Store):
     """Remembers instead of writing."""
 
