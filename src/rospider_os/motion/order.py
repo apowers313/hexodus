@@ -9,6 +9,7 @@ from dataclasses import replace
 from typing import Literal
 
 import numpy as np
+from numpy.typing import NDArray
 
 from rospider_os.motion.interface import Observation, Plan, Until, Wish
 from rospider_os.motion.way import Measured
@@ -37,9 +38,11 @@ class Order:
         self.by: Literal["lidar", "steps"] = "steps"  # what said so
         self.reached = self.done = False  # done: all feet are at rest, whether it was reached or not
         self._steps = self._told = 0.0  # the same by steps, and what the guard was told
+        self._told_beside = np.zeros(2)  # meters, as `Measured.beside`
         self._over, self._still = False, 0
-        self._sent: tuple[Plan, float] | None = None  # the last plan, and the part of its speed that was told
-        self._used: tuple[Plan, float] | None = None  # the one that the guard follows
+        # The last plan, the part of its speed that was told, and the speed beside it.
+        self._sent: tuple[Plan, float, NDArray[np.float64]] | None = None
+        self._used: tuple[Plan, float, NDArray[np.float64]] | None = None  # the one that the guard follows
         if self._measured:
             self._measured.end()
 
@@ -50,7 +53,7 @@ class Order:
         until = wish.until
         if until is None or self.until is None or until.number != self.until.number:
             self.until, self.gone, self._still = until, 0.0, 0
-            self.by, self._steps, self._told = "steps", 0.0, 0.0
+            self.by, self._steps, self._told, self._told_beside = "steps", 0.0, 0.0, np.zeros(2)
             self._over = self.reached = self.done = False
             if self._measured:
                 if until:
@@ -61,6 +64,7 @@ class Order:
             way = self._speed(self._used[0].velocity_estimate) * self._dt
             self._steps += way
             self._told += way * self._used[1]
+            self._told_beside = self._told_beside + self._used[2] * self._dt
         if until is None:
             return wish
         if until.unit != "steps":
@@ -83,10 +87,11 @@ class Order:
 
     def planned(self, now: Observation, plan: Plan) -> Plan:
         """The plan as the guard gets it: where the way was measured, its speed is the true one."""
-        part, speed = 1.0, self._speed(plan.velocity_estimate) if self.until else 0.0
+        part, beside, speed = 1.0, np.zeros(2), self._speed(plan.velocity_estimate) if self.until else 0.0
         if self.by == "lidar" and self._measured and speed:
             part = min(max(self._measured.part + (self.gone - self._told) / (speed * MAKES_UP), 0.0), 1.0)
-        self._sent = plan, part
+            beside = (self._measured.beside - self._told_beside) / MAKES_UP
+        self._sent = plan, part, beside
         if self.until is None:
             return plan
         rows = np.array([plan.first, plan.ending[-1].joints])[:, self._legs]
@@ -102,8 +107,12 @@ class Order:
         if self.done and self._measured:
             self._measured.end()
         x, y, turn = plan.velocity_estimate
-        true = (x, y, turn * part) if self.until.unit == "radians" else (x * part, y * part, turn)
-        return replace(plan, velocity_estimate=true)
+        ahead, left = beside.tolist()
+        if self.until.unit == "radians":
+            turn *= part
+        else:
+            x, y = x * part, y * part
+        return replace(plan, velocity_estimate=(x + ahead, y + left, turn))
 
     def _speed(self, velocity: tuple[float, float, float]) -> float:
         x, y, turn = velocity

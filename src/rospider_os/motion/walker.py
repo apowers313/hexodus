@@ -10,7 +10,7 @@ from rospider_os.robotfile import RobotDescription
 class Walker:
     def __init__(self, body: Body, robot: RobotDescription, source: Source | None = None) -> None:
         """source: where the lidar says that the robot is. Without it steps are counted."""
-        self._body, self._heading = body, Heading()
+        self._body, self._heading = body, Heading(robot.round_seconds)
         self.order = Order(robot, Measured(source, self._heading) if source else None)
 
     def seen(self, now: Observation) -> None:
@@ -26,4 +26,4 @@ class Walker:
         self._heading.add(now)
         wish = self.order.wish(now, wish)
         plan = self._body.plan(now, self._heading.hold(now, wish), end_by)
-        return self.order.planned(now, self._heading.told(plan))
+        return self.order.planned(now, self._heading.told(now, plan))

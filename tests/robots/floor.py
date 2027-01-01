@@ -42,6 +42,7 @@ class Floor:
     def __init__(self, body: Walks, carpet: bool = False, lidar: "Lidar | None" = None) -> None:
         self.body, self.carpet, self._lidar = body, carpet, lidar
         self.turning: Callable[[float], float] = lambda rate: rate  # what the motion sensor makes of the truth
+        self.pushed = 0.0  # rad/s: somebody turns the robot
         self.world = world = World(FILE, URDF)
         servos = world.servos
         servos.angle[:] = STANDING
@@ -63,7 +64,7 @@ class Floor:
         for _ in range(max(1, round(seconds / DT * SENSOR))):
             self.world.advance(min(self.world.now + DT / SENSOR, end))
             acceleration, turning = self.world.motion_sensor()
-            turning[2] = self.turning(float(turning[2]))
+            turning[2] = self.turning(float(turning[2]) + self.pushed)
             rows.append([self.world.now, *turning, *acceleration])
         self.world.advance(end)
         if self._lidar:
@@ -83,6 +84,10 @@ class Floor:
         self.commanded, self._used = plan.first.copy(), LastPlan("first")
         self.plans.append(plan)
         self.round += 1
+        if self.pushed:
+            w, x, y, z = self.world.data.joint("root").qpos[3:7]
+            half = self.pushed * DT / 2
+            self.world.data.joint("root").qpos[3:7] = w - half * z, x - half * y, y + half * x, z + half * w
         self._go(DT)
         return plan
 

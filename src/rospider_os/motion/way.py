@@ -57,6 +57,7 @@ class Measured:
         self._source, self._heading = source, heading
         self._steps = deque[tuple[float, float]](maxlen=300)
         self.part = 1.0  # of a meter by steps that the robot really comes
+        self.beside = np.zeros(2)  # meters it slid ahead and to the left without an order to go there
         self.end()
 
     def end(self) -> None:
@@ -74,6 +75,7 @@ class Measured:
         self._first: tuple[float, float | None, Fix] | None = None  # steps, motion sensor and place
         self._last: Fix | None = None
         self._gone, self._heard, self.part = 0.0, now, 1.0
+        self.beside = np.zeros(2)
         self._source.begin(until.number)
 
     def gone(self, now: float, steps: float) -> float | None:
@@ -102,7 +104,9 @@ class Measured:
         if self._first is None or self._last is None:
             self._first, self._last, self._gone = (steps, turned, fix), fix, steps
             return "" if turned is not None or self._unit == "meters" else "the motion sensor is not ready"
-        self._gone += float(since(np.array(self._last.place), np.array(fix.place)) @ self._along)
+        went = since(np.array(self._last.place), np.array(fix.place))
+        self._gone += float(went @ self._along)
+        self.beside += (went - (went @ self._along) * self._along)[:2]
         self._last = fix
         first_steps, first_turned, first = self._first
         by_lidar = fix.place[2] - first.place[2]
@@ -110,7 +114,7 @@ class Measured:
             if self._unit == "radians":
                 return "the motion sensor is silent"
         elif abs(by_lidar - (turned - first_turned)) > TURNS_OFF[0] + TURNS_OFF[1] * abs(by_lidar):
-            self._heading.give_up()
+            self._heading.distrust()
             return "lidar and motion sensor do not agree about the turn"
         if steps - first_steps > JUDGED[self._unit]:
             part = (self._gone - first_steps) / (steps - first_steps)

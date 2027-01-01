@@ -12,7 +12,8 @@ from tests.robots.floor import DT, ROBOT, Floor, Lidar, Place, went
 
 from rospider_os.lidar.turns import Scan
 from rospider_os.motion import MotionSettings, Until, legged, way
-from rospider_os.motion.order import MORE, MORE_METERS
+from rospider_os.motion.heading import LOST
+from rospider_os.motion.order import MORE, MORE_METERS, Order
 from rospider_os.motion.walker import Walker
 
 Velocity = tuple[float, float, float]
@@ -41,14 +42,24 @@ def walk(floor: Floor, velocity: Velocity, until: Until) -> Place:
     pytest.fail("the walk has no end")
 
 
-def order(floor: Floor) -> tuple[bool, str, float]:
+def order_of(floor: Floor) -> Order:
     assert isinstance(floor.body, Walker)
-    return floor.body.order.reached, floor.body.order.by, floor.body.order.gone
+    return floor.body.order
 
 
-def said(floor: Floor) -> np.ndarray:
+def order(floor: Floor) -> tuple[bool, str, float]:
+    its = order_of(floor)
+    return its.reached, its.by, its.gone
+
+
+def said(floor: Floor) -> Place:
     """As the guard adds up `moved`."""
-    return np.array([plan.velocity_estimate for plan in floor.plans]).sum(0) * DT
+    place = Place(0.0, 0.0, 0.0)
+    for plan in floor.plans:
+        x, y, turn = (part * DT for part in plan.velocity_estimate)
+        c, s = math.cos(place.turn + turn / 2), math.sin(place.turn + turn / 2)
+        place = Place(place.x + c * x - s * y, place.y + s * x + c * y, place.turn + turn)
+    return place
 
 
 @pytest.mark.parametrize("carpet", [False, True])
@@ -63,7 +74,7 @@ def test_it_comes_as_far_and_as_straight_as_ordered(velocity: Velocity, carpet: 
     assert gone == pytest.approx(0.5, abs=0.02)
     assert abs(place.turn) < math.radians(2)
     assert said(floor)[:2] @ np.sign(velocity[:2]) == pytest.approx(gone, abs=0.004)
-    assert said(floor)[2] == 0
+    assert tuple(said(floor)) == pytest.approx(tuple(place), abs=0.02)
 
 
 @pytest.mark.parametrize("carpet", [False, True])
@@ -74,6 +85,15 @@ def test_it_turns_as_far_as_ordered(carpet: bool) -> None:
     assert (reached, by) == (True, "lidar")
     assert place.turn == pytest.approx(math.pi / 2, abs=0.06)  # by steps 0.1 short, and 0.4 on the carpet
     assert said(floor)[2] == pytest.approx(gone, abs=0.02)
+
+
+@pytest.mark.parametrize("velocity", [(0.15, 0.0, 0.0), (-0.15, 0.0, 0.0), (0.0, 0.1, 0.0), (0.0, -0.1, 0.0)])
+def test_it_comes_as_far_as_ordered_on_a_carpet_at_full_speed_too(velocity: Velocity) -> None:
+    """Above about two thirds of that the feet would lift lower, and a carpet take half of the way."""
+    floor = robot(True, Lidar())
+    place = walk(floor, velocity, Until(1, "meters", 0.5))
+    assert order(floor)[:2] == (True, "lidar")
+    assert np.array(place[:2]) @ np.sign(velocity[:2]) == pytest.approx(0.5, abs=0.02)
 
 
 def test_without_a_lidar_it_counts_steps_and_still_walks_straight() -> None:
@@ -200,19 +220,43 @@ def test_a_turn_needs_both_sensors(wrong: str) -> None:
     assert 0.9 < place.turn < math.pi / 2
 
 
-def test_a_robot_that_was_turned_by_hand_does_not_turn_back() -> None:
-    floor = robot(True)
-    wish = dataclasses.replace(floor.still(), velocity=(0.06, 0.0, 0.0))
-    for _ in range(60):
+def turned_on_the_way(floor: Floor, rate: float, until: Until) -> tuple[Place, Place]:
+    """Half way somebody turns the robot, for a second. Where it is then, and at the end, seen from its start."""
+    before, wish = floor.place(), dataclasses.replace(floor.still(), velocity=(0.06, 0.0, 0.0), until=until)
+    for _ in range(120):
         floor.go(wish)
-    floor.turning = lambda rate: 2.0  # rad/s
-    for _ in range(10):
+    floor.pushed = rate
+    for _ in range(30):
         floor.go(wish)
-    floor.turning = lambda rate: rate
-    before = floor.place()
-    for _ in range(90):
+    floor.pushed = 0.0
+    then = went(before, floor.place())
+    while not order_of(floor).done:
         floor.go(wish)
-    assert went(before, floor.place()).turn > -0.02
+    return then, went(before, floor.place())
+
+
+@pytest.mark.parametrize("carpet", [False, True])
+@pytest.mark.parametrize("rate", [0.3, 0.6, -0.6])
+def test_it_says_how_it_was_turned_on_the_way(rate: float, carpet: bool) -> None:
+    floor = robot(carpet, Lidar())
+    _, end = turned_on_the_way(floor, rate, Until(1, "meters", 0.5))
+    assert order(floor)[:2] == (True, "lidar")
+    assert tuple(said(floor)) == pytest.approx(tuple(end), abs=0.03)
+
+
+@pytest.mark.parametrize("carpet", [False, True])
+def test_a_robot_that_was_turned_by_hand_does_not_turn_back(carpet: bool) -> None:
+    then, end = turned_on_the_way(robot(carpet), 0.6, Until(1, "meters", 0.5))
+    assert then.turn > 0.5
+    assert end.turn > then.turn - 0.02
+
+
+@pytest.mark.parametrize("carpet", [False, True])
+def test_a_robot_that_was_nudged_a_little_turns_back(carpet: bool) -> None:
+    """Up to LOST nobody can tell a nudge from a floor that turns the robot."""
+    then, end = turned_on_the_way(robot(carpet), 0.3, Until(1, "meters", 0.5))
+    assert 0.2 < then.turn < LOST
+    assert 0 < end.turn < then.turn
 
 
 def test_the_program_that_measures_says_when_it_cannot(tmp_path: Path) -> None:

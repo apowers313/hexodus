@@ -53,9 +53,9 @@ something on the robot for the owner, who sees that a video is being recorded. Y
 To move the robot, first call request_control with a reason the owner understands. The owner is asked on a page and may
 say no. The permission lasts 10 minutes. It ends on any stop, when the owner takes control, when the robot has
 lain down, and when no page is open. Then ask again, or leave it.
-A move lasts at most 10 seconds. Give its end as a distance, an angle, steps or seconds. The answer says whether
-the way was measured with the lidar or calculated from the legs, where slipping feet are not noticed. Look again after
-each move.
+A move lasts at most 10 seconds, longer where feet slip on the way to a distance or an angle. Give its end as a
+distance, an angle, steps or seconds. The answer says whether the way was measured with the lidar or calculated from the
+legs, where slipping feet are not noticed. Look again after each move.
 The robot sees nothing behind it, and no stairs or table edges.
 Only a person can clear a stop. stop asks software to act; it is not an emergency stop."""
 
@@ -419,7 +419,8 @@ def make_server() -> MCPServer[None]:
         forward, left: meters a second; backward and right are negative. 0.1 is usual; what is too fast is reduced.
         turn: degrees a second, to the left; 15 is usual.
         Then one end: seconds, 2 if none is given; meters, the way; degrees, the angle turned; or steps, in each of
-        which every leg moves once. meters needs forward or left, degrees needs turn. All are above 0.
+        which every leg moves once. meters needs forward or left, degrees needs turn. All are above 0. With meters or
+        degrees and no gait it walks at most about 0.1 forward and 0.07 to the side, to get there on a carpet too.
         gait: leave it out, and the robot chooses as fits the speed. wave: one foot in the air at a time, steady, at
         most 0.03 forward. ripple: two feet, at most 0.08. tripod: three feet, the fastest.
         The answer says how far it came, and whether that was measured with the lidar or calculated from the legs."""
