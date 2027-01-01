@@ -33,7 +33,10 @@ PROMISE = "the time is handed to the code under test, which must wait so long an
 MOMENTS = "tries the same at different moments, and each of them must do"
 SIMULATED = "moves the clock of the simulated board, and nobody waits"
 LENGTH = "how long somebody uses the robot; what is judged is what was done, and it goes on until there was enough"
+CLOCK = "in simulated time, and its subject is that time: a program works for none of it"
 EXCEPTIONS = {
+    "tests/simulated_time/test_simulated_time.py": CLOCK,
+    "tests/system/test_deadlines.py": CLOCK,
     "client/tests/patience.py": "the waiting itself, and the one limit",
     "client/tests/fake_robot.py": RHYTHM,
     "client/tests/test_robot.py::test_the_robots_clock": "waits until two clocks agree",

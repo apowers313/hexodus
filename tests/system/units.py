@@ -7,6 +7,7 @@ the caller's. Whose files are whose is judged by reading the same unit files, in
 """
 
 import json
+import os
 import re
 import shlex
 import shutil
@@ -57,6 +58,7 @@ mount --rbind /sys "$at/sys"
 for name in null zero full random urandom tty; do touch "$at/dev/$name"; mount --bind "/dev/$name" "$at/dev/$name"; done
 mount --rbind /dev/pts "$at/dev/pts"
 mount -t tmpfs tmpfs "$at/dev/shm"
+touch "$at$SIMULATED_TIME"; mount --bind "$SIMULATED_TIME" "$at$SIMULATED_TIME"
 cp -a "$BASE/dev/." "$at/dev/rospider/"
 ip link set lo up
 for pair in $BINDS; do
@@ -195,7 +197,9 @@ class Computer:
             source, _, target = bind.removesuffix(":norbind").partition(":")
             if (self.base / source.lstrip("/")).exists():  # not the journal: nobody listens to it here
                 shown.append(f"{source}:{target or source}")
-        environment = ["PATH=/usr/sbin:/usr/bin", *(v.strip('"') for v in found.get("Environment", []))]
+        time = {name: os.environ[name] for name in ("LD_PRELOAD", "SIMULATED_TIME")}
+        environment = ["PATH=/usr/sbin:/usr/bin", *(f"{k}={v}" for k, v in time.items())]
+        environment += [*(v.strip('"') for v in found.get("Environment", []))]
         if found["Type"] == ["notify"]:
             environment.append("NOTIFY_SOCKET=/run/systemd/notify")
         spaces = ["--map-root-user", "--mount", "--pid", "--fork", "--kill-child", "--net"]
@@ -204,7 +208,7 @@ class Computer:
             "PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "ROOT": root, "BASE": str(self.base), "TREE": str(TREE),
             "BINDS": " ".join(shown), "WRITABLE": " ".join(words(found, "ReadWritePaths")),
             "FENCE": FENCE,
-        }  # fmt: skip
+        } | time  # fmt: skip
         families = " ".join(words(found, "RestrictAddressFamilies"))
         return ["unshare", *spaces, "sh", "-c", ENTER, "sh", families, "\n".join(environment), *given], env
 

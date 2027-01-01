@@ -75,7 +75,9 @@ def running() -> Iterator[Computer]:
         computer.once("rospider-settings.service")
         for unit in (GUARD, "rospider-motion.service", LIDAR, CAMERA, WEB):
             computer.start(unit)
-        until(lambda: "Connected to the guard" in computer.log(WEB))
+        with computer.http(Authorization=f"Bearer {KEY}") as client:
+            # The board speaks a second after it was switched on.
+            until(lambda: client.get("/api/v1/state").json().get("status", "not_known") != "not_known")
         yield computer
 
 

@@ -44,7 +44,7 @@ A test runs on a laptop, on a small computer of GitHub and beside other work. No
 
 `tests/test_steady.py` refuses fixed sleeps, limits, deadlines and compared seconds in tests and their helpers, also in the programs that they hold as text. No comment switches it off. What may stay, as a stand-in that plays something slow, is a line with its reason in that file's `EXCEPTIONS`.
 
-The simulator measures how late the computer was. A run that failed then is repeated, and counts as not checked when it was late three times; the last lines of the output say how many failures were excused and name them. A run that passed counts, late or not. A target that breaks a limit in itself, and a program that ended by a mistake, are never excused.
+**The tests in Python run in simulated time** ([how](tests/simulated_time/README.md)): the clock stands still while any program works, and jumps ahead when all wait. So the real safety program is held to its deadlines in full, on any computer, and no failure is excused or repeated. The rules above still hold for tests in a browser, in C++ and in the ROS sandbox, which live in real time, and they keep the others readable.
 
 ## Change something
 

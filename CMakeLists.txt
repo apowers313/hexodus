@@ -43,6 +43,9 @@ endif()
 
 enable_testing()
 add_subdirectory(tests/cpp)
+if(NOT HEXODUS_SANITIZE)  # a sanitizer wants to be the first library itself
+  add_subdirectory(tests/simulated_time)
+endif()
 foreach(part guard compute camera)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${part}/CMakeLists.txt)
     add_subdirectory(${part})

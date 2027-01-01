@@ -187,8 +187,7 @@ def test_listening_and_questions_move_nothing(person: Person, hardware: Hardware
     assert moves(hardware) == 0
     found = person.finish()
     assert found["volts"] == pytest.approx(hardware.board.full, abs=0.1)
-    late = hardware.late / 5  # of the 5 seconds in which it counted
-    assert 100 * (1 - late) < found["imu_rate"] < 125 * (1 + late)
+    assert 100 < found["imu_rate"] < 125
     assert found["servos"]["gripper"]["position"] == 500
     assert found["servos"]["gripper"]["holding"] == 0
     assert found["reading_ms"]["n"] == 2400
