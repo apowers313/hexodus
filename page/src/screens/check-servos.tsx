@@ -48,7 +48,7 @@ function Servos({ servos }: { servos: Servo[] }) {
                       {s.result === 'attention' && <Sign name="caution" />}
                       {WORDS[s.result]}
                     </span>
-                    {(s.result === 'attention' || s.result === 'good') && <p>{temps(s.text)}</p>}
+                    {s.result !== 'in_progress' && s.text !== 'Not checked.' && <p>{temps(s.text)}</p>}
                   </li>
                 ))}
               </ul>

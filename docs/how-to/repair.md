@@ -40,6 +40,8 @@ Stop works all the time. The check also ends when the robot is lifted or tilts, 
 | horn seems one tooth off | take the horn off, mount it one tooth farther as the text says, check again. Where it does not say which way, compare the leg with the others |
 | rests short of its order | look whether a cable or the horn stops it there; tighten the screw of the horn; the gears may be worn |
 | was held at ... degrees, inside its range | look whether a cable is too short there, or a thing stood beside the robot; check again. Held at the same place twice, the robot turns that leg joint no farther from then on |
+| was held at ... degrees, before its end at ... | a knee stopped past the range it needs, but before its own metal does it: look for a cable or a thing beside the robot; check again. Nothing was changed |
+| It was exchanged since then | the servo is another one, so what was measured of the old one is deleted; check again |
 | ends ... degrees early or late | compare the cable and the horn with those of the other legs. Nothing was changed |
 | met no end | the horn may sit on the wrong tooth; compare the leg with the others |
 | three touches found its end at different places | the horn may be loose, or something moved; check again |

@@ -114,7 +114,8 @@ export class FakeServer {
   /** All servos for the check of them; those not named are not checked. */
   servos(found: Record<string, SelfCheck['servos'][number]['result']> = {}, text = ''): SelfCheck['servos'] {
     return this.robot.info.joints.map((j) => ({
-      joint: j.name, title: j.title, ...(j.servo !== undefined && { servo: j.servo }), result: found[j.name] ?? 'not_checked', text,
+      joint: j.name, title: j.title, ...(j.servo !== undefined && { servo: j.servo }), result: found[j.name] ?? 'not_checked',
+      text: found[j.name] ? text : 'Not checked.',
     })); // prettier-ignore
   }
 
