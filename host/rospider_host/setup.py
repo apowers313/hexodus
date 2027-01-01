@@ -48,12 +48,17 @@ def main(place: Place) -> int:
         except (OSError, ToolFailed) as error:
             print(error, file=sys.stderr)  # tried again at the next start
         apply(place, folder)
-    network.begin(place)  # before the programs start: the web program shows the code
+    tried = network.begin(place)  # before the programs start: the web program shows the code
     now = before.read_bytes() if before.exists() else b""
-    if now != old:
+    if now != old or tried:
         # The network has not started yet. Lets systemd see the units that netplan has just made for it.
         run("systemctl", "daemon-reload")
-        run("systemctl", "start" if now else "stop", "--no-block", f"netplan-wpa-{wifi_interface(place)}.service")
+        unit = f"netplan-wpa-{wifi_interface(place)}.service"
+        if now or tried:
+            run("systemctl", "start", "--no-block", unit)
+        else:
+            with contextlib.suppress(ToolFailed):  # netplan has removed it, and it may never have run
+                run("systemctl", "stop", "--no-block", unit)
     run("systemctl", "restart", "--no-block", "rospider-network.service")
     return 0
 
@@ -151,11 +156,14 @@ def check(place: Place, setup: Setup, text: str) -> None:
         reason = "wifi.password is needed for a network this robot does not know yet"
         wrong.append(Mistake(line, reason, "no Wi-Fi password"))
     known, (gone, _) = networks(place).keys(), to_forget(place, setup)
-    if gone and not known - gone and not setup.wifi and not setup.only_cable:
-        reason = (
-            "wifi.forget takes away the last Wi-Fi this robot knows, and then only a network cable reaches it. "
-            "If you want that, write only_cable = true on the next line"
-        )
+    if gone and not known - gone and not setup.only_cable:
+        reason = "wifi.forget takes away the last Wi-Fi this robot knows, and then only a network cable reaches it. "
+        if setup.wifi:  # its name or password may be mistyped
+            reason = (
+                "wifi.forget takes away every Wi-Fi this robot has been in. Leave it out until the robot is in the new "
+                "one, or only a network cable may reach it. "
+            )
+        reason += "If you want that, write only_cable = true on the next line"
         wrong.append(Mistake(setupfile.line_of(text, "wifi", "forget"), reason, "the last Wi-Fi?"))
     owners = stored(owner_keys(place)) if setup.ssh_keys is None else "\n".join(setup.ssh_keys)
     assistants = stored(assistant_keys(place)) if setup.assistant_key is None else setup.assistant_key
@@ -181,7 +189,10 @@ def to_forget(place: Place, setup: Setup) -> tuple[set[str], list[str]]:
             said.append(f'The robot does not know the Wi-Fi "{name}" now.')
         else:
             said.append(f'The robot did not know a Wi-Fi "{name}". Is the name right?')
-    return {name for name in setup.forget if name in known and name not in done}, said
+    gone = {name for name in setup.forget if name in known and name not in done}
+    if gone and (left := known.keys() - gone):
+        said.append(f"It still knows: {', '.join(f'"{name}"' for name in sorted(left))}.")
+    return gone, said
 
 
 def owner_keys(place: Place) -> Path:
@@ -237,21 +248,21 @@ def save_first(place: Place, hashed: str, given: Wifi) -> None:
     store_password(place, hashed)
 
 
-def settle_first(place: Place) -> None:
-    """At the next start. Somebody signed in, or the password is another by now: the Wi-Fi is kept. Otherwise nobody
-    reached the robot in it, as in many guest networks, and it is a new robot again that opens its own Wi-Fi."""
+def settle_first(place: Place) -> Wifi | None:
+    """At each start, as long as no signed-in page came through the first Wi-Fi. Nobody signed in: nobody reached the
+    robot, as in many guest networks, and it is a new robot again that opens its own Wi-Fi. Somebody did, or the
+    password is another by now: he came by cable, or the power went before the page came. Then this Wi-Fi is the
+    answer, to be tried from memory once more, unless the robot knows another one."""
     if not (note := read_json(first_wifi(place))):
-        return
+        return None
     password = place.secrets / "web/password"
     if (place.secrets / "web/sessions.json").exists() or stored(password) not in ("", note["password"] + "\n"):
-        try:
-            wifi(place, Wifi(note["network"], note["wifi_password"], ""))
-        except ToolFailed as error:
-            print(error, file=sys.stderr)
-            return  # tried again at the next start
+        if not networks(place):
+            return Wifi(note["network"], note["wifi_password"], "")
     else:
         remove(password)
     remove(first_wifi(place))
+    return None
 
 
 def has_password(place: Place) -> bool:

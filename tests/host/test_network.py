@@ -78,8 +78,9 @@ class Robot:
         """A start of the computer: only what is in memory is gone."""
         shutil.rmtree(self.computer.root / "run/netplan", ignore_errors=True)
         setup.finish_saving(self.place)
-        network.begin(self.place)
-        setup.run("systemctl", "restart" if setup.networks(self.place) else "stop", "netplan-wpa-wlan0.service")
+        tried = network.begin(self.place)
+        joins = tried or setup.networks(self.place)
+        setup.run("systemctl", "restart" if joins else "stop", "netplan-wpa-wlan0.service")
         self.run()
 
     def run(self) -> None:
@@ -347,28 +348,124 @@ def signed_in(robot: Robot) -> None:
     (robot.place.secrets / "web/sessions.json").write_text("{}")
 
 
-@pytest.mark.parametrize("by_cable", [False, True])
-def test_a_first_wifi_in_which_nobody_reached_the_robot_is_gone_after_a_start(robot: Robot, by_cable: bool) -> None:
-    """Then it is a new robot again and opens its own Wi-Fi, unless its owner has signed in all the same: by cable, or
-    with a release that does not say `keep`."""
+def test_a_first_wifi_in_which_nobody_reached_the_robot_is_gone_after_a_start(robot: Robot) -> None:
+    """Then it is a new robot again and opens its own Wi-Fi."""
     robot.on()
     until(lambda: robot.told.own_wifi == "open")
     first = robot.told
     robot.ask(t="set_up", password=PASSWORD, network="home", wifi_password=WIFI)
     until(lambda: robot.settled)
-    if by_cable:
-        signed_in(robot)
     robot.off()
     robot.on()
-    assert bool(robot.password()) == by_cable
-    assert setup.networks(robot.place).keys() == ({"home"} if by_cable else set()), "by cable he can take it away"
-    if not by_cable:
-        told = until(lambda: robot.told.own_wifi == "open" and robot.told)
-        assert told.code and told.code != first.code
-    assert not (robot.place.host_var / "first-wifi.json").exists()
+    assert not robot.password() and not setup.networks(robot.place)
+    told = until(lambda: robot.told.own_wifi == "open" and robot.told)
+    assert told.code and told.code != first.code
+    assert not setup.first_wifi(robot.place).exists()
+
+
+@pytest.fixture
+def in_guests(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> Robot:
+    """A new robot whose owner chose the Wi-Fi for guests, where he does not reach it. Then he signs in by cable."""
+    robot.networks(HOME | GUESTS)
+    guard(robot, {"ok": True})
+    robot.on()
+    until(lambda: robot.told.own_wifi == "open")
+    robot.ask(t="set_up", password=PASSWORD, network="guests", wifi_password="guests only")
+    until(lambda: robot.settled)
+    monkeypatch.setattr(network, "IDLE", HANG)
+    robot.off()
+    signed_in(robot)
+    robot.on()
+    return robot
+
+
+def test_a_first_wifi_is_not_stored_because_somebody_signed_in_by_cable(in_guests: Robot) -> None:
+    """It is tried from memory at each start: a page may still come through it, or came when the power went."""
+    robot = in_guests
+    for _ in range(2):
+        until(
+            lambda: robot.ask(t="networks") and robot.address == GUESTS["guests"]["address"]
+        )  # the fake joins when asked
+        assert robot.password() and not setup.networks(robot.place) and robot.told == Told(to_keep="wlan0")
+        robot.off()
+        robot.on()
+    assert robot.ask(t="keep")["ok"]
+    assert setup.networks(robot.place).keys() == {"guests"}
     robot.off()
     robot.on()
-    assert bool(robot.password()) == by_cable
+    assert robot.told == Told() and robot.password() and not setup.first_wifi(robot.place).exists()
+
+
+def test_another_wifi_takes_the_place_of_the_first_one(in_guests: Robot) -> None:
+    """Joined on the page, which is still open over the cable when the robot is switched off."""
+    robot = in_guests
+    assert robot.ask(t="try", network="home", wifi_password=WIFI)["ok"]
+    robot.off()
+    robot.on()
+    until(lambda: robot.ask(t="networks") and robot.address == "192.0.2.7")
+    assert not setup.networks(robot.place)
+    assert robot.ask(t="keep")["ok"] and setup.networks(robot.place).keys() == {"home"}
+
+
+def test_a_wifi_from_the_setup_file_takes_the_place_of_the_first_one(in_guests: Robot) -> None:
+    robot = in_guests
+    robot.off()
+    setup.store_password(robot.place, "another")
+    setup.wifi(robot.place, setup.Wifi("home", WIFI, ""))
+    robot.on()
+    until(lambda: robot.address == "192.0.2.7")
+    assert setup.networks(robot.place).keys() == {"home"} and robot.password() == "another\n"
+    assert robot.told == Told() and not setup.first_wifi(robot.place).exists()
+
+
+def test_the_first_setup_with_a_wifi_the_robot_knows_from_a_setup_file(
+    robot: Robot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It knows two, and neither was in reach at the start. A known one needs no password."""
+    robot.networks({})
+    setup.wifi(robot.place, setup.Wifi("home", WIFI, ""))
+    setup.wifi(robot.place, setup.Wifi("guests", "guests only", ""))
+    robot.on()
+    until(lambda: robot.told.own_wifi == "open")
+    robot.networks(HOME)
+    assert robot.ask(t="set_up", password=PASSWORD, network="home", wifi_password="")["ok"]
+    until(lambda: robot.settled)
+    monkeypatch.setattr(network, "IDLE", HANG)
+    robot.off()
+    robot.run()
+    assert robot.ask(t="keep")["ok"] and robot.ask(t="networks")["ok"], "the service goes on"
+    assert robot.password() and setup.networks(robot.place).keys() == {"home", "guests"}
+
+
+@pytest.mark.parametrize("gone", ["the unit", "nothing"])
+def test_a_start_that_takes_the_last_wifi_away_still_starts_the_network_service(
+    robot: Robot, gone: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """netplan has removed its unit by then, and systemd refuses to stop one that it does not know."""
+    setup.wifi(robot.place, setup.Wifi("home", WIFI, ""))
+    folder = robot.place.host_etc / "setup"
+    folder.mkdir()
+    (folder / "setup.toml").write_text("format = 1\n[wifi]\nforget = ['home']\nonly_cable = true\n")
+    if gone == "the unit":
+        systemctl = robot.computer.root / "tools/systemctl"
+        text = systemctl.read_text().replace("case ", '[ "$1" != stop ] || exit 5\ncase ', 1)
+        systemctl.write_text(text)
+    assert setup.main(robot.place) == 0
+    assert robot.computer.calls()[-1] == "systemctl restart --no-block rospider-network.service"
+    systemctl = robot.computer.root / "tools/systemctl"
+    systemctl.write_text(SYSTEMCTL)  # the end of this test stops what it has started
+
+
+def test_a_start_joins_a_wifi_that_is_only_in_memory(in_guests: Robot) -> None:
+    """The setup service has to start the unit that netplan makes for it."""
+    robot = in_guests
+    robot.off()
+    shutil.rmtree(robot.computer.root / "run/netplan")
+    begun = len(robot.computer.calls())
+    assert setup.main(robot.place) == 0
+    calls = robot.computer.calls()[begun:]
+    assert calls.index("netplan generate") < calls.index("systemctl daemon-reload")
+    assert "systemctl start --no-block netplan-wpa-wlan0.service" in calls
 
 
 @pytest.mark.parametrize(
@@ -605,6 +702,44 @@ def test_a_power_cut_leaves_the_old_state_or_the_new_one(robot: Robot) -> None:
             break
         number += 1
     assert ends == {True, False} and number > 4
+
+
+@pytest.mark.parametrize("signs_in", [False, True])
+@pytest.mark.parametrize("part", ["saving", "settling"])
+def test_a_power_cut_in_the_first_setup_leaves_a_new_robot_or_one_that_is_set_up(
+    robot: Robot, part: str, signs_in: bool
+) -> None:
+    """Before every single thing that is written when the first Wi-Fi was joined, and at the start after it."""
+    wifi, place, number = setup.Wifi("home", WIFI, ""), robot.place, 0
+    while True:
+        for file in (place.secrets / "web/password", place.secrets / "web/sessions.json", setup.first_wifi(place)):
+            file.unlink(missing_ok=True)
+        cut = whole = False
+        with pytest.MonkeyPatch.context() as patch:
+            if part == "saving":
+                cut_before_step(patch, number)
+            try:
+                setup.save_first(place, "hashed", wifi)
+                whole = True
+            except PowerCut:
+                cut = True
+        if whole and signs_in:
+            signed_in(robot)
+        if part == "settling":
+            with pytest.MonkeyPatch.context() as patch:
+                cut_before_step(patch, number)
+                try:
+                    setup.settle_first(place)
+                except PowerCut:
+                    cut = True
+        again = setup.settle_first(place)  # the next start
+        assert again == (wifi if whole and signs_in else None), f"step {number}"
+        assert bool(robot.password()) == (whole and signs_in), f"step {number}"
+        assert setup.first_wifi(place).exists() == (whole and signs_in)
+        if not cut:
+            break
+        number += 1
+    assert number >= (0 if part == "settling" and signs_in else 2)
 
 
 # ---------------------------------------------------------------- reading a scan

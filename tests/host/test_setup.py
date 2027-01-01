@@ -319,8 +319,13 @@ def test_known_networks_are_taken_away_once(
 
     assert not start("forget = ['work', 'home']") and known() == {"home"}
     assert "only a network cable" in result(computer).message and "only_cable = true" in result(computer).message
-    assert start("forget = ['home']\nnetwork = 'new'\npassword = 'secret78'") and known() == {"new"}
-    assert start("forget = ['new']\nonly_cable = true") and known() == set()
+    mistyped = "forget = ['home']\nnetwork = 'hoem'\npassword = 'secret78'"
+    assert not start(mistyped) and known() == {"home"}, "the robot has never been in the new one"
+    assert '"hoem"' not in result(computer).message and "only_cable = true" in result(computer).message
+    assert start("network = 'new'\npassword = 'secret78'") and start("forget = ['home']") and known() == {"new"}
+    assert 'It still knows: "new".' in (folder / "result.txt").read_text()
+    assert start(mistyped.replace("home", "new") + "\nonly_cable = true") and known() == {"hoem"}
+    assert start("forget = ['hoem']\nonly_cable = true") and known() == set()
     assert not setup.netplan_file(computer.place).exists()
 
 

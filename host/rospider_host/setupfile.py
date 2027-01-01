@@ -70,7 +70,7 @@ class Setup:
     assistant_key: str | None = None  # empty: no assistant
     wifi: Wifi | None = field(default=None, repr=False)
     forget: tuple[str, ...] = ()  # names of known Wi-Fis that go
-    only_cable: bool = False  # the last one may go too
+    only_cable: bool = False  # the last one may go too, also for one that was never tried
     old_names: tuple[str, ...] = ()  # which of OLD_NAMES the file has
 
 

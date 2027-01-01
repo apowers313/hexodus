@@ -150,13 +150,25 @@ def new_code(groups: int) -> str:
     return "-".join("".join(secrets.choice(SIGNS) for _ in range(4)) for _ in range(groups))
 
 
-def begin(place: Place) -> None:
-    """At every start. New codes, but only for a robot that has a page and no password."""
-    setup.settle_first(place)
+def trial_file(place: Place) -> Path:
+    return place.root / "run/netplan" / setup.netplan_file(place).name
+
+
+def begin(place: Place) -> bool:
+    """At every start. New codes, but only for a robot that has a page and no password. True when the robot tries the
+    Wi-Fi of its first setup again."""
     told = Told()
+    if first := setup.settle_first(place):
+        try:
+            write(trial_file(place), setup.wifi_content(place, first, alone=True), 0o600)
+            run("netplan", "generate")
+            told = Told(to_keep=setup.wifi_interface(place))
+        except (OSError, ToolFailed) as error:
+            print(f"The Wi-Fi could not be tried: {error}", file=sys.stderr)
     if read_json(place.host_var / "setup.json").get("page") and not setup.has_password(place):
         told = Told(new_code(2), new_code(3), time.monotonic() + OPEN_FOR)
     tell(place, told)
+    return bool(told.to_keep)
 
 
 # ---------------------------------------------------------------- the Wi-Fi card
@@ -509,14 +521,10 @@ class Network:
         with contextlib.suppress(ToolFailed):
             run("systemctl", "restart", self.home_unit())
 
-    @property
-    def trial_file(self) -> Path:
-        return self.place.root / "run/netplan" / setup.netplan_file(self.place).name
-
     def store(self, wifi: Wifi, hashed: str = "") -> None:
         """The Wi-Fi that was tried, and the password if there is a new one."""
         setup.save(self.place, hashed, wifi)
-        remove(self.trial_file)
+        remove(trial_file(self.place))
         with contextlib.suppress(ToolFailed):
             run("netplan", "generate")  # now from the card. The robot stays in the Wi-Fi as it is
 
@@ -526,7 +534,7 @@ class Network:
         why, home = "failed", HomeWifi(self.place, self.interface)
         try:
             self.stop_home()
-            write(self.trial_file, content, 0o600)
+            write(trial_file(self.place), content, 0o600)
             run("netplan", "generate")
             run("networkctl", "reload")
             run("systemctl", "restart", self.home_unit())
@@ -537,7 +545,7 @@ class Network:
             home.close()
             if why:
                 self.stop_home()
-                remove(self.trial_file)
+                remove(trial_file(self.place))
                 with contextlib.suppress(ToolFailed):
                     run("netplan", "generate")
                     run("networkctl", "reload")
@@ -653,10 +661,13 @@ class Network:
         self.set(own_wifi="joining", failed="", network=wifi.network)
         why = self.join(wifi)
         if not why:
-            setup.save_first(self.place, hashed, wifi)
+            if wifi.password:
+                setup.save_first(self.place, hashed, wifi)
+            else:
+                self.store(wifi, hashed)  # the robot knew it already: nothing to wait for
             self.told = replace(self.told, failed="", network="")
             self.forget()
-            self.set(to_keep=self.interface)
+            self.set(to_keep=self.interface if wifi.password else "")
             self.turn_away()
         else:
             self.turn_away()  # before anybody can see the robot's own Wi-Fi again
@@ -679,6 +690,9 @@ class Network:
             if why:
                 raise Failed(f"wifi_{why}")
             if request["t"] == "try" and wifi.password:  # without one it is on the card already
+                if first := read_json(setup.first_wifi(self.place)):  # this one is tried in its place from now on
+                    first |= {"network": wifi.network, "wifi_password": wifi.password}
+                    setup.write_json(setup.first_wifi(self.place), first, 0o600)
                 self.set(failed="", network="", to_keep=self.interface)
             else:
                 self.store(wifi)
@@ -691,7 +705,7 @@ class Network:
     def keep(self) -> None:
         """A signed-in page came through the Wi-Fi that is only in memory."""
         if self.told.to_keep:
-            points = read_json(self.trial_file)["network"]["wifis"][self.interface]["access-points"]
+            points = read_json(trial_file(self.place))["network"]["wifis"][self.interface]["access-points"]
             ((name, point),) = points.items()
             self.store(Wifi(name, point["password"], ""))
             remove(setup.first_wifi(self.place))

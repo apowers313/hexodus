@@ -156,7 +156,8 @@ def owner(marks: Marks) -> None:
     joined = settings.join_and_store()
     joint = next(iter(joined.joint))
     for n in range(1, ROUNDS + 1):
-        # Typed at the first setup, or in a browser when the robot shall join another Wi-Fi: both or none.
+        # Typed in a browser: both or none. The first setup waits for its owner before it stores the Wi-Fi; the cuts of
+        # that are in tests/host/test_network.py.
         with marks.around("password", 2 * n), marks.around("wifi", n):
             setup.save(PLACE, setup.hash_password(password(2 * n)), Wifi(f"net-{n}", f"secret of {n}", ""))
         with marks.around("battery", 10 + n):

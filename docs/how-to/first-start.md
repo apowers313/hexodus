@@ -18,7 +18,7 @@ You need the robot with a [written card](jetson-nano.md#3-write-the-card), a com
 3. Follow the page. You choose a password for the robot, and your Wi-Fi or the code. Write the password down: the robot has no reset button.
 4. Without a cable, now watch the display. When it shows the robot's address, your computer goes back to your own Wi-Fi; open that address, pass the warning as in step 2, and sign in. When it shows "Wi-Fi
    failed", join the robot's Wi-Fi again. The page then says why, and your password for the robot is kept.
-   **The address never opens?** Some Wi-Fis, above all those for guests, keep their devices apart. Switch the robot off and on: as long as nobody has signed in, it is new again and opens its own Wi-Fi. Choose another one there.
+   **The address never opens?** Some Wi-Fis, above all those for guests, keep their devices apart. Switch the robot off and on: as long as nobody has signed in, it is new again and opens its own Wi-Fi. Choose another one there. If you have signed in over a cable, connect it to another Wi-Fi on the page.
 5. With a cable, Home offers "Finish setup". Connect the robot to your Wi-Fi there, pull the cable, and open the page once more: the robot keeps the Wi-Fi when you reach it there.
 
 | What you see | What to do |
