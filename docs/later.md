@@ -64,7 +64,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 ## Building and publishing at GitHub
 
 - Try the automatic build. The workflow files exist and have never run.
-- Before the first release: start the release workflow by hand on a branch. It signs as a trial. The robot's rule must refuse that signature, and accept it with a test rule that names the branch; the same from a second repository. Keep both small signatures with their lists as test files. In the settings at GitHub: only the maintainer makes, moves or deletes `v*` tags; immutable releases on.
+- Before the first release: make [the settings and the trial of the signature](how-to/release.md) at GitHub. Everything for it is written; the tests of the kept signatures are skipped until then.
 - On the robot: a check with `gh`, its time and memory, and one with a wrong clock. Tried on a PC only.
 - **Settings**, **Update**, with the new look of the page: commit and run as links, "(not signed)" on **Go back**, a small "Not signed" beside the version in the top bar, and where the system is from.
 - Compare the checksum of the pinned `gh` in `host/get-gh` with a newer one now and then: the robot's check is only as good as this program.
