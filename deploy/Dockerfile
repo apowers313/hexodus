@@ -7,9 +7,9 @@ RUN /src/deploy/steps packages
 
 FROM base AS build
 COPY . /src
-RUN /src/deploy/steps programs
+RUN /src/deploy/steps tools programs
 
 FROM base AS release
 COPY host /src/host
 COPY --from=build /out /out
-RUN /src/deploy/steps contents
+RUN /src/deploy/steps needs contents

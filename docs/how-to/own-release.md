@@ -2,7 +2,7 @@
 
 For a release that you built yourself, or when the page does not work any more. You need the SSH key that opens the robot.
 
-1. Build it, on the robot or on another computer with the same type of processor: `deploy/build-release --board jetson-nano`. It takes 8 GB and about 10 minutes, on the Nano itself 22, and names tools that are missing.
+1. Build it, on the robot or on another computer with the same type of processor: `deploy/build-release --board jetson-nano`. It takes 8 GB and about 10 minutes, on the Nano itself 22, and names tools that are missing. To try change after change, add `--quick`: it keeps the packages of Ubuntu, ROS and Python, 3 GB, and the next build makes only our own programs. On a PC that took 1 minute instead of 3. The result is the same file.
 2. Lay the robot down and turn off its motors.
 3. On your computer:
 

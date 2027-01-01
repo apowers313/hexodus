@@ -102,7 +102,6 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 - A stop to hold in the hand that needs no network: every button of the wireless gamepad stops, none drives. Try first, on a stand, whether the control board itself reacts to the gamepad.
 - Build a release for the Jetson on another computer or at GitHub, so that the robot need not run for it.
-- Build only our own programs anew for a quick trial, without the packages of Ubuntu.
 - **Media** renews its list by itself when another page or a program has added a picture.
 - More meters, each left out for a reason:
   - Memory that the GPU uses: only the administrator may read it, and it is part of the computer's memory.

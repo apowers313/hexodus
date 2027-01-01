@@ -3,8 +3,10 @@
 # Used by deploy/build-release, deploy/Dockerfile and tools/sandbox/setup, so that all give the same. Changes the tree
 # it runs in.
 #   packages   sets the dated package archives, and the root certificates
-#   programs   installs compilers and builds everything of ours into /out
-#   contents   installs what the programs need, takes /out, and arranges the tree as the release
+#   tools      installs compilers
+#   programs   builds everything of ours into /out
+#   needs      installs what the programs need, and arranges the tree as the release, still without them
+#   contents   takes /out
 #   sandbox    installs what the checks in tools/sandbox/ need
 #   named      installs the packages of $PACKAGES, for tests/power/build
 set -eu
@@ -91,8 +93,9 @@ END
 
 put() { cp "$1" /out/opt/rospider/bin/ && chmod 755 "/out/opt/rospider/bin/$(basename "$1")"; }
 
+tools() { install $BUILD; }
+
 programs() {
-  install $BUILD
   python=/out/opt/rospider/python
   mkdir -p /out/opt/rospider/bin /out/usr/lib/rospider "$python"
 
@@ -137,14 +140,16 @@ programs() {
   done
 }
 
-contents() {
+compiled() { # folder...: some packages carry files for other versions of Python
+  # Every file gets the time of the source when it is packed, so compiled Python files must not depend on it.
+  python3 -m compileall -f -q -j 0 --invalidation-mode unchecked-hash "$@" > /dev/null || true
+}
+
+needs() {
   install $RUN
-  cp -r /out/. /
   python3 -m venv --system-site-packages /opt/rospider/venv
   /opt/rospider/venv/bin/python -m pip install -q --no-cache-dir --no-compile --disable-pip-version-check \
     --require-hashes --only-binary :all: -r /src/deploy/requirements.txt
-  mv /opt/rospider/python/* /opt/rospider/venv/lib/python3*/site-packages/
-  rmdir /opt/rospider/python
 
   # Where the host shows its own things.
   mkdir -p /etc/rospider /var/lib/rospider/recordings /opt/rospider/gpu /opt/rospider/camera /opt/rospider/compute
@@ -168,15 +173,21 @@ for file, lines in (("/etc/passwd", users), ("/etc/group", groups)):
 END
 
   # What is in it, for deploy/build-release.
+  mkdir -p /usr/lib/rospider
   {
     echo "# Packages of Ubuntu $UBUNTU_DATE and ROS $ROS_DATE"
     dpkg-query -W -f '${Package} ${Version} ${Architecture}\n'
     echo "# Python packages"
     /opt/rospider/venv/bin/python -m pip list --local --format freeze --disable-pip-version-check
   } > /usr/lib/rospider/contents.txt
-  # Every file gets the time of the source when it is packed, so compiled Python files must not depend on it.
-  python3 -m compileall -f -q -j 0 --invalidation-mode unchecked-hash /usr/lib/python3 /usr/lib/python3.* \
-    /opt/ros /opt/rospider > /dev/null || true # some packages carry files for other versions of Python
+  compiled /usr/lib/python3 /usr/lib/python3.* /opt/ros
+}
+
+contents() {
+  cp -r /out/. /
+  mv /opt/rospider/python/* /opt/rospider/venv/lib/python3*/site-packages/
+  rmdir /opt/rospider/python
+  compiled /opt/rospider
 }
 
 sandbox() { install $(cat /src/tools/sandbox/packages.txt); }
@@ -185,7 +196,7 @@ named() { install $PACKAGES; }
 
 for step; do
   case $step in
-    packages | programs | contents | sandbox | named) "$step" ;;
+    packages | tools | programs | needs | contents | sandbox | named) "$step" ;;
     *) echo "deploy/steps: there is no step $step" >&2; exit 2 ;;
   esac
 done
