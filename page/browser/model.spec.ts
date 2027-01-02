@@ -92,7 +92,17 @@ test.describe('with WebGL', () => {
     const turn = async () => {
       await page.mouse.move(x, y);
       await page.mouse.down();
+      // Firefox keeps the last moves back until it draws again, or until the button goes up
+      const there = await page.evaluateHandle(
+        (to) => ({
+          come: new Promise<void>((done) => {
+            addEventListener('pointermove', (e) => void (e.clientX < to || done()), true);
+          }),
+        }),
+        Math.floor(x + 60),
+      );
       await page.mouse.move(x + 60, y - 30, { steps: 5 });
+      await there.evaluate(({ come }) => come);
     };
     await turn();
     await pass(15_000); // held: it stays
