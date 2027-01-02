@@ -8,6 +8,7 @@ import { useApp } from '../../ui/app.ts';
 import { said, useAsked } from '../../ui/asked.ts';
 import { Button } from '../../ui/buttons.tsx';
 import { Box, Mistake, Row, Rows } from '../../ui/form.tsx';
+import { useShutDown } from '../../ui/shut-down.tsx';
 import { Facts, FarEnd } from '../../ui/table.tsx';
 import { joinFailed, listed, NOTHING, type Wanted, wifiMistake, WifiChoice } from '../wifi.tsx';
 import { RestartButton, whyNotNow } from './restart.tsx';
@@ -252,30 +253,17 @@ function Wifi() {
 // ---------------------------------------------------------------- power
 
 function Power() {
-  const app = useApp();
-  const { live, confirm } = app;
-  const [off, setOff] = useState(false);
-  const shutDown = () =>
-    void api.powerOff().then(
-      (r) => (r.ok ? setOff(true) : live.note(r.message ?? "Couldn't shut down. Try again.")),
-      (e: unknown) => live.note(said(e)),
-    );
+  const [why, shutDown] = useShutDown();
   return (
     <Box title="Power">
-      {off ? (
-        <p role="status">The computer is off. You can now turn off the power switch.</p>
-      ) : (
-        <div className="acts">
-          <RestartButton />
-          <FarEnd>
-            <Button look="danger" why={whyNotNow(app)} act={(el) =>
-                confirm(el, { title: 'Shut down?', text: 'To turn the robot on again, use its power switch.', yes: 'Shut down', danger: true }, shutDown)
-              }>
-              Shut down...
-            </Button>
-          </FarEnd>
-        </div>
-      )}
+      <div className="acts">
+        <RestartButton />
+        <FarEnd>
+          <Button look="danger" why={why} act={shutDown}>
+            Shut down...
+          </Button>
+        </FarEnd>
+      </div>
     </Box>
-  ); // prettier-ignore
+  );
 }

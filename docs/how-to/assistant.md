@@ -4,6 +4,8 @@ An assistant is an AI program on your computer that can use tools, by a standard
 the robot it can see through the camera, tell what the lidar measures, and **ask you** whether it may move the robot.
 [All tools](../reference/assistant-tools.md).
 
+While you allow it to move the robot it can also shut it down, and is told to do so only when a person asks. You then have to be at the robot to turn it on again.
+
 It cannot clear a stop, turn off the motors, change settings, or give itself permission. The robot refuses that, whatever the
 assistant tries.
 

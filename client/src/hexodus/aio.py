@@ -28,7 +28,7 @@ from typing import Any, Self
 from hexodus import model, sensors
 from hexodus.errors import ConnectionLost, ControlLost, HeldByOther, OutOfLimits, Refused, RobotError
 from hexodus.link import ANSWER, Lease, Link, find_way
-from hexodus.model import Computer, Description, Event, Gait, Media, Moved, State, Velocity
+from hexodus.model import Computer, Description, Event, Gait, Media, Moved, Replay, State, Velocity
 from hexodus.moving import Driver, Movement, Outcome, Walk
 from hexodus.order import Pose, Unit, seen_from, walk_end, walk_rate, way
 from hexodus.own_body import OwnBody
@@ -39,6 +39,7 @@ from hexodus.wire.messages.guard import Pose as BodyPose
 __all__ = ["Camera", "Control", "Lidar", "Robot", "Sensor"]
 
 STOP_ANSWER = 1.0  # seconds
+OFF_ANSWER = 65.0  # the robot asks another of its programs, which answers after 60 s at the latest
 SLOW_ANSWER = 10.0  # all joints are read first, or a movement settles
 INTERRUPTED = 2.0  # seconds the robot gets to come to rest after a cancellation
 CAMERA_ANSWER = 30.0  # it may rest, and the robot's storage may be slow
@@ -144,6 +145,21 @@ class Robot:
         """Up to 18 plain characters on the small display. "" ends it. Not for the assistant's key."""
         await self._http("POST", "display", {"text": text, "seconds": seconds})
 
+    async def shut_down(self) -> float:
+        """Lays the robot down if its motors hold it, then shuts its computer down. Only somebody at the robot can turn
+        it on again. Returns the seconds after which it is off; only then use the power switch.
+
+        Uses the control this Robot has, or takes it. Nothing is shut down when the robot does not get to lie: raises
+        Stopped, after which a person looks first, HeldByOther, ControlLost or Refused."""
+        control = self._control if self._link.lease else None
+        state = await self.state()
+        if state.force != "limp" and state.supply != "off":
+            control = control or await self.control("Shut down")
+            await control.lie_down()
+        if control:  # of one that lay already
+            await control.release()
+        return (await self._http("POST", "update/power-off", seconds=OFF_ANSWER)).json()["within"]
+
     # ------------------------------------------------------------ sensors
 
     def sensor(self, name: str) -> "Sensor":
@@ -186,7 +202,7 @@ class Robot:
             known("measured", "commanded"), known("commanded", "measured"), state["posture"] == "standing"
         )
 
-    # ------------------------------------------------------------ pictures and videos kept on the robot
+    # ------------------------------------------------------------ pictures, videos and recordings on the robot
 
     async def media(self) -> Sequence[Media]:
         """Newest first. They are deleted on the page."""
@@ -206,8 +222,23 @@ class Robot:
         """Ends it, whoever began it, and returns when its file is finished. Without a video nothing changes."""
         await self._http("POST", "video/end", seconds=CAMERA_ANSWER)
 
+    async def record_everything(self, seconds: float | None = None) -> str:
+        """Returns its name when it has begun. It goes on without this program, as that of hexodus.Robot does."""
+        body = None if seconds is None else {"seconds": seconds}
+        return str((await self._http("POST", "recording", body, CAMERA_ANSWER)).json()["recording"]["name"])
+
+    async def end_recording(self) -> None:
+        """Ends it, whoever began it, and returns when its file is finished. Without a recording nothing changes."""
+        await self._http("POST", "recording/end", seconds=CAMERA_ANSWER)
+
+    async def replay(self, *, paused: bool | None = None, at: float | None = None) -> Replay:
+        """Only for a recording that is played in place of a robot, as that of hexodus.Robot."""
+        wanted = {name: value for name, value in (("paused", paused), ("at", at)) if value is not None}
+        answer = (await self._http("POST", "replay", wanted) if wanted else await self._http("GET", "replay")).json()
+        return Replay(answer["at"], answer["length"], answer["paused"], answer["time"])
+
     async def download(self, name: str, path: str) -> None:
-        """Copies a picture (JPEG) or video (WebM) to a file on this computer."""
+        """Copies a picture (JPEG), video (WebM) or recording (MCAP) to a file on this computer."""
         await asyncio.to_thread(lambda: self._link.way.web.download(f"media/{name}", path))
 
     # ------------------------------------------------------------ stopping and driving

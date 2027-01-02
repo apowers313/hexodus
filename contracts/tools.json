@@ -147,6 +147,10 @@
    "to"
   ]
  },
+ "shut_down": {
+  "type": "object",
+  "properties": {}
+ },
  "release_control": {
   "type": "object",
   "properties": {}

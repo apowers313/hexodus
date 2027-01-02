@@ -52,6 +52,7 @@ ERRORS: Mapping[str, Error] = {
     # pictures and videos
     "recorder_missing": Error(503, "The recorder is not running. Try again in a moment."),
     "not_found": Error(404, "Not found."),
+    "replay": Error(409, "This is a recording, not the robot. Nothing can be steered."),
     # Wi-Fi
     "wifi_wrong_password": Error(409, "The robot couldn't join: wrong Wi-Fi password."),
     "wifi_not_found": Error(409, "The robot couldn't join: network not found. Check the name."),

@@ -205,7 +205,7 @@ def test_applied(computer: Computer, folder: Path, laptop: str, helper: str, end
     assert 'sign_in_password = ""   # my note' in left
     assert 'password = ""' in left.partition("[wifi]")[2]
     told = (folder / "result.txt").read_text()
-    assert "Web page: https://robot-one.local\n" in told
+    assert "Web page: http://robot-one.local\n" in told
     assert "was applied" in told and certificate.fingerprint(place) in told
     setup.netplan_file(place).unlink()  # the one place where the Wi-Fi password must stay
     assert PASSWORD.encode() not in everything(computer.root)

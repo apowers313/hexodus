@@ -42,6 +42,7 @@ Page, Python, ROS and the web interface use the same codes. A new release may ad
 | `switched_off` | 503 | Turned off in the settings. |
 | `recorder_missing` | 503 | The recorder is not running. Try again in a moment. |
 | `not_found` | 404 | Not found. |
+| `replay` | 409 | This is a recording, not the robot. Nothing can be steered. |
 | `wifi_wrong_password` | 409 | The robot couldn't join: wrong Wi-Fi password. |
 | `wifi_not_found` | 409 | The robot couldn't join: network not found. Check the name. |
 | `wifi_no_address` | 409 | The robot joined the network but got no IP address. |

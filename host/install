@@ -150,7 +150,9 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
     for tree in ("files", "updates") if updated_by_its_maker(board) else ("files",):
         for source in sorted((HERE / tree).rglob("*")):
             if source.is_file():
-                write(str(source.relative_to(HERE / tree)), source.read_text(), replace=source.name != "release-page")
+                mode = 0o755 if os.access(source, os.X_OK) else 0o644
+                place = str(source.relative_to(HERE / tree))
+                write(place, source.read_text(), mode, replace=source.name != "release-page")
 
     write("etc/udev/rules.d/71-rospider.rules", device_rules(robot_file, board_file))
     units = root / "etc/systemd/system"

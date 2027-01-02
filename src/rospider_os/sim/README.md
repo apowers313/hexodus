@@ -33,7 +33,7 @@ program can compute on the pictures: see `own_gpu_code.py` in the examples of th
 
 While it runs, type `k1` (the board's stop button), `fault NAME [JOINT]`, `clear NAME [JOINT]` or `quit`.
 `--help` lists the faults. A program that ends by a mistake is named with the end of its log. Ctrl-C lets the robot lie down first; a second one ends it at once.
-The restart, update and power-off of the page are the work of the host's update service, which the simulator does not have.
+Shutting down, from the page, a program or the assistant, ends the simulator as it ends a robot; your computer stays on. Restart and update are the work of the host's update service, which the simulator does not have.
 
 ## In tests
 

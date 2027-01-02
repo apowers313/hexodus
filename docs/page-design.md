@@ -663,6 +663,7 @@ that people do not learn to ignore the place. It shows one thing, the highest of
 - **"Menu" opens the list.** On a window of 1000 pixels or more it stands as a column at the left, except on Home, which
   needs the whole width; "Menu" hides and shows it, and the browser remembers that. Everywhere else it lies over the
   screen, under the bar and the line, and goes away with a choice, a click beside it, Esc, or "Menu" again. STOP and "Clear stop" stay free. In a low window it has two columns, so that all entries are in sight.
+- **"Shut down..." is the last entry**, apart from the others by a gap and a line, with a sign of its own, because it leads to no screen. It asks once; the same button is under Settings, System.
 - An entry has the sign of a fault of its part, Home that of camera and lidar; Logs has the count of active faults; Settings says "Update available".
 - **Every object has its own address**, such as `/robot/lf_lower` or `/logs/faults`, so the browser's
   back button works, a page can be bookmarked, and a fault can link to its part. Choosing one servo after
@@ -1454,7 +1455,7 @@ events are shown in the computer's own time.
 | A dimmed control, clicked | short note: "The body is at its highest" |
 | A key without its button on this screen | short note: "Walking is on Home" |
 | A press on a "Hold to" button that was too short | short note: "Press and hold" |
-| Shut down | dialog: "Shut down the robot's computer?" "To start it again, use the power switch." [Cancel] [Shut down]. Afterward: "Computer is off. Now use the power switch." |
+| Shut down | dialog: "Shut down?", or "Lie down and shut down?" when it stands. "To turn it on again, somebody has to be at the robot and use its power switch." [Cancel] [Shut down]. Afterward a page of its own: "Shutting down", "Wait 90 s", then "You can turn off the power switch now", or "The robot did not shut down". After a stop it is dimmed: "Clear the stop first" |
 | The robot's clock is not set | "Time not set"; ages stand in place of times |
 | A recording ended by itself | "Recording ended. The robot's storage is almost full." |
 

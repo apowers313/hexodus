@@ -233,8 +233,11 @@ void Server::answer(Client& client, const Request& request, uint64_t number, con
     }
     parts.push_back(std::move(about));
   }
-  client.out.push_back(as_line(
-      {{"number", number}, {"now", now()}, {"taken", set.taken}, {"frame", frame_}, {"parts", std::move(parts)}}));
+  Json head{{"number", number}, {"now", now()}, {"taken", set.taken}, {"frame", frame_}, {"parts", std::move(parts)}};
+  if (set.facts) {
+    head["library"] = {{"rgb_exposure", set.facts->rgb_exposure}, {"capture_timestamp", set.facts->capture_timestamp}};
+  }
+  client.out.push_back(as_line(head));
   for (auto& part : made) {
     if (!part.bytes->empty()) client.out.push_back(std::move(part.bytes));
   }

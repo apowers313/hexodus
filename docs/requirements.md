@@ -386,7 +386,8 @@ reserve.
    most about 0.25 s old while it moves, and that of a resting joint about 0.6 s (measured on a robot and on the
    simulated one, see ARCHITECTURE.md, 8.1), if 4 of the 5 reads are positions; the fifth read visits all 24
    temperatures and all 24 voltages in turn, once every 1.6 s. That is well inside the 5 s of Q4.
-2. While walking and moving the arm: 3 reads a round. All 24 positions (2 reads a round) are 0.4 s old at worst,
+2. While walking and moving the arm: 3 reads a round. All 24 positions (2 reads a round) are 0.4 s old at worst (calculated; the simulator shows more, see
+   ARCHITECTURE.md, 8.1),
    temperatures and voltages 1.6 s. Still enough for Q4 and Q9.
 3. Standing still sends few or no moves, so nearly the whole wire is free for reading.
 4. The servos make the motion between targets themselves: each move carries a time. So the move time should

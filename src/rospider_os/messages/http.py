@@ -24,7 +24,8 @@ from hexodus.wire.messages.common import (
 from rospider_os.messages.network import Failure, KnownWifi, Password, WifiName, WifiNetwork
 
 Range = tuple[float, float]
-MEDIA_NAME = r"^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.webm)$"
+_STAMP = r"[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)"
+MEDIA_NAME = rf"^(picture-{_STAMP}\.jpg|video-{_STAMP}\.webm|recording-{_STAMP}\.mcap)$"
 LONGEST_VIDEO = 1800.0  # seconds: about 230 MB
 LEAST_FREE = 2_000_000_000  # bytes on the card: with less nothing is recorded
 
@@ -322,26 +323,27 @@ class RobotInfo(Message):
     outline: list[Range]  # corners of the body from above, meters, for the drawing
     texts: dict[Code, str]  # stop_button, supply_switch: where they are, in words
     places: Maybe[dict[Code, Range]] = None  # the same from above, meters: ahead and left of the body's middle
+    replay: Maybe[str] = None  # this is no robot but a recording that is played: the name of its file
 
 
 MediaName = Annotated[str, Field(pattern=MEDIA_NAME)]
 
 
 class MediaFile(Message):
-    """A picture or video on the robot. `time` is left out when the clock was not set."""
+    """A picture, video or recording on the robot. `time` is left out when the clock was not set."""
 
     name: MediaName
-    kind: Literal["picture", "video"]
+    kind: Literal["picture", "video", "recording"]
     bytes: int
     time: Maybe[str] = None  # RFC 3339, when it was begun
-    seconds: Maybe[Seconds] = None  # length of a finished video
+    seconds: Maybe[Seconds] = None  # length of a finished video or recording
 
 
 class MediaList(Message):
     """GET media, newest first."""
 
     files: list[MediaFile]
-    room: int  # bytes that pictures and videos may still take
+    room: int  # bytes that pictures, videos and recordings may still take
 
 
 class NewVideo(Request):
@@ -367,6 +369,43 @@ class VideoState(Message):
 
     video: Maybe[VideoNow] = None  # left out: none is being recorded
     last: Maybe[VideoEnd] = None  # since the start of the recorder
+
+
+class NewRecording(NewVideo):
+    """POST recording. Without `seconds` it goes on until POST recording/end, and for half an hour at most."""
+
+
+class RecordingNow(Message):
+    name: MediaName
+    seconds: Seconds  # since it was begun
+    longest: Seconds  # it ends by itself then
+    bytes: int  # on the card so far
+    pictures: int  # of the camera, kept so far
+    missed: int  # pictures of the camera that are not in it: the card or the processor was too slow
+    waiting: bool  # the camera sends nothing now; all else goes on, and pictures do when it does
+
+
+class RecordingState(Message):
+    """GET recording, and the answer of POST recording and POST recording/end."""
+
+    recording: Maybe[RecordingNow] = None  # left out: none is being made
+    last: Maybe[VideoEnd] = None  # since the start of the recorder
+
+
+class ReplayState(Message):
+    """GET replay, and the answer of POST replay: where the recording is that is played."""
+
+    at: Seconds  # since its beginning
+    length: Seconds
+    paused: bool
+    time: str  # RFC 3339: the time of day that is played
+
+
+class SetReplay(Request):
+    """POST replay. What is left out stays."""
+
+    paused: Maybe[bool] = None
+    at: Maybe[Seconds] = None  # goes to this place
 
 
 class StopEntry(Message):
@@ -531,6 +570,12 @@ class SelfCheck(Message):
     notes: list[str]  # what concerns no single servo
     can_undo: bool = False  # the robot has set something by itself, and POST self-check/undo takes it back
     servos: list[SelfCheckServo]
+
+
+class ShutDown(Message):
+    """The computer shuts down now. Only somebody at the robot can turn it on again."""
+
+    within: Annotated[float, Field(gt=0)]  # seconds. Who still answers after that did not shut down
 
 
 class InstallUpdate(Request):

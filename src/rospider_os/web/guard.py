@@ -63,6 +63,16 @@ class Shared:
             raise Refused("guard_silent")
         return self._state
 
+    async def nobody(self, text: str) -> State:
+        """The newest state, with nobody in control. Raises Refused with the text when somebody is."""
+        for _ in range(10):  # a page that has just given control back is still named for a round or two
+            if self.state.holder:
+                await asyncio.sleep(ROUND)
+        state = self.state
+        if state.holder:
+            raise Refused("held_by_other", text, holder=state.holder)
+        return state
+
     @property
     def round(self) -> int:
         return self._state.round if self._state else 0

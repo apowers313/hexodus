@@ -43,6 +43,12 @@ add_library(camera_adapter_stand_in MODULE tests/adapter_stand_in.cpp)
 target_link_libraries(camera_adapter_stand_in PRIVATE hexodus_common)
 set_target_properties(camera_adapter_stand_in PROPERTIES OUTPUT_NAME rospider_camera_aurora930
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/adapter)
+# One that was compiled before there were facts of the library.
+add_library(camera_adapter_before_facts MODULE tests/adapter_stand_in.cpp)
+target_link_libraries(camera_adapter_before_facts PRIVATE hexodus_common)
+target_compile_definitions(camera_adapter_before_facts PRIVATE BEFORE_FACTS)
+set_target_properties(camera_adapter_before_facts PROPERTIES OUTPUT_NAME rospider_camera_aurora930
+  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/adapter-before-facts)
 
 # Takes the place of the compute library.
 add_library(camera_compute_stand_in SHARED tests/compute_stand_in.cpp)
@@ -54,7 +60,7 @@ set_target_properties(camera_compute_stand_in PROPERTIES OUTPUT_NAME hexodus_com
 add_executable(camera_test tests/camera_test.cpp)
 target_link_libraries(camera_test PRIVATE rospider_camera hexodus_doctest)
 target_compile_definitions(camera_test PRIVATE CAMERA_ADAPTER_STAND_IN="${CMAKE_CURRENT_BINARY_DIR}/adapter")
-add_dependencies(camera_test camera_adapter_stand_in)
+add_dependencies(camera_test camera_adapter_stand_in camera_adapter_before_facts)
 add_test(NAME camera COMMAND camera_test)
 
 # The program itself, asked over its socket by the Python side. "tools/check python" does that with the usual build.

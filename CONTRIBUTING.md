@@ -34,7 +34,7 @@ tools/dev COMMAND          # runs a command with these tools
 A test runs on a laptop, on a small computer of GitHub and beside other work. None may fail because the computer is slow.
 
 - **No upper limit on seconds that went by**, no factor for slow computers, no second try as a cure. A lower limit is fine: "not before 0.5 s" holds everywhere.
-- **Cost is work, compared inside one run.** Count lines, messages, wake-ups or bytes, early and late or at two sizes: `test_a_plan_costs_the_same_however_long_the_robot_walks`. "Nothing is done" is proved by counting, too.
+- **Cost is work, compared inside one run.** Count lines, messages, wake-ups or bytes, early and late or at two sizes: `test_a_plan_costs_the_same_however_long_the_robot_walks`. An upper limit on such a count is fine, too, with its reason beside it. "Nothing is done" is proved by counting, too.
 - **Behavior is what happened**, and in which order: which of two outcomes came, which reason was given, what was still open. Where the code takes a clock, turn it yourself.
 - **Wait for a condition**, never for a number of seconds, with `until` (or `happens` beside asyncio) of `client/tests/patience.py`. To let a robot do something for a while, `pause` counts rounds of the guard.
 - **To show that something does not happen**, let something happen that comes later in the same order, and see that the first did not.

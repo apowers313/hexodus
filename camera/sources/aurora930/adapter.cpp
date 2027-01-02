@@ -24,7 +24,8 @@ struct rospider_camera {
   std::shared_ptr<dts::Aurora900> device;
   dts::Stream* stream = nullptr;
   std::shared_ptr<void> color, depth;  // of the last set, which stay valid until the next call
-  int unusable = 0;                    // sets in a row without a color and a depth picture as expected
+  std::shared_ptr<dts::ExtraFrameInfo> facts;
+  int unusable = 0;  // sets in a row without a color and a depth picture as expected
 };
 
 namespace {
@@ -172,6 +173,7 @@ rospider_camera_result next_set(rospider_camera* camera, int32_t wait_ms, rospid
     if (code != 0) return failed("fetch the pictures", code, error);
     camera->color.reset();
     camera->depth.reset();
+    camera->facts = frames.extra_info;
     for (const auto& frame : frames.frame_ptr) {
       if (!frame || !frame->data || frame->cols != kWidth || frame->rows != kHeight) continue;
       if (frame->frame_type == dt::kRgbFrame && frame->size == kPixels * 3 / 2) camera->color = frame->data;
@@ -203,3 +205,9 @@ const rospider_camera_adapter adapter = {
 }  // namespace
 
 extern "C" const rospider_camera_adapter* rospider_camera_adapter_v1(void) { return &adapter; }
+
+extern "C" int32_t rospider_camera_facts_v1(const rospider_camera* camera, rospider_camera_facts* facts) {
+  if (!camera->facts) return 0;
+  *facts = {camera->facts->rgb_exposure, camera->facts->capture_timestamp};
+  return 1;
+}

@@ -1,0 +1,11 @@
+{
+ "name": "hexodus-system",
+ "version": "0.1.0",
+ "board": "jetson-nano",
+ "host": 2,
+ "size": 409391104,
+ "sha256": "719ad25d1a5ed706e9ce463e218be66c5dcc706ec0f868d18b90595fc811b9e8",
+ "made": "2027-01-02",
+ "repository": "apowers313/hexodus",
+ "notes": ""
+}

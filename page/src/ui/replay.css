@@ -1,0 +1,17 @@
+.replay {
+  grid-area: replay;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.replay input {
+  flex: 1 1 160px;
+  min-width: 120px;
+  height: 30px;
+  accent-color: var(--accent);
+}

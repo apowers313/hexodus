@@ -22,6 +22,7 @@ from hexodus.wire.messages.sensors import Column, Form, Lens, Part
 from patience import pause
 from rospider_os import paths
 from rospider_os.sim import Simulation
+from rospider_os.sim.host import Host
 from rospider_os.transport import SensorServer
 
 WIDTH, HEIGHT = 640, 400
@@ -168,6 +169,8 @@ class SimulatedRobot:
             self.sensors.start()
             self.names = [joint.name for joint in self.sim.robot.joint]
             self.page = self._open_page()
+            self.host = Host(self.sim.run)
+            self.host.start()
         except BaseException:
             self.sim.abandon()
             raise
@@ -176,6 +179,7 @@ class SimulatedRobot:
     def __exit__(self, *_: object) -> None:
         self._leave_page()
         self.sensors.close()
+        self.host.close()
         self.sim.close()
 
     # what it does now, as it says itself
@@ -248,6 +252,7 @@ class SimulatedRobot:
 
     def leave(self) -> None:
         """Nobody is in control, and nothing stops the robot. It stays as it is, on its feet or not."""
+        self.host.start_again()
         self.sensors.held.clear()
         self.sensors.missing.clear()
         begun = clock.now()

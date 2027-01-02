@@ -69,3 +69,10 @@ const rospider_camera_adapter adapter = {ROSPIDER_CAMERA_ABI_VERSION, open_camer
 }  // namespace
 
 extern "C" const rospider_camera_adapter* rospider_camera_adapter_v1(void) { return &adapter; }
+
+#ifndef BEFORE_FACTS
+extern "C" int32_t rospider_camera_facts_v1(const rospider_camera* /*camera*/, rospider_camera_facts* facts) {
+  *facts = {1234, 18446744073709551615U};
+  return 1;
+}
+#endif

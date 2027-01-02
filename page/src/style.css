@@ -132,7 +132,8 @@ i {
   overflow: hidden;
   background: var(--ground);
   grid-template:
-    'bar bar stop' var(--strip) 'msg msg msg' auto 'panel panel panel' auto 'nav main main' minmax(0, 1fr) /
+    'bar bar stop' var(--strip) 'msg msg msg' auto 'panel panel panel' auto 'nav main main' minmax(0, 1fr)
+    'replay replay replay' auto /
     auto minmax(0, 1fr) auto;
 }
 
@@ -433,6 +434,14 @@ i {
 }
 .nav button:hover {
   background: var(--wash);
+}
+/* it leads to no screen: apart from the others, so that no finger meets it by a slip */
+.nav .last {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.nav .last[aria-disabled] {
+  color: var(--soft);
 }
 
 main {

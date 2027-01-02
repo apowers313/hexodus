@@ -269,8 +269,15 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 **The recorder** writes state and scans only while a servo holds and for one minute afterward, events always. It keeps at most 5 set-aside faults and stops below 2 GB of free space, once giving up its oldest minutes does not help. A fault is a stop, or a lie-down from heat, battery or a missing temperature, that the guard decided by itself.
 The recordings are MCAP files of one minute in `/var/lib/rospider/recordings/`, each with the guard's `hello` at its start, so that it can be read alone; messages are JSON with a schema that common viewers read. `contracts/recording.json` holds the format number and every field; [a how-to](docs/how-to/recordings.md) says how to copy and read them. The number at the start of a name gives the order, whatever the clock says. `faults/<number>-<time>-<reason>/` holds
 the files of the last 10 minutes before a fault. Every 2 s the data is brought to the card, and a file without a proper end is repaired at the next start, so a power cut costs about the last 2 s. A damaged place inside such a file costs that portion of 2 s, unless it is the first one, which names the topics, or the length of a portion.
-A fault is set aside only when it was itself recorded, so faults on a full card do not push out older ones. Pictures are recorded by a program, not by the
-recorder; `client/examples/record_pictures.py` is a short one that saves sets in the format `camera/sources/recorded` reads.
+A fault is set aside only when it was itself recorded, so faults on a full card do not push out older ones. These recordings hold no pictures; `client/examples/record_pictures.py` is a short program that saves sets in the format `camera/sources/recorded` reads.
+
+**A recording of everything** is asked for by a person or a program, and lies with the pictures and videos in `recordings/media/`, as `recording-000014-20270102T101500Z.mcap`. It has the format and topics of the ring and, beside them, `/camera`, `/camera/color` and `/camera/depth`, also while no servo holds. State, scans and pictures have one clock, that of the robot; the metadata `clock` leads to the time of day.
+
+- **It never delays the guard or the walking program.** It only reads what they send anyway, at the recorder's low priority. Pictures are asked for one after the other, and the reading rests after each for as long as the work on it took: half a core at most, and a slow card costs pictures, counted in `missed`, never memory.
+- **State, scans and events go to the card every 2 s**, apart from the pictures. After a power cut the file gets its end at the next start of the recorder.
+- It ends like a video: when asked, after 30 minutes, or when the space for the owner's files is used up.
+
+**A replay** (`python -m rospider_os.replay FILE`) runs on a computer, not on the robot. It serves the sockets of guard, camera and lidar from the file, with all times moved to now, and starts the real web program on them. So page and Python library need no second way to read. It gives no control and refuses every order, Stop too, with `replay`: there is nothing to stop. `RobotInfo.replay` names the file, and the page then shows a bar with pause and place in the STOP button's stead.
 
 **Pictures and videos for the owner** (record [0022](docs/decisions/0022-videos-in-vp8-by-the-recorder.md)) are something else than these recordings: files that a person asked for, in `recordings/media/`, kept until somebody deletes them.
 `web` asks the recorder for them over `recorder.sock` and reads the finished files itself; it writes none. A picture is the camera's JPEG as it came. A video is VP8 in a WebM file, without sound.
@@ -480,7 +487,7 @@ number without a servo 4.9 ms (measured on a robot, 2026-12-30). A sound servo l
 | Two servos silent while walking | 18, 18.0 ms | 3 good and 2 silent, 16.2 ms | 34.2 ms | none: one reading is dropped |
 | Standing still | 0 | 12, 25.7 ms | 25.7 ms | 7.6 ms |
 
-So 30 rounds a second is the plan. While walking, the position of a joint that moves is seldom more than 0.25 s old, and that of one at rest up to 0.6 s. Aside, the hips of the two middle legs hardly move, so they are read like resting joints: 0.48 s (measured the same on a robot, 2026-12-31, and on the simulated wire). Nothing needs these sooner: the rule for blocked joints sums over a second or more (10.4), and they swing too little for it. `tests/board/check.py` asks for 0.35 s for a joint whose target moves, and for 0.75 s for the others. The arm is read less often, but never left out, and one reading in five is a temperature, a voltage or whether a servo holds.
+So 30 rounds a second is the plan. While walking with the arm at rest, the position of a joint that moves is at most 0.25 s old, and that of one at rest at most 0.75 s. When a servo leaves a question open, its next turn comes 0.14 s later, so then it is at most 0.35 s. In 27 recordings of a moving robot (2026-12-30 and 2026-12-31) the oldest were 0.21, 0.74 and 0.32 s. Aside, the hips of the two middle legs hardly move, so they are read like resting joints: 0.48 s (measured the same on a robot, 2026-12-31, and on the simulated wire). Nothing needs these sooner: the rule for blocked joints sums over a second or more (10.4), and they swing too little for it. `tests/board/check.py` asks for these three times. While the arm moves too, fewer readings fit: with five of its joints moving, one that moves was up to 0.7 s old and one at rest 1.4 s (simulated; [to measure](docs/later.md#to-measure-on-the-robot)). The arm is read less often, but never left out, and one reading in five is a temperature, a voltage or whether a servo holds.
 **If a reading takes more than 3.5 ms in reality, five no longer fit**; the driver then reads less, and trial 1 in section 20 decides the final rate.
 
 ### 8.2 Streams
@@ -503,6 +510,7 @@ So 30 rounds a second is the plan. While walking, the position of a joint that m
 | Camera to readers | Up to 500 features of 40 B | up to 10/s | 20 kB | 0.2 MB/s |
 | Recorder to card | State, scans, events, while a servo holds | -- | -- | about 0.1 MB/s: 4 GB last about 11 hours of standing and walking |
 | Recorder to card, while a video is recorded | VP8, 4 bits a pixel and second | up to 15 pictures/s | 640 x 400 | 0.13 MB/s (measured on a laptop): 30 minutes are about 230 MB |
+| Recorder to card, while everything is recorded | JPEG as it came; depth packed without loss | up to 15 pictures/s | about 36 kB and 60 to 66 kB (real pictures, packed on a PC) | about 1.5 MB/s: 30 minutes are about 2.7 GB |
 
 ### 8.3 Push for state, pull for pictures
 
@@ -521,7 +529,7 @@ The chosen base has 3472 MiB of usable memory (measured, see 20.3), which is wha
 | Host system | 450 MiB | 20 % |
 | Guard and motion | 150 MiB | 60 % |
 | Camera and compute | 700 MiB | 120 % |
-| Bridge, lidar, recorder | 370 MiB | 60 %, and up to 50 % more while a video is recorded |
+| Bridge, lidar, recorder | 370 MiB | 60 %, and up to 50 % more while a video is recorded, or everything |
 | Web with one viewer | 160 MiB | 50 % |
 | Assistant session | 128 MiB | 5 % |
 | **Sum** | **1958 MiB** | **315 %** |
@@ -530,7 +538,7 @@ The chosen base has 3472 MiB of usable memory (measured, see 20.3), which is wha
 
 The camera needs less than planned: the maker's set-up used about 94 percent of a core, but the library alone, called from a small program of ours, used about 6 percent
 (both measured, see 20.3). So the 120 percent above is mostly room for computed features. One entry is still at risk: a Python bridge copying raw pictures may cost much of a
-core (not measured). A video: one picture of 640 x 400 takes 2 to 4 ms on a desktop computer (measured, i9-14900). A core of the Nano is taken to be 10 to 20 times slower, so at 10 pictures a second it would need 20 to 80 percent of a core; the limit of 50 percent then lowers the number of pictures (calculated, not measured on the Nano). If the sum does not hold, give up in this order: recorder, picture size, ROS raw pictures. Never the guard.
+core (not measured). A video: one picture of 640 x 400 takes 2 to 4 ms on a desktop computer (measured, i9-14900). A core of the Nano is taken to be 10 to 20 times slower, so at 10 pictures a second it would need 20 to 80 percent of a core; the limit of 50 percent then lowers the number of pictures (calculated, not measured on the Nano). Recording everything packs the depth: 1.5 ms a picture on the same computer, so 15 to 30 ms on the Nano, a fifth to nearly half of a core at 15 pictures a second (calculated, not measured on the Nano). If the sum does not hold, give up in this order: recorder, picture size, ROS raw pictures. Never the guard.
 
 ### 8.5 What the meters cost
 
@@ -1282,7 +1290,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 {"t":"plan","v":1,"for":88216,"lease":"7f3a91","q1":[0.12],"q2":[0.13],"ending":[{"s":0.10,"q":[0.14]},{"s":0.35,"q":[0.10]}],"velocity_estimate":[0.09,0.0,0.0],"done":false,"gripped":false}
 ```
 
-`recorder.sock` of the recorder is not among them. The account of `web` alone may ask there: `list`, `picture`, `video`, `end_video`, `video_state`, `delete`. One question, one answer, `done` or `refused`, and the connection ends. The recorder checks the account at the other end.
+`recorder.sock` of the recorder is not among them. The account of `web` alone may ask there: `list`, `picture`, `video`, `end_video`, `video_state`, `recording`, `end_recording`, `recording_state`, `delete`. One question, one answer, `done` or `refused`, and the connection ends. The recorder checks the account at the other end.
 
 (Real plans have one number per joint, in the order that `hello` gives.) `for` is the round in which `q1` is to be sent: the round answered plus one.
 
@@ -1516,6 +1524,8 @@ Every sensor program offers one socket with the same small protocol. The robot f
 - `after` asks for an item newer than that number; `wait_ms` (0 to 10000, default 500) is how long to wait for it. Without `after` the newest item is the answer. No item older than 1 s is handed out. A number larger than the newest one comes from before a restart of the sensor program and counts as left out.
 - A sensor program that has not answered 3 s after `wait_ms` hangs. Every reader takes this, and an answer that does not fit the request, for a program that has ended: it closes the connection and tries again.
 - A refusal is one line without bytes, `{"now":5124.4,"error":"no_data"}`, and the connection stays open. Codes: `no_data`, `sensor_missing`, `not_installed`, `switched_off`, `not_supported` (kind or form), `bad_message`, `busy`.
+
+`taken` of a picture is when it had come to the computer; how long before that it was exposed is not known. `library` holds what the camera's library itself says of it, `rgb_exposure` and `capture_timestamp`, unchanged and without a promise about their units; it is left out when there is nothing.
 
 All parts belong to one exposure; their bytes follow in this order, at most 8 MiB together. With `"taken_after":5123.9`, a time on the robot's clock, in place of `after`, the answer is an item taken after it.
 
@@ -1783,7 +1793,7 @@ class Control:
 
 **`hexodus.aio` is the same library for programs with an event loop**, [`docs/interfaces/hexodus/aio.pyi`](docs/interfaces/hexodus/aio.pyi): `from hexodus.aio import Robot`, then `async with Robot() as robot, await robot.control("first walk") as c: await c.arm()`. Names and arguments are the same, and a test compares them. There is one implementation: the waiting `Robot` is a cover that runs this form in its background thread, and both move the robot with `moving.py`, as the ROS bridge does. Canceling a call does what Ctrl-C does. A loop that something blocks for half a second stops the robot. Sensors, and what only the web server has, are still read in threads.
 
-Classes for recording and replay, and a transform function are left out; each can be added without breaking anything (`description.urdf` serves any kinematics library).
+A transform function is left out; it can be added without breaking anything (`description.urdf` serves any kinematics library).
 
 **Programs for `client/examples/`**, each run in every build: first ten lines; keep distance; notebook, cell by cell; stream arm targets; walk and move the arm; record joints, IMU and pictures on one time line; color and depth of one exposure; record pictures; own GPU code on gray pictures; tell
 somebody when the robot stops; read a sensor without a class; center every joint of any robot; react to errors; log what was accepted, for learning; own gait. 
@@ -1816,6 +1826,8 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET sensors/{name}/{kind}?as=...` | one item; the body is its bytes, the answer line of 11.6 stands in the header `Robot-Item` | page or key |
 | `POST media/picture` | takes a picture and keeps it on the robot | page or key |
 | `GET video`; `POST video`, `POST video/end` | whether a video is being recorded, for how long, and why the last one ended; begins one, for `{"seconds":30}` or until its end is asked for; ends it, answered when the file is finished | page or key |
+| `GET recording`; `POST recording`, `POST recording/end` | the same for a recording of everything, with its size and the pictures it missed | page or key |
+| `GET replay`; `POST replay` | only for a recording that is played in place of a robot: where it is; pauses it, or goes to a place, `{"paused":true,"at":42}` | page or key |
 | `GET media`; `GET media/{name}`, `GET media/{name}/cover` | the pictures and videos on the robot and the space for more; one file, or a part of it with `Range`; a picture for a list | page or application key |
 | `DELETE media/{name}` | deletes it | page |
 | `GET settings` | settings with their origin, secrets left out; the line and reason of a mistake | page |
@@ -1826,7 +1838,8 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
 | `POST calibration` | stores the tilt sensor's rest values; refused unless stopped with motors off | page |
 | `GET self-check`; `POST self-check`, `self-check/end`, `self-check/undo` | how the check of the servos goes on, or what the last one found and set; start it (nobody in control; a robot that stands lies down first); end it in order; take back what it had set by itself (motors off, 10.5) | page |
-| `GET update`; `POST update/check`, `install`, `go-back`, `restart`, `power-off` | state of releases; look for a new one; the actions of section 15.1 | page |
+| `GET update`; `POST update/check`, `install`, `go-back`, `restart` | state of releases; look for a new one; the actions of section 15.1 | page |
+| `POST update/power-off` | shuts the computer down (15.1). Answers `within`: who still answers after so many seconds did not shut down. Refused while anybody is in control, and by the guard's lock while a servo holds, so also after a Stop of a standing robot | page, program; the assistant only within 10 s after it had control and laid the robot down |
 | WebSocket `live` | In: the messages of `web.sock` (11.4) and three of its own (below): take with optional `from_other`, release, allow_assistant, arm, keep, wish, stand, lie_down, motors_off, clear_stop, stop. Out: hello, round, state, event, result | page or key; who may send what is in 10.1 |
 | WebSocket `sensors/{name}` | the request line of 11.6; the answer is one text message with the line and one binary message per part | page or key |
 
@@ -1851,14 +1864,14 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 {"error":{"code":"held_by_other","message":"The desktop is in control since 14:02.","holder":{"kind":"page","name":"Desktop"}}}
 ```
 
-Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `part_missing`, `motion_missing`, `motors_on`, `recorder_missing`, `not_found`, `wifi_wrong_password`, `wifi_not_found`, `wifi_no_address`, `wifi_failed`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
+Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `part_missing`, `motion_missing`, `motors_on`, `recorder_missing`, `not_found`, `wifi_wrong_password`, `wifi_not_found`, `wifi_no_address`, `wifi_failed`, `replay`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
 (for example `silent`; `idle`: 5 minutes without a command; `taken_over`, `lay_down`, `new_key`, `permission_ended`, `robot_restarted`) and `by`. A test compares these codes with those the Python package knows.
 
 **The page** follows its design, [`docs/page-design.md`](docs/page-design.md). Home is built around the robot's body. It works in current Chrome, Edge, Firefox and Safari on a computer, in a window at
 least 1024 pixels wide, with mouse and keyboard. One large Stop sits at the top right on every screen; it always reads "STOP" and acts on press, not on release.
 Driving is by arrow buttons or keys that must be held; letting go, a window that loses focus and a hidden page all end the walk. Who is in control is shown when it is not this computer.
 A value older than 3 periods is marked, older than 10 is replaced by "no data". Joints, limits and sensors come from `GET robot`, so another robot needs no other page. The page shows an action as possible unless `cannot` in the state names it, so it never repeats the guard's rules. Pictures have a connection of their own and never delay a wish. If the
-robot does not confirm a Stop, a red banner says "Robot may still be moving". The page says "Stopped" only after the robot has confirmed it. "Shut down" ends with "Computer is off. Now use the power switch."
+robot does not confirm a Stop, a red banner says "Robot may still be moving". The page says "Stopped" only after the robot has confirmed it. "Shut down", the last entry of the menu, asks once, lays a standing robot down, and then a page of its own counts the seconds that the robot named, says when to use the power switch, or that the robot did not shut down.
 
 ### 12.4 Assistant tools (MCP)
 
@@ -1877,6 +1890,7 @@ and has the same restrictions as every program. The socket unit has `MaxConnecti
 | `request_control(reason)` | Asks on every open page; waits up to 60 s | the owner does not allow it, or no page is open |
 | `move(forward, left, turn, seconds or meters or degrees or steps)` | Sound, then at most 10 s of walking; speeds in meters and degrees a second. What would take longer is refused before it begins; at most 12 steps. Says when the robot was slowed down to its limit; reports the distance as calculated, not measured, also after an early end | no permission, not armed, stopped |
 | `posture("stand" or "lie_down")` | As named | the same |
+| `shut_down` | Lays the robot down and shuts its computer down. For when a person asks; its answer says that only somebody at the robot can turn it on again | no permission, stopped, it does not get to lie |
 | `release_control` | Gives control back | -- |
 | `stop(reason)` | Stop | never |
 
@@ -2106,7 +2120,7 @@ refuses everything else, unknown fields included:
 | `{"t":"install","version":"1.3.0"}` | fetches, checks and tries this release | not three numbers; the one that runs; lower than the highest signed release that was ever good here; not signed by our workflow; needs a newer host; not locked |
 | `{"t":"go_back"}` | first checks today's settings with the checker of the older release, as for an install, and names a line it would refuse; then tries the previous good release, already on the card | there is none; a setting would be refused; not locked |
 | `{"t":"restart"}` | restarts our programs, after a change of settings or a calibration | not locked |
-| `{"t":"power_off"}` | shuts the computer down | not locked |
+| `{"t":"power_off"}` | shuts the computer down. At the very end systemd runs `/usr/lib/systemd/system-shutdown/rospider-display`, which writes "Safe to switch off" on the display | not locked |
 | `{"t":"logs"}` | sends the last 7 days of our programs' log lines, at most 50 MB | never |
 
 - **Answers.** One request, one answer, then the connection is closed. An action is answered as soon as it is accepted or refused, `{"t":"result","ok":true}`; how it goes on is asked with `status`, which gives `running`, `good`, `previous`, `trial`, `newest`, `host`, `doing`, `step` and `last`, and with `origin` and `previous_origin` who built the releases. The answer to `logs` gives `bytes`, and the text follows. These messages have no `v`: the host's number covers them.

@@ -25,12 +25,18 @@ class Party:
     kind: str                                        # page, program, ros, assistant, button, guard
     name: str
 @dataclass(frozen=True)
-class Media:                                         # a picture or video kept on the robot
+class Media:                                         # a picture, video or recording kept on the robot
     name: str
-    kind: str                                        # picture, video
+    kind: str                                        # picture, video, recording
     bytes: int
     time: str | None                                 # when it was begun, UTC. None: the robot's clock was not set
-    seconds: float | None                            # length of a finished video
+    seconds: float | None                            # length of a finished video or recording
+@dataclass(frozen=True)
+class Replay:                                        # where the recording is that is played in place of a robot
+    at: float                                        # seconds since its beginning
+    length: float
+    paused: bool
+    time: str                                        # the time of day that is played, UTC
 @dataclass(frozen=True)
 class Joint:
     limits: tuple[float, float]                      # those in force: robot file, calibration, owner's file
@@ -189,13 +195,17 @@ class Robot:
     def meters(self) -> Mapping[str, Any]: ...                       # GET meters: for finding a fault; docs/reference/web.md
     def computer(self) -> Computer: ...                              # not for the assistant's key
     def display(self, text: str, seconds: float = 10) -> None: ...   # up to 18 plain characters on the small display. "" ends it
+    def shut_down(self) -> float: ...                                # lies down, then its computer goes off: in so many seconds. On again only at the robot
     def now(self) -> float: ...                                      # the robot's clock; on the robot equal to time.monotonic()
     # Pictures and videos kept on the robot: newest first, deleted on the page only
     def media(self) -> Sequence[Media]: ...
     def take_picture(self) -> Media: ...                             # kept on the robot; for one in your program: camera.frame()
     def record_video(self, seconds: float | None = None) -> str: ... # its name, once it has begun. Goes on without the program: until end_video, 30 minutes at most
     def end_video(self) -> None: ...                                 # returns when the file is finished
-    def download(self, name: str, path: str) -> None: ...            # JPEG or WebM
+    def record_everything(self, seconds: float | None = None) -> str: ...  # pictures, depth, lidar, servos, events in one file; else as record_video
+    def end_recording(self) -> None: ...                             # returns when the file is finished
+    def replay(self, *, paused: bool | None = None, at: float | None = None) -> Replay: ...  # only for a recording that is played; at: seconds
+    def download(self, name: str, path: str) -> None: ...            # JPEG, WebM or MCAP
     def stop(self, reason: str = "") -> None: ...                    # returns when latched, not when at rest; needs no control; from any thread
     # Takes control. Raises HeldByOther; Stopped; Refused, code busy, while the robot settles or lies down, as it does a minute after the last program ended
     def control(self, name: str) -> Control: ...                     # name: 1 to 40 printable characters
