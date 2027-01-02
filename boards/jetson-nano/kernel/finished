@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# A finished kernel for the next release, as release.yml uses it: an hour of compiling once, not for every version.
+#   finished name     prints kernel-<fingerprint of all that decides the result>.tar
+#   finished pack     packages and sources of this build into build/jetson-nano/<name>
+#   finished take     unpacks <name>, if this project's release.yml has signed it on main or for a version. Else exit 1
+# The signature is what counts: whoever can write into GitHub's cache could otherwise choose the kernel of every robot.
+set -euo pipefail
+. "$(dirname "$0")/../common.sh"
+cd "$here"
+files=$(git ls-files -s kernel common.sh versions.env) # their contents, by git's own checksums
+[[ $files == *kernel/config* ]] || { echo "git does not know the files of the kernel" >&2; exit 2; }
+name=kernel-$(sha256sum <<< "$files" | cut -c1-32).tar
+cd "$work"
+case ${1:-} in
+  name) echo "$name" ;;
+  pack)
+    rm -rf sources && mkdir sources
+    cp "downloads/linux-$KERNEL.tar.xz" "sources/source-linux-$KERNEL.tar.xz"
+    for tree in linux-nvgpu linux-nv-oot; do
+      git -C "$tree" archive --format=tar --prefix="$tree/" --output="$PWD/sources/source-$tree.tar" HEAD
+    done
+    xz -T0 sources/*.tar
+    tar -cf "$name" packages/*.deb sources
+    ;;
+  take)
+    [ -f "$name" ] || { echo "No finished kernel: it is built."; exit 1; }
+    # The name is in the signature too: an older kernel of ours does not pass for this one.
+    gh attestation verify "$name" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+      --deny-self-hosted-runners --format json |
+      jq -e --arg name "$name" --arg id "$GITHUB_REPOSITORY_ID" 'any(.[].verificationResult; (.statement.subject | any(.name == $name)) and
+        .signature.certificate.sourceRepositoryIdentifier == $id and
+        (.signature.certificate.sourceRepositoryRef | test("^refs/(heads/main|tags/v[0-9.]+)$")))' >/dev/null ||
+      { echo "The finished kernel has no valid signature: it is built."; exit 1; }
+    tar -xf "$name"
+    ;;
+  *) sed -n '2,6s/^# \?//p' "$here/kernel/finished" >&2; exit 2 ;;
+esac

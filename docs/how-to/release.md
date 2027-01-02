@@ -13,6 +13,10 @@ For maintainers. A release is one file for each type of computer, with a signed 
 - Never rename the repository again. Robots look for releases under its name.
 - **Say yes to NVIDIA's files in the system.** They are the firmware for USB inside the kernel of the Nano, without which the robot has no USB, and the libraries and firmware of the driver for the graphics processor. As we read [their licenses](../../boards/jetson-nano/README.md#licenses), all may be passed on unchanged, for an open operating system and with the texts of the licenses, which the system has. The owner said yes to the driver's libraries on 2026-12-31 and to the two kinds of firmware on 2027-01-01, and the variable below is set. Files that GitHub keeps from a run can be downloaded by others too, also from a trial. So GitHub builds neither kernel nor system until one variable says yes to all of them: Settings, Secrets and variables, Actions, Variables, New repository variable, `NVIDIA_FILES` with the value `yes`. Without it there is a release for the robots, and no system and no card image.
 
+## The kernel is built once
+
+The kernel of the Nano takes an hour, and no version changes it. So start the workflow once on `main` after a change in `boards/jetson-nano/kernel`, `common.sh` or `versions.env`. It signs the finished kernel and keeps it in GitHub's cache, and the releases after it take it from there. A release checks that signature first: without a good one it builds the kernel itself, which only takes longer. GitHub throws away what nobody has used for seven days. Every month the workflow builds the kernel anew, to see that it can.
+
 ## Once, before the first release: try the signature
 
 Nobody can have a signature of GitHub for a test. So GitHub signs once what is no release, and the small results stay in the tests. It costs about three hours of waiting. **The signatures stay in Sigstore's public log for good**, with the name of the repository and of the branch.

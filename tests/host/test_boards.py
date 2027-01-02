@@ -193,9 +193,16 @@ def test_the_robot_takes_the_list_that_a_build_makes(computer: Computer, tmp_pat
 def jobs_of_the_release() -> dict[str, str]:
     text = (TREE / ".github/workflows/release.yml").read_text()
     head, _, body = text.partition("\njobs:\n")
-    assert "id-token" not in head and "actions/cache" not in text and "pull_request" not in text
+    assert "id-token" not in head and "pull_request" not in text
     jobs = dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*)?\n)+)", body, re.M))
     assert "".join(f"  {name}:\n{steps}" for name, steps in jobs.items()) == body  # none was overlooked
+    # A cache only for the kernel: restored before its signature is checked, saved by the job that signs it on main.
+    assert {name for name, steps in jobs.items() if "actions/cache" in steps} == {"kernel", "sign-kernel"}
+    kernel, kept = jobs["kernel"], jobs["sign-kernel"]
+    assert "cache/save" not in kernel and kernel.count("actions/cache/restore@") == 1
+    assert kernel.index("actions/cache/restore@") < kernel.index("kernel/finished take")
+    assert kernel.count("path: build/jetson-nano/${{ steps.name.outputs.name }}\n") == 2
+    assert "restore" not in kept and "github.ref == 'refs/heads/main'" in kept
     return jobs
 
 
@@ -207,18 +214,21 @@ def rights(text: str) -> list[str]:
 
 def test_only_the_signing_jobs_can_ask_for_a_signature_and_they_build_nothing() -> None:
     jobs = jobs_of_the_release()
-    signing = {"sign", "sign-system"}
+    signing = {"sign", "sign-kernel", "sign-system"}
     wanted = {name: ["permissions: id-token: write attestations: write"] for name in signing}
     wanted["draft"] = ["permissions: contents: write"]
+    wanted["kernel"] = ["permissions: contents: read attestations: read"]
     assert {name: given for name, body in jobs.items() if (given := rights(body))} == wanted
     head = (TREE / ".github/workflows/release.yml").read_text().partition("\njobs:\n")[0]
     assert rights(head + "\n") == ["permissions: contents: read"]
     for name in (*signing, "draft"):
         used = {line.split("@")[0] for line in re.findall(r"uses: (.*)", jobs[name])}
-        assert used <= {"actions/download-artifact", "actions/upload-artifact", "actions/attest"}, name
+        allowed = {"actions/download-artifact", "actions/upload-artifact", "actions/attest"}
+        assert used - allowed == ({"actions/cache/save"} if name == "sign-kernel" else set()), name
         assert not re.search(r"build-|docker|\bapt|mkosi|sudo|npm|\./", jobs[name]), name
     for name in signing:
-        assert "schedule" in jobs[name] and '= "v$version"' in jobs[name], name
+        assert "schedule" in jobs[name], name
+        assert name == "sign-kernel" or '= "v$version"' in jobs[name], name
     assert "--draft" in jobs["draft"] and "refs/tags/v" in jobs["draft"]
 
 
@@ -273,6 +283,55 @@ def test_the_system_is_made_at_github_only_after_the_owner_has_said_yes_to_the_f
     )
     assert "needs.sign.result == 'success'" in jobs["draft"]
     assert "(needs.sign-system.result == 'success' || vars.NVIDIA_FILES != 'yes')" in jobs["draft"]
+
+
+@pytest.mark.parametrize(
+    "signed",
+    [
+        {},
+        {"ref": "refs/tags/v1.3.0"},
+        {"ref": "refs/heads/trial"},
+        {"ref": "refs/tags/v1/../../heads/trial"},
+        {"repository": "77"},
+        {"name": "kernel-older.tar"},
+        None,
+    ],
+    ids=["main", "version", "branch", "tricky tag", "other repository", "older kernel", "no signature"],
+)
+def test_a_finished_kernel_is_taken_only_with_our_signature_of_main_or_of_a_version(
+    tmp_path: Path, signed: dict[str, str] | None
+) -> None:
+    """Else whoever can write into GitHub's cache would choose the kernel of every robot."""
+    tools, work = tmp_path / "tools", tmp_path / "work"
+    tools.mkdir()
+    (work / "packages").mkdir(parents=True)
+    environment = os.environ | {"NANO_WORK": str(work), "PATH": f"{tools}:{os.environ['PATH']}"}
+    environment |= {"GITHUB_REPOSITORY": "apowers313/hexodus", "GITHUB_REPOSITORY_ID": "1518876204"}
+
+    def finished(word: str) -> "subprocess.CompletedProcess[str]":
+        return subprocess.run([NANO / "kernel/finished", word], env=environment, capture_output=True, text=True)
+
+    name = finished("name").stdout.strip()
+    assert re.fullmatch(r"kernel-[0-9a-f]{32}\.tar", name)
+    assert finished("take").returncode == 1, "there is none yet"
+    (work / "packages/linux.deb").write_text("kernel")
+    subprocess.run(["tar", "-cf", name, "packages"], cwd=work, check=True)
+    (work / "packages/linux.deb").unlink()
+    good = {"ref": "refs/heads/main", "repository": "1518876204", "name": name}
+    made = good | (signed or {})
+    result = {
+        "statement": {"subject": [{"name": made["name"]}]},
+        "signature": {
+            "certificate": {"sourceRepositoryRef": made["ref"], "sourceRepositoryIdentifier": made["repository"]}
+        },
+    }
+    answer = f"cat <<'END'\n{json.dumps([{'verificationResult': result}])}\nEND" if signed is not None else "exit 1"
+    (tools / "gh").write_text(f"#!/bin/sh\n{answer}\n")
+    (tools / "gh").chmod(0o755)
+    right = signed is not None and made["name"] == name and made["repository"] == good["repository"]
+    right = right and made["ref"] in ("refs/heads/main", "refs/tags/v1.3.0")
+    assert finished("take").returncode == (0 if right else 1)
+    assert (work / "packages/linux.deb").exists() == right
 
 
 DRIVER = """NVIDIA Driver License Agreement
