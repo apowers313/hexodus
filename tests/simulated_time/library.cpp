@@ -14,6 +14,7 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/sysmacros.h>
 #include <sys/time.h>
 #include <sys/wait.h>
@@ -26,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iterator>
+#include <string>
 #include <string_view>
 
 #include "shared.hpp"
@@ -59,7 +61,8 @@ auto* real(const char* name) {
 void find_all() {
   REAL(clock_gettime), REAL(clock_nanosleep), REAL(close), REAL(epoll_pwait), REAL(epoll_wait), REAL(fork);
   REAL(nanosleep), REAL(openpty), REAL(poll), REAL(posix_spawn), REAL(posix_spawnp), REAL(ppoll);
-  REAL(pthread_cond_clockwait), REAL(pthread_cond_timedwait), REAL(pthread_create), REAL(select), REAL(sem_clockwait);
+  REAL(pthread_cond_clockwait), REAL(pthread_cond_timedwait), REAL(pthread_create), REAL(pthread_mutex_clocklock),
+      REAL(pthread_mutex_timedlock), REAL(pthread_sigmask), REAL(select), REAL(sem_clockwait);
   REAL(sem_timedwait), REAL(sem_trywait), REAL(sem_wait), REAL(setsockopt), REAL(sleep), REAL(write);
 }
 
@@ -88,13 +91,32 @@ Me who() {
   if (me.thread == 0) {
     char link[64]{};  // "12/task/34"
     const std::string_view text(&link[0], std::max<ssize_t>(::readlink("/proc/thread-self", &link[0], sizeof link), 0));
-    me = {::getpid(), ::gettid()};
-    if (const std::size_t last = text.rfind('/'); last != std::string_view::npos) {
-      std::from_chars(text.data(), text.data() + text.size(), me.process);
-      std::from_chars(text.data() + last + 1, text.data() + text.size(), me.thread);
+    std::from_chars(text.data(), text.data() + text.size(), me.process);
+    std::from_chars(text.data() + text.rfind('/') + 1, text.data() + text.size(), me.thread);
+    if (me.process == 0 || me.thread == 0) {
+      (void)std::fputs("simulated time: no /proc of the computer here\n", stderr);
+      std::_Exit(125);
     }
   }
   return me;
+}
+
+// A child that this program knows by the number of its own name space. Nothing when it is gone.
+void add_child(int child) {
+  const int handle = static_cast<int>(::syscall(SYS_pidfd_open, child, 0));
+  if (handle < 0) return;
+  const std::string path = "/proc/self/fdinfo/" + std::to_string(handle);
+  const int file = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  char told[256]{};
+  const std::string_view text(&told[0],
+                              static_cast<std::size_t>(std::max<ssize_t>(::read(file, &told[0], sizeof told), 0)));
+  constexpr std::string_view kName = "Pid:\t";
+  int found = 0;
+  if (const std::size_t place = text.find(kName); place != std::string_view::npos)
+    std::from_chars(text.data() + place + kName.size(), text.data() + text.size(), found);
+  if (found > 0) add_process(found);
+  REAL(close)(file);
+  REAL(close)(handle);
 }
 
 void* see(const char* path, std::size_t size, bool writes) {
@@ -109,11 +131,21 @@ void* see(const char* path, std::size_t size, bool writes) {
   return place;
 }
 
-__attribute__((constructor)) void begin() {
+// This runs before all others (CMakeLists.txt), and an older C library does not know the environment yet.
+const char* setting(const char* const* environment, std::string_view name) {
+  for (; *environment != nullptr; ++environment) {
+    const std::string_view line(*environment);
+    if (line.starts_with(name) && line.substr(name.size()).starts_with('=')) return *environment + name.size() + 1;
+  }
+  return nullptr;
+}
+
+__attribute__((constructor)) void begin(int /*count*/, char** /*words*/, char** environment) {
   find_all();
-  const char* path = std::getenv(kVariable);
+  const char* path = setting(environment, kVariable);
   if (path == nullptr) return;
-  if (const char* other = std::getenv(kShift)) shift = static_cast<std::int64_t*>(see(other, sizeof *shift, false));
+  if (const char* other = setting(environment, kShift))
+    shift = static_cast<std::int64_t*>(see(other, sizeof *shift, false));
   shared = static_cast<Shared*>(see(path, sizeof(Shared), true));
   struct sigaction action{};
   action.sa_handler = moment_has_come;
@@ -199,6 +231,17 @@ int semaphore(sem_t* it, Nanoseconds until) {
   }
   errno = ETIMEDOUT;
   return -1;
+}
+
+// No signal ends this wait. But whoever holds the lock is at work, and until that is done the time stands still; it
+// goes on by these steps only while the holder itself waits.
+int lock(pthread_mutex_t* it, Nanoseconds until) {
+  constexpr Nanoseconds kStep = kSecond / 10'000;
+  for (;;) {
+    if (const int result = ::pthread_mutex_trylock(it); result != EBUSY) return result;
+    if (now() >= until) return ETIMEDOUT;
+    (void)sleep_until(std::min(until, now() + kStep));
+  }
 }
 
 void wrote(int file) {
@@ -356,6 +399,31 @@ int pthread_cond_timedwait(pthread_cond_t* __restrict it, pthread_mutex_t* __res
   return REAL(pthread_cond_timedwait)(it, mutex, &then);
 }
 
+// Of the memory that Fast DDS shares between programs, and of std::timed_mutex.
+int pthread_mutex_timedlock(pthread_mutex_t* __restrict it, const timespec* __restrict until) noexcept {
+  if (shared == nullptr) return REAL(pthread_mutex_timedlock)(it, until);
+  return lock(it, in_nanoseconds(*until) - wall());
+}
+
+int pthread_mutex_clocklock(pthread_mutex_t* __restrict it, clockid_t which,
+                            const timespec* __restrict until) noexcept {
+  if (shared == nullptr) return REAL(pthread_mutex_clocklock)(it, which, until);
+  return lock(it, in_nanoseconds(*until) - (which == CLOCK_REALTIME ? wall() : 0));
+}
+
+// A thread that refuses all signals, such as Python's faulthandler, still gets the one that says its moment has come.
+int pthread_sigmask(int how, const sigset_t* __restrict set, sigset_t* __restrict before) noexcept {
+  if (shared == nullptr || set == nullptr || how == SIG_UNBLOCK) return REAL(pthread_sigmask)(how, set, before);
+  sigset_t but_ours = *set;
+  ::sigdelset(&but_ours, shared->signal);
+  return REAL(pthread_sigmask)(how, &but_ours, before);
+}
+
+int sigprocmask(int how, const sigset_t* __restrict set, sigset_t* __restrict before) noexcept {
+  errno = ::pthread_sigmask(how, set, before);
+  return errno == 0 ? 0 : -1;
+}
+
 // ---------------------------------------------------------------- new programs. The one that starts them goes on when
 // they are in the list: so there is no moment in which all seem to sleep because a new one is not known yet
 
@@ -391,7 +459,7 @@ int posix_spawn(pid_t* __restrict child, const char* __restrict path, const posi
                 char* const* __restrict environment) {
   pid_t found = 0;
   const int result = REAL(posix_spawn)(&found, path, actions, attributes, words, environment);
-  if (result == 0 && shared != nullptr) add_process(found);
+  if (result == 0 && shared != nullptr) add_child(found);
   if (child != nullptr) *child = found;
   return result;
 }
@@ -401,7 +469,7 @@ int posix_spawnp(pid_t* __restrict child, const char* __restrict path, const pos
                  char* const* __restrict environment) {
   pid_t found = 0;
   const int result = REAL(posix_spawnp)(&found, path, actions, attributes, words, environment);
-  if (result == 0 && shared != nullptr) add_process(found);
+  if (result == 0 && shared != nullptr) add_child(found);
   if (child != nullptr) *child = found;
   return result;
 }
