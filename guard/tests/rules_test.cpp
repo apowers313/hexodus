@@ -691,7 +691,8 @@ TEST_CASE("two missing plans in a row hold a walk up, and that is counted") {
   Walking world;
   world.walk(1);
   world.motion_makes = [&, n = 0](const json& round) mutable -> json {
-    return ++n == 10 || n == 11 || n == 30 || n == 31 || n == 40 ? json(nullptr) : world.make_plan(round);
+    ++n;
+    return n == 10 || n == 11 || n == 30 || n == 31 || n == 40 ? json(nullptr) : world.make_plan(round);
   };
   world.wish_for(world.page, 2, {{"velocity", {0.1, 0.0, 0.0}}});
   CHECK(world.status() == "moving");
