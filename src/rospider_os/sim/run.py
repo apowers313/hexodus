@@ -39,16 +39,11 @@ LIE_DOWN = 20.0  # seconds that the guard may take to lie down and end
 GAIT = "own"  # the name that a gait given with --gait gets in the settings
 ROOM = 1 << 20  # bytes: what the folder of the sockets may come to need
 ALIVE = "alive"  # a file in the folder of the sockets, locked as long as its simulator runs
-NOT_COUNTED = "A failure on a computer so late does not count: repeat the test."
 ZEROS = (0.004, -0.007, 0.002, 0.009, -0.003)  # radians: no two servos are mounted alike
 
 
 class SimulationFailed(Exception):
     """The guard did something it must never do, or a program could not run."""
-
-
-class ComputerTooLate(SimulationFailed):
-    """The run failed, and this computer was late by more than a round. That may be why: repeat it (section 17)."""
 
 
 class Program:
@@ -131,23 +126,6 @@ class Program:
                 process.wait(seconds)
         process.kill()
         process.wait()
-
-
-class Queue:
-    """How long processes or threads had something to do and this computer no processor for them."""
-
-    def __init__(self) -> None:
-        self._before: dict[int, float] = {}
-
-    def longest(self, numbers: list[int | None]) -> float:
-        """Seconds since the last call, for the one that waited longest. One that is new counts from now on."""
-        now: dict[int, float] = {}
-        for number in filter(None, numbers):
-            with contextlib.suppress(OSError, IndexError):  # it has ended; or a kernel that does not tell
-                text = Path(f"/proc/{number}/schedstat").read_text(encoding="ascii")
-                now[number] = int(text.split()[1]) / 1e9
-        before, self._before = self._before, now
-        return max((seconds - before[number] for number, seconds in now.items() if number in before), default=0.0)
 
 
 class Witness(threading.Thread):
@@ -296,7 +274,6 @@ class Simulation:
             for name, command in self._commands(guard, physics).items()
             if programs is None or name in programs
         }
-        self._queue = Queue()
         self._supervisor = threading.Thread(target=self._supervise, name="supervisor", daemon=True)
 
     # ---------------------------------------------------------------- before the start
@@ -449,9 +426,6 @@ class Simulation:
                 return
             for program in self.programs.values():
                 program.look()
-            waited = self._queue.longest([self.hardware.thread, *(program.pid for program in self.programs.values())])
-            with self.hardware.lock:
-                self.hardware.late = max(self.hardware.late, waited)
 
     def wait(self, seconds: float = 60.0) -> None:
         """Until the guard knows its robot and the web program listens. Raises SimulationFailed."""
@@ -497,22 +471,12 @@ class Simulation:
             names = ", ".join(p.name for p in troubled)
             found.append(f"Ended by a mistake of its own: {names}\n{self.last_words(troubled)}")
         if len(found) == 1:
-            self._tidy()  # also when this computer was late: all has held in spite of it
-        elif self._excused(troubled):
-            raise ComputerTooLate("\n".join([self._lateness(), NOT_COUNTED, *found]))
+            self._tidy()
         else:
-            raise SimulationFailed("\n".join(found))
-
-    @property
-    def too_late(self) -> bool:
-        return self.hardware.late > self.robot.round_seconds
-
-    def _excused(self, troubled: list[Program]) -> bool:
-        """Whether a failure of this run may come from the delay alone. Not when a program ended by its own mistake, nor
-        when a target broke a limit whenever it arrived."""
-        return self.too_late and not troubled and not any(v.certain for v in self.judge.violations)
+            raise SimulationFailed("\n".join([*found, self._lateness()]))
 
     def _lateness(self) -> str:
+        """For a person who tries something in real time. In a test no computer is late: it runs in simulated time."""
         rounds = self.witness.state.get("counters", {}).get("longest_round_us", 0) / 1000
         return (
             f"This computer was late by up to {self.hardware.late * 1000:.0f} ms; longest round of the guard: "
@@ -569,13 +533,9 @@ class Simulation:
             self.close()
 
     def _explain(self, problem: BaseException) -> None:
-        """Ends the run and adds what it knows. Raises ComputerTooLate when the problem proves nothing."""
-        excused = self._excused([p for p in self.programs.values() if p.in_trouble])
+        """Ends the run and adds what it knows."""
         self.abandon()
-        excused = excused and self._excused([])  # the judge has judged the end, too
         problem.add_note(f"Logs of the simulated robot: {self.logs}")
         problem.add_note(self._lateness())
         for violation in self.judge.violations:
             problem.add_note(f"The guard broke a rule: {violation.text}")
-        if excused and not isinstance(problem, (KeyboardInterrupt, SystemExit)):
-            raise ComputerTooLate(f"{self._lateness()}\n{NOT_COUNTED}") from problem

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Generator, Iterator
 from itertools import count
 from pathlib import Path
 from typing import Any, Self
@@ -17,21 +17,13 @@ import numpy as np
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
-from hexodus.wire import clock
 from hexodus.wire.lines import BlockingLines
-from patience import HANG
+from patience import HANG, ROUND, pause, until
 from rospider_os.sim import Simulation
 
 WALK = {"velocity": [0.1, 0.0, 0.0]}
 MOVED = 0.012  # radians, almost 3 counts: what a joint may turn and still counts as at rest (Q6)
 COMMANDS = {"take", "arm", "stand", "wish", "keep", "lie_down", "clear_stop", "motors_off", "allow_assistant"}
-
-
-def until(true: Callable[[], object], what: Callable[[], object] = str) -> None:
-    end = clock.now() + HANG
-    while not true():
-        assert clock.now() < end, f"it did not happen: {what()}"
-        time.sleep(0.005)
 
 
 def by_hand(robot: Simulation, pose: dict[str, float]) -> None:
@@ -146,7 +138,7 @@ class Talk:
     def walk(self, seconds: float = 1.0) -> None:
         self.wish = WALK
         self.becomes(status="moving")
-        time.sleep(seconds)
+        pause(self, seconds)
 
     def lie_down(self) -> None:
         self.do("lie_down")
@@ -188,6 +180,7 @@ class Live(Talk):
                 proxy=None,
                 ping_interval=None,
                 close_timeout=1,
+                open_timeout=HANG,
             )
         )
         self._socket.send(json.dumps({"t": "hello", "v": 1, "rate": 30} | ({"name": name} if key else {})))
@@ -240,9 +233,6 @@ class Ros(Talk):
 # ---------------------------------------------------------------- the joints
 
 
-ROUND = 1 / 30
-
-
 class Joints(threading.Thread):
     """Looks every few milliseconds at where the simulated joints really are.
 
@@ -252,8 +242,9 @@ class Joints(threading.Thread):
     def __init__(self, robot: Simulation) -> None:
         super().__init__(daemon=True)
         self._servos, self._lock, self._witness = robot.hardware.body.servos, robot.hardware.lock, robot.witness
+        self._body = robot.hardware.body
         self._place = self.angles()
-        self.moved = clock.now()  # when a joint moved last, or a look earlier: the last time that is certain
+        self.moved = self.body_time()  # when a joint moved last, or a look earlier: the last time that is certain
         self.moved_in = 0  # the same as a round of the guard
         self._first: dict[str, int] = {}
         self._end = threading.Event()
@@ -263,13 +254,18 @@ class Joints(threading.Thread):
         with self._lock:
             return np.array(self._servos.angle)
 
+    def body_time(self) -> float:
+        """In seconds. It goes on while nobody counts rounds."""
+        with self._lock:
+            return self._body.now
+
     def round(self) -> int:
         return self._witness.state.get("round", 0)
 
     def run(self) -> None:
-        before = clock.now(), self.round()
+        before = self.body_time(), self.round()
         while not self._end.wait(0.004):
-            now, place = (clock.now(), self.round()), self.angles()
+            now, place = (self.body_time(), self.round()), self.angles()
             if np.abs(place - self._place).max() > MOVED:
                 (self.moved, self.moved_in), self._place = before, place
             before = now
@@ -290,14 +286,14 @@ class Joints(threading.Thread):
         return max(0, self.moved_in - since) * ROUND
 
     def rest_without_guard(self, since: float, still: float = 0.4) -> float:
-        """The same in seconds of the clock, while nobody counts rounds."""
-        until(lambda: clock.now() - max(self.moved, since) > still)
+        """The same in seconds of the body, while nobody counts rounds."""
+        until(lambda: self.body_time() - max(self.moved, since) > still)
         return max(0.0, self.moved - since)
 
     def stay(self, seconds: float) -> None:
         """Nothing moves for so long."""
         before = self.angles()
-        time.sleep(seconds)
+        pause(self._witness, seconds)
         assert np.abs(self.angles() - before).max() <= MOVED, "it moved"
 
     def close(self) -> None:
@@ -384,44 +380,6 @@ def walker(robot: Simulation) -> Generator[subprocess.Popen[str]]:
 
 # ---------------------------------------------------------------- the wall clock
 
-SHIFT = """
-#define _GNU_SOURCE
-#include <dlfcn.h>
-#include <fcntl.h>
-#include <stdlib.h>
-#include <sys/mman.h>
-#include <sys/time.h>
-#include <time.h>
-static volatile long long* shift;
-__attribute__((constructor)) static void begin(void) {
-  int file = open(getenv("HEXODUS_TEST_SHIFT"), O_RDONLY | O_CLOEXEC);
-  void* place = mmap(0, 8, PROT_READ, MAP_SHARED, file, 0);
-  if (file < 0 || place == MAP_FAILED) abort();
-  shift = place;
-}
-int clock_gettime(clockid_t which, struct timespec* time) {
-  static int (*real)(clockid_t, struct timespec*);
-  if (!real) real = (int (*)(clockid_t, struct timespec*))dlsym(RTLD_NEXT, "clock_gettime");
-  int result = real(which, time);
-  if (!result && shift && (which == CLOCK_REALTIME || which == CLOCK_REALTIME_COARSE)) time->tv_sec += *shift;
-  return result;
-}
-int gettimeofday(struct timeval* restrict when, void* restrict zone) {
-  (void)zone;
-  struct timespec now;
-  if (clock_gettime(CLOCK_REALTIME, &now)) return -1;
-  when->tv_sec = now.tv_sec;
-  when->tv_usec = now.tv_nsec / 1000;
-  return 0;
-}
-time_t time(time_t* where) {
-  struct timespec now;
-  clock_gettime(CLOCK_REALTIME, &now);
-  if (where) *where = now.tv_sec;
-  return now.tv_sec;
-}
-"""
-
 
 class WallClock:
     """The wall clock that the robot's programs see. The computer's own is left alone."""
@@ -430,10 +388,7 @@ class WallClock:
         """Before the start of the robot."""
         self._file = folder / "shift"
         self._file.write_bytes(bytes(8))
-        library, source = folder / "shift.so", folder / "shift.c"
-        source.write_text(SHIFT)
-        subprocess.run(["cc", "-shared", "-fPIC", "-O1", "-o", library, source, "-ldl"], check=True)
-        robot.env |= {"LD_PRELOAD": str(library), "HEXODUS_TEST_SHIFT": str(self._file)}
+        robot.env["SIMULATED_TIME_SHIFT"] = str(self._file)
 
     def jump(self, years: float) -> None:
         """So far from the right time, at once."""

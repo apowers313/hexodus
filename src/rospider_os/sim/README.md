@@ -63,13 +63,9 @@ A packet is judged when it arrives, even if the board is dead, resets, or loses 
 The block also fails when a program ended by a mistake and has not run for 5 s since, unless the test ended it with
 `robot.programs[NAME].end(0)`.
 
-**A run that fails while this computer was late by more than one round proves nothing** and raises `ComputerTooLate`.
-Two failures count all the same, because no delay explains them: a target that breaks a limit in itself (its angle, that of
-two joints together, the way or the time from the target before), and a program that ended by a mistake.
-A run in which all has held in spite of that counts. `tests/late.py` repeats a test that failed so, three runs in
-all; one that was too late every time is skipped as NOT CHECKED, and the end of the output names it. A reading that comes
-2.3 ms late already counts as a silent servo, so arming can be refused on a computer that is less late than that. A test
-that holds `robot.hardware.lock` for long makes the computer late.
+**No failure is excused.** Tests run in simulated time ([how](../../../tests/simulated_time/README.md)), where no computer is
+late. Somebody who starts the simulator by hand has real time: then a reading that comes 2.3 ms late already counts as a
+silent servo. So the text of a failure also says how late the computer was.
 
 ## The parts
 

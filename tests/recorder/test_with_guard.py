@@ -1,7 +1,6 @@
 """The recorder beside the real guard and the real lidar program, on the simulated robot."""
 
 import json
-import time
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +8,7 @@ import pytest
 from mcap.reader import make_reader
 
 from hexodus.wire.lines import BlockingLines
-from patience import until
+from patience import HANG, pause, until
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.sim.lidar import NEAREST
@@ -31,12 +30,13 @@ def arm(robot: Simulation) -> BlockingLines:
 
     def ask(t: str, **more: Any) -> dict[str, Any]:
         lines.send(json.dumps({"t": t, "v": 1, "id": 1, "seen": robot.witness.state["round"]} | more).encode() + b"\n")
-        while True:
-            for line in lines.wait(0.1):
+        while heard := lines.wait(HANG):
+            for line in heard:
                 answer = json.loads(line)
                 if answer["t"] == "result":
                     assert answer["ok"], answer
                     return answer
+        raise AssertionError("the guard says nothing")
 
     lines.send(b'{"t":"hello","v":1,"name":"test","state":false}\n')
     ask("arm", lease=ask("take")["lease"])
@@ -56,7 +56,7 @@ def test_a_fault_of_the_real_guard_and_a_killed_recorder() -> None:
     with Simulation(programs={"guard", "motion", "lidar", "recorder"}) as robot:
         folder = robot.folder / "var/recordings"
         until(lambda: any(folder.glob("*.mcap")) or robot.programs["recorder"].pid)
-        time.sleep(2)
+        pause(robot.witness, 2)
         lines = arm(robot)
         until(lambda: robot.witness.state["force"] == "holding")
         begun = robot.witness.state["round"]
@@ -67,7 +67,7 @@ def test_a_fault_of_the_real_guard_and_a_killed_recorder() -> None:
         until(lambda: any((folder / "faults").iterdir()))
         lines.close()
         [fault] = (folder / "faults").iterdir()
-        time.sleep(1)
+        pause(robot.witness, 1)
 
         before = robot.programs["recorder"].starts
         robot.kill("recorder")  # in the middle of a file

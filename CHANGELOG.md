@@ -19,6 +19,8 @@ The first release, 0.1.0.
 - Signing out on a card that takes no more writes says so: `POST logout` answers `no_space`, with what to do, and the website shows it.
 - **Settings**, **System** says who signed or made the operating system.
 - The end of a video could wait forever when a picture had taken the camera program too long.
+- When the web program itself had been held up for two seconds, it took the safety program for silent: control was lost, and a Stop was answered with an error. It now looks for what came meanwhile.
+- A text for the display could be replaced for three seconds by the robot's address, when that was on its way just then.
 - In the setup file `page_password` is now `sign_in_password`, and `page = false` is `web_server = false`. The page is always there, locked until it has a password. The old names still work. The display and `result.txt` name the reason of a mistake, and a Wi-Fi that failed.
 - Walking, an arm with gripper, and own gaits. Without other orders the arm is folded, with the camera level ahead. The gripper moves only by an order for the gripper: when a thing slips out, the jaws stay where they are.
 - The gripper opens to 41 degrees at most, "100% open". Beyond 48 degrees the gears of its two fingers can part. One that is found farther open can always be closed.

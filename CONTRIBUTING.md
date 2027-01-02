@@ -33,14 +33,18 @@ tools/dev COMMAND          # runs a command with these tools
 
 A test runs on a laptop, on a small computer of GitHub and beside other work. None may fail because the computer is slow.
 
-- **No upper limit on seconds that went by**, no factor for slow computers, no second try as a cure. `tests/test_steady.py` refuses the commonest form. A lower limit is fine: "not before 0.5 s" holds everywhere.
+- **No upper limit on seconds that went by**, no factor for slow computers, no second try as a cure. A lower limit is fine: "not before 0.5 s" holds everywhere.
 - **Cost is work, compared inside one run.** Count lines, messages, wake-ups or bytes, early and late or at two sizes: `test_a_plan_costs_the_same_however_long_the_robot_walks`. "Nothing is done" is proved by counting, too.
 - **Behavior is what happened**, and in which order: which of two outcomes came, which reason was given, what was still open. Where the code takes a clock, turn it yourself.
-- **Wait for a condition**, with `until` of `client/tests/patience.py` or `wait_until` in the tests of ROS. Their limit of a minute only ends a hang.
+- **Wait for a condition**, never for a number of seconds, with `until` (or `happens` beside asyncio) of `client/tests/patience.py`. To let a robot do something for a while, `pause` counts rounds of the guard.
+- **To show that something does not happen**, let something happen that comes later in the same order, and see that the first did not.
+- **One limit ends a hang**: `HANG` in the same file, 15 minutes for one wait, which judges nothing. No wait, process, request or socket has a limit of its own. Libraries hide some: give `httpx` and a WebSocket `HANG`, too.
 - **Compare a rate with what was offered meanwhile**, and a delay with the rounds of the guard. On a computer that is late, these are late too.
 - **A time that the robot must keep is measured on the robot**: `tests/board/check.py` and `tests/robot/key_to_servo.py`. Move it there and say so in [section 19](ARCHITECTURE.md#19-scenarios-and-result), so that the promise is not lost.
 
-The simulator measures how late the computer was, its own work as well as the time in which a program of the robot waited for a processor. A run that failed then is repeated, and counts as not checked when it was late three times; the last lines of the output say how many failures were excused and name them. A run that passed counts, late or not. A target that breaks a limit in itself, and a program that ended by a mistake, are never excused.
+`tests/test_steady.py` refuses fixed sleeps, limits, deadlines and compared seconds in tests and their helpers, also in the programs that they hold as text. No comment switches it off. What may stay, as a stand-in that plays something slow, is a line with its reason in that file's `EXCEPTIONS`.
+
+**The tests in Python run in simulated time** ([how](tests/simulated_time/README.md)): the clock stands still while any program works, and jumps ahead when all wait. So the real safety program is held to its deadlines in full, on any computer, and no failure is excused or repeated. The rules above still hold for tests in a browser, in C++ and in the ROS sandbox, which live in real time, and they keep the others readable.
 
 **Library, assistant and ROS are tested with the safety program itself**: `SimulatedRobot` in `client/tests/simulated.py` runs it without physics. For a message that a real robot never sends, write a `Script` (`client/tests/script.py`). Three imitations are left, each for the tests of one program alone: the page's, `Guard` in `tests/web/fakes.py` and `Guard` in `tests/motion/test_program.py`. What a safety program does is never proved with them: `tests/web/test_with_guard.py` and the tests in `tests/system` run the real one.
 

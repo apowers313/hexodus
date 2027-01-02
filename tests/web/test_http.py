@@ -5,6 +5,7 @@ import hashlib
 import json
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -20,7 +21,7 @@ from hexodus.wire.messages.sensors import SensorItem
 from patience import HANG
 from rospider_os import paths, settings
 from rospider_os.messages import HTTP, http
-from rospider_os.web import __main__, access, openapi
+from rospider_os.web import __main__, access, openapi, sensors
 from rospider_os.web.__main__ import show_address, spare_the_battery
 from rospider_os.web.app import Web, create_app
 from rospider_os.web.guard import STOP_EVERY
@@ -153,10 +154,11 @@ async def test_a_text_on_the_display_stays_for_its_time(robot: Robot, monkeypatc
     shown = lambda: [m["text"] for m in robot.guard.of("show")]  # noqa: E731
     await until(lambda: len(shown()) > 1)
     program = robot.client(KEY)
-    assert (await program.post("display", json={"text": "Hello", "seconds": 0.5})).status_code == 204
-    await asyncio.sleep(0.3)
-    assert shown()[-3:] == ["Hello"] * 3, "name and address wait, and a guard that restarted gets the text again"
-    await until(lambda: shown()[-1] != "Hello")
+    assert (await program.post("display", json={"text": "Hello", "seconds": 60})).status_code == 204
+    await until(lambda: shown()[-3:] == ["Hello"] * 3)  # name and address wait, and a guard that restarted hears it
+    with monkeypatch.context() as later:
+        later.setattr(__main__, "clock", SimpleNamespace(now=lambda: clock.now() + 60))
+        await until(lambda: shown()[-1] != "Hello")
     assert (await program.post("display", json={"text": "Again", "seconds": 60})).status_code == 204
     assert (await program.post("display", json={"text": ""})).status_code == 204
     await until(lambda: shown()[-1] not in ("Again", ""))
@@ -168,6 +170,25 @@ async def test_a_text_on_the_display_stays_for_its_time(robot: Robot, monkeypatc
     before = len(shown())
     await until(lambda: len(shown()) > before + 2)
     assert "Lost" not in shown(), "a text that was refused does not hide name and address"
+    task.cancel()
+
+
+async def test_a_text_is_not_hidden_by_an_address_that_was_on_its_way(
+    robot: Robot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    show, program = robot.web.shared.show, robot.client(KEY)
+
+    async def slowly(text: str) -> None:
+        if text != "Hello" and not [m for m in robot.guard.of("show") if m["text"] == "Hello"]:
+            assert (await program.post("display", json={"text": "Hello", "seconds": 60})).status_code == 204
+        await show(text)
+
+    monkeypatch.setattr(robot.web.shared, "show", slowly)
+    monkeypatch.setattr(__main__, "DISPLAY_SECONDS", HANG)
+    task = asyncio.create_task(show_address(robot.web))
+    await until(lambda: len(robot.guard.of("show")) == 3)
+    texts = [m["text"] for m in robot.guard.of("show")]
+    assert texts[0] == texts[2] == "Hello" != texts[1]
     task.cancel()
 
 
@@ -267,7 +288,7 @@ async def test_stops_that_come_together_are_joined(robot: Robot) -> None:
     page, program = await robot.page(), robot.client(KEY)
     begun = clock.now()
     flood = [asyncio.create_task(program.post("stop")) for _ in range(100)]
-    await asyncio.sleep(0.01)
+    await until(lambda: robot.guard.of("stop"))
     assert (await page.post("stop", json={"reason": "page_stop"})).status_code == 204
     assert {(await one).status_code for one in flood} == {204}
     most = 2 + (clock.now() - begun) / STOP_EVERY
@@ -275,7 +296,10 @@ async def test_stops_that_come_together_are_joined(robot: Robot) -> None:
     assert kinds.count("page") == 1 and kinds.count("program") <= min(most, 50)
 
 
-async def test_a_program_gets_no_more_pictures_at_once_than_it_may(robot: Robot) -> None:
+async def test_a_program_gets_no_more_pictures_at_once_than_it_may(
+    robot: Robot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sensors, "FIRST_WAIT_MS", 10_000)
     page, program = await robot.page(), robot.client(KEY)  # the camera has nothing yet, so every request waits
     asked = [asyncio.create_task(program.get("sensors/camera/color")) for _ in range(20)]
     await until(lambda: sum(one.done() for one in asked) == 16)
@@ -610,11 +634,13 @@ async def test_a_flood_of_sign_ins_does_not_delay_stop(robot: Robot, monkeypatch
 
 async def test_a_flat_battery_is_seen_by_the_shared_connection(robot: Robot) -> None:
     task = asyncio.create_task(spare_the_battery(robot.web))
-    await asyncio.sleep(0.1)
+    here = robot.guard.round
+    await until(lambda: robot.web.shared.round > here + 2)
     assert not robot.updates.got
     robot.guard.fields = {"warnings": [{"code": "battery_flat"}]}
     await until(lambda: robot.updates.got)
-    await asyncio.sleep(0.2)
+    here = robot.guard.round
+    await until(lambda: robot.web.shared.round > here + 5)
     assert robot.updates.got == [{"t": "power_off"}]
     task.cancel()
 

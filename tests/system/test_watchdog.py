@@ -5,7 +5,6 @@ import signal
 import socket
 import subprocess
 import sys
-import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -27,9 +26,10 @@ from rospider_os.motion import legged
 
 class Body(legged.Body):
     def plan(self, now, wish, end_by):
-        pathlib.Path(__file__).with_name("hangs").touch()
-        while True:
-            time.sleep(0.01)
+        for name in ("hangs", "still hangs"):
+            pathlib.Path(__file__).with_name(name).touch()
+            time.sleep(2.5)  # longer than it may be silent
+        time.sleep(1e6)
 """
 
 
@@ -83,7 +83,7 @@ def test_a_gait_that_hangs_is_heard_no_more(folders: Path, listener: socket.sock
                     systemd.recv(100)
                 except BlockingIOError:
                     break
-            time.sleep(2.5)
+            until((gait / "still hangs").exists)
             with pytest.raises(BlockingIOError):
                 systemd.recv(100)
             guard.close()

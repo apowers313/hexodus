@@ -6,6 +6,7 @@ computer asks for an address and tries every door. Prints one JSON object with w
 
 import json
 import os
+import select
 import socket
 import struct
 import subprocess
@@ -14,10 +15,10 @@ import threading
 from pathlib import Path
 
 sys.path.insert(0, "/src/host")
+sys.path.insert(0, "/src/client/tests")
+from patience import HANG
 from rospider_host import network
 from rospider_host.setup import PAGE_RULES
-
-HANG = 30
 
 
 def sh(command: str, give: str = "", keep: tuple[int, ...] = ()) -> str:
@@ -31,7 +32,7 @@ def dhcp(sock: socket.socket, mac: bytes, kind: int, more: bytes = b"") -> tuple
     """Sends DISCOVER (1) or REQUEST (3) until something answers."""
     head = struct.pack("!BBBBIHH", 1, 1, 6, 0, 1234, 0, 0x8000) + bytes(16) + mac + bytes(202)
     options = bytes([99, 130, 83, 99, 53, 1, kind, 55, 5, 1, 3, 6, 42, 15]) + more + b"\xff"
-    for _ in range(HANG):
+    while True:  # as every computer does, once a second
         sock.sendto(head + options, ("255.255.255.255", 67))
         try:
             data = sock.recv(2000)
@@ -41,7 +42,6 @@ def dhcp(sock: socket.socket, mac: bytes, kind: int, more: bytes = b"") -> tuple
         while rest and rest[0] != 255:
             found[rest[0]], rest = rest[2 : 2 + rest[1]], rest[2 + rest[1] :]
         return socket.inet_ntoa(data[16:20]), found
-    raise SystemExit("no answer from the DHCP server")
 
 
 def serve(port: int) -> None:
@@ -56,13 +56,17 @@ def serve(port: int) -> None:
     threading.Thread(target=answer, daemon=True).start()
 
 
-def reached(port: int) -> int:
-    """Which port of the robot answered. 0: none."""
-    try:
-        with socket.create_connection(("192.168.7.1", port), timeout=1) as sock:
-            return int(sock.recv(10))
-    except OSError:
-        return 0
+def reached(port: int, open_: int) -> int:
+    """Which port of the robot answered. 0: none. `open_`: one that answers, and by then the other would have, too."""
+    with socket.socket() as sock, socket.socket() as later:
+        sock.setblocking(False)
+        sock.connect_ex(("192.168.7.1", port))
+        later.settimeout(HANG)
+        later.connect(("192.168.7.1", open_))
+        if not select.select([], [sock], [], 0)[1] or sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR):
+            return 0
+        sock.settimeout(HANG)
+        return int(sock.recv(10))
 
 
 def main() -> None:
@@ -92,18 +96,18 @@ def main() -> None:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"other")
         sock.bind(("", 68))
-        sock.settimeout(1)
+        sock.settimeout(1)  # and then asks again
         address, offer = dhcp(sock, mac, 1)
         again = b"\x32\x04" + socket.inet_aton(address) + b"\x36\x04" + offer[54]
         lease, given = dhcp(sock, mac, 3, again)
     found: dict[str, object] = {"address": lease, "kind": given[53][0], "options": sorted(given)}
-    found["open"] = {port: reached(port) for port in (22, 80, 443, 8080, 8081, 8443)}
+    found["open"] = {port: reached(port, 80) for port in (22, 80, 443, 8080, 8081, 8443)}
 
     os.setns(robot)  # type: ignore[attr-defined]
     sh("nft -f - ", give=network.NO_OWN_RULES)
     sh("nft -f - ", give=network.NO_OWN_RULES)  # also when there is nothing to take back
     os.setns(computer)  # type: ignore[attr-defined]
-    found["closed"] = {port: reached(port) for port in (22, 80, 443, 8080, 8081, 8443)}
+    found["closed"] = {port: reached(port, 22) for port in (22, 80, 443, 8080, 8081, 8443)}
     networkd.terminate()
     networkd.wait()
     print(json.dumps(found))

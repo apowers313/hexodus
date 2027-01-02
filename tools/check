@@ -11,7 +11,7 @@ python() {
   $dev ruff check
   $dev ruff format --check
   $dev pyright
-  compile build/dev # most of these tests run the guard and the camera program
+  compile build/dev # the clock of the tests, and the guard and the camera program, which most of them run
   $dev python -m pytest -rs -m "not slow"
 }
 
@@ -21,6 +21,7 @@ slow() {
 }
 
 package() { # the Python packages, as a newcomer installs them, on every Python they are for
+  compile build/dev # the clock of the tests
   tools/wheels
   $dev python tests/package.py
   compile build/dev # the tests of the assistant's tools run the safety program
@@ -36,7 +37,10 @@ power() { # cuts the power of an emulated computer at up to 48 moments. More: to
   $dev python tests/power/run.py
 }
 
-contracts() { $dev python -m pytest tests/test_messages.py tests/test_robotfile.py tests/test_settings.py tests/test_public.py; }
+contracts() {
+  compile build/dev # the clock of the tests
+  $dev python -m pytest tests/test_messages.py tests/test_robotfile.py tests/test_settings.py tests/test_public.py tests/test_steady.py
+}
 
 docs() {
   $dev python tools/check_docs.py

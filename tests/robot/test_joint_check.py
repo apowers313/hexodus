@@ -2,7 +2,6 @@
 
 import json
 import signal
-import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -10,6 +9,7 @@ from typing import Any
 import pytest
 from test_first_contact import JOINED, ROBOT, ROBOT_JSON, Person
 
+from patience import until
 from rospider_os import robotfile
 from rospider_os.sim.hardware import Hardware
 
@@ -108,7 +108,8 @@ def test_a_key_ends_it(begin: Callable[..., Person], hardware: Hardware) -> None
     person.until(LEG_BY_LEG)
     person.go()
     person.until("Left front leg moves now.")
-    time.sleep(1.5)
+    before = hardware.board.counts["moves"]
+    until(lambda: hardware.board.counts["moves"] > before + 20)
     person.type("x")
     person.until("The legs were let go.")
     with hardware.lock:

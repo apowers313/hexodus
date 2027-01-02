@@ -4,7 +4,6 @@ import asyncio
 import json
 import os
 import socket
-import threading
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -16,7 +15,7 @@ from hexodus.wire.lines import BlockingLines, Lines, LineTooLong, Rate
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.sensors import Form, Lens, Part, SensorRequest
 from hexodus.wire.sensors import SensorReader
-from patience import HANG
+from patience import HANG, happens, meanwhile
 from rospider_os.transport import LineServer, SensorServer, notify
 
 
@@ -102,9 +101,9 @@ def test_blocking_lines(tmp_path: Path) -> None:
     listener.listen()
     client = BlockingLines(path, limit=100)
     other, _ = listener.accept()
-    assert client.wait(0.01) == []
-    threading.Timer(0.05, other.sendall, [b"one\ntwo\nthr"]).start()
-    assert client.wait(HANG) == [b"one", b"two"]
+    assert client.wait(0) == []
+    with meanwhile(lambda: other.sendall(b"one\ntwo\nthr")):
+        assert client.wait(HANG) == [b"one", b"two"]
     start = time.monotonic()
     assert client.wait(0.05) == []
     assert time.monotonic() - start >= 0.05
@@ -114,7 +113,7 @@ def test_blocking_lines(tmp_path: Path) -> None:
     assert other.recv(100) == b"plan\n"
     other.sendall(b"x" * 101)
     with pytest.raises(LineTooLong):
-        client.wait(1)
+        client.wait(HANG)
     other.close()
     listener.close()
     client.close()
@@ -175,11 +174,21 @@ async def test_sensor_waits_for_a_newer_item(sensor: Sensor) -> None:
     server.publish(b"one", clock.now())
     with pytest.raises(Refusal, match="no_data"):
         await reader.ask(_want(after=1))
-    asyncio.get_running_loop().call_later(0.05, server.publish, b"two", clock.now())
-    assert (await reader.ask(_want(after=1, wait_ms=10_000))).data == [b"two"]
-    taken = clock.now() + 0.01
-    asyncio.get_running_loop().call_later(0.05, server.publish, b"three", taken + 0.001)
-    assert (await reader.ask(_want(taken_after=taken, wait_ms=10_000))).data == [b"three"]
+
+    async def answer(request: SensorRequest, *items: tuple[bytes, float]) -> list[bytes]:
+        """Each item comes while the request is waiting."""
+        asked, task = clock.now(), asyncio.create_task(reader.ask(request))
+        await happens(lambda: server.last_request > asked)
+        for item, taken in items:
+            assert not task.done()
+            server.publish(item, taken)
+            await asyncio.sleep(0)
+        return (await task).data
+
+    assert await answer(_want(after=1, wait_ms=10_000), (b"two", clock.now())) == [b"two"]
+    now = clock.now()
+    items = (b"too old", now), (b"three", now + 0.001)
+    assert await answer(_want(taken_after=now, wait_ms=10_000), *items) == [b"three"]
 
 
 async def test_sensor_forgets_numbers_of_an_earlier_start(sensor: Sensor) -> None:
@@ -208,9 +217,11 @@ async def test_sensor_errors_leave_the_connection_open(sensor: Sensor) -> None:
 
 async def test_sensor_program_ends(sensor: Sensor) -> None:
     server, _, reader = sensor
-    asyncio.get_running_loop().call_later(0.05, lambda: asyncio.ensure_future(server.close()))
+    asked, task = clock.now(), asyncio.create_task(reader.ask(_want(wait_ms=10_000)))
+    await happens(lambda: server.last_request > asked)
+    await server.close()
     with pytest.raises(ConnectionError):
-        await reader.ask(_want(wait_ms=5000))
+        await task
 
 
 SCAN = {"kind": "scan", "as": "raw", "bytes": 16, "count": 2, "first_angle": 0.0, "step": 0.1, "seconds": 0.1}
@@ -238,7 +249,7 @@ async def test_a_sensor_program_that_hangs_or_sends_nonsense_counts_as_gone(
     async def nonsense(lines: Lines) -> None:
         assert await lines.read()
         await lines.send(sent)
-        await asyncio.sleep(2 * HANG)
+        await lines.read()  # and nothing more
 
     server = LineServer(tmp_path / "lidar.sock", nonsense, 4096)
     await server.start()

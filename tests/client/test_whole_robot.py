@@ -18,9 +18,9 @@ import pytest
 from mcp_types import TextContent
 from websockets.asyncio.client import connect
 
-from hexodus import ConnectionLost, HeldByOther, OutOfLimits, Robot, Stopped
+from hexodus import ConnectionLost, HeldByOther, OutOfLimits, Robot, State, Stopped
 from mcp import Client
-from patience import HANG, until
+from patience import HANG, meanwhile, pause, until
 from rospider_os import paths, settings
 from rospider_os.mcp.tools import make_server
 from rospider_os.sim import Simulation
@@ -60,7 +60,7 @@ def sim(monkeypatch: pytest.MonkeyPatch) -> Iterator[Simulation]:
 
 def _run_example(name: str, env: dict[str, str], folder: Path) -> None:
     command = [sys.executable, str(EXAMPLES / f"{name}.py")]
-    done = subprocess.run(command, env=env, cwd=folder, capture_output=True, text=True, timeout=2 * HANG, check=False)
+    done = subprocess.run(command, env=env, cwd=folder, capture_output=True, text=True, timeout=HANG, check=False)
     assert done.returncode == 0, done.stderr
 
 
@@ -113,7 +113,7 @@ def test_example_from_another_computer(https: dict[str, str], tmp_path: Path, na
 def test_a_program_records_a_video(sim: Simulation, tmp_path: Path) -> None:
     with Robot() as robot:
         begun, name = time.monotonic(), robot.record_video(seconds=20)
-        time.sleep(3)
+        pause(sim.witness, 3)
         robot.end_video()
         [video] = robot.media()
         assert (video.name, video.kind) == (name, "video")
@@ -162,11 +162,14 @@ def test_a_program_drives(sim: Simulation) -> None:
         assert robot.lidar.scan().ranges.size
         with Robot() as second, pytest.raises(HeldByOther):
             second.control("another")
-        stopping = threading.Timer(0.5, lambda: robot.stop("enough"))
-        stopping.start()
-        with pytest.raises(Stopped) as stopped:
+
+        def soon() -> None:
+            until(lambda: sim.witness.state["status"] == "moving")
+            pause(sim.witness, 0.5)
+            robot.stop("enough")
+
+        with meanwhile(soon), pytest.raises(Stopped) as stopped:
             c.walk(forward=0.1, seconds=10)
-        stopping.join()  # its answer may come after the walk has ended
         assert stopped.value.reason == "enough"
     with Robot() as robot, pytest.raises(Stopped):
         robot.control("again")
@@ -176,31 +179,35 @@ def test_one_program_right_after_another(sim: Simulation) -> None:
     """After a walk the limb may fall for a while when the servos let go. The simulated board fails the run when the
     next program's arming pulls it back."""
     with Robot() as robot:
-        for pause in (0.12, 0.2, 0.0):  # seconds, as the start of a program takes
+        for seconds in (0.12, 0.2, 0.0):  # as the start of a program takes
             with robot.control("walk") as c:
                 c.arm()
                 c.stand()
                 c.walk(forward=0.1, seconds=5)
                 c.lie_down()
-            time.sleep(pause)
+            pause(sim.witness, seconds)
 
 
 def test_a_guard_that_dies(sim: Simulation) -> None:
     with Robot() as robot, robot.control("dies") as c:
         c.arm()
         sim.kill("guard")
-        time.sleep(1)
-        with pytest.raises(ConnectionLost):
-            c.drive()
-    with Robot() as robot:
-        assert robot.state().holder is None
+        with pytest.raises(ConnectionLost):  # the next order after it was noticed
+            until(c.drive)
+
+    def after() -> State | None:
+        with contextlib.suppress(ConnectionLost), Robot() as robot:  # until the guard has started again
+            return robot.state()
+        return None
+
+    assert until(after).holder is None
 
 
 @contextlib.asynccontextmanager
 async def page_that_allows(sim: Simulation) -> AsyncGenerator[None]:
     """A signed-in page of the owner, who says yes to the assistant."""
     own = {"Origin": sim.address}
-    async with httpx.AsyncClient(base_url=sim.address, headers=own) as http:
+    async with httpx.AsyncClient(base_url=sim.address, headers=own, timeout=HANG) as http:
         answer = await http.post("/api/v1/login", json={"password": sim.password, "name": "Laptop"})
         answer.raise_for_status()
         own["Cookie"] = "; ".join(f"{name}={value}" for name, value in http.cookies.items())
@@ -225,7 +232,12 @@ async def page_that_allows(sim: Simulation) -> AsyncGenerator[None]:
                 yes = {"t": "allow_assistant", "v": 1, "id": 2, "seen": seen, "client": message["client"]}
                 await page.send(json.dumps(yes))
 
-    async with connect(sim.address.replace("http", "ws") + "/api/v1/live", additional_headers=own) as page:
+    async with connect(
+        sim.address.replace("http", "ws") + "/api/v1/live",
+        additional_headers=own,
+        open_timeout=HANG,
+        ping_interval=None,
+    ) as page:
         await page.send('{"t":"hello","v":1}')
         tasks = [asyncio.create_task(answer_it()), asyncio.create_task(stay())]
         await asyncio.wait_for(noticed.wait(), HANG)

@@ -13,6 +13,7 @@ from tests.system.driving import Live, by_hand, until
 
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages.guard import WebHello
+from patience import HANG
 from rospider_os import settings
 from rospider_os.selfcheck import Check
 from rospider_os.selfcheck import check as check_module
@@ -283,7 +284,9 @@ def test_the_whole_check_sets_knees_right_by_itself(tmp_path: Path) -> None:
 def test_programs_and_assistants_cannot_start_it() -> None:
     with Simulation(physics=False) as robot:
         for key in (robot.key, robot.assistant_key):
-            answer = httpx.post(f"{robot.address}/api/v1/self-check", headers={"Authorization": f"Bearer {key}"})
+            answer = httpx.post(
+                f"{robot.address}/api/v1/self-check", headers={"Authorization": f"Bearer {key}"}, timeout=HANG
+            )
             assert answer.status_code in (401, 403)
 
 

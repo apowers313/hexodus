@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+import itertools
 import json
 import os
 import signal
@@ -24,7 +25,7 @@ from hexodus.wire.lines import Lines
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.sensors import SensorRequest
 from hexodus.wire.sensors import SensorReader
-from patience import HANG, happens
+from patience import HANG, happens, until
 from rospider_os.compute import FEATURE
 from rospider_os.paths import TREE, guard_program
 
@@ -52,22 +53,21 @@ class Camera:
         self.socket.unlink(missing_ok=True)
         with self.log.open("a") as log:
             self.process = subprocess.Popen(self.command, stderr=log, env=self.environment)
-        end = time.monotonic() + HANG
-        while not self.socket.exists():
-            assert time.monotonic() < end, self.log.read_text()
-            time.sleep(0.01)
+        until(self.socket.exists, self.log.read_text)
 
     def end(self) -> int:
         self.process.send_signal(signal.SIGTERM)
         return self.process.wait(HANG)
 
     async def reader(self) -> SensorReader:
-        while True:
+        async def connected() -> SensorReader | None:
             try:
                 return await SensorReader.connect(self.socket)
             except ConnectionRefusedError:  # the file is there a moment before anybody listens
                 assert self.process.poll() is None, self.log.read_text()
-                await asyncio.sleep(0.01)
+                return None
+
+        return await happens(connected)
 
 
 type Start = Callable[..., Camera]
@@ -199,15 +199,20 @@ async def test_a_reader_that_stops_reading_delays_nobody(start: Start, recording
     camera = start("recorded", "--path", str(recording))
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stuck:
         stuck.connect(str(camera.socket))
-        stuck.settimeout(0.5)
-        # Asks again and again and never reads an answer, until its requests are no longer taken.
-        with pytest.raises(TimeoutError):
-            stuck.sendall(ask({"color": "raw", "depth": "raw"}).to_line() * 20000)
+        stuck.setblocking(False)
         reader = await camera.reader()
-        after = 0
-        for _ in range(10):
-            answer = await asyncio.wait_for(reader.ask(ask({"gray": "raw"}, after=after)), HANG)
-            after = answer.item.number
+        # Asks again and again and never reads an answer, until its requests are no longer taken. Then the other one
+        # gets ten pictures, and there is still no room for a request.
+        requests, rest = ask({"color": "raw", "depth": "raw"}).to_line() * 100, b""
+        after = pictures = 0
+        while pictures < 10:
+            try:
+                rest = rest or requests
+                rest = rest[stuck.send(rest) :]
+                pictures = 0
+            except BlockingIOError:
+                answer = await asyncio.wait_for(reader.ask(ask({"gray": "raw"}, after=after)), HANG)
+                after, pictures = answer.item.number, pictures + 1
         await reader.close()
 
 
@@ -237,9 +242,18 @@ async def test_a_17th_connection_is_refused(start: Start, recording: Path) -> No
     assert json.loads(await extra.read() or b"")["error"] == "busy"
     assert await extra.read() is None
     await many.pop().close()
-    await asyncio.sleep(0.1)
-    reader = await camera.reader()
-    assert (await reader.ask(ask({"gray": "raw"}))).data
+
+    async def room() -> SensorReader | None:
+        reader = await camera.reader()
+        try:
+            assert (await reader.ask(ask({"gray": "raw"}))).data
+            return reader
+        except Refusal as refusal:  # the program has not seen yet that one has gone
+            assert refusal.code == "busy"
+            await reader.close()
+            return None
+
+    reader = await happens(room)
     for lines in (*many, extra):
         await lines.close()
     await reader.close()
@@ -290,13 +304,29 @@ async def test_a_library_folder_that_may_not_be_read(start: Start, tmp_path: Pat
 
 async def _soon(reader: SensorReader, request: SensorRequest) -> bytes:
     """The first part of an answer, once the camera is there."""
-    async with asyncio.timeout(HANG):
-        while True:
-            try:
-                return (await reader.ask(request)).data[0]
-            except Refusal as refusal:
-                assert refusal.code == "sensor_missing"
-                await asyncio.sleep(0.05)
+
+    async def answered() -> bytes | None:
+        try:
+            return (await reader.ask(request)).data[0]
+        except Refusal as refusal:
+            assert refusal.code == "sensor_missing"
+            return None
+
+    return await happens(answered)
+
+
+async def _gone(reader: SensorReader) -> None:
+    """Returns when the camera is missing. Before that the last pictures come, and then none for a while."""
+
+    async def missing() -> bool:
+        try:
+            await reader.ask(ask({"gray": "raw"}, taken_after=clock.now()))
+        except Refusal as refusal:
+            assert refusal.code in ("no_data", "sensor_missing")
+            return refusal.code == "sensor_missing"
+        return False
+
+    await happens(missing)
 
 
 async def test_the_adapter_and_a_camera_that_comes_and_goes(start: Start, tmp_path: Path) -> None:
@@ -310,8 +340,7 @@ async def test_the_adapter_and_a_camera_that_comes_and_goes(start: Start, tmp_pa
     lens = (await reader.ask(ask({"gray": "raw"}))).item.parts[0].lens
     assert lens and lens.distortion == [0.1, 0.2, 0.3, 0.4, 0.5]
     state.write_text("silent")  # the library works, but no pictures come: 5 s
-    later = clock.now() + 0.3
-    assert await refused(reader, ask({"depth": "raw"}, taken_after=later, wait_ms=8000)) == "sensor_missing"
+    await _gone(reader)
     state.write_text("works")
     assert await _soon(reader, ask({"depth": "raw"}))
     await reader.close()
@@ -320,24 +349,24 @@ async def test_the_adapter_and_a_camera_that_comes_and_goes(start: Start, tmp_pa
     assert log.count("stand-in: start") == log.count("stand-in: stop") == log.count("stand-in: close") >= 2
 
 
-async def test_nobody_waits_while_the_graphics_processor_opens(start: Start, recording: Path) -> None:
-    slow = str(BUILT.parents[1] / "compute/cuda-slow")
-    camera = start("recorded", "--path", str(recording), LD_LIBRARY_PATH=slow, CUDA_STAND_IN_OPENS_IN="3")
+async def test_nobody_waits_while_the_graphics_processor_opens(start: Start, recording: Path, tmp_path: Path) -> None:
+    slow, opens = str(BUILT.parents[1] / "compute/cuda-slow"), tmp_path / "opens"
+    camera = start("recorded", "--path", str(recording), LD_LIBRARY_PATH=slow, CUDA_STAND_IN_OPENS_WITH=str(opens))
     pictures, features = await camera.reader(), await camera.reader()
-    begun = clock.now()
     assert await refused(features, ask({"features": "table"}, wait_ms=500)) == "no_data"
     computed = asyncio.create_task(features.ask(ask({"features": "table", "depth": "raw"}, wait_ms=9000)))
-    after, count = 0, 0
-    while not computed.done():
+    after = 0
+    for _ in range(6):  # who had to wait for the opening got none
         after = (await pictures.ask(ask({"gray": "raw"}, after=after))).item.number
-        count += 1
-    assert count > 5  # who had to wait for the opening got one
+    assert not computed.done()
+    opens.touch()
     item = (await computed).item
-    assert item.taken > begun + 2  # not of the set with which the opening began
+    assert item.number >= after  # not of the set with which the opening began
     assert "Features are computed by cuda" in camera.log.read_text()
     # Without `after` a reader does not get what was computed long before it asked.
     paused = clock.now()
-    await asyncio.sleep(0.5)
+    for _ in range(10):
+        after = (await pictures.ask(ask({"gray": "raw"}, after=after))).item.number
     assert (await features.ask(ask({"features": "table"}))).item.taken > paused
     await pictures.close()
     await features.close()
@@ -351,8 +380,8 @@ async def test_the_lens_comes_with_the_first_answer_that_succeeds(start: Start, 
     with pytest.raises(Refusal, match="the stand-in failed") as refusal:
         await reader.ask(request)
     assert refusal.value.code == "internal"
-    await asyncio.sleep(0.1)
-    lens = (await reader.ask(request)).item.parts[0].lens
+    later = ask({"color": "jpeg", "features": "table"}, taken_after=clock.now())  # not the picture that failed
+    lens = (await reader.ask(later)).item.parts[0].lens
     assert lens and lens.model_dump() == LENS
     assert (await reader.ask(request)).item.parts[0].lens is None
     await reader.close()
@@ -361,9 +390,9 @@ async def test_the_lens_comes_with_the_first_answer_that_succeeds(start: Start, 
 @pytest.mark.slow
 async def test_a_graphics_processor_that_hangs_while_it_opens(start: Start, recording: Path) -> None:
     slow = str(BUILT.parents[1] / "compute/cuda-slow")
-    camera = start("recorded", "--path", str(recording), LD_LIBRARY_PATH=slow, CUDA_STAND_IN_OPENS_IN="60")
-    reader = await camera.reader()
     begin = time.monotonic()
+    camera = start("recorded", "--path", str(recording), LD_LIBRARY_PATH=slow, CUDA_STAND_IN_OPENS_WITH="/nowhere")
+    reader = await camera.reader()
     with pytest.raises(ConnectionError):  # 20 s, then the program ends itself
         while True:
             assert await refused(reader, ask({"features": "table"})) == "no_data"
@@ -381,7 +410,8 @@ async def test_a_graphics_processor_that_hangs(start: Start, recording: Path) ->
         reader = await camera.reader()
         assert (await reader.ask(ask({"color": "jpeg"}))).data
         with pytest.raises(ConnectionError):  # 5 s, then the program ends itself
-            await reader.ask(ask({"features": "table"}, wait_ms=9000))
+            while True:
+                assert await refused(reader, ask({"features": "table"}, wait_ms=9000)) == "no_data"
         await reader.close()
         assert camera.process.wait(HANG) == 1
         camera.start()  # as systemd does
@@ -406,7 +436,7 @@ async def test_the_simulator_sends_pictures(start: Start, tmp_path: Path) -> Non
             listener.listen(1)
             link, _ = listener.accept()
             with link:
-                for number in range(1000):
+                for number in itertools.count():
                     if stop.is_set():
                         return
                     about = {"taken": clock.now(), "width": 64, "height": 48, "color": 4608, "depth": 6144}
@@ -429,7 +459,7 @@ async def test_the_simulator_sends_pictures(start: Start, tmp_path: Path) -> Non
         assert answer.data[2] == y.repeat(3).tobytes()  # gray, so red, green and blue are the brightness
     stop.set()
     await asyncio.to_thread(thread.join)
-    assert await refused(reader, ask({"gray": "raw"}, taken_after=clock.now(), wait_ms=3000)) == "sensor_missing"
+    await _gone(reader)
     await reader.close()
 
 
@@ -445,7 +475,7 @@ async def test_a_recording_of_the_robot_can_be_played(start: Start, tmp_path: Pa
     with Simulation() as robot:
         example = [sys.executable, str(TREE / "client/examples/record_pictures.py")]
         environment = os.environ | robot.env
-        await asyncio.to_thread(subprocess.run, example, cwd=tmp_path, env=environment, check=True, timeout=2 * HANG)
+        await asyncio.to_thread(subprocess.run, example, cwd=tmp_path, env=environment, check=True, timeout=HANG)
         assert "rospider-camera" in (robot.logs / "camera.log").read_text()  # not its stand-in
     folder = tmp_path / "recording"
     stored = {(folder / f"{number:06}.depth").read_bytes() for number in range(50)}

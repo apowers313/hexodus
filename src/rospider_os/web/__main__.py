@@ -125,9 +125,11 @@ async def show_address(web: Web) -> None:
     while True:
         texts = await asyncio.to_thread(_texts, web)
         for text in texts:
-            own, until = web.own_text  # sent again each time, because a guard that restarts has forgotten it
-            with contextlib.suppress(Refusal):  # the guard is away: it is shown when it is back
-                await web.shared.show(own if clock.now() < until else text)
+            shown = None
+            while shown != web.own_text:  # once more when somebody put another one there meanwhile
+                own, until = shown = web.own_text  # again each time: a guard that restarts has forgotten it
+                with contextlib.suppress(Refusal):  # the guard is away: it is shown when it is back
+                    await web.shared.show(own if clock.now() < until else text)
             await asyncio.sleep(DISPLAY_SECONDS)
             if await asyncio.to_thread(_texts, web) != texts:
                 break  # what is new is shown at once

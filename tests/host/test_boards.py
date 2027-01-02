@@ -21,6 +21,7 @@ import pytest
 from tests.host.conftest import Computer
 from tests.host.test_releases import sign
 
+from patience import HANG
 from rospider_host.releases import Failed, Releases
 
 TREE = Path(__file__).parents[2]
@@ -448,7 +449,7 @@ def start(root: Path, good: str, attempt: str = "", *, unreadable: str = "", bar
     text = text.replace('[ -b "$device" ]', '[ -e "$device" ]')
     assert "/proc/sysrq" not in text.replace(f"{root}/proc/sysrq", "")
     (root / "init").write_text(text)
-    subprocess.run(["bash", str(root / "init")], capture_output=True, timeout=60)
+    subprocess.run(["bash", str(root / "init")], capture_output=True, timeout=HANG)
     loaded = root / "loaded"
     return loaded.read_text() if loaded.exists() and "started" in loaded.read_text() else ""
 

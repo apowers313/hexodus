@@ -23,6 +23,9 @@ from websockets.exceptions import WebSocketException
 from hexodus.wire.lines import Lines, LineTooLong
 from rospider_os import robotfile
 
+sys.path.insert(0, str(Path(__file__).parents[2] / "client/tests"))
+from patience import HANG
+
 A_ROUND, A_ROUND_OF_LIVE = 18, 7
 FIELD = re.compile(rb'"(round|lease|client)":\s*"?([0-9a-f]+)')
 WHOM = [
@@ -156,7 +159,9 @@ class Hostile:
         headers = {"Authorization": f"Bearer {environ['HEXODUS_KEY']}"}
         while self.left > 0:
             try:
-                async with connect(address, additional_headers=headers) as socket:
+                async with connect(
+                    address, additional_headers=headers, open_timeout=HANG, ping_interval=None
+                ) as socket:
 
                     async def say(many: bytes) -> None:
                         for line in many.splitlines():

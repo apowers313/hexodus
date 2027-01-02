@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from hexodus.wire import clock
-from rospider_os.sim import FAULTS, ComputerTooLate, Simulation, SimulationFailed
+from rospider_os.sim import FAULTS, Simulation, SimulationFailed
 from rospider_os.sim.run import GIVE_UP
 from rospider_os.tomlfile import FileRefused
 
@@ -145,9 +145,6 @@ def main() -> int:
         stay(robot, chosen.fault, ended)
         print("The robot lies down.", flush=True)
         robot.close(orderly=True)
-    except ComputerTooLate as late:  # matters to a test, not to a person who tries something
-        print(late, file=sys.stderr)
-        return 1 if robot.judge.violations or any(p.failed for p in robot.programs.values()) else 0
     except (SimulationFailed, ValueError, RuntimeError) as failure:
         print(failure, file=sys.stderr)
         return 1

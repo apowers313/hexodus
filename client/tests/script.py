@@ -19,6 +19,7 @@ from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
 from hexodus.codes import ERRORS
 from hexodus.wire.messages import parse
+from patience import HANG, until
 from rospider_os import settings
 from rospider_os.robotfile import load_robot, urdf_text
 from rospider_os.settings import CalibrationFile
@@ -73,7 +74,7 @@ class Script:
         """Does it between two rounds, and waits for it."""
         done = threading.Event()
         self._loop.call_soon_threadsafe(lambda: (function(), done.set()))
-        assert done.wait(60)
+        assert done.wait(HANG)
 
     @property
     def connections(self) -> int:
@@ -119,9 +120,7 @@ class Script:
         server = uvicorn.Server(config)
         thread = threading.Thread(target=lambda: asyncio.run(self._run(server)), daemon=True)
         thread.start()
-        while not server.started:
-            assert thread.is_alive()
-            time.sleep(0.005)
+        until(lambda: server.started)
         try:
             number = 0 if socket else server.servers[0].sockets[0].getsockname()[1]
             yield str(socket) if socket else f"http{'s' if tls else ''}://127.0.0.1:{number}"
@@ -139,7 +138,8 @@ class Script:
     async def _rounds(self) -> None:
         while True:
             self.round += 1
-            self.tell("state", round=self.round, **self.state)
+            self.state["round"] = self.round
+            self.tell("state", **self.state)
             await asyncio.sleep(ROUND)
 
     def _knows(self, headers: Mapping[str, str]) -> bool:

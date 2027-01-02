@@ -5,6 +5,7 @@ import json
 from contextlib import suppress
 from itertools import pairwise
 from socket import SO_SNDBUF, SOL_SOCKET
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -16,7 +17,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 from hexodus.wire import clock
 from hexodus.wire.messages import parse
 from patience import HANG
-from rospider_os.web import __main__, live
+from rospider_os.web import __main__, live, meters
 from rospider_os.web.connections import Who
 
 LEASE = "7f3a91"
@@ -301,7 +302,8 @@ async def test_a_slow_viewer_gets_the_newest_state_and_every_event(robot: Robot)
         await _hello(quick, rate=30)
         for i in range(50):
             await robot.guard.tell(number, t="event", round=i, what="warning", warning="servo_warm")
-        await asyncio.sleep(3)
+        here = robot.guard.round
+        await until(lambda: robot.guard.round > here + 3 / ROUND)
         await hear(quick, "state")
         seen: list[int] = []
         while len(seen) < 50:
@@ -322,12 +324,14 @@ def test_an_outbox_keeps_only_the_newest_state() -> None:
             box.renew("state", f"state {i}")
             box.renew("round", f"round {i}")
             box.add(f"event {i}")
-        with pytest.raises(TimeoutError):
-            async with asyncio.timeout(0.05):
-                await box.run(Socket())  # pyright: ignore[reportArgumentType]
+        task = asyncio.create_task(box.run(Socket()))  # pyright: ignore[reportArgumentType]
+        await until(lambda: "round 4" in sent)
+        box.add("the last one")
+        await until(lambda: "the last one" in sent)
+        task.cancel()
 
     asyncio.run(run())
-    assert sent == [*(f"event {i}" for i in range(5)), "state 4", "round 4"]
+    assert sent == [*(f"event {i}" for i in range(5)), "state 4", "round 4", "the last one"]
 
 
 async def test_a_client_that_stops_reading_is_let_go(robot: Robot) -> None:
@@ -370,10 +374,15 @@ async def test_a_client_that_stands_still_gives_its_place_back(robot: Robot, pla
 
 
 class _Scene:
-    """Two visible pages and the assistant."""
+    """Two visible pages and the assistant. `moment`: the time for those who ask whether a page is still there."""
 
-    def __init__(self, robot: Robot, sockets: list[ClientConnection], number: int) -> None:
-        self.robot, (self.one, self.two, self.assistant), self.number = robot, sockets, number
+    moment = 1000.0
+
+    def __init__(self, robot: Robot) -> None:
+        self.robot, self.number = robot, 0
+
+    def connected(self, one: ClientConnection, two: ClientConnection, assistant: ClientConnection, number: int) -> None:
+        self.one, self.two, self.assistant, self.number = one, two, assistant, number
 
     async def ask(self) -> None:
         await say(self.assistant, "ask", id=1, reason="Look behind the sofa")
@@ -388,7 +397,9 @@ class _Scene:
 
 
 @pytest.fixture
-async def scene(robot: Robot) -> Any:
+async def scene(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> Any:
+    here = _Scene(robot)
+    monkeypatch.setattr(live, "clock", SimpleNamespace(now=lambda: here.moment))
     pages: list[httpx.AsyncClient] = [await robot.page("Desktop"), await robot.page("Laptop")]
     async with (
         robot.connect(page=pages[0]) as one,
@@ -399,7 +410,8 @@ async def scene(robot: Robot) -> Any:
             await _hello(socket)
             await say(socket, "visible", id=1, visible=True)
             await hear(socket, "result", id=1)
-        yield _Scene(robot, [one, two, assistant], (await _hello(assistant))["client"])
+        here.connected(one, two, assistant, (await _hello(assistant))["client"])
+        yield here
 
 
 async def test_the_owner_allows_it(scene: _Scene) -> None:
@@ -456,44 +468,47 @@ async def test_without_a_visible_page_nobody_is_asked(scene: _Scene) -> None:
     assert (await hear(scene.assistant, "result", id=1))["error"] == "not_allowed"
 
 
-async def test_permission_ends_three_seconds_after_the_last_page(
-    scene: _Scene, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(live, "UNSEEN_SECONDS", 2.0)
-    guard = scene.robot.guard
+async def test_permission_ends_three_seconds_after_the_last_page(scene: _Scene) -> None:
+    guard, shared = scene.robot.guard, scene.robot.web.shared
     guard.fields = {"permission": {"client": scene.number, "until": clock.now() + 600}}
     await say(scene.one, "visible", id=5, visible=False)
     await hear(scene.one, "result", id=5)
-    for _ in range(25):
-        await asyncio.sleep(0.1)
-        await say(scene.two, "visible", visible=True)
+
+    async def states() -> None:
+        here = guard.round
+        await until(lambda: shared.round > here + 2)
+
+    for _ in range(5):
+        await say(scene.two, "visible", id=6, visible=True)
+        await hear(scene.two, "result", id=6)
+        scene.moment += 2.9
+        await states()
     assert not guard.of("end_permission"), "one page is still visible"
-    gone = clock.now()
     await scene.two.close()
+    await states()
+    assert not guard.of("end_permission"), "it may come back"
+    scene.moment += 0.2
     await until(lambda: guard.of("end_permission"))
-    assert clock.now() - gone >= 1.9
     guard.fields = {}
 
 
-async def test_a_hidden_page_that_goes_on_talking_does_not_keep_the_permission(
-    scene: _Scene, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_a_hidden_page_that_goes_on_talking_does_not_keep_the_permission(scene: _Scene) -> None:
     """A page that is not in control measures its connection twice a second, also in a tab that nobody sees."""
-    monkeypatch.setattr(live, "UNSEEN_SECONDS", 1.0)
     guard = scene.robot.guard
     guard.fields = {"permission": {"client": scene.number, "until": clock.now() + 600}}
     await scene.two.close()
-    async with asyncio.timeout(HANG):
-        while not guard.of("end_permission"):
-            await say(scene.one, "visible", id=5, visible=False)
-            await hear(scene.one, "result", id=5)
-            await asyncio.sleep(0.05)
+
+    async def ended() -> object:
+        await say(scene.one, "visible", id=5, visible=False)
+        await hear(scene.one, "result", id=5)
+        scene.moment += 0.5
+        return guard.of("end_permission")
+
+    await until(ended)
 
 
-async def test_a_page_that_vanished_without_closing_is_not_visible(
-    scene: _Scene, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(live, "UNSEEN_SECONDS", 0.5)
+async def test_a_page_that_vanished_without_closing_is_not_visible(scene: _Scene) -> None:
+    scene.moment += 3
     guard = scene.robot.guard
     guard.fields = {"permission": {"client": scene.number, "until": clock.now() + 600}}
     await until(lambda: guard.of("end_permission"))  # both are still connected
@@ -504,19 +519,27 @@ async def test_a_page_that_vanished_without_closing_is_not_visible(
 # ---------------------------------------------------------------- sensors
 
 
-async def test_who_closes_while_waiting_gives_the_place_back(robot: Robot) -> None:
+async def test_who_closes_while_waiting_gives_the_place_back(robot: Robot, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[float] = []
+
+    def note(_: meters.Pace, now: float) -> None:
+        asked.append(now)
+
+    monkeypatch.setattr(meters.Pace, "asked", note)
     robot.camera.publish(b"one", clock.now())
-    for _ in range(4):
+    for i in range(4):
         async with robot.connect("sensors/camera", key=KEY) as socket:
             await socket.send('{"want":{"color":"raw"},"after":1,"wait_ms":10000}')
-            await asyncio.sleep(0.05)
-    async with asyncio.timeout(HANG):
-        while True:
-            with suppress(ConnectionClosed):
-                async with robot.connect("sensors/camera", key=KEY) as again:
-                    await again.send('{"want":{"color":"raw"},"wait_ms":0}')
-                    if json.loads(await again.recv()).get("error") != "busy":
-                        break
+            await until(lambda so_many=2 * (i + 1): len(asked) == so_many)  # once to connect, once for the picture
+
+    async def welcome() -> bool:
+        with suppress(ConnectionClosed):
+            async with robot.connect("sensors/camera", key=KEY) as again:
+                await again.send('{"want":{"color":"raw"},"wait_ms":0}')
+                return json.loads(await again.recv()).get("error") != "busy"
+        return False
+
+    await until(welcome)
 
 
 async def test_too_many_requests_at_once(robot: Robot) -> None:

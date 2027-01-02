@@ -6,7 +6,6 @@ import os
 import signal
 import socket
 import subprocess
-import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -16,7 +15,7 @@ import pytest
 from hexodus.wire import clock
 from hexodus.wire.lines import BlockingLines
 from hexodus.wire.messages import parse
-from patience import HANG, until
+from patience import HANG, passed, until
 from rospider_os import paths
 from rospider_os.sim import Simulation
 
@@ -59,8 +58,9 @@ class Page:
         self.lines.send(json.dumps(message).encode() + b"\n")
         return self.number
 
-    def hear(self, seconds: float = 0.02) -> None:
-        for line in self.lines.wait(seconds):
+    def hear(self) -> None:
+        """The next lines. The guard says something in every round."""
+        for line in self.lines.wait(HANG):
             message = parse("web.sock.out", line, exact=True).model_dump(exclude_unset=True)
             self.round = max(self.round, message.get("round", 0))
             if message["t"] == "state":
@@ -75,22 +75,25 @@ class Page:
 
     def until(self, true: Callable[[], object], **wish: Any) -> None:
         """Meanwhile sends `keep`, or the wish given."""
-        end = time.monotonic() + HANG
-        sent = 0.0
-        while not true():
-            assert time.monotonic() < end, self.state
-            if self.lease and time.monotonic() - sent > 0.05:
-                sent = time.monotonic()
+        said: dict[str, Any] | None = None
+
+        def one_more() -> object:
+            nonlocal said
+            if found := true():
+                return found
+            if self.lease and said is not self.state:
+                said = self.state
                 self.tell("wish" if wish else "keep", **wish)
             self.hear()
+            return False
+
+        until(one_more, lambda: self.state)
 
     def rest(self, seconds: float) -> None:
-        end = time.monotonic() + seconds
-        self.until(lambda: time.monotonic() > end)
+        self.until(passed(self, seconds))
 
     def walk(self, seconds: float) -> None:
-        end = time.monotonic() + seconds
-        self.until(lambda: time.monotonic() > end, velocity=[0.1, 0.0, 0.0])
+        self.until(passed(self, seconds), velocity=[0.1, 0.0, 0.0])
 
     def stand_up(self) -> None:
         self.until(lambda: self.state)
@@ -184,10 +187,10 @@ def test_a_joint_that_other_software_left_outside_its_limits_comes_back_slowly()
         assert found > 1.4
         assert page.ask("lie_down")["ok"]
         page.until(lambda: robot.hardware.angle("lf_hip") < found - 0.1)
-        begun, there = time.monotonic(), robot.hardware.angle("lf_hip")
-        time.sleep(0.1)
+        begun, there = robot.hardware.body.now, robot.hardware.angle("lf_hip")
+        page.rest(0.1)
         turned = there - robot.hardware.angle("lf_hip")
-        assert turned < 5 * (time.monotonic() - begun)  # radians a second
+        assert turned < 5 * (robot.hardware.body.now - begun)  # radians a second
         page.until(lambda: page.state["force"] == "limp" and page.state["status"] == "stopped")
         assert page.state["posture"] == "lying"
 
@@ -339,11 +342,9 @@ def test_without_board_and_settings_it_is_ready_feeds_the_watchdog_and_ends_at_o
                 assert "another guard" in second.stderr
                 lines = BlockingLines(tmp_path / "watch.sock")
                 lines.send(b'{"t":"hello","v":1}\n')
-                end = time.monotonic() + HANG
                 state: dict[str, Any] = {}
-                while not state and time.monotonic() < end:
-                    for line in lines.wait(0.1):
-                        message = json.loads(line)
+                while not state and (heard := lines.wait(HANG)):
+                    for message in map(json.loads, heard):
                         state = message if message["t"] == "state" else state
                 lines.close()
                 assert state["status"] == "not_known"

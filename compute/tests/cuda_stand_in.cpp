@@ -19,8 +19,8 @@ int32_t open_gpu(rc_cuda** out, char* error) {
   return 1;
 #else
 #ifdef STAND_IN_slow
-  const char* const seconds = std::getenv("CUDA_STAND_IN_OPENS_IN");  // NOLINT(concurrency-mt-unsafe)
-  (void)::sleep(seconds != nullptr ? static_cast<unsigned>(std::strtoul(seconds, nullptr, 10)) : 0);
+  const char* const file = std::getenv("CUDA_STAND_IN_OPENS_WITH");  // NOLINT(concurrency-mt-unsafe)
+  while (file != nullptr && ::access(file, F_OK) != 0) (void)::usleep(10'000);
 #endif
   *out = new rc_cuda;
   error[0] = '\0';

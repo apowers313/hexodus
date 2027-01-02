@@ -1,14 +1,13 @@
 """A robot that was bumped, carried or pushed: wherever its joints are, it does what it is asked for."""
 
 import contextlib
-import time
 
 import pytest
 from tests.guard.test_program import GUARD, WALK, Page
 from tests.system.driving import by_hand
 
 from hexodus import Robot
-from patience import until
+from patience import pause, until
 from rospider_os.sim import Simulation
 
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(GUARD is None, reason="the guard is not built: tools/check cpp")]
@@ -65,7 +64,7 @@ def test_a_leg_pushed_away_while_it_stands_comes_back_with_the_next_walk(joint: 
 def test_a_program_needs_to_know_nothing_of_it_and_its_time_counts_from_when_everything_is_in_place() -> None:
     with Simulation(physics=False) as robot, Robot(robot.address, robot.key) as client:
         by_hand(robot, {"limb_shoulder": 1.95, "lm_hip": 0.7})
-        time.sleep(1)
+        pause(robot.witness, 1)
         with client.control("test") as control:
             control.arm()
             control.move_joints({"limb_shoulder": 1.2}, seconds=1)

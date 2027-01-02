@@ -10,6 +10,7 @@ from tests.system.driving import until
 
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages.guard import WebHello
+from patience import happens
 from rospider_os import settings
 from rospider_os.selfcheck import Check
 from rospider_os.sim import Simulation
@@ -23,12 +24,16 @@ async def _run(robot: Simulation, meanwhile: Callable[[Check], None], **told: An
     guard = await Connection.open(Path(robot.run) / "guard/web.sock", hello)
     check = Check(guard, robot.robot, settings.description(robot.joined), **told)
     task, said = asyncio.create_task(check.run()), ""
-    while not task.done():
+
+    def over() -> bool:
+        nonlocal said
         if check.doing != said:
             said = check.doing
             print(f"{robot.witness.state['now']:.1f}", said, flush=True)
         meanwhile(check)
-        await asyncio.sleep(0.02)
+        return task.done()
+
+    await happens(over)
     await task
     await guard.close()
     print(check.ended, check.notes, {n: (f.result, f.said) for n, f in check.found.items() if f.result != "good"})

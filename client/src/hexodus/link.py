@@ -28,7 +28,9 @@ if TYPE_CHECKING:
     from hexodus.remote import Web
 
 KEEP = 0.1  # seconds between two `keep`
-ANSWER = FRESH_SECONDS
+# Seconds for the answer to a wish. Twice the time after which the safety program counts a wish as too old: it then ends
+# control and says so, and that news has to arrive first.
+ANSWER = 2 * FRESH_SECONDS
 OPENING = 20.0  # seconds: no way needs longer to say that there is no robot
 CLOSED = "This Robot is closed. Make a new one"
 

@@ -37,7 +37,8 @@ class Owner:
         self._thread.start()
 
     def _look(self) -> None:
-        while not self._end.wait(0.02):
+        while not self._end.is_set():
+            time.sleep(0.02)
             for event in self._page.events[self._read :]:
                 self._read += 1
                 if event["what"] == "asked":
@@ -214,10 +215,10 @@ async def test_look_around(tools: Client) -> None:
 
 async def test_a_silent_or_missing_sensor(tools: Client, real: SimulatedRobot) -> None:
     real.sensors.held.add("scan")
-    await asyncio.sleep(1.2)  # the robot hands out nothing older than a second
+    await until(patience.passed(real, 1.2))  # the robot hands out nothing older than a second
     assert "sent nothing" in await refused(tools, "look_around")
     real.sensors.missing["camera"] = "sensor_missing"
-    await asyncio.sleep(0.2)
+    await until(patience.passed(real, 0.2))
     assert "sensor_missing" in await refused(tools, "take_picture")
 
 

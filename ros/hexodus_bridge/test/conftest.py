@@ -8,7 +8,7 @@ import signal
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -19,18 +19,14 @@ from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.time import Time
-from tests.late import (  # noqa: F401 - pytest finds its hooks here
-    pytest_runtest_makereport,
-    pytest_runtest_protocol,
-    pytest_terminal_summary,
-)
 from tf2_ros import Buffer, TransformListener
 
+from patience import HANG
+from patience import until as wait_until
 from rospider_os import settings
 from simulated import SimulatedRobot
 
 TREE = Path(__file__).parents[3]
-HANG = 60.0  # seconds after which a test that waits has failed. It only ends a hang, however slow the computer is.
 SMALL = TREE / "tests/robots/small/robot.toml"
 
 
@@ -104,8 +100,8 @@ class Program:
         return buffer.lookup_transform(frame, link, latest).transform
 
     @staticmethod
-    def wait(future: Any, seconds: float = HANG) -> Any:
-        wait_until(future.done, seconds)
+    def wait(future: Any) -> Any:
+        wait_until(future.done)
         return future.result()
 
     def now(self, ago: float = 0.0) -> Any:
@@ -113,12 +109,31 @@ class Program:
         return Time(nanoseconds=nanoseconds).to_msg()
 
 
-def wait_until(ready: Callable[[], Any], seconds: float = HANG) -> Any:
-    end = time.monotonic() + seconds
-    while not (value := ready()):
-        assert time.monotonic() < end, "it did not happen"
-        time.sleep(0.01)
-    return value
+class Repeated:
+    """Publishes the same message 20 times a second, with a fresh time, until it ends."""
+
+    def __init__(self, program: Program, publisher: Any, message: Any, ago: float = 0.0) -> None:
+        self._end = threading.Event()
+
+        def loop() -> None:
+            while not self._end.wait(0.05):
+                message.header.stamp = program.now(ago)
+                publisher.publish(message)
+
+        self._thread = threading.Thread(target=loop)
+
+    def __enter__(self) -> None:
+        self._thread.start()
+
+    def __exit__(self, *_: object) -> None:
+        self._end.set()
+        self._thread.join()
+
+
+def speed(first: Any, last: Any) -> float:
+    """Forward, in meters a second, by the times that two messages of `odom` carry."""
+    times = [Time.from_msg(message.header.stamp).nanoseconds * 1e-9 for message in (first, last)]
+    return (last.pose.pose.position.x - first.pose.pose.position.x) / (times[1] - times[0])
 
 
 class Launched:

@@ -7,13 +7,13 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from hexodus.codes import REASONS, WARNINGS
+from patience import HANG, until
 from rospider_host import setupfile
 from rospider_os.paths import TREE
 from rospider_os.sim.run import Simulation
@@ -28,7 +28,7 @@ def blocks(page: str) -> dict[str, str]:
 
 def run(folder: Path, env: dict[str, str], *arguments: str) -> subprocess.CompletedProcess[str]:
     command = [sys.executable, *arguments]
-    return subprocess.run(command, cwd=folder, env=os.environ | env, capture_output=True, text=True, timeout=120)
+    return subprocess.run(command, cwd=folder, env=os.environ | env, capture_output=True, text=True, timeout=HANG)
 
 
 @pytest.mark.slow
@@ -72,8 +72,8 @@ with Robot() as robot, robot.control("curve") as c:
     c.arm()
     c.stand()
     for turn in (0.3, -0.3):
-        end = robot.now() + 4
-        while robot.now() < end:
+        end = robot.state().round + 120
+        while robot.state().round < end:
             c.drive(forward=0.05, turn=turn)
             time.sleep(0.1)
         print(robot.state().tilt[0])
@@ -81,6 +81,7 @@ with Robot() as robot, robot.control("curve") as c:
 """
     with Simulation(gait=lean) as robot:
         done = run(tmp_path, robot.env, "-c", program)
+        assert not done.returncode, done.stderr
     left, right = map(float, done.stdout.split())
     assert left < -0.05 and right > 0.05, "it does not lean into the curve"
 
@@ -96,11 +97,11 @@ def test_new_sensor(tmp_path: Path) -> None:
     with Simulation(tmp_path / "robot.toml", physics=False) as robot:
         sensor = subprocess.Popen([sys.executable, "air.py"], cwd=tmp_path, env=os.environ | robot.env)
         try:
-            time.sleep(2)
+            until(lambda: list((robot.run / "sensors").rglob("air*.sock")) or sensor.poll())
             done = run(tmp_path, robot.env, "read_air.py")
         finally:
             sensor.terminate()
-            sensor.wait(10)
+            sensor.wait(HANG)
     assert re.fullmatch(r"2\d\.\d C, measured \d\.\d s ago\n", done.stdout), done.stderr
 
 

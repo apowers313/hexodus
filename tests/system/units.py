@@ -7,6 +7,7 @@ the caller's. Whose files are whose is judged by reading the same unit files, in
 """
 
 import json
+import os
 import re
 import shlex
 import shutil
@@ -15,8 +16,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Self
 
@@ -24,7 +24,7 @@ import httpx
 import pytest
 from websockets.sync.client import ClientConnection, unix_connect
 
-from patience import HANG
+from patience import HANG, until
 from rospider_os import paths, robotfile, settings
 from rospider_os.paths import TREE
 from rospider_os.sim.hardware import Hardware
@@ -58,6 +58,7 @@ mount --rbind /sys "$at/sys"
 for name in null zero full random urandom tty; do touch "$at/dev/$name"; mount --bind "/dev/$name" "$at/dev/$name"; done
 mount --rbind /dev/pts "$at/dev/pts"
 mount -t tmpfs tmpfs "$at/dev/shm"
+touch "$at$SIMULATED_TIME"; mount --bind "$SIMULATED_TIME" "$at$SIMULATED_TIME"
 cp -a "$BASE/dev/." "$at/dev/rospider/"
 ip link set lo up
 for pair in $BINDS; do
@@ -196,7 +197,9 @@ class Computer:
             source, _, target = bind.removesuffix(":norbind").partition(":")
             if (self.base / source.lstrip("/")).exists():  # not the journal: nobody listens to it here
                 shown.append(f"{source}:{target or source}")
-        environment = ["PATH=/usr/sbin:/usr/bin", *(v.strip('"') for v in found.get("Environment", []))]
+        time = {name: os.environ[name] for name in ("LD_PRELOAD", "SIMULATED_TIME")}
+        environment = ["PATH=/usr/sbin:/usr/bin", *(f"{k}={v}" for k, v in time.items())]
+        environment += [*(v.strip('"') for v in found.get("Environment", []))]
         if found["Type"] == ["notify"]:
             environment.append("NOTIFY_SOCKET=/run/systemd/notify")
         spaces = ["--map-root-user", "--mount", "--pid", "--fork", "--kill-child", "--net"]
@@ -205,7 +208,7 @@ class Computer:
             "PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "ROOT": root, "BASE": str(self.base), "TREE": str(TREE),
             "BINDS": " ".join(shown), "WRITABLE": " ".join(words(found, "ReadWritePaths")),
             "FENCE": FENCE,
-        }  # fmt: skip
+        } | time  # fmt: skip
         families = " ".join(words(found, "RestrictAddressFamilies"))
         return ["unshare", *spaces, "sh", "-c", ENTER, "sh", families, "\n".join(environment), *given], env
 
@@ -231,7 +234,7 @@ class Computer:
             program = subprocess.Popen(command, env=env, stdin=stdin, stdout=output, stderr=log)
         self.started[unit] = program
         if wait:
-            until(lambda: self.ready > before or program.poll() is not None, f"{unit} is not ready")
+            until(lambda: self.ready > before or program.poll() is not None, lambda: f"{unit} is not ready")
             assert program.poll() is None, self.log(unit)
         return program
 
@@ -274,7 +277,7 @@ class Computer:
             live.send('{"t":"hello","v":1}')
             seen, sent, lease = 0, False, ""
             while True:
-                message: dict[str, Any] = json.loads(live.recv(10))
+                message: dict[str, Any] = json.loads(live.recv(HANG))
                 seen = max(seen, message.get("round", 0))
                 known = message["t"] == "state" and (message["status"], message["supply"]) == ("watching", "on")
                 if known and not sent:
@@ -315,10 +318,3 @@ def computer() -> Iterator[Computer]:
             yield found
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-
-
-def until(true: Callable[[], object], what: str = "it did not happen") -> None:
-    end = time.monotonic() + HANG
-    while not true():
-        assert time.monotonic() < end, what
-        time.sleep(0.02)

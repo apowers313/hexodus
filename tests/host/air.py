@@ -21,6 +21,12 @@ def option(letter: str) -> str:
     return next((word[2:] for word in sys.argv[1:] if word.startswith(f"-{letter}")), "")
 
 
+def write(name: str, text: str) -> None:
+    """In one go: the test may look at any moment."""
+    (AIR / f"{name}.new").write_text(text)
+    (AIR / f"{name}.new").replace(AIR / name)
+
+
 def seen() -> dict[str, dict[str, str]]:
     return json.loads((AIR / "air.json").read_text())
 
@@ -34,7 +40,7 @@ def join(points: dict[str, dict[str, str]]) -> str:
     if points[name].get("password") != network["password"]:
         return f'<3>CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid="{name}" auth_failures=1 duration=10 reason=WRONG_KEY'
     if network.get("address"):
-        (AIR / "joined").write_text(network["address"])
+        write("joined", network["address"])
     return "<3>CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:01 completed"
 
 
@@ -88,7 +94,7 @@ def main() -> None:
         elif command.startswith("REMOVE_NETWORK "):
             assert points is not None
             del points[list(points)[int(command.split()[1])]]
-            (AIR / "knows.json").write_text(json.dumps(list(points)))
+            write("knows.json", json.dumps(list(points)))
         elif command == "SCAN_RESULTS":
             answer = "bssid / frequency / signal level / flags / ssid\n" + "".join(
                 f"02:00:00:00:00:0{i}\t{n.get('frequency', 2412)}\t{n.get('signal', -50 - i)}"
@@ -104,7 +110,7 @@ def main() -> None:
         if command == "SELECT_NETWORK 0":
             for name in ("ssid", "psk", "mode", "key_mgmt", "proto"):
                 given[name] = (re.search(rf'^ {name}="?(.*?)"?$', text, re.MULTILINE) or ["", ""])[1]
-            (AIR / "own.json").write_text(json.dumps(given))
+            write("own.json", json.dumps(given))
             tell("<3>AP-ENABLED ")
 
 

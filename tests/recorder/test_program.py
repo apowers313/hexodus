@@ -20,6 +20,7 @@ from hexodus.wire.lines import Lines
 from hexodus.wire.messages import parse
 from hexodus.wire.messages.sensors import Part
 from patience import HANG
+from patience import happens as until
 from rospider_os import settings
 from rospider_os.paths import TREE
 from rospider_os.recorder import viewer
@@ -67,20 +68,24 @@ async def guard(path: Path, say: Callable[[Lines], Awaitable[None]]) -> AsyncGen
 
 
 @contextlib.asynccontextmanager
-async def lidar(path: Path) -> AsyncGenerator[None]:
+async def lidar(path: Path) -> AsyncGenerator[list[float]]:
+    """Gives when each scan was taken. The next one comes when somebody has asked for it, so none may be missing."""
     values = np.array([[1.25, np.nan, 2.0], [200, np.nan, 7]], "<f4").tobytes()
     part = {"kind": "scan", "as": "raw", "bytes": 24, "count": 3, "first_angle": 3.0, "step": -0.5, "seconds": 0.1}
     server = SensorServer[bytes](path, "lidar_link", {"scan": ("raw",)}, lambda v, _k, _f: (Part(**part), v))  # pyright: ignore[reportArgumentType]
     await server.start()
+    taken: list[float] = []
 
     async def turn() -> None:
         while True:
-            server.publish(values, clock.now())
+            taken.append(clock.now())
+            server.publish(values, taken[-1])
+            await until(lambda: server.last_request > taken[-1])
             await asyncio.sleep(0.1)
 
     task = asyncio.create_task(turn())
     try:
-        yield
+        yield taken
     finally:
         task.cancel()
         await server.close()
@@ -110,29 +115,29 @@ def read(folder: Path) -> dict[str, list[dict[str, Any]]]:
 
 
 async def test_a_fault_while_standing(folder: Path) -> None:
-    enough = asyncio.Event()
+    enough, begun, faults = asyncio.Event(), time.time(), folder / "VAR/recordings/faults"
 
     async def say(lines: Lines) -> None:
-        for n in range(1000):
+        for n in itertools.count():
             await lines.send(line(STATE, round=n))
             if n == 60:
                 await lines.send(line(BLOCKED, reason="joint_blocked", part="lf_hip"))
-            if n == 180:
+            if n >= 180 and any(faults.iterdir()):
                 enough.set()
             await asyncio.sleep(0.03)
 
-    async with guard(folder / "RUN/guard/watch.sock", say), lidar(folder / "RUN/sensors/lidar/lidar.sock"):
+    async with guard(folder / "RUN/guard/watch.sock", say), lidar(folder / "RUN/sensors/lidar/lidar.sock") as turns:
         await record(enough)
     found = read(folder / "VAR/recordings")
     rounds = [m["round"] for m in found["/state"]]
     assert rounds == list(range(len(rounds)))
-    assert len(rounds) > 80  # of the 180 at least
+    assert len(rounds) > 60  # the fault came after as many
     assert found["/state"][0]["measured"] == STATE["measured"]
     assert found["/hello"][0]["joints"] == HELLO["joints"]
     assert found["/event"][0]["part"] == "lf_hip"
-    assert abs(found["/state"][-1]["log_time"] - time.time()) < 30
+    assert begun - 1 < found["/state"][-1]["log_time"] < time.time() + 1
     scans = found["/scan"]
-    assert len(scans) > len(rounds) / 10  # one comes with every third round
+    assert len(scans) >= len(turns) - 2 > 0  # the last may come after the end
     assert scans[0]["ranges"] == [1.25, None, 2.0]
     assert scans[0]["intensities"] == [200, None, 7]
     assert (scans[0]["start_angle"], scans[0]["end_angle"]) == (3.0, 2.0)
@@ -147,7 +152,7 @@ async def test_events_alone_while_every_servo_is_limp(folder: Path) -> None:
 
     async def say(lines: Lines) -> None:
         await lines.send(b"something else\n")
-        for n in range(1000):
+        for n in itertools.count():
             await lines.send(line(STATE, round=n, force="limp"))
             if n == 9:
                 await lines.send(line(EXAMPLES["event control_ended"]))

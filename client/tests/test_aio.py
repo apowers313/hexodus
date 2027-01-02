@@ -124,7 +124,7 @@ async def test_wishes_without_an_answer_end_the_connection(
     walk = asyncio.create_task(standing.walk(forward=0.1, seconds=600))
     await happens(lambda: real.status == "moving")
     monkeypatch.setattr(LiveLines, "read", without_answers)
-    with pytest.raises(ConnectionLost, match=r"No answer within 0\.5 s"):
+    with pytest.raises(ConnectionLost, match=r"No answer within 1 s"):
         await walk
 
 

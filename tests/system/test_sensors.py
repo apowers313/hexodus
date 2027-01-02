@@ -18,7 +18,7 @@ import pytest
 from tests.guard.test_program import Page
 from websockets.sync.client import connect
 
-from patience import HANG, until
+from patience import HANG, passed, until
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.sim import lidar as sim_lidar
@@ -50,7 +50,12 @@ class Reader(threading.Thread):
     def run(self) -> None:
         address = self._robot.address.replace("http", "ws") + f"/api/v1/sensors/{self._name}"
         try:
-            with connect(address, additional_headers={"Authorization": f"Bearer {self._robot.key}"}) as socket:
+            with connect(
+                address,
+                additional_headers={"Authorization": f"Bearer {self._robot.key}"},
+                open_timeout=HANG,
+                ping_interval=None,
+            ) as socket:
                 after: dict[str, Any] = {}
                 while not self._end.is_set():
                     socket.send(json.dumps({"want": WANT[self._name], "wait_ms": 1000} | after))
@@ -182,7 +187,7 @@ def test_a_sensor_in_trouble_disturbs_nothing_else(trouble: Trouble, seconds: fl
             page.until(lambda: all(r.broken or r.good(0) for r in readers.values()))
             began = time.monotonic()
             with trouble(robot):
-                page.until(lambda: time.monotonic() > began + seconds, velocity=WALK)
+                page.until(passed(page, seconds), velocity=WALK)
                 for reader in (readers[name] for name in fails):  # it is told, however long the trouble lasts
                     page.until(lambda r=reader: r.broken or r.failed(began), velocity=WALK)
                 assert page.state["status"] == "moving"

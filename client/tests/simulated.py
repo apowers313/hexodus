@@ -19,6 +19,7 @@ from hexodus.order import Pose, seen_from
 from hexodus.wire import clock
 from hexodus.wire.lines import BlockingLines
 from hexodus.wire.messages.sensors import Column, Form, Lens, Part
+from patience import pause
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.transport import SensorServer
@@ -149,7 +150,7 @@ class SimulatedRobot:
         self.sim = Simulation(robot, physics=False, programs=programs, owner=LYING)
         self.sensors = Sensors(self.sim)
         self.wishes: list[dict[str, Any]] = []  # that were in force, one for each round
-        self._web, self._late, self._before = web, 0.0, 0.0
+        self._web = web
         take = self.sim.witness._take  # pyright: ignore[reportPrivateUsage]
 
         def remember(message: dict[str, Any]) -> None:
@@ -175,7 +176,6 @@ class SimulatedRobot:
     def __exit__(self, *_: object) -> None:
         self._leave_page()
         self.sensors.close()
-        self.sim.hardware.late = max(self._late, self.sim.hardware.late)
         self.sim.close()
 
     # what it does now, as it says itself
@@ -204,6 +204,14 @@ class SimulatedRobot:
     def last_end(self) -> str:
         """Why control ended last."""
         return self.state.get("last_end", {}).get("reason", "")
+
+    @property
+    def round(self) -> int:
+        return self.state["round"]
+
+    def pause(self, seconds: float) -> None:
+        """So long, in rounds of the safety program."""
+        pause(self, seconds)
 
     def q(self, joint: str) -> float:
         """Where a joint is told to be."""
@@ -238,17 +246,8 @@ class SimulatedRobot:
         elif isinstance(self.page, Live):
             self.page.__exit__()
 
-    @property
-    def too_late(self) -> bool:
-        """This computer was, in this test or the one before. tests/late.py repeats a test that failed so.
-
-        The one before counts, because temperatures that could not be read then are missing for the next walk."""
-        return self.sim.too_late or self._before > self.sim.robot.round_seconds
-
     def leave(self) -> None:
         """Nobody is in control, and nothing stops the robot. It stays as it is, on its feet or not."""
-        hardware = self.sim.hardware
-        self._late, self._before, hardware.late = max(self._late, hardware.late), hardware.late, 0.0
         self.sensors.held.clear()
         self.sensors.missing.clear()
         begun = clock.now()

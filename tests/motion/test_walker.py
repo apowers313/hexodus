@@ -2,7 +2,6 @@
 
 import dataclasses
 import math
-import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -10,6 +9,7 @@ import numpy as np
 import pytest
 from tests.robots.floor import DT, ROBOT, Floor, Lidar, Place, went
 
+from patience import until
 from rospider_os.lidar.turns import Scan
 from rospider_os.motion import MotionSettings, Until, legged, way
 from rospider_os.motion.heading import LOST
@@ -263,9 +263,7 @@ def test_the_program_that_measures_says_when_it_cannot(tmp_path: Path) -> None:
     lidar = way.Lidar(tmp_path / "nobody.sock", (0.09, 0.0, 0.0))
     with lidar.program:  # it ends with its input
         lidar.begin(7)
-        while not (found := lidar.news()):
-            time.sleep(0.01)
-        assert found == [None]  # no lidar program
+        assert until(lidar.news) == [None]  # no lidar program
 
 
 def test_when_the_program_that_measures_has_ended_steps_count(tmp_path: Path) -> None:

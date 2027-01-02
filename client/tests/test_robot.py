@@ -41,7 +41,7 @@ from hexodus.model import Pace
 from hexodus.order import LONGEST_STEP
 from hexodus.remote import LiveLines
 from hexodus.wire.messages.sensors import SensorError, SensorItem
-from patience import HANG, happens, until
+from patience import HANG, happens, meanwhile, pause, until
 from rospider_os.robotfile import load_robot
 from script import KEY, ROUND, Script
 from simulated import SimulatedRobot
@@ -63,14 +63,17 @@ def standing(robot: Robot) -> Iterator[Control]:
         yield c
 
 
-@contextlib.contextmanager
-def later(seconds: float, action: Callable[[], object]) -> Generator[None]:
-    timer = threading.Timer(seconds, action)
-    timer.start()
-    try:
-        yield
-    finally:
-        timer.join()
+def later(
+    teller: SimulatedRobot | Script, seconds: float, action: Callable[[], object]
+) -> contextlib.AbstractContextManager[None]:
+    """So long after the robot has begun to move, in its rounds. For a script: after it was asked to."""
+
+    def act() -> None:
+        until(lambda: teller.state["status"] == "moving" or (isinstance(teller, Script) and teller.commands("wish")))
+        pause(teller, seconds)
+        action()
+
+    return meanwhile(act)
 
 
 @contextlib.contextmanager
@@ -256,7 +259,7 @@ def test_standing_twice_is_nothing(standing: Control, robot: Robot, real: Simula
 
 
 def test_control_stays_while_nothing_is_asked(standing: Control, real: SimulatedRobot) -> None:
-    time.sleep(3.5)  # longer than the robot leaves control to somebody silent
+    pause(real, 3.5)  # longer than the robot leaves control to somebody silent
     assert real.holder
     standing.walk(seconds=0)
 
@@ -376,9 +379,9 @@ def test_leaving_the_block_settles(robot: Robot, real: SimulatedRobot) -> None:
     assert (state.status, state.holder) == ("watching", None)
 
 
-def test_silence_ends_control(standing: Control) -> None:
+def test_silence_ends_control(standing: Control, real: SimulatedRobot) -> None:
     standing.drive(forward=0.1)
-    time.sleep(0.8)
+    until(lambda: real.holder is None)
     with pytest.raises(ControlLost) as lost:
         standing.drive(forward=0.1)
     assert lost.value.reason == "silent"
@@ -386,13 +389,13 @@ def test_silence_ends_control(standing: Control) -> None:
 
 
 def test_a_page_takes_over_during_a_walk(standing: Control, real: SimulatedRobot) -> None:
-    with later(0.3, real.take_over), pytest.raises(ControlLost) as lost:
+    with later(real, 0.3, real.take_over), pytest.raises(ControlLost) as lost:
         standing.walk(forward=0.1, seconds=5)
     assert (lost.value.reason, lost.value.by) == ("taken_over", Party("page", "Desktop"))
 
 
 def test_a_person_stops_a_walk(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
-    with later(0.3, real.press_stop), pytest.raises(Stopped) as stop:
+    with later(real, 0.3, real.press_stop), pytest.raises(Stopped) as stop:
         standing.walk(forward=0.1, seconds=5)
     assert (stop.value.reason, stop.value.by) == ("page_stop", Party("page", "Desktop"))
     with pytest.raises(Stopped) as again:
@@ -400,8 +403,8 @@ def test_a_person_stops_a_walk(standing: Control, robot: Robot, real: SimulatedR
     assert again.value.code == "stopped"
 
 
-def test_stop_from_another_thread(standing: Control, robot: Robot) -> None:
-    with later(0.3, lambda: robot.stop("too close")), pytest.raises(Stopped) as stop:
+def test_stop_from_another_thread(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
+    with later(real, 0.3, lambda: robot.stop("too close")), pytest.raises(Stopped) as stop:
         standing.walk(forward=0.1, seconds=5)
     assert stop.value.reason == "too close"
     last = robot.state().last_stop
@@ -440,14 +443,14 @@ def test_why_control_ended_comes_after_the_state(
 
     with scripted.control("test") as c:
         c.arm()
-        with later(0.1, lambda: script.call(end)), pytest.raises(kind) as lost:
+        with later(script, 0.1, lambda: script.call(end)), pytest.raises(kind) as lost:
             c.stand()
         assert isinstance(lost.value, ControlLost | Stopped) and lost.value.by == Party("page", "Desktop")
 
 
 def test_a_page_takes_over_while_lying_down(standing: Control, real: SimulatedRobot) -> None:
     with (
-        later(0, lambda: (until(lambda: real.status == "lying_down"), real.press_stop())),
+        meanwhile(lambda: (until(lambda: real.status == "lying_down"), real.press_stop())),
         pytest.raises(Stopped) as stop,
     ):
         standing.lie_down()
@@ -548,7 +551,7 @@ def test_too_far_for_one_walk(standing: Control, ends: dict[str, Any], most: flo
 def test_a_walk_that_ends_early_says_how_far_it_came(standing: Control, real: SimulatedRobot) -> None:
     real.sensors.missing["scan"] = "sensor_missing"
     with (
-        later(0, lambda: (until(lambda: _gone(real) > 0.02), real.press_stop())),
+        meanwhile(lambda: (until(lambda: _gone(real) > 0.02), real.press_stop())),
         pytest.raises(Stopped, match=r"of 2 meters far, by calculation") as stop,
     ):
         standing.walk(forward=0.1, meters=2)
@@ -577,7 +580,7 @@ def test_a_walk_that_the_gait_cannot_finish(scripted: Robot, script: Script, by:
 def test_a_walk_that_loses_control_says_how_far_it_came(standing: Control, real: SimulatedRobot) -> None:
     real.sensors.missing["scan"] = "sensor_missing"
     with (
-        later(0, lambda: (until(lambda: _gone(real) > 0.02), real.take_over())),
+        meanwhile(lambda: (until(lambda: _gone(real) > 0.02), real.take_over())),
         pytest.raises(ControlLost, match=r"of 2 meters far, by calculation") as lost,
     ):
         standing.walk(forward=0.1, meters=2)
@@ -590,7 +593,7 @@ def test_a_walk_that_loses_the_connection_says_how_far_it_came(scripted: Robot, 
     script.when_answered["wish"] = lambda: script.state.update(status="moving", walked=walked)
     with (
         scripted.control("test") as c,
-        later(0.3, lambda: script.call(script.hang_up)),
+        later(script, 0.3, lambda: script.call(script.hang_up)),
         pytest.raises(ConnectionLost, match=r"It came 0.03 of 2 meters far, by calculation"),
     ):
         c.walk(forward=0.1, meters=2)
@@ -600,7 +603,7 @@ def test_the_longest_walk_is_that_of_the_robot() -> None:
     assert load_robot("rospider").body.step_cycle == LONGEST_STEP
 
 
-def test_one_movement_at_a_time(standing: Control) -> None:
+def test_one_movement_at_a_time(standing: Control, real: SimulatedRobot) -> None:
     codes: list[str] = []
 
     def second() -> None:
@@ -609,7 +612,7 @@ def test_one_movement_at_a_time(standing: Control) -> None:
         except RobotError as error:
             codes.append(error.code)
 
-    with later(0.2, second):
+    with later(real, 0.2, second):
         standing.walk(forward=0.1, seconds=2)
     assert codes == ["busy"]
 
@@ -617,8 +620,8 @@ def test_one_movement_at_a_time(standing: Control) -> None:
 # ------------------------------------------------------------------ Ctrl-C
 
 
-def test_interrupting_a_walk_keeps_control(standing: Control, robot: Robot) -> None:
-    with later(0.3, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
+def test_interrupting_a_walk_keeps_control(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
+    with later(real, 0.3, _thread.interrupt_main), pytest.raises(KeyboardInterrupt):
         standing.walk(forward=0.1, seconds=1000)
     assert robot.state().status == "ready"
     standing.walk(forward=0.1, seconds=0.1)
@@ -673,7 +676,7 @@ def test_the_robot_hangs_up_during_a_walk(scripted: Robot, script: Script) -> No
     last = {"error": "guard_silent", "message": "The safety program does not answer."}
     with (
         scripted.control("test") as c,
-        later(0.3, lambda: script.call(lambda: script.hang_up(**last))),
+        later(script, 0.3, lambda: script.call(lambda: script.hang_up(**last))),
         pytest.raises(ConnectionLost, match="safety program") as lost,
     ):
         c.walk(forward=0.1, seconds=5)
@@ -687,9 +690,9 @@ def test_the_robot_hangs_up_during_a_walk(scripted: Robot, script: Script) -> No
 def test_no_answer_to_a_wish_in_time(scripted: Robot, script: Script) -> None:
     script.answers["wish"] = None
     begun = time.monotonic()
-    with scripted.control("test") as c, pytest.raises(ConnectionLost, match=r"No answer within 0\.5 s"):
+    with scripted.control("test") as c, pytest.raises(ConnectionLost, match=r"No answer within 1 s"):
         c.drive(forward=0.1)
-    assert time.monotonic() - begun > 0.4
+    assert time.monotonic() - begun > 0.9
 
 
 def test_stop_without_an_answer(scripted: Robot, script: Script) -> None:
@@ -711,7 +714,7 @@ def test_a_new_key_ends_control(scripted: Robot, script: Script) -> None:
     last = {"error": "not_signed_in", "reason": "new_key", "message": "Sign in first."}
     with (
         scripted.control("test") as c,
-        later(0.3, lambda: script.call(lambda: script.hang_up(**last))),
+        later(script, 0.3, lambda: script.call(lambda: script.hang_up(**last))),
         pytest.raises(ControlLost) as lost,
     ):
         c.walk(forward=0.1, seconds=5)
@@ -739,7 +742,7 @@ def test_close_ends_readers_in_other_threads(real: SimulatedRobot) -> None:
     threads = [threading.Thread(target=read, args=(name,)) for name in ("events", "states")]
     for thread in threads:
         thread.start()
-    time.sleep(0.2)
+    pause(real, 0.2)
     robot.close()
     robot.close()
     for thread in threads:
@@ -956,7 +959,9 @@ def test_a_sensor_connection_too_many_says_so_though_the_question_finds_it_close
     @contextlib.contextmanager
     def slowly() -> Generator[Connection]:
         address = f"ws{os.environ['HEXODUS_ADDRESS'][4:]}/api/v1/sensors/gas"
-        with connect(address, additional_headers={"Authorization": f"Bearer {KEY}"}) as connection:
+        with connect(
+            address, additional_headers={"Authorization": f"Bearer {KEY}"}, open_timeout=HANG, ping_interval=None
+        ) as connection:
             time.sleep(0.2)
             yield connection
 

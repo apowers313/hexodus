@@ -33,7 +33,7 @@ from hexodus import (
 from hexodus.link import _program  # pyright: ignore[reportPrivateUsage]
 from hexodus.wire import clock
 from hexodus.wire.lines import Lines
-from patience import HANG, happens, until
+from patience import HANG, happens, meanwhile, until
 from rospider_os import paths
 from rospider_os.sim import Simulation
 from rospider_os.transport import LineServer
@@ -205,12 +205,15 @@ def test_a_loop_without_a_pause_keeps_its_connection_and_a_stop_ends_it(sim: Sim
             count += 1
             c.drive(forward=0.02)
         assert count >= 30
-        stopping = threading.Timer(0.1, lambda: robot.stop("too close"))
-        stopping.start()
-        with pytest.raises(Stopped) as stop:
+        here = robot.state().round
+
+        def stop_soon() -> None:
+            until(lambda: robot.state().round > here + 3)
+            robot.stop("too close")
+
+        with meanwhile(stop_soon), pytest.raises(Stopped) as stop:
             while True:
                 c.drive(forward=0.02)
-        stopping.join()
         assert (stop.value.reason, stop.value.by) == ("too close", Party("program", "fast"))
 
 

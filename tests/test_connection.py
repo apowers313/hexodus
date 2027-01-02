@@ -3,7 +3,10 @@
 import asyncio
 import json
 import os
+import select
 import signal
+import socket
+import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -15,8 +18,8 @@ from hexodus.wire import connection
 from hexodus.wire.connection import Connection
 from hexodus.wire.lines import Lines
 from hexodus.wire.messages import Refusal
-from hexodus.wire.messages.guard import Event, Hello, Keep, Result, State, Stop
-from patience import HANG
+from hexodus.wire.messages.guard import Event, GuardHello, Hello, Keep, Result, State, Stop
+from patience import HANG, happens, until
 from rospider_os import paths
 from rospider_os.paths import TREE
 from rospider_os.sim import Simulation
@@ -99,6 +102,38 @@ async def test_silence_ends_it_for_everybody_who_waits(tmp_path: Path, monkeypat
         with pytest.raises(Refusal, match="guard_silent"):
             await asked
         await found.close()
+
+
+async def test_a_program_that_was_held_up_does_not_call_the_other_side_silent(tmp_path: Path) -> None:
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(tmp_path / "late.sock"))
+    listener.listen()
+    lines = await Lines.connect(tmp_path / "late.sock")
+    other, _ = listener.accept()
+
+    def stand_still(line: bytes) -> None:
+        """The whole program, until its time is over. Meanwhile a line comes."""
+        other.sendall(line)
+        begun = time.monotonic()
+        until(lambda: time.monotonic() > begun + 0.05)
+
+    hello = GuardHello.model_construct(round_seconds=1 / 30)
+    found = Connection(lines, b"", hello, 0.01)
+    reading = asyncio.create_task(found.read())
+    await asyncio.sleep(0)
+    stand_still(b"here\n")
+    assert await reading == b"here"
+
+    found = Connection(lines, b"", hello, HANG)
+    hearing, asked = asyncio.create_task(found.hear()), asyncio.create_task(found.ask(KEEP, 0.04))
+    await happens(lambda: select.select([other], [], [], 0)[0])
+    stand_still(line({"t": "result", "now": 1.0, "id": 1, "ok": True}))
+    assert (await asked).ok
+    other.close()
+    with pytest.raises(Refusal, match="guard_silent"):
+        await hearing
+    await found.close()
+    listener.close()
 
 
 async def test_one_of_which_nothing_is_understood_is_not_waited_for_for_ever(

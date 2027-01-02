@@ -173,11 +173,10 @@ class Connection:
     async def ask(self, command: Command, seconds: float = ANSWER_WITHIN) -> Result:
         """The answer, also when it is a refusal. To wait for its turn does not count as silence."""
         waiting = await self.order(command)
-        try:
-            async with asyncio.timeout(seconds):
-                return await waiting
-        except TimeoutError:
-            raise Refusal("guard_silent") from None
+        for limit in (seconds, LOOK):  # once more: the answer may have come while this program was held up
+            if (await asyncio.wait([waiting], timeout=limit))[0]:
+                return waiting.result()
+        raise Refusal("guard_silent")
 
     async def close(self) -> None:
         self._end()

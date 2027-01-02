@@ -11,7 +11,6 @@ import os
 import resource
 import signal
 import subprocess
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -96,12 +95,15 @@ def test_walk_around_a_pillar(standing: SimulatedRobot, program: Program, tmp_pa
         handle = program.send_goal(NavigateToPose, "navigate_to_pose", goal)
         assert handle.accepted
         result, nearest = handle.get_result_async(), math.inf
-        end = time.monotonic() + 3 * HANG
-        while not result.done() and time.monotonic() < end:
+
+        def arrived() -> bool:
+            nonlocal nearest
             x, y, _ = standing.moved
             nearest = min(nearest, math.hypot(x - PILLAR[0], y - PILLAR[1]) - PILLAR[2])
-            time.sleep(0.05)
-        assert result.done() and result.result().status == GoalStatus.STATUS_SUCCEEDED
+            return result.done()
+
+        wait_until(arrived)
+        assert result.result().status == GoalStatus.STATUS_SUCCEEDED
         x, y, _ = standing.moved
         assert math.hypot(x - 1.5, y) < 0.25 and nearest > 0.2
         fastest = max(abs(w["velocity"][0]) for w in standing.wishes)
@@ -118,11 +120,11 @@ def test_plan_and_move_the_limb(standing: SimulatedRobot, program: Program, tmp_
     def move(group: str, wanted: Constraints) -> int:
         goal = MoveGroup.Goal()
         goal.request.group_name, goal.request.goal_constraints = group, [wanted]
-        goal.request.allowed_planning_time, goal.request.num_planning_attempts = 3.0, 3
+        goal.request.allowed_planning_time, goal.request.num_planning_attempts = HANG, 3
         goal.request.max_velocity_scaling_factor = goal.request.max_acceleration_scaling_factor = 1.0
         handle = program.send_goal(MoveGroup, "move_action", goal)
         assert handle.accepted
-        return program.wait(handle.get_result_async(), 30).result.error_code.val
+        return program.wait(handle.get_result_async()).result.error_code.val
 
     def angles(pose: dict[str, float]) -> Constraints:
         bounds = {"tolerance_above": 0.01, "tolerance_below": 0.01, "weight": 1.0}
@@ -165,18 +167,27 @@ def test_rviz_shows_the_robot(standing: SimulatedRobot, program: Program, tmp_pa
     config = Path(get_package_share_directory("hexodus_bridge")) / "config/robot.rviz"
     screen = ["xvfb-run", "-a", "-s", "-screen 0 1280x800x24"]
     picture = Path(os.environ.get("RVIZ_PICTURE", tmp_path / "rviz.xwd"))
-    look = f"rviz2 -d {config} & sleep 12; xwd -root -silent > {picture}; kill -INT $!; wait $!"
-    process = subprocess.Popen(
-        [*screen, "sh", "-c", look], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True
-    )
+    enough, log = tmp_path / "enough", tmp_path / "rviz.log"
+    again = f"sleep 1; xwd -root -silent > {picture}.new; mv {picture}.new {picture}"
+    look = f"rviz2 -d {config} & until [ -e {enough} ]; do {again}; done; kill -INT $!; wait $!"
+    with log.open("w") as out:
+        command = [*screen, "sh", "-c", look]
+        process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+
+    def shown() -> bool:
+        """More than an empty window."""
+        seen = picture.read_bytes() if picture.exists() else b""
+        return len(seen) > 1_000_000 and len(set(seen[-1280 * 400 * 4 :: 4])) > 20
+
     try:
         topics = ["scan", "robot_description", "camera/color/image_raw/compressed", "map", "plan"]
         wait_until(lambda: all(program.node.count_subscribers(topic) for topic in topics))
-        log = process.communicate(timeout=HANG)[0]
+        wait_until(shown)
+        enough.touch()
+        process.wait(HANG)
     finally:
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGKILL)
-    print(log)
-    errors = [line for line in log.splitlines() if "[ERROR]" in line and "persistent_settings" not in line]
-    assert not errors and picture.stat().st_size > 1_000_000
-    assert len(set(picture.read_bytes()[-1280 * 400 * 4 :: 4])) > 20, "more than an empty window"
+    print(log.read_text())
+    errors = [line for line in log.read_text().splitlines() if "[ERROR]" in line and "persistent_settings" not in line]
+    assert not errors
