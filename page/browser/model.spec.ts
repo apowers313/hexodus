@@ -96,7 +96,10 @@ test.describe('with WebGL', () => {
       const there = await page.evaluateHandle(
         (to) => ({
           come: new Promise<void>((done) => {
-            addEventListener('pointermove', (e) => void (e.clientX < to || done()), true);
+            const on = (e: PointerEvent) => {
+              if (e.clientX >= to) done();
+            };
+            addEventListener('pointermove', on, true);
           }),
         }),
         Math.floor(x + 60),
