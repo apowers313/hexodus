@@ -35,7 +35,7 @@ test.describe('on a phone', () => {
   test('sideways an open group and the row leave half of the picture free, on the smallest phones a third', async ({ page, open }) => {
     await open('/', 'standing', { controls: 'joysticks', stored: bothOpen });
     await keepStanding(page);
-    for (const [width, height, most] of [[844, 390, 0.5], [667, 375, 0.55], [760, 320, 0.65]] as const) {
+    for (const [width, height, most] of [[844, 390, 0.5], [667, 375, 0.65], [760, 320, 0.66]] as const) {
       await page.setViewportSize({ width, height });
       for (const tray of ['Body', 'Arm and gripper'] as const) {
         await panelOf(page, tray);

@@ -440,7 +440,7 @@ test.describe('four joysticks', () => {
       await reachDown();
       const [x = 0, y = 0] = robot.seat('gripper_tip')?.at ?? [];
       robot.blocks = [new Block(robot.stand.x - y, robot.stand.y + x)]; // under the jaws
-      await panelOf(page, 'Arm and gripper');
+      if (!(await page.getByRole('button', { name: 'Close arm' }).isVisible())) await panelOf(page, 'Arm and gripper');
       // the hand as a whole is led by buttons, beside the joysticks that turn one servo each
       const hold = async (name: string, until: () => Promise<unknown>) => {
         await finger.down(1, await middle(page, name));

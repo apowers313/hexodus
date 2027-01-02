@@ -193,7 +193,7 @@ export async function middle(page: Page, name: string | RegExp): Promise<[number
       ? page.locator('#stop')
       : name === 'Clear stop'
         ? page.locator('.msg .act')
-        : page.getByRole('button', { name, exact: true });
+        : page.getByRole('button', { name, exact: true }).first(); // the gripper has one in its panel and one in the row
   await button.scrollIntoViewIfNeeded(); // the mouse does not reach what is outside the window
   const box = await button.boundingBox();
   if (!box) throw new Error(`${String(name)} is not there`);
