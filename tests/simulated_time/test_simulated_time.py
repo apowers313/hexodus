@@ -132,7 +132,7 @@ def test_a_program_that_was_not_started_below_it_is_left_alone() -> None:
     with subprocess.Popen(["cat"], stdin=subprocess.PIPE, env=_outside()) as stranger:
         command = [str(PROGRAM), sys.executable, "-c", code, str(stranger.pid)]
         done = subprocess.run(command, env=_outside(), capture_output=True, text=True)
-        assert done.returncode == 125 and f"the program {stranger.pid} is in the list" in done.stderr
+        assert done.returncode == 0 and f"the program {stranger.pid} is none of ours" in done.stderr
         assert stranger.poll() is None
         assert stranger.stdin
         stranger.stdin.close()
@@ -310,6 +310,17 @@ def test_a_program_that_ends_while_it_is_looked_at_is_not_taken_for_a_hidden_one
     else:
         assert done.returncode == 125
         assert "does not let us see" in done.stderr and "hidden" in done.stderr
+
+
+def test_a_program_that_the_kernel_is_striking_off_its_list_is_not_taken_for_a_stranger() -> None:
+    """It says then that nobody started it. Once that ended three runs, among thousands of programs."""
+    code = (
+        "import os, pathlib, time; pathlib.Path('/proc/self/comm').write_text('struck'); child = os.fork(); "
+        "child or time.sleep(1e6); print(os.waitpid(child, 0)[1])"
+    )
+    between = _outside() | {"LD_PRELOAD": str(PROGRAM.with_name("libends_between.so"))}
+    done = subprocess.run([str(PROGRAM), sys.executable, "-c", code], env=between, capture_output=True, text=True)
+    assert (done.returncode, done.stdout, done.stderr) == (0, f"{int(signal.SIGKILL)}\n", "")
 
 
 BESIDE = """

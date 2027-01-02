@@ -36,7 +36,7 @@ with another clock would seem too fast to it.
 `ros/simulated.py` runs the whole simulated robot out here and the ROS programs in their sandbox, all with one clock: it
 links the shared memory into the folder that both see. In a sandbox with numbers of its own for processes, `/proc` must be
 that of this computer, because the programs note the numbers by which the conductor knows them. What it finds in the list
-and did not start itself it leaves alone, and ends with an error.
+and did not start itself it leaves alone, and says so.
 
 ## How it works
 

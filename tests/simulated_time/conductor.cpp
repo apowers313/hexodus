@@ -84,21 +84,27 @@ class Source {
   char text_[512]{};
 };
 
+// Who started it: 0 for one from outside, nothing when it is gone.
+std::optional<int> parent_of(int number) {
+  Source file("/proc/" + std::to_string(number) + "/stat");
+  const std::string_view text = file.read();
+  const std::size_t end = text.rfind(')');
+  if (end == std::string_view::npos) return std::nullopt;
+  int found = 0;
+  std::from_chars(text.data() + end + 4, text.data() + text.size(), found);
+  return found;
+}
+
 // Whether this program or one below it started that one; empty when it is gone. The numbers in the shared memory come
-// from the programs. One from inside a name space would be that of a stranger out here, who must be left alone.
+// from the programs, and one may have gone to somebody else since. A stranger must be left alone.
 std::optional<bool> below_us(int number) {
   for (int at = number; at != ::getpid();) {
-    Source file("/proc/" + std::to_string(at) + "/stat");
-    const std::string_view text = file.read();
-    const std::size_t end = text.rfind(')');
-    if (end == std::string_view::npos) {
-      if (at == number) return std::nullopt;
-      at = number;  // its parent has ended just now: it has another one
-      continue;
-    }
-    at = 0;
-    std::from_chars(text.data() + end + 4, text.data() + text.size(), at);
-    if (at == 0) return false;
+    std::optional<int> parent = parent_of(at);
+    // The kernel also says 0 of one that it is just striking off its list. Asked anew, it knows it no more.
+    if (parent == 0) parent = parent_of(at);
+    if (parent == 0) return false;
+    if (!parent && at == number) return std::nullopt;
+    at = parent.value_or(number);  // gone: whoever it had started has another parent now
   }
   return true;
 }
@@ -303,11 +309,10 @@ class Conductor {
       auto& place = shared_.processes[i];
       const int process = place;
       if (process == 0) continue;
-      if (ours_[i] != process) {
-        if (below_us(process) == false)
-          throw std::runtime_error("the program " + std::to_string(process) +
-                                   " is in the list, but was not started below this one");
-        ours_[i] = process;
+      if (!threads_.contains(process) && below_us(process) == false) {  // ours has ended, and its number is another's
+        std::cerr << "simulated time: the program " << process << " is none of ours, and is left alone\n";
+        place = 0;
+        continue;
       }
       const std::string folder = "/proc/" + std::to_string(process) + "/task";
       std::error_code gone;
@@ -361,8 +366,7 @@ class Conductor {
   std::vector<Thread> network_;  // the kernel's own threads that carry packets when a processor has much to do
   int last_ = 0;
   std::uint32_t seen_ = 0;
-  std::uint32_t listed_ = 0;  // how many births there had been at the last complete list
-  int ours_[256]{};           // for each of the processes: its number, if it was started below this program
+  std::uint32_t listed_ = 0;                     // how many births there had been at the last complete list
   std::pair<int, std::uintmax_t> known_[256]{};  // for each of the processes: its number, links of its folder
 };
 
@@ -414,8 +418,13 @@ int main(int argc, char** argv) {
   const Nanoseconds begun = moved, simulated = shared->now;
   const auto end = [&](int gone) {
     ::unlink(place.c_str());
-    for (const int left : shared->processes)  // nobody moves their clock any more: they would wait for ever
-      if (left != 0 && left != gone && below_us(left) == true) ::kill(left, SIGKILL);
+    for (const int left : shared->processes) {  // nobody moves their clock any more: they would wait for ever
+      if (left == 0 || left == gone) continue;
+      const int handle =
+          static_cast<int>(::syscall(SYS_pidfd_open, left, 0));  // of this one, whoever has its number next
+      if (handle >= 0 && below_us(left) == true) ::syscall(SYS_pidfd_send_signal, handle, SIGKILL, nullptr, 0);
+      if (handle >= 0) ::close(handle);
+    }
   };
   for (int idle = 0;;) try {
       int status = 0;
