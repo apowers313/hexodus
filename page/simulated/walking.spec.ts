@@ -233,8 +233,25 @@ test('goes to every stored position, opens and closes the gripper, changes heigh
   await lie(page);
 });
 
+/** The fastest turn in rad/s, over at least a tenth of a second each. */
+const fastest = (way: { at: number; yaw: number }[]) =>
+  Math.max(
+    ...way.flatMap((b, i) => {
+      const a = way.slice(0, i).findLast((earlier) => b.at - earlier.at > 0.095);
+      return a ? [(b.yaw - a.yaw) / (b.at - a.at)] : [];
+    }),
+  );
+
 test('walks while the arm turns, and the arm does not run when the walk ends', async ({ page }) => {
   const seen = follow(page);
+  const orders: { at: number; yaw: number }[] = [];
+  page.on('websocket', (socket) => {
+    socket.on('framesent', ({ payload }) => {
+      const { joints } = JSON.parse(String(payload)) as { joints?: Record<string, number> };
+      if (joints?.['limb_yaw'] === undefined) return;
+      orders.push({ at: seen.at(-1)?.now ?? NaN, yaw: joints['limb_yaw'] });
+    });
+  });
   await page.reload();
   await goTo(page, 'Home');
   await stand(page);
@@ -245,6 +262,7 @@ test('walks while the arm turns, and the arm does not run when the walk ends', a
   const start = seen.at(-1)?.at['limb_yaw'] ?? NaN;
   await page.keyboard.down('w');
   await expect(state(page)).toContainText('Walking forward');
+  orders.length = 0;
   await page.keyboard.down('j');
   await expect.poll(turned).toBeGreaterThan(0.15);
   await page.keyboard.up('w');
@@ -252,12 +270,10 @@ test('walks while the arm turns, and the arm does not run when the walk ends', a
   await expect.poll(turned).toBeGreaterThan(0.7);
   await page.keyboard.up('j');
   await expect(state(page)).toHaveText('Standing');
-  // over at least a tenth of a second of the robot's own clock
-  const speeds = seen.slice(from).flatMap((b, i, all) => {
-    const a = all.slice(0, i).findLast((s) => b.now - s.now > 0.095);
-    return a ? [((b.at['limb_yaw'] ?? 0) - (a.at['limb_yaw'] ?? 0)) / (b.now - a.now)] : [];
-  });
-  expect(speeds.length).toBeGreaterThan(5);
-  expect(Math.max(...speeds) / ((15 * Math.PI) / 180)).toBeLessThan(1.7);
+  const arm = seen.slice(from).map((s) => ({ at: s.now, yaw: s.at['limb_yaw'] ?? NaN }));
+  expect(arm.length).toBeGreaterThan(6);
+  // The page leads the arm by its own clock, and the robot's goes slower on a busy computer: both are compared on the
+  // robot's. The arm may catch up with 0.35 rad/s beside the orders (PACE in motion/limb.py).
+  expect(fastest(arm) - fastest(orders)).toBeLessThan(0.35 * 1.2);
   await lie(page);
 });

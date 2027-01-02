@@ -101,7 +101,9 @@ class Body(Protocol):
 
 class Limb:                                          # limb and gripper planning, used by our gait and free for others
     def __init__(self, robot: RobotDescription) -> None: ...
-    def plan(self, now: Observation, wish: Wish, ending: Sequence[float]) -> Plan: ...
+    def at_once(self) -> None: ...                   # no catching up any more; for plans with end_by
+    def plan(self, now: Observation, wish: Wish, ending: Sequence[float], *, held: bool = False) -> Plan: ...
+    # held: all but the grippers stay where they are; what they missed they catch up gently afterwards, once
     # way points at exactly these seconds; leg joints: held where they are. The gait chooses the times, within end_by, and fills in the legs
     # They stay at the second target, but for a closing gripper: that goes back to its last reading and the squeeze
 

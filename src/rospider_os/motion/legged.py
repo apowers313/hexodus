@@ -184,6 +184,7 @@ class Body:
         )
         if end_by is not None:  # the wish now names the joints where the ending has them: go there at once
             wish = replace(wish, within=self._dt)
+            self._limb.at_once()
 
         leg = None if velocity.any() else self._leg_of(wish)
         far = self._mode is _Mode.ALONE and self._away(self._sent[0].ending[-1].joints)
@@ -268,9 +269,6 @@ class Body:
         """One round further on the way of the last plan. True: the robot is at rest already."""
         dt, start = self._dt, joints[self._leg_joints]
         times, places = np.zeros(1), start[None]
-        if end_by is None:  # the limb waits: with feet in the air it could move the center of mass off the others
-            grippers = {name: at for name, at in wish.joints.items() if self._robot.joints[name].opening}
-            wish = replace(wish, joints=grippers)
         late = 0.0  # how far along its way the robot is
         nearest = math.inf
         # When our plans came too late, the guard goes on with one before; after two of them it plays its ending.
@@ -304,7 +302,9 @@ class Body:
         slowing = max(1, round(ENDING[0][0] / dt))
         speed = self._stance.velocity * (1.0 if self._braked == 0 else 0.5 if self._braked <= slowing else 0.0)
         self._braked += 1
-        return self._send(self._joined(now, joints, wish, rows, rest, speed, reached=arrived)), arrived
+        # The limb waits: with feet in the air it could move the center of mass off the others.
+        held = end_by is None
+        return self._send(self._joined(now, joints, wish, rows, rest, speed, reached=arrived, held=held)), arrived
 
     def _rounds_missing(self, way: Array, rounds: int) -> int:
         """Rounds more that the joints need for this way, although the guard may begin its last part a round late."""
@@ -726,9 +726,10 @@ class Body:
         times: list[float],
         velocity: Array,
         reached: bool,
+        held: bool = False,
     ) -> Plan:
         """Legs and limb in one plan. legs: first, second, way points x legs x 3."""
-        plan = self._limb.plan(now, wish, times)
+        plan = self._limb.plan(now, wish, times, held=held)
         for row, angles in zip((plan.first, plan.second, *(p.joints for p in plan.ending)), legs, strict=True):
             row[self._leg_joints] = angles
         done = reached and plan.done and bool(np.abs(legs - joints[self._leg_joints]).max() < SAME)

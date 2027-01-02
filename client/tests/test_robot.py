@@ -3,6 +3,7 @@
 import _thread
 import asyncio
 import contextlib
+import itertools
 import json
 import math
 import os
@@ -983,3 +984,30 @@ def test_a_sensor_without_a_class(script: Script) -> None:
         item = robot.sensor("gas").read("gas")
     assert np.frombuffer(item.data, np.float32).tolist() == [0.25, 0.5]
     assert item.info["frame"] == "gas_link"
+
+
+def test_after_a_walk_the_arm_catches_up_gently_with_a_program_that_led_it_on(
+    standing: Control, real: SimulatedRobot
+) -> None:
+    """While the feet come down the robot holds the arm. It went on at four times the speed of the program before."""
+    standing.move_joints({"limb_yaw": 0.0}, seconds=1)
+    begun, pace, places = real.round, math.radians(15) * ROUND, list[tuple[int, float]]()
+
+    def lead(seconds: float, forward: float, more: float = 0.0) -> float:
+        """The fastest turn meanwhile, in rad/s."""
+        first = len(places)
+        for _ in range(round(seconds / (2 * ROUND))):
+            standing.drive(forward, joints={"limb_yaw": (real.round - begun) * pace + more})
+            places.append((real.round, real.q("limb_yaw")))
+            real.pause(2 * ROUND)
+        return max(
+            (b[1] - a[1]) / ((b[0] - a[0]) * ROUND) for a, b in zip(places[first:], places[first + 2 :], strict=False)
+        )
+
+    usual = lead(1.5, 0.075)
+    after = lead(2.5, 0.0)
+    stood = [place for _, place in places]
+    assert any(a == b for a, b in itertools.pairwise(stood[20:]))  # it was held
+    assert after < usual + 0.4
+    assert places[-1][1] == pytest.approx((places[-1][0] - begun) * pace, abs=6 * pace)
+    assert lead(0.5, 0.0, more=0.4) > 1.0  # it has caught up, so a fast order is followed fast

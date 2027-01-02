@@ -208,6 +208,6 @@ def test_the_published_interface_is_the_real_one() -> None:
             assert fields == [field.name for field in dataclasses.fields(real)], name
         for method in node.body:
             if isinstance(method, ast.FunctionDef):
-                assert [a.arg for a in method.args.args] == list(
+                assert [a.arg for a in (*method.args.args, *method.args.kwonlyargs)] == list(
                     inspect.signature(getattr(real, method.name)).parameters
                 )

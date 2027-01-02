@@ -13,6 +13,8 @@ STILL = 0.015  # radians: about the dead zone of a bus servo. Less than that bet
 STILL_FOR = 0.12  # seconds: longer than a servo needs before it starts to move
 LEAD = 0.15  # radians a closing gripper may be ahead of its last reading
 NOISE = 0.01  # radians: a reading that differs by less changes no target
+PACE = 0.35  # rad/s, 20 degrees: gentle for every joint. The self-check turns them as fast
+SPEEDS_UP = 0.3  # seconds until a limb that catches up has this pace
 CLOSING_SPEED = (
     1.0  # rad/s at most. Faster, a gripper halted by a thing is so far behind that the guard calls it blocked
 )
@@ -34,15 +36,24 @@ class Limb:
         self._speed = np.array([joint.speed for joint in robot.joints.values()]) * BELOW_TOP_SPEED
         self._asked: tuple[object, ...] = ()
         self._due = 0.0
+        self._behind = np.zeros(len(names))  # the wished angles, when it may move again, from where it was held
+        self._pace = 0.0
         self._grips = {
             names.index(name): _Grip(joint, joint.opening) for name, joint in robot.joints.items() if joint.opening
         }
 
-    def plan(self, now: Observation, wish: Wish, ending: Sequence[float]) -> Plan:
+    def at_once(self) -> None:
+        """No catching up: the coming plans end a movement."""
+        self._behind[:] = 0.0
+
+    def plan(self, now: Observation, wish: Wish, ending: Sequence[float], *, held: bool = False) -> Plan:
         """Way points at exactly these seconds; leg joints: held where they are.
 
         They stay at the second target, but for a gripper on its way: it goes back to where it only squeezes, in case
         it has met something that no reading shows yet.
+
+        held: all but the grippers stay where they are, whatever is wished. What they missed they catch up with PACE,
+        beside the movement that is wished meanwhile, and once: then wishes count as before, also fast ones.
         """
         asked = (tuple(wish.joints.items()), wish.within)
         if asked != self._asked:  # the same wish sent again does not start its time again
@@ -54,6 +65,13 @@ class Limb:
             if name in self._numbers:
                 target[self._numbers[name]] = angle
         target = np.clip(target, self._low, self._high)
+        if held:
+            self._behind, self._pace, self._asked = target - start, 0.0, ()
+            self._behind[list(self._grips)] = 0.0
+        elif left := float(np.abs(self._behind).max()):
+            self._pace = min(PACE, self._pace + PACE * dt / SPEEDS_UP)
+            self._behind *= max(0.0, 1 - self._pace * dt / left)
+        target = np.clip(target - self._behind, self._low, self._high)
         farthest, rest, speed = target.copy(), dict[int, float](), self._speed.copy()
         for i, grip in self._grips.items():
             target[i], farthest[i], rest[i] = grip.target(target[i], start[i], now.measured[i], now.taken[i])
@@ -70,7 +88,9 @@ class Limb:
             second=second,
             ending=[WayPoint(seconds, row) for seconds, row in zip(ending, rows, strict=True)],
             velocity_estimate=(0.0, 0.0, 0.0),
-            done=bool(max(np.abs(start - target).max(), np.abs(rows - target).max()) < SAME),
+            done=bool(
+                max(np.abs(start - target).max(), np.abs(rows - target).max(), np.abs(self._behind).max()) < SAME
+            ),
             gripped=any(grip.holds for grip in self._grips.values()),
         )
 

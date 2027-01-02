@@ -455,6 +455,7 @@ class Control:
 
         What is not named keeps its last target. When a thing slipped out of the gripper, the same angle again does not
         move it; another one does. `within`: seconds in which the joints get there. `gait`: as for walk().
+        While a walk ends the arm is held still for a moment, and then catches up gently with what you asked meanwhile.
         Returns the speed the robot accepted."""
         wish: Wish = {"velocity": [float(forward), float(left), float(turn)], "within": within}
         if pose := {k: float(v) for k, v in (("height", height), ("roll", roll), ("pitch", pitch)) if v is not None}:

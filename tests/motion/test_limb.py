@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from rospider_os.motion import JointVector, LastPlan, Limb, Observation, Plan, Wish
+from rospider_os.motion.limb import PACE
 from rospider_os.motion.trial import robot_for
 
 ROBOT, _, STANDING = robot_for("rospider")
@@ -32,7 +33,7 @@ class Servos:
         found[GRIPPER] = min(found[GRIPPER], self.thing, key=lambda angle: angle * CLOSING)
         return found
 
-    def go(self, wish: Wish, rounds: int) -> Plan:
+    def go(self, wish: Wish, rounds: int, held: bool = False) -> Plan:
         for _ in range(rounds):
             self.round += 1
             t = self.round * DT
@@ -40,7 +41,7 @@ class Servos:
             now = Observation(
                 self.round, t, self.commanded, self.measured(), taken, np.empty((0, 7)), LastPlan("first")
             )
-            plan = self.limb.plan(now, wish, (0.1, 0.4))
+            plan = self.limb.plan(now, wish, (0.1, 0.4), held=held)
             self.plans.append(plan)
             self.commanded = plan.first
         return self.plans[-1]
@@ -176,3 +177,40 @@ def test_measurements_may_be_missing() -> None:
         now = replace(now, round=now.round + 1, t=now.t + DT, commanded=plan.first)
     assert now.commanded[GRIPPER] == pytest.approx(OPEN)
     assert now.commanded[LIMB[0]] == pytest.approx(0.3)
+
+
+def test_what_it_missed_while_it_was_held_it_catches_up_gently_and_once() -> None:
+    """A program goes on leading the limb while a walk ends. All joints of the limb do the same."""
+    servos, lead = Servos(), math.radians(15) * DT
+    places = list[JointVector]()
+    low, high = np.array([joint.limits for joint in ROBOT.joints.values()]).T
+    way = np.where(high - STANDING > STANDING - low, 1.0, -1.0)  # where there is room
+
+    def follow(rounds: int, by: float, held: bool = False) -> None:
+        nonlocal at
+        for _ in range(rounds):
+            at += by
+            servos.go(wish({i: STANDING[i] + way[i] * at for i in LIMB}), 1, held=held)
+            places.append(((servos.commanded - STANDING) * way)[LIMB])
+
+    at = 0.0
+    follow(30, lead)
+    stood = places[-1]
+    follow(15, lead, held=True)
+    assert (np.array(places[30:]) == stood).all()
+    follow(60, lead)
+    steps = np.diff(np.array(places[44:]), axis=0) / DT
+    assert steps.max() <= math.radians(15) + PACE + 1e-9 and steps.min() >= 0
+    assert places[-1] == pytest.approx(at, abs=3.1 * lead)  # no farther behind than before it was held
+    follow(1, 0.3)
+    follow(20, 0.0)
+    assert np.diff(np.array(places[104:]), axis=0).max() / DT > 1.0  # a fast order is followed fast again
+    assert places[-1] == pytest.approx(at) and servos.plans[-1].done
+
+
+def test_at_once_ends_the_catching_up() -> None:
+    servos = Servos()
+    goal = wish({i: STANDING[i] + 0.1 for i in LIMB}, DT)
+    servos.go(goal, 3, held=True)
+    servos.limb.at_once()
+    assert servos.go(goal, 3).done

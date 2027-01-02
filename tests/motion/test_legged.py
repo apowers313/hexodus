@@ -214,7 +214,7 @@ def test_the_limb_waits_while_feet_come_down() -> None:
     wish = dataclasses.replace(still, joints={**still.joints, name: 1.0})
     legs = Legs(ROBOT)
     limb, high = list[float](), list[float]()
-    for _ in range(60):
+    for _ in range(120):
         limb.append(test.commanded[i])
         test.go(wish, 1)
         high.append(float(np.ptp(legs.feet(test.commanded[legs.joints])[:, 2])))

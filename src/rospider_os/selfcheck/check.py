@@ -34,6 +34,7 @@ from hexodus.wire.messages.guard import (
     Wish,
 )
 from rospider_os.motion.geometry import Array, Legs
+from rospider_os.motion.limb import PACE
 from rospider_os.robotfile import RobotDescription, RobotFile
 from rospider_os.robotfile.description import PAST_END
 from rospider_os.selfcheck import ranges
@@ -44,7 +45,6 @@ from rospider_os.settings.found import Change
 SECONDS = {"limb": 137, "stand": 7, "leg": 100, "rest": 41, "lie_down": 9}  # how long each part takes, in the simulator
 
 PATIENCE = 60.0  # seconds that it holds still, between two movements, until somebody watches again
-PACE = 0.35  # rad/s
 INSIDE = 0.02  # radians that a joint stays inside its limits
 COOL = 30.0  # seconds without force after every two legs: standing warms the servos, and so they cool as fast
 LAG = 0.1  # seconds that a joint is behind its target when all is well (measured on one robot)
